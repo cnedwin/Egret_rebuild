@@ -14,10 +14,12 @@ import {
   requireCoordinator
 } from './sequenceCoordinator.js';
 import type { SequenceCoordinator, SequenceDelivery, SequenceDriver } from './sequenceCoordinator.js';
+import { outOfView, requireCullView } from './sequenceCull.js';
+import type { CullState } from './sequenceCull.js';
 import { admitRate, captureOptions, captureSeek } from './sequenceInput.js';
 import type { CapturedOptions, Command } from './sequenceInput.js';
 import { locatePosition, planEvents } from './sequenceMath.js';
-import type { CapturedSequenceMarker, PlannedSequenceEvent } from './sequenceMath.js';
+import type { CapturedSequenceMarker, PlannedSequenceEvent, SequencePosition } from './sequenceMath.js';
 import type {
   SequenceController,
   SequenceControllerEvent,
@@ -32,7 +34,88 @@ const apply = Reflect.apply;
 const playerApply = SequencePlayer.prototype.applyAt;
 const playerDispose = SequencePlayer.prototype.dispose;
 const playerConstructor = SequencePlayer;
+const frameStart = SequencePlayer.frameStartSeconds;
 const EMPTY_MARKERS: readonly CapturedSequenceMarker[] = Object.freeze([]);
+/**
+ * The part of the clip a controller plays, in clip seconds. Its plays are `duration` long; `last` is the last moment
+ * inside it, which the target shows when the part ends before the clip does. `places` keeps the clip time of each
+ * marker by its index, since the markers a controller keeps are timed from the start of the part.
+ */
+interface Span {
+  readonly duration: number;
+  readonly start: number;
+  readonly end: number;
+  readonly last: number;
+  readonly ranged: boolean;
+  readonly places: ReadonlyMap<number, number> | undefined;
+}
+/** The largest binary64 below a positive finite value. */
+function justBefore(value: number): number {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const high = view.getUint32(0),
+    low = view.getUint32(4);
+  if (low === 0) {
+    view.setUint32(0, high - 1);
+    view.setUint32(4, 0xffffffff);
+  } else view.setUint32(4, low - 1);
+  return view.getFloat64(0);
+}
+/** Resolve a captured range against the authenticated clip and the captured markers; refuse what does not go forward. */
+function resolveSpan(
+  clip: SequenceClip,
+  admitted: CapturedOptions
+): { readonly span: Span; readonly markers: readonly CapturedSequenceMarker[] } {
+  const code = 'ANIMATION_OPTIONS_INVALID',
+    whole = clip.durationSeconds,
+    frames = clip.frameCount;
+  const edge = (value: number | string | undefined, fallback: number, isEnd: boolean): number => {
+    if (value === undefined) return fallback;
+    if (typeof value === 'string') {
+      const marker = admitted.markers.find(candidate => candidate.id === value);
+      if (marker === undefined) throw new EgretError(code);
+      return marker.timeSeconds;
+    }
+    // A start frame begins the part; an end frame is taken in whole, so the part ends where the next frame begins.
+    if (value >= frames) throw new EgretError(code);
+    return apply(frameStart, playerConstructor, [clip, isEnd ? value + 1 : value]) as number;
+  };
+  const range = admitted.range;
+  const start = edge(range?.start, 0, false),
+    end = edge(range?.end, whole, true);
+  if (!(start < end)) throw new EgretError(code);
+  if (start === 0 && end === whole)
+    return {
+      span: { duration: whole, start: 0, end: whole, last: whole, ranged: false, places: undefined },
+      markers: admitted.markers
+    };
+  const duration = end - start;
+  if (!(duration > 0)) throw new EgretError('ANIMATION_PRECISION_LIMIT');
+  const markers: CapturedSequenceMarker[] = [],
+    places = new Map<number, number>();
+  for (const marker of admitted.markers) {
+    if (marker.timeSeconds < start || marker.timeSeconds > end) continue;
+    const local = marker.timeSeconds === end ? duration : marker.timeSeconds - start;
+    markers.push(Object.freeze({ id: marker.id, timeSeconds: local, markerIndex: marker.markerIndex }));
+    places.set(marker.markerIndex, marker.timeSeconds);
+  }
+  return {
+    span: { duration, start, end, last: end === whole ? whole : justBefore(end), ranged: true, places },
+    markers: Object.freeze(markers)
+  };
+}
+/** Where in the clip a position of the part is; the end of the last play is the end of the part. */
+function clipPosition(record: RecordState, position: SequencePosition): number {
+  if (!record.span.ranged) return position.positionSeconds;
+  if (position.complete || position.positionSeconds === record.duration) return record.span.end;
+  if (position.positionSeconds === 0) return record.span.start;
+  const at = record.span.start + position.positionSeconds;
+  return at < record.span.end ? at : record.span.last;
+}
+/** The moment the target shows for a position: never the frame after the part. */
+function sampleAt(record: RecordState, position: number): number {
+  return record.span.ranged && position >= record.span.end ? record.span.last : position;
+}
 interface Issue {
   readonly code: string;
   readonly clockTickId: number;
@@ -56,7 +139,9 @@ interface RecordState {
   claimed: boolean;
   readonly claimToken: object;
   abort: (() => void) | undefined;
+  /** The length of one play: the whole clip, or the part a range names. */
   readonly duration: number;
+  readonly span: Span;
   readonly totalPlays: number | 'infinite';
   markers: readonly CapturedSequenceMarker[];
   listener: CapturedOptions['listener'];
@@ -73,6 +158,12 @@ interface RecordState {
   busy: boolean;
   revision: object;
   delivery: DeliveryToken | undefined;
+  /** The state of the view culling judges against; undefined when the controller does not cull. */
+  cull: CullState | undefined;
+  /** Whether the last clock tick left the frame as it was because the bitmap could not be seen. */
+  culled: boolean;
+  /** Whether the bitmap shows a frame older than the controller's place, left so by culling. */
+  stale: boolean;
 }
 interface StagedEvent {
   readonly event: PlannedSequenceEvent;
@@ -182,7 +273,8 @@ function snapshot(record: RecordState): SequenceControllerStatus {
     lastSample: record.lastSample,
     pendingCommands: record.pending.length,
     committedEventCount: record.eventCount,
-    lastIssue: record.lastIssue
+    lastIssue: record.lastIssue,
+    culled: record.culled
   });
 }
 function begin(record: RecordState): Candidate {
@@ -218,7 +310,16 @@ function appendEvents(
   );
   if (!Number.isSafeInteger(record.eventCount + candidate.events.length + events.length))
     throw new EgretError('ANIMATION_EVENT_SEQUENCE_LIMIT');
-  for (const event of events) candidate.events.push({ event, source });
+  const places = record.span.places;
+  for (const event of events)
+    candidate.events.push({
+      // A marker of a range is told at its own place in the clip, not its place in the part.
+      event:
+        places === undefined || event.kind !== 'marker'
+          ? event
+          : Object.freeze({ ...event, positionSeconds: places.get(event.markerIndex)! }),
+      source
+    });
 }
 function move(
   record: RecordState,
@@ -230,7 +331,7 @@ function move(
   const position = locatePosition(record.duration, record.totalPlays, to);
   if (replay) appendEvents(record, candidate, to, source);
   candidate.elapsed = to;
-  candidate.position = position.positionSeconds;
+  candidate.position = clipPosition(record, position);
   candidate.play = position.playIndex;
   candidate.applyTarget = true;
   if (position.complete) candidate.state = 'completed';
@@ -256,7 +357,7 @@ function commandCandidate(record: RecordState, candidate: Candidate, command: Co
       if (candidate.state !== 'idle') throw new EgretError('ANIMATION_ALREADY_STARTED');
       appendEvents(record, candidate, 0, 'start', true, false);
       candidate.elapsed = 0;
-      candidate.position = 0;
+      candidate.position = record.span.start;
       candidate.play = 0;
       candidate.baseline = now;
       candidate.state = candidate.rate === 0 ? 'paused' : 'running';
@@ -383,16 +484,27 @@ function bindingError(cause: unknown): boolean {
   );
 }
 
-/** Pure preparation precedes one original player apply and callback-free publication. */
-function commit(record: RecordState, candidate: Candidate, tick: number, replaced: boolean): SequenceDelivery {
+/**
+ * Pure preparation precedes one original player apply and callback-free publication. `culled` is given by a clock
+ * tick alone: true when the tick leaves the frame as it was because the bitmap cannot be seen. A commit that applies
+ * shows the place reached, so it also shows what culling left behind.
+ */
+function commit(
+  record: RecordState,
+  candidate: Candidate,
+  tick: number,
+  replaced: boolean,
+  culled?: boolean
+): SequenceDelivery {
   const port = record.port!,
     scope = record.scope!,
     listener = record.listener;
   scope.assertOpen();
   let sample = record.lastSample;
-  if (candidate.applyTarget) {
+  const applying = (candidate.applyTarget || record.stale) && culled !== true;
+  if (applying) {
     try {
-      sample = apply(playerApply, record.player!, [candidate.position]) as SequenceSample;
+      sample = apply(playerApply, record.player!, [sampleAt(record, candidate.position)]) as SequenceSample;
     } catch (cause) {
       const code = bindingError(cause) ? 'ANIMATION_BINDING_INVALID' : 'ANIMATION_APPLY_FAILED';
       const issue = { code, clockTickId: tick, cause };
@@ -414,6 +526,9 @@ function commit(record: RecordState, candidate: Candidate, tick: number, replace
   record.baseline = candidate.baseline;
   record.state = candidate.state;
   record.lastSample = sample;
+  if (culled === true) record.stale = record.stale || candidate.applyTarget;
+  else if (applying) record.stale = false;
+  if (culled !== undefined) record.culled = culled;
   record.eventCount += events.length;
   if (replaced) record.pending = [];
   else record.pending.splice(0, candidate.consumed);
@@ -452,7 +567,15 @@ function advance(record: RecordState, tick: GameClockTick): SequenceDelivery | u
         }
       }
     }
-    return commit(record, candidate, tick.tickId, false);
+    // Time, markers and completion move on whether or not the bitmap can be seen; only its frame waits, and the
+    // last frame of a completion is always shown.
+    const view = record.cull?.current;
+    const culled =
+      view !== undefined &&
+      candidate.state !== 'completed' &&
+      (candidate.applyTarget || record.stale) &&
+      outOfView(record.target!, view);
+    return commit(record, candidate, tick.tickId, false, culled);
   } catch (cause) {
     if (codeOf(cause, '') === 'SCOPE_CLOSED' || codeOf(cause, '') === 'ENGINE_CLOSED') {
       retire(record, 'stopped');
@@ -601,7 +724,8 @@ function requirePreserveRecord(
   bitmap: Bitmap
 ): RecordState {
   const record = requireResetRecord(value, port, bitmap);
-  if ((record.state !== 'running' && record.state !== 'paused') || record.pending.length !== 0) {
+  // A controller that plays a range is not carried over: its time means a place in that part alone.
+  if ((record.state !== 'running' && record.state !== 'paused') || record.pending.length !== 0 || record.span.ranged) {
     throw new EgretError('SEQUENCE_RESET_PRESERVE_STATE');
   }
   assertControl(record);
@@ -672,6 +796,8 @@ export function createSequenceController(
     player = new playerConstructor(bitmap, clip, 'once');
     Object.defineProperty(player, 'dispose', { value: originalDispose, writable: false, configurable: false });
     const admitted = captureInput(port, (): CapturedOptions => captureOptions(options, clip.durationSeconds));
+    // The original constructor authenticated the clip, so its frozen counts are its own.
+    const { span, markers } = resolveSpan(clip, admitted);
     owned.assertOpen();
     if (port.claims.has(bitmap)) throw new EgretError('ANIMATION_TARGET_BUSY');
     coordinator = requireCoordinator(port);
@@ -686,13 +812,14 @@ export function createSequenceController(
       claimed: false,
       claimToken: {},
       abort: undefined,
-      duration: clip.durationSeconds,
+      duration: span.duration,
+      span,
       totalPlays: admitted.totalPlays,
-      markers: admitted.markers,
+      markers,
       listener: admitted.listener,
       state: 'idle',
       elapsed: 0,
-      position: 0,
+      position: span.start,
       play: 0,
       rate: admitted.rate,
       baseline: port.clock.elapsedSeconds,
@@ -702,7 +829,10 @@ export function createSequenceController(
       pending: [],
       busy: false,
       revision: {},
-      delivery: undefined
+      delivery: undefined,
+      cull: admitted.cull === undefined ? undefined : requireCullView(admitted.cull),
+      culled: false,
+      stale: false
     };
     player = undefined;
     const current = record;

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1645 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1661 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -456,7 +456,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DeserializedScene3D` | interface | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | interface | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | function | Rebuild a subtree from data produced by serializeScene3D. |
+| `DisposedResources3D` | interface | What disposing a subtree disposed. |
 | `DisposeListener3D` | type | Called when something is disposed of. |
+| `disposeSubtree3D` | function | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
+| `DisposeSubtreeOptions3D` | interface | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
 | `DracoModule3D` | interface | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | value | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | interface | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
@@ -511,6 +514,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Joint3D` | class | A constraint between two bodies, or between a body and the world. |
 | `JointOptions3D` | interface | A joint to make: its kind, the two bodies and anchors, its axis and limits, its motor and spring. |
 | `JointType3D` | type | The kind of a joint: a point, a hinge, fixed, a distance or a slider. |
+| `Ktx2CubeResult3D` | interface | A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. |
 | `Ktx2Info3D` | interface | What a KTX2 file holds: its format, size, levels and supercompression. |
 | `Ktx2Options3D` | interface | How a KTX2 file is transcoded for the GPU in use. |
 | `Ktx2Result3D` | interface | A transcoded KTX2 texture: its pixels and color space. |
@@ -563,7 +567,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Object3D` | class | A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. |
 | `Object3DKind` | type | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | interface | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
+| `OwnedResource3D` | type | A resource that a subtree can own. |
 | `parseKtx23D` | function | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
+| `parseKtx2Cube3D` | function | Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | function | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | function | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | function | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |
@@ -587,7 +593,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PlanarReflection3D` | class | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | interface | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | interface | A plane to make: its width and height, and their segments. |
-| `planShadowAtlas3D` | function | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
+| `planShadowAtlas3D` | function | Assign shadow-casting lights to the quarters of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | type | A point in 2D as x and y. |
 | `Point3D` | type | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | interface | A point light to make: how far it reaches. |
@@ -1242,8 +1248,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenOccluderRect` | interface |  |
 | `ScrollAxis` | type | The scroll position of one axis of a clipped viewport an application draws itself. |
 | `ScrollControl` | interface | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
-| `ScrollControlOptions` | interface | A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. |
+| `ScrollControlOptions` | interface | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | interface | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollMomentumOptions` | interface | How a released pan glides. |
+| `ScrollPanOptions` | interface | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | interface | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | interface | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
 | `ScrollWheelOptions` | interface | How the wheel scrolls: the hover input, the target, and how far one line is. |
@@ -1308,12 +1316,14 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `createSequenceController` | function | Opt-in sequence controls share Engine ownership but never create a second timer. |
+| `createSequenceCullView` | function | Makes a view for culling sequence controllers: a rectangle of the stage in stage units, normally the area the host draws, and a margin that widens it on every side. |
 | `createSequenceResetSlot` | function | One ordinary sole-child container; all candidates use existing content and clock ownership. |
 | `SequenceController` | interface | Receiver-checked owned handle; time is driven only by its genuine Engine. |
 | `SequenceControllerEvent` | type | An event a sequence controller reports: a marker it passed, or the end of its plays. |
 | `SequenceControllerOptions` | interface | How a sequence controller plays: how many times, how fast, which markers it reports and where. |
 | `SequenceControllerState` | type | Whether a sequence controller is idle, running, paused, completed, stopped or faulted. |
 | `SequenceControllerStatus` | interface | Where a sequence controller is: its state, its time and position, and its last sample and issue. |
+| `SequenceCullView` | interface | The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage units and a margin that widens it on every side. |
 | `SequenceEventSource` | type | What caused a controller event: starting, the clock, a seek or a control call. |
 | `SequenceMarker` | interface | Immutable authored marker; its input index breaks equal-time ties. |
 | `SequenceResetActive` | interface | The sequence a reset slot shows now, and whether the slot owns it or borrows it. |
@@ -1330,6 +1340,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | --- | --- | --- |
 | `createParagraph` | function | Optional paragraph assembly authenticates Engine, Scope and exact cache profile. |
 | `createParagraphCache` | function | A fixed optional profile shares Engine/AssetManager leases and their shutdown authority. |
+| `TextEvent` | value | The events of rich text, by their Egret names. |
 
 ## `@egret/engine/web/paragraph`
 
@@ -1531,6 +1542,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `createParticleEmitter` | function | A stream of particles over one texture, drawn as one mesh that is built again each update. |
+| `createTrail2D` | function | A ribbon that follows a moving point, its width, alpha and tint running from its head to its tail. |
 | `ParticleBurstSite` | interface | A place and a count for one burst in a batch. |
 | `ParticleEmitter` | interface | Particles drawn as one mesh. |
 | `ParticleEmitterOptions` | interface | An emitter to make: its texture and how many particles, and how they are born, move, grow, fade and turn. |
@@ -1538,6 +1550,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ParticleShape` | type | Where particles are born, around the place of the emitter. |
 | `ParticleSnapshot` | interface | An emitter as it is now: how many particles live, were born and were refused, and its time. |
 | `ParticleView` | interface | One live particle: where it is and how fast it moves, its age, scale, alpha, color and rotation. |
+| `Trail2D` | interface | A ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. |
+| `Trail2DOptions` | interface | A trail to make: what it looks like from its head to its tail, how long a point of it lives, and what it follows. |
+| `Trail2DPoint` | interface | One point of the ribbon: where it is, and how far through its life, 0 when laid and 1 when it dies. |
+| `Trail2DSnapshot` | interface | A trail as it is now: how many points it keeps and has laid, whether it lays more, and its time. |
 
 ## `@egret/engine/physics2d`
 
@@ -1547,7 +1563,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PhysicsBody` | interface | A body in the physics world: its place and motion, its material and layers, and the calls that push it. |
 | `PhysicsBodyKind` | type | A static body never moves; a kinematic one moves by its speed alone and pushes; a dynamic one is moved by everything. |
 | `PhysicsBodyOptions` | interface | A body to add: its kind and shape, where it is and how it moves, its material, its layers and what it moves. |
-| `PhysicsContact` | interface | Two bodies that began or ended touching, with the normal between them. |
+| `PhysicsContact` | interface | Two bodies that began or ended touching, with the normal between them and the points where they touch. |
 | `PhysicsJoint` | interface | A joint of the world: its kind, its bodies and its length, which can change, as a rope that is wound in. |
 | `PhysicsJointOptions` | interface | A joint to add between two bodies, or between a body and a fixed point of the world. |
 | `PhysicsMoveResult` | interface | Where a moved body ended up, and the normals of what it hit on the way. |

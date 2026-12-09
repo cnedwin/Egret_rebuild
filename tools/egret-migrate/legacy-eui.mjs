@@ -904,7 +904,7 @@ export function createLegacyEui({
     }
     set fillMode(value) {
       if (!['scale', 'clip', 'repeat'].includes(value)) refused('Unsupported image fill mode.');
-      this.#fillMode = value === 'repeat' ? 'scale' : value;
+      this.#fillMode = value;
       this.resizeImage();
     }
     get scaleMode() {

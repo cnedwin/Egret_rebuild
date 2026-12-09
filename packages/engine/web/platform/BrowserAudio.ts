@@ -588,7 +588,18 @@ export function createWebAudioBackend(options: WebAudioBackendOptions = {}): Web
     async openStream(url: string): Promise<AudioBackendSound> {
       const Element = globalThis.Audio;
       if (typeof Element !== 'function' || live === undefined) throw new EgretError('AUDIO_HOST_UNAVAILABLE');
+      // Each stream has an element of its own, by design: the element is the one place its file is read
+      // at, and the graph can take an element once only. Releasing the sound lets it go; so does a
+      // stream that cannot be opened, so that the page stops fetching a file nothing will play.
       const element = new Element();
+      const letGo = (): void => {
+        try {
+          element.removeAttribute('src');
+          element.load();
+        } catch {
+          /* the failure that stopped the stream is the one told */
+        }
+      };
       element.preload = 'auto';
       // A file of another origin is asked for in the way that lets its samples into the graph, or not at all.
       element.crossOrigin = 'anonymous';
@@ -603,13 +614,22 @@ export function createWebAudioBackend(options: WebAudioBackendOptions = {}): Web
         };
         const failed = (): void => {
           done();
-          reject(element.error ?? new EgretError('AUDIO_STREAM_FAILED'));
+          // Read before letting go: loading again clears the element's error.
+          const cause = element.error ?? new EgretError('AUDIO_STREAM_FAILED');
+          letGo();
+          reject(cause);
         };
         element.addEventListener('loadedmetadata', loaded);
         element.addEventListener('error', failed);
         element.src = url;
       });
-      const node = live.createMediaElementSource(element);
+      let node: MediaElementAudioSourceNode;
+      try {
+        node = live.createMediaElementSource(element);
+      } catch (cause) {
+        letGo();
+        throw cause;
+      }
       const sound: AudioBackendSound = {
         duration: element.duration,
         channels: node.channelCount,

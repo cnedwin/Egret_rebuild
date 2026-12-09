@@ -33,6 +33,27 @@ export function allocateId3D(): number {
   return nextId++;
 }
 
+let renderBuilds = 0;
+/** The number of the next build of any render list; `Mesh3D.lastDrawnBuild` holds such numbers. */
+export function nextRenderBuild3D(): number {
+  return ++renderBuilds;
+}
+/** How many render lists have been built, in all. */
+export function renderBuilds3D(): number {
+  return renderBuilds;
+}
+
+const sharedResources = new WeakSet<object>();
+/** Mark a resource the engine itself shares between every node of a kind, such as the sprite quad. */
+export function shareResource3D<T extends object>(resource: T): T {
+  sharedResources.add(resource);
+  return resource;
+}
+/** True for a resource the engine shares between nodes; disposing a subtree leaves it alone. */
+export function isSharedResource3D(resource: object): boolean {
+  return sharedResources.has(resource);
+}
+
 export function requireFinite3D(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new World3DError('WORLD3D_INPUT_INVALID', field);
   return value;

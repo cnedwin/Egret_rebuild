@@ -344,6 +344,8 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   CLOCK_SOURCE_BACKWARDS: '交给 engine.advanceTime 的时间早于上一次。它接受的秒数不能倒退。',
   CLOCK_SOURCE_INVALID: '交给 engine.advanceTime 的时间不是大于等于零的有限秒数。',
   CLOCK_REENTRANT: '在时钟的 tick 回调里或捕获帧的过程中调用了 engine.advanceTime。',
+  CLOCK_TIME_SCALE_INVALID:
+    '交给 engine.clock.setTimeScale 的时间倍率不是 0 到 16 之间的有限数；1 表示按宿主给出的时间运行。',
   FRAME_LOOP_CLOSED: '帧循环已销毁。请新建一个。',
   ASSET_LOAD_FAILED: '提供者加载资源失败。它抛出的内容在 cause 中。',
   ASSET_PROVIDER_MISSING: '没有为这种资源类型注册提供者。请在获取之前用 engine.assets.register 注册。',

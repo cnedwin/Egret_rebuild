@@ -2,6 +2,7 @@
 import { meshEntries } from './rendering.mjs';
 // T1 adds one exact explicit DOM-free entry. Every retained rule above remains.
 const textPublicTypes = [
+  'TextShadow',
   'TextRasterRequestInput',
   'TextSourceLine',
   'TextRasterRequest',

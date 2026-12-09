@@ -95,6 +95,8 @@ What is different:
 
 On a page a stream is an `<audio>` element brought into the graph. A suspended output does not stop a media element by itself, so the adapter pauses it whenever the output does not run and plays it when it does: a paused game or a hidden page leaves it where it was. A fade out ends by the clock of the output, as it does for a decoded voice.
 
+Each `mixer.stream(url)` makes an element of its own, and the sound keeps it for its whole life. This is by design and the elements are not pooled. An element is the one place its file is read at, and Web Audio takes an element into a graph only once. A voice that ends leaves the element with its sound, because the sound can be played again. `sound.release()` and disposing the mixer let the element and its file go, and `maxSounds` bounds how many are held. A stream that cannot be opened also lets its element go, because the file did not load or the graph refused the element. The page then stops fetching a file that nothing will play. Opening the same address again makes another sound with another element, so keep the sound you have or release it.
+
 A host whose backend has no `openStream` refuses with `AUDIO_STREAM_UNSUPPORTED`. An output that renders ahead of time has none.
 
 ### Releasing

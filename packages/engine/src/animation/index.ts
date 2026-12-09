@@ -9,8 +9,10 @@ export type {
   SequenceControllerEvent,
   SequenceSeekRequest,
   SequenceControllerStatus,
-  SequenceController
+  SequenceController,
+  SequenceCullView
 } from './types.js';
+export { createSequenceCullView } from './sequenceCull.js';
 export { createSequenceResetSlot } from './sequenceResetSlot.js';
 export type {
   SequenceResetInitial,

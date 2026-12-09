@@ -10,8 +10,13 @@ import type { EngineContext } from '../ownership.js';
 import { claimOwner, prepareChildInsertion, publishPreparedChildInsertion } from '../ownership.js';
 import { childCountOf, parentOf, removeNode } from '../displayTreeState.js';
 import { assertManagedEdgeMutable } from '../ui/managedState.js';
+import { Event } from '../Event.js';
+import type { EventType } from '../Event.js';
 import { snapshotParagraphRequest } from './request.js';
+import { TextEvent, paragraphLinkAt, paragraphLinksOf } from './links.js';
 import type {
+  ParagraphActivationPoint,
+  ParagraphLink,
   ParagraphMetrics,
   ParagraphRequest,
   ParagraphRequestInput,
@@ -44,10 +49,18 @@ interface State {
   image: Bitmap | undefined;
   committed: PreparedParagraph | undefined;
   pending: Demand | undefined;
+  /** The links of the committed request, placed by its geometry. */
+  links: readonly ParagraphLink[];
+  /** One listener for each activation type, held while any caller holds it. */
+  readonly activations: Map<object, { holders: number; readonly stop: () => void }>;
 }
 const states = new WeakMap<object, State>();
 const useScope = Scope.prototype.use,
-  disposeContainer = DisplayObjectContainer.prototype.dispose;
+  disposeContainer = DisplayObjectContainer.prototype.dispose,
+  listen = DisplayObjectContainer.prototype.on,
+  dispatch = DisplayObjectContainer.prototype.dispatchEvent,
+  toLocal = DisplayObjectContainer.prototype.globalToLocal;
+const NO_LINKS: readonly ParagraphLink[] = Object.freeze([]);
 const creationToken = Symbol('egret.paragraph.factory');
 function stateOf(node: object): State {
   const s = states.get(node);
@@ -84,7 +97,9 @@ class ParagraphNode extends DisplayObjectContainer {
       metrics: undefined,
       image: undefined,
       committed: undefined,
-      pending: undefined
+      pending: undefined,
+      links: NO_LINKS,
+      activations: new Map()
     };
     states.set(this, s);
     live(s);
@@ -130,6 +145,8 @@ class ParagraphNode extends DisplayObjectContainer {
             live(s);
             if (s.revision !== revision || s.cache.generation() !== generation || controller.signal.aborted)
               throw new EgretError('PARAGRAPH_STALE');
+            // The links are shown with the image they were laid out for, and never before it.
+            const links = paragraphLinksOf(request, prepared.geometry);
             image = new Bitmap(prepared.lease);
             // The paragraph retires its internal bitmap; share Scope identity without
             // appending a retained Scope registration for every text replacement.
@@ -153,6 +170,7 @@ class ParagraphNode extends DisplayObjectContainer {
             if (previousImage && parentOf(previousImage) === this) removeNode(this, previousImage);
             s.image = image;
             s.committed = prepared;
+            s.links = links;
             s.metrics = prepared.metrics;
             s.committedRevision = revision;
             s.committedGeneration = generation;
@@ -192,6 +210,72 @@ class ParagraphNode extends DisplayObjectContainer {
       ...(s.committed?.geometry ? { geometry: s.committed.geometry } : {})
     });
   }
+  public getLinks(): readonly ParagraphLink[] {
+    return stateOf(this).links;
+  }
+  public linkAt(x: number, y: number): ParagraphLink | undefined {
+    return paragraphLinkAt(stateOf(this).links, x, y);
+  }
+  public activateLink(link: ParagraphLink): boolean {
+    const s = stateOf(this);
+    live(s);
+    // Only a link the paragraph shows now: one read before a later layout names text that may be gone.
+    if (!s.links.includes(link)) return false;
+    Reflect.apply(dispatch, this, [new Event(TextEvent.LINK, link)]);
+    return true;
+  }
+  public activateLinksWith<T extends ParagraphActivationPoint>(
+    type: EventType<T>,
+    options: Readonly<{ signal?: CancellationSignal }> = {}
+  ): () => void {
+    const s = stateOf(this);
+    live(s);
+    if (type === null || typeof type !== 'object' || options === null || typeof options !== 'object')
+      throw new EgretError('PARAGRAPH_REQUEST_INVALID');
+    const signal = options.signal;
+    if (signal?.aborted) return () => {};
+    let held = s.activations.get(type);
+    if (held === undefined) {
+      const stop = Reflect.apply(listen, this, [
+        type,
+        (event: Event<T>): void => {
+          // The paragraph itself was picked: an event on its way to or from another node is not its activation.
+          if (event.target !== this || s.disposed) return;
+          const payload: unknown = event.payload;
+          if (payload === null || typeof payload !== 'object') return;
+          const { globalX, globalY } = payload as ParagraphActivationPoint;
+          if (typeof globalX !== 'number' || !Number.isFinite(globalX)) return;
+          if (typeof globalY !== 'number' || !Number.isFinite(globalY)) return;
+          const point = Reflect.apply(toLocal, this, [globalX, globalY]) as { x: number; y: number };
+          const link = paragraphLinkAt(s.links, point.x, point.y);
+          if (link !== undefined) Reflect.apply(dispatch, this, [new Event(TextEvent.LINK, link)]);
+        }
+      ]) as () => void;
+      held = { holders: 0, stop };
+      s.activations.set(type, held);
+    }
+    const binding = held;
+    binding.holders++;
+    let holding = true;
+    const release = (): void => {
+      if (!holding) return;
+      holding = false;
+      signal?.removeEventListener('abort', release);
+      if (--binding.holders === 0 && s.activations.get(type) === binding) {
+        s.activations.delete(type);
+        binding.stop();
+      }
+    };
+    try {
+      signal?.addEventListener('abort', release, { once: true });
+      // A signal that aborts while its listener is added has ended this hold already.
+      if (signal?.aborted) release();
+    } catch (cause) {
+      release();
+      throw cause;
+    }
+    return release;
+  }
   public override dispose(): void {
     const s = stateOf(this);
     if (s.disposed) return;
@@ -200,6 +284,9 @@ class ParagraphNode extends DisplayObjectContainer {
     s.committed = undefined;
     s.image = undefined;
     s.request = undefined;
+    s.links = NO_LINKS;
+    // The node's own listeners end with it; the activations it held are forgotten.
+    s.activations.clear();
     // Scope closure cancels pending demand before native work can publish a late result.
     try {
       cancel(s, 'PARAGRAPH_DISPOSED');

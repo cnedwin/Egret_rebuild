@@ -57,7 +57,7 @@ region 域 Bitmap 使用完整逻辑四边形及虚拟透明 trim；page 域只�
 
 ## 材质与颜色解释
 
-材质保存 light RGBA、dark RGB、blend、samplingDomain、filter、addressU/V、regionIsolation、mipLevel、minFilter/magFilter、maxAnisotropy。默认恒等 light、零 dark、normal、region、nearest、clamp-to-edge、bounded、mip 0、各向异性 1。支持 nearest/linear，要求 minFilter = magFilter = filter。region 只支持 clamp，page 额外支持 repeat/mirror-repeat。不支持的请求明确拒绝。page 域 isolation 使用 bounded 占位值，strict 只用于区域隔离。
+材质保存 light RGBA、dark RGB、blend、samplingDomain、filter、addressU/V、regionIsolation、mipLevel、minFilter/magFilter、maxAnisotropy。默认恒等 light、零 dark、normal、region、nearest、clamp-to-edge、bounded、mip 0、各向异性 1。支持 nearest/linear，要求 minFilter = magFilter = filter。region 每个轴支持 clamp 或 repeat，page 另外支持 mirror-repeat。region 以其未裁边逻辑尺寸为周期重复：每个逻辑 tap 索引先折回 [0, 逻辑范围)，再做 trim、内容和 quarter-turn 映射，因此每一块中被裁掉的边都是透明的，也不会读取 packed 内容以外的纹素。重复的 region 在 linear 时无论隔离方式都读取四个折回的整数 tap，在 nearest 时读取一个折回的 tap；使用较小副本时，每个 tap 按该级别的范围折回，级别可达范围保证这一点精确成立。其坐标按 8,192 个纹素检查，与重复的 page 相同。不支持的请求明确拒绝。page 域 isolation 使用 bounded 占位值，strict 只用于区域隔离。
 
 `mipmapFilter` 默认为 `none`。设为 `linear`（只能配合 linear 过滤）时，画得比纹素小的图片从页面的多级缩小副本采样，并在最近的两级之间混合。帧中只要有绘制这样采样某个页面，准备阶段就为该页生成全部层级，直到 1 个纹素；每级为上一级的一半并向下取整，其字节计入每帧页面上限。每级纹素是上一级 2×2 纹素在线性光、预乘 alpha 下的平均值，再按页面原有编码存储。两个 Host 都上传全部层级，并用显式层级读取。整页、未旋转、无裁边的绘制可读取所有层级，坐标按各级尺寸缩放。与其他区域共用页面的区域，只读取打包矩形、裁边和逻辑尺寸各边都能整除的层级，因此这些层级里不会混入相邻区域的纹素。第 0 级采样与不使用副本时相同。`examples/mipmaps/verify.mjs` 会在浏览器中绘制 `examples/mipmaps` 并读取像素。
 
@@ -97,7 +97,7 @@ g = min(1, max(0, r - t + 0.5), max(0, t + w + 0.5 - r))
 
 ```
 
-bounded linear 将 c 按 quarter-turn 映射到 packed 页坐标，采样结果乘 gx*gy。strict 使用四个整数逻辑 tap，在加权前处理透明 trim 和整数旋转。nearest 使用固定 floor 规则和整数读取。page 域直接寻址源页，在采样阶段处理 clamp/repeat/mirror；顶点插值前不做 clamp 或 wrap。POT/NPOT 采用相同策略，描述不要求图集留边。
+bounded linear 将 c 按 quarter-turn 映射到 packed 页坐标，采样结果乘 gx*gy。strict 使用四个整数逻辑 tap，在加权前处理透明 trim 和整数旋转。nearest 使用固定 floor 规则和整数读取。page 域直接寻址源页，在采样阶段处理 clamp/repeat/mirror；重复的 region 在同一阶段折回其逻辑 tap。顶点插值前不做 clamp 或 wrap。POT/NPOT 采用相同策略，描述不要求图集留边。
 
 WebGPU hardware linear 先解码 sRGB texel 再过滤。bounded region 路径接受下述有限质量目标，不承诺所有情况邻区贡献严格为零；strict 整数读取保持 texel 索引边界。采样后 RGB 限于 alpha 只是数值保护。WebGL2 的适用规范允许不同 sRGB 过滤顺序，因此可通过手动解码/过滤执行相同页参考。
 
@@ -196,11 +196,13 @@ WebGPU hardware linear 先解码 sRGB texel 再过滤。bounded region 路径接
 
 顶点 stride 为52字节：position float32x2 位于0，UV float32x2 位于8，light float32x4 位于16，dark float32x3 位于32，44处是一个 float32x2，存放该绘制的区域在区域表窗口内的位置，以及该绘制的透明度。这两个值在一次绘制的所有顶点上相同，不经插值直接到达片元阶段。128字节 draw uniform 为八个对齐 vec4，只放整批相同的内容：viewport位于0，light/tint位于16，dark位于32，八个纹理单元各自的页位于48和64，采样域位于80处的最后一个值，采样策略位于96，执行数据位于112。48和64处的八个值按纹理单元给出该单元所持页在帧内的索引，不持页的单元为 0xffffffff；不带区域的绘制，这八个值为零。0处的后两个值、80处的前三个值、112处的前两个值为零；在不同区域、不同页可以合批之前，这些位置放的是透明度、区域和页的尺寸。未使用padding为零；opacity、顶点alpha和材质alpha各应用一次，顺序与原来相同。即使合批减少物理分配，每个逻辑draw仍收128字节uniform费用。
 
-区域表按帧内顺序为每个区域存放十二个 uint32：逻辑宽高、trim 的 x 和 y；按逻辑方向的内容宽高、packed 的 x 和 y；四分之一转数、区域所在页在帧内的索引，以及该页的宽和高。帧内只要有带区域的绘制，区域表就随该帧上传一次，占一个 uniform buffer，按帧内每个区域48字节收费。绘制在顶点阶段通过一个窗口读取它，一个窗口是连续的341个区域，共16,368字节，这是每个 WebGL2 上下文都保证的 uniform block 大小能容纳的最大数量。不超过341个区域的帧只有一个窗口。更大的帧有多个窗口，下一个绘制的区域落在另一个窗口时，当前这一批结束。不带区域的绘制不读区域表；没有带区域绘制的帧不上传区域表。
+区域表按帧内顺序为每个区域存放十二个 uint32：逻辑宽高、trim 的 x 和 y；按逻辑方向的内容宽高、packed 的 x 和 y；四分之一转数、区域所在页在帧内的索引，以及该页的宽和高。帧内只要有带区域的绘制，区域表就随该帧上传一次，放在一个 uniform buffer 中，按帧内每个区域48字节收费。绘制在顶点阶段通过一个窗口读取它，一个窗口是连续的341个区域，共16,368字节，这是每个 WebGL2 上下文都保证的 uniform block 大小能容纳的最大数量。不超过341个区域的帧只有一个窗口。更大的帧有多个窗口，下一个绘制的区域落在另一个窗口时，当前这一批结束。不带区域的绘制不读区域表；没有带区域绘制的帧不上传区域表。
 
 只有一张页的一批由带一个页纹理的管线绘制，直接读取该纹理。有二到八张页的一批由第二条管线绘制，它带八个页纹理：顶点阶段在 draw uniform 中找出其值等于区域行内页索引的纹理单元，片元阶段读取该单元。对页的每次读取都指定了层级，所以这种选择不需要导数。这一批没有指明的单元仍持有这一批的第一张页，永远不会被选中。两条管线用相同的页纹素算出相同的值。Host 要求设备或上下文提供八个纹理单元。
 
-在 WebGPU 中，窗口是带区域绘制的第二个 bind group 里唯一的绑定，按帧内用到的每个 pipeline 和窗口各创建一个；各窗口在区域表 buffer 中从16,384字节的整数倍处开始。共享 WebGPU Host 要求 maxBindGroups ≥ 2、maxVertexAttributes ≥ 5、maxVertexBufferArrayStride ≥ 52、maxUniformBuffersPerShaderStage ≥ 2、maxUniformBufferBindingSize ≥ 16,368、maxBindGroupsPlusVertexBuffers ≥ 3、maxInterStageShaderVariables ≥ 8、maxBindingsPerBindGroup ≥ 10、maxSampledTexturesPerShaderStage ≥ 8，均在 WebGPU 默认限制之内；设备低于这些值时，在配置任何目标之前拒绝。blend/output策略及资源/会话身份继续作为完整独立key字段。
+在 WebGPU 中，窗口是带区域绘制的第二个 bind group 里唯一的绑定，按帧内用到的每个 pipeline 和窗口各创建一个；各窗口从区域表在其 buffer 中的位置起，位于16,384字节的整数倍处。共享 WebGPU Host 要求 maxBindGroups ≥ 2、maxVertexAttributes ≥ 5、maxVertexBufferArrayStride ≥ 52、maxUniformBuffersPerShaderStage ≥ 2、maxUniformBufferBindingSize ≥ 16,368、maxBindGroupsPlusVertexBuffers ≥ 3、maxInterStageShaderVariables ≥ 8、maxBindingsPerBindGroup ≥ 10、maxSampledTexturesPerShaderStage ≥ 8，均在 WebGPU 默认限制之内；设备低于这些值时，在配置任何目标之前拒绝。blend/output策略及资源/会话身份继续作为完整独立key字段。
+
+**上传。** 帧的顶点行和块如何到达 GPU 不属于它的逻辑收费，逻辑收费不变。WebGPU Host 把一帧的全部顶点行按批次依次写入一个 vertex buffer，只调用一次 `writeBuffer`；每个绘制给出它在其中的第一个顶点，一个 pass 只绑定这个 buffer 一次。它把每个绘制的块、区域表、每个效果组和每个保留图层的块写入一个 uniform buffer，也只调用一次 `writeBuffer`，每一块都从256字节的整数倍处开始，这是所有设备都接受的绑定偏移对齐；共用一个块的绘制共用它的位置，偏移是绑定缓存键的一部分。这两个 buffer 都按尺寸档向保留机制申请：从4 KiB起的下一个2的幂，最大为设备允许的最大 buffer。因此，顶点行与上一帧不同的帧也能取得已完成的帧归还的 buffer，证明、栅栏和联合上限与原来相同。超过设备最大 buffer 的帧在一个 buffer 写满处换用同类的另一个 buffer，任何一部分都不会被拆到两个 buffer 中。WebGL2 Host 为每条记录保留一个 vertex buffer、一个 uniform buffer 和一个区域表 buffer，先把内容复制成一整块，再各用一次 `bufferSubData` 写入：顶点行依次排列，块按对齐后的步长排列，区域表写到最后一行为止。分阶段上传写入同样的块，按整行或16字节的值分段写入。
 
 帧元数据另设32 MiB逻辑上限：header256，五张表各24+8*length，page96、region128、material192、draw192、barrier64，自有clip值80，clip-array为24+8*length。载荷单独计费，共享不可变clip值计一次但每个引用均收费。这不限制调用方保留帧总量，也不表示实际堆内存上界。
 

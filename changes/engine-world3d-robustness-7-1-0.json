@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "World3D 7.1: lost WebGPU devices replaced, render targets that read themselves, cut-out shadows and KTX2 cube maps",
+    "body": "A WebGPU renderer whose device is lost now draws on after `renderer.restoreDevice(device?)` gives it another one, making every GPU object again from the scene, and `createWorld3DApp` does that by itself: its frame loop keeps running, frames are refused while the device is gone, and `onError` is told only when no device comes after three tries or the device is lost a fourth time within a minute. WebGL2 apps go on through a lost context as before.\n\nWhile a renderer draws into a render target, a material that samples that same target reads transparent black instead of causing a WebGPU validation error or a WebGL2 feedback loop. A custom fragment hook whose source uses `discard` also runs in shadow and depth passes, so cut-out materials cast cut-out shadows; WebGPU makes that pipeline in the background and keeps the solid shadow until it is ready or when the hook cannot be built there. `parseKtx2Cube3D` reads KTX2 cube maps in RGBA8 or block-compressed formats, and both renderers upload compressed cube faces with their stored levels.\n\nPast four spot lights, a frame keeps those whose cone reaches into the camera's view before nearer ones that light nothing it sees. A WebGL2 half-float target the context lists but cannot complete is stored in 8 bits instead of failing, and so are the half-float targets after it. The blended parts of one mesh are drawn in the order of their first index."
+  },
+  "zh": {
+    "title": "World3D 7.1：替换丢失的 WebGPU 设备、读取自身的渲染目标、镂空阴影与 KTX2 立方体贴图",
+    "body": "WebGPU 渲染器丢失设备后，`renderer.restoreDevice(device?)` 为它提供另一个设备，它根据场景重新创建所有 GPU 对象并继续绘制；`createWorld3DApp` 会自动完成这一过程：帧循环保持运行，设备缺失期间的帧被拒绝，只有三次尝试都得不到设备或一分钟内第四次丢失设备时才通知 `onError`。WebGL2 应用照旧度过上下文丢失。\n\n渲染器绘制某个渲染目标时，采样同一目标的材质改为读取透明黑色，不再造成 WebGPU 校验错误或 WebGL2 反馈环。源码使用 `discard` 的自定义片元钩子也会在阴影和深度通道中运行，镂空材质因此投下镂空的阴影；WebGPU 在后台创建该管线，在其就绪前或钩子无法在这些通道中构建时保持实心阴影。`parseKtx2Cube3D` 读取 RGBA8 或块压缩格式的 KTX2 立方体贴图，两个渲染器都会连同已存储的层级上传压缩立方体面。\n\n聚光灯超过四盏时，每帧先保留光锥照入相机视野的灯，而不是照不到所见之处的较近的灯。上下文列出但无法使其完整的 WebGL2 半浮点目标改用 8 位存储而不再失败，此后的半浮点目标也是如此。同一网格的各个混合部分按起始索引的顺序绘制。"
+  }
+}

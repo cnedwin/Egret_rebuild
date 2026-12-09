@@ -1,5 +1,5 @@
 import { EgretError } from '../EgretError.js';
-import type { TextRasterRequest, TextRasterRequestInput } from './types.js';
+import type { TextRasterRequest, TextRasterRequestInput, TextShadow } from './types.js';
 
 declare const invocationBrand: unique symbol;
 declare const snapshotBrand: unique symbol;
@@ -52,8 +52,27 @@ interface Fields {
   readonly fillColor: unknown;
   readonly strokeWidth: unknown;
   readonly strokeColor: unknown;
+  readonly shadow: ShadowFields | undefined;
 }
-interface Normalized extends TextRasterRequestInput {
+/** The fields of a shadow as they were read, or a value that was not a record. */
+interface ShadowFields {
+  readonly record: boolean;
+  readonly color: unknown;
+  readonly alpha: unknown;
+  readonly offsetX: unknown;
+  readonly offsetY: unknown;
+  readonly blur: unknown;
+}
+/** A shadow as admitted: every field present, and an alpha above zero. */
+interface NormalizedShadow {
+  readonly color: number;
+  readonly alpha: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blur: number;
+}
+interface Normalized extends Omit<TextRasterRequestInput, 'shadow'> {
+  readonly shadow?: NormalizedShadow;
   readonly providerIdentity: string;
   readonly fontGeneration: number;
   readonly lineCount: number;
@@ -150,6 +169,7 @@ export function snapshotTextRasterRequest(
   let text: unknown, fontFamily: unknown, fontSize: unknown, fontWeight: unknown;
   let fontStyle: unknown, lineHeight: unknown, locale: unknown, direction: unknown;
   let density: unknown, fillColor: unknown, strokeWidth: unknown, strokeColor: unknown;
+  let shadow: ShadowFields | undefined;
   try {
     text = input.text;
     fontFamily = input.fontFamily;
@@ -163,6 +183,21 @@ export function snapshotTextRasterRequest(
     fillColor = input.fillColor;
     if ('strokeWidth' in input) strokeWidth = input.strokeWidth;
     if ('strokeColor' in input) strokeColor = input.strokeColor;
+    if ('shadow' in input) {
+      // Each field of the shadow is read once, here, like the fields of the request.
+      const value: unknown = input.shadow;
+      if (value !== undefined) {
+        const record = typeof value === 'object' && value !== null ? (value as TextShadow) : undefined;
+        shadow = {
+          record: record !== undefined,
+          color: record?.color,
+          alpha: record?.alpha,
+          offsetX: record?.offsetX,
+          offsetY: record?.offsetY,
+          blur: record?.blur
+        };
+      }
+    }
   } catch (cause) {
     throw createTextValueFailure(invocation, 'TEXT_REQUEST_INVALID', cause);
   }
@@ -182,7 +217,8 @@ export function snapshotTextRasterRequest(
       density,
       fillColor,
       strokeWidth,
-      strokeColor
+      strokeColor,
+      shadow
     }
   ]);
   return value;
@@ -227,6 +263,28 @@ function numeric(
   }
   return value === 0 ? 0 : value;
 }
+/** A shadow with its defaults; undefined for one of alpha 0, which draws nothing and keys nothing. */
+function textShadow(fields: ShadowFields, invocation: TextValueInvocation): NormalizedShadow | undefined {
+  if (!fields.record) invalid(invocation, 'Text shadow must be a record');
+  const color = numeric(fields.color, 0, 0xffffff, true, 'Shadow color', invocation);
+  const alpha = fields.alpha === undefined ? 1 : numeric(fields.alpha, 0, 1, false, 'Shadow alpha', invocation);
+  const offsetX =
+    fields.offsetX === undefined ? 0 : numeric(fields.offsetX, -512, 512, false, 'Shadow offset', invocation);
+  const offsetY =
+    fields.offsetY === undefined ? 0 : numeric(fields.offsetY, -512, 512, false, 'Shadow offset', invocation);
+  const blur = fields.blur === undefined ? 0 : numeric(fields.blur, 0, 128, false, 'Shadow blur', invocation);
+  return alpha === 0 ? undefined : freeze({ color, alpha, offsetX, offsetY, blur });
+}
+function sameShadow(a: NormalizedShadow | undefined, b: NormalizedShadow | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return (
+    a.color === b.color &&
+    a.alpha === b.alpha &&
+    a.offsetX === b.offsetX &&
+    a.offsetY === b.offsetY &&
+    a.blur === b.blur
+  );
+}
 function sourceLineCount(text: string, invocation: TextValueInvocation): number {
   let count = 1;
   for (let i = 0; i < text.length; i++) {
@@ -245,7 +303,8 @@ export function summarizeTextRasterRequest(
   providerIdentity: string,
   fontGeneration: number,
   invocation: TextValueInvocation,
-  supportsStroke = false
+  supportsStroke = false,
+  supportsShadow = false
 ): TextRasterRequestSummary {
   openInvocation(invocation);
   const fields = apply(weakGet, snapshots, [snapshot]) as Fields | undefined;
@@ -281,8 +340,14 @@ export function summarizeTextRasterRequest(
   const strokeColor =
     fields.strokeColor === undefined ? 0 : numeric(fields.strokeColor, 0, 0xffffff, true, 'Stroke color', invocation);
   if (strokeWidth > 0 && !supportsStroke) invalid(invocation, 'Provider does not support text outlines');
+  const shadow = fields.shadow === undefined ? undefined : textShadow(fields.shadow, invocation);
+  if (shadow !== undefined && !supportsShadow) invalid(invocation, 'Provider does not support text shadows');
+  // A shadow is five more numbers to keep and compare.
   const metadataBytes =
-    512 + 2 * (text.length + fontFamily.length + locale.length + providerIdentity.length) + 128 * lineCount;
+    512 +
+    2 * (text.length + fontFamily.length + locale.length + providerIdentity.length) +
+    128 * lineCount +
+    (shadow === undefined ? 0 : 64);
   const data: Normalized = {
     text,
     fontFamily,
@@ -295,6 +360,7 @@ export function summarizeTextRasterRequest(
     density,
     fillColor,
     ...(strokeWidth > 0 ? { strokeWidth, strokeColor } : {}),
+    ...(shadow === undefined ? {} : { shadow }),
     providerIdentity,
     fontGeneration,
     lineCount,
@@ -325,7 +391,8 @@ export function createTextFieldRequestInput(
     direction: data.direction,
     density: data.density,
     fillColor: data.fillColor,
-    ...(data.strokeWidth === undefined ? {} : { strokeWidth: data.strokeWidth, strokeColor: data.strokeColor })
+    ...(data.strokeWidth === undefined ? {} : { strokeWidth: data.strokeWidth, strokeColor: data.strokeColor }),
+    ...(data.shadow === undefined ? {} : { shadow: data.shadow })
   });
 }
 
@@ -363,6 +430,7 @@ export function createOwnedTextRasterRequest(
     density: data.density,
     fillColor: data.fillColor,
     ...(data.strokeWidth === undefined ? {} : { strokeWidth: data.strokeWidth, strokeColor: data.strokeColor }),
+    ...(data.shadow === undefined ? {} : { shadow: data.shadow }),
     profile: 'canvas-explicit-lines-v1',
     providerIdentity: data.providerIdentity,
     fontGeneration: data.fontGeneration,
@@ -411,6 +479,7 @@ export function matchesTextRasterRequestSummary(
     current.density === candidate.density &&
     current.fillColor === candidate.fillColor &&
     current.strokeWidth === candidate.strokeWidth &&
-    current.strokeColor === candidate.strokeColor
+    current.strokeColor === candidate.strokeColor &&
+    sameShadow(current.shadow, candidate.shadow)
   );
 }

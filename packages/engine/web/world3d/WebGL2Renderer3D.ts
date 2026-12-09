@@ -21,13 +21,20 @@ import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/wo
 import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
+  hookDiscards3D,
   outputToneMapping3D,
   planShadows3D,
   TILED_LIGHTS_3D,
   writeFrameBlock3D,
   writeTiledLights3D
 } from './frame3D.js';
-import { createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D, POST_VERTEX_GLSL_3D } from './post3D.js';
+import {
+  chainSettings3D,
+  createPostProcessSettings3D,
+  outlineActive3D,
+  postViewFromCamera3D,
+  POST_VERTEX_GLSL_3D
+} from './post3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGL23D } from './postWebGL23D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
@@ -132,6 +139,16 @@ interface ShadowAtlas3D {
   readonly framebuffer: WebGLFramebuffer;
   readonly size: number;
 }
+/** Multisampled color and depth a post-processed scene is drawn into, then resolved into the chain's target. */
+interface Multisample3D {
+  readonly framebuffer: WebGLFramebuffer;
+  readonly color: WebGLRenderbuffer;
+  readonly depth: WebGLRenderbuffer;
+  readonly width: number;
+  readonly height: number;
+  readonly samples: number;
+  readonly format: number;
+}
 
 /** Draws 3D scenes with WebGL2: set its size, render a scene from a camera, and read what it drew. */
 export class WebGL2Renderer3D implements Renderer3D {
@@ -165,8 +182,16 @@ export class WebGL2Renderer3D implements Renderer3D {
     shadowMaps: 0,
     programs: 0,
     geometries: 0,
-    textures: 0
+    textures: 0,
+    postSamples: 1
   };
+  #multisample: Multisample3D | undefined;
+  // The settings the chain runs with when FXAA stands in for multisampling the device does not give.
+  readonly #chainSettings = createPostProcessSettings3D();
+  // Samples a multisampled scene gets in each color format on this context, once asked.
+  readonly #sampleCounts = new Map<number, number>();
+  // While a post-processed scene is multisampled, drawing into the chain's target goes here instead.
+  #drawFramebuffer: WebGLFramebuffer | undefined;
   readonly #gl: WebGL2RenderingContext;
   readonly #alpha: boolean;
   readonly #options: WebGL2Renderer3DOptions;
@@ -248,6 +273,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#resources = new GpuResources3D(gl);
       this.#post?.dispose(true);
       this.#post = undefined;
+      this.#multisample = this.#drawFramebuffer = undefined;
+      this.#sampleCounts.clear();
       this.clearMaterialPrograms();
       this.#frameBuffer = this.#emptyVao = null;
       this.#tiledTexture = null;
@@ -698,12 +725,29 @@ export class WebGL2Renderer3D implements Renderer3D {
     }
   }
 
+  /** Draw one view; while it is drawn into `target`, materials that read that target read transparent black. */
   private renderView(
     scene: Scene3D,
     camera: Camera3D,
     target?: RenderTarget3D,
     passKind: World3DPassKind = 'color',
     reflection?: PlanarReflectionPass3D
+  ): boolean {
+    const resources = this.#resources,
+      drawing = resources.drawing;
+    resources.drawing = target;
+    try {
+      return this.drawView(scene, camera, target, passKind, reflection);
+    } finally {
+      resources.drawing = drawing;
+    }
+  }
+  private drawView(
+    scene: Scene3D,
+    camera: Camera3D,
+    target: RenderTarget3D | undefined,
+    passKind: World3DPassKind,
+    reflection: PlanarReflectionPass3D | undefined
   ): boolean {
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
     const gl = this.#gl,
@@ -735,7 +779,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     try {
       if (target) {
         const entry = this.#resources.target(target, this.isPresentationTarget(target));
-        gl.bindFramebuffer(gl.FRAMEBUFFER, entry.framebuffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.#drawFramebuffer ?? entry.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -812,7 +856,45 @@ export class WebGL2Renderer3D implements Renderer3D {
       height = target ? target.height : gl.drawingBufferHeight;
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
-    if (this.isContextLost || !this.renderView(scene, camera, post.scene)) return false;
+    if (this.isContextLost) return false;
+    // Made first, so a half-float scene the context refuses has already fallen back to 8 bits when the
+    // multisampled storage picks its format below.
+    this.#resources.target(post.scene);
+    // The chain's scene target is half-float where float color buffers can be drawn, else sRGB bytes.
+    const multisample = this.postProcess.msaa
+      ? this.multisample(
+          post.scene.width,
+          post.scene.height,
+          this.#resources.floatTargets ? gl.RGBA16F : gl.SRGB8_ALPHA8
+        )
+      : undefined;
+    this.info.postSamples = multisample?.samples ?? 1;
+    this.#drawFramebuffer = multisample?.framebuffer;
+    let drawn: boolean;
+    try {
+      drawn = this.renderView(scene, camera, post.scene);
+    } finally {
+      this.#drawFramebuffer = undefined;
+    }
+    if (!drawn) return false;
+    if (multisample) {
+      // Color and depth both: depth-reading passes need the resolved depth of the same picture.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, multisample.framebuffer);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.#resources.target(post.scene).framebuffer);
+      gl.blitFramebuffer(
+        0,
+        0,
+        multisample.width,
+        multisample.height,
+        0,
+        0,
+        multisample.width,
+        multisample.height,
+        gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT,
+        gl.NEAREST
+      );
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
     const output = target ? this.#resources.target(target, this.isPresentationTarget(target)).framebuffer : null;
     // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
     // Outlined objects are drawn once more, flat white, into a mask the composite traces.
@@ -855,7 +937,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         height,
         output,
         target !== undefined && !this.isPresentationTarget(target),
-        this.postProcess,
+        chainSettings3D(this.postProcess, multisample?.samples ?? 1, this.#chainSettings),
         target?.format === 'rgba16f' ? 'none' : this.toneMapping,
         (this.#emptyVao ??= gl.createVertexArray())
       );
@@ -867,10 +949,87 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.resetState();
     return true;
   }
+  /**
+   * Multisampled storage for a post-processed scene of this size and color format: the most samples up to 4 that the
+   * context lists for both the format and 24-bit depth. Undefined where it lists none, or once storage of a listed
+   * count would not complete, after which this format is drawn single-sampled.
+   */
+  private multisample(width: number, height: number, format: number): Multisample3D | undefined {
+    const gl = this.#gl;
+    let samples = this.#sampleCounts.get(format);
+    if (samples === undefined) {
+      samples = 1;
+      try {
+        const color = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array | null,
+          depth = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, gl.SAMPLES) as Int32Array | null;
+        if (color && depth)
+          for (const count of color) if (count > samples && count <= 4 && depth.includes(count)) samples = count;
+      } catch {
+        samples = 1;
+      }
+      this.#sampleCounts.set(format, samples);
+    }
+    if (samples < 2) return undefined;
+    const current = this.#multisample;
+    if (
+      current &&
+      current.width === width &&
+      current.height === height &&
+      current.samples === samples &&
+      current.format === format
+    )
+      return current;
+    this.releaseMultisample();
+    const framebuffer = gl.createFramebuffer(),
+      color = gl.createRenderbuffer(),
+      depth = gl.createRenderbuffer();
+    const made = { framebuffer, color, depth, width, height, samples, format };
+    if (!framebuffer || !color || !depth) {
+      this.releaseMultisample(made);
+      return undefined;
+    }
+    const previous = gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, width, height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, previous);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!complete) {
+      this.releaseMultisample(made);
+      // A lost context says nothing about the device; ask again after it is restored.
+      if (!gl.isContextLost()) this.#sampleCounts.set(format, 1);
+      return undefined;
+    }
+    return (this.#multisample = made as Multisample3D);
+  }
+  private releaseMultisample(
+    storage:
+      | {
+          readonly framebuffer: WebGLFramebuffer | null;
+          readonly color: WebGLRenderbuffer | null;
+          readonly depth: WebGLRenderbuffer | null;
+        }
+      | undefined = this.#multisample
+  ): void {
+    if (storage === this.#multisample) this.#multisample = undefined;
+    if (!storage || this.isContextLost) return;
+    const gl = this.#gl;
+    if (storage.framebuffer) gl.deleteFramebuffer(storage.framebuffer);
+    if (storage.color) gl.deleteRenderbuffer(storage.color);
+    if (storage.depth) gl.deleteRenderbuffer(storage.depth);
+  }
   /** Copy the output drawn so far into a texture on the scene-color unit. */
   private grabScene(target: RenderTarget3D | undefined): boolean {
+    // A multisampled scene is resolved by the copy below, which a blit between these formats allows.
     const gl = this.#gl,
-      source = target ? this.#resources.target(target, this.isPresentationTarget(target)).framebuffer : null;
+      source = target
+        ? (this.#drawFramebuffer ?? this.#resources.target(target, this.isPresentationTarget(target)).framebuffer)
+        : null;
     const width = target ? target.width : gl.drawingBufferWidth,
       height = target ? target.height : gl.drawingBufferHeight;
     const format = this.isPresentationTarget(target)
@@ -1164,14 +1323,32 @@ export class WebGL2Renderer3D implements Renderer3D {
     let program = cache.variants.get(variant);
     if (program) return program;
     const { key, sources } = this.programRequest(material, variant);
-    program = this.#resources.program(key, sources);
+    try {
+      program = this.#resources.program(key, sources);
+    } catch (cause) {
+      // A hook written for the color pass may name what a depth pass leaves out; such a depth program is drawn
+      // without the hook, as before hooks ran there, until the material changes.
+      if (
+        !(cause instanceof World3DError && cause.code === 'WORLD3D_SHADER_FAILED') ||
+        (variant & V.depthOnly) === 0 ||
+        !hookDiscards3D(material.shader?.glsl)
+      )
+        throw cause;
+      const plain = this.programRequest(material, variant, false);
+      program = this.#resources.program(plain.key, plain.sources);
+    }
     cache.variants.set(variant, program);
     return program;
   }
-  private programRequest(material: Material3D, variant: number): ProgramRequest3D {
+  private programRequest(material: Material3D, variant: number, depthHook = true): ProgramRequest3D {
     const depthOnly = (variant & V.depthOnly) !== 0;
     const defines = buildMaterialDefinesWebGL23D(material, variant, depthOnly);
-    const custom = depthOnly ? undefined : material.shader?.glsl,
+    // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
+    const custom = depthOnly
+        ? depthHook && hookDiscards3D(material.shader?.glsl)
+          ? material.shader?.glsl
+          : undefined
+        : material.shader?.glsl,
       customVertex = material.shader?.glslVertex;
     const customNormal =
       depthOnly || material.shading === 'unlit' || material.shading === 'matcap'
@@ -1565,6 +1742,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (this.isContextLost) {
       this.#post?.dispose(true);
       this.#post = undefined;
+      this.#multisample = undefined;
       this.#resources.reset();
       return;
     }
@@ -1591,6 +1769,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       gl.deleteFramebuffer(this.#sceneDepth.framebuffer);
       this.#sceneDepth = undefined;
     }
+    this.releaseMultisample();
   }
 }
 

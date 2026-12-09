@@ -52,8 +52,10 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
     drag = o.drag ?? 0,
     seed0 = o.seed ?? 1,
     running0 = o.running ?? true,
-    duration = o.duration;
+    duration = o.duration,
+    align = o.alignToDirection ?? false;
   if (
+    typeof align !== 'boolean' ||
     !Number.isSafeInteger(maxParticles) ||
     maxParticles < 1 ||
     maxParticles > 16384 ||
@@ -161,7 +163,8 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
         px += Math.cos(a) * r;
         py += Math.sin(a) * r;
       }
-      const direction = (pick(angle) * Math.PI) / 180,
+      const degrees = pick(angle),
+        direction = (degrees * Math.PI) / 180,
         v = pick(speed),
         at = alive * STRIDE;
       data[at + X] = px;
@@ -172,7 +175,9 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
       data[at + LIFE] = pick(lifetime);
       data[at + S0] = pick(startScale);
       data[at + S1] = pick(endScale);
-      data[at + R0] = pick(rotation0);
+      // Aligned, the turn picked is an offset from the way it sets off; the picks stay in the same order either way.
+      const offset = pick(rotation0);
+      data[at + R0] = align ? degrees + (v < 0 ? 180 : 0) + offset : offset;
       data[at + SPIN] = pick(spin);
       alive++;
       born++;

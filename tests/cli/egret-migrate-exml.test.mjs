@@ -226,3 +226,41 @@ test('unsupported alignments, wrap modes, tile orientations and root attributes 
   ])
     assert.throws(() => compileExml(source), { code: 'MIGRATE_EXML_UNSUPPORTED' }, source);
 });
+
+test('a repeat image fill converts with its authored value, which the bridge tiles, and is no finding', () => {
+  const file = 'resource/skins/Field.exml';
+  const source =
+    '<e:Skin xmlns:e="' +
+    namespace +
+    '" class="skins.Field" states="up,down">\n' +
+    '  <e:Image id="grass" source="grass_png" width="64" height="32" fillMode="repeat"/>\n' +
+    '  <e:Group>\n' +
+    '    <e:Image source="stone_png" fillMode="clip" fillMode.down="repeat"/>\n' +
+    '  </e:Group>\n' +
+    '</e:Skin>';
+  const findings = [],
+    result = compileExml(source, { path: file, findings });
+  // The descriptor tree holds the authored value, plainly and as a state override; nothing is reported.
+  assert.deepEqual(result, compileExml(source, { path: file }));
+  assert.deepEqual(Object.keys(result), ['className', 'root', 'sourcePath']);
+  const [grass, group] = result.root.children;
+  assert.equal(grass.properties.fillMode, 'repeat');
+  assert.deepEqual(group.children[0].properties, { source: 'stone_png', fillMode: 'clip' });
+  assert.deepEqual(group.children[0].overrides, { down: { fillMode: 'repeat' } });
+  assert.deepEqual(findings, []);
+  // An inline button skin and theme discovery report nothing either.
+  const files = new Map([
+    ['resource/default.thm.json', JSON.stringify({ skins: {}, exmls: [file, 'resource/skins/Button.exml'] })],
+    [file, source],
+    [
+      'resource/skins/Button.exml',
+      skin('<e:Button><e:skinName><e:Skin><e:Image id="face" fillMode="repeat"/></e:Skin></e:skinName></e:Button>')
+    ]
+  ]);
+  const read = key => ({ bytes: Buffer.from(files.get(key)) });
+  const gathered = [],
+    theme = discoverLegacySkins(read, undefined, { findings: gathered });
+  assert.deepEqual(gathered, []);
+  assert.deepEqual(theme, discoverLegacySkins(read));
+  assert.equal(Object.hasOwn(theme, 'findings'), false);
+});

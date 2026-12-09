@@ -7,6 +7,21 @@ declare const requestBrand: unique symbol;
 declare const planBrand: unique symbol;
 declare const cacheBrand: unique symbol;
 
+/**
+ * A shadow cast by the text: its colour and opacity, how far it falls and how soft it is. Distances are stage units,
+ * so the shadow looks the same at every raster density.
+ */
+export interface TextShadow {
+  /** 0xRRGGBB. */
+  readonly color: number;
+  /** 0 to 1. Defaults to 1; a shadow of 0 is no shadow. */
+  readonly alpha?: number;
+  /** How far it falls to the right and down, -512 to 512. Default to 0. */
+  readonly offsetX?: number;
+  readonly offsetY?: number;
+  /** How soft its edge is, 0 to 128, as the blur of a canvas shadow: a Gaussian whose deviation is half of it. Defaults to 0. */
+  readonly blur?: number;
+}
 export interface TextRasterRequestInput {
   readonly text: string;
   readonly fontFamily: string;
@@ -21,6 +36,8 @@ export interface TextRasterRequestInput {
   /** Outline radius in stage units. Zero draws only the fill. */
   readonly strokeWidth?: number;
   readonly strokeColor?: number;
+  /** A shadow under the fill and the outline. Its extent is part of the ink, the raster and the bytes charged. */
+  readonly shadow?: TextShadow;
 }
 /** UTF-16 ranges [start, end) omit a delimiter; [end, breakEnd) preserves it. */
 export interface TextSourceLine {
@@ -113,6 +130,8 @@ export interface TextRasterContext {
 export interface TextRasterProvider {
   /** Advertise only when both ink measurement and painting account for outlines. */
   readonly supportsStroke?: true;
+  /** Advertise only when both ink measurement and painting account for shadows, at the request's density. */
+  readonly supportsShadow?: true;
   readonly identity: string;
   readonly profile: 'canvas-explicit-lines-v1';
   /** Return this invocation's exact context.createPlan result. */

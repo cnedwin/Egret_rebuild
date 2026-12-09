@@ -87,14 +87,18 @@ function layerDraws(f, record) {
   const draws = passes(record.events).flatMap(pass => pass.draws.filter(draw => pipelines.includes(draw.pipeline)));
   return draws.map(draw => {
     const entries = draw.binding.descriptor.entries,
-      buffer = entries[0].resource.buffer;
-    const written = record.events.filter(c => c[0] === 'writeBuffer' && c[1] === buffer).at(-1)[3];
+      { buffer, offset, size } = entries[0].resource;
+    // The placement's block lies at its bound offset in the frame's uniform buffer, written once from its start.
+    const written = record.events.filter(c => c[0] === 'writeBuffer' && c[1] === buffer).at(-1);
+    assert.equal(written[2], 0);
+    assert.equal(offset % 256, 0);
+    const bytes = written[3];
     return {
       pipeline: draw.pipeline,
       args: draw.args,
       texture: entries[1].resource.texture,
       sampler: entries[2].resource,
-      block: Array.from(new Float32Array(written.buffer, written.byteOffset, written.byteLength / 4))
+      block: Array.from(new Float32Array(bytes.buffer, bytes.byteOffset + offset, size / 4))
     };
   });
 }

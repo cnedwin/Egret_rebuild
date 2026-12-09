@@ -110,8 +110,7 @@ export class GpuResources3D {
   readonly #anisotropy: { readonly TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
   readonly #maxAnisotropy: number;
   readonly #maxTextureSize: number;
-  /** True when half-float color targets can be rendered to. */
-  readonly floatTargets: boolean;
+  #floatTargets: boolean;
   #nextProgramId = 1;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -119,8 +118,15 @@ export class GpuResources3D {
     this.#anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
     this.#maxAnisotropy = this.#anisotropy ? (gl.getParameter(0x84ff) as number) : 1;
     this.#maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-    this.floatTargets =
+    this.#floatTargets =
       gl.getExtension('EXT_color_buffer_float') !== null || gl.getExtension('EXT_color_buffer_half_float') !== null;
+  }
+  /**
+   * True when half-float color targets can be rendered to: the context lists float color buffers, and no half-float
+   * target has yet failed to complete on it.
+   */
+  get floatTargets(): boolean {
+    return this.#floatTargets;
   }
   get counts(): { programs: number; geometries: number; textures: number } {
     return { programs: this.#programs.size, geometries: this.#geometries.size, textures: this.#textures.size };
@@ -714,14 +720,32 @@ export class GpuResources3D {
     }
     return entry;
   }
+  /**
+   * The target the renderer is drawing into, if any. A material that reads it reads transparent black instead, as
+   * sampling an attachment of the framebuffer being drawn is a feedback loop WebGL2 refuses to draw.
+   */
+  drawing: RenderTarget3D | undefined;
+  #clear: WebGLTexture | undefined;
+  /** A 1x1 transparent black texture, made on first use, standing in for a target that is being drawn into. */
+  private clearTexture(): WebGLTexture {
+    if (this.#clear) return this.#clear;
+    const gl = this.#gl,
+      texture = gl.createTexture();
+    if (!texture) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createTexture');
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return (this.#clear = texture);
+  }
   /** Bind a 2D texture to a unit, uploading new content first when its version changed. */
   bindTexture(unit: number, texture: Texture3D): void {
     const gl = this.#gl;
     if (texture.source instanceof RenderTarget3D) {
-      // A target's texture samples the framebuffer color attachment directly.
-      const color = this.target(texture.source).color;
+      // A target's texture samples the framebuffer color attachment directly, unless that framebuffer is being drawn.
+      const color = texture.source === this.drawing ? undefined : this.target(texture.source).color;
       gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, color);
+      gl.bindTexture(gl.TEXTURE_2D, color ?? this.clearTexture());
       return;
     }
     const entry = this.textureEntry(texture);
@@ -731,8 +755,11 @@ export class GpuResources3D {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    if (isCompressedPixels3D(texture.source)) this.compressedImage(texture.source, texture.colorSpace === 'srgb');
-    else {
+    if (isCompressedPixels3D(texture.source)) {
+      this.compressedImage(texture.source, texture.colorSpace === 'srgb');
+      // Sampling must stay inside the stored chain: no further levels can be generated.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, texture.source.levels.length - 1);
+    } else {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1000);
       this.image(gl.TEXTURE_2D, texture.source, texture.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8);
       if (texture.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
@@ -760,7 +787,7 @@ export class GpuResources3D {
     for (const name of needed) if (!gl.getExtension(name)) return undefined;
     return srgb ? entry[2] : entry[1];
   }
-  private compressedImage(source: CompressedPixels3D, srgb: boolean): void {
+  private compressedImage(source: CompressedPixels3D, srgb: boolean, target: number = this.#gl.TEXTURE_2D): void {
     const gl = this.#gl,
       internal = this.compressedFormat(source.format, srgb);
     if (internal === undefined)
@@ -771,12 +798,10 @@ export class GpuResources3D {
     let width = source.width,
       height = source.height;
     source.levels.forEach((level, index) => {
-      gl.compressedTexImage2D(gl.TEXTURE_2D, index, internal, width, height, 0, level);
+      gl.compressedTexImage2D(target, index, internal, width, height, 0, level);
       width = Math.max(1, width >> 1);
       height = Math.max(1, height >> 1);
     });
-    // Sampling must stay inside the stored chain: no further levels can be generated.
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, source.levels.length - 1);
   }
   /** Bind a cube texture and return its highest mip level (used as a roughness scale). */
   bindCube(unit: number, texture: CubeTexture3D): number {
@@ -788,6 +813,30 @@ export class GpuResources3D {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    const first = texture.faces[0];
+    if (isCompressedPixels3D(first)) {
+      // Faces of one compressed format, as a KTX2 cube map holds them: every stored level is uploaded, none made.
+      const faces = texture.faces.filter(isCompressedPixels3D);
+      if (
+        faces.length !== 6 ||
+        faces.some(
+          face =>
+            face.format !== first.format ||
+            face.width !== first.width ||
+            face.height !== first.width ||
+            face.levels.length !== first.levels.length
+        )
+      )
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
+      faces.forEach((face, i) =>
+        this.compressedImage(face, texture.colorSpace === 'srgb', gl.TEXTURE_CUBE_MAP_POSITIVE_X + i)
+      );
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, first.levels.length - 1);
+      this.applySampler(gl.TEXTURE_CUBE_MAP, texture);
+      entry.maxMip = first.levels.length - 1;
+      entry.version = texture.version;
+      return entry.maxMip;
+    }
     let size = 1;
     texture.faces.forEach((face, i) => {
       size = this.image(
@@ -836,10 +885,11 @@ export class GpuResources3D {
     const previousDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     const previousTexture = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     const previousDepth = gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
-    try {
-      gl.bindTexture(gl.TEXTURE_2D, entry.color);
-      // Mutable storage lets setSize() reallocate the same texture object.
-      if (target.format === 'rgba16f' && this.floatTargets)
+    const color = entry.color;
+    // Mutable storage lets setSize() reallocate the same texture object.
+    const storeColor = (half: boolean): void => {
+      gl.bindTexture(gl.TEXTURE_2D, color);
+      if (half)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, target.width, target.height, 0, gl.RGBA, gl.HALF_FLOAT, null);
       else
         gl.texImage2D(
@@ -853,6 +903,10 @@ export class GpuResources3D {
           gl.UNSIGNED_BYTE,
           null
         );
+    };
+    try {
+      const half = target.format === 'rgba16f' && this.#floatTargets;
+      storeColor(half);
       this.applySampler(gl.TEXTURE_2D, target.texture);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, entry.framebuffer);
       gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, entry.color, 0);
@@ -884,7 +938,15 @@ export class GpuResources3D {
         gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, target.width, target.height);
         gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, entry.depth);
       }
-      if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
+      let complete = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!complete && half && !gl.isContextLost()) {
+        // A context can list float color buffers and still refuse to draw this one. Its half-float targets are then
+        // drawn in 8 bits, as on a context without the extension, this one and every one after it.
+        this.#floatTargets = false;
+        storeColor(false);
+        complete = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      }
+      if (!complete && !gl.isContextLost()) {
         throw new World3DError('WORLD3D_RESOURCE_FAILED', 'render target is incomplete');
       }
       entry.version = target.version;
@@ -935,6 +997,8 @@ export class GpuResources3D {
   reset(): void {
     this.#programsRetired = 'lost';
     this.#pendingPrograms.clear();
+    this.#clear = undefined;
+    this.drawing = undefined;
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
     for (const entry of this.#targets.values()) entry.unsubscribe();
@@ -977,6 +1041,9 @@ export class GpuResources3D {
       this.releaseTarget(target);
     }
     for (const entry of this.#programs.values()) gl.deleteProgram(entry.program);
+    if (this.#clear) gl.deleteTexture(this.#clear);
+    this.#clear = undefined;
+    this.drawing = undefined;
     this.#programs.clear();
     this.#textures.clear();
     this.#instances.clear();

@@ -20,8 +20,10 @@ export const LIGHT3D_LIMITS = Object.freeze({
 /** How a light casts shadows: its map size, biases, range, extent, softness and cascades. */
 export interface LightShadow3D {
   /**
-   * The edge, in texels, asked for this light's square tile in the shared shadow atlas. Renderers do not read it yet:
-   * every shadow light takes a quarter of the atlas, whose edge the renderer's quality sets.
+   * The edge, in texels, of this light's square tile in the shared shadow atlas. 0, the default, takes the largest
+   * tile a light can have: a quarter of the atlas, half its edge, which the renderer's quality sets. A positive value
+   * is rounded down to whole texels and capped at that quarter, so a smaller tile draws less for a softer shadow. A
+   * point light uses it for each of its four faces, and a cascaded light for each cascade.
    */
   mapSize: number;
   /** Constant depth offset against shadow acne. */
@@ -76,7 +78,7 @@ export class Light3D extends Object3D {
   angle = Math.PI / 4;
   penumbra = 0.1;
   readonly shadow: LightShadow3D = {
-    mapSize: 1024,
+    mapSize: 0,
     bias: 0.0005,
     normalBias: 0.02,
     near: 0.1,

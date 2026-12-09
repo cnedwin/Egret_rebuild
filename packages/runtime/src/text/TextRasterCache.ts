@@ -91,6 +91,7 @@ interface SignalBinding {
 interface ProviderBinding {
   readonly receiver: TextRasterProvider;
   readonly supportsStroke: boolean;
+  readonly supportsShadow: boolean;
   readonly identity: string;
   readonly measure: TextRasterProvider['measure'];
   readonly rasterize: TextRasterProvider['rasterize'];
@@ -846,7 +847,8 @@ function acquire(
         state.provider.identity,
         state.fontGeneration,
         invocation,
-        state.provider.supportsStroke
+        state.provider.supportsStroke,
+        state.provider.supportsShadow
       );
       // Count refusal precedes any optional route retirement and external cleanup.
       state.budget.check({ pendingWaiters: 1, callerLeaseSlots: 1 }, (code, cause) =>
@@ -1134,7 +1136,8 @@ export function createTextRasterCache(assets: AssetManager, options: TextRasterC
         receiver.measure,
         receiver.rasterize,
         receiver.release,
-        'supportsStroke' in receiver ? receiver.supportsStroke : undefined
+        'supportsStroke' in receiver ? receiver.supportsStroke : undefined,
+        'supportsShadow' in receiver ? receiver.supportsShadow : undefined
       ];
     } catch (cause) {
       try {
@@ -1149,7 +1152,7 @@ export function createTextRasterCache(assets: AssetManager, options: TextRasterC
     } catch (cause) {
       throw new EgretError('TEXT_CACHE_CLOSED', { cause });
     }
-    const [identity, profile, measure, rasterize, releasePlan, supportsStroke] = providerValues;
+    const [identity, profile, measure, rasterize, releasePlan, supportsStroke, supportsShadow] = providerValues;
     const match =
       typeof identity === 'string'
         ? (APPLY(REGEXP_EXEC, PROVIDER_IDENTITY, [identity]) as RegExpExecArray | null)
@@ -1159,6 +1162,7 @@ export function createTextRasterCache(assets: AssetManager, options: TextRasterC
       match[0].length !== (identity as string).length ||
       profile !== PROFILE ||
       (supportsStroke !== undefined && supportsStroke !== true) ||
+      (supportsShadow !== undefined && supportsShadow !== true) ||
       typeof measure !== 'function' ||
       typeof rasterize !== 'function' ||
       typeof releasePlan !== 'function'
@@ -1196,6 +1200,7 @@ export function createTextRasterCache(assets: AssetManager, options: TextRasterC
         receiver,
         identity: identity as string,
         supportsStroke: supportsStroke === true,
+        supportsShadow: supportsShadow === true,
         measure: measure as TextRasterProvider['measure'],
         rasterize: rasterize as TextRasterProvider['rasterize'],
         release: releasePlan as TextRasterProvider['release']
@@ -1252,7 +1257,8 @@ export function createTextRasterCache(assets: AssetManager, options: TextRasterC
                 state.provider.identity,
                 state.fontGeneration,
                 invocation,
-                state.provider.supportsStroke
+                state.provider.supportsStroke,
+                state.provider.supportsShadow
               );
               return createTextFieldRequestInput(summary, invocation);
             } catch (cause) {

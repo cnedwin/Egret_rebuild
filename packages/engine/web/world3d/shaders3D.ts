@@ -368,7 +368,8 @@ out vec4 outColor;
 
 const float PI = 3.141592653589793;
 
-#ifndef DEPTH_ONLY
+// A depth pass compiles these too when it runs a fragment hook, so that the hook finds what the color pass gives it.
+#if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
@@ -407,7 +408,10 @@ float shadowFactor(int slot, vec3 at, vec3 normal) {
     if (clip.w <= 0.0 || any(lessThan(ndc, vec3(0.0))) || any(greaterThan(ndc, vec3(1.0)))) return 1.0;
     vec4 rect = uShadowRect[slot];
     float depth = ndc.z - params.x;
-    vec2 lower = rect.xy + params.z, upper = rect.xy + rect.zw - params.z;
+    // Comparison filtering reads the 2x2 texels around a tap, so taps keep half a texel inside the tile even
+    // when the filter radius is smaller; nearer the edge they would read the neighbouring light's depth.
+    vec2 margin = max(vec2(params.z), 0.5 / vec2(textureSize(uShadowMap, 0)));
+    vec2 lower = rect.xy + margin, upper = rect.xy + rect.zw - margin;
     float lit = 0.0;
     // 3x3 taps on top of hardware 2x2 comparison filtering.
     for (int y = -1; y <= 1; y++) {
@@ -440,7 +444,9 @@ float volumeShadow(int slot, vec3 at, bool cascaded) {
     vec3 ndc = clip.xyz / clip.w * 0.5 + 0.5;
     if (clip.w <= 0.0 || any(lessThan(ndc, vec3(0.0))) || any(greaterThan(ndc, vec3(1.0)))) return 1.0;
     vec4 rect = uShadowRect[slot];
-    return texture(uShadowMap, vec3(rect.xy + ndc.xy * rect.zw, ndc.z - uShadowParams[slot].x));
+    vec2 margin = 0.5 / vec2(textureSize(uShadowMap, 0));
+    vec2 uv = clamp(rect.xy + ndc.xy * rect.zw, rect.xy + margin, rect.xy + rect.zw - margin);
+    return texture(uShadowMap, vec3(uv, ndc.z - uShadowParams[slot].x));
 }
 float pointShadowFactor(int slot, vec3 fromLight, vec3 at, vec3 normal) {
     // Faces of the tetrahedron the four maps were rendered through.
@@ -551,7 +557,7 @@ void main() {
     #ifndef DEPTH_ONLY
     for (int i = 0; i < int(uClipInfo.x); i++) if (dot(vWorldPosition, uClipPlanes[i].xyz) + uClipPlanes[i].w < 0.0) discard;
     #endif
-    #ifndef DEPTH_ONLY
+    #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
     surfacePixel = gl_FragCoord.xy;
     #endif
     vec4 base = uColor * vColor;
@@ -592,6 +598,10 @@ void main() {
     if (base.a < uAlphaCutoff) discard;
     #endif
     #ifdef DEPTH_ONLY
+    #ifdef CUSTOM_FRAGMENT
+    // The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.
+    base.a = customFragment(base, vWorldPosition, normalize(vNormal), vUv).a;
+    #endif
     #ifdef ALPHA_BLEND
     if (base.a < 0.5) discard;
     #endif

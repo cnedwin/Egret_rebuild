@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-world3d-robustness-7-1-0.json",
+      "originRole": "First-party changelog entry for World3D 7.1 robustness work: WebGPU device replacement, render targets that read themselves, cut-out shadows from custom hooks, KTX2 cube maps, spot light choice, half-float target fallback and the order of a mesh's blended parts; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-device-recovery.test.mjs",
+      "originRole": "First-party Node validation, through the public WebGL2 and WebGPU World3D entries on stand-in devices that are lost on demand, of WebGPU device replacement in the renderer and of World3D apps that keep their frame loop through a lost device or context; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-robustness.test.mjs",
+      "originRole": "First-party Node validation, through the public World3D entries on stand-in GL and GPU devices that record their calls, of blended part order, spot light choice, half-float target fallback, render targets that read themselves, custom hook discard in shadow passes and KTX2 cube maps; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

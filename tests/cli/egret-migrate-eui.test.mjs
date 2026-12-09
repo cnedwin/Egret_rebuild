@@ -1159,6 +1159,55 @@ test('a Scroller projects a positioned Group without changing child coordinates 
   }
 });
 
+test('legacy EUI images with fillMode repeat tile the picture over their box, and nine-slice still wins', async () => {
+  const { sdk, options } = setup();
+  let image, actual;
+  const createBrowserGame = sdk.createBrowserGame;
+  sdk.createBrowserGame = async settings => {
+    const game = await createBrowserGame(settings);
+    actual = game.engine;
+    return game;
+  };
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    async createMain({ eui, RES, egret }) {
+      await RES.loadConfig('resource/default.res.json', 'resource/');
+      await RES.loadGroup('all');
+      const root = new egret.Sprite();
+      image = new eui.Image(RES.getRes('icon'));
+      image.width = 10;
+      image.height = 6;
+      image.fillMode = 'repeat';
+      root.addChild(image);
+      return root;
+    }
+  });
+  try {
+    assert.equal(image.fillMode, 'repeat');
+    const naturalWidth = image.texture.textureWidth,
+      naturalHeight = image.texture.textureHeight;
+    const tiles = image.getChildAt(image.numChildren - 1);
+    assert.ok(tiles instanceof engine.Sprite);
+    assert.equal(tiles.visible, true);
+    assert.equal(image.getChildAt(0).visible, false);
+    const captured = actual.captureSharedFrame({ width: 480, height: 320 }),
+      command = captured.commands.find(c => c.kind === 'mesh');
+    const material = captured.materials[command.materialIndex];
+    assert.deepEqual([material.samplingDomain, material.addressU, material.addressV], ['page', 'repeat', 'repeat']);
+    // The box holds the picture 10 / width across and 6 / height down, from its corner.
+    assert.deepEqual(
+      [...captured.geometries[command.geometryIndex].uvs],
+      [0, 0, 10 / naturalWidth, 0, 10 / naturalWidth, 6 / naturalHeight, 0, 6 / naturalHeight]
+    );
+    // A nine-slice grid wins over repeat, as in Egret.
+    image.scale9Grid = { x: 0, y: 0, width: 1, height: 1 };
+    assert.equal(tiles.visible, false);
+    assert.ok(image.getChildAt(image.numChildren - 1) instanceof engine.NineSliceBitmap);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('legacy EUI images prioritize nine-slice and keep clip mode at natural size; hidden text returns without a stale raster', async () => {
   const { sdk, options, trace } = setup();
   let image, words;

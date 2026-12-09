@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1645 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1661 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -456,7 +456,10 @@
 | `DeserializedScene3D` | 接口 | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | 接口 | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | 函数 | Rebuild a subtree from data produced by serializeScene3D. |
+| `DisposedResources3D` | 接口 | What disposing a subtree disposed. |
 | `DisposeListener3D` | 类型 | Called when something is disposed of. |
+| `disposeSubtree3D` | 函数 | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
+| `DisposeSubtreeOptions3D` | 接口 | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
 | `DracoModule3D` | 接口 | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | 值 | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | 接口 | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
@@ -511,6 +514,7 @@
 | `Joint3D` | 类 | A constraint between two bodies, or between a body and the world. |
 | `JointOptions3D` | 接口 | A joint to make: its kind, the two bodies and anchors, its axis and limits, its motor and spring. |
 | `JointType3D` | 类型 | The kind of a joint: a point, a hinge, fixed, a distance or a slider. |
+| `Ktx2CubeResult3D` | 接口 | A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. |
 | `Ktx2Info3D` | 接口 | What a KTX2 file holds: its format, size, levels and supercompression. |
 | `Ktx2Options3D` | 接口 | How a KTX2 file is transcoded for the GPU in use. |
 | `Ktx2Result3D` | 接口 | A transcoded KTX2 texture: its pixels and color space. |
@@ -563,7 +567,9 @@
 | `Object3D` | 类 | A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. |
 | `Object3DKind` | 类型 | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | 接口 | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
+| `OwnedResource3D` | 类型 | A resource that a subtree can own. |
 | `parseKtx23D` | 函数 | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
+| `parseKtx2Cube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | 函数 | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | 函数 | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | 函数 | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |
@@ -587,7 +593,7 @@
 | `PlanarReflection3D` | 类 | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | 接口 | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | 接口 | A plane to make: its width and height, and their segments. |
-| `planShadowAtlas3D` | 函数 | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
+| `planShadowAtlas3D` | 函数 | Assign shadow-casting lights to the quarters of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | 类型 | A point in 2D as x and y. |
 | `Point3D` | 类型 | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | 接口 | A point light to make: how far it reaches. |
@@ -1242,8 +1248,10 @@
 | `ScreenOccluderRect` | 接口 |  |
 | `ScrollAxis` | 类型 | The scroll position of one axis of a clipped viewport an application draws itself. |
 | `ScrollControl` | 接口 | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
-| `ScrollControlOptions` | 接口 | A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. |
+| `ScrollControlOptions` | 接口 | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | 接口 | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollMomentumOptions` | 接口 | How a released pan glides. |
+| `ScrollPanOptions` | 接口 | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | 接口 | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | 接口 | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
 | `ScrollWheelOptions` | 接口 | How the wheel scrolls: the hover input, the target, and how far one line is. |
@@ -1308,12 +1316,14 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `createSequenceController` | 函数 | Opt-in sequence controls share Engine ownership but never create a second timer. |
+| `createSequenceCullView` | 函数 | Makes a view for culling sequence controllers: a rectangle of the stage in stage units, normally the area the host draws, and a margin that widens it on every side. |
 | `createSequenceResetSlot` | 函数 | One ordinary sole-child container; all candidates use existing content and clock ownership. |
 | `SequenceController` | 接口 | Receiver-checked owned handle; time is driven only by its genuine Engine. |
 | `SequenceControllerEvent` | 类型 | An event a sequence controller reports: a marker it passed, or the end of its plays. |
 | `SequenceControllerOptions` | 接口 | How a sequence controller plays: how many times, how fast, which markers it reports and where. |
 | `SequenceControllerState` | 类型 | Whether a sequence controller is idle, running, paused, completed, stopped or faulted. |
 | `SequenceControllerStatus` | 接口 | Where a sequence controller is: its state, its time and position, and its last sample and issue. |
+| `SequenceCullView` | 接口 | The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage units and a margin that widens it on every side. |
 | `SequenceEventSource` | 类型 | What caused a controller event: starting, the clock, a seek or a control call. |
 | `SequenceMarker` | 接口 | Immutable authored marker; its input index breaks equal-time ties. |
 | `SequenceResetActive` | 接口 | The sequence a reset slot shows now, and whether the slot owns it or borrows it. |
@@ -1330,6 +1340,7 @@
 | --- | --- | --- |
 | `createParagraph` | 函数 | Optional paragraph assembly authenticates Engine, Scope and exact cache profile. |
 | `createParagraphCache` | 函数 | A fixed optional profile shares Engine/AssetManager leases and their shutdown authority. |
+| `TextEvent` | 值 | The events of rich text, by their Egret names. |
 
 ## `@egret/engine/web/paragraph`
 
@@ -1531,6 +1542,7 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `createParticleEmitter` | 函数 | A stream of particles over one texture, drawn as one mesh that is built again each update. |
+| `createTrail2D` | 函数 | A ribbon that follows a moving point, its width, alpha and tint running from its head to its tail. |
 | `ParticleBurstSite` | 接口 | A place and a count for one burst in a batch. |
 | `ParticleEmitter` | 接口 | Particles drawn as one mesh. |
 | `ParticleEmitterOptions` | 接口 | An emitter to make: its texture and how many particles, and how they are born, move, grow, fade and turn. |
@@ -1538,6 +1550,10 @@
 | `ParticleShape` | 类型 | Where particles are born, around the place of the emitter. |
 | `ParticleSnapshot` | 接口 | An emitter as it is now: how many particles live, were born and were refused, and its time. |
 | `ParticleView` | 接口 | One live particle: where it is and how fast it moves, its age, scale, alpha, color and rotation. |
+| `Trail2D` | 接口 | A ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. |
+| `Trail2DOptions` | 接口 | A trail to make: what it looks like from its head to its tail, how long a point of it lives, and what it follows. |
+| `Trail2DPoint` | 接口 | One point of the ribbon: where it is, and how far through its life, 0 when laid and 1 when it dies. |
+| `Trail2DSnapshot` | 接口 | A trail as it is now: how many points it keeps and has laid, whether it lays more, and its time. |
 
 ## `@egret/engine/physics2d`
 
@@ -1547,7 +1563,7 @@
 | `PhysicsBody` | 接口 | A body in the physics world: its place and motion, its material and layers, and the calls that push it. |
 | `PhysicsBodyKind` | 类型 | A static body never moves; a kinematic one moves by its speed alone and pushes; a dynamic one is moved by everything. |
 | `PhysicsBodyOptions` | 接口 | A body to add: its kind and shape, where it is and how it moves, its material, its layers and what it moves. |
-| `PhysicsContact` | 接口 | Two bodies that began or ended touching, with the normal between them. |
+| `PhysicsContact` | 接口 | Two bodies that began or ended touching, with the normal between them and the points where they touch. |
 | `PhysicsJoint` | 接口 | A joint of the world: its kind, its bodies and its length, which can change, as a rope that is wound in. |
 | `PhysicsJointOptions` | 接口 | A joint to add between two bodies, or between a body and a fixed point of the world. |
 | `PhysicsMoveResult` | 接口 | Where a moved body ended up, and the normals of what it hit on the way. |

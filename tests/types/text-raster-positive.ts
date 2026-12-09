@@ -1,7 +1,7 @@
 import {createTextRasterCache} from '@egret/engine/text';
 import {createTextRasterCache as runtimeFactory} from '@egret/runtime/text';
 import type {
-  TextRasterRequestInput, TextSourceLine, TextRasterRequest, TextBounds2D,
+  TextShadow, TextRasterRequestInput, TextSourceLine, TextRasterRequest, TextBounds2D,
   TextLineMetricsInput, TextPlanInput, TextLineMetrics, TextRasterPlacement,
   TextRasterMetrics, TextRasterPlan, TextRasterLimits, TextMeasureContext,
   TextRasterContext, TextRasterProvider, TextRasterCacheOptions, TextRasterAcquireOptions,
@@ -17,13 +17,14 @@ type Assert<T extends true>=T;
 type Mutable<T>={-readonly[K in keyof T]:T[K]};
 type ReadonlyKeys<T>={[K in keyof T]-?:Equal<Pick<T,K>,Mutable<Pick<T,K>>>extends true?never:K}[keyof T];
 type OptionalKeys<T>={[K in keyof T]-?:{}extends Pick<T,K>?K:never}[keyof T];
-type InputKeys='text'|'fontFamily'|'fontSize'|'fontWeight'|'fontStyle'|'lineHeight'|'locale'|'direction'|'density'|'fillColor'|'strokeWidth'|'strokeColor';
+type InputKeys='text'|'fontFamily'|'fontSize'|'fontWeight'|'fontStyle'|'lineHeight'|'locale'|'direction'|'density'|'fillColor'|'strokeWidth'|'strokeColor'|'shadow';
+type Shadow=Assert<Equal<TextShadow,{readonly color:number;readonly alpha?:number;readonly offsetX?:number;readonly offsetY?:number;readonly blur?:number}>>;
 type ExactInput=Assert<Equal<TextRasterRequestInput,{
   readonly text:string;readonly fontFamily:string;readonly fontSize:number;readonly fontWeight:number;
   readonly fontStyle:'normal'|'italic';readonly lineHeight:number;readonly locale:string;
-  readonly direction:'ltr'|'rtl';readonly density:number;readonly fillColor:number;readonly strokeWidth?:number;readonly strokeColor?:number;
+  readonly direction:'ltr'|'rtl';readonly density:number;readonly fillColor:number;readonly strokeWidth?:number;readonly strokeColor?:number;readonly shadow?:TextShadow;
 }>>;
-type InputRequired=Assert<Equal<OptionalKeys<TextRasterRequestInput>,'strokeWidth'|'strokeColor'>>;
+type InputRequired=Assert<Equal<OptionalKeys<TextRasterRequestInput>,'strokeWidth'|'strokeColor'|'shadow'>>;
 type InputReadonly=Assert<Equal<ReadonlyKeys<TextRasterRequestInput>,InputKeys>>;
 type RequestProfile=Assert<Equal<TextRasterRequest['profile'],'canvas-explicit-lines-v1'>>;
 type RequestFields=Assert<Equal<Pick<TextRasterRequest,InputKeys>,TextRasterRequestInput>>;

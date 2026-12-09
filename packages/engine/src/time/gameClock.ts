@@ -27,6 +27,8 @@ export interface GameClockOwner {
 }
 
 const MAX_SUBSCRIPTIONS = 256;
+/** The fastest the clock runs against the host: a sample then makes at most about 16 ticks. */
+const MAX_TIME_SCALE = 16;
 const scopeState = Object.getOwnPropertyDescriptor(Scope.prototype, 'state')!.get!;
 const scopeUse = Scope.prototype.use;
 
@@ -69,6 +71,9 @@ export function createGameClockOwner(context: GameClockContext, options: Admitte
   // The monotonic source floor survives pauses; the running anchor excludes gaps.
   let acceptedSource: number | undefined;
   let anchor: number | undefined;
+  let timeScale = 1;
+  // Scaled game time too small to move elapsedSeconds, kept for a later sample so that none is lost.
+  let carried = 0;
   let nextSequence = 1;
   let liveCount = 0;
   let busy = false;
@@ -109,6 +114,10 @@ export function createGameClockOwner(context: GameClockContext, options: Admitte
     get maxDeltaSeconds(): number {
       assertClock(this);
       return options.maxDeltaSeconds;
+    },
+    get timeScale(): number {
+      assertClock(this);
+      return timeScale;
     },
     onTick(scope: Scope, handler: GameClockHandler): GameClockSubscription {
       assertClock(this);
@@ -157,6 +166,15 @@ export function createGameClockOwner(context: GameClockContext, options: Admitte
         state = 'running';
         anchor = undefined;
       }
+    },
+    setTimeScale(scale: number): void {
+      assertClock(this);
+      context.assertOpen();
+      // No coercion: only a primitive number in range is read.
+      if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 0 || scale > MAX_TIME_SCALE)
+        throw new EgretError('CLOCK_TIME_SCALE_INVALID');
+      // A change inside a tick applies from the next sample; the ticks of the current one were planned already.
+      timeScale = scale === 0 ? 0 : scale;
     }
   }) as GameClock;
 
@@ -180,41 +198,69 @@ export function createGameClockOwner(context: GameClockContext, options: Admitte
         return undefined;
       }
       if (source === acceptedSource) return undefined;
-      const deltaSeconds = source - anchor;
-      // Refused samples cannot advance the accepted floor, anchor or game time.
-      if (deltaSeconds > options.maxDeltaSeconds) throw new EgretError('CLOCK_DELTA_LIMIT');
-      const nextElapsed = elapsedSeconds + deltaSeconds;
-      if (!Number.isFinite(nextElapsed) || nextElapsed <= elapsedSeconds) throw new EgretError('CLOCK_TIME_RANGE');
-      const nextTickId = tickId + 1;
-      if (!Number.isSafeInteger(nextTickId) || nextTickId <= 0) throw new EgretError('CLOCK_TICK_ID_EXHAUSTED');
-      const tick: GameClockTick = Object.freeze({ tickId: nextTickId, elapsedSeconds: nextElapsed, deltaSeconds });
-      // Snapshot identities, not slot numbers: reuse cannot substitute a new handler.
-      const candidates = slots
-        .filter((record): record is SubscriptionRecord => record !== undefined)
-        .sort((a, b) => a.sequence - b.sequence);
+      const sourceDelta = source - anchor;
+      // Refused samples cannot advance the accepted floor, anchor or game time. The limit is the host's own step.
+      if (sourceDelta > options.maxDeltaSeconds) throw new EgretError('CLOCK_DELTA_LIMIT');
+      // At a scale of 1 with nothing kept this is the host's step exactly, as it was before scaling.
+      const owed = carried + sourceDelta * timeScale;
+      const target = elapsedSeconds + owed;
+      if (!Number.isFinite(target)) throw new EgretError('CLOCK_TIME_RANGE');
+      if (target <= elapsedSeconds) {
+        // Held at 0, or too little to move game time: the sample is taken and its game time waits for a later one.
+        acceptedSource = source;
+        anchor = source;
+        carried = owed;
+        return undefined;
+      }
+      // A game step longer than the longest tick is given as the fewest equal ticks no longer than it.
+      const count = owed > options.maxDeltaSeconds ? Math.ceil(owed / options.maxDeltaSeconds) : 1;
+      const lastTickId = tickId + count;
+      if (!Number.isSafeInteger(lastTickId) || lastTickId <= 0) throw new EgretError('CLOCK_TICK_ID_EXHAUSTED');
+      const share = count === 1 ? owed : owed / count;
+      const start = elapsedSeconds;
+      const ends: number[] = [];
+      for (let index = 1; index <= count; index++) {
+        const end = index === count ? target : start + share * index;
+        if (end <= (index === 1 ? start : ends[index - 2]!)) throw new EgretError('CLOCK_TIME_RANGE');
+        ends.push(end);
+      }
       idle = new Promise<void>(resolve => {
         releaseIdle = resolve;
       });
       busy = true;
-      // Commit before callbacks: failure never rolls back time or replays candidates.
+      // Commit the sample before callbacks: failure never rolls back time or replays candidates.
       acceptedSource = source;
       anchor = source;
-      elapsedSeconds = nextElapsed;
-      tickId = nextTickId;
+      carried = 0;
+      let tick: GameClockTick | undefined;
+      const candidates: SubscriptionRecord[] = [];
       try {
-        for (const candidate of candidates) {
+        for (const end of ends) {
+          // A pause or close in an earlier tick of this sample ends it; the ticks still to come are not given.
           if (state !== 'running') break;
-          const handler = candidate.handler;
-          if (candidate.disposed || handler === undefined) continue;
-          try {
-            const result: unknown = handler(tick);
-            if (result !== undefined) {
-              observeRejectedResult(result);
-              throw new EgretError('CLOCK_CALLBACK_RETURN_INVALID');
+          const next: GameClockTick = Object.freeze({ tickId: tickId + 1, elapsedSeconds: end, deltaSeconds: share });
+          // Snapshot identities, not slot numbers: reuse cannot substitute a new handler.
+          candidates.length = 0;
+          for (const record of slots) if (record !== undefined) candidates.push(record);
+          candidates.sort((a, b) => a.sequence - b.sequence);
+          // Each tick commits its own time before its callbacks.
+          elapsedSeconds = end;
+          tickId = next.tickId;
+          tick = next;
+          for (const candidate of candidates) {
+            if (state !== 'running') break;
+            const handler = candidate.handler;
+            if (candidate.disposed || handler === undefined) continue;
+            try {
+              const result: unknown = handler(next);
+              if (result !== undefined) {
+                observeRejectedResult(result);
+                throw new EgretError('CLOCK_CALLBACK_RETURN_INVALID');
+              }
+            } catch (cause) {
+              context.report({ code: 'CLOCK_CALLBACK_FAILED', phase: 'engine', severity: 'error', cause });
+              throw new EgretError('CLOCK_CALLBACK_FAILED', { cause });
             }
-          } catch (cause) {
-            context.report({ code: 'CLOCK_CALLBACK_FAILED', phase: 'engine', severity: 'error', cause });
-            throw new EgretError('CLOCK_CALLBACK_FAILED', { cause });
           }
         }
         return tick;

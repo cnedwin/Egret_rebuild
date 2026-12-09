@@ -140,7 +140,11 @@ function scalar(value: number): number {
   return value;
 }
 
-function lineMetrics(metrics: TextMetrics, strokeWidth = 0): TextLineMetricsInput {
+type Shadow = NonNullable<TextRasterRequest['shadow']>;
+/** How far a shadow's blur reaches past its shape: three deviations of a Gaussian whose deviation is half the blur. */
+const shadowSpread = (shadow: Shadow): number => (shadow.blur ?? 0) * 1.5;
+
+function lineMetrics(metrics: TextMetrics, strokeWidth = 0, shadow?: Shadow): TextLineMetricsInput {
   const advance = scalar(metrics.width);
   const left = -scalar(metrics.actualBoundingBoxLeft);
   const top = -scalar(metrics.actualBoundingBoxAscent);
@@ -150,14 +154,63 @@ function lineMetrics(metrics: TextMetrics, strokeWidth = 0): TextLineMetricsInpu
   const hasInk = left < right && top < bottom;
   // Native signed zero belongs to raw evidence. T1 requires four canonical
   // zero extents for inkless lines, even if the native empty edge is nonzero.
-  return {
-    advance,
-    hasInk,
-    inkLeft: hasInk ? left - strokeWidth : 0,
-    inkTop: hasInk ? top - strokeWidth : 0,
-    inkRight: hasInk ? right + strokeWidth : 0,
-    inkBottom: hasInk ? bottom + strokeWidth : 0
-  };
+  if (!hasInk) return { advance, hasInk, inkLeft: 0, inkTop: 0, inkRight: 0, inkBottom: 0 };
+  let inkLeft = left - strokeWidth,
+    inkTop = top - strokeWidth,
+    inkRight = right + strokeWidth,
+    inkBottom = bottom + strokeWidth;
+  if (shadow !== undefined) {
+    // The shadow is the inked shape moved by its offset and spread by its blur; the ink holds both.
+    const spread = shadowSpread(shadow),
+      dx = shadow.offsetX ?? 0,
+      dy = shadow.offsetY ?? 0;
+    inkLeft = Math.min(inkLeft, inkLeft + dx - spread);
+    inkTop = Math.min(inkTop, inkTop + dy - spread);
+    inkRight = Math.max(inkRight, inkRight + dx + spread);
+    inkBottom = Math.max(inkBottom, inkBottom + dy + spread);
+  }
+  return { advance, hasInk, inkLeft, inkTop, inkRight, inkBottom };
+}
+
+/**
+ * Paints the shadow of every line, alone. A canvas shadow ignores the transform, so its offset and blur are scaled by
+ * the density here, and the shadow looks the same at every density. The glyphs themselves are drawn a whole raster to
+ * the left, where none of them lands, and their shadow is thrown back by that distance. It is cast opaque, so that the
+ * shadows of an outline and its fill do not darken where they overlap, and then made as transparent as it was asked.
+ */
+function paintShadow(
+  canvas: TextContext,
+  plan: TextRasterPlan,
+  placement: NonNullable<TextRasterPlan['metrics']['raster']>,
+  shadow: Shadow
+): void {
+  const { request } = plan;
+  const density = request.density,
+    away = placement.width + 16;
+  setState(canvas, 'shadowColor', `#${shadow.color.toString(16).padStart(6, '0')}`);
+  setState(canvas, 'shadowBlur', (shadow.blur ?? 0) * density);
+  setState(canvas, 'shadowOffsetX', (shadow.offsetX ?? 0) * density + away);
+  setState(canvas, 'shadowOffsetY', (shadow.offsetY ?? 0) * density);
+  canvas.setTransform(density, 0, 0, density, -placement.pixelLeft - away, -placement.pixelTop);
+  for (const line of plan.metrics.lines) {
+    const text = request.text.slice(line.source.start, line.source.end);
+    if (request.strokeWidth !== undefined) canvas.strokeText(text, 0, line.baselineY);
+    canvas.fillText(text, 0, line.baselineY);
+  }
+  setState(canvas, 'shadowBlur', 0);
+  setState(canvas, 'shadowOffsetX', 0);
+  setState(canvas, 'shadowOffsetY', 0);
+  setState(canvas, 'shadowColor', 'rgba(0, 0, 0, 0)');
+  const alpha = shadow.alpha ?? 1;
+  if (alpha < 1) {
+    // Only the shadow is on the surface yet: keeping what lies under an opaque rectangle at this alpha scales it.
+    canvas.setTransform(1, 0, 0, 1, 0, 0);
+    setState(canvas, 'globalCompositeOperation', 'destination-in');
+    setState(canvas, 'globalAlpha', alpha);
+    canvas.fillRect(0, 0, placement.width, placement.height);
+    setState(canvas, 'globalAlpha', 1);
+    setState(canvas, 'globalCompositeOperation', 'source-over');
+  }
 }
 
 function surface<T>(
@@ -290,6 +343,7 @@ export function createCanvasTextRasterProvider(options: CanvasTextRasterProvider
   const provider: TextRasterProvider = Object.freeze({
     identity: compatible ? 'egret.canvas-text.game-labels' : 'egret.canvas-text.wc1',
     supportsStroke: true,
+    supportsShadow: true,
     profile: 'canvas-explicit-lines-v1',
     async measure(
       this: TextRasterProvider,
@@ -322,7 +376,11 @@ export function createCanvasTextRasterProvider(options: CanvasTextRasterProvider
               drawingState(canvas, request, font, compatible);
               canvas.setTransform(1, 0, 0, 1, 0, 0);
               const lines = request.sourceLines.map(line =>
-                lineMetrics(canvas.measureText(request.text.slice(line.start, line.end)), request.strokeWidth)
+                lineMetrics(
+                  canvas.measureText(request.text.slice(line.start, line.end)),
+                  request.strokeWidth,
+                  request.shadow
+                )
               );
               cancelled(context.signal);
               // Exactly one authentic invocation issuer owns all plan geometry.
@@ -399,6 +457,7 @@ export function createCanvasTextRasterProvider(options: CanvasTextRasterProvider
             (canvas, readbackHint) => {
               state.rasterReadbackHint = readbackHint;
               drawingState(canvas, request, font, compatible);
+              if (request.shadow !== undefined) paintShadow(canvas, plan, placement, request.shadow);
               canvas.setTransform(request.density, 0, 0, request.density, -placement.pixelLeft, -placement.pixelTop);
               for (const line of plan.metrics.lines) {
                 const text = request.text.slice(line.source.start, line.source.end);

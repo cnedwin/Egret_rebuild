@@ -16,6 +16,7 @@ import { World3DView } from './World3DView.js';
 import type { World3DViewTiming } from './World3DView.js';
 import type { World3DLoopTiming } from './host3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';
+import type { WebGPURenderer3D } from './WebGPURenderer3D.js';
 
 /** Which GPU interface a 3D app draws with. */
 export type World3DBackend = 'webgl2' | 'webgpu';
@@ -26,7 +27,7 @@ export type World3DQuality = 'low' | 'medium' | 'high';
 export interface World3DQualityPreset {
   /** Largest device pixel ratio drawn at. */
   readonly pixelRatio: number;
-  /** Multisampling of the canvas; fixed when the renderer is made. */
+  /** Multisampling of the canvas, used while post-processing is off; fixed when the renderer is made. */
   readonly antialias: boolean;
   readonly shadows: boolean;
   /** Edge of the shadow atlas in texels; fixed when the renderer is made. */
@@ -36,9 +37,14 @@ export interface World3DQualityPreset {
   readonly bloom: boolean;
   readonly ssao: boolean;
   readonly fxaa: boolean;
+  /** Multisampling of the post-processed scene, up to 4 samples where the device gives them. */
+  readonly msaa: boolean;
 }
 
-/** The three qualities. A phone gets `low`, a desktop `high`; `medium` sits between for weaker computers. */
+/**
+ * The three qualities. A phone gets `low`, a desktop `high`; `medium` sits between for weaker computers. `high`
+ * smooths edges by multisampling the scene, `medium` by FXAA, which costs far less memory and blurs a little.
+ */
 export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQualityPreset>> = Object.freeze({
   low: Object.freeze({
     pixelRatio: 1,
@@ -48,7 +54,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: false,
     bloom: false,
     ssao: false,
-    fxaa: false
+    fxaa: false,
+    msaa: false
   }),
   medium: Object.freeze({
     pixelRatio: 1.5,
@@ -58,7 +65,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: true,
     bloom: true,
     ssao: false,
-    fxaa: true
+    fxaa: true,
+    msaa: false
   }),
   high: Object.freeze({
     pixelRatio: 2,
@@ -68,7 +76,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: true,
     bloom: true,
     ssao: true,
-    fxaa: true
+    fxaa: false,
+    msaa: true
   })
 });
 
@@ -252,9 +261,15 @@ export interface World3DAppOptions {
   readonly toneMapping?: ToneMapping3D;
   readonly exposure?: number;
   readonly powerPreference?: 'default' | 'low-power' | 'high-performance';
-  /** Told of failures while updating or drawing and of a stopped loop. Without it they are thrown. */
+  /**
+   * Told of failures while updating or drawing, of a stopped loop, and of a lost WebGPU device that could not be
+   * replaced. Without it they are thrown.
+   */
   readonly onError?: (cause: unknown) => void;
-  /** Told once when the graphics device is lost. */
+  /**
+   * Told each time the graphics device is lost. The app draws on by itself: on WebGPU it asks the browser for another
+   * device, and on WebGL2 it waits for the browser to restore the context. Frames in between are not drawn.
+   */
   readonly onDeviceLost?: (message: string) => void;
   /** Opt-in time-origin observations for the app's 3D animation-frame loop. */
   readonly onLoopTiming?: (sample: World3DLoopTiming) => void;
@@ -285,7 +300,10 @@ export interface World3DApp extends Disposable {
   readonly resolutionScale: number;
   /** The view showing now, if any. */
   readonly view: World3DView | undefined;
-  /** Applies another quality's shadows, post-processing and pixel ratio. Antialiasing and the atlas size stay. */
+  /**
+   * Applies another quality's shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
+   * antialiasing and the atlas size stay.
+   */
   setQuality(quality: World3DQuality): void;
   /** Shows a scene through a camera, replacing what was shown. The loop starts if it is not running. */
   show(scene: Scene3D, camera: Camera3D, options?: World3DShowOptions): World3DView;
@@ -296,6 +314,11 @@ export interface World3DApp extends Disposable {
 
 /** How long a WebGPU request waits for the browser's adapter, and again for the renderer's device, before WebGL2 draws. */
 const WEBGPU_WAIT_MS = 3000;
+/**
+ * How a lost WebGPU device is replaced: up to three requests for another, the later ones after these waits, and no
+ * more than three losses within a minute before the app stops asking and tells `onError`.
+ */
+const WEBGPU_RESTORE = Object.freeze({ retryMs: [250, 1000], losses: 3, windowMs: 60000 } as const);
 /** The value of `work`, or `late` when it has not settled within `milliseconds`. */
 async function within<T, L>(work: Promise<T>, milliseconds: number, late: L): Promise<T | L> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -386,6 +409,8 @@ export async function createWorld3DApp(
   };
   const engine = await createEngine({ host: createWorld3DHost(canvas) });
   let renderer: Renderer3D;
+  // Set once the app is made: asks for another device after the WebGPU renderer's is lost.
+  let restoreDevice: (() => void) | undefined;
   try {
     let made: Renderer3D | undefined;
     // A WebGPU renderer that comes after the wait is used if WebGL2 has not taken the canvas yet, and ended if it has.
@@ -397,7 +422,10 @@ export async function createWorld3DApp(
         ...(options.powerPreference && options.powerPreference !== 'default'
           ? { powerPreference: options.powerPreference }
           : {}),
-        ...(options.onDeviceLost ? { onDeviceLost: options.onDeviceLost } : {})
+        onDeviceLost(message) {
+          options.onDeviceLost?.(message);
+          restoreDevice?.();
+        }
       });
       making.then(
         renderer => {
@@ -455,6 +483,7 @@ export async function createWorld3DApp(
     post.bloom = next.bloom;
     post.ssao = next.ssao;
     post.fxaa = next.fxaa;
+    post.msaa = next.msaa;
   };
   apply(preset);
 
@@ -542,5 +571,39 @@ export async function createWorld3DApp(
       void engine.dispose();
     }
   };
+  if (backend === 'webgpu') {
+    // The frame loop and the view go on through a loss: frames are refused until the renderer has another device.
+    const gpu = renderer as WebGPURenderer3D,
+      losses: number[] = [];
+    const tell = (cause: unknown): void => {
+      if (options.onError) options.onError(cause);
+      else
+        queueMicrotask(() => {
+          throw cause;
+        });
+    };
+    const attempt = (tries: number): void => {
+      gpu.restoreDevice().catch((cause: unknown) => {
+        // Ended, or given a device by another call meanwhile.
+        if (disposed || !gpu.isDeviceLost) return;
+        const wait = WEBGPU_RESTORE.retryMs[tries];
+        if (wait !== undefined) setTimeout(() => !disposed && gpu.isDeviceLost && attempt(tries + 1), wait);
+        else tell(new World3DError('WORLD3D_CONTEXT_LOST', 'webgpu device could not be replaced', cause));
+      });
+    };
+    restoreDevice = () => {
+      if (disposed) return;
+      const now = performance.now();
+      while (losses.length > 0 && now - losses[0]! > WEBGPU_RESTORE.windowMs) losses.shift();
+      if (losses.length >= WEBGPU_RESTORE.losses) {
+        tell(new World3DError('WORLD3D_CONTEXT_LOST', 'webgpu device lost too often to replace'));
+        return;
+      }
+      losses.push(now);
+      attempt(0);
+    };
+    // A device lost while the app was being made.
+    if (gpu.isDeviceLost) restoreDevice();
+  }
   return app;
 }

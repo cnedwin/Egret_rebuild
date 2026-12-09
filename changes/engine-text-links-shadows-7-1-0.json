@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Paragraphs have links that a tap activates, and paragraphs and browser-game labels cast shadows",
+    "body": "A paragraph run takes `href`. `paragraph.activateLinksWith(input.events.tap)` activates the link under a tap or a mouse activation that reaches the paragraph through its own `hitArea`: `TextEvent.LINK` of `@egret/engine/paragraph` is dispatched on the paragraph once, with the href and the link's text. A link's boxes come from the laid-out paragraph, one for each line a wrapped link is on, and `getLinks()`, `linkAt(x, y)` and `activateLink(link)` serve keys and UI semantics, where the link's text is its accessible name. Providers never see an href, and it is not part of the cache key. A paragraph request takes the `shadow` of a text request, with the same stage units, defaults and keys: the canvas paragraph provider casts it once from a mask of all the glyphs, scaled by the density, and the image holds it while the metrics stay those of the text. `createLabel`, `createAtlasLabel` and `createParagraphLabel` of the browser game take `shadow` too."
+  },
+  "zh": {
+    "title": "段落有了可轻触激活的链接，段落与浏览器游戏标签可投射阴影",
+    "body": "段落区间接受 `href`。`paragraph.activateLinksWith(input.events.tap)` 让经由段落自身 `hitArea` 到达段落的轻触或鼠标激活激活其下的链接：在段落上派发一次 `@egret/engine/paragraph` 的 `TextEvent.LINK`，携带 href 和链接文字。链接的框来自排版后的段落，换行的链接在所在的每一行各有一个框；`getLinks()`、`linkAt(x, y)` 和 `activateLink(link)` 供按键和 UI 语义使用，链接文字即其可访问名称。provider 看不到 href，它也不属于缓存键。段落请求接受与文字请求相同的 `shadow`，舞台单位、默认值和键都相同：Canvas 段落 provider 从全部字形的遮罩一次投射阴影并按密度缩放，图像包含阴影，度量仍是文字本身的。浏览器游戏的 `createLabel`、`createAtlasLabel` 和 `createParagraphLabel` 也接受 `shadow`。"
+  }
+}

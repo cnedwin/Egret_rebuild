@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-world3d-7-1-0.json",
+      "originRole": "First-party changelog entry for World3D 7.1: shadow tiles per light, the shadow filter margin, multisampled post-processing, animation culling, render list release, level choice and subtree disposal; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/Dispose3D.ts",
+      "originRole": "First-party DOM-free World3D helper that disposes the geometries, materials and textures a scene or subtree owns and leaves those used elsewhere in its scene graph or kept by the caller; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shadow-tiles-msaa.test.mjs",
+      "originRole": "First-party Node validation, through the public WebGL2 and WebGPU World3D entries on stand-in devices that record their calls, of per-light shadow tile viewports and multisampled post-processing with its single-sampled fallback; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-culling-disposal.test.mjs",
+      "originRole": "First-party Node validation, through the public World3D entries, of draw stamps, animation mixer culling, render list release of removed meshes, level-of-detail choice by camera and subtree disposal; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

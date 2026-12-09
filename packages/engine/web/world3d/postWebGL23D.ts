@@ -40,7 +40,6 @@ export class PostChainWebGL23D {
   })();
   readonly #gl: WebGL2RenderingContext;
   readonly #resources: GpuResources3D;
-  readonly #float: boolean;
   readonly #levels: Surface[] = [];
   #ldr: Surface | undefined;
   #ao: Surface | undefined;
@@ -55,7 +54,6 @@ export class PostChainWebGL23D {
   constructor(gl: WebGL2RenderingContext, resources: GpuResources3D) {
     this.#gl = gl;
     this.#resources = resources;
-    this.#float = resources.floatTargets;
   }
   private surface(existing: Surface | undefined, width: number, height: number, float: boolean): Surface {
     const gl = this.#gl;
@@ -169,7 +167,7 @@ export class PostChainWebGL23D {
     }
     if (settings.dof && depthTexture !== undefined && settings.dofRadius > 0) {
       // Everything after this reads the blurred image as the scene.
-      const dof = (this.#dof = this.surface(this.#dof, width, height, this.#float));
+      const dof = (this.#dof = this.surface(this.#dof, width, height, this.#resources.floatTargets));
       const program = resources.program('post/dof', () => ({
         vertex: POST_VERTEX_GLSL_3D,
         fragment: POST_DOF_GLSL_3D
@@ -198,7 +196,7 @@ export class PostChainWebGL23D {
           sourceHeight = h;
         w = Math.max(w >> 1, 1);
         h = Math.max(h >> 1, 1);
-        const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, this.#float));
+        const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, this.#resources.floatTargets));
         this.pass(
           down,
           source,

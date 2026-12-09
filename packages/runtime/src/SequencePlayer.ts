@@ -2,7 +2,7 @@ import type { AssetLease } from './AssetLease.js';
 import { Bitmap, applyBitmapAtlasFrame, readBitmapBinding, readBitmapImage } from './Bitmap.js';
 import { EgretError } from './EgretError.js';
 import { commitBinding, engineOf } from './ownership.js';
-import { sampleSequenceClip } from './sequenceClip.js';
+import { sampleSequenceClip, sequenceFrameStart } from './sequenceClip.js';
 import type { SequenceClip, SequencePlaybackMode, SequenceSample } from './sequenceClip.js';
 import type { Texture } from './Texture.js';
 
@@ -28,6 +28,14 @@ function stateOf(receiver: unknown): PlayerState {
 
 /** Explicit absolute-time selection borrowing a target and its exact current lease. */
 export class SequencePlayer {
+  /**
+   * Where frame `frameIndex` of an authentic clip begins, in seconds: 0 for the first frame, and `clip.durationSeconds`
+   * for `clip.frameCount`, the end of the last frame. These are the times `applyAt` changes frame at.
+   */
+  public static frameStartSeconds(clip: SequenceClip, frameIndex: number): number {
+    return sequenceFrameStart(clip, frameIndex);
+  }
+
   public constructor(bitmap: Bitmap, clip: SequenceClip, mode: SequencePlaybackMode = 'once') {
     const target = readBitmapBinding(bitmap);
     if (target === undefined) throw new EgretError('BITMAP_TEXTURE_REQUIRED');

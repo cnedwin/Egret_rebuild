@@ -6,7 +6,10 @@ import { admitSharedWebGL2Options } from '../../packages/engine/dist/web/webgl2/
 import {
   qualifySharedWebGL2Alignment,
   planSharedWebGL2Arenas,
-  checkSharedWebGL2ArenaCapacity
+  checkSharedWebGL2ArenaCapacity,
+  packSharedWebGL2Vertices,
+  packSharedWebGL2Uniforms,
+  packSharedWebGL2RegionTable
 } from '../../packages/engine/dist/web/webgl2/sharedWebGL2Arena.js';
 
 const TOP = [
@@ -378,4 +381,37 @@ test('UNIT GLP09 the region table is planned in whole windows at aligned offsets
   assert.throws(() => planSharedWebGL2Arenas([draw(3, 1, 1)], 256, rows(341)));
   assert.throws(() => planSharedWebGL2Arenas([draw(3, 1, 0)], 256, rows(4097)));
   assert.throws(() => planSharedWebGL2Arenas([draw(3, 1, 0)], 256, new Uint32Array(13)));
+});
+
+test('UNIT GLP10 each buffer of a record is one block: rows one after another, blocks at their stride, the table up to its last row', () => {
+  const rows = count => Uint32Array.from({ length: 12 * count }, (_value, index) => index + 1);
+  const draws = Object.freeze([draw(3, 7, 0), draw(6, 9, 0)]);
+  const plan = planSharedWebGL2Arenas(draws, 256, rows(700));
+  const vertices = packSharedWebGL2Vertices(plan);
+  assert.equal(vertices.length, 9 * 13);
+  assert.deepEqual([...vertices.subarray(0, 39)], Array(39).fill(7));
+  assert.deepEqual([...vertices.subarray(39)], Array(78).fill(9));
+  // Blocks at 0 and 256, the bytes between them zero; nothing after the last block.
+  const uniforms = packSharedWebGL2Uniforms(plan);
+  assert.equal(uniforms.length, 256 + 128);
+  assert.deepEqual([...uniforms.subarray(0, 128)], Array(128).fill(7));
+  assert.deepEqual([...uniforms.subarray(128, 256)], Array(128).fill(0));
+  assert.deepEqual([...uniforms.subarray(256)], Array(128).fill(9));
+  // An alignment of twelve gives a stride of 132.
+  const packed = packSharedWebGL2Uniforms(planSharedWebGL2Arenas(draws, 12, rows(700)));
+  assert.equal(packed.length, 132 + 128);
+  assert.deepEqual([...packed.subarray(128, 136)], [0, 0, 0, 0, 9, 9, 9, 9]);
+  // Three windows at a stride of 16,384: two whole, the last up to its eighteenth row.
+  const table = packSharedWebGL2RegionTable(plan.regionTable);
+  assert.equal(table.byteLength, 2 * 16384 + 18 * 48);
+  assert.equal(table[0], 1);
+  assert.equal(table[16384 / 4], 12 * 341 + 1);
+  assert.equal(table[table.length - 1], 12 * 700);
+  assert.deepEqual([...table.subarray(16368 / 4, 16384 / 4)], [0, 0, 0, 0]);
+  // A record of one draw uploads its rows as they are, and a table of one window its rows as they are.
+  const one = planSharedWebGL2Arenas([draws[0]], 256, rows(20));
+  assert.equal(packSharedWebGL2Vertices(one), draws[0].data);
+  assert.equal(packSharedWebGL2RegionTable(one.regionTable), one.regionTable.windows[0].data);
+  // The draws' own arrays are not written.
+  assert.deepEqual([...draws[1].uniform], Array(128).fill(9));
 });

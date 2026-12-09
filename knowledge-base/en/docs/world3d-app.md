@@ -21,7 +21,7 @@ import { Scene3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
 const app = await createWorld3DApp(canvas, {
   storedQuality: save.quality,
   onError: error => showTrouble(error),
-  onDeviceLost: () => showTrouble('The graphics device stopped working.'),
+  onDeviceLost: () => showNotice('Restarting the graphics device.'),
 });
 const scene = new Scene3D();
 const camera = createPerspectiveCamera3D({ fov: 60 });
@@ -45,13 +45,13 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 `pickWorld3DQuality(hints)` gives the same answer when its `softwareRenderer` hint is `isSoftwareRendered3D()`, which the app asks for you.
 
-| Quality | Pixel ratio | Antialias | Shadows | Post-processing |
-| --- | --- | --- | --- | --- |
-| `low` | 1 | off | off | off |
-| `medium` | 1.5 | on | on, 2048 atlas | bloom and FXAA |
-| `high` | 2 | on | on, 4096 atlas | bloom, FXAA and ambient occlusion |
+| Quality | Pixel ratio | Canvas antialias | Shadows | Post-processing | Scene edges |
+| --- | --- | --- | --- | --- | --- |
+| `low` | 1 | off | off | off | none |
+| `medium` | 1.5 | on | on, 2048 atlas | bloom | FXAA |
+| `high` | 2 | on | on, 4096 atlas | bloom and ambient occlusion | multisampled, up to 4 samples |
 
-`WORLD3D_QUALITY_PRESETS` holds the table. `app.setQuality(quality)` applies another row's shadows, post-processing and pixel ratio. Antialiasing and the shadow atlas size are fixed when the renderer is made. A game may still set any other `renderer.postProcess` field itself after starting.
+`WORLD3D_QUALITY_PRESETS` holds the table; its `msaa` and `fxaa` fields set the last column. `app.setQuality(quality)` applies another row's shadows, post-processing, scene edges and pixel ratio. Canvas antialiasing and the shadow atlas size are fixed when the renderer is made; canvas multisampling applies only while post-processing is off. `high` multisamples the post-processed scene, which keeps geometry edges sharp where FXAA blurs them, and leaves FXAA off. `medium` keeps FXAA: a 4-sample half-float scene takes about four times the memory of a single-sampled one, and `medium` is meant for computers with 4 GB or less. A device that gives no multisampled format draws `high` single-sampled with FXAA in its place, and `renderer.info.postSamples` stays 1. A game may still set any other `renderer.postProcess` field itself after starting.
 
 ## Drawing resolution
 
@@ -297,7 +297,7 @@ console.log(ui.getStartupTiming());
 
 ## Limits
 
-The app draws one scene through one camera at a time. A game with a second view or a picture-in-picture drives `World3DView` itself. A device that is lost is reported to `onDeviceLost`; making a new app is the way back.
+The app draws one scene through one camera at a time. A game with a second view or a picture-in-picture drives `World3DView` itself. A device that is lost is reported to `onDeviceLost` each time, and the app draws on by itself while its frame loop keeps running; the frames in between are refused. On WebGL2 it waits for the browser to restore the context. On WebGPU it asks the browser for another device, up to three times a loss, waiting 250 ms and then 1 s between tries, and makes every GPU object again from the scene; render targets start empty. When no device comes, or the device is lost a fourth time within a minute, `onError` is told with `WORLD3D_CONTEXT_LOST` and the app stops asking; the loop keeps refusing frames until the app is disposed.
 
 ### Native hover, scene capture and relative motion
 

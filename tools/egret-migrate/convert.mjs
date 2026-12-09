@@ -441,6 +441,8 @@ export async function convertProject(options) {
     receipt,
     repair,
     ...(resourceTransforms.length ? { resourceTransforms } : {}),
+    // What converted but is not drawn as the original drew it, with its file and node.
+    ...(selection.findings?.length ? { findings: selection.findings } : {}),
     ...(network ? { network } : {}),
     browserFiles: [
       'game.mjs',

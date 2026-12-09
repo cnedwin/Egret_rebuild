@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/project/src/atlas/page.ts",
+      "originRole": "First-party atlas page inspection for Engine 7.1.0: the PNG or WebP format read from the page bytes, container framing, CRC and declared size checks without decoding, and a SHA-256 of the bytes from the standard algorithm; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/animation/atlas-import-webp.test.mjs",
+      "originRole": "First-party Node validation of WebP and PNG atlas pages through the built public atlas entry, with PNG files written by Node zlib, one hand-written lossless WebP bitstream and other bitstreams from Chromium's canvas encoder for pictures painted for the test; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/engine-assets-7-1-0.json",
+      "originRole": "First-party changelog entry for WebP atlas pages, the reported EUI repeat fill in Egret Migrate and released elements of browser streams that cannot open; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

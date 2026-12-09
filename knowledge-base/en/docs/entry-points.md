@@ -42,7 +42,7 @@ Every factory is named `create...` and returns an object with `dispose()`.
 | A mouse-only button on a bitmap (deprecated: use `createActionControl` on the browser pointer input) | `createMouseInput`, `createBitmapButton` | `@egret/engine/web/input` |
 | A camera that follows, zooms and shakes | `createCamera2D` | `@egret/engine/camera` |
 | A tile map, also from Tiled | `createTileMap`, `importTiledMap` | `@egret/engine/tilemap` |
-| Particles | `createParticleEmitter` | `@egret/engine/particles` |
+| Particles, trails | `createParticleEmitter`, `createTrail2D` | `@egret/engine/particles` |
 | Collision and physics | `createPhysicsWorld` | `@egret/engine/physics2d` |
 | Text from a bitmap font | `parseBitmapFont`, `createBitmapText` | `@egret/engine/bitmapfont` |
 | A line of text | `createTextField`, `createTextRasterCache` | `@egret/engine/text` |

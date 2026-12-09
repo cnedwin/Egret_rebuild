@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Post-processing shared by both world3d backends: the settings object and
 // the full-screen shaders in GLSL ES 3.00 and WGSL. The chain is
-//   scene (half-float, linear) -> bloom pyramid -> composite (tone map, grade)
-//   -> optional FXAA -> canvas or target.
+//   scene (half-float, linear, optionally drawn multisampled and resolved)
+//   -> bloom pyramid -> composite (tone map, grade) -> optional FXAA
+//   -> canvas or target.
 // Bloom uses a dual-filter pyramid: each level is one 5-tap downsample and
 // one 8-tap upsample, which is cheap enough for integrated and mobile GPUs.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
@@ -64,8 +65,18 @@ export interface PostProcessSettings3D {
   bloomIntensity: number;
   /** Pyramid depth, 1 to 8; more levels give a wider glow. */
   bloomLevels: number;
-  /** Fast approximate anti-aliasing on the final image. Canvas multisampling does not apply while post-processing is on. */
+  /**
+   * Fast approximate anti-aliasing on the final image. Canvas multisampling does not apply while post-processing is
+   * on; `msaa` multisamples the scene instead, and the two may run together.
+   */
   fxaa: boolean;
+  /**
+   * Draw the scene multisampled before the chain runs and resolve it into the chain's target, which smooths the edges
+   * of geometry where FXAA blurs the whole image. The renderer takes the most samples, up to 4, that the device gives
+   * the scene's color format and depth. Where it gives none the scene is drawn single-sampled and FXAA runs in its
+   * place; `renderer.info.postSamples` tells which. Off by default.
+   */
+  msaa: boolean;
   /** 0 is grayscale, 1 unchanged. */
   saturation: number;
   /** Contrast around middle gray; 1 unchanged. */
@@ -156,6 +167,7 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     bloomIntensity: 0.6,
     bloomLevels: 5,
     fxaa: true,
+    msaa: false,
     saturation: 1,
     contrast: 1,
     brightness: 1,
@@ -173,6 +185,20 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     outlineColor: [1, 0.6, 0.1],
     outlineThickness: 2
   };
+}
+/**
+ * The settings a chain runs with after drawing its scene with `samples` per pixel: FXAA stands in when the scene was
+ * to be multisampled and the device gave one sample. `into` is filled in that case, so a frame allocates nothing.
+ */
+export function chainSettings3D(
+  settings: PostProcessSettings3D,
+  samples: number,
+  into: PostProcessSettings3D
+): PostProcessSettings3D {
+  if (!settings.msaa || samples > 1 || settings.fxaa) return settings;
+  Object.assign(into, settings);
+  into.fxaa = true;
+  return into;
 }
 /** Number of bloom levels that fit the output size. */
 export function bloomLevelCount3D(settings: PostProcessSettings3D, width: number, height: number): number {

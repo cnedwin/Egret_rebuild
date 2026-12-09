@@ -376,8 +376,13 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
   const result = planMigratedResources(manifestText, resourceRoot, read, { extraItems });
   for (const file of result.plan.files) read(file.sourcePath);
   const hasModule = name => modules.some(module => module.name === name);
+  // What converts but is not drawn as the original drew it; reported, never stored in the project.
+  const findings = [];
   const theme = hasModule('eui')
-    ? discoverLegacySkins(read, options.theme ?? 'resource/default.thm.json', { maxSkins: Math.max(512, limit) })
+    ? discoverLegacySkins(read, options.theme ?? 'resource/default.thm.json', {
+        maxSkins: Math.max(512, limit),
+        findings
+      })
     : undefined;
   let bones;
   const resolvedBonePairs =
@@ -464,6 +469,7 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
     resources: result.plan,
     ...(result.sheets === undefined ? {} : { sheets: result.sheets }),
     ...(theme === undefined ? {} : { theme }),
-    ...(bones === undefined ? {} : { bones })
+    ...(bones === undefined ? {} : { bones }),
+    ...(findings.length ? { findings } : {})
   };
 }

@@ -799,6 +799,96 @@ test('legacy sheet aliases and qualified names share one page and preserve trimm
   assert.equal(trace.filter(item => item === 'image disposed').length, 1);
 });
 
+test('legacy Bitmap repeat fill tiles a sheet frame with its untrimmed size and a whole picture as its page', async () => {
+  const { sdk, canvas } = host();
+  let actual, frame, whole;
+  const createBrowserGame = sdk.createBrowserGame;
+  sdk.createBrowserGame = async options => {
+    const game = await createBrowserGame(options);
+    actual = game.engine;
+    return game;
+  };
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 200,
+    height: 100,
+    projectId: 'p_repeat',
+    resources: {
+      ...resources,
+      resources: [
+        { name: 'icons', type: 'json', url: 'resource/icons.json' },
+        { name: 'page', type: 'image', url: 'resource/icons.png' }
+      ],
+      groups: [{ name: 'preload', keys: ['icons', 'page'] }]
+    },
+    sheets: [
+      {
+        name: 'icons',
+        page: 'page',
+        subkeys: ['star'],
+        frames: [
+          { name: 'star', x: 0, y: 0, width: 1, height: 1, sourceWidth: 3, sourceHeight: 2, offsetX: 1, offsetY: 1 }
+        ]
+      }
+    ],
+    async createMain({ egret, RES }) {
+      await RES.loadConfig('resource/default.res.json', 'resource/');
+      await RES.loadGroup('preload');
+      const root = new egret.Sprite();
+      frame = new egret.Bitmap(RES.getRes('star'));
+      frame.fillMode = egret.BitmapFillMode?.REPEAT ?? 'repeat';
+      frame.width = 9;
+      frame.height = 4;
+      whole = new egret.Bitmap(RES.getRes('page'));
+      whole.x = 20;
+      whole.fillMode = 'repeat';
+      whole.width = 5;
+      whole.height = 3;
+      root.addChild(frame);
+      root.addChild(whole);
+      return root;
+    }
+  });
+  try {
+    // The view of the frame is leased in a later task; until then the frame is drawn as nothing.
+    for (let i = 0; i < 20 && frame.numChildren < 2; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(frame.fillMode, 'repeat');
+    for (const bitmap of [frame, whole]) {
+      assert.equal(bitmap.getChildAt(0).visible, false, 'the picture itself is hidden');
+      assert.equal(bitmap.getChildAt(bitmap.numChildren - 1).visible, true, 'its tiles are drawn');
+    }
+    const captured = actual.captureSharedFrame({ width: 200, height: 100 });
+    const meshes = captured.commands
+      .filter(command => command.kind === 'mesh')
+      .map(command => ({
+        material: captured.materials[command.materialIndex],
+        region: captured.regions[command.regionIndex],
+        uvs: [...captured.geometries[command.geometryIndex].uvs]
+      }));
+    assert.equal(meshes.length, 2);
+    const [tiles, picture] = meshes;
+    // The frame as its region: three by two with its trimmed margins, repeated three times across nine and twice down four.
+    assert.deepEqual(
+      [tiles.material.samplingDomain, tiles.material.addressU, tiles.material.addressV],
+      ['region', 'repeat', 'repeat']
+    );
+    assert.deepEqual(
+      [tiles.region.logicalWidth, tiles.region.logicalHeight, tiles.region.trimX, tiles.region.trimY],
+      [3, 2, 1, 1]
+    );
+    assert.deepEqual(tiles.uvs, [0, 0, 3, 0, 3, 2, 0, 2]);
+    // The whole picture as its page: two by one, repeated across five and down three.
+    assert.deepEqual([picture.material.samplingDomain, picture.material.addressU], ['page', 'repeat']);
+    assert.deepEqual(picture.uvs, [0, 0, 2.5, 0, 2.5, 3, 0, 3]);
+    // Back to scale: the picture is shown stretched and the tiles hidden.
+    frame.fillMode = 'scale';
+    assert.equal(frame.getChildAt(0).visible, true);
+    assert.equal(frame.getChildAt(frame.numChildren - 1).visible, false);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('custom events retain payload, cancellation and target across a bubbling dispatch', async () => {
   const { sdk, canvas } = host();
   const calls = [];

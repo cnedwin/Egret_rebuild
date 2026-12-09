@@ -465,13 +465,21 @@ test('GL G03 draws of different regions and opacities of one page are one draw t
           [4, 2, 52, 44]
         ]
       );
-      // Each batch is written to its own range of the vertex arena: eighteen rows at 0, six at 18 * 52.
+      // Each batch has its own range of the vertex arena, eighteen rows at 0 and six at 18 * 52, and one upload
+      // writes both.
       const written = events.filter(row => row[0] === 'bufferSubData' && row[1] === gl.ARRAY_BUFFER);
       assert.deepEqual(
         written.map(row => [row[2], row[3].length]),
+        [[0, 24 * 13]]
+      );
+      assert.deepEqual(
+        events
+          .filter(row => row[0] === 'drawArrays')
+          .map(row => row.slice(1))
+          .slice(0, 2),
         [
-          [0, 18 * 13],
-          [18 * 52, 6 * 13]
+          [gl.TRIANGLES, 0, 18],
+          [gl.TRIANGLES, 18, 6]
         ]
       );
       const rows = written.flatMap(row => [...row[3]]);

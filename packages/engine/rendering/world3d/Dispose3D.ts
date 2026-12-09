@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Disposing what a scene or subtree owns: the geometries, materials and textures its nodes use that nothing outside
+// it uses as far as the engine can see, leaving shared ones to whoever else holds them.
+import { World3DError, isSharedResource3D } from './core3D.js';
+import { Geometry3D } from './Geometry3D.js';
+import { Material3D } from './Material3D.js';
+import { Mesh3D } from './Mesh3D.js';
+import { Object3D, Scene3D } from './Object3D.js';
+import { CubeTexture3D, RenderTarget3D, Texture3D } from './Texture3D.js';
+
+/** A resource that a subtree can own. */
+export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D;
+/** How a subtree is disposed: what to leave alone, and whether it leaves its parent. */
+export interface DisposeSubtreeOptions3D {
+  /**
+   * What is still in use outside the scene graph `root` belongs to: another scene or subtree, such as a template the
+   * game clones from, or a geometry, material or texture it keeps for later. Everything these use is left alone.
+   */
+  readonly keep?: readonly (Object3D | OwnedResource3D)[];
+  /** Take `root` out of its parent after disposing. True by default. */
+  readonly detach?: boolean;
+}
+/** What disposing a subtree disposed. */
+export interface DisposedResources3D {
+  readonly geometries: readonly Geometry3D[];
+  readonly materials: readonly Material3D[];
+  readonly textures: readonly (Texture3D | CubeTexture3D)[];
+}
+
+interface Uses {
+  readonly geometries: Set<Geometry3D>;
+  readonly materials: Set<Material3D>;
+  readonly textures: Set<Texture3D | CubeTexture3D>;
+}
+const uses = (): Uses => ({ geometries: new Set(), materials: new Set(), textures: new Set() });
+
+function addTexture(value: unknown, into: Uses): void {
+  // A render target's texture is the target's own.
+  if (value instanceof CubeTexture3D || (value instanceof Texture3D && !(value.source instanceof RenderTarget3D)))
+    into.textures.add(value);
+}
+/** A material and every texture it holds, in its fields, in arrays of them and in objects such as `splat`. */
+function addMaterial(material: Material3D, into: Uses): void {
+  if (into.materials.has(material)) return;
+  into.materials.add(material);
+  for (const value of Object.values(material)) {
+    if (Array.isArray(value)) for (const item of value) addTexture(item, into);
+    else if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
+      for (const inner of Object.values(value as Record<string, unknown>)) {
+        if (Array.isArray(inner)) for (const item of inner) addTexture(item, into);
+        else addTexture(inner, into);
+      }
+    else addTexture(value, into);
+  }
+}
+/** What one node uses: a mesh's geometry and materials, a scene's background, environment and override material. */
+function addNode(node: Object3D, into: Uses): void {
+  if (node instanceof Mesh3D) {
+    into.geometries.add(node.geometry);
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) addMaterial(material, into);
+  }
+  if (node instanceof Scene3D) {
+    addTexture(node.background, into);
+    addTexture(node.environment, into);
+    if (node.overrideMaterial) addMaterial(node.overrideMaterial, into);
+  }
+}
+
+/**
+ * Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent.
+ *
+ * The subtree owns what its nodes use (a mesh's geometry and materials, the textures those materials hold, and a
+ * scene's background, environment and override material) unless something outside it uses the same resource: a node
+ * elsewhere in the scene graph `root` belongs to (everything under its topmost ancestor), or anything named in `keep`.
+ * Shared resources stay as they are. The engine cannot see what is held outside every scene graph, such as a model a
+ * game clones from or a material kept in a variable: name those in `keep`. Render-target textures stay with their
+ * target, the quad all sprites share stays, and nodes that made resources of their own, such as terrain or water,
+ * release those through their own `dispose()`. Disposing is final for each resource and repeats harmlessly.
+ */
+export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3D = {}): DisposedResources3D {
+  if (!(root instanceof Object3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'root');
+  if (typeof options !== 'object' || options === null || (options.keep !== undefined && !Array.isArray(options.keep)))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'dispose options');
+  const inside = uses(),
+    outside = uses();
+  root.traverse(node => addNode(node, inside));
+  let top = root;
+  while (top.parent) top = top.parent;
+  if (top !== root)
+    top.traverse(node => {
+      if (node === root) return false;
+      addNode(node, outside);
+      return true;
+    });
+  for (const kept of options.keep ?? []) {
+    if (kept instanceof Object3D) kept.traverse(node => addNode(node, outside));
+    else if (kept instanceof Geometry3D) outside.geometries.add(kept);
+    else if (kept instanceof Material3D) addMaterial(kept, outside);
+    else if (kept instanceof Texture3D || kept instanceof CubeTexture3D) outside.textures.add(kept);
+    else throw new World3DError('WORLD3D_INPUT_INVALID', 'keep');
+  }
+  const owned = <T extends object>(mine: Set<T>, theirs: Set<T>): T[] =>
+    [...mine].filter(resource => !theirs.has(resource) && !isSharedResource3D(resource));
+  const disposed: DisposedResources3D = {
+    geometries: owned(inside.geometries, outside.geometries),
+    materials: owned(inside.materials, outside.materials),
+    textures: owned(inside.textures, outside.textures)
+  };
+  for (const material of disposed.materials) material.dispose();
+  for (const texture of disposed.textures) texture.dispose();
+  for (const geometry of disposed.geometries) geometry.dispose();
+  if (options.detach ?? true) root.parent?.removeChild(root);
+  return disposed;
+}

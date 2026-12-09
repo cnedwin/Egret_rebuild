@@ -21,7 +21,7 @@ const metrics = await paragraph.prepare();
 // An ordinary UI leaf returns this same metrics.height as measuredHeight.
 ```
 
-The unchanged source bound is 8,192 UTF-16 units. Run font sizes use 1–512; family lists use 1–16 explicitly registered names; foreground colors are integer RGB 0–0xffffff. Locale, direction and minimum line height remain paragraph-wide. This adds no weight, italic, decoration, background, inline image, editing, selection input or IME behavior.
+The unchanged source bound is 8,192 UTF-16 units. Run font sizes use 1–512; family lists use 1–16 explicitly registered names; foreground colors are integer RGB 0–0xffffff. Locale, direction and minimum line height remain paragraph-wide. This adds no weight, italic, decoration, background, inline image, editing, selection input or IME behavior. Since Engine 7.1.0 a run may also carry an `href`, which makes it a link that a tap or a click activates; it is not part of the cache key and providers never see it. See [links and shadows in paragraphs](paragraph-links-and-shadows.md).
 
 The core snapshots and deeply freezes runs and family arrays before queueing. Omitted runs and an empty array retain the original request shape and cache key. Nonempty valid runs enter the existing request identity; no additional cache or resource owner is created. Invalid input does not advance a paragraph's desired revision.
 

@@ -27,6 +27,63 @@ Use `start()`, `pause()`, `resume()`, `setRate(rate)`, `seek(request)`, `stop()`
 
 Ordinary running controls settle any interval since the last observed genuine clock time. This preserves an interval that an earlier public clock callback prevented the coordinator from receiving. Paused time and background wall time are not inferred. The public GameClock's own first-error and maximum-delta behavior remain unchanged.
 
+## Playing part of a clip
+
+Engine 7.1.0 adds `range` to the controller options, so that one clip can hold several actions, such as an idle loop, a run and a jump, and a controller plays one of them. `range.start` is a frame index, from the moment that frame begins, or the id of one of the controller's `markers`; `range.end` is a frame index, taking in the whole of that frame, or a marker id. Either may be left out for the start or the end of the clip. `SequencePlayer.frameStartSeconds(clip, index)` gives the moment a frame begins, and `clip.frameCount` as the index gives the end of the last frame, for placing markers on frames.
+
+```js
+const run = createSequenceController(engine, scope, bitmap, clip, {
+  profile: 'egret.sequence-control/1',
+  totalPlays: 'infinite',
+  markers: [{ id: 'step', timeSeconds: SequencePlayer.frameStartSeconds(clip, 6) }],
+  range: { start: 4, end: 9 }
+});
+```
+
+- One play runs from the start of the range to its end. `totalPlays` counts plays of the range, and plays loop inside it: the target never shows a frame outside it. Status `elapsedSeconds` and `seek({ timeSeconds })` measure the plays of the range, from 0 to `totalPlays` times its length; status `positionSeconds` and the sample are places in the clip.
+- Only markers from the start to the end of the range, both included, are told. A marker at the start is told when the controller starts and at the start of each later play; a marker at the end is told at the end of each play, before the next play's start markers. An event's `positionSeconds` is the marker's own time in the clip, and its `timelineSeconds` the controller's time.
+- Finite completion leaves the target on the last frame inside the range, the frame that holds the moment just before its end, and status `positionSeconds` at the end of the range. A range that ends with the clip completes on the clip's last frame, as without a range. A range of the whole clip behaves exactly as no range.
+- A range must go forward: a frame index from 0 to `frameCount - 1`, a marker id the controller has, and a start before the end. Anything else fails `ANIMATION_OPTIONS_INVALID` before the Bitmap is claimed. One frame, `{ start: 2, end: 2 }`, is a range.
+- A reset slot's RESET successor plays the range of the request's `playback`. A controller with a range is not carried over by `requestPreserving`, which refuses it with `SEQUENCE_RESET_PRESERVE_STATE`.
+
+Controllers run on the Engine clock: its [time scale](game-clock-contract.md#time-scale) slows, holds and speeds them up with everything else, and a controller's rate multiplies it.
+
+## Culling
+
+Engine 7.1.0 adds culling to the controllers, off unless asked for, for crowds of sequences and loops beyond the play area whose frames need not change while nobody can see them. A culled clock tick moves the controller's time on, tells its markers and its completion at the same ticks and times as ever, and leaves the bitmap's frame as it was:
+
+```js
+import { createSequenceController, createSequenceCullView } from '@egret/engine/animation';
+
+const screen = createSequenceCullView({ x: 0, y: 0, width: 640, height: 360 }, 32);
+const flags = bitmaps.map(bitmap =>
+  createSequenceController(engine, scope, bitmap, clip, {
+    profile: 'egret.sequence-control/1',
+    totalPlays: 'infinite',
+    markers: [{ id: 'flap', timeSeconds: 0.5 }],
+    cull: screen
+  })
+);
+screen.set({ x: 0, y: 0, width: 960, height: 540 }, 32);   // after a resize: every flag judges against it
+screen.set(undefined);                                       // culls nothing until set again
+```
+
+`createSequenceCullView(view?, margin = 0)` makes a view: `view` is a rectangle of the stage in stage units, normally the area the host draws, `{ x: 0, y: 0, width, height }` of the frame, and `margin` widens it on every side; the Stage has no size of its own to judge by. Many controllers may share one view. `set(view?, margin = 0)` changes it, and each controller that uses it judges against the new one from its next tick; undefined makes it cull nothing. `view` and `margin` read it back, the rectangle as a frozen copy. The `cull` option takes such a view and nothing else.
+
+At each clock tick that would change the frame, a culling controller asks whether its bitmap can be seen. It cannot when:
+
+- the bitmap, or a container above it, has `visible` false;
+- the bitmap is not on a Stage; or
+- its bounds (`getBounds()`), carried to the stage through every transform above it with `localToGlobal`, miss the widened view. A bitmap that touches the edge of the view, or that is partly in it, can be seen. A `Camera2D` places the world container, so a camera that looks away is taken into account without being named.
+
+A tick that finds the bitmap out of view commits the controller's time, position, play and events as usual and does not apply the frame; status `culled` is then true, and `lastSample` stays the sample the bitmap shows. The first tick that finds the bitmap in view again shows the frame of the place reached, so it is in the right place the moment it can be seen. A completion always shows the frame it ends on, seen or not. A command made outside a tick, such as `seek`, `pause` or `setRate`, applies the frame of its place as before; a queued command does so at the first tick that finds the bitmap in view. A tick that has no frame to change, as while paused, is not culled.
+
+The judgement uses the bitmap's frame as it was last shown, the same as the [culling of a Spine display](spine-follow-and-cull.md#culling); frames of different sizes are judged by the one left on screen, so widen the margin by the difference if it matters. The test walks once up to the stage and maps four corners per tick. A bitmap that cannot be measured counts as seen, so its next update runs and reports what is wrong with it.
+
+A view must be an object of own data fields `x`, `y`, `width` and `height`, finite, with a positive width and height and every value within ±10⁹; `margin` is from 0 to 10⁹. Anything else, a getter included, fails `ANIMATION_OPTIONS_INVALID` and leaves a view as it was; so does a `cull` option that is not a view made by `createSequenceCullView`, before the bitmap is claimed. A reset slot's RESET successor culls against the view of the request's `playback`; `requestPreserving` does not carry a view over. [`Engine.createSequencePlayback`](sequence-playback-contract.md) keeps its contract and does not cull.
+
+`tests/animation/sequence-cull.test.mjs`, 8 cases, checks culling on a genuine Engine in Node 26.7.0 through the built public entries: a culled controller tells the same markers and completion at the same ticks and times as a twin in view while its frame waits; each condition of being seen, a container moved as a camera moves, margins and edges; one view shared by three controllers and set again; culling off by default; commands; refused views and options; a RESET successor; and a strict TypeScript consumer. The frame a bitmap shows is read from its crop. Pixels in a browser and any measured saving of time were not checked.
+
 ## Events and callback ordering
 
 Markers are separately authored controller metadata; they do not change the `egret.sequence/1` content format. Each marker has a unique ASCII ID matching `[A-Za-z][A-Za-z0-9_.-]{0,63}` and a finite time from zero through clip duration. At most 64 markers are retained. Equal-time markers preserve authored order and report their original index.
@@ -43,7 +100,7 @@ The listener must return `undefined`. Throws and other returns do not roll back 
 
 ## Numeric and work limits
 
-For duration D, cycle boundaries are the binary64 values `B(k) = k * D`. Bounded integer searches select the cycle and count marker occurrences. Exact computed boundaries map to local zero, except finite completion, which maps to the final play at local D. The profile never uses raw remainder or division as the cycle authority; it does not change the original loop sampler.
+For duration D, the length of the clip or of its range, cycle boundaries are the binary64 values `B(k) = k * D`. Bounded integer searches select the cycle and count marker occurrences. Exact computed boundaries map to local zero, except finite completion, which maps to the final play at local D. The profile never uses raw remainder or division as the cycle authority; it does not change the original loop sampler.
 
 For example, with D = 0.2, time 1 is B(5) and selects play 5 at local zero. Literal 0.6 is less than B(3) = 0.6000000000000001 and remains inside play 2. There is no epsilon snapping. Unrepresentable interior positions or marker occurrences refuse before publication. Positive subnormal durations remain valid for representable admitted requests; a request beyond the cycle bound is refused before event expansion.
 

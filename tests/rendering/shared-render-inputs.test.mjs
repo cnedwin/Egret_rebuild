@@ -280,9 +280,13 @@ test('INPUT M05 material rejects unsupported tuples, invalid numbers and sampler
   for (const patch of [
     { blend: 'add' }, { samplingDomain: 'guessed' }, { filter: null },
     { filter: 'linear', minFilter: 'nearest' }, { mipLevel: 1 }, { maxAnisotropy: 2 },
-    { addressU: 'repeat' }, { addressV: 'mirror-repeat' },
+    { addressU: 'mirror-repeat' }, { addressV: 'mirror-repeat' }, { addressU: 'repeat', addressV: 'mirror-repeat' },
     { samplingDomain: 'page', regionIsolation: 'strict' },
   ]) exactError(() => make(patch), TypeError, 'Shared material option is unsupported');
+  // A region repeats, on either axis or both, with any filter and isolation.
+  for (const patch of [
+    { addressU: 'repeat' }, { addressV: 'repeat' }, { addressU: 'repeat', addressV: 'repeat', filter: 'linear', regionIsolation: 'strict' },
+  ]) assert.equal(make(patch).samplingDomain, 'region');
 });
 
 test('INPUT M06 complete declared material combinations preserve domain and blend identity', () => {

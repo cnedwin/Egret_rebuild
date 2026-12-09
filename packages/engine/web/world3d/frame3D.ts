@@ -17,6 +17,14 @@ import type { CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '..
 /** How a renderer maps bright colors into the screen's range. */
 export type ToneMapping3D = 'none' | 'reinhard' | 'aces';
 
+/**
+ * Whether a material's fragment hook source uses `discard`. Such a hook runs in shadow and depth passes as well, so
+ * a cut-out casts and occludes as it is drawn.
+ */
+export function hookDiscards3D(source: string | undefined): boolean {
+  return source !== undefined && /\bdiscard\b/.test(source);
+}
+
 /** Half-float targets keep scene-referred light until composition. */
 export function outputToneMapping3D(toneMapping: ToneMapping3D, target?: RenderTarget3D): ToneMapping3D {
   return target?.format === 'rgba16f' ? 'none' : toneMapping;
@@ -36,6 +44,11 @@ export interface Renderer3DInfo {
   programs: number;
   geometries: number;
   textures: number;
+  /**
+   * Samples per pixel the last post-processed frame drew its scene with: more than 1 when `postProcess.msaa` found a
+   * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
+   */
+  postSamples?: number;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {

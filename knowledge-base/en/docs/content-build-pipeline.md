@@ -104,3 +104,5 @@ The typed-loader browser run on 2026-10-29 passed all 13 finite checks in headle
 M2.1 delivers selected PNG, multipage atlas, sequence and font build/runtime paths. Remaining work includes authorized Spine exports and reference assets, binary products, selected target variants, mip and compression qualification and complete feature inventories. M2.2–M2.4, complex UI, IME and physical Android/iPhone each have their own acceptance packages.
 
 The additional first-party `egret.atlas-pages@1.0.0` profile uses `egret.atlas-pages/1`, empty options and one to sixteen ordered PNG dependencies. `getAtlasPages` and `getAtlasPage` are the multipage-specific group getters. The separate [multipage contract](multipage-atlas-content.md) defines page names, bounds, trim and rotation. Existing Aseprite/sequence formats and ownership stay unchanged.
+
+Every page of these profiles is PNG. The planner of `@egret/project/atlas` accepts WebP pages from Engine 7.1.0, but the build has no WebP encoder or decoder and none was added, so a WebP page is not a build input or output. See [page formats](atlas-import-plan-contract.md#page-formats-png-and-webp).

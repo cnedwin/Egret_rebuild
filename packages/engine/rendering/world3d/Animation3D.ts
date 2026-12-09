@@ -2,7 +2,7 @@
 // Keyframe animation: tracks, clips and a mixer that blends any number of
 // weighted actions onto a node hierarchy. Time is explicit; the mixer never
 // reads a clock, so callers drive it from the Engine game clock.
-import { World3DError, requireCount3D, requireFinite3D } from './core3D.js';
+import { World3DError, renderBuilds3D, requireCount3D, requireFinite3D } from './core3D.js';
 import { quatNormalize, quatSlerp } from './math3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
@@ -308,8 +308,11 @@ export class AnimationAction3D {
     if (this.#fadeDuration === 0) this.#fadeFrom = to;
     return this;
   }
-  /** @internal Advance time and add this action's samples to the property mixes. */
-  advance(delta: number, scratch: Float32Array): void {
+  /**
+   * @internal Advance time and add this action's samples to the property mixes. Without `pose`, time, fades and the
+   * end still advance but nothing is sampled, as when the mixer's meshes were not drawn.
+   */
+  advance(delta: number, scratch: Float32Array, pose = true): void {
     if (!this.#running) return;
     const duration = this.clip.duration;
     let finished = false;
@@ -337,7 +340,7 @@ export class AnimationAction3D {
       this.#time = time;
     }
     const weight = this.effectiveWeight;
-    if (weight > 0) {
+    if (weight > 0 && pose) {
       for (const bound of this.#bound) {
         const sample = scratch.subarray(0, bound.track.size);
         sampleAnimationTrack3D(bound.track, this.#time, sample, bound.hint);
@@ -356,12 +359,29 @@ export class AnimationAction3D {
 export class AnimationMixer3D {
   readonly root: Object3D;
   timeScale = 1;
+  /**
+   * Leave the pose unwritten while none of the meshes this mixer moves was drawn since its last update, by any render
+   * list: in a view, a reflection or a shadow map. Time, fades and `onFinished` still advance, so the first update
+   * after a mesh is drawn again writes the right pose. Off by default. A mixer that moves no mesh, such as one that
+   * animates a camera, a light or an empty node, always writes; so does an update with no build since the last one.
+   * The meshes are found under `root` when an action is made: a mesh that is a target or lies below one, and a skinned
+   * mesh whose skeleton has such a bone.
+   */
+  cullWhenNotDrawn = false;
   readonly #mixes = new Map<string, PropertyMix>();
   readonly #actions = new Map<AnimationClip3D, AnimationAction3D>();
   #scratch = new Float32Array(16);
+  #driven: Mesh3D[] | undefined;
+  // Render-list builds counted at the last update, -1 before it.
+  #updatedAt = -1;
+  #culled = false;
 
   constructor(root: Object3D) {
     this.root = root;
+  }
+  /** True when the last update left the pose unwritten because none of the mixer's meshes had been drawn. */
+  get isCulled(): boolean {
+    return this.#culled;
   }
   /** Create (or return the existing) action for a clip. Tracks whose target is missing are skipped. */
   clipAction(clip: AnimationClip3D): AnimationAction3D {
@@ -389,13 +409,39 @@ export class AnimationMixer3D {
     }
     const action = new AnimationAction3D(clip, bound);
     this.#actions.set(clip, action);
+    this.#driven = undefined;
     return action;
   }
-  /** Advance every running action by `deltaSeconds` and write the blended pose. */
+  /** Advance every running action by `deltaSeconds` and write the blended pose; see `cullWhenNotDrawn`. */
   update(deltaSeconds: number): void {
     const delta = requireFinite3D(deltaSeconds, 'deltaSeconds') * this.timeScale;
-    for (const action of this.#actions.values()) action.advance(delta, this.#scratch);
-    for (const mix of this.#mixes.values()) mix.apply();
+    const builds = renderBuilds3D(),
+      since = this.#updatedAt;
+    this.#updatedAt = builds;
+    // Without a build since the last update there is no frame to judge by.
+    const culled = this.cullWhenNotDrawn && since >= 0 && builds !== since && !this.drawnAfter(since);
+    this.#culled = culled;
+    for (const action of this.#actions.values()) action.advance(delta, this.#scratch, !culled);
+    if (!culled) for (const mix of this.#mixes.values()) mix.apply();
+  }
+  /** Whether a mesh this mixer moves was drawn by a build after `build`; true when it moves none. */
+  private drawnAfter(build: number): boolean {
+    const meshes = (this.#driven ??= this.drivenMeshes());
+    if (meshes.length === 0) return true;
+    for (let i = 0; i < meshes.length; i++) if (meshes[i]!.lastDrawnBuild > build) return true;
+    return false;
+  }
+  /** Meshes under the root that a bound property moves: targets and what lies below them, and skins on such bones. */
+  private drivenMeshes(): Mesh3D[] {
+    const moved = new Set<Object3D>();
+    for (const mix of this.#mixes.values())
+      if (!moved.has(mix.target)) mix.target.traverse(object => void moved.add(object));
+    const meshes: Mesh3D[] = [];
+    this.root.traverse(object => {
+      if (!(object instanceof Mesh3D)) return;
+      if (moved.has(object) || object.skeleton?.bones.some(bone => moved.has(bone))) meshes.push(object);
+    });
+    return meshes;
   }
   stopAll(): void {
     for (const action of this.#actions.values()) action.stop();

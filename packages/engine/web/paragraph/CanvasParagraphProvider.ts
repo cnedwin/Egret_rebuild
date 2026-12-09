@@ -3,7 +3,8 @@
 // a WeChat mini game gives one, and wrapped by rules for Chinese, Japanese and English (no line starts with a closing
 // mark such as ，。 and none ends with an opening one such as （《). It answers the same requests as the CanvasKit
 // provider: a width, a minimum line height, alignment, a line cap with an ellipsis, styled runs with their own family,
-// size and colour, and the geometry of every character for carets, hits and selections.
+// size and colour, and the geometry of every character for carets, hits and selections. It also casts a shadow, which
+// the CanvasKit provider does not.
 import { createImageData2D, IMAGE_LIMITS_2D } from '@egret/contracts';
 import type { CancellationSignal } from '@egret/contracts';
 import { EgretError } from '@egret/runtime';
@@ -42,6 +43,15 @@ export interface CanvasParagraphContext {
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   clearRect(x: number, y: number, width: number, height: number): void;
   getImageData(x: number, y: number, width: number, height: number): { readonly data: ArrayLike<number> };
+  /** What a shadow is cast with. A context without `drawImage` and `fillRect` casts none: the provider says so. */
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
+  globalAlpha?: number;
+  globalCompositeOperation?: string;
+  drawImage?(image: CanvasParagraphCanvas, x: number, y: number): void;
+  fillRect?(x: number, y: number, width: number, height: number): void;
 }
 /** A canvas paragraph provider to make. */
 export interface CanvasParagraphProviderOptions {
@@ -236,7 +246,15 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
   const identity =
     'egret.canvas-paragraph.v1:' +
     JSON.stringify([options.buildIdentity ?? 'host-fonts', families === undefined ? '*' : [...families].sort()]);
-  const capabilities = Object.freeze({ styledRuns: true, textAlign: true, textGeometry: true, maxLines: true });
+  // A shadow is cast from a mask drawn on a canvas of its own, so the context must draw one canvas on another.
+  const shadows = typeof measured.drawImage === 'function' && typeof measured.fillRect === 'function';
+  const capabilities = Object.freeze({
+    styledRuns: true,
+    textAlign: true,
+    textGeometry: true,
+    maxLines: true,
+    ...(shadows ? { shadow: true } : {})
+  });
   let closed = false,
     busy = false;
   const widths = new Map<string, number>();
@@ -401,12 +419,12 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
   });
 
   function layout(request: ParagraphRequest): ParagraphRaster {
-    const { text, width, density, base, styles, textAlign, maxLines } = readRequest(request);
+    const { text, width, density, base, styles, textAlign, maxLines, shadow } = readRequest(request);
     const clusters = clustersOf(text, styles);
     const lines = breakLines(text, clusters, width);
     const { truncated, ellipsis } = capLines(lines, maxLines, base, width);
     const { metrics, geometry, draws } = placeLines(request, lines, base, width, textAlign, truncated, ellipsis);
-    return rasterize(request, draws, density, metrics, geometry);
+    return rasterize(request, draws, density, metrics, geometry, shadow);
   }
 
   /** A request, read and refused field by field in the order it always was, and the style of every UTF-16 unit. */
@@ -468,7 +486,24 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       for (let index = run.start; index < run.end; index++) styles[index] = style;
       previous = run.end;
     }
-    return { text, width, density, base, styles, textAlign, maxLines };
+    // The cache has filled in the shadow's defaults; a provider asked for one it cannot cast refuses it.
+    const shadow = request.shadow;
+    if (shadow !== undefined) {
+      if (!shadows) throw new EgretError('PARAGRAPH_FEATURE_UNSUPPORTED');
+      if (
+        shadow === null ||
+        typeof shadow !== 'object' ||
+        !Number.isInteger(shadow.color) ||
+        shadow.color < 0 ||
+        shadow.color > 0xffffff
+      )
+        throw new EgretError('PARAGRAPH_REQUEST_INVALID');
+      bounded(shadow.alpha ?? 1, 0, 1);
+      bounded(shadow.offsetX ?? 0, -512, 512);
+      bounded(shadow.offsetY ?? 0, -512, 512);
+      bounded(shadow.blur ?? 0, 0, 128);
+    }
+    return { text, width, density, base, styles, textAlign, maxLines, shadow };
   }
 
   /** The characters of a text, each with its kind and style; a character's width is set when its line is laid. */
@@ -769,13 +804,75 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
     return { metrics, geometry, draws };
   }
 
-  /** Draws what reaches ink into an image of its own, at the density asked for. */
+  /**
+   * Casts the shadow of every glyph at once. The glyphs are drawn opaque on a mask canvas of their own; the mask is
+   * drawn a whole raster to the left of the image, where none of it lands, with a shadow thrown back by that distance,
+   * so that only the shadow reaches the image, blurred as one shape: glyphs drawn one by one would each cast their own
+   * and lighten where those overlap. A canvas shadow ignores the transform, so its offset and blur are scaled by the
+   * density here. It is cast opaque and then made as transparent as it was asked.
+   */
+  function castShadow(
+    paint: CanvasParagraphContext,
+    draws: readonly { text: string; x: number; y: number; style: Style }[],
+    placement: { density: number; left: number; top: number; width: number; height: number; locale: string },
+    shadow: NonNullable<ParagraphRequest['shadow']>
+  ): void {
+    const { density, left, top, width, height } = placement;
+    const drawImage = paint.drawImage,
+      fillRect = paint.fillRect;
+    if (typeof drawImage !== 'function' || typeof fillRect !== 'function')
+      throw new EgretError('PARAGRAPH_BACKEND_UNAVAILABLE');
+    const mask = make();
+    try {
+      mask.width = width;
+      mask.height = height;
+      const ink = mask.getContext('2d');
+      if (ink === null || typeof ink.fillText !== 'function' || typeof ink.setTransform !== 'function')
+        throw new EgretError('PARAGRAPH_BACKEND_UNAVAILABLE');
+      (ink as { lang?: string }).lang = placement.locale;
+      ink.setTransform(density, 0, 0, density, -left, -top);
+      ink.textBaseline = 'alphabetic';
+      ink.textAlign = 'left';
+      ink.fillStyle = '#000000';
+      for (const draw of draws) {
+        ink.font = draw.style.font;
+        ink.fillText(draw.text, draw.x, draw.y);
+      }
+      const away = width + 16;
+      paint.setTransform(1, 0, 0, 1, 0, 0);
+      paint.shadowColor = '#' + shadow.color.toString(16).padStart(6, '0');
+      paint.shadowBlur = (shadow.blur ?? 0) * density;
+      paint.shadowOffsetX = (shadow.offsetX ?? 0) * density + away;
+      paint.shadowOffsetY = (shadow.offsetY ?? 0) * density;
+      Reflect.apply(drawImage, paint, [mask, -away, 0]);
+      paint.shadowBlur = 0;
+      paint.shadowOffsetX = 0;
+      paint.shadowOffsetY = 0;
+      paint.shadowColor = 'rgba(0, 0, 0, 0)';
+      const alpha = shadow.alpha ?? 1;
+      if (alpha < 1) {
+        // Only the shadow is on the image yet: keeping what lies under an opaque rectangle at this alpha scales it.
+        paint.globalCompositeOperation = 'destination-in';
+        paint.globalAlpha = alpha;
+        paint.fillStyle = '#000000';
+        Reflect.apply(fillRect, paint, [0, 0, width, height]);
+        paint.globalAlpha = 1;
+        paint.globalCompositeOperation = 'source-over';
+      }
+    } finally {
+      mask.width = 0;
+      mask.height = 0;
+    }
+  }
+
+  /** Draws what reaches ink into an image of its own, at the density asked for, its shadow included. */
   function rasterize(
     request: ParagraphRequest,
     draws: readonly { text: string; x: number; y: number; style: Style }[],
     density: number,
     metrics: ParagraphRaster['metrics'],
-    geometry: ParagraphRaster['geometry']
+    geometry: ParagraphRaster['geometry'],
+    shadow: ParagraphRequest['shadow']
   ): ParagraphRaster {
     // Ink: where the drawn characters reach, from the canvas's own boxes where it gives them.
     let inkLeft = Infinity,
@@ -799,6 +896,17 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
     }
     if (!(inkLeft < inkRight && inkTop < inkBottom))
       return Object.freeze({ metrics, image: undefined, offsetX: 0, offsetY: 0, ...(geometry ? { geometry } : {}) });
+    if (shadow !== undefined) {
+      // The shadow is the ink moved by its offset and spread by three deviations of its blur, half the blur each; the
+      // image holds both. The metrics and the geometry stay those of the text.
+      const spread = (shadow.blur ?? 0) * 1.5,
+        dx = shadow.offsetX ?? 0,
+        dy = shadow.offsetY ?? 0;
+      inkLeft = Math.min(inkLeft, inkLeft + dx - spread);
+      inkTop = Math.min(inkTop, inkTop + dy - spread);
+      inkRight = Math.max(inkRight, inkRight + dx + spread);
+      inkBottom = Math.max(inkBottom, inkBottom + dy + spread);
+    }
     const pixelLeft = Math.floor(inkLeft * density) - 2,
       pixelTop = Math.floor(inkTop * density) - 2;
     const rasterWidth = Math.ceil(inkRight * density) + 2 - pixelLeft,
@@ -817,6 +925,20 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       if (paint === null || typeof paint.fillText !== 'function' || typeof paint.getImageData !== 'function')
         throw new EgretError('PARAGRAPH_BACKEND_UNAVAILABLE');
       (paint as { lang?: string }).lang = request.locale;
+      if (shadow !== undefined)
+        castShadow(
+          paint,
+          draws,
+          {
+            density,
+            left: pixelLeft,
+            top: pixelTop,
+            width: rasterWidth,
+            height: rasterHeight,
+            locale: request.locale
+          },
+          shadow
+        );
       paint.setTransform(density, 0, 0, density, -pixelLeft, -pixelTop);
       paint.textBaseline = 'alphabetic';
       paint.textAlign = 'left';

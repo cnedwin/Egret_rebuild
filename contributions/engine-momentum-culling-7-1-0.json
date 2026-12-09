@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/scrollMomentum.ts",
+      "originRole": "First-party glide of a released pan shared by scroll controls and game view scroll panels: the speed of the release as the least-squares slope of the contact's own samples over 100 ms, an exponential decay worked out from game time, and a run on the Engine clock in a scope of its own; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/animation/sequenceCull.ts",
+      "originRole": "First-party culling of 2D sequence controllers: a shared view admitted from own data fields and authenticated by identity, and whether a Bitmap can be seen on the stage through the public visibility, bounds and coordinate APIs; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/ui/ui-scroll-momentum.test.mjs",
+      "originRole": "First-party Node tests of the glide after a pan with contacts injected into a genuine Engine, a genuine UI root and a game view scroll panel through the public UI, input and view-session entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/ui-scroll-momentum.json",
+      "originRole": "First-party compiler configuration of the strict consumer of the glide of a scroll control; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/ui-scroll-momentum.ts",
+      "originRole": "First-party strict TypeScript consumer of the momentum options and the glide of a scroll control, with four refused misuses; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/animation/sequence-cull.test.mjs",
+      "originRole": "First-party Node tests of culling sequence controllers on a genuine Engine through the built public root and animation entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/sequence-cull.json",
+      "originRole": "First-party compiler configuration of the strict consumer of culling for sequence controllers; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/sequence-cull.ts",
+      "originRole": "First-party strict TypeScript consumer of the cull view, the cull option and the culled status of sequence controllers, with five refused misuses; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/engine-momentum-culling-7-1-0.json",
+      "originRole": "First-party changelog entry for the glide after a pan and the culling of sequence controllers in Egret Engine 7.1.0; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

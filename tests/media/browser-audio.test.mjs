@@ -1649,3 +1649,42 @@ test('BA36 external pan is optional on a host without a stereo panner', async ()
     },
     { create: false, page: { state: 'running' } }
   ));
+
+test('BA37 a stream owns one element for its life, and one that cannot be opened lets its element go', async () =>
+  fixture(
+    async ({ world, mixer, context }) => {
+      // One element per streamed sound: it is the one place the file is read at, and it can be brought
+      // into the graph once. Ending a voice keeps it, since the sound can be played again.
+      const sound = await mixer.stream('music/gate.ogg'),
+        [element] = world.elements;
+      mixer.play(sound);
+      element.paused = true;
+      element.dispatchEvent(new Event('ended'));
+      assert.deepEqual([element.src, element.loads], ['music/gate.ogg', 0]);
+      mixer.play(sound);
+      assert.deepEqual([world.elements.length, element.plays], [1, 2]);
+      sound.release();
+      assert.deepEqual([element.src, element.loads, element.paused], ['', 1, true]);
+      // A file that cannot be read, and an element the graph will not take: neither keeps its address,
+      // so the page does not go on fetching a file nothing can play.
+      world.failLoad = { code: 2, message: 'network' };
+      await assert.rejects(mixer.stream('music/lost.ogg'), coded('AUDIO_STREAM_FAILED'));
+      const lost = world.elements.at(-1);
+      assert.deepEqual([lost.src, lost.loads, lost.paused], ['', 1, true]);
+      world.failLoad = false;
+      world.failMedia = true;
+      await assert.rejects(mixer.stream('music/refused.ogg'), coded('AUDIO_STREAM_FAILED'));
+      world.failMedia = false;
+      const refused = world.elements.at(-1);
+      assert.deepEqual([refused.src, refused.loads, refused.paused], ['', 1, true]);
+      assert.equal(
+        world.listeners.filter(pair => (pair.target === lost || pair.target === refused) && !pair.removed).length,
+        0
+      );
+      assert.deepEqual(
+        [world.elements.length, mixer.snapshot().sounds, context.nodes.filter(node => node.kind === 'media').length],
+        [3, 0, 1]
+      );
+    },
+    { page: { state: 'running' } }
+  ));

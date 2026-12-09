@@ -15,7 +15,7 @@ import {
 } from '@egret/engine';
 import type { AssetLease, DisplayObject, Engine, Scope, Texture } from '@egret/engine';
 import { createTextField } from '@egret/engine/text';
-import type { TextField, TextRasterCache } from '@egret/engine/text';
+import type { TextField, TextRasterCache, TextShadow } from '@egret/engine/text';
 import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
 import type {
   BrowserGameParagraphLabel,
@@ -41,9 +41,18 @@ export interface BrowserGameLabelOptions {
   readonly strokeWidth?: number;
   /** Outline RGB color. Defaults to black. */
   readonly strokeColor?: number;
+  /**
+   * A shadow under the words and their outline: its color, alpha, offset and blur in stage units, drawn at the game's
+   * pixel ratio. None unless given; `undefined` takes it away.
+   */
+  readonly shadow?: TextShadow | undefined;
   /** The language of the text, such as "zh" or "en": "en" unless given. */
   readonly locale?: string;
   readonly direction?: 'ltr' | 'rtl';
+}
+/** The fields a label's request is made of, with the shadow only when there is one. */
+function shadowOf(options: Required<BrowserGameLabelOptions>): { readonly shadow?: TextShadow } {
+  return options.shadow === undefined ? {} : { shadow: options.shadow };
 }
 /** A label to make: its words and style, and the scope that owns it. */
 export interface BrowserGameLabelCreateOptions extends BrowserGameLabelOptions {
@@ -251,6 +260,7 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
       color: 0xffffff,
       strokeWidth: 0,
       strokeColor: 0,
+      shadow: undefined,
       locale: 'en',
       direction: 'ltr'
     };
@@ -277,7 +287,8 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
         density: pixelRatio,
         fillColor: now.color,
         strokeWidth: now.strokeWidth,
-        strokeColor: now.strokeColor
+        strokeColor: now.strokeColor,
+        ...shadowOf(now)
       });
     const enterLabelLane = (): boolean | Promise<boolean> => {
       if (labelsDrawing < LABEL_LANES) {
@@ -584,6 +595,7 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
       color: 0xffffff,
       strokeWidth: 0,
       strokeColor: 0,
+      shadow: undefined,
       locale: 'en',
       direction: 'ltr'
     };
@@ -650,7 +662,8 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
             density: pixelRatio,
             fillColor: now.color,
             strokeWidth: now.strokeWidth,
-            strokeColor: now.strokeColor
+            strokeColor: now.strokeColor,
+            ...shadowOf(now)
           } as const;
           let prepared: Awaited<ReturnType<TextRasterCache['acquire']>>;
           try {

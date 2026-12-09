@@ -76,7 +76,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | Loading one image by URL | `await game.loadTexture(url)` | PNG. Without `createBrowserGame`: `createBrowserTextureProvider` from `@egret/engine/web/image` |
 | `egret.SpriteSheet`, a texture atlas | Atlases through the content loader; a bitmap shows a region | See [atlas frames](atlas-frame-layout-contract.md) |
 | `bitmap.scale9Grid` | `NineSliceBitmap` | See [nine-slice bitmaps](nine-slice-bitmap-contract.md) |
-| `bitmap.fillMode = REPEAT` | Not as a property of a bitmap | A `Sprite` with `graphics.beginBitmapFill(lease)` and a `drawRect` draws a tiled image |
+| `bitmap.fillMode = REPEAT` | Not as a property of a bitmap | A `Sprite` with `graphics.beginBitmapFill(lease)` and a `drawRect` draws a tiled image. The lease may be of a whole image or of a part of an atlas, which repeats with its untrimmed size, its trimmed margins transparent in every tile. Egret Migrate draws an EXML or game-code `fillMode="repeat"` this way |
 | `RES.destroyRes` | `lease.release()`, or dispose the scope that holds it | A texture is released when its last lease is |
 
 ## Input
@@ -111,6 +111,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | --- | --- | --- |
 | `new egret.TextField()`, `.text = ...` | `const label = await game.createLabel({ text, fontSize, color })`, then `label.text = ...` | `label.display` is the object on the stage. Underneath: `createTextField` from `@egret/engine/text`, with `setRequest` and `prepare` |
 | `textFlow`, mixed styles, wrapping | `createParagraph` from `@egret/engine/paragraph` | See [paragraphs](paragraph-layout-controls.md) |
+| `<a href="event:...">` and `TextEvent.LINK`; a `DropShadowFilter` on a `TextField` | A run with `href`, `paragraph.activateLinksWith(input.events.tap)` and `TextEvent.LINK` from `@egret/engine/paragraph`; `shadow` on a text, paragraph or label request | See [links and shadows](paragraph-links-and-shadows.md) |
 | `egret.BitmapText` | `createBitmapText` from `@egret/engine/bitmapfont` | See [bitmap fonts](bitmap-font.md) |
 | `type = egret.TextFieldType.INPUT` | `createBrowserTextInput` from `@egret/engine/web/text-input` | A platform text field over the stage |
 

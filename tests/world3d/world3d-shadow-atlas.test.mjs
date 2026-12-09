@@ -211,3 +211,100 @@ test('disabled or casterless shadow plans clear slot metadata without clearing u
   list.shadowCasters.length = 0;
   assert.deepEqual(world.planShadowAtlas3D(list, atlasSize, true, camera).tiles, []);
 });
+
+test("shadow.mapSize is each light's tile edge at its quarter's corner, capped at the quarter; 0 fills the quarter", () => {
+  for (const make of [createDirectionalLight3D, createPointLight3D, createSpotLight3D])
+    assert.equal(make().shadow.mapSize, 0, 'a light that never sets it keeps the automatic tile');
+  const quarter = atlasSize / 2;
+  for (const [mapSize, edge] of [
+    [0, quarter],
+    [256, 256],
+    [300.7, 300],
+    [quarter, quarter],
+    [5000, quarter],
+    [Infinity, quarter],
+    [0.25, 1],
+    [-3, quarter],
+    [NaN, quarter]
+  ]) {
+    const { list, camera, lamp } = fixture('directional');
+    lamp.shadow.mapSize = mapSize;
+    const plan = world.planShadowAtlas3D(list, atlasSize, true, camera);
+    assert.deepEqual(
+      plan.tiles.map(tile => [tile.light.name, tile.x, tile.y, tile.tile]),
+      [
+        ['primary', 0, 0, edge],
+        ['secondary spot', quarter, 0, quarter]
+      ],
+      'mapSize ' + mapSize
+    );
+    // The filter radius stays in atlas texels whatever the tile.
+    assert.equal(plan.tiles[0].radiusPixels, 2);
+  }
+  const point = fixture('point');
+  point.lamp.shadow.mapSize = 128;
+  assert.deepEqual(
+    world.planShadowAtlas3D(point.list, atlasSize, true, point.camera).tiles.map(tile => [tile.x, tile.y, tile.tile]),
+    [
+      [0, 0, 128],
+      [quarter, 0, 128],
+      [0, quarter, 128],
+      [quarter, quarter, 128]
+    ]
+  );
+});
+
+test('cascades snap their centres to the texels of the tile shadow.mapSize gives them', () => {
+  for (const [mapSize, edge] of [
+    [0, atlasSize / 2],
+    [200, 200]
+  ]) {
+    const { list, camera, lamp } = fixture('cascade');
+    lamp.shadow.mapSize = mapSize;
+    const plan = world.planShadowAtlas3D(list, atlasSize, true, camera);
+    assert.equal(plan.tiles.length, 4);
+    for (const tile of plan.tiles) {
+      assert.equal(tile.tile, edge);
+      // The world origin lies on the rotation-only frame's axis, so it lands on a whole texel of a snapped tile.
+      const m = tile.matrix;
+      for (const [row, ndc] of [
+        [0, m[12]],
+        [1, m[13]]
+      ]) {
+        const texel = (ndc * 0.5 + 0.5) * edge;
+        assert.ok(Math.abs(texel - Math.round(texel)) < 0.02, `row ${row} of a ${edge} tile at texel ${texel}`);
+      }
+    }
+  }
+});
+
+test("scene documents keep a light's tile edge; documents of earlier engines keep the automatic tile", () => {
+  const scene = new Scene3D();
+  const spot = createSpotLight3D({ castShadow: true });
+  spot.name = 'spot';
+  spot.shadow.mapSize = 384;
+  const sun = createDirectionalLight3D({ castShadow: true });
+  sun.name = 'sun';
+  scene.addChild(spot);
+  scene.addChild(sun);
+  const saved = JSON.parse(JSON.stringify(world.serializeScene3D(scene)));
+  const sizes = document => {
+    const restored = world.deserializeScene3D(document);
+    try {
+      return ['spot', 'sun'].map(name => restored.root.getObjectByName(name).shadow.mapSize);
+    } finally {
+      restored.dispose();
+    }
+  };
+  assert.deepEqual(sizes(saved), [384, 0]);
+  const copy = spot.clone();
+  assert.equal(copy.shadow.mapSize, 384);
+  // Before renderers read it, every light was saved with the unread default of 1024 inside `shadow`.
+  const earlier = JSON.parse(JSON.stringify(saved));
+  for (const node of earlier.nodes)
+    if (node.type === 'light') {
+      delete node.shadowMapSize;
+      node.shadow.mapSize = 1024;
+    }
+  assert.deepEqual(sizes(earlier), [0, 0]);
+});

@@ -3,7 +3,7 @@ import type { Scope } from '@egret/runtime';
 import type { Engine } from './core/Engine.js';
 import type { Paragraph, ParagraphCache } from '@egret/runtime/paragraph';
 import { requireTextFieldEngine } from './internal/textFieldFactoryState.js';
-export { createParagraphCache } from '@egret/runtime/paragraph';
+export { createParagraphCache, TextEvent } from '@egret/runtime/paragraph';
 export type * from '@egret/runtime/paragraph';
 
 /** Optional paragraph assembly authenticates Engine, Scope and exact cache profile. */

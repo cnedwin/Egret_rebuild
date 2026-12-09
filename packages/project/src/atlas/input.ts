@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { utf8Length } from '../unicode.js';
 import { isPortablePath } from '../paths.js';
+import { inspectPage, pageImage, viewPageBytes } from './page.js';
 import type {
   AtlasImportDiagnosticCode,
   AtlasSourceSpan,
   AtlasProvenance,
   AtlasTextSource,
   AtlasPageBinding,
+  AtlasPageImage,
   AtlasImportLimits
 } from './types.js';
 export const ATLAS_IMPORT_LIMITS: Readonly<AtlasImportLimits> = Object.freeze({
@@ -29,7 +31,8 @@ export const ATLAS_IMPORT_LIMITS: Readonly<AtlasImportLimits> = Object.freeze({
   'maxDurationMilliseconds': 65535,
   'maxProvenanceFieldUtf8Bytes': 4096,
   'maxProvenanceTotalUtf8Bytes': 24576,
-  'maxDiagnosticPointerUtf8Bytes': 2048
+  'maxDiagnosticPointerUtf8Bytes': 2048,
+  'maxPageBytes': 16777216
 });
 export interface PlanningContext {
   readonly fail: (
@@ -45,6 +48,8 @@ export interface CapturedInput {
   readonly profile: string;
   readonly source: AtlasTextSource;
   readonly page: AtlasPageBinding;
+  /** What the page bytes are, when the caller gave them. */
+  readonly image?: AtlasPageImage;
 }
 type CapturedRecord = Record<string, unknown>;
 function record(
@@ -102,8 +107,13 @@ function text(context: PlanningContext, value: unknown, pointer: string, ceiling
   if (bytes.value > ceiling) context.fail('ATLAS_LIMIT_EXCEEDED', 'input', pointer);
   return value;
 }
-export function portablePng(value: string): boolean {
-  return value.endsWith('.png') && value.length > 4 && !value.includes('/') && isPortablePath(value);
+/**
+ * A case-preserving portable basename with a nonempty stem and an exact lowercase `.png` or `.webp`
+ * extension. The extension binds the name to the metadata; it does not decide the format.
+ */
+export function portablePage(value: string): boolean {
+  const stem = value.endsWith('.png') ? 4 : value.endsWith('.webp') ? 5 : 0;
+  return stem > 0 && value.length > stem && !value.includes('/') && isPortablePath(value);
 }
 export function captureInput(context: PlanningContext, value: unknown): CapturedInput {
   // Capture the complete bounded descriptor tree before validating primitives.
@@ -116,7 +126,7 @@ export function captureInput(context: PlanningContext, value: unknown): Captured
     ['sha256'],
     '/source/provenance'
   );
-  const page = record(context, root.page, ['pageName', 'assetId', 'width', 'height', 'provenance'], [], '/page');
+  const page = record(context, root.page, ['pageName', 'assetId', 'width', 'height', 'provenance'], ['bytes'], '/page');
   const pageProvenance = record(
     context,
     page.provenance,
@@ -156,7 +166,7 @@ export function captureInput(context: PlanningContext, value: unknown): Captured
   };
   const metadataProvenance = provenance(sourceProvenance, '/source/provenance');
   const pageName = text(context, page.pageName, '/page/pageName', ATLAS_IMPORT_LIMITS.maxPageNameUtf8Bytes, false);
-  if (!portablePng(pageName)) context.fail('ATLAS_PAGE_BINDING_INVALID', 'input', '/page/pageName');
+  if (!portablePage(pageName)) context.fail('ATLAS_PAGE_BINDING_INVALID', 'input', '/page/pageName');
   const assetId = text(context, page.assetId, '/page/assetId', ATLAS_IMPORT_LIMITS.maxAssetIdUtf8Bytes);
   for (const key of ['width', 'height']) {
     const n = page[key];
@@ -167,6 +177,7 @@ export function captureInput(context: PlanningContext, value: unknown): Captured
   if ((page.width as number) * (page.height as number) > ATLAS_IMPORT_LIMITS.maxAtlasPixels)
     context.fail('ATLAS_LIMIT_EXCEEDED', 'input', '/page');
   const bindingProvenance = provenance(pageProvenance, '/page/provenance');
+  const image = pageBytes(context, page, pageName, bindingProvenance);
   return {
     profile: root.profile,
     source: {
@@ -180,6 +191,34 @@ export function captureInput(context: PlanningContext, value: unknown): Captured
       width: page.width as number,
       height: page.height as number,
       provenance: bindingProvenance
-    }
+    },
+    ...(image === undefined ? {} : { image })
   };
+}
+/**
+ * Page bytes are admitted after every other caller field. Without them the page is a declared PNG, as
+ * it always was; a WebP page has to be shown. With them the format is the one their first bytes
+ * name, the container must be well framed, its size must be the declared size, and a declared SHA-256
+ * must be theirs.
+ */
+function pageBytes(
+  context: PlanningContext,
+  page: CapturedRecord,
+  pageName: string,
+  declared: AtlasProvenance
+): AtlasPageImage | undefined {
+  if (!Object.hasOwn(page, 'bytes')) {
+    if (!pageName.endsWith('.png')) context.fail('ATLAS_PAGE_BINDING_INVALID', 'input', '/page/bytes');
+    return undefined;
+  }
+  const bytes = viewPageBytes(page.bytes, ATLAS_IMPORT_LIMITS.maxPageBytes);
+  if (bytes === 'limit') context.fail('ATLAS_LIMIT_EXCEEDED', 'input', '/page/bytes');
+  if (typeof bytes === 'string') context.fail('ATLAS_INPUT_INVALID', 'input', '/page/bytes');
+  const found = inspectPage(bytes);
+  if (found === undefined || found.width !== page.width || found.height !== page.height)
+    context.fail('ATLAS_PAGE_BINDING_INVALID', 'input', '/page/bytes');
+  const image = pageImage(found.format, bytes);
+  if (declared.sha256 !== undefined && declared.sha256 !== image.sha256)
+    context.fail('ATLAS_PAGE_BINDING_INVALID', 'input', '/page/provenance/sha256');
+  return image;
 }

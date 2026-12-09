@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "A finger pans scroll views and managed lists, text casts a shadow, and 2D trails follow a moving point",
+    "body": "`createScrollControl` takes `pan: { input, target }`: a touch that begins on the viewport or on a row drags the content once it has moved past a 12-unit slop, so a tap still activates the row, and a press that a pan takes lets go without activating. A mouse or a pen pans when named in `pointerTypes`; nested viewports take the contact innermost first and hand it on at their ends; the content stops at either end. The handle of a managed list gives `target`, the display object a list pans from. A text request takes `shadow: { color, alpha, offsetX, offsetY, blur }` in stage units: the Canvas provider scales it by the raster density, and the shadow is part of the ink, the raster size, the cache key and the bytes charged. `@egret/engine/particles` adds `createTrail2D`, a ribbon that follows a point or a display object, its width, alpha and tint running from head to tail as its points age, drawn as one mesh over a borrowed texture or as plain shapes."
+  },
+  "zh": {
+    "title": "手指可平移滚动视口和托管列表，文字可投射阴影，2D 拖尾跟随移动的点",
+    "body": "`createScrollControl` 接受 `pan: { input, target }`：从视口或某一行开始的触摸移动超过 12 个单位的阈值后拖动内容，因此轻触仍会激活该行，被平移接管的按下会松开而不激活。在 `pointerTypes` 中列出鼠标或触控笔后，它们也能平移；嵌套视口由最内层先接管触点，到头时交给外层；内容停在两端。托管列表的句柄提供 `target`，即列表平移所依据的显示对象。文字请求接受以舞台单位表示的 `shadow: { color, alpha, offsetX, offsetY, blur }`：Canvas provider 按栅格密度缩放它，阴影计入墨迹、栅格尺寸、缓存键和计费字节。`@egret/engine/particles` 新增 `createTrail2D`：跟随一个点或显示对象的条带，宽度、透明度和着色随点的老化从头到尾变化，在借用的纹理上绘制为一个网格，或绘制为普通形状。"
+  }
+}

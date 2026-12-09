@@ -10,3 +10,6 @@ export type {
   ParticleSnapshot,
   ParticleView
 } from './particles/particleTypes.js';
+/** A 2D trail: a ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. */
+export { createTrail2D } from './particles/trail2D.js';
+export type { Trail2D, Trail2DOptions, Trail2DPoint, Trail2DSnapshot } from './particles/trail2DTypes.js';

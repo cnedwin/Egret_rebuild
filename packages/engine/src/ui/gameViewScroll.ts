@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { DisplayObject, Sprite } from '@egret/runtime';
 import { createScrollControl } from './scrollControl.js';
+import { GLIDE_DEFAULTS, createReleaseSamples, glideTravel, runGlide } from './scrollMomentum.js';
+import type { ReleaseSamples } from './scrollMomentum.js';
 import type { GameViewHost as PlayGame } from './gameViewHost.js';
 import type { ViewRect } from './gameView.js';
 
@@ -34,16 +36,60 @@ interface Pan {
   readonly localY: number;
   readonly offset: number;
   dragging: boolean;
+  /** Where the touch has been along the viewport's y axis, for the speed of its release. */
+  readonly samples: ReleaseSamples;
+}
+/** A viewport gliding after a pan: the call that stops it, and its speed now in units per second of game time. */
+interface Glide {
+  readonly stop: () => void;
+  speed: number;
 }
 
 const PAN_SLOP = 12;
 
-/** Owns one touch stream for the viewports in a game. Nested viewports claim the nearest eligible ancestor. */
+/**
+ * Owns one touch stream for the viewports in a game. Nested viewports claim the nearest eligible ancestor. A released
+ * pan glides on the game's Engine clock as a scroll control's does, with its default momentum.
+ */
 export function createPlayViewScrolls(game: PlayGame) {
   const panels = new Map<DisplayObject, PlayScrollViewport>();
   const hands = new Map<PointerSession, Pan>();
+  const glides = new Map<PlayScrollViewport, Glide>();
+  const movers = new Map<PlayScrollViewport, (offset: number) => void>();
   const pointer = game.surface.pointer;
   let unsubscribe: (() => void) | undefined;
+
+  const stopGlide = (panel: PlayScrollViewport): void => {
+    const glide = glides.get(panel);
+    if (glide === undefined) return;
+    glides.delete(panel);
+    glide.stop();
+  };
+  /** Glides `panel` on at `speed` units a second, until it lands, meets an end, or something else scrolls it. */
+  const startGlide = (panel: PlayScrollViewport, speed: number, move: (offset: number) => void): void => {
+    const velocity = Math.max(-GLIDE_DEFAULTS.maxSpeed, Math.min(GLIDE_DEFAULTS.maxSpeed, speed));
+    if (velocity === 0 || Math.abs(velocity) < GLIDE_DEFAULTS.minSpeed) return;
+    if (velocity > 0 ? panel.offset >= panel.maximum : panel.offset <= 0) return;
+    const from = panel.offset;
+    let glide: Glide | undefined;
+    const stop = runGlide(game.engine, seconds => {
+      if (glide === undefined || glides.get(panel) !== glide) return;
+      const travel = glideTravel(velocity, GLIDE_DEFAULTS.timeConstant, seconds);
+      const requested = from + travel.distance;
+      const done = travel.settled || requested <= 0 || requested >= panel.maximum || !panel.enabled();
+      glide.speed = done ? 0 : travel.speed;
+      let moved = false;
+      try {
+        move(requested);
+        moved = true;
+      } finally {
+        if (done || !moved) stopGlide(panel);
+      }
+    });
+    if (stop === undefined) return;
+    glide = { stop, speed: velocity };
+    glides.set(panel, glide);
+  };
 
   const closest = (target: DisplayObject | undefined): PlayScrollViewport | undefined => {
     for (let node = target; node !== undefined; node = node.parent) {
@@ -58,10 +104,21 @@ export function createPlayViewScrolls(game: PlayGame) {
     const { session } = contact;
     if (session.pointerType !== 'touch') return;
     if (kind === 'begin') {
+      // A touch on a gliding viewport, or on anything inside one, catches it where it is. One that catches a glide
+      // still moving visibly ends on an empty target, so it taps nothing under it.
+      for (let node = target; node !== undefined && glides.size > 0; node = node.parent) {
+        const caught = panels.get(node);
+        const glide = caught === undefined ? undefined : glides.get(caught);
+        if (glide === undefined) continue;
+        stopGlide(caught!);
+        if (Math.abs(glide.speed) >= GLIDE_DEFAULTS.minSpeed) pointer?.capture(session, caught!.captureTarget);
+      }
       const panel = closest(target);
       if (panel !== undefined && ![...hands.values()].some(hand => hand.panel === panel)) {
         const local = localPoint(panel, contact);
-        hands.set(session, { panel, localX: local.x, localY: local.y, offset: panel.offset, dragging: false });
+        const samples = createReleaseSamples();
+        samples.add(contact.timestamp, local.y);
+        hands.set(session, { panel, localX: local.x, localY: local.y, offset: panel.offset, dragging: false, samples });
       }
       return;
     }
@@ -70,10 +127,18 @@ export function createPlayViewScrolls(game: PlayGame) {
     const { panel } = hand;
     if (kind !== 'move' || !panel.enabled()) {
       hands.delete(session);
+      // A lifted pan glides on; the content moves against the finger, so its speed is the finger's, turned round.
+      if (kind === 'end' && hand.dragging && panel.enabled()) {
+        const local = localPoint(panel, contact);
+        hand.samples.add(contact.timestamp, local.y);
+        const move = movers.get(panel);
+        if (move !== undefined) startGlide(panel, -hand.samples.speed(), move);
+      }
       return;
     }
     // The viewport's axes may differ from the stage axes after rotation or scaling.
     const local = localPoint(panel, contact);
+    hand.samples.add(contact.timestamp, local.y);
     if (!hand.dragging) {
       const dx = local.x - hand.localX,
         dy = local.y - hand.localY;
@@ -113,9 +178,19 @@ export function createPlayViewScrolls(game: PlayGame) {
       get maximum() {
         return control.maximum;
       },
-      scrollTo: control.scrollTo,
-      scrollBy: control.scrollBy,
-      page: control.page,
+      // A game that scrolls the viewport itself, by the wheel or by revealing a part, takes a glide over.
+      scrollTo(value) {
+        stopGlide(panel);
+        return control.scrollTo(value);
+      },
+      scrollBy(delta) {
+        stopGlide(panel);
+        return control.scrollBy(delta);
+      },
+      page(direction) {
+        stopGlide(panel);
+        return control.page(direction);
+      },
       layout(width, height, contentHeight) {
         const current = viewport.clipRect;
         if (
@@ -143,11 +218,16 @@ export function createPlayViewScrolls(game: PlayGame) {
         const top = Math.min(...ys),
           bottom = Math.max(...ys);
         const delta = top < 0 || bottom - top > clip.height ? top : Math.max(0, bottom - clip.height);
-        if (delta !== 0) control.scrollBy(delta);
+        if (delta !== 0) {
+          stopGlide(panel);
+          control.scrollBy(delta);
+        }
       },
       dispose() {
         panels.delete(viewport);
+        movers.delete(panel);
         for (const [session, hand] of hands) if (hand.panel === panel) hands.delete(session);
+        stopGlide(panel);
         control.dispose();
         if (panels.size === 0) {
           unsubscribe?.();
@@ -156,6 +236,10 @@ export function createPlayViewScrolls(game: PlayGame) {
       }
     };
     panels.set(viewport, panel);
+    // The glide moves the offset itself: the panel's own calls would stop it.
+    movers.set(panel, value => {
+      control.scrollTo(value);
+    });
     unsubscribe ??= pointer?.observe(observe);
     return panel;
   };

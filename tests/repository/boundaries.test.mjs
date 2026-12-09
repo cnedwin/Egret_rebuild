@@ -115,7 +115,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       'Texture','createTexture','isTexture','Bitmap','createSequenceClip','SequencePlayer'];
     write('packages/runtime/dist/index.js', readFileSync(path.join(root,'packages/runtime/dist/index.js'),'utf8')
       + runtimeRootValues.map(name => `export function ${name}() {}\n`).join(''));
-    const textTypes = ['TextRasterRequestInput','TextSourceLine','TextRasterRequest','TextBounds2D','TextLineMetricsInput',
+    const textTypes = ['TextShadow','TextRasterRequestInput','TextSourceLine','TextRasterRequest','TextBounds2D','TextLineMetricsInput',
       'TextPlanInput','TextLineMetrics','TextRasterPlacement','TextRasterMetrics','TextRasterPlan','TextRasterLimits',
       'TextMeasureContext','TextRasterContext','TextRasterProvider','TextRasterCacheOptions','TextRasterAcquireOptions',
       'PreparedTextRaster','TextRasterCacheStatus','TextRasterCache'];
@@ -889,6 +889,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // The private status association has no synthetic input route; copy the exact source and emissions too.
     for(const file of ['packages/engine/src/internal/uiControlReportState.ts','packages/engine/dist/internal/uiControlReportState.js','packages/engine/dist/internal/uiControlReportState.d.ts',
       'packages/engine/src/ui/controls.ts','packages/engine/dist/ui/controls.js','packages/engine/dist/ui/controls.d.ts',
+      'packages/engine/src/ui/contactClaims.ts','packages/engine/dist/ui/contactClaims.js','packages/engine/dist/ui/contactClaims.d.ts',
+      'packages/engine/src/ui/scrollMomentum.ts','packages/engine/dist/ui/scrollMomentum.js','packages/engine/dist/ui/scrollMomentum.d.ts',
       'packages/engine/src/ui/stateControls.ts','packages/engine/dist/ui/stateControls.js','packages/engine/dist/ui/stateControls.d.ts',
       'packages/engine/src/ui/scrollControl.ts','packages/engine/dist/ui/scrollControl.js','packages/engine/dist/ui/scrollControl.d.ts',
       'packages/engine/src/ui/textFieldControl.ts','packages/engine/dist/ui/textFieldControl.js','packages/engine/dist/ui/textFieldControl.d.ts',
@@ -1457,7 +1459,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // Tilemap: inert copies of its modules and their build output, for the same reason.
     const tilemapGraphFiles=["src/tilemap.ts", "src/tilemap/tiledImport.ts", "src/tilemap/tileMapDraw.ts", "src/tilemap/tilemapTypes.ts", "dist/tilemap.js", "dist/tilemap.d.ts", "dist/tilemap/tiledImport.js", "dist/tilemap/tiledImport.d.ts", "dist/tilemap/tileMapDraw.js", "dist/tilemap/tileMapDraw.d.ts", "dist/tilemap/tilemapTypes.js", "dist/tilemap/tilemapTypes.d.ts"];
     // Particles: inert copies of its modules and their build output, for the same reason.
-    const particlesGraphFiles=["src/particles.ts", "src/particles/particleEmitter.ts", "src/particles/particleTypes.ts", "dist/particles.js", "dist/particles.d.ts", "dist/particles/particleEmitter.js", "dist/particles/particleEmitter.d.ts", "dist/particles/particleTypes.js", "dist/particles/particleTypes.d.ts"];
+    const particlesGraphFiles=["src/particles.ts", "src/particles/particleEmitter.ts", "src/particles/particleTypes.ts", "src/particles/trail2D.ts", "src/particles/trail2DTypes.ts", "dist/particles.js", "dist/particles.d.ts", "dist/particles/particleEmitter.js", "dist/particles/particleEmitter.d.ts", "dist/particles/particleTypes.js", "dist/particles/particleTypes.d.ts", "dist/particles/trail2D.js", "dist/particles/trail2D.d.ts", "dist/particles/trail2DTypes.js", "dist/particles/trail2DTypes.d.ts"];
     // Physics2d: inert copies of its modules and their build output, for the same reason.
     const physics2dGraphFiles=["src/physics2d.ts", "src/physics2d/physics2dWorld.ts", "src/physics2d/physics2dGeometry.ts", "src/physics2d/physics2dTypes.ts", "dist/physics2d.js", "dist/physics2d.d.ts", "dist/physics2d/physics2dWorld.js", "dist/physics2d/physics2dWorld.d.ts", "dist/physics2d/physics2dGeometry.js", "dist/physics2d/physics2dGeometry.d.ts", "dist/physics2d/physics2dTypes.js", "dist/physics2d/physics2dTypes.d.ts"];
     // Bitmapfont: inert copies of its modules and their build output, for the same reason.
@@ -1564,7 +1566,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write('node_modules/@egret/engine/physics2d-entry.js','export function createPhysicsWorld() {}\n');
     const particlesResolver=JSON.parse(readFileSync(path.join(root,keyboardResolverFile),'utf8'));
     write(keyboardResolverFile,{...particlesResolver,exports:{...particlesResolver.exports,'./particles':'./particles-entry.js'}});
-    write('node_modules/@egret/engine/particles-entry.js','export function createParticleEmitter() {}\n');
+    write('node_modules/@egret/engine/particles-entry.js','export function createParticleEmitter() {}\nexport function createTrail2D() {}\n');
     const tilemapResolver=JSON.parse(readFileSync(path.join(root,keyboardResolverFile),'utf8'));
     write(keyboardResolverFile,{...tilemapResolver,exports:{...tilemapResolver.exports,'./tilemap':'./tilemap-entry.js'}});
     write('node_modules/@egret/engine/tilemap-entry.js','export function importTiledMap() {}\nexport function TILE_FLIP_MASK() {}\nexport function createTileMap() {}\n');

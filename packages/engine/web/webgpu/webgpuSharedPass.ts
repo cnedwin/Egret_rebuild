@@ -124,8 +124,19 @@ const SAMPLED = `fn addressed(value: i32, extent: i32, mode: u32) -> i32 {
     let period = 2 * extent; let index = ((value % period) + period) % period;
     return select(index, period - 1 - index, index >= extent);
 }
+// A logical texel of a region of this extent: wrapped on an axis that repeats, held at the edge on one that does not.
+// The period is the region's untrimmed size, so its trimmed margins are transparent in every tile.
+fn regionIndex(logical: vec2<i32>, extent: vec2<i32>) -> vec2<i32> {
+    return vec2<i32>(addressed(logical.x, extent.x, draw.samplerPolicy.x),
+        addressed(logical.y, extent.y, draw.samplerPolicy.y));
+}
+// The coordinate of a region in its logical texels, clamped to its extent on an axis that does not repeat.
+fn regionCoordinate(uv: vec2<f32>, extent: vec2<f32>) -> vec2<f32> {
+    let q = uv * extent;
+    return select(clamp(q, vec2<f32>(0.0), extent), q, draw.samplerPolicy.xy != vec2<u32>(0u));
+}
 fn regionTap(logical: vec2<i32>, input: VertexOutput) -> vec4<f32> {
-    let index = clamp(logical, vec2<i32>(0), vec2<i32>(input.logicalTrim.xy) - vec2<i32>(1));
+    let index = regionIndex(logical, vec2<i32>(input.logicalTrim.xy));
     let local = index - vec2<i32>(input.logicalTrim.zw);
     let size = vec2<i32>(input.contentOrigin.xy);
     if (any(local < vec2<i32>(0)) || any(local >= size)) { return vec4<f32>(0.0); }
@@ -150,9 +161,10 @@ fn sampled(input: VertexOutput) -> vec4<f32> {
     }
     let extent = vec2<f32>(input.logicalTrim.xy);
     // Clamp only after fragment interpolation, before any integer conversion.
-    let q = clamp(uv * extent, vec2<f32>(0.0), extent);
+    let q = regionCoordinate(uv, extent);
     if (draw.samplerPolicy.z == 0u) { return regionTap(vec2<i32>(floor(q)), input); }
-    if (draw.samplerPolicy.w == 1u) {
+    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
+    if (draw.samplerPolicy.w == 1u || any(draw.samplerPolicy.xy != vec2<u32>(0u))) {
         let shifted = q - vec2<f32>(0.5); let base = vec2<i32>(floor(shifted)); let w = fract(shifted);
         return mix(mix(regionTap(base, input), regionTap(base + vec2<i32>(1, 0), input), w.x),
             mix(regionTap(base + vec2<i32>(0, 1), input), regionTap(base + vec2<i32>(1, 1), input), w.x), w.y);
@@ -189,7 +201,7 @@ fn levelPage(q: vec2<f32>, level: i32, modes: vec2<u32>, input: VertexOutput) ->
 fn levelRegionTap(logical: vec2<i32>, level: i32, input: VertexOutput) -> vec4<f32> {
     let shift = vec2<u32>(u32(level));
     let extent = vec2<i32>(input.logicalTrim.xy) >> shift;
-    let index = clamp(logical, vec2<i32>(0), extent - vec2<i32>(1));
+    let index = regionIndex(logical, extent);
     let local = index - (vec2<i32>(input.logicalTrim.zw) >> shift);
     let size = vec2<i32>(input.contentOrigin.xy) >> shift;
     if (any(local < vec2<i32>(0)) || any(local >= size)) { return vec4<f32>(0.0); }
@@ -205,8 +217,8 @@ fn levelRegionTap(logical: vec2<i32>, level: i32, input: VertexOutput) -> vec4<f
 fn atLevel(input: VertexOutput, level: i32) -> vec4<f32> {
     if (draw.domain.w == 1u) { return levelPage(input.uv * vec2<f32>(input.page.yz), level, draw.samplerPolicy.xy, input); }
     let extent = vec2<f32>(input.logicalTrim.xy);
-    let q = clamp(input.uv * extent, vec2<f32>(0.0), extent);
-    if (draw.domain.z == 1u) { return levelPage(q, level, vec2<u32>(0u), input); }
+    let q = regionCoordinate(input.uv, extent);
+    if (draw.domain.z == 1u) { return levelPage(q, level, draw.samplerPolicy.xy, input); }
     let shifted = q / f32(1 << u32(level)) - vec2<f32>(0.5);
     let base = vec2<i32>(floor(shifted)); let w = fract(shifted);
     return mix(mix(levelRegionTap(base, level, input), levelRegionTap(base + vec2<i32>(1, 0), level, input), w.x),

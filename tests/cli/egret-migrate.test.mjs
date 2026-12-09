@@ -9,6 +9,7 @@ import { PNG } from 'pngjs';
 import { runCli } from '../../tools/egret-migrate/cli.mjs';
 import { convertProject } from '../../tools/egret-migrate/convert.mjs';
 import { inspectLegacyProject } from '../../tools/egret-migrate/inspect.mjs';
+import { runGapReport } from '../../tools/egret-migrate/gap-report.mjs';
 import { normalizeLegacyPng } from '../../tools/egret-migrate/legacy-assets.mjs';
 
 test('explicit lobby arguments cannot silently select another project or an unreviewed input list', async () => {
@@ -277,6 +278,51 @@ test('inspect admits a declared EUI theme, intact EXML and local atlas subkeys t
   );
   write('resource/icons.json', { file: '../outside.png', frames: { star: { x: 1, y: 2, w: 10, h: 12 } } });
   assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
+});
+
+test('a repeat image fill in a skin converts with its authored value and is no finding of inspect, gap-report or the conversion report', async t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'eui' }]
+  });
+  write('resource/default.thm.json', { skins: {}, exmls: ['resource/skins/FieldSkin.exml'] });
+  const skinText =
+    '<e:Skin xmlns:e="http://ns.egret.com/eui" class="FieldSkin" width="360" height="600">\n' +
+    '  <e:Image id="grass" source="grass" width="360" height="64" fillMode="repeat"/>\n' +
+    '</e:Skin>';
+  write('resource/skins/FieldSkin.exml', skinText);
+  const inspected = inspectLegacyProject(folder);
+  assert.equal(inspected.conversion?.status ?? 'eligible', 'eligible');
+  assert.equal(Object.hasOwn(inspected, 'findings'), false);
+  assert.equal(Object.hasOwn(inspected.theme, 'findings'), false);
+  const gap = await runGapReport({ source: folder });
+  assert.equal(Object.hasOwn(gap, 'findings'), false);
+  assert.equal(gap.summary.exmlIssueCount, 0);
+  write('engine.mjs', 'export function createBrowserGame(){}\n');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-repeat-conversion-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const out = path.join(target, 'content');
+  const esbuild = { transform: async source => ({ code: source }) };
+  const report = await convertProject({
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.0.2',
+    esbuild
+  });
+  assert.equal(Object.hasOwn(report, 'findings'), false);
+  assert.equal(
+    Object.hasOwn(JSON.parse(fs.readFileSync(path.join(out, 'conversion.json'), 'utf8')), 'findings'),
+    false
+  );
+  // The skin converts with its authored value, which the bridge tiles.
+  const client = JSON.parse(fs.readFileSync(path.join(out, 'web/project.json'), 'utf8')).entities.find(
+    item => item.id === 'e_client'
+  ).data;
+  assert.deepEqual(client.theme, inspected.theme);
+  assert.equal(client.theme.exmls[0].root.children[0].properties.fillMode, 'repeat');
 });
 
 test('conversion admits an exact DragonBones image pair and writes only neutral data into the browser resource paths', async t => {

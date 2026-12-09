@@ -9,7 +9,11 @@ test('SQC01 optional public profile exposes controller and RESET factories', asy
     error => ({ error })
   );
   assert.equal(result.error, undefined, 'SEQUENCE_CONTROL_PUBLIC_ENTRY_REQUIRED');
-  assert.deepEqual(Object.keys(result.value).sort(), ['createSequenceController', 'createSequenceResetSlot']);
+  assert.deepEqual(Object.keys(result.value).sort(), [
+    'createSequenceController',
+    'createSequenceCullView',
+    'createSequenceResetSlot'
+  ]);
 });
 test('SQC02 literal two-instance four-color schedule commits ordered events and finite final frame', async () => {
   const f = await scene();

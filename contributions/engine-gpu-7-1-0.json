@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-gpu-7-1-0.json",
+      "originRole": "First-party changelog entry for one upload of rows and one of blocks for a 2D frame on both Hosts, and repeat fill of atlas regions in Graphics and Egret Migrate, in Egret Engine 7.1.0; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

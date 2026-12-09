@@ -34,6 +34,7 @@ A range is a number, or two numbers between which each particle picks evenly.
 | `size`, `startScale`, `endScale` | Its width and height at the scale of 1; the scale it is born and dies with | 8, 1, 1 |
 | `startAlpha`, `endAlpha`, `startColor`, `endColor` | Its alpha and tint, born and dying | 1, 0, white, white |
 | `rotation`, `spin` | Degrees it is born turned by, and turns by each second | 0, 0 |
+| `alignToDirection` | Whether each particle is born turned to the way it sets off, the direction of its first velocity, with `rotation` added as an offset: a streak or an arrow drawn pointing right then points along its path. A negative speed faces back along `angle`; `spin` still turns it from there | false |
 | `shape` | Where it is born around the emitter: a `point`, a `rectangle` of a width and height, or a `circle` of a radius, over its area or on its `edge` | point |
 | `seed` | The same seed gives the same particles for the same updates | 1 |
 | `blendMode` | How the particles are combined with what is under them: `'normal'`, `'add'` (glows, sparks, fire), `'multiply'`, `'screen'` or `'erase'`, as `DisplayObject.blendMode`. The same as setting `emitter.display.blendMode` | `'normal'` |
@@ -42,7 +43,43 @@ A range is a number, or two numbers between which each particle picks evenly.
 
 `burstAtMany([{ x, y, count }, ...])` is useful when several effects reach the same emitter in one update, such as a group of characters disappearing together. For a valid batch it emits in array order exactly as setting `x`, `y` and calling `burst(count)` at each site, including the seeded random sequence, the active-particle limit and the number refused. It validates and snapshots all sites before changing the emitter; the list may hold up to 16,384 sites and request up to 1,048,576 particles in total. Coordinates must be finite and each count a nonnegative safe integer. An invalid batch raises `PARTICLE_OPTIONS_INVALID`. An empty list on an active emitter has no effect; a valid list on a disposed emitter raises `PARTICLE_CLOSED`. A zero-count site still sets the position. After a successful nonempty call the last position and the completed mesh are available immediately: it builds the mesh only once, without waiting for an update.
 
+An emitter takes the seconds it is given. To slow down and hold with the rest of the game under the Engine clock's [time scale](game-clock-contract.md#time-scale), update it from a clock handler: `engine.clock.onTick(scope, tick => { fire.update(tick.deltaSeconds); return undefined; })`.
+
 The colour and alpha of a particle are the colour of its vertices, which the renderer multiplies with the texture. Colours are given as they are seen and turned into the renderer's linear light, so a white texture shows the colour given. With the ordinary blending overlapping flames are as bright as the brightest; with `blendMode: 'add'` they add up and grow brighter where they overlap, as fire and sparks should.
+
+## Trails
+
+`createTrail2D` makes a ribbon that follows a moving point: the streak behind a blade, a comet or a dash. Like an emitter it keeps no clock, and `update(seconds)` ages its points and draws it.
+
+```js
+import { createTrail2D } from '@egret/engine/particles';
+
+const streak = scope.use(createTrail2D({
+  texture: glowLease, lifetime: 0.35, startWidth: 18, endWidth: 0, startAlpha: 0.9, endAlpha: 0,
+  startColor: 0xbfe8ff, endColor: 0x3a6cff, blendMode: 'add', target: blade,
+}));
+world.addChild(streak.display);
+
+function frame(seconds) { streak.update(seconds); engine.renderSharedFrame(frameOptions); }
+```
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `texture` | A leased texture laid along the ribbon, stretched once from the head to the tail, its height across the ribbon. Without one the ribbon is plain shapes in its tint | none |
+| `lifetime` | Seconds a point of the ribbon lives | 0.5 |
+| `startWidth`, `endWidth` | Its width where a point was just laid and where one is about to die | 16, 0 |
+| `startAlpha`, `endAlpha`, `startColor`, `endColor` | Its alpha and tint there | 1, 0, white, white |
+| `minDistance` | How far the head moves from the last point before another is laid | 4 |
+| `maxPoints` | The most points kept, 2 to 4,096; laying another lets the oldest go | 256 |
+| `target` | A display object whose origin the head follows at each update, in the coordinates of `display`. A target that is disposed is no longer followed | none |
+| `emitting` | Whether it starts laying points | true |
+| `blendMode` | As for an emitter | `'normal'` |
+
+Without a target, `moveTo(x, y)` moves the head; `x` and `y` read it. While the trail lays points, a point is laid where the head is once it is `minDistance` from the newest. Width, alpha and tint run from the head to the tail by age: a point just laid has the start values and one at the end of its life the end values, so a trail that stops thins and fades as its points die. The head itself is drawn where it is, between laid points. `stop()` lays no more points and lets those laid live out their lives; `start()` lays them again; `clear()` takes them all away. `points()` gives each point from the newest to the oldest with its age from 0 to 1, and `snapshot()` the count kept, the count laid, whether it lays points and its time.
+
+With a texture the ribbon is one `Mesh2D` over that texture, built again at each update from two vertices a point; its vertex colours are the tint in the renderer's linear light and the alpha as given, as for particles. The edges run across the direction of the ribbon at each point, without mitres, so a sharp turn narrows it. Without a texture the ribbon is a `Sprite` whose graphics fill one quadrilateral between each two points, in the tint and alpha of its middle. With fewer than two points either is hidden and kept.
+
+The trail borrows the texture lease and never releases it: dispose the trail first, then release the lease. `dispose()` takes the mesh or sprite and the display away, and the trail then refuses everything but `stop()` and `dispose()` with `PARTICLE_CLOSED`. A trail raises the same codes as an emitter.
 
 ## Errors
 
@@ -57,11 +94,14 @@ The colour and alpha of a particle are the colour of its vertices, which the ren
 | What | Where | Result |
 | --- | --- | --- |
 | Emission by rate across updates, lifetimes, the most alive, motion under gravity and drag at any step, what a particle is born and dies with, the mesh corner by corner, shapes, seeds, durations, disposal, edges of options, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/gameplay/particles.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/particles.test.mjs) | 13 cases |
-| Batch emission: 48 sites with existing particles and a cap, one synchronous mesh publication with all geometry channels equal, later motion and emission, invalid input and boundaries; two new strict type refusals | Node, `tests/gameplay/particles.test.mjs` | 3 new cases; 17 particle cases pass in this revision |
+| Batch emission: 48 sites with existing particles and a cap, one synchronous mesh publication with all geometry channels equal, later motion and emission, invalid input and boundaries; two new strict type refusals | Node, `tests/gameplay/particles.test.mjs` | 3 new cases; 17 particle cases passed in that revision |
+| Engine 7.1.0 `alignToDirection`: the turn of a particle sent down, back and spinning, 64 seeded particles each facing its own velocity with the same places and speeds as without it, the quad drawn turned, and a value that is not a boolean refused | Node, `tests/gameplay/particles.test.mjs` | 1 new case; 18 particle cases pass |
 | Every comparison, boolean and logical operator of the built module changed one at a time (earlier implementation, before the batch API) | Node | 122 changes, 122 caught |
 | The example: the first frame, a brazier that burns the same way for the same steps, petals that fall, sparks where a press is, the fire put out and lit again, real time, a tap on a phone profile | Headless Chromium 153, software WebGL2 | 7 scenarios |
-| A hardware GPU, a real phone, the cost of thousands of particles a frame | — | Not run |
+| Trails: points laid by distance, their ages and deaths, the oldest making way, the mesh vertex by vertex at the head and the tail, the image along the ribbon, the plain ribbon, a display object followed, disposal and the lease, refused options, a frame captured through the public Engine, and a strict TypeScript consumer with five refused misuses | Node, [`tests/gameplay/trail2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/trail2d.test.mjs) | 9 cases |
+| A hardware GPU, a real phone, the cost of thousands of particles a frame, a trail in a browser | — | Not run |
 
 ## Not in this slice
 
 - Frames of a sprite sheet over a particle's life; particles that collide; emitters that follow a path.
+- A trail whose image repeats along its length; mitred or rounded joins; a trail drawn from a curve between its points.

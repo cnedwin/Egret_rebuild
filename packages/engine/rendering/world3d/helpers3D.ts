@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Debug and authoring helpers: line geometries for grids, axes and bounds,
 // plus distance-based level-of-detail switching.
-import { World3DError, requireCount3D, requirePositive3D } from './core3D.js';
+import { World3DError, requireCount3D, requirePositive3D, shareResource3D } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { Material3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
@@ -109,14 +109,21 @@ export class Lod3D extends Object3D {
     this.#levels.sort((a, b) => a.distance - b.distance);
     return this;
   }
-  /** Pick the level for a camera at world position (x, y, z). */
-  select(x: number, y: number, z: number): void {
+  /** The index of the level for a camera at world position (x, y, z), without showing it; -1 without levels. */
+  levelFor(x: number, y: number, z: number): number {
     const levels = this.#levels;
-    if (levels.length === 0) return;
+    if (levels.length === 0) return -1;
     const m = this.matrixWorld,
       distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
     let chosen = 0;
     for (let i = 1; i < levels.length; i++) if (distance >= levels[i]!.distance) chosen = i;
+    return chosen;
+  }
+  /** Pick the level for a camera at world position (x, y, z): show it, hide the others and set `currentLevel`. */
+  select(x: number, y: number, z: number): void {
+    const levels = this.#levels,
+      chosen = this.levelFor(x, y, z);
+    if (chosen < 0) return;
     for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === chosen;
     this.currentLevel = chosen;
   }
@@ -168,7 +175,7 @@ export class ScreenLayer3D extends Mesh3D {
     material.screenSpace = true;
     material.fog = false;
     material.toneMapped = false;
-    super((layerGeometry ??= createPlaneGeometry3D({ width: 2, height: 2 })), material);
+    super((layerGeometry ??= shareResource3D(createPlaneGeometry3D({ width: 2, height: 2 }))), material);
     this.texture = texture;
     this.autoUpdate = options.autoUpdate ?? true;
     this.name = overlay ? 'screen-overlay' : 'screen-underlay';

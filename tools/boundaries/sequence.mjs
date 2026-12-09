@@ -4,7 +4,7 @@ import { files, root, uiGraphEdges, uiRead, uiSame } from './common.mjs';
 import { textEntries } from './text.mjs';
 import { m22SequenceLiteralClosure, sequenceResetLiteralClosure } from './closures.mjs';
 // Optional sequence controls preserve the default entries and eager private bridge.
-const sequenceValues = ['createSequenceController', 'createSequenceResetSlot'];
+const sequenceValues = ['createSequenceController', 'createSequenceCullView', 'createSequenceResetSlot'];
 const sequenceResetTypes = [
   'SequenceResetInitial',
   'SequenceResetActive',
@@ -21,7 +21,8 @@ const sequenceTypes = [
   'SequenceControllerEvent',
   'SequenceSeekRequest',
   'SequenceControllerStatus',
-  'SequenceController'
+  'SequenceController',
+  'SequenceCullView'
 ];
 const sequenceFacade = await import('@egret/engine/animation');
 if (!uiSame(Object.keys(sequenceFacade), sequenceValues))
@@ -34,6 +35,7 @@ for (const [file, typed] of [
   const expected =
     "export{createSequenceController}from'./sequenceController.js';" +
     (typed ? 'exporttype{' + sequenceTypes.join(',') + "}from'./types.js';" : '') +
+    "export{createSequenceCullView}from'./sequenceCull.js';" +
     "export{createSequenceResetSlot}from'./sequenceResetSlot.js';" +
     (typed ? 'exporttype{' + sequenceResetTypes.join(',') + "}from'./sequenceResetTypes.js';" : '');
   if (uiRead(file).replace(/\s+/g, '').replaceAll('"', "'") !== expected)

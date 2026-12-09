@@ -58,13 +58,18 @@ export interface UiEngineOwner {
   deliver<T>(callback: () => T): T;
   close(): void;
 }
+/** The Engine while it is open. Closing empties it, so an input kept after its Engine retains no closed Engine. */
+interface LiveEngine {
+  engine: object | undefined;
+}
 interface Identity {
   readonly token: object;
   readonly port: UiEnginePort;
   readonly deliver: UiEngineOwner['deliver'];
+  readonly live: LiveEngine;
 }
 const engines = new WeakMap<object, Identity>();
-const inputs = new WeakMap<object, { readonly token: object; readonly port: UiInputPort }>();
+const inputs = new WeakMap<object, { readonly token: object; readonly port: UiInputPort; readonly live: LiveEngine }>();
 const keyboards = new WeakMap<
   object,
   { readonly token: object; readonly input: KeyboardInput; readonly claim: (owner: object) => UiKeyboardScope }
@@ -186,7 +191,8 @@ export function registerUiEngine(engine: object, assembly: UiAssembly): UiEngine
       };
     }
   });
-  engines.set(engine, { token, port, deliver });
+  const live: LiveEngine = { engine };
+  engines.set(engine, { token, port, deliver, live });
   return Object.freeze({
     registerScope(scope: Scope): void {
       scopes.set(scope, scope.signal);
@@ -195,6 +201,7 @@ export function registerUiEngine(engine: object, assembly: UiAssembly): UiEngine
     close(): void {
       if (closed) return;
       closed = true;
+      live.engine = undefined;
       const callbacks = [...closers];
       closers.clear();
       for (const callback of callbacks)
@@ -223,7 +230,15 @@ export function captureUiInputDelivery(engine: object): UiEngineOwner['deliver']
 export function registerUiPointerInput(input: object, engine: object, port: UiInputPort): void {
   const identity = engines.get(engine);
   if (identity === undefined) throw new EgretError('UI_ENGINE_INVALID');
-  inputs.set(input, { token: identity.token, port });
+  inputs.set(input, { token: identity.token, port, live: identity.live });
+}
+/**
+ * The open Engine a genuine pointer input was made for, so that a control of the UI entry can move on that Engine's
+ * clock, as a scroll view glides after a pan. Undefined for anything else, and once the Engine has closed.
+ */
+export function uiInputEngine(input: unknown): object | undefined {
+  if (input === null || typeof input !== 'object') return undefined;
+  return inputs.get(input)?.live.engine;
 }
 
 /** Register only an authentic channel assembled against this Engine. */

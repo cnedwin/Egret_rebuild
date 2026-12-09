@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/ui/contactClaims.ts",
+      "originRole": "First-party private record of the contacts a scroll view takes to pan its content, through which the action controls of the same input let their press go without activating; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/particles/trail2D.ts",
+      "originRole": "First-party 2D trail of the particles entry: points laid by distance and aged by the game's updates, a ribbon whose width, alpha and tint run from head to tail, drawn as one Mesh2D over a borrowed texture or as Sprite graphics; independently authored with AI assistance; Apache-2.0. No third-party dependency.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/particles/trail2DTypes.ts",
+      "originRole": "First-party types of the 2D trail; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/ui/ui-scroll-pan.test.mjs",
+      "originRole": "First-party Node tests of panning a scroll view and a managed list with contacts injected into a genuine Engine and genuine UI root through the public UI and input entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/ui-scroll-pan.json",
+      "originRole": "First-party compiler configuration of the strict consumer of the pan of a scroll control; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/ui-scroll-pan.ts",
+      "originRole": "First-party strict TypeScript consumer of the pan of a scroll control and the target of a managed list, with four refused misuses; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/text/canvas-text-shadow.test.mjs",
+      "originRole": "First-party Node tests of a text shadow through the public text cache, a genuine Engine and the Canvas provider over the existing test-owned Canvas doubles: ink, raster size, canvas state at two densities, cache keys and refusals; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/gameplay/trail2d.test.mjs",
+      "originRole": "First-party Node tests of the 2D trail on a genuine Engine with a leased texture, including a frame captured through the public Engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/trail2d.json",
+      "originRole": "First-party compiler configuration of the strict consumer of the 2D trail; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/trail2d.ts",
+      "originRole": "First-party strict TypeScript consumer of the 2D trail, with five refused misuses; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/engine-ui-text-trail-7-1-0.json",
+      "originRole": "First-party changelog entry for panning scroll views and managed lists, text shadows in the Canvas raster and the 2D trail of Egret Engine 7.1.0; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

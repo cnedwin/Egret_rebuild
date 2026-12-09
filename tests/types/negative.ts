@@ -385,7 +385,7 @@ negativeClock.close();
 // @ts-expect-error GAME_CLOCK_CASE no-clock-scope-adoption TS2345
 negativeClockScope.use(negativeClock);
 // @ts-expect-error GAME_CLOCK_CASE no-forged-clock TS2741
-const negativeClockForgery: NegativeClock = {state: 'running', elapsedSeconds: 0, tickId: 0, maxDeltaSeconds: 0.25, onTick: () => negativeClockSubscription, pause() {}, resume() {}};
+const negativeClockForgery: NegativeClock = {state: 'running', elapsedSeconds: 0, tickId: 0, maxDeltaSeconds: 0.25, timeScale: 1, onTick: () => negativeClockSubscription, pause() {}, resume() {}, setTimeScale() {}};
 // @ts-expect-error GAME_CLOCK_CASE no-forged-subscription TS2741
 const negativeClockSubscriptionForgery: NegativeClockSubscription = {isDisposed: false, dispose() {}};
 // @ts-expect-error GAME_CLOCK_CASE options-type-only TS2339

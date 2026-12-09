@@ -21,7 +21,7 @@ import { Scene3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
 const app = await createWorld3DApp(canvas, {
   storedQuality: save.quality,
   onError: error => showTrouble(error),
-  onDeviceLost: () => showTrouble('显卡设备已停止工作。'),
+  onDeviceLost: () => showNotice('正在重新启动显卡设备。'),
 });
 const scene = new Scene3D();
 const camera = createPerspectiveCamera3D({ fov: 60 });
@@ -45,13 +45,13 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 把 `softwareRenderer` 提示设为 `isSoftwareRendered3D()` 时，`pickWorld3DQuality(hints)` 给出同样的结果；应用会替你查询。
 
-| 画质 | 像素比 | 抗锯齿 | 阴影 | 后期处理 |
-| --- | --- | --- | --- | --- |
-| `low` | 1 | 关 | 关 | 关 |
-| `medium` | 1.5 | 开 | 开，2048 图集 | 泛光和 FXAA |
-| `high` | 2 | 开 | 开，4096 图集 | 泛光、FXAA 和环境光遮蔽 |
+| 画质 | 像素比 | 画布抗锯齿 | 阴影 | 后期处理 | 场景边缘 |
+| --- | --- | --- | --- | --- | --- |
+| `low` | 1 | 关 | 关 | 关 | 无 |
+| `medium` | 1.5 | 开 | 开，2048 图集 | 泛光 | FXAA |
+| `high` | 2 | 开 | 开，4096 图集 | 泛光和环境光遮蔽 | 多重采样，最多 4 个采样 |
 
-`WORLD3D_QUALITY_PRESETS` 是这张表。`app.setQuality(quality)` 应用另一行的阴影、后期处理和像素比。抗锯齿和阴影图集尺寸在创建渲染器时确定。启动后游戏仍可自行设置 `renderer.postProcess` 的其他字段。
+`WORLD3D_QUALITY_PRESETS` 是这张表；其中的 `msaa` 和 `fxaa` 字段决定最后一列。`app.setQuality(quality)` 应用另一行的阴影、后期处理、场景边缘和像素比。画布抗锯齿和阴影图集尺寸在创建渲染器时确定；画布多重采样只在后期处理关闭时生效。`high` 对后期处理的场景做多重采样，几何边缘保持清晰，而 FXAA 会让边缘变糊，因此 `high` 关闭 FXAA。`medium` 保留 FXAA：4 采样的半浮点场景约占单采样场景四倍的显存，而 `medium` 面向内存不超过 4 GB 的电脑。设备不提供多重采样格式时，`high` 按单采样绘制并改用 FXAA，`renderer.info.postSamples` 保持为 1。启动后游戏仍可自行设置 `renderer.postProcess` 的其他字段。
 
 ## 绘制分辨率
 
@@ -297,7 +297,7 @@ console.log(ui.getStartupTiming());
 
 ## 限制
 
-应用同一时间只用一个相机绘制一个场景。需要第二个视图或画中画的游戏，自行驱动 `World3DView`。设备丢失会报告给 `onDeviceLost`，恢复的办法是重新创建一个应用。
+应用同一时间只用一个相机绘制一个场景。需要第二个视图或画中画的游戏，自行驱动 `World3DView`。每次设备丢失都会报告给 `onDeviceLost`，应用会自行继续绘制，帧循环保持运行，期间的帧被拒绝。在 WebGL2 上，它等待浏览器恢复上下文。在 WebGPU 上，它向浏览器申请另一个设备，每次丢失最多尝试三次，两次重试之间依次等待 250 毫秒和 1 秒，并根据场景重新创建所有 GPU 对象；渲染目标从空白开始。申请不到设备，或一分钟内第四次丢失设备时，以 `WORLD3D_CONTEXT_LOST` 通知 `onError`，应用不再申请；在应用销毁前，帧循环继续拒绝绘制。
 
 ### 原生悬停、场景捕获和相对位移
 

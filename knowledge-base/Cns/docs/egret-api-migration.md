@@ -76,7 +76,7 @@
 | 按 URL 加载一张图片 | `await game.loadTexture(url)` | PNG。不用 `createBrowserGame` 时：`@egret/engine/web/image` 的 `createBrowserTextureProvider` |
 | `egret.SpriteSheet`、纹理图集 | 通过内容加载器使用图集；位图显示其中一个区域 | 见[图集帧](atlas-frame-layout-contract.md) |
 | `bitmap.scale9Grid` | `NineSliceBitmap` | 见[九宫格位图](九宫格位图契约.md) |
-| `bitmap.fillMode = REPEAT` | 不是位图的属性 | 用 `Sprite` 的 `graphics.beginBitmapFill(lease)` 加一个 `drawRect` 可以画出平铺的图片 |
+| `bitmap.fillMode = REPEAT` | 不是位图的属性 | 用 `Sprite` 的 `graphics.beginBitmapFill(lease)` 加一个 `drawRect` 可以画出平铺的图片。租约可以是一整张图片的，也可以是图集中一部分的；后者以未裁边尺寸为周期重复，每一块中被裁掉的边都是透明的。Egret Migrate 以这种方式绘制 EXML 或游戏代码中的 `fillMode="repeat"` |
 | `RES.destroyRes` | `lease.release()`，或销毁持有它的作用域 | 最后一个租约释放时纹理才释放 |
 
 ## 输入
@@ -111,6 +111,7 @@
 | --- | --- | --- |
 | `new egret.TextField()`、`.text = ...` | `const label = await game.createLabel({ text, fontSize, color })`，然后 `label.text = ...` | `label.display` 是舞台上的对象。底层是 `@egret/engine/text` 的 `createTextField`，配合 `setRequest` 和 `prepare` |
 | `textFlow`、混合样式、换行 | `@egret/engine/paragraph` 的 `createParagraph` | 见[段落](paragraph-layout-controls.md) |
+| `<a href="event:...">` 与 `TextEvent.LINK`；`TextField` 上的 `DropShadowFilter` | 带 `href` 的区间、`paragraph.activateLinksWith(input.events.tap)` 与 `@egret/engine/paragraph` 的 `TextEvent.LINK`；文字、段落或标签请求上的 `shadow` | 见[链接与阴影](paragraph-links-and-shadows.md) |
 | `egret.BitmapText` | `@egret/engine/bitmapfont` 的 `createBitmapText` | 见[位图字体](bitmap-font.md) |
 | `type = egret.TextFieldType.INPUT` | `@egret/engine/web/text-input` 的 `createBrowserTextInput` | 盖在舞台上的平台文本框 |
 

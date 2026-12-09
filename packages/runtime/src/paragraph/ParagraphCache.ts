@@ -16,7 +16,7 @@ import {
 } from '../assetManagerOwnerState.js';
 import { commitBinding } from '../ownership.js';
 import { createParagraphNode } from './Paragraph.js';
-import { snapshotParagraphRequest, snapshotParagraphRaster } from './request.js';
+import { rasterParagraphRequest, snapshotParagraphRequest, snapshotParagraphRaster } from './request.js';
 import { snapshotParagraphTextGeometry } from './geometry.js';
 import type {
   ParagraphCache,
@@ -53,6 +53,7 @@ interface State {
   readonly supportsMaxLines: boolean;
   readonly supportsTextGeometry: boolean;
   readonly supportsStyledRuns: boolean;
+  readonly supportsShadow: boolean;
   readonly maxGeometryBytes: number;
   geometryBytes: number;
   readonly slots: readonly Slot[];
@@ -159,7 +160,8 @@ async function acquire(
 ): Promise<PreparedParagraph> {
   const s = stateOf(this);
   live(s);
-  const request = snapshotParagraphRequest(input),
+  // The provider draws, and the key names, the request without its links.
+  const request = rasterParagraphRequest(snapshotParagraphRequest(input)),
     signal = options.signal;
   live(s);
   if (signal?.aborted) throw new EgretError('PARAGRAPH_CANCELLED', { cause: signal.reason });
@@ -168,7 +170,8 @@ async function acquire(
     (request.textAlign !== undefined && !s.supportsTextAlign) ||
     (request.maxLines !== undefined && !s.supportsMaxLines) ||
     (request.textGeometry && !s.supportsTextGeometry) ||
-    (request.runs !== undefined && !s.supportsStyledRuns)
+    (request.runs !== undefined && !s.supportsStyledRuns) ||
+    (request.shadow !== undefined && !s.supportsShadow)
   )
     throw new EgretError('PARAGRAPH_FEATURE_UNSUPPORTED');
   checkFontSet(s, request);
@@ -271,18 +274,21 @@ export function createParagraphCache(assets: AssetManager, options: ParagraphCac
     const textAlign = capabilities?.textAlign,
       maxLines = capabilities?.maxLines,
       textGeometry = capabilities?.textGeometry,
-      styledRuns = capabilities?.styledRuns;
+      styledRuns = capabilities?.styledRuns,
+      shadow = capabilities?.shadow;
     if (
       (textAlign !== undefined && typeof textAlign !== 'boolean') ||
       (maxLines !== undefined && typeof maxLines !== 'boolean') ||
       (textGeometry !== undefined && typeof textGeometry !== 'boolean') ||
-      (styledRuns !== undefined && typeof styledRuns !== 'boolean')
+      (styledRuns !== undefined && typeof styledRuns !== 'boolean') ||
+      (shadow !== undefined && typeof shadow !== 'boolean')
     )
       throw new EgretError('PARAGRAPH_PROVIDER_INVALID');
     const supportsTextAlign = textAlign === true,
       supportsMaxLines = maxLines === true,
       supportsTextGeometry = textGeometry === true,
-      supportsStyledRuns = styledRuns === true;
+      supportsStyledRuns = styledRuns === true,
+      supportsShadow = shadow === true;
     const fontSets = capabilities?.fontSets,
       hasFontSet = fontSets === true ? provider.hasFontSet : undefined;
     if (
@@ -322,6 +328,7 @@ export function createParagraphCache(assets: AssetManager, options: ParagraphCac
       supportsMaxLines,
       supportsTextGeometry,
       supportsStyledRuns,
+      supportsShadow,
       maxGeometryBytes,
       geometryBytes: 0,
       slots,

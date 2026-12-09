@@ -334,6 +334,8 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       });
     } else if (object instanceof Light3D) {
       entry['type'] = 'light';
+      // The tile edge has its own field: `shadow.mapSize` in documents of earlier engines was never read.
+      const { mapSize, ...shadow } = object.shadow;
       Object.assign(entry, {
         lightType: object.lightType,
         color: [...object.color],
@@ -342,7 +344,8 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
         range: object.range,
         angle: object.angle,
         penumbra: object.penumbra,
-        shadow: { ...object.shadow }
+        shadow,
+        shadowMapSize: mapSize
       });
     } else if (object instanceof Mesh3D) {
       entry['type'] = object instanceof InstancedMesh3D ? 'instanced' : 'mesh';
@@ -556,6 +559,9 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
           light.angle = entry['angle'];
           light.penumbra = entry['penumbra'];
           Object.assign(light.shadow, entry['shadow']);
+          // A document written before renderers read the tile edge stores 1024 in `shadow.mapSize`, which drew the
+          // whole quarter: such a light keeps the automatic tile it was drawn with.
+          light.shadow.mapSize = typeof entry['shadowMapSize'] === 'number' ? entry['shadowMapSize'] : 0;
           node = light;
           break;
         }

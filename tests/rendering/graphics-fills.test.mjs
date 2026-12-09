@@ -523,3 +523,83 @@ test('GF07 an image is a fill: its own mesh in drawing order, over the image as 
       if (!texture.isDisposed) texture.dispose();
     }
   }));
+
+test('GF08 a part of an atlas is a fill of its region, repeating with its untrimmed size or held at its edge', () =>
+  withStage(async ({ engine, scope, sprite, frame }) => {
+    const type = egret.createAssetType('graphics-fill-atlas', egret.isTexture);
+    const image = egret.createImageData2D({ width: 16, height: 8, pixels: new Uint8Array(512).fill(90) });
+    // A view of a part with a margin of one transparent texel on each side, and a plain crop.
+    const view = egret.createTextureView(image, {
+        packed: { x: 4, y: 2, width: 4, height: 3 },
+        logicalWidth: 6,
+        logicalHeight: 5,
+        trimX: 1,
+        trimY: 1,
+        quarterTurn: 0
+      }),
+      crop = egret.createTexture(image, { x: 8, y: 0, width: 5, height: 4 });
+    const textures = new Map([
+      ['view', view],
+      ['crop', crop]
+    ]);
+    engine.assets.register(type, {
+      async load(ref) {
+        return textures.get(ref.id);
+      },
+      dispose() {}
+    });
+    const lease = async id =>
+      scope.use(await engine.assets.acquire(egret.createAssetRef(type, id), { signal: scope.signal }));
+    const viewLease = await lease('view'),
+      cropLease = await lease('crop');
+    const last = () => {
+      const now = frame(),
+        command = now.commands.filter(c => c.kind === 'mesh').at(-1);
+      return {
+        material: now.materials[command.materialIndex],
+        region: now.regions[command.regionIndex],
+        page: now.pages[now.regions[command.regionIndex].pageIndex].source,
+        uvs: [...now.geometries[command.geometryIndex].uvs]
+      };
+    };
+    // The view repeats with its untrimmed six by five: 24 by 10 units is four tiles across and two down.
+    sprite().graphics.beginBitmapFill(viewLease).drawRect(0, 0, 24, 10).endFill();
+    const tiled = last();
+    assert.deepEqual(
+      [tiled.material.samplingDomain, tiled.material.addressU, tiled.material.addressV],
+      ['region', 'repeat', 'repeat']
+    );
+    assert.equal(tiled.page, image);
+    assert.deepEqual(
+      [tiled.region.logicalWidth, tiled.region.logicalHeight, tiled.region.trimX, tiled.region.trimY],
+      [6, 5, 1, 1]
+    );
+    assert.deepEqual(tiled.region.packed, { x: 4, y: 2, width: 4, height: 3 });
+    assert.deepEqual(tiled.uvs, [0, 0, 4, 0, 4, 2, 0, 2]);
+    // A crop is a region without margins; held at its edge, it is not repeated.
+    sprite()
+      .graphics.beginBitmapFill(cropLease, { a: 2, b: 0, c: 0, d: 2, tx: 0, ty: 0 }, false)
+      .drawRect(0, 0, 20, 8)
+      .endFill();
+    const held = last();
+    assert.deepEqual(
+      [held.material.samplingDomain, held.material.addressU, held.material.addressV],
+      ['region', 'clamp-to-edge', 'clamp-to-edge']
+    );
+    assert.deepEqual(held.region.packed, { x: 8, y: 0, width: 5, height: 4 });
+    assert.deepEqual([held.region.logicalWidth, held.region.trimX], [5, 0]);
+    assert.deepEqual(held.uvs, [0, 0, 2, 0, 2, 1, 0, 1]);
+    // The node's filter and isolation carry over to the region.
+    const smooth = sprite();
+    smooth.sharedMaterial = egret.createSharedMaterial2D({ filter: 'linear', regionIsolation: 'strict' });
+    smooth.graphics.beginBitmapFill(viewLease).drawRect(0, 0, 6, 5).endFill();
+    const linear = last();
+    assert.deepEqual(
+      [linear.material.filter, linear.material.regionIsolation, linear.material.addressU],
+      ['linear', 'strict', 'repeat']
+    );
+    // A tile is counted in the part's untrimmed texels: 8,192 of them from the start, as for a whole image.
+    const g = sprite().graphics.beginBitmapFill(viewLease);
+    assert.throws(() => g.drawRect(0, 0, 8200, 5), coded('GRAPHICS_BUDGET'));
+    g.drawRect(0, 0, 8190, 5);
+  }));

@@ -366,6 +366,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `CLOCK_SUBSCRIPTION_INVALID` | The subscription given to the game clock is not valid. |
 | `CLOCK_TICK_ID_EXHAUSTED` | The tick id counter of the game clock ran out. Make a new one. |
 | `CLOCK_TIME_RANGE` | The time is out of range for the game clock. |
+| `CLOCK_TIME_SCALE_INVALID` | The time scale given to engine.clock.setTimeScale is not a finite number from 0 to 16; 1 runs game time as the host gives it. |
 
 ### CONTENT
 

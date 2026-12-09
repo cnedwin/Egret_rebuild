@@ -7,7 +7,8 @@ export interface DrawBindingKey {
   readonly view: GPUTextureView | undefined;
   readonly sampler: GPUSampler | undefined;
   readonly uniform: BufferHandle;
-  readonly offset: 0;
+  /** The block's first byte in the uniform buffer, which holds the blocks of a whole frame. */
+  readonly offset: number;
   readonly size: 16 | 64 | 112 | 128;
 }
 export interface DrawBindingCandidate {

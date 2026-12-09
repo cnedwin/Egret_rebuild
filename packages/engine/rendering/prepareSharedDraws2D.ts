@@ -242,9 +242,8 @@ export function sharedUVDomain(
     material = draw.material;
   const width = material.samplingDomain === 'page' ? page.width : region.logicalWidth;
   const height = material.samplingDomain === 'page' ? page.height : region.logicalHeight;
-  const periodic =
-    material.samplingDomain === 'page' &&
-    (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
+  // A page or a region that repeats is placed by the fraction of a coordinate, which holds to fewer texels.
+  const periodic = material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge';
   return { width, height, limit: periodic ? 8192 : 1048576 };
 }
 /** Check one corner using the resolved draw domain and f32 preparation without clamping or wrapping authored UVs. */

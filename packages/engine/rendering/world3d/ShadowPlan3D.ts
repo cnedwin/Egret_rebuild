@@ -95,10 +95,22 @@ export function cascadeSplits3D(near: number, far: number, count: number, lambda
 }
 
 /**
- * Assign shadow-casting lights to quarter tiles of a square atlas and fit their
- * projections to the already collected render list and camera. Coordinates and
- * matrices use GL conventions; texture origin conversion belongs to the backend.
- * A caller may supply a reusable light-to-slot map; it is cleared on every call.
+ * The edge of a light's tile in an atlas: `mapSize` in whole texels, at most a quarter of the atlas (half its edge).
+ * 0, a negative number or NaN takes the whole quarter.
+ */
+function tileEdge(mapSize: number, atlasSize: number): number {
+  const quarter = atlasSize >> 1;
+  return mapSize > 0 ? Math.min(quarter, Math.max(1, Math.floor(mapSize))) : quarter;
+}
+
+/**
+ * Assign shadow-casting lights to the quarters of a square atlas and fit their
+ * projections to the already collected render list and camera. Each light draws
+ * into a tile at its quarter's corner whose edge is its `shadow.mapSize`, capped
+ * at the quarter; 0 fills the quarter. Coordinates and matrices use GL
+ * conventions; texture origin conversion belongs to the backend. A caller may
+ * supply a reusable light-to-slot map; it is cleared on every call. Every mesh a
+ * tile draws is stamped with the list's build, as the list stamps what it draws.
  */
 export function planShadowAtlas3D(
   list: RenderList3D,
@@ -111,14 +123,15 @@ export function planShadowAtlas3D(
   const plans: ShadowAtlasTile3D[] = [];
   let cascade: ShadowCascadePlan3D | undefined;
   if (!enabled || list.shadowCasters.length === 0) return { tiles: plans, slots };
-  const tile = atlasSize >> 1;
+  const quarter = atlasSize >> 1;
   let cascaded = false;
   const emit = (light: Light3D, matrix: Float32Array, normalBiasScale: number): void => {
     const slot = plans.length,
-      shadow = light.shadow;
+      shadow = light.shadow,
+      tile = tileEdge(shadow.mapSize, atlasSize);
     frustumFromMatrix(scratchFrustum, matrix);
-    const x = (slot & 1) * tile,
-      y = (slot >> 1) * tile;
+    const x = (slot & 1) * quarter,
+      y = (slot >> 1) * quarter;
     const casters: Mesh3D[] = [];
     for (const mesh of list.shadowCasters) {
       if (mesh.frustumCulled) {
@@ -126,6 +139,7 @@ export function planShadowAtlas3D(
         if (sphere && sphere[3]! >= 0 && !frustumIntersectsSphere(scratchFrustum, sphere)) continue;
       }
       casters.push(mesh);
+      list.stampDrawn(mesh);
     }
     plans.push({
       light,
@@ -236,7 +250,7 @@ export function planShadowAtlas3D(
         // A bounding sphere keeps the volume size constant while the camera turns;
         // rounding its radius and snapping its center stop shadow edges from crawling.
         radius = Math.ceil(radius * 16) / 16;
-        const texel = (radius * 2) / tile;
+        const texel = (radius * 2) / tileEdge(shadow.mapSize, atlasSize);
         vec3TransformMat4(scratchCenter, scratchCenter, inverseRotation);
         scratchCenter[0] = Math.floor(scratchCenter[0]! / texel) * texel;
         scratchCenter[1] = Math.floor(scratchCenter[1]! / texel) * texel;
