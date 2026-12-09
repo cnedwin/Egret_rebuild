@@ -58,6 +58,32 @@ export class Attribute3D {
   }
 }
 
+/**
+ * A new index array for a geometry of `vertexCount` vertices: 16-bit while every index stays below the 16-bit
+ * primitive restart value 0xFFFF, that is up to 65535 vertices, and 32-bit beyond.
+ */
+export function createIndexArray3D(vertexCount: number, length: number): Uint16Array | Uint32Array {
+  return vertexCount > 0xffff ? new Uint32Array(length) : new Uint16Array(length);
+}
+/** `indices` in the format createIndexArray3D chooses for `vertexCount`: `indices` itself when it already has it. */
+export function toIndexArray3D(indices: ArrayLike<number>, vertexCount: number): Uint16Array | Uint32Array {
+  if (vertexCount > 0xffff) return indices instanceof Uint32Array ? indices : Uint32Array.from(indices);
+  return indices instanceof Uint16Array ? indices : Uint16Array.from(indices);
+}
+/** A copy of `data`, `size` numbers a vertex, for `vertexCount` vertices followed by copies of the vertices `copies`. */
+function withCopies(
+  data: AttributeArray3D,
+  size: number,
+  vertexCount: number,
+  copies: readonly number[]
+): AttributeArray3D {
+  const out = new (data.constructor as new (length: number) => AttributeArray3D)((vertexCount + copies.length) * size);
+  out.set(data.subarray(0, vertexCount * size));
+  for (let i = 0; i < copies.length; i++)
+    out.set(data.subarray(copies[i]! * size, copies[i]! * size + size), (vertexCount + i) * size);
+  return out;
+}
+
 /** A range of a geometry's indices drawn with one of its mesh's materials. */
 export interface GeometryGroup3D {
   readonly start: number;
@@ -128,26 +154,41 @@ export class Geometry3D extends Resource3D {
     }
     return this;
   }
+  /**
+   * Set the indices, checked against the vertices the geometry has now, so set positions first. A Uint16Array or
+   * Uint32Array is kept as it is; a list, or any other array, is copied into 16 bits for up to 65535 vertices and into
+   * 32 bits beyond.
+   */
   setIndex(index: Uint16Array | Uint32Array | readonly number[] | undefined): this {
     this.assertLive();
     if (index === undefined) this.#index = undefined;
     else {
-      const data = ArrayBuffer.isView(index)
-        ? index
-        : this.vertexCount > 65535
-          ? new Uint32Array(index)
-          : new Uint16Array(index);
-      requireCount3D(data.length, 'index count', GEOMETRY3D_LIMITS.maxIndices);
-      // An index past the vertex data would read outside the vertex buffers.
       const vertexCount = this.vertexCount;
-      if (vertexCount > 0) {
-        for (let i = 0; i < data.length; i++)
-          if (data[i]! >= vertexCount) throw new World3DError('WORLD3D_INPUT_INVALID', 'index out of range');
+      let data: Uint16Array | Uint32Array;
+      if (index instanceof Uint16Array || index instanceof Uint32Array) data = index;
+      else {
+        if (!(Array.isArray(index) || ArrayBuffer.isView(index)) || index instanceof DataView)
+          throw new World3DError('WORLD3D_INPUT_INVALID', 'index');
+        const list = index as ArrayLike<number>;
+        requireCount3D(list.length, 'index count', GEOMETRY3D_LIMITS.maxIndices);
+        // Checked before the copy, which would wrap a value too large for 16 bits onto a vertex that exists.
+        for (let i = 0; i < list.length; i++) {
+          const value = list[i]!;
+          if (!Number.isSafeInteger(value) || value < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'index value');
+          if (value >= vertexCount) throw new World3DError('WORLD3D_INPUT_INVALID', 'index out of range');
+        }
+        data = toIndexArray3D(list, vertexCount);
       }
-      if (!ArrayBuffer.isView(index)) {
-        for (let i = 0; i < index.length; i++)
-          if (!Number.isSafeInteger(index[i]) || index[i]! < 0)
-            throw new World3DError('WORLD3D_INPUT_INVALID', 'index value');
+      requireCount3D(data.length, 'index count', GEOMETRY3D_LIMITS.maxIndices);
+      // Every index names a vertex: one past the vertex data would read outside the vertex buffers, and a geometry
+      // without positions has none to name. In 16 bits, 0xFFFF is the value at which WebGL2 always, and WebGPU in
+      // strips, restarts a primitive instead of reading a vertex.
+      const restart = data instanceof Uint16Array && vertexCount > 0xffff;
+      for (let i = 0; i < data.length; i++) {
+        const value = data[i]!;
+        if (value >= vertexCount) throw new World3DError('WORLD3D_INPUT_INVALID', 'index out of range');
+        if (restart && value === 0xffff)
+          throw new World3DError('WORLD3D_INPUT_INVALID', 'index 65535 is the 16-bit restart value');
       }
       this.#index = new Attribute3D(data, 1);
     }
@@ -275,7 +316,14 @@ export class Geometry3D extends Resource3D {
     }
     return this.setAttribute('normal', new Attribute3D(normals, 3));
   }
-  /** Per-vertex tangents (xyz + handedness) from positions, normals and UVs. */
+  /**
+   * Per-vertex tangents from positions, normals and UVs: xyz along increasing u, made perpendicular to the normal, and
+   * w the handedness, the sign of dot(cross(normal, tangent), direction of increasing v). Triangles whose texture
+   * mapping is mirrored against their neighbours', as on either side of a mirrored seam, have the opposite handedness.
+   * A vertex that triangles of both handedness share keeps the positive side and is copied, with everything it carries,
+   * for the negative side, so that each side keeps its own frame; the geometry then has more vertices, and its
+   * attributes, morph targets and index are new arrays.
+   */
   computeTangents(): this {
     const position = this.#attributes.get('position'),
       normal = this.#attributes.get('normal'),
@@ -285,15 +333,17 @@ export class Geometry3D extends Resource3D {
       n = normal.data,
       t = uv.data,
       vertexCount = position.count;
-    const tan = new Float32Array(vertexCount * 3),
-      bitan = new Float32Array(vertexCount * 3),
-      out = new Float32Array(vertexCount * 4);
     const index = this.#index?.data,
-      triangles = (index ? index.length : vertexCount) / 3;
-    for (let k = 0; k < triangles; k++) {
-      const a = index ? index[k * 3]! : k * 3,
-        b = index ? index[k * 3 + 1]! : k * 3 + 1,
-        c = index ? index[k * 3 + 2]! : k * 3 + 2;
+      corners = index ? index.length - (index.length % 3) : vertexCount - (vertexCount % 3);
+    // Each triangle's tangent and bitangent, and its handedness at each corner's normal: 0 where its mapping is flat.
+    const faces = new Float32Array(corners * 2),
+      signs = new Int8Array(corners),
+      // Per vertex: 1 when a triangle uses it with positive handedness, 2 with negative, 3 with both.
+      seen = new Uint8Array(vertexCount);
+    for (let k = 0; k < corners; k += 3) {
+      const a = index ? index[k]! : k,
+        b = index ? index[k + 1]! : k + 1,
+        c = index ? index[k + 2]! : k + 2;
       const e1x = p[b * 3]! - p[a * 3]!,
         e1y = p[b * 3 + 1]! - p[a * 3 + 1]!,
         e1z = p[b * 3 + 2]! - p[a * 3 + 2]!;
@@ -313,19 +363,56 @@ export class Geometry3D extends Resource3D {
       const bx = (e2x * du1 - e1x * du2) * r,
         by = (e2y * du1 - e1y * du2) * r,
         bz = (e2z * du1 - e1z * du2) * r;
-      for (const v of [a, b, c]) {
-        tan[v * 3]! += tx;
-        tan[v * 3 + 1]! += ty;
-        tan[v * 3 + 2]! += tz;
-        bitan[v * 3]! += bx;
-        bitan[v * 3 + 1]! += by;
-        bitan[v * 3 + 2]! += bz;
+      faces[k * 2] = tx;
+      faces[k * 2 + 1] = ty;
+      faces[k * 2 + 2] = tz;
+      faces[k * 2 + 3] = bx;
+      faces[k * 2 + 4] = by;
+      faces[k * 2 + 5] = bz;
+      for (let j = 0; j < 3; j++) {
+        const v = j === 0 ? a : j === 1 ? b : c,
+          nx = n[v * 3]!,
+          ny = n[v * 3 + 1]!,
+          nz = n[v * 3 + 2]!;
+        const sign = (ny * tz - nz * ty) * bx + (nz * tx - nx * tz) * by + (nx * ty - ny * tx) * bz < 0 ? -1 : 1;
+        signs[k + j] = sign;
+        seen[v]! |= sign > 0 ? 1 : 2;
       }
     }
-    for (let v = 0; v < vertexCount; v++) {
-      const nx = n[v * 3]!,
-        ny = n[v * 3 + 1]!,
-        nz = n[v * 3 + 2]!;
+    // Without an index every vertex belongs to one triangle, so only indexed vertices can be used both ways.
+    const copies: number[] = [],
+      twin = new Int32Array(index ? vertexCount : 0);
+    for (let v = 0; v < twin.length; v++) {
+      if (seen[v] === 3) {
+        twin[v] = vertexCount + copies.length;
+        copies.push(v);
+      } else twin[v] = -1;
+    }
+    const total = vertexCount + copies.length;
+    if (copies.length > 0) requireCount3D(total, 'vertex count', GEOMETRY3D_LIMITS.maxVertices);
+    const remapped = copies.length > 0 ? createIndexArray3D(total, index!.length) : undefined;
+    if (remapped) remapped.set(index!);
+    const tan = new Float32Array(total * 3),
+      bitan = new Float32Array(total * 3),
+      handed = new Int8Array(total),
+      out = new Float32Array(total * 4);
+    for (let corner = 0; corner < corners; corner++) {
+      const sign = signs[corner]!;
+      if (sign === 0) continue;
+      let v = index ? index[corner]! : corner;
+      if (remapped && sign < 0 && twin[v]! >= 0) remapped[corner] = v = twin[v]!;
+      const f = (corner - (corner % 3)) * 2;
+      for (let i = 0; i < 3; i++) {
+        tan[v * 3 + i]! += faces[f + i]!;
+        bitan[v * 3 + i]! += faces[f + 3 + i]!;
+      }
+      handed[v] = sign;
+    }
+    for (let v = 0; v < total; v++) {
+      const from = v < vertexCount ? v : copies[v - vertexCount]!,
+        nx = n[from * 3]!,
+        ny = n[from * 3 + 1]!,
+        nz = n[from * 3 + 2]!;
       let tx = tan[v * 3]!,
         ty = tan[v * 3 + 1]!,
         tz = tan[v * 3 + 2]!;
@@ -334,24 +421,56 @@ export class Geometry3D extends Resource3D {
       tx -= nx * d;
       ty -= ny * d;
       tz -= nz * d;
-      const length = Math.hypot(tx, ty, tz);
-      if (length > 0) {
-        tx /= length;
-        ty /= length;
-        tz /= length;
-      } else {
-        tx = 1;
-        ty = 0;
-        tz = 0;
+      let length = Math.hypot(tx, ty, tz);
+      if (length === 0) {
+        // No mapping to follow: any direction across the normal.
+        const ax = Math.abs(nx) < 0.9 ? 1 : 0,
+          ay = 1 - ax,
+          along = nx * ax + ny * ay;
+        tx = ax - nx * along;
+        ty = ay - ny * along;
+        tz = -nz * along;
+        length = Math.hypot(tx, ty, tz) || 1;
       }
+      tx /= length;
+      ty /= length;
+      tz /= length;
       const cx = ny * tz - nz * ty,
         cy = nz * tx - nx * tz,
         cz = nx * ty - ny * tx;
-      const handedness = cx * bitan[v * 3]! + cy * bitan[v * 3 + 1]! + cz * bitan[v * 3 + 2]! < 0 ? -1 : 1;
       out[v * 4] = tx;
       out[v * 4 + 1] = ty;
       out[v * 4 + 2] = tz;
-      out[v * 4 + 3] = handedness;
+      out[v * 4 + 3] =
+        handed[v] !== 0
+          ? handed[v]!
+          : cx * bitan[v * 3]! + cy * bitan[v * 3 + 1]! + cz * bitan[v * 3 + 2]! < 0
+            ? -1
+            : 1;
+    }
+    if (remapped) {
+      // Every attribute and morph target reaches the copies before the index names them.
+      for (const [name, attribute] of [...this.#attributes]) {
+        if (name === 'tangent') continue;
+        const grown = new Attribute3D(
+          withCopies(attribute.data, attribute.itemSize, vertexCount, copies),
+          attribute.itemSize,
+          attribute.normalized
+        );
+        grown.dynamic = attribute.dynamic;
+        this.setAttribute(name, grown);
+      }
+      if (this.#morphTargets.length > 0)
+        this.setMorphTargets(
+          this.#morphTargets.map(target => ({
+            name: target.name,
+            ...(target.position
+              ? { position: withCopies(target.position, 3, vertexCount, copies) as Float32Array }
+              : {}),
+            ...(target.normal ? { normal: withCopies(target.normal, 3, vertexCount, copies) as Float32Array } : {})
+          }))
+        );
+      this.setIndex(remapped);
     }
     return this.setAttribute('tangent', new Attribute3D(out, 4));
   }
@@ -389,7 +508,9 @@ export function createGeometry3D(input: GeometryInput3D): Geometry3D {
       if (!Number.isSafeInteger(value) || value < 0 || value >= vertexCount)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'indices');
     }
-    geometry.setIndex(vertexCount > 65535 ? Uint32Array.from(input.indices) : Uint16Array.from(input.indices));
+    const indices = createIndexArray3D(vertexCount, input.indices.length);
+    indices.set(input.indices);
+    geometry.setIndex(indices);
   }
   if (input.normals) {
     if (input.normals.length !== vertexCount * 3) throw new World3DError('WORLD3D_INPUT_INVALID', 'normals');

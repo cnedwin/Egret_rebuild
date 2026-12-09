@@ -1,0 +1,665 @@
+// SPDX-License-Identifier: Apache-2.0
+// World3D buffers and geometry through the public entries: the instance bytes WebGPU writes, the range and the 16- or
+// 32-bit format of the indices of geometries, loaded glTF primitives and batches, how block-compressed mip chains are
+// written into WebGPU textures, and tangent frames on mirrored texture coordinates and under mirroring transforms. GL
+// and GPU work runs on stand-in devices that record what they are asked; pixels need a real browser.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  Attribute3D,
+  CubeTexture3D,
+  Geometry3D,
+  InstancedMesh3D,
+  Mesh3D,
+  Scene3D,
+  Texture3D,
+  World3DError,
+  createBatchedMesh3D,
+  createBoxGeometry3D,
+  createGeometry3D,
+  createPerspectiveCamera3D,
+  createSolidTexture3D,
+  createStandardMaterial3D,
+  createUnlitMaterial3D,
+  loadGltf3D,
+  mergeGeometries3D
+} from '@egret/engine/world3d';
+import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
+import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
+
+const code = value => error => error instanceof World3DError && error.code === value;
+
+/**
+ * A WebGPU device that records the buffers it makes and every write into them, the textures it makes and every write
+ * into them, and the code of its shader modules. Everything else answers with a value that accepts any call.
+ */
+function gpuStandIn(t, features = []) {
+  const property = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  Object.defineProperty(navigator, 'gpu', {
+    configurable: true,
+    value: { getPreferredCanvasFormat: () => 'rgba8unorm' }
+  });
+  t.after(() => {
+    if (property) Object.defineProperty(navigator, 'gpu', property);
+    else delete navigator.gpu;
+  });
+  const buffers = [],
+    bufferWrites = [],
+    textures = [],
+    textureWrites = [],
+    modules = [];
+  const anything = () =>
+    new Proxy(function () {}, {
+      get: (_target, name) => (name === 'then' ? undefined : anything()),
+      apply: () => anything()
+    });
+  const texture = descriptor => {
+    const made = {
+      descriptor,
+      width: descriptor.size[0],
+      height: descriptor.size[1] ?? 1,
+      format: descriptor.format,
+      createView: () => ({ texture: made }),
+      destroy() {}
+    };
+    textures.push(made);
+    return made;
+  };
+  const device = new Proxy(
+    {
+      lost: new Promise(() => {}),
+      limits: new Proxy({ maxTextureDimension2D: 8192 }, { get: (target, name) => target[name] ?? 65536 }),
+      features: new Set(features),
+      queue: {
+        writeBuffer: (buffer, offset, data, dataOffset, size) =>
+          bufferWrites.push({ buffer, offset, data, dataOffset, size }),
+        writeTexture: (destination, data, layout, size) => textureWrites.push({ destination, data, layout, size }),
+        submit() {},
+        copyExternalImageToTexture() {}
+      },
+      createTexture: texture,
+      createShaderModule(descriptor) {
+        modules.push(descriptor.code);
+        return { code: descriptor.code };
+      },
+      createBindGroup: descriptor => ({ descriptor }),
+      createRenderPipeline: descriptor => ({ descriptor }),
+      createRenderPipelineAsync: descriptor => Promise.resolve({ descriptor }),
+      createBuffer(descriptor) {
+        const made = {
+          size: descriptor.size,
+          usage: descriptor.usage,
+          destroy() {},
+          mapAsync: async () => {},
+          getMappedRange: () => new ArrayBuffer(descriptor.size),
+          unmap() {}
+        };
+        buffers.push(made);
+        return made;
+      },
+      createCommandEncoder: () =>
+        new Proxy(
+          { beginRenderPass: () => new Proxy({}, { get: () => () => undefined }), finish: () => ({}) },
+          { get: (target, name) => target[name] ?? (() => {}) }
+        ),
+      destroy() {}
+    },
+    { get: (target, name) => (name in target ? target[name] : name === 'then' ? undefined : () => anything()) }
+  );
+  const current = texture({ size: [32, 16], format: 'rgba8unorm' });
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture: () => current };
+  return {
+    canvas: { width: 32, height: 16, getContext: () => context },
+    device,
+    buffers,
+    bufferWrites,
+    textures,
+    textureWrites,
+    modules
+  };
+}
+
+/** Bytes a recorded writeBuffer call wrote, and the memory it read them from. */
+const written = ({ data, dataOffset = 0, size }) => {
+  const unit = ArrayBuffer.isView(data) ? data.BYTES_PER_ELEMENT : 1,
+    total = ArrayBuffer.isView(data) ? data.length : data.byteLength;
+  return (size ?? total - dataOffset) * unit;
+};
+const memoryOf = data => (ArrayBuffer.isView(data) ? data.buffer : data);
+
+/** A WebGL2 context that answers every call: constants are distinct numbers, and programs keep their shader sources. */
+function glStandIn() {
+  const constants = new Map();
+  let serial = 0;
+  const programs = [];
+  const canvas = new EventTarget();
+  const known = {
+    drawingBufferWidth: 32,
+    drawingBufferHeight: 16,
+    canvas,
+    getExtension: name => (name === 'EXT_color_buffer_float' ? {} : null),
+    getParameter: parameter => (parameter === gl.MAX_TEXTURE_SIZE ? 4096 : parameter === gl.MAX_SAMPLES ? 8 : null),
+    isContextLost: () => false,
+    createShader: () => ({ serial: ++serial, source: '' }),
+    shaderSource(shader, source) {
+      shader.source = source;
+    },
+    createProgram() {
+      const program = { serial: ++serial, shaders: [] };
+      programs.push(program);
+      return program;
+    },
+    attachShader(program, shader) {
+      program.shaders.push(shader);
+    },
+    getProgramParameter: (_program, parameter) => (parameter === gl.ACTIVE_UNIFORMS ? 0 : true),
+    getShaderParameter: () => true,
+    getUniformBlockIndex: () => gl.INVALID_INDEX,
+    getUniformLocation: (_program, name) => ({ name }),
+    getShaderInfoLog: () => '',
+    getProgramInfoLog: () => '',
+    getError: () => 0,
+    getInternalformatParameter: () => Int32Array.from([4]),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE
+  };
+  const gl = new Proxy(known, {
+    get(target, name) {
+      if (name in target) return target[name];
+      if (typeof name !== 'string') return undefined;
+      if (/^[A-Z][A-Z0-9_]*$/.test(name)) {
+        if (!constants.has(name)) constants.set(name, 0x10000 + constants.size);
+        return constants.get(name);
+      }
+      return () => ({ serial: ++serial });
+    }
+  });
+  canvas.getContext = () => gl;
+  return { canvas, programs };
+}
+
+/** A camera at +Z looking at the origin, in a scene holding `objects`. */
+function view(...objects) {
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 });
+  camera.setPosition(0, 0, 8).lookAt(0, 0, 0);
+  scene.addChild(camera);
+  for (const object of objects) scene.addChild(object);
+  return { scene, camera };
+}
+
+test('WB01 WebGPU writes the instances a mesh draws, into a buffer sized for every instance it can hold', async t => {
+  const { canvas, device, buffers, bufferWrites } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const geometry = createBoxGeometry3D({});
+  const material = createUnlitMaterial3D({});
+  const mesh = new InstancedMesh3D(geometry, material, 64);
+  mesh.count = 3;
+  for (let i = 0; i < 3; i++) mesh.setTransformAt(i, [i - 1, 0, 0]);
+  const { scene, camera } = view(mesh);
+  /** The writes of one stream since `from`, as [buffer, offset, bytes]. */
+  const writesOf = (stream, from) =>
+    bufferWrites
+      .slice(from)
+      .filter(write => memoryOf(write.data) === stream.buffer)
+      .map(write => [write.buffer, write.offset, written(write)]);
+  try {
+    let mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const first = writesOf(mesh.instanceMatrices, mark);
+    assert.equal(first.length, 1, 'one write of the matrices');
+    const [matrices] = first[0];
+    assert.deepEqual(first[0].slice(1), [0, 3 * 64], 'three matrices, not the 64 the mesh can hold');
+    assert.equal(matrices.size, 64 * 64, 'the buffer holds every instance the mesh can hold');
+    // More instances drawn from the same data: the rest of them is written, into the same buffer.
+    mesh.count = 5;
+    mark = bufferWrites.length;
+    const made = buffers.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 5 * 64]]);
+    // Fewer instances drawn from data already written: nothing is written.
+    mesh.count = 2;
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), []);
+    // A changed matrix writes the instances drawn, and colours are written the same way.
+    mesh.setTransformAt(0, [0, 1, 0]);
+    mesh.setColorAt(1, 1, 0, 0);
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 2 * 64]]);
+    const colors = writesOf(mesh.instanceColors, mark);
+    assert.equal(colors.length, 1);
+    assert.deepEqual(colors[0].slice(1), [0, 2 * 3 * 4]);
+    assert.equal(colors[0][0].size, 64 * 3 * 4);
+    assert.ok(
+      buffers.slice(made).every(buffer => buffer !== matrices),
+      'the matrix buffer is not made again while the mesh keeps its capacity'
+    );
+  } finally {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('WB02 every index names a vertex, 16-bit indices never hold the restart value and plain lists take the format the vertex count needs', () => {
+  const positions = count => new Attribute3D(new Float32Array(count * 3), 3);
+  // Without positions there is no vertex to name.
+  assert.throws(() => new Geometry3D().setIndex([0, 1, 2]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => new Geometry3D().setIndex(new Uint32Array([0])), code('WORLD3D_INPUT_INVALID'));
+  assert.equal(new Geometry3D().setIndex([]).index.count, 0, 'an empty index names none');
+  const small = new Geometry3D().setAttribute('position', positions(3));
+  assert.throws(() => small.setIndex([0, 1, 3]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => small.setIndex([0, 1, -1]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => small.setIndex(new Float32Array([0, 1, 1.5])), code('WORLD3D_INPUT_INVALID'));
+  assert.ok(small.setIndex([0, 1, 2]).index.data instanceof Uint16Array);
+  // Other integer arrays are copied into the format the vertex count needs.
+  const bytes = new Uint8Array([0, 1, 2]);
+  small.setIndex(bytes);
+  assert.ok(small.index.data instanceof Uint16Array);
+  assert.deepEqual([...small.index.data], [0, 1, 2]);
+  // A caller's 16- or 32-bit array is kept as it is.
+  const wide = new Uint32Array([2, 1, 0]);
+  assert.equal(small.setIndex(wide).index.data, wide);
+  // A value too large for 16 bits is out of range, not wrapped onto a vertex that exists.
+  const medium = new Geometry3D().setAttribute('position', positions(5000));
+  assert.throws(() => medium.setIndex([0, 1, 70000]), code('WORLD3D_INPUT_INVALID'));
+  const large = new Geometry3D().setAttribute('position', positions(70000));
+  assert.ok(large.setIndex([0, 1, 69999]).index.data instanceof Uint32Array);
+  // 0xFFFF in a 16-bit index is the value at which WebGL2 and WebGPU strips restart a primitive, not a vertex.
+  assert.throws(() => large.setIndex(new Uint16Array([0, 1, 65535])), {
+    code: 'WORLD3D_INPUT_INVALID',
+    message: /restart/
+  });
+  assert.ok(large.setIndex(new Uint16Array([0, 1, 65534])).index.data instanceof Uint16Array);
+  assert.deepEqual([...large.setIndex(new Uint32Array([0, 1, 65535])).index.data], [0, 1, 65535]);
+  // Geometry made from plain lists and merged geometry choose the same way.
+  const many = Array.from({ length: 70000 * 3 }, (_, i) => i % 5);
+  assert.ok(createGeometry3D({ positions: many, indices: [0, 1, 65535] }).index.data instanceof Uint32Array);
+  assert.ok(createGeometry3D({ positions: many.slice(0, 9), indices: [0, 1, 2] }).index.data instanceof Uint16Array);
+  const half = () => createGeometry3D({ positions: many.slice(0, 40000 * 3), indices: [0, 1, 39999] });
+  const merged = mergeGeometries3D([half(), half()]);
+  assert.ok(merged.index.data instanceof Uint32Array);
+  assert.deepEqual([...merged.index.data], [0, 1, 39999, 40000, 40001, 79999]);
+});
+
+test('WB03 a batch indexes its merged vertices in 16 bits until they need 32', () => {
+  const material = createUnlitMaterial3D({});
+  const box = createBoxGeometry3D({});
+  const batch = createBatchedMesh3D(material);
+  try {
+    batch.addGeometry(box);
+    batch.addGeometry(box, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1]);
+    batch.flush();
+    const index = batch.geometry.index.data;
+    assert.ok(index instanceof Uint16Array, 'two boxes are indexed in 16 bits');
+    assert.equal(index.length, box.index.count * 2);
+    assert.equal(Math.max(...index), box.vertexCount * 2 - 1);
+    // Past 65535 merged vertices the indices of later items need 32 bits.
+    const count = 40000,
+      dense = createGeometry3D({
+        positions: Array.from({ length: count * 3 }, (_, i) => (i % 3 === 2 ? 0 : Math.floor(i / 3) % 7)),
+        indices: [0, 1, count - 1]
+      });
+    batch.addGeometry(dense);
+    batch.addGeometry(dense);
+    batch.flush();
+    const wide = batch.geometry.index.data;
+    assert.ok(wide instanceof Uint32Array);
+    assert.deepEqual(
+      [...wide.subarray(wide.length - 6)],
+      [
+        box.vertexCount * 2,
+        box.vertexCount * 2 + 1,
+        box.vertexCount * 2 + count - 1,
+        box.vertexCount * 2 + count,
+        box.vertexCount * 2 + count + 1,
+        box.vertexCount * 2 + 2 * count - 1
+      ]
+    );
+    dense.dispose();
+  } finally {
+    batch.dispose();
+    box.dispose();
+    material.dispose();
+  }
+});
+
+/** A .glb holding one primitive of `vertexCount` positions, drawn with `indices` of a glTF component type. */
+function primitiveGlb(vertexCount, indices, componentType, mode = 4) {
+  const positions = new Float32Array(vertexCount * 3);
+  for (let i = 0; i < vertexCount; i++) positions[i * 3] = i % 7;
+  const pad = length => Math.ceil(length / 4) * 4;
+  const indexBytes = new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength);
+  const bin = new Uint8Array(pad(positions.byteLength) + pad(indexBytes.length));
+  bin.set(new Uint8Array(positions.buffer), 0);
+  bin.set(indexBytes, pad(positions.byteLength));
+  const json = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positions.byteLength },
+      { buffer: 0, byteOffset: pad(positions.byteLength), byteLength: indexBytes.length }
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: vertexCount, type: 'VEC3', min: [0, 0, 0], max: [6, 0, 0] },
+      { bufferView: 1, componentType, count: indices.length, type: 'SCALAR' }
+    ]
+  };
+  const text = new TextEncoder().encode(JSON.stringify(json)),
+    jsonChunk = new Uint8Array(pad(text.length)).fill(0x20);
+  jsonChunk.set(text);
+  const out = new Uint8Array(12 + 8 + jsonChunk.length + 8 + bin.length),
+    header = new DataView(out.buffer);
+  header.setUint32(0, 0x46546c67, true);
+  header.setUint32(4, 2, true);
+  header.setUint32(8, out.length, true);
+  header.setUint32(12, jsonChunk.length, true);
+  header.setUint32(16, 0x4e4f534a, true);
+  out.set(jsonChunk, 20);
+  header.setUint32(20 + jsonChunk.length, bin.length, true);
+  header.setUint32(24 + jsonChunk.length, 0x004e4942, true);
+  out.set(bin, 28 + jsonChunk.length);
+  return out;
+}
+
+test('WB04 a loaded glTF primitive of more than 65535 vertices is indexed in 32 bits, also when its file stored 16', async () => {
+  const load = async (...args) => {
+    const asset = await loadGltf3D(primitiveGlb(...args));
+    const data = asset.geometries[0].index.data;
+    asset.dispose();
+    return data;
+  };
+  const UBYTE = 5121,
+    USHORT = 5123,
+    UINT = 5125;
+  // 32-bit indices stay 32-bit; bytes of a small primitive take 16 bits.
+  assert.ok((await load(4, new Uint32Array([0, 1, 2, 2, 1, 3]), UINT)) instanceof Uint32Array);
+  const bytes = await load(4, new Uint8Array([0, 1, 2, 2, 1, 3]), UBYTE);
+  assert.ok(bytes instanceof Uint16Array);
+  assert.deepEqual([...bytes], [0, 1, 2, 2, 1, 3]);
+  assert.ok((await load(4, new Uint16Array([0, 1, 2, 2, 1, 3]), USHORT)) instanceof Uint16Array);
+  // 16-bit indices of a primitive with more vertices become 32-bit, so index 65535 names a vertex.
+  const widened = await load(70000, new Uint16Array([0, 1, 65535]), USHORT);
+  assert.ok(widened instanceof Uint32Array);
+  assert.deepEqual([...widened], [0, 1, 65535]);
+  // A strip rewritten as a list takes the same format.
+  assert.ok((await load(70000, new Uint32Array([0, 1, 2, 69999]), UINT, 5)) instanceof Uint32Array);
+  assert.ok((await load(4, new Uint32Array([0, 1, 2, 3]), UINT, 5)) instanceof Uint16Array);
+  await assert.rejects(loadGltf3D(primitiveGlb(4, new Uint16Array([0, 1, 4]), USHORT)));
+});
+
+/** One level of `blocks` 4x4 blocks of `bytes` bytes, in a buffer of its own so that a read past it shows. */
+const level = (blocks, bytes) => new Uint8Array(blocks * bytes).fill(blocks);
+
+/**
+ * Checks each write of a compressed level as WebGPU validates it: the copy covers whole blocks inside the level's
+ * block-rounded extent, the rows step over the blocks the copy holds, and the data holds exactly the blocks written.
+ */
+function checkCompressedWrites(writes, made, levels, block) {
+  for (const { destination, data, layout, size } of writes) {
+    const mip = destination.mipLevel;
+    const physical = [made.width, made.height].map(edge => Math.ceil(Math.max(1, edge >> mip) / 4) * 4);
+    assert.equal(size[0] % 4, 0, 'copy width in whole blocks');
+    assert.equal(size[1] % 4, 0, 'copy height in whole blocks');
+    assert.ok(size[0] <= physical[0] && size[1] <= physical[1], 'copy inside the level, mip ' + mip);
+    const columns = size[0] / 4,
+      rows = size[1] / 4;
+    assert.ok(layout.bytesPerRow >= columns * block);
+    assert.ok(layout.rowsPerImage >= rows);
+    const stored = levels[mip];
+    assert.equal(data, stored.buffer);
+    assert.equal(layout.offset, stored.byteOffset);
+    assert.equal(layout.bytesPerRow * (rows - 1) + columns * block, stored.byteLength, 'the blocks of mip ' + mip);
+  }
+}
+
+test('WB05 a compressed mip chain is whole and every level is written to WebGPU in the blocks it stores', async t => {
+  // Levels past the 1x1 end of the chain are refused; the chain itself, down to 1x1, is accepted.
+  const chain = count => Array.from({ length: count }, () => level(1, 8));
+  assert.throws(
+    () => new Texture3D({ width: 4, height: 4, format: 'bc1', levels: chain(4) }),
+    code('WORLD3D_INPUT_INVALID')
+  );
+  new Texture3D({ width: 4, height: 4, format: 'bc1', levels: chain(3) }).dispose();
+  assert.throws(
+    () => new Texture3D({ width: 8, height: 8, format: 'bc1', levels: [level(4, 8), level(2, 8)] }),
+    code('WORLD3D_INPUT_INVALID')
+  );
+  const { canvas, device, textures, textureWrites } = gpuStandIn(t, ['texture-compression-bc']);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  // 8x8 down to 1x1: the 2x2 and 1x1 levels are still one whole block each.
+  const aligned = [level(4, 8), level(1, 8), level(1, 8), level(1, 8)];
+  // 18x10 down to 1x1: 5x3, 3x2, then single blocks. Stored in a 20x12 texture whose third level is 5x3 texels, two
+  // blocks wide, of which this chain stores one.
+  const odd = [level(15, 16), level(6, 16), level(1, 16), level(1, 16), level(1, 16)];
+  // An 18x18 cube, every face with the same chain.
+  const faces = Array.from({ length: 6 }, () => [level(25, 8), level(9, 8), level(1, 8), level(1, 8), level(1, 8)]);
+  const plain = new Texture3D({ width: 8, height: 8, format: 'bc1', levels: aligned });
+  const padded = new Texture3D({ width: 18, height: 10, format: 'bc3', levels: odd });
+  const cube = new CubeTexture3D(faces.map(levels => ({ width: 18, height: 18, format: 'bc1', levels })));
+  const geometry = createBoxGeometry3D({});
+  const materials = [plain, padded].map(map => createUnlitMaterial3D({ map }));
+  const meshes = materials.map(material => new Mesh3D(geometry, material));
+  meshes[1].setPosition(1.5, 0, 0);
+  const { scene, camera } = view(...meshes);
+  scene.background = cube;
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const of = made => textureWrites.filter(write => write.destination.texture === made);
+    const summary = writes =>
+      writes.map(({ destination, layout, size }) => [
+        destination.mipLevel,
+        layout.bytesPerRow,
+        layout.rowsPerImage,
+        size.slice(0, 2)
+      ]);
+    const first = textures.find(made => made.format === 'bc1-rgba-unorm-srgb' && made.descriptor.size.length === 2);
+    assert.deepEqual(first.descriptor.size, [8, 8]);
+    assert.equal(first.descriptor.mipLevelCount, 4);
+    assert.deepEqual(summary(of(first)), [
+      [0, 16, 2, [8, 8]],
+      [1, 8, 1, [4, 4]],
+      [2, 8, 1, [4, 4]],
+      [3, 8, 1, [4, 4]]
+    ]);
+    checkCompressedWrites(of(first), first, aligned, 8);
+    const second = textures.find(made => made.format === 'bc3-rgba-unorm-srgb');
+    assert.deepEqual(second.descriptor.size, [20, 12], 'the base is rounded up to whole blocks');
+    assert.equal(second.descriptor.mipLevelCount, 5);
+    assert.deepEqual(summary(of(second)), [
+      [0, 80, 3, [20, 12]],
+      [1, 48, 2, [12, 8]],
+      [2, 16, 1, [4, 4]],
+      [3, 16, 1, [4, 4]],
+      [4, 16, 1, [4, 4]]
+    ]);
+    checkCompressedWrites(of(second), second, odd, 16);
+    const sides = textures.find(made => made.format === 'bc1-rgba-unorm-srgb' && made.descriptor.size[2] === 6);
+    assert.deepEqual(sides.descriptor.size, [20, 20, 6]);
+    for (let face = 0; face < 6; face++) {
+      const writes = of(sides).filter(write => write.destination.origin[2] === face);
+      assert.deepEqual(summary(writes), [
+        [0, 40, 5, [20, 20]],
+        [1, 24, 3, [12, 12]],
+        [2, 8, 1, [4, 4]],
+        [3, 8, 1, [4, 4]],
+        [4, 8, 1, [4, 4]]
+      ]);
+      checkCompressedWrites(writes, sides, faces[face], 8);
+    }
+  } finally {
+    renderer.dispose();
+    for (const material of materials) material.dispose();
+    geometry.dispose();
+    plain.dispose();
+    padded.dispose();
+    cube.dispose();
+  }
+});
+
+/**
+ * For every triangle with a usable texture mapping, each of its corners has a tangent along the triangle's own
+ * direction of increasing u and the handedness of that triangle at the corner's normal.
+ */
+function checkTangentFrames(geometry) {
+  const p = geometry.getAttribute('position').data,
+    n = geometry.getAttribute('normal').data,
+    uv = geometry.getAttribute('uv').data,
+    tangent = geometry.getAttribute('tangent').data,
+    index = geometry.index?.data,
+    corners = index ? index.length : geometry.vertexCount;
+  let checked = 0;
+  for (let k = 0; k < corners; k += 3) {
+    const [a, b, c] = [0, 1, 2].map(j => (index ? index[k + j] : k + j));
+    const e1 = [0, 1, 2].map(i => p[b * 3 + i] - p[a * 3 + i]),
+      e2 = [0, 1, 2].map(i => p[c * 3 + i] - p[a * 3 + i]);
+    const du1 = uv[b * 2] - uv[a * 2],
+      dv1 = uv[b * 2 + 1] - uv[a * 2 + 1],
+      du2 = uv[c * 2] - uv[a * 2],
+      dv2 = uv[c * 2 + 1] - uv[a * 2 + 1],
+      det = du1 * dv2 - du2 * dv1;
+    if (det === 0) continue;
+    const T = [0, 1, 2].map(i => (e1[i] * dv2 - e2[i] * dv1) / det),
+      B = [0, 1, 2].map(i => (e2[i] * du1 - e1[i] * du2) / det),
+      length = Math.hypot(...T);
+    for (const v of [a, b, c]) {
+      const N = [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]],
+        cross = [N[1] * T[2] - N[2] * T[1], N[2] * T[0] - N[0] * T[2], N[0] * T[1] - N[1] * T[0]],
+        handed = cross[0] * B[0] + cross[1] * B[1] + cross[2] * B[2] < 0 ? -1 : 1;
+      const t = [tangent[v * 4], tangent[v * 4 + 1], tangent[v * 4 + 2]];
+      assert.ok(
+        (t[0] * T[0] + t[1] * T[1] + t[2] * T[2]) / length > 0.99,
+        `tangent of vertex ${v} in triangle ${k / 3}`
+      );
+      assert.equal(tangent[v * 4 + 3], handed, `handedness of vertex ${v} in triangle ${k / 3}`);
+      checked++;
+    }
+  }
+  return checked;
+}
+
+test('WB06 tangents follow each side of a mirrored texture seam, splitting the vertices the two sides share', () => {
+  // Two quads side by side facing +Z; u runs 0 to 1 toward the middle column from both sides, so the right quad is
+  // the left one mirrored and the middle column is shared by both.
+  //   3 --- 4 --- 5      u: 0     1     0
+  //   |  /  |  /  |
+  //   0 --- 1 --- 2
+  const positions = [-1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 1, 0, 0, 1, 0, 1, 1, 0];
+  const uvs = [0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1];
+  const indices = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
+  const geometry = createGeometry3D({ positions, uvs, indices });
+  geometry.setAttribute(
+    'color',
+    new Attribute3D(
+      Float32Array.from({ length: 24 }, (_, i) => i),
+      4
+    )
+  );
+  geometry.setMorphTargets([{ name: 'lift', position: Float32Array.from({ length: 18 }, (_, i) => i) }]);
+  geometry.addGroup(0, 6, 0).addGroup(6, 6, 1);
+  geometry.computeTangents();
+  assert.equal(checkTangentFrames(geometry), 12);
+  // The two middle vertices are copied for the mirrored side, with everything they carry; the triangles keep their
+  // order and the groups their ranges.
+  assert.equal(geometry.vertexCount, 8);
+  const index = geometry.index.data;
+  assert.ok(index instanceof Uint16Array);
+  assert.deepEqual([...index.subarray(0, 6)], [0, 1, 4, 0, 4, 3]);
+  const copies = [...index.subarray(6)].filter(v => v >= 6);
+  assert.equal(new Set(copies).size, 2);
+  const source = { 6: index[6] === 6 ? 1 : 4, 7: index[6] === 6 ? 4 : 1 };
+  for (const copy of [6, 7]) {
+    for (const [name, size] of [
+      ['position', 3],
+      ['normal', 3],
+      ['uv', 2],
+      ['color', 4]
+    ]) {
+      const data = geometry.getAttribute(name).data;
+      assert.deepEqual(
+        [...data.subarray(copy * size, copy * size + size)],
+        [...data.subarray(source[copy] * size, source[copy] * size + size)],
+        name + ' of the copy of vertex ' + source[copy]
+      );
+    }
+    const delta = geometry.morphTargets[0].position;
+    assert.deepEqual(
+      [...delta.subarray(copy * 3, copy * 3 + 3)],
+      [...delta.subarray(source[copy] * 3, source[copy] * 3 + 3)]
+    );
+  }
+  assert.deepEqual(
+    geometry.groups.map(group => [group.start, group.count]),
+    [
+      [0, 6],
+      [6, 6]
+    ]
+  );
+  // Without shared vertices nothing is split, and a consistent mapping keeps its vertices too.
+  const loose = createGeometry3D({
+    positions: [...indices].flatMap(v => positions.slice(v * 3, v * 3 + 3)),
+    uvs: [...indices].flatMap(v => uvs.slice(v * 2, v * 2 + 2))
+  });
+  loose.computeTangents();
+  assert.equal(loose.vertexCount, 12);
+  assert.equal(checkTangentFrames(loose), 12);
+  const box = createBoxGeometry3D({});
+  const count = box.vertexCount;
+  box.computeTangents();
+  assert.equal(box.vertexCount, count);
+  assert.equal(checkTangentFrames(box), box.index.count);
+});
+
+test('WB07 normal-mapped surfaces build the bitangent from the handedness, turned over by mirroring transforms', async t => {
+  const normalMap = createSolidTexture3D(128, 128, 255, 255, { colorSpace: 'linear' });
+  const material = createStandardMaterial3D({ normalMap, side: 'double' });
+  const geometry = createBoxGeometry3D({}).computeTangents();
+  const mesh = new Mesh3D(geometry, material);
+  mesh.setScale(-1, 1, 1);
+  const { scene, camera } = view(mesh);
+  try {
+    {
+      const { canvas, device, modules } = gpuStandIn(t);
+      const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+      try {
+        assert.equal(renderer.render(scene, camera), true);
+        const wgsl = modules.find(
+          source => source.includes('@location(3) tangent: vec4f,') && source.includes('normalTexture, normalSampler')
+        );
+        assert.ok(wgsl, 'a module reads tangents and the normal map');
+        // The vertex stage turns the handedness over where the model matrix mirrors.
+        assert.match(wgsl, /determinant\(tangentBasis\) < 0\.0/);
+        assert.match(wgsl, /output\.tangent = vec4f\(tangentBasis \* input\.tangent\.xyz, /);
+        // The fragment builds the frame on the side the tangents were made for and turns the result with the face.
+        assert.match(wgsl, /let b = cross\(front, t\) \* select\(1\.0, -1\.0, input\.tangent\.w < 0\.0\);/);
+        assert.match(wgsl, /n = normalize\(mat3x3f\(t, b, front\) \* mapped\) \* facing;/);
+      } finally {
+        renderer.dispose();
+      }
+    }
+    {
+      const { canvas, programs } = glStandIn();
+      const renderer = createWebGL2Renderer3D({ canvas });
+      try {
+        assert.equal(renderer.render(scene, camera), true);
+        const program = programs.find(made => made.shaders.some(shader => /#define USE_TANGENT\b/.test(shader.source)));
+        assert.ok(program, 'a program reads tangents');
+        const [vertex, fragment] = program.shaders.map(shader => shader.source);
+        assert.match(vertex, /determinant\(mat3\(model\)\) < 0\.0/);
+        assert.match(fragment, /vec3 b = cross\(front, t\) \* \(vTangent\.w < 0\.0 \? -1\.0 : 1\.0\);/);
+        assert.match(fragment, /n = normalize\(mat3\(t, b, front\) \* mapped\) \* facing;/);
+      } finally {
+        renderer.dispose();
+      }
+    }
+  } finally {
+    geometry.dispose();
+    material.dispose();
+    normalMap.dispose();
+  }
+});
