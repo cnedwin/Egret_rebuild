@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Wing: a picture slimmed to a JPEG after an edit keeps loading",
+    "body": "After an AI edit, Wing stores large opaque pictures as JPEGs and renames them in the game's files, but then wrote slots.json from the slot list it had read before, which still named the PNG. The game asked for a file that was gone: a 404 in the console and a blank first screen in the playtest. The slots an edit brings back now name the JPEGs too."
+  },
+  "zh": {
+    "title": "Wing：AI 修改后存成 JPEG 的图片能正常加载",
+    "body": "AI 修改游戏后，Wing 会把不透明的大图存成 JPEG，并改掉游戏文件里的文件名；但随后它又用改名前读到的槽位写回 slots.json，里面仍是 PNG。游戏去请求一个已经不存在的文件，控制台报 404，试玩的第一屏是空白。现在一次修改带回的槽位也会改成 JPEG 的文件名。"
+  }
+}

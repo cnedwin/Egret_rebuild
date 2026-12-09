@@ -379,6 +379,18 @@ function mentionOf(stem) {
   return new RegExp(`(?<![\\w.-])${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.png(?![\\w])`, 'g');
 }
 
+/**
+ * `value`, a JSON value, with every mention of the pictures `slimPictures` made JPEGs of (`stems`) naming the JPEG, as
+ * it renames them in the game's text files. Wing holds some of a game's files while it slims them, as the slots an
+ * edit brings back before it writes `slots.json`; what it holds follows the pictures with this.
+ */
+export function namingJpegs(value, stems) {
+  if (!stems?.length) return value;
+  let text = JSON.stringify(value);
+  for (const stem of stems) text = text.replace(mentionOf(stem), `${stem}.jpg`);
+  return JSON.parse(text);
+}
+
 /** The PNG file names `release.json` names: the store takes PNGs. */
 function releasePictures(dir) {
   try {
