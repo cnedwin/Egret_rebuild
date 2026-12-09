@@ -897,3 +897,19 @@ fn fragmentMain(input: MipOutput) -> @location(0) vec4f {
     return textureSample(source, sourceSampler, input.uv);
 }
 `;
+/**
+ * Copies the first sample of a multisampled depth image into a single-sampled depth attachment, which WebGPU cannot
+ * resolve by itself, so passes that read scene depth see the multisampled picture's depth.
+ */
+export const DEPTH_RESOLVE_WGSL_3D = /* wgsl */ `
+@group(0) @binding(0) var source: texture_depth_multisampled_2d;
+@vertex
+fn vertexMain(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+    let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u));
+    return vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment
+fn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
+    return textureLoad(source, vec2i(at.xy), 0);
+}
+`;

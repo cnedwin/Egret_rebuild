@@ -35,11 +35,12 @@ import {
   planShadows3D,
   writeFrameBlock3D
 } from './frame3D.js';
-import { createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D } from './post3D.js';
+import { chainSettings3D, createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D } from './post3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGPU3D } from './postWebGPU3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import {
+  DEPTH_RESOLVE_WGSL_3D,
   MATERIAL_BLOCK_BYTES_3D,
   MIPMAP_WGSL_3D,
   OBJECT_BLOCK_BYTES_3D,
@@ -74,7 +75,8 @@ export interface WebGPURenderer3DOptions {
   readonly onDeviceLost?: (message: string) => void;
 }
 
-type PassKind = 'canvas' | 'target' | 'hdr' | 'depth' | 'scene-depth';
+// 'hdr-msaa' is a post-processed scene drawn multisampled, then resolved into the chain's half-float target.
+type PassKind = 'canvas' | 'target' | 'hdr' | 'hdr-msaa' | 'depth' | 'scene-depth';
 interface BufferGpu {
   buffer: GPUBuffer;
   version: number;
@@ -151,6 +153,16 @@ const TARGET_FORMAT: GPUTextureFormat = 'rgba8unorm-srgb',
   HDR_FORMAT: GPUTextureFormat = 'rgba16float';
 const SHADOW_FORMAT: GPUTextureFormat = 'depth32float';
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
+// Color formats that every WebGPU device draws and resolves with 4 samples, the one count above 1 it offers.
+const MULTISAMPLED_FORMATS: ReadonlySet<GPUTextureFormat> = new Set<GPUTextureFormat>([
+  'rgba16float',
+  'rgba8unorm',
+  'rgba8unorm-srgb',
+  'bgra8unorm',
+  'bgra8unorm-srgb'
+]);
+/** Samples a multisampled scene of this color format gets: 4, or 1 for a format WebGPU does not multisample. */
+const multisampleCount3D = (format: GPUTextureFormat): number => (MULTISAMPLED_FORMATS.has(format) ? 4 : 1);
 const IDENTITY4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const PRUNE_INTERVAL = 600;
 
@@ -184,6 +196,22 @@ export class WebGPURenderer3D implements Renderer3D {
   autoClear = true;
   #post: PostChainWebGPU3D | undefined;
   #inPost = false;
+  /** Multisampled color and depth of a post-processed scene, while `postProcess.msaa` is on. */
+  #multisample:
+    | { color: GPUTexture; depth: GPUTexture; colorView: GPUTextureView; depthView: GPUTextureView; samples: number }
+    | undefined;
+  /** True while the chain's scene is being drawn into `#multisample`. */
+  #multisampling = false;
+  // The settings the chain runs with when FXAA stands in for multisampling the device does not give.
+  readonly #chainSettings = createPostProcessSettings3D();
+  #depthResolve:
+    | {
+        pipeline: GPURenderPipeline;
+        layout: GPUBindGroupLayout;
+        source: GPUTextureView | undefined;
+        group: GPUBindGroup | undefined;
+      }
+    | undefined;
   #frameToneMapping: ToneMapping3D = 'none';
   readonly info: Renderer3DInfo = {
     frame: 0,
@@ -196,7 +224,8 @@ export class WebGPURenderer3D implements Renderer3D {
     shadowMaps: 0,
     programs: 0,
     geometries: 0,
-    textures: 0
+    textures: 0,
+    postSamples: 1
   };
   readonly #context: GPUCanvasContext;
   readonly #format: GPUTextureFormat;
@@ -1151,7 +1180,7 @@ export class WebGPURenderer3D implements Renderer3D {
         : {}),
       reflectionMap: lit && material.shading === 'standard' && material.reflectionMap !== undefined,
       toneMapped: !depthOnly && this.#frameToneMapping !== 'none' && material.toneMapped,
-      linearOutput: kind === 'target' || kind === 'hdr'
+      linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa'
     };
   }
   private pipeline(
@@ -1283,7 +1312,7 @@ export class WebGPURenderer3D implements Renderer3D {
           ? { depthBias: Math.round(material.polygonOffset[1]), depthBiasSlopeScale: material.polygonOffset[0] }
           : {})
       },
-      multisample: { count: kind === 'canvas' ? this.#sampleCount : 1 },
+      multisample: { count: this.passSamples(kind) },
       ...(needsFragment
         ? {
             fragment: {
@@ -1371,7 +1400,17 @@ export class WebGPURenderer3D implements Renderer3D {
     // Everything that selects a pipeline besides the material and geometry themselves,
     // packed into one number so the common case is a single map lookup.
     const bits =
-      (kind === 'canvas' ? 0 : kind === 'target' ? 1 : kind === 'depth' ? 2 : kind === 'hdr' ? 3 : 65536) |
+      (kind === 'canvas'
+        ? 0
+        : kind === 'target'
+          ? 1
+          : kind === 'depth'
+            ? 2
+            : kind === 'hdr'
+              ? 3
+              : kind === 'hdr-msaa'
+                ? 65539
+                : 65536) |
       (wire ? 4 : 0) |
       (determinant < 0 ? 8 : 0) |
       (instanced ? 16 : 0) |
@@ -1561,8 +1600,82 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     return { color: this.#canvasColor?.createView(), depth: this.#canvasDepth.createView() };
   }
+  /** Multisampled storage for a post-processed scene of this size, or undefined where its format has none. */
+  private multisample(
+    width: number,
+    height: number
+  ): { colorView: GPUTextureView; depthView: GPUTextureView; samples: number } | undefined {
+    const samples = multisampleCount3D(HDR_FORMAT);
+    if (samples < 2) return undefined;
+    const current = this.#multisample;
+    if (current && current.color.width === width && current.color.height === height && current.samples === samples)
+      return current;
+    this.releaseMultisample();
+    const color = this.device.createTexture({
+      size: [width, height],
+      format: HDR_FORMAT,
+      sampleCount: samples,
+      usage: TEXTURE_USAGE.RENDER_ATTACHMENT
+    });
+    const depth = this.device.createTexture({
+      size: [width, height],
+      format: DEPTH_FORMAT,
+      sampleCount: samples,
+      usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+    });
+    this.#multisample = { color, depth, colorView: color.createView(), depthView: depth.createView(), samples };
+    return this.#multisample;
+  }
+  private releaseMultisample(): void {
+    this.#multisample?.color.destroy();
+    this.#multisample?.depth.destroy();
+    this.#multisample = undefined;
+  }
+  /** Write the first sample of each pixel of a multisampled depth image into a single-sampled depth attachment. */
+  private resolveDepth(encoder: GPUCommandEncoder, source: GPUTextureView, into: GPUTextureView): void {
+    const device = this.device;
+    if (!this.#depthResolve) {
+      const layout = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: SHADER_STAGE.FRAGMENT, texture: { sampleType: 'depth', multisampled: true } }
+        ]
+      });
+      const module = device.createShaderModule({ code: DEPTH_RESOLVE_WGSL_3D, label: 'depth resolve' });
+      this.#depthResolve = {
+        layout,
+        source: undefined,
+        group: undefined,
+        pipeline: device.createRenderPipeline({
+          label: 'depth resolve',
+          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+          vertex: { module, entryPoint: 'vertexMain' },
+          fragment: { module, entryPoint: 'fragmentMain', targets: [] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }
+        })
+      };
+    }
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: { view: into, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' }
+    });
+    const resolve = this.#depthResolve;
+    if (resolve.source !== source) {
+      resolve.source = source;
+      resolve.group = device.createBindGroup({ layout: resolve.layout, entries: [{ binding: 0, resource: source }] });
+    }
+    pass.setPipeline(resolve.pipeline);
+    pass.setBindGroup(0, resolve.group!);
+    pass.draw(3);
+    pass.end();
+    this.resetPassState();
+  }
   private colorFormat(kind: PassKind): GPUTextureFormat {
-    return kind === 'target' ? TARGET_FORMAT : kind === 'hdr' ? HDR_FORMAT : this.#format;
+    return kind === 'target' ? TARGET_FORMAT : kind === 'hdr' || kind === 'hdr-msaa' ? HDR_FORMAT : this.#format;
+  }
+  /** Samples per pixel of a pass of this kind. */
+  private passSamples(kind: PassKind): number {
+    return kind === 'canvas' ? this.#sampleCount : kind === 'hdr-msaa' ? (this.#multisample?.samples ?? 1) : 1;
   }
   private drawSkybox(
     pass: GPURenderPassEncoder,
@@ -1591,7 +1704,7 @@ export class WebGPURenderer3D implements Renderer3D {
         fragment: { module, entryPoint: 'fragmentMain', targets: [{ format: this.colorFormat(kind) }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
-        multisample: { count: kind === 'canvas' ? this.#sampleCount : 1 }
+        multisample: { count: this.passSamples(kind) }
       });
       this.#pipelines.set(key, pipeline);
     }
@@ -1672,7 +1785,13 @@ export class WebGPURenderer3D implements Renderer3D {
     const device = this.device,
       list = this.#list,
       info = this.info,
-      kind: PassKind = target ? (target.format === 'rgba16f' ? 'hdr' : 'target') : 'canvas';
+      kind: PassKind = target
+        ? target.format !== 'rgba16f'
+          ? 'target'
+          : this.#multisampling && target === this.#post?.scene
+            ? 'hdr-msaa'
+            : 'hdr'
+        : 'canvas';
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
     this.#frameToneMapping = outputToneMapping3D(reflection?.toneMapping ?? this.toneMapping, target);
     list.build(scene, camera, reflection);
@@ -1869,9 +1988,14 @@ export class WebGPURenderer3D implements Renderer3D {
     const grab = list.transparent.some(item => item.material.transmission > 0 && item.material.shading === 'standard');
     const loadOp: GPULoadOp = this.autoClear ? 'clear' : 'load';
     if (target) {
-      const entry = this.target(target);
-      colorAttachment = { view: entry.colorView, clearValue, loadOp, storeOp: 'store' };
-      depthView = entry.depthView;
+      const entry = this.target(target),
+        multisample = kind === 'hdr-msaa' ? this.#multisample : undefined;
+      // A multisampled scene resolves into the target at the end of each pass; its own samples are kept for the
+      // pass after a copy for see-through surfaces, and its depth for the depth resolve that follows.
+      colorAttachment = multisample
+        ? { view: multisample.colorView, resolveTarget: entry.colorView, clearValue, loadOp, storeOp: 'store' }
+        : { view: entry.colorView, clearValue, loadOp, storeOp: 'store' };
+      depthView = multisample ? multisample.depthView : entry.depthView;
       outputTexture = entry.color;
       outputWidth = target.width;
       outputHeight = target.height;
@@ -1995,13 +2119,19 @@ export class WebGPURenderer3D implements Renderer3D {
       height = target ? target.height : current!.height;
     const post = (this.#post ??= new PostChainWebGPU3D(this.device));
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
+    const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
+    if (!multisample) this.releaseMultisample();
+    this.info.postSamples = multisample?.samples ?? 1;
     this.#inPost = true;
+    this.#multisampling = multisample !== undefined;
     try {
       if (!this.render(scene, camera, post.scene)) return false;
     } finally {
       this.#inPost = false;
+      this.#multisampling = false;
     }
     const encoder = this.device.createCommandEncoder();
+    if (multisample) this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!);
     const output = target ? this.target(target).colorView : current!.createView();
     const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format;
     // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
@@ -2046,7 +2176,7 @@ export class WebGPURenderer3D implements Renderer3D {
       output,
       format,
       target !== undefined,
-      this.postProcess,
+      chainSettings3D(this.postProcess, multisample?.samples ?? 1, this.#chainSettings),
       target?.format === 'rgba16f' ? 'none' : this.toneMapping
     );
     this.device.queue.submit([encoder.finish()]);
@@ -2112,6 +2242,8 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#list.clear();
     this.#post?.dispose();
     this.#post = undefined;
+    this.releaseMultisample();
+    this.#depthResolve = undefined;
     for (const geometry of [...this.#geometries.keys()]) {
       this.#geometries.get(geometry)!.unsubscribe();
       this.releaseGeometry(geometry);

@@ -8,6 +8,7 @@
 // instanced draw.
 import { worldRenderSphere3D } from './AnimationTexture3D.js';
 import type { Camera3D } from './Camera3D.js';
+import { nextRenderBuild3D, renderBuilds3D } from './core3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D } from './helpers3D.js';
 import { LIGHT3D_LIMITS, Light3D } from './Light3D.js';
@@ -57,6 +58,13 @@ function compareTransparent(a: RenderItem3D, b: RenderItem3D): number {
 
 /** Internal stand-in for ordinary draws. Its instance matrices are the original world transforms. */
 export class AutoBatchMesh3D extends InstancedMesh3D {}
+
+/** Point a pooled record at nothing; it is filled again before it is next read. */
+function forget(item: RenderItem3D): void {
+  item.mesh = undefined!;
+  item.geometry = undefined!;
+  item.material = undefined!;
+}
 
 interface Batch {
   mesh: InstancedMesh3D;
@@ -129,11 +137,38 @@ export class RenderList3D {
   readonly #spotFound: Light3D[] = [];
   readonly #scores: number[] = [];
   #used = 0;
+  // Pool records and batch items up to these counts may still hold meshes from an earlier build.
+  #held = 0;
+  #batchHeld = 0;
+  // The members each shadow-casting stand-in of this build draws for.
+  readonly #casterMembers = new Map<Mesh3D, readonly Mesh3D[]>();
   #frame = 0;
+  #build = 0;
+  #choosesLevels = true;
 
+  /**
+   * How many times render lists have been built, counting every list, so a mesh's stamp compares across renderers.
+   * Each build takes the next number; see `Mesh3D.lastDrawnBuild`.
+   */
+  static get builds(): number {
+    return renderBuilds3D();
+  }
   /** Monotonic frame id, used to update each skeleton once per frame. */
   get frame(): number {
     return this.#frame;
+  }
+  /** The number `RenderList3D.builds` gave this list's latest build, 0 before the first. */
+  get lastBuild(): number {
+    return this.#build;
+  }
+  /**
+   * Record that this build drew `mesh`, as a shadow pass does for each caster it draws. A stand-in that draws many
+   * meshes as one records each of them.
+   */
+  stampDrawn(mesh: Mesh3D): void {
+    const members = this.#casterMembers.get(mesh);
+    if (!members) mesh.lastDrawnBuild = this.#build;
+    else for (let i = 0; i < members.length; i++) members[i]!.lastDrawnBuild = this.#build;
   }
 
   build(
@@ -143,6 +178,10 @@ export class RenderList3D {
   ): void {
     this.#override = scene.overrideMaterial && !scene.overrideMaterial.isDisposed ? scene.overrideMaterial : undefined;
     this.#frame++;
+    this.#build = nextRenderBuild3D();
+    // A reflection, or a camera that leaves the choice to another, draws its own levels without choosing them.
+    this.#choosesLevels = filter === undefined && camera.choosesLevels;
+    this.#casterMembers.clear();
     this.#used = 0;
     this.#same = true;
     this.#batchItemsUsed = 0;
@@ -178,7 +217,23 @@ export class RenderList3D {
     this.transparent.sort(compareTransparent);
     this.fold();
     this.groupCasters();
+    this.release();
     if (this.#frame % 256 === 0) this.retire();
+  }
+  /**
+   * Let go of what earlier builds held and this one does not: pooled records keep their objects, so a steady scene
+   * allocates nothing, but no longer point at meshes, geometries and materials that may have left the scene.
+   */
+  private release(): void {
+    const pool = this.#pool,
+      items = this.#batchItems;
+    for (let i = this.#used; i < this.#held; i++) forget(pool[i]!);
+    for (let i = this.#batchItemsUsed; i < this.#batchHeld; i++) forget(items[i]!);
+    this.#held = this.#used;
+    this.#batchHeld = this.#batchItemsUsed;
+    this.#members.length = 0;
+    // Without folding, the caster groups are not refilled; empty them here instead.
+    if (!(this.autoInstanceThreshold > 1)) for (const list of this.#casterGroups.values()) list.length = 0;
   }
   /** Copy the sorted opaque items out, replacing each long enough run of like meshes with one instanced item. */
   private fold(): void {
@@ -315,6 +370,7 @@ export class RenderList3D {
       }
       const batch = this.batch(list[0]!.geometry, list[0]!.material as Material3D, 2, list.length, k => list[k]!);
       batch.mesh.castShadow = true;
+      this.#casterMembers.set(batch.mesh, list);
       out.push(batch.mesh);
     }
   }
@@ -378,11 +434,27 @@ export class RenderList3D {
     }
     for (const [key, list] of this.#casterGroups) if (list.length === 0) this.#casterGroups.delete(key);
   }
-  private visit(object: Object3D, camera: Camera3D, layerMask: number, hidden: readonly Object3D[] | undefined): void {
-    if (!object.visible || hidden?.includes(object)) return;
+  private visit(
+    object: Object3D,
+    camera: Camera3D,
+    layerMask: number,
+    hidden: readonly Object3D[] | undefined,
+    shown = object.visible
+  ): void {
+    if (!shown || hidden?.includes(object)) return;
     if (object instanceof Lod3D) {
       const eye = camera.matrixWorld;
-      object.select(eye[12]!, eye[13]!, eye[14]!);
+      if (this.#choosesLevels) object.select(eye[12]!, eye[13]!, eye[14]!);
+      else {
+        // Draw the level that suits this camera and leave the levels' visibility as the choosing camera set it.
+        const levels = object.levels,
+          chosen = levels[object.levelFor(eye[12]!, eye[13]!, eye[14]!)]?.object;
+        for (const child of object.children) {
+          if (child === chosen) this.visit(child, camera, layerMask, hidden, true);
+          else if (!levels.some(level => level.object === child)) this.visit(child, camera, layerMask, hidden);
+        }
+        return;
+      }
     }
     if (object.kind === 'mesh') this.addMesh(object as Mesh3D, camera, layerMask);
     else if (object.kind === 'light') this.addLight(object as Light3D);
@@ -495,6 +567,7 @@ export class RenderList3D {
       this.stats.culled++;
       return;
     }
+    mesh.lastDrawnBuild = this.#build;
     // Use the batch origin when no posed bound is available.
     const sortOrigin = sphere ?? mesh.matrixWorld,
       offset = sphere ? 0 : 12;
@@ -557,11 +630,12 @@ export class RenderList3D {
   /** Drop pooled references so retired scene content can be collected. */
   clear(): void {
     this.#pool = [];
-    this.#used = 0;
+    this.#used = this.#held = this.#batchHeld = this.#batchItemsUsed = 0;
     this.#lastUsed = -1;
-    this.#sorted.length = this.#casters.length = this.#batchItems.length = 0;
+    this.#sorted.length = this.#casters.length = this.#batchItems.length = this.#members.length = 0;
     this.#batches.clear();
     this.#casterGroups.clear();
+    this.#casterMembers.clear();
     this.opaque.length = this.transparent.length = this.shadowCasters.length = 0;
     this.directionalLights.length = this.pointLights.length = this.spotLights.length = 0;
     this.tiledPointLights.length = 0;

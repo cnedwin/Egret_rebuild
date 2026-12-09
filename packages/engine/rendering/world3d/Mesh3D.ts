@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Renderable nodes: meshes with optional skinning, morphing and instancing,
 // plus bones, skeletons and camera-facing sprites.
-import { World3DError, requireCount3D } from './core3D.js';
+import { World3DError, requireCount3D, shareResource3D } from './core3D.js';
 import { Geometry3D } from './Geometry3D.js';
 import { Material3D, createSpriteMaterial3D } from './Material3D.js';
 import type { SpriteMaterialOptions3D } from './Material3D.js';
@@ -104,6 +104,11 @@ export class Mesh3D extends Object3D {
   geometry: Geometry3D;
   /** false leaves the mesh out of ray picking, as for effects whose drawn shape is not their geometry. */
   pickable = true;
+  /**
+   * The render-list build that last drew this mesh, in a view or into a shadow map, counted as `RenderList3D.builds`
+   * counts; 0 before it is first drawn. Render lists and shadow plans write it; a copy starts again at 0.
+   */
+  lastDrawnBuild = 0;
   /** One material, or one per geometry group addressed by materialIndex. */
   material: Material3D | Material3D[];
   /** Weight per geometry morph target; resized automatically to the target count. */
@@ -411,7 +416,7 @@ let sharedQuad: Geometry3D | undefined;
 /** Camera-facing textured quad. Scale the node to size it; all sprites share one quad geometry. */
 export class Sprite3D extends Mesh3D {
   constructor(material: Material3D = createSpriteMaterial3D()) {
-    super((sharedQuad ??= createQuadGeometry3D()), material);
+    super((sharedQuad ??= shareResource3D(createQuadGeometry3D())), material);
     this.castShadow = false;
     this.receiveShadow = false;
   }

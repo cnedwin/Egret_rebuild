@@ -36,6 +36,11 @@ export interface Renderer3DInfo {
   programs: number;
   geometries: number;
   textures: number;
+  /**
+   * Samples per pixel the last post-processed frame drew its scene with: more than 1 when `postProcess.msaa` found a
+   * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
+   */
+  postSamples?: number;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {

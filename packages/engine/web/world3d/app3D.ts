@@ -26,7 +26,7 @@ export type World3DQuality = 'low' | 'medium' | 'high';
 export interface World3DQualityPreset {
   /** Largest device pixel ratio drawn at. */
   readonly pixelRatio: number;
-  /** Multisampling of the canvas; fixed when the renderer is made. */
+  /** Multisampling of the canvas, used while post-processing is off; fixed when the renderer is made. */
   readonly antialias: boolean;
   readonly shadows: boolean;
   /** Edge of the shadow atlas in texels; fixed when the renderer is made. */
@@ -36,9 +36,14 @@ export interface World3DQualityPreset {
   readonly bloom: boolean;
   readonly ssao: boolean;
   readonly fxaa: boolean;
+  /** Multisampling of the post-processed scene, up to 4 samples where the device gives them. */
+  readonly msaa: boolean;
 }
 
-/** The three qualities. A phone gets `low`, a desktop `high`; `medium` sits between for weaker computers. */
+/**
+ * The three qualities. A phone gets `low`, a desktop `high`; `medium` sits between for weaker computers. `high`
+ * smooths edges by multisampling the scene, `medium` by FXAA, which costs far less memory and blurs a little.
+ */
 export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQualityPreset>> = Object.freeze({
   low: Object.freeze({
     pixelRatio: 1,
@@ -48,7 +53,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: false,
     bloom: false,
     ssao: false,
-    fxaa: false
+    fxaa: false,
+    msaa: false
   }),
   medium: Object.freeze({
     pixelRatio: 1.5,
@@ -58,7 +64,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: true,
     bloom: true,
     ssao: false,
-    fxaa: true
+    fxaa: true,
+    msaa: false
   }),
   high: Object.freeze({
     pixelRatio: 2,
@@ -68,7 +75,8 @@ export const WORLD3D_QUALITY_PRESETS: Readonly<Record<World3DQuality, World3DQua
     post: true,
     bloom: true,
     ssao: true,
-    fxaa: true
+    fxaa: false,
+    msaa: true
   })
 });
 
@@ -285,7 +293,10 @@ export interface World3DApp extends Disposable {
   readonly resolutionScale: number;
   /** The view showing now, if any. */
   readonly view: World3DView | undefined;
-  /** Applies another quality's shadows, post-processing and pixel ratio. Antialiasing and the atlas size stay. */
+  /**
+   * Applies another quality's shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
+   * antialiasing and the atlas size stay.
+   */
   setQuality(quality: World3DQuality): void;
   /** Shows a scene through a camera, replacing what was shown. The loop starts if it is not running. */
   show(scene: Scene3D, camera: Camera3D, options?: World3DShowOptions): World3DView;
@@ -455,6 +466,7 @@ export async function createWorld3DApp(
     post.bloom = next.bloom;
     post.ssao = next.ssao;
     post.fxaa = next.fxaa;
+    post.msaa = next.msaa;
   };
   apply(preset);
 
