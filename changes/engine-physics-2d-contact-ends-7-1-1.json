@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "2D physics ends every contact it began, lets bodies of disposed displays go, and finishes a step whose listener throws",
+    "body": "Disposing a 2D physics world tells the end of every contact in progress, in the order of the ids of its two bodies, while the world is already closed, and then tells nothing more. A body whose display object is disposed, alone, with its container or with its scope, is removed before the next fixed step and before `step` places the displays, with its joints, and its contacts end as `removeBody` ends them. A contact that ends while its begin is being told, as when a listener takes a coin as soon as it is touched, is no longer told as beginning to the listeners after, and its end goes only to the listeners told it began; a listener that disposes the world tells no begin after it. A contact listener that throws no longer stops the update: every fixed step is taken and every display placed, then `step` throws `PHYSICS_LISTENER_FAILED` with the first failure as its cause and the others as its `cleanupErrors`. The physics guide states that the world's units are those of the display's parent, and why a scaled parent is neither refused nor reported."
+  },
+  "zh": {
+    "title": "2D 物理会结束每个已开始的接触，移除显示对象已销毁的刚体，并在监听器抛出异常时仍走完本次更新",
+    "body": "释放 2D 物理世界时，会按两个刚体的 id 顺序通知每个进行中的接触结束；通知时世界已经关闭，之后不再通知任何东西。显示对象被销毁（单独销毁、随容器销毁或随作用域销毁）的刚体，会在下一个固定步之前、以及 `step` 放置显示对象之前连同关节一起移除，它的接触像 `removeBody` 那样结束。在开始的通知过程中结束的接触（例如监听器在金币一被碰到时就把它拿走）不再作为开始通知给之后的监听器，它的结束只通知给收到过开始的监听器；释放了世界的监听器之后不再通知任何开始。抛出异常的接触监听器不再中断本次更新：每个固定步都会走完，每个显示对象都会放好，然后 `step` 抛出 `PHYSICS_LISTENER_FAILED`，第一个异常作为原因，其余放在 `cleanupErrors` 中。物理指南说明了世界的单位就是显示对象父容器的单位，以及为什么不拒绝也不报告被缩放的父容器。"
+  }
+}

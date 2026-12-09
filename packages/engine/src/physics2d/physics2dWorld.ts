@@ -82,7 +82,17 @@ interface Touch {
   readonly pa: Placed;
   readonly pb: Placed;
   readonly depth: number;
+  /** Whether its begin has been told, or is being told: a contact that never began does not end. */
+  begun: boolean;
 }
+type Listener = (contact: PhysicsContact) => void;
+/**
+ * A contact to tell. An end goes to every listener; when the contact ends while its begin is being told, only to the
+ * listeners already told that it began.
+ */
+type Told =
+  | { readonly type: 'begin'; readonly touch: Touch }
+  | { readonly type: 'end'; readonly touch: Touch; readonly to: ReadonlySet<Listener> | undefined };
 /** A hit of a point or rectangle query. */
 type QueryHit = {
   readonly body: PhysicsBody;
@@ -153,12 +163,16 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
   const bodies: Body[] = [];
   const joints: Joint[] = [];
   let stepping = false;
-  const listeners = new Set<(contact: PhysicsContact) => void>();
+  const listeners = new Set<Listener>();
   let touching = new Map<string, Touch>(),
     pending = 0,
     steps = 0,
     ids = 0,
     closed = false;
+  // The begin being told and the listeners told it so far; how many tellings are under way; the ends a disposal owes.
+  let beginning: { readonly touch: Touch; readonly heard: Set<Listener> } | undefined,
+    depth = 0,
+    farewell: Told[] | undefined;
 
   const open = (): void => {
     if (closed) throw new EgretError('PHYSICS_CLOSED');
@@ -563,7 +577,7 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     }
     return out.sort((p, q) => p[0].id - q[0].id || p[1].id - q[1].id);
   }
-  function once(dt: number): void {
+  function once(dt: number, failures: unknown[]): void {
     const threshold = bounceThreshold ?? Math.max(1, 2 * Math.hypot(gravity.x, gravity.y) * dt);
     for (const body of bodies) {
       if (body.kind === 'static') continue;
@@ -587,8 +601,11 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
         pb = shapeOf(b),
         meeting = meet(pa, pb);
       if (meeting === undefined) continue;
-      const sensor = a.sensor || b.sensor;
-      now.set(a.id + ':' + b.id, { a, b, nx: meeting.nx, ny: meeting.ny, sensor, pa, pb, depth: meeting.depth });
+      const sensor = a.sensor || b.sensor,
+        key = a.id + ':' + b.id;
+      // A contact that goes on keeps what was told of it.
+      const begun = touching.get(key)?.begun ?? false;
+      now.set(key, { a, b, nx: meeting.nx, ny: meeting.ny, sensor, pa, pb, depth: meeting.depth, begun });
       if (!sensor && (a.kind === 'dynamic' || b.kind === 'dynamic')) solid.push({ a, b, ...meeting });
     }
     // Speeds first, in rounds, so that a stack settles; then the places, so that nothing stays inside another.
@@ -649,11 +666,14 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
         }
       }
     for (let pass = 0; pass < 3; pass++) for (const joint of joints) holdPlace(joint);
-    const told: PhysicsContact[] = [];
-    for (const [key, touch] of now) if (!touching.has(key)) told.push(contactOf('begin', touch));
-    for (const [key, touch] of touching) if (!now.has(key)) told.push(contactOf('end', touch));
+    const told: Told[] = [];
+    for (const [key, touch] of now) if (!touching.has(key)) told.push({ type: 'begin', touch });
+    for (const [key, touch] of touching) {
+      const end = now.has(key) ? undefined : endOf(touch);
+      if (end !== undefined) told.push(end);
+    }
     touching = now;
-    tell(told);
+    tell(told, failures);
   }
   /** A contact as it is told: the normal, and the points where the shapes touched as they last met. */
   function contactOf(type: 'begin' | 'end', touch: Touch): PhysicsContact {
@@ -671,20 +691,75 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       points: Object.freeze(points)
     });
   }
-  function tell(told: readonly PhysicsContact[]): void {
-    const failures: unknown[] = [];
-    // A listener that disposes the world ends the telling: no other listener or contact is told of a closed world.
-    telling: for (const contact of told)
-      for (const listener of [...listeners]) {
-        if (closed) break telling;
-        try {
-          listener(contact);
-        } catch (cause) {
-          failures.push(cause);
+  /** The end a contact owes as it ends now: none if it never began; while its begin is told, to those told so far. */
+  function endOf(touch: Touch): Told | undefined {
+    if (!touch.begun) return undefined;
+    return { type: 'end', touch, to: beginning?.touch === touch ? new Set(beginning.heard) : undefined };
+  }
+  const current = (touch: Touch): boolean => touching.get(touch.a.id + ':' + touch.b.id) === touch;
+  const failed = (failures: readonly unknown[]): EgretError =>
+    new EgretError('PHYSICS_LISTENER_FAILED', { cause: failures[0], cleanupErrors: failures.slice(1) });
+  /**
+   * Tells contacts in order, each to the listeners there are when it is told; what they throw is kept in `failures` and
+   * stops nothing. A begin is told only while the world is open and the contact goes on: a listener that removes a body
+   * or disposes the world stops the begins of its contacts, for the listeners after it as well. An end is always told.
+   */
+  function tell(told: readonly Told[], failures: unknown[]): void {
+    depth++;
+    try {
+      for (const item of told) {
+        const touch = item.touch;
+        if (item.type === 'end') {
+          const each = [...listeners].filter(listener => item.to === undefined || item.to.has(listener));
+          if (each.length === 0) continue;
+          const contact = contactOf('end', touch);
+          for (const listener of each) call(listener, contact, failures);
+          continue;
         }
+        if (closed || !current(touch)) continue;
+        touch.begun = true;
+        const each = [...listeners];
+        if (each.length === 0) continue;
+        const contact = contactOf('begin', touch),
+          heard = new Set<Listener>();
+        beginning = { touch, heard };
+        for (const listener of each) {
+          if (closed || !current(touch)) break;
+          heard.add(listener);
+          call(listener, contact, failures);
+        }
+        beginning = undefined;
       }
-    if (failures.length > 0)
-      throw new EgretError('PHYSICS_LISTENER_FAILED', { cause: failures[0], cleanupErrors: failures.slice(1) });
+    } finally {
+      depth--;
+    }
+    farewellTold(failures);
+  }
+  function call(listener: Listener, contact: PhysicsContact, failures: unknown[]): void {
+    try {
+      listener(contact);
+    } catch (cause) {
+      failures.push(cause);
+    }
+  }
+  /** Once no telling is under way, tells the ends a disposal owes and lets the listeners go: nothing is told after. */
+  function farewellTold(failures: unknown[]): void {
+    if (depth > 0 || farewell === undefined) return;
+    const owed = farewell;
+    farewell = undefined;
+    tell(owed, failures);
+    listeners.clear();
+  }
+  /** Removes the bodies whose display was disposed, in the order of their ids, telling the end of their contacts. */
+  function prune(failures: unknown[]): void {
+    for (;;) {
+      let orphans: Body[] | undefined;
+      for (const body of bodies)
+        if (body.display !== undefined && body.display.isDisposed) (orphans ??= []).push(body);
+      if (orphans === undefined) return;
+      // A listener told of these ends may dispose another display: it is looked for again.
+      for (const body of orphans) remove(body, failures);
+    }
   }
   function sync(): void {
     for (const body of bodies)
@@ -700,17 +775,14 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     bodies.splice(index, 1);
     body.removed = true;
     for (const joint of [...joints]) if (joint.a === body || joint.b === body) dropJoint(joint);
-    const ended: PhysicsContact[] = [];
+    const ended: Told[] = [];
     for (const [key, touch] of [...touching])
       if (touch.a === body || touch.b === body) {
         touching.delete(key);
-        ended.push(contactOf('end', touch));
+        const end = endOf(touch);
+        if (end !== undefined) ended.push(end);
       }
-    try {
-      tell(ended);
-    } catch (cause) {
-      failures.push(cause);
-    }
+    tell(ended, failures);
   }
   const maskOf = (value: unknown): number => {
     if (value === undefined) return 0xffffffff;
@@ -780,7 +852,7 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       const body = own(value),
         failures: unknown[] = [];
       remove(body, failures);
-      if (failures.length > 0) throw failures[0];
+      if (failures.length > 0) throw failed(failures);
     },
     addTileColliders(grid: PhysicsTileColliders): readonly PhysicsBody[] {
       if (
@@ -849,12 +921,16 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       if (stepping) throw new EgretError('PHYSICS_STEP_REENTRANT');
       pending += seconds;
       let taken = 0;
+      const failures: unknown[] = [];
       stepping = true;
       try {
-        // A tiny remainder of a float is one step, not a step short.
-        while (pending + 1e-9 >= fixedStep && taken < maxSteps && !closed) {
+        for (;;) {
+          // A body whose display was disposed leaves before each fixed step, and once more before displays are placed.
+          prune(failures);
+          // A tiny remainder of a float is one step, not a step short.
+          if (closed || taken >= maxSteps || pending + 1e-9 < fixedStep) break;
           pending = Math.max(0, pending - fixedStep);
-          once(fixedStep);
+          once(fixedStep, failures);
           taken++;
           steps++;
         }
@@ -864,6 +940,8 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       // What could not be caught up is let go, so that the next update is not behind before it starts.
       if (taken === maxSteps) pending = Math.min(pending, fixedStep);
       sync();
+      // A listener that throws changes nothing of the update: all were told, every step taken, every display placed.
+      if (failures.length > 0) throw failed(failures);
       return taken;
     },
     onContact(listener: (contact: PhysicsContact) => void): () => void {
@@ -1010,12 +1088,22 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     dispose(): void {
       if (closed) return;
       closed = true;
+      // Every contact in progress that began ends, in the order of the ids of its two bodies.
+      const owed: Told[] = [];
+      for (const touch of [...touching.values()].sort((p, q) => p.a.id - q.a.id || p.b.id - q.b.id)) {
+        const end = endOf(touch);
+        if (end !== undefined) owed.push(end);
+      }
+      touching.clear();
       for (const body of bodies) body.removed = true;
       bodies.length = 0;
       for (const joint of joints) joint.removed = true;
       joints.length = 0;
-      touching.clear();
-      listeners.clear();
+      // Disposed by a listener, the world tells these ends once the telling it was called from is done.
+      farewell = owed;
+      const failures: unknown[] = [];
+      farewellTold(failures);
+      if (failures.length > 0) throw failed(failures);
     }
   });
 }

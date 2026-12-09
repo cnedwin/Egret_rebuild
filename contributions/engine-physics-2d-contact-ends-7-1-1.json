@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-physics-2d-contact-ends-7-1-1.json",
+      "originRole": "First-party changelog entry for the 2D physics fixes of Engine 7.1.1: contact ends told when a world is disposed, bodies of disposed display objects removed, contacts that end while their begin is told, and steps that finish when a contact listener throws; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

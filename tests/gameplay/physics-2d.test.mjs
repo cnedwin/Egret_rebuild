@@ -432,9 +432,13 @@ test('PH15 listeners that throw are told of after the others; a disposed world t
   off();
   assert.throws(() => w.onContact(7), coded('PHYSICS_OPTIONS_INVALID'));
   const body = w.bodies[0];
+  // Disposing the world ends the contact: the listener throws again, and the world is gone all the same.
+  assert.throws(
+    () => w.dispose(),
+    error => error.code === 'PHYSICS_LISTENER_FAILED' && error.cause.message === 'first'
+  );
   w.dispose();
-  w.dispose();
-  assert.deepEqual([w.state, w.bodies, body.state], ['closed', [], 'removed']);
+  assert.deepEqual([w.state, w.bodies, body.state, seen], ['closed', [], 'removed', ['begin']]);
   for (const call of [
     () => w.step(1),
     () => w.addBody({ shape: circle(1) }),
@@ -1091,21 +1095,23 @@ test('PH28 point and rectangle queries can tell each hit: the body, its shape, t
     assert.throws(bad, coded('PHYSICS_OPTIONS_INVALID'));
 });
 
-test('PH29 a contact listener that disposes the world stops the listeners and contacts still to be told', () => {
+test('PH29 a contact listener that disposes the world stops the begins still to be told; what began ends, then nothing is told', () => {
+  const name = contact => contact.type + ' ' + contact.a.id + ':' + contact.b.id;
   const w = createPhysicsWorld(),
     calls = [];
   w.onContact(contact => {
-    calls.push('first ' + contact.type);
+    calls.push('first ' + name(contact));
     w.dispose();
   });
-  w.onContact(contact => calls.push('second ' + contact.type));
+  w.onContact(contact => calls.push('second ' + name(contact)));
   w.addBody({ kind: 'static', shape: box(10, 10) });
   w.addBody({ shape: box(10, 10), x: 5 });
   w.addBody({ shape: box(10, 10), x: -5 });
   assert.equal(w.step(1 / 60), 1);
-  assert.deepEqual(calls, ['first begin']);
+  // The first listener was told that 1:2 began, and is told it ended; the second was told neither; 1:3 and 2:3 never began.
+  assert.deepEqual(calls, ['first begin 1:2', 'first end 1:2']);
   assert.equal(w.state, 'closed');
-  // The ends a removed body tells stop the same way.
+  // Disposed while removeBody tells its ends: they are told to every listener, then the contacts still in progress end.
   const v = createPhysicsWorld(),
     heard = [];
   const ground = v.addBody({ kind: 'static', shape: box(10, 10) });
@@ -1113,11 +1119,197 @@ test('PH29 a contact listener that disposes the world stops the listeners and co
   v.addBody({ shape: box(10, 10), x: -5 });
   v.step(1 / 60);
   v.onContact(contact => {
-    heard.push('first ' + contact.type);
+    heard.push('first ' + name(contact));
     v.dispose();
   });
-  v.onContact(contact => heard.push('second ' + contact.type));
+  v.onContact(contact => heard.push('second ' + name(contact)));
   v.removeBody(ground);
-  assert.deepEqual(heard, ['first end']);
+  assert.deepEqual(heard, [
+    'first end 1:2',
+    'second end 1:2',
+    'first end 1:3',
+    'second end 1:3',
+    'first end 2:3',
+    'second end 2:3'
+  ]);
   assert.equal(v.state, 'closed');
+});
+
+/** A listener that keeps what is in contact, as a game does: a begin adds the pair, an end takes it away. */
+function keeper(world) {
+  const open = new Set(),
+    told = [];
+  world.onContact(contact => {
+    const key = contact.a.id + ':' + contact.b.id;
+    if (contact.type === 'begin') open.add(key);
+    else open.delete(key);
+    told.push([contact.type, key, world.snapshot().steps]);
+  });
+  return { open, told };
+}
+
+test('PH30 disposing the world ends every contact in progress, in the order of the ids of its bodies, and then tells nothing', () => {
+  const w = createPhysicsWorld({ gravity: { x: 0, y: 600 } });
+  const before = [];
+  w.onContact(contact => before.push(contact.type))();
+  w.addBody({ kind: 'static', shape: box(400, 20), y: 100 });
+  w.addBody({ shape: box(20, 20), x: -50, y: 80 });
+  w.addBody({ shape: box(20, 20), x: 50, y: 80 });
+  w.addBody({ kind: 'static', shape: box(200, 60), y: 60, sensor: true });
+  const { open, told } = keeper(w),
+    seen = [];
+  w.onContact(contact => {
+    seen.push([contact.type, w.state, contact.a.state, contact.b.state, contact.pointCount]);
+    if (contact.type !== 'end') return;
+    // Once the world is disposed it takes nothing more, and a second disposal tells nothing again.
+    for (const call of [() => w.step(1), () => w.onContact(() => {}), () => w.addBody({ shape: circle(1) })])
+      assert.throws(call, coded('PHYSICS_CLOSED'));
+    w.dispose();
+  });
+  for (let i = 0; i < 10; i++) w.step(1 / 60);
+  assert.deepEqual([...open].sort(), ['1:2', '1:3', '1:4', '2:4', '3:4']);
+  told.length = 0;
+  seen.length = 0;
+  w.dispose();
+  assert.deepEqual(
+    told.map(([type, key]) => [type, key]),
+    [
+      ['end', '1:2'],
+      ['end', '1:3'],
+      ['end', '1:4'],
+      ['end', '2:4'],
+      ['end', '3:4']
+    ]
+  );
+  assert.equal(open.size, 0, 'every contact that began has ended');
+  // Told of a closed world: its bodies are removed, and each end tells where the two last touched.
+  assert.deepEqual(seen[0], ['end', 'closed', 'removed', 'removed', 2]);
+  assert.ok(seen.every(([, state, a, b]) => state === 'closed' && a === 'removed' && b === 'removed'));
+  w.dispose();
+  assert.equal(told.length, 5, 'nothing after the world is gone');
+  assert.deepEqual(before, [], 'a listener that stopped is not told');
+  // A listener that throws at the end: the others are told, the world is gone, and then the failure is thrown.
+  const v = createPhysicsWorld(),
+    heard = [];
+  v.addBody({ kind: 'static', shape: box(10, 10) });
+  v.addBody({ shape: box(10, 10), x: 5 });
+  v.step(1 / 60);
+  v.onContact(() => {
+    throw new Error('at the end');
+  });
+  // Added while the contact was in progress: it is told the end, as it would be by removeBody.
+  v.onContact(contact => heard.push(contact.type));
+  assert.throws(
+    () => v.dispose(),
+    error =>
+      error.code === 'PHYSICS_LISTENER_FAILED' && error.cause.message === 'at the end' && error.cleanupErrors.length === 0
+  );
+  assert.deepEqual([heard, v.state, v.bodies.length, v.snapshot().contacts], [['end'], 'closed', 0, 0]);
+  v.dispose();
+  assert.deepEqual(heard, ['end']);
+});
+
+test('PH31 a contact that ends while its begin is told is ended only for the listeners told it began', () => {
+  // The first listener takes a coin as soon as it is touched; the second keeps what is in contact.
+  const w = createPhysicsWorld();
+  w.addBody({ kind: 'static', shape: box(10, 10) });
+  const coin = w.addBody({ shape: box(10, 10), x: 5 }),
+    first = [];
+  w.onContact(contact => {
+    first.push(contact.type);
+    if (contact.type === 'begin') w.removeBody(coin);
+  });
+  const { open, told } = keeper(w);
+  w.step(1 / 60);
+  assert.deepEqual(first, ['begin', 'end']);
+  assert.deepEqual(told, [], 'the second listener was told neither');
+  assert.equal(open.size, 0);
+});
+
+test('PH32 a body whose display object is disposed leaves the world at the next step, and its contacts end', () => {
+  const w = createPhysicsWorld({ gravity: { x: 0, y: 600 } });
+  w.addBody({ kind: 'static', shape: box(400, 20), y: 100 });
+  const layer = new DisplayObjectContainer(),
+    view = new DisplayObjectContainer(),
+    other = new DisplayObjectContainer();
+  layer.addChild(view);
+  layer.addChild(other);
+  const crate = w.addBody({ shape: box(20, 20), y: 80, display: view }),
+    ball = w.addBody({ shape: circle(10), x: 100, y: 80, display: other });
+  const rope = w.addJoint({ kind: 'rope', a: crate, point: { x: 0, y: -1000 } });
+  const { open, told } = keeper(w);
+  for (let i = 0; i < 10; i++) w.step(1 / 60);
+  assert.deepEqual([...open].sort(), ['1:2', '1:3']);
+  view.dispose();
+  assert.equal(crate.state, 'active', 'nothing is done until the world steps');
+  // Even an update that takes no fixed step lets it go.
+  assert.equal(w.step(0), 0);
+  assert.deepEqual([crate.state, rope.state, w.bodies.includes(crate), w.joints.length], ['removed', 'removed', false, 0]);
+  assert.deepEqual(told.at(-1).slice(0, 2), ['end', '1:2']);
+  assert.deepEqual([...open], ['1:3']);
+  // A container disposed with its children takes their bodies with it.
+  layer.dispose();
+  w.step(1 / 60);
+  assert.deepEqual([ball.state, open.size, w.bodies.length], ['removed', 0, 1]);
+  // A display disposed by a contact listener: its body is gone before the next fixed step.
+  const v = createPhysicsWorld(),
+    coinView = new DisplayObjectContainer();
+  v.addBody({ shape: circle(10), vx: 1 });
+  const coin = v.addBody({ kind: 'static', shape: circle(5), x: 12, sensor: true, display: coinView });
+  const kept = keeper(v);
+  v.onContact(contact => {
+    if (contact.type === 'begin') coinView.dispose();
+  });
+  assert.equal(v.step(3 / 60), 3);
+  assert.deepEqual(kept.told, [
+    ['begin', '1:2', 0],
+    ['end', '1:2', 1]
+  ]);
+  assert.deepEqual([coin.state, kept.open.size], ['removed', 0]);
+});
+
+test('PH33 a contact listener that throws stops no step: every fixed step is taken, displays are placed, then the failures are thrown', () => {
+  const w = createPhysicsWorld({ gravity: { x: 0, y: 600 }, maxSteps: 3 }),
+    view = new DisplayObjectContainer();
+  w.addBody({ kind: 'static', shape: box(400, 20), y: 100 });
+  // The ball touches the ground at once; the puck reaches the wall in the second step.
+  const ball = w.addBody({ shape: circle(10), y: 81, display: view });
+  w.addBody({ shape: circle(5), x: 200, y: 0, vx: 60, gravityScale: 0 });
+  w.addBody({ kind: 'static', shape: box(10, 10), x: 211.5, y: 0 });
+  w.onContact(contact => {
+    throw new Error(contact.type + ' ' + contact.a.id + ':' + contact.b.id + ' in step ' + (w.snapshot().steps + 1));
+  });
+  const heard = [];
+  w.onContact(contact => heard.push(contact.type));
+  assert.throws(
+    () => w.step(5 / 60),
+    error =>
+      error.code === 'PHYSICS_LISTENER_FAILED' &&
+      error.cause.message === 'begin 1:2 in step 1' &&
+      error.cleanupErrors.length === 1 &&
+      error.cleanupErrors[0].message === 'begin 3:4 in step 2'
+  );
+  assert.deepEqual(heard, ['begin', 'begin']);
+  assert.equal(w.snapshot().steps, 3, 'the steps after the failure were taken');
+  near(w.snapshot().pending, 1 / 60, 'and what was left beyond maxSteps let go', 1e-12);
+  assert.deepEqual([view.x, view.y], [ball.x, ball.y], 'the display was placed');
+  assert.ok(ball.y < 81, 'the ground pushed the ball up');
+});
+
+test('PH34 a body places its display in the units of its parent: a scaled parent shows the world scaled', () => {
+  const w = createPhysicsWorld(),
+    layer = new DisplayObjectContainer(),
+    view = new DisplayObjectContainer();
+  layer.scaleX = 2;
+  layer.scaleY = 2;
+  layer.addChild(view);
+  w.addBody({ shape: circle(5), x: 10, y: 20, display: view });
+  w.step(1 / 60);
+  assert.deepEqual([view.x, view.y], [10, 20]);
+  const shown = view.localToGlobal(0, 0);
+  assert.deepEqual([shown.x, shown.y], [20, 40], 'shown twice as far from the origin');
+  // Queries are in the world's units: a point on the stage is first brought into the parent.
+  assert.equal(w.queryPoint(20, 40).length, 0);
+  const local = layer.globalToLocal(20, 40);
+  assert.equal(w.queryPoint(local.x, local.y).length, 1);
 });
