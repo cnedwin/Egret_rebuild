@@ -166,3 +166,7 @@ Tick／倍率准入和 `maxSegments` 保留既有时间上限：缩放后的 del
 ## 显式资源版本 RESET
 
 可选[单槽 RESET 协调器](spine-reset-slot.md)现可加载新的真实资源组，静默初始化离线零时刻玩家/显示，并通过现有候选子树 CPU 事务发布。初始内容及 loader 仍为借用，自有前代在 CPU 提交后自动退休。Host 上传就绪、提交及完成仍彼此独立。状态保留、协调恢复和完整 M2.4 仍 OPEN。
+
+## 骨骼跟随与剔除
+
+引擎 7.1.0 的显示对象还提供 `followBone(bone, options?)`：一个绘制在骨骼之上的容器，按绘制的 y 轴翻转站在骨骼所在位置；以及按需启用的剔除 `setCullView(view, margin?)`：绘制看不到时，没有排队命令的 tick 不推进播放器。参见 [Spine 骨骼跟随与剔除](spine-follow-and-cull.md)，该页还对照另一引擎已修复的 Spine 缺陷类别检查了本运行时。

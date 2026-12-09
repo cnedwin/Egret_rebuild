@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/spine/test/follow-and-cull.test.mjs",
+      "originRole": "First-party behaviour tests of Spine bone followers and opt-in culling through the public entries; original numerical fixtures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/spine/test/lifecycle-regressions.test.mjs",
+      "originRole": "First-party regression tests of the Spine runtime against defect classes another engine reported fixed: skin changes, retirement, last frames, node moves, bounds, opacity and turning, reset and interrupted mixes; original numerical fixtures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/spine-follow-and-cull.md",
+      "originRole": "First-party guide to Spine bone followers and culling, with a review against defect classes reported by another engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/spine-follow-and-cull.md",
+      "originRole": "First-party Chinese guide to Spine bone followers and culling, with a review against defect classes reported by another engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/spine-follow-and-cull-20261209.json",
+      "originRole": "First-party sanitized projection of actual Edge receipts of the shared Spine rendering collector and the Spine example collectors, with a retained failure and source identities; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/spine-follow-and-cull.md",
+      "zh": "knowledge-base/Cns/docs/spine-follow-and-cull.md"
+    }
+  ]
+}

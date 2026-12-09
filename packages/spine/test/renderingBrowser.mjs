@@ -27,6 +27,19 @@ export async function runCase(backend,def){
    report.finiteHeld=player.advance({tickId:2,elapsedSeconds:2,deltaSeconds:0});
   }
   if(def.swap){player.setAnimation(0,'swap');player.advance({tickId:1,elapsedSeconds:0,deltaSeconds:0});}
+  if(def.follow){
+   // A magenta mark on a follower of the child bone: a square on its place, or a bar along its x axis.
+   const follower=view.followBone('child',def.upright?{rotation:false}:undefined),mark=new Sprite();
+   if(def.follow==='turn')mark.graphics.beginFill(0xff00ff).drawRect(1,-1,4,2);else mark.graphics.beginFill(0xff00ff).drawRect(-1,-1,2,2);
+   follower.addChild(mark);player.setAnimation(0,def.follow);player.advance({tickId:1,elapsedSeconds:0,deltaSeconds:def.follow==='rise'?.12:0});
+   report.follower={x:follower.x,y:follower.y,rotation:follower.rotation,status:view.getStatus()};
+  }
+  if(def.cull){
+   // Out of the view the animation is set, then a tick that would move it 6 units passes without effect.
+   view.setCullView({x:0,y:0,width:32,height:32});view.node.x=100;player.setAnimation(0,'move');
+   player.advance({tickId:1,elapsedSeconds:0,deltaSeconds:0});const skipped=player.advance({tickId:2,elapsedSeconds:.06,deltaSeconds:.06});
+   report.cull={culled:view.getStatus().culled,elapsedSeconds:skipped.elapsedSeconds,tickId:skipped.tickId};view.node.x=12;
+  }
   const overlay=new Sprite();overlay.graphics.beginFill(0x00ff00).drawRect(0,0,2,2);engine.stage.addChild(overlay);
   const frameOptions={width:32,height:32,outputAlpha:'premultiplied',clearColor:0,clearAlpha:0};
   async function draw(retained){const ticket=host.requestReadback();const frame=retained??engine.renderSharedFrame(frameOptions);if(retained)host.renderSharedFrame(retained);const pixels=await ticket;await host.whenIdle();return {frame,pixels:{width:pixels.width,height:pixels.height,alphaMode:pixels.alphaMode,bytes:Array.from(pixels.bytes)}};}

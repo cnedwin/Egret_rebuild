@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-09",
+  "sourceCommit": "56c4b5ae",
+  "sourceState": "Uncommitted working tree of branch claude/spine-2d-improvements-4de33e on main 56c4b5ae, before its first commit; the emitted Spine files below were unchanged when this record was written.",
+  "scope": "Spine bone followers and opt-in culling for engine 7.1.0: the shared Spine rendering collector with new follower and culling cases and controls, and the three Spine example pages' own collectors, in installed Edge on WebGL2 and WebGPU. Not a phone, other-device, Safari, Firefox or performance acceptance; no measured time saved by culling.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "cpu": "Intel Core Ultra 9 275HX",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.62.1"
+  },
+  "sourcePins": [
+    {
+      "path": "packages/spine/dist/display.js",
+      "bytes": 19547,
+      "sha256": "9269b93a8628f789f205d5e0d3ae18bc172c59e31ff93c3548e374c62433ce44"
+    },
+    {
+      "path": "packages/spine/dist/instance.js",
+      "bytes": 49197,
+      "sha256": "3e9969d8553844a94a91658d4a21b9174f97e34fc0bdba5b84745849969d08cd"
+    },
+    {
+      "path": "packages/spine/dist/drawGeometry.js",
+      "bytes": 10855,
+      "sha256": "403889288982c8aa163b59e5213ab9c20c28f7e7079e8b721776a91fcb4de226"
+    },
+    {
+      "path": "packages/spine/test/renderingBrowser.mjs",
+      "bytes": 5716,
+      "sha256": "5c7915a1c6078ef198b5cd311d8db65517acc72cb013840ff2afbe1928e5b32b"
+    },
+    {
+      "path": "packages/spine/test/renderingFixture.mjs",
+      "bytes": 1679,
+      "sha256": "803f9fa3350f0e92276913a527fedbf990cc11eedfbaf88ff0131f2a23f656e9"
+    },
+    {
+      "path": "tools/verify-spine-rendering.mjs",
+      "bytes": 15935,
+      "sha256": "3d6cd38490725b9d4249c41e039904960a487d1fb90d3c6ced1b3102d7935ab6"
+    }
+  ],
+  "runs": [
+    {
+      "label": "shared Spine rendering",
+      "command": "node tools/verify-spine-rendering.mjs --playwright <installed playwright> --output <private directory>",
+      "status": "PASS",
+      "headless": true,
+      "frozenFiles": 542,
+      "backends": {
+        "webgl2": {
+          "positive": 25,
+          "controlsRejected": 11
+        },
+        "webgpu": {
+          "positive": 25,
+          "controlsRejected": 11
+        }
+      },
+      "newCases": [
+        "follower: a mark on a follower of the child bone after it rises 4 units is drawn 4 units up, above the blue slot, both slots unchanged",
+        "follower-turn: a bar along a follower's x axis on a bone turned 90 degrees counter-clockwise points up",
+        "culled: a display out of its cull view keeps its time-zero pose after a 0.06 s tick; its status reports culled, elapsedSeconds 0 and tickId 2"
+      ],
+      "newControls": [
+        "wrong-follower-axis: expects the mark at Spine's y-up place; rejected (red found)",
+        "wrong-follower-turn: an upright follower expected to point up; rejected (blue found)",
+        "wrong-culled: expects the pose moved by 0.06 s; rejected"
+      ],
+      "tolerance": "two RGBA code values",
+      "sourceIntegrity": true,
+      "cleanup": {
+        "context": true,
+        "browser": true,
+        "server": true
+      }
+    },
+    {
+      "label": "examples/spine-reset",
+      "command": "node examples/spine-reset/verify.mjs <playwright index.mjs> <private directory>",
+      "status": "PASS",
+      "headless": false,
+      "backends": {
+        "webgpu": {
+          "checks": 16
+        },
+        "webgl2": {
+          "checks": 16
+        }
+      },
+      "failures": 0
+    },
+    {
+      "label": "examples/animation-outfits",
+      "command": "node examples/animation-outfits/verify.mjs <playwright index.mjs> <private directory>",
+      "status": "PASS",
+      "headless": false,
+      "backends": [
+        "webgpu",
+        "webgl2"
+      ],
+      "failures": 0
+    },
+    {
+      "label": "examples/outfit-studio, first run",
+      "command": "node examples/outfit-studio/verify.mjs <playwright> <private directory>",
+      "status": "FAIL",
+      "headless": true,
+      "backends": {
+        "webgpu": {
+          "status": "FAIL",
+          "checksPassed": 4,
+          "failedAt": "Save publishes one authored name and returns to details",
+          "observed": "After typing \"Nova 雨\" in the rename field and saving, the first character's name was not that text (strictly-equal assertion)"
+        },
+        "webgl2": {
+          "status": "PASS",
+          "checks": 10
+        }
+      },
+      "note": "The failing step is the native text rename of the Studio, which neither addition touches; the page uses no bone follower and no cull view."
+    },
+    {
+      "label": "examples/outfit-studio, second run",
+      "command": "the same, unchanged source",
+      "status": "PASS",
+      "headless": true,
+      "backends": {
+        "webgpu": {
+          "status": "PASS",
+          "checks": 10
+        },
+        "webgl2": {
+          "status": "PASS",
+          "checks": 10
+        }
+      }
+    }
+  ],
+  "retainedFailures": [
+    "outfit-studio WebGPU, first run: the rename check failed once and passed on the rerun with unchanged source; the cause was not established."
+  ],
+  "notEstablished": [
+    "physical phones and other devices",
+    "Safari and Firefox",
+    "hardware-specific WebGPU adapters other than this machine's",
+    "any measured time saved by culling",
+    "licensed Spine Editor exports"
+  ]
+}
