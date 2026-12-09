@@ -1,6 +1,6 @@
 import type { Play3DGame, Sprite } from '@egret/3d';
-/** The picture slots shipped as JPEGs: opaque scenes that fill the stage, and the landing's lacquer plate. */
-const JPEG_SLOTS = new Set(['front-wash', 'lake-chart', 'score-paper', 'fallen-water', 'thawed-hall']);
+/** The picture slots shipped as JPEGs: opaque scenes that fill the stage, the landing's lacquer plate, and the figures' model sheets. */
+const JPEG_SLOTS = new Set(['front-wash', 'lake-chart', 'score-paper', 'fallen-water', 'thawed-hall', 'hero-sheet', ...['pole', 'heron', 'winch', 'cup', 'eave', 'bell'].map(id => 'boss-' + id + '-sheet')]);
 /** The file shipped in `assets/` for a picture slot, shown when the slot has no bound picture. */
 export function slotFile(slot: string) {
     return 'assets/' + slot + (JPEG_SLOTS.has(slot) ? '.jpg' : '.png');
