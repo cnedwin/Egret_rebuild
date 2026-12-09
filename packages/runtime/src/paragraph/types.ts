@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CancellationSignal, ImageData2D } from '@egret/contracts';
 import type { AssetLease } from '../AssetLease.js';
+import type { EventType } from '../Event.js';
 import type { Texture } from '../Texture.js';
 import type { DisplayObjectContainer } from '../DisplayObjectContainer.js';
+import type { TextShadow } from '../text/types.js';
+export type { TextShadow } from '../text/types.js';
 
 export type ParagraphTextAffinity = 'upstream' | 'downstream';
 export interface ParagraphTextBox {
@@ -60,6 +63,8 @@ export interface ParagraphProviderCapabilities {
   readonly textAlign?: boolean;
   readonly textGeometry?: boolean;
   readonly maxLines?: boolean;
+  /** Draws a request's `shadow`, at its density. The cache refuses a shadow for a provider that does not say so. */
+  readonly shadow?: boolean;
 }
 /** Sorted, nonoverlapping UTF-16 [start, end); omitted fields inherit paragraph defaults. */
 export interface ParagraphStyleRun {
@@ -68,6 +73,12 @@ export interface ParagraphStyleRun {
   readonly fontFamilies?: readonly string[];
   readonly fontSize?: number;
   readonly fillColor?: number;
+  /**
+   * Makes the run a link: 1 to 2048 UTF-16 units, no control characters. A tap or a click on its text dispatches
+   * `TextEvent.LINK` on the paragraph; runs next to each other with the same href are one link. The engine never opens
+   * it: what it means is the game's. Providers never see it, and it is not part of the cache key.
+   */
+  readonly href?: string;
 }
 export interface ParagraphRequestInput {
   /** Immutable session key from a font-set provider; omission preserves fixed-font APIs. */
@@ -88,8 +99,13 @@ export interface ParagraphRequestInput {
   readonly textAlign?: ParagraphTextAlign;
   /** At most this many lines; overflowing text uses the fixed U+2026 marker. */
   readonly maxLines?: number;
-  /** Opt in to source hit/selection/caret geometry; omission keeps the old cache key. */
+  /** Opt in to source hit/selection/caret geometry; omission keeps the old cache key. A request with a link has it. */
   readonly textGeometry?: boolean;
+  /**
+   * A shadow under the text, as a text raster's: distances in stage units, scaled by the density, and its extent part
+   * of the image. Alpha 0 is no shadow. Needs a provider with `capabilities.shadow`.
+   */
+  readonly shadow?: TextShadow;
 }
 export interface ParagraphRequest extends ParagraphRequestInput {}
 /** Source ranges are UTF16 [start, end), never glyph or UTF8 byte indices. */
@@ -175,10 +191,53 @@ export interface ParagraphStatus {
   readonly metrics: ParagraphMetrics | undefined;
   readonly geometry?: ParagraphTextGeometry;
 }
+/**
+ * A link of the paragraph on the stage: what the event of its activation carries. Its boxes are where its text was laid
+ * out, in the paragraph's own units: one for each line it is on, as wide as its characters there and as tall as the
+ * line. A link that a line cap hides has none.
+ */
+export interface ParagraphLink {
+  readonly href: string;
+  /** The text of the link, hidden part included: its accessible name. */
+  readonly text: string;
+  /** UTF-16 [start, end) of the source text. */
+  readonly start: number;
+  readonly end: number;
+  readonly boxes: readonly ParagraphTextBox[];
+}
+/** Where an activation happened on the stage: what a pointer tap and a mouse activation both carry. */
+export interface ParagraphActivationPoint {
+  readonly globalX: number;
+  readonly globalY: number;
+}
+/** The events of rich text, by their Egret names. */
+export interface ParagraphTextEvents {
+  /** Dispatched on a paragraph, once for each activation of one of its links. It does not bubble. */
+  readonly LINK: EventType<ParagraphLink>;
+}
 /** Scope-owned, readonly display container. UI bindings prepare it while detached. */
 export interface Paragraph extends DisplayObjectContainer {
   readonly [paragraphBrand]: true;
   setRequest(request: ParagraphRequestInput): void;
   prepare(): Promise<ParagraphMetrics>;
   getStatus(): ParagraphStatus;
+  /** The links of the paragraph on the stage, in source order; they change when a prepared request is shown. */
+  getLinks(): readonly ParagraphLink[];
+  /** The link drawn at a point in the paragraph's own units. */
+  linkAt(x: number, y: number): ParagraphLink | undefined;
+  /**
+   * Activates a link of `getLinks()`, as for a key or an assistive action: `TextEvent.LINK` is dispatched once. False,
+   * and nothing dispatched, for a link the paragraph no longer shows.
+   */
+  activateLink(link: ParagraphLink): boolean;
+  /**
+   * Activates the link under each event of this type that reaches the paragraph as its target, such as a pointer
+   * input's `events.tap` or a mouse input's `events.activate`. The paragraph is picked only where its `hitArea` is, as
+   * every node is. One listener serves however many calls give the same type; it ends when every returned function
+   * has been called, or their signals aborted, or the paragraph is disposed.
+   */
+  activateLinksWith<T extends ParagraphActivationPoint>(
+    type: EventType<T>,
+    options?: Readonly<{ signal?: CancellationSignal }>
+  ): () => void;
 }

@@ -2,7 +2,13 @@
 // A scope-owned, measured native paragraph. The existing Paragraph and cache own revision,
 // cancellation, wrapping, ellipsis, image preparation and delivery.
 import { createParagraph, createParagraphCache } from '@egret/engine/paragraph';
-import type { Paragraph, ParagraphMetrics, ParagraphRequestInput, ParagraphTextAlign } from '@egret/engine/paragraph';
+import type {
+  Paragraph,
+  ParagraphMetrics,
+  ParagraphRequestInput,
+  ParagraphTextAlign,
+  TextShadow
+} from '@egret/engine/paragraph';
 import type { Engine } from '@egret/engine';
 import { EgretError } from '@egret/runtime';
 import type { Scope } from '@egret/runtime';
@@ -24,6 +30,11 @@ export interface BrowserGameParagraphLabelOptions {
   readonly textAlign?: ParagraphTextAlign | undefined;
   /** Optional line cap; overflow ends with the paragraph provider's ellipsis. */
   readonly maxLines?: number | undefined;
+  /**
+   * A shadow under the text, as a label's: color, alpha, offset and blur in stage units, drawn at the game's pixel
+   * ratio. None unless given; `undefined` takes it away.
+   */
+  readonly shadow?: TextShadow | undefined;
 }
 /** The initial wrapping width is required; ownership defaults to the game's scope. */
 export interface BrowserGameParagraphLabelCreateOptions extends BrowserGameParagraphLabelOptions {
@@ -71,6 +82,7 @@ export function createGameParagraphs(engine: Engine, schedule?: CanvasWorkSchedu
         const lineHeight = 'lineHeight' in next ? next.lineHeight : request.lineHeight;
         const textAlign = 'textAlign' in next ? next.textAlign : request.textAlign;
         const maxLines = 'maxLines' in next ? next.maxLines : request.maxLines;
+        const shadow = 'shadow' in next ? next.shadow : request.shadow;
         const proposed: ParagraphRequestInput = {
           text: next.text === undefined ? request.text : next.text,
           width: next.width === undefined ? request.width : next.width,
@@ -82,7 +94,8 @@ export function createGameParagraphs(engine: Engine, schedule?: CanvasWorkSchedu
           density,
           ...(lineHeight === undefined ? {} : { lineHeight }),
           ...(textAlign === undefined ? {} : { textAlign }),
-          ...(maxLines === undefined ? {} : { maxLines })
+          ...(maxLines === undefined ? {} : { maxLines }),
+          ...(shadow === undefined ? {} : { shadow })
         };
         // The public Paragraph snapshots and validates before superseding the old request.
         display.setRequest(proposed);

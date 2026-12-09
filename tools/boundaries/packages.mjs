@@ -515,8 +515,8 @@ for (const [name, allowed] of Object.entries(expected)) {
           .split(',')
           .map(value => value.trim())
           .filter(Boolean);
-        // The browser game entry makes labels with the text entry's two factories, and names two of its types: the game
-        // opens the text cache, and its labels module makes the fields.
+        // The browser game entry makes labels with the text entry's two factories, and names three of its types: the
+        // game opens the text cache, and its labels module makes the fields and passes a label's shadow on.
         const gameClause = code.slice(0, match.index).match(/\bimport(\s+type)?\s*\{([^{}]+)\}\s*$/);
         const gameNames = gameClause?.[2]
           .split(',')
@@ -535,9 +535,10 @@ for (const [name, allowed] of Object.entries(expected)) {
           gameNames !== undefined &&
           gameNames.length !== 0 &&
           gameNames.every(value =>
-            (gameClause[1] ? ['TextField', 'TextRasterCache'] : ['createTextField', 'createTextRasterCache']).includes(
-              value
-            )
+            (gameClause[1]
+              ? ['TextField', 'TextRasterCache', 'TextShadow']
+              : ['createTextField', 'createTextRasterCache']
+            ).includes(value)
           ) &&
           new Set(gameNames).size === gameNames.length;
         if (

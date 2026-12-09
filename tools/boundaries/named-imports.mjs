@@ -825,7 +825,7 @@ const m32ParagraphDeepClauses = {
     {
       'operation': 'export',
       'kind': 'value',
-      'members': ['createParagraphCache'],
+      'members': ['createParagraphCache', 'TextEvent'],
       'target': '@egret/runtime/paragraph'
     }
   ],
@@ -839,7 +839,7 @@ const m32ParagraphDeepClauses = {
     {
       'operation': 'export',
       'kind': 'value',
-      'members': ['createParagraphCache'],
+      'members': ['createParagraphCache', 'TextEvent'],
       'target': '@egret/runtime/paragraph'
     }
   ],
@@ -847,7 +847,7 @@ const m32ParagraphDeepClauses = {
     {
       'operation': 'export',
       'kind': 'value',
-      'members': ['createParagraphCache'],
+      'members': ['createParagraphCache', 'TextEvent'],
       'target': '@egret/runtime/paragraph'
     }
   ],
@@ -1102,7 +1102,7 @@ Object.assign(m32ParagraphDeepClauses, {
     {
       operation: 'import',
       kind: 'type',
-      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphRequestInput', 'ParagraphTextAlign'],
+      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphRequestInput', 'ParagraphTextAlign', 'TextShadow'],
       target: '@egret/engine/paragraph'
     }
   ],
@@ -1118,7 +1118,7 @@ Object.assign(m32ParagraphDeepClauses, {
     {
       operation: 'import',
       kind: 'type',
-      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphTextAlign'],
+      members: ['Paragraph', 'ParagraphMetrics', 'ParagraphTextAlign', 'TextShadow'],
       target: '@egret/engine/paragraph'
     }
   ]
