@@ -33,10 +33,22 @@ const list = (folder, filter) =>
     .map(name => folder + '/' + name);
 
 /** The Skill's files as [path inside the Skill, contents]. */
-export function skillFiles() {
-  const files = [['SKILL.md', fs.readFileSync(path.join(here, 'skill/SKILL.md'), 'utf8')]];
-  for (const file of list('skill/references', name => name.endsWith('.md')))
-    files.push([file.slice('skill/'.length), fs.readFileSync(path.join(here, file), 'utf8')]);
+/**
+ * The Chinese edition takes the plain names, `SKILL.md` and `references/<name>.md`, so a Skill has one set of
+ * instructions whichever language it is in.
+ */
+export function skillFiles(language = 'en') {
+  if (language !== 'en' && language !== 'zh') throw new Error('The Skill is in English (en) or Chinese (zh)');
+  const text = file => {
+    const body = fs.readFileSync(
+      path.join(here, 'skill', language === 'zh' ? file.replace(/\.md$/, '.zh-CN.md') : file),
+      'utf8'
+    );
+    return language === 'zh' ? body.replace(/\((references\/[A-Za-z0-9_-]+)\.zh-CN\.md\)/g, '($1.md)') : body;
+  };
+  const files = [['SKILL.md', text('SKILL.md')]];
+  for (const file of list('skill/references', name => name.endsWith('.md') && !name.endsWith('.zh-CN.md')))
+    files.push([file.slice('skill/'.length), text(file.slice('skill/'.length))]);
   for (const file of [
     'bin/motionforge.mjs',
     ...list('lib', name => name.endsWith('.mjs')),
@@ -91,13 +103,13 @@ export function codexPlugin() {
 
 /** Both archives, deterministic for the same sources. */
 export function exportArchives() {
-  const files = skillFiles();
   const codex = writeZip([
     { name: 'motionforge/plugin.json', data: JSON.stringify(codexPlugin(), null, 2) + '\n' },
-    ...files.map(([name, data]) => ({ name: 'motionforge/skills/motionforge/' + name, data }))
+    ...skillFiles('en').map(([name, data]) => ({ name: 'motionforge/skills/motionforge/' + name, data }))
   ]);
+  // WorkBuddy's Skill is the Chinese edition.
   const workbuddy = writeZip(
-    files.map(([name, data]) => ({
+    skillFiles('zh').map(([name, data]) => ({
       name: 'motionforge/' + name,
       data: name === 'SKILL.md' ? workBuddySkill(data) : data
     }))

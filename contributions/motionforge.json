@@ -248,24 +248,48 @@
       "originRole": "First-party MotionForge Skill instructions; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "tools/motionforge/skill/SKILL.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill instructions, carried by the WorkBuddy Skill; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "tools/motionforge/skill/references/art-plan.md",
       "originRole": "First-party MotionForge Skill reference (art-plan.md); independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/skill/references/art-plan.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill reference (art-plan.md); independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "tools/motionforge/skill/references/engines.md",
       "originRole": "First-party MotionForge Skill reference (engines.md); independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "tools/motionforge/skill/references/engines.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill reference (engines.md); independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "tools/motionforge/skill/references/gameplay-and-art.md",
       "originRole": "First-party MotionForge Skill reference (gameplay-and-art.md); independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/skill/references/gameplay-and-art.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill reference (gameplay-and-art.md); independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "tools/motionforge/skill/references/motion.md",
       "originRole": "First-party MotionForge Skill reference (motion.md); independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "tools/motionforge/skill/references/motion.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill reference (motion.md); independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "tools/motionforge/skill/references/qa-and-delivery.md",
       "originRole": "First-party MotionForge Skill reference (qa-and-delivery.md); independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/skill/references/qa-and-delivery.zh-CN.md",
+      "originRole": "First-party Chinese MotionForge Skill reference (qa-and-delivery.md); independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "tools/motionforge/sync-wing.mjs",
@@ -286,6 +310,34 @@
     {
       "en": "knowledge-base/en/docs/motionforge.md",
       "zh": "knowledge-base/Cns/docs/motionforge.md"
+    },
+    {
+      "en": "tools/motionforge/README.md",
+      "zh": "tools/motionforge/README.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/SKILL.md",
+      "zh": "tools/motionforge/skill/SKILL.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/references/art-plan.md",
+      "zh": "tools/motionforge/skill/references/art-plan.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/references/engines.md",
+      "zh": "tools/motionforge/skill/references/engines.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/references/gameplay-and-art.md",
+      "zh": "tools/motionforge/skill/references/gameplay-and-art.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/references/motion.md",
+      "zh": "tools/motionforge/skill/references/motion.zh-CN.md"
+    },
+    {
+      "en": "tools/motionforge/skill/references/qa-and-delivery.md",
+      "zh": "tools/motionforge/skill/references/qa-and-delivery.zh-CN.md"
     }
   ]
 }

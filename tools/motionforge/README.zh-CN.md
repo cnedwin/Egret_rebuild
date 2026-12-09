@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-MotionForge 把一张角色原画和游戏需要的动作，做成带加权网格的 Spine 4.3（或 4.1）骨架、关键帧动作、离线预览和验收材料，只需要 Node 20 或更新版本。设计与验证见 [MotionForge](../../knowledge-base/Cns/docs/motionforge.md)，制作流程见 [Skill](skill/SKILL.md)。
+MotionForge 把一张角色原画和游戏需要的动作，做成带加权网格的 Spine 4.3（或 4.1）骨架、关键帧动作、离线预览和验收材料，只需要 Node 20 或更新版本。设计与验证见 [MotionForge](../../knowledge-base/Cns/docs/motionforge.md)，制作流程见 [Skill](skill/SKILL.zh-CN.md)。
 
 ```sh
 node tools/motionforge/bin/motionforge.mjs new --name hero --art art.png --brief brief.md --output job

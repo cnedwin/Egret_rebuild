@@ -462,6 +462,10 @@ test('the Codex plugin and the WorkBuddy Skill come from one source and run with
     assert.ok(workbuddy.has('motionforge/' + file), 'workbuddy ' + file);
   }
   const skill = Buffer.from(workbuddy.get('motionforge/SKILL.md')).toString();
+  assert.match(skill, /# MotionForge 角色骨骼动画/, 'WorkBuddy carries the Chinese edition');
+  const english = Buffer.from(codex.get('motionforge/skills/motionforge/SKILL.md')).toString();
+  assert.match(english, /# MotionForge character animation/, 'Codex carries the English edition');
+  assert.ok(![...workbuddy.keys(), ...codex.keys()].some(name => name.endsWith('.zh-CN.md')));
   assert.match(skill, /^---\nname: motionforge\n[\s\S]*display_name: "MotionForge/);
   assert.match(skill, /\(@references\/motion\.md\)/);
   assert.doesNotMatch(skill, /\]\(references\//);
