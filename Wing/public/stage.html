@@ -242,12 +242,106 @@
   </style>
   <script>
     // The version an agent is still making, played on the workbench's stage while it works (`draft=1`), keeps its saves
-    // apart from the game's: what it writes to the page's storage lives in this browser tab only, under a name of its
-    // own, and the game's own saves are neither read nor changed. It runs before the game's modules load.
+    // apart from the game's: what it writes to the page's local storage lives in this browser tab only, and the
+    // databases and caches it opens are its own, each under a name of its own; the game's own saves are neither listed,
+    // read nor changed, and the game, played as itself, sees none of the draft's. It runs before the game's modules
+    // load. A worker the game starts is not covered.
     (() => {
       const params = new URLSearchParams(location.search);
-      if (params.get('draft') !== '1') return;
-      const prefix = `wing-draft:${params.get('project') || ''}:`;
+      const draft = params.get('draft') === '1';
+      const DRAFTS = 'wing-draft:';
+      const prefix = `${DRAFTS}${params.get('project') || ''}:`;
+      const drafted = name => typeof name === 'string' && name.startsWith(DRAFTS);
+      // The names the page gives, as they are kept; whether a name kept is the page's own; the name the page gave it.
+      const named = draft ? name => prefix + String(name) : name => name;
+      const ours = draft ? name => typeof name === 'string' && name.startsWith(prefix) : name => !drafted(name);
+      const given = draft ? name => name.slice(prefix.length) : name => name;
+      const earlier = name => drafted(name) && !name.startsWith(prefix);
+      // IndexedDB and the Cache API are shared by every page of the preview's origin, the game's own and the draft's
+      // (`openIndexedDBSaveStorage`, `openBrowserBundleCache`). The draft's databases and caches go by names of its own,
+      // and are told to it by the names it gave them; the game's page lists and searches only its own. Those an earlier
+      // draft of another copy left are removed when a draft loads: the saves of a version being made are not kept.
+      try {
+        const factory = window.IDBFactory?.prototype;
+        if (factory) {
+          const { open, deleteDatabase, databases } = factory;
+          if (draft) {
+            factory.open = function (...args) {
+              return args.length ? open.call(this, named(args[0]), ...args.slice(1)) : open.call(this);
+            };
+            factory.deleteDatabase = function (...args) {
+              return args.length
+                ? deleteDatabase.call(this, named(args[0]), ...args.slice(1))
+                : deleteDatabase.call(this);
+            };
+            const name = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'name');
+            if (name?.get) {
+              Object.defineProperty(IDBDatabase.prototype, 'name', {
+                ...name,
+                get() {
+                  const value = name.get.call(this);
+                  return ours(value) ? given(value) : value;
+                }
+              });
+            }
+          }
+          if (databases) {
+            factory.databases = function () {
+              return databases
+                .call(this)
+                .then(all => all.filter(info => ours(info.name)).map(info => ({ ...info, name: given(info.name) })));
+            };
+            if (draft) {
+              databases
+                .call(window.indexedDB)
+                .then(all => all.filter(info => earlier(info.name)))
+                .then(left => left.forEach(info => deleteDatabase.call(window.indexedDB, info.name)))
+                .catch(() => {});
+            }
+          }
+        }
+      } catch {}
+      try {
+        const caches = window.CacheStorage?.prototype;
+        if (caches) {
+          const { open, has, keys, match } = caches;
+          const drop = caches.delete;
+          if (draft) {
+            caches.open = function (name) {
+              return open.call(this, named(name));
+            };
+            caches.has = function (name) {
+              return has.call(this, named(name));
+            };
+            caches.delete = function (name) {
+              return drop.call(this, named(name));
+            };
+          }
+          caches.keys = function () {
+            return keys.call(this).then(all => all.filter(ours).map(given));
+          };
+          // Looked for in the page's own caches, in the order they were made, as the browser looks in all of them.
+          caches.match = async function (request, options) {
+            if (options?.cacheName !== undefined) {
+              return match.call(this, request, { ...options, cacheName: named(options.cacheName) });
+            }
+            const all = await keys.call(this);
+            if (!draft && !all.some(drafted)) return match.call(this, request, options);
+            for (const one of all.filter(ours)) {
+              const found = await (await open.call(this, one)).match(request, options);
+              if (found) return found;
+            }
+            return undefined;
+          };
+          if (draft && window.caches) {
+            keys
+              .call(window.caches)
+              .then(all => all.filter(earlier).forEach(one => drop.call(window.caches, one).catch(() => {})))
+              .catch(() => {});
+          }
+        }
+      } catch {}
+      if (!draft) return;
       let store;
       try {
         store = window.sessionStorage;

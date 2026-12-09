@@ -584,7 +584,8 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
   crate.clone = function () {
     return copyOf(this);
   };
-  const clips = [{ name: 'Armature|Idle' }, { name: 'Armature|Walk' }, { name: 'Armature|Attack' }];
+  // A service's attack is long, as Tripo's slash of 6.6 seconds: it plays faster, to end within its move.
+  const clips = [{ name: 'Armature|Idle' }, { name: 'Armature|Walk' }, { name: 'Armature|Attack', duration: 6 }];
   const mixers = [];
   class AnimationMixer3D {
     constructor(root) {
@@ -655,7 +656,7 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
     __WING_STANDALONE_EGRET__: true,
     __WING_INLINE_BOOT__: {
       tuning: {},
-      slots: { knight: '/m/knight.glb', crate: '/m/crate.glb' },
+      slots: { knight: '/m/knight.glb', crate: '/m/crate.glb', ranger: '/m/ranger-knight.glb' },
       kinds: [],
       tables: {},
       layout: {}
@@ -733,6 +734,7 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
   const attack = mixers[0].clipAction(clips[2]);
   assert.deepEqual(mixers[0].playing(), ['Armature|Attack']);
   assert.equal(attack.loop, 'once');
+  assert.equal(attack.timeScale, 5, 'six seconds of attack end within 1.2');
   attack.onFinished(attack);
   assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
   assert.ok(mixers[0].time > 0);
@@ -745,6 +747,16 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
     [knightModel.rotationY, knightModel.rotationZ, knightModel.scaleX, knightModel.scaleY, knightModel.y],
     [90, 10, 2, 4, 0]
   );
+
+  // A figure is as tall as its stand-in, though the stand-in's box is wider than the figure for the pole it holds and
+  // thinner than the figure's own depth: fitted into that box, it had stood at half its height.
+  const holding = wing.slot3d('ranger', { fallback: () => new Thing(node('wide stand-in'), [1.5, 1, 0.125]) });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  frames(1);
+  const rangerModel = placed.at(-1);
+  assert.equal(rangerModel.node.name, 'figure');
+  assert.equal(rangerModel.scaleY, 2, 'as tall as its stand-in');
+  assert.equal(holding.node.visible, false);
 
   // A model with no clips makes the move by itself: it flinches and comes back, falls and stays down until 'idle'.
   wing.act(box, 'hit');

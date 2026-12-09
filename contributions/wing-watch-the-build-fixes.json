@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/build-film-worker.mjs",
+      "originRole": "First-party Egret Wing worker thread in which a build's film decodes, judges and makes small each picture taken, so that the server's thread goes on answering, with the server's thread as its fallback; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

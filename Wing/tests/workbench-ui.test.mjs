@@ -263,6 +263,16 @@ test('a build shows its pictures as they are taken, and plays the version being 
   assert.deepEqual(stored, { kept: '42', read: '42' });
   assert.match(await page.getByTestId('draft-note').innerText(), /不会打断制作/);
 
+  // The version being made is only played: Alt+P, like the button it stands for, neither pauses it nor opens editing.
+  const pauseButton = page.getByTestId('btn-pause-resume');
+  assert.equal(await pauseButton.isDisabled(), true);
+  await page.evaluate(() =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code: 'KeyP', bubbles: true }))
+  );
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.causal-bar.edit-mode-bar').count(), 0);
+  assert.equal((await pauseButton.innerText()).trim(), '暂停并编辑画面');
+
   // The agent changes a file of its copy: the stage offers to load it again, and never does it by itself.
   const before = await frameSrc();
   const main = fs.existsSync(path.join(copy, 'src', 'main.ts'))
@@ -281,6 +291,9 @@ test('a build shows its pictures as they are taken, and plays the version being 
   await page.getByTestId('draft-switch-current').click();
   await ribbon.waitFor({ state: 'detached' });
   assert.match(await frameSrc(), /project=catch-the-moon/);
+  // The current version comes back running, with no editing bar over it.
+  assert.equal(await page.locator('.causal-bar.edit-mode-bar').count(), 0);
+  assert.equal((await pauseButton.innerText()).trim(), '暂停并编辑画面');
   await page.getByTestId('draft-switch-draft').click();
   await ribbon.waitFor();
 

@@ -3,20 +3,27 @@
 // once it is written whole and passed over when it is tiny, blank or nearly the one before; the copy's changed files,
 // for the stage's version being made; the bounds of a film and of the films a game keeps; a film that outlives the
 // copy and moves into its game; a clip of each step, recorded in a browser and bounded; what the workbench is told of
-// it; and none of it in an export, a snapshot or a template.
+// it; none of it in an export, a snapshot, a fork or a template; nothing of it that fails or holds up a build: a page
+// gone while it records, a film another program holds open, a picture file too large; its pictures developed in a
+// worker thread; and the version being made keeping its databases and caches apart from the game's.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
-import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import {
   BuildFilm,
   BuildFilms,
   CLIP_SECONDS,
+  developPicture,
   FILM_FOLDER,
   hashDistance,
+  PictureDeveloper,
   pictureHeader,
   pictureLook,
   watchCopy
@@ -166,10 +173,15 @@ test('a picture is read by its header, and two looks are compared by their hashe
   assert.equal(hashDistance('00000000000000f0', '0000000000000000'), 4);
 });
 
-test('the film takes a new picture and passes over the tiny, the blank, the same and the nearly the same', t => {
+test('the film takes a new picture and passes over the tiny, the blank, the same and the nearly the same', async t => {
   const dir = tempDir(t, 'film');
   const film = new BuildFilm(dir, { build: { id: 'build-take-0001', title: '试拍' } });
-  const first = film.take(picture(1), { at: 1000, step: 2, caption: 'AI 在核对：第二关的门开了没有', source: 'agent' });
+  const first = await film.take(picture(1), {
+    at: 1000,
+    step: 2,
+    caption: 'AI 在核对：第二关的门开了没有',
+    source: 'agent'
+  });
   assert.ok(first.taken, JSON.stringify(first));
   assert.equal(first.taken.step, 2);
   assert.equal(first.taken.caption, 'AI 在核对：第二关的门开了没有');
@@ -178,18 +190,18 @@ test('the film takes a new picture and passes over the tiny, the blank, the same
   const thumb = fs.readFileSync(path.join(dir, first.taken.thumb));
   assert.deepEqual(pictureHeader(thumb), { kind: 'jpeg', width: 320, height: 180 });
 
-  assert.deepEqual(film.take(picture(1), { at: 2000 }), { skipped: 'same' });
-  assert.deepEqual(film.take(picture(1, { touch: 40 }), { at: 3000 }), { skipped: 'similar' });
+  assert.deepEqual(await film.take(picture(1), { at: 2000 }), { skipped: 'same' });
+  assert.deepEqual(await film.take(picture(1, { touch: 40 }), { at: 3000 }), { skipped: 'similar' });
   // The same screen with a panel over it has a hash close to the first, and is a new picture all the same.
-  const panel = film.take(picture(1, { brighten: 60 }), { at: 3500, step: 2 });
+  const panel = await film.take(picture(1, { brighten: 60 }), { at: 3500, step: 2 });
   assert.ok(panel.taken, JSON.stringify(panel));
-  assert.deepEqual(film.take(picture(2, { width: 120, height: 400 }), { at: 4000 }), { skipped: 'tiny' });
-  assert.deepEqual(film.take(blank(), { at: 5000 }), { skipped: 'blank' });
-  assert.deepEqual(film.take(emptyJpeg(960, 540), { at: 6000 }), { skipped: 'blank' });
-  assert.deepEqual(film.take(Buffer.from('a log line, not a picture'), { at: 7000 }), { skipped: 'unknown' });
+  assert.deepEqual(await film.take(picture(2, { width: 120, height: 400 }), { at: 4000 }), { skipped: 'tiny' });
+  assert.deepEqual(await film.take(blank(), { at: 5000 }), { skipped: 'blank' });
+  assert.deepEqual(await film.take(emptyJpeg(960, 540), { at: 6000 }), { skipped: 'blank' });
+  assert.deepEqual(await film.take(Buffer.from('a log line, not a picture'), { at: 7000 }), { skipped: 'unknown' });
 
   // A playtest's picture is told by what it shows.
-  const second = film.take(picture(3), { at: 8000, step: 2, source: 'playtest', name: '2-playing.png' });
+  const second = await film.take(picture(3), { at: 8000, step: 2, source: 'playtest', name: '2-playing.png' });
   assert.equal(second.taken.caption, 'Wing 试玩：操作中');
   assert.deepEqual(
     film.pictures.map(entry => entry.n),
@@ -265,14 +277,14 @@ test('the copy is watched: a new picture once it is written whole, not what was 
   );
 });
 
-test('a film keeps within its bounds: the pictures closest together go, never the first of a step or the last', t => {
+test('a film keeps within its bounds: the pictures closest together go, never the first of a step or the last', async t => {
   const dir = tempDir(t, 'film-bounds');
   const film = new BuildFilm(dir, { limits: { pictures: 5 } });
   const times = [0, 1000, 1500, 60_000, 61_000, 62_000, 200_000, 400_000];
-  times.forEach((at, index) => {
-    const result = film.take(picture(20 + index), { at, step: index < 3 ? 1 : 2 });
+  for (const [index, at] of times.entries()) {
+    const result = await film.take(picture(20 + index), { at, step: index < 3 ? 1 : 2 });
     assert.ok(result.taken, `${index} ${JSON.stringify(result)}`);
-  });
+  }
   assert.equal(film.pictures.length, 5);
   assert.equal(film.pictures[0].at, 0);
   assert.equal(film.pictures.at(-1).at, 400_000);
@@ -286,7 +298,7 @@ test('a film keeps within its bounds: the pictures closest together go, never th
 
   // Bytes bound it too.
   const small = new BuildFilm(tempDir(t, 'film-bytes'), { limits: { bytes: 1 } });
-  for (let index = 0; index < 4; index++) small.take(picture(40 + index), { at: index * 1000 });
+  for (let index = 0; index < 4; index++) await small.take(picture(40 + index), { at: index * 1000 });
   assert.equal(small.pictures.length, 2);
 
   // A clip larger than a clip may be, one past what a film's clips may hold, and a second of a step are refused.
@@ -380,7 +392,7 @@ test('a film outlives the copy, moves into its game when the build ends, and a g
   // Five more builds of the game: the oldest film goes.
   for (let at = 2; at <= 6; at++) {
     const next = { ...runningJob(`build-shell-000${at}`, { projectId: 'shell-bay' }), startedAt: Date.now() + at };
-    films.film(next).take(picture(60 + at), { at: Date.now() });
+    await films.film(next).take(picture(60 + at), { at: Date.now() });
     films.settle({ ...next, state: 'done', endedAt: Date.now() });
   }
   const names = fs.readdirSync(path.join(game, '.wing', FILM_FOLDER)).sort();
@@ -389,7 +401,7 @@ test('a film outlives the copy, moves into its game when the build ends, and a g
 
   // A build that made no game keeps its film in Wing's home.
   const lost = runningJob('build-lost-0001');
-  films.film(lost).take(picture(70));
+  await films.film(lost).take(picture(70));
   films.settle({ ...lost, state: 'failed', endedAt: Date.now() });
   assert.ok(fs.existsSync(path.join(home, 'films', lost.id, 'index.json')));
   assert.equal(films.describe({ ...lost, state: 'failed' }).film.count, 1);
@@ -500,7 +512,7 @@ test('the film is served to the workbench, a clip by ranges, and nothing outside
   const job = app.jobs.start({ kind: 'edit', projectId: 'catch-the-moon', title: '加一颗星' });
   const live = app.jobs.jobs.get(job.id);
   const film = app.films.film(live);
-  const { taken } = film.take(picture(90), { at: Date.now(), caption: '看第一颗星' });
+  const { taken } = await film.take(picture(90), { at: Date.now(), caption: '看第一颗星' });
   write(path.join(film.dir, 'c', 'step-0.webm'), Buffer.alloc(5000, 7));
   write(path.join(film.dir, 'c', 'step-0.jpg'), Buffer.alloc(50, 8));
   film.clip({ step: 0, file: path.join(film.dir, 'c', 'step-0.webm'), poster: path.join(film.dir, 'c', 'step-0.jpg') });
@@ -530,6 +542,11 @@ test('the film is served to the workbench, a clip by ranges, and nothing outside
   assert.doesNotMatch(outside.headers.get('content-type') || '', /^image\//);
   assert.equal((await fetch(`${app.url}/api/builds/${job.id}/film/p/..%2F..%2Fbuilds.json`)).status >= 400, true);
   assert.equal((await fetch(`${app.url}/api/builds/no-such-build-1/film`)).status, 404);
+  // Nor is it to another site's page.
+  const foreign = await fetch(`${app.url}/api/builds/${job.id}/film/${taken.full}`, {
+    headers: { 'Sec-Fetch-Site': 'cross-site' }
+  });
+  assert.equal(foreign.status, 403);
 
   // Once the build ends its film is in the game, and still served, by the game's name when Wing forgets the build.
   await app.jobs.run(app.jobs.jobs.get(job.id), async () => ({}));
@@ -544,14 +561,14 @@ test('the film is served to the workbench, a clip by ranges, and nothing outside
   assert.equal((await found.json()).pictures.length, 1);
 });
 
-test('a film never ships: not in an export, a snapshot of the hub or a template', t => {
+test('a film never ships: not in an export, a snapshot of the hub, a fork or a template', async t => {
   const home = tempDir(t, 'film-ships');
   withHome(t, home);
   const projectDir = path.join(home, 'projects', 'catch-the-moon');
   fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), projectDir, { recursive: true });
   const filmDir = path.join(projectDir, '.wing', FILM_FOLDER, 'build-ships-0001');
   const film = new BuildFilm(filmDir);
-  film.take(picture(95), { caption: '一个秘密的画面' });
+  await film.take(picture(95), { caption: '一个秘密的画面' });
   write(path.join(filmDir, 'c', 'step-1.webm'), Buffer.alloc(400, 3));
   const options = {
     projectDir,
@@ -580,4 +597,480 @@ test('a film never ships: not in an export, a snapshot of the hub or a template'
     Object.keys(zip).filter(name => name.startsWith('.wing/film')),
     []
   );
+
+  // A fork is a game of its own: it takes the game and what Wing keeps of it, and none of the original's films.
+  write(path.join(projectDir, '.wing', 'journal.md'), '# 日志\n');
+  const forked = workspace.forkProject({ sourceId: 'catch-the-moon' });
+  const forkDir = workspace.resolveProject(forked.id).dir;
+  assert.notEqual(path.resolve(forkDir), path.resolve(projectDir));
+  assert.ok(fs.existsSync(path.join(forkDir, 'game.mjs')));
+  assert.ok(fs.existsSync(path.join(forkDir, '.wing', 'journal.md')));
+  assert.equal(fs.existsSync(path.join(forkDir, '.wing', FILM_FOLDER)), false);
+  assert.ok(fs.existsSync(path.join(filmDir, 'index.json')));
+});
+
+/** Records the rejections no code handled while a test runs. */
+function unhandledRejections(t) {
+  const seen = [];
+  const note = reason => seen.push(String(reason?.message || reason));
+  process.on('unhandledRejection', note);
+  t.after(() => process.off('unhandledRejection', note));
+  return seen;
+}
+
+/**
+ * A browser whose stage starts, and whose page then goes away while the game's canvas is recorded, as when its renderer
+ * crashes or the browser ends: the recording rejects a moment after the wait for the poster does. With `hang`, the
+ * page stays, and its recording never ends.
+ */
+function vanishingBrowser({ hang = false } = {}) {
+  const closed = () => new Error('page.evaluate: Target page, context or browser has been closed');
+  const later = (ms, error) =>
+    new Promise((resolve, reject) => setTimeout(() => (error ? reject(error) : resolve()), ms));
+  let evaluations = 0;
+  const page = {
+    setDefaultTimeout() {},
+    goto: async () => {},
+    waitForFunction: async () => {},
+    // The first asks for the stage's boot error; the second records.
+    evaluate: async () => {
+      if (++evaluations === 1) return '';
+      return hang ? new Promise(() => {}) : later(60, closed());
+    },
+    waitForTimeout: ms =>
+      later(evaluations < 2 || hang ? Math.min(ms, 5) : 10, evaluations < 2 || hang ? null : closed()),
+    screenshot: async () => {},
+    close: async () => {}
+  };
+  return { newPage: async () => page };
+}
+
+test('a recording whose page goes away loses its clip, and leaves nothing unhandled to fail the build', async t => {
+  const unhandled = unhandledRejections(t);
+  const out = tempDir(t, 'clip-gone');
+  const clip = { width: 320, height: 180, seconds: 2, file: path.join(out, 'c.webm'), poster: path.join(out, 'c.jpg') };
+  const url = 'http://127.0.0.1:9/stage.html?project=x';
+  const made = await recordClip(vanishingBrowser(), { url, ...clip, by: 'canvas', timeoutMs: 1000 });
+  assert.match(made.skipped ?? '', /closed/);
+  // The recording the page took with it rejects after the clip was given up; that is handled all the same.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(unhandled, []);
+  assert.equal(fs.existsSync(clip.file), false);
+
+  // A recording that never ends is given up within its time, and the playtest goes on.
+  const started = Date.now();
+  const hung = await recordClip(vanishingBrowser({ hang: true }), { url, ...clip, by: 'canvas', timeoutMs: 300 });
+  assert.match(hung.skipped ?? '', /时限/);
+  assert.ok(Date.now() - started < 10_000);
+  assert.deepEqual(unhandled, []);
+});
+
+test('a recording whose page closes in a browser loses its clip, and leaves nothing unhandled', {
+  skip: browserSkip
+}, async t => {
+  const unhandled = unhandledRejections(t);
+  const home = tempDir(t, 'clip-closed-home');
+  withHome(t, home);
+  const gamesRoot = path.join(home, 'games');
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: findBrowser(), headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+  });
+  // The page the recorder opens goes away two seconds in, while it records.
+  const closing = {
+    newPage: async options => {
+      const page = await browser.newPage(options);
+      page.once('load', () => setTimeout(() => page.close().catch(() => {}), 2000));
+      return page;
+    }
+  };
+  const out = tempDir(t, 'clip-closed');
+  const file = path.join(out, 'c.webm');
+  const url = `${app.orchestrator.previewOrigin}/stage.html?project=catch-the-moon`;
+  const made = await recordClip(closing, {
+    url,
+    width: 640,
+    height: 360,
+    seconds: 8,
+    file,
+    poster: path.join(out, 'c.jpg'),
+    by: 'canvas'
+  });
+  assert.ok(made.skipped, JSON.stringify(made));
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.deepEqual(unhandled, []);
+  assert.equal(fs.existsSync(file), false);
+});
+
+/** Eight films of builds that made no game in Wing's home, the oldest first. Returns their folders. */
+function homelessFilms(home) {
+  return Array.from({ length: 8 }, (_, at) => {
+    const dir = path.join(home, 'films', `build-old-000${at + 1}`);
+    write(
+      path.join(dir, 'index.json'),
+      JSON.stringify({ version: 1, build: { startedAt: 1000 * (at + 1) }, pictures: [], clips: [] })
+    );
+    write(path.join(dir, 'p', '0001.png'), Buffer.alloc(64, 1));
+    return dir;
+  });
+}
+
+test('a film another program holds open is left for later: Wing starts and tells a build that ended all the same', async t => {
+  const home = tempDir(t, 'film-held');
+  withHome(t, home);
+  const [held, second] = homelessFilms(home);
+  // An image viewer has a picture of the oldest film open: on Windows it cannot be removed, nor its folder.
+  const rmSync = fs.rmSync;
+  const tried = [];
+  t.mock.method(fs, 'rmSync', (target, options) => {
+    if (path.resolve(String(target)).startsWith(held)) {
+      tried.push(target);
+      throw Object.assign(new Error(`EPERM: operation not permitted, rmdir '${target}'`), { code: 'EPERM' });
+    }
+    return rmSync(target, options);
+  });
+  const films = new BuildFilms({ home });
+  films.settle({ id: 'build-new-0009', state: 'failed', projectId: null, endedAt: Date.now() });
+  // Six are kept: the next oldest went, the one held stays for a later look, and is not tried again at once.
+  assert.equal(fs.existsSync(second), false);
+  assert.ok(fs.existsSync(held));
+  assert.equal(tried.length, 1);
+  films.settle({ id: 'build-new-0010', state: 'failed', projectId: null, endedAt: Date.now() });
+  assert.equal(tried.length, 1);
+
+  // Wing settles every recent build as it starts: the film held does not keep it from starting.
+  write(
+    path.join(home, 'builds.json'),
+    JSON.stringify({
+      builds: [
+        { id: 'build-new-0011', kind: 'create', state: 'failed', startedAt: 9000, endedAt: 9500, notes: [], stages: {} }
+      ]
+    })
+  );
+  const gamesRoot = path.join(home, 'games');
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  t.after(() => app.close());
+  assert.equal(tried.length, 2);
+
+  // A build that ends is told to the workbench even when its film cannot be settled at all.
+  t.mock.method(app.films, 'settle', () => {
+    throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  });
+  const { WebSocket } = await import('ws');
+  const socket = new WebSocket(app.url.replace(/^http/, 'ws') + '/ws', { origin: app.url });
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+  const job = app.jobs.start({ kind: 'edit', projectId: 'catch-the-moon', title: '加一颗星' });
+  const told = new Promise(resolve =>
+    socket.on('message', data => {
+      const message = JSON.parse(String(data));
+      if (message.event === 'build-updated' && message.build?.id === job.id && message.build.state === 'done') {
+        resolve(message.build);
+      }
+    })
+  );
+  await app.jobs.run(app.jobs.jobs.get(job.id), async () => ({}));
+  const build = await Promise.race([told, new Promise(resolve => setTimeout(() => resolve(null), 5000))]);
+  assert.equal(build?.state, 'done');
+});
+
+test('a film a program really holds open on Windows is left for later, and Wing starts', {
+  skip: process.platform !== 'win32' && 'Only Windows keeps a file another program holds open from being removed'
+}, async t => {
+  const home = tempDir(t, 'film-locked');
+  withHome(t, home);
+  const [held, second] = homelessFilms(home);
+  // The oldest film's index is held open, sharing reading only: it is read, and it cannot be removed.
+  const locked = path.join(held, 'index.json');
+  const holder = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$f = [System.IO.File]::Open('${locked}', 'Open', 'Read', 'Read'); Write-Output 'held'; Start-Sleep -Seconds 60; $f.Close()`
+    ],
+    { stdio: ['ignore', 'pipe', 'ignore'] }
+  );
+  const released = once(holder, 'exit');
+  await new Promise((resolve, reject) => {
+    holder.stdout.on('data', data => String(data).includes('held') && resolve());
+    holder.on('exit', () => reject(new Error('the file could not be held open')));
+  });
+  try {
+    const films = new BuildFilms({ home });
+    assert.doesNotThrow(() =>
+      films.settle({ id: 'build-new-0009', state: 'failed', projectId: null, endedAt: Date.now() })
+    );
+    assert.equal(fs.existsSync(second), false);
+    assert.ok(fs.existsSync(locked));
+    // Wing settles every recent build as it starts, the film held still the oldest.
+    write(
+      path.join(home, 'builds.json'),
+      JSON.stringify({
+        builds: [
+          {
+            id: 'build-new-0011',
+            kind: 'create',
+            state: 'failed',
+            startedAt: 9000,
+            endedAt: 9500,
+            notes: [],
+            stages: {}
+          }
+        ]
+      })
+    );
+    const gamesRoot = path.join(home, 'games');
+    fs.mkdirSync(gamesRoot, { recursive: true });
+    const app = await createWingServer({ gamesRoot, port: 0 });
+    await app.close();
+    assert.ok(fs.existsSync(locked));
+  } finally {
+    holder.kill();
+    await released;
+  }
+});
+
+test('a picture file larger than a film takes is passed over by its size, never read', async t => {
+  const copy = tempDir(t, 'copy-large');
+  const scratch = path.join(copy, '.wing', 'scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  let clock = 10_000;
+  const handed = [];
+  const watch = watchCopy(copy, {
+    take: async (bytes, { name }) => handed.push([name, bytes === null ? null : bytes.length]),
+    watch: false,
+    everyMs: 60_000,
+    settleMs: 800,
+    largest: 4096,
+    now: () => clock
+  });
+  t.after(() => watch.stop());
+  // What is opened to be read, of the copy's pictures.
+  const opened = [];
+  for (const name of ['openSync', 'readFileSync']) {
+    const original = fs[name];
+    t.mock.method(fs, name, (file, flags, ...rest) => {
+      const reading = name === 'readFileSync' || flags === undefined || flags === 'r';
+      if (reading && String(file).startsWith(scratch)) opened.push(path.basename(String(file)));
+      return original(file, flags, ...rest);
+    });
+  }
+  write(path.join(scratch, 'big.png'), Buffer.alloc(5000, 1));
+  write(path.join(scratch, 'small.png'), Buffer.alloc(1000, 2));
+  await watch.scan();
+  clock += 1000;
+  await watch.scan();
+  // The last look reads every new picture at once, but one too large.
+  write(path.join(scratch, 'huge.png'), Buffer.alloc(9000, 3));
+  await watch.stop();
+  assert.deepEqual(handed, [
+    ['big.png', null],
+    ['small.png', 1000],
+    ['huge.png', null]
+  ]);
+  assert.deepEqual(
+    opened.filter(name => name !== 'small.png'),
+    []
+  );
+
+  // The film counts such a file as one too large.
+  const film = new BuildFilm(tempDir(t, 'film-large'));
+  assert.deepEqual(await film.take(null, { name: 'big.png' }), { skipped: 'large' });
+});
+
+/** A picture of noise, `width` by `height`, which a PNG holds in about four bytes a pixel, as a playtest's does. */
+function noisy(seed, width = 960, height = 540) {
+  const rgba = Buffer.alloc(width * height * 4);
+  let state = seed * 2654435761;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      state = (state * 1103515245 + 12345) >>> 0;
+      rgba[at] = ((x * seed) ^ y) & 255;
+      rgba[at + 1] = (y * 3 + (state & 15)) & 255;
+      rgba[at + 2] = ((x + y) * seed + (state >> 8)) & 255;
+      rgba[at + 3] = 255;
+    }
+  }
+  return encodeRgbaToPng(width, height, rgba);
+}
+
+/** What a development comes to, its pictures told by their lengths and digests, to be compared. */
+function plain(result) {
+  const told = bytes => (bytes ? `${bytes.length}:${crypto.createHash('sha256').update(bytes).digest('hex')}` : bytes);
+  return result.skipped ? { ...result } : { look: result.look, full: told(result.full), thumb: told(result.thumb) };
+}
+
+test('a picture is developed in a worker as on the server’s thread, and on the thread when the worker fails', async t => {
+  const pictures = [noisy(1), picture(5), blank(), picture(5, { touch: 40 }), emptyJpeg(960, 540, 60_000)];
+  const recent = [pictureLook(decodePngToRgba(picture(5)))].map(({ hash, grid }) => ({ hash, grid }));
+  const developers = {
+    worker: new PictureDeveloper(),
+    // A worker whose script is not there cannot start; one that ends at once fails while it holds a picture.
+    missing: new PictureDeveloper({ script: new URL('./no-such-worker.mjs', import.meta.url) }),
+    ending: new PictureDeveloper({ script: new URL('data:text/javascript,process.exit(3)') })
+  };
+  t.after(() => Object.values(developers).forEach(developer => developer.close()));
+  for (const bytes of pictures) {
+    const header = pictureHeader(bytes);
+    const options = { ...header, recent: bytes === pictures[3] ? recent : [], keepAsJpeg: bytes.length > 600 * 1024 };
+    const here = plain(developPicture(bytes, options));
+    for (const [name, developer] of Object.entries(developers)) {
+      assert.deepEqual(
+        plain(await developer.develop(bytes, options)),
+        here,
+        `${name} ${header.width}x${header.height}`
+      );
+    }
+  }
+  // The large opaque picture is kept as a JPEG of its size, the blank one and the near repeat are passed over.
+  const first = await developers.worker.develop(pictures[0], { ...pictureHeader(pictures[0]), keepAsJpeg: true });
+  assert.deepEqual(pictureHeader(Buffer.from(first.full)), { kind: 'jpeg', width: 960, height: 540 });
+  assert.equal(developers.missing.worker, null);
+  assert.equal(developers.ending.worker, null);
+});
+
+test('a build’s pictures are developed off the server’s thread, by a worker that ends with the build', async t => {
+  const home = tempDir(t, 'film-worker');
+  const films = new BuildFilms({ home });
+  const job = runningJob('build-worker-0001');
+  const film = films.film(job);
+  const pictures = [noisy(2), noisy(3), noisy(4)];
+  // The server answers while they are developed: a clock that ticks every millisecond goes on ticking.
+  let ticks = 0;
+  const ticker = setInterval(() => ticks++, 1);
+  const results = await Promise.all(pictures.map((bytes, at) => film.take(bytes, { at: 1000 + at, step: 1 })));
+  clearInterval(ticker);
+  assert.ok(
+    results.every(result => result.taken),
+    JSON.stringify(results)
+  );
+  assert.ok(ticks >= 5, `the server's thread ticked ${ticks} times`);
+  const developer = films.live.get(job.id).developer;
+  assert.ok(developer.worker);
+  // Opaque and large, each is kept as a JPEG of its size, with a thumbnail.
+  assert.deepEqual(
+    film.pictures.map(entry => [entry.full, entry.thumb]),
+    [
+      ['p/0001.jpg', 't/0001.jpg'],
+      ['p/0002.jpg', 't/0002.jpg'],
+      ['p/0003.jpg', 't/0003.jpg']
+    ]
+  );
+  // The same pictures developed on the thread make the same film.
+  const here = new BuildFilm(tempDir(t, 'film-here'));
+  for (const [at, bytes] of pictures.entries()) await here.take(bytes, { at: 1000 + at, step: 1 });
+  for (const entry of film.pictures) {
+    const twin = here.pictures.find(other => other.n === entry.n);
+    assert.deepEqual({ ...entry }, { ...twin });
+    for (const name of [entry.full, entry.thumb]) {
+      assert.ok(fs.readFileSync(path.join(film.dir, name)).equals(fs.readFileSync(path.join(here.dir, name))));
+    }
+  }
+  films.settle({ ...job, state: 'failed', endedAt: Date.now() });
+  assert.equal(developer.worker, null);
+  assert.equal(developer.closed, true);
+});
+
+test('the version being made keeps its databases and caches apart from the game’s, and an earlier draft’s go', {
+  skip: browserSkip
+}, async t => {
+  const home = tempDir(t, 'draft-storage');
+  withHome(t, home);
+  const gamesRoot = path.join(home, 'games');
+  fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: findBrowser(), headless: true });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+  });
+  const context = await browser.newContext();
+  const open = async query => {
+    const page = await context.newPage();
+    await page.goto(`${app.orchestrator.previewOrigin}/stage.html?${query}`, { waitUntil: 'domcontentloaded' });
+    return page;
+  };
+  // The game's save storage over IndexedDB and its bundle cache, as the engine's kit opens them.
+  const draft = await open('project=catch-the-moon&draft=1');
+  const kept = await draft.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('saves', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('slots');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const write = db.transaction('slots', 'readwrite');
+      write.objectStore('slots').put('draft', 'best');
+      write.oncomplete = resolve;
+      write.onerror = () => reject(write.error);
+    });
+    const name = db.name;
+    db.close();
+    const cache = await caches.open('bundle');
+    await cache.put('https://egret.bundle.cache/a', new Response('draft'));
+    return {
+      name,
+      databases: (await indexedDB.databases()).map(info => info.name).filter(one => one === 'saves'),
+      caches: await caches.keys(),
+      has: await caches.has('bundle'),
+      hit: await (await caches.match('https://egret.bundle.cache/a'))?.text()
+    };
+  });
+  assert.deepEqual(kept, { name: 'saves', databases: ['saves'], caches: ['bundle'], has: true, hit: 'draft' });
+  await draft.close();
+
+  // What the origin holds, read from a page of it that is not the stage: the draft's under names of its own.
+  const plainPage = await context.newPage();
+  await plainPage.goto(`${app.orchestrator.previewOrigin}/brand/svg/egret7-horizontal-zh-reverse.svg`);
+  const held = () =>
+    plainPage.evaluate(async () => ({
+      databases: (await indexedDB.databases()).map(info => info.name).sort(),
+      caches: (await caches.keys()).sort()
+    }));
+  const before = await held();
+  assert.ok(before.databases.includes('wing-draft:catch-the-moon:saves'), JSON.stringify(before));
+  assert.ok(before.caches.includes('wing-draft:catch-the-moon:bundle'), JSON.stringify(before));
+  assert.equal(before.databases.includes('saves'), false);
+  assert.equal(before.caches.includes('bundle'), false);
+
+  // The game itself sees none of it: its database of the same name is a new one, and its caches hold nothing.
+  const game = await open('project=catch-the-moon');
+  const seen = await game.evaluate(async () => {
+    const databases = (await indexedDB.databases()).map(info => info.name);
+    const fresh = await new Promise(resolve => {
+      const request = indexedDB.open('saves');
+      request.onsuccess = () => {
+        const stores = [...request.result.objectStoreNames];
+        request.result.close();
+        resolve(stores);
+      };
+    });
+    return {
+      draft: databases.some(name => name.startsWith('wing-draft:')),
+      fresh,
+      caches: await caches.keys(),
+      hit: Boolean(await caches.match('https://egret.bundle.cache/a'))
+    };
+  });
+  assert.deepEqual(seen, { draft: false, fresh: [], caches: [], hit: false });
+
+  // A draft of another copy clears what the earlier one left; the game's own stay.
+  await open('project=studio-another1&draft=1');
+  let left = null;
+  for (let tries = 0; tries < 50; tries++) {
+    left = await held();
+    if (!left.databases.some(name => name.startsWith('wing-draft:catch-the-moon:')) && !left.caches.length) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(left, { databases: ['saves'], caches: [] });
 });
