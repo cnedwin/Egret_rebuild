@@ -185,7 +185,7 @@ The figures are made with the facets of wet lacquered woodcarving and the ice wi
 - boss-winch: the Cable Claw, a coiled cable for a belly, two wooden claws of different heights, iron teeth at the heels that bite into the ice.
 - boss-cup: the Cup-Swallow Crone, an upturned porcelain cup for shoulders, three pieces of warm white glaze stacked in the belly, the cup's mouth fully shown when she bends.
 - boss-eave: the Twin Eaves, two shoulders of grey tiles at different slopes, a long and a short eave sleeve each lifting before a sweep.
-- boss-bell: the Bell-Back Lord, a great open bell on its back taller than its head, a shoulder axle through the bell's lugs, the clapper seen as the arms swing.
+- boss-bell: the Bell-Back Lord, a great open bronze bell borne over its head and down its back, taller than its head, its sunken-wood face looking out of the bell's mouth, straps over the shoulders holding it.
 - dock: a narrow wooden jetty with a landing board worn white by boat poles at its head, also used as half of the broken jetty of Sunken Cable Islet.
 - reed-post: a mooring post bound with copper hoops, with a small warm light set in a slit, marking the way forward in the ice fog.
 - gauge-post: a chiselled water-gauge post whose lowest water mark lies under the ice, three of the same model staggered.
@@ -197,6 +197,8 @@ The figures are made with the facets of wet lacquered woodcarving and the ice wi
 - bell-frame: the great bell frame behind the hall and the hanging bell mouth, light cutting in from one side only, the clapper with a real outline.
 - ice-plate: an irregular load-bearing ice plate with a teal section, placed by the arena's joining coordinates and crack lines, with an underside below the water.
 - shore: a snowy stone shore and its stone steps in one section, joined to bound the wharf, the court, the gallery and the hall, the seams beyond the stage sinking into fog.
+
+**Model sheets.** Seven pictures, a `<slot>-sheet` beside each character slot, as JPEGs: the character's front, left side and back side by side on a plain light grey ground, as tall as each other with their soles on one line, in the pose its model is built in (the arms held out from the body), drawn from the style picture and its portrait, without what it holds. The game paints each character's model from its sheet, so the sheet's lines, folds and markings lie on the model, and the model's outline is built to the sheet's from the three sides.
 
 **Interface pictures.** 37 pictures each fill one `sprite2d` slot: 32 PNGs, and as JPEGs the five opaque ones, `front-wash`, `lake-chart`, `score-paper`, `fallen-water` and `thawed-hall`. An export uses `icon` as the store icon; the other 36 are taken through `wing.asset` and shown on the landing, in the duel, on the chart, on the score page, in the folio or at the ending. The base pictures avoid the reading areas, and the interface draws its words over them in the current language.
 

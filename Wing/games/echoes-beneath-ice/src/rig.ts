@@ -1,5 +1,6 @@
 import { AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
 import { carving, heroModel, parentBone, pivots, poleModel, type Joint } from './models.ts';
+import type { Painting, Vec3 } from './kit/model3d.ts';
 
 import { guardianModels,backBellCenter,hinges,skeletons,type FigureJoint } from './guardians.ts';
 import { printPlate } from './woodcut.ts';
@@ -63,24 +64,41 @@ function figureBones(kind:Fighter){
   }
   return result;
 }
-const jointMeshes:Partial<Record<Fighter,Map<FigureJoint,{g:Geometry3D;surface:number}[]>>>= {};
+/** 一个关节上同一种受光、同为手持或不是的部件：一份几何，按设定图上色后另有一份带贴图坐标的几何。 */
+type BankEntry={g:Geometry3D;surface:number;held:boolean;origin:Vec3;positions:number[];normals:number[];painted?:Geometry3D};
+const jointMeshes:Partial<Record<Fighter,Map<FigureJoint,BankEntry[]>>>= {};
 function rigColorChannel(n:number){const t=n/255;return t<=.04045?t/12.92:((t+.055)/1.055)**2.4;}
+/** 角色的建模种类：同一次雕刻既是骨骼网格的部件，也是设定图上色与轮廓比对的模型。 */
+const figureModel=(kind:Fighter)=>kind==='hero'?heroModel:guardianModels[kind]??poleModel;
+/** 设定图读好之前造出的角色，读好后一并上色。 */
+const waitingPaint=new Map<Fighter,Set<()=>void>>();
+/** 用角色的设定图给它上色：读图在后台进行，之前和之后造出的这类角色都会上色。读不出时保持原色。 */
+export function paintFigure(kind:Fighter,sheet:string|null){
+  if(!sheet)return;
+  void figureModel(kind).paint(sheet).then(painted=>{
+    const waiting=waitingPaint.get(kind);waitingPaint.delete(kind);
+    if(painted)for(const paint of waiting??[])paint();
+  });
+}
 function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
   if(jointMeshes[kind])return jointMeshes[kind]!;
   // 读取建模器同一次雕刻的命名部件；几何按种类缓存，每位角色只分配骨架、姿势与受击材质。
-  void (kind==='hero'?heroModel:guardianModels[kind]??poleModel).triangles;
+  void figureModel(kind).triangles;
   const parts=carving[kind]!;
-  const bank=new Map<FigureJoint,{g:Geometry3D;surface:number}[]>();
+  const bank=new Map<FigureJoint,BankEntry[]>();
   for(const [joint,{at:origin}] of layout){
-    const batch=[];
+    const batch:BankEntry[]=[];
     const jointParts=parts.filter(p=>p.name.startsWith(joint+'/'));
     const surfaceOf=(p:typeof parts[number])=>p.glow?1:p.material==='metal'?2:
       kind==='hero'&&['head/脸','head/鼻梁','handL/掌','handR/掌'].includes(p.name)?3:
       kind==='pole'&&(p.name.startsWith('head/面')||p.name.startsWith('handR/')&&p.name!=='handR/掌')?5:
       kind==='pole'&&/蓑|箬|帽|篾|草梢|芦/.test(p.name)?4:0;
-    for(const surface of new Set(jointParts.map(surfaceOf))){
+    // 手持物（`.held()`）单独成网格：设定图不画它，上色时保留原色。
+    const keyOf=(p:typeof parts[number])=>surfaceOf(p)+(p.held?':held':'');
+    for(const key of new Set(jointParts.map(keyOf))){
+      const surface=Number(key.split(':')[0]),held=key.endsWith(':held');
       const pos:number[]=[],color:number[]=[],uvs:number[]=[],normals:number[]=[];
-      for(const part of jointParts.filter(p=>surfaceOf(p)===surface)){
+      for(const part of jointParts.filter(p=>keyOf(p)===key)){
         const rgb=[rigColorChannel(part.color>>16),rigColorChannel((part.color>>8)&255),rigColorChannel(part.color&255)];
         for(let i=0;i<part.points.length;i++){pos.push(part.points[i]-origin[i%3]);color.push(rgb[i%3]);}
         for(let i=0;i<part.points.length;i+=9){
@@ -91,12 +109,17 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
           for(let j=i;j<i+9;j+=3)uvs.push((nx>nz?p[j+2]:p[j])*2.8,(ny>nx&&ny>nz?p[j+2]:p[j+1])*2.8);
         }
       }
-      if(pos.length)batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface});
+      if(pos.length)batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
     }
     bank.set(joint,batch);
   }
   jointMeshes[kind]=bank;
   return bank;
+}
+/** 按设定图上色的几何：位置与法线不变，颜色只留明暗交给贴图，贴图坐标按骨骼原点回到模型空间算出。 */
+function paintedGeometry(entry:BankEntry,painting:Painting){
+  entry.painted??=createGeometry3D({positions:entry.positions,normals:entry.normals,colors:new Array(entry.positions.length).fill(1),uvs:painting.uvs(entry.positions,entry.origin)});
+  return entry.painted;
 }
 function quat([a,b,c]:Turn){
  const k=Math.PI/360, x=Math.sin(a*k),y=Math.sin(b*k),z=Math.sin(c*k), w=Math.cos(a*k),v=Math.cos(b*k),u=Math.cos(c*k);
@@ -117,11 +140,26 @@ export function makeFighter(g:Play3DGame,kind:Fighter){
  const litSurfaces=[{mat:solid,bounce:0},{mat:metal,bounce:.028}];
  if(kind==='hero')litSurfaces.push({mat:skin,bounce:.074});
  if(kind==='pole')litSurfaces.push({mat:reed,bounce:0},{mat:wood,bounce:0});
+ const meshes:{mesh:Mesh3D;entry:BankEntry}[]=[];
  for(const [id,{at,parent:p}] of layout){
    const parent=p?bones.get(p)!:root,prev=p?layout.get(p)!.at:[0,0,0];
    const joint=new Bone3D(); joint.name=id;joint.setPosition(at[0]-prev[0],at[1]-prev[1],at[2]-prev[2]);parent.addChild(joint);bones.set(id,joint);
-   for(const part of bank.get(id)!){const mesh=new Mesh3D(part.g,palette[part.surface]);mesh.castShadow=true;mesh.receiveShadow=true;joint.addChild(mesh);}
+   for(const part of bank.get(id)!){const mesh=new Mesh3D(part.g,palette[part.surface]);mesh.castShadow=true;mesh.receiveShadow=true;joint.addChild(mesh);meshes.push({mesh,entry:part});}
  }
+ // 设定图读好后，身体换成带画稿的几何与材质；材质沿用各自的粗糙、金属度与微光，入水变湿、受击泛白也照旧。
+ const model=figureModel(kind),paintedMaterials=new Map<Material3D,Material3D>();
+ const paint=()=>{
+   const painting=model.painting;if(!painting)return;
+   for(const {mesh,entry} of meshes){
+     if(entry.held||entry.surface===1)continue;
+     const base=palette[entry.surface];
+     let material=paintedMaterials.get(base);
+     if(!material){material=createStandardMaterial3D({vertexColors:true,map:painting.texture,roughness:base.roughness,metallic:base.metallic});paintedMaterials.set(base,material);litSurfaces.push({mat:material,bounce:litSurfaces.find(s=>s.mat===base)?.bounce??0});}
+     mesh.geometry=paintedGeometry(entry,painting);mesh.material=material;
+   }
+ };
+ if(model.painting)paint();
+ else{const waiting=waitingPaint.get(kind)??new Set();waiting.add(paint);waitingPaint.set(kind,waiting);}
  const grip=bones.get(kind==='heron'?'head':'handR')!; const tip=new Object3D();tip.name='weaponTip';
  const shell=kind==='bell'?new Object3D():undefined;
  if(shell){const at=layout.get('bellYoke')!.at;shell.setPosition(backBellCenter[0]-at[0],backBellCenter[1]-at[1],backBellCenter[2]-at[2]);bones.get('bellYoke')!.addChild(shell);}
@@ -157,9 +195,10 @@ export function makeFighter(g:Play3DGame,kind:Fighter){
    machine.update(dt);
    solid.roughness=.91-.24*wet;metal.roughness=.32-.09*wet;
    if(kind==='pole')reed.roughness=.90-.20*wet;
+   for(const [base,painted] of paintedMaterials)painted.roughness=base.roughness;
    for(const {mat,bounce} of litSurfaces){
      mat.emissive.set([bounce+white,bounce*.65+white*.91,bounce*.36+white*.75]);
      mat.emissiveIntensity=1.1;
    }
- },dispose(){new Set(palette).forEach(m=>m.dispose());}};
+ },dispose(){waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values()]).forEach(m=>m.dispose());}};
 }
