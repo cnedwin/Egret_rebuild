@@ -572,12 +572,14 @@ const RETIRED_SETTINGS = {
 };
 
 /**
- * The moves Wing asks a rigged figure for, as `wing.act` names them: idle, walk, attack, hit and die. Tripo takes five
- * presets in one task (`slash` for the attack, `hurt` and `fall`); Meshy takes moves of its library by number: 0 Idle,
- * 30 Casual_Walk, 4 Attack, 178 Hit_Reaction and 8 Dead, which name the clips of the file it makes. Read in Tripo's
- * and Meshy's API documentation on 6 December 2026.
+ * The moves Wing asks a rigged figure for, as `wing.act` names them: idle, walk, attack, hit and die. Tripo takes its
+ * presets in one task: `idle`, `walk`, `slash` for the attack and `jump`. Its `hurt` is left out: on 9 December 2026
+ * it was a fall held on the ground for 13.9 seconds, which every hit played; a figure without a clip of a hit or a
+ * death makes the move by itself in the runtime. Meshy takes moves of its library by number: 0 Idle, 30 Casual_Walk,
+ * 4 Attack, 178 Hit_Reaction and 8 Dead, which name the clips of the file it makes. Read in Tripo's and Meshy's API
+ * documentation on 6 December 2026.
  */
-const TRIPO_BIPED_MOVES = ['preset:idle', 'preset:walk', 'preset:slash', 'preset:hurt', 'preset:fall'];
+const TRIPO_BIPED_MOVES = ['preset:idle', 'preset:walk', 'preset:slash', 'preset:jump'];
 const MESHY_MOVES = [0, 30, 4, 178, 8];
 /** Tripo's one move for a rig of another body: its walk. */
 const TRIPO_WALKS = {
@@ -2271,7 +2273,8 @@ export class MultimodalByokHub {
             : order3d.find(id => cfg[id]?.apiKey);
 
       // A service's own command-line tool the creator signed in to makes it, from the game's own model of the slot.
-      if (isModelCli(chosen3d)) return makeCliModel(chosen3d, { projectDir, slotId, label, prompt: effectivePrompt });
+      if (isModelCli(chosen3d))
+        return makeCliModel(chosen3d, { projectDir, slotId, label, prompt: effectivePrompt, rig });
       // Each service makes the model as its interface does now (`modelService`), and Wing follows the task to its GLB.
       if (['tripo', 'meshy', 'hunyuan3d', 'rodin'].includes(chosen3d) && cfg[chosen3d]?.apiKey) {
         const spec = CATALOG_MAP.get(chosen3d);

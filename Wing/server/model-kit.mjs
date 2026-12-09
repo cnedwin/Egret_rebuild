@@ -27,7 +27,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // Materials, shading, faceted rocks and hulls and the world look, before the kit said its version.
   '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743',
   // Kit version 2: the same, saying its version.
-  'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887'
+  'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887',
+  // Kit version 3 as first given: painting from a model sheet, before it kept where the sheet's figures lie.
+  'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420'
 ]);
 
 /** The kit as Wing writes it into a game. */

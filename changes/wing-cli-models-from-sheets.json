@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "A 3D service makes a figure from its model sheet, rigged, lighter and facing the right way",
+    "body": "When the creator makes a slot's model with Tripo's or Meshy's command-line tool, Wing now gives the tool the figure's model sheet, cut by the playtest, instead of the game's own toy-like stand-in. With Tripo a figure is rigged as its body and given idle, walk, slash and jump; every model's pictures are made 1024 pixels, which took a guardian from 12.7 MB to 2.8 MB, and the model is turned to face the way Wing's models do. Tripo's hurt clip, a fall held on the ground for 13.9 seconds, is no longer asked for. In the game a figure fits its stand-in's height, and a clip too long for its move plays faster."
+  },
+  "zh": {
+    "title": "3D 服务照设定图做角色，绑好骨骼、体积更小、朝向正确",
+    "body": "创作者用 Tripo 或 Meshy 的命令行工具做槽位模型时，Wing 现在交给工具的是试玩裁出的角色设定图，而不是游戏里像玩具的替身。用 Tripo 时，角色按身体类型绑骨骼，并配上待机、走路、挥砍、跳跃；每个模型的贴图都缩到 1024 像素，一个守关者因此从 12.7 MB 降到 2.8 MB；模型也会转到和 Wing 的模型同一个朝向。不再要 Tripo 的受击动作：它是倒地后在地上停 13.9 秒。在游戏里，角色按替身的高度缩放，过长的动作片段会加速播完。"
+  }
+}

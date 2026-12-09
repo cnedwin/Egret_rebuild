@@ -4,9 +4,16 @@
 //
 // Wing makes a model with one only when the creator asks for a slot's model in the art panel: what the creator clicks
 // is the go-ahead to spend. After a game is made Wing says how many slots wait and, for Tripo, what one costs, from the
-// tool's own dry run, which spends nothing. A model is made from the front and the back of the game's own model of
-// the slot, as a playtest drew them (`server/model-check.mjs`), so that it keeps the shape and colours the game was
-// built with; without them, from the slot's description.
+// tool's own dry run, which spends nothing. A figure built to a model sheet is made from the sheet's front and back,
+// cut from it by a playtest; any other model from the front and the back of the game's own model of the slot, as a
+// playtest drew them (`server/model-check.mjs`), so that it keeps the shape and colours the game was built with;
+// without them, from the slot's description.
+//
+// With Tripo, a slot of a figure (`"rig": true`) is then rigged as the tool finds its body and given the clips a game's
+// figures share, playing in place; every model's pictures are made 1024 pixels as JPEG; and the model, which Tripo
+// makes facing +x, is turned to face +z as Wing's models do. A run of tripo-cli 0.7.2 on 9 December 2026 made a model
+// of 12.7 MB with its pictures at 4096, 2.8 MB at 1024, and its clip `hurt` was a fall held on the ground for 13.9
+// seconds, so it is not asked for: a figure without a clip of a move makes the move by itself in the runtime.
 //
 // The commands and their options are as the tools' documents describe them on 7 December 2026: tripo-cli 0.9.0
 // (developers.tripo3d.com/en/docs/cli.md) and meshy-cli (docs.meshy.ai/en/api/cli). The tests run stand-in tools; no
@@ -16,6 +23,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MODEL_VIEWS, viewName } from './model-check.mjs';
 
+/** The most triangles a model is made with: a figure of the size Tripo makes at its best, for a game on a phone. */
+const FACE_LIMIT = 20000;
+
+/**
+ * The clips a rigged figure is given, by the body Tripo finds: what `wing.act` and a moving thing play. A biped walks,
+ * stands, slashes and jumps; another body walks or marches as its kind does. Hits and deaths are left to the runtime.
+ */
+export function tripoClips(body) {
+  if (body === 'biped') return ['preset:idle', 'preset:walk', 'preset:slash', 'preset:jump'];
+  if (['quadruped', 'hexapod', 'octopod'].includes(body)) return ['preset:idle', `preset:${body}:walk`];
+  if (['serpentine', 'aquatic'].includes(body)) return ['preset:idle', `preset:${body}:march`];
+  return ['preset:idle'];
+}
+
 /** The tools, by the name AI Center gives the choice of each. */
 export const MODEL_CLIS = {
   'tripo-cli': {
@@ -24,8 +45,68 @@ export const MODEL_CLIS = {
     install: 'npm install -g tripo-cli',
     signIn: 'tripo login --region cn',
     signedIn: ['whoami'],
-    make: (inputs, out) => ['make', ...inputs, '--json', '--no-open', '--yes', '-o', out],
+    make: (inputs, out) => [
+      'make',
+      ...inputs,
+      '-p',
+      `face_limit=${FACE_LIMIT}`,
+      '--json',
+      '--no-open',
+      '--yes',
+      '-o',
+      out
+    ],
     estimate: inputs => ['make', ...inputs, '--dry-run', '--json', '--no-open'],
+    // Whether a model can be rigged, and as what body: the check's task, read back.
+    check: task => ['anim', 'check', task, '--json', '--no-open', '--yes'],
+    read: task => ['task', 'get', task, '--json'],
+    rig: (task, body, out) => [
+      'anim',
+      'rig',
+      task,
+      '--rig-type',
+      body,
+      '--out-format',
+      'glb',
+      '--json',
+      '--no-open',
+      '--yes',
+      '-o',
+      out
+    ],
+    clips: (task, body, out) => [
+      'anim',
+      'retarget',
+      task,
+      '--animation',
+      ...tripoClips(body),
+      '--animate-in-place',
+      '--out-format',
+      'glb',
+      '--json',
+      '--no-open',
+      '--yes',
+      '-o',
+      out
+    ],
+    slim: (task, out) => [
+      'model',
+      'convert',
+      task,
+      '--format',
+      'GLTF',
+      '--texture-size',
+      '1024',
+      '--texture-format',
+      'JPEG',
+      '--json',
+      '--no-open',
+      '--yes',
+      '-o',
+      out
+    ],
+    // Tripo's models face +x: turned by this many degrees about the vertical, they face +z.
+    facing: -90,
     // `tripo make front.png back.png` makes a model from the two.
     images: 2,
     exits: {
@@ -205,6 +286,8 @@ export function viewsOfSlot(projectDir, slotId) {
     for (const file of fs.readdirSync(dir)) {
       const match = /^(.*)-front\.png$/.exec(file);
       if (!match || (match[1] !== name && !match[1].startsWith(name + '-'))) continue;
+      // A sheet's figures are not views of the game's model (see `sheetViewsOfSlot`).
+      if (match[1].endsWith('-sheet')) continue;
       const back = path.join(dir, `${match[1]}-back.png`);
       if (!fs.existsSync(back)) continue;
       const front = path.join(dir, file);
@@ -215,10 +298,64 @@ export function viewsOfSlot(projectDir, slotId) {
   return best ? best.files : [];
 }
 
-/** What a tool is given to make a slot's model from: the game's own views of it, or its description. */
+/**
+ * The newest front and back of a slot's model sheet, cut from the sheet by a playtest as `<slot>-sheet-front.png` and
+ * `<slot>-sheet-back.png`, named so a tool knows each view by its name. Empty when the slot's figure has no sheet.
+ */
+export function sheetViewsOfSlot(projectDir, slotId) {
+  const root = path.join(projectDir, '.wing', 'studio', 'playtest');
+  if (!fs.existsSync(root)) return [];
+  const name = viewName(slotId);
+  let best = null;
+  for (const round of fs.readdirSync(root)) {
+    const front = path.join(root, round, MODEL_VIEWS, `${name}-sheet-front.png`);
+    const back = path.join(root, round, MODEL_VIEWS, `${name}-sheet-back.png`);
+    if (!fs.existsSync(front) || !fs.existsSync(back)) continue;
+    const time = fs.statSync(front).mtimeMs;
+    if (!best || time > best.time) best = { time, files: [front, back] };
+  }
+  return best ? best.files : [];
+}
+
+/** What a tool is given to make a slot's model from: its sheet, the game's own views of it, or its description. */
 function inputsFor(spec, { projectDir, slotId, prompt }) {
+  const sheet = sheetViewsOfSlot(projectDir, slotId).slice(0, spec.images);
+  if (sheet.length) return { inputs: sheet, from: 'sheet' };
   const views = viewsOfSlot(projectDir, slotId).slice(0, spec.images);
   return views.length ? { inputs: views, from: 'views' } : { inputs: [String(prompt || slotId)], from: 'prompt' };
+}
+
+/**
+ * A `.glb` turned about the vertical by `degrees`: its scenes' roots put under one new node of that turn, so its
+ * meshes, skins and clips are as they were. Null when the bytes are not a glTF binary.
+ */
+export function turnGlb(bytes, degrees) {
+  const data = Buffer.from(bytes);
+  if (data.length < 20 || data.readUInt32LE(0) !== 0x46546c67 || data.readUInt32LE(16) !== 0x4e4f534a) return null;
+  const jsonLength = data.readUInt32LE(12);
+  let json;
+  try {
+    json = JSON.parse(data.subarray(20, 20 + jsonLength).toString('utf8'));
+  } catch {
+    return null;
+  }
+  const half = (degrees * Math.PI) / 360;
+  json.nodes = Array.isArray(json.nodes) ? json.nodes : [];
+  for (const scene of Array.isArray(json.scenes) ? json.scenes : []) {
+    json.nodes.push({ name: 'facing', rotation: [0, Math.sin(half), 0, Math.cos(half)], children: scene.nodes || [] });
+    scene.nodes = [json.nodes.length - 1];
+  }
+  let text = JSON.stringify(json);
+  while (Buffer.byteLength(text) % 4) text += ' ';
+  const head = Buffer.alloc(20);
+  const body = Buffer.from(text);
+  const rest = data.subarray(20 + jsonLength);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + body.length + rest.length, 8);
+  head.writeUInt32LE(body.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, body, rest]);
 }
 
 /**
@@ -248,12 +385,28 @@ function newestGlb(dir) {
   return best?.file ?? null;
 }
 
+/** The `.glb` a step of a tool left: the one its answer names, else the newest under its folder. */
+function glbOf(answer, out) {
+  const named = valuesOf(answer, (_, value) => typeof value === 'string' && /\.glb$/i.test(value))
+    .map(file => (path.isAbsolute(file) ? file : path.join(out, file)))
+    .find(file => fs.existsSync(file));
+  return named || newestGlb(out);
+}
+
+/** The task a tool's answer names. */
+const taskOf = answer => (typeof answer?.task_id === 'string' ? answer.task_id : null);
+
 /**
  * Makes a slot's model with a tool the creator signed in to, and keeps it in the game's `assets/`: as the art panel's
- * result for a slot, `{ provider, kind, url, glbUrl, previewUrl?, credits, from, message }`. Throws with what to do
- * when the tool is missing, not signed in or fails.
+ * result for a slot, `{ provider, kind, url, glbUrl, previewUrl?, credits, from, rigged?, clips?, message }`. A slot of
+ * a figure (`rig`) is rigged and given its clips where the tool can; its pictures are made smaller and it is turned to
+ * face +z. A later step that fails leaves the model of the step before, and says so. Throws with what to do when the
+ * tool is missing, not signed in or makes no model.
  */
-export async function makeCliModel(id, { projectDir, slotId, label, prompt, env, timeoutMs = MAKE_TIMEOUT_MS } = {}) {
+export async function makeCliModel(
+  id,
+  { projectDir, slotId, label, prompt, rig = false, env, timeoutMs = MAKE_TIMEOUT_MS } = {}
+) {
   const spec = MODEL_CLIS[id];
   const status = await modelCliStatus(id, { env });
   if (!status.installed || !status.signedIn) throw new Error(status.problem);
@@ -261,32 +414,90 @@ export async function makeCliModel(id, { projectDir, slotId, label, prompt, env,
   const stamp = Date.now();
   const out = path.join(projectDir, '.wing', 'studio', 'cli-models', `${viewName(slotId)}-${stamp}`);
   fs.mkdirSync(out, { recursive: true });
-  const run = await runProgram(status.program, spec.make(inputs, out), { timeoutMs, cwd: projectDir, env });
-  if (run.timedOut) throw new Error(`${spec.name} 等了 ${Math.round(timeoutMs / 60000)} 分钟还没做完`);
-  if (run.code !== 0) {
-    const said = run.stderr.trim().split(/\r?\n/).at(-1) || run.stdout.trim().split(/\r?\n/).at(-1) || '';
-    throw new Error(
-      `${spec.name} 没有做成「${label || slotId}」的模型：${spec.exits[run.code] || said || `退出码 ${run.code}`}`
-    );
-  }
-  const answer = lastJson(run.stdout);
-  const named = valuesOf(answer, (_, value) => typeof value === 'string' && /\.glb$/i.test(value))
-    .map(file => (path.isAbsolute(file) ? file : path.join(out, file)))
-    .find(file => fs.existsSync(file));
-  const glb = named || newestGlb(out);
+  const name = label || slotId;
+  const said = run => run.stderr.trim().split(/\r?\n/).at(-1) || run.stdout.trim().split(/\r?\n/).at(-1) || '';
+  const why = run =>
+    run.timedOut
+      ? `等了 ${Math.round(timeoutMs / 60000)} 分钟还没做完`
+      : spec.exits[run.code] || said(run) || `退出码 ${run.code}`;
+  const step = (args, folder = out) =>
+    runProgram(status.program, args, { timeoutMs, cwd: projectDir, env }).then(run => ({
+      run,
+      answer: run.code === 0 && !run.timedOut ? lastJson(run.stdout) : null,
+      folder
+    }));
+  const made = await step(spec.make(inputs, out));
+  if (made.run.timedOut) throw new Error(`${spec.name} 等了 ${Math.round(timeoutMs / 60000)} 分钟还没做完`);
+  if (made.run.code !== 0) throw new Error(`${spec.name} 没有做成「${name}」的模型：${why(made.run)}`);
+  let glb = glbOf(made.answer, out);
   if (!glb) throw new Error(`${spec.name} 做完了，但没有留下 .glb 模型文件`);
+  // The picture of the model as made is beside the first model: the later steps leave none.
+  const first = glb;
+  let task = taskOf(made.answer);
+  let credits = creditsOf(made.answer);
+  const add = answer => {
+    const spent = creditsOf(answer);
+    if (spent !== null) credits = (credits ?? 0) + spent;
+  };
+  const notes = [];
+  let rigged = null;
+  // A figure: its body found by the tool's check, rigged as that body, and given the clips of its kind.
+  if (rig && spec.rig && task) {
+    const checked = await step(spec.check(task));
+    const read = checked.answer && taskOf(checked.answer) ? await step(spec.read(taskOf(checked.answer))) : null;
+    const output = read?.answer?.output || {};
+    if (!checked.answer || !read?.answer) notes.push(`没能检查能否绑骨：${why((read || checked).run)}`);
+    else if (output.riggable === false) notes.push('Tripo 认为这个模型绑不了骨骼，保留未绑骨的模型');
+    else {
+      const body = typeof output.rig_type === 'string' ? output.rig_type : 'biped';
+      const boned = await step(spec.rig(task, body, path.join(out, 'rig')), path.join(out, 'rig'));
+      if (!boned.answer) notes.push(`没有绑上骨骼：${why(boned.run)}`);
+      else {
+        add(boned.answer);
+        task = taskOf(boned.answer) || task;
+        glb = glbOf(boned.answer, boned.folder) || glb;
+        rigged = { body, clips: [] };
+        const moving = await step(spec.clips(task, body, path.join(out, 'clips')), path.join(out, 'clips'));
+        if (!moving.answer) notes.push(`绑了骨骼，但没有配上动作：${why(moving.run)}`);
+        else {
+          add(moving.answer);
+          task = taskOf(moving.answer) || task;
+          glb = glbOf(moving.answer, moving.folder) || glb;
+          rigged.clips = tripoClips(body).map(clip => clip.replace(/^preset:/, ''));
+        }
+      }
+    }
+  }
+  // Its pictures made smaller: a model's textures were three of 4096 pixels square, 10.7 of its 11.4 MB.
+  if (spec.slim && task) {
+    const slim = await step(spec.slim(task, path.join(out, 'slim')), path.join(out, 'slim'));
+    if (!slim.answer) notes.push(`贴图没有缩小：${why(slim.run)}`);
+    else {
+      add(slim.answer);
+      glb = glbOf(slim.answer, slim.folder) || glb;
+    }
+  }
   const assets = path.join(projectDir, 'assets');
   fs.mkdirSync(assets, { recursive: true });
   const file = `${viewName(slotId)}-${stamp}.glb`;
-  fs.copyFileSync(glb, path.join(assets, file));
+  const turned = spec.facing ? turnGlb(fs.readFileSync(glb), spec.facing) : null;
+  if (turned) fs.writeFileSync(path.join(assets, file), turned);
+  else fs.copyFileSync(glb, path.join(assets, file));
   const base = `/games-live/${path.basename(projectDir)}/assets/`;
-  const preview = path.join(path.dirname(glb), 'preview.png');
+  const preview = [path.join(path.dirname(first), 'preview.png'), ...valuesOf(made.answer, key => key === 'preview')]
+    .map(found => String(found))
+    .find(found => fs.existsSync(found));
   let previewUrl;
-  if (fs.existsSync(preview)) {
+  if (preview) {
     fs.copyFileSync(preview, path.join(assets, `${viewName(slotId)}-${stamp}-preview.png`));
     previewUrl = base + `${viewName(slotId)}-${stamp}-preview.png`;
   }
-  const credits = creditsOf(answer);
+  const source = from === 'sheet' ? '按它的设定图' : from === 'views' ? '按游戏里这个模型的正面和背面' : '按描述';
+  const moves = rigged?.clips.length
+    ? `，绑上骨骼并配了 ${rigged.clips.join('、')} 动作`
+    : rigged
+      ? '，绑上了骨骼'
+      : '';
   return {
     provider: spec.name,
     kind: 'model3d',
@@ -295,8 +506,9 @@ export async function makeCliModel(id, { projectDir, slotId, label, prompt, env,
     ...(previewUrl ? { previewUrl } : {}),
     credits,
     from,
-    message: `已由 ${spec.name} ${from === 'views' ? '按游戏里这个模型的正面和背面' : '按描述'}做好「${label || slotId}」的模型${
-      credits !== null ? `，用了 ${credits} 点` : ''
+    ...(rigged ? { rigged: rigged.body, clips: rigged.clips } : {}),
+    message: `已由 ${spec.name} ${source}做好「${name}」的模型${moves}${credits !== null ? `，用了 ${credits} 点` : ''}${
+      notes.length ? `。${notes.join('；')}` : ''
     }`
   };
 }
@@ -313,5 +525,5 @@ export async function cliModelsNote(id, { projectDir, waiting = [], env } = {}) 
   const { credits } = await estimateCliModel(id, { projectDir, slotId: first.id, prompt: first.prompt, env });
   return `🧊 已选 ${status.name}：${waiting.length} 个模型槽位等着做${
     credits !== null ? `，按它的预估每个约 ${credits} 点` : ''
-  }。为免自动扣点，Wing 不会自己去做：在美术面板逐个点「生成 3D 模型」，它会照游戏里的模型来做`;
+  }。为免自动扣点，Wing 不会自己去做：在美术面板逐个点「生成 3D 模型」，它会照角色的设定图或游戏里的模型来做`;
 }
