@@ -35,7 +35,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 - **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，挂载项目所选的引擎进行跑帧检查；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
 
 ### 6. 🖥️ 免环境独立桌面客户端（`.exe` / `.dmg`）、崩溃守护与 OTA 热更新（P2）
-- **免 Node 环境双击即装即用**：提供原生 Win64 安装向导编译器（`npm run build:desktop` 生成约 `50 MB` 单文件 `EgretWing-Setup-x64.exe`）以及跨平台 **Tauri v2** / **Electron** 工程配置（支持 Windows `.exe` 与 分别适配 Apple Silicon 和 Intel 的 macOS `.dmg`）。
+- **Windows 安装包。** `npm run build:desktop` 生成带版本号的 x64 安装包，内置 Node.js。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
 - **桌面更新。** 剧场可以查询更新。在线安装更新和回滚写入暂时关闭，等待接入可信发布者签名。
 
@@ -49,6 +49,8 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 ## 快速启动
 
 Wing 0.9 Beta（`0.9.0-beta.1`）内置白鹭引擎 7.0.7，可离线使用。游戏项目也可从项目菜单选择通过校验的已发布引擎。
+
+Windows x64 用户可从 Beta 发行页下载 `EgretWing-Setup-0.9.0-beta.1-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 0.9 Beta 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0-beta.1)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
