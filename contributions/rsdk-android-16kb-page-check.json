@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-android-16kb-page-check.json",
+      "originRole": "First-party changelog entry for the Android 16 KB page compatibility checker, its use in the Android workflows and the documented build configuration; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/check-page-alignment.mjs",
+      "originRole": "First-party Node checker that reads APK, AAB and AAR files or directories and reports 64-bit Android libraries whose PT_LOAD alignment, PT_GNU_RELRO end or stored APK offset is incompatible with 16 KB memory pages. Independently written from the ELF-64 object file format and the PKWARE ZIP application note, with the compliance conditions taken from the Android developer guide on 16 KB page sizes as read on 2026-12-10; no third-party code was copied; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/native/android-page-alignment.test.mjs",
+      "originRole": "First-party Node validation of the 16 KB page checker on ELF and ZIP bytes that the test builds itself: 16 KB and 4 KB alignment, misaligned stored APK entries, deflated AAB entries, ZIP64 directories, unpacked directories, RELRO pages and malformed or unreadable inputs; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
