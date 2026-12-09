@@ -661,8 +661,9 @@ export class AgentOrchestrator {
     } catch {}
     return () => {
       beat();
+      // The film takes its last pictures on its own; nothing of it is waited for, and nothing of it fails the build.
       try {
-        film();
+        Promise.resolve(film()).catch(() => {});
       } catch {}
     };
   }
