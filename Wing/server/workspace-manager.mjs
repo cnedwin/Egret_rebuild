@@ -72,14 +72,26 @@ function writeJsonAtomic(filePath, data) {
   fs.renameSync(tmp, filePath);
 }
 
-export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups'])) {
+/**
+ * What a copy of a game leaves out, by its path in the game: the films of the game's builds (`build-film.mjs`), up to
+ * several hundred megabytes of how the original was made, which a fork has no use for and would copy on the server's
+ * thread.
+ */
+export const COPY_LEAVES_OUT = new Set(['.wing/film']);
+
+/**
+ * Copies the folder `src` into `dest`, but the folders named in `skipNames` wherever they lie and the paths of
+ * `leaveOut`, from `src` with forward slashes.
+ */
+export function copyDirRecursiveSync(src, dest, skipNames = new Set(['backups']), leaveOut = COPY_LEAVES_OUT, at = '') {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (skipNames.has(entry.name)) continue;
+    const rel = at ? `${at}/${entry.name}` : entry.name;
+    if (skipNames.has(entry.name) || leaveOut.has(rel)) continue;
     const s = path.join(src, entry.name);
     const d = path.join(dest, entry.name);
     if (entry.isDirectory()) {
-      copyDirRecursiveSync(s, d, skipNames);
+      copyDirRecursiveSync(s, d, skipNames, leaveOut, rel);
     } else if (entry.isFile()) {
       fs.copyFileSync(s, d);
     }

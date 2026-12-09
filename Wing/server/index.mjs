@@ -380,7 +380,10 @@ export async function createWingServer(options = {}) {
   const jobs = new BuildJobs({
     file: path.join(homeDir, 'builds.json'),
     onChange: snapshot => {
-      if (!RUNNING_BUILD.has(snapshot.state)) films.settle(snapshot);
+      // A film that cannot be moved or pruned never keeps the build's news from the workbench.
+      try {
+        if (!RUNNING_BUILD.has(snapshot.state)) films.settle(snapshot);
+      } catch {}
       sendBuild(snapshot);
     },
     stallMs: () => {
@@ -406,8 +409,13 @@ export async function createWingServer(options = {}) {
       .sort((a, b) => a - b);
     return delays.length ? Math.max(1, Math.round(delays[Math.floor(delays.length / 2)] / 60000)) : null;
   }
-  // The films of builds that ended while Wing was closed go to their games.
-  for (const build of jobs.list().recent) films.settle(build);
+  // The films of builds that ended while Wing was closed go to their games; one that cannot does not keep Wing from
+  // starting.
+  for (const build of jobs.list().recent) {
+    try {
+      films.settle(build);
+    } catch {}
+  }
 
   const orchestrator = new AgentOrchestrator({
     gamesRoot,
@@ -2252,6 +2260,7 @@ export async function createWingServer(options = {}) {
     films,
     async close() {
       jobs.close();
+      films.close();
       for (const client of wss.clients) client.terminate();
       await new Promise(r => wss.close(r));
       await new Promise(r => server.close(r));
