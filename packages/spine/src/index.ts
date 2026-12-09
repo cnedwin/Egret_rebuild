@@ -42,4 +42,9 @@ export type {
 } from './instanceTypes.js';
 
 export { createSpineDisplay } from './display.js';
-export type { SpineDisplayOptions, SpineDisplayStatus, SpineDisplay } from './displayTypes.js';
+export type {
+  SpineDisplayOptions,
+  SpineDisplayStatus,
+  SpineDisplay,
+  SpineBoneFollowOptions
+} from './displayTypes.js';

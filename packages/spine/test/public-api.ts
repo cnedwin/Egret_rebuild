@@ -27,7 +27,17 @@ import {createSpineDisplay} from '@egret/spine';
 import type {SpineDisplay,SpineDisplayOptions,SpineDisplayStatus} from '@egret/spine';
 const displayOptions:SpineDisplayOptions={colorProfile:'egret-shared-linear/1',maxCommands:256,maxVertices:65536,maxIndices:196608};
 const display:SpineDisplay=createSpineDisplay(player,scope,displayOptions),displayStatus:SpineDisplayStatus=display.getStatus();
-engine.stage.addChild(display.node);display.node.x=10;display.node.visible=false;void displayStatus;display.dispose();
+engine.stage.addChild(display.node);display.node.x=10;display.node.visible=false;void displayStatus;
+import type {SpineBoneFollowOptions} from '@egret/spine';
+const followOptions:SpineBoneFollowOptions={rotation:false,scale:true};
+const follower:DisplayObjectContainer=display.followBone('hand',followOptions);declare const badge:DisplayObject;follower.addChild(badge);
+display.setCullView({x:0,y:0,width:640,height:360},32);display.setCullView(undefined);
+const culledNow:boolean=displayStatus.culled,followerCount:number=displayStatus.followers;void [culledNow,followerCount];
+// @ts-expect-error Follow options are booleans.
+display.followBone('hand',{rotation:'no'});
+// @ts-expect-error A cull view is a rectangle of the stage.
+display.setCullView({width:640,height:360});
+display.dispose();
 
 import {Mesh2D} from '@egret/engine';
 import type {AssetLease,Texture,SharedGeometry2D,DisplayObject} from '@egret/engine';

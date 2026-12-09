@@ -816,7 +816,16 @@ export function createSpineInstance(asset: SpineAsset, scope: Scope, options?: S
         if (command.kind === 'rate') nextRate = command.value;
         if (command.kind === 'paused') nextPaused = command.value;
       }
-      const delta = nextPaused ? 0 : value.deltaSeconds * nextRate;
+      // Opt-in culling. Out of view, a tick with nothing to apply takes the tick and changes nothing else: no time,
+      // no event, no drawing. One with commands applies them with no time and draws, so a move into view is seen.
+      const outOfView = drawSink?.culled() ?? false;
+      if (outOfView && commands.length === 0) {
+        tickId = value.tickId;
+        clockElapsed = value.elapsedSeconds;
+        committed = freeze({ ...committed, tickId, events: EMPTY_EVENTS });
+        return instance.getSnapshot();
+      }
+      const delta = nextPaused || outOfView ? 0 : value.deltaSeconds * nextRate;
       if (
         !Number.isFinite(delta) ||
         segmentsOf(delta) > maxSegments ||

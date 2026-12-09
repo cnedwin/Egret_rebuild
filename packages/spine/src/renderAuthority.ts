@@ -11,6 +11,8 @@ export interface SpineDrawCandidate {
 }
 export interface SpineDrawSink {
   prepare(skeleton: Skeleton): SpineDrawCandidate;
+  /** Whether the drawing is out of its opt-in cull view now. Runs no caller code. */
+  culled(): boolean;
   dispose(): void;
 }
 /**
