@@ -38,6 +38,7 @@ const uiScrollControlTypes = [
   'ScrollAxis',
   'ScrollControl',
   'ScrollControlOptions',
+  'ScrollPanOptions',
   'ScrollThumb',
   'ScrollThumbOptions',
   'ScrollWheelOptions'

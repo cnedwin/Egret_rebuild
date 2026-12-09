@@ -16,7 +16,7 @@ They own state only. A control adds no listener of the page, draws nothing and d
 | `createToggleControl` | Checked | An activation flips it |
 | `createSelectionGroup` | One selected key of several | An activation of an item, or movement among them |
 | `createRangeControl` | One value out of a range | A press on the track, a drag from there, or a call |
-| `createScrollControl` | The offset of one axis of a viewport | The wheel, a drag of the scrollbar thumb, or a call |
+| `createScrollControl` | The offset of one axis of a viewport | The wheel, a drag of the scrollbar thumb or of the content, or a call |
 | `createTextFieldControl` | The text of a field, and whether it is being edited | An activation opens an editor over it |
 
 Every control has `enabled`, `setEnabled` and `dispose`. After `dispose` its methods throw `UI_CONTROL_CLOSED` and its subscriptions are gone. Options that are not sound are refused with `UI_CONTROL_OPTIONS`.
@@ -153,7 +153,29 @@ With `wheel`, a wheel over the viewport or a descendant scrolls by the deltas of
 
 With `thumb`, one contact on the thumb drags it along a track of `trackLength`, and the offset follows in proportion; a second contact is refused. `scroll.thumb` gives where to draw it: `start` and `length` on the track. The length is the share of the content that shows, never shorter than `minimumLength` (16 by default) nor longer than the track. `dragging` and `onDragChange` report the drag. Cancellation, disabling, disposal and a thumb that leaves the stage all end it.
 
-Panning the content with a finger is a gesture. It needs arbitration against the presses of what is inside the viewport, and is not recognized by this control.
+### Panning the content
+
+With `pan`, a contact that begins on the viewport or on anything inside it drags the content, on empty space or on a row alike:
+
+```js
+const scroll = createScrollControl({
+  viewportLength: 140,
+  contentLength: rows * rowHeight,
+  pan: { input, target: viewport },
+  onScroll: offset => { content.y = -offset; },
+  onPanChange: panning => paintScrollbar(panning),
+});
+```
+
+`pan.target` is the viewport, which stays where it is while its content scrolls: the clipped container, not the content. A contact pans once it has gone further than `pan.slop` stage units, 12 by default, the distance of a [tap](multi-pointer-input.md). A shorter one stays a press of what it began on, so a tap on a row still activates the row. From then on the content follows the contact one for one, along the axis, from where the contact was when it passed the slop: it does not jump. At either end the content stops and the contact goes on; the content moves again as soon as the contact turns back. There is no momentum: the content stays where the release leaves it. `panning` and `onPanChange` report the pan.
+
+`pan.pointerTypes` names the kinds of pointer that pan, `['touch']` by default. Add `'mouse'` to drag with a mouse, as on a kiosk or a game where the cursor stands for a finger, and `'pen'` for a stylus. A wheel, the thumb, the keys and the semantic tree behave as before: a pan is one more way to move the same offset.
+
+When a pan takes a contact, an [action control](#movement-and-action) holding it, a button, a toggle or an item of a selection group, lets its press go at once and its release activates nothing, wherever it ends. A contact that begins on a range control, a movement control or the thumb of a scrollbar inside the viewport belongs to that control and never pans. One contact pans at a time; a second is left to what it began on.
+
+Viewports nest. A contact that begins in several goes to the innermost one whose axis it moved along; one it moved across first, such as a sideways swipe over a vertical list, is left to a viewport outside it. A viewport already at its end in the direction the contact goes hands the contact to a viewport outside it that can still move, as the wheel does; with none outside, it keeps the contact, so that the drag presses nothing.
+
+A list of a [UI root](ui-data-panel.md) pans from the `target` of its handle, the display object that holds its rows: `pan: { input, target: list.target }`, with `onScroll` calling `list.setScrollOffset(offset)` and publishing the root. The rows of a managed list are recycled as they leave the viewport, and the contact belongs to the row it began on, so a pan that begins on a row ends when that row leaves the list, as when the finger is dragged past the list's edge. The list keeps the offset it reached.
 
 ## Text field
 
@@ -244,6 +266,7 @@ A skin has one name for each state, not one for each combination. A control that
 | [`tests/ui/ui-state-controls.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-state-controls.test.mjs), 13 cases | Hover, toggle and selection on a genuine Engine, a strict TypeScript consumer and the exports |
 | [`tests/ui/ui-row-target.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-row-target.test.mjs), 4 cases | A hover control and an action control on the display object a row binding is given, on a genuine Engine and a genuine UI root: a row that scrolls away, a row that is bound again, and a strict TypeScript consumer |
 | [`tests/ui/ui-scroll-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-control.test.mjs), 13 cases | The scroll position on a genuine Engine: range, wheel units, nested viewports, the thumb and its drag, and a strict TypeScript consumer |
+| [`tests/ui/ui-scroll-pan.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-pan.test.mjs), 10 cases | Panning on a genuine Engine: the slop, touch, mouse and pen, a button pressed and a button whose press a pan takes, swipes across the axis, nested viewports and the hand-over at an end, a slider and a thumb inside the viewport, disabling and disposal, the wheel and keys beside a pan, a genuine UI root whose list pans from a row, refused options, and a strict TypeScript consumer |
 | [`examples/ui-controls/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-controls/verify.mjs), 7 scenarios | A real page in headless Chromium with software WebGL2: mouse, touch and keys injected through the automation protocol, among them a key that is held, a hold that loses the focus, and the colour each state is painted with. Four further scenarios of the same file check the [semantic projection](ui-semantics.md) |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs), 9 scenarios | The scroll control in a real page: the wheel, the hand-over to the page, a drag of the thumb, and its keys with their hand-over to the page |
 | [`tests/ui/ui-range-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-range-control.test.mjs), 11 cases | The value in a range on a genuine Engine: the press, the drag and its ends, a second contact, tracks that are inset, vertical and scaled, the values of a range whose far end is no whole step, steps, a disabled control, its keys through the keyboard input, its semantic node, and a strict TypeScript consumer |
@@ -263,7 +286,8 @@ Twenty-nine faults were written into the built hover, toggle and selection code 
 - A slider is moved through its keys once it holds the focus, which is how a reader moves an ARIA slider. A request that names a value, as some assistive technology on phones sends, is not carried.
 - Hardware GPUs, WebGPU, Edge as installed, Safari, Firefox and a real phone were not run for these controls.
 - The [semantic projection](ui-semantics.md) gives these controls roles, names and states, checked against the accessibility tree of headless Chromium. No screen reader or other assistive technology was run.
-- A finger does not pan a scroll viewport: that gesture and its arbitration with presses remain in #90.
+- A pan has no momentum and no elastic overscroll: the content stops at either end and where the release leaves it. A pan of a managed list that begins on a row ends when that row leaves the list.
+- Panning was checked with contacts injected into a genuine Engine in Node. No real finger, mouse or pen moved a pan in a browser.
 - A real input method, a real on-screen keyboard and the system clipboard were not run for the text field: its composition was driven through Chromium's protocol.
 - The text field is not the editor of the managed UI: [native editing](native-text-editing.md) in a managed row keeps its own contract. The virtual list is not built from these controls.
 - A selection over the recycled rows of a virtual list is the list's own subject, not this group's.

@@ -61,6 +61,7 @@ export type {
   ScrollAxis,
   ScrollControl,
   ScrollControlOptions,
+  ScrollPanOptions,
   ScrollThumb,
   ScrollThumbOptions,
   ScrollWheelOptions

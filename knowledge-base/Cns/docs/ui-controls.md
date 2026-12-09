@@ -16,7 +16,7 @@
 | `createToggleControl` | 是否选中 | 一次激活使其翻转 |
 | `createSelectionGroup` | 若干键中被选中的一个 | 激活某一项，或在各项之间移动 |
 | `createRangeControl` | 范围内的一个值 | 按在轨道上、从那里拖动，或调用 |
-| `createScrollControl` | 视口某一轴的偏移 | 滚轮、拖动滚动条滑块，或直接调用 |
+| `createScrollControl` | 视口某一轴的偏移 | 滚轮、拖动滚动条滑块或内容，或直接调用 |
 | `createTextFieldControl` | 文本框的文字，以及是否正在编辑 | 一次激活在它上方打开编辑器 |
 
 每个控件都有 `enabled`、`setEnabled` 和 `dispose`。`dispose` 之后它的方法抛出 `UI_CONTROL_CLOSED`，订阅全部解除。不合法的选项以 `UI_CONTROL_OPTIONS` 拒绝。
@@ -153,7 +153,29 @@ const scroll = createScrollControl({
 
 给出 `thumb` 时，滑块上的一个触点沿长度为 `trackLength` 的轨道拖动它，偏移按比例跟随；第二个触点会被拒绝。`scroll.thumb` 给出滑块该画在哪里：轨道上的 `start` 和 `length`。长度是可见内容所占的比例，不短于 `minimumLength`（默认 16），也不超过轨道。`dragging` 和 `onDragChange` 报告拖动状态。取消、禁用、释放以及滑块离开舞台都会结束拖动。
 
-用手指平移内容是一种手势，需要与视口内部的按下操作做仲裁，本控件不识别它。
+### 平移内容
+
+给出 `pan` 时，从视口或其内部任何东西上开始的触点都能拖动内容，空白处和行上都一样：
+
+```js
+const scroll = createScrollControl({
+  viewportLength: 140,
+  contentLength: rows * rowHeight,
+  pan: { input, target: viewport },
+  onScroll: offset => { content.y = -offset; },
+  onPanChange: panning => paintScrollbar(panning),
+});
+```
+
+`pan.target` 是视口，内容滚动时它本身保持不动：是被裁剪的容器，而不是内容。触点移动超过 `pan.slop` 个舞台单位（默认 12，与[轻触](multi-pointer-input.md)的距离相同）后才开始平移。更短的移动仍是对起点处对象的一次按下，所以轻触一行仍会激活这一行。此后内容沿该轴与触点一比一移动，从触点越过阈值时所在的位置算起，不会跳动。到达任一端时内容停住而触点继续；触点一往回移，内容立即重新移动。没有惯性：松手时内容停在哪里就是哪里。`panning` 和 `onPanChange` 报告平移状态。
+
+`pan.pointerTypes` 指定哪些指针可以平移，默认是 `['touch']`。加上 `'mouse'` 就能用鼠标拖动，适合光标代替手指的展台或游戏；加上 `'pen'` 则可用触控笔。滚轮、滑块、按键和语义树的行为不变：平移只是移动同一个偏移的又一种方式。
+
+平移接管一个触点时，持有它的[动作控件](#移动与动作)（按钮、开关或多选一的一项）会立即松开，无论在哪里结束，它的松开都不会激活。从视口内的范围控件、移动控件或滚动条滑块上开始的触点属于那个控件，永远不会平移。同一时间只有一个触点平移；第二个触点留给它开始时所在的对象。
+
+视口可以嵌套。从多个视口内开始的触点交给沿其轴移动的最内层视口；先横向移动的触点（例如在竖直列表上横扫）留给外层视口。在触点方向上已经到头的视口，会像滚轮那样把触点交给外层仍能移动的视口；外面没有这样的视口时，它保留这个触点，使这次拖动不会按下任何东西。
+
+[UI 根](ui-data-panel.md)的列表从其句柄的 `target`（容纳各行的显示对象）平移：`pan: { input, target: list.target }`，并在 `onScroll` 中调用 `list.setScrollOffset(offset)` 再发布根。托管列表的行离开视口后会被回收，而触点属于它开始时所在的那一行，所以从某一行开始的平移会在这一行离开列表时结束，例如手指被拖出列表边缘时。列表保留已经到达的偏移。
 
 ## 文本框
 
@@ -244,6 +266,7 @@ const name = selectUiSkin(theme.skins.button, {
 | [`tests/ui/ui-state-controls.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-state-controls.test.mjs)，13 项 | 真实 Engine 上的悬停、开关和多选一，严格 TypeScript 消费者，以及导出 |
 | [`tests/ui/ui-row-target.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-row-target.test.mjs)，4 项 | 真实 Engine 和真实 UI 根上，在行绑定得到的显示对象上使用悬停控件和动作控件：滚走的行、重新绑定的行，以及严格 TypeScript 消费者 |
 | [`tests/ui/ui-scroll-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-control.test.mjs)，13 项 | 真实 Engine 上的滚动位置：范围、滚轮单位、嵌套视口、滑块及其拖动，以及严格 TypeScript 消费者 |
+| [`tests/ui/ui-scroll-pan.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-pan.test.mjs)，10 项 | 真实 Engine 上的平移：阈值，触摸、鼠标和触控笔，一次按下的按钮和被平移接管的按钮，横越轴向的横扫，嵌套视口和到头时的交接，视口内的滑动条和滑块，禁用和释放，平移之外的滚轮和按键，从一行开始平移列表的真实 UI 根，被拒绝的选项，以及严格 TypeScript 消费者 |
 | [`examples/ui-controls/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-controls/verify.mjs)，7 个场景 | 无头 Chromium 软件 WebGL2 的真实页面：鼠标、触摸和按键通过自动化协议注入，其中包括按住一个键、按住期间失去焦点，以及每种状态实际绘制出的颜色。同一文件另有四个场景检查[语义投射](ui-semantics.md) |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs)，9 个场景 | 真实页面中的滚动控件：滚轮、交还给页面、拖动滑块，以及它的按键和按键交还给页面 |
 | [`tests/ui/ui-range-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-range-control.test.mjs)，11 项 | 真实 Engine 上的范围内的值：按下、拖动及其两端、第二个触点、内缩的、竖直的和被缩放的轨道、远端不在整数步上的范围的取值、步进、被禁用的控件、经键盘输入送达的按键、语义节点，以及严格 TypeScript 消费者 |
@@ -263,7 +286,8 @@ const name = selectUiSkin(theme.skins.button, {
 - 滑动条在获得焦点后通过它的按键移动，读屏软件也是这样移动 ARIA 滑动条的。一些手机辅助技术会发送指定数值的请求，这种请求没有传递。
 - 这些控件没有在硬件 GPU、WebGPU、已安装的 Edge、Safari、Firefox 和真实手机上运行。
 - [语义投射](ui-semantics.md)为这些控件提供角色、名称和状态，并对照无头 Chromium 的无障碍树做了检查。没有运行任何读屏软件或其他辅助技术。
-- 手指不能平移滚动视口：这种手势及其与按下操作的仲裁仍在 #90。
+- 平移没有惯性，也没有弹性越界：内容停在两端，也停在松手的位置。托管列表中从某一行开始的平移会在这一行离开列表时结束。
+- 平移是在 Node 中向真实 Engine 注入触点检查的。没有真实的手指、鼠标或触控笔在浏览器中做过平移。
 - 文本框没有用真实输入法、真实屏幕键盘和系统剪贴板运行过：组字是通过 Chromium 的协议驱动的。
 - 这个文本框不是托管 UI 的编辑器：托管行内的[原生编辑](native-text-editing.md)保持自己的契约。虚拟列表不是用这些控件构建的。
 - 在虚拟列表被回收的行上做选择属于列表自身，不属于这个选项组。

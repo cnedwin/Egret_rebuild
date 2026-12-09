@@ -259,6 +259,12 @@ export interface VirtualListRevealOptions {
 }
 /** A virtual list of a UI root: reveal a record, change its source or scroll, and read its snapshot. */
 export interface VirtualListHandle<T> {
+  /**
+   * The display object that holds the rows, where the list shows. A contact on a row reaches it on its way to the
+   * stage, so a scroll control pans the list from it: `pan: { input, target: list.target }`. It stays where it is while
+   * the rows scroll. It belongs to the root: listen on it, and add nothing to it, move it or dispose it.
+   */
+  readonly target: DisplayObject;
   /** Stage key-directed scrolling. Undefined cancels an uncommitted reveal. */
   reveal(key: string | undefined, options?: VirtualListRevealOptions): void;
   setSource(source: VirtualDataSource<T>): void;

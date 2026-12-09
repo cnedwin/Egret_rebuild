@@ -469,6 +469,7 @@ export function createUiRoot(options: UiRootOptions): UiRoot {
   }
   // The handle of the root's virtual list, made in its own module; it reads and sets the list's state through the root.
   const handle: VirtualListHandle<unknown> = createUiRootList({
+    target: listWrapper,
     keyboard,
     retentions,
     heightUpdates,

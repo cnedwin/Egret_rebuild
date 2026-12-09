@@ -3,6 +3,7 @@ import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
 import type { PointerContact, PointerInput } from '../input/pointerInputTypes.js';
 import { trackScreenControl } from '../internal/uiControlReportState.js';
+import { onContactClaim } from './contactClaims.js';
 
 /**
  * Reusable movement and action controls over the existing contact stream.
@@ -389,6 +390,13 @@ export function createSelectionItemAction(options: ActionControlOptions, reportE
       setPressed(false);
     }
   });
+  // A scroll view that pans its content with this contact has taken it: the press ends here, and its release
+  // activates nothing.
+  const releaseClaimed = onContactClaim(input, session => {
+    if (closed || candidate === undefined || session !== candidate.session) return;
+    candidate = undefined;
+    setPressed(false);
+  });
 
   const untrack = trackScreenControl(input, target, 'action', () => enabled && !closed && reportEnabled());
   return Object.freeze({
@@ -438,6 +446,7 @@ export function createSelectionItemAction(options: ActionControlOptions, reportE
         failure = cause;
       } finally {
         observeTerminal();
+        releaseClaimed();
         for (const unsubscribe of subscriptions) {
           try {
             unsubscribe();

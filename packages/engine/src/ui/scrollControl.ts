@@ -2,16 +2,16 @@
 import { EgretError } from '@egret/runtime';
 import type { DisplayObject } from '@egret/runtime';
 import type { HoverInput, WheelPoint } from '../input/hoverInputTypes.js';
-import type { PointerContact, PointerInput } from '../input/pointerInputTypes.js';
-import { trackScreenControl } from '../internal/uiControlReportState.js';
+import type { PointerContact, PointerInput, PointerSession, PointerType } from '../input/pointerInputTypes.js';
+import { screenControlFor, trackScreenControl } from '../internal/uiControlReportState.js';
+import { claimContact } from './contactClaims.js';
 
 /**
  * The scroll position of one axis of a clipped viewport an application draws itself.
  *
  * It owns the offset only. The wheel arrives from the hover input, a drag of the scrollbar thumb
- * from the contact input, and keys through its methods. The application moves its content and
- * draws its thumb from what the control reports. Panning the content with a finger is a gesture
- * and is not recognized here.
+ * and a pan of the content from the contact input, and keys through its methods. The application
+ * moves its content and draws its thumb from what the control reports.
  */
 
 export type ScrollAxis = 'x' | 'y';
@@ -42,7 +42,28 @@ export interface ScrollThumbOptions {
   readonly minimumLength?: number;
 }
 
-/** A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. */
+/**
+ * Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves
+ * before it pans rather than presses what is under it.
+ */
+export interface ScrollPanOptions {
+  readonly input: PointerInput;
+  /**
+   * The viewport. A contact that begins on it or on a display object inside it may pan, on empty space or on a row
+   * alike. It stays where it is while its content scrolls: the clipped container, not the content. For a list of a
+   * UI root, the `target` of the list's handle.
+   */
+  readonly target: DisplayObject;
+  /** The kinds of pointer that pan. Defaults to touch alone; add `'mouse'` or `'pen'` to pan with them too. */
+  readonly pointerTypes?: readonly PointerType[];
+  /**
+   * How far, in stage units, a contact moves before it pans. Shorter moves stay a press of what it began on, so that a
+   * tap on a row still activates the row. Defaults to 12, the distance of a tap.
+   */
+  readonly slop?: number;
+}
+
+/** A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. */
 export interface ScrollControlOptions {
   /** The axis of the stage the offset moves along. Defaults to 'y'. */
   readonly axis?: ScrollAxis;
@@ -53,8 +74,11 @@ export interface ScrollControlOptions {
   readonly offset?: number;
   readonly wheel?: ScrollWheelOptions;
   readonly thumb?: ScrollThumbOptions;
+  readonly pan?: ScrollPanOptions;
   readonly onScroll?: (offset: number) => void;
   readonly onDragChange?: (dragging: boolean) => void;
+  /** Told when a pan starts and when it ends. */
+  readonly onPanChange?: (panning: boolean) => void;
 }
 
 /** Where the thumb is on its track and how long it is. */
@@ -75,6 +99,8 @@ export interface ScrollControl {
   /** Present when a thumb was given. A thumb as long as its track means nothing can scroll. */
   readonly thumb: ScrollThumb | undefined;
   readonly dragging: boolean;
+  /** Whether a contact pans the content now. */
+  readonly panning: boolean;
   readonly enabled: boolean;
   /** Each returns whether the offset changed. */
   scrollTo(offset: number): boolean;
@@ -100,11 +126,86 @@ function displayTarget(value: unknown): DisplayObject {
   return value as DisplayObject;
 }
 
+/** Where a contact is from where it began: in stage units, and along and across the axis of one viewport. */
+interface PanMeasure {
+  readonly distance: number;
+  readonly along: number;
+  readonly cross: number;
+}
+/** One viewport that a contact began in, waiting to learn whether the contact pans it. */
+interface PanCandidate {
+  readonly slop: number;
+  abandoned: boolean;
+  readonly live: () => boolean;
+  readonly measure: (contact: PointerContact) => PanMeasure | undefined;
+  /** Whether the offset can move the way a finger that went `along` carries the content. */
+  readonly canMove: (along: number) => boolean;
+  readonly win: (contact: PointerContact) => void;
+  readonly follow: (contact: PointerContact) => void;
+  readonly end: () => void;
+}
+/** The viewports one contact began in, innermost first, and the one it pans once it has moved far enough. */
+interface PanGesture {
+  readonly input: PointerInput;
+  readonly candidates: PanCandidate[];
+  winner: PanCandidate | undefined;
+  sequence: number;
+}
+const gestures = new WeakMap<PointerSession, PanGesture>();
+/** The drags of other controls: a contact that begins on one of them is theirs, not a pan. */
+const DRAGGED = new Set(['range', 'movement', 'scroll']);
+
+/**
+ * Moves one contact on. The first viewport, innermost first, whose contact has gone further than its slop along its own
+ * axis pans; one it went across, or one already at its end when a viewport outside it could still move, leaves the
+ * contact to the next. A viewport still within its slop holds back those outside it.
+ */
+function advancePan(gesture: PanGesture, contact: PointerContact): void {
+  if (contact.sequence === gesture.sequence) return;
+  gesture.sequence = contact.sequence;
+  if (gesture.winner !== undefined) {
+    gesture.winner.follow(contact);
+    return;
+  }
+  const { candidates } = gesture;
+  for (let index = 0; index < candidates.length; index++) {
+    const candidate = candidates[index]!;
+    if (candidate.abandoned) continue;
+    const measured = candidate.live() ? candidate.measure(contact) : undefined;
+    if (measured === undefined) {
+      candidate.abandoned = true;
+      continue;
+    }
+    if (measured.distance <= candidate.slop) return;
+    if (
+      Math.abs(measured.along) < Math.abs(measured.cross) ||
+      (!candidate.canMove(measured.along) && candidates.some((other, at) => at > index && !other.abandoned))
+    ) {
+      candidate.abandoned = true;
+      continue;
+    }
+    gesture.winner = candidate;
+    try {
+      candidate.win(contact);
+    } finally {
+      // Whatever the callback of the pan does, the press of what the contact began on ends here.
+      claimContact(gesture.input, contact.session);
+    }
+    return;
+  }
+}
+function endPan(session: PointerSession): void {
+  const gesture = gestures.get(session);
+  if (gesture === undefined) return;
+  gestures.delete(session);
+  gesture.winner?.end();
+}
+
 /** Scrolls content past a viewport along one axis, by wheel, by dragging a thumb, or by calls. */
 export function createScrollControl(options: ScrollControlOptions): ScrollControl {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
     throw new EgretError('UI_CONTROL_OPTIONS');
-  const { axis = 'y', wheel, thumb, onScroll, onDragChange } = options;
+  const { axis = 'y', wheel, thumb, pan, onScroll, onDragChange, onPanChange } = options;
   let { viewportLength, contentLength } = options;
   const initial = options.offset ?? 0;
   if (
@@ -114,7 +215,8 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
     !length(contentLength) ||
     !length(initial) ||
     (onScroll !== undefined && typeof onScroll !== 'function') ||
-    (onDragChange !== undefined && typeof onDragChange !== 'function')
+    (onDragChange !== undefined && typeof onDragChange !== 'function') ||
+    (onPanChange !== undefined && typeof onPanChange !== 'function')
   )
     throw new EgretError('UI_CONTROL_OPTIONS');
   let lineLength = 40,
@@ -150,11 +252,42 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
     minimumLength = thumb.minimumLength ?? 16;
     if (!length(trackLength) || trackLength <= 0 || !length(minimumLength)) throw new EgretError('UI_CONTROL_OPTIONS');
   }
+  let slop = 12;
+  let panTypes: ReadonlySet<PointerType> = new Set(['touch']);
+  if (pan !== undefined) {
+    if (
+      pan === null ||
+      typeof pan !== 'object' ||
+      pan.input === null ||
+      typeof pan.input !== 'object' ||
+      typeof pan.input.observe !== 'function' ||
+      pan.input.events === null ||
+      typeof pan.input.events !== 'object'
+    )
+      throw new EgretError('UI_CONTROL_OPTIONS');
+    displayTarget(pan.target);
+    slop = pan.slop ?? 12;
+    if (!length(slop)) throw new EgretError('UI_CONTROL_OPTIONS');
+    if (pan.pointerTypes !== undefined) {
+      const kinds = pan.pointerTypes;
+      if (
+        !Array.isArray(kinds) ||
+        kinds.length === 0 ||
+        kinds.length > 3 ||
+        kinds.some(kind => kind !== 'touch' && kind !== 'mouse' && kind !== 'pen') ||
+        new Set(kinds).size !== kinds.length
+      )
+        throw new EgretError('UI_CONTROL_OPTIONS');
+      panTypes = new Set(kinds);
+    }
+  }
   let closed = false,
     enabled = true;
   const range = (): number => Math.max(0, contentLength - viewportLength);
   let offset = Math.min(initial, range());
   let drag: { readonly session: PointerContact['session']; readonly origin: number; readonly from: number } | undefined;
+  // The contact that pans the content, and where it was along the axis of the viewport when last seen.
+  let panned: { readonly session: PointerSession; last: number } | undefined;
 
   function open(): void {
     if (closed) throw new EgretError('UI_CONTROL_CLOSED');
@@ -179,6 +312,11 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
     const was = drag !== undefined;
     drag = next;
     if (was !== (next !== undefined)) onDragChange?.(next !== undefined);
+  }
+  function setPanning(next: typeof panned): void {
+    const was = panned !== undefined;
+    panned = next;
+    if (was !== (next !== undefined)) onPanChange?.(next !== undefined);
   }
   const along = (contact: PointerContact): number => (axis === 'y' ? contact.globalY : contact.globalX);
   const subscriptions: (() => void)[] = [];
@@ -205,8 +343,8 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
     const owns = (contact: PointerContact): boolean => drag !== undefined && contact.session === drag.session;
     subscriptions.push(
       target.on(input.events.begin, event => {
-        // One contact drags the thumb. A second is refused rather than taking over.
-        if (closed || !enabled || drag !== undefined) return;
+        // One contact drags the thumb. A second is refused rather than taking over, as is one while the content pans.
+        if (closed || !enabled || drag !== undefined || panned !== undefined) return;
         setDragging({ session: event.payload.session, origin: along(event.payload), from: offset });
       }),
       target.on(input.events.move, event => {
@@ -225,6 +363,94 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
       input.observe(notification => {
         if (closed || !owns(notification.contact)) return;
         if (notification.kind === 'end' || notification.kind === 'cancel') setDragging(undefined);
+      })
+    );
+  }
+
+  if (pan !== undefined) {
+    const { input, target } = pan;
+    /** Where a contact is in the viewport, along and across its axis; undefined where the viewport cannot say. */
+    const local = (contact: PointerContact): { along: number; cross: number } | undefined => {
+      try {
+        const point = target.globalToLocal(contact.globalX, contact.globalY);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return undefined;
+        return axis === 'y' ? { along: point.y, cross: point.x } : { along: point.x, cross: point.y };
+      } catch {
+        // A viewport that was disposed or cannot be inverted pans nothing.
+        return undefined;
+      }
+    };
+    /** Whether the contact began on another control that drags, such as a slider or a scrollbar inside the viewport. */
+    const onDraggedControl = (from: unknown): boolean => {
+      let node = from as DisplayObject | undefined;
+      for (let steps = 0; node !== undefined && node !== target && steps < 4096; steps++, node = node.parent) {
+        const control = screenControlFor(input, node);
+        if (control?.enabled === true && DRAGGED.has(control.kind)) return true;
+      }
+      return false;
+    };
+    subscriptions.push(
+      target.on(input.events.begin, event => {
+        const contact = event.payload;
+        // One contact pans at a time; content that fits its viewport has nothing to pan.
+        if (
+          closed ||
+          !enabled ||
+          drag !== undefined ||
+          panned !== undefined ||
+          range() <= 0 ||
+          !panTypes.has(contact.session.pointerType) ||
+          onDraggedControl(event.target)
+        )
+          return;
+        const origin = local(contact);
+        if (origin === undefined) return;
+        let gesture = gestures.get(contact.session);
+        if (gesture === undefined) {
+          gesture = { input, candidates: [], winner: undefined, sequence: contact.sequence };
+          gestures.set(contact.session, gesture);
+        }
+        // A viewport inside this one heard the begin first and stands before it.
+        gesture.candidates.push({
+          slop,
+          abandoned: false,
+          live: () => !closed && enabled && drag === undefined,
+          measure: moved => {
+            const now = local(moved);
+            if (now === undefined) return undefined;
+            return {
+              distance: Math.hypot(moved.globalX - contact.globalX, moved.globalY - contact.globalY),
+              along: now.along - origin.along,
+              cross: now.cross - origin.cross
+            };
+          },
+          // A finger that goes toward the end of the axis carries the content back toward its start.
+          canMove: along => (along > 0 ? offset > 0 : offset < range()),
+          win: moved => {
+            // The content follows from where the contact is now: it does not jump by the slop.
+            setPanning({ session: moved.session, last: local(moved)!.along });
+          },
+          follow: moved => {
+            if (closed || !enabled || panned === undefined || panned.session !== moved.session) return;
+            const now = local(moved);
+            if (now === undefined) return;
+            const delta = now.along - panned.last;
+            panned.last = now.along;
+            // At either end the content stays, and moves again at once when the finger turns back.
+            move(offset - delta);
+          },
+          end: () => {
+            if (panned?.session === contact.session) setPanning(undefined);
+          }
+        });
+      }),
+      // Moves and ends are followed wherever they are delivered: a pan keeps the contact on the target it began on.
+      input.observe(notification => {
+        const { session } = notification.contact;
+        if (notification.kind === 'move') {
+          const gesture = gestures.get(session);
+          if (gesture !== undefined) advancePan(gesture, notification.contact);
+        } else if (notification.kind === 'end' || notification.kind === 'cancel') endPan(session);
       })
     );
   }
@@ -253,6 +479,9 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
     },
     get dragging() {
       return drag !== undefined;
+    },
+    get panning() {
+      return panned !== undefined;
     },
     get enabled() {
       return enabled;
@@ -288,8 +517,14 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
       if (typeof next !== 'boolean') throw new EgretError('UI_CONTROL_OPTIONS');
       if (enabled === next) return;
       enabled = next;
-      // A disabled scrollbar does not keep a drag.
-      if (!enabled) setDragging(undefined);
+      // A disabled scrollbar does not keep a drag or a pan. The contact of a pan stays taken: it presses nothing.
+      if (!enabled) {
+        try {
+          setDragging(undefined);
+        } finally {
+          setPanning(undefined);
+        }
+      }
     },
     dispose() {
       if (closed) return;
@@ -300,6 +535,11 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
         setDragging(undefined);
       } catch (cause) {
         failure = cause;
+      }
+      try {
+        setPanning(undefined);
+      } catch (cause) {
+        failure ??= cause;
       }
       for (const unsubscribe of subscriptions)
         try {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The handle of a UI root's virtual list. Each change it accepts is wanted by the root's next revision, which
 // prepare() and commit() make; the handle itself changes nothing that is shown.
+import type { DisplayObjectContainer } from '@egret/runtime';
 import type { KeyboardFocusOptions } from '../input/keyboardInputTypes.js';
 import type { createUiKeyboardFocus } from './keyboardFocus.js';
 import type {
@@ -19,6 +20,8 @@ const freeze = Object.freeze;
 
 /** What a root's list handle reads and sets, each when it needs it, and the root's own steps it takes. */
 export interface UiRootListContext {
+  /** The container of the list's rows; a root without a list gives no handle, and has none. */
+  readonly target: DisplayObjectContainer | undefined;
   /** The keyboard focus of the list's rows, if the root has a keyboard. */
   readonly keyboard: Pick<ReturnType<typeof createUiKeyboardFocus>, 'validate' | 'focus' | 'getFocus'> | undefined;
   /** The rows kept for focus or composition. */
@@ -56,6 +59,7 @@ export interface UiRootListContext {
 /** Makes the handle of a root's virtual list. */
 export function createUiRootList(context: UiRootListContext): VirtualListHandle<unknown> {
   const {
+    target,
     keyboard,
     retentions,
     heightUpdates,
@@ -78,6 +82,7 @@ export function createUiRootList(context: UiRootListContext): VirtualListHandle<
     currentSnapshot
   } = context;
   return freeze({
+    target: target as DisplayObjectContainer,
     setSource(value: VirtualDataSource<unknown>) {
       admit('source', () => {
         const revision = desired();
