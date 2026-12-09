@@ -29,7 +29,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // Kit version 2: the same, saying its version.
   'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887',
   // Kit version 3 as first given: painting from a model sheet, before it kept where the sheet's figures lie.
-  'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420'
+  'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420',
+  // Kit version 3 before it kept the painting for Wing to draw the painted figure.
+  'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0'
 ]);
 
 /** The kit as Wing writes it into a game. */

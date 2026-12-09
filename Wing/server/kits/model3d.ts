@@ -60,7 +60,9 @@
 //   proportions: after each playtest Wing lays the model's silhouette on the sheet's from the three sides and names
 //   the heights where it is wider or narrower, in 7-sheets.png. Mark what the figure holds and the sheet does not
 //   draw, as a sword or a lantern, with `.held()`: it keeps its colours and the check leaves it out. A game that
-//   builds a figure's meshes of its own, as a rig of bones, lays them on the picture with `kind.painting`.
+//   builds a figure's meshes of its own, as a rig of bones, lays them on the picture with `kind.painting`. A figure
+//   already built keeps its pose, as a rig's moves all turn from it: draw its sheet in the pose Wing draws after each
+//   playtest, `views/<slot>-pose.png` in the folder of 6-models.png, which draws a painted figure painted.
 // - Work from the large to the small: the silhouette in two to five large parts with the proportions exaggerated for
 //   the distance the game is seen from, then limbs and features, then details. Three to five colours and one accent,
 //   taken from the style picture. A window, a door or a mouth is a dark panel sunk into the wall, not a hole.
@@ -1707,7 +1709,9 @@ class ModelKind {
           mesh.material.map = texture;
         }
         this.#painting = { texture, uvs };
-        if (entry)
+        if (entry) {
+          // The picture and how a part's corners lie on it, for Wing to draw the painted model in its sheet of models.
+          entry.painting = { atlas: { width: atlas.width, height: atlas.height, data: atlas.data }, uvs };
           entry.sheet = {
             source: typeof source === 'string' ? source : 'pixels',
             // The size the sheet was read at, and where each figure's crop lies in it: Wing cuts the figures from
@@ -1728,6 +1732,7 @@ class ModelKind {
               ])
             )
           };
+        }
         return true;
       } catch (error) {
         const said = String((error as Error)?.message ?? error).replace(/^model3d: /, '');

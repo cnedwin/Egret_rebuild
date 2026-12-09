@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-sheet-pose",
+  "date": "2026-12-09",
+  "subject": "Wing's pose picture for the model sheet of a figure already built, and its sheet of models drawing a figure painted from its sheet, on the branch wing-sheet-pose from main at 1346c6af.",
+  "question": "Whether a playtest draws each built figure's pose as its model sheet is to draw it, names it to the agent, and draws a painted figure painted among the game's models.",
+  "environment": {
+    "browser": "Microsoft Edge 158.0.4370.61, headless, WebGL2, through playwright-core 1.65.2",
+    "node": "26.7.0",
+    "os": "Windows 11"
+  },
+  "steps": [
+    "Ran Wing's tests of the modeling kit, its upgrade and the model look (tests/model-kit.test.mjs, tests/model-kit-upgrade.test.mjs, tests/model-look.test.mjs) with WING_TEST_BROWSER_EXE set to Edge, so that their playtests ran in a real page.",
+    "Copied Echoes Beneath Ice as pull request #742 leaves it (its seven figures painted from their sheets, its kit the version 3 of main), let Wing write its kit into the copy as the studio does, and played it in Wing's stage for 20 seconds of self-play with its style picture and its seven figure slots, read from slots.json with wantsRig."
+  ],
+  "results": {
+    "tests": {
+      "files": 3,
+      "passed": 27,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "the kit keeps a painted kind's picture and its texture-coordinate function where Wing reads the kind",
+        "a figure painted from a sheet of red, green and blue figures is drawn in the sheet's red in 6-models.png, and its pose is 1280 by 720 with three figures 180, 108 and 180 pixels wide at mid-height, soles on one line and the staff it holds left out",
+        "a kit model given as a figure with no sheet has its pose drawn and named to the agent; a stand-in of meshes has none",
+        "the lines the agent reads name the pose files of figures with no sheet, and of those far from their sheets, and none of a figure near its sheet"
+      ]
+    },
+    "echoesBeneathIce": {
+      "kitWritten": true,
+      "figureSlots": ["hero", "boss-pole", "boss-heron", "boss-winch", "boss-cup", "boss-eave", "boss-bell"],
+      "figuresOnStage": ["hero", "boss-pole", "boss-bell"],
+      "pageErrors": 0,
+      "modelProblems": 0,
+      "painted": "hero, boss-pole and boss-bell were drawn painted in 6-models.png, their sword, paddle and mallet in their own colours, and the picture's line named them painted from their model sheets",
+      "poses": [
+        { "slot": "hero", "bytes": 41334, "sheet": "off", "overlap": { "front": 0.802, "side": 0.74, "back": 0.787 } },
+        { "slot": "boss-pole", "bytes": 47239, "sheet": "off", "overlap": { "front": 0.725, "side": 0.72, "back": 0.719 } },
+        { "slot": "boss-bell", "bytes": 35654, "sheet": "off", "overlap": { "front": 0.874, "side": 0.837, "back": 0.873 } }
+      ],
+      "posesSeen": "Each pose was three grey figures on light grey, the front, the left side facing the picture's left edge and the back, as tall as each other with their soles on one line, the hero without its sword and the bell-bearer without its mallet. Their sheets stand in these poses already, so the line on them asks for a sheet to be redrawn only where it stands in another pose than its model.",
+      "toldOfPoses": "Wing drew the pose of each figure whose sheet it found far from the model or could not read, in the folder of 6-models.png: `hero` (`views/hero-pose.png`), `boss-pole` (`views/boss-pole-pose.png`), `boss-bell` (`views/boss-bell-pose.png`)."
+    }
+  },
+  "unverified": [
+    "No agent has yet drawn a sheet from a pose picture through the studio; the seven sheets of Echoes Beneath Ice were redrawn from poses drawn by a script of the same method before this change.",
+    "The four figures the 20 seconds of self-play did not reach (boss-heron, boss-winch, boss-cup, boss-eave) were not read, so their poses were not drawn in this run.",
+    "Only Edge with WebGL2 on Windows ran; no other browser, WebGPU or a phone."
+  ]
+}
