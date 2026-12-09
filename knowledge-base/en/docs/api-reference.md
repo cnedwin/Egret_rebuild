@@ -465,7 +465,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FatLine3D` | class | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | interface | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | function | Shortest path on a grid of cells, for tile maps. |
-| `Fog3D` | type | Fog that fades a scene into a color: linearly between two distances, or exponentially by a density. |
+| `Fog3D` | type | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | class | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | interface | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
 | `Font3D` | class | A font that gives the outlines of text for 3D text geometry. |
