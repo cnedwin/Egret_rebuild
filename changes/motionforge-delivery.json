@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "MotionForge reviewed and ready to hand to a client",
+    "body": "A code review and a client trial of MotionForge led to these fixes. Its preview now poses a rig exactly as the official Spine runtime does before a timeline's first key and with 32-bit key times, so attachment switches and keys on the sampling grid no longer fail valid builds. A clip of attachment switches keeps its length, atlas pages carry each part's edge colour so engines draw no dark fringe, and the official check now counts a slot the runtime shows but the preview hides. Builds refuse art without a transparent background, stop at once on an unusable --spine-runtime, read motion-plan.json from the job (with clips that hold their last pose), and explain failures by clip, time and part. New commands: cut shows each part over the art before any motion is written; runtime-check checks an existing candidate; frames draws review captures without a browser. Every build writes preview/official.html, played by the official runtime that checked it. The presets read clearly, and Wing's attack now strikes forward, its hit reaction leans back, its run bobs and its death lands on the ground. tools/motionforge/deliver.mjs builds a client delivery: demonstration characters checked with Spine Core 4.3.13 and the Spine Web Player 4.1.56, recorded, reviewed and released, with both installers and the guides."
+  },
+  "zh": {
+    "title": "MotionForge 经过审查，可以交付客户",
+    "body": "对 MotionForge 做了代码审查和客户试用，并据此修复了以下问题。预览现在在时间轴第一个关键帧之前、以及在 32 位关键帧时间上，都与官方 Spine 运行时完全一致，附件切换和落在采样点上的关键帧不再让正确的构建失败。只含附件切换的动作保持原有时长；图集页把每个部件的边缘颜色延伸到透明边框，引擎不再画出黑边；官方检查现在也会统计运行时显示、预览却隐藏的插槽。构建会拒绝没有透明背景的原画，--spine-runtime 不可用时立即停止，会读取任务中的 motion-plan.json（可让动作停在最后一个姿势），失败时按动作、时间和部件说明原因。新增命令：cut 在编写动作之前就在原画上标出每个部件；runtime-check 为已有候选补做检查；frames 无需浏览器即可绘制审查用的截图。每次构建都会生成 preview/official.html，由检查它的官方运行时播放。预设动作现在清晰可辨；Wing 的攻击改为向前出手，受击向后仰，跑步有起伏，倒地时落在地面上。tools/motionforge/deliver.mjs 可以制作客户交付包：演示角色经 Spine Core 4.3.13 和 Spine Web Player 4.1.56 检查、录制、审查并通过发布检查，附带两个安装包和说明文档。"
+  }
+}

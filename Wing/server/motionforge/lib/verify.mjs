@@ -27,12 +27,13 @@ export function verifyParts(source, manifest, readImage) {
     ...parents.keys(),
     ...parts.filter(part => part.mesh_joint).map(part => part.mesh_joint.name)
   ]);
-  if (
-    !parts.length ||
-    parents.size !== parts.length ||
-    [...parents.values()].some(parent => parent !== null && !bones.has(parent))
-  )
-    fail('parts need unique names and existing parents');
+  if (!parts.length) fail('the manifest has no parts');
+  if (parents.size !== parts.length) {
+    const seen = new Set();
+    fail('part names must be unique: ' + parts.map(part => part.name).find(name => seen.has(name) || !seen.add(name)));
+  }
+  for (const [name, parent] of parents)
+    if (parent !== null && !bones.has(parent)) fail(name + ' names a parent that is not a part or end bone: ' + parent);
   const regions = (manifest.exclusiveRegions ?? []).map(item => {
     const [left, top, right, bottom] = item.area;
     if (
@@ -48,7 +49,17 @@ export function verifyParts(source, manifest, readImage) {
   for (const part of parts) {
     const [px, py] = part.pivot ?? [];
     if (!(px >= 0 && px < source.width && py >= 0 && py < source.height))
-      fail('pivot lies outside the canvas: ' + part.name);
+      fail(
+        'the pivot of ' +
+          part.name +
+          ' is ' +
+          JSON.stringify(part.pivot) +
+          '; it is [x, y] inside the ' +
+          source.width +
+          '×' +
+          source.height +
+          ' canvas'
+      );
     for (const spec of [part, ...Object.values(part.variants ?? {}).map(variant => ({ ...part, ...variant }))]) {
       const { left: x, top: y, width, height, file } = spec;
       if (!(x >= 0 && y >= 0 && x + width <= source.width && y + height <= source.height))
@@ -68,6 +79,44 @@ export function verifyParts(source, manifest, readImage) {
       if (spec === part) alphaComposite(composite, image, x, y);
     }
   }
-  if (!equalVisible(source, composite)) fail('the rest pose does not rebuild the source exactly');
+  if (!equalVisible(source, composite))
+    fail('the rest pose does not rebuild the source exactly: ' + difference(source, composite, parts));
   return composite;
+}
+
+/** Where the parts' composite differs from the source: how many pixels, the first, the largest gap and its parts. */
+function difference(source, composite, parts) {
+  let count = 0,
+    first = null,
+    largest = 0;
+  for (let i = 0; i < source.width * source.height; i++) {
+    const p = source.data.subarray(i * 4, i * 4 + 4),
+      q = composite.data.subarray(i * 4, i * 4 + 4);
+    const gap =
+      p[3] !== q[3] ? Math.abs(p[3] - q[3]) : p[3] ? Math.max(...[0, 1, 2].map(c => Math.abs(p[c] - q[c]))) : 0;
+    if (!gap) continue;
+    count++;
+    largest = Math.max(largest, gap);
+    first ??= [i % source.width, Math.floor(i / source.width), [...p], [...q]];
+  }
+  const [x, y, want, got] = first;
+  const over = parts
+    .filter(part => x >= part.left && x < part.left + part.width && y >= part.top && y < part.top + part.height)
+    .map(part => part.name);
+  return (
+    count +
+    ' pixels differ, by up to ' +
+    largest +
+    ' levels; the first at (' +
+    x +
+    ', ' +
+    y +
+    ') is ' +
+    JSON.stringify(want) +
+    ' in the source and ' +
+    JSON.stringify(got) +
+    ' from the parts (' +
+    (over.join(', ') || 'no part covers it') +
+    '). Export each layer without blend modes or effects, at its place on the canvas.'
+  );
 }

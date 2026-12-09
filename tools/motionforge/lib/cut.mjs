@@ -102,14 +102,32 @@ function ownership(source, parts, readMask) {
   const { width, height } = source;
   const owner = new Uint16Array(width * height);
   const indices = new Map(parts.map((part, i) => [part.name, i]));
-  if (parts[0].mask || parts[0].polygon || parts[0].rectangles)
-    fail('the first part takes unclaimed pixels; give selections to later parts');
+  const selections = ['mask', 'polygon', 'rectangles', 'excludeRectangles', 'traces', 'reject', 'within'];
+  const given = selections.find(key => parts[0][key] !== undefined);
+  if (given)
+    fail(
+      'the first part (' +
+        parts[0].name +
+        ') takes the pixels no later part claims, so its "' +
+        given +
+        '" would do nothing; give selections to later parts'
+    );
   for (const [p, part] of parts.entries()) {
     if (p === 0) continue;
     const selection = part.mask ? readMask(part.mask) : createMask(width, height);
     if (selection.width !== width || selection.height !== height)
       fail('mask of ' + part.name + ' must cover the canvas');
-    if (part.polygon) fillPolygon(selection, part.polygon, 1);
+    // One polygon, or a list of them for a part in several pieces.
+    if (part.polygon) {
+      const polygons = Array.isArray(part.polygon[0]?.[0]) ? part.polygon : [part.polygon];
+      for (const [n, polygon] of polygons.entries()) {
+        try {
+          fillPolygon(selection, polygon, 1);
+        } catch (error) {
+          fail('polygon ' + (polygons.length > 1 ? n + ' ' : '') + 'of ' + part.name + ': ' + error.message);
+        }
+      }
+    }
     for (const rect of part.rectangles ?? [])
       fillRect(selection, ...area(rect, width, height, part.name + ' rectangle'), 1);
     for (const rect of part.excludeRectangles ?? [])
@@ -192,6 +210,10 @@ export function cutParts(source, plan, assets) {
   // Opaque pixels at a moving part's attachment stay on its anchor, so the join does not open.
   const pinned = new Map();
   for (const edge of plan.anchoredEdges ?? []) {
+    if (!indices.has(edge.anchor) || !indices.has(edge.moving))
+      fail('an anchored edge names an unknown part: ' + (indices.has(edge.anchor) ? edge.moving : edge.anchor));
+    if (!(Number.isInteger(edge.pixels) && edge.pixels > 0))
+      fail('the anchored edge of ' + edge.moving + ' needs "pixels", how far the anchor grows');
     if (!(order.get(edge.anchor) > order.get(edge.moving))) fail('an edge anchor must be drawn over ' + edge.moving);
     const [left, top, right, bottom] = area(edge.area, width, height, 'anchored edge');
     const matches = edge.color ? colorTest(edge.color, 'anchored edge') : () => true;
@@ -309,6 +331,7 @@ export function cutParts(source, plan, assets) {
       const fade = part.fadeJoin;
       const [left, top, right, bottom] = area(fade.area, width, height, 'fade join');
       const other = indices.get(fade.name);
+      if (other === undefined) fail('the fade join of ' + part.name + ' names an unknown part: ' + fade.name);
       const w = right - left,
         h = bottom - top;
       const allowed = new Uint8Array(w * h),

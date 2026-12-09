@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-09",
+  "sourceState": "Branch claude/motionforge-delivery from main 0ebe8dc9 with the review fixes, the official runtime page, the new commands and the delivery builder, before their commit.",
+  "scope": "The demonstration characters of a MotionForge client delivery (tools/motionforge/demos.mjs), built by tools/motionforge/deliver.mjs as Spine 4.3 and 4.1, each checked with the official runtime of its version (Spine Core 4.3.13 from the pinned package; the Spine Web Player 4.1.56 runtime from the project owner's licensed distribution, not stored in the repository) and recorded in installed Edge from preview/official.html: five frames of every clip, and a playback video of the 4.3 build. Not a human art review, device, Spine Editor or performance acceptance; the visual review waits for a person.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default headless launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.62.1"
+  },
+  "command": "node tools/motionforge/deliver.mjs --output <private folder> --playwright <installed playwright package> --spine-41 <spine-player-4.1.56.min.js>",
+  "status": "PASS",
+  "runs": [
+    {
+      "demo": "swordsman",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "@esotericsoftware/spine-core 4.3.13",
+        "version": "4.3.13"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "run",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000162
+        },
+        {
+          "name": "slash",
+          "passed": true,
+          "events": [
+            "hit"
+          ],
+          "worstPreviewDifference": 0.0000381
+        },
+        {
+          "name": "hurt",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "die",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000458
+        }
+      ],
+      "runtimeSha256": {
+        "swordsman.atlas": "407bb5dc39ccec05b9ed09f2c2daa4c2f3d13aac56bb30eb8a4740ec50b53805",
+        "swordsman.json": "1f21e7c042aa47bd61ccbc8907ebb3d0d276a97409041ce27485166bfbfecbef",
+        "swordsman.png": "0a8481fed41ca610a4d85c700b409e5358f4fa5663f88131c1480d6d3440517c"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 130340,
+        "sha256": "ebda4c5f6ed837f10e4c647ffaf2007ba440d7c33d08cb163c1b2fbd370f65f5"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages",
+      "playback": {
+        "file": "playback.webm",
+        "bytes": 1159984
+      }
+    },
+    {
+      "demo": "swordsman",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "spine-player-4.1.56.min.js",
+        "version": "4.1.56"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "run",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000162
+        },
+        {
+          "name": "slash",
+          "passed": true,
+          "events": [
+            "hit"
+          ],
+          "worstPreviewDifference": 0.0000381
+        },
+        {
+          "name": "hurt",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "die",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000458
+        }
+      ],
+      "runtimeSha256": {
+        "swordsman.atlas": "407bb5dc39ccec05b9ed09f2c2daa4c2f3d13aac56bb30eb8a4740ec50b53805",
+        "swordsman.json": "181712aea117fb4e9da0b77c2c64a55c45246e8d5441a00e81de53601259eb51",
+        "swordsman.png": "0a8481fed41ca610a4d85c700b409e5358f4fa5663f88131c1480d6d3440517c"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 190901,
+        "sha256": "e9ba2e05c8cabfbfac01b3de52db431b565c4c7d1d9af143eff99632875ba288"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages"
+    },
+    {
+      "demo": "mage",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "@esotericsoftware/spine-core 4.3.13",
+        "version": "4.3.13"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "greet",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000381
+        },
+        {
+          "name": "victory",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000458
+        },
+        {
+          "name": "defeat",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "cast",
+          "passed": true,
+          "events": [
+            "cast"
+          ],
+          "worstPreviewDifference": 0.0000305
+        }
+      ],
+      "runtimeSha256": {
+        "mage.atlas": "8c5deb27751f82365a090c1c93e0c17062d593a4d019a17eebe435bfb17940ca",
+        "mage.json": "b7d1540d87f4a30f1142499942afb6af23a12defb1a6cacdcfbf75fa4bfa05af",
+        "mage.png": "af1d9b8e057b1ece2973a869455f04bb4a0d849f110615696cc6ed8e84a67972"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 169340,
+        "sha256": "4cdc9922a20c2364fa78b9037dea180d54341229eb1e1c2e2f1defe676a8e6c2"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages",
+      "playback": {
+        "file": "playback.webm",
+        "bytes": 1728717
+      }
+    },
+    {
+      "demo": "mage",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "spine-player-4.1.56.min.js",
+        "version": "4.1.56"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "greet",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000381
+        },
+        {
+          "name": "victory",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000458
+        },
+        {
+          "name": "defeat",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "cast",
+          "passed": true,
+          "events": [
+            "cast"
+          ],
+          "worstPreviewDifference": 0.0000305
+        }
+      ],
+      "runtimeSha256": {
+        "mage.atlas": "8c5deb27751f82365a090c1c93e0c17062d593a4d019a17eebe435bfb17940ca",
+        "mage.json": "75cdfe9c419b626478950543443da286e277d2f2e58b86e7e1246b400ee8ff20",
+        "mage.png": "af1d9b8e057b1ece2973a869455f04bb4a0d849f110615696cc6ed8e84a67972"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 190413,
+        "sha256": "d5b767158531065c64b8165b0461ff5738e263d1d79c3a9c40d974b829296e8e"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages"
+    },
+    {
+      "demo": "guard",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "@esotericsoftware/spine-core 4.3.13",
+        "version": "4.3.13"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "walk",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000162
+        },
+        {
+          "name": "block",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "bash",
+          "passed": true,
+          "events": [
+            "bash"
+          ],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "jump",
+          "passed": true,
+          "events": [
+            "land"
+          ],
+          "worstPreviewDifference": 0.0000305
+        }
+      ],
+      "runtimeSha256": {
+        "guard.atlas": "77007db942e792218ac65e2dd10c5d726270a6f403c009afe704ebd415bc3764",
+        "guard.json": "1d5f46f0cd21cecdd55d1ab1f3974e263d3ded27bdbff313e3fb53f142b28243",
+        "guard.png": "38647d4b97cdecf596dfc19b4aa8e6b254da6393a7216e6f3a8c816c247954b5"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 147281,
+        "sha256": "7d51edeb3d4b48b8e343e99106bd9dda2873e8ff4581ea931785a226e2f0ef3e"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages",
+      "playback": {
+        "file": "playback.webm",
+        "bytes": 1194558
+      }
+    },
+    {
+      "demo": "guard",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "runtime": "spine-player-4.1.56.min.js",
+        "version": "4.1.56"
+      },
+      "officialPreview": "preview/official.html",
+      "technical": "passed",
+      "clips": [
+        {
+          "name": "idle",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "walk",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000162
+        },
+        {
+          "name": "block",
+          "passed": true,
+          "events": [],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "bash",
+          "passed": true,
+          "events": [
+            "bash"
+          ],
+          "worstPreviewDifference": 0.0000305
+        },
+        {
+          "name": "jump",
+          "passed": true,
+          "events": [
+            "land"
+          ],
+          "worstPreviewDifference": 0.0000305
+        }
+      ],
+      "runtimeSha256": {
+        "guard.atlas": "77007db942e792218ac65e2dd10c5d726270a6f403c009afe704ebd415bc3764",
+        "guard.json": "fb49ecdcc874d7f748ac24fcda4fecd140bcd79359d702d27ef63b2c836d538a",
+        "guard.png": "38647d4b97cdecf596dfc19b4aa8e6b254da6393a7216e6f3a8c816c247954b5"
+      },
+      "keyframes": {
+        "file": "qa/keyframes.png",
+        "bytes": 174633,
+        "sha256": "ec1e79e0baf374d8972a4763c40e2f270ad81e11815defc83fd9d877b4e9eb2c"
+      },
+      "visualReview": "pending: a person reviews the key frames and pages"
+    }
+  ]
+}

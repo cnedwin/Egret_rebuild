@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/motionforge/lib/inspect.mjs",
+      "originRole": "Byte copy of tools/motionforge/lib/inspect.mjs carried by Egret Wing, written by tools/motionforge/sync-wing.mjs; frames and cut overlays; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/motionforge/lib/official-viewer.mjs",
+      "originRole": "Byte copy of tools/motionforge/lib/official-viewer.mjs carried by Egret Wing, written by tools/motionforge/sync-wing.mjs; official runtime review page; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/motionforge/official-viewer.test.mjs",
+      "originRole": "First-party tests of the MotionForge official Spine runtime review page; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/motionforge/workflow.test.mjs",
+      "originRole": "First-party tests of the MotionForge client workflow and of the preview posing a rig as the official Spine runtime does; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/deliver.mjs",
+      "originRole": "First-party MotionForge client delivery builder: demonstrations checked with the official Spine runtimes, recorded, reviewed and released, packed with the installers and guides; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/motionforge/demos.mjs",
+      "originRole": "First-party demonstration characters of a MotionForge client delivery, with motion briefs written for three kinds of game; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/lib/inspect.mjs",
+      "originRole": "First-party MotionForge frames of a rig drawn without a browser, and the ownership overlay and pixel islands of a cut; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/motionforge/lib/official-viewer.mjs",
+      "originRole": "First-party MotionForge page that plays a built rig with the official Spine runtime it was checked with: Spine Core draw commands on WebGL, or a Spine Web Player script; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/motionforge-delivery-20261209.json",
+      "originRole": "First-party record of the MotionForge client delivery demonstrations built, checked with the official Spine runtimes and recorded in installed Edge; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

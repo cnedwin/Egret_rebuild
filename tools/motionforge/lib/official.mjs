@@ -22,7 +22,8 @@ const minor = version => /^(\d+\.\d+)\./.exec(String(version ?? ''))?.[1];
  *   folder, or a runtime file whose name carries its version: a self-contained script (e.g. spine-player-4.1.56.min.js)
  *   or an ES module build (e.g. spine-core-4.3.13.min.mjs). Without it, `@esotericsoftware/spine-core` is resolved
  *   from `searchFrom`.
- * @returns {Promise<{spine: object, version: string, source: string} | {missing: string}>}
+ * @returns {Promise<{spine: object, version: string, source: string, kind: 'package'|'script'|'module', file: string}
+ *   | {missing: string}>} `kind` and `file` say where a page can load the same runtime from.
  */
 export async function loadOfficialRuntime({ target, runtime, searchFrom = [process.cwd()] }) {
   let folder;
@@ -38,13 +39,13 @@ export async function loadOfficialRuntime({ target, runtime, searchFrom = [proce
         const spine = await import(pathToFileURL(resolved).href);
         if (!spine.SkeletonJson || !spine.TextureAtlas)
           return { missing: 'the module does not export the Spine runtime' };
-        return { spine, version, source: path.basename(resolved) };
+        return { spine, version, source: path.basename(resolved), kind: 'module', file: resolved };
       }
       const context = {};
       runInNewContext(fs.readFileSync(resolved, 'utf8'), context, { filename: resolved });
       if (!context.spine?.SkeletonJson || !context.spine?.TextureAtlas)
         return { missing: 'the script does not define a self-contained Spine runtime' };
-      return { spine: context.spine, version, source: path.basename(resolved) };
+      return { spine: context.spine, version, source: path.basename(resolved), kind: 'script', file: resolved };
     }
     folder = resolved;
   } else {
@@ -64,7 +65,13 @@ export async function loadOfficialRuntime({ target, runtime, searchFrom = [proce
   const spine = await import(
     pathToFileURL(path.join(folder, manifest.module ?? manifest.main ?? 'dist/index.js')).href
   );
-  return { spine, version: manifest.version, source: '@esotericsoftware/spine-core ' + manifest.version };
+  return {
+    spine,
+    version: manifest.version,
+    source: '@esotericsoftware/spine-core ' + manifest.version,
+    kind: 'package',
+    file: folder
+  };
 }
 
 /** The runtime's own calls, which differ between 4.1 and 4.3. */
@@ -79,6 +86,8 @@ function api(spine) {
     apply,
     world: skeleton => (modern ? skeleton.updateWorldTransform(spine.Physics.none) : skeleton.updateWorldTransform()),
     attachment: slot => (modern ? slot.appliedPose.attachment : slot.getAttachment()),
+    alpha: (skeleton, slot, attachment) =>
+      skeleton.color.a * (modern ? slot.appliedPose.color.a : slot.color.a) * (attachment.color?.a ?? 1),
     vertices(skeleton, slot, attachment) {
       if (attachment instanceof spine.RegionAttachment) {
         const out = new Float32Array(8);
@@ -152,8 +161,11 @@ export function checkWithOfficialRuntime({ spine, version, source }, skeletonJso
         }
         const vertices = calls.vertices(skeleton, slot, attachment);
         if (!vertices.every(Number.isFinite)) row.nonFinite++;
-        // A slot the preview leaves out is one at zero alpha.
-        if (!mine) continue;
+        // The preview leaves out a slot at zero alpha; one the runtime shows is a difference.
+        if (!mine) {
+          if (calls.alpha(skeleton, slot, attachment) > 0) row.attachmentDifferences++;
+          continue;
+        }
         if (mine.attachment !== attachment.name) row.attachmentDifferences++;
         for (let i = 0; i < vertices.length; i++)
           row.worstPreviewDifference = Math.max(row.worstPreviewDifference, Math.abs(vertices[i] - mine.positions[i]));
