@@ -199,7 +199,7 @@ function step(seconds) {
 }
 let shown = 0;
 function show() {
-  shown = tiles.cull(camera.snapshot().view);
+  shown = tiles.cull(camera.snapshot().visible, { space: world });
   const picture = camera.snapshot();
   status.textContent = failure
     ? 'Failed / 失败：' + failure

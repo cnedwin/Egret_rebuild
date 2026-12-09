@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
 import { createTileMap, importTiledMap, TILE_FLIP_MASK } from '@egret/engine/tilemap';
+import { createCamera2D } from '@egret/engine/camera';
 import { host } from '../helpers/engine.mjs';
 
 const coded = code => error => error?.code === code;
@@ -883,5 +884,111 @@ test('TM14 the map of the example is a Tiled map that imports', async () => {
   assert.deepEqual(
     [map.width, map.height, map.layers.map(l => l.name), map.tilesets.map(s => s.name)],
     [64, 40, ['ground', 'above/details', 'above/trees', 'places'], ['terrain', 'trees']]
+  );
+});
+
+test('TM15 a turned, shaken camera culls by what it shows, through the place, scale and turn of the map in the world', async () => {
+  const across = 32,
+    down = 32;
+  const map = importTiledMap(
+    tiled({
+      width: across,
+      height: down,
+      layers: [
+        { type: 'tilelayer', name: 'ground', width: across, height: down, data: Array(across * down).fill(1) },
+        {
+          type: 'tilelayer',
+          name: 'raised',
+          width: across,
+          height: down,
+          offsetx: 24,
+          offsety: -40,
+          data: Array.from({ length: across * down }, (_, i) => (i % 3 === 0 ? 9 : 0))
+        }
+      ]
+    })
+  );
+  await fixture(
+    ({ engine, tiles }) => {
+      const world = new egret.DisplayObjectContainer();
+      engine.stage.addChild(world);
+      engine.stage.removeChild(tiles.display);
+      world.addChild(tiles.display);
+      Object.assign(tiles.display, { x: 70, y: -30, scaleX: 1.25, scaleY: 1.25, rotation: 12 });
+      const camera = createCamera2D({
+        world,
+        width: 320,
+        height: 180,
+        center: { x: 330, y: 300 },
+        rotation: 40,
+        shakeOffset: 20,
+        shakeRotation: 6,
+        seed: 9
+      });
+      const total = tiles.layers.reduce((sum, layer) => sum + layer.chunks.length, 0);
+      // What each chunk may draw, in its layer's own units: a tree reaches a cell above its chunk.
+      const reach = 16;
+      const seen = () => {
+        const shown = new Set();
+        for (const layer of tiles.layers)
+          for (let x = 0; x <= 320; x += 4)
+            for (let y = 0; y <= 180; y += 4) {
+              const local = layer.display.globalToLocal(x, y);
+              for (const chunk of layer.chunks) {
+                const left = chunk.column * 16,
+                  top = chunk.row * 16 - reach;
+                if (local.x >= left && local.x <= left + 64 && local.y >= top && local.y <= top + reach + 64)
+                  shown.add(chunk);
+              }
+            }
+        return shown;
+      };
+      const flags = () => tiles.layers.flatMap(layer => layer.chunks.map(chunk => chunk.visible));
+      camera.shake({ trauma: 1 });
+      let missed = 0;
+      for (let step = 0; step < 8; step++) {
+        camera.update(1 / 20);
+        const truth = seen();
+        assert.ok(truth.size > 0 && truth.size < total);
+        // The upright view in the world's units misses chunks that a turned, shaken view shows at its corners.
+        tiles.cull(camera.snapshot().view);
+        missed += [...truth].filter(chunk => !chunk.visible).length;
+        // What the view shows, taken into the map's own units, shows every chunk that is seen, and leaves out the rest.
+        const count = tiles.cull(camera.snapshot().visible, { space: world });
+        for (const chunk of truth) assert.equal(chunk.visible, true, 'chunk ' + chunk.column + ',' + chunk.row);
+        assert.equal(count, flags().filter(Boolean).length);
+        assert.ok(count < total, count + ' of ' + total);
+      }
+      assert.ok(missed > 0, 'the upright view hid chunks that were seen');
+      // A layer moved by the game is culled where it is drawn.
+      tiles.layer('raised').display.x += 300;
+      const moved = seen();
+      tiles.cull(camera.snapshot().visible, { space: world });
+      for (const chunk of moved) assert.equal(chunk.visible, true, 'moved ' + chunk.column + ',' + chunk.row);
+      tiles.layer('raised').display.x -= 300;
+      // A layer squashed to nothing draws nothing, and none of its chunks shows.
+      tiles.layer('raised').display.scaleY = 0;
+      tiles.cull(camera.snapshot().visible, { space: world });
+      assert.ok(tiles.layer('raised').chunks.every(chunk => !chunk.visible));
+      assert.ok(tiles.layer('ground').chunks.some(chunk => chunk.visible));
+      tiles.layer('raised').display.scaleY = 1;
+      // In the map's own units, through its own display, a rectangle culls as it does without one.
+      for (const rect of [
+        { x: 0, y: 0, width: 30, height: 30 },
+        { x: 100, y: 200, width: 150, height: 90 },
+        { x: -50, y: -50, width: 10, height: 10 }
+      ]) {
+        const plain = tiles.cull(rect),
+          before = flags();
+        assert.equal(tiles.cull(rect, { space: tiles.display }), plain);
+        assert.deepEqual(flags(), before);
+        assert.equal(tiles.cull(rect, {}), plain);
+      }
+      const rect = { x: 0, y: 0, width: 10, height: 10 };
+      for (const bad of [null, 7, { space: {} }, { space: new egret.DisplayObjectContainer() }, { space: 'world' }])
+        assert.throws(() => tiles.cull(rect, bad), coded('TILEMAP_OPTIONS_INVALID'), String(bad));
+      camera.dispose();
+    },
+    { map, chunkSize: 4 }
   );
 });

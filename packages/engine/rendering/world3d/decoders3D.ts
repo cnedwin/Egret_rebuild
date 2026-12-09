@@ -7,7 +7,7 @@
 import { World3DError } from './core3D.js';
 import type { GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
 import type { Ktx2Info3D, Ktx2Result3D } from './Ktx23D.js';
-import type { CompressedFormat3D } from './Texture3D.js';
+import type { CompressedFormat3D, TextureColorSpace3D } from './Texture3D.js';
 
 type Opaque = Record<string, unknown>;
 /** The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. */
@@ -125,12 +125,13 @@ const BASIS_TARGETS: Readonly<Record<CompressedFormat3D | 'rgba8', number>> = Ob
 /**
  * Turn an initialized Basis Universal transcoder module into the
  * `transcodeKtx2` option. `supports` reports which compressed formats the
- * device can sample (pass `format => renderer.supportsCompressedFormat(format)`);
+ * device can sample in the file's colour space (pass
+ * `(format, colorSpace) => renderer.supportsCompressedFormat(format, colorSpace)`);
  * the best available one is chosen, with plain RGBA as the fallback.
  */
 export function createBasisTranscoder3D(
   basis: BasisModule3D,
-  supports: (format: CompressedFormat3D) => boolean
+  supports: (format: CompressedFormat3D, colorSpace: TextureColorSpace3D) => boolean
 ): (info: Ktx2Info3D) => Ktx2Result3D {
   if (!basis || typeof basis.KTX2File !== 'function' || typeof supports !== 'function')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'Basis transcoder module');
@@ -146,22 +147,23 @@ export function createBasisTranscoder3D(
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: the transcoder rejected the file');
       const alpha = call(file, 'getHasAlpha') === true || call(file, 'getHasAlpha') === 1,
         uastc = call(file, 'isUASTC') === true || call(file, 'isUASTC') === 1;
+      // The transfer function byte of the data format descriptor says whether colors are sRGB. A device may
+      // offer a format for linear data only, so the choice below asks for the file's own colour space.
+      const view = new DataView(info.file.buffer, info.file.byteOffset, info.file.byteLength),
+        descriptor = view.getUint32(48, true);
+      const colorSpace: TextureColorSpace3D =
+        descriptor > 0 && descriptor + 15 <= info.file.byteLength && info.file[descriptor + 14] === 2
+          ? 'srgb'
+          : 'linear';
       // High-quality UASTC maps best onto ASTC and BC7; ETC1S is cheapest to turn into ETC.
       const opaqueEtc: CompressedFormat3D = 'etc2-rgb8',
         order: CompressedFormat3D[] = uastc
           ? ['astc-4x4', 'bc7', alpha ? 'etc2-rgba8' : opaqueEtc, alpha ? 'bc3' : 'bc1']
           : [alpha ? 'etc2-rgba8' : opaqueEtc, 'bc7', 'astc-4x4', alpha ? 'bc3' : 'bc1'];
-      const format = order.find(candidate => supports(candidate)),
+      const format = order.find(candidate => supports(candidate, colorSpace)),
         target = BASIS_TARGETS[format ?? 'rgba8'];
       if (!call(file, 'startTranscoding'))
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: transcoding could not start');
-      // The transfer function byte of the data format descriptor says whether colors are sRGB.
-      const view = new DataView(info.file.buffer, info.file.byteOffset, info.file.byteLength),
-        descriptor = view.getUint32(48, true);
-      const colorSpace =
-        descriptor > 0 && descriptor + 15 <= info.file.byteLength && info.file[descriptor + 14] === 2
-          ? 'srgb'
-          : 'linear';
       const levels: Uint8Array[] = [];
       for (let level = 0; level < (format ? info.levelCount : 1); level++) {
         const size = call(file, 'getImageTranscodedSizeInBytes', level, 0, 0, target) as number,

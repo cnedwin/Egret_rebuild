@@ -32,7 +32,7 @@ Effect targets are pooled allocations, not cross-frame cached output pixels. A s
 
 ## Ownership, recovery and compatibility
 
-Captured effects retain immutable transform, clip, settings and image identities. Later parameter changes do not rewrite saved frames. Mask replacement uses the existing Bitmap/resource slot semantics; disposal or an invalid mask lease prevents a new capture. Rendering effects neither enlarge hit areas nor create pixel-accurate mask hit testing. Existing explicit hit regions and input owners remain authoritative.
+Captured effects retain immutable transform, clip, settings and image identities. Later parameter changes do not rewrite saved frames. Mask replacement uses the existing Bitmap/resource slot semantics; disposing the mask Bitmap or an invalid mask lease prevents a new capture. A shape mask is a display node rather than a lease: disposing it takes it out of the effect, and disposing the node it masks gives it back, as [filters](filters.md) describes. Rendering effects neither enlarge hit areas nor create pixel-accurate mask hit testing. Existing explicit hit regions and input owners remain authoritative.
 
 Immediate and staged submissions use the same Host resource reservations, pending records and completion-based retirement. Cancellation retires only the cancelled record. Device loss invalidates the native generation; recovery reconstructs effects from the same CPU frame and source resources without a separate manager. The fixture uses an actual WebGL context loss and an explicitly owned/borrowed WebGPU device destruction/replacement, not synthetic success flags.
 

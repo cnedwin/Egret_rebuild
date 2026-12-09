@@ -273,7 +273,10 @@ export interface World3DApp extends Disposable {
   /** The Engine scope the app's view and renderer belong to. */
   readonly scope: Scope;
   readonly renderer: Renderer3D;
-  /** The backend in use. A WebGPU request falls back to WebGL2 when the browser has no adapter. */
+  /**
+   * The backend in use. A WebGPU request falls back to WebGL2 when the browser has no adapter, gives none or no device
+   * within three seconds each, or its renderer fails before it takes the canvas.
+   */
   readonly backend: World3DBackend;
   /** True when WebGPU was asked for and WebGL2 is drawing instead. */
   readonly fellBack: boolean;
@@ -291,17 +294,45 @@ export interface World3DApp extends Disposable {
   stop(): void;
 }
 
-async function hasWebGPUAdapter(powerPreference: string | undefined): Promise<boolean> {
-  const gpu = (globalThis as { navigator?: { gpu?: { requestAdapter(options?: object): Promise<unknown> } } }).navigator
-    ?.gpu;
-  if (!gpu || typeof gpu.requestAdapter !== 'function') return false;
+/** How long a WebGPU request waits for the browser's adapter, and again for the renderer's device, before WebGL2 draws. */
+const WEBGPU_WAIT_MS = 3000;
+/** The value of `work`, or `late` when it has not settled within `milliseconds`. */
+async function within<T, L>(work: Promise<T>, milliseconds: number, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    return await Promise.race([
+      work,
+      new Promise<L>(resolve => (timer = setTimeout(() => resolve(late), milliseconds)))
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Whether the browser gives a WebGPU adapter within `WEBGPU_WAIT_MS`. Reading `navigator.gpu` is asked too, since a
+ * page may have a getter there that throws; a page whose adapter never comes draws with WebGL2 rather than waiting.
+ */
+async function hasWebGPUAdapter(powerPreference: string | undefined): Promise<boolean> {
+  try {
+    const gpu = (globalThis as { navigator?: { gpu?: { requestAdapter(options?: object): Promise<unknown> } } })
+      .navigator?.gpu;
+    if (!gpu || typeof gpu.requestAdapter !== 'function') return false;
     const options = powerPreference && powerPreference !== 'default' ? { powerPreference } : undefined;
-    return (await gpu.requestAdapter(options)) != null;
+    const adapter = await within(gpu.requestAdapter(options), WEBGPU_WAIT_MS, null);
+    return adapter !== null && adapter !== undefined;
   } catch {
     return false;
   }
 }
+
+/**
+ * Failures of making a WebGPU renderer that come before it asks the canvas for a context, which leave the canvas free
+ * for WebGL2: no WebGPU, no adapter, no device, or no context given. A device that is not given in time is one too.
+ */
+const WEBGPU_NOT_IN_TIME = Symbol('webgpu not in time');
+const failedBeforeCanvas3D = (cause: unknown): boolean =>
+  cause === WEBGPU_NOT_IN_TIME || (cause instanceof World3DError && cause.code === 'WORLD3D_CONTEXT_UNAVAILABLE');
 
 /**
  * Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop.
@@ -343,7 +374,7 @@ export async function createWorld3DApp(
       ? undefined
       : createDynamicResolution3D(options.dynamicResolution === true ? {} : options.dynamicResolution);
 
-  const backend: World3DBackend =
+  let backend: World3DBackend =
     asked === 'webgpu' && (await hasWebGPUAdapter(options.powerPreference)) ? 'webgpu' : 'webgl2';
   const common = {
     canvas,
@@ -356,29 +387,60 @@ export async function createWorld3DApp(
   const engine = await createEngine({ host: createWorld3DHost(canvas) });
   let renderer: Renderer3D;
   try {
+    let made: Renderer3D | undefined;
+    // A WebGPU renderer that comes after the wait is used if WebGL2 has not taken the canvas yet, and ended if it has.
+    const late: { renderer?: Renderer3D; abandoned: boolean } = { abandoned: false };
     if (backend === 'webgpu') {
       const { createWebGPURenderer3D } = await import('./WebGPURenderer3D.js');
-      renderer = await createWebGPURenderer3D({
+      const making = createWebGPURenderer3D({
         ...common,
         ...(options.powerPreference && options.powerPreference !== 'default'
           ? { powerPreference: options.powerPreference }
           : {}),
         ...(options.onDeviceLost ? { onDeviceLost: options.onDeviceLost } : {})
       });
-    } else {
-      const { createWebGL2Renderer3D } = await import('./WebGL2Renderer3D.js');
-      renderer = createWebGL2Renderer3D({
-        ...common,
-        presentationResize:
-          options.presentationResize === undefined || options.presentationResize === 'auto'
-            ? mobileAppleWebKit3D(canvas)
-              ? 'stable'
-              : 'direct'
-            : options.presentationResize,
-        ...(options.powerPreference ? { powerPreference: options.powerPreference } : {}),
-        ...(options.onDeviceLost ? { onContextLost: () => options.onDeviceLost!('context lost') } : {})
-      });
+      making.then(
+        renderer => {
+          if (late.abandoned) renderer.dispose();
+          else late.renderer = renderer;
+        },
+        () => undefined
+      );
+      try {
+        const result = await within(making, WEBGPU_WAIT_MS, WEBGPU_NOT_IN_TIME);
+        // Once WebGL2 has the canvas, a device that comes later finds no WebGPU context and the renderer that asked for
+        // it destroys it.
+        if (result === WEBGPU_NOT_IN_TIME) throw WEBGPU_NOT_IN_TIME;
+        made = result;
+      } catch (cause) {
+        // A WebGPU request falls back to WebGL2 while the canvas is free for it; after that the failure is told.
+        if (!failedBeforeCanvas3D(cause)) throw cause;
+        backend = 'webgl2';
+      }
     }
+    if (made === undefined) {
+      const { createWebGL2Renderer3D } = await import('./WebGL2Renderer3D.js');
+      if (late.renderer !== undefined) {
+        // The WebGPU renderer came while that module loaded: it has the canvas, and draws after all.
+        made = late.renderer;
+        backend = 'webgpu';
+      } else {
+        // WebGL2 takes the canvas now, with no wait between; a WebGPU renderer that still comes is ended.
+        late.abandoned = true;
+        made = createWebGL2Renderer3D({
+          ...common,
+          presentationResize:
+            options.presentationResize === undefined || options.presentationResize === 'auto'
+              ? mobileAppleWebKit3D(canvas)
+                ? 'stable'
+                : 'direct'
+              : options.presentationResize,
+          ...(options.powerPreference ? { powerPreference: options.powerPreference } : {}),
+          ...(options.onDeviceLost ? { onContextLost: () => options.onDeviceLost!('context lost') } : {})
+        });
+      }
+    }
+    renderer = made;
   } catch (cause) {
     await engine.dispose();
     throw cause;

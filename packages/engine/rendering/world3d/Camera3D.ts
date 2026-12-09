@@ -12,7 +12,7 @@ import {
   vec3Sub,
   vec3TransformMat4
 } from './math3D.js';
-import { Object3D } from './Object3D.js';
+import { Object3D, cloneSubtree3D } from './Object3D.js';
 
 /** A perspective camera to make: its vertical field of view, aspect ratio and near and far planes. */
 export interface PerspectiveCameraOptions3D {
@@ -121,10 +121,12 @@ export class Camera3D extends Object3D {
     return vec3TransformMat4(out, point, this.viewProjectionMatrix) as Float32Array | number[];
   }
   override clone(recursive = true): this {
-    const copy = new Camera3D(this.projectionKind) as this;
-    copy.copyFrom(this);
-    if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
-    return copy;
+    return cloneSubtree3D(() => {
+      const copy = new Camera3D(this.projectionKind) as this;
+      copy.copyFrom(this);
+      if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
+      return copy;
+    });
   }
   protected override copyFrom(source: this): void {
     super.copyFrom(source);

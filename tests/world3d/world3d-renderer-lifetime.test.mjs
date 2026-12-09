@@ -9,6 +9,7 @@ import {
   RenderTarget3D,
   Scene3D,
   World3DError,
+  createBasisTranscoder3D,
   createBoxGeometry3D,
   createCustomShader3D,
   createDirectionalLight3D,
@@ -1678,5 +1679,91 @@ test('direct World3D presentation still changes the actual canvas backing after 
     assert.deepEqual([canvas.width, canvas.height], [8, 12]);
   } finally {
     renderer.dispose();
+  }
+});
+
+test('compressed formats are offered per colour space, so an sRGB texture gets one it can upload', async t => {
+  // A WebGL2 device with S3TC but without its sRGB extension, as some drivers expose it.
+  const { canvas, gl } = webGLFixture();
+  const extensions = new Set(['WEBGL_compressed_texture_s3tc']);
+  gl.getExtension = name => (extensions.has(name) ? {} : null);
+  const renderer = createWebGL2Renderer3D({ canvas });
+  // A Basis stand-in that records the target it was asked for; 3 is BC3 and 13 plain RGBA.
+  const targets = [];
+  const basis = {
+    initializeBasis() {},
+    KTX2File: class {
+      isValid = () => true;
+      getHasAlpha = () => true;
+      isUASTC = () => false;
+      startTranscoding = () => true;
+      getImageTranscodedSizeInBytes = (_level, _layer, _face, target) => (target === 13 ? 64 : 16);
+      transcodeImage = (_pixels, _level, _layer, _face, target) => targets.push(target) > 0;
+      close() {}
+      delete() {}
+    }
+  };
+  // The data format descriptor starts at byte 64; its transfer function, 14 bytes in, is 2 for sRGB.
+  const file = srgb => {
+    const bytes = new Uint8Array(96);
+    new DataView(bytes.buffer).setUint32(48, 64, true);
+    bytes[78] = srgb ? 2 : 1;
+    return { vkFormat: 0, width: 4, height: 4, levelCount: 1, supercompression: 0, levels: [], file: bytes };
+  };
+  try {
+    assert.deepEqual(
+      ['bc1', 'bc3', 'bc7'].map(format => [
+        renderer.supportsCompressedFormat(format, 'linear'),
+        renderer.supportsCompressedFormat(format, 'srgb'),
+        renderer.supportsCompressedFormat(format)
+      ]),
+      [
+        [true, false, false],
+        [true, false, false],
+        [false, false, false]
+      ]
+    );
+    const transcode = createBasisTranscoder3D(basis, (format, colorSpace) =>
+      renderer.supportsCompressedFormat(format, colorSpace)
+    );
+    // Linear data may use BC3; sRGB colour falls back to plain RGBA rather than a format the upload refuses.
+    assert.deepEqual([transcode(file(false)).source.format, transcode(file(true)).source.format], ['bc3', undefined]);
+    assert.deepEqual(targets.splice(0), [3, 13]);
+    // An adapter made with the one-argument form is offered only formats usable in either colour space.
+    const either = createBasisTranscoder3D(basis, format => renderer.supportsCompressedFormat(format));
+    assert.equal(either(file(true)).source.format, undefined);
+    assert.deepEqual(targets.splice(0), [13]);
+    // With the sRGB extension present, BC serves sRGB colour too; ETC2 carries both variants in one extension.
+    extensions.add('WEBGL_compressed_texture_s3tc_srgb');
+    assert.equal(transcode(file(true)).source.format, 'bc3');
+    extensions.clear();
+    extensions.add('WEBGL_compressed_texture_etc');
+    assert.deepEqual(
+      [renderer.supportsCompressedFormat('etc2-rgba8', 'srgb'), renderer.supportsCompressedFormat('etc2-rgba8')],
+      [true, true]
+    );
+    assert.equal(transcode(file(true)).source.format, 'etc2-rgba8');
+  } finally {
+    renderer.dispose();
+  }
+
+  // WebGPU has the sRGB variant of every compressed format under the same feature as the linear one.
+  const fixture = webGPUFixture(t);
+  fixture.device.features = new Set(['texture-compression-bc']);
+  const gpu = await createWebGPURenderer3D({ canvas: fixture.canvas, device: fixture.device, shadows: false });
+  try {
+    assert.deepEqual(
+      ['bc3', 'etc2-rgba8'].map(format => [
+        gpu.supportsCompressedFormat(format, 'linear'),
+        gpu.supportsCompressedFormat(format, 'srgb'),
+        gpu.supportsCompressedFormat(format)
+      ]),
+      [
+        [true, true, true],
+        [false, false, false]
+      ]
+    );
+  } finally {
+    gpu.dispose();
   }
 });

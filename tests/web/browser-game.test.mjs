@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
 import { createBrowserGame, createBrowserStatsPanel } from '@egret/engine/web/game';
 import { host } from '../helpers/engine.mjs';
-import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
+import { glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
+import { withPorts } from '../fixtures/gpu-shared-rendering.mjs';
 
 const coded = code => error => error?.code === code;
 /** As much of a page as the panel uses: a body that takes children, and elements with a style, attributes and text. */
@@ -907,5 +908,445 @@ test('createBrowserGame forwards webgl2Sampling hardware policy to the WebGL2 Ho
     for (const src of sampled) assert.match(src, /textureLod\(/);
   } finally {
     await game.dispose();
+  }
+});
+
+// The start of a game on the backend it can draw with, a lost context or device, and a holder with no size. The
+// stand-ins are the test's own objects under the global names the cases above give them; examples/starter/verify.mjs
+// and a real browser give the native behaviour.
+
+/** Puts test-owned stand-ins under global names for one test, and puts back what was there after it. */
+function stand(t, globals) {
+  for (const [name, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() =>
+      previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name)
+    );
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+}
+/** What a game reads of the page as it starts, as the cases above give it. */
+function gamePage() {
+  const doc = page().document;
+  return {
+    document: doc,
+    window: { document: doc, createImageBitmap() {} },
+    ImageBitmap: class {
+      close() {}
+    }
+  };
+}
+const quietGame = { width: 128, height: 64, pixelRatio: 1, autoStart: false, pointer: false, keyboard: false };
+/** How often the canvas was asked for a context of a kind. */
+const asked = (events, kind) => events.filter(row => row[0] === 'getContext' && row[1] === kind).length;
+/** A WebGL2 canvas of the GL ports that the page has laid out. */
+function glCanvas() {
+  const ports = glPorts();
+  ports.canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+  return ports;
+}
+
+test('BG06 with backend auto, a navigator.gpu that throws when read gives a WebGL2 game and a warning', async t => {
+  const failure = new Error('navigator.gpu is not readable here');
+  stand(t, {
+    ...gamePage(),
+    navigator: {
+      userAgent: '',
+      get gpu() {
+        throw failure;
+      }
+    }
+  });
+  const ports = glCanvas(),
+    warnings = [];
+  const game = await createBrowserGame({ ...quietGame, canvas: ports.canvas, onWarning: w => warnings.push(w) });
+  try {
+    assert.equal(game.backend, 'webgl2');
+    assert.equal(asked(ports.events, 'webgpu'), 0);
+    assert.deepEqual(
+      warnings.map(w => [w.code, w.cause]),
+      [['BACKEND_FALLBACK', failure]]
+    );
+    assert.match(warnings[0].message, /WebGPU could not be used here, so the game draws with WebGL2: reading/);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG07 with backend auto, an adapter that never comes is waited for three seconds, then WebGL2 draws', {
+  timeout: 20000
+}, async t => {
+  stand(t, { ...gamePage(), navigator: { userAgent: '', gpu: { requestAdapter: () => new Promise(() => {}) } } });
+  const ports = glCanvas(),
+    warnings = [],
+    started = performance.now();
+  const game = await createBrowserGame({ ...quietGame, canvas: ports.canvas, onWarning: w => warnings.push(w) });
+  const waited = performance.now() - started;
+  try {
+    assert.equal(game.backend, 'webgl2');
+    assert.ok(waited >= 2900 && waited < 10000, 'waited ' + waited + ' ms');
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].code, 'BACKEND_FALLBACK');
+    assert.equal('cause' in warnings[0], false);
+    assert.match(warnings[0].message, /no adapter and device within 3000 ms/);
+    assert.equal(game.getStartupTiming().backendSelectMs >= 2900, true);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG08 with backend auto, a device the browser refuses gives WebGL2 before the canvas is asked for WebGPU', async t => {
+  const refusal = new Error('device refused');
+  let adapters = 0;
+  stand(t, {
+    ...gamePage(),
+    navigator: {
+      userAgent: '',
+      gpu: {
+        getPreferredCanvasFormat: () => 'bgra8unorm',
+        requestAdapter() {
+          adapters++;
+          return Promise.resolve({ requestDevice: () => Promise.reject(refusal) });
+        }
+      }
+    }
+  });
+  const ports = glCanvas(),
+    warnings = [];
+  const game = await createBrowserGame({ ...quietGame, canvas: ports.canvas, onWarning: w => warnings.push(w) });
+  try {
+    assert.equal(game.backend, 'webgl2');
+    assert.equal(adapters, 1, 'the Host never asked for an adapter of its own');
+    assert.deepEqual([asked(ports.events, 'webgpu'), asked(ports.events, 'webgl2')], [0, 1]);
+    assert.deepEqual(
+      warnings.map(w => [w.code, w.cause]),
+      [['BACKEND_FALLBACK', refusal]]
+    );
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG09 with backend auto, a WebGPU Host that fails before it takes the canvas leaves it to WebGL2', async t => {
+  let destroyed = 0;
+  stand(t, {
+    ...gamePage(),
+    navigator: {
+      userAgent: '',
+      gpu: {
+        // A format the shared Host does not draw to: it refuses before it asks the canvas for a context.
+        getPreferredCanvasFormat: () => 'rgba16float',
+        requestAdapter: () =>
+          Promise.resolve({
+            requestDevice: () =>
+              Promise.resolve({
+                destroy() {
+                  destroyed++;
+                }
+              })
+          })
+      }
+    }
+  });
+  const ports = glCanvas(),
+    warnings = [],
+    errors = [];
+  const game = await createBrowserGame({
+    ...quietGame,
+    canvas: ports.canvas,
+    onWarning: w => warnings.push(w),
+    onError: error => errors.push(error)
+  });
+  try {
+    assert.equal(game.backend, 'webgl2');
+    assert.deepEqual(errors, [], 'the WebGPU Host that fell back is not told as an error');
+    assert.equal(destroyed, 1, 'the device that showed WebGPU works is destroyed again');
+    assert.deepEqual([asked(ports.events, 'webgpu'), asked(ports.events, 'webgl2')], [0, 1]);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].code, 'BACKEND_FALLBACK');
+    assert.equal(warnings[0].cause.code, 'ENGINE_START_FAILED');
+    assert.equal(warnings[0].cause.cause.code, 'WEBGPU_FORMAT_UNSUPPORTED');
+    // The game draws on the canvas it was given.
+    game.stage.addChild(game.scope.use(new egret.Sprite())).graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+    assert.ok(game.drawFrame(game.frame));
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG10 an explicit backend webgpu still fails loudly, with nothing tried in its place', async t => {
+  const failure = new Error('navigator.gpu is not readable here');
+  stand(t, {
+    ...gamePage(),
+    navigator: {
+      userAgent: '',
+      get gpu() {
+        throw failure;
+      }
+    }
+  });
+  const ports = glCanvas(),
+    warnings = [];
+  await assert.rejects(
+    createBrowserGame({ ...quietGame, canvas: ports.canvas, backend: 'webgpu', onWarning: w => warnings.push(w) }),
+    error => error.code === 'ENGINE_START_FAILED' && error.cause?.code === 'WEBGPU_UNAVAILABLE'
+  );
+  assert.deepEqual(warnings, []);
+  assert.equal(asked(ports.events, 'webgl2'), 0);
+});
+
+/** The value of a promise whose work waits on the GPU ports, which are settled until it is. */
+async function pumped(f, promise) {
+  let state = 'pending',
+    value,
+    error;
+  promise.then(
+    result => {
+      state = 'done';
+      value = result;
+    },
+    cause => {
+      state = 'failed';
+      error = cause;
+    }
+  );
+  for (let round = 0; round < 400 && state === 'pending'; round++) {
+    await f.pump();
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  if (state === 'failed') throw error;
+  assert.equal(state, 'done', 'settled while the GPU ports were settled');
+  return value;
+}
+
+test('BG11 with backend auto, a WebGPU that works draws the game, and the device that showed it is destroyed', async t => {
+  // The existing GPU-port fixture puts its navigator in place and back. Its device is a structural stand-in, so the
+  // Host is made without recovery here: recovery needs the page's own GPUDevice interface.
+  await withPorts(async f => {
+    stand(t, gamePage());
+    const gpu = globalThis.navigator.gpu,
+      adapters = [];
+    let looked = 0,
+      ended = 0;
+    gpu.requestAdapter = function () {
+      assert.equal(this, gpu);
+      const first = adapters.length === 0;
+      const adapter = {
+        requestDevice: () =>
+          Promise.resolve(
+            first
+              ? {
+                  destroy() {
+                    looked++;
+                  }
+                }
+              : f.device
+          )
+      };
+      adapters.push(adapter);
+      return Promise.resolve(adapter);
+    };
+    // The Host owns the device it makes and destroys it when it closes.
+    f.device.destroy = function () {
+      assert.equal(this, f.device);
+      ended++;
+    };
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    const warnings = [];
+    const game = await pumped(
+      f,
+      createBrowserGame({ ...quietGame, width: 8, height: 8, canvas: f.canvas, onWarning: w => warnings.push(w) })
+    );
+    try {
+      assert.equal(game.backend, 'webgpu');
+      assert.equal(adapters.length, 2, "one adapter to look with, and the Host's own");
+      assert.equal(looked, 1);
+      assert.deepEqual(warnings, []);
+      assert.equal(game.host.getSessionStatus().state, 'ready');
+    } finally {
+      await pumped(f, game.dispose());
+    }
+    assert.equal(ended, 1);
+  });
+});
+
+/** A game on the GL ports whose loop the test steps, and what it is told. */
+async function steppedGame(t, ports) {
+  let requested;
+  stand(t, {
+    ...gamePage(),
+    requestAnimationFrame: callback => {
+      assert.equal(requested, undefined);
+      requested = callback;
+      return 1;
+    },
+    cancelAnimationFrame: () => {
+      requested = undefined;
+    }
+  });
+  const errors = [],
+    outcomes = [];
+  const game = await createBrowserGame({
+    ...quietGame,
+    canvas: ports.canvas,
+    backend: 'webgl2',
+    onError: error => errors.push(error),
+    onFrameTiming: sample => outcomes.push(sample.outcome)
+  });
+  game.stage.addChild(game.scope.use(new egret.Sprite())).graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+  const step = time => {
+    const callback = requested;
+    assert.equal(typeof callback, 'function');
+    requested = undefined;
+    callback(time);
+  };
+  return { game, errors, outcomes, step };
+}
+
+test('BG12 a game goes on through a lost WebGL2 context and draws again once the Host restores it', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports);
+  try {
+    game.loop.start();
+    step(0);
+    await game.host.whenIdle();
+    ports.lose();
+    step(16);
+    step(32);
+    assert.deepEqual(errors, []);
+    assert.equal(game.loop.state, 'running');
+    assert.equal(game.host.getSessionStatus().state, 'lost');
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    step(48);
+    assert.deepEqual(outcomes, ['submitted', 'retained', 'retained', 'submitted']);
+    assert.equal(game.host.getSessionStatus().generation, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG13 a context lost while a frame is drawn refuses that frame and tells no error', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports);
+  try {
+    let armed = true;
+    ports.onCall = name => {
+      if (armed && (name === 'drawElements' || name === 'drawArrays')) {
+        armed = false;
+        ports.lose();
+      }
+    };
+    game.loop.start();
+    step(0);
+    assert.equal(armed, false, 'the context was lost during the draw');
+    step(16);
+    assert.deepEqual(errors, []);
+    assert.equal(game.loop.state, 'running');
+    ports.restore();
+    await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
+    step(32);
+    assert.deepEqual(outcomes, ['refused', 'retained', 'submitted']);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('BG14 with fit cover or stretch, a holder of no size leaves the canvas as it was until it has a size', async t => {
+  const look = gamePage(),
+    observers = [];
+  // The canvas's own window watches its holder; here that window is the test's.
+  look.document.defaultView = {
+    ResizeObserver: class {
+      constructor(callback) {
+        observers.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    }
+  };
+  stand(t, look);
+  for (const [fit, wide, high] of [
+    ['cover', '960px', '540px'],
+    ['stretch', '960px', '270px']
+  ]) {
+    const ports = glCanvas(),
+      { canvas } = ports,
+      holder = {
+        clientWidth: 0,
+        clientHeight: 0,
+        getBoundingClientRect: () => ({ width: holder.clientWidth, height: holder.clientHeight })
+      };
+    canvas.ownerDocument = look.document;
+    canvas.style = { width: '480px', height: '270px' };
+    const game = await createBrowserGame({
+      ...quietGame,
+      width: 480,
+      height: 270,
+      canvas,
+      backend: 'webgl2',
+      fit,
+      fitTo: holder
+    });
+    try {
+      assert.deepEqual(canvas.style, { width: '480px', height: '270px' }, fit + ': a hidden holder sizes nothing');
+      const watch = observers.at(-1),
+        placed = () => [canvas.style.width, canvas.style.height, canvas.style.marginLeft, canvas.style.marginTop];
+      holder.clientWidth = 960;
+      holder.clientHeight = fit === 'cover' ? 540 : 270;
+      watch();
+      const shown = placed();
+      assert.deepEqual(shown, [wide, high, '0px', '0px'], fit);
+      for (const [across, down] of [
+        [0, 0],
+        [960, 0],
+        [Infinity, 540],
+        [NaN, 540]
+      ]) {
+        holder.clientWidth = across;
+        holder.clientHeight = down;
+        watch();
+        assert.deepEqual(placed(), shown, fit + ' at ' + across + ' x ' + down);
+      }
+    } finally {
+      await game.dispose();
+    }
+  }
+});
+
+test('BG15 World3D asked for WebGPU goes on to WebGL2 when navigator.gpu throws, a device is refused or never comes', {
+  timeout: 20000
+}, async t => {
+  const { createWorld3DApp } = await import('@egret/engine/webgl2/world3d');
+  const adapter = requestDevice => () => Promise.resolve({ features: new Set(), requestDevice });
+  for (const [name, navigator] of [
+    [
+      'a throwing navigator.gpu',
+      {
+        get gpu() {
+          throw new Error('navigator.gpu is not readable here');
+        }
+      }
+    ],
+    ['a refused device', { gpu: { requestAdapter: adapter(() => Promise.reject(new Error('device refused'))) } }],
+    ['a device that never comes', { gpu: { requestAdapter: adapter(() => new Promise(() => {})) } }]
+  ]) {
+    stand(t, { navigator });
+    const kinds = [],
+      canvas = {
+        getContext(kind) {
+          kinds.push(kind);
+          return null;
+        }
+      };
+    // Node has no WebGL2, so the app ends at the WebGL2 renderer, which shows it went on to WebGL2.
+    await assert.rejects(
+      createWorld3DApp(canvas, { backend: 'webgpu', quality: 'low', dynamicResolution: false }),
+      error => error.code === 'WORLD3D_CONTEXT_UNAVAILABLE' && error.detail === 'webgl2',
+      name
+    );
+    assert.deepEqual(kinds, ['webgl2'], name + ': the canvas is asked for WebGL2 only');
   }
 });

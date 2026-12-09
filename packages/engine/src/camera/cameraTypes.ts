@@ -78,6 +78,11 @@ export interface CameraSnapshot {
   readonly trauma: number;
   /** The rectangle of the world that is shown, before any shake and rotation. */
   readonly view: CameraRect;
+  /**
+   * The upright rectangle of the world round everything shown, with the shake, the rotation and the rounding to
+   * pixels: the rectangle to cull by. It is `view` while the view is neither turned, shaken nor rounded.
+   */
+  readonly visible: CameraRect;
   readonly following: boolean;
   /** Seconds the camera has been updated for. */
   readonly time: number;
