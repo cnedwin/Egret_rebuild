@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1645 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1649 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -456,7 +456,10 @@
 | `DeserializedScene3D` | 接口 | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | 接口 | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | 函数 | Rebuild a subtree from data produced by serializeScene3D. |
+| `DisposedResources3D` | 接口 | What disposing a subtree disposed. |
 | `DisposeListener3D` | 类型 | Called when something is disposed of. |
+| `disposeSubtree3D` | 函数 | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
+| `DisposeSubtreeOptions3D` | 接口 | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
 | `DracoModule3D` | 接口 | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | 值 | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | 接口 | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
@@ -563,6 +566,7 @@
 | `Object3D` | 类 | A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. |
 | `Object3DKind` | 类型 | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | 接口 | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
+| `OwnedResource3D` | 类型 | A resource that a subtree can own. |
 | `parseKtx23D` | 函数 | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
 | `parseRgbe3D` | 函数 | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | 函数 | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
@@ -587,7 +591,7 @@
 | `PlanarReflection3D` | 类 | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | 接口 | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | 接口 | A plane to make: its width and height, and their segments. |
-| `planShadowAtlas3D` | 函数 | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
+| `planShadowAtlas3D` | 函数 | Assign shadow-casting lights to the quarters of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | 类型 | A point in 2D as x and y. |
 | `Point3D` | 类型 | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | 接口 | A point light to make: how far it reaches. |

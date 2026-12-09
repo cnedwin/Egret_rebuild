@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1645 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1649 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -456,7 +456,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DeserializedScene3D` | interface | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | interface | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | function | Rebuild a subtree from data produced by serializeScene3D. |
+| `DisposedResources3D` | interface | What disposing a subtree disposed. |
 | `DisposeListener3D` | type | Called when something is disposed of. |
+| `disposeSubtree3D` | function | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
+| `DisposeSubtreeOptions3D` | interface | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
 | `DracoModule3D` | interface | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | value | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | interface | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
@@ -563,6 +566,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Object3D` | class | A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. |
 | `Object3DKind` | type | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | interface | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
+| `OwnedResource3D` | type | A resource that a subtree can own. |
 | `parseKtx23D` | function | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
 | `parseRgbe3D` | function | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | function | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
@@ -587,7 +591,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PlanarReflection3D` | class | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | interface | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | interface | A plane to make: its width and height, and their segments. |
-| `planShadowAtlas3D` | function | Assign shadow-casting lights to quarter tiles of a square atlas and fit their projections to the already collected render list and camera. |
+| `planShadowAtlas3D` | function | Assign shadow-casting lights to the quarters of a square atlas and fit their projections to the already collected render list and camera. |
 | `Point2D` | type | A point in 2D as x and y. |
 | `Point3D` | type | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | interface | A point light to make: how far it reaches. |

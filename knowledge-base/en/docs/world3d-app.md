@@ -45,13 +45,13 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 `pickWorld3DQuality(hints)` gives the same answer when its `softwareRenderer` hint is `isSoftwareRendered3D()`, which the app asks for you.
 
-| Quality | Pixel ratio | Antialias | Shadows | Post-processing |
-| --- | --- | --- | --- | --- |
-| `low` | 1 | off | off | off |
-| `medium` | 1.5 | on | on, 2048 atlas | bloom and FXAA |
-| `high` | 2 | on | on, 4096 atlas | bloom, FXAA and ambient occlusion |
+| Quality | Pixel ratio | Canvas antialias | Shadows | Post-processing | Scene edges |
+| --- | --- | --- | --- | --- | --- |
+| `low` | 1 | off | off | off | none |
+| `medium` | 1.5 | on | on, 2048 atlas | bloom | FXAA |
+| `high` | 2 | on | on, 4096 atlas | bloom and ambient occlusion | multisampled, up to 4 samples |
 
-`WORLD3D_QUALITY_PRESETS` holds the table. `app.setQuality(quality)` applies another row's shadows, post-processing and pixel ratio. Antialiasing and the shadow atlas size are fixed when the renderer is made. A game may still set any other `renderer.postProcess` field itself after starting.
+`WORLD3D_QUALITY_PRESETS` holds the table; its `msaa` and `fxaa` fields set the last column. `app.setQuality(quality)` applies another row's shadows, post-processing, scene edges and pixel ratio. Canvas antialiasing and the shadow atlas size are fixed when the renderer is made; canvas multisampling applies only while post-processing is off. `high` multisamples the post-processed scene, which keeps geometry edges sharp where FXAA blurs them, and leaves FXAA off. `medium` keeps FXAA: a 4-sample half-float scene takes about four times the memory of a single-sampled one, and `medium` is meant for computers with 4 GB or less. A device that gives no multisampled format draws `high` single-sampled with FXAA in its place, and `renderer.info.postSamples` stays 1. A game may still set any other `renderer.postProcess` field itself after starting.
 
 ## Drawing resolution
 

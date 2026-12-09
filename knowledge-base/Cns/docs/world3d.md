@@ -58,11 +58,13 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 几何、材质、纹理和渲染目标都是带 `version` 和终结性 `dispose()` 的资源。渲染器依据版本刷新 GPU 副本，并在资源销毁时退役这些副本。核心从不引用后端。
 
+`disposeSubtree3D(root, {keep, detach})` 销毁一个场景或子树拥有的资源，并把它从父节点移除；`detach: false` 时保留在原位。子树拥有其网格使用的几何体和材质、这些材质持有的纹理，以及（若它是场景）它的背景、环境和覆盖材质，除非子树之外也有东西使用同一资源：它所在场景图中子树以外的节点，或 `keep` 中列出的任何对象。共享资源保持不变。引擎看不到游戏在所有场景图之外持有的引用，例如用来克隆的模型或留作后用的材质；请把它们列入 `keep`。渲染目标的纹理仍归其目标所有，所有精灵共用的四边形保留，地形、水面等自行创建了资源的节点通过它们自己的 `dispose()` 释放。调用返回它销毁的几何体、材质和纹理。
+
 ## 灯光与阴影
 
 环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留 `range` 能照到相机的灯（没有设置范围或投射阴影的灯总是算作照得到），再按强度除以一加距离平方取最亮的。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
 
-平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定；`shadow.mapSize` 目前还不会改变灯光的图块。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
+平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
 ## 网格、实例化、蒙皮与变形
 
@@ -80,7 +82,7 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 蒙皮使用 `Bone3D` 节点和带逆绑定矩阵的 `Skeleton3D`；每个顶点的四个影响在 GPU 上混合。变形目标保存位置和可选的法线增量；一次绘制混合权重最大的八个目标。
 
-`Lod3D` 按相机距离显示其中一个子节点：`lod.addLevel(near, 0).addLevel(far, 120)`，由渲染器每帧选择。某一级可以是 `InstancedMesh3D`，所以一块地的树木可以近处一组精细的、远处一组简化的。远处只需消失的东西（例如草），给网格设 `cullDistance`：从相机到其包围球近侧超过这个距离，就既不绘制也不投影（实例网格按全部实例的包围球计算）。`serializeScene3D` 不会写入它。
+`Lod3D` 按相机距离显示其中一个子节点：`lod.addLevel(near, 0).addLevel(far, 120)`，由渲染器每帧选择。某一级可以是 `InstancedMesh3D`，所以一块地的树木可以近处一组精细的、远处一组简化的。远处只需消失的东西（例如草），给网格设 `cullDistance`：从相机到其包围球近侧超过这个距离，就既不绘制也不投影（实例网格按全部实例的包围球计算）。`serializeScene3D` 不会写入它。只有负责选择层级的相机会设置显示的层级：`choosesLevels = false` 的相机（例如小地图）和所有反射绘制都按自身距离绘制合适的层级，不改动主相机设定的 `visible` 和 `currentLevel`。
 
 成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标，因为两个后端都能保证的顶点输入已经用完。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
 
@@ -88,6 +90,8 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 ## 动画
 
 `createAnimationClip3D` 用轨道创建剪辑。轨道按名称指向节点，可驱动 `position`、`quaternion`、`scale` 或变形 `weights`，支持阶跃、线性和三次插值。`AnimationMixer3D` 为每个剪辑创建一个 `AnimationAction3D`。动作可循环、单次播放或往返，带权重和时间缩放，支持 `fadeIn`、`fadeOut` 和 `crossFadeTo`。同一属性上的并发动作按权重混合，四元数取最短路径。`restorePose()` 恢复绑定时记录的姿态。
+
+`mixer.cullWhenNotDrawn = true` 时，如果混合器驱动的网格自上次更新以来都没有被任何渲染列表绘制（视图、反射或阴影贴图），就不写入姿态。时间、淡入淡出和 `onFinished` 照常推进，因此网格再次被绘制后的第一次更新会写入正确的姿态；`mixer.isCulled` 表示上次更新是否跳过了姿态。混合器在创建动作时于其根节点下查找这些网格：本身是目标或位于目标之下的网格，以及骨架含有这类骨骼的蒙皮网格。不驱动任何网格的混合器（例如只驱动相机或灯光）始终更新；与上次更新之间没有构建过渲染列表的更新也照常写入。该选项默认关闭。渲染列表用构建序号 `mesh.lastDrawnBuild` 标记它绘制的每个网格，序号由 `RenderList3D.builds` 在所有列表之间统一计数。
 `retargetAnimationClip3D(clip, { source, target, bones, root, fps })` 把一套骨架的动画放到另一套上：把动作捕捉或买来的动画用在游戏自己的骨架上，或者把一个角色的走路用在体型不同的另一个角色上。两套骨架都以静止姿势传入。对每根目标骨骼，取其源骨骼在骨架空间中相对静止姿势的转动，叠加到目标骨骼自己的静止姿势上，所以骨骼朝向不同轴的两套骨架也能做出一样的动作。`bones` 把目标骨骼名对应到源骨骼名，默认对应两套骨架共有的名字。`root` 骨骼还带上位移，位移按两根根骨骼的高度比缩放，也可以用 `scale` 指定。结果是一个普通的动画片段，按 `fps`（默认 30）给出四元数关键帧，以及根骨骼的位置。它不会把脚固定在地面上，也不保持肢体长度；映射里没有的骨骼保持静止姿势。
 
 ## 拾取
@@ -224,7 +228,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 `registerWorld3DAssets(engine.assets, options)` 注册 `GLTF_ASSET_3D`、`TEXTURE_ASSET_3D`、`CUBE_TEXTURE_ASSET_3D` 和 `SCENE_ASSET_3D` 的提供者。用 `engine.assets.acquire(createAssetRef(GLTF_ASSET_3D, url))` 获取。租约按引用计数：并发请求共用一次加载，取消会中止下载，最后一次释放会销毁该资源创建的全部面向 GPU 的对象。立方体纹理的 id 含有 `{face}`，依次替换为 `px`、`nx`、`py`、`ny`、`pz`、`nz`。
 
-`serializeScene3D(root, options)` 把一棵子树写成可直接转为 JSON 的文档：变换、相机、灯光、网格、实例化网格、材质、几何体、骨架和细节层次组。共享的几何体和材质只保存一份。像素源或压缩源不超过 1 MiB 的纹理内嵌在文档里，并保留 UV 通道。其他纹理以 `options.textureKey` 返回的键保存，`deserializeScene3D(document, {resolveTexture})` 使用调用方解析出的纹理。粒子发射器和屏幕层按普通节点写出，并列在结果的 `skipped` 字段中。`userData` 只保留 JSON 值。`deserializeScene3D` 的结果拥有它创建的资源，通过 `dispose()` 释放。`geometryKey(geometry)` 让游戏能重新生成的几何体（例如代码拼出的帐篷）只按键名保存，不存全部顶点；加载时由 `resolveGeometry(key)` 交回，它仍属于游戏。找不到对应几何体的键会加载成空几何体，场景其余部分照常加载。
+`serializeScene3D(root, options)` 把一棵子树写成可直接转为 JSON 的文档：变换、相机、灯光、网格、实例化网格、材质、几何体、骨架和细节层次组。共享的几何体和材质只保存一份。像素源或压缩源不超过 1 MiB 的纹理内嵌在文档里，并保留 UV 通道。其他纹理以 `options.textureKey` 返回的键保存，`deserializeScene3D(document, {resolveTexture})` 使用调用方解析出的纹理。粒子发射器和屏幕层按普通节点写出，并列在结果的 `skipped` 字段中。`userData` 只保留 JSON 值。`deserializeScene3D` 的结果拥有它创建的资源，通过 `dispose()` 释放。`geometryKey(geometry)` 让游戏能重新生成的几何体（例如代码拼出的帐篷）只按键名保存，不存全部顶点；加载时由 `resolveGeometry(key)` 交回，它仍属于游戏。找不到对应几何体的键会加载成空几何体，场景其余部分照常加载。灯光阴影图块的边长保存在其条目的 `shadowMapSize` 中。渲染器开始读取图块边长之前写出的文档，在 `shadow` 里带有从未被读取的默认值 1024；加载时忽略这个值，因此这类灯光保持当初绘制时的自动图块，在应用 `high` 画质的 4096 图集下也是如此。
 
 ## 后处理
 
@@ -236,7 +240,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 `postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。
 
-开启后处理时，画布多重采样不生效，由 FXAA 代替。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储。
+开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储。
 
 ## 2D 与 3D 同屏
 
@@ -467,7 +471,7 @@ World3D 画布与 2D 舞台表面相互独立。`createWorld3DHost(canvas)` 为�
 
 调用 `app.stop()` 后再调用 `app.start()`，若首帧间隔超过上限，该帧会重新设定时钟锚点。引擎保留已累计的游戏时间，下一帧恢复正常更新。在同一引擎上释放并重新创建 `startWorld3DLoop(engine)` 句柄也适用。
 
-`createWorld3DView(engine, scope, options)` 在 Scope 下订阅 Engine 时钟。每次 tick 按需调整绘制缓冲大小，调用 `onUpdate`，推进混合器、控制器和粒子发射器，然后渲染。关闭 Scope 即结束视图。渲染器、场景和控制器仍归创建者所有；用 `scope.use(...)` 登记后可随 Scope 一并退役。
+`createWorld3DView(engine, scope, options)` 在 Scope 下订阅 Engine 时钟。每次 tick 按需调整绘制缓冲大小，调用 `onUpdate`，推进混合器、控制器和粒子发射器，然后渲染。设置了 `cullWhenNotDrawn` 的混合器依据上一次 tick 绘制的内容判断。关闭 Scope 即结束视图。渲染器、场景和控制器仍归创建者所有；用 `scope.use(...)` 登记后可随 Scope 一并退役。
 
 使用同一 Play 时钟和独立透明 2D 界面时，视图可以选择 `deferRender: true`。时钟仍逐步执行尺寸调整和模拟更新，视图只保留最新的待绘制工作供同步消费。用 Play 的 `afterFrame` 在同一个浏览器帧回调内，于共享 2D 提交（或保留帧、背压跳帧）之后绘制：
 
@@ -496,7 +500,7 @@ await play({
 
 [World3D 示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.zh-CN.md)在任一后端上展示灯光、阴影、实例化、蒙皮、变形、粒子、渲染目标、拾取和轨道控制。
 
-无浏览器测试 `tests/world3d/world3d-core.test.mjs`、`tests/world3d/world3d-animation-picking.test.mjs`、`tests/world3d/world3d-gltf.test.mjs`、`tests/world3d/world3d-renderer-lifetime.test.mjs`、`tests/world3d/world3d-extended.test.mjs`、`tests/world3d/world3d-decoders.test.mjs`、`tests/world3d/world3d-navigation.test.mjs`、`tests/world3d/world3d-terrain.test.mjs`、`tests/world3d/world3d-crowd.test.mjs`、`tests/world3d/world3d-effects.test.mjs` 和 `tests/world3d/world3d-parity.test.mjs` 通过公共入口覆盖不依赖 DOM 的核心、资源提供者、状态机和物理。
+无浏览器测试 `tests/world3d/world3d-core.test.mjs`、`tests/world3d/world3d-animation-picking.test.mjs`、`tests/world3d/world3d-gltf.test.mjs`、`tests/world3d/world3d-renderer-lifetime.test.mjs`、`tests/world3d/world3d-extended.test.mjs`、`tests/world3d/world3d-decoders.test.mjs`、`tests/world3d/world3d-navigation.test.mjs`、`tests/world3d/world3d-terrain.test.mjs`、`tests/world3d/world3d-crowd.test.mjs`、`tests/world3d/world3d-effects.test.mjs` 和 `tests/world3d/world3d-parity.test.mjs` 通过公共入口覆盖不依赖 DOM 的核心、资源提供者、状态机和物理。`tests/world3d/world3d-shadow-tiles-msaa.test.mjs` 在记录调用的替身设备上驱动两个渲染器，检查每个阴影图块的视口和多重采样后处理；`tests/world3d/world3d-culling-disposal.test.mjs` 覆盖绘制标记、混合器剔除、渲染列表释放已移除的网格、层级选择和子树销毁。两者都不检查像素。
 
 `tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> [--channel msedge]` 把二十七个固定场景分别用两个后端绘制到渲染目标并比较图像。较新的场景覆盖级联阴影、后处理、压缩纹理、屏幕层、从保存的文档还原的场景、风格化与自定义材质、点光源阴影、带描边与裁剪的屏幕空间遮蔽，顶点钩子及其阴影，光泽、玻璃、光照贴图、合批与宽线，景深，透过玻璃的折射，文字与变换操纵器，带反射水面、细节层级混合的地形，处于不同片段、带阴影的实例化蒙皮角色，带拖尾和软 GPU 粒子的贴花，带光束的高度雾，受光照的体积雾，以及被压扁、拉长和推歪的果冻形状，旁边是一张经物理模拟落稳、上面停着一个球的组合体桌子，以及一块搭在球上的布料、一条垂挂的绳索和一辆停在射线车轮上的载具。开发期间全部二十七个场景在使用软件渲染的无头 Chromium 中运行。首轮桌面复审在 NVIDIA RTX 5090 Laptop GPU 上执行了前十六个场景。整合复审在 Windows Edge 157 上通过了全部二十二个 WebGL2／WebGPU 图像对比，包括地形与水面、蒙皮人群，未使用强制渲染后端的启动参数。独立的正交反射回读确认，两个后端都保留镜面上方的几何体并裁掉镜面下方的几何体。两个后端的可见示例均开启抗锯齿并正常呈现，释放后停止推进帧。 #159 整合时通过 24 项 Windows Edge 离屏对比。#161 整合时通过 25 项 Windows Edge 固定 WebGL2／WebGPU 离屏对比，以及两个后端的软粒子深度像素检查。 正交反射和软粒子深度保留各自的固定像素检查。
 
@@ -514,6 +518,7 @@ await play({
 - Windows Edge 固定对比覆盖光泽、玻璃、光照贴图、景深、折射，以及文字和变换操纵器。上述用例的指定实体适配器验收、操纵交互和物理示例仍待验证。
 - Windows Edge 固定对比覆盖地形和水面、蒙皮人群、粒子与体积雾。流式地块请求退役和水下雾效所有权由独立无头检查覆盖。地形示例交互、性能及更广设备仍待验收。
 - 桌面 Edge 已在两个后端对比固定的特效与大气场景。固定像素检查覆盖被剔除的背面，以及在采样点深度相同的两个可见墙面。地形示例的交互、性能和更广泛的设备仍待验收。
+- 逐灯光阴影图块和多重采样后处理已在替身设备上有无头调用检查。两者在真实浏览器上的像素对比、4 采样场景的显存与帧时间开销，以及 WebGL2 未列出多重采样半浮点格式的设备，仍待验证。
 - 烘焙蒙皮实例有固定对比及无头行为检查记录。软件渲染基准保留独立范围，实体性能仍待验收。
 - 固定对比包含地形、水面和平面镜像。地形示例的 WebGPU 画布呈现和实际操作仍待验收。
 - 尚未实现：不依赖官方模块的 Draco 与 Basis Universal 解码，浮点精度的环境预过滤，多于一层的折射，带倒角的挤出体，文字整形与 CFF 字体，软体与流体，会自碰撞或能推动刚体的布料，有宽度的车轮、变速箱与差速器，以及针对刚体在一步之内转动的连续碰撞。
