@@ -300,6 +300,26 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
 });
 
+test("Echoes Beneath Ice's seven figures are sound, those a playtest seldom reaches too", async () => {
+  // A playtest checks the figures on the stage while it plays. Echoes Beneath Ice meets its later guardians only deep
+  // in a run, and three of them were changed with cracks and hidden parts that no playtest reached: each figure is
+  // checked here as a playtest would check it.
+  const game = path.join(wingDir, 'games', 'echoes-beneath-ice', 'src');
+  const models = await import(pathToFileURL(path.join(game, 'models.ts')).href);
+  const guardians = await import(pathToFileURL(path.join(game, 'guardians.ts')).href);
+  const figures = [models.heroModel, models.poleModel, ...Object.values(guardians.guardianModels)];
+  assert.deepEqual(
+    figures.map(kind => kind.kind),
+    ['hero', 'boss-pole', 'boss-heron', 'boss-winch', 'boss-cup', 'boss-eave', 'boss-bell']
+  );
+  for (const kind of figures)
+    assert.deepEqual(
+      checked(kind).problems.map(problem => problem.message),
+      [],
+      kind.kind
+    );
+});
+
 test("a playtest checks the game's models as it plays and shows them in a sheet", {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
 }, async t => {
@@ -360,10 +380,16 @@ test("a playtest checks the game's models as it plays and shows them in a sheet"
   const seen = await playtestGame({
     url: `${previewOrigin}/stage.html?project=${id}`,
     outDir: path.join(home, 'playtest'),
-    autoplaySeconds: 3
+    autoplaySeconds: 3,
+    // Both slots given as figures: the kit's model has its pose drawn, the heap of meshes has none.
+    figures: ['lantern', 'stones']
   });
   assert.equal(seen.bootError, '');
   assert.deepEqual(seen.errors, []);
+  assert.deepEqual(seen.autoplay.models.poses, [
+    { slotId: 'lantern', file: path.join(home, 'playtest', 'views', 'lantern-pose.png'), sheet: 'none' }
+  ]);
+  assert.equal(decodePngToRgba(fs.readFileSync(seen.autoplay.models.poses[0].file)).width, 1280);
   const models = seen.autoplay.models.models;
   const lanternReport = models.find(model => model.slotId === 'lantern');
   assert.equal(lanternReport.kit, 'lantern');
@@ -394,6 +420,7 @@ test("a playtest checks the game's models as it plays and shows them in a sheet"
   assert.match(told, /6-models\.png: the game's models as it builds them in code/);
   assert.match(told, /`lantern`: `light` floats 0\.4 away from `post`/);
   assert.match(told, /`stones` \(10 meshes × 1\)/);
+  assert.match(told, /no model sheet yet, in the folder of 6-models\.png: `lantern` \(`views\/lantern-pose\.png`\)\./);
 });
 
 /**
@@ -468,6 +495,13 @@ test('a model painted from its sheet takes each view on the faces turned to it, 
   assert.deepEqual(
     entry.parts.filter(part => part.held).map(part => part.name),
     ['staff']
+  );
+  // And its picture and how corners lie on it, for Wing to draw the painted figure among the game's models.
+  assert.equal(entry.painting.uvs, figure.painting.uvs);
+  const source = figure.painting.texture.source;
+  assert.deepEqual(
+    [entry.painting.atlas.width, entry.painting.atlas.height, entry.painting.atlas.data.length],
+    [source.width, source.height, source.data.length]
   );
 });
 
@@ -559,6 +593,38 @@ test('a model laid on its sheet is measured by overlap and by width at each heig
 
   const picture = drawSheets([wide]);
   assert.deepEqual([...picture.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'a PNG');
+});
+
+test("a figure's pose is named for a sheet to be drawn in it, unless its sheet lies on it", async () => {
+  const { poseFile, poseLines } = await import('../server/model-check.mjs');
+  assert.equal(poseFile('boss/heron 2'), 'boss_heron_2-pose.png', 'a file name holds what a slot id may not');
+  const at = slotId => path.join('round-1', 'views', poseFile(slotId));
+  assert.deepEqual(poseLines([{ slotId: 'hero', file: at('hero'), sheet: 'near' }]), [], 'a figure on its sheet');
+  const [none, off] = poseLines([
+    { slotId: 'hero', file: at('hero'), sheet: 'none' },
+    { slotId: 'boss-pole', file: at('boss-pole'), sheet: 'off' },
+    { slotId: 'boss-bell', file: at('boss-bell'), sheet: 'unread' },
+    { slotId: 'boss-cup', file: at('boss-cup'), sheet: 'near' }
+  ]);
+  assert.match(
+    none,
+    /^Wing drew the pose of a figure that has no model sheet yet, in the folder of 6-models\.png: `hero` \(`views\/hero-pose\.png`\)\./
+  );
+  assert.match(none, /draw the figure in that pose, then paint the model with `kind\.paint`\./);
+  assert.match(
+    off,
+    /could not read, in the folder of 6-models\.png: `boss-pole` \(`views\/boss-pole-pose\.png`\), `boss-bell` \(`views\/boss-bell-pose\.png`\)\./
+  );
+  assert.match(off, /redraw the sheet in the model's pose rather than move the parts of a rigged figure\./);
+  assert.ok(!off.includes('boss-cup'), 'a figure near its sheet is not named');
+  assert.deepEqual(
+    modelLines({
+      models: [{ slotId: 'hero', problems: [], count: 1 }],
+      poses: [{ slotId: 'hero', file: at('hero'), sheet: 'none' }]
+    }).slice(-1),
+    [none],
+    "the poses are told with the game's models"
+  );
 });
 
 test('a figure painted from its model sheet is laid on the sheet after a playtest', {
@@ -678,11 +744,47 @@ test('a figure painted from its model sheet is laid on the sheet after a playtes
     const middle = ((cut.height >> 1) * cut.width + (cut.width >> 1)) * 4;
     assert.deepEqual(Array.from(cut.rgba.slice(middle, middle + 3)), colour, side);
   }
+  // The models' sheet draws the figure painted: its front takes the sheet's red, where the model's own colour is grey.
+  const models = seen.shots.find(entry => entry.name === '6-models.png');
+  assert.match(models.says, /`figure` painted from its model sheet, as the game draws it/);
+  const drawn = decodePngToRgba(fs.readFileSync(models.file));
+  let painted = 0;
+  for (let at = 0; at < drawn.rgba.length; at += 4)
+    if (drawn.rgba[at] > 120 && drawn.rgba[at] > 2.5 * drawn.rgba[at + 1] && drawn.rgba[at] > 2.5 * drawn.rgba[at + 2])
+      painted++;
+  assert.ok(painted > 200, `the front is drawn in the sheet's red (${painted} pixels)`);
+  // The figure's pose as its sheet is to draw it: the front, the side and the back, grey on light grey, as tall as
+  // each other on one line, the staff it holds left out. 1.6 high is 576 of 720 pixels, so the body's 0.5 is 180
+  // wide from the front and the back and its 0.3 is 108 from the side.
+  assert.ok(seen.autoplay.models.poses, String(seen.autoplay.models.posesError));
+  const pose = decodePngToRgba(fs.readFileSync(path.join(home, 'playtest', 'views', 'figure-pose.png')));
+  assert.deepEqual([pose.width, pose.height], [1280, 720]);
+  const grey = (x, y) => pose.rgba[(y * pose.width + x) * 4] < 173;
+  const runs = y => {
+    const found = [];
+    for (let x = 0; x < pose.width; x++)
+      if (grey(x, y) && !grey(x - 1, y)) found.push([x, x]);
+      else if (grey(x, y)) found[found.length - 1][1] = x;
+    return found.map(([a, b]) => b - a + 1);
+  };
+  const widths = runs(360);
+  assert.equal(widths.length, 3, JSON.stringify(widths));
+  for (const [width, wanted] of widths.map((width, i) => [width, [180, 108, 180][i]]))
+    assert.ok(Math.abs(width - wanted) <= 3, `${width} of ${wanted}`);
+  assert.equal(runs(647).length, 3, 'the soles are on one line');
+  assert.equal(runs(649).length, 0, 'and nothing is under them');
+  assert.deepEqual(seen.autoplay.models.poses, [
+    { slotId: 'figure', file: path.join(home, 'playtest', 'views', 'figure-pose.png'), sheet: 'off' }
+  ]);
   const told = describePlaytest(seen);
   assert.match(told, /7-sheets\.png: each figure built to a model sheet laid on the sheet/);
   assert.match(
     told,
     /`figure`, against \/games-live\/sheets\/assets\/figure-sheet\.png: it overlaps the sheet's figure \d+% from the front/
+  );
+  assert.match(
+    told,
+    /far from the model or could not read, in the folder of 6-models\.png: `figure` \(`views\/figure-pose\.png`\)/
   );
 });
 

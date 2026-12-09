@@ -1,5 +1,5 @@
 // Wing's modeling kit: low-poly 3D models built in code, written into a 3D game by Egret Wing as src/kit/model3d.ts.
-// Kit version 2. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
+// Kit version 3. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
 //
 // A model is parts: boxes, prisms, tapers, balls, wedges, limbs, turned and extruded outlines, faceted rocks and hulls,
 // each one colour, each placed against another rather than at guessed coordinates. `defineModel(kind, m => { ... })`
@@ -50,9 +50,19 @@
 //   made so far, to turn the whole model: a car a game drives towards −z is built facing +z, then `m.all().turn(0, 180, 0)`.
 // - Name every part (`.name('helmet')`): Wing checks each model after a playtest and names the part that floats loose,
 //   leaves a crack, hides inside another or sinks the model below its base, and sends a sheet of every model from four
-//   sides. `.apart()` marks a part meant to float, as a halo.
+//   sides. `.apart()` marks a part meant to float, as a halo; `.held()` what a figure holds.
 // - Build to the game's style picture, `assets/style.png`: its colours, its shapes and how its things take the light.
 //   Read it before the first model, and after each playtest compare it with the game beside it in 5-style.png.
+// - A figure, a person, an animal or a creature, is built to its model sheet: a picture of it drawn three times side
+//   by side on a plain background, its front, its left side (facing the picture's left edge) and its back, as tall
+//   as each other with their soles on one line. `kind.paint(wing.asset('<id>-sheet'))` paints the model with the
+//   sheet, as a projector would, so its lines, folds and markings are on the model. Build it in the sheet's pose and
+//   proportions: after each playtest Wing lays the model's silhouette on the sheet's from the three sides and names
+//   the heights where it is wider or narrower, in 7-sheets.png. Mark what the figure holds and the sheet does not
+//   draw, as a sword or a lantern, with `.held()`: it keeps its colours and the check leaves it out. A game that
+//   builds a figure's meshes of its own, as a rig of bones, lays them on the picture with `kind.painting`. A figure
+//   already built keeps its pose, as a rig's moves all turn from it: draw its sheet in the pose Wing draws after each
+//   playtest, `views/<slot>-pose.png` in the folder of 6-models.png, which draws a painted figure painted.
 // - Work from the large to the small: the silhouette in two to five large parts with the proportions exaggerated for
 //   the distance the game is seen from, then limbs and features, then details. Three to five colours and one accent,
 //   taken from the style picture. A window, a door or a mouth is a dark panel sunk into the wall, not a hole.
@@ -72,7 +82,15 @@
 // - A model is one mesh for each material: a part that moves of its own, as a turret that turns or a wheel that
 //   spins, is a kind of its own, added as a thing that follows its body.
 import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
-import { Mesh3D, Object3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D } from '@egret/3d';
+import {
+  Attribute3D,
+  Mesh3D,
+  Object3D,
+  Texture3D,
+  createGeometry3D,
+  createStandardMaterial3D,
+  createUnlitMaterial3D
+} from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
 export type Side = 'left' | 'right' | 'front' | 'back' | '+x' | '-x' | '+z' | '-z';
@@ -126,11 +144,30 @@ export interface WorldLook {
   readonly exposure?: number;
 }
 
+/** A picture's pixels: its width, its height and its RGBA bytes, row by row from the top. */
+export interface SheetPixels {
+  readonly width: number;
+  readonly height: number;
+  readonly data: ArrayLike<number>;
+}
+
+/** A painted kind's picture and how a point of a mesh is placed on it, for meshes a game builds of its own. */
+export interface Painting {
+  /** The picture the kind is painted with: its sheet's three views, with their surroundings filled. */
+  readonly texture: Texture3D;
+  /**
+   * The texture coordinates of a mesh's triangles, its corners `points` (x, y and z in a row) in its own space, which
+   * `offset` moves into the model's: as a game's rig keeps a part's corners from its bone's place.
+   */
+  uvs(points: ArrayLike<number>, offset?: Vec3): Float32Array;
+}
+
 interface PartData {
   name: string;
   color: number;
   glow: boolean;
   apart: boolean;
+  held: boolean;
   material: MaterialKind;
   /** Its triangles' corners, x, y and z in a row, in the model's space. */
   points: number[];
@@ -776,6 +813,15 @@ class ModelPiece {
     for (const part of this.#parts) part.apart = true;
     return this;
   }
+
+  /**
+   * Marks it as what the figure holds, as a sword, a paddle or a lantern, which its model sheet does not draw: a
+   * painted model keeps its colours, and Wing's check against the sheet leaves it out.
+   */
+  held(): this {
+    for (const part of this.#parts) part.held = true;
+    return this;
+  }
 }
 
 /** What builds a model: makes its parts and repeats them. Every part it makes is in the model. */
@@ -785,7 +831,7 @@ class ModelBuilder {
   #make(points: number[], color: number, name: string): ModelPiece {
     if (!points.length) fail(`a ${name} with no size`);
     for (const value of points) if (!Number.isFinite(value)) fail(`a ${name} of sizes that are not numbers`);
-    const part: PartData = { name, color, glow: false, apart: false, material: 'matte', points };
+    const part: PartData = { name, color, glow: false, apart: false, held: false, material: 'matte', points };
     this.#parts.push(part);
     return new ModelPiece([part]);
   }
@@ -1097,10 +1143,448 @@ function materialOf(part: PartData): Material3D {
   return createStandardMaterial3D({ vertexColors: true, ...MATERIALS[part.material] });
 }
 
+// ---- Painting from a model sheet ----
+//
+// A model sheet draws a figure three times side by side on a plain background: its front, its left side (facing the
+// picture's left edge) and its back, as tall as each other with their soles on one line. The sheet is read into the
+// three figures, each the pixels unlike the background, closed over the small gaps of a drawing and kept as its
+// largest piece. A model is painted from them as a projector would: each triangle takes the view it faces most
+// squarely among those whose figure covers its middle, and is laid on that view by height, the model's soles and top
+// on the figure's, the model's middle on the figure's (the median column of their pixels, which an arm held out does
+// not pull aside). A triangle no view meets squarely, or one outside every figure it faces, takes one colour, that of
+// its middle in the view it faces most: a stretched drawing, or a drawing of something else, would show there.
+
+type SheetSide = 'front' | 'side' | 'back';
+const SHEET_SIDES: readonly SheetSide[] = ['front', 'side', 'back'];
+/** How unlike the background a pixel is before it is the figure's, as a distance of 0-255 channels. */
+const SHEET_INK = 40;
+/** How square a view must face a triangle to be laid on it: the cosine of their angle. */
+const SHEET_GRAZING = 0.35;
+
+/** One figure of a sheet: where its crop is, its pixels, and where the figure is within it. */
+interface SheetView {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** The figure, crop by crop: 1 where it is drawn. */
+  readonly mask: Uint8Array;
+  /** The figure two pixels in from its outline, where its colour is surely its own. */
+  readonly inner: Uint8Array;
+  readonly box: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number };
+  /** The median column of its pixels. */
+  readonly middle: number;
+}
+
+/** A square of `radius` about each pixel: 1 where any (grow) or every (shrink) pixel of it is 1. */
+function morph(mask: Uint8Array, w: number, h: number, radius: number, grow: boolean): Uint8Array {
+  const pass = (source: Uint8Array, across: boolean): Uint8Array => {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let value = grow ? 0 : 1;
+        for (let k = -radius; k <= radius; k++) {
+          const xx = across ? x + k : x;
+          const yy = across ? y : y + k;
+          const set = xx >= 0 && yy >= 0 && xx < w && yy < h ? source[yy * w + xx] : 0;
+          if (grow ? set : !set) {
+            value = grow ? 1 : 0;
+            break;
+          }
+        }
+        out[y * w + x] = value;
+      }
+    return out;
+  };
+  return pass(pass(mask, true), false);
+}
+
+/** The pieces of a mask's pixels that are `value`, each as its pixels' indices, joined across their four sides. */
+function pieces(mask: Uint8Array, w: number, h: number, value: number): number[][] {
+  const seen = new Uint8Array(w * h);
+  const found: number[][] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || mask[start] !== value) continue;
+    const piece = [start];
+    seen[start] = 1;
+    for (let k = 0; k < piece.length; k++) {
+      const i = piece[k]!;
+      const x = i % w;
+      const y = (i - x) / w;
+      const near = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+      for (const j of near)
+        if (j >= 0 && !seen[j] && mask[j] === value) {
+          seen[j] = 1;
+          piece.push(j);
+        }
+    }
+    found.push(piece);
+  }
+  return found;
+}
+
+/** The median column of a mask's pixels. */
+function medianColumn(mask: Uint8Array, w: number, h: number): number {
+  const counts = new Float64Array(w);
+  let total = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (mask[y * w + x]) {
+        counts[x]!++;
+        total++;
+      }
+  let seen = 0;
+  for (let x = 0; x < w; x++) {
+    seen += counts[x]!;
+    if (seen >= total / 2) return x;
+  }
+  return w / 2;
+}
+
+/** A sheet's three figures, left to right as the front, the left side and the back. */
+function readSheet(sheet: SheetPixels): Record<SheetSide, SheetView> {
+  const w = Math.floor(sheet.width);
+  const h = Math.floor(sheet.height);
+  const data = sheet.data;
+  if (!(w > 8 && h > 8) || !data || data.length < w * h * 4) fail('a model sheet needs its width, height and RGBA pixels');
+  // The background: the median of each channel round the picture's edge.
+  const edge: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) edge.push(y * w + x);
+  const median = (channel: number): number => {
+    const values = edge.map(i => data[i * 4 + channel]!).sort((a, b) => a - b);
+    return values[values.length >> 1]!;
+  };
+  const paper = [median(0), median(1), median(2)] as const;
+  const ink = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++)
+    ink[i] = Math.hypot(data[i * 4]! - paper[0], data[i * 4 + 1]! - paper[1], data[i * 4 + 2]! - paper[2]) > SHEET_INK ? 1 : 0;
+  // The figures: the runs of columns that hold ink, a narrow gap within one, the three widest.
+  const filled = (x: number): boolean => {
+    let n = 0;
+    for (let y = 0; y < h && n <= 2; y++) n += ink[y * w + x]!;
+    return n > 2;
+  };
+  const spans: [number, number][] = [];
+  const gap = Math.max(4, Math.round(w * 0.008));
+  let start = -1;
+  let last = -1;
+  for (let x = 0; x <= w; x++) {
+    if (x < w && filled(x)) {
+      if (start < 0) start = x;
+      last = x;
+    } else if (start >= 0 && (x === w || x - last > gap)) {
+      spans.push([start, last]);
+      start = -1;
+    }
+  }
+  if (spans.length < 3)
+    fail(`a model sheet draws the front, the left side and the back side by side on a plain background; ${spans.length} found`);
+  const three = [...spans].sort((a, b) => b[1] - b[0] - (a[1] - a[0])).slice(0, 3).sort((a, b) => a[0] - b[0]);
+  const views = three.map(([x0, x1]) => {
+    let y0 = h;
+    let y1 = -1;
+    for (let y = 0; y < h; y++)
+      for (let x = x0; x <= x1; x++)
+        if (ink[y * w + x]) {
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        }
+    const pad = Math.max(2, Math.round((y1 - y0) * 0.03));
+    const cx = Math.max(0, x0 - pad);
+    const cy = Math.max(0, y0 - pad);
+    const cw = Math.min(w, x1 + pad + 1) - cx;
+    const ch = Math.min(h, y1 + pad + 1) - cy;
+    let mask: Uint8Array = new Uint8Array(cw * ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) mask[y * cw + x] = ink[(y + cy) * w + (x + cx)]!;
+    mask = morph(morph(mask, cw, ch, 2, true), cw, ch, 2, false);
+    // A small hole is a gap of the drawing; a large one is the air between the legs or under an arm.
+    for (const hole of pieces(mask, cw, ch, 0)) {
+      const outside = hole.some(i => {
+        const x = i % cw;
+        const y = (i - x) / cw;
+        return x === 0 || y === 0 || x === cw - 1 || y === ch - 1;
+      });
+      if (!outside && hole.length < cw * ch * 0.004) for (const i of hole) mask[i] = 1;
+    }
+    const largest = pieces(mask, cw, ch, 1).sort((a, b) => b.length - a.length)[0] ?? [];
+    const figure = new Uint8Array(cw * ch);
+    for (const i of largest) figure[i] = 1;
+    let bx0 = cw;
+    let bx1 = -1;
+    let by0 = ch;
+    let by1 = -1;
+    for (const i of largest) {
+      const x = i % cw;
+      const y = (i - x) / cw;
+      bx0 = Math.min(bx0, x);
+      bx1 = Math.max(bx1, x);
+      by0 = Math.min(by0, y);
+      by1 = Math.max(by1, y);
+    }
+    if (by1 - by0 < 8) fail('a figure of the model sheet is too small to paint from');
+    return {
+      x: cx,
+      y: cy,
+      width: cw,
+      height: ch,
+      mask: figure,
+      inner: morph(figure, cw, ch, 2, false),
+      box: { x0: bx0, x1: bx1, y0: by0, y1: by1 },
+      middle: medianColumn(figure, cw, ch)
+    };
+  });
+  return { front: views[0]!, side: views[1]!, back: views[2]! };
+}
+
+/** The atlas a model is painted from: front, back, left side and its mirror, each a figure with its surroundings filled. */
+interface SheetAtlas {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+  readonly offsets: Readonly<Record<'front' | 'back' | 'side' | 'mirror', number>>;
+}
+
+/**
+ * A view's crop with every pixel outside its figure given the colour of the nearest pixel inside it: a part that
+ * reaches past the drawing's outline takes the drawing's colour there rather than the background's.
+ */
+function filledView(sheet: SheetPixels, view: SheetView): Uint8Array {
+  const { width: w, height: h, inner } = view;
+  const out = new Uint8Array(w * h * 4);
+  const nearest = new Int32Array(w * h).fill(-1);
+  const distance = new Float64Array(w * h).fill(Infinity);
+  for (let i = 0; i < w * h; i++)
+    if (inner[i]) {
+      nearest[i] = i;
+      distance[i] = 0;
+    }
+  const reach = (i: number, j: number, cost: number): void => {
+    if (nearest[j]! >= 0 && distance[j]! + cost < distance[i]!) {
+      distance[i] = distance[j]! + cost;
+      nearest[i] = nearest[j]!;
+    }
+  };
+  // Two sweeps of a chamfer distance carry the nearest drawn pixel to every other.
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (x > 0) reach(i, i - 1, 1);
+      if (y > 0) {
+        reach(i, i - w, 1);
+        if (x > 0) reach(i, i - w - 1, Math.SQRT2);
+        if (x < w - 1) reach(i, i - w + 1, Math.SQRT2);
+      }
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if (x < w - 1) reach(i, i + 1, 1);
+      if (y < h - 1) {
+        reach(i, i + w, 1);
+        if (x < w - 1) reach(i, i + w + 1, Math.SQRT2);
+        if (x > 0) reach(i, i + w - 1, Math.SQRT2);
+      }
+    }
+  const sw = Math.floor(sheet.width);
+  for (let i = 0; i < w * h; i++) {
+    const from = nearest[i]! >= 0 ? nearest[i]! : i;
+    const fx = from % w;
+    const fy = (from - fx) / w;
+    const s = ((fy + view.y) * sw + (fx + view.x)) * 4;
+    out[i * 4] = sheet.data[s]!;
+    out[i * 4 + 1] = sheet.data[s + 1]!;
+    out[i * 4 + 2] = sheet.data[s + 2]!;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+function sheetAtlas(sheet: SheetPixels, views: Record<SheetSide, SheetView>): SheetAtlas {
+  const order = [
+    ['front', views.front, false],
+    ['back', views.back, false],
+    ['side', views.side, false],
+    ['mirror', views.side, true]
+  ] as const;
+  const width = order.reduce((sum, [, view]) => sum + view.width, 0);
+  const height = Math.max(views.front.height, views.side.height, views.back.height);
+  const data = new Uint8Array(width * height * 4);
+  const offsets = { front: 0, back: 0, side: 0, mirror: 0 };
+  let at = 0;
+  const filled = new Map<SheetView, Uint8Array>();
+  for (const [name, view, mirrored] of order) {
+    offsets[name] = at;
+    const pixels = filled.get(view) ?? filledView(sheet, view);
+    filled.set(view, pixels);
+    for (let y = 0; y < view.height; y++)
+      for (let x = 0; x < view.width; x++) {
+        const from = (y * view.width + (mirrored ? view.width - 1 - x : x)) * 4;
+        data.set(pixels.subarray(from, from + 4), (y * width + at + x) * 4);
+      }
+    at += view.width;
+  }
+  return { width, height, data, offsets };
+}
+
+/** The across axis of a side, as the sheet draws it: the front's +x to the right, the side's +z to the left, the back's −x. */
+function acrossOf(side: SheetSide, x: number, z: number): number {
+  return side === 'front' ? x : side === 'side' ? -z : -x;
+}
+
+/** Where a model is seen from a side: its extent across and up, and its middle across, by the area it shows there. */
+interface ModelFrame {
+  readonly a0: number;
+  readonly a1: number;
+  readonly y0: number;
+  readonly y1: number;
+  readonly middle: number;
+}
+
+function modelFrame(parts: readonly PartData[], side: SheetSide): ModelFrame {
+  let a0 = Infinity;
+  let a1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const weighed: [number, number][] = [];
+  const axis = side === 'side' ? 0 : 2;
+  for (const part of parts) {
+    const p = part.points;
+    for (let i = 0; i < p.length; i += 3) {
+      const a = acrossOf(side, p[i]!, p[i + 2]!);
+      a0 = Math.min(a0, a);
+      a1 = Math.max(a1, a);
+      y0 = Math.min(y0, p[i + 1]!);
+      y1 = Math.max(y1, p[i + 1]!);
+    }
+    for (let i = 0; i + 8 < p.length; i += 9) {
+      const u = [p[i + 3]! - p[i]!, p[i + 4]! - p[i + 1]!, p[i + 5]! - p[i + 2]!];
+      const v = [p[i + 6]! - p[i]!, p[i + 7]! - p[i + 1]!, p[i + 8]! - p[i + 2]!];
+      const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+      weighed.push([acrossOf(side, (p[i]! + p[i + 3]! + p[i + 6]!) / 3, (p[i + 2]! + p[i + 5]! + p[i + 8]!) / 3), Math.abs(n[axis]!)]);
+    }
+  }
+  weighed.sort((a, b) => a[0] - b[0]);
+  const total = weighed.reduce((sum, [, weight]) => sum + weight, 0);
+  let seen = 0;
+  let middle = (a0 + a1) / 2;
+  for (const [a, weight] of weighed) {
+    seen += weight;
+    if (seen >= total / 2) {
+      middle = a;
+      break;
+    }
+  }
+  return { a0, a1, y0, y1, middle };
+}
+
+/** How a model's triangles are laid on a sheet's atlas: their texture coordinates, three corners at a time. */
+function sheetPainter(
+  views: Record<SheetSide, SheetView>,
+  atlas: SheetAtlas,
+  frames: Record<SheetSide, ModelFrame>
+): (points: ArrayLike<number>, offset?: Vec3) => Float32Array {
+  type Slot = 'front' | 'back' | 'side' | 'mirror';
+  const sideOf = (slot: Slot): SheetSide => (slot === 'mirror' ? 'side' : slot);
+  const place = (slot: Slot, p: Vec3): [number, number] => {
+    const side = sideOf(slot);
+    const view = views[side];
+    const frame = frames[side];
+    const scale = (view.box.y1 - view.box.y0) / Math.max(1e-9, frame.y1 - frame.y0);
+    const u = view.middle + (acrossOf(side, p[0], p[2]) - frame.middle) * scale;
+    const v = view.box.y0 + (frame.y1 - p[1]) * scale;
+    return [slot === 'mirror' ? view.width - 1 - u : u, v];
+  };
+  const covers = (slot: Slot, p: Vec3): boolean => {
+    const view = views[sideOf(slot)];
+    const [u, v] = place(slot, p);
+    const x = Math.round(slot === 'mirror' ? view.width - 1 - u : u);
+    const y = Math.round(v);
+    return x >= 0 && y >= 0 && x < view.width && y < view.height && view.inner[y * view.width + x] === 1;
+  };
+  const facing: [Slot, (n: Vec3) => number][] = [
+    ['front', n => n[2]],
+    ['back', n => -n[2]],
+    ['side', n => n[0]],
+    ['mirror', n => -n[0]]
+  ];
+  const atlasUv = (slot: Slot, p: Vec3): [number, number] => {
+    const [u, v] = place(slot, p);
+    const view = views[sideOf(slot)];
+    const x = Math.max(0, Math.min(view.width - 1, u));
+    const y = Math.max(0, Math.min(view.height - 1, v));
+    return [(atlas.offsets[slot] + x + 0.5) / atlas.width, (y + 0.5) / atlas.height];
+  };
+  return (points, offset = [0, 0, 0]) => {
+    const uvs = new Float32Array((points.length / 3) * 2);
+    for (let i = 0; i + 8 < points.length; i += 9) {
+      const corners = [0, 1, 2].map(
+        c => [points[i + c * 3]! + offset[0], points[i + c * 3 + 1]! + offset[1], points[i + c * 3 + 2]! + offset[2]] as Vec3
+      );
+      const [a, b, c] = corners as [Vec3, Vec3, Vec3];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const nx = u[1]! * v[2]! - u[2]! * v[1]!;
+      const ny = u[2]! * v[0]! - u[0]! * v[2]!;
+      const nz = u[0]! * v[1]! - u[1]! * v[0]!;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      const n: Vec3 = [nx / l, ny / l, nz / l];
+      const middle: Vec3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      const ranked = facing.map(([slot, f]) => [slot, f(n)] as const).sort((x, y) => y[1] - x[1]);
+      const square = ranked.filter(([, f]) => f > SHEET_GRAZING);
+      const covered = square.find(([slot]) => covers(slot, middle));
+      const slot = (covered ?? square[0] ?? ranked[0]!)[0];
+      corners.forEach((corner, k) => {
+        const [x, y] = atlasUv(slot, covered ? corner : middle);
+        uvs[(i / 3 + k) * 2] = x;
+        uvs[(i / 3 + k) * 2 + 1] = y;
+      });
+    }
+    return uvs;
+  };
+}
+
+/** A picture's pixels where the page can read them: null where it cannot, as outside a browser. */
+async function picturePixels(url: string): Promise<SheetPixels | null> {
+  const host = globalThis as unknown as {
+    fetch?: (url: string) => Promise<{ ok: boolean; blob(): Promise<Blob> }>;
+    createImageBitmap?: (blob: Blob) => Promise<{ width: number; height: number; close?(): void }>;
+    OffscreenCanvas?: new (w: number, h: number) => { getContext(kind: '2d'): CanvasRenderingContext2D | null };
+    document?: { createElement(tag: 'canvas'): HTMLCanvasElement };
+  };
+  if (typeof host.fetch !== 'function' || typeof host.createImageBitmap !== 'function') return null;
+  const answer = await host.fetch(url);
+  if (!answer.ok) throw new Error(`the model sheet ${url} could not be loaded`);
+  const bitmap = await host.createImageBitmap(await answer.blob());
+  // A sheet is read at most 2048 pixels wide: the atlas of its four views stays within a texture's size.
+  const scale = Math.min(1, 2048 / bitmap.width);
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = host.OffscreenCanvas ? new host.OffscreenCanvas(width, height) : host.document?.createElement('canvas');
+  if (!canvas) return null;
+  if ('width' in canvas) {
+    (canvas as HTMLCanvasElement).width = width;
+    (canvas as HTMLCanvasElement).height = height;
+  }
+  const pen = canvas.getContext('2d') as CanvasRenderingContext2D | null;
+  if (!pen) return null;
+  pen.drawImage(bitmap as unknown as CanvasImageSource, 0, 0, width, height);
+  bitmap.close?.();
+  return { width, height, data: pen.getImageData(0, 0, width, height).data };
+}
+
 interface Built {
-  readonly meshes: readonly { readonly geometry: Geometry3D; readonly material: Material3D }[];
+  readonly meshes: readonly {
+    readonly geometry: Geometry3D;
+    readonly material: Material3D;
+    readonly parts: readonly PartData[];
+    /** Whether a sheet paints it: what neither glows nor is held. */
+    readonly paintable: boolean;
+  }[];
   readonly triangles: number;
   readonly size: Vec3;
+  readonly shading: Shading;
+  readonly parts: readonly PartData[];
 }
 
 /** The kinds built so far, which Wing reads to check each model part by part after a playtest. */
@@ -1120,6 +1604,8 @@ class ModelKind {
   readonly #build: (m: ModelBuilder) => void;
   readonly #options: ModelOptions;
   #built: Built | undefined;
+  #painted: Promise<boolean> | undefined;
+  #painting: Painting | undefined;
 
   constructor(kind: string, build: (m: ModelBuilder) => void, options: ModelOptions = {}) {
     if (typeof kind !== 'string' || !kind) fail('a model needs the name of its kind');
@@ -1146,20 +1632,23 @@ class ModelKind {
       foot: whole.box.min[1],
       height: Math.max(1e-6, whole.height)
     };
-    // One mesh for each way the parts take the light: what glows, and each material.
+    // One mesh for each way the parts take the light: what glows, and each material, apart from what is held, which
+    // keeps its colours when a sheet paints the rest.
     const groups = new Map<string, PartData[]>();
     for (const part of parts) {
-      const key = part.glow ? 'glow' : part.material;
+      const key = part.glow ? 'glow' : (part.held ? 'held ' : '') + part.material;
       const group = groups.get(key);
       if (group) group.push(part);
       else groups.set(key, [part]);
     }
     const meshes = [...groups.values()].map(group => ({
       geometry: createGeometry3D(arrays(group, group[0]!.glow ? UNSHADED : shading)),
-      material: materialOf(group[0]!)
+      material: materialOf(group[0]!),
+      parts: group,
+      paintable: !group[0]!.glow && !group[0]!.held
     }));
     const triangles = parts.reduce((sum, part) => sum + part.points.length / 9, 0);
-    this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth] };
+    this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth], shading, parts };
     registry().kinds.set(this.kind, {
       floats: Boolean(this.#options.floats),
       budget: this.#options.budget ?? 3000,
@@ -1168,6 +1657,7 @@ class ModelKind {
         name: part.name,
         apart: part.apart,
         glow: part.glow,
+        held: part.held,
         color: part.color,
         material: part.material,
         surface: MATERIALS[part.material],
@@ -1176,6 +1666,88 @@ class ModelKind {
       }))
     });
     return this.#built;
+  }
+
+  /**
+   * Paints the kind from its model sheet, `source` a picture's address (`wing.asset('<slot>')`) or its pixels: the
+   * sheet's front, left side and back laid on the model as a projector would, so the drawing's lines, folds and
+   * markings are on it. Every thing of the kind is painted, those added before too; what glows or is `.held()` keeps
+   * its colours. Wing then checks the model's silhouette against the sheet's after each playtest. Resolves whether
+   * it painted: false where the page cannot read pictures, when the slot holds no picture yet, or when the sheet
+   * cannot be read (Wing's check says why). A kind is painted from one sheet: a second call gives the first's answer.
+   */
+  paint(source: string | SheetPixels | null | undefined): Promise<boolean> {
+    if (this.#painted) return this.#painted;
+    this.#painted = (async () => {
+      const built = this.#made();
+      const entry = registry().kinds.get(this.kind) as Record<string, unknown> | undefined;
+      try {
+        if (!source) fail('its slot holds no picture');
+        const pixels = typeof source === 'string' ? await picturePixels(source) : source;
+        if (!pixels) return false;
+        const views = readSheet(pixels);
+        const atlas = sheetAtlas(pixels, views);
+        const painted = built.parts.filter(part => !part.glow && !part.held);
+        if (!painted.length) fail(`the model ${this.kind} has nothing to paint: every part glows or is held`);
+        const frames = {
+          front: modelFrame(painted, 'front'),
+          side: modelFrame(painted, 'side'),
+          back: modelFrame(painted, 'back')
+        };
+        const uvs = sheetPainter(views, atlas, frames);
+        const texture = new Texture3D(
+          { width: atlas.width, height: atlas.height, data: atlas.data },
+          { colorSpace: 'srgb', mipmaps: true, anisotropy: 4, name: `${this.kind} sheet` }
+        );
+        for (const mesh of built.meshes) {
+          if (!mesh.paintable) continue;
+          const shaded = arrays(mesh.parts, built.shading);
+          const unshaded = arrays(mesh.parts.map(part => ({ ...part, color: 0xffffff })), built.shading);
+          mesh.geometry.setAttribute('uv', new Attribute3D(uvs(shaded.positions), 2));
+          // The drawing carries the colour; the model keeps its light, darker at its foot.
+          mesh.geometry.setAttribute('color', new Attribute3D(unshaded.colors, 3));
+          mesh.material.map = texture;
+        }
+        this.#painting = { texture, uvs };
+        if (entry) {
+          // The picture and how a part's corners lie on it, for Wing to draw the painted model in its sheet of models.
+          entry.painting = { atlas: { width: atlas.width, height: atlas.height, data: atlas.data }, uvs };
+          entry.sheet = {
+            source: typeof source === 'string' ? source : 'pixels',
+            // The size the sheet was read at, and where each figure's crop lies in it: Wing cuts the figures from
+            // the picture by these, for a 3D service to make the finished model from.
+            size: [pixels.width, pixels.height],
+            views: Object.fromEntries(
+              SHEET_SIDES.map(side => [
+                side,
+                {
+                  x: views[side].x,
+                  y: views[side].y,
+                  width: views[side].width,
+                  height: views[side].height,
+                  mask: views[side].mask,
+                  box: views[side].box,
+                  middle: views[side].middle
+                }
+              ])
+            )
+          };
+        }
+        return true;
+      } catch (error) {
+        const said = String((error as Error)?.message ?? error).replace(/^model3d: /, '');
+        const named = typeof source === 'string' ? source : source ? 'the pixels given' : 'the sheet';
+        if (entry) entry.sheetError = `${named}: ${said}`;
+        if (typeof console !== 'undefined') console.warn(`model3d: the model ${this.kind} was not painted: ${said}`);
+        return false;
+      }
+    })();
+    return this.#painted;
+  }
+
+  /** The picture the kind was painted with and how a mesh's points lie on it; undefined until `paint` resolves true. */
+  get painting(): Painting | undefined {
+    return this.#painting;
   }
 
   /** How many triangles it has. */

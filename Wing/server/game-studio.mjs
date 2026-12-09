@@ -494,13 +494,17 @@ ${
   \`assets/<id>-sheet.png\`, the figure as the style picture draws it, three times side by side on a plain, flat, light
   grey background: its front, its left side (facing the picture's left edge) and its back, as tall as each other,
   their soles on one line, standing in one pose with its arms held a little away from its body, nothing it holds, no
-  ground stroke, no shadow and no text. Declare it as a slot, \`{ "id": "<id>-sheet", "kind": "sprite2d", "file":
+  ground stroke, no shadow and no text. A figure whose model is already built is drawn in the model's pose instead,
+  as a rig's moves all turn from it: after each playtest Wing draws that pose, \`views/<id>-pose.png\` in the folder
+  of \`6-models.png\`, the model's silhouette from the same three sides; give it to your image tool with the style
+  picture. Declare the sheet as a slot, \`{ "id": "<id>-sheet", "kind": "sprite2d", "file":
   "assets/<id>-sheet.png", "prompt": "..." }\` (not a cutout). Build the figure in the sheet's pose and proportions,
   mark what it holds \`.held()\`, and call \`kind.paint(wing.asset('<id>-sheet'))\` once as the game starts: the kit
-  paints the model with the sheet, its lines and folds and markings, which parts of flat colour cannot give. After
-  each playtest Wing lays the model's silhouette on the sheet's from the three sides, in \`7-sheets.png\`, and names
-  the heights where it is wider or narrower than the sheet: move and resize those parts until they overlap. A figure
-  the game rigs with bones of its own is painted with \`kind.painting\` (see the top of the kit). Without an image
+  paints the model with the sheet, its lines and folds and markings, which parts of flat colour cannot give, and
+  \`6-models.png\` shows it painted. After each playtest Wing lays the model's silhouette on the sheet's from the three
+  sides, in \`7-sheets.png\`, and names the heights where it is wider or narrower than the sheet: move and resize those
+  parts until they overlap. A figure the game rigs with bones of its own is painted with \`kind.painting\` (see the
+  top of the kit). Without an image
   tool, give the figure a stand-in that reads at the game's distance, by its silhouette, colours and pose, and spend
   the detail on the buildings, props and land; a 3D service the creator sets up makes the finished figure from its
   views.

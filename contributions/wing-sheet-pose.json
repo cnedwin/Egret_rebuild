@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "verification/wing-sheet-pose-20261209.json",
+      "originRole": "First-party record of Wing drawing a built figure's pose for its model sheet and drawing painted figures among a game's models, checked by Wing's tests and a playtest of Echoes Beneath Ice in headless Microsoft Edge; prepared with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
