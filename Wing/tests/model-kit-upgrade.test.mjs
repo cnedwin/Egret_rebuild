@@ -100,7 +100,8 @@ test('a copy an earlier Wing wrote is replaced, and a copy the agent changed sta
     '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d',
     '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743',
     'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887',
-    'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420'
+    'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420',
+    'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0'
   ])
     assert.ok(EARLIER_KIT_DIGESTS.has(known), known);
   assert.ok(!EARLIER_KIT_DIGESTS.has(digest(modelKitSource())), 'this kit is not called earlier');

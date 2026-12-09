@@ -546,11 +546,13 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
         model.floats = model.floats || Boolean(kitModel.floats);
         model.budget = Math.max(model.budget, kitModel.budget || 0);
         model.meshes += kitModel.meshes || 1;
-        for (const part of kitModel.parts) {
+        for (const [index, part] of kitModel.parts.entries()) {
           if (budget <= 0) break;
           budget -= part.positions.length / 9;
           model.parts.push({
             name: part.name,
+            // The kit's part it is, by its place in the kind: a painted kind lays it on its sheet by its own corners.
+            kitPart: index,
             apart: Boolean(part.apart),
             glow: Boolean(part.glow),
             ...(part.held ? { held: true } : {}),
@@ -621,9 +623,11 @@ export async function drawModelSheet({
   engine = '/vendor/egret/egret3d.mjs'
 }) {
   const kept = window.__wingModelSheetData || [];
+  const kit = globalThis.__wingModelKit;
   const models = order.map(id => kept.find(model => model.slotId === id)).filter(Boolean);
-  if (!models.length) return { sheet: '', views: {} };
+  if (!models.length) return { sheet: '', views: {}, painted: [] };
   const viewed = {};
+  const painted = [];
   const E = await import(engine);
   const view = document.createElement('canvas');
   view.width = cell;
@@ -656,22 +660,58 @@ export async function drawModelSheet({
     const made = [];
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
+    // A kind its game painted from a model sheet is drawn painted, as the game draws it: what neither glows nor is
+    // held lies on the sheet's picture, its colour taken from there and its light, darker at its foot, kept.
+    const kind = model.kit ? kit?.kinds?.get?.(model.kit) : undefined;
+    const painting = kind?.painting;
+    let texture = null;
+    if (painting?.atlas?.data && typeof painting.uvs === 'function')
+      try {
+        const { width, height, data } = painting.atlas;
+        texture = new E.Texture3D({ width, height, data }, { colorSpace: 'srgb', mipmaps: true, anisotropy: 4 });
+        made.push(texture);
+        painted.push(model.slotId);
+      } catch {
+        texture = null;
+      }
     for (const part of model.parts) {
       for (let i = 0; i < part.positions.length; i += 3)
         for (let k = 0; k < 3; k++) {
           min[k] = Math.min(min[k], part.positions[i + k]);
           max[k] = Math.max(max[k], part.positions[i + k]);
         }
-      const geometry = E.createGeometry3D({ positions: part.positions, colors: part.colors });
       // A kit model's part takes the light as its material does, as it is drawn in the game.
       const surface = part.surface || {};
-      const material = part.glow
-        ? E.createUnlitMaterial3D({ vertexColors: true })
-        : E.createStandardMaterial3D({
-            vertexColors: true,
-            roughness: Number.isFinite(surface.roughness) ? surface.roughness : 0.8,
-            metallic: Number.isFinite(surface.metallic) ? surface.metallic : 0
-          });
+      const lit = {
+        vertexColors: true,
+        roughness: Number.isFinite(surface.roughness) ? surface.roughness : 0.8,
+        metallic: Number.isFinite(surface.metallic) ? surface.metallic : 0
+      };
+      const own = texture && !part.glow && !part.held ? kind.parts?.[part.kitPart] : undefined;
+      let uvs = null;
+      try {
+        uvs = own ? painting.uvs(own.positions) : null;
+      } catch {}
+      let geometry;
+      let material;
+      if (uvs && uvs.length === (part.positions.length / 3) * 2) {
+        // The kit shades a part's colour, in linear light, darker towards its foot: the colour divided out of its
+        // corners leaves the light alone, which the painted part keeps.
+        const linear = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const colour = Number.isInteger(part.color) ? part.color : 0xffffff;
+        const base = Math.max(...[16, 8, 0].map(shift => linear(((colour >> shift) & 255) / 255)));
+        const colors = [];
+        for (let i = 0; i < part.colors.length; i += 3) {
+          const shown = Math.max(part.colors[i], part.colors[i + 1], part.colors[i + 2]);
+          const light = base > 0.02 ? Math.min(1, shown / base) : 1;
+          colors.push(light, light, light);
+        }
+        geometry = E.createGeometry3D({ positions: part.positions, colors, uvs });
+        material = E.createStandardMaterial3D({ ...lit, map: texture });
+      } else {
+        geometry = E.createGeometry3D({ positions: part.positions, colors: part.colors });
+        material = part.glow ? E.createUnlitMaterial3D({ vertexColors: true }) : E.createStandardMaterial3D(lit);
+      }
       made.push(geometry, material);
       scene.addChild(new E.Mesh3D(geometry, material));
     }
@@ -728,13 +768,13 @@ export async function drawModelSheet({
     pen.font = 'bold 15px sans-serif';
     pen.textBaseline = 'middle';
     pen.fillText(
-      `${labels[model.slotId] || model.slotId}${count ? ` · ${count} problem${count > 1 ? 's' : ''}` : ''}`,
+      `${labels[model.slotId] || model.slotId}${texture ? ' · painted' : ''}${count ? ` · ${count} problem${count > 1 ? 's' : ''}` : ''}`,
       x0 + 8,
       y0 + label / 2
     );
   }
   renderer.dispose?.();
-  return { sheet: sheet.toDataURL('image/png'), views: viewed };
+  return { sheet: sheet.toDataURL('image/png'), views: viewed, painted };
 }
 
 /** The colours a picture's palette is cut into, and the least share of the picture one must cover to be kept. */
@@ -1196,6 +1236,122 @@ export async function readSheets({ order, engine = '/vendor/egret/egret3d.mjs' }
   return out;
 }
 
+/** The size of a figure's pose picture, its ground and its figure: grey on the light grey a model sheet is drawn on. */
+const POSE_SIZE = [1280, 720];
+const POSE_GROUND = [226, 226, 222];
+const POSE_FIGURE = [120, 120, 126];
+/** The figures whose pose is drawn after a playtest, at most. */
+const POSES = 8;
+/** The file a figure's pose is kept in, in the folder of its views. */
+export const poseFile = slotId => `${viewName(slotId)}-pose.png`;
+
+/**
+ * Runs in the page: the pose of each kit model of `order`, as its model sheet is to draw it: the kind's parts, what it
+ * holds left out, drawn flat from the front, the left side (facing the picture's left edge) and the back, side by side
+ * as tall as each other with their soles on one line, in the `figure` colour on the `ground` of a picture `size` big.
+ * The kind's own parts are drawn, in the space its sheet is laid on, whatever the game turns them to. Returns each as
+ * a PNG data URL by slot.
+ */
+export async function drawPoses({ order, size, ground, figure, engine = '/vendor/egret/egret3d.mjs' }) {
+  const kit = globalThis.__wingModelKit;
+  const kept = window.__wingModelSheetData || [];
+  const across = (side, x, z) => (side === 'front' ? x : side === 'side' ? -z : -x);
+  const wanted = order
+    .map(slotId => kept.find(model => model.slotId === slotId))
+    .filter(model => model?.kit && kit?.kinds?.get?.(model.kit)?.parts?.length);
+  if (!wanted.length) return {};
+  const E = await import(engine);
+  const canvas = document.createElement('canvas');
+  const renderer = E.createWebGL2Renderer3D({ canvas, antialias: true, preserveDrawingBuffer: true, shadows: false });
+  const [width, height] = size;
+  const out = {};
+  for (const model of wanted) {
+    const parts = kit.kinds.get(model.kit).parts.filter(part => !part.held);
+    const total = parts.reduce((sum, part) => sum + part.positions.length, 0);
+    if (!total) continue;
+    const positions = new Float32Array(total);
+    let at = 0;
+    for (const part of parts) {
+      positions.set(part.positions, at);
+      at += part.positions.length;
+    }
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    let reach = 0;
+    const span = { front: [Infinity, -Infinity], side: [Infinity, -Infinity], back: [Infinity, -Infinity] };
+    for (let i = 0; i < positions.length; i += 3) {
+      for (const side of ['front', 'side', 'back']) {
+        const a = across(side, positions[i], positions[i + 2]);
+        span[side][0] = Math.min(span[side][0], a);
+        span[side][1] = Math.max(span[side][1], a);
+      }
+      y0 = Math.min(y0, positions[i + 1]);
+      y1 = Math.max(y1, positions[i + 1]);
+      reach = Math.max(reach, Math.abs(positions[i]), Math.abs(positions[i + 1]), Math.abs(positions[i + 2]));
+    }
+    // As tall as a sheet's figures, four fifths of the picture, unless the three side by side would not fit across.
+    const widths = ['front', 'side', 'back'].map(side => span[side][1] - span[side][0]);
+    const scale = Math.min((height * 0.8) / Math.max(1e-9, y1 - y0), (width * 0.84) / widths.reduce((s, w) => s + w));
+    const gap = (width - widths.reduce((s, w) => s + w * scale, 0)) / 4;
+    const tall = Math.max(2, Math.round((y1 - y0) * scale));
+    const floor = Math.round(height * 0.9);
+    const picture = document.createElement('canvas');
+    picture.width = width;
+    picture.height = height;
+    const pen = picture.getContext('2d', { willReadFrequently: true });
+    pen.fillStyle = `rgb(${ground.join(',')})`;
+    pen.fillRect(0, 0, width, height);
+    const scene = new E.Scene3D();
+    scene.background = [1, 1, 1];
+    const geometry = E.createGeometry3D({ positions });
+    const material = E.createUnlitMaterial3D({ color: 0x000000, side: 'double' });
+    scene.addChild(new E.Mesh3D(geometry, material));
+    let left = gap;
+    for (const side of ['front', 'side', 'back']) {
+      const [a0, a1] = span[side];
+      const wide = Math.max(2, Math.round((a1 - a0) * scale));
+      renderer.setSize(wide, tall);
+      const camera = E.createOrthographicCamera3D({
+        height: y1 - y0,
+        aspect: wide / tall,
+        near: 0.01,
+        far: reach * 40 + 10
+      });
+      scene.addChild(camera);
+      const a = (a0 + a1) / 2;
+      const y = (y0 + y1) / 2;
+      const centre = side === 'front' ? [a, y, 0] : side === 'back' ? [-a, y, 0] : [0, y, -a];
+      const eye = side === 'front' ? [0, 0, 1] : side === 'back' ? [0, 0, -1] : [1, 0, 0];
+      const distance = reach * 20 + 5;
+      camera.setPosition(centre[0] + eye[0] * distance, centre[1], centre[2] + eye[2] * distance);
+      camera.lookAt(centre[0], centre[1], centre[2]);
+      renderer.render(scene, camera);
+      scene.removeChild(camera);
+      // Black on white read as how much of each pixel the figure covers, laid on the ground in the figure's grey.
+      const copy = document.createElement('canvas');
+      copy.width = wide;
+      copy.height = tall;
+      const copier = copy.getContext('2d', { willReadFrequently: true });
+      copier.drawImage(canvas, 0, 0);
+      const seen = copier.getImageData(0, 0, wide, tall).data;
+      const x0 = Math.round(left);
+      const top = floor - tall;
+      const laid = pen.getImageData(x0, top, wide, tall);
+      for (let i = 0; i < wide * tall; i++) {
+        const cover = 1 - seen[i * 4] / 255;
+        for (let k = 0; k < 3; k++) laid.data[i * 4 + k] = Math.round(ground[k] + (figure[k] - ground[k]) * cover);
+      }
+      pen.putImageData(laid, x0, top);
+      left += (a1 - a0) * scale + gap;
+    }
+    geometry.dispose?.();
+    material.dispose?.();
+    out[model.slotId] = picture.toDataURL('image/png');
+  }
+  renderer.dispose?.();
+  return out;
+}
+
 /** A mask from the runs of its rows, as `readSheets` gives it: runs of 0 and of 1 in turn, from a run of 0. */
 export function maskOfRuns({ width, height, runs }) {
   const mask = new Uint8Array(width * height);
@@ -1474,6 +1630,27 @@ export function sheetLines(sheets) {
 }
 
 /**
+ * What an agent is told of its figures' poses: those with no model sheet yet, to draw one in the pose the model
+ * stands in, and those far from their sheets, whose sheet may stand in another pose than the model.
+ */
+export function poseLines(poses) {
+  const named = list =>
+    list.map(entry => `${quote(entry.slotId)} (\`${MODEL_VIEWS}/${path.basename(entry.file)}\`)`).join(', ');
+  const none = (poses || []).filter(entry => entry.sheet === 'none');
+  const off = (poses || []).filter(entry => entry.sheet === 'off' || entry.sheet === 'unread');
+  const lines = [];
+  if (none.length)
+    lines.push(
+      `Wing drew the pose of ${none.length === 1 ? 'a figure that has' : `${none.length} figures that have`} no model sheet yet, in the folder of 6-models.png: ${named(none)}. ${none.length === 1 ? 'It is' : 'Each is'} the figure as its sheet is to draw it, a grey silhouette from the front, the left side and the back, what it holds left out. A figure already built keeps its pose, as a rig's moves all turn from it: when you draw its sheet, give your image tool the picture with the style picture and draw the figure in that pose, then paint the model with \`kind.paint\`.`
+    );
+  if (off.length)
+    lines.push(
+      `Wing drew the pose of each figure whose sheet it found far from the model or could not read, in the folder of 6-models.png: ${named(off)}. Where a sheet draws the figure in another pose than its model, as arms hanging where the model holds them out, redraw the sheet in the model's pose rather than move the parts of a rigged figure.`
+    );
+  return lines;
+}
+
+/**
  * Reads the stand-ins the game in `page` shows now into what the page keeps for `inspectModels`, while it plays.
  * Resolves with how many models the page keeps; 0 when it cannot read them. Never throws.
  */
@@ -1488,10 +1665,14 @@ export async function collectModels(page) {
 /**
  * Reads, checks and draws the models of the game open in `page`, after a playtest. Writes the sheet as
  * `6-models.png` in `outDir`, and given the game's style picture (`style`) and a screenshot of the game as it played
- * (`played`), the two side by side as `5-style.png`. Null when the game shows no 3D stand-in (a 2D game, or one whose
- * every slot holds a model made elsewhere).
+ * (`played`), the two side by side as `5-style.png`. The pose of each figure built with the kit, a slot of `figures`
+ * or one painted from a model sheet, is drawn beside its views, as its sheet is to draw it. Null when the game shows
+ * no 3D stand-in (a 2D game, or one whose every slot holds a model made elsewhere).
  */
-export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style = null, played = null } = {}) {
+export async function inspectModels(
+  page,
+  { outDir, limit = SHEET_MODELS, style = null, played = null, figures = [] } = {}
+) {
   let read;
   try {
     read = await page.evaluate(readStandIns, {});
@@ -1523,10 +1704,11 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style 
         fs.writeFileSync(path.join(outDir, MODEL_VIEWS, `${viewName(slotId)}-front.png`), bytes(front));
         fs.writeFileSync(path.join(outDir, MODEL_VIEWS, `${viewName(slotId)}-back.png`), bytes(back));
       }
+      const painted = (drawn.painted || []).map(quote);
       shot = {
         name: '6-models.png',
         label: '模型',
-        says: `the game's models as it builds them in code, ${order.length === models.length ? 'each' : `${order.length} of its ${models.length}`} from four sides on its own ground at y = 0 (the front, the front right from above, the right side, the back left from above)`,
+        says: `the game's models as it builds them in code, ${order.length === models.length ? 'each' : `${order.length} of its ${models.length}`} from four sides on its own ground at y = 0 (the front, the front right from above, the right side, the back left from above)${painted.length ? `; ${painted.join(', ')} painted from ${painted.length === 1 ? 'its model sheet' : 'their model sheets'}, as the game draws ${painted.length === 1 ? 'it' : 'them'}` : ''}`,
         file
       };
     }
@@ -1591,6 +1773,37 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style 
   } catch (error) {
     sheetsError = String(error?.message || error).split('\n')[0];
   }
+  // The pose of each figure built with the kit, one slot of a kind, for a sheet drawn for a figure already built.
+  const poses = [];
+  let posesError;
+  const figured = new Set(figures);
+  const laidOn = new Map((sheets?.models || []).map(entry => [entry.slotId, entry]));
+  const kinds = new Set();
+  const posing = read.filter(model => {
+    if (!model.kit || kinds.has(model.kit) || !(figured.has(model.slotId) || laidOn.has(model.slotId))) return false;
+    kinds.add(model.kit);
+    return true;
+  });
+  if (posing.length && outDir)
+    try {
+      const drawn = await page.evaluate(drawPoses, {
+        order: posing.slice(0, POSES).map(model => model.slotId),
+        size: POSE_SIZE,
+        ground: POSE_GROUND,
+        figure: POSE_FIGURE
+      });
+      for (const [slotId, url] of Object.entries(drawn)) {
+        fs.mkdirSync(path.join(outDir, MODEL_VIEWS), { recursive: true });
+        const file = path.join(outDir, MODEL_VIEWS, poseFile(slotId));
+        fs.writeFileSync(file, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+        const laid = laidOn.get(slotId);
+        // Whether the figure has a sheet, and whether the check found its sheet unread or far from the model.
+        const sheet = !laid ? 'none' : laid.error ? 'unread' : sheetFaults(laid) ? 'off' : 'near';
+        poses.push({ slotId, file, sheet });
+      }
+    } catch (error) {
+      posesError = String(error?.message || error).split('\n')[0];
+    }
   return {
     models,
     ...(shot ? { shot } : {}),
@@ -1598,7 +1811,9 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style 
     ...(compared ? { style: compared } : {}),
     ...(styleError ? { styleError } : {}),
     ...(sheets ? { sheets } : {}),
-    ...(sheetsError ? { sheetsError } : {})
+    ...(sheetsError ? { sheetsError } : {}),
+    ...(poses.length ? { poses } : {}),
+    ...(posesError ? { posesError } : {})
   };
 }
 
@@ -1651,6 +1866,7 @@ export function modelLines(inspected) {
     );
   }
   lines.push(...sheetLines(inspected.sheets));
+  lines.push(...poseLines(inspected.poses));
   return lines;
 }
 

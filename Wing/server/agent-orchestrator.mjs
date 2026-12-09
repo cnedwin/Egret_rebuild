@@ -296,6 +296,16 @@ function studioSlots(dir, studioId, projectId) {
   );
 }
 
+/** The 3D slots of the game in `dir` that are figures (`wantsRig`): a playtest draws their poses for their sheets. */
+function figureSlots(dir) {
+  for (const name of ['slots.json', 'wing.game.json'])
+    try {
+      const slots = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).slots;
+      if (Array.isArray(slots)) return slots.filter(wantsRig).map(slot => slot.id);
+    } catch {}
+  return [];
+}
+
 /**
  * The slots of a game written in one message, with each picture it drew as SVG saved in `assets/`: only its shapes
  * are kept.
@@ -1056,6 +1066,8 @@ export class AgentOrchestrator {
             autoplaySeconds,
             // A 3D game's world is set beside its style picture, read as each playtest starts.
             style: stylePicture(dir),
+            // Its figures, whose poses are drawn for the model sheets drawn of them.
+            figures: figureSlots(dir),
             clip: clip ? { file: clip.file, poster: clip.poster, seconds: clip.seconds } : null
           });
         } finally {

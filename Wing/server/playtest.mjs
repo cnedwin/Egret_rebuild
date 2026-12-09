@@ -169,6 +169,8 @@ export async function playtestGame({
   autoplaySeconds = 0,
   // The game's style picture, which its 3D world is set beside after it plays itself.
   style = null,
+  // The 3D slots that are figures, whose pose is drawn for their model sheets (`server/model-check.mjs`).
+  figures = [],
   // Where to record a clip of the game playing itself after the playtest (`recordClip`): `{ file, poster, seconds }`.
   clip = null
 }) {
@@ -286,7 +288,17 @@ export async function playtestGame({
     await page.close();
     const autoplay =
       autoplaySeconds > 0
-        ? await selfPlay(browser, { url, width, height, outDir, seconds: autoplaySeconds, timeoutMs, art, style })
+        ? await selfPlay(browser, {
+            url,
+            width,
+            height,
+            outDir,
+            seconds: autoplaySeconds,
+            timeoutMs,
+            art,
+            style,
+            figures
+          })
         : null;
     for (const pair of autoplay?.overlaps || [])
       if (!overlaps.has(pair.a + '|' + pair.b)) overlaps.set(pair.a + '|' + pair.b, pair);
@@ -731,7 +743,7 @@ async function onAPhone(page, { outDir, scenes, goto }) {
 
 async function selfPlay(
   browser,
-  { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true, style = null }
+  { url, width, height, outDir, seconds, timeoutMs, art = new Map(), walk = true, style = null, figures = [] }
 ) {
   const errors = [];
   const overlaps = new Map();
@@ -910,7 +922,7 @@ async function selfPlay(
     const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
-    const models = await inspectModels(page, { outDir, style, played: world || file }).catch(() => null);
+    const models = await inspectModels(page, { outDir, style, played: world || file, figures }).catch(() => null);
     const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
