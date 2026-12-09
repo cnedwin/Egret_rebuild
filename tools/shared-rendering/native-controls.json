@@ -8,12 +8,12 @@
     "to": "fn wrongEncode(value: vec3<f32>) -> vec3<f32> {\n    return select(12.92 * value, 1.055 * pow(value, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), value > vec3<f32>(0.0031308));\n}\nfn wrongDecode(value: vec3<f32>) -> vec3<f32> {\n    return select(value / 12.92, pow((value + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)), value > vec3<f32>(0.04045));\n}\nfn encodedTap(index: vec2<i32>, input: VertexOutput) -> vec4<f32> {\n    let value = regionTap(index, input); return vec4<f32>(wrongEncode(value.rgb), value.a);\n}\nfn encodedAverage(input: VertexOutput) -> vec4<f32> {\n    let extent = vec2<f32>(input.logicalTrim.xy);\n    let q = clamp(input.uv * extent, vec2<f32>(0.0), extent) - vec2<f32>(0.5);\n    let base = vec2<i32>(floor(q)); let weight = fract(q);\n    let average = mix(mix(encodedTap(base, input), encodedTap(base + vec2<i32>(1, 0), input), weight.x),\n        mix(encodedTap(base + vec2<i32>(0, 1), input), encodedTap(base + vec2<i32>(1, 1), input), weight.x), weight.y);\n    return vec4<f32>(wrongDecode(average.rgb), average.a);\n}\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    var extent = vec2<f32>(input.logicalTrim.xy);\n    if (draw.domain.w == 1u) { extent = vec2<f32>(input.page.yz); }\n    let texels = input.uv * extent;\n    let rho = max(length(dpdx(texels)), length(dpdy(texels)));\n    var value = sampled(input);\n    if (draw.domain.w == 0u && draw.samplerPolicy.z != 0u) { value = encodedAverage(input); }",
     "implementation": "For a linear region draw, re-encode each decoded canonical tap, interpolate the encoded RGB, then decode once. The original sampling still runs first, so every binding stays live and derivatives stay in uniform control flow.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 16903,
-      "sha256": "906827b95a30db33e9bd7a2d17147100bfd72c07bc8730dc48fa2830e2a31294"
+      "bytes": 17720,
+      "sha256": "412cd9257c47e5b309d3a17a3ab2e49e16e57638b21ff13458199e2635f85ba8"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -44,12 +44,12 @@
     "to": "(vec3<f32>(a) - v) * vec3<f32>(0.0)",
     "implementation": "Omit only the material dark term.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 15768,
-      "sha256": "9db821291af0c7b7c65a997b737e1bb77821e8bdb82bcf67939412c6b31eca33"
+      "bytes": 16585,
+      "sha256": "26a1e5c30a5fd0734ee340b2bfc30d29d8d2203d945fb76b4eb7a4d1abe2af37"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -62,12 +62,12 @@
     "to": "let p = a * clamp(value.rgb, vec3<f32>(0.0), vec3<f32>(a));",
     "implementation": "Apply sampled alpha to already premultiplied RGB a second time; keep output alpha unchanged.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 15779,
-      "sha256": "a23fbd4827c3b590bbb0981fd7bece467fbcfa1e9cd5c3fd1954de3fa1c257c1"
+      "bytes": 16596,
+      "sha256": "c76c94f332fd4ebabf7ef59e5866ecc451d5d48f7e182e30b8a7e32354d8ccee"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -80,12 +80,12 @@
     "to": "* 1.0;",
     "implementation": "Omit bounded-region virtual trim coverage after the content sample.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 15753,
-      "sha256": "18f28385ad4c31194a4362d07a854f960c03b001f66973bd2637649452d83415"
+      "bytes": 16570,
+      "sha256": "3bb2a58db648ab685578943ed648fd970642c01475641d5ce26b2a8634296de2"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -98,12 +98,12 @@
     "to": "let c = q;",
     "implementation": "Use logical edge coordinates as continuous content coordinates, exposing the blue page neighbor at the selected untrimmed red-region edge.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 15715,
-      "sha256": "0f57d155df99a8ee776e614a2c768310c67f9fbbb575a727df5dc93bf5260924"
+      "bytes": 16532,
+      "sha256": "887331f24f037c496e1c1aaaa2de7d6d992660cfa50002b813edce0dcd33d367"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -116,12 +116,12 @@
     "to": "'one'",
     "implementation": "Replace the factor-multiply source factor with one, yielding source-over for the selected opaque-white layers over transparent black.",
     "original": {
-      "bytes": 15775,
-      "sha256": "244610162643cab979810b96f5f5fe55ed022823a22e4841a4516f1331973c5d"
+      "bytes": 16592,
+      "sha256": "c9b62898b2c269a73832d08c15fbe98020cdff94896693815a10e10f8145376c"
     },
     "changed": {
-      "bytes": 15737,
-      "sha256": "f583283d03bd7175d540da9f0c33823c94646ebfa67333fe4d41c2cb1faac278"
+      "bytes": 16554,
+      "sha256": "23d622cc52bf0f37b7e1661dd515f59342ef0aca59990bab69dd07420a4db955"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -152,12 +152,12 @@
     "to": "    @location(4) @interpolate(flat, first) color: vec4f,\n    @location(5) uv1: vec2f,\n}",
     "implementation": "Declare the vertex color varying of the World3D WebGPU shader flat, so every fragment of a triangle takes its first vertex color instead of the barycentric blend.",
     "original": {
-      "bytes": 40714,
-      "sha256": "161e0254a60b957369c8040cf4a3e470e540f685ec3d6e1ae12c970fddc7bc10"
+      "bytes": 41865,
+      "sha256": "1020a2c33e458b7929aa705c8e0110ff23fb65fc9463649684251cce124e7ede"
     },
     "changed": {
-      "bytes": 40740,
-      "sha256": "f73e339795fbfc62136ca73d81f86f38e2cf7e12c7d40c45f38609d5194311b0"
+      "bytes": 41891,
+      "sha256": "1a8ab9ed460a78615fdc592cb39a0729826c2132b4bf98ccfc6b9b26f401c52c"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 163571,
-      "sha256": "7c7a27b153d8efbb59e7ce2f4f4d2c09754fbaa7a4e518448d99961521065fb3"
+      "bytes": 165304,
+      "sha256": "cf5e61c0d1c3230caea0220c29d7fa0c282817d4e4e88a69cfee0f55adcaeaf7"
     },
     "changed": {
-      "bytes": 163571,
-      "sha256": "6be7a8d0a808f916e584d76b5a6a503d5ede454194516ce390c638ec4420ed67"
+      "bytes": 165304,
+      "sha256": "e29d08d9c8254050c917ba9602607b4b4938ea689bf5d52b60897ffaf5bf7cd6"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
