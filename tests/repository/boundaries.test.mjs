@@ -889,6 +889,7 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // The private status association has no synthetic input route; copy the exact source and emissions too.
     for(const file of ['packages/engine/src/internal/uiControlReportState.ts','packages/engine/dist/internal/uiControlReportState.js','packages/engine/dist/internal/uiControlReportState.d.ts',
       'packages/engine/src/ui/controls.ts','packages/engine/dist/ui/controls.js','packages/engine/dist/ui/controls.d.ts',
+      'packages/engine/src/ui/contactClaims.ts','packages/engine/dist/ui/contactClaims.js','packages/engine/dist/ui/contactClaims.d.ts',
       'packages/engine/src/ui/stateControls.ts','packages/engine/dist/ui/stateControls.js','packages/engine/dist/ui/stateControls.d.ts',
       'packages/engine/src/ui/scrollControl.ts','packages/engine/dist/ui/scrollControl.js','packages/engine/dist/ui/scrollControl.d.ts',
       'packages/engine/src/ui/textFieldControl.ts','packages/engine/dist/ui/textFieldControl.js','packages/engine/dist/ui/textFieldControl.d.ts',
