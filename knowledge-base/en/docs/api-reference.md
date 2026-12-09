@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1656 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1658 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -514,6 +514,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Joint3D` | class | A constraint between two bodies, or between a body and the world. |
 | `JointOptions3D` | interface | A joint to make: its kind, the two bodies and anchors, its axis and limits, its motor and spring. |
 | `JointType3D` | type | The kind of a joint: a point, a hinge, fixed, a distance or a slider. |
+| `Ktx2CubeResult3D` | interface | A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. |
 | `Ktx2Info3D` | interface | What a KTX2 file holds: its format, size, levels and supercompression. |
 | `Ktx2Options3D` | interface | How a KTX2 file is transcoded for the GPU in use. |
 | `Ktx2Result3D` | interface | A transcoded KTX2 texture: its pixels and color space. |
@@ -568,6 +569,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OrthographicCameraOptions3D` | interface | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
 | `OwnedResource3D` | type | A resource that a subtree can own. |
 | `parseKtx23D` | function | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
+| `parseKtx2Cube3D` | function | Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | function | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | function | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | function | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |

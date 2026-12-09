@@ -21,7 +21,7 @@ import { Scene3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
 const app = await createWorld3DApp(canvas, {
   storedQuality: save.quality,
   onError: error => showTrouble(error),
-  onDeviceLost: () => showTrouble('显卡设备已停止工作。'),
+  onDeviceLost: () => showNotice('正在重新启动显卡设备。'),
 });
 const scene = new Scene3D();
 const camera = createPerspectiveCamera3D({ fov: 60 });
@@ -297,7 +297,7 @@ console.log(ui.getStartupTiming());
 
 ## 限制
 
-应用同一时间只用一个相机绘制一个场景。需要第二个视图或画中画的游戏，自行驱动 `World3DView`。设备丢失会报告给 `onDeviceLost`，恢复的办法是重新创建一个应用。
+应用同一时间只用一个相机绘制一个场景。需要第二个视图或画中画的游戏，自行驱动 `World3DView`。每次设备丢失都会报告给 `onDeviceLost`，应用会自行继续绘制，帧循环保持运行，期间的帧被拒绝。在 WebGL2 上，它等待浏览器恢复上下文。在 WebGPU 上，它向浏览器申请另一个设备，每次丢失最多尝试三次，两次重试之间依次等待 250 毫秒和 1 秒，并根据场景重新创建所有 GPU 对象；渲染目标从空白开始。申请不到设备，或一分钟内第四次丢失设备时，以 `WORLD3D_CONTEXT_LOST` 通知 `onError`，应用不再申请；在应用销毁前，帧循环继续拒绝绘制。
 
 ### 原生悬停、场景捕获和相对位移
 

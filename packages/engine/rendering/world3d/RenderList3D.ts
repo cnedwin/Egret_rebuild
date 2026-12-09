@@ -53,7 +53,8 @@ function compareOpaque(a: RenderItem3D, b: RenderItem3D): number {
   );
 }
 function compareTransparent(a: RenderItem3D, b: RenderItem3D): number {
-  return a.mesh.renderOrder - b.mesh.renderOrder || b.depth - a.depth || a.mesh.id - b.mesh.id;
+  // The parts of one mesh share its depth and id; their first index orders them, whatever order the groups were added in.
+  return a.mesh.renderOrder - b.mesh.renderOrder || b.depth - a.depth || a.mesh.id - b.mesh.id || a.start - b.start;
 }
 
 /** Internal stand-in for ordinary draws. Its instance matrices are the original world transforms. */
@@ -487,10 +488,11 @@ export class RenderList3D {
     }
   }
   /**
-   * Keeps at most `limit` of the lights found, the ones that matter most to the camera: a light whose range
-   * reaches the camera before one that does not, then the brightest at the camera's distance. A light that
-   * casts a shadow counts as reaching. Kept lights stay in scene order, so a frame with no more lights than
-   * the limit is unchanged.
+   * Keeps at most `limit` of the lights found, the ones that matter most to the camera: a light that reaches
+   * what the camera sees before one that does not, then the brightest at the camera's distance. A point light
+   * reaches when its range takes in the camera; a spot light when its lit cone, cut off at its range, meets the
+   * camera's frustum. A light that casts a shadow, or has no range, counts as reaching. Kept lights stay in scene
+   * order, so a frame with no more lights than the limit is unchanged.
    */
   private keepLights(
     found: readonly Light3D[],
@@ -515,7 +517,10 @@ export class RenderList3D {
         distanceSq = dx * dx + dy * dy + dz * dz,
         c = light.color,
         brightness = light.intensity * Math.max(c[0]!, c[1]!, c[2]!),
-        reaches = light.castShadow || light.range <= 0 || distanceSq <= light.range * light.range;
+        reaches =
+          light.castShadow ||
+          light.range <= 0 ||
+          (light.lightType === 'spot' ? this.coneMeetsView(light, camera) : distanceSq <= light.range * light.range);
       // Reaching lights score above every other; within each group, brightness falls off with distance squared.
       scores[i] = (reaches ? 1 : 0) + Math.min(0.999999, brightness / (1 + distanceSq) / (1 + brightness));
     }
@@ -539,6 +544,29 @@ export class RenderList3D {
       }
     }
     this.stats.lightsDropped += found.length - limit - (rest?.length ?? 0);
+  }
+  readonly #coneSphere = new Float32Array(4);
+  /**
+   * Whether a spot light's lit cone, cut off at its range, can light anything in the camera's frustum: the smallest
+   * sphere around the cone is tested against the frustum's planes. The sphere is a little larger than the cone, so a
+   * cone that only grazes the frustum may count as meeting it, never the other way.
+   */
+  private coneMeetsView(light: Light3D, camera: Camera3D): boolean {
+    const m = light.matrixWorld,
+      range = light.range,
+      // Lights shine along their local negative Z axis; the cone's half angle is clamped as the frame block clamps it.
+      length = Math.hypot(m[8]!, m[9]!, m[10]!) || 1,
+      half = Math.min(Math.max(light.angle, 0.001), Math.PI / 2),
+      cos = Math.cos(half);
+    // A narrow cone fits a sphere through its apex and rim; a wide one, the sphere around its rim's circle.
+    const along = half <= Math.PI / 4 ? range / (2 * cos) : range * cos,
+      radius = half <= Math.PI / 4 ? along : range * Math.sin(half),
+      sphere = this.#coneSphere;
+    sphere[0] = m[12]! - (m[8]! / length) * along;
+    sphere[1] = m[13]! - (m[9]! / length) * along;
+    sphere[2] = m[14]! - (m[10]! / length) * along;
+    sphere[3] = radius;
+    return frustumIntersectsSphere(camera.frustum, sphere);
   }
   private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number): void {
     // Meshes that build their geometry on demand (batches, camera-facing lines) do it here.

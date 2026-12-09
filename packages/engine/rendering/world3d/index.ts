@@ -122,8 +122,8 @@ export {
 export type { ScreenLayerOptions3D } from './helpers3D.js';
 export { isCompressedPixels3D, COMPRESSED_BLOCK_BYTES_3D } from './Texture3D.js';
 export type { CompressedFormat3D, CompressedPixels3D } from './Texture3D.js';
-export { isKtx23D, parseKtx23D } from './Ktx23D.js';
-export type { Ktx2Info3D, Ktx2Result3D, Ktx2Options3D } from './Ktx23D.js';
+export { isKtx23D, parseKtx23D, parseKtx2Cube3D } from './Ktx23D.js';
+export type { Ktx2Info3D, Ktx2Result3D, Ktx2Options3D, Ktx2CubeResult3D } from './Ktx23D.js';
 export type { GltfMeshoptRequest3D, GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
 export {
   SCENE_DOCUMENT_FORMAT_3D,

@@ -21,7 +21,7 @@ import { Scene3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
 const app = await createWorld3DApp(canvas, {
   storedQuality: save.quality,
   onError: error => showTrouble(error),
-  onDeviceLost: () => showTrouble('The graphics device stopped working.'),
+  onDeviceLost: () => showNotice('Restarting the graphics device.'),
 });
 const scene = new Scene3D();
 const camera = createPerspectiveCamera3D({ fov: 60 });
@@ -297,7 +297,7 @@ console.log(ui.getStartupTiming());
 
 ## Limits
 
-The app draws one scene through one camera at a time. A game with a second view or a picture-in-picture drives `World3DView` itself. A device that is lost is reported to `onDeviceLost`; making a new app is the way back.
+The app draws one scene through one camera at a time. A game with a second view or a picture-in-picture drives `World3DView` itself. A device that is lost is reported to `onDeviceLost` each time, and the app draws on by itself while its frame loop keeps running; the frames in between are refused. On WebGL2 it waits for the browser to restore the context. On WebGPU it asks the browser for another device, up to three times a loss, waiting 250 ms and then 1 s between tries, and makes every GPU object again from the scene; render targets start empty. When no device comes, or the device is lost a fourth time within a minute, `onError` is told with `WORLD3D_CONTEXT_LOST` and the app stops asking; the loop keeps refusing frames until the app is disposed.
 
 ### Native hover, scene capture and relative motion
 

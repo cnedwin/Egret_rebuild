@@ -21,6 +21,7 @@ import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/wo
 import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
+  hookDiscards3D,
   outputToneMapping3D,
   planShadows3D,
   TILED_LIGHTS_3D,
@@ -724,12 +725,29 @@ export class WebGL2Renderer3D implements Renderer3D {
     }
   }
 
+  /** Draw one view; while it is drawn into `target`, materials that read that target read transparent black. */
   private renderView(
     scene: Scene3D,
     camera: Camera3D,
     target?: RenderTarget3D,
     passKind: World3DPassKind = 'color',
     reflection?: PlanarReflectionPass3D
+  ): boolean {
+    const resources = this.#resources,
+      drawing = resources.drawing;
+    resources.drawing = target;
+    try {
+      return this.drawView(scene, camera, target, passKind, reflection);
+    } finally {
+      resources.drawing = drawing;
+    }
+  }
+  private drawView(
+    scene: Scene3D,
+    camera: Camera3D,
+    target: RenderTarget3D | undefined,
+    passKind: World3DPassKind,
+    reflection: PlanarReflectionPass3D | undefined
   ): boolean {
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
     const gl = this.#gl,
@@ -839,6 +857,9 @@ export class WebGL2Renderer3D implements Renderer3D {
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
     if (this.isContextLost) return false;
+    // Made first, so a half-float scene the context refuses has already fallen back to 8 bits when the
+    // multisampled storage picks its format below.
+    this.#resources.target(post.scene);
     // The chain's scene target is half-float where float color buffers can be drawn, else sRGB bytes.
     const multisample = this.postProcess.msaa
       ? this.multisample(
@@ -1302,14 +1323,32 @@ export class WebGL2Renderer3D implements Renderer3D {
     let program = cache.variants.get(variant);
     if (program) return program;
     const { key, sources } = this.programRequest(material, variant);
-    program = this.#resources.program(key, sources);
+    try {
+      program = this.#resources.program(key, sources);
+    } catch (cause) {
+      // A hook written for the color pass may name what a depth pass leaves out; such a depth program is drawn
+      // without the hook, as before hooks ran there, until the material changes.
+      if (
+        !(cause instanceof World3DError && cause.code === 'WORLD3D_SHADER_FAILED') ||
+        (variant & V.depthOnly) === 0 ||
+        !hookDiscards3D(material.shader?.glsl)
+      )
+        throw cause;
+      const plain = this.programRequest(material, variant, false);
+      program = this.#resources.program(plain.key, plain.sources);
+    }
     cache.variants.set(variant, program);
     return program;
   }
-  private programRequest(material: Material3D, variant: number): ProgramRequest3D {
+  private programRequest(material: Material3D, variant: number, depthHook = true): ProgramRequest3D {
     const depthOnly = (variant & V.depthOnly) !== 0;
     const defines = buildMaterialDefinesWebGL23D(material, variant, depthOnly);
-    const custom = depthOnly ? undefined : material.shader?.glsl,
+    // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
+    const custom = depthOnly
+        ? depthHook && hookDiscards3D(material.shader?.glsl)
+          ? material.shader?.glsl
+          : undefined
+        : material.shader?.glsl,
       customVertex = material.shader?.glslVertex;
     const customNormal =
       depthOnly || material.shading === 'unlit' || material.shading === 'matcap'

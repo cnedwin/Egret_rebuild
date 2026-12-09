@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1656 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1658 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -514,6 +514,7 @@
 | `Joint3D` | 类 | A constraint between two bodies, or between a body and the world. |
 | `JointOptions3D` | 接口 | A joint to make: its kind, the two bodies and anchors, its axis and limits, its motor and spring. |
 | `JointType3D` | 类型 | The kind of a joint: a point, a hinge, fixed, a distance or a slider. |
+| `Ktx2CubeResult3D` | 接口 | A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. |
 | `Ktx2Info3D` | 接口 | What a KTX2 file holds: its format, size, levels and supercompression. |
 | `Ktx2Options3D` | 接口 | How a KTX2 file is transcoded for the GPU in use. |
 | `Ktx2Result3D` | 接口 | A transcoded KTX2 texture: its pixels and color space. |
@@ -568,6 +569,7 @@
 | `OrthographicCameraOptions3D` | 接口 | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
 | `OwnedResource3D` | 类型 | A resource that a subtree can own. |
 | `parseKtx23D` | 函数 | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
+| `parseKtx2Cube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | 函数 | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | 函数 | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | 函数 | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |

@@ -368,7 +368,8 @@ out vec4 outColor;
 
 const float PI = 3.141592653589793;
 
-#ifndef DEPTH_ONLY
+// A depth pass compiles these too when it runs a fragment hook, so that the hook finds what the color pass gives it.
+#if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
@@ -556,7 +557,7 @@ void main() {
     #ifndef DEPTH_ONLY
     for (int i = 0; i < int(uClipInfo.x); i++) if (dot(vWorldPosition, uClipPlanes[i].xyz) + uClipPlanes[i].w < 0.0) discard;
     #endif
-    #ifndef DEPTH_ONLY
+    #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
     surfacePixel = gl_FragCoord.xy;
     #endif
     vec4 base = uColor * vColor;
@@ -597,6 +598,10 @@ void main() {
     if (base.a < uAlphaCutoff) discard;
     #endif
     #ifdef DEPTH_ONLY
+    #ifdef CUSTOM_FRAGMENT
+    // The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.
+    base.a = customFragment(base, vWorldPosition, normalize(vNormal), vUv).a;
+    #endif
     #ifdef ALPHA_BLEND
     if (base.a < 0.5) discard;
     #endif

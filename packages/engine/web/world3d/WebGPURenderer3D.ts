@@ -30,6 +30,7 @@ import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
   TILED_LIGHTS_3D,
+  hookDiscards3D,
   writeTiledLights3D,
   outputToneMapping3D,
   planShadows3D,
@@ -71,7 +72,10 @@ export interface WebGPURenderer3DOptions {
   readonly shadowAtlasSize?: number;
   /** Borrow an existing device instead of requesting one; the caller keeps ownership. */
   readonly device?: GPUDevice;
-  /** Called once when the device is lost. Create a new renderer to continue. */
+  /**
+   * Called each time the device is lost. Nothing is drawn until `restoreDevice()` gives the renderer another device;
+   * `createWorld3DApp` does that by itself.
+   */
   readonly onDeviceLost?: (message: string) => void;
 }
 
@@ -183,10 +187,34 @@ function observeDeviceLoss(device: GPUDevice, listener: ((info: GPUDeviceLostInf
   };
 }
 
+/** A device from the browser's adapter, with every block-compression family the adapter offers. */
+async function requestDevice3D(powerPreference: GPUPowerPreference | undefined): Promise<GPUDevice> {
+  if (typeof navigator === 'undefined' || !navigator.gpu)
+    throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu');
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: powerPreference ?? 'high-performance' });
+  if (!adapter) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu adapter');
+  // Enable every block-compression family the adapter offers so compressed textures can be uploaded.
+  const requiredFeatures = (
+    ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'] as GPUFeatureName[]
+  ).filter(feature => adapter.features.has(feature));
+  try {
+    return await adapter.requestDevice({ requiredFeatures });
+  } catch (cause) {
+    throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu device', cause);
+  }
+}
+
+/** The same depth features without the fragment hook: what is drawn until, or unless, the hook's pipeline is made. */
+function withoutDepthHook3D(features: ShaderFeatures3D): ShaderFeatures3D {
+  const { customWgsl: _hook, depthHook: _runsHook, customKey, ...rest } = features;
+  return customKey !== undefined && (features.customVertexWgsl !== undefined || features.customNormalWgsl !== undefined)
+    ? { ...rest, customKey }
+    : rest;
+}
+
 /** Draws 3D scenes with WebGPU: set its size, render a scene from a camera, and read what it drew. */
 export class WebGPURenderer3D implements Renderer3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas;
-  readonly device: GPUDevice;
   toneMapping: ToneMapping3D;
   exposure: number;
   shadowsEnabled: boolean;
@@ -227,25 +255,47 @@ export class WebGPURenderer3D implements Renderer3D {
     textures: 0,
     postSamples: 1
   };
+  readonly #options: WebGPURenderer3DOptions;
   readonly #context: GPUCanvasContext;
   readonly #format: GPUTextureFormat;
   readonly #sampleCount: number;
   readonly #alpha: boolean;
-  readonly #ownsDevice: boolean;
+  #device: GPUDevice;
+  #ownsDevice: boolean;
   readonly #list = new RenderList3D();
   readonly #frameData = new Float32Array(FRAME_BLOCK_FLOATS_3D);
-  readonly #frameBuffer: GPUBuffer;
   readonly #tiledTable = new Float32Array(TILED_LIGHTS_3D.width * TILED_LIGHTS_3D.rows * 4);
-  readonly #tiledBuffer: GPUBuffer;
-  readonly #frameLayout: GPUBindGroupLayout;
-  readonly #depthFrameLayout: GPUBindGroupLayout;
-  readonly #materialLayout: GPUBindGroupLayout;
-  readonly #objectLayout: GPUBindGroupLayout;
-  readonly #skinLayout: GPUBindGroupLayout;
-  readonly #pipelineLayout: GPUPipelineLayout;
-  readonly #depthPipelineLayout: GPUPipelineLayout;
+  // Device objects made by build(), again for each device after a loss.
+  #frameBuffer!: GPUBuffer;
+  #tiledBuffer!: GPUBuffer;
+  #frameLayout!: GPUBindGroupLayout;
+  #depthFrameLayout!: GPUBindGroupLayout;
+  #materialLayout!: GPUBindGroupLayout;
+  #objectLayout!: GPUBindGroupLayout;
+  #skinLayout!: GPUBindGroupLayout;
+  #pipelineLayout!: GPUPipelineLayout;
+  #depthPipelineLayout!: GPUPipelineLayout;
+  #whiteTexture!: GPUTexture;
+  #whiteCubeTexture!: GPUTexture;
+  #white!: GPUTextureView;
+  #whiteCube!: GPUTextureView;
+  /** Read in place of a render target while that target is being drawn into; made on first use. */
+  #clear: { texture: GPUTexture; view: GPUTextureView } | undefined;
+  #unsubscribeDeviceLoss!: () => void;
+  #defaultSampler!: GPUSampler;
+  #shadowSampler!: GPUSampler;
+  #grabSampler!: GPUSampler;
+  #dummyBones!: GPUBuffer;
+  #dummyMorph!: GPUBuffer;
+  #dummySkin!: GPUBindGroup;
+  #shadowAtlasSize!: number;
+  #objectBuffer!: GPUBuffer;
+  #objectGroup!: GPUBindGroup;
+  // Caches of device objects, emptied when the device is lost.
   readonly #modules = new Map<string, GPUShaderModule>();
   readonly #pipelines = new Map<string, GPURenderPipeline>();
+  /** Pipelines being made in the background, by key; a key that fails to make one is kept as refused. */
+  readonly #pendingPipelines = new Map<string, 'making' | 'refused'>();
   readonly #geometries = new Map<Geometry3D, GeometryGpu>();
   readonly #instances = new Map<InstancedMesh3D, InstanceGpu>();
   readonly #textures = new Map<Texture3D | CubeTexture3D, TextureGpu>();
@@ -257,34 +307,20 @@ export class WebGPURenderer3D implements Renderer3D {
   /** True while the frame being drawn has a depth image of its solid geometry. */
   #softDepth = false;
   #sceneDepthSerial = 0;
-  readonly #skins = new WeakMap<Mesh3D, SkinGpu>();
+  #skins = new WeakMap<Mesh3D, SkinGpu>();
   readonly #samplers = new Map<string, GPUSampler>();
   readonly #mipPipelines = new Map<GPUTextureFormat, GPURenderPipeline>();
   readonly #shadowSlots = new Map<Light3D, number>();
   readonly #depthFrames: { buffer: GPUBuffer; group: GPUBindGroup }[] = [];
-  readonly #whiteTexture: GPUTexture;
-  readonly #whiteCubeTexture: GPUTexture;
-  readonly #white: GPUTextureView;
-  readonly #whiteCube: GPUTextureView;
-  readonly #unsubscribeDeviceLoss: () => void;
-  readonly #defaultSampler: GPUSampler;
-  readonly #shadowSampler: GPUSampler;
-  readonly #dummyBones: GPUBuffer;
-  readonly #dummyMorph: GPUBuffer;
-  readonly #dummySkin: GPUBindGroup;
-  readonly #shadowAtlasSize: number;
   #shadowTexture: GPUTexture | undefined;
   #shadowView: GPUTextureView | undefined;
   #frameGroup: GPUBindGroup | undefined;
-  readonly #grabSampler: GPUSampler;
   /** Copies of the output for see-through surfaces, one per kind of output. */
   readonly #grabs = new Map<
     string,
     { texture: GPUTexture; view: GPUTextureView; group: GPUBindGroup | undefined; key: string }
   >();
   #frameGroupKey = '';
-  #objectBuffer: GPUBuffer;
-  #objectGroup: GPUBindGroup;
   #objectCapacity = 256;
   #objectStaging = new ArrayBuffer(256 * OBJECT_BLOCK_BYTES_3D);
   #objectFloats = new Float32Array(this.#objectStaging);
@@ -296,9 +332,12 @@ export class WebGPURenderer3D implements Renderer3D {
   #skyBuffer: GPUBuffer | undefined;
   #skyGroup: { group: GPUBindGroup; key: string } | undefined;
   #skyLayout: GPUBindGroupLayout | undefined;
+  /** The render target the frame being drawn goes into, if any. */
+  #drawing: RenderTarget3D | undefined;
   #serial = 0;
   #shadowCount = 0;
   #lost = false;
+  #restoring: Promise<void> | undefined;
   #disposed = false;
   readonly #scratch16 = new Float32Array(16);
   readonly #scratch9 = new Float32Array(9);
@@ -310,7 +349,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const context = (canvas as HTMLCanvasElement).getContext('webgpu') as GPUCanvasContext | null;
     if (!context) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu canvas context');
     this.canvas = canvas;
-    this.device = device;
+    this.#options = options;
+    this.#device = device;
     this.#ownsDevice = ownsDevice;
     this.#context = context;
     this.#format = navigator.gpu.getPreferredCanvasFormat();
@@ -319,7 +359,16 @@ export class WebGPURenderer3D implements Renderer3D {
     this.toneMapping = options.toneMapping ?? 'aces';
     this.exposure = options.exposure ?? 1;
     this.shadowsEnabled = options.shadows ?? true;
-    this.#shadowAtlasSize = Math.min(options.shadowAtlasSize ?? 2048, device.limits.maxTextureDimension2D);
+    this.build(device);
+  }
+  /** The device drawn with; another one after `restoreDevice()`. */
+  get device(): GPUDevice {
+    return this.#device;
+  }
+  /** Make the renderer's own objects on `device` and give it the canvas. Every cached object is made again as drawn. */
+  private build(device: GPUDevice): void {
+    const context = this.#context;
+    this.#shadowAtlasSize = Math.min(this.#options.shadowAtlasSize ?? 2048, device.limits.maxTextureDimension2D);
     // The canvas image is copied when see-through surfaces need what lies behind them.
     context.configure({
       device,
@@ -399,6 +448,7 @@ export class WebGPURenderer3D implements Renderer3D {
         [1, 1]
       );
     this.#whiteCube = whiteCube.createView({ dimension: 'cube' });
+    this.#clear = undefined;
     this.#defaultSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
     this.#shadowSampler = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
     this.#grabSampler = device.createSampler({
@@ -412,11 +462,86 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#dummySkin = this.createSkinGroup(this.#dummyBones, this.#dummyMorph);
     this.#unsubscribeDeviceLoss = observeDeviceLoss(device, info => {
       this.#lost = true;
-      options.onDeviceLost?.(info.message);
+      this.forgetDevice();
+      this.#options.onDeviceLost?.(info.message);
     });
   }
+  /**
+   * Let go of every object made on the lost device without destroying it, and of the scene objects' dispose
+   * callbacks, so that drawing on another device makes each again from the scene as it is then.
+   */
+  private forgetDevice(): void {
+    for (const entry of this.#geometries.values()) entry.unsubscribe();
+    for (const entry of this.#textures.values()) entry.unsubscribe();
+    for (const entry of this.#targets.values()) entry.unsubscribe();
+    for (const entry of this.#materials.values()) entry.unsubscribe();
+    this.#geometries.clear();
+    this.#textures.clear();
+    this.#targets.clear();
+    this.#materials.clear();
+    this.#instances.clear();
+    this.#bones.clear();
+    this.#animations.clear();
+    this.#modules.clear();
+    this.#pipelines.clear();
+    this.#pendingPipelines.clear();
+    this.#samplers.clear();
+    this.#mipPipelines.clear();
+    this.#grabs.clear();
+    this.#depthFrames.length = 0;
+    this.#skins = new WeakMap();
+    this.#drawVariants = new WeakMap();
+    this.#post = undefined;
+    this.#multisample = undefined;
+    this.#depthResolve = undefined;
+    this.#sceneDepth = undefined;
+    this.#shadowTexture = this.#shadowView = undefined;
+    this.#frameGroup = undefined;
+    this.#frameGroupKey = '';
+    this.#canvasDepth = this.#canvasColor = undefined;
+    this.#canvasKey = '';
+    this.#skyBuffer = undefined;
+    this.#skyGroup = undefined;
+    this.#skyLayout = undefined;
+    this.resetPassState();
+  }
+  /** True from the device's loss until `restoreDevice()` gives the renderer another device. */
   get isDeviceLost(): boolean {
     return this.#lost;
+  }
+  /**
+   * Draw on after the device was lost: on `device` when given, which the caller keeps, or else on a device asked of
+   * the browser as `createWebGPURenderer3D` asks for one, which the renderer owns. The canvas, settings and scene
+   * stay; every GPU object is made again from the scene objects as they are drawn, and render targets start empty.
+   * Resolves once the renderer draws again. Rejects when no device is given, leaving the renderer lost; another
+   * call may try again. Calls while one runs share it.
+   */
+  restoreDevice(device?: GPUDevice): Promise<void> {
+    if (this.#disposed) return Promise.reject(new World3DError('WORLD3D_DISPOSED', 'renderer'));
+    if (!this.#lost) return Promise.reject(new World3DError('WORLD3D_INPUT_INVALID', 'the device is not lost'));
+    if (device !== undefined && (typeof device !== 'object' || device === null))
+      return Promise.reject(new World3DError('WORLD3D_INPUT_INVALID', 'device'));
+    return (this.#restoring ??= this.restore(device).finally(() => {
+      this.#restoring = undefined;
+    }));
+  }
+  private async restore(supplied: GPUDevice | undefined): Promise<void> {
+    const device = supplied ?? (await requestDevice3D(this.#options.powerPreference));
+    if (this.#disposed) {
+      if (!supplied) device.destroy();
+      throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+    }
+    if (this.#ownsDevice) this.#device.destroy();
+    this.#device = device;
+    this.#ownsDevice = supplied === undefined;
+    this.#lost = false;
+    try {
+      this.build(device);
+    } catch (cause) {
+      this.#lost = true;
+      this.forgetDevice();
+      throw new World3DError('WORLD3D_CONTEXT_LOST', 'webgpu device restore', cause);
+    }
   }
 
   setSize(width: number, height: number, pixelRatio = 1): void {
@@ -649,6 +774,20 @@ export class WebGPURenderer3D implements Renderer3D {
   private texture2d(texture: Texture3D): { view: GPUTextureView; sampler: GPUSampler; key: string } {
     const source = texture.source;
     if (source instanceof RenderTarget3D) {
+      // A pass cannot sample the texture it draws into: while a target is drawn, a material that reads it reads
+      // transparent black.
+      if (source === this.#drawing) {
+        // A new texture holds zeros: transparent black.
+        const clear = (this.#clear ??= (() => {
+          const made = this.device.createTexture({
+            size: [1, 1],
+            format: 'rgba8unorm',
+            usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+          });
+          return { texture: made, view: made.createView() };
+        })());
+        return { view: clear.view, sampler: this.sampler(texture), key: 'drawing' };
+      }
       // A target's texture samples the color attachment directly.
       const target = this.target(source);
       return { view: target.colorView, sampler: this.sampler(texture), key: 't' + source.id + ':' + source.version };
@@ -716,8 +855,51 @@ export class WebGPURenderer3D implements Renderer3D {
   }
   private textureCube(texture: CubeTexture3D): TextureGpu {
     return this.textureEntry(texture, () => {
-      const first = texture.faces[0]!,
-        size = isTexturePixels3D(first) ? first.width : hostSize(first)[0];
+      const first = texture.faces[0]!;
+      if (isCompressedPixels3D(first)) {
+        // Faces of one compressed format, as a KTX2 cube map holds them: every stored level is uploaded, none made.
+        const format = this.compressedFormat(first.format, texture.colorSpace === 'srgb');
+        if (!format)
+          throw new World3DError(
+            'WORLD3D_RESOURCE_FAILED',
+            'compressed format ' + first.format + ' is not supported by this device'
+          );
+        const faces = texture.faces.filter(isCompressedPixels3D);
+        if (
+          faces.length !== 6 ||
+          faces.some(
+            face =>
+              face.format !== first.format ||
+              face.width !== first.width ||
+              face.height !== first.width ||
+              face.levels.length !== first.levels.length
+          )
+        )
+          throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
+        const block = COMPRESSED_BLOCK_BYTES_3D[first.format],
+          edge = Math.ceil(first.width / 4) * 4;
+        const gpu = this.device.createTexture({
+          size: [edge, edge, 6],
+          format,
+          mipLevelCount: first.levels.length,
+          usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+        });
+        faces.forEach((face, layer) => {
+          let width = edge;
+          face.levels.forEach((level, mipLevel) => {
+            const blocks = Math.ceil(width / 4);
+            this.device.queue.writeTexture(
+              { texture: gpu, mipLevel, origin: [0, 0, layer] },
+              level.buffer as ArrayBuffer,
+              { offset: level.byteOffset, bytesPerRow: blocks * block, rowsPerImage: blocks },
+              [blocks * 4, blocks * 4]
+            );
+            width = Math.max(1, width >> 1);
+          });
+        });
+        return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
+      }
+      const size = isTexturePixels3D(first) ? first.width : hostSize(first)[0];
       const gpu = this.createColorTexture(size, size, 6, texture);
       texture.faces.forEach((face, layer) => this.uploadSource(gpu, face, layer, false));
       if (gpu.mipLevelCount > 1) this.generateMipmaps(gpu, 6);
@@ -1121,15 +1303,18 @@ export class WebGPURenderer3D implements Renderer3D {
     const skinning = mesh.skeleton !== undefined && gpu.buffers.has('joints') && gpu.buffers.has('weights');
     // A draw may bind eight vertex buffers. Baked instances use them up, so they do without tangents, vertex colors and second coordinates.
     const baked = instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D;
+    // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
+    const depthHook = depthOnly && hookDiscards3D(material.shader?.wgsl);
     return {
       shading: material.shading,
       depthOnly,
-      normal: gpu.buffers.has('normal') && (!depthOnly || material.shader?.wgslVertex !== undefined),
+      normal: gpu.buffers.has('normal') && (!depthOnly || material.shader?.wgslVertex !== undefined || depthHook),
       uv:
         uv &&
         (!depthOnly ||
           (material.map !== undefined && material.alphaMode !== 'opaque') ||
-          material.shader?.wgslVertex !== undefined),
+          material.shader?.wgslVertex !== undefined ||
+          depthHook),
       tangent: lit && uv && material.normalMap !== undefined && gpu.buffers.has('tangent') && !baked,
       vertexColor: material.vertexColors && gpu.buffers.has('color') && !baked,
       skinning,
@@ -1148,7 +1333,7 @@ export class WebGPURenderer3D implements Renderer3D {
       instanceColor: instanced && !depthOnly && (mesh as InstancedMesh3D).instanceColors !== undefined,
       billboard: material.billboard && !material.screenSpace,
       screenSpace: material.screenSpace,
-      map: uv && material.map !== undefined && (!depthOnly || material.alphaMode !== 'opaque'),
+      map: uv && material.map !== undefined && (!depthOnly || material.alphaMode !== 'opaque' || depthHook),
       mapFromTarget: !depthOnly && uv && material.map?.source instanceof RenderTarget3D,
       normalMap: lit && uv && material.normalMap !== undefined,
       metallicRoughnessMap: lit && uv && material.metallicRoughnessMap !== undefined && material.shading === 'standard',
@@ -1169,9 +1354,10 @@ export class WebGPURenderer3D implements Renderer3D {
       receiveShadow: lit && mesh.receiveShadow && this.#shadowCount > 0,
       environment: lit && frameFlags.environment,
       fog: !depthOnly && frameFlags.fog && material.fog,
-      ...(!depthOnly && material.shader?.wgsl !== undefined
+      ...((!depthOnly || depthHook) && material.shader?.wgsl !== undefined
         ? { customKey: material.shader.key, customWgsl: material.shader.wgsl }
         : {}),
+      ...(depthHook ? { depthHook: true } : {}),
       ...(material.shader?.wgslVertex !== undefined
         ? { customKey: material.shader.key, customVertexWgsl: material.shader.wgslVertex }
         : {}),
@@ -1183,6 +1369,11 @@ export class WebGPURenderer3D implements Renderer3D {
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa'
     };
   }
+  /**
+   * The pipeline for a draw, by its key. A depth pipeline that runs a fragment hook is made in the background where
+   * the device can: the hook was written for the color pass and may name what a depth pass does not bind, so such a
+   * pipeline is used only once the device has made it, and is undefined until then or when it could not be made.
+   */
   private pipeline(
     features: ShaderFeatures3D,
     item: RenderItem3D,
@@ -1190,7 +1381,7 @@ export class WebGPURenderer3D implements Renderer3D {
     kind: PassKind,
     mirrored: boolean,
     wire: boolean
-  ): GPURenderPipeline {
+  ): { readonly key: string; readonly pipeline: GPURenderPipeline | undefined } {
     const { geometry, material, mesh } = item,
       shadow = kind === 'depth',
       depthOnly = shadow || kind === 'scene-depth';
@@ -1228,10 +1419,17 @@ export class WebGPURenderer3D implements Renderer3D {
       strip
     ].join('/');
     let pipeline = this.#pipelines.get(key);
-    if (pipeline) return pipeline;
+    if (pipeline) return { key, pipeline };
+    const device = this.device,
+      background = features.depthHook === true && typeof device.createRenderPipelineAsync === 'function';
+    if (background && this.#pendingPipelines.has(key)) return { key, pipeline: undefined };
     let module = this.#modules.get(featureKey);
     if (!module) {
-      module = this.device.createShaderModule({ code: buildMaterialWgsl3D(features), label: featureKey });
+      // A hook that does not compile in a depth pass is told here, not as an error of the device.
+      const scoped = background && typeof device.pushErrorScope === 'function';
+      if (scoped) device.pushErrorScope('validation');
+      module = device.createShaderModule({ code: buildMaterialWgsl3D(features), label: featureKey });
+      if (scoped) Promise.resolve(device.popErrorScope()).catch(() => undefined);
       this.#modules.set(featureKey, module);
     }
     const buffers: GPUVertexBufferLayout[] = [];
@@ -1290,7 +1488,7 @@ export class WebGPURenderer3D implements Renderer3D {
                   color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
                   alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
                 };
-    const needsFragment = !depthOnly || features.alphaMask || features.alphaBlend;
+    const needsFragment = !depthOnly || features.alphaMask || features.alphaBlend || features.depthHook === true;
     const filled = topology === 'triangle-list';
     const descriptor: GPURenderPipelineDescriptor = {
       label: key,
@@ -1325,9 +1523,26 @@ export class WebGPURenderer3D implements Renderer3D {
           }
         : {})
     };
-    pipeline = this.device.createRenderPipeline(descriptor);
+    if (background) {
+      this.#pendingPipelines.set(key, 'making');
+      const settle = (made: GPURenderPipeline | undefined): void => {
+        // A pipeline of a device lost meanwhile is not kept.
+        if (this.#device !== device || this.#pendingPipelines.get(key) !== 'making') return;
+        if (made) {
+          this.#pendingPipelines.delete(key);
+          this.#pipelines.set(key, made);
+        } else this.#pendingPipelines.set(key, 'refused');
+      };
+      try {
+        Promise.resolve(device.createRenderPipelineAsync(descriptor)).then(settle, () => settle(undefined));
+      } catch {
+        settle(undefined);
+      }
+      return { key, pipeline: undefined };
+    }
+    pipeline = device.createRenderPipeline(descriptor);
     this.#pipelines.set(key, pipeline);
-    return pipeline;
+    return { key, pipeline };
   }
 
   // ---- drawing -----------------------------------------------------------------
@@ -1359,13 +1574,22 @@ export class WebGPURenderer3D implements Renderer3D {
   #boundSkin: GPUBindGroup | undefined;
   #boundVertices: unknown;
   #boundIndex: GPUBuffer | undefined;
-  readonly #drawVariants = new WeakMap<
+  #drawVariants = new WeakMap<
     Material3D,
     {
       version: number;
       variants: Map<
         number,
-        Map<number, { pipeline: GPURenderPipeline; features: ShaderFeatures3D; layoutVersion: number }>
+        Map<
+          number,
+          {
+            pipeline: GPURenderPipeline;
+            features: ShaderFeatures3D;
+            layoutVersion: number;
+            /** Key of the pipeline that runs the fragment hook, made in the background; drawn until then without it. */
+            upgrade?: string | undefined;
+          }
+        >
       >;
     }
   >();
@@ -1466,13 +1690,24 @@ export class WebGPURenderer3D implements Renderer3D {
     if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
     if (!variant || variant.layoutVersion !== gpu.layoutVersion) {
-      const built = this.features(item, gpu, kind, frameFlags);
+      const built = this.features(item, gpu, kind, frameFlags),
+        mirroredDraw = determinant < 0 && !built.skinning;
+      const made = this.pipeline(built, item, gpu, kind, mirroredDraw, wire);
+      // Until the hook's depth pipeline is made, the same vertex inputs are drawn without the hook.
       variant = {
         features: built,
-        pipeline: this.pipeline(built, item, gpu, kind, determinant < 0 && !built.skinning, wire),
-        layoutVersion: gpu.layoutVersion
+        pipeline:
+          made.pipeline ?? this.pipeline(withoutDepthHook3D(built), item, gpu, kind, mirroredDraw, wire).pipeline!,
+        layoutVersion: gpu.layoutVersion,
+        upgrade: made.pipeline ? undefined : made.key
       };
       byGeometry.set(variantKey, variant);
+    } else if (variant.upgrade !== undefined) {
+      const ready = this.#pipelines.get(variant.upgrade);
+      if (ready) {
+        variant.pipeline = ready;
+        variant.upgrade = undefined;
+      } else if (this.#pendingPipelines.get(variant.upgrade) !== 'making') variant.upgrade = undefined;
     }
     const features = variant.features;
     if (variant.pipeline !== this.#boundPipeline) {
@@ -1793,6 +2028,8 @@ export class WebGPURenderer3D implements Renderer3D {
             : 'hdr'
         : 'canvas';
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
+    // Material bind groups are made once a frame, for its shadow, depth and color passes alike.
+    this.#drawing = target;
     this.#frameToneMapping = outputToneMapping3D(reflection?.toneMapping ?? this.toneMapping, target);
     list.build(scene, camera, reflection);
     this.#serial++;
@@ -2104,6 +2341,7 @@ export class WebGPURenderer3D implements Renderer3D {
       );
     device.queue.submit([encoder.finish()]);
 
+    this.#drawing = undefined;
     this.prune(list.frame);
     info.programs = this.#pipelines.size;
     info.geometries = this.#geometries.size;
@@ -2285,6 +2523,8 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#dummyMorph.destroy();
     this.#whiteTexture.destroy();
     this.#whiteCubeTexture.destroy();
+    this.#clear?.texture.destroy();
+    this.#clear = undefined;
     for (const entry of this.#grabs.values()) entry.texture.destroy();
     this.#grabs.clear();
     this.#shadowTexture?.destroy();
@@ -2308,22 +2548,7 @@ export async function createWebGPURenderer3D(options: WebGPURenderer3DOptions): 
   if (!canvas || typeof (canvas as HTMLCanvasElement).getContext !== 'function')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'canvas');
   if (options.device) return new WebGPURenderer3D(options, options.device, false);
-  if (typeof navigator === 'undefined' || !navigator.gpu)
-    throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu');
-  const adapter = await navigator.gpu.requestAdapter({
-    powerPreference: options.powerPreference ?? 'high-performance'
-  });
-  if (!adapter) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu adapter');
-  let device: GPUDevice;
-  // Enable every block-compression family the adapter offers so compressed textures can be uploaded.
-  const requiredFeatures = (
-    ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'] as GPUFeatureName[]
-  ).filter(feature => adapter.features.has(feature));
-  try {
-    device = await adapter.requestDevice({ requiredFeatures });
-  } catch (cause) {
-    throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu device', cause);
-  }
+  const device = await requestDevice3D(options.powerPreference);
   try {
     return new WebGPURenderer3D(options, device, true);
   } catch (cause) {

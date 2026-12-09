@@ -56,6 +56,8 @@ export interface ShaderFeatures3D {
   readonly softDepth?: boolean;
   /** Ground layers blended by a weight map; they use the map, emissive, occlusion, metallic-roughness and light map slots. */
   readonly splat?: boolean;
+  /** A depth-only module that runs the fragment hook, for its discard. */
+  readonly depthHook?: boolean;
 }
 
 export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
@@ -117,6 +119,14 @@ struct Frame {
     view: mat4x4f,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
+`;
+// What a fragment hook may read besides its arguments and the material, as the color pass declares it; a depth pass
+// has no image of the scene, so the scene counts as far away.
+const DEPTH_HOOK = /* wgsl */ `
+const PI = 3.141592653589793;
+var<private> sceneDistance: f32 = 1.0e9;
+var<private> surfaceDistance: f32 = 0.0;
+var<private> surfacePixel: vec2f = vec2f(0.0);
 `;
 const SHARED = /* wgsl */ `
 struct Material {
@@ -389,9 +399,11 @@ function fragmentSource(f: ShaderFeatures3D): string {
     return /* wgsl */ `
 @fragment
 fn fragmentMain(input: VertexOutput) {
+    ${f.customWgsl !== undefined ? 'surfacePixel = input.clip.xy;' : ''}
     var base = material.color * input.color;
     ${f.map ? 'base *= textureSample(mapTexture, mapSampler, input.uv);' : ''}
     ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
+    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), input.uv).a;" : ''}
     ${f.alphaBlend ? 'if (base.a < 0.5) { discard; }' : ''}
 }
 `;
@@ -821,7 +833,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
 /** Assemble the complete WGSL module for one material variant. */
 export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
   return (
-    (features.depthOnly ? DEPTH_FRAME : FRAME) +
+    (features.depthOnly ? DEPTH_FRAME + (features.customWgsl !== undefined ? DEPTH_HOOK : '') : FRAME) +
     SHARED +
     (features.customVertexWgsl ?? '') +
     '\n' +

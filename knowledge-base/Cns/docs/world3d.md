@@ -54,7 +54,7 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 `Material3D` 是带 `shading` 模型的单一类：无光照、Lambert、Blinn-Phong 或金属度-粗糙度标准材质。它包含基础色与不透明度、基础色贴图、法线、金属度-粗糙度、遮蔽和自发光贴图，以及面向、Alpha 模式（不透明、遮罩、混合）、混合方式、深度测试与写入、顶点色、平直着色、线框和多边形偏移。标量和颜色修改在下一帧生效。增加贴图或改变 Alpha 模式等会影响着色器特性的修改，需要调用 `touch()`。
 
-`Texture3D` 封装自有 RGBA8 像素或不透明的宿主图像，带环绕、过滤、多级渐远、色彩空间、各向异性和 UV 变换。`CubeTexture3D` 接受六个面。`RenderTarget3D` 是离屏颜色目标，其 `texture` 可用作材质贴图。`createGradientCubeTexture3D(zenith, horizon, ground)` 用三个 sRGB 颜色生成程序化天空，颜色以字节（0 到 255）给出；九个数都不超过 1 时按小数（0 到 1）理解。过去小数会被当成字节，天空几乎是黑的——《茶马古道》在软件渲染下看到的黑色天空盒就是这个原因，不是渲染器的问题。
+`Texture3D` 封装自有 RGBA8 像素或不透明的宿主图像，带环绕、过滤、多级渐远、色彩空间、各向异性和 UV 变换。`CubeTexture3D` 接受六个面。`RenderTarget3D` 是离屏颜色目标，其 `texture` 可用作材质贴图。一个通道不能读取它正在绘制的目标：WebGPU 会拒绝整个通道，WebGL2 会把这次绘制当作反馈环拒绝。因此渲染器绘制某个目标时，采样该目标的材质改为读取透明黑色，这一帧的所有通道都是如此，包括阴影和深度通道；绘制到画布或其他目标时，同一材质照常读取该目标。显示自身相机画面的屏幕因此仍能绘制，只是在那幅画面中显示为黑色。`createGradientCubeTexture3D(zenith, horizon, ground)` 用三个 sRGB 颜色生成程序化天空，颜色以字节（0 到 255）给出；九个数都不超过 1 时按小数（0 到 1）理解。过去小数会被当成字节，天空几乎是黑的——《茶马古道》在软件渲染下看到的黑色天空盒就是这个原因，不是渲染器的问题。
 
 几何、材质、纹理和渲染目标都是带 `version` 和终结性 `dispose()` 的资源。渲染器依据版本刷新 GPU 副本，并在资源销毁时退役这些副本。核心从不引用后端。
 
@@ -62,7 +62,7 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 ## 灯光与阴影
 
-环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留 `range` 能照到相机的灯（没有设置范围或投射阴影的灯总是算作照得到），再按强度除以一加距离平方取最亮的。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
+环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留能照到相机所见之处的灯，再按强度除以一加距离平方取最亮的。点光源在 `range` 覆盖相机时算作照得到；聚光灯在其光锥（截止于 `range`）与相机视锥相交时算作照得到，检测用包围光锥的最小球，因此位于相机后方、背向视野照射的聚光灯，会把位置让给从远处照亮视野的聚光灯。没有设置范围或投射阴影的灯总是算作照得到。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
 
 平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
@@ -108,11 +108,11 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 ## 渲染器
 
-两个渲染器都实现 `Renderer3D`：`render(scene, camera, target?)`、`setSize`、`resizeToDisplaySize`、`readRenderTargetPixels`、`toneMapping`、`exposure`、`shadowsEnabled`、`info` 和 `dispose()`。它们共用不依赖 DOM 的渲染列表、逐帧 uniform 块和阴影规划，因此绘制相同的通道：阴影图集、按材质和几何排序的不透明绘制、天空盒，然后是由远及近的混合绘制。
+两个渲染器都实现 `Renderer3D`：`render(scene, camera, target?)`、`setSize`、`resizeToDisplaySize`、`readRenderTargetPixels`、`toneMapping`、`exposure`、`shadowsEnabled`、`info` 和 `dispose()`。它们共用不依赖 DOM 的渲染列表、逐帧 uniform 块和阴影规划，因此绘制相同的通道：阴影图集、按材质和几何排序的不透明绘制、天空盒，然后是由远及近的混合绘制；同一网格的各个混合部分深度相同，按其起始索引的顺序绘制，与分组添加的顺序无关。
 
 `createWebGL2Renderer3D(options)` 为同步创建，自行持有 WebGL2 上下文。它在上下文丢失并恢复后，根据 CPU 场景重建 GPU 状态。
 
-`createWebGPURenderer3D(options)` 为异步创建。它申请设备，或借用 `options.device`。设备丢失通过 `onDeviceLost` 通知；需要创建新的渲染器才能继续。点拓扑绘制单像素点，渲染目标必须带深度。
+`createWebGPURenderer3D(options)` 为异步创建。它申请设备，或借用 `options.device`。设备丢失通过 `onDeviceLost` 通知，此后不再绘制，直到 `renderer.restoreDevice(device?)` 为渲染器提供另一个设备：传入的设备由调用方保留所有权；不传时按创建时的方式向浏览器申请，由渲染器持有。画布、设置和场景保持不变；所有 GPU 对象在绘制时根据场景对象重新创建，渲染目标从空白开始。`renderer.device` 给出当前使用的设备，`isDeviceLost` 给出状态。`createWorld3DApp` 会自动调用它。点拓扑绘制单像素点，渲染目标必须带深度。
 
 输出经过色调映射（`none`、`reinhard` 或 `aces`）并编码为 sRGB。普通及预乘的源覆盖混合在 sRGB 渲染目标中存放按 Alpha 加权的线性 RGB，Alpha 保持线性。RGBA8 原始回读保留该编码。目标用作材质基础颜色贴图时，着色前会还原非预乘线性 RGB。`blending: 'premultiplied'` 接收普通的材质颜色和透明度，由着色器执行预乘。加法与乘法混合保留目标 Alpha。混合只在混合通道中生效，所以创建材质时 `blending` 不是 `normal` 的，`alphaMode` 默认为 `'blend'`；需要别的模式时显式传入 `alphaMode`。后续还要参与源覆盖合成的透明目标应使用普通或预乘的源覆盖混合。
 
@@ -216,7 +216,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 纹理源可以是块压缩的多级链：`{width, height, format, levels}`，`format` 为 `bc1`、`bc3`、`bc7`、`etc2-rgb8`、`etc2-rgba8` 或 `astc-4x4`。数据按存储的样子上传，在显存中保持压缩。`renderer.supportsCompressedFormat(format, colorSpace)` 报告设备是否接受某种格式的 `'srgb'` 或 `'linear'` 纹理，省略色彩空间时报告两者是否都接受；桌面 GPU 通常提供 BC，移动 GPU 提供 ETC2 和 ASTC。WebGL2 中 sRGB 的 BC1 和 BC3 需要单独的扩展，有些设备提供线性格式却缺少它。
 
-`parseKtx23D(bytes, options)` 读取 KTX2 容器。未压缩的 RGBA8 和上述块格式直接使用。显式提供的 `options.transcode` 优先处理超级压缩或未知格式，返回设备支持的像素或压缩链。未提供该回调时，读取器内置解开已知格式的 Zstandard 或 zlib 超级压缩，并在解码前校验每个纹理层级的实际字节数。Basis Universal 仍需要转码器。`loadTexture3D` 通过文件头识别 KTX2。
+`parseKtx23D(bytes, options)` 读取 KTX2 容器。未压缩的 RGBA8 和上述块格式直接使用。显式提供的 `options.transcode` 优先处理超级压缩或未知格式，返回设备支持的像素或压缩链。未提供该回调时，读取器内置解开已知格式的 Zstandard 或 zlib 超级压缩，并在解码前校验每个纹理层级的实际字节数。Basis Universal 仍需要转码器。`loadTexture3D` 通过文件头识别 KTX2。`parseKtx2Cube3D(bytes)` 读取 KTX2 立方体贴图：RGBA8 或上述块格式，原样存储或采用 Zstandard、zlib 超级压缩。它按 +X、-X、+Y、-Y、+Z、-Z 的顺序返回六个面及其色彩空间，可直接用于 `new CubeTexture3D(faces, {colorSpace})`。RGBA8 面保留最大的层级，多级渐远由立方体纹理生成；块压缩面保留全部已存储层级，两个渲染器按原样上传；与二维纹理一样，应先通过 `supportsCompressedFormat` 确认支持。Basis Universal 立方体贴图会被拒绝，因为转码器钩子只返回一张图像而不是六个面；`parseKtx23D` 遇到立方体贴图时拒绝，并在错误中指明 `parseKtx2Cube3D`。
 
 `EXT_meshopt_compression` 由引擎自行解码：`decodeMeshopt3D` 用 TypeScript 实现了顶点、三角形和索引序列三种编码，以及八面体、四元数和指数三种过滤器，这类文件不需要任何额外选项即可加载。如果提供了 `decodeMeshopt` 钩子，则改用钩子，例如在文件非常大时换成 WebAssembly 解码器。KTX2 读取器还会解开包在可读层级外面的 Zstandard 和 zlib 超级压缩（`decompressZstd3D` 和 `inflate3D` 也已导出，可另作他用）；不支持 Zstandard 字典。格式参考包括 [KTX 2.0 规范](https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html)、[EXT_meshopt_compression 位流规范](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_meshopt_compression)、[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)、[RFC 1951](https://www.rfc-editor.org/rfc/rfc1951) 和 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)。
 
@@ -240,7 +240,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 `postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。
 
-开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储。
+开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储；列出了浮点颜色缓冲、却使半浮点帧缓冲不完整的设备也是如此：该目标以及此后这个渲染器上的所有半浮点目标（包括后处理链自身的目标）都改用 8 位存储，而不是创建失败。
 
 ## 2D 与 3D 同屏
 
@@ -324,7 +324,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 任何受光材质都可以设置 `lightMap` 和 `lightMapIntensity` 来使用烘焙光照，它会加到间接光上。贴图按自身的 `channel` 采样，通常设为 1，让烘焙使用第二套不重叠的 UV。
 
-`material.shader = createCustomShader3D({key, glsl, wgsl, uniforms})` 为任意材质增加片元钩子。钩子是名为 `customFragment` 的函数，接收着色后的线性颜色与透明度、世界坐标、法线和 UV，返回新的颜色；可以使用 `discard`。有十六个浮点数可用，GLSL 中为 `uCustom[0..3]`，WGSL 中为 `material.custom[0..3]`；随时间变化的效果每帧写入 `shader.uniforms`。需要为要发布的每个后端提供源码；没有对应源码的后端按原样绘制材质。更换着色器后调用 `material.touch()`。
+`material.shader = createCustomShader3D({key, glsl, wgsl, uniforms})` 为任意材质增加片元钩子。钩子是名为 `customFragment` 的函数，接收着色后的线性颜色与透明度、世界坐标、法线和 UV，返回新的颜色；可以使用 `discard`。源码中使用 `discard` 的钩子也会在阴影和深度通道中运行，接收材质未光照的颜色（颜色、顶点色和贴图），因此镂空物体投下的阴影带有同样的镂空，深度图像中镂空处也保持空缺；混合材质此时以钩子返回的透明度与一半比较。在这些通道中，钩子可以使用它的参数、自定义参数和材质贴图；WGSL 中深度通道的 `frame` 只有 `viewProjection` 和 `view`。读取了更多内容、因而无法这样构建的钩子，仍投下以前那样的实心阴影：WebGL2 在该深度程序无法链接时改为不带钩子绘制；WebGPU 在后台创建这类管线，只在设备创建完成后使用，因此镂空阴影会在材质首次绘制几帧之后出现。不使用 `discard` 的钩子不进入这些通道。有十六个浮点数可用，GLSL 中为 `uCustom[0..3]`，WGSL 中为 `material.custom[0..3]`；随时间变化的效果每帧写入 `shader.uniforms`。需要为要发布的每个后端提供源码；没有对应源码的后端按原样绘制材质。更换着色器后调用 `material.touch()`。
 
 同一个对象还可以带顶点钩子 `glslVertex` 和 `wgslVertex`：名为 `customVertex` 的函数接收世界坐标、局部坐标、法线、UV 和顶点颜色，返回位移后的世界坐标。它在可见画面和每一张阴影图中都会执行，因此随风摆动的树叶和草，投下的阴影也会一起摆动。顶点钩子只能使用它的参数和自定义参数，因为绘制阴影时没有绑定相机数据。
 
@@ -512,7 +512,8 @@ await play({
 
 - 原物理辅助组件对比使用软件渲染离屏场景，原远程物理测试使用 MessageChannel 和 Node 工作线程。Windows Edge 和 Galaxy Z Fold7 Chrome 的专用浏览器 Worker 各通过三项用例，覆盖射线请求结算、宿主世界身份和远程刚体所有权。两台设备的浏览器 API 检查覆盖布娃娃激活回滚和车轮射线跳过自身车身。World3D 示例在 Fold7 上用 WebGPU 和 WebGL2 验证了 CDP 双触点缩放、Android Home 后返回及正常销毁。载具与布娃娃实际玩法、更广设备覆盖和性能仍待验收。 [#169](https://github.com/cnedwin/Egret_rebuild/issues/169) · [#168](https://github.com/cnedwin/Egret_rebuild/pull/168) · [#201](https://github.com/cnedwin/Egret_rebuild/pull/201) · [#202](https://github.com/cnedwin/Egret_rebuild/pull/202)
 
-- 桌面复审强制触发 WebGL2 上下文丢失并恢复了目标像素，也强制触发 WebGPU 设备丢失，确认收到通知并拒绝后续操作。更广泛的设备与恢复场景仍待验证。
+- 桌面复审强制触发 WebGL2 上下文丢失并恢复了目标像素，也强制触发 WebGPU 设备丢失，确认收到通知并拒绝后续操作。自 7.1 起，丢失的 WebGPU 设备会被替换；更广泛的设备与恢复场景仍待验证。
+- 2026-12-10，在搭载 NVIDIA GeForce RTX 5090 Laptop GPU 的机器上，由 Playwright 1.65.2 驱动有界面的 Windows Edge 158.0.4370.61，在两个后端上检查了 7.1 的健壮性改动。设备被销毁的 WebGPU 应用拒绝了期间的帧，取得另一个设备后，之后 30 帧全部绘制，且没有错误；WebGL2 应用以同样方式经历了 `WEBGL_lose_context` 的丢失与恢复。材质采样自身绘制目标的立方体没有产生 WebGPU 校验错误或 WebGL2 错误，并绘制为黑色；改动前 WebGPU 报告校验错误，WebGL2 报告 `INVALID_OPERATION`（反馈环）。被使用 `discard` 的自定义钩子切成条纹的平面投下了条纹阴影（地面一行像素上有 8 处明暗交界，改动前的实心阴影只有 2 处）。三个 World3D 示例页面在每个后端都绘制了 90 帧且没有错误。本机以外的物理设备、移动 GPU、真实 GPU 上的压缩立方体贴图以及自发的设备丢失仍待验证。
 - 一台运行 Chrome 157 的 Android 真机已呈现两个后端，响应了自动触发的阴影开关，并在释放后停止更新帧。本次复审还在同类真机的 WebGL2 和 WebGPU 上检查了屏幕空间效果、顶点位移与阴影，以及斜切投影深度。
 - 更广泛的移动端与设备恢复覆盖、视口和反射探针专项检查、性能测量，以及第一人称控制和空间音频的真人验证仍待完成。
 - Windows Edge 固定对比覆盖光泽、玻璃、光照贴图、景深、折射，以及文字和变换操纵器。上述用例的指定实体适配器验收、操纵交互和物理示例仍待验证。
