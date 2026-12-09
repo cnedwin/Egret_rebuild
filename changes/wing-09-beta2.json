@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Egret Wing 0.9 Beta 2",
+    "body": "Wing 0.9.0-beta.2 ships the browser export fixes in the Windows x64 installer and tagged source. The bundled engine is Egret 7.0.7."
+  },
+  "zh": {
+    "title": "Egret Wing 0.9 Beta 2",
+    "body": "Wing 0.9.0-beta.2 的 Windows x64 安装包和标签源码包含浏览器导出修复，内置白鹭引擎 7.0.7。"
+  }
+}
