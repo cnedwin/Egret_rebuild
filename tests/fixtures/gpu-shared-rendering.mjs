@@ -20,20 +20,32 @@ export async function withPorts(body) {
     maxUniformBufferBindingSize: 16368, maxInterStageShaderVariables: 8, maxBindGroups: 2,
     maxUniformBuffersPerShaderStage: 2, maxBindGroupsPlusVertexBuffers: 3,
     maxBindingsPerBindGroup: 10, maxSampledTexturesPerShaderStage: 8 });
-  f.device.createRenderPipelineAsync = function (descriptor) {
-    assert.equal(this, f.device);
+  const made = descriptor => {
     const stride = descriptor.vertex.buffers?.[0]?.arrayStride;
     const kind = stride === undefined ? 'resolve' : 'shared';
     // Group 0 is the draw's own layout object, as before; any other group has one layout object of its own.
-    const d = deferred(), layout = { kind, descriptor }, others = new Map(), value = { kind, descriptor,
+    const layout = { kind, descriptor }, others = new Map(), value = { kind, descriptor,
       getBindGroupLayout(index) {
         assert.equal(this, value); f.calls.push(['layout', kind, index]);
         if (index === 0) return layout;
         if (!others.has(index)) others.set(index, { kind, descriptor, group: index });
         return others.get(index);
       } };
+    return value;
+  };
+  f.device.createRenderPipelineAsync = function (descriptor) {
+    assert.equal(this, f.device);
+    const d = deferred(), value = made(descriptor);
     const p = { ...d, descriptor, value }; f.pipelines.push(p); f.calls.push(['pipeline', p]);
     return p.promise;
+  };
+  // A pipeline that repeats a region is made, and returned at once, in the frame that first draws such a batch.
+  f.lazyPipelines = [];
+  f.device.createRenderPipeline = function (descriptor) {
+    assert.equal(this, f.device);
+    const value = made(descriptor);
+    f.lazyPipelines.push(value); f.calls.push(['lazyPipeline', value]);
+    return value;
   };
   f.device.createSampler = function (descriptor) {
     assert.equal(this, f.device);
