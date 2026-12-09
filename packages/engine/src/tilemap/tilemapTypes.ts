@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { AssetLease, DisplayObjectContainer, Mesh2D, Texture } from '@egret/runtime';
+import type { AssetLease, DisplayObject, DisplayObjectContainer, Mesh2D, Texture } from '@egret/runtime';
 import type { TexturedGeometry2D } from '@egret/contracts';
 
 /** The value of a tile map property. */
@@ -165,8 +165,16 @@ export interface TileMap {
   /** The cell under a point of the map, and the top left corner of a cell. */
   cellAt(x: number, y: number): { readonly column: number; readonly row: number };
   cellOrigin(column: number, row: number): { readonly x: number; readonly y: number };
-  /** Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. */
-  cull(view: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): number;
+  /**
+   * Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. With `space`, the
+   * rectangle is in the units of that display object, the map's display or one that holds it, such as the world a
+   * camera moves: `tiles.cull(camera.snapshot().visible, { space: world })`. It is then taken into each layer's own
+   * units through the place, scale and turn the map and its layers are drawn with.
+   */
+  cull(
+    view: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    options?: { readonly space?: DisplayObject }
+  ): number;
   /** Takes the meshes off the display and lets go of them. A scope can own a tile map through this. */
   dispose(): void;
 }

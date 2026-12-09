@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Play repeats keep pace, culling follows a turned camera, and labels that fit batch",
+    "body": "A `game.every` repeat is now called once for every time it falls due in a step, at a high time scale or after a long frame, and keeps its phase. A camera snapshot adds `visible`, the upright rectangle round everything a turned and shaken view shows, and `tiles.cull(rect, { space: world })` takes a rectangle of the world into each tile layer through the map's place, scale and turn; the recipe is `tiles.cull(camera.snapshot().visible, { space: world })`. Paragraph labels of `game.show` are clipped only when their words reach past their box, so labels that fit share a batch."
+  },
+  "zh": {
+    "title": "Play 重复定时器不再漏拍，剔除跟随旋转的相机，放得下的标签合批",
+    "body": "`game.every` 的重复定时器在较高时间倍率下或一帧耗时较长之后，现在会为一步中每一次到时各调用一次，并保持相位。相机快照新增 `visible`：包住旋转和震动的视图所显示全部内容的轴对齐矩形；`tiles.cull(rect, { space: world })` 按地图的位置、缩放和旋转把世界中的矩形换算到每个图块层中，推荐写法是 `tiles.cull(camera.snapshot().visible, { space: world })`。`game.show` 中的段落标签只在文字超出自身范围时才裁剪，因此放得下的标签可以合批。"
+  }
+}

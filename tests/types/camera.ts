@@ -15,7 +15,7 @@ const shake:CameraShakeOptions={trauma:0.5};camera.shake(shake);camera.shake();
 const layer:CameraLayerOptions={factor:{x:0.3,y:0.1},zoomFactor:0.5};const remove:()=>void=camera.addLayer(hills,layer);remove();
 camera.update(1/60);
 const screen:CameraPoint=camera.worldToScreen(1,2),back:CameraPoint=camera.screenToWorld(screen.x,screen.y),seen:boolean=camera.isVisible(bounds);void back;void seen;
-const picture:CameraSnapshot=camera.snapshot(),view:CameraRect=picture.view,zoom:number=camera.zoom,state:'active'|'closed'=camera.state;void view;void zoom;void state;
+const picture:CameraSnapshot=camera.snapshot(),view:CameraRect=picture.view,visible:CameraRect=picture.visible,zoom:number=camera.zoom,state:'active'|'closed'=camera.state;void view;void visible;void zoom;void state;
 // @ts-expect-error the camera needs a world to place
 createCamera2D({width:1,height:1});
 // @ts-expect-error a target is a display object or a function
