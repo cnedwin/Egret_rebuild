@@ -1169,7 +1169,28 @@ export async function readSheets({ order, engine = '/vendor/egret/egret3d.mjs' }
     }
     geometry.dispose?.();
     material.dispose?.();
-    out.push({ slotId: model.slotId, kit: model.kit, source: entry.sheet.source, sides });
+    // The sheet's figures cut from the picture itself, as PNG, for a 3D service to make the finished model from.
+    const pictures = {};
+    try {
+      const size = entry.sheet.size;
+      if (typeof entry.sheet.source === 'string' && entry.sheet.source !== 'pixels' && size) {
+        const bitmap = await createImageBitmap(await (await fetch(entry.sheet.source)).blob());
+        const scale = bitmap.width / size[0];
+        for (const side of ['front', 'side', 'back']) {
+          const view = entry.sheet.views[side];
+          if (!Number.isFinite(view?.x)) continue;
+          const cut = document.createElement('canvas');
+          cut.width = Math.max(1, Math.round(view.width * scale));
+          cut.height = Math.max(1, Math.round(view.height * scale));
+          cut
+            .getContext('2d')
+            .drawImage(bitmap, view.x * scale, view.y * scale, cut.width, cut.height, 0, 0, cut.width, cut.height);
+          pictures[side] = cut.toDataURL('image/png');
+        }
+        bitmap.close?.();
+      }
+    } catch {}
+    out.push({ slotId: model.slotId, kit: model.kit, source: entry.sheet.source, sides, pictures });
   }
   renderer.dispose?.();
   return out;
@@ -1526,6 +1547,18 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style 
   try {
     const kits = read.filter(model => model.kit).map(model => model.slotId);
     const found = kits.length ? await page.evaluate(readSheets, { order: kits }) : [];
+    // Each sheet's figures, kept beside the model's own views for a 3D service's command-line tool.
+    if (outDir)
+      for (const entry of found) {
+        const pictures = Object.entries(entry.pictures || {});
+        if (pictures.length) fs.mkdirSync(path.join(outDir, MODEL_VIEWS), { recursive: true });
+        for (const [side, url] of pictures)
+          fs.writeFileSync(
+            path.join(outDir, MODEL_VIEWS, `${viewName(entry.slotId)}-sheet-${side}.png`),
+            Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')
+          );
+        delete entry.pictures;
+      }
     if (found.length) {
       const laid = found.map(entry =>
         entry.error ? entry : compareSheet(entry, read.find(model => model.slotId === entry.slotId)?.parts || [])

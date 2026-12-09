@@ -1356,7 +1356,7 @@ function knightGame(wing) {
 test("a 3D game's empty model slots are made by the cloud 3D service, its figures rigged and given moves", async t => {
   // Tripo's v3 interface: each model is a task; the knight's is checked, rigged and given five moves, each a task.
   let made = 0;
-  const moves = ['Idle', 'Walk', 'Slash', 'Hurt', 'Fall'];
+  const moves = ['Idle', 'Walk', 'Slash', 'Jump'];
   const tripo = await modelServiceStandIn(t, {
     'POST /generation/text-to-model': () => ({ code: 0, data: { task_id: `model-${++made}` } }),
     ...Object.fromEntries(
@@ -1428,7 +1428,7 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   });
   assert.deepEqual(body('/animations/retarget'), {
     input: 'rig-1',
-    animations: ['preset:idle', 'preset:walk', 'preset:slash', 'preset:hurt', 'preset:fall'],
+    animations: ['preset:idle', 'preset:walk', 'preset:slash', 'preset:jump'],
     out_format: 'glb',
     export_with_geometry: true,
     animate_in_place: true
@@ -1449,7 +1449,7 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.equal(city.clips, undefined);
   // The creator hears each step of the knight and the moves it was given.
   assert.ok(progress.includes('🦴 正在给「骑士」的模型绑骨骼…'), progress.join('\n'));
-  assert.ok(progress.includes('🦴「骑士」的模型绑好了骨骼，带 5 段动作：Idle、Walk、Slash、Hurt、Fall'));
+  assert.ok(progress.includes('🦴「骑士」的模型绑好了骨骼，带 4 段动作：Idle、Walk、Slash、Jump'));
   // A slot with its model is not made again.
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
 });
