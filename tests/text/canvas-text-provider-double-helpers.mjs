@@ -54,6 +54,9 @@ export function realm(t, hooks = {}) {
     }
     resetTransform() { this.setTransform(1, 0, 0, 1, 0, 0); }
     clearRect(...args) { events.push(['clear', this.canvas.id, ...args]); }
+    fillRect(...args) {
+      events.push(['fillRect', this.canvas.id, ...args, this.values.globalCompositeOperation, this.values.globalAlpha]);
+    }
     save() { this.saved = { values: { ...this.values }, transform: [...this.transform] }; }
     restore() { if (this.saved) { this.values = this.saved.values; this.transform = this.saved.transform; } }
     reset() { this.values = { ...STATE }; this.transform = [1, 0, 0, 1, 0, 0]; }
@@ -131,6 +134,7 @@ export function observedProvider(provider, hooks = {}) {
     returnedPlans: [], images: [], released: [] };
   const wrapper = {
     identity: provider.identity, profile: provider.profile, supportsStroke: provider.supportsStroke,
+    supportsShadow: provider.supportsShadow,
     async measure(value, context) {
       state.requests.push(value); state.measureContexts.push(context);
       const observed = Object.freeze({ ...context, createPlan(input) {
