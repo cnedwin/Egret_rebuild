@@ -30,7 +30,8 @@ Wing/
 │   ├── build-queue.mjs           # Every build of the home in one list: game, state, step, times and latest note
 │   ├── workspace-manager.mjs     # Project Hub, Copy-on-Write template isolation & ZIP backups
 │   ├── ts-modular.mjs            # Modular TS scaffolding, live transpilation, syntax gate & diff patcher
-│   ├── asset-pipeline.mjs        # Drag-and-drop asset importer (PNG/MP3/Spine 4.x) & Spine synthesizer
+│   ├── asset-pipeline.mjs        # Drag-and-drop asset importer (PNG/MP3/Spine 4.x)
+│   ├── spine-character.mjs       # MotionForge hero rig and clips (motionforge/ is a synced copy)
 │   ├── atlas-baker.mjs           # Pure-Node PNG codec, SVG rasterizer & texture atlas packer
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js generator, JSVM verifier & DevTools launcher
 │   ├── exporter.mjs              # WeChat/Douyin subpackage ZIP, Playable Ad HTML & source ZIP exporter

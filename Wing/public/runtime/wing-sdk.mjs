@@ -2808,6 +2808,9 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       if (holder.spineRig?.rootNode) {
         try {
+          holder.spineRig.motionforge?.dispose();
+        } catch {}
+        try {
           g.remove(holder.spineRig.rootNode);
         } catch {}
         holder.spineRig = null;
@@ -2825,6 +2828,42 @@ function createWingController(mode, initialConfig, kit = null) {
         const res = await fetch(url, { cache: 'no-store' });
         const spineDoc = await res.json();
         const meta = spineDoc._wingSpineMeta || {};
+        // A MotionForge rig plays with MotionForge's own player: weighted meshes through the engine's Mesh2D, y down,
+        // curves and cross-fades, with no Spine runtime.
+        // A game on an engine release without Mesh2D bindings keeps the older picture-per-bone path.
+        if (meta.generator === 'motionforge' && typeof kit?.Mesh2D?.createBinding === 'function' && g.engine) {
+          const [{ createMotionForgeRig, mountMotionForgeRig }, atlasText] = await Promise.all([
+            import('./motionforge-player.mjs'),
+            fetch(meta.atlasUrl, { cache: 'no-store' }).then(reply => reply.text())
+          ]);
+          if (runtime.round !== asked) return;
+          const { _wingSpineMeta, ...skeleton } = spineDoc;
+          const asset = createMotionForgeRig(skeleton, atlasText);
+          const skelH = Number(skeleton.skeleton?.height) || 144;
+          const rigScale = Math.max(0.35, Math.min(2.2, (holder.height * 1.15) / skelH));
+          const rootNode = g.sprite(undefined, holder.container);
+          rootNode.scaleX = rigScale;
+          rootNode.scaleY = rigScale;
+          const base = new URL(meta.atlasUrl, typeof location !== 'undefined' ? location.href : 'http://localhost/');
+          const player = await mountMotionForgeRig({
+            egret: kit,
+            engine: g.engine,
+            parent: rootNode,
+            asset,
+            pageUrl: name => meta.pageUrls?.[name] ?? new URL(name, base).href
+          });
+          if (runtime.round !== asked) {
+            player.dispose();
+            g.remove(rootNode);
+            return;
+          }
+          player.play(player.clips.includes('idle') ? 'idle' : player.clips[0], { mix: 0 });
+          clearMountedVisuals();
+          holder.spineRig = { spineDoc, rootNode, rigScale, motionforge: player, animTime: 0 };
+          if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
+          postToWorkbench('slot-applied', { slotId: source, url, spine: true, animations: player.clips });
+          return;
+        }
         const texUrl = meta.textureUrl;
         if (texUrl && typeof Image !== 'undefined' && typeof document !== 'undefined') {
           const atlasImg = await new Promise((resolve, reject) => {
@@ -5380,6 +5419,23 @@ function createWingController(mode, initialConfig, kit = null) {
           rig.rootNode.scaleX = rig.rigScale * h.facing;
           rig.rootNode.scaleY = rig.rigScale;
           rig.rootNode.alpha = h.hurtTimer > 0 ? (Math.floor(nowT * 28) % 2 === 0 ? 0.45 : 1) : 1;
+
+          // A MotionForge rig picks the same clip by name and cross-fades to it; a reaction plays once.
+          if (rig.motionforge) {
+            const clips = rig.motionforge.clips;
+            const pick = names => names.find(name => clips.includes(name));
+            const reacting = h.hurtTimer > 0 || h.actionTimer > 0;
+            const name = reacting
+              ? h.hurtTimer > 0
+                ? pick(['hit', 'hurt', 'damage'])
+                : pick(['attack', 'action', 'skill', 'slash'])
+              : undefined;
+            const steady = isMoving ? pick(['move', 'run', 'walk']) : pick(['idle', 'stand']);
+            const chosen = name ?? steady ?? pick(['idle']) ?? clips[0];
+            rig.motionforge.play(chosen, { loop: name === undefined });
+            rig.motionforge.update(stepDt);
+            continue;
+          }
 
           // Compute animation loop duration
           let duration = 0.8;

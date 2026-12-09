@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-09",
+  "sourceCommit": "cd21af5d",
+  "sourceState": "Working tree of branch claude/motionforge on main cd21af5d with its final sources, immediately before its first commit; the served files below are their identities at the run.",
+  "scope": "MotionForge 0.4.0 player in Egret Engine 7: its original procedural character, rigged at the illustration scale, played in installed Edge through the shared WebGL2 and WebGPU hosts with MotionForge's Mesh2D player, pixels compared with MotionForge's own evaluator. Not a phone, other-device, Safari, Firefox, motion-quality or performance acceptance.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default headless launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.62.1"
+  },
+  "command": "node tools/motionforge/verify-browser.mjs --playwright <installed playwright package> --output <private folder>",
+  "status": "PASS",
+  "cases": [
+    {
+      "backend": "webgl2",
+      "status": "PASS",
+      "restPose": {
+        "points": 200,
+        "passed": 200
+      },
+      "posedBlade": {
+        "points": 40,
+        "passed": 40
+      },
+      "control": {
+        "name": "blade-still-at-rest",
+        "points": 40,
+        "matched": 0
+      },
+      "events": [
+        "hit"
+      ],
+      "diagnostics": []
+    },
+    {
+      "backend": "webgpu",
+      "status": "PASS",
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell"
+      },
+      "restPose": {
+        "points": 200,
+        "passed": 200
+      },
+      "posedBlade": {
+        "points": 40,
+        "passed": 40
+      },
+      "control": {
+        "name": "blade-still-at-rest",
+        "points": 40,
+        "matched": 0
+      },
+      "events": [
+        "hit"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "checks": [
+    "rest: evenly coloured opaque points of the illustration on a 9-pixel grid, compared within 4 code values",
+    "posed: points of the held blade at slash 0.294 s, mapped by the evaluator's posed quad with y down, within 4 code values",
+    "control blade-still-at-rest: the same blade points at their rest place must not match (fewer than half)",
+    "events: hit delivered once while stepping 1/60 s frames and once more past the end"
+  ],
+  "earlierRun": "An identical run on the same day before the final formatting pass gave the same counts.",
+  "servedPlayer": {
+    "/tools/motionforge/browser-page.mjs": {
+      "bytes": 3477,
+      "sha256": "539249f37b72a8d9b7a0452ff1c1c1c524b542885402339ec5b3c6c6bf277322"
+    },
+    "/tools/motionforge/lib/atlas.mjs": {
+      "bytes": 11925,
+      "sha256": "6268259e1dd6aff9de3d5b79136fa5986ee761ea06f5084f594ca14feedf6943"
+    },
+    "/tools/motionforge/lib/pose.mjs": {
+      "bytes": 56196,
+      "sha256": "ab01f2b292103277aeb249dc4c97900cb0c66bc7af4ff348fbe18491d888b6f0"
+    },
+    "/tools/motionforge/player.mjs": {
+      "bytes": 7096,
+      "sha256": "1d4ad6bc61199637952b1cd7816b2e6dff45aeb63315d46203fcb2f2c2e53834"
+    }
+  },
+  "notEstablished": [
+    "physical phones and other devices",
+    "Safari and Firefox",
+    "a person judging motion quality",
+    "performance with many characters"
+  ]
+}

@@ -30,7 +30,8 @@ Wing/
 │   ├── build-queue.mjs           # 这个主目录的全部构建：游戏、状态、步骤、用时和最新动态
 │   ├── workspace-manager.mjs     # 项目主页、母版只读保护与 Copy-on-Write 克隆、快照备份
 │   ├── ts-modular.mjs            # 多文件 TS 脚手架、实时 ES Module 转译、语法门禁与局部 Diff 补丁
-│   ├── asset-pipeline.mjs        # 本地文件拖拽导入（PNG/MP3/Spine 4.x）与 Agent 骨骼合成
+│   ├── asset-pipeline.mjs        # 本地文件拖拽导入（PNG/MP3/Spine 4.x）
+│   ├── spine-character.mjs       # MotionForge 主角骨骼与动作生成（motionforge/ 为同步副本）
 │   ├── atlas-baker.mjs           # 纯 Node PNG 编解码、SVG 光栅化与合并图集预烘焙
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js 生成器、JSVM 沙箱预检与开发者工具拉起
 │   ├── exporter.mjs              # 微信/抖音小游戏分包 ZIP、单文件买量 HTML 与源码包导出

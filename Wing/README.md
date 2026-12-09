@@ -22,7 +22,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ### 3. Local Drag-and-Drop Assets, Spine 4.x & Pre-Baked PNG Atlas (P0-3)
 - **Drag-and-Drop Asset Import**: Drop `.png`, `.webp`, `.jpg`, `.mp3`, `.wav`, or **Spine 4.x (`.json` + `.atlas` + `.png`)** bundles directly onto the stage or asset dock for instant zero-restart hot-mounting.
-- **Agent-Synthesized Spine 4.1 Rigs**: Generate articulated 8-bone Spine 4.1 characters (`idle`, `move`, `attack`, `hit`) driven by a 60FPS bone timeline interpolator.
+- **MotionForge Spine 4.3 Rigs**: A hero picked for skeletal animation is drawn and rigged by MotionForge (`tools/motionforge`): weighted meshes, the clips the game plays (`idle`, `move`, `attack`, `hit` and any it names), geometry checks, and playback in the game through MotionForge's own Mesh2D player with cross-fades, with no Spine runtime.
 - **Pure-Node PNG Texture Atlas Baker**: Automatically rasterizes and packs all SVGs and loose sprites into `atlas-0.png` + `atlas-0.json` before WeChat/Douyin export, ensuring zero `.svg` files leak into DOM-less mini-game subpackages.
 
 ### 4. Lightweight 2D Game UI Prefabs & Mini-Game Safe-Area Anchors (P1-4)

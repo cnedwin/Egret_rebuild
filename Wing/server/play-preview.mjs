@@ -11,6 +11,7 @@ import { transpileModuleForLiveStage } from './ts-modular.mjs';
 const stageFiles = new Set([
   'stage.html',
   'runtime/wing-sdk.mjs',
+  'runtime/motionforge-player.mjs',
   'vendor/egret/egret2d.mjs',
   'vendor/egret/egret3d.mjs',
   'brand/svg/egret7-favicon.svg',

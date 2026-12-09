@@ -494,6 +494,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     }
   }
   files['runtime/wing-sdk.mjs'] = fs.readFileSync(sdkPath);
+  // MotionForge characters play with the player the runtime loads beside it.
+  files['runtime/motionforge-player.mjs'] = fs.readFileSync(path.join(path.dirname(sdkPath), 'motionforge-player.mjs'));
   files['vendor/egret/llms.txt'] = fs.readFileSync(path.join(vendorDir, 'egret2d/llms.txt'));
   files[engineArchivePath] = fs.readFileSync(engineModulePath);
 

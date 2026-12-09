@@ -132,6 +132,10 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
                 ? { path: sourceRuntimeUrl, external: true }
                 : { path: 'wing-sdk.mjs', namespace: 'wing-runtime' };
             }
+            // The runtime loads MotionForge's player, which sits beside it, when a game has a MotionForge character.
+            if (namespace === 'wing-runtime' && specifier === './motionforge-player.mjs') {
+              return { path: 'motionforge-player.mjs', namespace: 'wing-runtime-player' };
+            }
             // All supported aliases access the engine selected for this export.
             if (isEngineSpecifier(specifier) || engineImports.has(specifier)) {
               return { path: 'engine.mjs', namespace: 'wing-engine' };
@@ -148,6 +152,11 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
 
           onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({
             contents: fs.readFileSync(sdkPath, 'utf8'),
+            loader: 'js'
+          }));
+
+          onLoad({ filter: /.*/, namespace: 'wing-runtime-player' }, () => ({
+            contents: fs.readFileSync(path.join(path.dirname(sdkPath), 'motionforge-player.mjs'), 'utf8'),
             loader: 'js'
           }));
 
