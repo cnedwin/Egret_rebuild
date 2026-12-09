@@ -16,6 +16,7 @@ import { upgradeProjectToModularTs } from './ts-modular.mjs';
  * example of one of its skeletons, with a reading guide (`GUIDE.md`, `GUIDE.zh-CN.md`) and a picture of play.
  */
 export const FEATURED_TEMPLATE_IDS = [
+  'inkfeather-seven',
   'five-lanterns',
   'lantern-bay-market',
   'fogharbor-lamplighter',

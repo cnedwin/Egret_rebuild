@@ -745,8 +745,8 @@ export async function startPreview({
       const url = new URL(req.url, 'http://localhost');
       const route = decodeURIComponent(url.pathname).slice(1);
       if (route === 'stage.html') {
-        // The stage reads `five-lanterns` when no game is named, as the page itself does.
-        const id = url.searchParams.get('project') || 'five-lanterns';
+        // The stage reads `inkfeather-seven`, the first official template, when no game is named, as the page itself does.
+        const id = url.searchParams.get('project') || 'inkfeather-seven';
         const dir = validSegment(id) ? resolveProject(id) : null;
         const version = dir ? stageEngine(dir) : null;
         if (version) {
