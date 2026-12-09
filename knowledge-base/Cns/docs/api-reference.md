@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1649 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1655 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1246,8 +1246,9 @@
 | `ScreenOccluderRect` | 接口 |  |
 | `ScrollAxis` | 类型 | The scroll position of one axis of a clipped viewport an application draws itself. |
 | `ScrollControl` | 接口 | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
-| `ScrollControlOptions` | 接口 | A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. |
+| `ScrollControlOptions` | 接口 | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | 接口 | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollPanOptions` | 接口 | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | 接口 | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | 接口 | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
 | `ScrollWheelOptions` | 接口 | How the wheel scrolls: the hover input, the target, and how far one line is. |
@@ -1535,6 +1536,7 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `createParticleEmitter` | 函数 | A stream of particles over one texture, drawn as one mesh that is built again each update. |
+| `createTrail2D` | 函数 | A ribbon that follows a moving point, its width, alpha and tint running from its head to its tail. |
 | `ParticleBurstSite` | 接口 | A place and a count for one burst in a batch. |
 | `ParticleEmitter` | 接口 | Particles drawn as one mesh. |
 | `ParticleEmitterOptions` | 接口 | An emitter to make: its texture and how many particles, and how they are born, move, grow, fade and turn. |
@@ -1542,6 +1544,10 @@
 | `ParticleShape` | 类型 | Where particles are born, around the place of the emitter. |
 | `ParticleSnapshot` | 接口 | An emitter as it is now: how many particles live, were born and were refused, and its time. |
 | `ParticleView` | 接口 | One live particle: where it is and how fast it moves, its age, scale, alpha, color and rotation. |
+| `Trail2D` | 接口 | A ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. |
+| `Trail2DOptions` | 接口 | A trail to make: what it looks like from its head to its tail, how long a point of it lives, and what it follows. |
+| `Trail2DPoint` | 接口 | One point of the ribbon: where it is, and how far through its life, 0 when laid and 1 when it dies. |
+| `Trail2DSnapshot` | 接口 | A trail as it is now: how many points it keeps and has laid, whether it lays more, and its time. |
 
 ## `@egret/engine/physics2d`
 

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1649 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1655 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1246,8 +1246,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenOccluderRect` | interface |  |
 | `ScrollAxis` | type | The scroll position of one axis of a clipped viewport an application draws itself. |
 | `ScrollControl` | interface | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
-| `ScrollControlOptions` | interface | A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. |
+| `ScrollControlOptions` | interface | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | interface | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollPanOptions` | interface | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | interface | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | interface | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
 | `ScrollWheelOptions` | interface | How the wheel scrolls: the hover input, the target, and how far one line is. |
@@ -1535,6 +1536,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `createParticleEmitter` | function | A stream of particles over one texture, drawn as one mesh that is built again each update. |
+| `createTrail2D` | function | A ribbon that follows a moving point, its width, alpha and tint running from its head to its tail. |
 | `ParticleBurstSite` | interface | A place and a count for one burst in a batch. |
 | `ParticleEmitter` | interface | Particles drawn as one mesh. |
 | `ParticleEmitterOptions` | interface | An emitter to make: its texture and how many particles, and how they are born, move, grow, fade and turn. |
@@ -1542,6 +1544,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ParticleShape` | type | Where particles are born, around the place of the emitter. |
 | `ParticleSnapshot` | interface | An emitter as it is now: how many particles live, were born and were refused, and its time. |
 | `ParticleView` | interface | One live particle: where it is and how fast it moves, its age, scale, alpha, color and rotation. |
+| `Trail2D` | interface | A ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. |
+| `Trail2DOptions` | interface | A trail to make: what it looks like from its head to its tail, how long a point of it lives, and what it follows. |
+| `Trail2DPoint` | interface | One point of the ribbon: where it is, and how far through its life, 0 when laid and 1 when it dies. |
+| `Trail2DSnapshot` | interface | A trail as it is now: how many points it keeps and has laid, whether it lays more, and its time. |
 
 ## `@egret/engine/physics2d`
 
