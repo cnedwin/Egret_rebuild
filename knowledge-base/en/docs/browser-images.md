@@ -68,3 +68,7 @@ Cancelling the acquisition after the bytes arrive stops before decoding. Releasi
 ## Limits
 
 Colours are read back as the browser gives them. A browser may convert colour profiles and rounds colours where alpha is low, so two browsers can differ by a step in a few pixels. Animated GIF and WebP give their first frame. Use the PNG route where exact bytes matter.
+
+## Atlas pages in WebP
+
+An atlas page planned by `@egret/project/atlas` may be WebP when its bytes are given to the planner. The plan names the format in `sourceDeclarations.page`: decode a WebP page through this route, since the strict PNG provider refuses it. A browser that cannot decode WebP fails with `BROWSER_IMAGE_DECODE_FAILED`. Keep PNG pages for such targets; the [atlas planning contract](atlas-import-plan-contract.md#page-formats-png-and-webp) gives the fallback and the targets that decode WebP.

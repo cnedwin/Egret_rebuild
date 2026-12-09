@@ -2,7 +2,7 @@
 
 [English](../../en/docs/atlas-import-plan-contract.md) | 简体中文 · [标准化图集帧](atlas-frame-layout-contract.md) · [证据与限制](atlas-import-plan-evidence.md)
 
-图集元数据可以描述打包裁剪、精灵逻辑尺寸和帧时长，但不能标识已加载的 Texture，也不能证明运行库能够表达某项 exporter 特性。可选 `@egret/project/atlas` 入口把严格 JSON 文本与一个显式 PNG 绑定转换为现有 SpriteSheet、SequenceClip 工厂的自有输入。它同步规划元数据，不加载图像、不编辑工程、不创建资源、不推进时钟。
+图集元数据可以描述打包裁剪、精灵逻辑尺寸和帧时长，但不能标识已加载的 Texture，也不能证明运行库能够表达某项 exporter 特性。可选 `@egret/project/atlas` 入口把严格 JSON 文本与一个显式图集页绑定转换为现有 SpriteSheet、SequenceClip 工厂的自有输入。图集页为 PNG；自引擎 7.1.0 起，也可以是由调用方提供字节的 WebP（见[图集页格式](#图集页格式png-与-webp)）。它同步规划元数据，不获取或解码图像、不编辑工程、不创建资源、不推进时钟。
 
 所选 profile 精确为 `aseprite-json-array-1.3.18.6-v1`：声明稳定版本 `1.3.18.6` 的单页 JSON-array、`RGBA8888`、scale 字符串 `"1"`，且帧不旋转。成功表示通过这一有限 profile，不能认证 Aseprite exporter 兼容性、生产者身份、像素、哈希、许可资格、播放或渲染。商业发行版原始输出中的实际 marker 仍未验证。源码研究推断普通 clean exact-tag Git 构建会产生 `1.3.18.6-dev`；该值与 fallback `1.x-dev` 均拒绝。不使用 `1.3.x` 通配，也不从源码推定发行制品身份。
 
@@ -15,7 +15,7 @@ function createAtlasImportPlan(input: unknown): AtlasImportResult;
 const ATLAS_IMPORT_LIMITS: Readonly<AtlasImportLimits>;
 ```
 
-恰有十六个擦除名称描述此接口：
+恰有十九个擦除名称描述此接口：
 
 | 仅类型名称 | 契约 |
 | --- | --- |
@@ -23,7 +23,10 @@ const ATLAS_IMPORT_LIMITS: Readonly<AtlasImportLimits>;
 | `AtlasProvenance` | readonly 字符串 `origin/license/notice` 及可选字符串 `sha256` |
 | `AtlasTextSource` | readonly `id/text/provenance` |
 | `AtlasPageBinding` | readonly `pageName/assetId/width/height/provenance` |
-| `AtlasImportInput` | readonly `profile`、`source: AtlasTextSource`、`page: AtlasPageBinding` |
+| `AtlasPageFormat` | `'png' \| 'webp'` |
+| `AtlasPageInput` | `AtlasPageBinding` 加可选 readonly `bytes: Uint8Array`，即完整的已编码图集页文件 |
+| `AtlasPageImage` | readonly `format: AtlasPageFormat`、`mediaType: 'image/png' \| 'image/webp'`、`byteLength`、`sha256` 和 `hashVerification: 'computed_from_bytes'` |
+| `AtlasImportInput` | readonly `profile`、`source: AtlasTextSource`、`page: AtlasPageInput` |
 | `AtlasSourceSpan` | readonly `source: 'metadata'`、`sourceId/offset/length/line/column` |
 | `AtlasImportDiagnosticCode` | 下方诊断表的十三个字面量代码 |
 | `AtlasImportDiagnostic` | readonly `code`、`severity: 'error'`、`source: 'input' \| 'metadata'`、`pointer/message`；可选 `span/relatedSpan/cause: unknown` |
@@ -36,7 +39,7 @@ const ATLAS_IMPORT_LIMITS: Readonly<AtlasImportLimits>;
 | `AtlasImportResult` | `{ readonly ok: true; readonly value: AtlasImportPlan; readonly diagnostics: readonly [] }` 或 `{ readonly ok: false; readonly diagnostics: readonly [AtlasImportDiagnostic] }` |
 | `AtlasImportLimits` | 下方全部 limit 字段对应的 readonly number 属性 |
 
-全部属性及嵌套计划结构均 readonly，类型不导入 SDK 模块。成功计划包含 `planVersion: 1`、精确 profile、`exportVersion: '1.3.18.6'`、复制的 page，以及按序的 `names/spriteSheetFrames/sequenceInput/origins`。`sourceDeclarations.metadata` 包含复制的 `id/provenance`、原文 `utf8Bytes` 和 `hashVerification: 'declared_unverified'`；不保留源文本或私有 JSON tree。`acceptance` 字段精确为 `exporterArtifact: 'unverified'`、`assetPixels: 'not_run'`、`runtimeComposition: 'not_run'`、`rendering: 'not_run'`、`licenseEntitlement: 'unverified'`。
+全部属性及嵌套计划结构均 readonly，类型不导入 SDK 模块。成功计划包含 `planVersion: 1`、精确 profile、`exportVersion: '1.3.18.6'`、复制的 page，以及按序的 `names/spriteSheetFrames/sequenceInput/origins`。`sourceDeclarations.metadata` 包含复制的 `id/provenance`、原文 `utf8Bytes` 和 `hashVerification: 'declared_unverified'`；不保留源文本或私有 JSON tree。调用方提供了图集页字节时，`sourceDeclarations.page` 为一个 `AtlasPageImage`：从这些字节读出的格式、其媒体类型、字节长度及其 SHA-256。未提供字节时不出现该键，计划与 7.1.0 之前完全相同。计划从不保留字节，`page` 只保留五个声明字段。`acceptance` 字段精确为 `exporterArtifact: 'unverified'`、`assetPixels: 'not_run'`、`runtimeComposition: 'not_run'`、`rendering: 'not_run'`、`licenseEntitlement: 'unverified'`。
 
 计划拥有并深冻结全部记录与数组，不保留输入 record/array；字符串与数字按值复制。名称及两份工厂输入保留数组顺序。每个帧与 layout 独立分配，sheet 与 sequence 两分支间也不共用对象；相同 crop 不合并。计划中没有 Texture、lease、Engine、文件操作或隐含 PNG discovery。失败诊断容器冻结，但真实反射 `cause` 是明确借用的例外：不读取其 `name/code/message`，也不递归冻结，不对该 cause 承诺零别名。
 
@@ -78,13 +81,64 @@ Engine 工厂独立重新接纳标准化数据，并执行自身资源、布局�
 
 ## 捕获记录与声明页面
 
-输入 record 的原型必须是 `Object.prototype` 或 null；拒绝数组、函数和 class instance。key 必须精确为自有、可枚举的 string data descriptor。不调用 getter，拒绝 symbol、accessor、缺失与额外字段。根按 `profile/source/page` 捕获；source 按 `id/text/provenance`；page 按 `pageName/assetId/width/height/provenance`；每份 provenance 按 `origin/license/notice/sha256`，其中 `sha256` 可省略。
+输入 record 的原型必须是 `Object.prototype` 或 null；拒绝数组、函数和 class instance。key 必须精确为自有、可枚举的 string data descriptor。不调用 getter，拒绝 symbol、accessor、缺失与额外字段。根按 `profile/source/page` 捕获；source 按 `id/text/provenance`；page 按 `pageName/assetId/width/height/provenance/bytes`，其中 `bytes` 可省略；每份 provenance 按 `origin/license/notice/sha256`，其中 `sha256` 可省略。
 
 每个 record 依次执行 `Array.isArray`、`getPrototypeOf`、`ownKeys`，再按固定顺序读取 own descriptor。结构拒绝立即结束。每个反射操作只执行一次，catch 仅围住该操作，不再次探测 revoked proxy。真实抛出产生 `ATLAS_READ_FAILED`；record 操作用当前容器 pointer，descriptor 操作用当前字段 pointer。诊断始终 own `cause`，即使抛出值为 `undefined`。每次调用私有 sentinel 区分自有拒绝，外部 `error.name/code` 无法冒充。完整捕获记录树后才校验 primitive 与预算；结构拒绝后不继续寻找后续 fault，不回滚任意 proxy 副作用。
 
 `source.id` 与 `assetId` 必须是非空、well-formed Unicode 字符串，不附加去除空白的要求。`text` 必须为 primitive string。provenance 必需字符串非空且 well-formed；可选 `sha256` 精确为 64 位小写十六进制。全部只是声明，不验证来源、权利、原件哈希或许可资格。页面尺寸是正安全整数。输入标量/provenance 错误使用 `source: 'input'`，不伪造文本 span。
 
-调用方 `/page/pageName` 在完整记录捕获之后、标量/预算检查阶段准入，先于 JSON 扫描及 metadata 语义。primitive 错型返回 `ATLAS_INPUT_INVALID`；primitive string 的 portable PNG basename 形状非法返回 `ATLAS_PAGE_BINDING_INVALID`；页面名 UTF-8 预算超限返回 `ATLAS_LIMIT_EXCEEDED`。这些调用方拒绝使用 `source: 'input'`，没有 metadata span；metadata 来源的拒绝另行诊断。`pageName` 与 `meta.image` 都必须是保留大小写的 portable PNG basename：非空 stem 加精确小写 `.png`，最多 255 UTF-8 bytes，不含正斜杠或反斜杠。既有 portable-path 规则拒绝 control/DEL、`: * ? " < > |`、空段/点段、尾空格/点及 Windows 保留设备名。`%`、`#` 是普通文件名字符，不作 URL 语法解释。不做 Unicode、NFC 或大小写正规化，不补扩展名，不发现相邻文件。两个名字必须逐 UTF-16 码元完全相等，`meta.size` 必须与显式 width/height 完全相同。`assetId` 是 opaque identity，不触发资源查找。
+调用方 `/page/pageName` 在完整记录捕获之后、标量/预算检查阶段准入，先于 JSON 扫描及 metadata 语义。primitive 错型返回 `ATLAS_INPUT_INVALID`；primitive string 的 portable 图集页 basename 形状非法返回 `ATLAS_PAGE_BINDING_INVALID`；页面名 UTF-8 预算超限返回 `ATLAS_LIMIT_EXCEEDED`。这些调用方拒绝使用 `source: 'input'`，没有 metadata span；metadata 来源的拒绝另行诊断。`pageName` 与 `meta.image` 都必须是保留大小写的 portable 图集页 basename：非空 stem 加精确小写 `.png` 或 `.webp`，最多 255 UTF-8 bytes，不含正斜杠或反斜杠。扩展名只把名字与元数据绑定，不决定格式。既有 portable-path 规则拒绝 control/DEL、`: * ? " < > |`、空段/点段、尾空格/点及 Windows 保留设备名。`%`、`#` 是普通文件名字符，不作 URL 语法解释。不做 Unicode、NFC 或大小写正规化，不补扩展名，不发现相邻文件。两个名字必须逐 UTF-16 码元完全相等，`meta.size` 必须与显式 width/height 完全相同。`assetId` 是 opaque identity，不触发资源查找。
+
+## 图集页格式：PNG 与 WebP
+
+同一图集页存为 WebP 往往比 PNG 小得多。自引擎 7.1.0 起规划器接受 WebP 图集页，PNG 仍是默认格式。
+
+```ts
+const bytes = new Uint8Array(await (await fetch('art/hero.webp')).arrayBuffer());
+const result = createAtlasImportPlan({
+  profile: 'aseprite-json-array-1.3.18.6-v1',
+  source: { id: 'hero.json', text: heroJson, provenance },
+  page: { pageName: 'hero.webp', assetId: 'hero-page', width: 512, height: 256, provenance, bytes },
+});
+// result.value.sourceDeclarations.page：
+// { format: 'webp', mediaType: 'image/webp', byteLength, sha256, hashVerification: 'computed_from_bytes' }
+```
+
+**格式由字节决定。** `page.bytes` 是完整的已编码图集页文件，必须是基于固定、非共享 `ArrayBuffer` 的真实 `Uint8Array`（Node 的 `Buffer` 也是），长度为 1 字节到 `maxPageBytes`。格式由开头的字节选定：PNG 签名，或 `RIFF` 加 `WEBP`；名字从不决定格式。名为 `hero.png`、字节却是 WebP 的图集页按 WebP 规划，反之亦然。因此某个目标平台以同一名字提供 WebP 图集页的 PNG 副本时，得到的计划会写明 `png`。不提供 `bytes` 时，图集页与以前完全一样，是声明的 PNG：名字必须以 `.png` 结尾，不检查其字节。名为 `.webp` 而不提供 `bytes` 的图集页会被拒绝，因为 WebP 图集页只有在字节证明之后才被接受。
+
+**不解码也能检查的内容。** 规划器读取容器，不读取像素：
+
+- **PNG。** 检查签名，以及每个块的结构与 CRC。IHDR 必须在最前，颜色类型与位深合法，压缩与滤波方法为 0，隔行方式为 0 或 1。颜色类型需要调色板时必须有调色板。IDAT 块必须连续。IEND 必须在最后，其后不得有内容。拒绝未知的关键块。严格的 PNG 纹理路线仍只接受它自己的 RGB/RGBA8 profile，规划器不放宽它。
+- **WebP。** 检查 RIFF 长度与字节长度一致、块按偶数填充且填充字节为零。简单格式的文件恰含一个 `VP8 ` 关键帧或一个 `VP8L` 图像。扩展格式的文件以 `VP8X` 开头，只含一幅静态图像。图像之前可有一个 `ICCP`，`ALPH` 只能位于有损图像之前。元数据块与未知块按解码器的做法跳过。动画（`VP8X` 动画标志、`ANIM` 或 `ANMF`）被拒绝，而不是取其第一帧。
+- **两者共同。** 头部中的尺寸必须等于声明的 `width` 与 `height`。声明了 `page.provenance.sha256` 时，它必须等于这些字节的 SHA-256。
+
+摘要、长度和格式一起记录在 `sourceDeclarations.page` 中，所以图集页的完整性记录总会写明其哈希对应的格式。规划器不保留字节。请解码所规划的同一份字节，或用 `sha256` 核对重新获取的文件。
+
+**拒绝。** 字节在其他所有调用方字段之后、读取元数据之前准入。它们使用 `source: 'input'`，没有 span：
+
+| 情形 | 代码与 pointer |
+| --- | --- |
+| 不是真实的 `Uint8Array`、是 accessor、缓冲区为共享或可变长，或为空（已分离的缓冲区为空） | `ATLAS_INPUT_INVALID`，`/page/bytes` |
+| 超过 `maxPageBytes` | `ATLAS_LIMIT_EXCEEDED`，`/page/bytes` |
+| 两种格式都不是、容器格式错误或为动画，或尺寸与声明不同 | `ATLAS_PAGE_BINDING_INVALID`，`/page/bytes` |
+| 名为 `.webp` 而未提供 `bytes` 的图集页 | `ATLAS_PAGE_BINDING_INVALID`，`/page/bytes` |
+| 声明的 `sha256` 不是这些字节的摘要 | `ATLAS_PAGE_BINDING_INVALID`，`/page/provenance/sha256` |
+
+`ATLAS_PAGE_BINDING_INVALID` 的固定消息仍写作 PNG 绑定；为兼容现有调用方保持不变，它同时适用于两种格式。
+
+**哪里能解码 WebP。** 计划写明格式，以便游戏选择解码器：
+
+| 目标 | WebP 图集页 |
+| --- | --- |
+| 浏览器，通过 `decodeBrowserImage`、`createBrowserImageTextureProvider`、`game.loadTexture` 和 `game.image` | 浏览器能解码 WebP 时即可解码，当前的 Chromium、Firefox 和 Safari 版本均可。Safari 14 之前的版本不能，解码以 `BROWSER_IMAGE_DECODE_FAILED` 失败。 |
+| 严格的 `createBrowserTextureProvider`，以及清单加载器 `createManifestContentLoader` 和 `createContentLoader` | 只支持 PNG。 |
+| 内容构建 `tools/build-content.mjs`（`egret.png`、`egret.aseprite-atlas`、`egret.atlas-pages`） | 只支持 PNG。构建使用精确版本的 pngjs，没有 WebP 编码器或解码器，7.1.0 也不添加：工程消费 WebP 图集页，不生成它们。 |
+| 微信小游戏 | 部分手机上的微信不能解码 WebP。使用 `--playwright` 时，导出会把每个 WebP 改写：有任一像素不透明度不足（图集页通常如此）时写成 PNG，否则写成 JPEG。用改写后的 PNG 制作的计划写明 `png`；JPEG 图集页会被规划器拒绝。面向微信时请保持图集页为 PNG。 |
+| RSDK 原生宿主 | `host.images.decode` 在 Android、iOS 和 HarmonyOS 上接受 PNG、JPEG 和静态 WebP。`host.raster` 的清单 PNG 读取只支持 PNG。尚未在 iOS 与 HarmonyOS 实体手机上验证 WebP 的一致性。 |
+
+**回退方案。** 创作和发布都以 PNG 为默认。只有游戏的每个目标平台都能解码 WebP 时才使用 WebP 图集页。若有目标平台不能解码，就为它发布帧与尺寸相同的 PNG 图集页，并规划该平台实际加载的字节。格式由这些字节决定，因此同一份元数据和图集页名字可以同时服务两种格式。
+
+**已检查的内容。** 通过构建后的公开入口运行的 Node 测试（`tests/animation/atlas-import-webp.test.mjs`）覆盖简单格式的无损与有损 WebP、带 alpha 的扩展 WebP、扩展格式的无损 WebP，以及五种颜色类型的 PNG。测试还覆盖跨名字的格式判定、字节视图准入、27 个格式错误的 WebP 容器、15 个格式错误的 PNG 容器、尺寸与摘要检查及拒绝顺序。一个无损位流为手工编写。另一个无损位流、两个有损位流和一个 alpha 块来自 Chromium 的 canvas 编码器，由为测试绘制的 6 × 4 图片生成。2026-12-09，四个组装好的 WebP 文件均由无头 Chromium 158 解码，像素符合预期。未在 Safari、Firefox、手机、微信或 RSDK 上解码 WebP 图集页。
 
 ## 固定准入限制
 
@@ -103,6 +157,7 @@ Engine 工厂独立重新接纳标准化数据，并执行自身资源、布局�
 | `maxSourceDimension` / `maxDurationMilliseconds` | 65535 / 65535；正整数 |
 | `maxProvenanceFieldUtf8Bytes` / `maxProvenanceTotalUtf8Bytes` | 4096 / 24576；source 与 page 的全部 `origin/license/notice/sha256` 值，source 先于 page |
 | `maxDiagnosticPointerUtf8Bytes` | 2048；下文规定精确拒绝 span |
+| `maxPageBytes` | 16777216，即调用方提供的图集页字节长度；等于最大可准入图集页解码后的 RGBA 大小 |
 
 除原文本外，UTF-8 计费使用 decoded Unicode，不使用 JSON escape 的原始字符长度。名称为 1–128 UTF-16 码元，同时满足 UTF-8 与总码元预算。精确保留解码后的名字，不 trim、截断、改名、正规化或排序。允许非空的全空白名字，拒绝精确重复；允许 crop 重合。
 
@@ -112,7 +167,7 @@ Engine 工厂独立重新接纳标准化数据，并执行自身资源、布局�
 
 准入按明确调度执行，不承诺全局最早字符优先。
 
-1. 完整捕获输入记录树，再检查 primitive、Unicode 与预算。调用方 profile 非 string 或 Unicode 非法时返回 `ATLAS_INPUT_INVALID`，使用 `source: 'input'`、pointer `/profile`，不含 `span`、`relatedSpan` 或 `cause`；完整捕获期间的结构或反射错误仍优先。well-formed 的未知 profile 没有额外 profile 长度上限。其 `ATLAS_PROFILE_UNSUPPORTED` 拒绝须等完整 JSON 解析成功且步骤 4 进入调用方 profile 准入后才产生；该拒绝同样使用 `source: 'input'`、pointer `/profile`，不含 `span`、`relatedSpan` 或 `cause`。
+1. 完整捕获输入记录树，再检查 primitive、Unicode 与预算。若提供了图集页字节，它们在本阶段最后、page provenance 之后准入（见[图集页格式](#图集页格式png-与-webp)）。调用方 profile 非 string 或 Unicode 非法时返回 `ATLAS_INPUT_INVALID`，使用 `source: 'input'`、pointer `/profile`，不含 `span`、`relatedSpan` 或 `cause`；完整捕获期间的结构或反射错误仍优先。well-formed 的未知 profile 没有额外 profile 长度上限。其 `ATLAS_PROFILE_UNSUPPORTED` 拒绝须等完整 JSON 解析成功且步骤 4 进入调用方 profile 准入后才产生；该拒绝同样使用 `source: 'input'`、pointer `/profile`，不含 `span`、`relatedSpan` 或 `cause`。
 2. 检查原文 Unicode 与 UTF-8 总量；开头 raw BOM 是 offset 0、length 1 的 syntax 错误。以 `createScanner(text, false)` 完整扫描至 EOF，不构树，拒绝 token error、comment/unknown、decoded 非法 Unicode 和深度超限。因此后续词法/深度错误先于较早的 duplicate、schema 或 unsupported concern。
 3. 仅使用既有私有 JSON foundation 转出的公开 jsonc-parser 3.3.1 `visit` 作为 grammar authority，选项为 `disallowComments: true`、`allowTrailingComma: false`、`allowEmptyContent: false`。建立有序 property/node tree，用 Map 检测 decoded duplicate key，并在 callback 内检查 node/property/string/key/pointer 预算及 finite number。首个 callback 拒绝即结束。较早 duplicate 可以先于后续 grammar fault，不能承诺完整 grammar 先于 duplicate。schema 与 unsupported 解释必须等待完整 visitor 成功，因此后续 grammar fault 先于早期 unsupported concern。
 4. 接纳 root object 及必需 `frames/meta` 结构，再验证调用方 profile，最后严格按 `meta.app/version/format/scale` 顺序验证 marker。marker 缺失、primitive 错型、未知值分码。object 形态 `frames` 属于不支持的 JSON-hash，不排序；其他非 array 形态是 schema 错误。

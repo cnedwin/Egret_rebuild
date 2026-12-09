@@ -68,3 +68,7 @@ const lease = await engine.assets.acquire(createAssetRef(picture, 'art/hall.webp
 ## 限制
 
 颜色按浏览器读回的结果。浏览器可能转换色彩配置，并在 Alpha 很低处对颜色取整，所以不同浏览器之间少数像素可能差一级。动图 GIF 和 WebP 只取第一帧。需要确切字节时用 PNG 路线。
+
+## WebP 图集页
+
+由 `@egret/project/atlas` 规划的图集页，只要把字节交给规划器，就可以是 WebP。计划在 `sourceDeclarations.page` 中写明格式：WebP 图集页请经本路线解码，严格的 PNG provider 会拒绝它。不能解码 WebP 的浏览器以 `BROWSER_IMAGE_DECODE_FAILED` 失败。面向这类目标请保留 PNG 图集页；回退方案和能解码 WebP 的目标见[图集导入计划契约](atlas-import-plan-contract.md#图集页格式png-与-webp)。

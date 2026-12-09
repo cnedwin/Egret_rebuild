@@ -104,3 +104,5 @@ M2.1 已交付选定的 PNG、多页图集、序列和字体构建与运行时�
 2026-10-29 的类型化加载器浏览器验证在 Windows x64、Node 26.7.0、Playwright 1.62.1 和无界面 Microsoft Edge 156.0.4314.50 中通过全部 13 项有限检查。保存的 8 份完整帧读回各自匹配全部 72 个独立指定的 Canvas 像素。真实哈希不符响应被拒绝；真实 HTTP 请求挂起后取消，迟到结果不会发布；失败或取消的替换保留当前版本，同一逻辑 ID 的第二次真实构建能够切换到自身逆序的动画帧。所有版本加载器的 source/provider 当前计数归零，应用、上下文、浏览器和服务器均完成清理。当前验证摘要保留原始结果哈希及历史摘要。本次不构成 GPU 后端、手机、物理内存、性能或完整 M2.1 验收。
 
 新增第一方 `egret.atlas-pages@1.0.0` 使用 `egret.atlas-pages/1`、空设置及一至十六个有序 PNG 依赖；资源组通过 `getAtlasPages` 和 `getAtlasPage` 读取。页面命名、上限和裁剪／旋转由独立的[多页契约](multipage-atlas-content.md)规定；既有 Aseprite／序列帧格式与所有权不变。
+
+这些配置的每个图集页都是 PNG。自引擎 7.1.0 起，`@egret/project/atlas` 的规划器接受 WebP 图集页，但构建没有 WebP 编码器或解码器，也没有为此添加，因此 WebP 图集页既不是构建输入也不是构建输出。见[图集页格式](atlas-import-plan-contract.md#图集页格式png-与-webp)。

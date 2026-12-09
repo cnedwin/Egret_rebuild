@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { captureInput, portablePng, ATLAS_IMPORT_LIMITS as limits } from './input.js';
+import { captureInput, portablePage, ATLAS_IMPORT_LIMITS as limits } from './input.js';
 import type { CapturedInput } from './input.js';
 import { readMetadata } from './json.js';
 import type { JsonNode, JsonProperty } from './json.js';
@@ -161,7 +161,7 @@ function translate(context: PlanningContext, input: CapturedInput, root: JsonNod
   const imageBytes = utf8Length(image);
   if (!imageBytes.ok) fail('ATLAS_JSON_SYNTAX', imageNode);
   if (imageBytes.value > limits.maxPageNameUtf8Bytes) fail('ATLAS_LIMIT_EXCEEDED', imageNode);
-  if (!portablePng(image) || image !== input.page.pageName) fail('ATLAS_PAGE_BINDING_INVALID', imageNode);
+  if (!portablePage(image) || image !== input.page.pageName) fail('ATLAS_PAGE_BINDING_INVALID', imageNode);
   const size = object(required(meta, 'size'));
   allowed(size, ['w', 'h']);
   const widthNode = required(size, 'w'),
@@ -302,7 +302,9 @@ function translate(context: PlanningContext, input: CapturedInput, root: JsonNod
         provenance: { ...input.source.provenance },
         utf8Bytes,
         hashVerification: 'declared_unverified'
-      }
+      },
+      // The format travels with the digest of the bytes it was read from.
+      ...(input.image === undefined ? {} : { page: { ...input.image } })
     },
     page: { ...input.page, provenance: { ...input.page.provenance } },
     names,

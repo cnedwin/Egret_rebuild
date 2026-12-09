@@ -18,10 +18,28 @@ export interface AtlasPageBinding {
   readonly height: number;
   readonly provenance: AtlasProvenance;
 }
+/** The picture formats an atlas page may have, as its first bytes name them. */
+export type AtlasPageFormat = "png" | "webp";
+/** The declared page, with the encoded bytes of the page file when the caller has them. */
+export interface AtlasPageInput extends AtlasPageBinding {
+  /**
+   * The complete encoded page file. Its first bytes name the format, whatever the name says;
+   * a page named `.webp` requires them. A page without them is a declared PNG.
+   */
+  readonly bytes?: Uint8Array;
+}
+/** What the planner read from the page bytes: their format, media type, length and SHA-256. */
+export interface AtlasPageImage {
+  readonly format: AtlasPageFormat;
+  readonly mediaType: "image/png" | "image/webp";
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly hashVerification: "computed_from_bytes";
+}
 export interface AtlasImportInput {
   readonly profile: AtlasImportProfile;
   readonly source: AtlasTextSource;
-  readonly page: AtlasPageBinding;
+  readonly page: AtlasPageInput;
 }
 export interface AtlasSourceSpan {
   readonly source: "metadata";
@@ -89,6 +107,8 @@ export interface AtlasImportPlan {
       readonly utf8Bytes: number;
       readonly hashVerification: "declared_unverified";
     };
+    /** Present only when the page bytes were given. */
+    readonly page?: AtlasPageImage;
   };
   readonly page: AtlasPageBinding;
   readonly names: readonly string[];
@@ -148,4 +168,5 @@ export interface AtlasImportLimits {
   readonly maxProvenanceFieldUtf8Bytes: number;
   readonly maxProvenanceTotalUtf8Bytes: number;
   readonly maxDiagnosticPointerUtf8Bytes: number;
+  readonly maxPageBytes: number;
 }

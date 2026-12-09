@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "WebP atlas pages, a reported repeat fill in Egret Migrate, and streams that let go when they cannot open",
+    "body": "`createAtlasImportPlan` accepts a WebP page when the page bytes are given as `page.bytes`. The format is read from those bytes, not from the name; the container, its declared size and any declared SHA-256 are checked without decoding, and `plan.sourceDeclarations.page` keeps the format and media type with the SHA-256 of the bytes. A page without bytes is planned as a PNG exactly as before, and PNG stays the default: the content build, the strict PNG provider and WeChat on some phones do not take WebP. Egret Migrate now lists every EUI `Image` with `fillMode=\"repeat\"`, which it draws as scale, under `findings` in `inspect`, `gap-report` and `conversion.json`, with its skin file and node; the conversion is otherwise unchanged. A browser stream that cannot be opened now lets its `<audio>` element go, so the page stops fetching a file nothing will play."
+  },
+  "zh": {
+    "title": "WebP 图集页、Egret Migrate 报告平铺填充，以及无法打开的流会放开其元素",
+    "body": "把图集页字节作为 `page.bytes` 提供时，`createAtlasImportPlan` 接受 WebP 图集页。格式由这些字节而非名字决定；无需解码即检查容器、其声明尺寸和声明的 SHA-256，`plan.sourceDeclarations.page` 把格式和媒体类型与字节的 SHA-256 一起记录。未提供字节的图集页与以前完全一样按 PNG 规划，PNG 仍是默认格式：内容构建、严格的 PNG provider 和部分手机上的微信不接受 WebP。Egret Migrate 现在会在 `inspect`、`gap-report` 和 `conversion.json` 的 `findings` 中列出每个按拉伸绘制的 `fillMode=\"repeat\"` EUI `Image`，并附上皮肤文件和节点；转换结果其余不变。无法打开的浏览器音频流现在会放开其 `<audio>` 元素，页面不再获取一个不会被播放的文件。"
+  }
+}
