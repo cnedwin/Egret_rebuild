@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "World3D 7.1.1: untoned draws stay out of post-processing, and reflections are tone mapped once",
+    "body": "While post-processing is on, a material with `toneMapped = false`, such as a screen-layer overlay, a gizmo handle or an unlit label, is drawn after the chain over the finished picture and encoded for the output, instead of passing through tone mapping, bloom and grading with the scene. It still uses the frame's lights, fog and shadows and stays hidden behind nearer solid geometry. An underlay screen layer stays beneath the scene and goes through the chain as before. Both backends do this; WebGL2 first writes the scene's depth into the output with one full-screen pass, and only when such a draw is visible.\n\nA planar reflection that inherits the renderer's tone mapping is drawn without the curve while the renderer post-processes, so the main view's chain maps it once instead of twice. A curve set on the mirror itself is still applied there, and WebGL2 program preparation follows the same rule. `captureCubeTexture3D` draws its faces without the tone curve, so a captured cube used as environment or background is mapped once by the view that shows it; highlights clip at 1 in its 8-bit faces."
+  },
+  "zh": {
+    "title": "World3D 7.1.1：不做色调映射的绘制不再经过后处理，反射只映射一次",
+    "body": "开启后处理时，`toneMapped = false` 的材质（例如屏幕覆盖层、操纵器手柄或不受光照的标签）在处理链之后绘制到已完成的画面上，并按输出目标编码，不再与场景一起经过色调映射、泛光和调色。它仍使用这一帧的光照、雾和阴影，并被更近的实体几何遮挡。underlay 屏幕层仍位于场景之下，照旧经过处理链。两个后端行为一致；WebGL2 只在画面中有这类绘制时，先用一个全屏通道把场景深度写入输出。\n\n渲染器开启后处理时，继承渲染器色调映射的平面反射不应用色调曲线，由主视图的处理链只映射一次，而不是两次。为镜像单独设置的曲线仍在镜像中应用，WebGL2 的程序预备遵循同一规则。`captureCubeTexture3D` 绘制各面时不应用色调曲线，因此用作环境或背景的捕获立方体由显示它的视图只映射一次；8 位立方体面中的高光截断到 1。"
+  }
+}
