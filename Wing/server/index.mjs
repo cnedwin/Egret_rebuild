@@ -1953,7 +1953,7 @@ export async function createWingServer(options = {}) {
       const exportHtmlMatch = /^\/api\/projects\/([^/]+)\/export\/playable\.html$/.exec(pathname);
       if (exportHtmlMatch && req.method === 'GET') {
         const projectId = exportHtmlMatch[1];
-        const html = exportPlayableHtml({
+        const html = await exportPlayableHtml({
           projectDir: resolveProjectDir(projectId),
           vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
@@ -1985,7 +1985,7 @@ export async function createWingServer(options = {}) {
       const exportZipMatch = /^\/api\/projects\/([^/]+)\/export\/source\.zip$/.exec(pathname);
       if (exportZipMatch && req.method === 'GET') {
         const projectId = exportZipMatch[1];
-        const zipBuf = exportProjectSourceZip({
+        const zipBuf = await exportProjectSourceZip({
           projectDir: resolveProjectDir(projectId),
           vendorDir: engineDirOf(resolveProjectDir(projectId)),
           sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')

@@ -1516,6 +1516,7 @@ function createWingController(mode, initialConfig, kit = null) {
     initialConfig.projectId ||
     (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : '') ||
     'default';
+  const assetBase = initialConfig.assetBase === './' ? './' : `/games-live/${encodeURIComponent(projectId)}/`;
   const tuning = { ...(initialConfig.tuning || {}) };
   const slots = { ...(initialConfig.slots || {}) };
   const tables = JSON.parse(JSON.stringify(initialConfig.tables || {}));
@@ -5078,7 +5079,7 @@ function createWingController(mode, initialConfig, kit = null) {
           return look => target.look(readableLook3D(look));
         }
         if (prop === 'image' && typeof target.image === 'function') {
-          // A path such as `assets/hero.png` is the game's own file, wherever the stage is served from. A picture
+          // A relative path points at the game's own file on the stage or at its copy next to an exported page. A picture
           // that cannot be read stands as a plain box and is reported, rather than stopping the whole game. A picture
           // whose screen ended while it loaded is no fault of the game's: the engine refuses to place it, and Wing
           // had put the plain box in its place on the next screen and reported it.
@@ -5087,7 +5088,7 @@ function createWingController(mode, initialConfig, kit = null) {
             const asked = runtime.round;
             const address =
               typeof url === 'string' && url && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)
-                ? `/games-live/${encodeURIComponent(projectId)}/${url.replace(/^\.\//, '')}`
+                ? assetBase + url.replace(/^\.\//, '')
                 : url;
             try {
               const picture = await target.image(address, options);

@@ -50,7 +50,7 @@ function projectFile(dir, relative) {
 
 const moduleExtension = /\.(?:[cm]?js|tsx?)$/i;
 
-function publicModule(dir, file) {
+export function publicModule(dir, file) {
   if (!moduleExtension.test(file) || /\.d\.ts$/i.test(file)) return null;
   const parts = file.split('/');
   if (!parts.every(validSegment) || parts.some(p => /^(?:private|node_modules|backups|assets)$/i.test(p))) return null;
