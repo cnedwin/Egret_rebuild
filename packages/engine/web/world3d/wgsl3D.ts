@@ -455,8 +455,11 @@ fn shadowFactor(slot: i32, worldPosition: vec3f, normal: vec3f) -> f32 {
     let rect = frame.shadowRect[slot];
     let depth = ndc.z - params.x;
     let corner = rect.xy + rect.zw;
-    let lower = min(rect.xy, corner) + params.z;
-    let upper = max(rect.xy, corner) - params.z;
+    // Comparison filtering reads the 2x2 texels around a tap, so taps keep half a texel inside the tile even
+    // when the filter radius is smaller; nearer the edge they would read the neighbouring light's depth.
+    let margin = max(vec2f(params.z), 0.5 / vec2f(textureDimensions(shadowMap)));
+    let lower = min(rect.xy, corner) + margin;
+    let upper = max(rect.xy, corner) - margin;
     var lit = 0.0;
     // 3x3 taps on top of hardware comparison filtering.
     for (var y = -1; y <= 1; y++) {
@@ -483,7 +486,10 @@ fn volumeShadow(first: i32, at: vec3f, cascaded: bool) -> f32 {
     let ndc = clip.xyz / clip.w * 0.5 + 0.5;
     if (any(ndc < vec3f(0.0)) || any(ndc > vec3f(1.0))) { return 1.0; }
     let rect = frame.shadowRect[slot];
-    return textureSampleCompareLevel(shadowMap, shadowSampler, rect.xy + ndc.xy * rect.zw, ndc.z - frame.shadowParams[slot].x);
+    let corner = rect.xy + rect.zw;
+    let margin = 0.5 / vec2f(textureDimensions(shadowMap));
+    let uv = clamp(rect.xy + ndc.xy * rect.zw, min(rect.xy, corner) + margin, max(rect.xy, corner) - margin);
+    return textureSampleCompareLevel(shadowMap, shadowSampler, uv, ndc.z - frame.shadowParams[slot].x);
 }
 fn pointShadowFactor(slot: i32, fromLight: vec3f, worldPosition: vec3f, normal: vec3f) -> f32 {
     // Faces of the tetrahedron the four maps were rendered through.
