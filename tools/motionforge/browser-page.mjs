@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Runs in the browser: plays a MotionForge rig through Egret's shared WebGL2 or WebGPU host with MotionForge's own
-// player and reads the pixels back. The collector in verify-browser.mjs decides what they must be.
+// Runs in the browser: plays a MotionForge rig through Egret's shared WebGL2 or WebGPU host with Wing's player, which
+// poses and draws it with the official Spine runtime, and reads the pixels back. verify-browser.mjs decides what they
+// must be.
 import * as egret from '@egret/engine';
 import { createSharedWebGPUHost } from '@egret/engine/webgpu';
 import { createSharedWebGL2Host } from '@egret/engine/webgl2';
-import { createMotionForgeRig, mountMotionForgeRig } from '/tools/motionforge/player.mjs';
+import { mountSpine } from '/Wing/public/runtime/spine-player.mjs';
 
 export async function run(backend, { width, height, stem, clip, until }) {
   const canvas = document.createElement('canvas');
@@ -37,13 +38,19 @@ export async function run(backend, { width, height, stem, clip, until }) {
     );
     const skeleton = await (await fetch('/rig/' + stem + '.json')).json();
     const atlas = await (await fetch('/rig/' + stem + '.atlas')).text();
-    const asset = createMotionForgeRig(skeleton, atlas);
     const holder = new egret.DisplayObjectContainer();
     // The skeleton's origin is the bottom centre of the illustration.
     holder.x = width / 2;
     holder.y = height;
     engine.stage.addChild(holder);
-    player = await mountMotionForgeRig({ egret, engine, parent: holder, asset, pageUrl: name => '/rig/' + name });
+    player = await mountSpine({
+      egret,
+      engine,
+      parent: holder,
+      skeleton,
+      atlasText: atlas,
+      pageUrl: name => '/rig/' + name
+    });
     const frame = { width, height, outputAlpha: 'premultiplied', clearColor: 0, clearAlpha: 0 };
     const read = async () => {
       const ticket = host.requestReadback();

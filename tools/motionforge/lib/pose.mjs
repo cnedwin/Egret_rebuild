@@ -22,8 +22,6 @@
 import { parseAtlas } from './atlas.mjs';
 
 const DEG = Math.PI / 180;
-/** Bisection steps used to solve a Bézier curve's time polynomial; 2^-52 of the key interval. */
-const BEZIER_ITERATIONS = 52;
 /** Largest number of event occurrences one looping `events()` query may return. */
 const MAX_EVENT_OCCURRENCES = 100000;
 /** Mesh vertex indices are emitted as 16-bit triangles. */
@@ -905,16 +903,22 @@ function cubic(p0, p1, p2, p3, s) {
   return r * r * r * p0 + 3 * r * r * s * p1 + 3 * r * s * s * p2 + s * s * s * p3;
 }
 
-/** Solves x(s) = time for the Bézier from (t0, ·) through handles cx1, cx2 to (t1, ·) by bisection. */
-function bezierParameter(t0, cx1, cx2, t1, time) {
-  let low = 0;
-  let high = 1;
-  for (let i = 0; i < BEZIER_ITERATIONS; i++) {
-    const middle = (low + high) / 2;
-    if (cubic(t0, cx1, cx2, t1, middle) < time) low = middle;
-    else high = middle;
+/**
+ * A Bézier key's value at `time` as the Spine runtimes evaluate it, rather than the exact curve: the curve is taken
+ * at each tenth of its parameter and the points are joined by straight lines, from the key's start to its end. The
+ * preview then poses a rig as the official runtime that plays it does.
+ */
+function spineBezier(time1, value1, cx1, cy1, cx2, cy2, time2, value2, time) {
+  let px = time1;
+  let py = value1;
+  for (let k = 1; k < 10; k++) {
+    const x = cubic(time1, cx1, cx2, time2, k / 10);
+    const y = cubic(value1, cy1, cy2, value2, k / 10);
+    if (x >= time) return x === px ? y : py + ((time - px) / (x - px)) * (y - py);
+    px = x;
+    py = y;
   }
-  return (low + high) / 2;
+  return py + ((time - px) / (time2 - px)) * (value2 - py);
 }
 
 /** Writes the curve timeline's channel values at `time` into `out`. */
@@ -938,8 +942,17 @@ function sampleCurve(curve, time, out) {
   }
   for (let c = 0; c < channels; c++) {
     const b = (i * channels + c) * 4;
-    const s = bezierParameter(t0, beziers[b], beziers[b + 2], t1, time);
-    out[c] = cubic(values[base + c], beziers[b + 1], beziers[b + 3], values[base + channels + c], s);
+    out[c] = spineBezier(
+      t0,
+      values[base + c],
+      beziers[b],
+      beziers[b + 1],
+      beziers[b + 2],
+      beziers[b + 3],
+      t1,
+      values[base + channels + c],
+      time
+    );
   }
 }
 
@@ -956,8 +969,17 @@ function sampleDeform(timeline, time, out) {
   let percent;
   if (types[i] === LINEAR) percent = (time - t0) / (t1 - t0);
   else {
-    const s = bezierParameter(t0, beziers[i * 4], beziers[i * 4 + 2], t1, time);
-    percent = cubic(0, beziers[i * 4 + 1], beziers[i * 4 + 3], 1, s);
+    percent = spineBezier(
+      t0,
+      0,
+      beziers[i * 4],
+      beziers[i * 4 + 1],
+      beziers[i * 4 + 2],
+      beziers[i * 4 + 3],
+      t1,
+      1,
+      time
+    );
   }
   const from = vectors[i];
   const to = vectors[i + 1];

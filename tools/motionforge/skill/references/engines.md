@@ -11,7 +11,7 @@ MotionForge makes assets for the Spine pipeline; it is not a Spine runtime and d
 ## Egret Engine 7
 
 - With a Spine licence, load the 4.3 output through `@egret/spine` (`createSpineContentLoader` / `createManifestSpineContentLoader`, then `createSpineInstance` and `createSpineDisplay`). Its loader admits 4.3 exports only.
-- Egret Wing plays MotionForge characters in its games with MotionForge's own player, which draws through Egret's `Mesh2D` and needs no Spine runtime.
+- Egret Wing games play Spine 4.3 characters, MotionForge's included, with the official Spine Core 4.3.13; a game that carries it is released under the Spine licence. MotionForge's own player only previews a hero in Wing's workbench.
 
 ## Other engines
 

@@ -6,12 +6,14 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
+import { motionforgePreviewPage } from './spine-character.mjs';
 import { transpileModuleForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
   'stage.html',
   'runtime/wing-sdk.mjs',
-  'runtime/motionforge-player.mjs',
+  'runtime/spine-player.mjs',
+  'vendor/spine/spine-core-4.3.13.min.mjs',
   'vendor/egret/egret2d.mjs',
   'vendor/egret/egret3d.mjs',
   'brand/svg/egret7-favicon.svg',
@@ -778,6 +780,16 @@ export async function startPreview({
             200,
             projectBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev')))
           );
+        }
+        // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
+        const preview = parts.length === 2 && parts[0] === 'motionforge' && /^(.+).html$/.exec(parts[1]);
+        if (dir && preview) {
+          const page = motionforgePreviewPage(dir, preview[1]);
+          if (page) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(page);
+            return;
+          }
         }
         const modulePath = dir && publicModule(dir, file);
         const revision = modulePath && withHistory && readRevision(dir, url.searchParams.get('rev'));

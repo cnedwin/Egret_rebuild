@@ -32,6 +32,7 @@ Wing/
 │   ├── ts-modular.mjs            # 多文件 TS 脚手架、实时 ES Module 转译、语法门禁与局部 Diff 补丁
 │   ├── asset-pipeline.mjs        # 本地文件拖拽导入（PNG/MP3/Spine 4.x）
 │   ├── spine-character.mjs       # MotionForge 主角骨骼与动作生成（motionforge/ 为同步副本）
+│   ├── spine-runtime.mjs         # 哪些游戏带上官方 Spine 运行时，以及它的文件
 │   ├── atlas-baker.mjs           # 纯 Node PNG 编解码、SVG 光栅化与合并图集预烘焙
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js 生成器、JSVM 沙箱预检与开发者工具拉起
 │   ├── exporter.mjs              # 微信/抖音小游戏分包 ZIP、单文件买量 HTML 与源码包导出
@@ -87,6 +88,8 @@ Wing/
 │   ├── stage.html                # WebGL2 隔离舞台容器（拖拽框、画面批注、安全区参考线、快照回溯）
 │   ├── mobile-play.html          # 手机扫码触屏试玩伴侣页（0ms WebSocket 同步滑块）
 │   ├── runtime/wing-sdk.mjs      # 运行时 SDK（Spine 插值、UI 预制件、商业广告桩、遥测探针）
+│   ├── runtime/spine-player.mjs  # 用官方 Spine Core 4.3.13 播放 Spine 4.3 角色，经 Mesh2D 绘制
+│   ├── vendor/spine/             # 官方 Spine Core 4.3.13（从 npm 发行版同步）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
 ├── games/                        # 5 款只读保护的官方 2D/3D/竖屏标杆样板工程
 ├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.0.7）：引擎文件、类型声明与 llms.txt

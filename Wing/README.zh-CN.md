@@ -23,7 +23,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ### 3. 🎨 本地资产拖拽直入 · Spine 4.x 骨骼 · 真机 PNG 图集预编译（P0-3）
 - **文件拖拽即刻上台**：直接将电脑里的 `.png` / `.webp` / `.jpg` / `.mp3` / `.wav` 以及 **Spine 4.x（`.json` + `.atlas` + `.png`）** 拖入舞台或副导演台的资产坞，立即零重启热挂载进 60FPS 舞台。
-- **MotionForge 生成 Spine 4.3 骨骼角色**：选择骨骼动画的主角由 MotionForge（`tools/motionforge`）绘制并绑定：加权网格、游戏要播放的动作（`idle`、`move`、`attack`、`hit` 以及游戏指定的其他动作）、几何验收，并在游戏中由 MotionForge 自带的 Mesh2D 播放器播放和交叉淡入淡出，不需要 Spine 运行时。
+- **MotionForge 生成 Spine 4.3 骨骼角色**：选择骨骼动画的主角由 MotionForge（`tools/motionforge`）绘制并绑定：加权网格、游戏要播放的动作（`idle`、`move`、`attack`、`hit` 以及游戏指定的其他动作）、几何验收和官方 Spine 运行时检查。游戏用官方 Spine Core 4.3.13 通过引擎的 Mesh2D 播放它，从 Spine Editor 导入的 Spine 4.3 角色也一样；只有这样的游戏才带上该运行时及其许可证。MotionForge 自己的播放器在工作台中预览主角。
 - **纯 Node PNG 合并图集预烘焙（Atlas Baker）**：针对微信/抖音小游戏真机 JS 虚拟机无 DOM、不支持 SVG 光栅化的痛点，导出时自动将所有 SVG 与散图预烘焙合并为标准 `atlas-0.png + atlas-0.json`（DrawCall 显著降低，小游戏分包 **0 `.svg` 残留**）。
 
 ### 4. 🖼️ 轻量级 2D 游戏 UI 拼装与微信胶囊安全区（P1-4）

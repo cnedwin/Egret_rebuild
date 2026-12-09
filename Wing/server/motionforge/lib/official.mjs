@@ -19,8 +19,9 @@ const minor = version => /^(\d+\.\d+)\./.exec(String(version ?? ''))?.[1];
 /**
  * Finds an official Spine runtime of the target version (`'4.3'` or `'4.1'`).
  * @param {{target: string, runtime?: string, searchFrom?: string[]}} options - `runtime` is a spine-core package
- *   folder or a self-contained runtime script whose name carries its version (e.g. spine-player-4.1.56.min.js); without
- *   it, `@esotericsoftware/spine-core` is resolved from `searchFrom`.
+ *   folder, or a runtime file whose name carries its version: a self-contained script (e.g. spine-player-4.1.56.min.js)
+ *   or an ES module build (e.g. spine-core-4.3.13.min.mjs). Without it, `@esotericsoftware/spine-core` is resolved
+ *   from `searchFrom`.
  * @returns {Promise<{spine: object, version: string, source: string} | {missing: string}>}
  */
 export async function loadOfficialRuntime({ target, runtime, searchFrom = [process.cwd()] }) {
@@ -32,6 +33,13 @@ export async function loadOfficialRuntime({ target, runtime, searchFrom = [proce
       const version = /(\d+\.\d+\.\d+)/.exec(path.basename(resolved))?.[1];
       if (!version) return { missing: 'name the runtime script with its version, e.g. spine-player-4.1.56.min.js' };
       if (minor(version) !== target) return { missing: 'the Spine runtime ' + version + ' is not ' + target };
+      // An ES module build, such as spine-core's own dist/esm/spine-core.min.mjs, is imported as it is.
+      if (/\.mjs$/i.test(resolved)) {
+        const spine = await import(pathToFileURL(resolved).href);
+        if (!spine.SkeletonJson || !spine.TextureAtlas)
+          return { missing: 'the module does not export the Spine runtime' };
+        return { spine, version, source: path.basename(resolved) };
+      }
       const context = {};
       runInNewContext(fs.readFileSync(resolved, 'utf8'), context, { filename: resolved });
       if (!context.spine?.SkeletonJson || !context.spine?.TextureAtlas)

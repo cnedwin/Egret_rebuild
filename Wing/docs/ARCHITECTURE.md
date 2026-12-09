@@ -32,6 +32,7 @@ Wing/
 │   ├── ts-modular.mjs            # Modular TS scaffolding, live transpilation, syntax gate & diff patcher
 │   ├── asset-pipeline.mjs        # Drag-and-drop asset importer (PNG/MP3/Spine 4.x)
 │   ├── spine-character.mjs       # MotionForge hero rig and clips (motionforge/ is a synced copy)
+│   ├── spine-runtime.mjs         # Which games carry the official Spine runtime, and its files
 │   ├── atlas-baker.mjs           # Pure-Node PNG codec, SVG rasterizer & texture atlas packer
 │   ├── weapp-adapter.mjs         # egret7-weapp-adapter.js generator, JSVM verifier & DevTools launcher
 │   ├── exporter.mjs              # WeChat/Douyin subpackage ZIP, Playable Ad HTML & source ZIP exporter
@@ -87,6 +88,8 @@ Wing/
 │   ├── stage.html                # Isolated WebGL2 stage host (reticles, marks, safe-area guide, scrub overlay)
 │   ├── mobile-play.html          # Mobile scan-to-play companion (0ms WebSocket slider sync)
 │   ├── runtime/wing-sdk.mjs      # Runtime SDK (Spine interpolator, UI prefabs, ad stubs, telemetry)
+│   ├── runtime/spine-player.mjs  # Spine 4.3 characters on the official Spine Core 4.3.13, drawn through Mesh2D
+│   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
 ├── games/                        # 5 read-only protected official showcase projects
 ├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.0.7): files, declarations, llms.txt

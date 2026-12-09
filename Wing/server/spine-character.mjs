@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // A game's hero, rigged for skeletal animation by MotionForge: an original character drawn in the colours the brief
-// suggests, weighted meshes, the clips the game's runtime plays, and geometry checks before anything is written.
-// The output is Spine 4.3 JSON; Wing's runtime plays it with MotionForge's own player, so no Spine runtime is needed.
+// suggests, weighted meshes, the clips the game's runtime plays, and checks before anything is written. The output is
+// Spine 4.3 JSON, which Wing's games play with the official Spine runtime (Spine Core 4.3.13), so the hero is checked
+// with that runtime too. Only the workbench shows it with MotionForge's own player, as a preview.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { VERSION } from './motionforge/lib/job.mjs';
 import { compileMotion } from './motionforge/lib/motion.mjs';
+import { checkWithOfficialRuntime, loadOfficialRuntime } from './motionforge/lib/official.mjs';
 import { encodePng } from './motionforge/lib/png.mjs';
+import { previewHtml } from './motionforge/lib/preview.mjs';
 import { drawCharacter } from './motionforge/lib/procedural.mjs';
 import { inspectGeometry } from './motionforge/lib/qa.mjs';
 import { thumbnail } from './motionforge/lib/raster.mjs';
 import { buildRig } from './motionforge/lib/rig.mjs';
+import { SPINE_CORE_FILE, SPINE_RUNTIME_VERSION } from './spine-runtime.mjs';
+
+/** The official runtime file Wing's games play with, loaded once to check every hero. */
+let officialRuntime;
+function wingSpineRuntime() {
+  officialRuntime ??= loadOfficialRuntime({
+    target: '4.3',
+    runtime: fileURLToPath(new URL('../public/' + SPINE_CORE_FILE, import.meta.url))
+  });
+  return officialRuntime;
+}
 
 /** What Wing's runtime plays by default: it picks these names, and their synonyms, from what the hero is doing. */
 export const WING_ACTIONS = ['idle', 'move', 'attack', 'hit'];
@@ -219,6 +234,24 @@ export async function generateAgentSpineCharacter({
   const settle = brief.clips.filter(clip => clip.settle !== false).map(clip => clip.name);
   const report = inspectGeometry(rig.skeleton, atlasText, { idle: 'idle', endAtRest: settle });
   if (!report.passed) throw new Error('MotionForge geometry checks failed for ' + slotId);
+  // The game plays it with the official runtime: every clip must load and play there as MotionForge's checks saw it.
+  const runtime = await wingSpineRuntime();
+  if (!runtime.spine) throw new Error('The official Spine runtime is missing: ' + runtime.missing);
+  const official = checkWithOfficialRuntime(runtime, rig.skeleton, atlasText);
+  if (official.status !== 'passed') {
+    const failed = (official.clips ?? [])
+      .filter(clip => !clip.passed)
+      .map(clip => clip.name + ' ' + JSON.stringify(clip.reasons ?? clip))
+      .join('; ');
+    throw new Error(
+      'The official Spine runtime ' +
+        SPINE_RUNTIME_VERSION +
+        ' refused the hero for ' +
+        slotId +
+        ': ' +
+        (official.error ?? failed)
+    );
+  }
   const base = '/games-live/' + projectId + '/assets/';
   const pageUrls = {};
   for (const [file, bytes] of rig.files)
@@ -252,6 +285,42 @@ export async function generateAgentSpineCharacter({
     textureUrl: Object.values(pageUrls)[0],
     animations: names,
     boneCount: rig.bones,
-    provider: 'MotionForge ' + VERSION
+    provider: 'MotionForge ' + VERSION,
+    runtime: 'Spine Core ' + official.version,
+    // MotionForge's own player shows it in the workbench; this page is not in the game's assets.
+    motionforgePreview: '/games-live/' + projectId + '/motionforge/' + stem + '.html'
   };
+}
+
+/**
+ * The workbench's preview of a MotionForge hero: MotionForge's own player in a page made from the hero's export.
+ * Undefined for anything else.
+ */
+export function motionforgePreviewPage(projectDir, stem) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(stem)) return undefined;
+  const assets = path.join(projectDir, 'assets');
+  const asset = name => {
+    const file = path.basename(String(name ?? ''));
+    return file && fs.existsSync(path.join(assets, file)) ? path.join(assets, file) : undefined;
+  };
+  const json = asset(stem + '.spine.json');
+  if (!json) return undefined;
+  const { _wingSpineMeta: meta, ...skeleton } = JSON.parse(fs.readFileSync(json, 'utf8'));
+  if (meta?.generator !== 'motionforge') return undefined;
+  const atlas = asset(new URL(meta.atlasUrl, 'http://wing/').pathname);
+  if (!atlas) return undefined;
+  const pages = new Map();
+  for (const [name, url] of Object.entries(meta.pageUrls ?? {})) {
+    const file = asset(new URL(url, 'http://wing/').pathname);
+    if (!file) return undefined;
+    pages.set(name, fs.readFileSync(file));
+  }
+  const clips = Object.keys(skeleton.animations ?? {});
+  return previewHtml({
+    title: stem,
+    skeleton,
+    atlas: fs.readFileSync(atlas, 'utf8'),
+    pages,
+    loops: clips.filter(name => wingClip(name).loop)
+  });
 }

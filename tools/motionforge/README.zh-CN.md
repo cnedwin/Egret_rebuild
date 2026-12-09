@@ -16,10 +16,9 @@ node tools/motionforge/bin/motionforge.mjs release-check job/build
 | `bin/motionforge.mjs` | 命令行：`new`、`build`、`release-check`、`presets`。 |
 | `lib/` | 拆图、绑定、动作、检查、官方 Spine 运行时检查（`official.mjs`）、预览及其自带的姿势求值器、PNG 与 ZIP 编解码，以及程序化示例角色。 |
 | `presets/` | 可作为动作起点的关键姿势示例。 |
-| `player.mjs` | 在没有安装 Spine 运行时的 Egret Engine 7 页面中，通过 `Mesh2D` 预览骨架。 |
 | `skill/` | Skill 的说明和参考资料。 |
 | `export.mjs` | 打包 Codex 插件和 WorkBuddy Skill。 |
-| `sync-wing.mjs` | 把库和播放器复制到 Egret Wing。 |
-| `verify-browser.mjs` | 在已安装的 Edge 中通过 WebGL2 和 WebGPU 播放示例角色并检查像素。 |
+| `sync-wing.mjs` | 把库复制到 Egret Wing，并复制 Wing 游戏播放 Spine 角色所用的官方 Spine Core 4.3.13。 |
+| `verify-browser.mjs` | 在已安装的 Edge 中通过 WebGL2 和 WebGPU，用基于官方 Spine 运行时的 Wing 播放器播放示例角色并检查像素。 |
 
-修改 `lib/`、`presets/` 或 `player.mjs` 后，运行 `node tools/motionforge/sync-wing.mjs`；测试要求 Wing 中的副本与源码一致。
+MotionForge 没有游戏播放器：游戏用官方 Spine 运行时播放它的输出。修改 `lib/` 或 `presets/` 后，运行 `node tools/motionforge/sync-wing.mjs`；测试要求 Wing 中的副本与来源一致。

@@ -9,10 +9,10 @@ MotionForge helps teams that animate with Spine get from a character illustratio
 - keyframed motion;
 - a preview and QA evidence.
 
-The output is Spine JSON, 4.3 by default and 4.1 on request, and every build is loaded and played with the official Spine runtime of that version before it can be released. MotionForge lives in `tools/motionforge/` and needs Node 20 or newer. It is used three ways from one source:
+The output is Spine JSON, and every build is loaded and played with the official Spine runtime of its version before it can be released. The released tools support 4.3, the default; 4.1 stays available for teams on it and is checked locally with a 4.1 runtime the team supplies. MotionForge lives in `tools/motionforge/` and needs Node 20 or newer. It is used three ways from one source:
 
 - **In this repository:** run `node tools/motionforge/bin/motionforge.mjs`.
-- **In Egret Wing:** a hero picked for skeletal animation is drawn, rigged and played by it.
+- **In Egret Wing:** a hero picked for skeletal animation is drawn and rigged by it, and the game plays it with the official Spine runtime.
 - **Outside the engine:** `node tools/motionforge/export.mjs` packs it as a Codex plugin and as a WorkBuddy Skill.
 
 ## Origin and rights
@@ -63,13 +63,25 @@ Anything outside the subset is refused with its name. Repository tests compare i
 - vertices within 1.5e-5;
 - UVs, draw order, attachments and events identical.
 
-Bézier keys differ by up to about 1 % of a key's range, because Spine's runtime approximates curves with line segments where MotionForge solves them.
+Bézier keys are evaluated as the Spine runtimes evaluate them: the curve is taken at each tenth of its parameter and the points are joined by straight lines. An earlier version solved the curve exactly, which put a fast Wing attack 2.8 world units away from the runtime; the official runtime check caught it. The preview now agrees with Spine Core 4.3.13 within 1.6e-5 world units on every clip of the sample characters.
 
-In Egret Engine 7 the 4.3 output is played through `@egret/spine`, which runs the official Spine Core 4.3.13; a repository test loads the sample there and plays it. `tools/motionforge/player.mjs` draws a rig through `Mesh2D` with the same evaluator, for previews where no Spine runtime is installed.
+In Egret Engine 7 the 4.3 output is played through `@egret/spine`, which runs the official Spine Core 4.3.13; a repository test loads the sample there and plays it. MotionForge has no game player of its own.
 
 ## Egret Wing
 
-When a 2D game asks for skeletal animation, Wing draws MotionForge's original character in colours from the brief, or from an AI palette when one is configured. The clips are those Wing's runtime plays — `idle`, `move`, `attack` and `hit` — plus any the game names; a name maps to a kind of motion by its words, otherwise to a gesture. Wing writes nothing unless the geometry checks pass. The game plays the rig with MotionForge's player. The old generator's 4.1 output, which Egret's own Spine runtime could not load, is replaced; existing projects keep their old rigs and old playback. Because the packaged Wing has no `tools/` folder, `node tools/motionforge/sync-wing.mjs` copies the library to `Wing/server/motionforge/` and builds `Wing/public/runtime/motionforge-player.mjs`; a repository test requires both to match the source.
+When a 2D game asks for skeletal animation, Wing draws MotionForge's original character in colours from the brief, or from an AI palette when one is configured. The clips are those Wing's runtime plays — `idle`, `move`, `attack` and `hit` — plus any the game names; a name maps to a kind of motion by its words, otherwise to a gesture. Wing writes nothing unless the geometry checks pass and the official runtime its games play with, Spine Core 4.3.13, plays every clip as MotionForge's checks saw it. The old generator's 4.1 output, which Egret's own Spine runtime could not load, is replaced; existing projects keep their old rigs and old playback.
+
+Games play Spine characters with the official runtime:
+
+- `Wing/public/runtime/spine-player.mjs` loads a Spine 4.3 export with Spine Core 4.3.13, the unmodified file of the npm release. The runtime runs the animations, constraints and physics and makes the draw commands; the module only copies them into the engine's `Mesh2D`, as `@egret/spine` does.
+- The same player plays a 4.3 character imported from the Spine Editor. Other Spine data keeps Wing's earlier bone-by-bone path.
+- Only a game with a Spine 4.3 character carries the runtime. Its stage, its source package and a modular game's single page then include the player, the runtime and its licence, and the game is released under the Spine licence.
+
+MotionForge's own player stays in the workbench. A hero's slot card shows a preview page made from its export; the page is served from the read-only project origin and is never part of the game's assets.
+
+Simple jointed motion needs no Spine. The agent writes it in code, turning nested containers at their joints, and Wing's notes for agents say so.
+
+Because the packaged Wing has no `tools/` folder, `node tools/motionforge/sync-wing.mjs` copies the library to `Wing/server/motionforge/` and the official runtime to `Wing/public/vendor/spine/`. A repository test requires every copy to match its source byte for byte. The licence a game carries beside the runtime is the repository's reviewed `third-party/spine-core-4.3.13.LICENSE`, the same bytes as the release's own; Wing's build puts it beside its bundles for the packaged app.
 
 ## Codex plugin and WorkBuddy Skill
 
@@ -90,14 +102,15 @@ On 2026-12-09, Windows 11 x64, Node 26.7.0:
   - jobs from `new` to `release-check`, including old version 1 jobs;
   - the preview script, the archives and the Wing copy.
 - Official runtime check: every build in the tests passes it with the official Spine Core 4.3.13, and a 4.1 build without a 4.1 runtime stays pending and is refused by `release-check`. Outside the tests, the sample built as Spine 4.1 also passed with the official Spine Web Player 4.1.56 runtime from a licensed distribution: every clip loaded and played, with the `hit` event at the same time as in 4.3.
-- The built sample rig agrees with Spine Core 4.3.13 within 0.5 world units, Bézier keys included, and plays through `@egret/spine`.
-- `node tools/motionforge/verify-browser.mjs` with installed Edge 158.0.4370.61 and Playwright 1.62.1 played the sample through Egret's WebGL2 and WebGPU hosts (NVIDIA Blackwell adapter). On each:
+- Every hero Wing rigs is checked with the Spine Core file Wing ships. The tests rig heroes with up to six clips, and all pass.
+- MotionForge's preview agrees with Spine Core 4.3.13 within 1.6e-5 world units on every clip of the sample characters, Bézier keys included, and the sample plays through `@egret/spine`.
+- `node tools/motionforge/verify-browser.mjs` with installed Edge 158.0.4370.61 and Playwright 1.62.1 played the sample with Wing's player, on the official Spine Core 4.3.13, through Egret's WebGL2 and WebGPU hosts (NVIDIA Blackwell adapter). On each:
   - 200 of 200 rest-pose points matched the illustration;
-  - 40 of 40 points of the posed blade sat where the evaluator places it, with y down;
+  - 40 of 40 points of the posed blade sat where the official runtime places it, with y down;
   - a control expecting the blade still at rest matched 0 of 40;
   - the `hit` event came once.
 
-  The record is `verification/devices/motionforge-player-20261209.json`.
+  The record is `verification/devices/wing-spine-player-20261209.json`. An earlier run of MotionForge's own game player, since removed, is `verification/devices/motionforge-player-20261209.json`.
 - Wing's character, export and end-to-end tests pass.
 
 Not established:
@@ -107,3 +120,4 @@ Not established:
 - Phones and other devices, Safari and Firefox.
 - Performance with many characters.
 - The Spine Editor opening the `editor/` output.
+- A Spine character imported from the Spine Editor, played in a Wing game in a real browser.

@@ -11,7 +11,7 @@ MotionForge 为 Spine 制作流程生产资源；它不是 Spine 运行时，也
 ## Egret Engine 7
 
 - 持有 Spine 许可时，通过 `@egret/spine` 加载 4.3 输出（`createSpineContentLoader` / `createManifestSpineContentLoader`，再用 `createSpineInstance` 和 `createSpineDisplay`）。它的加载器只接受 4.3 导出。
-- Egret Wing 在游戏中用 MotionForge 自己的播放器播放 MotionForge 角色，该播放器通过 Egret 的 `Mesh2D` 绘制，不需要 Spine 运行时。
+- Egret Wing 游戏用官方 Spine Core 4.3.13 播放 Spine 4.3 角色，包括 MotionForge 生成的角色；带有该运行时的游戏发布时须遵守 Spine 的授权条件。MotionForge 自己的播放器只在 Wing 工作台中预览主角。
 
 ## 其他引擎
 

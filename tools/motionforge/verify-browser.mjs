@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Real-browser check of MotionForge's player in Egret Engine 7: its original character is rigged here, played in an
-// installed Edge through the shared WebGL2 and WebGPU hosts, and its pixels compared with MotionForge's own reference
-// — the rest pose with the illustration, a posed blade where the evaluator puts it with y down, and a control that
-// expects the blade still at rest. No phone, other-device or performance claim.
+// Real-browser check that MotionForge output plays in an Egret Wing game with the official Spine runtime: MotionForge's
+// original character is rigged here and played in an installed Edge by Wing's player (Spine Core 4.3.13 and the
+// engine's Mesh2D) through the shared WebGL2 and WebGPU hosts. Its pixels are compared with the illustration at rest,
+// with the blade where the official runtime puts it at the sampled time, y down, and with a control that expects the
+// blade still at rest. No phone, other-device or performance claim.
 // Usage: node tools/motionforge/verify-browser.mjs --playwright <installed playwright package> --output <new folder>
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,6 @@ import { parseArgs } from 'node:util';
 import { compileMotion } from './lib/motion.mjs';
 import { drawCharacter } from './lib/procedural.mjs';
 import { buildRig } from './lib/rig.mjs';
-import { createRig } from './lib/pose.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = path.resolve(here, '../..');
@@ -75,15 +75,52 @@ const rest = [];
 for (let y = 4; y < height - 4; y += 9)
   for (let x = 4; x < width - 4; x += 9)
     if (even(character.source, x, y)) rest.push([x, y, [...pixel(character.source, x, y)]]);
-// The blade after the clip's strike: a rigid quad, so a point of its picture maps by its four posed corners.
+// The blade after the clip's strike, posed by the official runtime the game plays with: a rigid quad, so a point of its
+// picture maps by its four posed corners, each found by its place in the atlas.
+const spineCore = path.join(root, 'Wing/public/vendor/spine/spine-core-4.3.13.min.mjs');
+const spine = await import(pathToFileURL(spineCore).href);
 const blade = parts.find(part => part.name === 'held');
 const bladeImage = character.images.get('held.png');
-const quad = createRig(rig.skeleton, rig.files.get('runtime/' + stem + '.atlas'))
-  .pose({ animation: 'slash', time: until })
-  .draws.find(draw => draw.slot === 'held').positions;
+const official = (() => {
+  const atlas = new spine.TextureAtlas(rig.files.get('runtime/' + stem + '.atlas'));
+  const data = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(rig.skeleton);
+  const skeleton = new spine.Skeleton(data);
+  skeleton.setupPose();
+  const state = new spine.AnimationState(new spine.AnimationStateData(data));
+  state.setAnimation(0, 'slash', false);
+  state.update(until);
+  state.apply(skeleton);
+  skeleton.updateWorldTransform(spine.Physics.update);
+  const slot = skeleton.findSlot('held');
+  const attachment = slot.appliedPose.attachment;
+  const out = new Float32Array(8);
+  if (attachment instanceof spine.RegionAttachment)
+    attachment.computeWorldVertices(slot, attachment.getOffsets(slot.appliedPose), out, 0, 2);
+  else {
+    assert.equal(attachment.worldVerticesLength, 8, 'the blade is a rigid quad');
+    attachment.computeWorldVertices(skeleton, slot, 0, 8, out, 0, 2);
+  }
+  // Spine 4.3 keeps an attachment's region and UVs in its sequence, which has one region here.
+  const index = attachment.sequence.resolveIndex(slot.appliedPose);
+  const region = attachment.sequence.regions[index];
+  const uvs = attachment.sequence.getUVs(index);
+  assert.equal(region.degrees ?? 0, 0, 'the blade is not rotated in the atlas');
+  const corner = (u, v) => {
+    let best = 0;
+    for (let k = 1; k < 4; k++)
+      if (Math.hypot(uvs[k * 2] - u, uvs[k * 2 + 1] - v) < Math.hypot(uvs[best * 2] - u, uvs[best * 2 + 1] - v))
+        best = k;
+    return [out[best * 2], out[best * 2 + 1]];
+  };
+  return [
+    corner(region.u, region.v),
+    corner(region.u2, region.v),
+    corner(region.u2, region.v2),
+    corner(region.u, region.v2)
+  ];
+})();
 const place = (u, v) => {
-  const corner = k => [quad[k * 2], quad[k * 2 + 1]];
-  const [p0, p1, p2, p3] = [0, 1, 2, 3].map(corner);
+  const [p0, p1, p2, p3] = official;
   const x = (1 - u) * (1 - v) * p0[0] + u * (1 - v) * p1[0] + u * v * p2[0] + (1 - u) * v * p3[0];
   const y = (1 - u) * (1 - v) * p0[1] + u * (1 - v) * p1[1] + u * v * p2[1] + (1 - u) * v * p3[1];
   return [width / 2 + x, height - y];
@@ -100,7 +137,7 @@ for (let y = 3; y < bladeImage.height - 3; y += 3)
   }
 assert.ok(rest.length >= 40 && posed.length >= 6, 'too few sample points');
 
-// Serve the built engine, MotionForge's player and the rig.
+// Serve the built engine, Wing's player with the official runtime, and the rig.
 const require = createRequire(path.join(root, 'package.json'));
 const aliases = {};
 for (const name of ['contracts', 'runtime', 'engine']) {
@@ -120,11 +157,12 @@ function physical(route) {
   if (route.startsWith('/packages/') && /\/dist\//.test(route)) return path.join(root, route.slice(1));
   if (route.startsWith('/vendor/robust-predicates/'))
     return path.join(predicates, route.slice('/vendor/robust-predicates/'.length));
-  if (/^\/tools\/motionforge\/(?:player|browser-page|lib\/[a-z]+)\.mjs$/.test(route))
+  if (route === '/tools/motionforge/browser-page.mjs' || route === '/Wing/public/runtime/spine-player.mjs')
     return path.join(root, route.slice(1));
+  if (route === '/Wing/public/vendor/spine/spine-core-4.3.13.min.mjs') return spineCore;
   return undefined;
 }
-const page = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>MotionForge player</title><script type="importmap">${JSON.stringify({ imports: aliases })}</script><script type="module">import {run} from '/tools/motionforge/browser-page.mjs';globalThis.runCase=run;</script>`;
+const page = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Wing Spine player</title><script type="importmap">${JSON.stringify({ imports: aliases })}</script><script type="module">import {run} from '/tools/motionforge/browser-page.mjs';globalThis.runCase=run;</script>`;
 const server = http.createServer((request, response) => {
   const route = new URL(request.url, 'http://local').pathname;
   let body,
@@ -151,7 +189,8 @@ const playwright = fs.realpathSync(values.playwright);
 const { chromium } = await import(pathToFileURL(path.join(playwright, 'index.mjs')).href);
 const version = JSON.parse(fs.readFileSync(path.join(playwright, 'package.json'), 'utf8')).version;
 const report = {
-  format: 'egret.motionforge-player-browser/1',
+  format: 'egret.wing-spine-player-browser/1',
+  runtime: 'Spine Core 4.3.13',
   startedAt: new Date().toISOString(),
   environment: { node: process.version, playwright: version, channel: 'msedge', headless: true },
   cases: [],
