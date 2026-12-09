@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Wing builds figures to model sheets",
+    "body": "In a 3D game, the agent now draws a model sheet for each figure the player meets: its front, left side and back side by side. It builds the figure in the sheet's pose and proportions, and the modeling kit, version 3, paints it with the sheet (`kind.paint`), keeping what it holds (`.held()`) in its own colours. After each playtest Wing lays the figure's silhouette on the sheet from the three sides, in `7-sheets.png`, and names the heights where it is wider or narrower. Built so, Echoes Beneath Ice's first guardian went from an overlap of 0.57 to 0.73 from the front in one round of the agent, and painted, read as the straw and bamboo figure of its style picture."
+  },
+  "zh": {
+    "title": "Wing 照设定图建角色",
+    "body": "在 3D 游戏里，Agent 现在会给玩家会遇到的每个角色画一张设定图：正面、左侧和背面并排。它按设定图的姿势和比例建模，第 3 版建模工具用设定图给模型上色（`kind.paint`），手持物（`.held()`）保留原色。每次试玩后，Wing 从三个方向把角色的剪影叠到设定图上，画进 `7-sheets.png`，并指出哪些高度偏宽或偏窄。这样做之后，「冰下还声」的第一个守关者经 Agent 改一轮，正面重合度从 0.57 提高到 0.73；上色后就是风格图里那个草编竹节的角色。"
+  }
+}
