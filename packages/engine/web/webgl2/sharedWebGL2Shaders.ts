@@ -207,8 +207,7 @@ const mipmapped = (
 ): string => `// One texel at (at, level): of the page, addressed by modes on a level of size texels; or, of a region, its logical
 ${
   repeat
-    ? `// texel on that level, wrapped or clamped to its logical extent, turned as it is packed and transparent outside its
-// content.`
+    ? '// texel on that level, wrapped or clamped to its logical extent, turned as it is packed and transparent outside its\n// content.'
     : '// texel on that level, clamped to its logical extent, turned as it is packed and transparent outside its content.'
 }
 vec4 levelTap(ivec2 at, int level, bool region, ivec2 size, uvec2 modes) {
@@ -240,8 +239,7 @@ vec4 atLevel(vec2 coordinate, int level) {
     bool region = false;
 ${
   repeat
-    ? `    // A region's address modes are clamp, or repeat on an axis that repeats.
-    uvec2 modes = samplerPolicy.xy;`
+    ? "    // A region's address modes are clamp, or repeat on an axis that repeats.\n    uvec2 modes = samplerPolicy.xy;"
     : '    uvec2 modes = uvec2(0u);'
 }
     if (domain.w == 1u) {
@@ -399,11 +397,15 @@ vec4 sampled(vec2 coordinate) {
     // Clamp after fragment interpolation, before integer conversion.
 ${
   repeat
-    ? `    vec2 q = regionCoordinate(coordinate, extent);
-    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
-    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {`
-    : `    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);
-    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u) {`
+    ? [
+        '    vec2 q = regionCoordinate(coordinate, extent);',
+        '    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.',
+        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {'
+      ].join('\n')
+    : [
+        '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);',
+        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u) {'
+      ].join('\n')
 }
         bool linear = samplerPolicy.z != 0u;
         return regionTaps(linear ? q - vec2(0.5) : q, linear);
@@ -549,16 +551,18 @@ vec4 hardwareSampled(vec2 coordinate, float rho) {
     vec2 extent = vec2(logicalTrim.xy);
 ${
   repeat
-    ? `    vec2 q = regionCoordinate(coordinate, extent);
-    if (any(notEqual(samplerPolicy.xy, uvec2(0u)))) {
-        bool linear = samplerPolicy.z == 1u;
-        if (!linear || lod <= 0.0) { return hardwareRepeatRegion(q, 0, linear); }
-        int level = int(floor(lod));
-        float blend = lod - float(level);
-        vec4 near = hardwareRepeatRegion(q, level, true);
-        if (level >= int(domain.y) || blend == 0.0) { return near; }
-        return mix(near, hardwareRepeatRegion(q, level + 1, true), blend);
-    }`
+    ? [
+        '    vec2 q = regionCoordinate(coordinate, extent);',
+        '    if (any(notEqual(samplerPolicy.xy, uvec2(0u)))) {',
+        '        bool linear = samplerPolicy.z == 1u;',
+        '        if (!linear || lod <= 0.0) { return hardwareRepeatRegion(q, 0, linear); }',
+        '        int level = int(floor(lod));',
+        '        float blend = lod - float(level);',
+        '        vec4 near = hardwareRepeatRegion(q, level, true);',
+        '        if (level >= int(domain.y) || blend == 0.0) { return near; }',
+        '        return mix(near, hardwareRepeatRegion(q, level + 1, true), blend);',
+        '    }'
+      ].join('\n')
     : '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);'
 }
     if (samplerPolicy.z == 0u) {
