@@ -1000,6 +1000,20 @@ test('the version being made keeps its databases and caches apart from the gameâ
   assert.deepEqual(kept, { name: 'saves', databases: ['saves'], caches: ['bundle'], has: true, hit: 'draft' });
   await draft.close();
 
+  // What the origin holds, read from a page of it that is not the stage: the draft's under names of its own.
+  const plainPage = await context.newPage();
+  await plainPage.goto(`${app.orchestrator.previewOrigin}/brand/svg/egret7-horizontal-zh-reverse.svg`);
+  const held = () =>
+    plainPage.evaluate(async () => ({
+      databases: (await indexedDB.databases()).map(info => info.name).sort(),
+      caches: (await caches.keys()).sort()
+    }));
+  const before = await held();
+  assert.ok(before.databases.includes('wing-draft:catch-the-moon:saves'), JSON.stringify(before));
+  assert.ok(before.caches.includes('wing-draft:catch-the-moon:bundle'), JSON.stringify(before));
+  assert.equal(before.databases.includes('saves'), false);
+  assert.equal(before.caches.includes('bundle'), false);
+
   // The game itself sees none of it: its database of the same name is a new one, and its caches hold nothing.
   const game = await open('project=catch-the-moon');
   const seen = await game.evaluate(async () => {
@@ -1013,29 +1027,21 @@ test('the version being made keeps its databases and caches apart from the gameâ
       };
     });
     return {
-      databases,
+      draft: databases.some(name => name.startsWith('wing-draft:')),
       fresh,
       caches: await caches.keys(),
       hit: Boolean(await caches.match('https://egret.bundle.cache/a'))
     };
   });
-  assert.equal(seen.databases.includes('saves'), false);
-  assert.ok(seen.databases.includes('wing-draft:catch-the-moon:saves'), JSON.stringify(seen.databases));
-  assert.deepEqual(seen.fresh, []);
-  assert.equal(seen.caches.includes('bundle'), false);
-  assert.equal(seen.hit, false);
+  assert.deepEqual(seen, { draft: false, fresh: [], caches: [], hit: false });
 
   // A draft of another copy clears what the earlier one left; the game's own stay.
   await open('project=studio-another1&draft=1');
   let left = null;
   for (let tries = 0; tries < 50; tries++) {
-    left = await game.evaluate(async () => ({
-      databases: (await indexedDB.databases()).map(info => info.name).filter(one => one.startsWith('wing-draft:')),
-      caches: (await caches.keys()).filter(one => one.startsWith('wing-draft:')),
-      game: (await indexedDB.databases()).some(info => info.name === 'saves')
-    }));
-    if (!left.databases.length && !left.caches.length) break;
+    left = await held();
+    if (!left.databases.some(name => name.startsWith('wing-draft:catch-the-moon:')) && !left.caches.length) break;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  assert.deepEqual(left, { databases: [], caches: [], game: true });
+  assert.deepEqual(left, { databases: ['saves'], caches: [] });
 });
