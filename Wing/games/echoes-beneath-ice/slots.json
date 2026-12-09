@@ -9,12 +9,28 @@
       "url": null
     },
     {
+      "id": "hero-sheet",
+      "label": "游侠檀涉设定图",
+      "kind": "sprite2d",
+      "prompt": "游侠檀涉的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给游侠檀涉的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/hero-sheet.jpg",
+      "file": "assets/hero-sheet.jpg"
+    },
+    {
       "id": "boss-pole",
       "label": "篙衣",
       "kind": "model3d",
       "rig": true,
       "prompt": "Tall reed keeper facing the viewer, arms clear of the torso, tied stalk legs. A wide, faded blue-green rush hat has pale split-bamboo ribs and a dark brim above a weathered wooden mask with warm eye slits. Short pale straw shoulder bundles overlap long wet olive rushes, with dark woven cloth and a rust-red shoulder cord visible between the tiers. One forward hand holds a long dark wooden boat paddle with a narrow copper edge and two copper ferrules. Match the ink-painted wharf portrait and the restrained warm side light of the style sheet.",
       "url": null
+    },
+    {
+      "id": "boss-pole-sheet",
+      "label": "篙衣设定图",
+      "kind": "sprite2d",
+      "prompt": "篙衣的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给篙衣的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-pole-sheet.jpg",
+      "file": "assets/boss-pole-sheet.jpg"
     },
     {
       "id": "dock",
@@ -715,12 +731,28 @@
       "url": null
     },
     {
+      "id": "boss-heron-sheet",
+      "label": "折尺鹭设定图",
+      "kind": "sprite2d",
+      "prompt": "折尺鹭的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给折尺鹭的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-heron-sheet.jpg",
+      "file": "assets/boss-heron-sheet.jpg"
+    },
+    {
       "id": "boss-winch",
       "label": "缆腹螯",
       "kind": "model3d",
       "rig": true,
       "prompt": "缆腹螯，盘缆作腹，两只高低不同的木钳，脚跟有能陷入冰面的铁齿。；冰蓝暗影，铜饰亮边，木刻漆面。",
       "url": null
+    },
+    {
+      "id": "boss-winch-sheet",
+      "label": "缆腹螯设定图",
+      "kind": "sprite2d",
+      "prompt": "缆腹螯的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给缆腹螯的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-winch-sheet.jpg",
+      "file": "assets/boss-winch-sheet.jpg"
     },
     {
       "id": "boss-cup",
@@ -731,6 +763,14 @@
       "url": null
     },
     {
+      "id": "boss-cup-sheet",
+      "label": "吞盏婆设定图",
+      "kind": "sprite2d",
+      "prompt": "吞盏婆的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给吞盏婆的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-cup-sheet.jpg",
+      "file": "assets/boss-cup-sheet.jpg"
+    },
+    {
       "id": "boss-eave",
       "label": "双檐侍",
       "kind": "model3d",
@@ -739,12 +779,28 @@
       "url": null
     },
     {
+      "id": "boss-eave-sheet",
+      "label": "双檐侍设定图",
+      "kind": "sprite2d",
+      "prompt": "双檐侍的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给双檐侍的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-eave-sheet.jpg",
+      "file": "assets/boss-eave-sheet.jpg"
+    },
+    {
       "id": "boss-bell",
       "label": "负钟君",
       "kind": "model3d",
       "rig": true,
       "prompt": "负钟君，背上开口的大钟高过头顶，肩轴贯过钟耳，两臂摆动带出可见钟舌。；冰蓝暗影，铜饰亮边，木刻漆面。",
       "url": null
+    },
+    {
+      "id": "boss-bell-sheet",
+      "label": "负钟君设定图",
+      "kind": "sprite2d",
+      "prompt": "负钟君的模型设定图：正面、左侧、背面并排在浅灰平底上，同高、脚底齐平，取模型的姿势（双臂离开身体），画风同风格图和头像，不画手持之物；游戏用它给负钟君的模型上色。",
+      "url": "/games-live/echoes-beneath-ice/assets/boss-bell-sheet.jpg",
+      "file": "assets/boss-bell-sheet.jpg"
     },
     {
       "id": "gauge-post",

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Wing draws a built figure's pose for its model sheet, and shows painted figures among the game's models",
+    "body": "A figure whose model is already built, and rigged by the game's own bones, cannot change its pose without changing every move turned from it; when its sheet stood in another pose, the painting laid the coat's colours on its arms. After each playtest Wing now draws the pose of each figure built with the modeling kit, `views/<slot>-pose.png` in the folder of `6-models.png`: the model from the front, the left side and the back as a sheet lays them out, grey on light grey, what it holds left out. The studio asks for the sheet of such a figure to be drawn in that pose, and the agent hears the pose files of the figures with no sheet yet and of those far from their sheets. `6-models.png` draws a figure painted from its sheet as the game draws it, rather than in its flat colours: the kit keeps the painting where Wing reads the model."
+  },
+  "zh": {
+    "title": "Wing 为已建好的角色画出姿势供画设定图，模型总图显示上色后的角色",
+    "body": "已经建好、并由游戏自己的骨骼驱动的角色，改姿势就要改所有从它转出的动作；设定图画成另一种姿势时，上色会把衣服的颜色涂到手臂上。现在每次试玩后，Wing 为每个用建模工具建的角色画出姿势，存为 `6-models.png` 所在文件夹里的 `views/<slot>-pose.png`：按设定图的排法画出模型的正面、左侧和背面，浅灰底上的灰色剪影，不含手持物。工作区的指引要求这类角色的设定图按这个姿势画；Agent 会收到还没有设定图、以及和设定图差得远的角色的姿势图路径。`6-models.png` 把按设定图上色的角色画成游戏里上色后的样子，而不是平涂的颜色：建模工具把上色结果留在 Wing 读取模型的地方。"
+  }
+}

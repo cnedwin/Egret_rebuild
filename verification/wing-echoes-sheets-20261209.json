@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-echoes-sheets",
+  "date": "2026-12-09",
+  "subject": "The seven figures of the official template Echoes Beneath Ice (Wing/games/echoes-beneath-ice): the swordsman and the six keepers, kit models of named parts rigged by the game's own bones, as on main at 86d1c19b.",
+  "question": "Whether the game's figures can be painted from model sheets with the kit's version 3, and how near their models can be brought to those sheets, without changing the game's rules, poses or what the figures hold.",
+  "environment": {
+    "browser": "Microsoft Edge, headless, in Wing's own stage, WebGL2",
+    "imageAgent": "OpenAI Codex CLI codex-cli 0.167.0-alpha.4.1, its own image generation tool",
+    "modelAgent": "the same Codex CLI, reasoning effort medium, unelevated Windows sandbox, on a copy of the game holding only the game, the sheets and Wing's silhouette report",
+    "check": "Wing's silhouette check (compareSheet in Wing/server/model-check.mjs) run in Node on the game's own kit models, painted from the sheets as the game paints them; and Wing's playtest, which runs the same check in the page"
+  },
+  "steps": [
+    { "step": "Codex drew seven sheets, front, left side and back, from the style picture and the portraits", "seconds": 329, "size": "1672 x 941" },
+    { "step": "Codex rebuilt the seven models toward those sheets from Wing's report, marked what they hold `.held()`, and moved the anchors of the keepers whose body changed (the Cable Claw's skeleton, the bell and its yoke, the Pole Mantle's head)", "seconds": 558 },
+    { "step": "Painted in the game and rendered offline, the arms showed the coat's colours: the sheets drew the arms hanging, the models hold them out, and the models' rest pose cannot change because the 41 poses turn from it" },
+    { "step": "Codex redrew the seven sheets in the pose of each model's three-view silhouette, keeping each design", "seconds": 445 },
+    { "step": "Codex changed the parts' size and shape toward the redrawn sheets, moving no anchor", "seconds": 747 },
+    { "step": "Wing's model check then named hidden and loose parts on two keepers: the Pole Mantle's hoop sat inside its narrowed hat and a hat ribbon left a gap, the Bell-Back Lord's thigh bones sat inside its widened trousers. Fixed by hand: the hoop laid on the hat's surface, the ribbon brought to the hat, the bell keeper's thigh bones left out" },
+    { "step": "The sheets shipped as JPEG at 1280 x 720, quality 0.9, the width of the game's other full pictures" }
+  ],
+  "overlap": {
+    "method": "Intersection over union of the model's silhouette (what it holds left out) and the sheet's figure, from the front, the left side and the back, set on each other by the median column of their pixels.",
+    "shippedModelsOnFirstSheets": {
+      "hero": { "front": 0.659, "side": 0.576, "back": 0.656 },
+      "boss-pole": { "front": 0.507, "side": 0.422, "back": 0.508 },
+      "boss-heron": { "front": 0.596, "side": 0.394, "back": 0.597 },
+      "boss-winch": { "front": 0.337, "side": 0.383, "back": 0.342 },
+      "boss-cup": { "front": 0.554, "side": 0.599, "back": 0.555 },
+      "boss-eave": { "front": 0.52, "side": 0.612, "back": 0.52 },
+      "boss-bell": { "front": 0.554, "side": 0.292, "back": 0.552 }
+    },
+    "afterFirstRoundOnFirstSheets": {
+      "hero": { "front": 0.705, "side": 0.737, "back": 0.704 },
+      "boss-pole": { "front": 0.568, "side": 0.645, "back": 0.569 },
+      "boss-heron": { "front": 0.677, "side": 0.46, "back": 0.682 },
+      "boss-winch": { "front": 0.786, "side": 0.728, "back": 0.793 },
+      "boss-cup": { "front": 0.683, "side": 0.76, "back": 0.688 },
+      "boss-eave": { "front": 0.699, "side": 0.758, "back": 0.702 },
+      "boss-bell": { "front": 0.682, "side": 0.796, "back": 0.677 }
+    },
+    "afterFirstRoundOnPosedSheets": {
+      "hero": { "front": 0.717, "side": 0.699, "back": 0.703 },
+      "boss-pole": { "front": 0.66, "side": 0.742, "back": 0.667 },
+      "boss-heron": { "front": 0.808, "side": 0.688, "back": 0.805 },
+      "boss-winch": { "front": 0.843, "side": 0.843, "back": 0.841 },
+      "boss-cup": { "front": 0.776, "side": 0.728, "back": 0.776 },
+      "boss-eave": { "front": 0.796, "side": 0.747, "back": 0.796 },
+      "boss-bell": { "front": 0.86, "side": 0.82, "back": 0.858 }
+    },
+    "shipped": {
+      "hero": { "front": 0.803, "side": 0.74, "back": 0.787 },
+      "boss-pole": { "front": 0.724, "side": 0.72, "back": 0.719 },
+      "boss-heron": { "front": 0.801, "side": 0.726, "back": 0.812 },
+      "boss-winch": { "front": 0.832, "side": 0.851, "back": 0.84 },
+      "boss-cup": { "front": 0.785, "side": 0.725, "back": 0.78 },
+      "boss-eave": { "front": 0.797, "side": 0.766, "back": 0.799 },
+      "boss-bell": { "front": 0.874, "side": 0.837, "back": 0.873 }
+    },
+    "shippedJpegAgainstDrawnPng": "The 1280-wide JPEGs read within 0.005 of the 1672-wide PNGs on every side."
+  },
+  "models": {
+    "triangles": { "hero": 1674, "boss-pole": 2892, "boss-heron": 1220, "boss-winch": 1460, "boss-cup": 1360, "boss-eave": 962, "boss-bell": 1164 },
+    "parts": { "hero": 63, "boss-pole": 157, "boss-heron": 51, "boss-winch": 53, "boss-cup": 50, "boss-eave": 72, "boss-bell": 69 },
+    "held": "The twelve lines that build what the figures hold (the sword, the paddle, the ladle, the eave blades, the mallet) are as on main apart from the `.held()` mark; the joint anchors changed in the first round only."
+  },
+  "results": {
+    "gameTests": "31 files, 150 passed, 0 failed, through Wing's runner on a copy of the game",
+    "engineCheck": "no problems",
+    "playtest": "Wing's playtest with 40 seconds of self-play: no errors on the page; Wing checked the shapes of the game's 9 models and found nothing wrong; 7-sheets.png drawn for the figures it met; the language, phone and screen walks completed",
+    "painted": "In a run of the game's own demo every keeper and the swordsman reported their sheet painted, with no errors or warnings on the page",
+    "weight": "Seven sheets, 996 KB in all, at 1280 x 720"
+  },
+  "unverified": [
+    "No person played the game with the painted figures; the pictures were judged from the playtest's screenshots and offline renders.",
+    "The painting was seen in Edge on WebGL2 only; no phone, Safari, Firefox or WebGPU run.",
+    "Faces turned up, such as the tops of hats and the eave keeper's tiers, fall back to the sheet's nearest colour."
+  ]
+}
