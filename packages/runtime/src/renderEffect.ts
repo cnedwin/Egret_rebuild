@@ -10,6 +10,8 @@ import {
   copyRect,
   visualOf,
   recordVisualChange,
+  releaseShapeMask,
+  takeShapeMask,
   VISUAL_APPEARANCE
 } from './displayVisualState.js';
 import { EgretError } from './EgretError.js';
@@ -26,7 +28,8 @@ export interface RenderEffect2D {
    * Graphics covers, faded where they are translucent. On the stage with the node it masks where it is, as in Egret;
    * off the stage it is placed as if it were a child of the node. Only its own drawing counts, not its children's, and
    * its alpha and visibility do not. On the stage it is not drawn while it masks, as in Egret. One effect has an alpha
-   * mask or a shape mask.
+   * mask or a shape mask. A disposed node gives its mask back; a disposed mask is taken out of every effect that holds
+   * it, and the rest of each effect stays.
    */
   readonly shapeMask?: DisplayObject;
   /**
@@ -145,22 +148,18 @@ export function setRenderEffect(node: DisplayObject, input: RenderEffect2D | und
       ...(outline === undefined ? {} : { outline })
     });
   }
-  // Descriptor reads may execute application getters; publish only after life recheck.
+  // Descriptor reads may execute application getters; publish only after life recheck. A live node never holds a
+  // disposed shape mask: disposing a mask takes it out of every effect that holds it.
   assertVisualMutable(node);
   const state = visualOf(node),
     before = state.renderEffect?.shapeMask,
     after = value?.shapeMask;
+  if (after !== undefined) assertLive(after);
   state.renderEffect = value;
   recordVisualChange(node, VISUAL_APPEARANCE);
   // A node that becomes a mask stops being drawn; one no longer a mask of anything is drawn again.
   if (before !== after) {
-    if (before !== undefined && !before.isDisposed) {
-      visualOf(before).maskUses--;
-      recordVisualChange(before, VISUAL_APPEARANCE);
-    }
-    if (after !== undefined) {
-      visualOf(after).maskUses++;
-      recordVisualChange(after, VISUAL_APPEARANCE);
-    }
+    if (before !== undefined) releaseShapeMask(before, node);
+    if (after !== undefined) takeShapeMask(after, node);
   }
 }

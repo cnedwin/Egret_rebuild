@@ -1,7 +1,7 @@
 import type { DisplayObject } from "./DisplayObject.js";
 import type { DisplayObjectContainer } from "./DisplayObjectContainer.js";
 import { EgretError } from "./EgretError.js";
-import { recordVisualChange, VISUAL_STRUCTURE } from "./displayVisualState.js";
+import { recordVisualChange, releaseVisualReferences, VISUAL_STRUCTURE } from "./displayVisualState.js";
 import { engineOf } from "./engineAffinity.js";
 import { assertLive, childLists, nodes, parentOf, parents, roots, terminated } from "./displayNodeState.js";
 export {
@@ -133,6 +133,8 @@ export function setNodeIndex(parent: DisplayObjectContainer, child: DisplayObjec
 export function terminateNode(node: DisplayObject): void {
   terminated.add(node);
   recordVisualChange(node, VISUAL_STRUCTURE);
+  // A disposed node gives back the shape mask it took, and a disposed mask stops masking.
+  releaseVisualReferences(node);
   detachNode(node);
 }
 

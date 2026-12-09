@@ -589,3 +589,44 @@ test('KEEP K08 resting nodes reindex across leading ordinal shifts and unchanged
     toggle.visible = true;
     both(engine);
   }));
+
+test('KEEP K09 a shape mask given back by a disposed node, or disposed under live nodes, is captured with kept records exactly as without', () =>
+  stage(({ engine, rect, add }) => {
+    const drawsOf = (frame, color) => frame.commands.filter(command => command.fillColor === color);
+    const bystander = rect(0x102030, { x: 200, y: 200 });
+    const clipped = add(new egret.DisplayObjectContainer(), { clipRect: { x: 0, y: 0, width: 120, height: 120 } });
+    const masked = add(new egret.DisplayObjectContainer(), { x: 4 }, clipped);
+    rect(0x203040, { x: 2, y: 2 }, masked);
+    const mask = rect(0x304050, { x: 50, y: 50, scaleX: 4, scaleY: 4 });
+    masked.renderEffect = { shapeMask: mask };
+    both(engine);
+    const before = both(engine);
+    assert.equal(drawsOf(before, 0x304050).length, 0);
+    // The masked node is disposed, and its child with it. The mask is drawn again; the bystander rests.
+    masked.dispose();
+    const given = both(engine);
+    assert.equal(drawsOf(given, 0x304050).length, 1);
+    assert.equal(drawsOf(given, 0x203040).length, 0);
+    assert.equal(drawsOf(given, 0x102030)[0], drawsOf(before, 0x102030)[0]);
+    assert.equal(drawsOf(both(engine), 0x304050)[0], drawsOf(given, 0x304050)[0], 'the mask rests once drawn again');
+    // The mask is disposed under two live nodes under the clip: one keeps its blur, the other its effect goes and its
+    // child takes the clip it inherits.
+    const blurred = add(new egret.DisplayObjectContainer(), {}, clipped),
+      plain = add(new egret.DisplayObjectContainer(), {}, clipped);
+    rect(0x405060, { x: 1 }, blurred);
+    rect(0x506070, { x: 3 }, plain);
+    blurred.renderEffect = { shapeMask: mask, blurRadius: 1 };
+    plain.renderEffect = { shapeMask: mask };
+    both(engine);
+    const masking = both(engine);
+    assert.equal(drawsOf(masking, 0x506070)[0].clips.length, 0);
+    mask.dispose();
+    const after = both(engine);
+    const effects = after.commands.filter(command => command.reason === 'effect-enter');
+    assert.equal(effects.length, 1);
+    assert.equal(effects[0].effect.maskPageIndex, undefined);
+    assert.equal(drawsOf(after, 0x304050).length, 0);
+    assert.equal(drawsOf(after, 0x506070)[0].clips.length, 1);
+    assert.equal(drawsOf(after, 0x102030)[0], drawsOf(before, 0x102030)[0]);
+    both(engine);
+  }));
