@@ -316,16 +316,122 @@ function isWebKitBrowser(): boolean {
   return /AppleWebKit\//.test(userAgent) && !/(?:Chrome|Chromium|Edg|OPR|SamsungBrowser)\//.test(userAgent);
 }
 
-/** WebGPU where the browser has it and gives an adapter. Asking for an adapter does not touch the canvas, which can hold one kind of context only. */
-async function chooseBackend(asked: 'auto' | BrowserGameBackend): Promise<BrowserGameBackend> {
-  if (asked !== 'auto') return asked;
-  const gpu = (globalThis.navigator as { readonly gpu?: { requestAdapter(): Promise<unknown> } } | undefined)?.gpu;
-  if (gpu === undefined || gpu === null) return 'webgl2';
+/** How long `'auto'` waits for the browser to give a WebGPU adapter and a device of it before it draws with WebGL2. */
+const WEBGPU_WAIT_MS = 3000;
+
+/** What `'auto'` found of WebGPU: usable, absent, or present and failing, with what went wrong for the warning. */
+interface WebGPUProbe {
+  readonly usable: boolean;
+  readonly trouble?: { readonly reason: string; readonly cause?: unknown };
+}
+
+/**
+ * Whether WebGPU works here, asked without touching the canvas, which can hold one kind of context only: the page's
+ * `navigator.gpu` is read, an adapter is asked for, and a device of it is made and destroyed again, all within
+ * `WEBGPU_WAIT_MS`. A page without WebGPU or without an adapter has none to use; a read that throws, a request that is
+ * refused and a wait that runs out are troubles a game is warned of.
+ */
+async function probeWebGPU(): Promise<WebGPUProbe> {
+  type Device = { destroy?(): void } | null | undefined;
+  type Gpu = { requestAdapter(): Promise<{ requestDevice(): Promise<Device> } | null | undefined> };
+  const trouble = (reason: string, cause?: unknown): WebGPUProbe => ({
+    usable: false,
+    trouble: cause === undefined ? { reason } : { reason, cause }
+  });
+  const asked = (async (): Promise<WebGPUProbe> => {
+    let gpu: Gpu | null | undefined;
+    try {
+      gpu = (globalThis.navigator as { readonly gpu?: Gpu | null } | undefined)?.gpu;
+    } catch (cause) {
+      return trouble('reading navigator.gpu threw', cause);
+    }
+    if (gpu === undefined || gpu === null) return { usable: false };
+    let adapter: Awaited<ReturnType<Gpu['requestAdapter']>>;
+    try {
+      adapter = await gpu.requestAdapter();
+    } catch (cause) {
+      return trouble('the browser refused an adapter', cause);
+    }
+    if (adapter === undefined || adapter === null) return { usable: false };
+    let device: Device;
+    try {
+      device = await adapter.requestDevice();
+    } catch (cause) {
+      return trouble('the browser refused a device', cause);
+    }
+    // The device only shows that one can be made. It is destroyed as it comes, even after the wait ran out; the Host
+    // makes its own.
+    try {
+      device?.destroy?.();
+    } catch {
+      /* A device that cannot be destroyed is the browser's to end. */
+    }
+    return device === undefined || device === null ? trouble('the browser gave no device') : { usable: true };
+  })();
+  let timer: number | undefined;
+  const waited = new Promise<WebGPUProbe>(resolve => {
+    const late = (): void =>
+      resolve(trouble('the browser gave no adapter and device within ' + WEBGPU_WAIT_MS + ' ms'));
+    // The one timer a game starts: this bounded wait, cleared as soon as the browser answers.
+    timer = setTimeout(late, WEBGPU_WAIT_MS);
+  });
   try {
-    return (await gpu.requestAdapter()) ? 'webgpu' : 'webgl2';
-  } catch {
-    return 'webgl2';
+    return await Promise.race([asked, waited]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/**
+ * Whether the page has the GPUDevice interface a WebGPU Host reads to watch the device it makes, and to make another
+ * when that one is lost. Browsers with WebGPU have it; where it is missing the Host is made without recovery, as before.
+ */
+function nativeDeviceInterface(): boolean {
+  try {
+    const device = (globalThis as { readonly GPUDevice?: unknown }).GPUDevice;
+    if (typeof device !== 'function') return false;
+    const prototype = (device as { readonly prototype?: unknown }).prototype;
+    if (prototype === null || typeof prototype !== 'object') return false;
+    return (
+      typeof Object.getOwnPropertyDescriptor(prototype, 'lost')?.get === 'function' &&
+      typeof Object.getOwnPropertyDescriptor(prototype, 'limits')?.get === 'function'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The WebGPU Host's failures that come before it asks the canvas for a context: WebGPU missing, a canvas format it
+ * cannot draw to, or no context given. They leave the canvas free for WebGL2. Any later failure, of the adapter, the
+ * device, its limits or the pipelines, comes after the canvas holds a WebGPU context for good.
+ */
+const BEFORE_CANVAS: ReadonlySet<string> = new Set([
+  'WEBGPU_UNAVAILABLE',
+  'WEBGPU_FORMAT_UNSUPPORTED',
+  'WEBGPU_CONTEXT_UNAVAILABLE'
+]);
+function failedBeforeCanvas(error: unknown): boolean {
+  try {
+    let cause = error;
+    for (let depth = 0; depth < 4 && cause !== null && typeof cause === 'object'; depth++) {
+      const code = (cause as { readonly code?: unknown }).code;
+      if (typeof code === 'string' && code.startsWith('WEBGPU_')) return BEFORE_CANVAS.has(code);
+      cause = (cause as { readonly cause?: unknown }).cause;
+    }
+  } catch {
+    /* An error that cannot be read is not one the game can fall back from. */
+  }
+  return false;
+}
+
+/** What a game with `backend: 'auto'` is told when WebGPU is present but cannot be used, and WebGL2 draws instead. */
+function fellBack(reason: string, cause: unknown): BrowserGameWarning {
+  return {
+    code: 'BACKEND_FALLBACK',
+    message: 'WebGPU could not be used here, so the game draws with WebGL2: ' + reason + '.',
+    ...(cause === undefined ? {} : { cause })
+  };
 }
 
 /** Tells a tool's `globalThis.__egretAgent.warning`, where a page has one, of a warning; what it throws is the tool's. */
@@ -344,9 +450,13 @@ function tellAgent(warning: BrowserGameWarning): void {
  * pointer input that threw, which ends that input, is told as a failure of the loop is: to `onError`, or to the page,
  * where the console shows it. Without this it was told to no one, and the game went on without its input.
  */
-export function gameDiagnostics(onError: ((error: unknown) => void) | undefined): DiagnosticHandler {
+export function gameDiagnostics(
+  onError: ((error: unknown) => void) | undefined,
+  passing?: (diagnostic: Parameters<DiagnosticHandler>[0]) => boolean
+): DiagnosticHandler {
   return diagnostic => {
-    if (diagnostic.severity !== 'error') return;
+    // A failure the game recovers from by itself, such as a frame refused while the Host restores its device, is not told.
+    if (diagnostic.severity !== 'error' || passing?.(diagnostic) === true) return;
     const error = diagnostic.cause ?? new EgretError(diagnostic.code);
     if (onError !== undefined) {
       onError(error);
@@ -491,55 +601,97 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     planFor
   } = readGameOptions(options);
   let screen = planFor({ width, height });
-  const backend = await chooseBackend(asked),
-    backendReady = performance.now();
   // Measure the selected module and native host separately. Neither needs to load the other backend.
-  let moduleReady = backendReady;
-  const host =
-    backend === 'webgpu'
-      ? await import('../webgpu.js').then(module => {
-          moduleReady = performance.now();
-          return module.createSharedWebGPUHost({
-            canvas,
-            pixelRatio,
-            blendSpace,
-            enableEffects,
-            ...(options.staticLayers === true ? { enableLayers: true } : {})
+  const open = async (chosen: BrowserGameBackend) => {
+    const opening = performance.now();
+    let moduleReady = opening;
+    const host =
+      chosen === 'webgpu'
+        ? await import('../webgpu.js').then(module => {
+            moduleReady = performance.now();
+            return module.createSharedWebGPUHost({
+              canvas,
+              pixelRatio,
+              blendSpace,
+              enableEffects,
+              ...(options.staticLayers === true ? { enableLayers: true } : {}),
+              // The game owns the device the Host makes, and the Host makes another when it is lost, as a WebGL2
+              // Host restores its context.
+              ...(nativeDeviceInterface() ? { recovery: { mode: 'automatic' } as const } : {})
+            });
+          })
+        : await import('../webgl2.js').then(module => {
+            moduleReady = performance.now();
+            return module.createSharedWebGL2Host({
+              canvas,
+              pixelRatio,
+              blendSpace,
+              enableEffects,
+              ...(isWebKitBrowser()
+                ? {
+                    presentationResize: 'stable',
+                    ...(renderMode === 'on-demand' ? { preserveDrawingBuffer: true } : {})
+                  }
+                : {}),
+              ...(options.measureSharedFrames === undefined
+                ? {}
+                : { measureSharedFrames: options.measureSharedFrames }),
+              ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
+              ...(options.webgl2Sampling === undefined ? {} : { sampling: options.webgl2Sampling }),
+              ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
+            });
           });
-        })
-      : await import('../webgl2.js').then(module => {
-          moduleReady = performance.now();
-          return module.createSharedWebGL2Host({
-            canvas,
-            pixelRatio,
-            blendSpace,
-            enableEffects,
-            ...(isWebKitBrowser()
-              ? { presentationResize: 'stable', ...(renderMode === 'on-demand' ? { preserveDrawingBuffer: true } : {}) }
-              : {}),
-            ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
-            ...(options.webgl2PageBatching === undefined ? {} : { pageBatching: options.webgl2PageBatching }),
-            ...(options.webgl2Sampling === undefined ? {} : { sampling: options.webgl2Sampling }),
-            ...(options.staticLayers === true ? { prepareLayerPrograms: true } : {})
-          });
-        });
-  const hostCreated = performance.now();
-  const staticCache =
-    options.staticLayers === true && 'createSharedLayer2D' in host ? createBrowserStaticLayers(host) : undefined;
-  let engine: Engine;
-  try {
-    engine = await createEngineForProfile(
-      { host: staticCache?.adapter ?? host, onDiagnostic: gameDiagnostics(onError) },
-      SHARED_FRAME_PROFILE_2D
-    );
-  } catch (cause) {
+    const hostCreated = performance.now();
+    const staticCache =
+      options.staticLayers === true && 'createSharedLayer2D' in host ? createBrowserStaticLayers(host) : undefined;
+    // Between a lost context or device and its restoration, which the Host makes itself, frames wait rather than fail.
+    // A WebGPU Host whose one attempt to make a device again failed stays lost: that loss is final for the game.
+    const restoring = (): boolean => {
+      const session = host.getSessionStatus();
+      return (
+        session.state === 'restoring' ||
+        (session.state === 'lost' && session.generationFailure?.code !== 'WEBGPU_RECOVERY_FAILED')
+      );
+    };
+    let engine: Engine;
     try {
-      await host.close();
-    } catch {
-      /* The first failure is the one to tell. */
+      engine = await createEngineForProfile(
+        {
+          host: staticCache?.adapter ?? host,
+          onDiagnostic: gameDiagnostics(onError, diagnostic => diagnostic.code === 'FRAME_RENDER_FAILED' && restoring())
+        },
+        SHARED_FRAME_PROFILE_2D
+      );
+    } catch (cause) {
+      try {
+        await host.close();
+      } catch {
+        /* The first failure is the one to tell. */
+      }
+      throw cause;
     }
-    throw cause;
+    return { host, staticCache, restoring, engine, opening, moduleReady, hostCreated };
+  };
+  // "auto" asks for WebGPU without touching the canvas, and falls back to WebGL2, with a warning, from a WebGPU that is
+  // present and fails before the canvas is given to it. A canvas that holds a WebGPU context cannot be given to WebGL2.
+  let backend: BrowserGameBackend = asked === 'auto' ? 'webgl2' : asked,
+    fallback: BrowserGameWarning | undefined;
+  if (asked === 'auto') {
+    const probe = await probeWebGPU();
+    if (probe.usable) backend = 'webgpu';
+    else if (probe.trouble !== undefined) fallback = fellBack(probe.trouble.reason, probe.trouble.cause);
   }
+  let opened: Awaited<ReturnType<typeof open>>;
+  try {
+    opened = await open(backend);
+  } catch (cause) {
+    if (asked !== 'auto' || backend !== 'webgpu' || !failedBeforeCanvas(cause)) throw cause;
+    fallback = fellBack('the WebGPU Host could not start', cause);
+    backend = 'webgl2';
+    opened = await open(backend);
+  }
+  const { host, staticCache, restoring, engine, moduleReady, hostCreated } = opened,
+    backendReady = opened.opening;
   const engineOpened = performance.now();
   const webgl2Startup = 'getStartupTiming' in host ? host.getStartupTiming() : undefined;
   let ready = engineOpened,
@@ -613,6 +765,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         labels.sweep();
         labels.waitAtlas();
       }
+      // Nothing is drawn while the Host restores its context or device; the next frame after it is.
+      if (restoring()) return undefined;
       const pending = redraw,
         nextRevision = revision?.revision,
         nextLayer = staticCache?.api.revision ?? 0,
@@ -623,6 +777,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         try {
           frame = engine.renderSharedFrame(given);
         } catch (cause) {
+          // A context or device lost while this frame was drawn: the Host restores it, and a later frame is drawn.
+          if (restoring()) return undefined;
           if (!(cause instanceof EgretError) || cause.code !== 'FRAME_IMAGE_BUDGET') throw cause;
           frameUsage.refuse(cause);
           return undefined;
@@ -660,12 +816,14 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       host,
       frame: frameNow,
       ...(revision === undefined
-        ? {}
+        ? // While the Host restores its context or device, the frame shown is kept; time and input still advance.
+          { shouldRender: () => !restoring() }
         : {
             shouldRender: () => {
               // Raster packing/disposal is work that must settle even when a static frame is retained.
               labels.sweep();
               labels.waitAtlas();
+              if (restoring()) return false;
               return (
                 lastRevision !== revision.revision ||
                 lastLayerRevision !== (staticCache?.api.revision ?? 0) ||
@@ -874,6 +1032,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         })());
       }
     });
+    // Told once the game can be told, through the path every warning takes.
+    if (fallback !== undefined) warn(fallback);
     ready = performance.now();
     if (options.autoStart !== false) made.start();
     return game;

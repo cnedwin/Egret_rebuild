@@ -4,7 +4,7 @@
 
 `@egret/engine/web/game` 用一次调用在页面里启动一个 2D 游戏，并带有一个显示游戏开销的面板。想做一个完整的小游戏，输入、声音、文字和定时器都现成可用，请从 [`play`](play.md) 开始，它建立在这个入口之上。
 
-初版[起步示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.zh-CN.md)在无头 Chromium 中使用软件 WebGL2。Node 检查选项与统计面板，浏览器检查绘制、点击、按键、触摸、图片加载，以及 WebGPU 或其适配器不可用时回退到 WebGL2。
+初版[起步示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/starter/README.zh-CN.md)在无头 Chromium 中使用软件 WebGL2。Node 检查选项与统计面板，并用测试自己提供的浏览器 GPU 接口替身检查后端选择、WebGL2 上下文丢失和没有尺寸的容器元素；浏览器检查绘制、点击、按键、触摸、图片加载，以及 WebGPU 或其适配器不可用时回退到 WebGL2。
 
 [启动器与绘图真机结果](starter-graphics-hardware.md)记录后续 Windows 与 Android 实测及其范围。
 
@@ -105,7 +105,8 @@ score.text = '37/100'; // 使用同一张图页
 - 有帧没画时，告知 `FRAME_IMAGE_BUDGET`；
 - label 占用文本缓存的五分之四时，告知 `LABEL_CACHE_NEAR_LIMIT`；
 - 有 label 的文字画不出来时，告知 `LABEL_NOT_DRAWN`；
-- `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改。
+- `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改；
+- `backend: 'auto'` 时，浏览器有 WebGPU 但用不了，因而改用 WebGL2 绘制，告知 `BACKEND_FALLBACK`（见 [`'auto'` 怎样选择](#auto-怎样选择)）。
 
 每种告警只在开始时告知一次，不会每帧都告知，引擎也不往控制台写任何东西。游戏自己写循环时，可以用 `game.drawFrame(frame)` 按同样的方式画一帧。
 
@@ -113,7 +114,7 @@ score.text = '37/100'; // 使用同一张图页
 
 **给工具的 insets 和控件。** 页面的 `globalThis.__egretAgent` 上有 `insets`（`{ top, right, bottom, left }`，单位是窗口的 CSS 像素）时，除非游戏自己给了 `insets`，游戏会用它代替页面自己的值作为窗口的安全区 insets。无头浏览器没有刘海，`tools/verify-screens.mjs` 就是这样代替刘海的。`play` 游戏还会大约每秒四次调用这个对象的 `controls(controls, { safe, canvas })`，传入每个正在显示、接受点击的节点：它的名字和它在页面上的矩形，单位是 CSS 像素。盖满整块画布的节点（例如模态视图的遮罩）不传入，被它盖住的节点也不传入。`safe` 和 `canvas` 也是页面上的矩形。这两个函数抛出的错误都属于工具自己。
 
-**画布适配。** 给了 `fit` 之后，游戏会把画布居中放在它的元素里，并在该元素大小变化时重新调整。这个元素需要有自己的大小：高度由画布撑开的元素没有可适配的尺寸。`'cover'` 时画布比元素大，元素应当隐藏溢出的部分。`'cover'` 和 `'stretch'` 时舞台保持自己单位的宽高。`'contain'`、`'expand'` 和白鹭 5 的 fixed 模式下，舞台跟随[屏幕适配的结果](screen-fit.md)：`game.screen` 是当前结果，`game.onScreenChange(listener)` 在结果变化时通知，舞台在高窗口时换成竖版尺寸，`'expand'` 和 fixed 模式下铺满元素。`wholeScale: true` 时每个单位是整数个设备像素，适合像素风。任何模式下指针位置都跟随画布。
+**画布适配。** 给了 `fit` 之后，游戏会把画布居中放在它的元素里，并在该元素大小变化时重新调整。这个元素需要有自己的大小：高度由画布撑开的元素没有可适配的尺寸。`'cover'` 时画布比元素大，元素应当隐藏溢出的部分。`'cover'` 和 `'stretch'` 时舞台保持自己单位的宽高。`'contain'`、`'expand'` 和白鹭 5 的 fixed 模式下，舞台跟随[屏幕适配的结果](screen-fit.md)：`game.screen` 是当前结果，`game.onScreenChange(listener)` 在结果变化时通知，舞台在高窗口时换成竖版尺寸，`'expand'` 和 fixed 模式下铺满元素。`wholeScale: true` 时每个单位是整数个设备像素，适合像素风。任何模式下指针位置都跟随画布。元素没有尺寸时（它或某个祖先元素被隐藏，或者尚未完成布局），任何模式下画布都保持原样，等元素重新有了尺寸再适配。
 `game.frame` 是循环绘制的那一帧；`game.toStage(clientX, clientY)` 把页面上的位置（页面的指针事件给出的坐标）换算成舞台上的位置。
 
 **触控区。** 手指大约需要 44 个 CSS 像素。`game.unitsPerCssPixel` 是按画布当前显示大小，一个 CSS 像素等于多少舞台单位；`game.padHitArea(node, cssPixels = 44)` 给节点一个至少这么大的点击区域，以它画出的内容为中心，且不小于画出的内容，所以手机上缩小显示的画布里，一个 20 单位的图标也容易按到。祖先节点缩放、镜像或旋转时，点击区域仍覆盖所需的 CSS 正方形。修改节点或祖先的变换、绘制边界或画布尺寸后，请重新调用。如果变换把图标压成一条线或一个点，屏幕上就没有二维点击区域。
@@ -128,7 +129,7 @@ score.text = '37/100'; // 使用同一张图页
 | `pixelRatio` | 画布自身宽度的每个单位对应多少画布像素 | 设备的像素比，最多 2；`wholeScale` 时为 1，且不接受其他值 |
 | `clearColor`、`clearAlpha` | 每帧先清成什么颜色 | `0x000000` 和 1 |
 | `update(seconds)` | 游戏的一步，在每帧之前调用 | 没有这一步 |
-| `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、接近文本缓存上限的 label，以及没画出来的文字：`{ code, message, usage?, cause? }` | 不告知 |
+| `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、接近文本缓存上限的 label、没画出来的文字，以及 `'auto'` 时用不了的 WebGPU：`{ code, message, usage?, cause? }` | 不告知 |
 | `onError(error)` | 循环被什么停下时收到通知；Engine 只能上报的错误也会通知，例如点击的监听函数抛错并因此结束了指针输入 | 失败会抛出或上报给页面，在控制台能看到 |
 | `pointer`、`keyboard` | 给 `false` 则不创建该输入 | 两者都创建 |
 | `hover` | 给 `true` 则创建悬停和滚轮输入，即 `game.hover`；只有这时才加载它的模块 | 不创建悬停输入 |
@@ -140,7 +141,19 @@ score.text = '37/100'; // 使用同一张图页
 
 无效的选项在创建任何东西之前就以 `BROWSER_GAME_OPTIONS_INVALID` 被拒绝。
 
-**`'auto'` 怎样选择。** 浏览器有 `navigator.gpu` 并且给出适配器时用 WebGPU，否则用 WebGL2。先请求适配器，再碰画布，因为一个画布一旦取得某种上下文就不能再换。如果选了 WebGPU 而它的设备随后失败，这次调用以 Host 自己的错误失败，不会回退：那个画布已经不能再交给 WebGL2。没有适配器的环境（例如无头浏览器）里，浏览器在被询问时可能自己往控制台写一条 "No available adapters."，这不是页面的错误。凡是"有控制台错误就不过"的验收，请显式给 `backend: 'webgl2'`。
+### `'auto'` 怎样选择
+
+浏览器有 `navigator.gpu`、给出适配器并能用它创建设备时用 WebGPU，否则用 WebGL2。这些都在碰画布之前询问，因为一个画布一旦取得某种上下文就不能再换。为询问而创建的设备会立即销毁，Host 再创建自己的设备。询问最多等三秒，所以请求一直没有结果的页面（某些内嵌网页视图就是这样）会用 WebGL2 启动，而不是一直等下去。之后 WebGPU Host 如果在取得画布之前失败（浏览器的画布格式不是它能绘制的格式，或者画布没有给它上下文），画布同样留给 WebGL2。
+
+浏览器有 WebGPU 却因上述原因用不了时（读取 `navigator.gpu` 抛错、适配器或设备被拒绝或没有及时给出，或者 Host 在取得画布之前失败），`onWarning` 会在游戏创建时收到一次 `BACKEND_FALLBACK`，`cause` 是出错的原因，`game.backend` 为 `'webgl2'`。没有 `navigator.gpu` 或没有适配器的页面不会收到告警。等待的时间以及回退前那次 WebGPU Host 的尝试都计入 `game.getStartupTiming().backendSelectMs`。
+
+Host 已经取得画布之后的 WebGPU 失败（它自己的设备、限制或管线）仍然以 Host 的错误使这次调用失败，因为那个画布已经不能再交给 WebGL2。`backend: 'webgpu'` 不事先询问，也不回退：失败就是这次调用的失败。没有适配器的环境（例如无头浏览器）里，浏览器在被询问时可能自己往控制台写一条 "No available adapters."，这不是页面的错误。凡是"有控制台错误就不过"的验收，请显式给 `backend: 'webgl2'`。
+
+### 上下文或设备丢失
+
+浏览器可能收回游戏的 WebGL2 上下文或 WebGPU 设备：驱动重置、GPU 进程重启或手机内存不足时都会这样。WebGL2 Host 在浏览器归还上下文后恢复它。游戏的 WebGPU Host 会自己创建新设备：设备归游戏所有，只要页面有恢复所需读取的 `GPUDevice` 接口（所有支持 WebGPU 的浏览器都有），Host 就以[自动恢复](resource-recovery-contract.md#稳定-host-与代次恢复)创建。
+
+在此期间循环照常继续。时间、`update` 和输入照常推进，不绘制任何东西，屏幕保留上一幅画面；`onFrameTiming` 把这样的一轮报告为 `retained`，把丢失发生时正在绘制的那一帧报告为 `refused`，且不报错。恢复后的第一帧完整绘制，图片从 Engine 保留的副本重新上传，`renderMode: 'on-demand'` 也是如此。保留的图层会失效，见[下文](#保留在-gpu-中的背景显式启用)。没能恢复的丢失（WebGL2 Host 的恢复期限已过，或 WebGPU Host 唯一一次重建设备的尝试失败）会作为下一帧的失败告知 `onError`，并停止循环。
 
 ## 面板
 

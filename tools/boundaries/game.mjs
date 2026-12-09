@@ -190,8 +190,8 @@ for (const [file, expected] of Object.entries(gameImports)) {
   const body = uiRead('packages/engine/' + file),
     observed = [...new Set(uiGraphEdges(body).map(([, target]) => target))];
   if (!mouseSame(observed, expected)) throw new Error('Browser game: exact graph mismatch: ' + file);
-  // The panel and the game start no timer, worker or stored state of their own. The game asks the page for an image only
-  // when `loadTexture` is called; the panel makes no request at all.
+  // The panel and the game start no timer, worker or stored state of their own, but for the game's one bounded wait for
+  // WebGPU below. The game asks the page for an image only when `loadTexture` is called; the panel makes no request.
   let automatic = body;
   // This private adapter delegates the Host's already-owned cancellation timer.
   // The exact forwarding body is the only timer spelling admitted here.
@@ -202,6 +202,14 @@ for (const [file, expected] of Object.entries(gameImports)) {
     if ([...body.matchAll(forwarding)].length !== 1)
       throw new Error('Browser game: layer adapter timer delegation changed: ' + file);
     automatic = body.replace(forwarding, '');
+  }
+  // With backend "auto" the game waits a bounded time for a WebGPU adapter and device before it draws with WebGL2, so
+  // that a browser whose request never settles still starts. That one timer, cleared when the browser answers, is the
+  // only one admitted in the game.
+  if (file === 'web/game/BrowserGame.ts' || file === 'dist/web/game/BrowserGame.js') {
+    const wait = /\btimer = setTimeout\(late, WEBGPU_WAIT_MS\);/g;
+    if ([...body.matchAll(wait)].length !== 1) throw new Error('Browser game: bounded WebGPU wait changed: ' + file);
+    automatic = body.replace(wait, '');
   }
   if (
     new RegExp(
