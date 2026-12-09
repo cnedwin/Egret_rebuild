@@ -332,6 +332,7 @@ export async function playtestGame({
         ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
         ...(autoplay?.models?.style?.shot ? [autoplay.models.style.shot] : []),
         ...(autoplay?.models?.shot ? [autoplay.models.shot] : []),
+        ...(autoplay?.models?.sheets?.shot ? [autoplay.models.sheets.shot] : []),
         ...walkShots
       ],
       ...(walked ? { journey: walked, shell: walked.shell } : {}),

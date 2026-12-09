@@ -396,6 +396,286 @@ test("a playtest checks the game's models as it plays and shows them in a sheet"
   assert.match(told, /`stones` \(10 meshes × 1\)/);
 });
 
+/**
+ * A model sheet: three figures side by side on grey, the front red, the left side green and the back blue, each a
+ * rectangle from `top` to `bottom`, across the columns given.
+ */
+function sheetPixels({
+  width = 300,
+  height = 200,
+  front = [30, 80],
+  side = [130, 160],
+  back = [210, 260],
+  top = 20,
+  bottom = 180
+} = {}) {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set([200, 200, 200, 255], i * 4);
+  for (const [[x0, x1], rgb] of [
+    [front, [220, 30, 30]],
+    [side, [30, 200, 30]],
+    [back, [30, 30, 220]]
+  ])
+    for (let y = top; y < bottom; y++) for (let x = x0; x < x1; x++) data.set([...rgb, 255], (y * width + x) * 4);
+  return { width, height, data };
+}
+
+/** The colour a painted kind's picture has where a triangle's first corner is laid. */
+function sampled(kind, points) {
+  const uv = kind.painting.uvs(points);
+  const { width, height, data } = kind.painting.texture.source;
+  const at = (Math.floor(uv[1] * height) * width + Math.floor(uv[0] * width)) * 4;
+  return Array.from(data.slice(at, at + 3));
+}
+
+test('a model painted from its sheet takes each view on the faces turned to it, and what it holds keeps its colours', async () => {
+  const figure = kit.defineModel('sheet-figure', m => {
+    const body = m.box(0.5, 1.6, 0.3, 0x888888).ground().name('body');
+    m.box(0.05, 1.2, 0.05, 0x553311).beside(body, 'right').held().name('staff');
+  });
+  assert.equal(figure.painting, undefined, 'nothing is painted before the sheet is read');
+  const painting = figure.paint(sheetPixels());
+  assert.equal(figure.paint(sheetPixels()), painting, 'a kind is painted from one sheet');
+  assert.equal(await painting, true);
+  const [body, staff] = figure.object().children;
+  assert.ok(body.geometry.getAttribute('uv'), 'the painted mesh has texture coordinates');
+  assert.equal(body.material.map, figure.painting.texture);
+  assert.equal(staff.geometry.getAttribute('uv'), undefined, 'what is held is not painted');
+  assert.equal(staff.material.map, undefined);
+  // The drawing carries the colour: the painted mesh keeps only its light, grey, darker at its foot.
+  const light = body.geometry.getAttribute('color').data;
+  let lowest = 1;
+  for (let i = 0; i < light.length; i += 3) {
+    close(light[i], light[i + 1], 'grey');
+    close(light[i], light[i + 2], 'grey');
+    lowest = Math.min(lowest, light[i]);
+  }
+  assert.ok(lowest < 0.9, 'the foot is darker');
+  // A face takes the view it is turned to: the front red, either side the left side's green, the back blue.
+  assert.deepEqual(sampled(figure, [-0.1, 0.6, 0.15, 0.1, 0.6, 0.15, 0, 1, 0.15]), [220, 30, 30]);
+  assert.deepEqual(sampled(figure, [0.25, 0.6, 0.1, 0.25, 0.6, -0.1, 0.25, 1, 0]), [30, 200, 30]);
+  assert.deepEqual(sampled(figure, [-0.25, 0.6, -0.1, -0.25, 0.6, 0.1, -0.25, 1, 0]), [30, 200, 30]);
+  assert.deepEqual(sampled(figure, [0.1, 0.6, -0.15, -0.1, 0.6, -0.15, 0, 1, -0.15]), [30, 30, 220]);
+  // A face past the figure's outline takes the colour nearest it, not the background's.
+  assert.deepEqual(sampled(figure, [0.6, 0.6, 0.15, 0.8, 0.6, 0.15, 0.7, 1, 0.15]), [220, 30, 30]);
+  // A face turned up, met squarely by no view, is one colour: its three corners share a coordinate.
+  const flat = figure.painting.uvs([-0.2, 1.6, 0.1, 0.2, 1.6, 0.1, 0, 1.6, -0.1]);
+  assert.deepEqual([flat[0], flat[1]], [flat[2], flat[3]]);
+  // The kit keeps the sheet's figures for Wing's check, and which parts are held.
+  const entry = globalThis.__wingModelKit.kinds.get('sheet-figure');
+  assert.deepEqual(Object.keys(entry.sheet.views), ['front', 'side', 'back']);
+  assert.equal(entry.sheet.views.side.box.x1 - entry.sheet.views.side.box.x0 + 1, 30, 'the side figure is 30 wide');
+  assert.deepEqual(
+    entry.parts.filter(part => part.held).map(part => part.name),
+    ['staff']
+  );
+});
+
+test('a sheet that is not three figures paints nothing and says why', async () => {
+  const plain = kit.defineModel('sheet-plain', m => {
+    m.box(1, 1, 1, 0xffffff).ground().name('crate');
+  });
+  const warned = [];
+  const warn = console.warn;
+  console.warn = text => warned.push(text);
+  try {
+    assert.equal(await plain.paint(sheetPixels({ side: [0, 0], back: [0, 0] })), false);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(plain.painting, undefined);
+  const entry = globalThis.__wingModelKit.kinds.get('sheet-plain');
+  assert.match(
+    entry.sheetError,
+    /draws the front, the left side and the back side by side on a plain background; 1 found/
+  );
+  assert.match(warned.join('\n'), /sheet-plain was not painted/);
+});
+
+test('a model laid on its sheet is measured by overlap and by width at each height, and named when far off', async () => {
+  const { compareSheet, drawSheets, maskOfRuns, sheetFaults, sheetLines } = await import('../server/model-check.mjs');
+  // Runs of each row, from a run of 0: a figure `columns` wide in a crop `width` wide, `rows` tall.
+  const figure = (width, rows, from, to) => {
+    const runs = [];
+    for (let y = 0; y < rows; y++) runs.push(from, to - from, width - to);
+    // Joined: a row's last run of 0 and the next row's first are one run.
+    const joined = [runs[0]];
+    for (let i = 1; i < runs.length; i++) {
+      if (i % 3 === 0) joined[joined.length - 1] += runs[i];
+      else joined.push(runs[i]);
+    }
+    return { width, height: rows, runs: joined };
+  };
+  const box = (name, x, y0, y1) => ({
+    name,
+    positions: [-x, y0, 0, x, y0, 0, 0, y1, 0, x, y0, 0, x, y1, 0, -x, y1, 0]
+  });
+  const pair = model => ({ sheet: figure(40, 96, 0, 40), model, frame: { a0: -0.4, a1: 0.4, y0: 0, y1: 1.6 } });
+  const read = model => ({
+    slotId: 'hero',
+    kit: 'hero',
+    source: 'assets/hero-sheet.png',
+    sides: { front: pair(model), side: pair(model), back: pair(model) }
+  });
+  const mask = maskOfRuns(figure(40, 96, 10, 30));
+  assert.equal(
+    mask.reduce((sum, v) => sum + v, 0),
+    96 * 20,
+    'runs read back into a mask'
+  );
+
+  const same = compareSheet(read(figure(40, 96, 0, 40)), [box('body', 0.4, 0, 1.6)]);
+  assert.equal(same.sides.front.overlap, 1);
+  assert.equal(sheetFaults(same), false);
+  assert.deepEqual(sheetLines({ models: [same] }), [], 'a model on its sheet is not named');
+
+  const wide = compareSheet(read(figure(80, 96, 0, 80)), [box('body', 0.4, 0, 1.6), box('staff', 0.02, 0, 1.6)]);
+  assert.equal(wide.sides.front.overlap, 0.5);
+  assert.equal(wide.sides.front.bands.length, 16);
+  assert.ok(wide.sides.front.bands.every(band => band.ratio === 2 && band.parts[0] === 'body'));
+  assert.equal(sheetFaults(wide), true);
+  const [told] = sheetLines({ models: [wide] });
+  assert.match(told, /7-sheets\.png lays a figure on its model sheet/);
+  assert.match(
+    told,
+    /`hero`, against assets\/hero-sheet\.png: it overlaps the sheet's figure 50% from the front, 50% from the left side, 50% from the back\./
+  );
+  assert.match(
+    told,
+    /From the front, by height from the top: wider than the sheet 0\.00–1\.00 \(`body`, `staff`\) 2×\./
+  );
+  assert.match(told, /what is `\.held\(\)` is left out/);
+  // What the model holds is not named: the parts given held are left out.
+  const holding = compareSheet(read(figure(80, 96, 0, 80)), [
+    box('body', 0.4, 0, 1.6),
+    { ...box('staff', 0.02, 0, 1.6), held: true }
+  ]);
+  assert.deepEqual(holding.sides.front.bands[0].parts, ['body']);
+  const lost = sheetLines({ models: [{ slotId: 'hero', kit: 'hero', error: 'assets/hero-sheet.png: 1 found' }] });
+  assert.match(
+    lost[0],
+    /The model sheet of `hero` could not be read, so it was not painted: assets\/hero-sheet\.png: 1 found\./
+  );
+
+  const picture = drawSheets([wide]);
+  assert.deepEqual([...picture.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], 'a PNG');
+});
+
+test('a figure painted from its model sheet is laid on the sheet after a playtest', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
+}, async t => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const { prepareStudioWorkspace } = await import('../server/game-studio.mjs');
+  const { createWingServer } = await import('../server/index.mjs');
+  const { describePlaytest, playtestGame } = await import('../server/playtest.mjs');
+  const { decodePngToRgba, encodeRgbaToPng } = await import('../server/atlas-baker.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sheet-playtest-'));
+  const previousHome = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games');
+  const id = 'sheets';
+  const dir = path.join(gamesRoot, id);
+  prepareStudioWorkspace({ dir, mode: '3d', brief: id });
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id, title: id, mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  // The sheet draws the figure half as wide and deep as the model is built: 50 and 30 of 320 pixels, the model 0.5
+  // and 0.3 of 1.6.
+  const sheet = sheetPixels({
+    width: 600,
+    height: 400,
+    front: [60, 110],
+    side: [260, 290],
+    back: [420, 470],
+    top: 40,
+    bottom: 360
+  });
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'assets', 'figure-sheet.png'),
+    encodeRgbaToPng(sheet.width, sheet.height, Buffer.from(sheet.data))
+  );
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({
+      slots: [
+        {
+          id: 'figure-sheet',
+          kind: 'sprite2d',
+          file: 'assets/figure-sheet.png',
+          url: `/games-live/${id}/assets/figure-sheet.png`,
+          prompt: 'the figure from the front, the left side and the back'
+        }
+      ]
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    [
+      "import { wingPlay3d } from '@egret/wing/runtime';",
+      "import { defineModel } from './kit/model3d.ts';",
+      "const figure = defineModel('figure', m => {",
+      "  const body = m.box(0.5, 1.6, 0.3, 0x888888).ground().name('body');",
+      "  m.box(0.05, 1.2, 0.05, 0x553311).beside(body, 'right').held().name('staff');",
+      '});',
+      'await wingPlay3d({',
+      '  width: 960,',
+      '  height: 540,',
+      '  setup(game, wing) {',
+      '    game.ground(20, 0x6b8f4e);',
+      "    void figure.paint(wing.asset('figure-sheet'));",
+      "    wing.slot3d('figure', { fallback: () => figure.add(game) });",
+      '  },',
+      '  update(seconds, game, wing) {',
+      "    wing.state({ outcome: 'playing' });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  const app = await createWingServer({ gamesRoot, port: 0 });
+  t.after(async () => {
+    await app.close();
+    if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  const seen = await playtestGame({
+    url: `${previewOrigin}/stage.html?project=${id}`,
+    outDir: path.join(home, 'playtest'),
+    autoplaySeconds: 3
+  });
+  assert.equal(seen.bootError, '');
+  assert.deepEqual(seen.errors, []);
+  const laid = seen.autoplay.models.sheets?.models?.find(entry => entry.slotId === 'figure');
+  assert.ok(laid?.sides, JSON.stringify(seen.autoplay.models.sheets ?? seen.autoplay.models.sheetsError));
+  assert.equal(laid.source, `/games-live/${id}/assets/figure-sheet.png`);
+  // The figure is about twice as wide as its sheet's from the front, and as deep from the side.
+  const front = laid.sides.front;
+  assert.ok(front.overlap > 0.35 && front.overlap < 0.65, `front overlap ${front.overlap}`);
+  assert.ok(
+    front.bands.slice(2, 14).every(band => band.ratio > 1.6 && band.ratio < 2.4),
+    JSON.stringify(front.bands)
+  );
+  assert.deepEqual(front.bands[8].parts, ['body'], 'what is held is left out');
+  const shot = seen.shots.find(entry => entry.name === '7-sheets.png');
+  assert.ok(shot, seen.shots.map(entry => entry.name).join(', '));
+  const picture = decodePngToRgba(fs.readFileSync(shot.file));
+  let red = 0;
+  for (let at = 0; at < picture.rgba.length; at += 4)
+    if (picture.rgba[at] === 230 && picture.rgba[at + 1] === 70) red++;
+  assert.ok(red > 100, `the model's own pixels are drawn red (${red})`);
+  const told = describePlaytest(seen);
+  assert.match(told, /7-sheets\.png: each figure built to a model sheet laid on the sheet/);
+  assert.match(
+    told,
+    /`figure`, against \/games-live\/sheets\/assets\/figure-sheet\.png: it overlaps the sheet's figure \d+% from the front/
+  );
+});
+
 test('a model asked of a language model in one go is joined where it floats and stood on the ground', async () => {
   const { settleParametricParts } = await import('../server/multimodal-byok.mjs');
   const parts = [
