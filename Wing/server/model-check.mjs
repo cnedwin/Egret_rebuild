@@ -12,8 +12,13 @@
 // agents: a geometric lint that says nothing of a clean model and names the part and the fix of one that is not, over
 // a graph of which parts touch. None of its code is used; the distances are found by the GJK method of Gilbert,
 // Johnson and Keerthi on the convex hull of each part.
+//
+// A figure built to a model sheet (`kind.paint(sheet)` in the kit) is also laid on its sheet: the model drawn from the
+// front, the left side and the back as silhouettes, each as tall as the sheet's figure and set on it by the median
+// column of their pixels, and the two compared by how much they overlap and by how wide each is at every height.
 import fs from 'node:fs';
 import path from 'node:path';
+import { encodeRgbaToPng } from './atlas-baker.mjs';
 
 /** Parts nearer than this share of the model's size touch: a smaller gap does not show at a game's distance. */
 const TOUCH = 0.008;
@@ -548,6 +553,7 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
             name: part.name,
             apart: Boolean(part.apart),
             glow: Boolean(part.glow),
+            ...(part.held ? { held: true } : {}),
             ...(Number.isInteger(part.color) ? { color: part.color } : {}),
             ...(typeof part.material === 'string' ? { material: part.material } : {}),
             ...(part.surface && typeof part.surface === 'object' ? { surface: { ...part.surface } } : {}),
@@ -1044,6 +1050,408 @@ async function compareStyle(page, { read, style, played, outDir }) {
   };
 }
 
+/** The sides a model sheet draws, left to right. */
+export const SHEET_SIDES = ['front', 'side', 'back'];
+/** The picture of a playtest that lays each model on its sheet. */
+export const SHEET_PICTURE = '7-sheets.png';
+/** The bands of height a model is compared with its sheet in. */
+const SHEET_BANDS = 16;
+/** A model and its sheet that overlap this much from every side, with no band far off, are not named. */
+const SHEET_OVERLAP = 0.8;
+/** How much wider or narrower than its sheet a band of a model may be before it is named. */
+const SHEET_WIDE = 1.25;
+const SHEET_NARROW = 0.8;
+
+/**
+ * Runs in the page: each kit model of `order` that its game painted from a model sheet, drawn as a silhouette from
+ * the front, the left side and the back (what it holds left out), each as many pixels tall as the sheet's figure, with
+ * the sheet's figure, both as runs of their rows. A sheet the kit could not read is told by its error.
+ */
+export async function readSheets({ order, engine = '/vendor/egret/egret3d.mjs' }) {
+  const kit = globalThis.__wingModelKit;
+  const kept = window.__wingModelSheetData || [];
+  const runs = mask => {
+    const out = [];
+    let value = 0;
+    let count = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i] === value) count++;
+      else {
+        out.push(count);
+        value = mask[i];
+        count = 1;
+      }
+    }
+    out.push(count);
+    return out;
+  };
+  const across = (side, x, z) => (side === 'front' ? x : side === 'side' ? -z : -x);
+  const wanted = order
+    .map(slotId => kept.find(model => model.slotId === slotId))
+    .filter(model => model?.kit && (kit?.kinds?.get?.(model.kit)?.sheet || kit?.kinds?.get?.(model.kit)?.sheetError));
+  if (!wanted.length) return [];
+  const E = await import(engine);
+  const canvas = document.createElement('canvas');
+  const renderer = E.createWebGL2Renderer3D({ canvas, antialias: false, preserveDrawingBuffer: true, shadows: false });
+  const out = [];
+  for (const model of wanted) {
+    const entry = kit.kinds.get(model.kit);
+    if (!entry.sheet) {
+      out.push({ slotId: model.slotId, kit: model.kit, error: String(entry.sheetError) });
+      continue;
+    }
+    const parts = entry.parts.filter(part => !part.held);
+    const total = parts.reduce((sum, part) => sum + part.positions.length, 0);
+    const positions = new Float32Array(total);
+    let at = 0;
+    for (const part of parts) {
+      positions.set(part.positions, at);
+      at += part.positions.length;
+    }
+    const scene = new E.Scene3D();
+    scene.background = [1, 1, 1];
+    const geometry = E.createGeometry3D({ positions });
+    const material = E.createUnlitMaterial3D({ color: 0x000000, side: 'double' });
+    scene.addChild(new E.Mesh3D(geometry, material));
+    const sides = {};
+    for (const side of ['front', 'side', 'back']) {
+      const view = entry.sheet.views[side];
+      let a0 = Infinity;
+      let a1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      let reach = 0;
+      for (let i = 0; i < positions.length; i += 3) {
+        const a = across(side, positions[i], positions[i + 2]);
+        a0 = Math.min(a0, a);
+        a1 = Math.max(a1, a);
+        y0 = Math.min(y0, positions[i + 1]);
+        y1 = Math.max(y1, positions[i + 1]);
+        reach = Math.max(reach, Math.abs(positions[i]), Math.abs(positions[i + 1]), Math.abs(positions[i + 2]));
+      }
+      const height = view.box.y1 - view.box.y0 + 1;
+      const width = Math.max(2, Math.round((height * (a1 - a0)) / Math.max(1e-9, y1 - y0)));
+      renderer.setSize(width, height);
+      const camera = E.createOrthographicCamera3D({
+        height: y1 - y0,
+        aspect: width / height,
+        near: 0.01,
+        far: reach * 40 + 10
+      });
+      scene.addChild(camera);
+      const a = (a0 + a1) / 2;
+      const y = (y0 + y1) / 2;
+      const centre = side === 'front' ? [a, y, 0] : side === 'back' ? [-a, y, 0] : [0, y, -a];
+      const eye = side === 'front' ? [0, 0, 1] : side === 'back' ? [0, 0, -1] : [1, 0, 0];
+      const distance = reach * 20 + 5;
+      camera.setPosition(centre[0] + eye[0] * distance, centre[1], centre[2] + eye[2] * distance);
+      camera.lookAt(centre[0], centre[1], centre[2]);
+      renderer.render(scene, camera);
+      scene.removeChild(camera);
+      const copy = document.createElement('canvas');
+      copy.width = width;
+      copy.height = height;
+      const pen = copy.getContext('2d', { willReadFrequently: true });
+      pen.drawImage(canvas, 0, 0);
+      const pixels = pen.getImageData(0, 0, width, height).data;
+      const silhouette = new Uint8Array(width * height);
+      for (let i = 0; i < silhouette.length; i++) silhouette[i] = pixels[i * 4] < 128 ? 1 : 0;
+      const bw = view.box.x1 - view.box.x0 + 1;
+      const figure = new Uint8Array(bw * height);
+      for (let row = 0; row < height; row++)
+        for (let col = 0; col < bw; col++)
+          figure[row * bw + col] = view.mask[(row + view.box.y0) * view.width + col + view.box.x0];
+      sides[side] = {
+        sheet: { width: bw, height, runs: runs(figure) },
+        model: { width, height, runs: runs(silhouette) },
+        frame: { a0, a1, y0, y1 }
+      };
+    }
+    geometry.dispose?.();
+    material.dispose?.();
+    out.push({ slotId: model.slotId, kit: model.kit, source: entry.sheet.source, sides });
+  }
+  renderer.dispose?.();
+  return out;
+}
+
+/** A mask from the runs of its rows, as `readSheets` gives it: runs of 0 and of 1 in turn, from a run of 0. */
+export function maskOfRuns({ width, height, runs }) {
+  const mask = new Uint8Array(width * height);
+  let at = 0;
+  runs.forEach((count, index) => {
+    if (index % 2) mask.fill(1, at, at + count);
+    at += count;
+  });
+  return mask;
+}
+
+/** The median column of a mask's pixels. */
+function medianColumn(mask, width, height) {
+  const counts = new Float64Array(width);
+  let total = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (mask[y * width + x]) {
+        counts[x]++;
+        total++;
+      }
+  let seen = 0;
+  for (let x = 0; x < width; x++) {
+    seen += counts[x];
+    if (seen >= total / 2) return x;
+  }
+  return width / 2;
+}
+
+/** Landmarks of a figure's height, as rows from its top: its top, the widest row near it, the narrowest under that, and where its middle opens between the legs. */
+function landmarks(mask, width, height) {
+  const widths = Array.from({ length: height }, (_, y) => {
+    let n = 0;
+    for (let x = 0; x < width; x++) n += mask[y * width + x];
+    return n;
+  });
+  let top = 0;
+  while (top < height - 1 && !widths[top]) top++;
+  let bottom = height - 1;
+  while (bottom > top && !widths[bottom]) bottom--;
+  const span = Math.max(1, bottom - top);
+  let widest = top;
+  for (let y = top; y <= top + Math.round(span * 0.22); y++) if (widths[y] > widths[widest]) widest = y;
+  let narrowest = Math.min(bottom, widest + 2);
+  for (let y = narrowest; y <= top + Math.round(span * 0.4); y++) if (widths[y] < widths[narrowest]) narrowest = y;
+  // Where the legs part: from above the feet, the middle between the outer edges of the legs, followed up.
+  const shin = bottom - Math.round(span * 0.12);
+  let left = width;
+  let right = -1;
+  for (let x = 0; x < width; x++)
+    if (mask[shin * width + x]) {
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+  const middle = Math.round((left + right) / 2);
+  const filled = y => {
+    for (let x = middle - 1; x <= middle + 1; x++) if (x >= 0 && x < width && mask[y * width + x]) return true;
+    return false;
+  };
+  let opening = shin;
+  while (opening > top + span * 0.4 && !filled(opening)) opening--;
+  const share = y => Math.round(((y - top) / span) * 100) / 100;
+  return { widest: share(widest), narrowest: share(narrowest), opening: share(opening) };
+}
+
+/**
+ * A model laid on its sheet from each side, as `readSheets` read them, with the model's `parts` (its own space) to
+ * name what is at each height: how much they overlap (intersection over union), and in bands of height from the top
+ * how wide the model is beside the sheet's figure, with the parts widest there. Also the grids, for the picture.
+ */
+export function compareSheet(read, parts = []) {
+  const held = new Set(parts.filter(part => part.held).map(part => part.name));
+  const shown = parts.filter(part => !held.has(part.name));
+  const sides = {};
+  let marks = null;
+  for (const side of SHEET_SIDES) {
+    const pair = read?.sides?.[side];
+    if (!pair) continue;
+    const sheet = maskOfRuns(pair.sheet);
+    const model = maskOfRuns(pair.model);
+    const height = pair.sheet.height;
+    const W = 2 * Math.max(pair.sheet.width, pair.model.width) + 4;
+    const sheetAt = Math.round(W / 2 - medianColumn(sheet, pair.sheet.width, height));
+    const modelAt = Math.round(W / 2 - medianColumn(model, pair.model.width, pair.model.height));
+    const grid = { width: W, height, sheet: new Uint8Array(W * height), model: new Uint8Array(W * height) };
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < pair.sheet.width; x++)
+        if (sheet[y * pair.sheet.width + x]) grid.sheet[y * W + x + sheetAt] = 1;
+      if (y < pair.model.height)
+        for (let x = 0; x < pair.model.width; x++)
+          if (model[y * pair.model.width + x]) grid.model[y * W + x + modelAt] = 1;
+    }
+    let both = 0;
+    let either = 0;
+    for (let i = 0; i < W * height; i++) {
+      both += grid.sheet[i] & grid.model[i];
+      either += grid.sheet[i] | grid.model[i];
+    }
+    const row = (mask, y) => {
+      let n = 0;
+      for (let x = 0; x < W; x++) n += mask[y * W + x];
+      return n;
+    };
+    const { y0, y1 } = pair.frame;
+    const across = (x, z) => (side === 'front' ? x : side === 'side' ? -z : -x);
+    const bands = [];
+    for (let b = 0; b < SHEET_BANDS; b++) {
+      const r0 = Math.floor((b * height) / SHEET_BANDS);
+      const r1 = Math.max(r0 + 1, Math.floor(((b + 1) * height) / SHEET_BANDS));
+      let s = 0;
+      let m = 0;
+      for (let y = r0; y < r1; y++) {
+        s += row(grid.sheet, y);
+        m += row(grid.model, y);
+      }
+      // The parts the model holds at the band's middle height, widest first.
+      const at = y1 - ((r0 + r1) / 2 / height) * (y1 - y0);
+      const reach = new Map();
+      for (const part of shown) {
+        const p = part.positions;
+        let lo = Infinity;
+        let hi = -Infinity;
+        let bottom = Infinity;
+        let top = -Infinity;
+        for (let i = 0; i < p.length; i += 3) {
+          bottom = Math.min(bottom, p[i + 1]);
+          top = Math.max(top, p[i + 1]);
+          const a = across(p[i], p[i + 2]);
+          lo = Math.min(lo, a);
+          hi = Math.max(hi, a);
+        }
+        if (at >= bottom && at <= top) reach.set(part.name, Math.max(reach.get(part.name) || 0, hi - lo));
+      }
+      const names = [...reach.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([name]) => name);
+      bands.push({
+        from: Math.round((b / SHEET_BANDS) * 100) / 100,
+        to: Math.round(((b + 1) / SHEET_BANDS) * 100) / 100,
+        ratio: s ? Math.round((m / s) * 100) / 100 : null,
+        parts: names
+      });
+    }
+    sides[side] = { overlap: Math.round((both / Math.max(1, either)) * 1000) / 1000, bands, grid };
+    if (side === 'front')
+      marks = {
+        sheet: landmarks(sheet, pair.sheet.width, height),
+        model: landmarks(model, pair.model.width, pair.model.height)
+      };
+  }
+  return { slotId: read?.slotId, kit: read?.kit, source: read?.source, sides, landmarks: marks };
+}
+
+/** Whether a model's comparison with its sheet says something to fix: a side that overlaps too little, or a band far off. */
+export function sheetFaults(compared) {
+  return SHEET_SIDES.some(side => {
+    const found = compared?.sides?.[side];
+    return (
+      found &&
+      (found.overlap < SHEET_OVERLAP ||
+        found.bands.some(band => band.ratio !== null && (band.ratio > SHEET_WIDE || band.ratio < SHEET_NARROW)))
+    );
+  });
+}
+
+/**
+ * The comparisons drawn in one picture: a row for each model, its front, side and back, grey where the model and its
+ * sheet both are, red where only the model is, blue where only the sheet is. Rows are drawn a third of the sheet's
+ * size. A PNG's bytes, or null with nothing to draw.
+ */
+export function drawSheets(compared, { scale = 3 } = {}) {
+  const rows = compared.filter(entry => entry.sides && Object.keys(entry.sides).length);
+  if (!rows.length) return null;
+  const cells = rows.map(entry =>
+    SHEET_SIDES.filter(side => entry.sides[side]).map(side => {
+      const { grid } = entry.sides[side];
+      return { grid, width: Math.ceil(grid.width / scale), height: Math.ceil(grid.height / scale) };
+    })
+  );
+  const pad = 8;
+  const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.width + pad, pad)));
+  const heights = cells.map(row => Math.max(...row.map(cell => cell.height)));
+  const height = heights.reduce((sum, h) => sum + h + pad, pad);
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) rgba.set([43, 49, 56, 255], i * 4);
+  let top = pad;
+  cells.forEach((row, r) => {
+    let left = pad;
+    for (const { grid, width: w, height: h } of row) {
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          // A cell is what most of the grid's pixels under it are.
+          let s = 0;
+          let m = 0;
+          let n = 0;
+          for (let dy = 0; dy < scale; dy++)
+            for (let dx = 0; dx < scale; dx++) {
+              const gx = x * scale + dx;
+              const gy = y * scale + dy;
+              if (gx >= grid.width || gy >= grid.height) continue;
+              s += grid.sheet[gy * grid.width + gx];
+              m += grid.model[gy * grid.width + gx];
+              n++;
+            }
+          const sheet = s * 2 >= n && n;
+          const model = m * 2 >= n && n;
+          const rgb =
+            sheet && model ? [150, 150, 150] : sheet ? [60, 120, 230] : model ? [230, 70, 60] : [255, 255, 255];
+          rgba.set([...rgb, 255], ((top + y) * width + left + x) * 4);
+        }
+      left += w + pad;
+    }
+    top += heights[r] + pad;
+  });
+  return encodeRgbaToPng(width, height, rgba);
+}
+
+/** Bands of one side far from the sheet, runs of them joined: `0.13–0.19 (hat) 2.4×`. */
+function farBands(bands, wide) {
+  const far = bands.filter(band => band.ratio !== null && (wide ? band.ratio > SHEET_WIDE : band.ratio < SHEET_NARROW));
+  const runs = [];
+  for (const band of far) {
+    const last = runs.at(-1);
+    if (last && Math.abs(last.to - band.from) < 1e-6) {
+      last.to = band.to;
+      last.ratios.push(band.ratio);
+      for (const name of band.parts) if (!last.parts.includes(name)) last.parts.push(name);
+    } else runs.push({ from: band.from, to: band.to, ratios: [band.ratio], parts: [...band.parts] });
+  }
+  return runs.map(run => {
+    const low = Math.min(...run.ratios);
+    const high = Math.max(...run.ratios);
+    const times = low === high ? `${low}×` : `${low}–${high}×`;
+    return `${run.from.toFixed(2)}–${run.to.toFixed(2)}${run.parts.length ? ` (${run.parts.slice(0, 3).map(quote).join(', ')})` : ''} ${times}`;
+  });
+}
+
+/** What an agent is told of its models against their sheets: each that is off, by side and by height. */
+export function sheetLines(sheets) {
+  const failed = (sheets?.models || []).filter(entry => entry.error);
+  const off = (sheets?.models || []).filter(entry => !entry.error && sheetFaults(entry));
+  if (!failed.length && !off.length) return [];
+  const lines = [];
+  for (const entry of failed)
+    lines.push(`The model sheet of ${quote(entry.slotId)} could not be read, so it was not painted: ${entry.error}.`);
+  if (off.length) {
+    const told = off.map(entry => {
+      const overlap = SHEET_SIDES.filter(side => entry.sides[side])
+        .map(side => `${Math.round(entry.sides[side].overlap * 100)}% from the ${side === 'side' ? 'left side' : side}`)
+        .join(', ');
+      const marks = entry.landmarks
+        ? ` From the top down, as shares of its height: the widest row of its top fifth at ${entry.landmarks.model.widest} (the sheet ${entry.landmarks.sheet.widest}), the narrowest row under it at ${entry.landmarks.model.narrowest} (${entry.landmarks.sheet.narrowest}), and its middle opens between the legs at ${entry.landmarks.model.opening} (${entry.landmarks.sheet.opening}).`
+        : '';
+      const widths = SHEET_SIDES.filter(side => entry.sides[side])
+        .map(side => {
+          const wider = farBands(entry.sides[side].bands, true);
+          const narrower = farBands(entry.sides[side].bands, false);
+          if (!wider.length && !narrower.length) return '';
+          const seen = side === 'side' ? 'From the left side (its depth)' : `From the ${side}`;
+          return ` ${seen}, by height from the top: ${[
+            wider.length ? `wider than the sheet ${wider.join('; ')}` : '',
+            narrower.length ? `narrower ${narrower.join('; ')}` : ''
+          ]
+            .filter(Boolean)
+            .join('; ')}.`;
+        })
+        .join('');
+      return `- ${quote(entry.slotId)}, against ${entry.source || 'its sheet'}: it overlaps the sheet's figure ${overlap}.${marks}${widths}`;
+    });
+    lines.push(
+      `${SHEET_PICTURE} lays ${off.length === 1 ? 'a figure' : 'each figure'} on its model sheet, a row each, its front, left side and back: grey where both are, red where only the model is, blue where only the sheet is. ${off.length === 1 ? 'Its' : 'Their'} silhouette${off.length === 1 ? ' is' : 's are'} far from the sheet:\n${told.join('\n')}\nMove and resize the parts named, in the sheet's pose, until model and sheet overlap from every side; what is \`.held()\` is left out.`
+    );
+  }
+  return lines;
+}
+
 /**
  * Reads the stand-ins the game in `page` shows now into what the page keeps for `inspectModels`, while it plays.
  * Resolves with how many models the page keeps; 0 when it cannot read them. Never throws.
@@ -1112,12 +1520,52 @@ export async function inspectModels(page, { outDir, limit = SHEET_MODELS, style 
     } catch (error) {
       styleError = String(error?.message || error).split('\n')[0];
     }
+  // The figures painted from model sheets, each laid on its sheet.
+  let sheets = null;
+  let sheetsError;
+  try {
+    const kits = read.filter(model => model.kit).map(model => model.slotId);
+    const found = kits.length ? await page.evaluate(readSheets, { order: kits }) : [];
+    if (found.length) {
+      const laid = found.map(entry =>
+        entry.error ? entry : compareSheet(entry, read.find(model => model.slotId === entry.slotId)?.parts || [])
+      );
+      const picture = outDir ? drawSheets(laid) : null;
+      let sheetShot;
+      if (picture) {
+        const file = path.join(outDir, SHEET_PICTURE);
+        fs.writeFileSync(file, picture);
+        const named = laid.filter(entry => entry.sides).map(entry => quote(entry.slotId));
+        sheetShot = {
+          name: SHEET_PICTURE,
+          label: '设定图',
+          says: `each figure built to a model sheet laid on the sheet, a row each (${named.join(', ')}), its front, left side and back: grey where both are, red where only the model is, blue where only the sheet is`,
+          file
+        };
+      }
+      sheets = {
+        models: laid.map(entry => {
+          if (entry.error) return entry;
+          const { sides, ...rest } = entry;
+          return {
+            ...rest,
+            sides: Object.fromEntries(Object.entries(sides).map(([side, { grid: _grid, ...kept }]) => [side, kept]))
+          };
+        }),
+        ...(sheetShot ? { shot: sheetShot } : {})
+      };
+    }
+  } catch (error) {
+    sheetsError = String(error?.message || error).split('\n')[0];
+  }
   return {
     models,
     ...(shot ? { shot } : {}),
     ...(sheetError ? { sheetError } : {}),
     ...(compared ? { style: compared } : {}),
-    ...(styleError ? { styleError } : {})
+    ...(styleError ? { styleError } : {}),
+    ...(sheets ? { sheets } : {}),
+    ...(sheetsError ? { sheetsError } : {})
   };
 }
 
@@ -1169,6 +1617,7 @@ export function modelLines(inspected) {
       }Make the world look like the style picture at the distance the game is played from: compare their colours, how things take the light (matte, \`.material('metal')\`, \`.material('gem')\`, what glows), their shapes (the proportions, stone and crystal cut in facets with \`m.rock\` and \`m.hull\`, how much detail shows), the light and how large things are drawn. Name the three differences that matter most and fix them, in the models, in \`game.look\` and in \`worldLook\`.`
     );
   }
+  lines.push(...sheetLines(inspected.sheets));
   return lines;
 }
 

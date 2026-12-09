@@ -25,7 +25,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // The first kit: parts placed against each other, one mesh of one material for each kind.
   '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d',
   // Materials, shading, faceted rocks and hulls and the world look, before the kit said its version.
-  '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743'
+  '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743',
+  // Kit version 2: the same, saying its version.
+  'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887'
 ]);
 
 /** The kit as Wing writes it into a game. */
