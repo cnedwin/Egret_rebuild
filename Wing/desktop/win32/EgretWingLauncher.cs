@@ -17,9 +17,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Desktop Studio")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("0.7.0.0")]
-[assembly: AssemblyFileVersion("0.7.0.1")]
-[assembly: AssemblyInformationalVersion("0.7.0-beta.1")]
+[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyFileVersion("0.9.0.1")]
+[assembly: AssemblyInformationalVersion("0.9.0-beta.1")]
 
 namespace EgretWingDesktop
 {

@@ -42,7 +42,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ## Quick Start
 
-Wing 0.7 Beta (`0.7.0-beta.1`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
+Wing 0.9 Beta (`0.9.0-beta.1`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
