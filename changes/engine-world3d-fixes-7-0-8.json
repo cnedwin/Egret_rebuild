@@ -1,11 +1,11 @@
 {
   "date": "2026-12-09",
   "en": {
-    "title": "World3D fixes: cloned skinned characters, slopes, sRGB compressed textures and shadow edges",
-    "body": "A cloned skinned character now moves on its own copied bones instead of drawing over the original and mirroring its animation. A bare CharacterController3D no longer creeps downhill when pressed against a walkable slope, and still slides off steeper ones. supportsCompressedFormat takes an optional colour space, and the Basis adapter passes the file's, so an sRGB texture on a WebGL2 device without sRGB S3TC gets another format or plain RGBA instead of a failed upload. Shadow filter taps stay half a texel inside their atlas tile, so a filter radius below half a texel no longer reads a neighbouring light's tile. The fog documentation now states that linear fog follows a smoothstep curve and exponential fog is the squared exponential."
+    "title": "World3D fixes: cloned skinned characters, slopes and sRGB compressed textures",
+    "body": "A cloned skinned character now moves on its own copied bones instead of drawing over the original and mirroring its animation. A bare CharacterController3D no longer creeps downhill when pressed against a walkable slope, and still slides off steeper ones. supportsCompressedFormat takes an optional colour space, and the Basis adapter passes the file's, so an sRGB texture on a WebGL2 device without sRGB S3TC gets another format or plain RGBA instead of a failed upload. The documentation now states that `shadow.mapSize` does not change a light's shadow tile yet, that linear fog follows a smoothstep curve and that exponential fog is the squared exponential."
   },
   "zh": {
-    "title": "World3D 修复：克隆蒙皮角色、坡面、sRGB 压缩纹理与阴影边缘",
-    "body": "克隆出的蒙皮角色现在由自己复制出的骨骼驱动，不再叠画在原角色上并跟随其动画。单独使用的 CharacterController3D 压在可行走的坡面上时不再沿坡下滑，在更陡的坡上仍会滑下。supportsCompressedFormat 增加可选的色彩空间参数，Basis 适配函数传入文件自身的色彩空间，因此在缺少 sRGB S3TC 的 WebGL2 设备上，sRGB 纹理会改用其他格式或普通 RGBA，而不是上传失败。阴影过滤的采样点留在图集图块内半个纹素，过滤半径小于半个纹素时不再读到相邻灯光的图块。雾的文档改为说明线性雾按 smoothstep 曲线变化、指数雾为平方指数。"
+    "title": "World3D 修复：克隆蒙皮角色、坡面与 sRGB 压缩纹理",
+    "body": "克隆出的蒙皮角色现在由自己复制出的骨骼驱动，不再叠画在原角色上并跟随其动画。单独使用的 CharacterController3D 压在可行走的坡面上时不再沿坡下滑，在更陡的坡上仍会滑下。supportsCompressedFormat 增加可选的色彩空间参数，Basis 适配函数传入文件自身的色彩空间，因此在缺少 sRGB S3TC 的 WebGL2 设备上，sRGB 纹理会改用其他格式或普通 RGBA，而不是上传失败。文档现在说明 `shadow.mapSize` 目前还不会改变灯光的阴影图块，线性雾按 smoothstep 曲线变化，指数雾为平方指数。"
   }
 }

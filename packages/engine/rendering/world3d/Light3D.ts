@@ -19,7 +19,10 @@ export const LIGHT3D_LIMITS = Object.freeze({
 
 /** How a light casts shadows: its map size, biases, range, extent, softness and cascades. */
 export interface LightShadow3D {
-  /** Edge of this light's square tile in the shared shadow atlas, in texels. */
+  /**
+   * The edge, in texels, asked for this light's square tile in the shared shadow atlas. Renderers do not read it yet:
+   * every shadow light takes a quarter of the atlas, whose edge the renderer's quality sets.
+   */
   mapSize: number;
   /** Constant depth offset against shadow acne. */
   bias: number;
