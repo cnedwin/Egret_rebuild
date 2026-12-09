@@ -1082,29 +1082,31 @@ async function clipOfCanvas(browser, { target, width, height, seconds, file, pos
     // taken rejects it, and the build must not hear of that. A page evaluation has no time limit of its own.
     const recording = settledWithin(
       page.evaluate(async ms => {
-      const canvas = window.__wingController?.runtime?.rawGame?.canvas || document.querySelector('canvas');
-      if (!canvas?.captureStream || typeof MediaRecorder === 'undefined') return { error: '页面里没有可以录制的画布' };
-      const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(kind =>
-        MediaRecorder.isTypeSupported(kind)
-      );
-      if (!type) return { error: '浏览器不能录制 WebM' };
-      const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 1_600_000 });
-      const chunks = [];
-      recorder.ondataavailable = event => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      const stopped = new Promise(resolve => {
-        recorder.onstop = resolve;
-      });
-      recorder.start(1000);
-      await new Promise(resolve => setTimeout(resolve, ms));
-      recorder.stop();
-      await stopped;
-      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-      let text = '';
-      for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-      return { data: btoa(text), width: canvas.width, height: canvas.height };
-    }, seconds * 1000),
+        const canvas = window.__wingController?.runtime?.rawGame?.canvas || document.querySelector('canvas');
+        if (!canvas?.captureStream || typeof MediaRecorder === 'undefined')
+          return { error: '页面里没有可以录制的画布' };
+        const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(kind =>
+          MediaRecorder.isTypeSupported(kind)
+        );
+        if (!type) return { error: '浏览器不能录制 WebM' };
+        const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 1_600_000 });
+        const chunks = [];
+        recorder.ondataavailable = event => {
+          if (event.data.size) chunks.push(event.data);
+        };
+        const stopped = new Promise(resolve => {
+          recorder.onstop = resolve;
+        });
+        recorder.start(1000);
+        await new Promise(resolve => setTimeout(resolve, ms));
+        recorder.stop();
+        await stopped;
+        const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+        let text = '';
+        for (let at = 0; at < bytes.length; at += 0x8000)
+          text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+        return { data: btoa(text), width: canvas.width, height: canvas.height };
+      }, seconds * 1000),
       seconds * 1000 + timeoutMs,
       { error: '录制没有在时限内结束' }
     );

@@ -3,7 +3,9 @@
 // once it is written whole and passed over when it is tiny, blank or nearly the one before; the copy's changed files,
 // for the stage's version being made; the bounds of a film and of the films a game keeps; a film that outlives the
 // copy and moves into its game; a clip of each step, recorded in a browser and bounded; what the workbench is told of
-// it; and none of it in an export, a snapshot or a template.
+// it; none of it in an export, a snapshot, a fork or a template; nothing of it that fails or holds up a build: a page
+// gone while it records, a film another program holds open, a picture file too large; its pictures developed in a
+// worker thread; and the version being made keeping its databases and caches apart from the game's.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -540,6 +542,11 @@ test('the film is served to the workbench, a clip by ranges, and nothing outside
   assert.doesNotMatch(outside.headers.get('content-type') || '', /^image\//);
   assert.equal((await fetch(`${app.url}/api/builds/${job.id}/film/p/..%2F..%2Fbuilds.json`)).status >= 400, true);
   assert.equal((await fetch(`${app.url}/api/builds/no-such-build-1/film`)).status, 404);
+  // Nor is it to another site's page.
+  const foreign = await fetch(`${app.url}/api/builds/${job.id}/film/${taken.full}`, {
+    headers: { 'Sec-Fetch-Site': 'cross-site' }
+  });
+  assert.equal(foreign.status, 403);
 
   // Once the build ends its film is in the game, and still served, by the game's name when Wing forgets the build.
   await app.jobs.run(app.jobs.jobs.get(job.id), async () => ({}));
@@ -618,7 +625,8 @@ function unhandledRejections(t) {
  */
 function vanishingBrowser({ hang = false } = {}) {
   const closed = () => new Error('page.evaluate: Target page, context or browser has been closed');
-  const later = (ms, error) => new Promise((resolve, reject) => setTimeout(() => (error ? reject(error) : resolve()), ms));
+  const later = (ms, error) =>
+    new Promise((resolve, reject) => setTimeout(() => (error ? reject(error) : resolve()), ms));
   let evaluations = 0;
   const page = {
     setDefaultTimeout() {},
@@ -629,7 +637,8 @@ function vanishingBrowser({ hang = false } = {}) {
       if (++evaluations === 1) return '';
       return hang ? new Promise(() => {}) : later(60, closed());
     },
-    waitForTimeout: ms => later(evaluations < 2 || hang ? Math.min(ms, 5) : 10, evaluations < 2 || hang ? null : closed()),
+    waitForTimeout: ms =>
+      later(evaluations < 2 || hang ? Math.min(ms, 5) : 10, evaluations < 2 || hang ? null : closed()),
     screenshot: async () => {},
     close: async () => {}
   };
@@ -776,7 +785,8 @@ test('a film a program really holds open on Windows is left for later, and Wing 
   const home = tempDir(t, 'film-locked');
   withHome(t, home);
   const [held, second] = homelessFilms(home);
-  const locked = path.join(held, 'p', '0001.png');
+  // The oldest film's index is held open, sharing reading only: it is read, and it cannot be removed.
+  const locked = path.join(held, 'index.json');
   const holder = spawn(
     'powershell.exe',
     [
@@ -787,28 +797,44 @@ test('a film a program really holds open on Windows is left for later, and Wing 
     ],
     { stdio: ['ignore', 'pipe', 'ignore'] }
   );
-  t.after(() => holder.kill());
+  const released = once(holder, 'exit');
   await new Promise((resolve, reject) => {
     holder.stdout.on('data', data => String(data).includes('held') && resolve());
     holder.on('exit', () => reject(new Error('the file could not be held open')));
   });
-  write(
-    path.join(home, 'builds.json'),
-    JSON.stringify({
-      builds: [
-        { id: 'build-new-0011', kind: 'create', state: 'failed', startedAt: 9000, endedAt: 9500, notes: [], stages: {} }
-      ]
-    })
-  );
-  const gamesRoot = path.join(home, 'games');
-  fs.mkdirSync(gamesRoot, { recursive: true });
-  const app = await createWingServer({ gamesRoot, port: 0 });
-  t.after(() => app.close());
-  assert.equal(fs.existsSync(second), false);
-  assert.ok(fs.existsSync(locked));
-  assert.doesNotThrow(() =>
-    app.films.settle({ id: 'build-new-0012', state: 'failed', projectId: null, endedAt: Date.now() })
-  );
+  try {
+    const films = new BuildFilms({ home });
+    assert.doesNotThrow(() =>
+      films.settle({ id: 'build-new-0009', state: 'failed', projectId: null, endedAt: Date.now() })
+    );
+    assert.equal(fs.existsSync(second), false);
+    assert.ok(fs.existsSync(locked));
+    // Wing settles every recent build as it starts, the film held still the oldest.
+    write(
+      path.join(home, 'builds.json'),
+      JSON.stringify({
+        builds: [
+          {
+            id: 'build-new-0011',
+            kind: 'create',
+            state: 'failed',
+            startedAt: 9000,
+            endedAt: 9500,
+            notes: [],
+            stages: {}
+          }
+        ]
+      })
+    );
+    const gamesRoot = path.join(home, 'games');
+    fs.mkdirSync(gamesRoot, { recursive: true });
+    const app = await createWingServer({ gamesRoot, port: 0 });
+    await app.close();
+    assert.ok(fs.existsSync(locked));
+  } finally {
+    holder.kill();
+    await released;
+  }
 });
 
 test('a picture file larger than a film takes is passed over by its size, never read', async t => {
@@ -878,8 +904,7 @@ function noisy(seed, width = 960, height = 540) {
 
 /** What a development comes to, its pictures told by their lengths and digests, to be compared. */
 function plain(result) {
-  const told = bytes =>
-    bytes ? `${bytes.length}:${crypto.createHash('sha256').update(bytes).digest('hex')}` : bytes;
+  const told = bytes => (bytes ? `${bytes.length}:${crypto.createHash('sha256').update(bytes).digest('hex')}` : bytes);
   return result.skipped ? { ...result } : { look: result.look, full: told(result.full), thumb: told(result.thumb) };
 }
 
@@ -898,7 +923,11 @@ test('a picture is developed in a worker as on the server’s thread, and on the
     const options = { ...header, recent: bytes === pictures[3] ? recent : [], keepAsJpeg: bytes.length > 600 * 1024 };
     const here = plain(developPicture(bytes, options));
     for (const [name, developer] of Object.entries(developers)) {
-      assert.deepEqual(plain(await developer.develop(bytes, options)), here, `${name} ${header.width}x${header.height}`);
+      assert.deepEqual(
+        plain(await developer.develop(bytes, options)),
+        here,
+        `${name} ${header.width}x${header.height}`
+      );
     }
   }
   // The large opaque picture is kept as a JPEG of its size, the blank one and the near repeat are passed over.

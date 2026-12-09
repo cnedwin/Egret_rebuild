@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Watching a build in Wing no longer fails, holds up or slows the build",
+    "body": "A step's clip whose page crashes or closes while it records is now passed over instead of ending the whole build, and a recording that never finishes is given up within its time. A film another program holds open (an image viewer, an indexer) no longer keeps Wing from starting or a finished build from being told; it is left and removed later. A picture file over 12 MB is passed over by its size without being read, and a fork of a game no longer copies the films of its builds. The version being made, played on the stage, now keeps its IndexedDB databases and caches apart from the game's own, as it did its local storage, and Alt+P no longer pauses it for editing that would be lost. Pictures are now decoded and made small in a worker thread of the build's: the server's thread, which a 960 × 540 picture held for 100 to 170 ms and a 1080 × 1920 one for 350 to 570 ms, is now free while they are developed: the longest pause measured on Windows, about 16 ms, is the timer's own tick when idle. The pictures kept are the same."
+  },
+  "zh": {
+    "title": "在 Wing 里看构建进行，不再让构建失败、卡住或变慢",
+    "body": "录制某一步片段时页面崩溃或关闭，现在只会丢掉这段片段，不再让整个构建失败；一直录不完的录制也会在时限内放弃。其他程序（看图软件、索引服务）正打开着某次构建的文件时，Wing 照常启动，构建结束也照常通知，这份文件留到之后再删。超过 12 MB 的图片文件按大小直接略过、不读取；克隆游戏时不再复制它历次构建的截图和片段。舞台上播放的制作中版本，现在像 localStorage 一样，也把 IndexedDB 数据库和缓存与游戏本身分开；Alt+P 不再把它暂停进编辑，以免编辑白做。图片的解码和缩略图现在在这次构建自己的工作线程里完成：原本一张 960 × 540 的图会占住服务器主线程 100 到 170 毫秒，1080 × 1920 的占 350 到 570 毫秒；现在处理图片时，在 Windows 上测得主线程最长的停顿约 16 毫秒，与空闲时计时器本身的间隔相同。保留下来的图片完全相同。"
+  }
+}
