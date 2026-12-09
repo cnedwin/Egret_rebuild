@@ -615,3 +615,323 @@ test('PA18 alignToDirection turns each particle to the way it sets off, with rot
     assert.deepEqual(corner, [2, -2]);
     assert.throws(() => make({ alignToDirection: 'yes' }), coded('PARTICLE_OPTIONS_INVALID'));
   }));
+
+// The emitter's own clock in these cases: what is due at a time and how old it is then.
+const sortedBy = (list, key) => [...list].sort((a, b) => a[key] - b[key]);
+/** The largest gap between the empirical distributions of two samples (two-sample Kolmogorov-Smirnov distance). */
+function distance(a, b) {
+  const x = [...a].sort((p, q) => p - q),
+    y = [...b].sort((p, q) => p - q);
+  let i = 0,
+    j = 0,
+    most = 0;
+  while (i < x.length && j < y.length) {
+    const v = Math.min(x[i], y[j]);
+    while (i < x.length && x[i] <= v) i++;
+    while (j < y.length && y[j] <= v) j++;
+    most = Math.max(most, Math.abs(i / x.length - j / y.length));
+  }
+  return most;
+}
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+test('PA19 an update spreads what it emits over its step: at 10 and 60 updates a second the ages and places are the same', async () =>
+  fixture(({ make }) => {
+    // A rate whose particles never fall due exactly at the end of a step of either length.
+    const rate = 43.7,
+      options = {
+        rate,
+        lifetime: 2,
+        speed: [20, 80],
+        angle: [0, 360],
+        shape: { kind: 'circle', radius: 5 },
+        maxParticles: 4096,
+        seed: 19
+      };
+    const run = (steps, seconds) => {
+      const emitter = make(options);
+      emitter.x = 100;
+      emitter.y = 50;
+      for (let i = 0; i < steps; i++) emitter.update(seconds);
+      return sortedBy(
+        emitter.particles().map(p => ({ age: p.age * 2, x: p.x, y: p.y, vx: p.vx, vy: p.vy })),
+        'age'
+      );
+    };
+    const slow = run(25, 0.1),
+      fast = run(150, 1 / 60);
+    // The k-th particle is due k / rate seconds in, and is 2.5 - k / rate seconds old at 2.5; those of 2 and more died.
+    const due = [];
+    for (let k = Math.floor(2.5 * rate); k / rate > 0.5; k--) due.push(2.5 - k / rate);
+    assert.equal(slow.length, due.length);
+    assert.equal(fast.length, due.length);
+    for (let i = 0; i < due.length; i++) {
+      near(slow[i].age, due[i], 'age at 10 a second, particle ' + i, 1e-9);
+      near(fast[i].age, due[i], 'age at 60 a second, particle ' + i, 1e-9);
+      // The same seed picks the same for the k-th particle whatever the steps; with no force it moves straight on.
+      for (const key of ['x', 'y', 'vx', 'vy']) near(slow[i][key], fast[i][key], key + ' of particle ' + i, 1e-9);
+    }
+    // No two are born at the same moment, so none share a place: the step leaves no clumps.
+    const places = new Set(slow.map(p => Math.round(p.x * 1e6) + ':' + Math.round(p.y * 1e6)));
+    assert.equal(places.size, slow.length);
+  }));
+
+test('PA20 under gravity and drag, 10 and 60 updates a second give the same ages and the same spread of places', async () =>
+  fixture(({ make }) => {
+    // At one speed, the particles of one moment lie on one ring about the emitter: born together at the end of each long
+    // step, they would make rings a step apart.
+    const options = {
+      rate: 317.3,
+      lifetime: 1.2,
+      speed: 80,
+      angle: [0, 360],
+      gravity: { x: 0, y: 30 },
+      drag: 0.5,
+      maxParticles: 4096,
+      seed: 20
+    };
+    const run = (steps, seconds) => {
+      const emitter = make(options);
+      for (let i = 0; i < steps; i++) emitter.update(seconds);
+      return emitter.particles();
+    };
+    const slow = run(30, 0.1),
+      fast = run(180, 1 / 60);
+    assert.ok(slow.length > 300, String(slow.length));
+    assert.equal(slow.length, fast.length);
+    // Each is born at the same moment whatever the steps, so the ages are the same, one by one.
+    const ages = list => list.map(p => p.age * 1.2).sort((a, b) => a - b),
+      slowAges = ages(slow),
+      fastAges = ages(fast);
+    for (let i = 0; i < slowAges.length; i++) near(slowAges[i], fastAges[i], 'age ' + i, 1e-9);
+    assert.equal(new Set(slowAges).size, slowAges.length, 'no two share an age');
+    // The places are spread alike: how far they are from the emitter is distributed alike, and no gap opens between
+    // rings. What differs is how finely their motion was stepped, as for any particle already alive.
+    const reach = list => list.map(p => Math.hypot(p.x, p.y)),
+      widest = values => {
+        const sorted = [...values].sort((a, b) => a - b);
+        let most = 0;
+        for (let i = 1; i < sorted.length; i++) most = Math.max(most, sorted[i] - sorted[i - 1]);
+        return most;
+      };
+    assert.ok(distance(reach(slow), reach(fast)) < 0.055, 'reach ' + distance(reach(slow), reach(fast)));
+    near(mean(reach(slow)), mean(reach(fast)), 'mean reach', 1.5);
+    assert.ok(
+      widest(reach(slow)) < 1.25 * widest(reach(fast)),
+      'widest gap ' + widest(reach(slow)) + ' and ' + widest(reach(fast))
+    );
+  }));
+
+test('PA21 a moving emitter lays what it emits along its path; the first update after it is made, started or cleared has none', async () =>
+  fixture(({ make }) => {
+    // From 0.1 seconds in, the emitter moves 100 across and 50 down a second; particles keep the place they are born at.
+    const run = (steps, seconds) => {
+      const emitter = make({ rate: 20, lifetime: 10, speed: 0, maxParticles: 1000 });
+      emitter.update(0.1);
+      for (let i = 1; i <= steps; i++) {
+        emitter.x = (100 * i * 1) / (steps / 1);
+        emitter.y = (50 * i) / steps;
+        emitter.update(seconds);
+      }
+      return sortedBy(
+        emitter.particles().map(p => ({ age: p.age * 10, x: p.x, y: p.y })),
+        'age'
+      );
+    };
+    for (const [steps, seconds] of [
+      [10, 0.1],
+      [60, 1 / 60]
+    ]) {
+      const laid = run(steps, seconds);
+      // The k-th is due at k / 20 seconds and was laid where the emitter was then.
+      assert.equal(laid.length, 22);
+      for (let i = 0; i < laid.length; i++) {
+        const k = 22 - i,
+          moved = Math.max(0, k / 20 - 0.1);
+        near(laid[i].age, 1.1 - k / 20, 'age of ' + k, 1e-9);
+        near(laid[i].x, 100 * moved, 'x of ' + k + ' at ' + steps, 1e-9);
+        near(laid[i].y, 50 * moved, 'y of ' + k + ' at ' + steps, 1e-9);
+      }
+    }
+    // Put somewhere before its first update, it does not lay particles from where it was made.
+    const placed = make({ rate: 20, lifetime: 10, speed: 0 });
+    placed.x = 500;
+    placed.update(0.5);
+    assert.ok(placed.particles().every(p => p.x === 500 && p.y === 0));
+    // Cleared, it forgets where it was; stopped and started, likewise.
+    placed.x = 900;
+    placed.clear();
+    placed.update(0.5);
+    assert.ok(placed.particles().every(p => p.x === 900));
+    placed.stop();
+    placed.update(0.2);
+    placed.x = 1300;
+    placed.start();
+    placed.update(0.5);
+    assert.deepEqual(
+      [...new Set(placed.particles().map(p => p.x))],
+      [900, 1300],
+      'stopped, it laid none on its way'
+    );
+    // Moved while it runs, it lays particles all along the way.
+    placed.x = 1400;
+    placed.update(0.5);
+    const along = placed.particles().filter(p => p.x > 1300);
+    assert.equal(along.length, 10);
+    assert.ok(along.every(p => p.x <= 1400 && p.x > 1300));
+  }));
+
+test('PA22 a particle emitted inside a step is aged and moved for the rest of it, and one whose life ends there is never alive', async () =>
+  fixture(({ make }) => {
+    // Due half a second into a one-second update, it is where a particle burst then would be after half a second.
+    const options = {
+      lifetime: 10,
+      speed: [40, 90],
+      angle: [0, 360],
+      gravity: { x: 5, y: 120 },
+      drag: 0.7,
+      rotation: [0, 90],
+      spin: 30,
+      startScale: 1,
+      endScale: 3,
+      seed: 8
+    };
+    const emitted = make({ ...options, rate: 2 }),
+      burst = make({ ...options, running: false });
+    emitted.x = burst.x = 30;
+    emitted.y = burst.y = -20;
+    emitted.update(1);
+    burst.burst(1);
+    burst.update(0.5);
+    burst.burst(1);
+    assert.deepEqual(emitted.particles(), burst.particles());
+    near(emitted.particles()[0].age, 0.05, 'half a second of ten');
+    // Ten are due in one second; those born more than a quarter of a second before its end have died by then.
+    const brief = make({ rate: 10, lifetime: 0.25, speed: 0 });
+    brief.update(1);
+    assert.deepEqual(
+      [brief.snapshot().alive, brief.snapshot().born, brief.snapshot().refused],
+      [3, 10, 0]
+    );
+    assert.deepEqual(
+      sortedBy(brief.particles(), 'age').map(p => Math.round(p.age * 1e6) / 1e6),
+      [0, 0.4, 0.8]
+    );
+    // A duration that ends inside the step emits only before it ends.
+    const timed = make({ rate: 10, duration: 0.5, lifetime: 100, speed: 0 });
+    timed.update(1);
+    assert.deepEqual(
+      sortedBy(timed.particles(), 'age').map(p => Math.round(p.age * 100 * 1e6) / 1e6),
+      [0.5, 0.6, 0.7, 0.8, 0.9]
+    );
+    assert.equal(timed.running, false);
+    // With room for three, the first three of the step are kept, and the rest refused.
+    const full = make({ rate: 10, lifetime: 100, speed: 0, maxParticles: 3 });
+    full.update(1);
+    assert.deepEqual(
+      sortedBy(full.particles(), 'age').map(p => Math.round(p.age * 100 * 1e6) / 1e6),
+      [0.7, 0.8, 0.9]
+    );
+    assert.equal(full.snapshot().refused, 7);
+  }));
+
+/** Each particle's quad as the mesh should hold it, worked out from what `particles()` reports. */
+function quadsOf(particles, width, height) {
+  const linear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const positions = [],
+    uvs = [],
+    lightColors = [],
+    indices = [];
+  particles.forEach((p, i) => {
+    const hw = (width * p.scale) / 2,
+      hh = (height * p.scale) / 2,
+      a = (p.rotation * Math.PI) / 180,
+      cos = Math.cos(a),
+      sin = Math.sin(a);
+    for (const [cx, cy] of [
+      [-hw, -hh],
+      [hw, -hh],
+      [hw, hh],
+      [-hw, hh]
+    ])
+      positions.push(p.x + cx * cos - cy * sin, p.y + cx * sin + cy * cos);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    const tint = [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255].map(c => linear(c / 255));
+    for (let k = 0; k < 4; k++) lightColors.push(...tint, p.alpha);
+    indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  return { positions, uvs, lightColors, indices };
+}
+function assertClose(actual, expected, label, tolerance) {
+  assert.equal(actual.length, expected.length, label + ' length');
+  for (let i = 0; i < expected.length; i++)
+    assert.ok(Math.abs(actual[i] - expected[i]) <= tolerance, label + '[' + i + ']: ' + actual[i] + ' is not ' + expected[i]);
+}
+
+test('PA23 the mesh is made again at each update from the particles alive as their count rises and falls; one given earlier keeps its values', async () =>
+  fixture(({ make }) => {
+    const width = 6,
+      height = 3,
+      emitter = make({
+        rate: 180,
+        lifetime: [0.05, 0.6],
+        speed: [10, 60],
+        gravity: { x: 0, y: 40 },
+        maxParticles: 300,
+        size: { width, height },
+        startScale: [0.5, 1.5],
+        endScale: [0, 2],
+        rotation: [0, 360],
+        spin: [-90, 90],
+        startColor: 0x20c0f0,
+        endColor: 0xf02040,
+        startAlpha: 0.9,
+        endAlpha: 0.1,
+        seed: 23
+      });
+    const mesh = () => meshOf(emitter);
+    const check = label => {
+      const g = mesh().geometry,
+        expected = quadsOf(emitter.particles(), width, height);
+      assert.equal(g.vertexCount, emitter.alive * 4, label + ' vertices');
+      assertClose(g.positions, expected.positions, label + ' positions', 1e-9);
+      assert.deepEqual(Array.from(g.uvs), expected.uvs, label + ' uvs');
+      assertClose(g.lightColors, expected.lightColors, label + ' colours', 1e-12);
+      assert.deepEqual(Array.from(g.indices), expected.indices, label + ' indices');
+    };
+    const counts = [];
+    let kept, keptValues;
+    const steps = [0.016, 0.016, 0.1, 0.25, 0.005, 0.033, 0.6, 0.016, 0.2, 0.05];
+    for (let round = 0; round < 4; round++)
+      for (let i = 0; i < steps.length; i++) {
+        if (i === 3) {
+          // A burst builds the mesh at once, here up to the most alive.
+          emitter.burst(round === 2 ? 400 : 120 + round * 30);
+          counts.push(emitter.alive);
+          check('round ' + round + ' burst with ' + emitter.alive);
+        }
+        if (i === 6 && round === 1) emitter.stop();
+        if (i === 2 && round === 2) emitter.start();
+        if (i === 8 && round === 3) emitter.clear();
+        emitter.update(steps[i]);
+        counts.push(emitter.alive);
+        const label = 'round ' + round + ' step ' + i + ' with ' + emitter.alive;
+        if (emitter.alive === 0) assert.equal(mesh()?.visible ?? false, false, label);
+        else {
+          assert.equal(mesh().visible, true, label);
+          check(label);
+        }
+        if (kept === undefined && emitter.alive > 100) {
+          kept = mesh().geometry;
+          keptValues = [kept.positions, kept.uvs, kept.lightColors, kept.indices].map(list => Array.from(list));
+        }
+      }
+    // The counts went up and down, to none and to the most, so the mesh was made at many sizes.
+    assert.ok(counts.includes(0) && counts.includes(300), counts.join(' '));
+    assert.ok(new Set(counts).size > 15, counts.join(' '));
+    assert.deepEqual(
+      [kept.positions, kept.uvs, kept.lightColors, kept.indices].map(list => Array.from(list)),
+      keptValues,
+      'a mesh published earlier does not change with later updates'
+    );
+  }));

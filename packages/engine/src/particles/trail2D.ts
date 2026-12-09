@@ -119,40 +119,86 @@ export function createTrail2D(options: Trail2DOptions = {}): Trail2D {
     if (finite(x) && finite(y)) moveHead(x, y);
   }
 
-  /** The points to draw, the head first: the head itself while it lays points and has moved on from the newest. */
-  function samples(): { xs: number[]; ys: number[]; ts: number[] } {
-    const xs: number[] = [],
-      ys: number[] = [],
-      ts: number[] = [];
+  // What the ribbon is drawn from, kept from one update to the next: the samples (the head and the points), their edges
+  // and the mesh's arrays. They grow, doubling up to the most points and the head, when there are more samples than they
+  // hold. The triangles are the same for every stretch, and so is the image's coordinate across the ribbon, 0 on the
+  // left edge and 1 on the right; both are written once. The views handed to the geometry are made again only when the
+  // count of samples drawn changes.
+  let room = 0,
+    xs = new Float64Array(0),
+    ys = new Float64Array(0),
+    ts = new Float64Array(0),
+    along = new Float64Array(0),
+    edges = new Float64Array(0),
+    uvs = new Float64Array(0),
+    lightColors = new Float64Array(0),
+    indices = new Uint32Array(0),
+    viewed = -1,
+    views = { positions: edges, uvs, lightColors, indices };
+  function hold(samples: number): void {
+    if (samples <= room) return;
+    const size = Math.min(maxPoints + 1, Math.max(samples, room * 2, 16));
+    xs = new Float64Array(size);
+    ys = new Float64Array(size);
+    ts = new Float64Array(size);
+    along = new Float64Array(size);
+    edges = new Float64Array(size * 4);
+    uvs = new Float64Array(size * 4);
+    lightColors = new Float64Array(size * 8);
+    indices = new Uint32Array((size - 1) * 6);
+    for (let i = 0; i < size; i++) uvs[i * 4 + 3] = 1;
+    for (let i = 0; i + 1 < size; i++) {
+      const a = i * 2,
+        at = i * 6;
+      indices[at] = indices[at + 3] = a;
+      indices[at + 1] = a + 1;
+      indices[at + 2] = indices[at + 4] = a + 3;
+      indices[at + 5] = a + 2;
+    }
+    room = size;
+    viewed = -1;
+  }
+  /** The tint `t` of the way from the head to the tail, as 0xRRGGBB. */
+  function tint(t: number): number {
+    return (
+      (Math.round(mix(byte(startColor, 16), byte(endColor, 16), t)) << 16) |
+      (Math.round(mix(byte(startColor, 8), byte(endColor, 8), t)) << 8) |
+      Math.round(mix(byte(startColor, 0), byte(endColor, 0), t))
+    );
+  }
+  /**
+   * Writes the samples to draw, the head first, and gives their count: the head itself while it lays points and has
+   * moved on from the newest, then each point from the newest to the oldest.
+   */
+  function sample(): number {
+    hold(count + 1);
+    let n = 0;
     if (count > 0 && emitting) {
       const at = row(count - 1);
       if (data[at + X] !== headX || data[at + Y] !== headY) {
-        xs.push(headX);
-        ys.push(headY);
-        ts.push(0);
+        xs[0] = headX;
+        ys[0] = headY;
+        ts[0] = 0;
+        n = 1;
       }
     }
-    for (let i = count - 1; i >= 0; i--) {
+    for (let i = count - 1; i >= 0; i--, n++) {
       const at = row(i);
-      xs.push(data[at + X]!);
-      ys.push(data[at + Y]!);
-      ts.push(Math.min(1, data[at + AGE]! / lifetime));
+      xs[n] = data[at + X]!;
+      ys[n] = data[at + Y]!;
+      ts[n] = Math.min(1, data[at + AGE]! / lifetime);
     }
-    return { xs, ys, ts };
+    return n;
   }
   /** Builds the ribbon again from the points kept; with fewer than two it is hidden and keeps what it had. */
   function draw(): void {
-    const { xs, ys, ts } = samples(),
-      n = xs.length;
+    const n = sample();
     if (n < 2) {
       if (mesh !== undefined) mesh.visible = false;
       if (shape !== undefined) shape.visible = false;
       return;
     }
-    // Both edges of the ribbon at each point, across the direction it runs there.
-    const left = new Float64Array(n * 2),
-      right = new Float64Array(n * 2),
-      along = new Float64Array(n);
+    // Both edges of the ribbon at each point, across the direction it runs there: left, then right, as x and y.
     let nx = 0,
       ny = 1;
     for (let i = 0; i < n; i++) {
@@ -166,17 +212,14 @@ export function createTrail2D(options: Trail2DOptions = {}): Trail2D {
         nx = -dy / length;
         ny = dx / length;
       }
-      const half = mix(startWidth, endWidth, ts[i]!) / 2;
-      left[i * 2] = xs[i]! + nx * half;
-      left[i * 2 + 1] = ys[i]! + ny * half;
-      right[i * 2] = xs[i]! - nx * half;
-      right[i * 2 + 1] = ys[i]! - ny * half;
+      const half = mix(startWidth, endWidth, ts[i]!) / 2,
+        e = i * 4;
+      edges[e] = xs[i]! + nx * half;
+      edges[e + 1] = ys[i]! + ny * half;
+      edges[e + 2] = xs[i]! - nx * half;
+      edges[e + 3] = ys[i]! - ny * half;
       along[i] = i === 0 ? 0 : along[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!);
     }
-    const tint = (t: number): number =>
-      (Math.round(mix(byte(startColor, 16), byte(endColor, 16), t)) << 16) |
-      (Math.round(mix(byte(startColor, 8), byte(endColor, 8), t)) << 8) |
-      Math.round(mix(byte(startColor, 0), byte(endColor, 0), t));
     if (lease === undefined) {
       // A plain ribbon: one filled quadrilateral for each stretch between two points, in the tint and alpha of its middle.
       if (shape === undefined) {
@@ -186,41 +229,48 @@ export function createTrail2D(options: Trail2DOptions = {}): Trail2D {
       const graphics = shape.graphics.clear();
       for (let i = 0; i + 1 < n; i++) {
         const t = (ts[i]! + ts[i + 1]!) / 2,
-          alpha = mix(startAlpha, endAlpha, t);
+          alpha = mix(startAlpha, endAlpha, t),
+          e = i * 4;
         if (alpha <= 0) continue;
         graphics
           .beginFill(tint(t), alpha)
-          .moveTo(left[i * 2]!, left[i * 2 + 1]!)
-          .lineTo(left[i * 2 + 2]!, left[i * 2 + 3]!)
-          .lineTo(right[i * 2 + 2]!, right[i * 2 + 3]!)
-          .lineTo(right[i * 2]!, right[i * 2 + 1]!)
+          .moveTo(edges[e]!, edges[e + 1]!)
+          .lineTo(edges[e + 4]!, edges[e + 5]!)
+          .lineTo(edges[e + 6]!, edges[e + 7]!)
+          .lineTo(edges[e + 2]!, edges[e + 3]!)
           .endFill();
       }
       shape.visible = true;
       return;
     }
-    const positions = new Float64Array(n * 4),
-      uvs = new Float64Array(n * 4),
-      lightColors = new Float64Array(n * 8),
-      indices = new Uint32Array((n - 1) * 6);
+    // The edges are the positions as they are: two vertices a point, left then right.
     const total = along[n - 1]!;
     for (let i = 0; i < n; i++) {
-      positions.set([left[i * 2]!, left[i * 2 + 1]!, right[i * 2]!, right[i * 2 + 1]!], i * 4);
       const u = total > 0 ? along[i]! / total : 0;
-      uvs.set([u, 0, u, 1], i * 4);
+      uvs[i * 4] = uvs[i * 4 + 2] = u;
       // The tint as it is seen, in the linear light the renderer multiplies a texture by.
       const rgb = tint(ts[i]!),
         alpha = mix(startAlpha, endAlpha, ts[i]!),
         r = decodeSRGBByte(byte(rgb, 16)),
         g = decodeSRGBByte(byte(rgb, 8)),
-        b = decodeSRGBByte(byte(rgb, 0));
-      lightColors.set([r, g, b, alpha, r, g, b, alpha], i * 8);
+        b = decodeSRGBByte(byte(rgb, 0)),
+        c = i * 8;
+      lightColors[c] = lightColors[c + 4] = r;
+      lightColors[c + 1] = lightColors[c + 5] = g;
+      lightColors[c + 2] = lightColors[c + 6] = b;
+      lightColors[c + 3] = lightColors[c + 7] = alpha;
     }
-    for (let i = 0; i + 1 < n; i++) {
-      const a = i * 2;
-      indices.set([a, a + 1, a + 3, a, a + 3, a + 2], i * 6);
+    if (viewed !== n) {
+      views = {
+        positions: edges.subarray(0, n * 4),
+        uvs: uvs.subarray(0, n * 4),
+        lightColors: lightColors.subarray(0, n * 8),
+        indices: indices.subarray(0, (n - 1) * 6)
+      };
+      viewed = n;
     }
-    const geometry = createTexturedGeometry2D({ positions, uvs, lightColors, indices });
+    // The geometry copies what it is given, so these arrays are written again at the next update.
+    const geometry = createTexturedGeometry2D(views);
     if (mesh === undefined) {
       mesh = new Mesh2D(lease, geometry);
       display.addChild(mesh);
