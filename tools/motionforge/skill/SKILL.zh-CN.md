@@ -5,7 +5,7 @@ description: Use when a 2D game character needs skeletal animation — cutting o
 
 # MotionForge 角色骨骼动画
 
-把角色原画和游戏需求做成可编辑的部件、带加权网格的骨架以及游戏需要的动作，并交付运行时文件、预览和验收证据。默认输出 Spine JSON 4.3；需要 4.1 的运行时可加 `--spine 4.1`。MotionForge 只需要 Node 20 或更新版本：无需安装依赖包，也不需要 Spine 运行时，因为预览和检查使用它自己的求值器。
+把角色原画和游戏需求做成可编辑的部件、带加权网格的骨架以及游戏需要的动作，并交付运行时文件、预览和验收证据。默认输出 Spine JSON 4.3；需要 4.1 的运行时可加 `--spine 4.1`。该版本的官方 Spine 运行时是基准：每次构建都会用它加载并播放输出，只有通过后候选才能发布。MotionForge 本身只需要 Node 20 或更新版本，无需安装依赖包；构建时用 `--spine-runtime` 提供官方运行时——目标版本的 `@esotericsoftware/spine-core` 包，或来自正版 Spine 发行包的 Spine Web Player 脚本，例如 `spine-player-4.1.56.min.js`——除非构建所在位置已安装该版本的 spine-core。
 
 在本目录运行命令：`node scripts/bin/motionforge.mjs <命令>`。
 
@@ -34,7 +34,7 @@ description: Use when a 2D game character needs skeletal animation — cutting o
 
 然后阅读[检查与交付](references/qa-and-delivery.zh-CN.md)：
 
-1. 阅读 `build-report.json` 和 `qa/geometry.json`：静止姿势与原画逐像素一致；30 Hz 和 60 Hz 下没有加权三角形翻转或塌陷；动作按需求的要求起止；小臂宽度保持。修改部件、权重或关键帧后重新构建。
+1. 阅读 `build-report.json`、`qa/runtime.json` 和 `qa/geometry.json`：官方 Spine 运行时加载了骨架，播放每段动作时几何有限、没有翻转，事件符合预期；静止姿势与原画逐像素一致；30 Hz 和 60 Hz 下没有加权三角形翻转或塌陷；动作按需求的要求起止；小臂宽度保持。修改部件、权重或关键帧后重新构建。
 2. 打开 `preview/index.html`。以正常速度和慢速播放每段动作，逐帧查看极限姿势及其前后帧，在关节处打开网格叠加，保存截帧作为证据。
 3. 把看到的情况连同截图写进 `qa/visual-review.json`。没能看到的项目保留 `pending`。
 4. 正式交付前运行 `node scripts/bin/motionforge.mjs release-check job/build`。

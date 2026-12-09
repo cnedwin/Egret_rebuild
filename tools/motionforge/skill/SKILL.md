@@ -5,7 +5,7 @@ description: Use when a 2D game character needs skeletal animation — cutting o
 
 # MotionForge character animation
 
-Turn a character illustration and the game's needs into editable parts, a skeleton with weighted meshes, and the clips the game asks for, then deliver runtime files with a preview and evidence. Output is Spine JSON 4.3 by default; pass `--spine 4.1` for a runtime that needs 4.1. MotionForge needs only Node 20 or newer: no packages to install and no Spine runtime, because its preview and checks use its own evaluator.
+Turn a character illustration and the game's needs into editable parts, a skeleton with weighted meshes, and the clips the game asks for, then deliver runtime files with a preview and evidence. Output is Spine JSON 4.3 by default; pass `--spine 4.1` for a runtime that needs 4.1. The official Spine runtime of that version is the reference: every build is loaded and played with it, and a candidate is released only after it passes. MotionForge itself needs Node 20 or newer and no packages; give the build the official runtime with `--spine-runtime` — the `@esotericsoftware/spine-core` package of the target version, or a Spine Web Player script such as `spine-player-4.1.56.min.js` from a licensed Spine distribution — unless spine-core of that version is installed where the build runs.
 
 Commands run from this folder: `node scripts/bin/motionforge.mjs <command>`.
 
@@ -34,7 +34,7 @@ Build: `node scripts/bin/motionforge.mjs build job` (add `--output job/build-2` 
 
 Then read [checks and delivery](references/qa-and-delivery.md):
 
-1. Read `build-report.json` and `qa/geometry.json`: the rest pose rebuilds the art pixel for pixel; no weighted triangle turns over or collapses at 30 or 60 Hz; clips start and end where the brief says; forearm widths hold. Fix the part, the weight or the key and build again.
+1. Read `build-report.json`, `qa/runtime.json` and `qa/geometry.json`: the official Spine runtime loaded the rig and played every clip with finite, unturned geometry and the expected events; the rest pose rebuilds the art pixel for pixel; no weighted triangle turns over or collapses at 30 or 60 Hz; clips start and end where the brief says; forearm widths hold. Fix the part, the weight or the key and build again.
 2. Open `preview/index.html`. Play every clip at speed and slowed, step through extremes and their neighbours, turn on the mesh overlay at joints, save frames as evidence.
 3. Write what you saw into `qa/visual-review.json` with the captures. Leave an item `pending` when it could not be seen.
 4. Before calling it delivered, run `node scripts/bin/motionforge.mjs release-check job/build`.

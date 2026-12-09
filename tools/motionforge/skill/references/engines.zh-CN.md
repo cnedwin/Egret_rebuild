@@ -4,9 +4,9 @@
 
 默认输出 Spine JSON 4.3；需要 4.1 的运行时可用 `--spine 4.1`（或在 `job.json` 中写 `"spine": "4.1"`）。版本头写的是检查格式时所用的 Spine Core 版本（4.3.13 或 4.1.24），不是 Editor 版本。MotionForge 只写两个版本读法相同的子集：骨骼、插槽、区域和加权网格附件、旋转/平移/缩放/切变时间轴、附件和颜色切换、网格变形关键帧、绘制顺序和事件；不包含约束和物理。
 
-## 许可
+## 官方 Spine 运行时是基准
 
-MotionForge 采用 Apache-2.0，它的预览和检查也是，因为两者使用它自己的求值器。用官方 Spine 运行时播放输出受 Spine 运行时许可约束，该许可要求基于这些运行时的产品的每位用户都持有 Spine Editor 许可。在用官方运行时发布游戏之前请阅读：<https://esotericsoftware.com/spine-runtimes-license>。MotionForge 写出的数据归你所有。
+MotionForge 为 Spine 制作流程生产资源；它不是 Spine 运行时，也不取代 Spine。每次构建都会用对应版本的官方 Spine 运行时加载并播放输出，只有通过后候选才能发布。它自己的求值器只用于离线预览和快速几何检查，且必须与官方运行时一致。发布 Spine 动画的游戏在 Spine 许可下使用官方运行时，该许可要求基于这些运行时的产品的每位用户都持有 Spine Editor 许可：<https://esotericsoftware.com/spine-runtimes-license>。MotionForge 采用 Apache-2.0，它写出的数据归你所有。
 
 ## Egret Engine 7
 

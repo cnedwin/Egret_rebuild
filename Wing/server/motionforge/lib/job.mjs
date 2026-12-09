@@ -7,6 +7,7 @@ import path from 'node:path';
 import { cutParts } from './cut.mjs';
 import { widthProbes } from './forearm.mjs';
 import { exportLayered } from './layered.mjs';
+import { checkWithOfficialRuntime, loadOfficialRuntime } from './official.mjs';
 import { auditKeyframes, compileMotion } from './motion.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { previewHtml } from './preview.mjs';
@@ -31,6 +32,8 @@ const FOREARM_FITS = [
   [0.21, 0.09, 0.31]
 ];
 const ID = /^[a-z][a-z0-9_-]{0,63}$/;
+// Where an installed official Spine runtime is looked for besides the job and the working folder: beside the tool.
+const TOOL_FOLDER = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJson = (file, value) => {
@@ -183,7 +186,7 @@ function fitForearm(part, [trim, fixed, moving]) {
  * Builds a candidate from a job into `output` (which must not exist).
  * @returns {object} the build report.
  */
-export function buildJob(job, output, { spine } = {}) {
+export async function buildJob(job, output, { spine, spineRuntime } = {}) {
   job = path.resolve(job);
   output = path.resolve(output);
   const settings = readJson(path.join(job, 'job.json'));
@@ -350,6 +353,27 @@ export function buildJob(job, output, { spine } = {}) {
           2
         )
     );
+  // The official Spine runtime of the target version is the reference: the output must load and play in it. Without
+  // one the build is kept as a candidate, and release-check refuses it until it has been checked.
+  const official = await loadOfficialRuntime({
+    target,
+    runtime: spineRuntime ?? process.env.MOTIONFORGE_SPINE_RUNTIME,
+    searchFrom: [job, process.cwd(), TOOL_FOLDER]
+  });
+  const runtimeCheck = official.missing
+    ? { status: 'pending', target, reason: official.missing }
+    : checkWithOfficialRuntime(official, result.rig.skeleton, result.rig.files.get('runtime/' + name + '.atlas'));
+  if (runtimeCheck.status === 'failed')
+    throw new Error(
+      'The official Spine runtime ' +
+        runtimeCheck.version +
+        ' refused the output.\n' +
+        JSON.stringify(
+          runtimeCheck.clips.filter(clip => !clip.passed),
+          null,
+          2
+        )
+    );
   // Everything is written to a staging folder and moved into place at the end.
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const stage = fs.mkdtempSync(path.join(path.dirname(output), '.motionforge-build-'));
@@ -383,6 +407,7 @@ export function buildJob(job, output, { spine } = {}) {
     if (trials.length)
       writeJson(path.join(stage, 'qa/forearm-width.json'), { selected: trials.at(-1).profile, trials });
     writeJson(path.join(stage, 'qa/geometry.json'), result.geometry);
+    writeJson(path.join(stage, 'qa/runtime.json'), runtimeCheck);
     writeJson(path.join(stage, 'qa/keyframes.json'), keys);
     const runtime = {};
     for (const file of fs.readdirSync(path.join(stage, 'runtime')).sort())
@@ -413,6 +438,13 @@ export function buildJob(job, output, { spine } = {}) {
         denseKeyframeTracks: keys.denseTracks,
         ...(trials.length ? { forearmWidth: 'qa/forearm-width.json' } : {})
       },
+      officialRuntime: {
+        status: runtimeCheck.status,
+        target,
+        ...(runtimeCheck.version ? { runtime: runtimeCheck.runtime, version: runtimeCheck.version } : {}),
+        ...(runtimeCheck.reason ? { reason: runtimeCheck.reason } : {}),
+        report: 'qa/runtime.json'
+      },
       visual: { status: 'pending', report: 'qa/visual-review.json' },
       preview: 'preview/index.html'
     };
@@ -430,6 +462,13 @@ export function checkRelease(candidate) {
   candidate = path.resolve(candidate);
   const report = readJson(path.join(candidate, 'build-report.json'));
   if (report.technical?.status !== 'passed') throw new Error('The candidate needs a passing technical build report');
+  const target = report.spine?.startsWith('4.1.') ? '4.1' : '4.3';
+  if (report.officialRuntime?.status !== 'passed' || !report.officialRuntime.version?.startsWith(target + '.'))
+    throw new Error(
+      'The output has not passed the official Spine runtime ' +
+        target +
+        ' check; build again with --spine-runtime pointing at it'
+    );
   const runtime = {};
   for (const file of fs.readdirSync(path.join(candidate, 'runtime')).sort())
     runtime[file] = sha256(fs.readFileSync(path.join(candidate, 'runtime', file)));

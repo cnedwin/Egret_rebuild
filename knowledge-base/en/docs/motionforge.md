@@ -2,14 +2,14 @@
 
 English | [简体中文](../../Cns/docs/motionforge.md)
 
-Egret Engine 7 plays Spine skeletons through `@egret/spine`, but making one needed the Spine Editor. MotionForge fills that gap. It takes one character illustration and the clips a game needs, and returns:
+MotionForge helps teams that animate with Spine get from a character illustration to a reviewable Spine rig. It is a tool for the Spine pipeline, not a replacement for Spine: the official Spine runtime is the reference for everything it writes, and teams keep animating and shipping with commercial Spine. It takes one character illustration and the clips a game needs, and returns:
 
 - separated parts, with hidden art filled in;
 - a skeleton with weighted meshes;
 - keyframed motion;
 - a preview and QA evidence.
 
-The output is Spine JSON, 4.3 by default and 4.1 on request. MotionForge lives in `tools/motionforge/` and needs only Node 20 or newer. It is used three ways from one source:
+The output is Spine JSON, 4.3 by default and 4.1 on request, and every build is loaded and played with the official Spine runtime of that version before it can be released. MotionForge lives in `tools/motionforge/` and needs Node 20 or newer. It is used three ways from one source:
 
 - **In this repository:** run `node tools/motionforge/bin/motionforge.mjs`.
 - **In Egret Wing:** a hero picked for skeletal animation is drawn, rigged and played by it.
@@ -24,7 +24,7 @@ This version (0.4.0) is a Node port written with AI assistance. It keeps the ori
 - Motion is written per project instead of from four fixed clips.
 - Colour rules that were tied to one character's skin and shirt are now written in the plan.
 - Procedural eye and mouth warps give way to variant art.
-- Preview and checks use MotionForge's own evaluator instead of the Spine Web Player.
+- The official runtime check covers 4.3 as well as 4.1, and the offline preview no longer needs the Spine Web Player.
 
 ## Pipeline
 
@@ -38,16 +38,19 @@ This version (0.4.0) is a Node port written with AI assistance. It keeps the ori
    - loops that close, one-shots that return to rest or hold their last pose.
 
    Each channel compiles to its own Spine timeline with overshoot-free Bézier tangents. Presets are data to start from, not a list of what can be made. Spine timelines may also be written directly.
-5. **Checks.** These run with MotionForge's evaluator, and the build stops on any failure:
+5. **Checks.** The build stops on any failure:
+   - the official Spine runtime of the output's version loads the rig and plays every clip at 30 Hz with no load error, no non-finite or turned-over triangle and the expected attachments and events (`qa/runtime.json`);
    - the rest pose against the illustration;
    - every weighted triangle through every clip at 30 and 60 Hz, which must not turn over or collapse;
    - clip endpoints against rest, as the brief requires;
    - forearm widths, with cuff-weight fits tried before giving up.
-6. **Review.** A self-contained `preview/index.html` plays the rig offline with a mesh overlay and frame capture. `qa/visual-review.json` records what was seen. `release-check` passes only with every item passed, captures present and the runtime files unchanged since they were checked.
+6. **Review.** A self-contained `preview/index.html` plays the rig offline with a mesh overlay and frame capture. `qa/visual-review.json` records what was seen. `release-check` passes only with the official runtime check passed for the output's version, every item passed, captures present and the runtime files unchanged since they were checked.
 
-## The first-party evaluator and player
+## The official runtime check, and MotionForge's own preview
 
-Official Spine runtimes are licensed per user of a product built on them, so MotionForge does not depend on one. `lib/pose.mjs` and `lib/atlas.mjs` evaluate the subset MotionForge writes, independently of any Spine runtime source:
+The official Spine runtime decides whether a rig works. A build finds it as the installed `@esotericsoftware/spine-core` of the target version — this repository has 4.3.13 — or as the runtime `--spine-runtime` names: a spine-core package folder, or a Spine Web Player script such as `spine-player-4.1.56.min.js` from a licensed Spine distribution, as the original MotionForge used. Without a runtime of the right version the candidate is built but stays pending, and `release-check` refuses it.
+
+MotionForge also carries a small evaluator of its own, used only for its offline preview and its quick geometry checks, so a review can start without any player installed. It is not a Spine runtime and does not replace one; the official runtime check compares it with the runtime and fails the build if they disagree by more than 1 % of the character's size. `lib/pose.mjs` and `lib/atlas.mjs` evaluate the subset MotionForge writes, independently of any Spine runtime source:
 
 - bones with normal inheritance;
 - region and weighted mesh attachments;
@@ -62,7 +65,7 @@ Anything outside the subset is refused with its name. Repository tests compare i
 
 Bézier keys differ by up to about 1 % of a key's range, because Spine's runtime approximates curves with line segments where MotionForge solves them.
 
-`tools/motionforge/player.mjs` plays a rig in an Egret 7 game through `Mesh2D`, with the y axis flipped once, clips picked by name, cross-fades and events. The engine module is passed in, so it needs no build. Licensed Spine users can instead load the 4.3 output through `@egret/spine`; a repository test does exactly that.
+In Egret Engine 7 the 4.3 output is played through `@egret/spine`, which runs the official Spine Core 4.3.13; a repository test loads the sample there and plays it. `tools/motionforge/player.mjs` draws a rig through `Mesh2D` with the same evaluator, for previews where no Spine runtime is installed.
 
 ## Egret Wing
 
@@ -86,6 +89,7 @@ On 2026-12-09, Windows 11 x64, Node 26.7.0:
   - briefs, rigs, cutting and checks;
   - jobs from `new` to `release-check`, including old version 1 jobs;
   - the preview script, the archives and the Wing copy.
+- Official runtime check: every build in the tests passes it with the official Spine Core 4.3.13, and a 4.1 build without a 4.1 runtime stays pending and is refused by `release-check`. Outside the tests, the sample built as Spine 4.1 also passed with the official Spine Web Player 4.1.56 runtime from a licensed distribution: every clip loaded and played, with the `hit` event at the same time as in 4.3.
 - The built sample rig agrees with Spine Core 4.3.13 within 0.5 world units, Bézier keys included, and plays through `@egret/spine`.
 - `node tools/motionforge/verify-browser.mjs` with installed Edge 158.0.4370.61 and Playwright 1.62.1 played the sample through Egret's WebGL2 and WebGPU hosts (NVIDIA Blackwell adapter). On each:
   - 200 of 200 rest-pose points matched the illustration;

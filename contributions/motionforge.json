@@ -30,6 +30,10 @@
       "originRole": "Byte copy of tools/motionforge/lib/motion.mjs carried by Egret Wing, written by tools/motionforge/sync-wing.mjs; project-driven motion compiler from key poses to Spine timelines, and keyframe audit; independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/motionforge/lib/official.mjs",
+      "originRole": "Byte copy of tools/motionforge/lib/official.mjs carried by Egret Wing, written by tools/motionforge/sync-wing.mjs; official Spine runtime check; independently authored with AI assistance; Apache-2.0."
+    },
+    {
       "path": "Wing/server/motionforge/lib/png.mjs",
       "originRole": "Byte copy of tools/motionforge/lib/png.mjs carried by Egret Wing, written by tools/motionforge/sync-wing.mjs; PNG decoder and deterministic RGBA encoder on node:zlib; independently authored with AI assistance; Apache-2.0."
     },
@@ -178,6 +182,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/motionforge/lib/official.mjs",
+      "originRole": "First-party MotionForge check of a built rig with the official Spine runtime of its version (spine-core package or a licensed Spine Web Player script), which builds and releases require; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/motionforge/lib/png.mjs",
       "originRole": "First-party MotionForge PNG decoder and deterministic RGBA encoder on node:zlib; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -304,6 +313,10 @@
     {
       "path": "verification/devices/motionforge-player-20261209.json",
       "originRole": "First-party sanitized projection of actual Edge receipts of the MotionForge player on WebGL2 and WebGPU, with served-file identities; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/motionforge-official-runtime-20261209.json",
+      "originRole": "First-party record of MotionForge output for its sample character checked with the official Spine Core 4.3.13 and the official Spine Web Player 4.1.56 runtime, with the supplied runtime's identity; AI-assisted; Apache-2.0."
     }
   ],
   "documents": [

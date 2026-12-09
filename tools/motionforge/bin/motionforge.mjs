@@ -9,13 +9,15 @@ import { listPresets } from '../lib/motion.mjs';
 const usage = `MotionForge ${VERSION}
 
   motionforge new --name <id> --art <character.png> [--brief <brief.md|.txt|.docx>] --output <job> [--idle idle] [--spine 4.3|4.1]
-  motionforge build <job> [--output <candidate>] [--spine 4.3|4.1]
+  motionforge build <job> [--output <candidate>] [--spine 4.3|4.1] [--spine-runtime <spine-core folder | runtime .js>]
   motionforge release-check <candidate>
   motionforge presets
 
-Spine 4.3 is the default output; 4.1 is kept for runtimes that need it.`;
+Spine 4.3 is the default output; 4.1 is kept for runtimes that need it. Every build is checked with the official
+Spine runtime of its version: the installed @esotericsoftware/spine-core, or the one --spine-runtime (or the
+MOTIONFORGE_SPINE_RUNTIME variable) names. release-check refuses a candidate that has not passed it.`;
 
-function main(argv) {
+async function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -26,6 +28,7 @@ function main(argv) {
       output: { type: 'string' },
       idle: { type: 'string' },
       spine: { type: 'string' },
+      'spine-runtime': { type: 'string' },
       help: { type: 'boolean', short: 'h' }
     }
   });
@@ -52,7 +55,10 @@ function main(argv) {
   } else if (command === 'build') {
     if (!target) throw new Error('build needs a job folder');
     const output = path.resolve(values.output ?? path.join(target, 'build'));
-    const report = buildJob(path.resolve(target), output, { spine: values.spine });
+    const report = await buildJob(path.resolve(target), output, {
+      spine: values.spine,
+      spineRuntime: values['spine-runtime'] && path.resolve(values['spine-runtime'])
+    });
     console.log(JSON.stringify({ candidate: output, ...report }, null, 2));
   } else if (command === 'release-check') {
     if (!target) throw new Error('release-check needs a candidate folder');
@@ -64,7 +70,7 @@ function main(argv) {
 }
 
 try {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   console.error('MotionForge: ' + (error instanceof Error ? error.message : String(error)));
   process.exitCode = 1;

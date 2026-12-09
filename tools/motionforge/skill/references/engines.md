@@ -4,9 +4,9 @@
 
 The default output is Spine JSON 4.3; `--spine 4.1` (or `"spine": "4.1"` in `job.json`) writes 4.1 for runtimes that need it. The version header names the Spine Core release the format was checked against (4.3.13 or 4.1.24), not an Editor version. MotionForge writes a subset both versions read alike: bones, slots, region and weighted mesh attachments, rotate, translate, scale and shear timelines, attachment and colour switches, deform keys, draw order and events. No constraints or physics.
 
-## Licences
+## The official Spine runtime is the reference
 
-MotionForge is Apache-2.0 and so are its preview and its checks, which use its own evaluator. Playing the output with an official Spine runtime is governed by the Spine Runtimes licence, which asks every user of a product built on those runtimes to hold a Spine Editor licence. Read it before shipping a game on an official runtime: <https://esotericsoftware.com/spine-runtimes-license>. The data MotionForge writes is yours.
+MotionForge makes assets for the Spine pipeline; it is not a Spine runtime and does not replace Spine. Every build is loaded and played with the official Spine runtime of its version, and a candidate is released only after it passes. Its own evaluator only drives its offline preview and quick geometry checks, and must agree with the official runtime. Games that ship Spine animation use the official runtimes under the Spine licence, which asks every user of a product built on them to hold a Spine Editor licence: <https://esotericsoftware.com/spine-runtimes-license>. MotionForge is Apache-2.0, and the data it writes is yours.
 
 ## Egret Engine 7
 

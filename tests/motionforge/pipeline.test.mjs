@@ -340,7 +340,7 @@ test('cutting one illustration by a plan rebuilds it exactly, with colour rules 
   );
 });
 
-test('a job runs from new to a release check, and keeps old cues working', () => {
+test('a job runs from new to a release check, and keeps old cues working', async () => {
   const folder = temp();
   try {
     const art = path.join(folder, 'art.png');
@@ -370,7 +370,24 @@ test('a job runs from new to a release check, and keeps old cues working', () =>
       JSON.stringify({ ...settings, scale: 0.8, partsManifest: 'parts/manifest.json' })
     );
     const candidate = path.join(folder, 'build');
-    const report = buildJob(job, candidate);
+    const report = await buildJob(job, candidate);
+    // The official Spine runtime of the output's version loaded and played every clip.
+    assert.equal(report.officialRuntime.status, 'passed');
+    assert.equal(report.officialRuntime.version, '4.3.13');
+    const runtimeReport = JSON.parse(fs.readFileSync(path.join(candidate, 'qa/runtime.json'), 'utf8'));
+    assert.deepEqual(
+      runtimeReport.clips.map(clip => [clip.name, clip.passed]),
+      [
+        ['idle', true],
+        ['dash', true],
+        ['slash', true],
+        ['faint', true]
+      ]
+    );
+    assert.deepEqual(
+      runtimeReport.clips.find(clip => clip.name === 'slash').events.map(event => event.name),
+      ['hit']
+    );
     assert.equal(report.spine, '4.3.13');
     assert.equal(report.motionSource, 'brief');
     for (const file of [
@@ -387,7 +404,7 @@ test('a job runs from new to a release check, and keeps old cues working', () =>
     ])
       assert.ok(fs.existsSync(path.join(candidate, file)), file);
     assert.equal(readZip(fs.readFileSync(path.join(candidate, 'art/keeper.ora'))).get('mimetype').length, 16);
-    assert.throws(() => buildJob(job, candidate), /already exists/);
+    await assert.rejects(buildJob(job, candidate), /already exists/);
     // Release needs every visual item passed with captures, on unchanged runtime files.
     assert.throws(() => checkRelease(candidate), /unfinished/);
     const review = JSON.parse(fs.readFileSync(path.join(candidate, 'qa/visual-review.json'), 'utf8'));
@@ -423,7 +440,12 @@ test('a job runs from new to a release check, and keeps old cues working', () =>
         partsManifest: 'parts/manifest.json'
       })
     );
-    assert.equal(buildJob(job, path.join(folder, 'old')).spine, '4.1.24');
+    // No official 4.1 runtime here: the 4.1 candidate is built but cannot be released until it is checked with one.
+    const old = await buildJob(job, path.join(folder, 'old'));
+    assert.equal(old.spine, '4.1.24');
+    assert.equal(old.officialRuntime.status, 'pending');
+    assert.match(old.officialRuntime.reason, /4.1/);
+    assert.throws(() => checkRelease(path.join(folder, 'old')), /official Spine runtime 4.1/);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }

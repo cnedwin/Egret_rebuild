@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-09",
+  "sourceCommit": "d60623c7",
+  "sourceState": "Branch claude/motionforge at d60623c7 with the official runtime check added, before its commit.",
+  "scope": "MotionForge 0.4.0 output for its original sample character, built as Spine 4.3 and as Spine 4.1, loaded and posed by the official Spine runtime of each version with placeholder textures: data, geometry, attachments and events at 30 Hz. Not a pixel, Spine Editor, device or performance acceptance.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "node": "v26.7.0"
+  },
+  "command": "tools/motionforge/lib/official.mjs: loadOfficialRuntime and checkWithOfficialRuntime, as buildJob runs them",
+  "runs": [
+    {
+      "target": "4.3",
+      "header": "4.3.13",
+      "runtime": {
+        "package": "@esotericsoftware/spine-core 4.3.13",
+        "origin": "pinned repository dependency"
+      },
+      "status": "passed",
+      "sampleHz": 30,
+      "previewTolerance": 3.09,
+      "clips": [
+        {
+          "name": "idle",
+          "frames": 151,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.033,
+          "events": []
+        },
+        {
+          "name": "slash",
+          "frames": 22,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.8046,
+          "events": [
+            {
+              "name": "hit",
+              "time": 0.294
+            }
+          ]
+        },
+        {
+          "name": "faint",
+          "frames": 25,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.5503,
+          "events": []
+        }
+      ]
+    },
+    {
+      "target": "4.1",
+      "header": "4.1.24",
+      "runtime": {
+        "file": "spine-player-4.1.56.min.js",
+        "sha256": "24cce070d92269584899187c3bf5d48a47e92e6f8501696855f0683c71bf2e0b",
+        "origin": "Spine Web Player 4.1.56 runtime script from the project owner's licensed Spine distribution; not stored in the repository"
+      },
+      "status": "passed",
+      "sampleHz": 30,
+      "previewTolerance": 3.09,
+      "clips": [
+        {
+          "name": "idle",
+          "frames": 151,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.033,
+          "events": []
+        },
+        {
+          "name": "slash",
+          "frames": 22,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.8046,
+          "events": [
+            {
+              "name": "hit",
+              "time": 0.294
+            }
+          ]
+        },
+        {
+          "name": "faint",
+          "frames": 25,
+          "passed": true,
+          "nonFinite": 0,
+          "inverted": 0,
+          "attachmentDifferences": 0,
+          "worstPreviewDifference": 0.5503,
+          "events": []
+        }
+      ]
+    }
+  ]
+}
