@@ -3,11 +3,14 @@ import { EgretError } from '@egret/runtime';
 import type { CapturedSequenceMarker } from './sequenceMath.js';
 import type { SequenceControllerEvent } from './types.js';
 
+/** A range as given: frame indices or marker ids, resolved against the clip and markers when a controller is made. */
+export type CapturedRange = Readonly<{ start?: number | string; end?: number | string }>;
 export interface CapturedOptions {
   readonly rate: number;
   readonly totalPlays: number | 'infinite';
   readonly markers: readonly CapturedSequenceMarker[];
   readonly listener: ((event: SequenceControllerEvent) => undefined) | undefined;
+  readonly range: CapturedRange | undefined;
 }
 export type Command =
   | Readonly<{ kind: 'start' | 'pause' | 'resume' }>
@@ -42,12 +45,13 @@ export function admitRate(value: unknown): number {
 /** Copy only bounded scalar descriptors, including one array-length observation. */
 export function captureOptions(value: unknown, duration: number, durationKnown = true): CapturedOptions {
   const code = 'ANIMATION_OPTIONS_INVALID';
-  const input = fields(value, ['profile', 'rate', 'totalPlays', 'markers', 'onEvent'], code);
+  const input = fields(value, ['profile', 'rate', 'totalPlays', 'markers', 'onEvent', 'range'], code);
   const profile = own(input, 'profile', code),
     rawRate = own(input, 'rate', code);
   const rawPlays = own(input, 'totalPlays', code),
     rawMarkers = own(input, 'markers', code);
   const listener = own(input, 'onEvent', code);
+  const range = captureRange(own(input, 'range', code), code);
   if (profile !== 'egret.sequence-control/1') throw new EgretError(code);
   let rate: number;
   try {
@@ -109,8 +113,27 @@ export function captureOptions(value: unknown, duration: number, durationKnown =
     rate,
     totalPlays,
     markers: Object.freeze(markers),
-    listener: listener as CapturedOptions['listener']
+    listener: listener as CapturedOptions['listener'],
+    range
   });
+}
+/** Copy a range's two edges once: a frame index, a nonnegative safe integer, or a marker id to find later. */
+function captureRange(value: unknown, code: string): CapturedRange | undefined {
+  if (value === undefined) return undefined;
+  const input = fields(value, ['start', 'end'], code);
+  const start = own(input, 'start', code),
+    end = own(input, 'end', code);
+  for (const edge of [start, end])
+    if (
+      edge !== undefined &&
+      typeof edge !== 'string' &&
+      (typeof edge !== 'number' || !Number.isSafeInteger(edge) || edge < 0)
+    )
+      throw new EgretError(code);
+  const edges: { start?: number | string; end?: number | string } = {};
+  if (start !== undefined) edges.start = start === 0 ? 0 : (start as number | string);
+  if (end !== undefined) edges.end = end === 0 ? 0 : (end as number | string);
+  return Object.freeze(edges);
 }
 export function captureSeek(value: unknown): Command & { kind: 'seek' } {
   const code = 'ANIMATION_SEEK_INVALID';

@@ -27,6 +27,27 @@ Use `start()`, `pause()`, `resume()`, `setRate(rate)`, `seek(request)`, `stop()`
 
 Ordinary running controls settle any interval since the last observed genuine clock time. This preserves an interval that an earlier public clock callback prevented the coordinator from receiving. Paused time and background wall time are not inferred. The public GameClock's own first-error and maximum-delta behavior remain unchanged.
 
+## Playing part of a clip
+
+Engine 7.1.0 adds `range` to the controller options, so that one clip can hold several actions, such as an idle loop, a run and a jump, and a controller plays one of them. `range.start` is a frame index, from the moment that frame begins, or the id of one of the controller's `markers`; `range.end` is a frame index, taking in the whole of that frame, or a marker id. Either may be left out for the start or the end of the clip. `SequencePlayer.frameStartSeconds(clip, index)` gives the moment a frame begins, and `clip.frameCount` as the index gives the end of the last frame, for placing markers on frames.
+
+```js
+const run = createSequenceController(engine, scope, bitmap, clip, {
+  profile: 'egret.sequence-control/1',
+  totalPlays: 'infinite',
+  markers: [{ id: 'step', timeSeconds: SequencePlayer.frameStartSeconds(clip, 6) }],
+  range: { start: 4, end: 9 }
+});
+```
+
+- One play runs from the start of the range to its end. `totalPlays` counts plays of the range, and plays loop inside it: the target never shows a frame outside it. Status `elapsedSeconds` and `seek({ timeSeconds })` measure the plays of the range, from 0 to `totalPlays` times its length; status `positionSeconds` and the sample are places in the clip.
+- Only markers from the start to the end of the range, both included, are told. A marker at the start is told when the controller starts and at the start of each later play; a marker at the end is told at the end of each play, before the next play's start markers. An event's `positionSeconds` is the marker's own time in the clip, and its `timelineSeconds` the controller's time.
+- Finite completion leaves the target on the last frame inside the range, the frame that holds the moment just before its end, and status `positionSeconds` at the end of the range. A range that ends with the clip completes on the clip's last frame, as without a range. A range of the whole clip behaves exactly as no range.
+- A range must go forward: a frame index from 0 to `frameCount - 1`, a marker id the controller has, and a start before the end. Anything else fails `ANIMATION_OPTIONS_INVALID` before the Bitmap is claimed. One frame, `{ start: 2, end: 2 }`, is a range.
+- A reset slot's RESET successor plays the range of the request's `playback`. A controller with a range is not carried over by `requestPreserving`, which refuses it with `SEQUENCE_RESET_PRESERVE_STATE`.
+
+Controllers run on the Engine clock: its [time scale](game-clock-contract.md#time-scale) slows, holds and speeds them up with everything else, and a controller's rate multiplies it.
+
 ## Events and callback ordering
 
 Markers are separately authored controller metadata; they do not change the `egret.sequence/1` content format. Each marker has a unique ASCII ID matching `[A-Za-z][A-Za-z0-9_.-]{0,63}` and a finite time from zero through clip duration. At most 64 markers are retained. Equal-time markers preserve authored order and report their original index.
@@ -43,7 +64,7 @@ The listener must return `undefined`. Throws and other returns do not roll back 
 
 ## Numeric and work limits
 
-For duration D, cycle boundaries are the binary64 values `B(k) = k * D`. Bounded integer searches select the cycle and count marker occurrences. Exact computed boundaries map to local zero, except finite completion, which maps to the final play at local D. The profile never uses raw remainder or division as the cycle authority; it does not change the original loop sampler.
+For duration D, the length of the clip or of its range, cycle boundaries are the binary64 values `B(k) = k * D`. Bounded integer searches select the cycle and count marker occurrences. Exact computed boundaries map to local zero, except finite completion, which maps to the final play at local D. The profile never uses raw remainder or division as the cycle authority; it does not change the original loop sampler.
 
 For example, with D = 0.2, time 1 is B(5) and selects play 5 at local zero. Literal 0.6 is less than B(3) = 0.6000000000000001 and remains inside play 2. There is no epsilon snapping. Unrepresentable interior positions or marker occurrences refuse before publication. Positive subnormal durations remain valid for representable admitted requests; a request beyond the cycle bound is refused before event expansion.
 

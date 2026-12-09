@@ -13,6 +13,12 @@ export interface SequenceControllerOptions {
   readonly rate?: number;
   readonly markers?: readonly SequenceMarker[];
   readonly onEvent?: (event: SequenceControllerEvent) => undefined;
+  /**
+   * The part of the clip to play. `start` is a frame index, from the moment that frame begins, or the id of one of
+   * `markers`; `end` is a frame index, taking in the whole of that frame, or a marker id. Each play runs from `start`
+   * to `end`, plays loop inside the part, and only the markers inside it are told. Defaults to the whole clip.
+   */
+  readonly range?: { readonly start?: number | string; readonly end?: number | string };
 }
 /** Whether a sequence controller is idle, running, paused, completed, stopped or faulted. */
 export type SequenceControllerState = 'idle' | 'running' | 'paused' | 'completed' | 'stopped' | 'faulted';
