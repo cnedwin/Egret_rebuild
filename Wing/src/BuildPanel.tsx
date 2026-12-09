@@ -56,6 +56,8 @@ export interface BuildSnapshot {
   sessionBytes?: number;
   /** The copy the build works in, as the stage plays it while it is watched; empty otherwise. */
   studioId?: string;
+  /** The stage size of a new game being made. */
+  stageSize?: { width: number; height: number } | null;
   /** When each of the copy's files was last seen to change, oldest first. */
   draft?: { changes: number[] } | null;
   /** The pictures and clips of the build (`server/build-film.mjs`). */

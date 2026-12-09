@@ -801,6 +801,11 @@ export class BuildJobs {
       sessionBytes: job.sessionBytes || 0,
       // The copy the build works in, as the stage plays it, and when its files changed; the build's pictures and clips.
       studioId: extended.studioId || '',
+      // The stage size of a new game being made, for the stage to play its copy the way it is held.
+      stageSize:
+        job.checkpoint?.width > 0 && job.checkpoint?.height > 0
+          ? { width: job.checkpoint.width, height: job.checkpoint.height }
+          : null,
       draft: extended.draft || null,
       film: extended.film || null,
       firstPicture: extended.firstPicture ?? null

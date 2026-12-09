@@ -1107,6 +1107,8 @@ export default function App() {
   const [draftErrors, setDraftErrors] = useState<string[]>([]);
   // A short word on the stage when it goes back to the current version.
   const [stageNotice, setStageNotice] = useState('');
+  // How the stage was held before it played a new game being made, held its own way.
+  const viewBeforeDraft = useRef<'landscape' | 'portrait' | 'split' | null>(null);
   const draftBuild = stageDraft ? buildById(stageDraft.buildId) : null;
   const offeredBuild = builds.running.find(build => build.id === draftOffer && build.studioId) ?? null;
   const stageBuild = draftBuild ?? offeredBuild ?? (activeBuild?.studioId ? activeBuild : null);
@@ -1364,13 +1366,21 @@ export default function App() {
     }
   }
 
-  /** Plays on the stage the copy `build` works in: the version it is still making (制作中). */
+  /**
+   * Plays on the stage the copy `build` works in: the version it is still making (制作中). A new game is shown the way
+   * it is held, landscape or portrait, until the stage plays the current version again.
+   */
   function showDraft(build: BuildSnapshot) {
     if (!build.studioId) return;
     setDraftErrors([]);
     setPaused(false);
     setInspectMode(false);
     setDraftOffer(build.id);
+    const size = build.stageSize;
+    if (size && viewMode !== 'split') {
+      viewBeforeDraft.current ??= viewMode;
+      setViewMode(size.width >= size.height ? 'landscape' : 'portrait');
+    }
     setStageDraft({ buildId: build.id, studioId: build.studioId, loadedAt: Date.now(), token: Date.now() });
   }
 
@@ -1378,6 +1388,8 @@ export default function App() {
   function showCurrent() {
     setStageDraft(null);
     setDraftErrors([]);
+    if (viewBeforeDraft.current) setViewMode(viewBeforeDraft.current);
+    viewBeforeDraft.current = null;
   }
 
   /** Loads the version being made again, with what the agent changed since; only when the creator asks. */

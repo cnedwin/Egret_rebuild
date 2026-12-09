@@ -476,6 +476,12 @@ test('the workbench is told of a build with its film, its copy and each step’s
   // A step's start is when it was first reported, and what it added has no picture characters.
   assert.deepEqual(snapshot.milestone.begun, { 1: 1000, 2: 5000 });
   assert.deepEqual(snapshot.milestone.said, { 1: '海湾可以走了' });
+  // A new game being made is told with its stage's size, and nothing else of where its work lies.
+  assert.equal(snapshot.stageSize, null);
+  job.checkpoint = { kind: 'create', dir: '/somewhere/studio-told01', width: 450, height: 800 };
+  const held = jobs.get(job.id);
+  assert.deepEqual(held.stageSize, { width: 450, height: 800 });
+  assert.doesNotMatch(JSON.stringify(held), /somewhere/);
   // A build of another kind has no film to tell.
   const edit = jobs.start({ kind: 'edit', projectId: 'p1', title: '改' });
   const plain = jobs.get(edit.id);
