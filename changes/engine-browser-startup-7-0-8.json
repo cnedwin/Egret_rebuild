@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Browser games start on WebGL2 when WebGPU cannot be used, and outlast a lost GPU",
+    "body": "With backend 'auto', createBrowserGame and play read navigator.gpu safely, wait at most three seconds for an adapter and a device, and draw with WebGL2, with a BACKEND_FALLBACK warning, when WebGPU is present but unusable before it takes the canvas. An explicit 'webgpu' still fails loudly. A game's WebGPU Host now makes a new device after loss, as the WebGL2 Host restores its context, and the loop keeps running without drawing until either is back. A hidden fit holder no longer sizes the canvas to 0 x 0, and createWorld3DApp applies the same WebGPU fallback."
+  },
+  "zh": {
+    "title": "浏览器游戏在 WebGPU 用不了时用 WebGL2 启动，并能撑过 GPU 丢失",
+    "body": "backend 为 'auto' 时，createBrowserGame 和 play 安全读取 navigator.gpu，最多等三秒取得适配器和设备；浏览器有 WebGPU 却在取得画布之前就用不了时改用 WebGL2 绘制，并发出 BACKEND_FALLBACK 告警。显式的 'webgpu' 仍然直接失败。游戏的 WebGPU Host 现在会在设备丢失后创建新设备，与 WebGL2 Host 恢复上下文一致；两者恢复之前循环继续运行，只是不绘制。隐藏的适配容器不再把画布设为 0 × 0，createWorld3DApp 也采用相同的 WebGPU 回退。"
+  }
+}

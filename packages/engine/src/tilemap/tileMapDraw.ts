@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { DisplayObjectContainer, EgretError, Mesh2D } from '@egret/runtime';
+import { DisplayObject, DisplayObjectContainer, EgretError, Mesh2D } from '@egret/runtime';
 import type { AssetLease, Texture } from '@egret/runtime';
 import { createTexturedGeometry2D } from '@egret/contracts';
 import type { TexturedGeometry2D } from '@egret/contracts';
@@ -45,6 +45,13 @@ interface Layer {
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** A rectangle given to `cull`, or made from one. */
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /**
  * A map drawn from its tilesets. Each tile layer is a container of chunks, and each chunk one mesh
@@ -268,6 +275,52 @@ export function createTileMap(options: TileMapOptions): TileMap {
   const open = (): void => {
     if (closed) throw new EgretError('TILEMAP_CLOSED');
   };
+  /**
+   * The upright box, in each tile layer's own units, round a rectangle given in the units of `space`: the map's display
+   * or one that holds it. Points go out to the root of the tree and back, as the layers are drawn now. A layer squashed
+   * to nothing, which draws nothing, has no box.
+   */
+  function inLayers(view: Rect, space: DisplayObject): (Rect | undefined)[] {
+    let holder = false;
+    for (let node: DisplayObject | undefined = display; node !== undefined && !holder; node = node.parent)
+      holder = node === space;
+    if (!holder) throw new EgretError('TILEMAP_OPTIONS_INVALID');
+    const corners = [
+      space.localToGlobal(view.x, view.y),
+      space.localToGlobal(view.x + view.width, view.y),
+      space.localToGlobal(view.x, view.y + view.height),
+      space.localToGlobal(view.x + view.width, view.y + view.height)
+    ];
+    return layers.map(layer => {
+      // The layer's own transform to the root, read from three of its points, and turned back by hand.
+      const origin = layer.display.localToGlobal(0, 0),
+        across = layer.display.localToGlobal(1, 0),
+        down = layer.display.localToGlobal(0, 1);
+      const a = across.x - origin.x,
+        b = across.y - origin.y,
+        c = down.x - origin.x,
+        d = down.y - origin.y,
+        det = a * d - b * c;
+      if (!Number.isFinite(det) || det === 0) return undefined;
+      let left = Infinity,
+        top = Infinity,
+        right = -Infinity,
+        bottom = -Infinity;
+      for (const corner of corners) {
+        const dx = corner.x - origin.x,
+          dy = corner.y - origin.y,
+          x = (d * dx - c * dy) / det,
+          y = (a * dy - b * dx) / det;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+      return finite(left) && finite(top) && finite(right) && finite(bottom)
+        ? { x: left, y: top, width: right - left, height: bottom - top }
+        : undefined;
+    });
+  }
 
   return Object.freeze({
     get state(): 'active' | 'closed' {
@@ -317,7 +370,7 @@ export function createTileMap(options: TileMapOptions): TileMap {
       if (!Number.isSafeInteger(column) || !Number.isSafeInteger(row)) throw new EgretError('TILEMAP_CELL_INVALID');
       return Object.freeze({ x: column * map.tileWidth, y: row * map.tileHeight });
     },
-    cull(view: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): number {
+    cull(view: Rect, options?: { readonly space?: DisplayObject }): number {
       if (
         !record(view) ||
         !finite(view.x) ||
@@ -325,28 +378,44 @@ export function createTileMap(options: TileMapOptions): TileMap {
         !finite(view.width) ||
         !finite(view.height) ||
         view.width < 0 ||
-        view.height < 0
+        view.height < 0 ||
+        (options !== undefined && !record(options))
       )
         throw new EgretError('TILEMAP_OPTIONS_INVALID');
+      const space = options?.space;
+      if (space !== undefined && (!(space instanceof DisplayObject) || space.isDisposed))
+        throw new EgretError('TILEMAP_OPTIONS_INVALID');
       open();
+      // In the units of a display object that holds the map, the rectangle is taken into each layer's own units, as
+      // the map and its layers are placed, scaled and turned now; a turned rectangle is culled by the box round it.
+      // Every layer is measured before any chunk changes, so a refusal leaves the chunks as they were.
+      const within = space === undefined ? undefined : inLayers(view, space);
       let shown = 0;
       // A tile taller than a cell reaches above its chunk: the margin is the tallest tile.
       const reach = Math.max(0, ...sets.map(set => set.tileHeight - map.tileHeight)),
         wide = Math.max(0, ...sets.map(set => set.tileWidth - map.tileWidth));
-      for (const layer of layers)
+      for (const [index, layer] of layers.entries()) {
+        const area = within === undefined ? view : within[index],
+          shiftX = within === undefined ? layer.data.offsetX : 0,
+          shiftY = within === undefined ? layer.data.offsetY : 0;
         for (const chunk of layer.chunks) {
-          const left = (chunk.column + layer.data.startX) * map.tileWidth + layer.data.offsetX,
-            top = (chunk.row + layer.data.startY) * map.tileHeight + layer.data.offsetY - reach;
+          const left = (chunk.column + layer.data.startX) * map.tileWidth + shiftX,
+            top = (chunk.row + layer.data.startY) * map.tileHeight + shiftY - reach;
           const right = left + chunkSize * map.tileWidth + wide,
             bottom = top + reach + chunkSize * map.tileHeight;
           const visible =
-            left <= view.x + view.width && right >= view.x && top <= view.y + view.height && bottom >= view.y;
+            area !== undefined &&
+            left <= area.x + area.width &&
+            right >= area.x &&
+            top <= area.y + area.height &&
+            bottom >= area.y;
           if (visible !== chunk.visible) {
             chunk.visible = visible;
             chunk.display.visible = visible;
           }
           if (visible) shown++;
         }
+      }
       return shown;
     },
     dispose(): void {

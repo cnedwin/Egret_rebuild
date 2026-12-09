@@ -558,3 +558,88 @@ test('BATCH B06 batching refunds no logical charge: every draw keeps its vertex 
     assert.equal(prepared.upload, 4 * (6 * 52 + 128) + 2 * 48);
     assert.equal(frame.regions.length, 2);
   }));
+
+test('BATCH B10 labels of a view that fit their boxes are one batch; a label cut to its box opens a clip of its own', async () => {
+  const { gameViewRuntime } = await import('@egret/engine/ui'),
+    { createParagraphCache } = await import('@egret/engine/paragraph');
+  const engine = await egret.createEngine({
+    host: { surface: {}, start() {}, stop() {}, async close() {}, setTimeout: () => () => {} }
+  });
+  try {
+    const scope = engine.createScope(),
+      ui = engine.stage.addChild(scope.use(new egret.Sprite())),
+      screen = { x: 0, y: 0, width: 256, height: 256 },
+      failures = [];
+    // A host of plain sprites, and paragraphs laid out eight units a character on one line each.
+    const game = {
+      engine,
+      ui,
+      screen,
+      safe: screen,
+      orientation: 'landscape',
+      paused: false,
+      surface: { screen: { width: 256, height: 256, scale: 1 }, stage: engine.stage, pointer: undefined },
+      sprite(draw, layer = ui) {
+        const node = layer.addChild(scope.use(new egret.Sprite()));
+        if (draw !== undefined) draw(node.graphics);
+        return node;
+      },
+      remove: node => node.dispose(),
+      text: () => {
+        throw new Error('no plain words in this view');
+      },
+      image: () => Promise.reject(new Error('no pictures in this view')),
+      onTap() {}
+    };
+    const provider = {
+      identity: 'unit.batching.view-paragraph.v1',
+      capabilities: { textAlign: true },
+      async prepare(request) {
+        const width = request.text.length * 8;
+        return {
+          metrics: {
+            width: request.width,
+            height: 20,
+            lines: [{ start: 0, end: request.text.length, baseline: 15, ascent: 15, descent: 5, height: 20, width }]
+          },
+          image: egret.createImageData2D({ width, height: 20, pixels: new Uint8Array(width * 80).fill(255) }),
+          offsetX: 0,
+          offsetY: 0
+        };
+      }
+    };
+    const session = gameViewRuntime.createPlayViewSession(game, {
+      failed: cause => failures.push(cause),
+      semantics: () => undefined
+    });
+    const paragraph = { fontFamilies: ['Unit'], lineHeight: 20 },
+      label = (name, text) => ({ type: 'text', name, text, width: 96, height: 24, paragraph });
+    const view = session.view(
+      {
+        root: {
+          type: 'panel',
+          layout: 'column',
+          children: [label('first', 'Fits'), label('second', 'Fits too'), label('third', 'Reaches far past')]
+        }
+      },
+      { paragraphCache: createParagraphCache(engine.assets, { provider }) }
+    );
+    for (let turn = 0; turn < 12; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(failures, []);
+    const { frame, spans } = plan(engine);
+    assert.deepEqual(
+      frame.commands.map(command => command.kind),
+      ['image', 'image', 'barrier', 'image', 'barrier']
+    );
+    // Two pages, one batch: the two labels that fit. The third is drawn inside its clip.
+    assert.equal(frame.pages.length, 3);
+    assert.deepEqual(spans, [
+      [0, 2],
+      [3, 1]
+    ]);
+    view.dispose();
+    scope.dispose();
+  } finally {
+    await engine.dispose();
+  }
+});

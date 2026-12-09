@@ -3,7 +3,7 @@
 // Z axis, matching cameras and glTF punctual lights. Colors are linear RGB.
 import { setColor3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
-import { Object3D } from './Object3D.js';
+import { Object3D, cloneSubtree3D } from './Object3D.js';
 
 /** The kind of a light: ambient, hemisphere, directional, point or spot. */
 export type LightType3D = 'ambient' | 'hemisphere' | 'directional' | 'point' | 'spot';
@@ -19,7 +19,10 @@ export const LIGHT3D_LIMITS = Object.freeze({
 
 /** How a light casts shadows: its map size, biases, range, extent, softness and cascades. */
 export interface LightShadow3D {
-  /** Edge of this light's square tile in the shared shadow atlas, in texels. */
+  /**
+   * The edge, in texels, asked for this light's square tile in the shared shadow atlas. Renderers do not read it yet:
+   * every shadow light takes a quarter of the atlas, whose edge the renderer's quality sets.
+   */
   mapSize: number;
   /** Constant depth offset against shadow acne. */
   bias: number;
@@ -91,10 +94,12 @@ export class Light3D extends Object3D {
     this.castShadow = false;
   }
   override clone(recursive = true): this {
-    const copy = new Light3D(this.lightType) as this;
-    copy.copyFrom(this);
-    if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
-    return copy;
+    return cloneSubtree3D(() => {
+      const copy = new Light3D(this.lightType) as this;
+      copy.copyFrom(this);
+      if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
+      return copy;
+    });
   }
   protected override copyFrom(source: this): void {
     super.copyFrom(source);

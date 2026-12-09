@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/rendering/shape-mask-lifetime.test.mjs",
+      "originRole": "First-party tests of how long a shape mask lasts: a disposed node gives its mask back, and a disposed mask stops masking while the frame is still captured; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

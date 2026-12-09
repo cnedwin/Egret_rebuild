@@ -33,7 +33,7 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 ## 后端
 
-`backend` 为 `webgl2` 或 `webgpu`。不传时由地址决定：`?backend=webgpu` 请求 WebGPU，其他情况用 WebGL2。请求了 WebGPU 但浏览器没有提供适配器时，改用 WebGL2 绘制，`app.fellBack` 为 true。自己创建渲染器的页面可用 `pickWorld3DBackend(query, fallback)` 得到相同的选择。
+`backend` 为 `webgl2` 或 `webgpu`。不传时由地址决定：`?backend=webgpu` 请求 WebGPU，其他情况用 WebGL2。请求了 WebGPU 但浏览器没有提供适配器时，改用 WebGL2 绘制，`app.fellBack` 为 true。读取 `navigator.gpu` 抛错、适配器或渲染器的设备各自在三秒内没有给出，或者 WebGPU 渲染器在取得画布之前失败（设备被拒绝，或画布没有给它上下文）时也是如此。渲染器取得画布之后的失败就是这次调用的失败，因为那个画布已经不能再交给 WebGL2。自己创建渲染器的页面可用 `pickWorld3DBackend(query, fallback)` 得到相同的选择。
 
 ## 画质
 

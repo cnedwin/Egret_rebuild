@@ -52,6 +52,8 @@ function frame(seconds) {
 
 `worldToScreen` 和 `screenToWorld` 按相机当前放置世界的方式换算，包括震动和旋转；舞台上的点击用 `screenToWorld` 换算。`isVisible(rect)` 判断世界中的某个矩形是否在视图内，用于跳过看不见的内容。`snapshot()` 给出中心、缩放、旋转、创伤值、显示的矩形、是否在跟随，以及累计更新的时间。
 
+`snapshot().view` 和 `isVisible` 按震动和旋转之前的视图计算。旋转的视图在四角能看到更多的世界，震动又会让显示的内容进一步移动和旋转，所以按 `view` 剔除会把看得见的内容藏起来。`snapshot().visible` 是包住全部显示内容的、与坐标轴对齐的世界矩形，计入震动、旋转和像素对齐：即舞台四角对应的世界点，以及包住它们的矩形。应按它剔除，[瓦片地图](tilemap.md)就是这样用的：`tiles.cull(camera.snapshot().visible, { space: world })`。视图没有旋转、震动或像素对齐时，`visible` 与 `view` 相同。
+
 ## 错误
 
 | 代码 | 何时出现 |
@@ -66,8 +68,8 @@ function frame(seconds) {
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 在真实显示树上验证相机：世界和图层的放置、带缩放和旋转的双向坐标换算、边界、不同帧率下的跟随、死区、嵌套目标、平移、缩放、震动、像素对齐、销毁、严格 TypeScript 使用方（含六处被拒绝的误用）以及导出 | Node，[`tests/display/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/camera-2d.test.mjs) | 17 个用例 |
-| 把构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 175 处改动，163 处被发现。剩下的 12 处中，9 处位于两侧结果相同的边界上（目标恰好在死区边缘、世界恰好与视图一样大、平移或缩放恰好在时间点结束），1 处改变了噪声通道的编号，2 处是另一项检查会拒绝同一个值的选项检查 |
+| 在真实显示树上验证相机：世界和图层的放置、带缩放和旋转的双向坐标换算、边界、不同帧率下的跟随、死区、嵌套目标、平移、缩放、震动、调低的震动比例、像素对齐、销毁、旋转和震动的视图所显示的矩形、严格 TypeScript 使用方（含六处被拒绝的误用）以及导出 | Node，[`tests/display/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/camera-2d.test.mjs) | 19 个用例 |
+| 在加入 `visible` 之前，把构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 175 处改动，163 处被发现。剩下的 12 处中，9 处位于两侧结果相同的边界上（目标恰好在死区边缘、世界恰好与视图一样大、平移或缩放恰好在时间点结束），1 处改变了噪声通道的编号，2 处是另一项检查会拒绝同一个值的选项检查 |
 | 示例：第一帧、每秒六十帧和二十帧的跟随、院墙、按钮和滚轮缩放及图层的比例、视差、震动后复位、看向大门再回来、实时按键，以及手机配置 | 无头 Chromium 153，软件 WebGL2 | 9 个场景 |
 | 硬件 GPU、WebGPU、真实手机 | — | 未运行 |
 

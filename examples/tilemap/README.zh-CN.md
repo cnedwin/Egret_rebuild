@@ -30,7 +30,7 @@ node tools/serve-canvas.mjs
 | 图块集图片 | 由页面绘制成纹理，并从引擎的资源中租用 |
 | 绘制 | `createTileMap({ map, textures, chunkSize: 16 })`，弟子放在细节层和树木层之间 |
 | 哪里可以走 | `tiles.tileAt` 以及图块集给图块的 `solid` 和 `water` 属性 |
-| 绘制哪些 | 每帧调用 `tiles.cull(camera.snapshot().view)` |
+| 绘制哪些 | 每帧调用 `tiles.cull(camera.snapshot().visible, { space: world })` |
 | 种花 | `camera.screenToWorld`、`tiles.cellAt` 和 `tiles.setTile` |
 
 参见[瓦片地图指南](../../knowledge-base/Cns/docs/tilemap.md)。

@@ -52,6 +52,8 @@ function frame(seconds) {
 
 `worldToScreen` and `screenToWorld` convert as the camera places the world now, shake and rotation included; use `screenToWorld` for a press on the stage. `isVisible(rect)` says whether a rectangle of the world is in the view, to leave out what cannot be seen. `snapshot()` gives the center, zoom, rotation, trauma, the rectangle shown, whether it follows, and the time it has been updated for.
 
+`snapshot().view` and `isVisible` take the view before any shake and rotation. A turned view shows more of the world at its corners, and a shake moves and turns what is shown further, so culling by `view` hides things that can be seen. `snapshot().visible` is the upright rectangle of the world round everything shown, with the shake, the rotation and the rounding to pixels: the world points of the four corners of the stage and the box round them. Cull by it, as a [tile map](tilemap.md) does with `tiles.cull(camera.snapshot().visible, { space: world })`. While the view is neither turned, shaken nor rounded, `visible` is `view`.
+
 ## Errors
 
 | Code | When |
@@ -66,8 +68,8 @@ function frame(seconds) {
 
 | What | Where | Result |
 | --- | --- | --- |
-| The camera over a real display tree: where it puts the world and its layers, points both ways with zoom and rotation, bounds, follows at different frame rates, dead zones, nested targets, pans, zooms, shakes, pixels, disposal, a strict TypeScript consumer with six refused misuses, and the exports | Node, [`tests/display/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/camera-2d.test.mjs) | 17 cases |
-| Every comparison, boolean and logical operator of the built module changed one at a time | Node | 175 changes, 163 caught. Of the 12 left, 9 sit on a boundary where both sides give the same place (a target exactly on the edge of the dead zone, a world exactly as large as the view, a pan or zoom that ends exactly on its time), 1 renumbers the channels of the noise, and 2 are option checks where another check refuses the same value |
+| The camera over a real display tree: where it puts the world and its layers, points both ways with zoom and rotation, bounds, follows at different frame rates, dead zones, nested targets, pans, zooms, shakes, a reduced shake scale, pixels, disposal, the rectangle a turned and shaken view shows, a strict TypeScript consumer with six refused misuses, and the exports | Node, [`tests/display/camera-2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/display/camera-2d.test.mjs) | 19 cases |
+| Every comparison, boolean and logical operator of the built module changed one at a time, before `visible` was added | Node | 175 changes, 163 caught. Of the 12 left, 9 sit on a boundary where both sides give the same place (a target exactly on the edge of the dead zone, a world exactly as large as the view, a pan or zoom that ends exactly on its time), 1 renumbers the channels of the noise, and 2 are option checks where another check refuses the same value |
 | The example: the first frame, a follow at sixty and twenty frames a second, the walls, zoom by button and wheel with the layers' share, parallax, a shake that settles, a look at the gate and back, real-time keys, and a phone profile | Headless Chromium 153, software WebGL2 | 9 scenarios |
 | A hardware GPU, WebGPU, a real phone | — | Not run |
 

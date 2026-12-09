@@ -1663,6 +1663,11 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     live: boolean;
   }
   let timers: Timer[] = [];
+  /**
+   * The most calls of one repeat in one step. A step brings at most 0.8 s of play, a tenth of a second at a time scale
+   * of 8, which holds 192 calls of the shortest repeat; this guards a frame against a timer that would never end it.
+   */
+  const MOST_REPEATS_PER_STEP = 1000;
   const timer = (seconds: number, callback: () => void, repeat: boolean): (() => void) => {
     if (!finite(seconds) || seconds < 0 || typeof callback !== 'function')
       throw invalid('a timer is a number of seconds, 0 or more, and a function');
@@ -1893,20 +1898,27 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
           return false;
         });
       if (timers.length > 0) {
-        // A timer may add or call off timers; those added now wait for the next step.
+        // A timer may add or call off timers; those added now wait for the next step. A repeat is called once for each
+        // time it falls due in the step, as at a high time scale or after a long frame, and keeps its phase.
         const due = timers;
         timers = [];
         for (let index = 0; index < due.length; index++) {
           const entry = due[index]!;
-          if (!entry.live) continue;
-          if (entry.at <= time) {
-            if (entry.every > 0) entry.at = Math.max(entry.at + entry.every, time);
-            else entry.live = false;
+          for (let calls = 0; entry.live && entry.at <= time; calls++) {
+            if (entry.every <= 0) entry.live = false;
+            else if (calls < MOST_REPEATS_PER_STEP) entry.at += entry.every;
+            else {
+              // More than a step should hold: the rest of the calls due now are left out, and the next comes in phase.
+              entry.at += Math.floor((time - entry.at) / entry.every + 1) * entry.every;
+              break;
+            }
             entry.callback();
-          }
-          if (disposed || version !== generation || api === undefined) {
-            endFrame();
-            return;
+            if (disposed || version !== generation || api === undefined) {
+              endFrame();
+              return;
+            }
+            // Paused or stopped by a hit: the calls still due come when the game goes on.
+            if (!active()) break;
           }
           if (entry.live) timers.push(entry);
           if (!active()) {

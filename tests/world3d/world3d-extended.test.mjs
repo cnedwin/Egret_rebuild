@@ -586,6 +586,51 @@ test('character controller slides along walls and finds the ground', () => {
   close(character.groundNormal[1], 1, 1e-6);
 });
 
+test('a character controller stands still on a walkable slope and slides down a steep one', () => {
+  // A wide box tilted about Z: its top rises toward +X.
+  const slope = (angle, x = 0) => {
+    const world = createPhysicsWorld3D();
+    const half = angle / 2;
+    world.createBody({
+      type: 'static',
+      shape: { type: 'box', halfExtents: [20, 1, 20] },
+      position: [x, 0, 0],
+      quaternion: [0, 0, Math.sin(half), Math.cos(half)]
+    });
+    const top = 1 / Math.cos(angle) + 0.9 / Math.cos(angle);
+    return { world, start: [0, top + 0.05, 0] };
+  };
+  const gentle = (20 * Math.PI) / 180;
+  {
+    const { world, start } = slope(gentle);
+    const character = createCharacterController3D(world, { position: start });
+    // Settle onto the surface, then keep pressing down as a game does every frame to stay grounded.
+    for (let i = 0; i < 30; i++) character.move(0, -0.02, 0);
+    assert.equal(character.isGrounded, true);
+    const x = character.position[0],
+      y = character.position[1];
+    for (let i = 0; i < 240; i++) character.move(0, -0.02, 0);
+    assert.equal(character.isGrounded, true);
+    close(character.groundNormal[1], Math.cos(gentle), 1e-3);
+    // No creep downhill, and the height stays on the surface.
+    close(character.position[0], x, 1e-4);
+    close(character.position[1], y, 1e-4);
+    // Walking still climbs: a step uphill ends higher, by the slope.
+    character.move(0.1, -0.02, 0);
+    close(character.position[0], x + 0.1, 1e-4);
+    close(character.position[1] - y, 0.1 * Math.tan(gentle), 2e-3);
+  }
+  {
+    const steep = (60 * Math.PI) / 180;
+    const { world, start } = slope(steep);
+    const character = createCharacterController3D(world, { position: start });
+    for (let i = 0; i < 120; i++) character.move(0, -0.05, 0);
+    // Too steep to stand on: pressed down, the capsule slides off downhill instead of resting.
+    assert.equal(character.isGrounded, false);
+    assert.ok(character.position[0] < -1, 'slid downhill: ' + character.position[0]);
+  }
+});
+
 test('triangle-mesh colliders carry bodies, characters and rays across level geometry', () => {
   // A 40 m square of 1 m cells: flat where x < 0, then a 20 degree ramp.
   const cells = 40,

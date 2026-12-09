@@ -16,7 +16,7 @@ import {
   sphereFromBox,
   sphereTransform
 } from './math3D.js';
-import { Object3D } from './Object3D.js';
+import { Object3D, afterClone3D, cloneSubtree3D } from './Object3D.js';
 import { createQuadGeometry3D } from './primitives3D.js';
 
 /** The most bones, instances and materials a mesh has. */
@@ -211,17 +211,45 @@ export class Mesh3D extends Object3D {
     return this.#worldSphere;
   }
   override clone(recursive = true): this {
-    const copy = new Mesh3D(this.geometry, this.material) as this;
-    copy.copyFrom(this);
-    if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
-    return copy;
+    return cloneSubtree3D(() => {
+      const copy = new Mesh3D(this.geometry, this.material) as this;
+      copy.copyFrom(this);
+      if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
+      return copy;
+    });
   }
   protected override copyFrom(source: this): void {
     super.copyFrom(source);
     this.morphWeights = source.morphWeights.slice();
-    this.skeleton = source.skeleton;
+    const skeleton = (this.skeleton = source.skeleton);
     this.bindMatrix.set(source.bindMatrix);
+    // Skinned vertices follow the bones, not this node: bones copied in the same clone must drive the copy.
+    if (skeleton)
+      afterClone3D(copies => {
+        if (this.skeleton === skeleton) this.skeleton = copiedSkeleton(skeleton, copies);
+      });
   }
+}
+
+// The skeleton each source skeleton became in one clone, kept per clone so meshes that shared one still do.
+const copiedSkeletons = new WeakMap<ReadonlyMap<Object3D, Object3D>, Map<Skeleton3D, Skeleton3D>>();
+/** A skeleton on the copies of the bones a clone copied; the source skeleton itself when it copied none. */
+function copiedSkeleton(skeleton: Skeleton3D, copies: ReadonlyMap<Object3D, Object3D>): Skeleton3D {
+  let made = copiedSkeletons.get(copies);
+  if (!made) copiedSkeletons.set(copies, (made = new Map()));
+  let copy = made.get(skeleton);
+  if (!copy) {
+    let moved = false;
+    const bones = skeleton.bones.map(bone => {
+      const copied = copies.get(bone);
+      if (copied) moved = true;
+      return copied ?? bone;
+    });
+    // The bind data stays shared, as geometry is; the bone list and its matrices belong to the copy.
+    copy = moved ? new Skeleton3D(bones, skeleton.inverseBindMatrices) : skeleton;
+    made.set(skeleton, copy);
+  }
+  return copy;
 }
 
 const scratchScale = new Float32Array(3);
