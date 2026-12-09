@@ -11,7 +11,8 @@
   },
   "steps": [
     "Ran Wing's tests of the modeling kit, its upgrade and the model look (tests/model-kit.test.mjs, tests/model-kit-upgrade.test.mjs, tests/model-look.test.mjs) with WING_TEST_BROWSER_EXE set to Edge, so that their playtests ran in a real page.",
-    "Copied Echoes Beneath Ice as pull request #742 leaves it (its seven figures painted from their sheets, its kit the version 3 of main), let Wing write its kit into the copy as the studio does, and played it in Wing's stage for 20 seconds of self-play with its style picture and its seven figure slots, read from slots.json with wantsRig."
+    "Copied Echoes Beneath Ice as pull request #742 leaves it (its seven figures painted from their sheets, its kit the version 3 of main), let Wing write its kit into the copy as the studio does, and played it in Wing's stage for 20 seconds of self-play with its style picture and its seven figure slots, read from slots.json with wantsRig.",
+    "After #742 was merged and main merged into this branch, gave the template's own copy of the kit this kit, ran its 31 test files with Wing's game test runner and its engine check, and played the template as it is in the repository in the same way."
   ],
   "results": {
     "tests": {
@@ -40,6 +41,15 @@
       ],
       "posesSeen": "Each pose was three grey figures on light grey, the front, the left side facing the picture's left edge and the back, as tall as each other with their soles on one line, the hero without its sword and the bell-bearer without its mallet. Their sheets stand in these poses already, so the line on them asks for a sheet to be redrawn only where it stands in another pose than its model.",
       "toldOfPoses": "Wing drew the pose of each figure whose sheet it found far from the model or could not read, in the folder of 6-models.png: `hero` (`views/hero-pose.png`), `boss-pole` (`views/boss-pole-pose.png`), `boss-bell` (`views/boss-bell-pose.png`)."
+    },
+    "echoesBeneathIceInTheRepository": {
+      "kitCopy": "the template's copy of the kit made this kit; Wing then had nothing to write",
+      "gameTests": { "files": 31, "passed": 150, "failed": 0 },
+      "engineCheckProblems": 0,
+      "pageErrors": 0,
+      "figuresOnStage": ["boss-eave", "hero", "boss-pole", "boss-heron"],
+      "painted": "all four were drawn painted in 6-models.png and named so, each with a pose picture",
+      "found": "This run was the first to reach boss-eave. Wing's shape check named nine problems on it, cracks of 0.03 to 0.044 under its tile hat and between the rows of its tile cape and three parts hidden inside others. Checked offline with the same check, boss-winch has nine rope strands hidden in its hub and boss-cup two thigh bones hidden in its legs; all seven figures had none as they were before #742. These are fixed apart from this change."
     }
   },
   "unverified": [
