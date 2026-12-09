@@ -29,7 +29,7 @@ test('texture view owns region metadata while keeping packed size and source ide
   assert.equal(texture.viewRegion.packed.x, 1);
 });
 
-test('identity material supplies owned defaults and refuses incompatible region addressing', () => {
+test('identity material supplies owned defaults, repeats a region and refuses to mirror one', () => {
   assert.equal(typeof sdk.createSharedMaterial2D, 'function', 'M1.3 material entry is missing');
   const material = sdk.createSharedMaterial2D({});
   assert.deepEqual(material.light, [1, 1, 1, 1]);
@@ -38,7 +38,10 @@ test('identity material supplies owned defaults and refuses incompatible region 
   assert.equal(material.filter, 'nearest');
   assert.ok(Object.isFrozen(material));
   assert.ok(Object.isFrozen(material.light));
-  assert.throws(() => sdk.createSharedMaterial2D({ addressU: 'repeat' }), { name: 'TypeError', message: 'Shared material option is unsupported' });
+  // A region repeats with the period of its untrimmed size; it does not mirror.
+  const repeated = sdk.createSharedMaterial2D({ addressU: 'repeat' });
+  assert.deepEqual([repeated.samplingDomain, repeated.addressU, repeated.addressV], ['region', 'repeat', 'clamp-to-edge']);
+  assert.throws(() => sdk.createSharedMaterial2D({ addressU: 'mirror-repeat' }), { name: 'TypeError', message: 'Shared material option is unsupported' });
 });
 
 test('shared geometry owns dark coefficients and out-of-region UV without acquiring the old brand', () => {

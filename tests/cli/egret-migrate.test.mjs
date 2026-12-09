@@ -280,7 +280,7 @@ test('inspect admits a declared EUI theme, intact EXML and local atlas subkeys t
   assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
 });
 
-test('a repeat image fill in a skin is a finding of inspect, gap-report and the conversion report, and converts as before', async t => {
+test('a repeat image fill in a skin converts with its authored value and is no finding of inspect, gap-report or the conversion report', async t => {
   const { folder, write } = oldProject(t);
   write('egretProperties.json', {
     engineVersion: '5.2.29',
@@ -293,24 +293,12 @@ test('a repeat image fill in a skin is a finding of inspect, gap-report and the 
     '  <e:Image id="grass" source="grass" width="360" height="64" fillMode="repeat"/>\n' +
     '</e:Skin>';
   write('resource/skins/FieldSkin.exml', skinText);
-  const finding = {
-    code: 'MIGRATE_EUI_REPEAT_FILL_AS_SCALE',
-    file: 'resource/skins/FieldSkin.exml',
-    line: 2,
-    column: 3,
-    offset: skinText.indexOf('<e:Image'),
-    node: { element: 'Image', id: 'grass', attribute: 'fillMode', value: 'repeat' },
-    conversion: 'scale',
-    message:
-      'EUI Image fillMode="repeat" is drawn as "scale": the picture is stretched over the box instead of tiled. Repeat fill of atlas regions is planned in the engine.'
-  };
   const inspected = inspectLegacyProject(folder);
   assert.equal(inspected.conversion?.status ?? 'eligible', 'eligible');
-  assert.deepEqual(inspected.findings, [finding]);
+  assert.equal(Object.hasOwn(inspected, 'findings'), false);
   assert.equal(Object.hasOwn(inspected.theme, 'findings'), false);
   const gap = await runGapReport({ source: folder });
-  assert.deepEqual(gap.findings, [finding]);
-  // A finding does not block the conversion.
+  assert.equal(Object.hasOwn(gap, 'findings'), false);
   assert.equal(gap.summary.exmlIssueCount, 0);
   write('engine.mjs', 'export function createBrowserGame(){}\n');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-repeat-conversion-'));
@@ -324,20 +312,17 @@ test('a repeat image fill in a skin is a finding of inspect, gap-report and the 
     engineVersion: '7.0.2',
     esbuild
   });
-  assert.deepEqual(report.findings, [finding]);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'conversion.json'), 'utf8')).findings, [finding]);
-  // The skin still converts with its authored value, which the bridge draws as scale, and the stored
-  // project holds the skin without the report.
+  assert.equal(Object.hasOwn(report, 'findings'), false);
+  assert.equal(
+    Object.hasOwn(JSON.parse(fs.readFileSync(path.join(out, 'conversion.json'), 'utf8')), 'findings'),
+    false
+  );
+  // The skin converts with its authored value, which the bridge tiles.
   const client = JSON.parse(fs.readFileSync(path.join(out, 'web/project.json'), 'utf8')).entities.find(
     item => item.id === 'e_client'
   ).data;
   assert.deepEqual(client.theme, inspected.theme);
   assert.equal(client.theme.exmls[0].root.children[0].properties.fillMode, 'repeat');
-  assert.equal(fs.readFileSync(path.join(out, 'web/project.json'), 'utf8').includes('MIGRATE_EUI_REPEAT'), false);
-  // Without the attribute nothing is reported at all.
-  write('resource/skins/FieldSkin.exml', skinText.replace(' fillMode="repeat"', ''));
-  assert.equal(Object.hasOwn(inspectLegacyProject(folder), 'findings'), false);
-  assert.equal(Object.hasOwn(await runGapReport({ source: folder }), 'findings'), false);
 });
 
 test('conversion admits an exact DragonBones image pair and writes only neutral data into the browser resource paths', async t => {

@@ -188,29 +188,9 @@ function exmlFailure(path, offset, message, extra = {}, sourceText = undefined) 
 
 // Findings of the compile in progress: what converts, but not as the original drew it. They go to the
 // caller's report, never into the descriptor tree that the converted project stores. compileExml is
-// synchronous and holds the caller's list for exactly its own call.
+// synchronous and holds the caller's list for exactly its own call. No admitted declaration has one now:
+// an Image's `fillMode="repeat"` tiles, whole pictures and sheet frames alike.
 let findings;
-const REPEAT_FILL =
-  'EUI Image fillMode="repeat" is drawn as "scale": the picture is stretched over the box instead of tiled. Repeat fill of atlas regions is planned in the engine.';
-/** `override` names the state, and the part ID of its element, when the value is a state override. */
-function repeatFillFinding(path, node, override) {
-  const id = override === undefined ? node.attributes.get('id') : override.id;
-  findings?.push({
-    code: 'MIGRATE_EUI_REPEAT_FILL_AS_SCALE',
-    file: path,
-    ...lineColumnAt(node.sourceText, node.offset),
-    offset: node.offset,
-    node: {
-      element: node.local,
-      ...(id === undefined ? {} : { id }),
-      ...(override === undefined ? {} : { state: override.state }),
-      attribute: override === undefined ? 'fillMode' : 'fillMode.' + override.state,
-      value: 'repeat'
-    },
-    conversion: 'scale',
-    message: REPEAT_FILL
-  });
-}
 
 function themeFailure(path, message, extra = {}) {
   fail('MIGRATE_THEME_UNSUPPORTED', message, { path, ...extra });
@@ -422,7 +402,7 @@ function stateNames(value, path, node) {
   return list;
 }
 
-function readProperties(node, path, ids, layout = false, override = undefined) {
+function readProperties(node, path, ids, layout = false) {
   const properties = new Map();
   const src = node.sourceText;
   for (const [key, value] of node.attributes) {
@@ -432,8 +412,7 @@ function readProperties(node, path, ids, layout = false, override = undefined) {
       exmlFailure(path, node.offset, 'Unsupported progress direction.', {}, src);
     if (type === 'Rect' && key === 'locked' && ['true', 'false'].includes(value)) continue;
     if (type === 'Image' && key === 'fillMode' && ['scale', 'clip', 'repeat'].includes(value)) {
-      // The bridge draws repeat as scale; the authored value is kept and the difference reported.
-      if (value === 'repeat' && node.namespace === euiNamespace) repeatFillFinding(path, node, override);
+      // The bridge tiles repeat with the picture's untrimmed size, as Egret does.
       properties.set(key, value);
       continue;
     }
@@ -584,10 +563,7 @@ function compileNode(node, path, ids, knownStates = []) {
   }
   if (special.size)
     metadata.overrides = Object.fromEntries(
-      [...special].map(([name, attributes]) => [
-        name,
-        readProperties({ ...node, attributes }, path, ids, false, { state: name, id: node.attributes.get('id') })
-      ])
+      [...special].map(([name, attributes]) => [name, readProperties({ ...node, attributes }, path, ids)])
     );
   if (!custom && !controls.has(node.local))
     exmlFailure(path, node.offset, 'EXML control requires a migration rule.', { element: node.local }, src);

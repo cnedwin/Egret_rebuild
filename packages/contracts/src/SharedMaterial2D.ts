@@ -17,7 +17,13 @@ export interface SharedMaterialInput2D {
   readonly blend?: Blend | undefined;
   readonly samplingDomain?: Domain | undefined;
   readonly filter?: Filter | undefined;
+  /**
+   * What is read across, past the edge of what is sampled: its edge held (the default), the image repeated, or, for a
+   * whole page, the image mirrored. A region repeats with the period of its untrimmed size, so the margins trimmed from
+   * it are transparent in every tile; a region does not mirror.
+   */
   readonly addressU?: Address | undefined;
+  /** As `addressU`, down. */
   readonly addressV?: Address | undefined;
   readonly regionIsolation?: Isolation | undefined;
   readonly mipLevel?: number | undefined;
@@ -193,10 +199,12 @@ export function createSharedMaterial2D(input: SharedMaterialInput2D): SharedMate
   // Smaller copies are blended, so they need the linear filter that blends the texels of each.
   if (mipmapFilter === 'linear' && selectedFilter !== 'linear')
     throw new TypeFault('Shared material option is unsupported');
+  // A region repeats with the period of its untrimmed size, its trimmed margins transparent in every tile; it does
+  // not mirror.
   if (
     minFilter !== selectedFilter ||
     magFilter !== selectedFilter ||
-    (samplingDomain === 'region' && (addressU !== 'clamp-to-edge' || addressV !== 'clamp-to-edge')) ||
+    (samplingDomain === 'region' && (addressU === 'mirror-repeat' || addressV === 'mirror-repeat')) ||
     (samplingDomain === 'page' && regionIsolation !== 'bounded')
   ) {
     throw new TypeFault('Shared material option is unsupported');

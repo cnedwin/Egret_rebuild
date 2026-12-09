@@ -216,6 +216,30 @@ function shapeFillMaterial(base: SharedMaterial2D, repeat: boolean): SharedMater
     mipmapFilter: base.mipmapFilter
   }));
 }
+// The material of a shape's fill of a part of an atlas: the node's own, sampling the part as its region, which repeats
+// with the period of its untrimmed size or is held at its edge. A page-domain node material keeps bounded isolation.
+const regionFillMaterials = new WeakMap<
+  SharedMaterial2D,
+  [SharedMaterial2D | undefined, SharedMaterial2D | undefined]
+>();
+function regionFillMaterial(base: SharedMaterial2D, repeat: boolean): SharedMaterial2D {
+  let pair = regionFillMaterials.get(base);
+  if (pair === undefined) regionFillMaterials.set(base, (pair = [undefined, undefined]));
+  const address = repeat ? 'repeat' : 'clamp-to-edge';
+  return (pair[repeat ? 0 : 1] ??= createSharedMaterial2D({
+    light: base.light,
+    dark: base.dark,
+    blend: base.blend,
+    samplingDomain: 'region',
+    filter: base.filter,
+    addressU: address,
+    addressV: address,
+    regionIsolation: base.samplingDomain === 'region' ? base.regionIsolation : 'bounded',
+    minFilter: base.minFilter,
+    magFilter: base.magFilter,
+    mipmapFilter: base.mipmapFilter
+  }));
+}
 /** The glow or outline of an effect as the frame carries it: one kind of spread from the alpha of the group. */
 type Effect = NonNullable<VisualState['renderEffect']>;
 const glows = new WeakMap<Effect, SharedGlow2D | undefined>();
@@ -1286,7 +1310,8 @@ function captureSharedContent(
   ): void {
     for (const part of shape.parts) {
       // A node's shapes are geometries of coloured triangles in the place of its rectangles, each over the one white
-      // pixel or over the image it is filled with. An image is sampled as a whole page, repeating or held at its edge.
+      // pixel or over the image it is filled with. An image is sampled as a whole page, or a part of an atlas as its
+      // region, repeating or held at its edge.
       const occurrenceId = nextOccurrence++,
         fill = part.bitmap;
       referencedTuples(matrix, part.geometry);
@@ -1294,10 +1319,23 @@ function captureSharedContent(
         region: Parameters<typeof regionIndex>[1] = SHAPE_REGION,
         drawn = material;
       if (fill !== undefined) {
-        const snapshot = readMeshCaptureImage({ lease: fill.lease } as MeshCaptureState);
+        const snapshot = readMeshCaptureImage({ lease: fill.lease } as MeshCaptureState),
+          rect = snapshot.sourceRect;
         image = snapshot.image;
-        region = plainRegion(snapshot.sourceRect);
-        drawn = shapeFillMaterial(material, fill.repeat);
+        // A part of an atlas is sampled as its region, which repeats by itself; a whole image as its page.
+        if (
+          snapshot.viewRegion !== null ||
+          rect.x !== 0 ||
+          rect.y !== 0 ||
+          rect.width !== image.width ||
+          rect.height !== image.height
+        ) {
+          region = snapshot.viewRegion ?? plainRegion(rect);
+          drawn = regionFillMaterial(material, fill.repeat);
+        } else {
+          region = plainRegion(rect);
+          drawn = shapeFillMaterial(material, fill.repeat);
+        }
       }
       budget.source(image);
       const sharedRegionIndex = regionIndex(image, region),

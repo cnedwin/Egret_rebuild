@@ -1206,6 +1206,46 @@ export function createLegacyBindings(sdk, game, options, ports) {
   }
   const EventDispatcher = withEvents(sdk.EventDispatcher);
 
+  // A repeat fill of a sheet frame samples the frame as a region of its page: a view of the page with the frame's
+  // trimmed margins, which the engine repeats with the period of the frame's untrimmed size. Each fill leases a view of
+  // its own for as long as it draws it.
+  let repeatViews;
+  function acquireRepeatView(page, frame) {
+    if (repeatViews === undefined) {
+      const sources = new Map();
+      repeatViews = { type: sdk.createAssetType('legacy-repeat-view', sdk.isTexture), sources, serial: 0 };
+      game.engine.assets.register(repeatViews.type, {
+        async load(ref) {
+          const source = sources.get(ref.id);
+          sources.delete(ref.id);
+          return sdk.createTextureView(source.image, source.region);
+        },
+        dispose(value) {
+          value.dispose();
+        }
+      });
+    }
+    const id = 'view-' + ++repeatViews.serial,
+      rotated = frame.rotated === true;
+    repeatViews.sources.set(id, {
+      image: page.value.imageData,
+      region: {
+        packed: {
+          x: frame.x,
+          y: frame.y,
+          width: rotated ? frame.height : frame.width,
+          height: rotated ? frame.width : frame.height
+        },
+        logicalWidth: frame.sourceWidth,
+        logicalHeight: frame.sourceHeight,
+        trimX: frame.offsetX,
+        trimY: frame.offsetY,
+        quarterTurn: rotated ? 1 : 0
+      }
+    });
+    return game.engine.assets.acquire(sdk.createAssetRef(repeatViews.type, id), { signal: game.scope.signal });
+  }
+
   class Bitmap extends Container {
     #texture;
     #stopWatching;
@@ -1213,6 +1253,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #bitmap;
     #panel;
     #panelKey;
+    // A repeat fill: the shape it is drawn as, the lease it samples, the entry that lease is for, and the box drawn.
+    #tiles;
+    #tilesLease;
+    #tilesEntry;
+    #tilesDrawn;
+    #tilesArgs;
     #textureArea;
     #sheet;
     #paged;
@@ -1246,7 +1292,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     set fillMode(value) {
       if (!['scale', 'clip', 'repeat'].includes(value))
         refuse('LEGACY_WEB_TEXTURE_UNSUPPORTED', 'Unsupported Bitmap fillMode.');
-      this.#fillMode = value === 'repeat' ? 'scale' : value;
+      this.#fillMode = value;
       this.#resize();
     }
 
@@ -1271,11 +1317,13 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #resize() {
       const grid = this.#scale9Grid ?? this.#texture?.scale9Grid;
       if (this.#bitmap && this.#texture?.textureWidth > 0 && this.#texture?.textureHeight > 0) {
-        if (grid && (this.#width !== undefined || this.#height !== undefined)) {
+        if ((grid || this.#fillMode === 'repeat') && (this.#width !== undefined || this.#height !== undefined)) {
           this.drawLegacyImage(this.width, this.height, grid, this.#fillMode);
         } else {
           this.#panel?.dispose();
           this.#panel = this.#panelKey = undefined;
+          if (this.#tiles) this.#tiles.visible = false;
+          this.#tilesArgs = undefined;
           this.#bitmap.visible = true;
           this.#bitmap.scaleX = this.width / this.#texture.textureWidth;
           this.#bitmap.scaleY = this.height / this.#texture.textureHeight;
@@ -1291,10 +1339,86 @@ export function createLegacyBindings(sdk, game, options, ports) {
       return this.#texture;
     }
 
+    /** Ends the repeat fill: its shape and the lease of the view it sampled. */
+    #dropTiles() {
+      this.#tiles?.dispose();
+      const lease = this.#tilesLease;
+      this.#tiles = this.#tilesLease = this.#tilesEntry = this.#tilesDrawn = this.#tilesArgs = undefined;
+      // Only a view of a sheet frame is the fill's own; a whole picture's lease belongs to its texture.
+      lease?.release();
+    }
+    /**
+     * The lease a repeat fill samples: a whole picture's own, or a view of a sheet frame, leased once for the entry and
+     * undefined until it is ready.
+     */
+    #repeatLease(entry) {
+      if (!entry.sheet) return entry;
+      if (this.#tilesEntry === entry) return this.#tilesLease;
+      this.#dropTiles();
+      this.#tilesEntry = entry;
+      observe(
+        acquireRepeatView(entry.page, entry.frame).then(lease => {
+          if (this.#tilesEntry !== entry || this.isDisposed) {
+            lease.release();
+            return;
+          }
+          this.#tilesLease = lease;
+          if (this.#tilesArgs) this.drawLegacyImage(...this.#tilesArgs);
+        })
+      );
+      return undefined;
+    }
+    /**
+     * Tiles the box with the picture, as Egret's `BitmapFillMode.REPEAT` does: one tile is the picture's untrimmed size
+     * from the box's corner, its trimmed margins transparent. False when this picture cannot repeat (one split over
+     * several pages) or the box is too large to place it exactly; the picture is then stretched over the box.
+     */
+    #drawTiles(width, height, entry) {
+      if (entry.tiles) return false;
+      const lease = this.#repeatLease(entry);
+      // Drawn again with these when a frame's view is ready.
+      this.#tilesArgs = [width, height, undefined, 'repeat'];
+      if (lease !== undefined) {
+        if (!this.#tiles) {
+          this.#tiles = new sdk.Sprite();
+          this.#tiles.touchEnabled = false;
+          super.addChild(this.#tiles);
+        }
+        const drawn = this.#tilesDrawn;
+        if (drawn?.lease !== lease || drawn.width !== width || drawn.height !== height) {
+          const g = this.#tiles.graphics;
+          g.clear();
+          this.#tilesDrawn = undefined;
+          try {
+            if (width > 0 && height > 0)
+              g.beginBitmapFill(lease, undefined, true).drawRect(0, 0, width, height).endFill();
+          } catch (error) {
+            if (error?.code !== 'GRAPHICS_BUDGET') throw error;
+            g.clear();
+            this.#tiles.visible = false;
+            return false;
+          }
+          this.#tilesDrawn = { lease, width, height };
+        }
+        this.#tiles.visible = true;
+      } else if (this.#tiles) this.#tiles.visible = false;
+      return true;
+    }
+
     drawLegacyImage(width, height, grid, fillMode) {
       const bitmap = this.#bitmap;
       if (!bitmap || !this.#texture || !textures.has(this.#texture)) return;
       const entry = textures.get(this.#texture);
+      // A nine-slice grid wins over repeat, as in Egret.
+      if (!grid && fillMode === 'repeat' && this.#drawTiles(width, height, entry)) {
+        this.#panel?.dispose();
+        this.#panel = this.#panelKey = undefined;
+        bitmap.clipRect = undefined;
+        bitmap.visible = false;
+        return;
+      }
+      if (this.#tiles) this.#tiles.visible = false;
+      this.#tilesArgs = undefined;
       const { textureWidth, textureHeight } = this.#texture;
       const frame = entry.frame;
       const sourceWidth = frame?.width ?? textureWidth;
@@ -1386,6 +1510,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       if (value !== this.#texture || lease !== this.#sourceEntry) {
         this.#panel?.dispose();
         this.#panel = this.#panelKey = undefined;
+        this.#dropTiles();
       }
       if (this.#sheet || lease?.sheet || this.#paged || lease?.tiles || !lease) {
         if (this.#bitmap) this.#bitmap.dispose();
@@ -1408,6 +1533,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     }
     dispose() {
       this.#stopWatching?.();
+      this.#dropTiles();
       super.dispose();
     }
   }
