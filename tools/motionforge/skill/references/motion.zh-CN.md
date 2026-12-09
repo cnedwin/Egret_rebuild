@@ -6,17 +6,17 @@
 
 ```json
 {
-  "roles": { "body": "torso", "head": "head", "arm": "arm_front", "wrist": "front_hand" },
+  "roles": { "body": "torso", "head": "head", "arm": "arm_front", "wrist": "front_hand", "item": "sword" },
   "events": { "hit": {} },
   "clips": [
     { "name": "idle", "preset": "idle", "loop": true },
     {
       "name": "strike",
-      "duration": 0.7,
+      "duration": 0.6,
       "keys": [
-        { "at": 0.3, "pose": { "body": { "rotate": 4, "x": -0.02 }, "arm": { "rotate": 35 } }, "ease": "out" },
-        { "at": 0.42, "pose": { "body": { "rotate": -6, "x": 0.03 }, "arm": { "rotate": -70 } }, "ease": "sharp", "events": ["hit"] },
-        { "at": 0.75, "pose": { "arm": { "rotate": -20 } } }
+        { "at": 0.35, "pose": { "body": { "rotate": 4, "x": -0.02 }, "arm": { "rotate": 130 }, "item": { "rotate": 20 } }, "ease": "out" },
+        { "at": 0.5, "pose": { "body": { "rotate": -6, "x": 0.03 }, "arm": { "rotate": 30 }, "item": { "rotate": -110 } }, "ease": "sharp", "events": ["hit"] },
+        { "at": 0.78, "pose": { "arm": { "rotate": 15 }, "item": { "rotate": -60 } } }
       ]
     },
     { "name": "cheer", "duration": 1.2, "keys": [{ "at": 0.4, "pose": { "body": { "y": 0.04 } } }],
@@ -25,12 +25,14 @@
 }
 ```
 
+上面的 `strike` 用于朝右的角色：剑在肩后举起，再向前方劈下，剑的朝向由它自己的骨骼控制。
+
 | 字段 | 含义 |
 | --- | --- |
 | `roles` | 编写姿势时使用的名称，对应到骨骼。姿势中也可以直接写骨骼名。 |
 | `facing` | 原画中角色朝右为 `1`，朝左为 `-1`；旋转和 `x` 随之镜像。省略时根据手臂估算。 |
 | `height` | `x`/`y` 比例所乘的世界高度；省略时从原画测量。 |
-| `clips[].name` | 游戏播放时使用的名称。唯一，1–64 个字符。 |
+| `clips[].name` | 游戏播放时使用的名称。唯一，1–64 个字符。待机动作默认叫 `idle`，任务可另行指定（`new --idle`）。 |
 | `duration` | 秒，0.05–600。 |
 | `loop` | 循环动作在开始处结束，接缝会被平滑。 |
 | `settle` | `true`（默认）：单次动作回到静止姿势。`false`：停在最后一个姿势（摔倒、死亡、交给另一段动作的姿势）。 |
@@ -38,14 +40,41 @@
 | `intensity` | 缩放动作的所有偏移，大于 0 且不超过 4。 |
 | `units` | `height`（默认）：`x`/`y` 是高度的比例。`world`：世界单位。 |
 | `preset` | 从预设的关键帧开始；动作自身的关键帧追加在后面。 |
-| `keys[]` | `at`（时长的 0–1）或 `time`（秒）；角色语义名或骨骼的 `pose`；`ease`；`events`。 |
+| `keys[]` | `at`（时长的 0–1）或 `time`（秒）；角色语义名或骨骼的 `pose`；`ease`；`events`（名称列表）。 |
 | `pose` 通道 | `rotate`（角度，按 Spine 显示的逆时针方向）、`x`、`y`、`scale`、`scaleX`、`scaleY`（相对 1 的偏移）。 |
 | `ease` | 决定进入该关键帧的方式：`smooth`（默认）、`linear`、`stepped`、`in`、`out`、`sharp`。 |
-| `slots` | 附件切换：`{slot: [{at, attachment}]}`；`null` 隐藏插槽。 |
+| `slots` | 动作时长内的附件切换：`{slot: [{at, attachment}]}`；`null` 隐藏插槽。 |
 | `events` | 关键帧使用的事件名；未定义的名称会自动定义。 |
 | `headYaw` | 不需要新美术的小幅转头（见下文）。 |
 
-每个通道都是独立的时间轴：关键帧只写它提到的通道，因此只移动 `x` 的关键帧不会影响 `y` 自己的关键帧。通道默认从静止值开始，除非第一个关键帧另有设置。平滑关键帧在经过的关键帧处保持切线连续，在运动折返处切线为零，因此不会过冲。
+每个通道都是独立的时间轴：关键帧只写它提到的通道，因此只移动 `x` 的关键帧不会影响 `y` 自己的关键帧。通道在 0 秒处于静止值，并从 0 秒起向它的第一个关键帧运动；希望它从哪一刻开始动，就在那一刻为它加一个静止值的关键帧。平滑关键帧在经过的关键帧处保持切线连续，在运动折返处切线为零，因此不会过冲。
+
+## 方向与限度
+
+- 对朝右的角色，正的 `rotate` 按 Spine 显示的方向逆时针转动：下垂的手臂或腿向前上方摆，身体向后仰。负值则向后摆、向前倾。`facing: -1` 时全部镜像。
+- 手持物品随手转动。用它自己的骨骼控制朝向，并映射为语义名，例如 `item`：转动刚性部件不会弯折网格。手臂抬得很高时，把物品反向转回来，让它保持原来的角度。
+- 加权关节弯得太多会折叠。肩部约 130°、手腕约 60° 以内通常没问题；超过时，几何检查会指出网格翻转的动作、时间和部件。
+- 腿挂在身体上，移动或转动身体会带动双脚。要让脚保持着地，就让腿反向转动：身体 `rotate` 为 8 时，腿约为 −8。也可以移动根骨骼而不是身体。
+- 在画面中移动位置由游戏或根骨骼负责：走路、跑步循环保持在原地。
+- 摔倒用根骨骼（姿势中的 `root`）让整个角色绕脚转动，这样它会倒在地面上。
+
+## 一段游戏动作的完整写法
+
+一次跳跃：先蹲下蓄力，然后蹬地、腾空、落地，并给游戏发出事件：
+
+```json
+{
+  "name": "jump", "duration": 0.9,
+  "keys": [
+    { "at": 0.05, "pose": { "front_leg": { "rotate": 0 }, "back_leg": { "rotate": 0 } } },
+    { "at": 0.2, "pose": { "body": { "y": -0.05 }, "front_leg": { "rotate": 18 }, "back_leg": { "rotate": -18 } }, "ease": "out", "events": ["takeoff"] },
+    { "at": 0.5, "pose": { "body": { "y": 0.18 }, "front_leg": { "rotate": -20 }, "back_leg": { "rotate": 20 }, "arm": { "rotate": 45 } }, "ease": "out" },
+    { "at": 0.8, "pose": { "body": { "y": -0.03 }, "front_leg": { "rotate": 10 }, "back_leg": { "rotate": -10 } }, "ease": "in", "events": ["land"] }
+  ]
+}
+```
+
+第一个关键帧让双腿保持静止到 0.05 秒；没有它，双腿会从 0 秒就开始张开。身体向上时会带着双腿一起。落地后动作回到静止姿势。
 
 ## 编写姿势
 
@@ -53,12 +82,12 @@
 
 ## 预设
 
-`node scripts/bin/motionforge.mjs presets` 列出预设。每个预设都是数据——`{description, roles, duration, loop?, keys}`——写在 `body`、`head`、`arm` 和 `wrist` 这些语义名上；骨架没有映射的语义名会被跳过。它们是可以复制修改的起点。
+`motionforge presets` 会列出预设及其作用。每个预设都是数据——`{description, roles, duration, loop?, keys}`——写在 `body`、`head`、`arm` 和 `wrist` 这些语义名上；骨架没有映射的语义名会被跳过。它们是可以复制修改的起点。
 
 ## 小幅转头
 
-`headYaw` 把头部像素投影到一个浅曲面上，不需要新美术就能转几度：`slots`、`center`、`radii`、`depth`、`nose`（`center`、`radii`、`depth`）、`focalLength`、`neckFade` `[开始, 结束]`、`grid`、`inspectionAngle`，以及每段动作的 `angles`，格式为 `[[时间, 角度], …]`，以 0 开始和结束。坐标使用原画坐标。会露出另一侧的转动需要新美术作为替换贴图。
+`headYaw` 把头部像素投影到一个浅曲面上，不需要新美术就能转几度：`slots`、`center`、`radii`、`depth`、`nose`（`center`、`radii`、`depth`）、`focalLength`、`neckFade` `[开始, 结束]`、`grid`、`inspectionAngle`，以及每段动作的 `angles`，格式为 `[[时间, 角度], …]`，以 0 开始和结束，并且不超出动作时长。坐标使用原画坐标。会露出另一侧的转动需要新美术作为替换贴图。
 
 ## 直接编写 Spine 时间轴
 
-带有 `animations`（Spine 4.x JSON 时间轴）的 `motion-plan.json` 会被原样使用。时间单位为秒，旋转为角度，y 轴朝上；曲线为 `"stepped"` 或每个通道四个数（`cx1, cy1, cx2, cy2`，即绝对时间和绝对数值）。构建会统计每条轨道的关键帧数，并标出密集、间隔均匀且没有曲线的轨道：烘焙出来的动作很难修改。
+任务中带有 `animations`（Spine 4.x JSON 时间轴）的 `motion-plan.json` 会被原样使用，代替动作需求。时间单位为秒，旋转为角度，y 轴朝上；曲线为 `"stepped"` 或每个通道四个数（`cx1, cy1, cx2, cy2`，即绝对时间和绝对数值）。每段动作都要从静止姿势开始、回到静止姿势，但 `"holds": [...]` 中列出的动作会停在最后一个姿势，`"startsAway": [...]` 中列出的动作可以不从静止姿势开始。构建会统计每条轨道的关键帧数，并标出密集、间隔均匀且没有曲线的轨道：烘焙出来的动作很难修改。

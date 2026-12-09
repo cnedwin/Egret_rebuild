@@ -25,6 +25,75 @@ Licensed under the Apache License, Version 2.0 (LICENSE). Independently authored
 third-party code. Output written in the Spine JSON format is played by Spine runtimes under their own licence.
 `;
 
+// What a package says before it is installed: what it holds, what it needs, and the first commands.
+const README = {
+  en: [
+    `# MotionForge ${VERSION}`,
+    '',
+    'Rigs and animates a 2D character for Spine from one illustration: parts with hidden art filled in, a skeleton',
+    'with weighted meshes, the clips the game needs, checks, and a preview. MotionForge is a tool for the Spine',
+    'pipeline, not a replacement for Spine: every build is checked with the official Spine runtime of its version',
+    'before it can be released.',
+    '',
+    '## What it needs',
+    '',
+    '- Node 20 or newer; nothing else to install for MotionForge itself.',
+    '- The official Spine runtime, for the check every build must pass:',
+    '  - Spine 4.3: `npm install @esotericsoftware/spine-core@4.3.13` in your project or job folder.',
+    '  - Spine 4.1: the Spine Web Player script of your licensed Spine distribution, named with its version, such as',
+    '    `spine-player-4.1.56.min.js`, given with `--spine-runtime`.',
+    '- Character art as a PNG with a transparent background.',
+    '',
+    '## Install',
+    '',
+    'Add this folder to your agent as a plugin or skill, the way your agent imports one. SKILL.md is the instruction',
+    'file; scripts/ holds the tool.',
+    '',
+    '## First commands',
+    '',
+    'Run the script by its full path from your project, and keep jobs in the project:',
+    '',
+    '    node <this folder>/scripts/bin/motionforge.mjs new --name hero --art hero.png --output jobs/hero',
+    '    node <this folder>/scripts/bin/motionforge.mjs cut jobs/hero',
+    '    node <this folder>/scripts/bin/motionforge.mjs build jobs/hero',
+    '    node <this folder>/scripts/bin/motionforge.mjs release-check jobs/hero/build',
+    '',
+    'Then open jobs/hero/build/preview/official.html. SKILL.md walks through every step.',
+    ''
+  ].join('\n'),
+  zh: [
+    `# MotionForge ${VERSION}`,
+    '',
+    '用一张角色原画为 Spine 制作 2D 骨骼动画：拆分部件并补画被遮挡的部分、带加权网格的骨架、游戏需要的动作、各项检查和预览。',
+    'MotionForge 是 Spine 制作流程中的工具，不取代 Spine：每次构建都要先通过对应版本官方 Spine 运行时的检查，才能发布。',
+    '',
+    '## 运行条件',
+    '',
+    '- Node 20 或更新版本；MotionForge 本身无需安装其他依赖。',
+    '- 官方 Spine 运行时，每次构建都要用它检查：',
+    '  - Spine 4.3：在项目或任务目录运行 `npm install @esotericsoftware/spine-core@4.3.13`。',
+    '  - Spine 4.1：正版 Spine 发行包中的 Spine Web Player 脚本，文件名带版本号，例如 `spine-player-4.1.56.min.js`，',
+    '    构建时用 `--spine-runtime` 指定。',
+    '- 透明背景的 PNG 角色原画。',
+    '',
+    '## 安装',
+    '',
+    '按你所用 Agent 导入插件或技能的方式添加本目录。SKILL.md 是说明文件，scripts/ 中是工具本身。',
+    '',
+    '## 第一批命令',
+    '',
+    '从项目目录用完整路径运行脚本，任务放在项目里：',
+    '',
+    '    node <本目录>/scripts/bin/motionforge.mjs new --name hero --art hero.png --output jobs/hero',
+    '    node <本目录>/scripts/bin/motionforge.mjs cut jobs/hero',
+    '    node <本目录>/scripts/bin/motionforge.mjs build jobs/hero',
+    '    node <本目录>/scripts/bin/motionforge.mjs release-check jobs/hero/build',
+    '',
+    '然后打开 jobs/hero/build/preview/official.html。SKILL.md 会逐步说明每个环节。',
+    ''
+  ].join('\n')
+};
+
 const list = (folder, filter) =>
   fs
     .readdirSync(path.join(here, folder))
@@ -55,7 +124,11 @@ export function skillFiles(language = 'en') {
     ...list('presets', name => name.endsWith('.json'))
   ])
     files.push(['scripts/' + file, fs.readFileSync(path.join(here, file))]);
-  files.push(['LICENSE', fs.readFileSync(path.join(root, 'LICENSE'))], ['NOTICE', NOTICE]);
+  files.push(
+    ['README.md', README[language]],
+    ['LICENSE', fs.readFileSync(path.join(root, 'LICENSE'))],
+    ['NOTICE', NOTICE]
+  );
   return files;
 }
 

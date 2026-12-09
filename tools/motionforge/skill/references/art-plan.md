@@ -2,11 +2,11 @@
 
 ## Rest pose and coordinates
 
-`source/character.png` is the rest pose on a transparent ground and the reference every check compares with. Coordinates are image pixels from the top left, x right, y down. The built skeleton uses Spine's units: y up, the root at the bottom centre of the canvas.
+`source/character.png` is the rest pose on a transparent ground and the reference every check compares with; `new` refuses art with no transparent pixels. Coordinates are image pixels from the top left, x right, y down. The built skeleton uses Spine's units: y up, the root at the bottom centre of the canvas.
 
 ## Cut plan
 
-`cut-plan.json` gives every visible pixel to one part, with pivots and the draw order. `parts` apply in order; the first part takes every pixel no later part claims. `drawOrder` runs back to front and lists each part once.
+`cut-plan.json` gives every visible pixel to one part, with pivots and the draw order. `parts` apply in order; the first part takes every pixel no later part claims, so it has no selection of its own. `drawOrder` runs back to front and lists each part once.
 
 ```json
 {
@@ -25,7 +25,7 @@
 | Field | Use |
 | --- | --- |
 | `name`, `parent`, `pivot` | Lowercase ASCII names. `parent` is another part, another part's end bone, or `null` for the root. The pivot is in source pixels. |
-| `polygon`, `rectangles`, `mask` | What a later part claims; they add up. `mask` is a full-canvas black-and-white PNG beside the plan, white selected. Polygon points are `[x, y]` pixel centres. |
+| `polygon`, `rectangles`, `mask` | What a later part claims; they add up. `mask` is a full-canvas black-and-white PNG beside the plan, white selected. Polygon points are `[x, y]` pixel centres; a list of polygons serves a part in several pieces. A polygon or rectangle claims every pixel inside it, whatever its colour: where parts touch, select by colour with `traces` and `reject`. |
 | `excludeRectangles`, `within` | Take pixels back out, or keep the claim inside pixels an earlier part already owns. |
 | `traces` | Pixels of a colour connected to a seed, small gaps closed: `{"area": [l, t, r, b], "seed": [x, y], "color": {...}, "close": 5, "rightLimit": [[y, x], …]}`. |
 | `reject` | Pixels of a colour taken out of the claim: `{"area"?: [...], "color": {...}}`. |
@@ -50,8 +50,12 @@ A continuous forearm marked `role: "forearm"` gets at least three cross-sections
 
 Jointed meshes keep only cells with pixels near them, so the checks cover what is drawn.
 
+### Seeing the cut
+
+`motionforge cut job` cuts the parts without building any motion and writes `job/cut/`: the part images and manifest, `ownership.png` with each part tinted in its own colour over the art, and `cut-report.json`. Its `islands` are groups of pixels a part holds apart from its main body, with their size and a position; most belong to a neighbour and show as specks or strands once the part moves. Fix the plan and cut again until the overlay is clean.
+
 ## Already separated parts
 
-Point `job.json` at a manifest with `partsManifest`. Its `parts` run back to front, each with `name`, `file`, `left`, `top`, `width`, `height`, `pivot` and `parent`, optionally `joint_radius`, `joint_anchor`, `mesh_joint`, `ground_pin`, `binding`, `role` and `variants`. Its `width` and `height` are the rest pose's. Parts must rebuild the rest pose exactly. A part with a known parent may leave out `pivot`: the centre of the pixels it shares with its parent is proposed and listed in `build-report.json` as `proposedJoints` — check shoulders, elbows and hips by playing them.
+`new --parts <manifest>` copies a manifest and the PNGs it names into `job/parts/` and points `job.json` at it with `partsManifest`. Its `parts` run back to front, each with `name`, `file`, `left`, `top`, `width`, `height`, `pivot` and `parent`, optionally `joint_radius`, `joint_anchor`, `mesh_joint`, `ground_pin`, `binding`, `role` and `variants`. Its `width` and `height` are the rest pose's. Parts must rebuild the rest pose exactly: export each layer without blend modes or layer effects, and give its `left` and `top` as its offset on the canvas, for example by exporting every layer at canvas size and recording each crop. A mismatch names how many pixels differ, the first of them and the parts over it. A part with a known parent may leave out `pivot`: the centre of the pixels it shares with its parent is proposed and listed in `build-report.json` as `proposedJoints` — check shoulders, elbows and hips by playing them.
 
 `job.json` sets `scale` so the largest part fits a 2048-pixel atlas page; raise it for more detail when parts are small. The layered OpenRaster file and the part images keep full resolution.

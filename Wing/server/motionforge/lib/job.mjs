@@ -4,10 +4,13 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cutParts } from './cut.mjs';
 import { widthProbes } from './forearm.mjs';
+import { cutOverlay, renderFrames } from './inspect.mjs';
 import { exportLayered } from './layered.mjs';
 import { checkWithOfficialRuntime, loadOfficialRuntime } from './official.mjs';
+import { officialViewer, viewerFiles } from './official-viewer.mjs';
 import { auditKeyframes, compileMotion } from './motion.mjs';
 import { decodePng, encodePng } from './png.mjs';
 import { previewHtml } from './preview.mjs';
@@ -33,9 +36,16 @@ const FOREARM_FITS = [
 ];
 const ID = /^[a-z][a-z0-9_-]{0,63}$/;
 // Where an installed official Spine runtime is looked for besides the job and the working folder: beside the tool.
-const TOOL_FOLDER = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+// A file path, decoded, so a folder whose name has spaces or characters beyond ASCII is found as it is.
+const TOOL_FOLDER = fileURLToPath(new URL('..', import.meta.url));
 
-const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const readJson = file => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(file + ': ' + error.message);
+  }
+};
 const writeJson = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
@@ -52,6 +62,26 @@ export function within(folder, reference) {
   return resolved;
 }
 const readPng = file => decodePng(fs.readFileSync(file));
+/** Character art: a PNG whose background is transparent, so every visible pixel belongs to the character. */
+function readArt(file) {
+  let art;
+  try {
+    art = readPng(file);
+  } catch (error) {
+    throw new Error(
+      'MotionForge reads PNG art only, with a transparent background: ' + file + ' (' + error.message + ')'
+    );
+  }
+  let transparent = false;
+  for (let i = 3; i < art.data.length && !transparent; i += 4) transparent = art.data[i] === 0;
+  if (!transparent)
+    throw new Error(
+      'The art has no transparent pixels, so its background would become part of the character. ' +
+        'Remove the background and save it as a PNG with transparency: ' +
+        file
+    );
+  return art;
+}
 
 /** The text of a brief: Markdown or plain text as it is, Word as its paragraphs. */
 export function briefText(file) {
@@ -78,14 +108,14 @@ export function briefText(file) {
 }
 
 /** Creates a job folder from source art and an optional brief. Fails if the folder exists. */
-export function newJob({ name, art, brief, output, idle = 'idle', spine = '4.3' }) {
+export function newJob({ name, art, brief, parts, output, idle = 'idle', spine = '4.3' }) {
   if (!ID.test(name)) throw new Error('A character id starts with a lowercase letter and uses a–z, 0–9, - and _');
   if (fs.existsSync(output)) throw new Error('Job already exists: ' + output);
   if (spine !== '4.3' && spine !== '4.1') throw new Error('Spine target is 4.3 or 4.1');
   fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
   const stage = fs.mkdtempSync(path.join(path.dirname(path.resolve(output)), '.motionforge-job-'));
   try {
-    const source = readPng(art);
+    const source = readArt(art);
     const box = alphaBBox(source);
     if (!box) throw new Error('The source image has no visible pixels');
     fs.mkdirSync(path.join(stage, 'source'));
@@ -96,21 +126,32 @@ export function newJob({ name, art, brief, output, idle = 'idle', spine = '4.3' 
       fs.copyFileSync(brief, path.join(stage, 'source/brief' + kind));
       fs.writeFileSync(path.join(stage, 'requirements.md'), briefText(brief));
     }
-    let transparent = false;
-    for (let i = 3; i < source.data.length; i += 4) if (source.data[i] < 255) transparent = true;
+    // Separated layers come into the job beside their manifest, which names each by its file.
+    if (parts) {
+      const manifest = readJson(parts);
+      if (!Array.isArray(manifest.parts)) throw new Error('A parts manifest lists its "parts": ' + parts);
+      fs.mkdirSync(path.join(stage, 'parts'));
+      for (const part of manifest.parts)
+        for (const entry of [part, ...Object.values(part.variants ?? {})]) {
+          if (typeof entry.file !== 'string' || !/^[A-Za-z0-9_.-]+\.png$/.test(entry.file))
+            throw new Error('Part images are PNGs named beside the manifest: ' + entry.file);
+          fs.copyFileSync(path.join(path.dirname(parts), entry.file), path.join(stage, 'parts', entry.file));
+        }
+      writeJson(path.join(stage, 'parts/manifest.json'), manifest);
+    }
     const scale = Math.min(1, (ATLAS_LIMIT - 2 * BORDER) / Math.max(source.width, source.height));
     writeJson(path.join(stage, 'job.json'), {
       version: 2,
       name,
       art: 'source/character.png',
-      cutPlan: 'cut-plan.json',
+      ...(parts ? { partsManifest: 'parts/manifest.json' } : { cutPlan: 'cut-plan.json' }),
       motion: 'motion-brief.json',
       idle,
       scale,
-      spine,
-      artHasTransparency: transparent
+      spine
     });
-    writeJson(path.join(stage, 'cut-plan.json'), { size: [source.width, source.height], parts: [], drawOrder: [] });
+    if (!parts)
+      writeJson(path.join(stage, 'cut-plan.json'), { size: [source.width, source.height], parts: [], drawOrder: [] });
     writeJson(path.join(stage, 'motion-brief.json'), { clips: [] });
     fs.renameSync(stage, output);
   } catch (error) {
@@ -118,6 +159,55 @@ export function newJob({ name, art, brief, output, idle = 'idle', spine = '4.3' 
     throw error;
   }
   return path.resolve(output);
+}
+
+/** What failed in the geometry checks, a line each, worst first: where to look before the details. */
+function geometrySummary(geometry) {
+  const lines = [];
+  for (const clip of geometry.clips) {
+    for (const [label, endpoint] of Object.entries(clip.endpoints))
+      if (
+        endpoint.required &&
+        (endpoint.unmatchedWeightedSlots > 0 ||
+          endpoint.peakDisplacement.distance > geometry.tolerances.endpointTolerance)
+      )
+        lines.push(
+          clip.name +
+            ' does not ' +
+            (label === 'start' ? 'start' : 'end') +
+            ' at rest (' +
+            (endpoint.unmatchedWeightedSlots > 0
+              ? endpoint.unmatchedWeightedSlots + ' slots show other attachments'
+              : Math.round(endpoint.peakDisplacement.distance * 100) / 100 + ' units off') +
+            '); key it back to rest, or mark it settle: false or startsAtRest: false'
+        );
+    const fault = Object.values(clip.samples)
+      .flatMap(sample => [sample.firstInversion, sample.firstCollapse].filter(Boolean))
+      .sort((a, b) => a.timeSeconds - b.timeSeconds)[0];
+    if (fault)
+      lines.push(
+        clip.name +
+          ' at ' +
+          Math.round(fault.timeSeconds * 1000) / 1000 +
+          ' s: triangle ' +
+          fault.triangle +
+          ' of ' +
+          fault.slot +
+          ' turns over or collapses; that joint bends too far there, so ease the rotation or move it to ' +
+          'the bone of the held item'
+      );
+  }
+  for (const check of geometry.widthChecks?.checks ?? [])
+    if (!check.passed)
+      lines.push(
+        check.slot +
+          ' changes width by ' +
+          Math.round(check.peak.relativeChange * 1000) / 10 +
+          ' %, above ' +
+          Math.round(check.maxRelativeChange * 1000) / 10 +
+          ' %'
+      );
+  return lines.length ? lines.slice(0, 8) : ['see the details below'];
 }
 
 /** A first draft of a joint: the centre of the pixels a part and its parent both cover. */
@@ -182,22 +272,8 @@ function fitForearm(part, [trim, fixed, moving]) {
   wrist.grid = Math.min(wrist.grid, Math.max(1, Math.round(length / 15)));
 }
 
-/**
- * Builds a candidate from a job into `output` (which must not exist).
- * @returns {object} the build report.
- */
-export async function buildJob(job, output, { spine, spineRuntime } = {}) {
-  job = path.resolve(job);
-  output = path.resolve(output);
-  const settings = readJson(path.join(job, 'job.json'));
-  if (settings.version !== 1 && settings.version !== 2) throw new Error('Expected a MotionForge job of version 1 or 2');
-  const name = settings.name,
-    idle = settings.idle ?? 'idle';
-  if (!ID.test(name)) throw new Error('Invalid character id ' + name);
-  const target = spine ?? settings.spine ?? (settings.version === 1 ? '4.1' : '4.3');
-  if (fs.existsSync(output)) throw new Error('Build destination already exists: ' + output);
-  const source = readPng(within(job, settings.art));
-  // Parts: cut from the source by the plan, or given already separated.
+/** A job's parts: cut from its art by the plan, or given already separated, and checked to rebuild the art. */
+function loadParts(job, settings, source) {
   let manifest, images;
   if (settings.partsManifest) {
     const manifestFile = within(job, settings.partsManifest);
@@ -237,6 +313,37 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
     };
     ({ manifest, images } = cutParts(source, plan, { readImage: asImage, readMask: asMask }));
   }
+  return { manifest, images };
+}
+
+/**
+ * Builds a candidate from a job into `output` (which must not exist).
+ * @returns {object} the build report.
+ */
+export async function buildJob(job, output, { spine, spineRuntime } = {}) {
+  job = path.resolve(job);
+  output = path.resolve(output);
+  const settings = readJson(path.join(job, 'job.json'));
+  if (settings.version !== 1 && settings.version !== 2) throw new Error('Expected a MotionForge job of version 1 or 2');
+  const name = settings.name,
+    idle = settings.idle ?? 'idle';
+  if (!ID.test(name)) throw new Error('Invalid character id ' + name);
+  const target = spine ?? settings.spine ?? (settings.version === 1 ? '4.1' : '4.3');
+  if (fs.existsSync(output))
+    throw new Error(
+      'Build destination already exists: ' +
+        output +
+        '; give another with --output (e.g. ' +
+        path.join(path.basename(job), 'build-2') +
+        ') to keep it, or remove it'
+    );
+  // The official runtime is found first: one the user named must be usable, so a bad path stops before any work.
+  const named = spineRuntime ?? process.env.MOTIONFORGE_SPINE_RUNTIME;
+  const official = await loadOfficialRuntime({ target, runtime: named, searchFrom: [job, process.cwd(), TOOL_FOLDER] });
+  if (named && official.missing)
+    throw new Error('The Spine runtime given cannot check a ' + target + ' build: ' + official.missing);
+  const source = readPng(within(job, settings.art));
+  const { manifest, images } = loadParts(job, settings, source);
   const readPart = file => {
     const image = images.get(file);
     if (!image) throw new Error('Missing part image ' + file);
@@ -255,10 +362,24 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
   const height = (box[3] - box[1]) * settings.scale;
   let facing = 1;
   let motion, motionSource, brief;
+  // Hand-written Spine timelines in motion-plan.json are used as written; otherwise the brief is compiled.
   const motionFile = settings.motion ?? settings.motions;
-  const authored = motionFile && fs.existsSync(within(job, motionFile)) ? readJson(within(job, motionFile)) : undefined;
+  const planFile = path.join(job, 'motion-plan.json');
+  const plan = fs.existsSync(planFile) ? readJson(planFile) : undefined;
+  const authored =
+    plan?.animations && Object.keys(plan.animations).length
+      ? plan
+      : motionFile && fs.existsSync(within(job, motionFile))
+        ? readJson(within(job, motionFile))
+        : undefined;
+  let holds = [],
+    startsAway = [];
   if (authored?.animations && Object.keys(authored.animations).length) {
-    motion = authored;
+    // `holds` names clips that keep their last pose, `startsAway` clips that begin away from rest.
+    ({ holds = [], startsAway = [], ...motion } = authored);
+    for (const clip of [...holds, ...startsAway])
+      if (!motion.animations[clip])
+        throw new Error('motion-plan.json holds or starts away a clip it does not have: ' + clip);
     motionSource = 'authored';
   } else {
     brief = authored?.clips?.length
@@ -275,16 +396,22 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
     };
     motionSource = 'brief';
   }
-  if (!motion.animations[idle]) throw new Error('The motion must have its idle clip ' + idle);
+  if (!motion.animations[idle])
+    throw new Error(
+      'The motion has no clip named ' +
+        idle +
+        ', the rest pose the game returns to. Name one so, or name ' +
+        'the job\'s rest clip with new --idle <name> ("idle" in job.json)'
+    );
   const keys = auditKeyframes(motion);
   // Clips that must begin and end at the idle's first pose: by default all, less what the brief says holds or loops.
   const clipNames = Object.keys(motion.animations);
   const endAtRest = brief
     ? clipNames.filter(clip => brief.clips.find(item => item.name === clip)?.settle !== false)
-    : clipNames;
+    : clipNames.filter(clip => !holds.includes(clip));
   const startAtRest = brief
     ? clipNames.filter(clip => brief.clips.find(item => item.name === clip)?.startsAtRest !== false)
-    : clipNames;
+    : clipNames.filter(clip => !startsAway.includes(clip));
   const rules =
     settings.forearmWidthChecks ??
     manifest.parts.filter(part => part.role === 'forearm').map(part => ({ part: part.name, maxRelativeChange: 0.08 }));
@@ -346,7 +473,11 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
   }
   if (!result.geometry.passed)
     throw new Error(
-      'Geometry checks failed.\n' +
+      'Geometry checks failed:\n' +
+        geometrySummary(result.geometry)
+          .map(line => '  - ' + line)
+          .join('\n') +
+        '\nDetails:\n' +
         JSON.stringify(
           { trials, clips: result.geometry.clips.map(clip => ({ name: clip.name, endpoints: clip.endpoints })) },
           null,
@@ -355,11 +486,6 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
     );
   // The official Spine runtime of the target version is the reference: the output must load and play in it. Without
   // one the build is kept as a candidate, and release-check refuses it until it has been checked.
-  const official = await loadOfficialRuntime({
-    target,
-    runtime: spineRuntime ?? process.env.MOTIONFORGE_SPINE_RUNTIME,
-    searchFrom: [job, process.cwd(), TOOL_FOLDER]
-  });
   const runtimeCheck = official.missing
     ? { status: 'pending', target, reason: official.missing }
     : checkWithOfficialRuntime(official, result.rig.skeleton, result.rig.files.get('runtime/' + name + '.atlas'));
@@ -387,6 +513,7 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
     writeJson(path.join(stage, 'art/parts/manifest.json'), { ...manifest, parts });
     for (const [file, image] of images) write('art/parts/' + file, encodePng(image));
     write('art/' + name + '.ora', exportLayered(source, manifest, readPart, name));
+    const loops = brief ? brief.clips.filter(clip => clip.loop).map(clip => clip.name) : [idle];
     const pages = new Map();
     for (const [relative, data] of result.rig.files)
       if (relative.startsWith('runtime/') && relative.endsWith('.png')) pages.set(relative.slice(8), data);
@@ -399,9 +526,23 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
         pages,
         idle,
         labels: settings.labels ?? {},
-        loops: brief ? brief.clips.filter(clip => clip.loop).map(clip => clip.name) : [idle]
+        loops
       })
     );
+    // The visual review looks at the rig as the official runtime that checked it plays it.
+    const viewer = runtimeCheck.status === 'passed' ? viewerFiles(official) : { missing: 'not checked yet' };
+    if (viewer.kind)
+      for (const [relative, data] of officialViewer({
+        title: name,
+        version: runtimeCheck.version,
+        skeleton: result.rig.skeleton,
+        atlas: result.rig.files.get('runtime/' + name + '.atlas'),
+        pages,
+        idle,
+        loops,
+        viewer
+      }))
+        write('preview/' + relative, data);
     write('motion-plan.json', JSON.stringify(motion, null, 2) + '\n');
     if (result.probes.length) writeJson(path.join(stage, 'qa/width-probes.json'), result.probes);
     if (trials.length)
@@ -426,6 +567,8 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
       spine: result.rig.skeleton.skeleton.spine,
       bones: result.rig.bones,
       clips: result.rig.clips,
+      idle,
+      loops,
       motionSource,
       runtimeSha256: runtime,
       proposedJoints: Object.fromEntries(
@@ -446,7 +589,8 @@ export async function buildJob(job, output, { spine, spineRuntime } = {}) {
         report: 'qa/runtime.json'
       },
       visual: { status: 'pending', report: 'qa/visual-review.json' },
-      preview: 'preview/index.html'
+      preview: 'preview/index.html',
+      officialPreview: viewer.kind ? 'preview/official.html' : { missing: viewer.missing }
     };
     writeJson(path.join(stage, 'build-report.json'), report);
     fs.renameSync(stage, output);
@@ -467,7 +611,9 @@ export function checkRelease(candidate) {
     throw new Error(
       'The output has not passed the official Spine runtime ' +
         target +
-        ' check; build again with --spine-runtime pointing at it'
+        ' check; check it with: motionforge runtime-check ' +
+        candidate +
+        ' --spine-runtime <the official runtime>'
     );
   const runtime = {};
   for (const file of fs.readdirSync(path.join(candidate, 'runtime')).sort())
@@ -481,7 +627,137 @@ export function checkRelease(candidate) {
     throw new Error('Visual review is unfinished or has findings: ' + (open.join(', ') || visual.status));
   if (!same(visual.runtimeSha256 ?? {}, runtime)) throw new Error('The visual review must name the same runtime files');
   const captures = visual.captures ?? [];
-  if (!captures.length || captures.some(item => !fs.existsSync(within(candidate, item.file))))
-    throw new Error('The visual review needs capture files inside the candidate');
+  if (!captures.length)
+    throw new Error('The visual review lists no captures; save frames into the candidate (e.g. qa/)');
+  for (const item of captures) {
+    if (typeof item.file !== 'string' || path.isAbsolute(item.file))
+      throw new Error('A capture is named by its path inside the candidate, such as qa/slash.png: ' + item.file);
+    if (!fs.existsSync(within(candidate, item.file)))
+      throw new Error('A capture the review names is missing: ' + item.file);
+  }
   return { status: 'passed', character: report.character, runtimeSha256: runtime };
+}
+
+/**
+ * Checks a candidate with the official Spine runtime of its version, without building it again: for a candidate
+ * built before a runtime was at hand. The runtime files must be those the build wrote. Writes qa/runtime.json, the
+ * official runtime page and the build report's verdict.
+ */
+export async function checkCandidate(candidate, { spineRuntime } = {}) {
+  candidate = path.resolve(candidate);
+  const reportFile = path.join(candidate, 'build-report.json');
+  const report = readJson(reportFile);
+  const name = report.character;
+  if (!ID.test(name ?? '')) throw new Error('Not a MotionForge candidate: ' + candidate);
+  const target = report.spine?.startsWith('4.1.') ? '4.1' : '4.3';
+  const folder = path.join(candidate, 'runtime');
+  const runtime = {};
+  for (const file of fs.readdirSync(folder).sort()) runtime[file] = sha256(fs.readFileSync(path.join(folder, file)));
+  if (
+    JSON.stringify(Object.entries(runtime).sort()) !== JSON.stringify(Object.entries(report.runtimeSha256 ?? {}).sort())
+  )
+    throw new Error('Runtime files changed after the build; build again');
+  const official = await loadOfficialRuntime({
+    target,
+    runtime: spineRuntime ?? process.env.MOTIONFORGE_SPINE_RUNTIME,
+    searchFrom: [candidate, process.cwd(), TOOL_FOLDER]
+  });
+  if (official.missing) throw new Error('No official Spine runtime ' + target + ' to check with: ' + official.missing);
+  const skeleton = readJson(path.join(folder, name + '.json'));
+  const atlas = fs.readFileSync(path.join(folder, name + '.atlas'), 'utf8');
+  const check = checkWithOfficialRuntime(official, skeleton, atlas);
+  writeJson(path.join(candidate, 'qa/runtime.json'), check);
+  report.officialRuntime = {
+    status: check.status,
+    target,
+    runtime: check.runtime,
+    version: check.version,
+    report: 'qa/runtime.json'
+  };
+  let viewer = { missing: 'the check failed' };
+  if (check.status === 'passed') {
+    viewer = viewerFiles(official);
+    if (viewer.kind) {
+      const pages = new Map(
+        fs
+          .readdirSync(folder)
+          .filter(file => file.endsWith('.png'))
+          .map(file => [file, fs.readFileSync(path.join(folder, file))])
+      );
+      for (const [relative, data] of officialViewer({
+        title: name,
+        version: check.version,
+        skeleton,
+        atlas,
+        pages,
+        idle: report.idle ?? 'idle',
+        loops: report.loops ?? [],
+        viewer
+      })) {
+        fs.mkdirSync(path.dirname(path.join(candidate, 'preview', relative)), { recursive: true });
+        fs.writeFileSync(path.join(candidate, 'preview', relative), data);
+      }
+    }
+  }
+  report.officialPreview = viewer.kind ? 'preview/official.html' : { missing: viewer.missing };
+  writeJson(reportFile, report);
+  if (check.status !== 'passed')
+    throw new Error(
+      'The official Spine runtime ' +
+        check.version +
+        ' refused the output.\n' +
+        JSON.stringify(
+          check.clips.filter(clip => !clip.passed),
+          null,
+          2
+        )
+    );
+  return report;
+}
+
+/**
+ * The job's parts without motion: the cut (or the given layers) checked to rebuild the art, written to `output` with
+ * an overlay that tints each part in its own colour, and the pixel islands a part holds apart from its body.
+ * @returns {{output: string, parts: string[], islands: {part: string, pixels: number, at: number[]}[]}}
+ */
+export function cutJob(job, output) {
+  job = path.resolve(job);
+  output = path.resolve(output);
+  if (fs.existsSync(output)) throw new Error('Cut destination already exists: ' + output);
+  const settings = readJson(path.join(job, 'job.json'));
+  const source = readPng(within(job, settings.art));
+  const { manifest, images } = loadParts(job, settings, source);
+  const { image, islands } = cutOverlay(source, manifest, images);
+  fs.mkdirSync(path.join(output, 'parts'), { recursive: true });
+  for (const [file, picture] of images) fs.writeFileSync(path.join(output, 'parts', file), encodePng(picture));
+  writeJson(path.join(output, 'parts/manifest.json'), manifest);
+  fs.writeFileSync(path.join(output, 'ownership.png'), encodePng(image));
+  const report = { parts: manifest.parts.map(part => part.name), drawOrder: manifest.drawOrder, islands };
+  writeJson(path.join(output, 'cut-report.json'), report);
+  return { output, ...report };
+}
+
+/**
+ * Frames of a candidate's clips drawn by MotionForge's evaluator, which poses a rig as the official runtime does,
+ * written into its qa/ folder: captures for the visual review where no browser is at hand.
+ * @returns {{file: string, poses: {clip: string, time: number}[]}}
+ */
+export function frameCandidate(candidate, { clips, frames = 5, mesh = false, file } = {}) {
+  candidate = path.resolve(candidate);
+  const report = readJson(path.join(candidate, 'build-report.json'));
+  const folder = path.join(candidate, 'runtime');
+  const skeleton = readJson(path.join(folder, report.character + '.json'));
+  const atlas = fs.readFileSync(path.join(folder, report.character + '.atlas'), 'utf8');
+  const pages = new Map(
+    fs
+      .readdirSync(folder)
+      .filter(name => name.endsWith('.png'))
+      .map(name => [name, readPng(path.join(folder, name))])
+  );
+  const names = clips?.length ? clips : Object.keys(skeleton.animations ?? {});
+  const { image, poses } = renderFrames({ skeleton, atlas, pages }, { clips: names, frames, mesh });
+  const relative = file ?? 'qa/frames' + (clips?.length === 1 ? '-' + clips[0] : '') + (mesh ? '-mesh' : '') + '.png';
+  fs.mkdirSync(path.dirname(within(candidate, relative)), { recursive: true });
+  fs.writeFileSync(within(candidate, relative), encodePng(image));
+  return { file: relative, poses };
 }

@@ -183,6 +183,8 @@ export function compileMotion(brief, rig) {
           }
         }
       }
+      if (key.events !== undefined && !Array.isArray(key.events))
+        fail(name + ' key ' + k + ' events are a list of names');
       for (const event of key.events ?? []) {
         if (typeof event !== 'string' || !event.trim()) fail(name + ' key ' + k + ' events are names');
         events[event] ??= {};
@@ -202,6 +204,8 @@ export function compileMotion(brief, rig) {
       if (!Array.isArray(raw)) fail(name + ' slot ' + slot + ' lists switches');
       const switches = raw.map(change => {
         const time = change.time ?? finite(change.at, name + ' ' + slot + ' at') * duration;
+        if (!(time >= 0 && time <= duration))
+          fail(name + ' switches slot ' + slot + ' at ' + time + ' s, outside the clip (0–' + duration + ' s)');
         const attachment = change.attachment ?? null;
         if (attachment !== null && !rig.slots[slot].includes(attachment))
           fail(name + ' shows ' + attachment + ', which slot ' + slot + ' does not have');
@@ -212,8 +216,9 @@ export function compileMotion(brief, rig) {
       animation.slots[slot] = { attachment: switches };
     }
     if (clipEvents.length) animation.events = clipEvents.sort((a, b) => a.time - b.time);
-    // A clip whose poses are all at rest would be empty: a still key keeps its length.
-    if (!animation.bones && !animation.slots) {
+    // A clip lasts until its last key: one with no pose of its own, only rest or attachment switches, gets a still key
+    // at its end so that it keeps the length the brief gives it.
+    if (!animation.bones) {
       animation.bones = {
         [rig.bones[0]]: {
           rotate: [

@@ -13,8 +13,8 @@
  * - A bone's world matrix is its parent's world matrix times its local matrix; the root bone's parent is the
  *   skeleton transform (position and scale).
  * - Animated values: rotate, translate and shear add to the setup value, scale multiplies the setup scale, colours
- *   and attachments replace the setup value. Before a timeline's first key the first key's value holds, after its
- *   last key the last value holds.
+ *   and attachments replace the setup value. Before a timeline's first key the setup value holds, as in the Spine
+ *   runtimes; after its last key the last value holds. Key times are 32-bit floats, as the runtimes store them.
  *
  * Everything outside the subset is refused at `createRig` with a message naming the feature.
  */
@@ -992,6 +992,8 @@ function animatedLocals(context, animation, time) {
   if (!animation) return locals;
   const values = new Float64Array(2);
   for (const timeline of animation.boneTimelines) {
+    // Before a timeline's first key the runtimes show the setup pose, not the first key.
+    if (time < timeline.curve.times[0]) continue;
     sampleCurve(timeline.curve, time, values);
     const base = timeline.bone * CHANNELS;
     timeline.channels.forEach((channel, index) => {
@@ -1135,14 +1137,16 @@ function evaluatePose(context, options) {
   let order = null;
   if (animation) {
     for (const timeline of animation.attachmentTimelines) {
+      if (time < timeline.times[0]) continue;
       attachments[timeline.slot] = timeline.names[keyIndex(timeline.times, time)];
     }
     const values = new Float64Array(4);
     for (const timeline of animation.colorTimelines) {
+      if (time < timeline.curve.times[0]) continue;
       sampleCurve(timeline.curve, time, values);
       for (let k = 0; k < timeline.count; k++) colors[timeline.slot][timeline.first + k] = values[k];
     }
-    if (animation.drawOrder && animation.drawOrder.times.length > 0) {
+    if (animation.drawOrder && animation.drawOrder.times.length > 0 && time >= animation.drawOrder.times[0]) {
       order = animation.drawOrder.orders[keyIndex(animation.drawOrder.times, time)];
     }
   }
@@ -1165,7 +1169,7 @@ function evaluatePose(context, options) {
     } else {
       const deformTimeline = animation ? animation.deformTimelines.get(record.id) : undefined;
       let deform = null;
-      if (deformTimeline) {
+      if (deformTimeline && time >= deformTimeline.times[0]) {
         deform = new Float64Array(record.deformLength);
         sampleDeform(deformTimeline, time, deform);
       }
@@ -1325,10 +1329,11 @@ function number(object, key, fallback, where) {
   return value;
 }
 
+/** A key's time as the Spine runtimes store it: a 32-bit float, so a key compares with a sampled time as there. */
 function keyTime(key, where) {
   const time = number(key, 'time', 0, where);
   if (time < 0) fail(where, `time ${time} is negative`);
-  return time;
+  return Math.fround(time);
 }
 
 function optionalString(object, key, where) {

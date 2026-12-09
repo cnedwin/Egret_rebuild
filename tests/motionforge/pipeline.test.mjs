@@ -138,7 +138,10 @@ test('geometry checks pass through every clip, and a broken weight is caught', (
     report.clips.map(clip => clip.name),
     ['idle', 'dash', 'slash', 'faint']
   );
-  assert.deepEqual(report.clips.find(clip => clip.name === 'slash').events, [{ name: 'hit', timeSeconds: 0.294 }]);
+  // Times are 32-bit floats, as the Spine runtimes store them.
+  assert.deepEqual(report.clips.find(clip => clip.name === 'slash').events, [
+    { name: 'hit', timeSeconds: Math.fround(0.294) }
+  ]);
   // Holding its last pose, faint does not end at rest, and is not required to.
   assert.equal(report.clips.find(clip => clip.name === 'faint').endpoints.end.required, false);
   assert.equal(
@@ -390,6 +393,22 @@ test('a job runs from new to a release check, and keeps old cues working', async
     );
     assert.equal(report.spine, '4.3.13');
     assert.equal(report.motionSource, 'brief');
+    // The review page plays the rig with the same official runtime, its browser build and licence beside the page.
+    assert.equal(report.officialPreview, 'preview/official.html');
+    const page = fs.readFileSync(path.join(candidate, 'preview/official.html'), 'utf8');
+    assert.ok(page.includes('<script src="official/spine-core-4.3.13.min.js"></script>'));
+    assert.match(page, /SkeletonRendererCore/);
+    const core = path.join(path.dirname(createRequire(import.meta.url).resolve('@esotericsoftware/spine-core')), '..');
+    assert.ok(
+      fs
+        .readFileSync(path.join(candidate, 'preview/official/spine-core-4.3.13.min.js'))
+        .equals(fs.readFileSync(path.join(core, 'dist/iife/spine-core.min.js')))
+    );
+    assert.ok(
+      fs
+        .readFileSync(path.join(candidate, 'preview/official/SPINE-LICENSE.txt'))
+        .equals(fs.readFileSync(path.join(core, 'LICENSE')))
+    );
     for (const file of [
       'runtime/keeper.json',
       'runtime/keeper.atlas',
@@ -445,6 +464,8 @@ test('a job runs from new to a release check, and keeps old cues working', async
     assert.equal(old.spine, '4.1.24');
     assert.equal(old.officialRuntime.status, 'pending');
     assert.match(old.officialRuntime.reason, /4.1/);
+    assert.deepEqual(old.officialPreview, { missing: 'not checked yet' });
+    assert.equal(fs.existsSync(path.join(folder, 'old/preview/official.html')), false);
     assert.throws(() => checkRelease(path.join(folder, 'old')), /official Spine runtime 4.1/);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
@@ -509,7 +530,14 @@ test('the Codex plugin and the WorkBuddy Skill come from one source and run with
       encoding: 'utf8'
     });
     assert.equal(run.status, 0, run.stderr);
-    assert.deepEqual(run.stdout.trim().split('\n'), listPresets());
+    // Each preset with what it does.
+    assert.deepEqual(
+      run.stdout
+        .trim()
+        .split('\n')
+        .map(line => line.split(/\s+/)[0]),
+      listPresets()
+    );
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }

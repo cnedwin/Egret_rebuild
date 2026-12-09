@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "sourceState": "Branch claude/motionforge-delivery at 8d74f1b2 (PR #753) with the landing page localised, before its commit.",
+  "scope": "The MotionForge 0.4.0 client delivery built by tools/motionforge/deliver.mjs with the project owner's visual review: the archive, the release check of each demonstration, and the package opened from an unpacked copy in installed Edge. The archive is handed to the owner and not stored in the repository.",
+  "environment": {
+    "os": "Windows 11 x64 (10.0.26300)",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default headless launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.62.1"
+  },
+  "command": "node tools/motionforge/deliver.mjs --output <private folder> --playwright <installed playwright package> --spine-41 <spine-player-4.1.56.min.js> --review <review form>",
+  "archive": {
+    "name": "MotionForge-0.4.0-delivery.zip",
+    "bytes": 6898458,
+    "sha256": "c2463d6fcaf3a822088794ff4b4c891a7c555f76fe0f9142f738916ac91e26b1",
+    "files": 223
+  },
+  "review": {
+    "reviewer": "The project owner, who approved every check on 2026-12-10 after reviewing the key frames",
+    "method": "Five frames of every clip from preview/official.html, played by Spine Core 4.3.13 and the Spine Web Player 4.1.56; the notes are from Claude's pre-review of the same frames",
+    "approved": "2026-12-10, by the project owner in the session after viewing the key frames"
+  },
+  "demos": [
+    {
+      "name": "swordsman",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.3.13"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "swordsman.atlas": "407bb5dc39ccec05b9ed09f2c2daa4c2f3d13aac56bb30eb8a4740ec50b53805",
+        "swordsman.json": "1f21e7c042aa47bd61ccbc8907ebb3d0d276a97409041ce27485166bfbfecbef",
+        "swordsman.png": "0a8481fed41ca610a4d85c700b409e5358f4fa5663f88131c1480d6d3440517c"
+      }
+    },
+    {
+      "name": "swordsman",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.1.56"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "swordsman.atlas": "407bb5dc39ccec05b9ed09f2c2daa4c2f3d13aac56bb30eb8a4740ec50b53805",
+        "swordsman.json": "181712aea117fb4e9da0b77c2c64a55c45246e8d5441a00e81de53601259eb51",
+        "swordsman.png": "0a8481fed41ca610a4d85c700b409e5358f4fa5663f88131c1480d6d3440517c"
+      }
+    },
+    {
+      "name": "mage",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.3.13"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "mage.atlas": "8c5deb27751f82365a090c1c93e0c17062d593a4d019a17eebe435bfb17940ca",
+        "mage.json": "b7d1540d87f4a30f1142499942afb6af23a12defb1a6cacdcfbf75fa4bfa05af",
+        "mage.png": "af1d9b8e057b1ece2973a869455f04bb4a0d849f110615696cc6ed8e84a67972"
+      }
+    },
+    {
+      "name": "mage",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.1.56"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "mage.atlas": "8c5deb27751f82365a090c1c93e0c17062d593a4d019a17eebe435bfb17940ca",
+        "mage.json": "75cdfe9c419b626478950543443da286e277d2f2e58b86e7e1246b400ee8ff20",
+        "mage.png": "af1d9b8e057b1ece2973a869455f04bb4a0d849f110615696cc6ed8e84a67972"
+      }
+    },
+    {
+      "name": "guard",
+      "target": "4.3",
+      "spine": "4.3.13",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.3.13"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "guard.atlas": "77007db942e792218ac65e2dd10c5d726270a6f403c009afe704ebd415bc3764",
+        "guard.json": "1d5f46f0cd21cecdd55d1ab1f3974e263d3ded27bdbff313e3fb53f142b28243",
+        "guard.png": "38647d4b97cdecf596dfc19b4aa8e6b254da6393a7216e6f3a8c816c247954b5"
+      }
+    },
+    {
+      "name": "guard",
+      "target": "4.1",
+      "spine": "4.1.24",
+      "officialRuntime": {
+        "status": "passed",
+        "version": "4.1.56"
+      },
+      "release": "passed",
+      "runtimeSha256": {
+        "guard.atlas": "77007db942e792218ac65e2dd10c5d726270a6f403c009afe704ebd415bc3764",
+        "guard.json": "fb49ecdcc874d7f748ac24fcda4fecd140bcd79359d702d27ef63b2c836d538a",
+        "guard.png": "38647d4b97cdecf596dfc19b4aa8e6b254da6393a7216e6f3a8c816c247954b5"
+      }
+    }
+  ],
+  "packageCheck": {
+    "landingLinks": 30,
+    "missingTargets": 0,
+    "pagesOpened": 9,
+    "pagesWithErrors": 0,
+    "pages": "official.html (Spine 4.3.13 and 4.1.56) and preview/index.html of every demonstration"
+  },
+  "status": "PASS"
+}
