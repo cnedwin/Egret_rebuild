@@ -24,6 +24,7 @@ import {
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
+import { SPINE_LICENSE_FILE, projectUsesSpine, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import {
   codeFacts,
@@ -165,7 +166,15 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
 </head>
 <body>
   <script type="application/json" id="egret-engine-notices">${JSON.stringify(
-    Object.fromEntries(Object.entries(engineNotices(vendorDir)).map(([name, data]) => [name, data.toString('utf8')]))
+    Object.fromEntries(
+      Object.entries({
+        ...engineNotices(vendorDir),
+        // The bundle of a modular game with a Spine character holds the official Spine runtime.
+        ...(modular && sdkPath && projectUsesSpine(projectDir)
+          ? { [SPINE_LICENSE_FILE]: spineRuntimeFiles(path.join(path.dirname(sdkPath), '..'))[SPINE_LICENSE_FILE] }
+          : {})
+      }).map(([name, data]) => [name, data.toString('utf8')])
+    )
   ).replaceAll('<', '\\u003c')}</script>
   <script>${engineJs}</script>
   <script type="module">
@@ -494,6 +503,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
     }
   }
   files['runtime/wing-sdk.mjs'] = fs.readFileSync(sdkPath);
+  // A Spine 4.3 character plays with the official Spine runtime, which the game then carries with its licence.
+  if (projectUsesSpine(projectDir)) Object.assign(files, spineRuntimeFiles(path.join(path.dirname(sdkPath), '..')));
   files['vendor/egret/llms.txt'] = fs.readFileSync(path.join(vendorDir, 'egret2d/llms.txt'));
   files[engineArchivePath] = fs.readFileSync(engineModulePath);
 

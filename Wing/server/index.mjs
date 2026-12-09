@@ -1071,7 +1071,13 @@ export async function createWingServer(options = {}) {
         slot.animated = true;
         slot.kind = 'spine2d';
         slot.lastProvider = spineGen.provider;
-        slot.spineMeta = { animations: spineGen.animations, boneCount: spineGen.boneCount };
+        slot.spineMeta = {
+          animations: spineGen.animations,
+          boneCount: spineGen.boneCount,
+          generator: 'motionforge',
+          runtime: spineGen.runtime,
+          preview: spineGen.motionforgePreview
+        };
         fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
         broadcast('slot-updated', { projectId: target.id, slotId, url: slot.url, spine: true });
         sendJson(res, 200, {
