@@ -75,7 +75,10 @@ import type { SharedOwnerSnapshot2D, SharedSubmissionStorage2D } from '../shared
 import {
   planSharedWebGL2Arenas,
   checkSharedWebGL2ArenaCapacity,
-  qualifySharedWebGL2Alignment
+  qualifySharedWebGL2Alignment,
+  packSharedWebGL2Vertices,
+  packSharedWebGL2Uniforms,
+  packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
@@ -1697,13 +1700,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     ): void => {
       if (data.byteLength) work.writes.push({ kind: 'buffer', target, lease, offset, data, unit, cursor: 0 });
     };
+    // Each buffer is one write of everything it holds, copied into one block first; chunks split it by whole rows.
     const { vertex, uniform, regions } = work.layout;
-    for (const range of work.arena.sharedRanges) {
-      buffer(gl.ARRAY_BUFFER, vertex, range.vertexOffset, range.draw.data, 52);
-      buffer(gl.UNIFORM_BUFFER, uniform, range.uniformOffset, range.draw.uniform, 128);
-    }
-    for (const part of work.arena.regionTable?.windows ?? [])
-      buffer(gl.UNIFORM_BUFFER, regions, part.offset, part.data, 48);
+    if (vertex >= 0) buffer(gl.ARRAY_BUFFER, vertex, 0, packSharedWebGL2Vertices(work.arena), 52);
+    if (uniform >= 0) buffer(gl.UNIFORM_BUFFER, uniform, 0, packSharedWebGL2Uniforms(work.arena), 16);
+    if (regions >= 0) buffer(gl.UNIFORM_BUFFER, regions, 0, packSharedWebGL2RegionTable(work.arena.regionTable!), 16);
     for (let i = 0; i < record.storage.prepared.effects.groups.length; i++)
       buffer(
         gl.UNIFORM_BUFFER,
@@ -2025,19 +2026,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             pixels.subarray(offset, offset + 4 * width * height)
           );
       }
+      // One upload for each buffer: the rows of every draw, the blocks of every draw and the region table, each
+      // copied into one block first.
       if (vertex >= 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, record.leases[vertex]!.handle.resource.value as WebGLBuffer);
-        for (const range of p.arena.sharedRanges)
-          gl.bufferSubData(gl.ARRAY_BUFFER, range.vertexOffset, range.draw.data);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, packSharedWebGL2Vertices(p.arena));
       }
       if (uniform >= 0) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[uniform]!.handle.resource.value as WebGLBuffer);
-        for (const range of p.arena.sharedRanges)
-          gl.bufferSubData(gl.UNIFORM_BUFFER, range.uniformOffset, range.draw.uniform);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packSharedWebGL2Uniforms(p.arena));
       }
       if (regions >= 0) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[regions]!.handle.resource.value as WebGLBuffer);
-        for (const part of p.arena.regionTable!.windows) gl.bufferSubData(gl.UNIFORM_BUFFER, part.offset, part.data);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packSharedWebGL2RegionTable(p.arena.regionTable!));
       }
       for (let i = 0; i < record.storage.prepared.effects.groups.length; i++) {
         gl.bindBuffer(

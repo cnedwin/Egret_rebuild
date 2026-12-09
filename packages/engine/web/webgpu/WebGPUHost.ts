@@ -41,9 +41,16 @@ import {
   SHARED_REGION_WINDOW_BYTES_2D,
   materializeSharedPages2D,
   checkSharedCapacity2D,
-  SharedStorageError2D
+  SharedStorageError2D,
+  planSharedUploadLayout2D,
+  packSharedVertexSegment2D,
+  packSharedUniformSegment2D
 } from '../shared/prepareSharedSubmission2D.js';
-import type { SharedSubmissionStorage2D, SharedOwnerSnapshot2D } from '../shared/prepareSharedSubmission2D.js';
+import type {
+  SharedSubmissionStorage2D,
+  SharedOwnerSnapshot2D,
+  SharedUploadLayout2D
+} from '../shared/prepareSharedSubmission2D.js';
 import type { PackedSharedDraw2D } from '../../rendering/packSharedDraws2D.js';
 import { SHARED_BATCH_PAGES_2D } from '../../rendering/packSharedDraws2D.js';
 import { prepareSharedBatches2D } from '../../rendering/preparedSharedBatches2D.js';
@@ -397,12 +404,15 @@ type SharedPlan = {
   layerWrite: LayerWrite | undefined;
   /** Kept layers drawn over the clear before the frame's own draws. */
   layerReads: LayerRead[] | undefined;
+  /** Where the frame's rows and blocks go, planned when the frame is submitted. */
+  uploads?: SharedUploadLayout2D;
 };
 interface SharedRecipe {
   effectTargets: { resource: OwnedWebGPUTexture; view: GPUTextureView }[];
   effects: Map<PreparedEffect2D, Map<SharedEffectPass, GPUBindGroup>>;
 
-  vertices: Map<PackedSharedDraw2D, OwnedWebGPUBuffer>;
+  /** The vertex buffer that holds a draw's rows, and the index of its first row there. */
+  vertices: Map<PackedSharedDraw2D, { readonly buffer: GPUBuffer; readonly first: number }>;
   bindings: Map<PackedSharedDraw2D, GPUBindGroup>;
   regionBindings: Map<PackedSharedDraw2D, GPUBindGroup>;
   color: { resource: OwnedWebGPUTexture; view: GPUTextureView };
@@ -3036,13 +3046,18 @@ class WebGPUHostImplementation {
     ): void => {
       if (byteLength > 0) requests.push({ kind: 'buffer', id: requests.length, role, usage, byteLength });
     };
-    for (const draw of batch.draws) {
-      buffer('vertex', 40, draw.data.byteLength);
-      buffer('uniform', 72, 128);
-    }
-    if (p.regions) buffer('uniform', 72, p.regions.byteLength);
-    for (const group of prepared.effects.groups) buffer('uniform', 72, group.uniform.byteLength);
-    for (let i = 0; i < (p.layerReads?.length ?? 0); i++) buffer('uniform', 72, SHARED_LAYER_UNIFORM_BYTES);
+    // One vertex buffer holds the rows of every draw and one uniform buffer every block, each of a size class the
+    // pool keeps between frames; a frame larger than the device's largest buffer takes more than one.
+    const uploads = planSharedUploadLayout2D(
+      batch.draws,
+      p.regions?.byteLength ?? 0,
+      prepared.effects.groups.map(group => group.uniform.byteLength),
+      (p.layerReads ?? []).map(() => SHARED_LAYER_UNIFORM_BYTES),
+      this.limits.maxBufferSize
+    );
+    p.uploads = uploads;
+    for (const segment of uploads.vertexSegments) buffer('vertex', 40, segment.size);
+    for (const segment of uploads.uniformSegments) buffer('uniform', 72, segment.size);
     const colorId = requests.length;
     // Working targets hold light, encoded by the format on store, or the codes of a space that mixes them.
     const target =
@@ -3255,18 +3270,57 @@ class WebGPUHostImplementation {
       if (index !== undefined && !realized.has(index))
         realized.set(index, this.realizeImageResidency(record, imageUse, index, gate));
     }
+    // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
+    // uniform buffers. Each is written once, with every row or block it holds.
+    const uploads = p.uploads!,
+      { width, height } = p.storage.prepared,
+      groups = p.storage.prepared.effects.groups;
     let requestId = 0;
-    const vertices = new Map<PackedSharedDraw2D, OwnedWebGPUBuffer>(),
+    const vertexBuffers: GPUBuffer[] = [];
+    for (let segment = 0; segment < uploads.vertexSegments.length; segment++)
+      vertexBuffers.push(this.submissionBuffer(record, requestId++, gate).handle.resource.buffer);
+    const uniformLeases: SubmissionBufferLease[] = [];
+    for (let segment = 0; segment < uploads.uniformSegments.length; segment++)
+      uniformLeases.push(this.submissionBuffer(record, requestId++, gate));
+    // Each placement has a block of its own: where it lies, the target's size and its effect.
+    const layerBlocks = (p.layerReads ?? []).map(read => {
+      const block = new Float32Array(SHARED_LAYER_UNIFORM_BYTES / 4),
+        effect = read.effect;
+      block.set([read.x, read.y, read.width, read.height, width, height]);
+      if (effect) {
+        block.set([effect.left, effect.top, effect.right, effect.bottom], 6);
+        block.set(effect.scale, 12);
+        block.set(effect.emission, 16);
+      }
+      return block;
+    });
+    for (let segment = 0; segment < vertexBuffers.length; segment++) {
+      this.sharedWrite(record, vertexBuffers[segment]!, packSharedVertexSegment2D(uploads, segment, batch.draws), 52);
+      gate();
+    }
+    for (let segment = 0; segment < uniformLeases.length; segment++) {
+      this.sharedWrite(
+        record,
+        uniformLeases[segment]!.handle.resource.buffer,
+        packSharedUniformSegment2D(uploads, segment, {
+          blocks: batch.draws.map(draw => draw.uniform),
+          regions: p.regions,
+          effects: groups.map(group => group.uniform),
+          layers: layerBlocks
+        }),
+        16
+      );
+      gate();
+    }
+    const vertices = new Map<PackedSharedDraw2D, { readonly buffer: GPUBuffer; readonly first: number }>(),
       bindings = new Map<PackedSharedDraw2D, GPUBindGroup>();
-    for (const draw of batch.draws) {
-      const vertex = this.submissionBuffer(record, requestId++, gate).handle.resource,
-        lease = this.submissionBuffer(record, requestId++, gate),
+    for (let i = 0; i < batch.draws.length; i++) {
+      const draw = batch.draws[i]!,
+        rows = uploads.vertexPlaces[i]!,
+        block = uploads.blockPlaces[i]!,
+        lease = uniformLeases[block.segment]!,
         uniform = lease.handle.resource;
-      vertices.set(draw, vertex);
-      this.sharedWrite(record, vertex.buffer, draw.data, 52);
-      gate();
-      this.sharedWrite(record, uniform.buffer, draw.uniform, 128);
-      gate();
+      vertices.set(draw, { buffer: vertexBuffers[rows.segment]!, first: rows.offset / 52 });
       const source = draw.prepared,
         index = source.pageIndex,
         sampled = index !== undefined,
@@ -3285,10 +3339,12 @@ class WebGPUHostImplementation {
         view,
         sampler,
         uniform: lease.handle,
-        offset: 0,
+        offset: block.offset,
         size: 128
       };
-      const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: uniform.buffer, offset: 0, size: 128 } }];
+      const entries: GPUBindGroupEntry[] = [
+        { binding: 0, resource: { buffer: uniform.buffer, offset: block.offset, size: 128 } }
+      ];
       if (sampled) entries.push({ binding: 1, resource: view! }, { binding: 2, resource: sampler! });
       // A batch of several pages has a view for each of the eight units of its pipeline. A unit the batch does not name
       // holds the first page again; no vertex selects it. The cache knows a group by one page, so this group is made
@@ -3305,13 +3361,12 @@ class WebGPUHostImplementation {
         bindings.set(draw, binding);
       } else bindings.set(draw, this.submissionBinding(record, key, entries, image, gate));
     }
-    // One buffer holds the region table of the record. A sampled draw binds its window of it as a second
+    // The region table lies in a uniform buffer of the record. A sampled draw binds its window of it as a second
     // group, made once for each pipeline and window the record uses and kept by the record alone.
     const regionBindings = new Map<PackedSharedDraw2D, GPUBindGroup>();
     if (p.regions) {
-      const table = this.submissionBuffer(record, requestId++, gate).handle.resource;
-      this.sharedWrite(record, table.buffer, p.regions, 16);
-      gate();
+      const at = uploads.regionPlace!,
+        table = uniformLeases[at.segment]!.handle.resource;
       const made = new Map<GPUBindGroupLayout, Map<number, GPUBindGroup>>();
       for (const draw of batch.draws) {
         if (draw.regionWindow < 0) continue;
@@ -3330,7 +3385,7 @@ class WebGPUHostImplementation {
                 binding: 0,
                 resource: {
                   buffer: table.buffer,
-                  offset: draw.regionWindow * SHARED_REGION_WINDOW_STRIDE_2D,
+                  offset: at.offset + draw.regionWindow * SHARED_REGION_WINDOW_STRIDE_2D,
                   size: SHARED_REGION_WINDOW_BYTES_2D
                 }
               }
@@ -3343,18 +3398,14 @@ class WebGPUHostImplementation {
         regionBindings.set(draw, binding);
       }
     }
-    const effectUniforms = new Map<PreparedEffect2D, OwnedWebGPUBuffer>();
-    for (const group of p.storage.prepared.effects.groups) {
-      const uniform = this.submissionBuffer(record, requestId++, gate).handle.resource;
-      this.sharedWrite(record, uniform.buffer, group.uniform, 16);
-      gate();
-      effectUniforms.set(group, uniform);
-    }
     const effectTargets = [];
     for (let i = 0; i < p.storage.prepared.effects.targetCount; i++)
       effectTargets.push(this.submissionTarget(record, colorId + 1 + i, gate));
     const effects = new Map<PreparedEffect2D, Map<SharedEffectPass, GPUBindGroup>>();
-    for (const group of p.storage.prepared.effects.groups) {
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g]!,
+        at = uploads.effectPlaces[g]!,
+        uniform = uniformLeases[at.segment]!.handle.resource;
       const bindings = new Map<SharedEffectPass, GPUBindGroup>(),
         slots = sharedEffectSlots2D(group),
         source = effectTargets[slots.source]!,
@@ -3364,7 +3415,7 @@ class WebGPUHostImplementation {
         const entries: GPUBindGroupEntry[] = [
           {
             binding: 0,
-            resource: { buffer: effectUniforms.get(group)!.buffer, offset: 0, size: EFFECT_UNIFORM_BYTES }
+            resource: { buffer: uniform.buffer, offset: at.offset, size: EFFECT_UNIFORM_BYTES }
           },
           { binding: 1, resource: (mode === 'vertical' ? scratch : source).view }
         ];
@@ -3383,26 +3434,17 @@ class WebGPUHostImplementation {
       }
       effects.set(group, bindings);
     }
-    // Each placement has a block of its own: where it lies, the target's size and its effect.
     const layerBindings: GPUBindGroup[] = [];
-    const { width, height } = p.storage.prepared;
-    for (const read of p.layerReads ?? []) {
-      const uniform = this.submissionBuffer(record, requestId++, gate).handle.resource,
-        effect = read.effect;
-      const block = new Float32Array(SHARED_LAYER_UNIFORM_BYTES / 4);
-      block.set([read.x, read.y, read.width, read.height, width, height]);
-      if (effect) {
-        block.set([effect.left, effect.top, effect.right, effect.bottom], 6);
-        block.set(effect.scale, 12);
-        block.set(effect.emission, 16);
-      }
-      this.sharedWrite(record, uniform.buffer, block, 16);
-      gate();
-      const role = this.layerPipelines.get(effect !== undefined)!;
+    const reads = p.layerReads ?? [];
+    for (let index = 0; index < reads.length; index++) {
+      const read = reads[index]!,
+        at = uploads.layerPlaces[index]!,
+        uniform = uniformLeases[at.segment]!.handle.resource;
+      const role = this.layerPipelines.get(read.effect !== undefined)!;
       const binding = record.owner!.native.bindGroup({
         layout: role.layout,
         entries: [
-          { binding: 0, resource: { buffer: uniform.buffer, offset: 0, size: SHARED_LAYER_UNIFORM_BYTES } },
+          { binding: 0, resource: { buffer: uniform.buffer, offset: at.offset, size: SHARED_LAYER_UNIFORM_BYTES } },
           { binding: 1, resource: read.revision.view! },
           { binding: 2, resource: this.sharedSamplers.get('nearest:clamp-to-edge:clamp-to-edge')! }
         ]
@@ -3556,6 +3598,7 @@ class WebGPUHostImplementation {
       gate();
       return {
         hasFullViewport: false,
+        vertexBuffer: undefined as GPUBuffer | undefined,
         pass: capture(raw, ['setPipeline', 'setViewport', 'setScissorRect', 'setVertexBuffer', 'setBindGroup', 'draw']),
         end: this.method(raw, 'end', gate)
       };
@@ -3584,10 +3627,15 @@ class WebGPUHostImplementation {
         active.pass.setScissorRect(0, 0, width, height);
         active.hasFullViewport = true;
       }
-      active.pass.setVertexBuffer(0, vertices.get(draw)!.buffer);
+      // A pass binds a vertex buffer of the frame once; each draw starts at its first row there.
+      const rows = vertices.get(draw)!;
+      if (active.vertexBuffer !== rows.buffer) {
+        active.pass.setVertexBuffer(0, rows.buffer);
+        active.vertexBuffer = rows.buffer;
+      }
       active.pass.setBindGroup(0, bindings.get(draw)!);
       if (draw.regionWindow >= 0) active.pass.setBindGroup(1, recipe.regionBindings.get(draw)!);
-      active.pass.draw(draw.vertexCount);
+      active.pass.draw(draw.vertexCount, 1, rows.first, 0);
       this.frameDrawCalls++;
     };
     if (storage.prepared.effects.groups.length === 0) {

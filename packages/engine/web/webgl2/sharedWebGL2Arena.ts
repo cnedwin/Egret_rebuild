@@ -113,6 +113,41 @@ export function planSharedWebGL2Arenas(
   return { vertexBytes, uniformBytes, sharedRanges, regionTable };
 }
 
+/**
+ * The rows of every draw of a record, one after another as its vertex buffer holds them, so that one upload writes
+ * them all. The rows of a record of one draw are that draw's rows as they are.
+ */
+export function packSharedWebGL2Vertices(plan: SharedWebGL2ArenaPlan): Float32Array<ArrayBuffer> {
+  const ranges = plan.sharedRanges;
+  if (ranges.length === 1) return ranges[0]!.draw.data;
+  const rows = new Float32Array(plan.vertexBytes / 4);
+  for (const range of ranges) rows.set(range.draw.data, range.vertexOffset / 4);
+  return rows;
+}
+/**
+ * The block of every draw at its aligned offset, as the record's uniform buffer holds them, up to the end of the last
+ * block; bytes between blocks are zero.
+ */
+export function packSharedWebGL2Uniforms(plan: SharedWebGL2ArenaPlan): Uint8Array<ArrayBuffer> {
+  const ranges = plan.sharedRanges,
+    last = ranges[ranges.length - 1]!;
+  const bytes = new Uint8Array(last.uniformOffset + last.uniformSize);
+  for (const range of ranges) bytes.set(range.draw.uniform, range.uniformOffset);
+  return bytes;
+}
+/**
+ * The rows of the region table as its uniform buffer holds them: each window at its offset, up to the last row of the
+ * last window. The rest of that window is never read.
+ */
+export function packSharedWebGL2RegionTable(table: SharedWebGL2RegionTable): Uint32Array<ArrayBuffer> {
+  const windows = table.windows,
+    last = windows[windows.length - 1]!;
+  if (windows.length === 1) return last.data;
+  const words = new Uint32Array((last.offset + last.data.byteLength) / 4);
+  for (const part of windows) words.set(part.data, part.offset / 4);
+  return words;
+}
+
 function pending(used: number, amount: number, limit: number): void {
   if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(amount) || amount < 0 || amount > limit - used)
     fail('backpressure');

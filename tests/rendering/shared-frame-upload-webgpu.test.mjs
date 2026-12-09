@@ -345,9 +345,11 @@ test('GPU U12 aggregate chunk payload obeys 4 MiB markers and exact page rows', 
         assert.equal(offset % 52, 0);
         assert.equal(data.byteLength % 52, 0);
       }
-      // A uniform buffer is a draw's 128-byte block, or the one window of this frame's region table, written in whole uvec4 values.
-      if (buffer.descriptor.usage === 72)
-        assert.equal(data.byteLength % (buffer.descriptor.size === 16368 ? 16 : 128), 0);
+      // The frame's one uniform buffer holds its draws' blocks and its region table, written in whole uvec4 values.
+      if (buffer.descriptor.usage === 72) {
+        assert.equal(offset % 16, 0);
+        assert.equal(data.byteLength % 16, 0);
+      }
       charge(data.byteLength);
     };
     f.hooks.writeTexture = (destination, data, layout, size) => {

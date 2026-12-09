@@ -312,3 +312,100 @@ test('UNIT cold page materialization matches the scalar reference for every alph
   assert.equal(result.canonicalBytes, bytes);
   assert.deepEqual(result.projections[0], canonicalPage(width, height, pixels).bytes);
 });
+
+test('UNIT SST10 a frame uploads its rows to one vertex buffer and its blocks to one uniform buffer, of size classes', () => {
+  // Size classes: powers of two from 4 KiB, never more than the device's largest buffer, in whole words.
+  assert.deepEqual(
+    [1, 4096, 4097, 9000, 70000].map(bytes => gpu.sharedBufferClass2D(bytes, 128 * MiB)),
+    [4096, 4096, 8192, 16384, 131072]
+  );
+  assert.equal(gpu.sharedBufferClass2D(5000, 6002), 6000);
+  const block = (fill = 1) => new Uint8Array(128).fill(fill);
+  const draw = (rows, uniform) => ({ data: new Float32Array(13 * rows).fill(rows), uniform });
+  const shared = block(3);
+  // Two draws share a block: it has one place, and each draw binds it there.
+  const draws = [draw(6, block(1)), draw(3, shared), draw(12, shared), draw(6, block(4))];
+  const layout = gpu.planSharedUploadLayout2D(draws, 16368, [576], [80], 128 * MiB);
+  assert.deepEqual(layout.vertexSegments, [{ used: 27 * 52, size: 4096 }]);
+  assert.deepEqual(
+    layout.vertexPlaces.map(place => [place.segment, place.offset / 52]),
+    [
+      [0, 0],
+      [0, 6],
+      [0, 9],
+      [0, 21]
+    ]
+  );
+  assert.deepEqual(
+    layout.blockPlaces.map(place => place.offset),
+    [0, 256, 256, 512]
+  );
+  assert.deepEqual(layout.regionPlace, { segment: 0, offset: 768 });
+  // The region table's windows start at multiples of 16,384 from its place; the effect and layer blocks follow it.
+  assert.deepEqual(layout.effectPlaces, [{ segment: 0, offset: 768 + 16384 }]);
+  assert.deepEqual(layout.layerPlaces, [{ segment: 0, offset: 768 + 16384 + 768 }]);
+  assert.deepEqual(layout.uniformSegments, [{ used: 768 + 16384 + 768 + 80, size: 32768 }]);
+  const rows = gpu.packSharedVertexSegment2D(layout, 0, draws);
+  assert.deepEqual(
+    [rows.length, rows[0], rows[13 * 6], rows[13 * 9], rows[13 * 21], rows[rows.length - 1]],
+    [27 * 13, 6, 3, 12, 6, 6]
+  );
+  const regions = new Uint32Array(16368 / 4).fill(7),
+    effect = new Float32Array(144).fill(2),
+    layer = new Float32Array(20).fill(5);
+  const bytes = gpu.packSharedUniformSegment2D(layout, 0, {
+    blocks: draws.map(d => d.uniform),
+    regions,
+    effects: [effect],
+    layers: [layer]
+  });
+  assert.equal(bytes.length, layout.uniformSegments[0].used);
+  assert.deepEqual([bytes[0], bytes[127], bytes[128], bytes[255], bytes[256], bytes[512]], [1, 1, 0, 0, 3, 4]);
+  assert.deepEqual([...new Uint32Array(bytes.buffer, 768, 2)], [7, 7]);
+  assert.deepEqual([...new Float32Array(bytes.buffer, 768 + 16384, 2)], [2, 2]);
+  assert.deepEqual([...new Float32Array(bytes.buffer, 768 + 16384 + 768, 20)], Array(20).fill(5));
+  // A frame of one draw uploads its rows as they are.
+  const single = gpu.planSharedUploadLayout2D([draws[0]], 0, [], [], 128 * MiB);
+  assert.equal(gpu.packSharedVertexSegment2D(single, 0, [draws[0]]), draws[0].data);
+  assert.equal(single.regionPlace, undefined);
+  assert.deepEqual(single.uniformSegments, [{ used: 128, size: 4096 }]);
+});
+
+test("UNIT SST11 a frame larger than the device's largest buffer takes another buffer where one is full, splitting no part", () => {
+  const draw = rows => ({ data: new Float32Array(13 * rows), uniform: new Uint8Array(128) });
+  // A largest buffer of 16,368 bytes holds the region table alone and 314 rows of 52 bytes.
+  const draws = [draw(200), draw(200), draw(100)];
+  const layout = gpu.planSharedUploadLayout2D(draws, 16368, [], [], 16368);
+  assert.deepEqual(
+    layout.vertexSegments.map(segment => segment.used),
+    [200 * 52, 300 * 52]
+  );
+  assert.ok(layout.vertexSegments.every(segment => segment.size <= 16368 && segment.size >= segment.used));
+  assert.deepEqual(
+    layout.vertexPlaces.map(place => [place.segment, place.offset]),
+    [
+      [0, 0],
+      [1, 0],
+      [1, 200 * 52]
+    ]
+  );
+  // Three blocks fill one uniform buffer; the table does not fit after them and starts a second.
+  assert.deepEqual(
+    layout.blockPlaces.map(place => [place.segment, place.offset]),
+    [
+      [0, 0],
+      [0, 256],
+      [0, 512]
+    ]
+  );
+  assert.deepEqual(layout.regionPlace, { segment: 1, offset: 0 });
+  assert.deepEqual(
+    layout.uniformSegments.map(segment => [segment.used, segment.size]),
+    [
+      [640, 4096],
+      [16368, 16368]
+    ]
+  );
+  const second = gpu.packSharedVertexSegment2D(layout, 1, draws);
+  assert.equal(second.length, 300 * 13);
+});

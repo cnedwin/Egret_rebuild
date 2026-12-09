@@ -92,15 +92,33 @@ function uiPass(record) {
   assert.ok(rows.length >= 2);
   return rows.at(-2);
 }
+/**
+ * The 128-byte block a draw binds. One uniform buffer holds the blocks of the frame, each at a multiple of 256 bytes, and
+ * is written once from its start.
+ */
 function selectedUniform(events, draw, binding = 0) {
   assert.ok(draw.binding, 'a real selected binding is required');
   const entry = draw.binding.descriptor.entries.find(e => e.binding === binding);
   assert.ok(entry?.resource.buffer, 'selected uniform resource is required');
-  assert.deepEqual([entry.resource.offset, entry.resource.size], [0, 128]);
+  assert.deepEqual([entry.resource.offset % 256, entry.resource.size], [0, 128]);
   const selected = writes(events, entry.resource.buffer);
   assert.equal(selected.length, 1);
-  assert.equal(selected[0][2], 0); assert.equal(selected[0][3].byteLength, 128);
-  return { buffer: entry.resource.buffer, bytes: selected[0][3] };
+  assert.equal(selected[0][2], 0); assert.ok(selected[0][3].byteLength >= entry.resource.offset + 128);
+  const all = selected[0][3];
+  return { buffer: entry.resource.buffer, bytes: new Uint8Array(all.buffer, all.byteOffset + entry.resource.offset, 128) };
+}
+/**
+ * The rows a draw reads. One vertex buffer holds the rows of the frame, written once from its start; a draw names its
+ * first vertex there and how many it reads.
+ */
+function drawRows(events, draw) {
+  const upload = writes(events, draw.vertex);
+  assert.equal(upload.length, 1); assert.equal(upload[0][2], 0);
+  const [count, instances, first, firstInstance] = draw.args;
+  assert.deepEqual([instances, firstInstance], [1, 0]);
+  const data = upload[0][3];
+  assert.ok(data.byteLength >= 52 * (first + count));
+  return new Float32Array(data.buffer, data.byteOffset + 52 * first, 13 * count);
 }
 function selectedResolveTarget(draw, target) {
   assert.ok(draw.binding, 'resolve must select a real target binding');
@@ -119,10 +137,11 @@ function regionRows(events, draw, count) {
   const entries = draw.region.descriptor.entries;
   assert.deepEqual(entries.map(e => e.binding), [0]);
   assert.equal(draw.region.descriptor.layout, draw.pipeline.getBindGroupLayout(1));
-  assert.deepEqual([entries[0].resource.offset % 16384, entries[0].resource.size], [0, 16368]);
+  assert.deepEqual([entries[0].resource.offset % 256, entries[0].resource.size], [0, 16368]);
   const table = writes(events, entries[0].resource.buffer);
-  // One write of whole windows: the last is 16,368 bytes, each one before it 16,384.
-  assert.equal(table.length, 1); assert.equal(table[0][2], 0); assert.equal((table[0][3].byteLength - 16368) % 16384, 0);
+  // The table lies in the frame's uniform buffer, written once from its start; the bound window lies inside it.
+  assert.equal(table.length, 1); assert.equal(table[0][2], 0);
+  assert.ok(table[0][3].byteLength >= entries[0].resource.offset + 16368);
   const words = new Uint32Array(table[0][3].buffer, table[0][3].byteOffset + entries[0].resource.offset, 12 * count);
   return Array.from({ length: count }, (_value, index) => [...words.subarray(12 * index, 12 * index + 12)]);
 }
@@ -233,7 +252,7 @@ test('GPU G04 two regions share one exact canonical page and READY replay upload
     assert.deepEqual(cold[0][4], { width: 2, height: 1, depthOrArrayLayers: 1 });
     const sampled = uiPass(r).draws;
     assert.equal(sampled.length, 1, 'two regions of one page are one batch');
-    assert.deepEqual(sampled[0].args, [12]);
+    assert.deepEqual(sampled[0].args, [12, 1, 0, 0]);
     const selected = sampled.map(draw => draw.binding.descriptor.entries.find(e => e.binding === 1).resource.texture);
     assert.equal(selected[0], pageTextures(r.textures)[0]);
     // The batch reads both regions through one window of the region table, bound as the second group.
@@ -395,7 +414,7 @@ test('GPU G05 equal pixel bytes from different genuine sources remain separate p
     assert.equal(pages.length, 2); assert.equal(actual.length, 2);
     assert.notEqual(pages[0], pages[1]); assert.deepEqual(actual[0][2], actual[1][2]);
     // The two bitmaps are one batch of two pages: the first two units hold the two owners, the other units the first again.
-    const draws = uiPass(r).draws; assert.equal(draws.length, 1); assert.deepEqual(draws[0].args, [12]);
+    const draws = uiPass(r).draws; assert.equal(draws.length, 1); assert.deepEqual(draws[0].args, [12, 1, 0, 0]);
     const units = unitTextures(draws[0]);
     assert.deepEqual(new Set(units.slice(0, 2)), new Set(pages)); assert.notEqual(units[0], units[1]);
     assert.deepEqual(units.slice(2), Array(6).fill(units[0]));
@@ -477,8 +496,7 @@ test('GPU G08 sampled geometry selects exact 52B attributes, the 128B uniform of
     assert.equal(layout.arrayStride, 52);
     assert.deepEqual(layout.attributes.map(x => [x.shaderLocation, x.offset, x.format]),
       [[0, 0, 'float32x2'], [1, 8, 'float32x2'], [2, 16, 'float32x4'], [3, 32, 'float32x3'], [4, 44, 'float32x2']]);
-    const vertex = writes(r.events, draw.vertex); assert.equal(vertex.length, 1);
-    const values = [...new Float32Array(vertex[0][3].buffer, vertex[0][3].byteOffset, vertex[0][3].byteLength / 4)];
+    const values = [...drawRows(r.events, draw)];
     assert.equal(values.length, 39);
     const rows = []; for (let i = 0; i < values.length; i += 13) rows.push(values.slice(i, i + 13));
     rows.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
@@ -560,7 +578,7 @@ test('GPU G10 adjacent merge joins A-B-A across pages, keeps explicit barriers, 
         assert.equal(pages.length, 2); assert.notEqual(units[0], units[1]);
         assert.deepEqual(new Set(units.slice(0, 2)), new Set(pages)); assert.deepEqual(units.slice(2), Array(6).fill(units[0]));
         assert.deepEqual(regionRows(r.events, ds[0], 2).map(row => row[9]), [0, 1]);
-        const upload = writes(r.events, ds[0].vertex)[0][3], v = new Float32Array(upload.buffer, upload.byteOffset, upload.byteLength / 4);
+        const v = drawRows(r.events, ds[0]);
         // The vertices name regions 0, 1, 0: the row of a region names its page.
         assert.deepEqual(Array.from({ length: 3 }, (_value, index) => v[13 * 6 * index + 11]), [0, 1, 0]);
       }
@@ -587,20 +605,21 @@ test('GPU G10 draws of different regions and opacities of one page are one draw 
     assert.equal(h.getStatus().pendingUploadBytes, 4 * 440 + 2 * 48);
     const pass = uiPass(r), ds = pass.draws;
     // Three images in one draw, then the rectangle with its own pipeline.
-    assert.deepEqual(ds.map(d => d.args), [[18], [6]]);
+    // One vertex buffer holds both: the rectangle's six rows follow the images' eighteen.
+    assert.deepEqual(ds.map(d => d.args), [[18, 1, 0, 0], [6, 1, 18, 0]]);
+    assert.equal(ds[0].vertex, ds[1].vertex);
     assert.notEqual(ds[0].pipeline, ds[1].pipeline);
     // The window is bound once, for the sampled draw only.
     assert.equal(pass.regions.length, 1); assert.equal(pass.bindings.length, 2);
     assert.equal(ds[0].region, pass.regions[0]);
     assert.deepEqual(regionRows(r.events, ds[0], 2), [[1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 2, 1], [1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 2, 1]]);
-    assert.equal(ds[0].region.descriptor.entries[0].resource.offset, 0);
-    const upload = writes(r.events, ds[0].vertex); assert.equal(upload.length, 1);
-    const v = new Float32Array(upload[0][3].buffer, upload[0][3].byteOffset, upload[0][3].byteLength / 4);
+    assert.equal(ds[0].region.descriptor.entries[0].resource.offset % 256, 0);
+    const v = drawRows(r.events, ds[0]);
     assert.equal(v.length, 18 * 13);
     // Each vertex names its region and the opacity of its draw.
     assert.deepEqual(Array.from({ length: 18 }, (_value, vertex) => [v[13 * vertex + 11], v[13 * vertex + 12]]),
       [0, 1, 2].flatMap(index => Array(6).fill([index === 1 ? 1 : 0, opacities[index]])));
-    const solidRows = writes(r.events, ds[1].vertex)[0][3], s = new Float32Array(solidRows.buffer, solidRows.byteOffset, solidRows.byteLength / 4);
+    const s = drawRows(r.events, ds[1]);
     assert.deepEqual([s[11], s[12]], [0, .75]);
     await r.finish(); await h.whenIdle();
   });
@@ -767,6 +786,52 @@ test('GPU G12 settled target and buffers reuse while changed opacity uploads in 
     assert.ok(f.textures.length > 0); assert.ok(f.buffers.length > 0);
     assert.ok(f.textures.every(t => t.destroyed === 1)); assert.ok(f.buffers.every(b => b.destroyed === 1));
     assert.equal(h.getStatus().cleanupOutcome, 'safe');
+  });
+});
+
+// Break caught: give each batch a vertex and a uniform buffer of its own, write each with a call of its own, or ask the
+// pool for buffers of the exact size of a frame's rows, which a frame with other rows never takes again.
+test('GPU G12 a frame of many batches writes its rows once and its blocks once, into buffers a frame with other rows takes again', async () => {
+  await using(async (f, a) => {
+    const item = await a.resource(), rects = [];
+    // A bitmap and a rectangle in turn: each is a batch of its own, with a block of its own.
+    for (let i = 0; i < 4; i++) {
+      a.bitmap(item).x = i;
+      const rect = a.sprite();
+      fill(rect, 0x10 * (i + 1));
+      rects.push(rect);
+    }
+    const h = f.sharedHost(); await f.ready(h);
+    const first = await submit(f, h, a.capture()), draws = uiPass(first).draws;
+    assert.equal(draws.length, 8);
+    const rows = writes(first.events).filter(c => c[1].descriptor.usage === 40),
+      blocks = writes(first.events).filter(c => c[1].descriptor.usage === 72);
+    assert.equal(rows.length, 1, 'one write of every row of the frame');
+    assert.equal(blocks.length, 1, 'one write of every block and the region table');
+    assert.deepEqual([rows[0][2], blocks[0][2]], [0, 0]);
+    // Every draw reads its own rows of the one vertex buffer, one after another.
+    assert.ok(draws.every(draw => draw.vertex === rows[0][1]));
+    assert.deepEqual(draws.map(draw => draw.args[2]), [0, 6, 12, 18, 24, 30, 36, 42]);
+    assert.equal(first.events.filter(c => c[0] === 'setVertexBuffer').length, 1, 'the pass binds the buffer once');
+    // Every block is a 128-byte binding of the one uniform buffer at its own multiple of 256 bytes.
+    const bound = draws.map(draw => draw.binding.descriptor.entries.find(e => e.binding === 0).resource);
+    assert.ok(bound.every(resource => resource.buffer === blocks[0][1] && resource.size === 128));
+    assert.equal(new Set(bound.map(resource => resource.offset)).size, 8);
+    assert.ok(bound.every(resource => resource.offset % 256 === 0));
+    // Each buffer is a power of two from 4 KiB that holds what is written.
+    for (const [, buffer, , data] of [rows[0], blocks[0]]) {
+      const size = buffer.descriptor.size;
+      assert.ok(size >= 4096 && (size & (size - 1)) === 0 && size >= data.byteLength, String(size));
+    }
+    // A frame with fewer rows asks for buffers of the same sizes and takes the ones the first frame gave back.
+    rects[3].visible = false;
+    const second = await submit(f, h, a.capture()), fewer = uiPass(second).draws;
+    assert.equal(fewer.length, 7);
+    assert.equal(second.buffers.filter(b => b.descriptor.usage === 40 || b.descriptor.usage === 72).length, 0);
+    assert.ok(fewer.every(draw => draw.vertex === rows[0][1]));
+    const later = writes(second.events);
+    assert.equal(later.length, 2);
+    assert.ok(later[0][3].byteLength < rows[0][3].byteLength);
   });
 });
 
