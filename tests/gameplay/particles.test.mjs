@@ -572,3 +572,46 @@ test('PA17 empty batches are no-ops; zero-count sites set the place and valid bo
     a.burstAtMany(Array(16384).fill({ x: 5, y: 10, count: 0 }));
     assert.deepEqual([a.x, a.y, a.alive, mesh.geometry.indexCount], [5, 10, 1, 6]);
   }));
+
+test('PA18 alignToDirection turns each particle to the way it sets off, with rotation added as an offset', async () =>
+  fixture(({ make }) => {
+    // Straight down, with an offset of 15 degrees.
+    const down = make({ running: false, speed: 10, angle: 90, rotation: 15, lifetime: 10, alignToDirection: true });
+    down.burst(1);
+    assert.equal(down.particles()[0].rotation, 105);
+    // A negative speed sets off the other way, and the particle faces that way.
+    const back = make({ running: false, speed: -10, angle: 90, rotation: 15, lifetime: 10, alignToDirection: true });
+    back.burst(1);
+    assert.equal(back.particles()[0].rotation, 285);
+    // Spin still turns it from there; without the option the offset is the whole turn, as before.
+    const spun = make({ running: false, speed: 10, angle: 90, spin: 30, lifetime: 10, alignToDirection: true });
+    spun.burst(1);
+    spun.update(0.5);
+    assert.equal(spun.particles()[0].rotation, 105);
+    const plain = make({ running: false, speed: 10, angle: 90, rotation: 15, lifetime: 10, alignToDirection: false });
+    plain.burst(1);
+    assert.equal(plain.particles()[0].rotation, 15);
+    // Over a spread of directions each particle faces its own velocity, and alignment draws no other random numbers.
+    const options = { running: false, speed: [20, 40], angle: [0, 360], rotation: [-5, 5], lifetime: 10, seed: 7 };
+    const aligned = make({ ...options, alignToDirection: true }),
+      unaligned = make(options);
+    aligned.burst(64);
+    unaligned.burst(64);
+    const turned = aligned.particles(),
+      kept = unaligned.particles();
+    assert.equal(turned.length, 64);
+    for (let i = 0; i < turned.length; i++) {
+      const p = turned[i],
+        q = kept[i];
+      assert.deepEqual([p.x, p.y, p.vx, p.vy, p.scale], [q.x, q.y, q.vx, q.vy, q.scale]);
+      const heading = (Math.atan2(p.vy, p.vx) * 180) / Math.PI,
+        difference = ((((p.rotation - q.rotation - heading) % 360) + 540) % 360) - 180;
+      near(difference, 0, 'particle ' + i, 1e-9);
+    }
+    // The quad is drawn turned by that rotation: a corner of a 4-unit particle facing down.
+    const quad = make({ running: false, speed: 10, angle: 90, lifetime: 10, size: 4, alignToDirection: true });
+    quad.burst(1);
+    const corner = Array.from(meshOf(quad).geometry.positions.slice(0, 2)).map(v => Math.round(v * 1e9) / 1e9);
+    assert.deepEqual(corner, [2, -2]);
+    assert.throws(() => make({ alignToDirection: 'yes' }), coded('PARTICLE_OPTIONS_INVALID'));
+  }));

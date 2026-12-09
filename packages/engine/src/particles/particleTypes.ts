@@ -40,6 +40,12 @@ export interface ParticleEmitterOptions {
   /** Degrees it is born turned by, and turns by each second. Default to 0. */
   readonly rotation?: ParticleRange;
   readonly spin?: ParticleRange;
+  /**
+   * Whether each particle is born turned to the way it sets off: the direction of its first velocity, with `rotation`
+   * added as an offset, so that a texture drawn pointing right points along the path. A particle with a negative speed
+   * faces back along `angle`. `spin` still turns it from there. Defaults to false.
+   */
+  readonly alignToDirection?: boolean;
   readonly shape?: ParticleShape;
   /** The same seed gives the same particles for the same updates. Defaults to 1. */
   readonly seed?: number;
