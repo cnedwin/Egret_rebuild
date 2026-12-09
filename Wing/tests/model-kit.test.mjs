@@ -668,6 +668,16 @@ test('a figure painted from its model sheet is laid on the sheet after a playtes
   for (let at = 0; at < picture.rgba.length; at += 4)
     if (picture.rgba[at] === 230 && picture.rgba[at + 1] === 70) red++;
   assert.ok(red > 100, `the model's own pixels are drawn red (${red})`);
+  // The sheet's figures cut from it beside the views, for a 3D service: the front red, the side green, the back blue.
+  for (const [side, colour] of [
+    ['front', [220, 30, 30]],
+    ['side', [30, 200, 30]],
+    ['back', [30, 30, 220]]
+  ]) {
+    const cut = decodePngToRgba(fs.readFileSync(path.join(home, 'playtest', 'views', `figure-sheet-${side}.png`)));
+    const middle = ((cut.height >> 1) * cut.width + (cut.width >> 1)) * 4;
+    assert.deepEqual(Array.from(cut.rgba.slice(middle, middle + 3)), colour, side);
+  }
   const told = describePlaytest(seen);
   assert.match(told, /7-sheets\.png: each figure built to a model sheet laid on the sheet/);
   assert.match(

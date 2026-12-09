@@ -1710,10 +1710,21 @@ class ModelKind {
         if (entry)
           entry.sheet = {
             source: typeof source === 'string' ? source : 'pixels',
+            // The size the sheet was read at, and where each figure's crop lies in it: Wing cuts the figures from
+            // the picture by these, for a 3D service to make the finished model from.
+            size: [pixels.width, pixels.height],
             views: Object.fromEntries(
               SHEET_SIDES.map(side => [
                 side,
-                { width: views[side].width, height: views[side].height, mask: views[side].mask, box: views[side].box, middle: views[side].middle }
+                {
+                  x: views[side].x,
+                  y: views[side].y,
+                  width: views[side].width,
+                  height: views[side].height,
+                  mask: views[side].mask,
+                  box: views[side].box,
+                  middle: views[side].middle
+                }
               ])
             )
           };
