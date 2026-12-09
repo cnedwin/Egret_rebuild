@@ -1,0 +1,935 @@
+{
+  "title": "墨羽七斩",
+  "subtitle": "走过一座岛，留下自己的水墨画。",
+  "controls": "WASD 或方向键移动，Shift 或右键羽闪，按住空格滑翔。手柄用左杆、RB 和 A，触屏用左摇杆与右侧的羽闪、展翅键。Esc、Start 或暂停键可保存。 择艺时点牌或按方向键、数字键选牌，用确认键习得。",
+  "genre": "survivors",
+  "summary": "从竹林墨湖或雪岭古寺出征，走过两岛十景，在三档难度下拾羽择艺、合笔进化，七分钟迎战墨渊，归岸以墨晶解锁起式与霁翎。连斩时墨花与鼓点逐级加重，每一处落墨都留在岛上。斩下墨渊，所有地墨从原处升起，末位青七亮起。胜败都可摊开本局的岛图、墨印、跑线与落款，收起界面截图。",
+  "genes": [
+    {
+      "id": "pick-of-three",
+      "why": "拾羽升阶时从三张纸牌选择招式或强化，新剑招依次点亮五个翼环。"
+    },
+    {
+      "id": "boss-finale",
+      "why": "墨渊的落砚需要读懂预兆后进入剑锋范围。"
+    },
+    {
+      "id": "impact-feel",
+      "why": "短促的顿帧、飞墨与斩击声标记每次真实命中。"
+    },
+    {
+      "id": "upgrade-shop",
+      "why": "用战斗带回的墨晶兑换招式、初始强化与第二位剑客。"
+    }
+  ],
+  "slots": [
+    {
+      "id": "ink-headlands",
+      "label": "远山 · 松石长卷",
+      "kind": "sprite2d",
+      "prompt": "透明水墨山脊长卷。疏松低丘过渡到偏峰和斧劈皴石壁，山脚以淡墨消入云雾。",
+      "file": "assets/ink-headlands.png"
+    },
+    {
+      "id": "ground-wash",
+      "label": "岛面 · 渗墨生宣",
+      "kind": "sprite2d",
+      "prompt": "俯看湿墨渗入浅灰色生宣。水渍边缘留有积墨，横擦处露出纸丝和细碎飞白，可连续铺在岛岸、雪地上。",
+      "file": "assets/ground-wash.jpg"
+    },
+    {
+      "id": "front-wash",
+      "label": "题屏·湖岸墨羽",
+      "kind": "sprite2d",
+      "prompt": "书法白鹭剑客占右侧，左侧以纸雾承接实时标题，背翼五个青环。",
+      "file": "assets/front-wash.jpg"
+    },
+    {
+      "id": "portrait-moyu",
+      "label": "墨羽肖像",
+      "kind": "sprite2d",
+      "prompt": "墨底上突出白颈长喙与层叠墨羽。",
+      "file": "assets/portrait-moyu.jpg"
+    },
+    {
+      "id": "art-sweep",
+      "label": "笔锋横扫",
+      "kind": "sprite2d",
+      "prompt": "墨色月弧与亮青切边，读作扇扫。",
+      "file": "assets/art-sweep.jpg"
+    },
+    {
+      "id": "hud-dash",
+      "label": "羽闪",
+      "kind": "sprite2d",
+      "prompt": "两道向前收尖的青色刀羽，干笔边缘，高对比透明底触屏图标。",
+      "file": "assets/hud-dash.png"
+    },
+    {
+      "id": "hud-glide",
+      "label": "展翅",
+      "kind": "sprite2d",
+      "prompt": "一对平展的白鹭翼，亮青干笔勾出飞羽，透明底触屏图标。",
+      "file": "assets/hud-glide.png"
+    },
+    {
+      "id": "hud-stick",
+      "label": "触屏摇杆",
+      "kind": "sprite2d",
+      "prompt": "透明底双环，墨笔外圈与薄青内圈。",
+      "file": "assets/hud-stick.png"
+    },
+    {
+      "id": "lake-panorama",
+      "label": "竹林墨湖·烟岚远卷",
+      "kind": "sprite2d",
+      "prompt": "纸白长卷上峻峰与低谷交错，近坡带斧劈皴，远岭透过灰雾显影，山脚融入薄雾与银灰水面。三比一横向环境贴图。",
+      "file": "assets/lake-panorama.jpg"
+    },
+    {
+      "id": "map-lake",
+      "label": "竹林墨湖俯图",
+      "kind": "sprite2d",
+      "prompt": "古典水墨俯视岛图，环湖两岸可辨。",
+      "file": "assets/map-lake.jpg"
+    },
+    {
+      "id": "report-paper",
+      "label": "战报画纸",
+      "kind": "sprite2d",
+      "prompt": "浅灰宣纸与一角干笔苇坡。",
+      "file": "assets/report-paper.jpg"
+    },
+    {
+      "id": "icon",
+      "label": "游戏图标",
+      "kind": "sprite2d",
+      "prompt": "一笔黑墨里露出青刃，不含文字。",
+      "file": "assets/icon.png"
+    },
+    {
+      "id": "case-lining",
+      "label": "墨晶匣内衬",
+      "kind": "sprite2d",
+      "prompt": "深墨匣底低对比砚台纹。",
+      "file": "assets/case-lining.jpg"
+    },
+    {
+      "id": "hud-crystal",
+      "label": "墨晶",
+      "kind": "sprite2d",
+      "prompt": "黑晶石露出一面青色切面。",
+      "file": "assets/hud-crystal.png"
+    },
+    {
+      "id": "hero-moyu",
+      "label": "墨羽",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Facing viewer, arms away from body, elegant white egret swordsman, long needle beak, flowing S neck, layered matte ink flight feathers and five separate hollow turquoise rings along the back wing, pale breast, two long black legs. Sumi-e facets, no logo."
+    },
+    {
+      "id": "foe-ant",
+      "label": "墨蚁",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Front-facing six-legged ant with three glossy unequal ink globes, long tapering drybrush legs held apart, sharp antennae, ink on rice paper."
+    },
+    {
+      "id": "boss-abyss",
+      "label": "墨渊",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Facing forward, wide heavy body of dripping black ink, two hanging brush arms held apart, a white vertical cleft in the chest, dry-brush fringe at the feet, monochrome crag mask with recessed eyes."
+    },
+    {
+      "id": "land-lake",
+      "label": "湖岸岩脉",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Laminated inkstone ledge, broad flattened slate facets and fine white paper exposed at the upper edge of the bamboo lake. Soft silver light."
+    },
+    {
+      "id": "grove-bamboo",
+      "label": "疏竹",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "A compact grove of black bamboo, staggered split stalks and narrow tapered brush leaves, a clear walkable opening, muted mineral-grey highlights."
+    },
+    {
+      "id": "shore-rock",
+      "label": "砚石",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Layered asymmetrical faceted inkstone, alternating sharp white cloven faces and charcoal wet sides on the low shoreline."
+    },
+    {
+      "id": "reed-bank",
+      "label": "苇坡",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "Tuft of slim grey reeds bending in the lake breeze, dark fine tips rising above the low pale shoreline."
+    },
+    {
+      "id": "pickup-feather",
+      "label": "青羽",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "A narrow faceted cyan feather with a sharp quill, pale glint and teal edge, for the ink lake."
+    },
+    {
+      "id": "sfx-tap",
+      "label": "点纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tap"
+      ],
+      "prompt": "点纸"
+    },
+    {
+      "id": "sfx-step",
+      "label": "落沙",
+      "kind": "audio_sfx",
+      "sounds": [
+        "step"
+      ],
+      "prompt": "落沙"
+    },
+    {
+      "id": "sfx-dash",
+      "label": "羽闪破风",
+      "kind": "audio_sfx",
+      "sounds": [
+        "dash"
+      ],
+      "prompt": "羽闪破风"
+    },
+    {
+      "id": "sfx-recharge",
+      "label": "回羽竹音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "recharge"
+      ],
+      "prompt": "回羽竹音"
+    },
+    {
+      "id": "sfx-glide",
+      "label": "展翅振羽",
+      "kind": "audio_sfx",
+      "sounds": [
+        "glide",
+        "wind"
+      ],
+      "prompt": "展翅振羽"
+    },
+    {
+      "id": "sfx-land",
+      "label": "收翼落沙",
+      "kind": "audio_sfx",
+      "sounds": [
+        "land"
+      ],
+      "prompt": "收翼落沙"
+    },
+    {
+      "id": "sfx-brush",
+      "label": "横扫",
+      "kind": "audio_sfx",
+      "sounds": [
+        "brush"
+      ],
+      "prompt": "横扫"
+    },
+    {
+      "id": "sfx-splash",
+      "label": "爆花",
+      "kind": "audio_sfx",
+      "sounds": [
+        "splash",
+        "splashPaper",
+        "splashRim",
+        "splashDrum"
+      ],
+      "prompt": "爆花"
+    },
+    {
+      "id": "sfx-hurt",
+      "label": "受创",
+      "kind": "audio_sfx",
+      "sounds": [
+        "hurt"
+      ],
+      "prompt": "受创"
+    },
+    {
+      "id": "sfx-boss",
+      "label": "首领入场",
+      "kind": "audio_sfx",
+      "sounds": [
+        "boss"
+      ],
+      "prompt": "首领入场"
+    },
+    {
+      "id": "sfx-gain",
+      "label": "墨晶入匣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "gain"
+      ],
+      "prompt": "墨晶入匣"
+    },
+    {
+      "id": "sfx-win",
+      "label": "胜印",
+      "kind": "audio_sfx",
+      "sounds": [
+        "finaleSeven"
+      ],
+      "prompt": "胜印"
+    },
+    {
+      "id": "sfx-lose",
+      "label": "落败",
+      "kind": "audio_sfx",
+      "sounds": [
+        "lose"
+      ],
+      "prompt": "落败"
+    },
+    {
+      "id": "foe-hound",
+      "label": "墨犬",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Low black hound, wiry waist, long pointed blunt muzzle, four angled legs, thick raised shoulders and an extended bristle tail. Stand facing the viewer with limbs apart. Mineral greys and broken black brushstrokes on rice paper."
+    },
+    {
+      "id": "foe-guard",
+      "label": "墨卫",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Broad armored sentry in two heavy charcoal inkstone plates, a small pale exposed back seam, two blunt fists, low planted feet. Stand facing the viewer with limbs apart. Mineral greys and broken black brushstrokes on rice paper."
+    },
+    {
+      "id": "foe-archer",
+      "label": "墨弓",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Arched ink spirit with a long crescent bow arm, a taut string, spindly legs and a swollen dark ink sac at the chest. Stand facing the viewer with limbs apart. Mineral greys and broken black brushstrokes on rice paper."
+    },
+    {
+      "id": "foe-burst",
+      "label": "爆墨",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "A swollen ink pod with bone-white dry-brush cracks, six low splayed feet and a visible dark core. Stand facing the viewer with limbs apart. Mineral greys and broken black brushstrokes on rice paper."
+    },
+    {
+      "id": "foe-envoy",
+      "label": "皴面使",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Tall spirit with paired long brush-arm tips, two vertical dry strokes on a pale mask, notched hanging ink robes. Stand facing the viewer with limbs apart. Mineral greys and broken black brushstrokes on rice paper."
+    },
+    {
+      "id": "sfx-houndTell",
+      "label": "犬扑低鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "houndTell"
+      ],
+      "prompt": "犬扑低鸣"
+    },
+    {
+      "id": "sfx-guardTell",
+      "label": "甲卫叩石",
+      "kind": "audio_sfx",
+      "sounds": [
+        "guardTell"
+      ],
+      "prompt": "甲卫叩石"
+    },
+    {
+      "id": "sfx-bowDraw",
+      "label": "弦线渐紧",
+      "kind": "audio_sfx",
+      "sounds": [
+        "bowDraw"
+      ],
+      "prompt": "弦线渐紧"
+    },
+    {
+      "id": "sfx-bowRelease",
+      "label": "高墨离弦",
+      "kind": "audio_sfx",
+      "sounds": [
+        "bowRelease"
+      ],
+      "prompt": "高墨离弦"
+    },
+    {
+      "id": "sfx-blastTell",
+      "label": "墨囊裂响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "blastTell"
+      ],
+      "prompt": "墨囊裂响"
+    },
+    {
+      "id": "sfx-inkImpact",
+      "label": "墨圈落砚",
+      "kind": "audio_sfx",
+      "sounds": [
+        "inkImpact"
+      ],
+      "prompt": "墨圈落砚"
+    },
+    {
+      "id": "sfx-eliteTell",
+      "label": "双笔落纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "eliteTell"
+      ],
+      "prompt": "双笔落纸"
+    },
+    {
+      "id": "sfx-eliteArrival",
+      "label": "皴面使入潮",
+      "kind": "audio_sfx",
+      "sounds": [
+        "eliteArrival"
+      ],
+      "prompt": "皴面使入潮"
+    },
+    {
+      "id": "sfx-eliteFall",
+      "label": "断墨",
+      "kind": "audio_sfx",
+      "sounds": [
+        "eliteFall"
+      ],
+      "prompt": "断墨"
+    },
+    {
+      "id": "sfx-tideTurn",
+      "label": "换潮竹音",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tideTurn"
+      ],
+      "prompt": "换潮竹音"
+    },
+    {
+      "id": "theme-bgm",
+      "label": "湖岸与决战配乐",
+      "kind": "audio_bgm",
+      "prompt": "湖岸与决战配乐"
+    },
+    {
+      "id": "art-dart",
+      "label": "追踪羽镖",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。追踪羽镖：两枚青羽分头追击远敌",
+      "file": "assets/art-dart.jpg"
+    },
+    {
+      "id": "art-vortex",
+      "label": "墨旋涡",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。墨旋涡：在密集敌群脚下留下持续墨涡",
+      "file": "assets/art-vortex.jpg"
+    },
+    {
+      "id": "art-chain",
+      "label": "青雷连锁",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。青雷连锁：青雷逐个跳向附近敌人",
+      "file": "assets/art-chain.jpg"
+    },
+    {
+      "id": "art-gust",
+      "label": "鹤翼风压",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。鹤翼风压：扇出一阵强风，将前方敌人推开",
+      "file": "assets/art-gust.jpg"
+    },
+    {
+      "id": "art-seven",
+      "label": "七斩",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。七斩：以一横一折斩过视野",
+      "file": "assets/art-seven.jpg"
+    },
+    {
+      "id": "art-bone",
+      "label": "砚骨",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。砚骨：每阶使所有剑招伤害提高 10%",
+      "file": "assets/art-bone.jpg"
+    },
+    {
+      "id": "art-return",
+      "label": "回锋",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。回锋：每阶使所有剑招冷却缩短 6%",
+      "file": "assets/art-return.jpg"
+    },
+    {
+      "id": "art-well",
+      "label": "蓄墨",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。蓄墨：每阶使面积招式半径增大 10%",
+      "file": "assets/art-well.jpg"
+    },
+    {
+      "id": "art-listen",
+      "label": "听潮",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。听潮：每阶使索敌距离增加 12%",
+      "file": "assets/art-listen.jpg"
+    },
+    {
+      "id": "art-light",
+      "label": "轻翮",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。轻翮：每阶使奔跑速度提高 6%",
+      "file": "assets/art-light.jpg"
+    },
+    {
+      "id": "art-draw",
+      "label": "引羽",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。引羽：每阶使吸羽距离增加 0.8 米",
+      "file": "assets/art-draw.jpg"
+    },
+    {
+      "id": "art-guard",
+      "label": "护纸",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。护纸：每阶提高体力上限并回复 15 点",
+      "file": "assets/art-guard.jpg"
+    },
+    {
+      "id": "art-breeze",
+      "label": "留风",
+      "kind": "sprite2d",
+      "prompt": "墨底飞白与神经青的水墨牌图。留风：每阶缩短羽闪回充 0.35 秒",
+      "file": "assets/art-breeze.jpg"
+    },
+    {
+      "id": "card-paper",
+      "label": "择艺笺",
+      "kind": "sprite2d",
+      "prompt": "暖白宣纸、细纤维和淡竹影，留出整洁的牌面。",
+      "file": "assets/card-paper.jpg"
+    },
+    {
+      "id": "sfx-featherChime",
+      "kind": "audio_sfx",
+      "label": "吸羽音阶",
+      "sounds": [
+        "featherChime"
+      ],
+      "prompt": "吸羽音阶"
+    },
+    {
+      "id": "sfx-dartCast",
+      "kind": "audio_sfx",
+      "label": "羽镖出翼",
+      "sounds": [
+        "dartCast"
+      ],
+      "prompt": "羽镖出翼"
+    },
+    {
+      "id": "sfx-vortexCast",
+      "kind": "audio_sfx",
+      "label": "涡心落墨",
+      "sounds": [
+        "vortexCast"
+      ],
+      "prompt": "涡心落墨"
+    },
+    {
+      "id": "sfx-gustCast",
+      "kind": "audio_sfx",
+      "label": "鹤翼推风",
+      "sounds": [
+        "gustCast"
+      ],
+      "prompt": "鹤翼推风"
+    },
+    {
+      "id": "sfx-sevenCast",
+      "kind": "audio_sfx",
+      "label": "七斩落笔",
+      "sounds": [
+        "sevenCast"
+      ],
+      "prompt": "七斩落笔"
+    },
+    {
+      "id": "sfx-ringAwake",
+      "kind": "audio_sfx",
+      "label": "翼环点亮",
+      "sounds": [
+        "ringAwake"
+      ],
+      "prompt": "翼环点亮"
+    },
+    {
+      "id": "sfx-cardOpen",
+      "kind": "audio_sfx",
+      "label": "三笺展开",
+      "sounds": [
+        "cardOpen"
+      ],
+      "prompt": "三笺展开"
+    },
+    {
+      "id": "sfx-cardTake",
+      "kind": "audio_sfx",
+      "label": "习得此艺",
+      "sounds": [
+        "cardTake"
+      ],
+      "prompt": "习得此艺"
+    },
+    {
+      "id": "portrait-jiling",
+      "label": "霁翎肖像",
+      "kind": "sprite2d",
+      "prompt": "苍灰双叉冠羽，回首向右的白鹭剑客，银纸短披，浓墨分尾，宣纸飞白笔触。",
+      "file": "assets/portrait-jiling.jpg"
+    },
+    {
+      "id": "hud-lock",
+      "label": "墨扣",
+      "kind": "sprite2d",
+      "prompt": "藏书匣上的墨铁锁扣，深墨铁身，枯笔勾亮银灰边。",
+      "file": "assets/hud-lock.png"
+    },
+    {
+      "id": "hero-jiling",
+      "label": "霁翎",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "Light grey egret duelist facing forward, arms separated from torso, swept divided crown of grey feathers, slender S-neck, short layered pale mantle, distinct forked charcoal tail, black talons, five hollow rings along her back wing. Holds two slender quill darts. Faceted ink wash, paper and charcoal. No emblem."
+    },
+    {
+      "id": "sfx-chainStrike",
+      "label": "青雷裂响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "chainStrike"
+      ],
+      "prompt": "青雷裂响"
+    },
+    {
+      "id": "art-twinbank",
+      "label": "双岸开锋绘卷",
+      "kind": "sprite2d",
+      "prompt": "双岸开锋，剑沿两岸往返，回身再扫一次。。深夜墨底，银白枯笔与青光，剪影清楚。",
+      "file": "assets/art-twinbank.jpg"
+    },
+    {
+      "id": "art-needle",
+      "label": "雁字回针绘卷",
+      "kind": "sprite2d",
+      "prompt": "雁字回针，四羽齐发，每羽穿过首敌，再寻一敌。。深夜墨底，银白枯笔与青光，剪影清楚。",
+      "file": "assets/art-needle.jpg"
+    },
+    {
+      "id": "art-tideeye",
+      "label": "潮眼留书绘卷",
+      "kind": "sprite2d",
+      "prompt": "潮眼留书，墨涡扩开，九次潮动将寻常墨魇卷向涡心。。深夜墨底，银白枯笔与青光，剪影清楚。",
+      "file": "assets/art-tideeye.jpg"
+    },
+    {
+      "id": "art-cloudline",
+      "label": "一脉穿云绘卷",
+      "kind": "sprite2d",
+      "prompt": "一脉穿云，青雷连贯七敌，最后一击朝四周炸开。。深夜墨底，银白枯笔与青光，剪影清楚。",
+      "file": "assets/art-cloudline.jpg"
+    },
+    {
+      "id": "sfx-fusionSeal",
+      "label": "合笔成鸣",
+      "kind": "audio_sfx",
+      "sounds": [
+        "fusionSeal"
+      ],
+      "prompt": "合笔成鸣"
+    },
+    {
+      "id": "sfx-returnBrush",
+      "label": "双岸回扫",
+      "kind": "audio_sfx",
+      "sounds": [
+        "returnBrush"
+      ],
+      "prompt": "双岸回扫"
+    },
+    {
+      "id": "sfx-pierceWhistle",
+      "label": "回针穿响",
+      "kind": "audio_sfx",
+      "sounds": [
+        "pierceWhistle"
+      ],
+      "prompt": "回针穿响"
+    },
+    {
+      "id": "sfx-tideDraw",
+      "label": "潮眼引潮",
+      "kind": "audio_sfx",
+      "sounds": [
+        "tideDraw"
+      ],
+      "prompt": "潮眼引潮"
+    },
+    {
+      "id": "sfx-cloudThunder",
+      "label": "穿云余雷",
+      "kind": "audio_sfx",
+      "sounds": [
+        "cloudThunder"
+      ],
+      "prompt": "穿云余雷"
+    },
+    {
+      "id": "boss-reed",
+      "label": "拔苇叟",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "面对观众，弓背的高瘦老者双臂与身分开。苍白窄脸，墨袍垂须，左肩高耸的长苇束像一把斜笔。参照风格稿的纸白苇节、深墨哑光褶面与飞白。"
+    },
+    {
+      "id": "boss-eave",
+      "label": "负檐君",
+      "kind": "model3d",
+      "rig": true,
+      "prompt": "朝前站定的四足负瓦巨兽，肩背黑瓦逐层挑起成宽檐，重头低垂，两前爪分开。按风格稿用墨灰瓦脊、干笔白檐和湿墨遮蔽面形成压低的横向剪影。"
+    },
+    {
+      "id": "sfx-reedBreath",
+      "kind": "audio_sfx",
+      "label": "苇箫起调",
+      "sounds": [
+        "reedBreath"
+      ],
+      "prompt": "苇箫起调"
+    },
+    {
+      "id": "sfx-reedThud",
+      "kind": "audio_sfx",
+      "label": "挑苇落鼓",
+      "sounds": [
+        "reedThud"
+      ],
+      "prompt": "挑苇落鼓"
+    },
+    {
+      "id": "sfx-tileChime",
+      "kind": "audio_sfx",
+      "label": "三叠瓦磬",
+      "sounds": [
+        "tileChime"
+      ],
+      "prompt": "三叠瓦磬"
+    },
+    {
+      "id": "sfx-inkBeat",
+      "kind": "audio_sfx",
+      "label": "沉砚低鼓",
+      "sounds": [
+        "inkBeat"
+      ],
+      "prompt": "沉砚低鼓"
+    },
+    {
+      "id": "sfx-phaseCrack",
+      "kind": "audio_sfx",
+      "label": "破相变招",
+      "sounds": [
+        "phaseCrack"
+      ],
+      "prompt": "破相变招"
+    },
+    {
+      "id": "sfx-bossFall",
+      "kind": "audio_sfx",
+      "label": "首领收墨",
+      "sounds": [
+        "bossFall"
+      ],
+      "prompt": "首领收墨"
+    },
+    {
+      "id": "map-temple",
+      "label": "雪岭古寺俯瞰图",
+      "kind": "sprite2d",
+      "prompt": "俯看雪岭古寺，雪脊围出山门、西廊、上院、东钟亭和断阶，冷灰水墨绘于白纸，不题字。",
+      "file": "assets/map-temple.jpg"
+    },
+    {
+      "id": "land-temple",
+      "label": "雪岭古寺台基",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "雪覆花岗石台基，侧壁有刻凿的折面与横向砌缝，托起廊柱和院墙。"
+    },
+    {
+      "id": "gate-stone",
+      "label": "山门",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "两座深灰叠石门柱托举横梁，落雪在梁顶留出白边，中央入口通向上院。"
+    },
+    {
+      "id": "walk-gallery",
+      "label": "西廊",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "干墨柱列撑起狭长连檐，阶脚横向砌石，纸白雪脊贴着瓦面。"
+    },
+    {
+      "id": "bell-pavilion",
+      "label": "东钟亭",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "深色立柱和外挑屋角框住悬钟，斑驳冷光留在钟肚与覆雪瓦背。"
+    },
+    {
+      "id": "stair-broken",
+      "label": "断阶",
+      "kind": "model3d",
+      "rig": false,
+      "prompt": "山坡上错落的层层断石台阶，白雪描出不平的踏面和缺口。"
+    },
+    {
+      "id": "ink-marks",
+      "label": "落墨八式与两道飞白",
+      "kind": "sprite2d",
+      "prompt": "五列两行透明水墨印谱，八种晕染墨花和两道干笔，各格四周留白。",
+      "file": "assets/ink-marks.png"
+    },
+    {
+      "id": "hud-feather",
+      "label": "青羽",
+      "kind": "sprite2d",
+      "prompt": "纸白羽枝沿青色羽轴向右上挑起。",
+      "file": "assets/hud-feather.png"
+    },
+    {
+      "id": "hud-node",
+      "label": "翼环",
+      "kind": "sprite2d",
+      "prompt": "中空的青墨圆环，环缘留一处细笔锋。",
+      "file": "assets/hud-node.png"
+    },
+    {
+      "id": "hud-pause",
+      "label": "停笔",
+      "kind": "sprite2d",
+      "prompt": "两道竖直的纸白停笔，青端微亮。",
+      "file": "assets/hud-pause.png"
+    },
+    {
+      "id": "hud-clean",
+      "label": "净画",
+      "kind": "sprite2d",
+      "prompt": "纸角逆光翻起，青边下露出留白。",
+      "file": "assets/hud-clean.png"
+    },
+    {
+      "id": "sfx-ascend",
+      "label": "揭墨、亮七与收纸",
+      "kind": "audio_sfx",
+      "sounds": [
+        "finaleBreath",
+        "finalePaper"
+      ],
+      "prompt": "揭墨、亮七与收纸"
+    },
+    {
+      "id": "sfx-snow-step",
+      "label": "踏雪",
+      "sounds": [
+        "snowStep"
+      ],
+      "kind": "audio_sfx",
+      "prompt": "踏雪"
+    },
+    {
+      "id": "sfx-temple-bell",
+      "label": "古寺悬钟",
+      "sounds": [
+        "templeBell"
+      ],
+      "kind": "audio_sfx",
+      "prompt": "古寺悬钟"
+    },
+    {
+      "id": "egret7-stacked-en",
+      "kind": "sprite2d",
+      "label": "终章竖版主标",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-stacked-en.png"
+    },
+    {
+      "id": "egret7-stacked-en-ink",
+      "kind": "sprite2d",
+      "label": "终章白鹭与字标",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-stacked-en-ink.png"
+    },
+    {
+      "id": "egret7-stacked-en-teal",
+      "kind": "sprite2d",
+      "label": "终章神经连线",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-stacked-en-teal.png"
+    },
+    {
+      "id": "egret7-stacked-en-seven",
+      "kind": "sprite2d",
+      "label": "终章数字 7",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-stacked-en-seven.png"
+    },
+    {
+      "id": "egret7-horizontal-zh",
+      "kind": "sprite2d",
+      "label": "中文横标 · 浅底",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-horizontal-zh.png"
+    },
+    {
+      "id": "egret7-horizontal-zh-reverse",
+      "kind": "sprite2d",
+      "label": "中文横标 · 深底",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-horizontal-zh-reverse.png"
+    },
+    {
+      "id": "egret7-horizontal-en",
+      "kind": "sprite2d",
+      "label": "英文横标 · 浅底",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-horizontal-en.png"
+    },
+    {
+      "id": "egret7-horizontal-en-reverse",
+      "kind": "sprite2d",
+      "label": "英文横标 · 深底",
+      "prompt": "由品牌方提供的白鹭引擎 7 官方原图，按原比例显示。",
+      "file": "assets/brand/egret7-horizontal-en-reverse.png"
+    }
+  ]
+}
