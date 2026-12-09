@@ -32,7 +32,7 @@ The game's brief asks for one moment above all, and for it to show while the gam
 | Before the first painting | Opening the report or the clean view with no painting saved plays a separate run on the temple with seed 1 on a throw-away profile (`examplePainting`, `src/examplePainting.ts:9–30`), and the report says *Exhibition run* |
 | Reported | `main.ts:35–48` reports `phase` as `settling`, `finale`, `mounting` and `results`, and the finale adds `finaleSeconds`, `finaleInkRows`, `finaleCamera`, `finaleGather` and `finaleLight` (`skyFinale.ts:180–181`) |
 
-**The official logos.** `assets/brand/` holds the official Egret Engine 7 logos, copied unchanged from Wing's `public/brand/png/` (Visual Identity v1.0), and its `README.md` says what each file is. They must not be redrawn, recoloured, outlined, cropped or imitated; they are only scaled with their proportions kept. The game reads each through its own `sprite2d` slot, so the slot holds the original file:
+**The official logos.** `assets/brand/` holds the official Egret Engine 7 logos, copied unchanged from Wing's `public/brand/png/` (Visual Identity v1.0); the table below says what each file is. They must not be redrawn, recoloured, outlined, cropped or imitated; they are only scaled with their proportions kept. The game reads each through its own `sprite2d` slot, so the slot holds the original file:
 
 | Slot | File | Used by |
 | --- | --- | --- |

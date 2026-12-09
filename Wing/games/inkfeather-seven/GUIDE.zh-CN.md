@@ -32,7 +32,7 @@
 | 还没有画的时候 | 尚无存档画卷时打开战报或净画，会在雪岭古寺用种子 1、在一份临时档案上另跑一局（`examplePainting`，`src/examplePainting.ts:9–30`），战报标注「示范战报」 |
 | 状态报告 | `main.ts:35–48` 把 `phase` 报为 `settling`、`finale`、`mounting` 和 `results`，终章另报 `finaleSeconds`、`finaleInkRows`、`finaleCamera`、`finaleGather` 和 `finaleLight`（`skyFinale.ts:180–181`） |
 
-**官方标志。** `assets/brand/` 里是白鹭引擎 7 的官方标志，原样取自 Wing 的 `public/brand/png/`（视觉识别 v1.0），同目录的 `README.md` 写明了每个文件是什么。这些图片不得重画、改色、描边、裁切或仿制，只能按原比例缩放。游戏通过各自的 `sprite2d` 槽位读取它们，槽位里放的就是原始文件：
+**官方标志。** `assets/brand/` 里是白鹭引擎 7 的官方标志，原样取自 Wing 的 `public/brand/png/`（视觉识别 v1.0），下表写明了每个文件是什么。这些图片不得重画、改色、描边、裁切或仿制，只能按原比例缩放。游戏通过各自的 `sprite2d` 槽位读取它们，槽位里放的就是原始文件：
 
 | 槽位 | 文件 | 用在 |
 | --- | --- | --- |
