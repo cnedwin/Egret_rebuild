@@ -17,7 +17,7 @@ const originals = {
 
 // A 2D and a 3D game: early single-file Wing games, kept as fixtures.
 for (const project of ['catch-the-moon', 'snow-shrine-3d']) {
-  test(project + ' carries original engine notices in every export', t => {
+  test(project + ' carries original engine notices in every export', async t => {
     const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-export-notices-'));
     t.after(() => fs.rmSync(stage, { recursive: true, force: true }));
     const projectDir = path.join(stage, project);
@@ -27,9 +27,11 @@ for (const project of ['catch-the-moon', 'snow-shrine-3d']) {
       vendorDir: path.join(wing, 'vendor'),
       sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
     };
-    const html = exportPlayableHtml(options);
+    const html = await exportPlayableHtml(options);
     const embedded = JSON.parse(/id="egret-engine-notices">([^<]*)<\/script>/.exec(html)[1]);
-    const archives = [exportProjectSourceZip(options), exportWechatMiniGameZip(options)].map(data => unzipSync(data));
+    const archives = [await exportProjectSourceZip(options), exportWechatMiniGameZip(options)].map(data =>
+      unzipSync(data)
+    );
     for (const [name, original] of Object.entries(originals)) {
       const bytes = fs.readFileSync(path.resolve(wing, '..', original));
       const key = 'vendor/egret/' + name;

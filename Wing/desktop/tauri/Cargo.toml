@@ -1,6 +1,6 @@
 [package]
 name = "egret-wing-desktop"
-version = "0.9.0-beta.1"
+version = "0.9.0-beta.2"
 description = "Egret Wing — Zero-Environment Desktop Studio for Egret Engine 7 (Windows .exe & macOS .dmg)"
 authors = ["Egret Engine Team"]
 license = "Apache-2.0"

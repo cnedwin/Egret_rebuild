@@ -33,7 +33,7 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 ## Backend
 
-`backend` is `webgl2` or `webgpu`. Without it the address decides: `?backend=webgpu` asks for WebGPU, anything else gives WebGL2. When WebGPU is asked for and the browser offers no adapter, WebGL2 draws instead and `app.fellBack` is true. `pickWorld3DBackend(query, fallback)` gives the same choice to a page that makes its own renderer.
+`backend` is `webgl2` or `webgpu`. Without it the address decides: `?backend=webgpu` asks for WebGPU, anything else gives WebGL2. When WebGPU is asked for and the browser offers no adapter, WebGL2 draws instead and `app.fellBack` is true. So it does when reading `navigator.gpu` throws, when the adapter or the renderer's device is not given within three seconds each, and when the WebGPU renderer fails before it takes the canvas, because its device is refused or the canvas gives it no context. A failure after the renderer has taken the canvas is the call's failure, since that canvas can no longer be given to WebGL2. `pickWorld3DBackend(query, fallback)` gives the same choice to a page that makes its own renderer.
 
 ## Quality
 

@@ -586,3 +586,80 @@ test('CA18 a shake scale of 0 keeps the view still for a player who asks for les
   near(half.farthest, full.farthest / 2, 'half', 0.6);
   near(still.trauma, full.trauma, 'trauma kept');
 });
+
+test('CA19 the snapshot says what a turned and shaken view shows: the upright rectangle round the corners of the stage', () => {
+  const { world } = scene(),
+    camera = createCamera2D({
+      world,
+      width: 400,
+      height: 300,
+      center: { x: 600, y: 400 },
+      zoom: 1.5,
+      rotation: 35,
+      shakeOffset: 24,
+      shakeRotation: 8,
+      seed: 5
+    });
+  const corners = () => [
+    camera.screenToWorld(0, 0),
+    camera.screenToWorld(400, 0),
+    camera.screenToWorld(0, 300),
+    camera.screenToWorld(400, 300)
+  ];
+  const round = points => {
+    const xs = points.map(p => p.x),
+      ys = points.map(p => p.y);
+    return {
+      x: Math.min(...xs),
+      y: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys)
+    };
+  };
+  const nearRect = (actual, expected, label) => {
+    for (const key of ['x', 'y', 'width', 'height']) near(actual[key], expected[key], label + ' ' + key, 1e-6);
+  };
+  const inside = (point, rect) =>
+    point.x >= rect.x - 1e-6 &&
+    point.x <= rect.x + rect.width + 1e-6 &&
+    point.y >= rect.y - 1e-6 &&
+    point.y <= rect.y + rect.height + 1e-6;
+  // Turned, a corner of the stage shows a part of the world that the upright view leaves out.
+  let picture = camera.snapshot();
+  assert.ok(Object.isFrozen(picture.visible));
+  nearRect(picture.visible, round(corners()), 'turned');
+  assert.ok(
+    corners().some(point => !inside(point, picture.view)),
+    'the upright view misses a turned corner'
+  );
+  // Shaken, the view moves and turns further; every point of the stage still shows a point inside.
+  camera.shake({ trauma: 1 });
+  for (let step = 0; step < 12; step++) {
+    camera.update(1 / 30);
+    picture = camera.snapshot();
+    nearRect(picture.visible, round(corners()), 'shaken ' + step);
+    for (let x = 0; x <= 400; x += 50)
+      for (let y = 0; y <= 300; y += 50) {
+        const point = camera.screenToWorld(x, y);
+        nearPoint(shown(world, point.x, point.y), { x, y }, 'a point of the stage ' + x + ',' + y);
+        assert.ok(inside(point, picture.visible), 'inside at ' + x + ',' + y);
+      }
+  }
+  // Neither turned nor shaken, what is seen is the view.
+  camera.setRotation(0);
+  camera.update(5);
+  assert.equal(camera.snapshot().trauma, 0);
+  nearRect(camera.snapshot().visible, camera.snapshot().view, 'upright');
+  camera.dispose();
+  // Pixel art: the world is moved to a whole pixel, and what is seen moves with it.
+  const pixel = createCamera2D({
+    world,
+    width: 400,
+    height: 300,
+    center: { x: 10.3, y: 20.6 },
+    zoom: 2,
+    roundToPixel: true
+  });
+  nearRect(pixel.snapshot().visible, round([pixel.screenToWorld(0, 0), pixel.screenToWorld(400, 300)]), 'pixels');
+  pixel.dispose();
+});

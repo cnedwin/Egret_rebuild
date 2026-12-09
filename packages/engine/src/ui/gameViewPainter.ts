@@ -29,6 +29,8 @@ import type {
 type PlayScope = ReturnType<PlayGame['engine']['createScope']>;
 /** No area: the bounds of a part that is not on the stage. */
 export const EMPTY: ViewRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
+/** How far, in stage units, laid-out words may reach past their box before they are clipped: rounding, not words. */
+const PARAGRAPH_FIT = 0.001;
 /** A part of a view as it is made: its sprite, what it holds, and what its bindings last gave. */
 export interface Made {
   readonly part: ViewPart;
@@ -372,6 +374,23 @@ export function createViewPainter(context: ViewPaintContext): {
       )
     );
   };
+  /**
+   * Clips a paragraph to its box only while the words it shows are laid out past it: more lines than the box is tall,
+   * or a line wider than it. A clip of its own would part its draw from the draws beside it, which could otherwise be
+   * drawn together, and give every edge of it a test; the clips of the panels round it still apply. The decision follows
+   * the words shown now, which stay until those of a new request are laid out.
+   */
+  const clipParagraph = (paragraph: NonNullable<Made['paragraph']>, width: number, height: number): void => {
+    const metrics = paragraph.text.getStatus().metrics;
+    const over =
+      metrics !== undefined &&
+      (metrics.height > height + PARAGRAPH_FIT || metrics.lines.some(line => line.width > width + PARAGRAPH_FIT));
+    const clip = paragraph.box.clipRect;
+    if (!over) {
+      if (clip !== undefined) paragraph.box.clipRect = undefined;
+    } else if (clip === undefined || clip.x !== 0 || clip.y !== 0 || clip.width !== width || clip.height !== height)
+      paragraph.box.clipRect = { x: 0, y: 0, width, height };
+  };
   const paintParagraph = (item: Made): void => {
     const { paragraph, part, rect } = item;
     if (part.type !== 'text' && part.type !== 'button') return;
@@ -389,7 +408,7 @@ export function createViewPainter(context: ViewPaintContext): {
       paragraph.key = undefined;
       return;
     }
-    paragraph.box.clipRect = { x: 0, y: 0, width, height };
+    clipParagraph(paragraph, width, height);
     const text = button ? part.description! : item.text;
     const size = button ? Math.ceil((part.size ?? context.skin().size) * 0.72) : (part.size ?? context.skin().size);
     const color = button ? (part.textColor ?? context.skin().buttonText) : colourOf(part, item);
@@ -408,15 +427,33 @@ export function createViewPainter(context: ViewPaintContext): {
       fillColor: color,
       density
     });
-    void paragraph.text.prepare().catch(cause => {
-      if (
-        !(cause instanceof EgretError && cause.code === 'PARAGRAPH_STALE') &&
-        !context.ended() &&
-        !paragraph.text.isDisposed &&
-        paragraph.key === key
-      )
-        context.failed(cause);
-    });
+    void paragraph.text.prepare().then(
+      () => {
+        // The words now shown were laid out for this request: clip them if they reach past the box they are in now.
+        if (
+          context.ended() ||
+          paragraph.text.isDisposed ||
+          paragraph.key !== key ||
+          item.paragraph !== paragraph ||
+          !context.made().includes(item)
+        )
+          return;
+        try {
+          paintParagraph(item);
+        } catch (cause) {
+          context.failed(cause);
+        }
+      },
+      cause => {
+        if (
+          !(cause instanceof EgretError && cause.code === 'PARAGRAPH_STALE') &&
+          !context.ended() &&
+          !paragraph.text.isDisposed &&
+          paragraph.key === key
+        )
+          context.failed(cause);
+      }
+    );
   };
   const paint = (item: Made): void => {
     const { part, node, rect } = item,
