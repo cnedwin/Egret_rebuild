@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1661 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1665 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1722,8 +1722,12 @@
 | `BrowserTextDownloadOptions` | 接口 |  |
 | `BrowserTextFile` | 接口 | A text file explicitly chosen by the player. |
 | `BrowserTextFileOptions` | 接口 |  |
+| `BrowserWakeLock` | 接口 | The screen kept awake while asked: `keepAwake(true)` asks, `keepAwake(false)` lets it go, `dispose` ends it. |
+| `BrowserWakeLockOptions` | 接口 | The page whose screen is kept awake. |
+| `BrowserWakeLockStatus` | 类型 | What keeping the screen awake has come to. |
 | `BundleCache` | 接口 | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
 | `createBrowserImageTextureProvider` | 函数 | An asset provider that reads bytes with `readBytes` and decodes them with the browser. |
+| `createBrowserWakeLock` | 函数 | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
 | `createTouchButton` | 函数 | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | 函数 | A stick that appears where a finger lands in its zone of `element` and follows it. |
 | `decodeBrowserImage` | 函数 | Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. |

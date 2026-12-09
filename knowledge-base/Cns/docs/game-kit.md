@@ -202,6 +202,8 @@ words.onChange(() => (label.text = words.text('coins', { n: coins })));
 
 浏览器工具包的 `prefersReducedMotion()` 和 `watchReducedMotion(listener)` 告诉你玩家是否在系统里要求减少动态效果：这时请去掉只为好看的震屏、闪光和大幅移动。
 
+浏览器工具包的 `createBrowserWakeLock()` 在玩家只看不点时让屏幕不变暗。`lock.keepAwake(true)` 在调用之内请求页面的屏幕唤醒锁，`lock.keepAwake(false)` 释放它，`lock.dispose()` 结束它。`keepAwake` 返回的 promise 在平台答复后给出 `lock.status`，且不会被拒绝：`'off'`、`'pending'`、`'held'`、`'hidden'`、`'denied'` 或 `'unavailable'`。页面隐藏时锁被释放，页面重新显示时再次请求。对另一个框架中的页面，传入 `{ document, navigator }`。[Play](play.md#保持屏幕常亮) 的 `game.keepAwake` 就建立在它之上。
+
 ## 把引擎拷贝进游戏
 
 不用包管理器发布的游戏目录，需要带上它加载的那部分引擎。在已构建的引擎仓库中运行：

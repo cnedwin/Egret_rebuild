@@ -406,6 +406,20 @@ Nothing else is needed: `play` makes the canvas and fills the window with it, ke
 
 A page can also take the engine as [one file](single-file.md), with no import map: `<script src="egret2d.js"></script>`, then `const { play } = Egret;`. Three whole games are in the [play example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/play/README.md).
 
+## Keeping the screen awake
+
+A game that the player watches more than touches, such as an idle game, a replay or a long scene, lets the phone's screen dim and lock unless it asks otherwise:
+
+```js
+game.keepAwake(true);                                         // in setup, or when the long scene starts
+if (game.wakeLock === 'denied') game.toast('The screen may dim');
+game.keepAwake(false);                                        // when the scene ends
+```
+
+`game.keepAwake(on)` asks for the page's screen wake lock (`navigator.wakeLock`) within the call, so a call from a tap is made within the tap. Asking again while the lock is held or asked for asks nothing. A browser lets the lock go while the page is hidden, and Play asks for it again when the page is shown. The promise gives what came of it once the platform has answered, and `game.wakeLock` reads it at any time: `'held'`, `'pending'`, `'hidden'`, `'denied'` when the platform refused the lock or took it back, `'unavailable'` on a page without the lock (a browser without it, or a page served over plain HTTP from a host other than `localhost`), and `'off'`. Nothing is thrown into the game; without the lock the screen dims as the system decides. A restart leaves the lock as it is, and `dispose` lets it go. In a [WeChat mini game](wechat-minigame.md) the same call keeps the screen on through `wx.setKeepScreenOn`. A game made without `play` uses `createBrowserWakeLock` of the [browser kit](game-kit.md).
+
+`tests/web/browser-wake-lock.test.mjs` and `tests/native/wechat-keep-awake.test.mjs` run in Node against a page and a `wx` that the tests own: they check what is asked of the wake lock and of `wx`, and when. Build the workspace, then run `node tests/web/play-keep-awake-browser.mjs <absolute Playwright index.mjs> <new absolute output directory> <absolute browser executable>`. The fixture starts Play in a real browser with a wake lock it scripts in place of the page's own, and checks what Play asks of it from `keepAwake`, `restart` and `dispose`. Neither shows that a phone's screen stays on; Android Chrome, iOS Safari and WeChat on a phone are checked on the phone.
+
 ## In three dimensions
 
 [`play3d`](play3d.md) is this with a world of boxes, balls and a ground under it, a camera that follows and a sun: the keys, the pointer, sound, time, text and buttons are the same.

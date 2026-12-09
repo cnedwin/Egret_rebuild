@@ -202,6 +202,8 @@ words.onChange(() => (label.text = words.text('coins', { n: coins })));
 
 `prefersReducedMotion()` and `watchReducedMotion(listener)` of the browser kit say whether the player asked the system for less motion: leave out shakes, flashes and large moves that are only for show.
 
+`createBrowserWakeLock()` of the browser kit keeps the screen from dimming while the player watches without touching. `lock.keepAwake(true)` asks for the page's screen wake lock within the call, `lock.keepAwake(false)` lets it go and `lock.dispose()` ends it. The promise `keepAwake` returns gives `lock.status` once the platform has answered and is never rejected: `'off'`, `'pending'`, `'held'`, `'hidden'`, `'denied'` or `'unavailable'`. The lock is let go while the page is hidden and asked for again when the page is shown. Pass `{ document, navigator }` for the page of another frame. `game.keepAwake` of [Play](play.md#keeping-the-screen-awake) is built on it.
+
 ## Copying the engine into a game
 
 A game folder that ships without a package manager carries the part of the engine it loads. From a built checkout:

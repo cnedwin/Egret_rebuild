@@ -18,6 +18,7 @@ A mini game runs one script, `game.js`, in a global that holds `wx`, the console
 | `localStorage` | `wx` storage, each key under the prefix `ls:`. |
 | `AudioContext` | `wx.createWebAudioContext()`, with `decodeAudioData` also returning a promise. |
 | `visibilitychange` | `wx.onShow` and `wx.onHide`. |
+| `navigator.wakeLock`, the screen kept awake | `wx.setKeepScreenOn`, where WeChat has it: the screen is kept on while a lock is held. A hidden game is given no lock and lets go of the locks it holds; `game.keepAwake` of Play asks again when the game is shown. Without `wx.setKeepScreenOn` there is no `navigator.wakeLock`, and `game.wakeLock` reads `'unavailable'`. `tests/native/wechat-keep-awake.test.mjs` checks the calls made of `wx`. |
 | The page under a transparent canvas | See below. |
 
 **Scenery under the canvas.** A game may paint its scenery as the CSS background of an element under the canvas, and clear the canvas to nothing. A mini game has nothing under its canvas. The adapter paints the backgrounds of the elements that come before the stage onto a canvas of its own. At the end of each frame that drew into the screen, it draws them under what the game drew, by blending into the clear pixels only. It then binds again everything of the game's WebGL state it changed. Colours, `linear-gradient` and pictures with position and size (`cover`, `contain`, lengths and percentages) are painted. Other gradients and `repeat` are not; the adapter names them once on the console.
