@@ -18,6 +18,7 @@ function withPushFixture(body) {
       ['doctor', 'doctor'],
       ['check-repository-hygiene', 'check-repository-hygiene'],
       ['check-test-baselines', 'check-test-baselines'],
+      ['check-api-compatibility', 'check-api-compatibility'],
       ['check-publication', 'check-publication'],
       ['knowledge-base', 'validate-knowledge-base']
     ]) {
@@ -53,6 +54,7 @@ test('push checks qualify shared prerequisites before committed publication', ()
       { gate: 'doctor', args: [] },
       { gate: 'check-repository-hygiene', args: ['--committed'] },
       { gate: 'check-test-baselines', args: [] },
+      { gate: 'check-api-compatibility', args: [] },
       { gate: 'check-publication', args: ['--contribution'] },
       { gate: 'knowledge-base', args: ['--check-only'] }
     ]);
@@ -63,6 +65,7 @@ test('every push gate failure stops publication and propagates its exit status',
     'doctor',
     'check-repository-hygiene',
     'check-test-baselines',
+    'check-api-compatibility',
     'check-publication',
     'knowledge-base'
   ].entries())
@@ -195,6 +198,7 @@ function withMergeRunner(body) {
       'check-boundaries',
       'check-spine-content',
       'check-type-lanes',
+      'check-api-compatibility',
       'check-types',
       'test',
       'verify-spine-f2-source'
@@ -262,6 +266,7 @@ test('complete merge checks build once before publication from an empty output t
       );
       for (const gate of [
         'check-type-lanes',
+        'check-api-compatibility',
         'check-types',
         'test',
         'verify-spine-f2-source',

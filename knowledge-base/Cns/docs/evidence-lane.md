@@ -22,6 +22,7 @@
 | `check-boundaries` | 包的依赖方向、批准的导入边、核心不依赖 DOM |
 | `check-spine-content` | 可选的 Spine 依赖及其声明 |
 | `check-type-lanes` | 十四个功能的使用方代码按记录编译通过、按记录报错 |
+| `check-api-compatibility` | 除非基准已弃用，否则没有任何公共入口、名字或成员消失（[规则](version-and-deprecation-policy.md)） |
 | `check-types` | 其余对外类型样例及其诊断 |
 | `test` | 证据通道之外的每个行为测试文件 |
 | `verify-spine-f2-source` | Spine 实验源码 |

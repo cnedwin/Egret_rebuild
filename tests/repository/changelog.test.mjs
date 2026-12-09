@@ -91,3 +91,92 @@ test('CL05 in both changelogs each entry is set off from the one before it by a 
     assert.equal(/[^\n]\n## /.test(text), false, file + ' has an entry glued to the one before it');
   }
 });
+
+// An entry that announces deprecated and removed APIs, as tools/check-api-compatibility.mjs asks for.
+const withApis = (date, title) => ({
+  ...entry(date, title),
+  deprecated: [
+    {
+      entry: '@egret/engine/web/input',
+      name: 'createMouseInput',
+      since: '7.2.0',
+      replacement: { entry: '@egret/engine/web/pointer', name: 'createBrowserPointerInput' }
+    },
+    { entry: '@egret/engine', name: 'Engine.oldClock', since: '7.2.0', replacement: null }
+  ],
+  removed: [{ entry: '@egret/runtime', name: 'DisplayObject.legacy', since: '7.1.0' }]
+});
+
+// Break caught: refuse the optional lists, drop them from the changelog, or print them in only one language.
+test('CL06 an entry may list deprecated and removed APIs, and its section ends with a Deprecated / Removed part', () => {
+  const dir = sandbox({ 'apis.json': withApis('2026-12-10', 'Apis') });
+  const [read] = readChanges(dir);
+  assert.deepEqual(read.removed, [{ entry: '@egret/runtime', name: 'DisplayObject.legacy', since: '7.1.0' }]);
+  assert.equal(
+    section(read, 'en'),
+    '## Apis — 2026-12-10\n\nWhat Apis does.\n\n### Deprecated / Removed\n\n' +
+      '- Deprecated in 7.2.0: `createMouseInput` from `@egret/engine/web/input`. ' +
+      'Use `createBrowserPointerInput` from `@egret/engine/web/pointer` instead.\n' +
+      '- Deprecated in 7.2.0: `Engine.oldClock` from `@egret/engine`. No replacement.\n' +
+      '- Removed: `DisplayObject.legacy` from `@egret/runtime`, deprecated in 7.1.0.\n'
+  );
+  assert.equal(
+    section(read, 'zh'),
+    '## 中文Apis — 2026-12-10\n\n中文Apis做了什么。\n\n### 弃用 / 移除\n\n' +
+      '- 自 7.2.0 起弃用：`@egret/engine/web/input` 的 `createMouseInput`。' +
+      '请改用 `@egret/engine/web/pointer` 的 `createBrowserPointerInput`。\n' +
+      '- 自 7.2.0 起弃用：`@egret/engine` 的 `Engine.oldClock`。没有替代。\n' +
+      '- 已移除：`@egret/runtime` 的 `DisplayObject.legacy`（自 7.1.0 起弃用）。\n'
+  );
+  // An entry without the lists keeps the section it always had.
+  assert.equal(section(entry('2026-12-10', 'Plain'), 'en'), '## Plain — 2026-12-10\n\nWhat Plain does.\n');
+});
+
+// Break caught: let an empty list, a misspelt entry, a version that is not X.Y.Z, a half replacement or a repeated
+// API wait until a fold prints it.
+test('CL07 a malformed list of APIs is refused with its file and reason', () => {
+  const api = { entry: '@egret/engine', name: 'Engine.old', since: '7.2.0' };
+  const deprecated = { ...api, replacement: null };
+  const cases = {
+    'empty.json': [{ deprecated: [] }, /deprecated is a list of one or more APIs/],
+    'not-list.json': [{ removed: api }, /removed is a list of one or more APIs/],
+    'entry.json': [{ removed: [{ ...api, entry: 'engine' }] }, /removed\[0\]\.entry is a package entry/],
+    'name.json': [{ removed: [{ ...api, name: '`Engine.old`' }] }, /removed\[0\]\.name is a name/],
+    'since.json': [{ deprecated: [{ ...deprecated, since: 'v7.2' }] }, /deprecated\[0\]\.since is a version/],
+    'keys.json': [{ removed: [{ ...api, replacement: null }] }, /removed\[0\] has exactly entry, name, since$/],
+    'no-replacement.json': [{ deprecated: [api] }, /deprecated\[0\] has exactly entry, name, since, replacement/],
+    'half.json': [
+      { deprecated: [{ ...deprecated, replacement: { name: 'Engine.fresh' } }] },
+      /deprecated\[0\]\.replacement is null or has exactly entry and name/
+    ],
+    'twice.json': [
+      { removed: [api, { ...api, since: '7.1.0' }] },
+      /removed\[1\] repeats Engine\.old from @egret\/engine/
+    ],
+    'other.json': [{ renamed: [api] }, /exactly date, en and zh, and may add deprecated and removed/]
+  };
+  for (const [name, [extra, reason]] of Object.entries(cases)) {
+    const dir = sandbox({ [name]: { ...entry('2026-12-10', 'T'), ...extra } });
+    assert.throws(
+      () => readChanges(dir),
+      error => error.message.startsWith('changes/' + name) && reason.test(error.message),
+      name
+    );
+  }
+});
+
+// Break caught: fold the prose and leave the announcements behind in the deleted file.
+test('CL08 folding carries the Deprecated / Removed part into both changelogs', () => {
+  const dir = sandbox({ 'apis.json': withApis('2026-12-10', 'Apis') });
+  assert.deepEqual(foldChanges(dir), ['changes/apis.json']);
+  const english = fs.readFileSync(path.join(dir, CHANGELOGS.en), 'utf8'),
+    chinese = fs.readFileSync(path.join(dir, CHANGELOGS.zh), 'utf8');
+  assert.match(
+    english,
+    /\n### Deprecated \/ Removed\n\n- Deprecated in 7\.2\.0: `createMouseInput`[^\n]*\n[^\n]*\n- Removed: [^\n]*\n\n## Old — 2026-01-01\n/
+  );
+  assert.match(
+    chinese,
+    /\n### 弃用 \/ 移除\n\n- 自 7\.2\.0 起弃用：[^\n]*\n[^\n]*\n- 已移除：[^\n]*\n\n## Old — 2026-01-01\n/
+  );
+});

@@ -79,6 +79,8 @@ AI 辅助贡献注明实际范围、资料与作者复核。保留参考出处�
 
 需要让读者知道的改动，把更新日志条目写成文件 `changes/<名称>.json`，而不是直接修改两个更新日志：`{ "date": "YYYY-MM-DD", "en": { "title", "body" }, "zh": { "title", "body" } }`。这样两个 PR 永远不会改到同一行。`node tools/changelog.mjs` 检查待合入的条目，测试中也会运行；`node tools/changelog.mjs --fold` 在一个单独的改动里把它们按日期从新到旧移入两个更新日志。
 
+发布的各包遵守[版本与弃用规则](knowledge-base/Cns/docs/version-and-deprecation-policy.md)。公共入口、名字或成员只有在改动的基准已用 `@deprecated Since X.Y.Z.` 标记并写明替代者之后才能移除，而且更新日志条目要在 `deprecated` 中列出弃用、在 `removed` 中列出移除。`node tools/check-api-compatibility.mjs` 把构建出的类型声明与基准比较，拒绝其他做法；它在 verify、推送钩子和增量反馈中运行。不要在一次改动里既弃用又移除。
+
 每次推送 GitHub 前，复核来源、公开内容、双语版本及关键英文注释，然后完成已提交快照的推送检查。完整集成合并门禁保留代码/类型/包边界、headless 行为和知识库检查。两种命令都不启动浏览器，也不证明翻译含义正确；采用工程计划中的当前交付分层。
 
 克隆后，贡献者与 CI 必须执行 `git config --local core.hooksPath .githooks` 启用同一推送钩子；应修复失败而非绕过钩子。详见[双语规范](knowledge-base/Cns/docs/双语文档与推送前检查.md)及[目录规范](knowledge-base/Cns/docs/documentation-layout.md)。
