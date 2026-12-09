@@ -12,7 +12,7 @@ import { crossingNote,contactInk } from './swordLight.ts';
 import { executionView } from './executionView.ts';
 import { cutFrame,holdExecutionFall } from './execution.ts';
 import { committedSwing,fighterYaw } from './swordplay.ts';
-import { makeFighter, type Pose } from './rig.ts';
+import { makeFighter, paintFigure, type Pose } from './rig.ts';
 import { winterAir } from './lake.ts';
 import { keeperSigns } from './guardianSigns.ts';
 import { riposteIce } from './riposteIce.ts';
@@ -121,8 +121,12 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   const bellFrame=arena.landmarks.find(p=>p.slot==='bell-frame');
   const hallRoof=arena.landmarks.find(p=>p.slot==='bell-hall');
   let heroRig:ModelRig|undefined, bossRig:ModelRig|undefined;
+  // 主角与守关者按各自的设定图上色：设定图在后台读取，读好之前用原色。
+  const sheetOf=(slot:string)=>wing.asset(slot)||new URL('../'+slotFile(slot),import.meta.url).href;
+  paintFigure('hero',sheetOf('hero-sheet'));
   const hero=wing.slot3d('hero',{width:1.21,height:1.95,depth:1.51,fallback:()=>{heroRig=makeFighter(game,'hero');return heroRig.thing;}});
   const modelKind = guardianModels[spec.modelKind] ? spec.modelKind : 'pole';
+  paintFigure(modelKind,sheetOf('boss-'+modelKind+'-sheet'));
   const [width,height,depth]=(guardianModels[modelKind]??poleModel).size;
   const boss=wing.slot3d(spec.slot,{width,height,depth,fallback:()=>{bossRig=makeFighter(game,modelKind);return bossRig.thing;}});
   hero.scale=1.15;boss.scale=spec.modelScale;
