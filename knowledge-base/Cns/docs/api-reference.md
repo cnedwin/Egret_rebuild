@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1658 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1661 个导出，其中 42 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1250,6 +1250,7 @@
 | `ScrollControl` | 接口 | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
 | `ScrollControlOptions` | 接口 | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | 接口 | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollMomentumOptions` | 接口 | How a released pan glides. |
 | `ScrollPanOptions` | 接口 | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | 接口 | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | 接口 | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
@@ -1315,12 +1316,14 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `createSequenceController` | 函数 | Opt-in sequence controls share Engine ownership but never create a second timer. |
+| `createSequenceCullView` | 函数 | Makes a view for culling sequence controllers: a rectangle of the stage in stage units, normally the area the host draws, and a margin that widens it on every side. |
 | `createSequenceResetSlot` | 函数 | One ordinary sole-child container; all candidates use existing content and clock ownership. |
 | `SequenceController` | 接口 | Receiver-checked owned handle; time is driven only by its genuine Engine. |
 | `SequenceControllerEvent` | 类型 | An event a sequence controller reports: a marker it passed, or the end of its plays. |
 | `SequenceControllerOptions` | 接口 | How a sequence controller plays: how many times, how fast, which markers it reports and where. |
 | `SequenceControllerState` | 类型 | Whether a sequence controller is idle, running, paused, completed, stopped or faulted. |
 | `SequenceControllerStatus` | 接口 | Where a sequence controller is: its state, its time and position, and its last sample and issue. |
+| `SequenceCullView` | 接口 | The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage units and a margin that widens it on every side. |
 | `SequenceEventSource` | 类型 | What caused a controller event: starting, the clock, a seek or a control call. |
 | `SequenceMarker` | 接口 | Immutable authored marker; its input index breaks equal-time ties. |
 | `SequenceResetActive` | 接口 | The sequence a reset slot shows now, and whether the slot owns it or borrows it. |

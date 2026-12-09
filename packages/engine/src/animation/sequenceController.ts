@@ -14,6 +14,8 @@ import {
   requireCoordinator
 } from './sequenceCoordinator.js';
 import type { SequenceCoordinator, SequenceDelivery, SequenceDriver } from './sequenceCoordinator.js';
+import { outOfView, requireCullView } from './sequenceCull.js';
+import type { CullState } from './sequenceCull.js';
 import { admitRate, captureOptions, captureSeek } from './sequenceInput.js';
 import type { CapturedOptions, Command } from './sequenceInput.js';
 import { locatePosition, planEvents } from './sequenceMath.js';
@@ -156,6 +158,12 @@ interface RecordState {
   busy: boolean;
   revision: object;
   delivery: DeliveryToken | undefined;
+  /** The state of the view culling judges against; undefined when the controller does not cull. */
+  cull: CullState | undefined;
+  /** Whether the last clock tick left the frame as it was because the bitmap could not be seen. */
+  culled: boolean;
+  /** Whether the bitmap shows a frame older than the controller's place, left so by culling. */
+  stale: boolean;
 }
 interface StagedEvent {
   readonly event: PlannedSequenceEvent;
@@ -265,7 +273,8 @@ function snapshot(record: RecordState): SequenceControllerStatus {
     lastSample: record.lastSample,
     pendingCommands: record.pending.length,
     committedEventCount: record.eventCount,
-    lastIssue: record.lastIssue
+    lastIssue: record.lastIssue,
+    culled: record.culled
   });
 }
 function begin(record: RecordState): Candidate {
@@ -475,14 +484,25 @@ function bindingError(cause: unknown): boolean {
   );
 }
 
-/** Pure preparation precedes one original player apply and callback-free publication. */
-function commit(record: RecordState, candidate: Candidate, tick: number, replaced: boolean): SequenceDelivery {
+/**
+ * Pure preparation precedes one original player apply and callback-free publication. `culled` is given by a clock
+ * tick alone: true when the tick leaves the frame as it was because the bitmap cannot be seen. A commit that applies
+ * shows the place reached, so it also shows what culling left behind.
+ */
+function commit(
+  record: RecordState,
+  candidate: Candidate,
+  tick: number,
+  replaced: boolean,
+  culled?: boolean
+): SequenceDelivery {
   const port = record.port!,
     scope = record.scope!,
     listener = record.listener;
   scope.assertOpen();
   let sample = record.lastSample;
-  if (candidate.applyTarget) {
+  const applying = (candidate.applyTarget || record.stale) && culled !== true;
+  if (applying) {
     try {
       sample = apply(playerApply, record.player!, [sampleAt(record, candidate.position)]) as SequenceSample;
     } catch (cause) {
@@ -506,6 +526,9 @@ function commit(record: RecordState, candidate: Candidate, tick: number, replace
   record.baseline = candidate.baseline;
   record.state = candidate.state;
   record.lastSample = sample;
+  if (culled === true) record.stale = record.stale || candidate.applyTarget;
+  else if (applying) record.stale = false;
+  if (culled !== undefined) record.culled = culled;
   record.eventCount += events.length;
   if (replaced) record.pending = [];
   else record.pending.splice(0, candidate.consumed);
@@ -544,7 +567,15 @@ function advance(record: RecordState, tick: GameClockTick): SequenceDelivery | u
         }
       }
     }
-    return commit(record, candidate, tick.tickId, false);
+    // Time, markers and completion move on whether or not the bitmap can be seen; only its frame waits, and the
+    // last frame of a completion is always shown.
+    const view = record.cull?.current;
+    const culled =
+      view !== undefined &&
+      candidate.state !== 'completed' &&
+      (candidate.applyTarget || record.stale) &&
+      outOfView(record.target!, view);
+    return commit(record, candidate, tick.tickId, false, culled);
   } catch (cause) {
     if (codeOf(cause, '') === 'SCOPE_CLOSED' || codeOf(cause, '') === 'ENGINE_CLOSED') {
       retire(record, 'stopped');
@@ -798,7 +829,10 @@ export function createSequenceController(
       pending: [],
       busy: false,
       revision: {},
-      delivery: undefined
+      delivery: undefined,
+      cull: admitted.cull === undefined ? undefined : requireCullView(admitted.cull),
+      culled: false,
+      stale: false
     };
     player = undefined;
     const current = record;

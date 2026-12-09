@@ -167,7 +167,7 @@ const scroll = createScrollControl({
 });
 ```
 
-`pan.target` 是视口，内容滚动时它本身保持不动：是被裁剪的容器，而不是内容。触点移动超过 `pan.slop` 个舞台单位（默认 12，与[轻触](multi-pointer-input.md)的距离相同）后才开始平移。更短的移动仍是对起点处对象的一次按下，所以轻触一行仍会激活这一行。此后内容沿该轴与触点一比一移动，从触点越过阈值时所在的位置算起，不会跳动。到达任一端时内容停住而触点继续；触点一往回移，内容立即重新移动。没有惯性：松手时内容停在哪里就是哪里。`panning` 和 `onPanChange` 报告平移状态。
+`pan.target` 是视口，内容滚动时它本身保持不动：是被裁剪的容器，而不是内容。触点移动超过 `pan.slop` 个舞台单位（默认 12，与[轻触](multi-pointer-input.md)的距离相同）后才开始平移。更短的移动仍是对起点处对象的一次按下，所以轻触一行仍会激活这一行。此后内容沿该轴与触点一比一移动，从触点越过阈值时所在的位置算起，不会跳动。到达任一端时内容停住而触点继续；触点一往回移，内容立即重新移动。松手后平移会[继续滑行](#平移后的滑行)。`panning` 和 `onPanChange` 报告平移状态。
 
 `pan.pointerTypes` 指定哪些指针可以平移，默认是 `['touch']`。加上 `'mouse'` 就能用鼠标拖动，适合光标代替手指的展台或游戏；加上 `'pen'` 则可用触控笔。滚轮、滑块、按键和语义树的行为不变：平移只是移动同一个偏移的又一种方式。
 
@@ -176,6 +176,34 @@ const scroll = createScrollControl({
 视口可以嵌套。从多个视口内开始的触点交给沿其轴移动的最内层视口；先横向移动的触点（例如在竖直列表上横扫）留给外层视口。在触点方向上已经到头的视口，会像滚轮那样把触点交给外层仍能移动的视口；外面没有这样的视口时，它保留这个触点，使这次拖动不会按下任何东西。
 
 [UI 根](ui-data-panel.md)的列表从其句柄的 `target`（容纳各行的显示对象）平移：`pan: { input, target: list.target }`，并在 `onScroll` 中调用 `list.setScrollOffset(offset)` 再发布根。托管列表的行离开视口后会被回收，而触点属于它开始时所在的那一行，所以从某一行开始的平移会在这一行离开列表时结束，例如手指被拖出列表边缘时。列表保留已经到达的偏移。
+
+### 平移后的滑行
+
+Engine 7.1.0 让松手后的平移像手机上的列表一样继续滑行。`pan.momentum` 除非设为 `false`，否则就是开启的；默认只有触摸会滑行：
+
+```js
+const scroll = createScrollControl({
+  viewportLength: 140,
+  contentLength: rows * rowHeight,
+  pan: { input, target: viewport, momentum: { timeConstant: 0.4 } },
+  onScroll: offset => { content.y = -offset; },
+  onGlideChange: gliding => paintScrollbar(gliding),
+});
+```
+
+**松手速度**由触点自己的采样得出：从触点开始起，它沿该轴的位置和各自的时间戳。取松手前最后 100 毫秒内各采样（含松手那一刻）位置对时间的最小二乘斜率。它只取决于触点去了哪里、何时去的，与画帧或送达移动事件的频率无关。松手前静止了 100 毫秒的触点在这个窗口里没有采样，不会滑行；被取消的触点从不滑行。快于 `maxSpeed`（默认每秒 8000 个视口单位）的松手按这个速度滑行；慢于 `minSpeed`（默认 50）的松手不滑行。
+
+**减速曲线**是时间常数为 τ 的指数衰减，τ 即 `timeConstant`，默认 0.325 秒：滑行每一秒都损失同样比例的速度。设松手速度为 `v`，经过 `t` 秒后已走过 `v·τ·(1 − e^(−t/τ))`，速度为 `v·e^(−t/τ)`，总共走 `v·τ`；经过 τ 秒速度降到约 37%。位置按松手以来的时间直接算出，而不是逐个时钟跳动累加，所以同一次轻扫在每秒 30 跳和每秒 120 跳下走得一样远。剩余距离不足半个单位时，它直接落到终点并结束。
+
+**到达两端**时滑行停止：偏移始终在 0 到 `maximum` 之间，不会越过端点，也不会回弹，没有越界滚动。朝偏移已在的那一端松手不会滑行；滑行途中内容变短，会在新的端点结束滑行。
+
+**时间**取自指针输入所属 Engine 的[时钟](游戏时间核心契约.md)，从松手那一刻算起。宿主推进时钟时滑行才移动，并跟随它的[时间倍率](游戏时间核心契约.md#时间倍率)：小于 1 时变慢，为 0 时和时钟暂停时停住。速度按触点的时间测得，按游戏时间消耗；倍率为 1 时两者相同。
+
+**停止。**在视口或其中任何对象上开始的触点会接住滑行：内容停在当时的位置，这个触点还可以接着平移。如果滑行当时的速度仍不低于 `minSpeed`，接住它的触点不会按下任何东西：它下面的按钮像被平移接管时一样松开，所以止住列表的手指不会点中落下处的那一行。更慢的滑行被接住时，这次按下照常成为一次轻触。任何滚动调用（`scrollTo`、`scrollBy`，包括 `scrollBy(0)`、`line`、`page`、`toStart`、`toEnd`）、滚轮、拖动滑块、`setEnabled(false)` 和 `dispose()` 也会结束滑行。`gliding` 和 `onGlideChange` 报告滑行状态。
+
+`momentum.pointerTypes` 指定松手后会滑行的指针种类，默认 `['touch']`；某种指针还要能通过 `pan.pointerTypes` 平移才会滑行。`momentum: true` 即默认滑行，`momentum: false` 不滑行。接受的取值为：大于 0 且不超过 10 秒的时间常数，大于 0 且不超过 1,000,000 的 `maxSpeed`，从 0 到 `maxSpeed` 的 `minSpeed`；其他取值以 `UI_CONTROL_OPTIONS` 失败，不是函数的 `onGlideChange` 也一样。
+
+UI 根的列表平移时也会滑行：滑行的每一跳中，它的 `onScroll` 调用 `list.setScrollOffset` 并发布根。[游戏视图](ui-views.md#可滚动视图)的滚动视口在触摸平移后以同样方式滑行，使用默认滑行，没有相应选项。
 
 ## 文本框
 
@@ -267,6 +295,7 @@ const name = selectUiSkin(theme.skins.button, {
 | [`tests/ui/ui-row-target.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-row-target.test.mjs)，4 项 | 真实 Engine 和真实 UI 根上，在行绑定得到的显示对象上使用悬停控件和动作控件：滚走的行、重新绑定的行，以及严格 TypeScript 消费者 |
 | [`tests/ui/ui-scroll-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-control.test.mjs)，13 项 | 真实 Engine 上的滚动位置：范围、滚轮单位、嵌套视口、滑块及其拖动，以及严格 TypeScript 消费者 |
 | [`tests/ui/ui-scroll-pan.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-pan.test.mjs)，10 项 | 真实 Engine 上的平移：阈值，触摸、鼠标和触控笔，一次按下的按钮和被平移接管的按钮，横越轴向的横扫，嵌套视口和到头时的交接，视口内的滑动条和滑块，禁用和释放，平移之外的滚轮和按键，从一行开始平移列表的真实 UI 根，被拒绝的选项，以及严格 TypeScript 消费者 |
+| [`tests/ui/ui-scroll-momentum.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-momentum.test.mjs)，10 项 | 真实 Engine 上平移后的滑行：减速曲线与落在 `v·τ` 处；移动事件每 1/60 秒、每 1/120 秒和不均匀到达时，每秒 30、45 和 120 跳下走过相同距离；接住快速滑行的触摸不按下任何东西，接住慢速滑行时轻触照常按下；两端无越界；时间倍率 0.5 和 0，以及暂停的时钟；各选项，只有列出时才滑行的鼠标，静止后抬起的手指和被取消的触点；结束滑行的各种操作；列表会滑行的真实 UI 根；游戏视图的滚动视口；以及严格 TypeScript 消费者 |
 | [`examples/ui-controls/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-controls/verify.mjs)，7 个场景 | 无头 Chromium 软件 WebGL2 的真实页面：鼠标、触摸和按键通过自动化协议注入，其中包括按住一个键、按住期间失去焦点，以及每种状态实际绘制出的颜色。同一文件另有四个场景检查[语义投射](ui-semantics.md) |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs)，9 个场景 | 真实页面中的滚动控件：滚轮、交还给页面、拖动滑块，以及它的按键和按键交还给页面 |
 | [`tests/ui/ui-range-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-range-control.test.mjs)，11 项 | 真实 Engine 上的范围内的值：按下、拖动及其两端、第二个触点、内缩的、竖直的和被缩放的轨道、远端不在整数步上的范围的取值、步进、被禁用的控件、经键盘输入送达的按键、语义节点，以及严格 TypeScript 消费者 |
@@ -286,8 +315,8 @@ const name = selectUiSkin(theme.skins.button, {
 - 滑动条在获得焦点后通过它的按键移动，读屏软件也是这样移动 ARIA 滑动条的。一些手机辅助技术会发送指定数值的请求，这种请求没有传递。
 - 这些控件没有在硬件 GPU、WebGPU、已安装的 Edge、Safari、Firefox 和真实手机上运行。
 - [语义投射](ui-semantics.md)为这些控件提供角色、名称和状态，并对照无头 Chromium 的无障碍树做了检查。没有运行任何读屏软件或其他辅助技术。
-- 平移没有惯性，也没有弹性越界：内容停在两端，也停在松手的位置。托管列表中从某一行开始的平移会在这一行离开列表时结束。
-- 平移是在 Node 中向真实 Engine 注入触点检查的。没有真实的手指、鼠标或触控笔在浏览器中做过平移。
+- 滑行没有弹性越界：内容停在两端。托管列表中从某一行开始的平移会在这一行离开列表时结束。
+- 平移是在 Node 中向真实 Engine 注入触点检查的。2026 年 12 月 10 日，在 Windows 上用 Node 26.7.0、Playwright 1.65.2 和默认无头启动的 Edge 158.0.4370.61，通过 Chromium 协议向一个使用已构建公开入口的页面注入触摸轻扫，WebGL2 和 WebGPU 各一次，时钟由 `requestAnimationFrame` 推进：每次滑行在约 280 帧中每一帧都与曲线相差不超过 10⁻¹³ 个单位，并按页面收到的触点速度落在 `v·τ` 处；第二次触摸使它停在原处；时间倍率为 0 时它停住。该页面不保存在仓库中。没有真实的手指、鼠标或触控笔做过平移或滑行，也没有在手机上运行。
 - 文本框没有用真实输入法、真实屏幕键盘和系统剪贴板运行过：组字是通过 Chromium 的协议驱动的。
 - 这个文本框不是托管 UI 的编辑器：托管行内的[原生编辑](native-text-editing.md)保持自己的契约。虚拟列表不是用这些控件构建的。
 - 在虚拟列表被回收的行上做选择属于列表自身，不属于这个选项组。

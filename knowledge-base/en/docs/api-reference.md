@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1658 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1661 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1250,6 +1250,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScrollControl` | interface | Scrolling along one axis: the offset and its maximum, the thumb, and calls that scroll by lines, pages or to the ends. |
 | `ScrollControlOptions` | interface | A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. |
 | `ScrollKeysOptions` | interface | The arrow keys of its axis, Page Up, Page Down, Home and End. |
+| `ScrollMomentumOptions` | interface | How a released pan glides. |
 | `ScrollPanOptions` | interface | Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves before it pans rather than presses what is under it. |
 | `ScrollThumb` | interface | Where the thumb is on its track and how long it is. |
 | `ScrollThumbOptions` | interface | A scroll thumb to drag: its input and target, its track's length and its shortest length. |
@@ -1315,12 +1316,14 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `createSequenceController` | function | Opt-in sequence controls share Engine ownership but never create a second timer. |
+| `createSequenceCullView` | function | Makes a view for culling sequence controllers: a rectangle of the stage in stage units, normally the area the host draws, and a margin that widens it on every side. |
 | `createSequenceResetSlot` | function | One ordinary sole-child container; all candidates use existing content and clock ownership. |
 | `SequenceController` | interface | Receiver-checked owned handle; time is driven only by its genuine Engine. |
 | `SequenceControllerEvent` | type | An event a sequence controller reports: a marker it passed, or the end of its plays. |
 | `SequenceControllerOptions` | interface | How a sequence controller plays: how many times, how fast, which markers it reports and where. |
 | `SequenceControllerState` | type | Whether a sequence controller is idle, running, paused, completed, stopped or faulted. |
 | `SequenceControllerStatus` | interface | Where a sequence controller is: its state, its time and position, and its last sample and issue. |
+| `SequenceCullView` | interface | The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage units and a margin that widens it on every side. |
 | `SequenceEventSource` | type | What caused a controller event: starting, the clock, a seek or a control call. |
 | `SequenceMarker` | interface | Immutable authored marker; its input index breaks equal-time ties. |
 | `SequenceResetActive` | interface | The sequence a reset slot shows now, and whether the slot owns it or borrows it. |

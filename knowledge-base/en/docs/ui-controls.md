@@ -167,7 +167,7 @@ const scroll = createScrollControl({
 });
 ```
 
-`pan.target` is the viewport, which stays where it is while its content scrolls: the clipped container, not the content. A contact pans once it has gone further than `pan.slop` stage units, 12 by default, the distance of a [tap](multi-pointer-input.md). A shorter one stays a press of what it began on, so a tap on a row still activates the row. From then on the content follows the contact one for one, along the axis, from where the contact was when it passed the slop: it does not jump. At either end the content stops and the contact goes on; the content moves again as soon as the contact turns back. There is no momentum: the content stays where the release leaves it. `panning` and `onPanChange` report the pan.
+`pan.target` is the viewport, which stays where it is while its content scrolls: the clipped container, not the content. A contact pans once it has gone further than `pan.slop` stage units, 12 by default, the distance of a [tap](multi-pointer-input.md). A shorter one stays a press of what it began on, so a tap on a row still activates the row. From then on the content follows the contact one for one, along the axis, from where the contact was when it passed the slop: it does not jump. At either end the content stops and the contact goes on; the content moves again as soon as the contact turns back. A released pan [glides on](#gliding-after-a-pan). `panning` and `onPanChange` report the pan.
 
 `pan.pointerTypes` names the kinds of pointer that pan, `['touch']` by default. Add `'mouse'` to drag with a mouse, as on a kiosk or a game where the cursor stands for a finger, and `'pen'` for a stylus. A wheel, the thumb, the keys and the semantic tree behave as before: a pan is one more way to move the same offset.
 
@@ -176,6 +176,34 @@ When a pan takes a contact, an [action control](#movement-and-action) holding it
 Viewports nest. A contact that begins in several goes to the innermost one whose axis it moved along; one it moved across first, such as a sideways swipe over a vertical list, is left to a viewport outside it. A viewport already at its end in the direction the contact goes hands the contact to a viewport outside it that can still move, as the wheel does; with none outside, it keeps the contact, so that the drag presses nothing.
 
 A list of a [UI root](ui-data-panel.md) pans from the `target` of its handle, the display object that holds its rows: `pan: { input, target: list.target }`, with `onScroll` calling `list.setScrollOffset(offset)` and publishing the root. The rows of a managed list are recycled as they leave the viewport, and the contact belongs to the row it began on, so a pan that begins on a row ends when that row leaves the list, as when the finger is dragged past the list's edge. The list keeps the offset it reached.
+
+### Gliding after a pan
+
+Engine 7.1.0 carries a released pan on, as a list on a phone does. `pan.momentum` is on unless it is `false`, and by default only a touch glides:
+
+```js
+const scroll = createScrollControl({
+  viewportLength: 140,
+  contentLength: rows * rowHeight,
+  pan: { input, target: viewport, momentum: { timeConstant: 0.4 } },
+  onScroll: offset => { content.y = -offset; },
+  onGlideChange: gliding => paintScrollbar(gliding),
+});
+```
+
+**The speed of the release** is read from the contact's own samples: where it was along the axis and its timestamps, from the moment it began. It is the least-squares slope of place over time of the samples of the last 100 ms before it lifted, the lift included. It depends on where the contact went and when, not on how often frames are drawn or moves are delivered. A contact held still for 100 ms before it lifts leaves no samples in that window and does not glide, and a cancelled contact never glides. A release faster than `maxSpeed`, 8000 units of the viewport a second by default, glides at that speed; one slower than `minSpeed`, 50 by default, does not glide.
+
+**The curve** is an exponential decay with the time constant τ, `timeConstant`, 0.325 seconds by default: the glide loses the same share of its speed in every second. With `v` the speed of the release, after `t` seconds it has gone `v·τ·(1 − e^(−t/τ))` at a speed of `v·e^(−t/τ)`, and it goes `v·τ` in all; its speed falls to about 37% in τ. Its place is worked out from the time since the release, not added up tick by tick, so a fling goes as far at 30 ticks a second as at 120. Once less than half a unit is left it lands where it was going and ends.
+
+**At the ends** the glide stops: the offset stays from zero to `maximum`, and nothing goes past an end or springs back. There is no overscroll. A release toward the end the offset is already at does not glide, and content that gets shorter under a glide ends it at the new end.
+
+**Time** is the [Engine clock](game-clock-contract.md) of the Engine the pointer input belongs to, counted from the release. The glide moves when the host advances the clock and follows its [time scale](game-clock-contract.md#time-scale): slower below 1, held at 0 and while the clock is paused. The speed is measured in the contact's time and spent in game time; at a scale of 1 they are the same.
+
+**Stopping.** A contact that begins on the viewport, or on anything inside it, catches the glide: the content stops where it is, and the contact may pan on from there. When the glide still moved at `minSpeed` or faster, the catching contact presses nothing: a button under it lets its press go as under a pan, so a finger that stops a list does not tap the row it lands on. A slower glide is caught and the press goes on as a tap. Any call that scrolls (`scrollTo`, `scrollBy`, `scrollBy(0)` included, `line`, `page`, `toStart`, `toEnd`), the wheel, a drag of the thumb, `setEnabled(false)` and `dispose()` also end a glide. `gliding` and `onGlideChange` report it.
+
+`momentum.pointerTypes` names the kinds of pointer whose release glides, `['touch']` by default; a kind glides only if it also pans, through `pan.pointerTypes`. `momentum: true` is the default glide, `momentum: false` none. A time constant greater than 0 and no more than 10 seconds, a `maxSpeed` greater than 0 and no more than 1,000,000, and a `minSpeed` from 0 to `maxSpeed` are accepted; anything else fails with `UI_CONTROL_OPTIONS`, as does an `onGlideChange` that is not a function.
+
+A list of a UI root glides as it pans: on each tick of the glide its `onScroll` calls `list.setScrollOffset` and publishes the root. The scroll viewports of [game views](ui-views.md#scrollable-views) glide after a touch pan in the same way, with the default glide; they have no options for it.
 
 ## Text field
 
@@ -267,6 +295,7 @@ A skin has one name for each state, not one for each combination. A control that
 | [`tests/ui/ui-row-target.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-row-target.test.mjs), 4 cases | A hover control and an action control on the display object a row binding is given, on a genuine Engine and a genuine UI root: a row that scrolls away, a row that is bound again, and a strict TypeScript consumer |
 | [`tests/ui/ui-scroll-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-control.test.mjs), 13 cases | The scroll position on a genuine Engine: range, wheel units, nested viewports, the thumb and its drag, and a strict TypeScript consumer |
 | [`tests/ui/ui-scroll-pan.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-pan.test.mjs), 10 cases | Panning on a genuine Engine: the slop, touch, mouse and pen, a button pressed and a button whose press a pan takes, swipes across the axis, nested viewports and the hand-over at an end, a slider and a thumb inside the viewport, disabling and disposal, the wheel and keys beside a pan, a genuine UI root whose list pans from a row, refused options, and a strict TypeScript consumer |
+| [`tests/ui/ui-scroll-momentum.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-scroll-momentum.test.mjs), 10 cases | The glide after a pan on a genuine Engine: the curve and the landing at `v·τ`; the same distance at 30, 45 and 120 ticks a second with moves every 1/60 s, every 1/120 s and at uneven times; a touch that catches a fast glide and presses nothing, and a slow one whose tap still presses; the ends without overscroll; a time scale of 0.5 and 0, and a paused clock; the options, a mouse that glides only when named, a finger held still and a cancelled contact; what ends a glide; a genuine UI root whose list glides; a scroll viewport of a game view; and a strict TypeScript consumer |
 | [`examples/ui-controls/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/ui-controls/verify.mjs), 7 scenarios | A real page in headless Chromium with software WebGL2: mouse, touch and keys injected through the automation protocol, among them a key that is held, a hold that loses the focus, and the colour each state is painted with. Four further scenarios of the same file check the [semantic projection](ui-semantics.md) |
 | [`examples/pointer-hover/verify.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/pointer-hover/verify.mjs), 9 scenarios | The scroll control in a real page: the wheel, the hand-over to the page, a drag of the thumb, and its keys with their hand-over to the page |
 | [`tests/ui/ui-range-control.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/ui/ui-range-control.test.mjs), 11 cases | The value in a range on a genuine Engine: the press, the drag and its ends, a second contact, tracks that are inset, vertical and scaled, the values of a range whose far end is no whole step, steps, a disabled control, its keys through the keyboard input, its semantic node, and a strict TypeScript consumer |
@@ -286,8 +315,8 @@ Twenty-nine faults were written into the built hover, toggle and selection code 
 - A slider is moved through its keys once it holds the focus, which is how a reader moves an ARIA slider. A request that names a value, as some assistive technology on phones sends, is not carried.
 - Hardware GPUs, WebGPU, Edge as installed, Safari, Firefox and a real phone were not run for these controls.
 - The [semantic projection](ui-semantics.md) gives these controls roles, names and states, checked against the accessibility tree of headless Chromium. No screen reader or other assistive technology was run.
-- A pan has no momentum and no elastic overscroll: the content stops at either end and where the release leaves it. A pan of a managed list that begins on a row ends when that row leaves the list.
-- Panning was checked with contacts injected into a genuine Engine in Node. No real finger, mouse or pen moved a pan in a browser.
+- A glide has no elastic overscroll: the content stops at either end. A pan of a managed list that begins on a row ends when that row leaves the list.
+- Panning was checked with contacts injected into a genuine Engine in Node. On December 10, 2026 a touch fling was injected through Chromium's protocol into a page of the built public entries in Edge 158.0.4370.61, headless by default, with Playwright 1.65.2 and Node 26.7.0 on Windows, once on WebGL2 and once on WebGPU, the clock advanced by `requestAnimationFrame`: each glide followed the curve on every frame to within 10⁻¹³ units over about 280 frames and landed at `v·τ` from the speed of the contacts the page saw, a second touch stopped it where it was, and a time scale of 0 held it. That page is not kept in the repository. No real finger, mouse or pen moved a pan or a glide, and no phone was run.
 - A real input method, a real on-screen keyboard and the system clipboard were not run for the text field: its composition was driven through Chromium's protocol.
 - The text field is not the editor of the managed UI: [native editing](native-text-editing.md) in a managed row keeps its own contract. The virtual list is not built from these controls.
 - A selection over the recycled rows of a virtual list is the list's own subject, not this group's.

@@ -48,6 +48,42 @@ const run = createSequenceController(engine, scope, bitmap, clip, {
 
 Controllers run on the Engine clock: its [time scale](game-clock-contract.md#time-scale) slows, holds and speeds them up with everything else, and a controller's rate multiplies it.
 
+## Culling
+
+Engine 7.1.0 adds culling to the controllers, off unless asked for, for crowds of sequences and loops beyond the play area whose frames need not change while nobody can see them. A culled clock tick moves the controller's time on, tells its markers and its completion at the same ticks and times as ever, and leaves the bitmap's frame as it was:
+
+```js
+import { createSequenceController, createSequenceCullView } from '@egret/engine/animation';
+
+const screen = createSequenceCullView({ x: 0, y: 0, width: 640, height: 360 }, 32);
+const flags = bitmaps.map(bitmap =>
+  createSequenceController(engine, scope, bitmap, clip, {
+    profile: 'egret.sequence-control/1',
+    totalPlays: 'infinite',
+    markers: [{ id: 'flap', timeSeconds: 0.5 }],
+    cull: screen
+  })
+);
+screen.set({ x: 0, y: 0, width: 960, height: 540 }, 32);   // after a resize: every flag judges against it
+screen.set(undefined);                                       // culls nothing until set again
+```
+
+`createSequenceCullView(view?, margin = 0)` makes a view: `view` is a rectangle of the stage in stage units, normally the area the host draws, `{ x: 0, y: 0, width, height }` of the frame, and `margin` widens it on every side; the Stage has no size of its own to judge by. Many controllers may share one view. `set(view?, margin = 0)` changes it, and each controller that uses it judges against the new one from its next tick; undefined makes it cull nothing. `view` and `margin` read it back, the rectangle as a frozen copy. The `cull` option takes such a view and nothing else.
+
+At each clock tick that would change the frame, a culling controller asks whether its bitmap can be seen. It cannot when:
+
+- the bitmap, or a container above it, has `visible` false;
+- the bitmap is not on a Stage; or
+- its bounds (`getBounds()`), carried to the stage through every transform above it with `localToGlobal`, miss the widened view. A bitmap that touches the edge of the view, or that is partly in it, can be seen. A `Camera2D` places the world container, so a camera that looks away is taken into account without being named.
+
+A tick that finds the bitmap out of view commits the controller's time, position, play and events as usual and does not apply the frame; status `culled` is then true, and `lastSample` stays the sample the bitmap shows. The first tick that finds the bitmap in view again shows the frame of the place reached, so it is in the right place the moment it can be seen. A completion always shows the frame it ends on, seen or not. A command made outside a tick, such as `seek`, `pause` or `setRate`, applies the frame of its place as before; a queued command does so at the first tick that finds the bitmap in view. A tick that has no frame to change, as while paused, is not culled.
+
+The judgement uses the bitmap's frame as it was last shown, the same as the [culling of a Spine display](spine-follow-and-cull.md#culling); frames of different sizes are judged by the one left on screen, so widen the margin by the difference if it matters. The test walks once up to the stage and maps four corners per tick. A bitmap that cannot be measured counts as seen, so its next update runs and reports what is wrong with it.
+
+A view must be an object of own data fields `x`, `y`, `width` and `height`, finite, with a positive width and height and every value within ±10⁹; `margin` is from 0 to 10⁹. Anything else, a getter included, fails `ANIMATION_OPTIONS_INVALID` and leaves a view as it was; so does a `cull` option that is not a view made by `createSequenceCullView`, before the bitmap is claimed. A reset slot's RESET successor culls against the view of the request's `playback`; `requestPreserving` does not carry a view over. [`Engine.createSequencePlayback`](sequence-playback-contract.md) keeps its contract and does not cull.
+
+`tests/animation/sequence-cull.test.mjs`, 8 cases, checks culling on a genuine Engine in Node 26.7.0 through the built public entries: a culled controller tells the same markers and completion at the same ticks and times as a twin in view while its frame waits; each condition of being seen, a container moved as a camera moves, margins and edges; one view shared by three controllers and set again; culling off by default; commands; refused views and options; a RESET successor; and a strict TypeScript consumer. The frame a bitmap shows is read from its crop. Pixels in a browser and any measured saving of time were not checked.
+
 ## Events and callback ordering
 
 Markers are separately authored controller metadata; they do not change the `egret.sequence/1` content format. Each marker has a unique ASCII ID matching `[A-Za-z][A-Za-z0-9_.-]{0,63}` and a finite time from zero through clip duration. At most 64 markers are retained. Equal-time markers preserve authored order and report their original index.

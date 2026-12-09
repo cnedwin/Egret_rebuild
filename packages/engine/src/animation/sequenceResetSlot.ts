@@ -306,6 +306,8 @@ export function createSequenceResetSlot(
             const playback = source ?? admitted.playback!;
             // A RESET successor plays the range of its own playback; a preserved controller never has one.
             const range = source === undefined ? admitted.playback?.range : undefined;
+            // A RESET successor culls against the view of its own playback.
+            const cull = source === undefined ? admitted.playback?.cull : undefined;
             const bitmap = new Bitmap(group.getImage(r.imageId as string));
             owned.use(bitmap);
             let visible = false;
@@ -317,7 +319,8 @@ export function createSequenceResetSlot(
                 .sort((a, b) => a.markerIndex - b.markerIndex)
                 .map(m => ({ id: m.id, timeSeconds: m.timeSeconds })),
               onEvent: event => (visible ? admitted.playback?.listener?.(event) : undefined),
-              ...(range === undefined ? {} : { range })
+              ...(range === undefined ? {} : { range }),
+              ...(cull === undefined ? {} : { cull })
             });
             if (admitted.playback) {
               controller.start();

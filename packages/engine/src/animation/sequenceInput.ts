@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
+import { requireCullView } from './sequenceCull.js';
 import type { CapturedSequenceMarker } from './sequenceMath.js';
-import type { SequenceControllerEvent } from './types.js';
+import type { SequenceControllerEvent, SequenceCullView } from './types.js';
 
 /** A range as given: frame indices or marker ids, resolved against the clip and markers when a controller is made. */
 export type CapturedRange = Readonly<{ start?: number | string; end?: number | string }>;
@@ -11,6 +12,8 @@ export interface CapturedOptions {
   readonly markers: readonly CapturedSequenceMarker[];
   readonly listener: ((event: SequenceControllerEvent) => undefined) | undefined;
   readonly range: CapturedRange | undefined;
+  /** A genuine view of `createSequenceCullView`, kept by identity so that a change to it reaches every controller. */
+  readonly cull: SequenceCullView | undefined;
 }
 export type Command =
   | Readonly<{ kind: 'start' | 'pause' | 'resume' }>
@@ -45,13 +48,16 @@ export function admitRate(value: unknown): number {
 /** Copy only bounded scalar descriptors, including one array-length observation. */
 export function captureOptions(value: unknown, duration: number, durationKnown = true): CapturedOptions {
   const code = 'ANIMATION_OPTIONS_INVALID';
-  const input = fields(value, ['profile', 'rate', 'totalPlays', 'markers', 'onEvent', 'range'], code);
+  const input = fields(value, ['profile', 'rate', 'totalPlays', 'markers', 'onEvent', 'range', 'cull'], code);
   const profile = own(input, 'profile', code),
     rawRate = own(input, 'rate', code);
   const rawPlays = own(input, 'totalPlays', code),
     rawMarkers = own(input, 'markers', code);
   const listener = own(input, 'onEvent', code);
   const range = captureRange(own(input, 'range', code), code);
+  // Only a genuine view culls; it is kept by identity, so that a change to it reaches every controller that uses it.
+  const cull = own(input, 'cull', code) as SequenceCullView | undefined;
+  if (cull !== undefined) requireCullView(cull);
   if (profile !== 'egret.sequence-control/1') throw new EgretError(code);
   let rate: number;
   try {
@@ -114,7 +120,8 @@ export function captureOptions(value: unknown, duration: number, durationKnown =
     totalPlays,
     markers: Object.freeze(markers),
     listener: listener as CapturedOptions['listener'],
-    range
+    range,
+    cull
   });
 }
 /** Copy a range's two edges once: a frame index, a nonnegative safe integer, or a marker id to find later. */

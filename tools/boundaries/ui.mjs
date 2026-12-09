@@ -38,6 +38,7 @@ const uiScrollControlTypes = [
   'ScrollAxis',
   'ScrollControl',
   'ScrollControlOptions',
+  'ScrollMomentumOptions',
   'ScrollPanOptions',
   'ScrollThumb',
   'ScrollThumbOptions',
@@ -183,6 +184,8 @@ const uiFactoryAllowed = {
   'src/ui/uiRoot.ts': 1,
   'src/ui/textEditor.ts': 2,
   'src/ui/layers.ts': 1,
+  // A scroll view glides on the clock of the Engine its pointer input belongs to.
+  'src/ui/scrollControl.ts': 1,
   'dist/core/Engine.js': 1,
   'dist/input/pointerInput.js': 1,
   'dist/input/keyboardInput.js': 1,
@@ -190,6 +193,7 @@ const uiFactoryAllowed = {
   'dist/ui/uiRoot.js': 1,
   'dist/ui/textEditor.js': 2,
   'dist/ui/layers.js': 1,
+  'dist/ui/scrollControl.js': 1,
   'dist/ui/textEditor.d.ts': 1
 };
 const uiRootFactoryTypes = {

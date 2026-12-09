@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Rectangle2D } from '@egret/contracts';
 import type { SequenceSample } from '@egret/runtime';
 
 /** Immutable authored marker; its input index breaks equal-time ties. */
@@ -19,6 +20,27 @@ export interface SequenceControllerOptions {
    * to `end`, plays loop inside the part, and only the markers inside it are told. Defaults to the whole clip.
    */
   readonly range?: { readonly start?: number | string; readonly end?: number | string };
+  /**
+   * Culling, off unless given: a view from `createSequenceCullView`, which many controllers may share. While the
+   * bitmap cannot be seen in it, a clock tick moves the controller's time on, tells its markers and its completion as
+   * ever, and leaves the bitmap's frame as it was. The frame of the place it has reached is shown at the first tick
+   * that finds the bitmap in view again, at completion, and by a command such as a seek or a pause.
+   */
+  readonly cull?: SequenceCullView;
+}
+declare const cullViewBrand: unique symbol;
+/**
+ * The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage
+ * units and a margin that widens it on every side. The bitmap cannot be seen when it or a container above it has
+ * `visible` false, when it is not on a Stage, or when its bounds, carried to the stage, miss the widened view.
+ */
+export interface SequenceCullView {
+  readonly [cullViewBrand]: true;
+  /** The rectangle, or undefined while the view culls nothing. */
+  readonly view: Rectangle2D | undefined;
+  readonly margin: number;
+  /** Sets the rectangle and margin, as after a resize, or culls nothing with undefined; from each controller's next tick. */
+  set(view?: Rectangle2D, margin?: number): void;
 }
 /** Whether a sequence controller is idle, running, paused, completed, stopped or faulted. */
 export type SequenceControllerState = 'idle' | 'running' | 'paused' | 'completed' | 'stopped' | 'faulted';
@@ -59,10 +81,13 @@ export interface SequenceControllerStatus {
   readonly playIndex: number;
   readonly rate: number;
   readonly totalPlays: number | 'infinite';
+  /** The sample the bitmap shows: while culled, the last one applied. */
   readonly lastSample: SequenceSample | undefined;
   readonly pendingCommands: number;
   readonly committedEventCount: number;
   readonly lastIssue: Readonly<{ code: string; clockTickId: number }> | undefined;
+  /** Whether the last clock tick left the bitmap's frame as it was because the bitmap could not be seen. */
+  readonly culled: boolean;
 }
 declare const controllerBrand: unique symbol;
 /** Receiver-checked owned handle; time is driven only by its genuine Engine. */

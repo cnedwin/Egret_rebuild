@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "A released pan glides on, and sequence controllers can leave their frames while they cannot be seen",
+    "body": "A scroll control's pan now glides after a touch is lifted: the speed of the release is the least-squares slope of the contact's own samples over its last 100 ms, so it does not depend on the frame rate, and the glide slows exponentially with a time constant of 0.325 s, going `v·τ` in all, on the Engine clock and its time scale. It stops at either end without overscroll; a touch on the viewport catches it and, while it still moves, presses nothing; any scrolling call, the wheel and the thumb end it. `pan.momentum` turns it off or sets its pointers, time constant and speeds, and `gliding` and `onGlideChange` report it. Managed lists glide through their scroll control, and game view scroll panels glide with the defaults. `@egret/engine/animation` adds `createSequenceCullView(view, margin)`, a view of the stage that many sequence controllers can share through the opt-in `cull` option and that `set` changes after a resize: while a controller's bitmap is hidden, off the stage or outside the view, a tick moves its time, markers and completion on and leaves the frame, which is caught up when the bitmap can be seen again, at completion and by a command; `getStatus().culled` reports the last tick."
+  },
+  "zh": {
+    "title": "平移松手后继续滑行，序列控制器在看不见时可以不更新帧",
+    "body": "滚动控件的平移在手指抬起后会继续滑行：松手速度取触点自身最后 100 毫秒采样的最小二乘斜率，因此与帧率无关；滑行按时间常数 0.325 秒指数减速，总共走 `v·τ`，使用 Engine 时钟并跟随其时间倍率。它停在两端，没有越界；在视口上的触摸会接住它，滑行仍在移动时这次触摸不按下任何东西；任何滚动调用、滚轮和滑块都会结束它。`pan.momentum` 可关闭滑行或设置其指针种类、时间常数和速度，`gliding` 和 `onGlideChange` 报告滑行状态。托管列表经由其滚动控件滑行，游戏视图的滚动面板按默认值滑行。`@egret/engine/animation` 新增 `createSequenceCullView(view, margin)`：一个舞台视区，多个序列控制器可通过可选的 `cull` 选项共用它，改变尺寸后用 `set` 更新。控制器的 Bitmap 被隐藏、不在舞台上或在视区外时，tick 照常推进时间、标记和完成，只是不更新帧；Bitmap 再次可见时、完成时以及执行命令时补上应有的帧；`getStatus().culled` 报告上一个 tick 的情况。"
+  }
+}

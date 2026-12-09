@@ -282,7 +282,7 @@ const scroll = buildings.scroll('list');
 scroll.scrollTo(48);
 ```
 
-The handle exposes `offset`, `maximum`, `scrollTo`, `scrollBy`, and `page(-1 | 1)`. A binding refresh preserves the offset, clamped to the available content. Tab and Shift+Tab can bring the next or previous control into view. A direct tester or accessibility action on a fully clipped control is refused until it has a visible region. A touch drag along the viewport's local vertical axis scrolls without pressing the row, even if an ancestor is rotated. A wheel that moves this view is consumed by the view before `game.pointer.wheel`. When migrating existing screens, give each panel one scroll controller.
+The handle exposes `offset`, `maximum`, `scrollTo`, `scrollBy`, and `page(-1 | 1)`. A binding refresh preserves the offset, clamped to the available content. Tab and Shift+Tab can bring the next or previous control into view. A direct tester or accessibility action on a fully clipped control is refused until it has a visible region. A touch drag along the viewport's local vertical axis scrolls without pressing the row, even if an ancestor is rotated. From engine 7.1.0 a released drag glides on with the [default glide of a scroll control](ui-controls.md#gliding-after-a-pan), on the game's Engine clock and stopping at either end; a touch on the viewport catches it and, while it still moves, presses nothing, and the handle's own calls, the wheel and a revealed focus end it. A wheel that moves this view is consumed by the view before `game.pointer.wheel`. When migrating existing screens, give each panel one scroll controller.
 
 ## Interaction bounds
 

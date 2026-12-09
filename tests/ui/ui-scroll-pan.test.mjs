@@ -351,7 +351,10 @@ test('SP08 a finger pans a managed list from one of its rows, and a tap on a row
     assert.equal(scroll.offset, 30);
     assert.equal(list.snapshot().scrollOffset, 30);
     await drag(contact, 50, 15);
+    // The finger rests a fifth of a second before it lifts, so the list does not glide on.
+    clock += 200;
     up(contact, 50, 15);
+    assert.equal(scroll.gliding, false);
     assert.deepEqual([scroll.offset, list.snapshot().scrollOffset, log], [35, 35, ['k1']], 'the row was not activated');
     // The row now under the finger is the one a tap reaches.
     contact = down(50, 12);
