@@ -274,15 +274,7 @@ function createPlan(state: IssuerState, input: TextPlanInput): TextRasterPlan {
       let edges = rasterEdges(unionLeft, unionTop, unionRight, unionBottom, density, invocation);
       if (!withinCeilings(edges)) {
         // Too large at the requested density: draw it at a lower one, which the placement reports.
-        density = lowerDensity(
-          unionLeft,
-          unionTop,
-          unionRight,
-          unionBottom,
-          density,
-          request.fontSize,
-          invocation
-        );
+        density = lowerDensity(unionLeft, unionTop, unionRight, unionBottom, density, request.fontSize, invocation);
         edges = rasterEdges(unionLeft, unionTop, unionRight, unionBottom, density, invocation);
       }
       const { pixelLeft, pixelTop, width, height } = edges;

@@ -80,7 +80,9 @@ test('OT03 a text field shows lowered text at its logical size and keeps the den
 
 test('OT04 text that does not fit even at the 12-pixel em floor is refused with the raster limit and draws nothing', async t => {
   // Font size 20 keeps 154/256 at least; 100000 across is 60157 pixels there.
-  const native = realm(t, { measure: text => (text.length ? { ...METRICS, actualBoundingBoxRight: 100000 } : undefined) }),
+  const native = realm(t, {
+      measure: text => (text.length ? { ...METRICS, actualBoundingBoxRight: 100000 } : undefined)
+    }),
     base = await setup(t, (await factory())());
   await assert.rejects(base.cache.acquire(wcRequest({ density: 2 })), { code: 'TEXT_REQUEST_LIMIT' });
   assert.equal(native.reads.length, 0);
@@ -184,7 +186,10 @@ test('OT05 the Canvas paragraph provider draws a paragraph too wide for its dens
   node.setRequest(paragraphRequest());
   await node.prepare();
   const bitmap = node.getChildAt(0);
-  assert.deepEqual([bitmap.x, bitmap.y, bitmap.scaleX, bitmap.scaleY], [-2 / density, -1 / density, 1 / density, 1 / density]);
+  assert.deepEqual(
+    [bitmap.x, bitmap.y, bitmap.scaleX, bitmap.scaleY],
+    [-2 / density, -1 / density, 1 / density, 1 / density]
+  );
 });
 
 test('OT06 a paragraph that does not fit even at the 12-pixel em floor is refused with the image limit', async t => {
