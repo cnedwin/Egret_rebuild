@@ -270,18 +270,21 @@ function studioFolder(dir) {
 export class BuildJobs {
   /**
    * `file` keeps the builds between runs of Wing; `onChange(snapshot)` hears of every change of a build. `stallMs()`
-   * says how long a build may go without a heartbeat (0: no limit), read again at every look (`watch`).
+   * says how long a build may go without a heartbeat (0: no limit), read again at every look (`watch`). `extend(job)`
+   * adds to what the workbench is told of a build what others keep of it: its film (`build-film.mjs`).
    */
   constructor({
     file = null,
     onChange = () => {},
     now = () => Date.now(),
-    stallMs = () => DEFAULT_STALL_MINUTES * 60_000
+    stallMs = () => DEFAULT_STALL_MINUTES * 60_000,
+    extend = () => ({})
   } = {}) {
     this.file = file;
     this.onChange = onChange;
     this.now = now;
     this.stallMs = stallMs;
+    this.extend = extend;
     this.jobs = new Map();
     this.timer = null;
     this.load();
@@ -618,6 +621,14 @@ export class BuildJobs {
     job.updatedAt = at;
     job.beatAt = at;
     let notable = false;
+    // A step built (`step-done`): what the agent said it added, in one line, for the step's clip in the growth replay.
+    if (job.milestone && Number.isInteger(event.stepDone?.index) && event.stepDone.index > 0) {
+      job.milestone.said = {
+        ...(job.milestone.said || {}),
+        [event.stepDone.index]: plainLine(event.stepDone.said).slice(0, 160)
+      };
+      notable = true;
+    }
     if (phase === 'cli-activity') {
       if (Number.isFinite(event.chars)) job.chars = event.chars;
       // How large the log of the agent's session has grown, after its turn.
@@ -664,7 +675,10 @@ export class BuildJobs {
           through: Number.isInteger(event.through) ? event.through : previous?.through || titles.length,
           titles: titles.length ? titles : previous?.titles || [],
           firstAt: previous?.firstAt ?? at,
-          currentAt: at
+          currentAt: at,
+          // When each step began, for how long each took, and what each added once built.
+          begun: { ...(previous?.begun || {}), [event.milestone]: previous?.begun?.[event.milestone] ?? at },
+          said: previous?.said || {}
         };
         notable = true;
       } else if (phase === 'plan' && Array.isArray(event.milestones) && !job.milestone) {
@@ -743,9 +757,15 @@ export class BuildJobs {
           index: job.milestone.index,
           total: job.milestone.total,
           through: job.milestone.through,
-          titles: job.milestone.titles
+          titles: job.milestone.titles,
+          begun: job.milestone.begun || {},
+          said: job.milestone.said || {}
         }
       : null;
+    let extended = {};
+    try {
+      extended = this.extend(job) || {};
+    } catch {}
     return {
       id: job.id,
       kind: job.kind,
@@ -778,7 +798,12 @@ export class BuildJobs {
       resumable: RUNNING.has(job.state) ? false : this.resumable(job),
       resumedBy: job.resumedBy || '',
       stalls: job.stalls || 0,
-      sessionBytes: job.sessionBytes || 0
+      sessionBytes: job.sessionBytes || 0,
+      // The copy the build works in, as the stage plays it, and when its files changed; the build's pictures and clips.
+      studioId: extended.studioId || '',
+      draft: extended.draft || null,
+      film: extended.film || null,
+      firstPicture: extended.firstPicture ?? null
     };
   }
 

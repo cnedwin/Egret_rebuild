@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, type ReactNode } from 'react';
+import {
+  FilmLive,
+  FilmOverlay,
+  StepClipBox,
+  StepClipPlayer,
+  filmUrl,
+  type AskedPicture,
+  type FilmOpen,
+  type FilmSummary
+} from './BuildFilm';
 
 /** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
 export interface BuildSnapshot {
@@ -17,7 +27,15 @@ export interface BuildSnapshot {
   stageName: string;
   stages: Record<string, number>;
   detail: string;
-  milestone: { index: number; total: number; through: number; titles: string[] } | null;
+  milestone: {
+    index: number;
+    total: number;
+    through: number;
+    titles: string[];
+    /** When each step began, by its number; and what each built step added, as the agent said. */
+    begun?: Record<string, number>;
+    said?: Record<string, string>;
+  } | null;
   remainingMinutes: number | null;
   typical: { minutes: number; count: number } | null;
   agent: string;
@@ -36,6 +54,14 @@ export interface BuildSnapshot {
   resumedBy?: string;
   /** How large the log of the agent's session has grown, in bytes. */
   sessionBytes?: number;
+  /** The copy the build works in, as the stage plays it while it is watched; empty otherwise. */
+  studioId?: string;
+  /** When each of the copy's files was last seen to change, oldest first. */
+  draft?: { changes: number[] } | null;
+  /** The pictures and clips of the build (`server/build-film.mjs`). */
+  film?: FilmSummary | null;
+  /** Before the first picture, in how many minutes the first one usually came. */
+  firstPicture?: number | null;
 }
 
 export interface BuildList {
@@ -145,6 +171,10 @@ const QUIET_MS = 60_000;
  * taken and how long the rest may take, the agent with its model and effort, what the agent reports, the latest
  * playtest's pictures, and a button to stop it. Before the server has told of the build, `fallback` says what began.
  * A paused build says why and what to do, with a button that resumes it (`onResume`, `resumeBuild` by default).
+ *
+ * A build that keeps a film shows 制作现场, the pictures taken of its game as it is made, each opened in a viewer, and a
+ * clip of each built step beside it. `onWatch` plays the copy the build works in on the stage, offered while there is
+ * one; `onAsk` sends a picture to the director's desk, offered in the viewer when given.
  */
 export function BuildView({
   build,
@@ -154,6 +184,8 @@ export function BuildView({
   testId,
   onStop,
   onResume,
+  onWatch,
+  onAsk,
   modelName = slug => slug,
   startedAt
 }: {
@@ -164,10 +196,14 @@ export function BuildView({
   testId: string;
   onStop?: (build: BuildSnapshot) => void;
   onResume?: (build: BuildSnapshot) => void;
+  onWatch?: (build: BuildSnapshot) => void;
+  onAsk?: (picture: AskedPicture) => void;
   modelName?: (slug: string) => string;
   /** When the request began, for the clock before the server has told of the build. */
   startedAt?: number;
 }) {
+  const [open, setOpen] = useState<FilmOpen>(null);
+  const [playingStep, setPlayingStep] = useState<number | null>(null);
   const [refused, setRefused] = useState('');
   const resume = (target: BuildSnapshot) => {
     setRefused('');
@@ -181,6 +217,8 @@ export function BuildView({
   const planNext = plan ? plan.findIndex(entry => !entry.done) : -1;
   const steps = build?.milestone;
   const paused = build?.state === 'paused';
+  const film = build?.film ?? null;
+  const watchable = Boolean(build?.studioId && onWatch && build && RUNNING_STATES.has(build.state));
   const quiet = build && !paused ? now - build.updatedAt > QUIET_MS : false;
   const works = build?.agent
     ? [
@@ -242,29 +280,87 @@ export function BuildView({
           {quiet ? ' · 一分钟以上没有新动态，AI 可能在长时间思考，这很正常' : ''}
         </div>
       )}
+      {build && film && (
+        <FilmLive
+          film={film}
+          buildId={build.id}
+          projectId={build.projectId}
+          now={now}
+          stage={build.stage}
+          firstPicture={build.firstPicture ?? null}
+          testId={testId}
+          onOpen={n => setOpen({ kind: 'viewer', at: n })}
+        />
+      )}
       {steps && steps.titles.length > 1 && (
-        <ol className="build-steps" data-testid={`${testId}-steps`} aria-label="游戏的搭建步骤">
-          {steps.titles.map((title, index) => {
-            const number = index + 1;
-            const state =
-              number < steps.index || (number === steps.index && build?.stage !== 'build')
-                ? 'done'
-                : number === steps.index
-                  ? 'active'
-                  : number > steps.through
-                    ? 'later'
-                    : '';
-            return (
-              <li key={`${index}-${title}`} className={state}>
-                <span className="agent-run-mark">{state === 'done' ? '✓' : state === 'active' ? '●' : '○'}</span>
-                <span>
-                  {title}
-                  {state === 'later' ? '（之后在副导演台搭建）' : ''}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          {film && (
+            <div className="film-head">
+              <strong>搭建步骤</strong>
+              <small>每步完成后录 8 秒试玩</small>
+              {film.clips.length > 1 && (
+                <button type="button" className="film-link" onClick={() => setOpen({ kind: 'replay' })}>
+                  连起来看 ›
+                </button>
+              )}
+            </div>
+          )}
+          <ol
+            className={`build-steps${film ? ' filmed' : ''}`}
+            data-testid={`${testId}-steps`}
+            aria-label="游戏的搭建步骤"
+          >
+            {steps.titles.map((title, index) => {
+              const number = index + 1;
+              const state =
+                number < steps.index || (number === steps.index && build?.stage !== 'build')
+                  ? 'done'
+                  : number === steps.index
+                    ? 'active'
+                    : number > steps.through
+                      ? 'later'
+                      : '';
+              const clip = film?.clips.find(entry => entry.step === number) ?? null;
+              const begun = steps.begun?.[number];
+              const next = steps.begun?.[number + 1];
+              const minutes =
+                state === 'done'
+                  ? begun && next
+                    ? Math.max(1, Math.round((next - begun) / 60000))
+                    : clip?.minutes || 0
+                  : 0;
+              return (
+                <li key={`${index}-${title}`} className={state}>
+                  <div className="build-step-row">
+                    <span className="agent-run-mark">{state === 'done' ? '✓' : state === 'active' ? '●' : '○'}</span>
+                    {film && build && (
+                      <StepClipBox
+                        clip={clip}
+                        buildId={build.id}
+                        projectId={build.projectId}
+                        state={state}
+                        playing={playingStep === number}
+                        onPlay={() => setPlayingStep(playing => (playing === number ? null : number))}
+                      />
+                    )}
+                    <span className="build-step-title">
+                      {title}
+                      {state === 'later' ? '（之后在副导演台搭建）' : ''}
+                    </span>
+                    {film && (
+                      <span className="build-step-time">
+                        {state === 'active' ? '进行中' : minutes ? `${minutes} 分` : ''}
+                      </span>
+                    )}
+                  </div>
+                  {clip && build && playingStep === number && (
+                    <StepClipPlayer clip={clip} buildId={build.id} projectId={build.projectId} />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
       {plan && (
         <ol className="agent-run-plan" data-testid={`${testId}-plan`}>
@@ -287,7 +383,7 @@ export function BuildView({
           ))}
         </ul>
       )}
-      {build && build.shots.length > 0 && (
+      {build && !film && build.shots.length > 0 && (
         <div className="agent-run-shots" data-testid={`${testId}-shots`}>
           {build.shots.map((shot, index) =>
             shot.picture ? (
@@ -303,9 +399,19 @@ export function BuildView({
           )}
         </div>
       )}
-      {(hint || (build && onStop) || paused) && (
+      {(hint || (build && onStop) || paused || watchable) && (
         <div className="build-foot">
           {hint && <div className="agent-run-hint">{hint}</div>}
+          {build && watchable && onWatch && (
+            <button
+              type="button"
+              data-testid={`${testId}-watch`}
+              title="在舞台上玩 AI 正在做的这一版；不打扰 AI，随时可以切回当前版本"
+              onClick={() => onWatch(build)}
+            >
+              到舞台上玩制作中的版本
+            </button>
+          )}
           {build && paused && (
             <button type="button" className="primary" data-testid={`${testId}-resume`} onClick={() => resume(build)}>
               继续这次制作
@@ -322,6 +428,18 @@ export function BuildView({
             </button>
           )}
         </div>
+      )}
+      {build && film && (
+        <FilmOverlay
+          open={open}
+          onOpen={setOpen}
+          buildId={build.id}
+          projectId={build.projectId}
+          gameTitle={build.title}
+          refresh={`${film.count}|${film.clips.length}`}
+          ended={!RUNNING_STATES.has(build.state)}
+          onAsk={onAsk}
+        />
       )}
     </div>
   );
@@ -360,8 +478,18 @@ export function BuildsChip({
   }
   if (!running.length) return null;
   const first = running[0];
+  // The newest picture of the build's game, beside where it is.
+  const latest = first.film?.recent.at(-1);
   return (
     <button type="button" className="builds-chip" data-testid="builds-chip" onClick={onOpen} title="查看正在进行的构建">
+      {latest && (
+        <img
+          className="builds-chip-thumb"
+          data-testid="builds-chip-thumb"
+          src={filmUrl(first.id, latest.thumb, first.projectId)}
+          alt=""
+        />
+      )}
       <span className="agent-progress-dot" aria-hidden="true" />
       <span className="builds-chip-short">构建</span>
       <span className="builds-chip-text">
@@ -384,13 +512,16 @@ const ENDED: Record<string, string> = {
 /**
  * Every build Wing knows of: those under way, each with its whole view and its stop button, and those that ended,
  * with how they ended, how long they took and the game they made or changed. A new game's build that did not finish
- * and left its working folder offers 继续这次制作 (`onResume`, `resumeBuild` by default).
+ * and left its working folder offers 继续这次制作 (`onResume`, `resumeBuild` by default). A build that left a film
+ * offers its growth replay and its pictures.
  */
 export function BuildsList({
   builds,
   now,
   onStop,
   onResume,
+  onWatch,
+  onAsk,
   onOpenProject,
   projectTitle,
   modelName
@@ -399,10 +530,14 @@ export function BuildsList({
   now: number;
   onStop: (build: BuildSnapshot) => void;
   onResume?: (build: BuildSnapshot) => void;
+  onWatch?: (build: BuildSnapshot) => void;
+  onAsk?: (picture: AskedPicture, projectId: string | null) => void;
   onOpenProject: (projectId: string) => void;
   projectTitle: (projectId: string) => string | null;
   modelName?: (slug: string) => string;
 }) {
+  // The film of a finished build open over the page.
+  const [filmOf, setFilmOf] = useState<{ build: BuildSnapshot; open: FilmOpen } | null>(null);
   const [refused, setRefused] = useState<Record<string, string>>({});
   const resume = (build: BuildSnapshot) => {
     if (onResume) {
@@ -436,6 +571,8 @@ export function BuildsList({
             testId={`build-${build.id}`}
             onStop={onStop}
             onResume={onResume}
+            onWatch={onWatch}
+            onAsk={onAsk && build.projectId ? picture => onAsk(picture, build.projectId) : undefined}
             modelName={modelName}
           />
         </section>
@@ -459,6 +596,26 @@ export function BuildsList({
                       : spokenMinutes(Math.round((build.endedAt - build.startedAt) / 60000))
                     : ''}
                 </span>
+                {build.film && build.film.clips.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid={`build-recent-${build.id}-replay`}
+                    title="每一步完成时录下的试玩，连起来看"
+                    onClick={() => setFilmOf({ build, open: { kind: 'replay' } })}
+                  >
+                    成长回放
+                  </button>
+                )}
+                {build.film && build.film.count > 0 && (
+                  <button
+                    type="button"
+                    data-testid={`build-recent-${build.id}-pictures`}
+                    title="制作过程中截下的图"
+                    onClick={() => setFilmOf({ build, open: { kind: 'viewer', at: null } })}
+                  >
+                    {build.film.count} 张截图
+                  </button>
+                )}
                 {build.state === 'done' && build.projectId && projectTitle(build.projectId) && (
                   <button type="button" onClick={() => onOpenProject(build.projectId!)}>
                     打开
@@ -478,6 +635,17 @@ export function BuildsList({
             ))}
           </ul>
         </>
+      )}
+      {filmOf && (
+        <FilmOverlay
+          open={filmOf.open}
+          onOpen={open => setFilmOf(open ? { ...filmOf, open } : null)}
+          buildId={filmOf.build.id}
+          projectId={filmOf.build.projectId}
+          gameTitle={projectTitle(filmOf.build.projectId || '') || filmOf.build.title}
+          ended
+          onAsk={onAsk && filmOf.build.projectId ? picture => onAsk(picture, filmOf.build.projectId) : undefined}
+        />
       )}
     </div>
   );

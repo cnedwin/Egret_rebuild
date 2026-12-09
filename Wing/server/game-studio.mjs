@@ -2480,6 +2480,9 @@ export async function runStudio({
       buildSession = session;
       look = '';
       lookImages = [];
+      // What the step added, as the agent said it, for the step's clip in the creator's replay of the build.
+      const said = answerLine(answer.text);
+      report('step-done', '', { stepDone: { index: index + 1, said: /^DONE\b/i.test(said) ? '' : said } });
       if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
       await repairEngine(1);
       await repairTests(1);
