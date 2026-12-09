@@ -15,12 +15,17 @@
  * A film is kept in Wing's home while its build runs, and moves into the game's `.wing/film/<build>/` when the build
  * ends (`BuildFilms.settle`), so that it outlives the copy and stays with the game. A game keeps its last
  * `FILM_LIMITS.keep` films, and Wing's home those of the last builds that made no game. `.wing/film/` is Wing's own
- * (`wing-folder.mjs`) and none of it ships: an export names the files it takes, the hub's snapshots leave it out, and a
- * template takes only the pictures of `.wing/shots/` it names.
+ * (`wing-folder.mjs`) and none of it ships: an export names the files it takes, the hub's snapshots leave it out, a
+ * fork of the game leaves it out, and a template takes only the pictures of `.wing/shots/` it names.
+ *
+ * A picture is decoded, judged and made small in a worker thread of the build's (`PictureDeveloper`), so that the
+ * server goes on answering while a playtest's pictures come in. Nothing of the film may fail or hold up the build:
+ * a file another program holds open is left for a later look, and a recording that does not come is passed over.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { decodePngToRgba } from './atlas-baker.mjs';
 import { encodeRgbaToJpeg } from './jpeg-encoder.mjs';
 import { fitRgba } from './studio-pictures.mjs';
@@ -84,6 +89,8 @@ const BLANK_BYTES_PER_PIXEL = 0.02;
 const KEEP_PNG_BYTES = 600 * 1024;
 /** The colour a thumbnail of a transparent picture is laid on: the workbench's night. */
 const THUMB_BACKGROUND = [16, 24, 32];
+/** How long a film that could not be removed is left before it is tried again. */
+const STUCK_MS = 10 * 60 * 1000;
 
 /**
  * A picture's kind, width and height read from its first bytes: a PNG's header, a JPEG's frame, a WebP's first chunk.
@@ -236,6 +243,41 @@ function sizeOf(file) {
   }
 }
 
+/**
+ * Removes `target`, a file or a folder, and tells whether it is gone. A file another program holds open (an image
+ * viewer, an indexer, another Wing) cannot be removed on Windows: it is left, for a later look to remove.
+ */
+function remove(target, { retries = 0 } = {}) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: retries, retryDelay: 200 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The bytes of `file`, at most `most` of them: null when the file is larger, which is then not read. Its size is read
+ * from the file opened, so that a file that grew since it was listed is not read whole either.
+ */
+function readAtMost(file, most) {
+  const handle = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(handle).size;
+    if (size > most) return null;
+    const bytes = Buffer.alloc(size);
+    let read = 0;
+    while (read < size) {
+      const count = fs.readSync(handle, bytes, read, size - read, read);
+      if (!count) break;
+      read += count;
+    }
+    return bytes.subarray(0, read);
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
 /** A line of what the agent was doing, as a caption: one line, at most 160 characters. */
 function captionOf(text) {
   return String(text ?? '')
@@ -259,14 +301,164 @@ const PLAYTEST_LABELS = [
 ];
 
 /**
+ * What a film keeps of the picture `bytes`, of the kind and size its header gives (`kind`, `width`, `height`), worked
+ * out from its pixels: whether it is nearly blank, or nearly one of `recent`, the looks of the pictures taken last; its
+ * look; its thumbnail, a JPEG at most `THUMB_SIDE` on its longer side; and, when `keepAsJpeg` and it is opaque, the full
+ * picture as a JPEG of the same size. A JPEG or WebP, which Wing does not decode, is judged by its bytes a pixel alone.
+ * Returns `{ skipped }` and why, or `{ look, full, thumb }`, each null when there is nothing of it: the picture is
+ * then kept as it was taken. It touches no file, and runs in a film's worker (`PictureDeveloper`) or, failing that, on
+ * the server's thread, with the same result.
+ */
+export function developPicture(bytes, { kind, width, height, recent = [], keepAsJpeg = false }) {
+  let pixels = null;
+  if (kind === 'png') {
+    try {
+      pixels = decodePngToRgba(bytes);
+    } catch {}
+  }
+  if (!pixels) {
+    // A JPEG or WebP is not decoded here: one this small for its size holds next to nothing.
+    return bytes.length / (width * height) < BLANK_BYTES_PER_PIXEL
+      ? { skipped: 'blank' }
+      : { look: null, full: null, thumb: null };
+  }
+  const look = pictureLook(pixels);
+  if (look.cover < 0.04 || look.spread < BLANK_SPREAD) return { skipped: 'blank' };
+  if (recent.some(entry => nearlySame(entry, look))) return { skipped: 'similar' };
+  // A large opaque PNG is kept as a JPEG of the same size: a playtest's picture of a 960 × 540 game is about a megabyte
+  // as a PNG and a seventh of that as a JPEG.
+  const full = keepAsJpeg && look.cover > 0.995 ? encodeRgbaToJpeg(pixels.width, pixels.height, pixels.rgba, 90) : null;
+  const small = fitRgba(pixels, THUMB_SIDE);
+  const thumb = encodeRgbaToJpeg(small.width, small.height, small.rgba, 74, THUMB_BACKGROUND);
+  return { look, full, thumb };
+}
+
+/** The script of a film's worker thread. */
+export const DEVELOPER_SCRIPT = new URL('./build-film-worker.mjs', import.meta.url);
+
+/**
+ * Develops a build's pictures (`developPicture`) in a worker thread of its own. On the server's thread a 960 × 540
+ * picture held it 100 to 170 ms and a 1080 × 1920 one 350 to 570 ms, and a playtest leaves ten or so at once: the
+ * workbench and the stage stopped answering meanwhile. The worker starts with the first picture, holds the process
+ * open only while it develops one, and ends with `close()`, when the build ends. When it cannot start or fails, the
+ * picture it had and every one after are developed on the server's thread, as before, with the same result.
+ * `script` is the worker's script, `DEVELOPER_SCRIPT`; `worker: false` develops every picture on the server's thread.
+ */
+export class PictureDeveloper {
+  constructor({ script = DEVELOPER_SCRIPT, worker = true } = {}) {
+    this.script = script;
+    this.useWorker = worker;
+    this.worker = null;
+    this.pending = new Map();
+    this.serial = 0;
+    this.closed = false;
+  }
+
+  /** What `developPicture` makes of the picture `bytes` with `options`, in the worker while it works. */
+  develop(bytes, options) {
+    const worker = this.start();
+    if (!worker) return Promise.resolve().then(() => developPicture(bytes, options));
+    const id = ++this.serial;
+    // A copy of its own is handed over whole, as the bytes read may share their memory with others.
+    const copy = new Uint8Array(bytes);
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { bytes, options, resolve, reject });
+      if (this.pending.size === 1) worker.ref();
+      try {
+        worker.postMessage({ id, bytes: copy, options }, [copy.buffer]);
+      } catch {
+        this.fail(worker);
+      }
+    });
+  }
+
+  /** The worker, started at the first picture; null once it has failed or the build ended. */
+  start() {
+    if (!this.useWorker || this.closed) return null;
+    if (this.worker) return this.worker;
+    let worker;
+    try {
+      worker = new Worker(this.script);
+    } catch {
+      this.useWorker = false;
+      return null;
+    }
+    // An idle worker keeps no process alive.
+    worker.unref();
+    worker.on('message', ({ id, result, error } = {}) => {
+      const job = this.pending.get(id);
+      if (!job) return;
+      this.pending.delete(id);
+      if (!this.pending.size) worker.unref();
+      if (error) job.reject(new Error(error));
+      else job.resolve(result);
+    });
+    worker.on('error', () => this.fail(worker));
+    worker.on('messageerror', () => this.fail(worker));
+    worker.on('exit', () => this.fail(worker));
+    this.worker = worker;
+    return worker;
+  }
+
+  /** The worker failed or ended: what it was developing is developed here, and so is every picture after. */
+  fail(worker) {
+    if (worker !== this.worker) return;
+    this.worker = null;
+    this.useWorker = false;
+    this.terminate(worker);
+    this.developHere();
+  }
+
+  /** Develops on the server's thread the pictures the worker had not answered. */
+  developHere() {
+    const jobs = [...this.pending.values()];
+    this.pending.clear();
+    for (const job of jobs) {
+      try {
+        job.resolve(developPicture(job.bytes, job.options));
+      } catch (error) {
+        job.reject(error);
+      }
+    }
+  }
+
+  terminate(worker) {
+    try {
+      worker?.terminate().catch(() => {});
+    } catch {}
+  }
+
+  /** Ends the worker; a picture it had not answered, and any after, is developed on the server's thread. */
+  close() {
+    this.closed = true;
+    const worker = this.worker;
+    this.worker = null;
+    this.terminate(worker);
+    this.developHere();
+  }
+}
+
+/**
  * The film of one build, in its folder `dir`: the pictures taken (`take`), the clips recorded (`clip`) and the index of
- * both, `index.json`. `build` names the build, its kind, title and project.
+ * both, `index.json`. `build` names the build, its kind, title and project. `develop(bytes, options)` works out what
+ * the film keeps of a picture, as `developPicture` does; by default on the server's thread.
  */
 export class BuildFilm {
-  constructor(dir, { build = null, limits = {}, now = () => Date.now() } = {}) {
+  constructor(
+    dir,
+    {
+      build = null,
+      limits = {},
+      now = () => Date.now(),
+      develop = (bytes, options) => developPicture(bytes, options)
+    } = {}
+  ) {
     this.dir = dir;
     this.limits = { ...FILM_LIMITS, ...limits };
     this.now = now;
+    this.develop = develop;
+    // The picture being taken: one at a time, each in the order it was handed.
+    this.taking = Promise.resolve();
     const saved = readJson(path.join(dir, INDEX_FILE));
     this.index = {
       version: 1,
@@ -280,6 +472,14 @@ export class BuildFilm {
       skipped: {},
       ...(saved && typeof saved === 'object' ? saved : {})
     };
+    // An index written by hand or cut short still reads as a film.
+    for (const list of ['pictures', 'clips']) {
+      if (!Array.isArray(this.index[list])) this.index[list] = [];
+    }
+    for (const table of ['build', 'titles', 'skipped']) {
+      const value = this.index[table];
+      if (!value || typeof value !== 'object' || Array.isArray(value)) this.index[table] = {};
+    }
     if (build) this.index.build = { ...this.index.build, ...build };
   }
 
@@ -310,9 +510,19 @@ export class BuildFilm {
    * (`step`, 0 for a build without steps), what the agent was doing (`caption`) and where it came from (`source`, the
    * agent's scratch work or Wing's playtest). Resolves with `{ taken }`, the entry kept, or `{ skipped }` and why: too
    * large a file, not a picture, too small (`tiny`), nearly blank, the same bytes as one taken, or nearly the same look
-   * as one of the last taken (`similar`).
+   * as one of the last taken (`similar`). Pictures are taken one at a time, in the order they were handed.
    */
-  take(bytes, { at = this.now(), step = 0, title = '', caption = '', source = 'agent', name = '' } = {}) {
+  take(bytes, details = {}) {
+    const at = details.at === undefined ? this.now() : details.at;
+    const turn = this.taking.then(() => this.takeNow(bytes, { ...details, at }));
+    this.taking = turn.then(
+      () => {},
+      () => {}
+    );
+    return turn;
+  }
+
+  async takeNow(bytes, { at, step = 0, title = '', caption = '', source = 'agent', name = '' }) {
     if (step > 0 && title && this.index.titles[step] !== captionOf(title).slice(0, 80)) {
       this.index.titles = { ...this.index.titles, [step]: captionOf(title).slice(0, 80) };
     }
@@ -322,35 +532,30 @@ export class BuildFilm {
     if (Math.min(header.width, header.height) < this.limits.minSide) return this.skip('tiny');
     const digest = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 20);
     if (this.index.pictures.some(entry => entry.digest === digest)) return this.skip('same');
-    let pixels = null;
-    if (header.kind === 'png') {
-      try {
-        pixels = decodePngToRgba(bytes);
-      } catch {}
-    }
-    let look = null;
-    if (pixels) {
-      look = pictureLook(pixels);
-      if (look.cover < 0.04 || look.spread < BLANK_SPREAD) return this.skip('blank');
-      const recent = this.index.pictures.filter(entry => entry.hash).slice(-COMPARED);
-      if (recent.some(entry => nearlySame(entry, look))) return this.skip('similar');
-    } else if (bytes.length / (header.width * header.height) < BLANK_BYTES_PER_PIXEL) {
-      // A JPEG or WebP is not decoded here: one this small for its size holds next to nothing.
-      return this.skip('blank');
-    }
+    const recent = this.index.pictures
+      .filter(entry => entry.hash)
+      .slice(-COMPARED)
+      .map(({ hash, grid }) => ({ hash, grid }));
+    const developed = await this.develop(bytes, {
+      kind: header.kind,
+      width: header.width,
+      height: header.height,
+      recent,
+      keepAsJpeg: bytes.length > KEEP_PNG_BYTES
+    });
+    if (developed.skipped) return this.skip(developed.skipped);
+    const { look } = developed;
     const n = ++this.index.serial;
     const stem = String(n).padStart(4, '0');
     fs.mkdirSync(path.join(this.dir, 'p'), { recursive: true });
     fs.mkdirSync(path.join(this.dir, 't'), { recursive: true });
-    // The full picture as it was taken, but a large opaque PNG, kept as a JPEG of the same size: a playtest's picture
-    // of a 960 × 540 game is about a megabyte as a PNG and a seventh of that as a JPEG.
+    // The full picture as it was taken, or the JPEG of the same size it was made into.
     let full;
     let fullBytes;
-    if (pixels && bytes.length > KEEP_PNG_BYTES && look.cover > 0.995) {
+    if (developed.full) {
       full = `p/${stem}.jpg`;
-      const jpeg = encodeRgbaToJpeg(pixels.width, pixels.height, pixels.rgba, 90);
-      fs.writeFileSync(path.join(this.dir, full), jpeg);
-      fullBytes = jpeg.length;
+      fs.writeFileSync(path.join(this.dir, full), developed.full);
+      fullBytes = developed.full.length;
     } else {
       full = `p/${stem}.${header.kind === 'jpeg' ? 'jpg' : header.kind}`;
       fs.writeFileSync(path.join(this.dir, full), bytes);
@@ -359,12 +564,10 @@ export class BuildFilm {
     // A thumbnail of a picture Wing cannot decode is the picture itself, which the workbench draws small.
     let thumb = full;
     let thumbBytes = 0;
-    if (pixels) {
-      const small = fitRgba(pixels, THUMB_SIDE);
-      const jpeg = encodeRgbaToJpeg(small.width, small.height, small.rgba, 74, THUMB_BACKGROUND);
+    if (developed.thumb) {
       thumb = `t/${stem}.jpg`;
-      fs.writeFileSync(path.join(this.dir, thumb), jpeg);
-      thumbBytes = jpeg.length;
+      fs.writeFileSync(path.join(this.dir, thumb), developed.thumb);
+      thumbBytes = developed.thumb.length;
     }
     const label = source === 'playtest' ? PLAYTEST_LABELS.find(([pattern]) => pattern.test(name))?.[1] : '';
     const entry = {
@@ -409,7 +612,7 @@ export class BuildFilm {
       if (drop < 0) drop = 1;
       const [gone] = pictures.splice(drop, 1);
       bytes -= gone.bytes || 0;
-      for (const name of new Set([gone.full, gone.thumb])) fs.rmSync(path.join(this.dir, name), { force: true });
+      for (const name of new Set([gone.full, gone.thumb])) remove(path.join(this.dir, name));
       this.index.skipped.thinned = (this.index.skipped.thinned || 0) + 1;
     }
   }
@@ -438,7 +641,7 @@ export class BuildFilm {
     height
   }) {
     const discard = reason => {
-      for (const one of [file, poster]) if (one) fs.rmSync(one, { force: true });
+      for (const one of [file, poster]) if (one) remove(one);
       return this.skip(reason);
     };
     const bytes = sizeOf(file);
@@ -532,8 +735,9 @@ function listFiles(base, root, accept, most = 4000) {
  * Watches the copy of a game an agent works in, `dir`, for its film and for the creator playing it:
  *
  * - every new picture in its `.wing/scratch/` and `.wing/studio/playtest/`, once its size and time have not changed for
- *   `settleMs`, is handed to `take(bytes, { name, source, file })` in the order the pictures were written; a file
- *   written again later is new again. What was there when the watch began is not taken;
+ *   `settleMs`, is handed to `take(bytes, { name, rel, source })` in the order the pictures were written; a file
+ *   written again later is new again. What was there when the watch began is not taken. A file larger than `largest`
+ *   bytes is not read: it is handed with `bytes` null, to be passed over;
  * - every change of the game's own files a creator playing the copy would see (`src/`, `assets/`, the tables and
  *   tuning) is noted with its time, the latest of each file (`changes`), and `onChange()` is told.
  *
@@ -543,7 +747,15 @@ function listFiles(base, root, accept, most = 4000) {
  */
 export function watchCopy(
   dir,
-  { take, onChange = () => {}, everyMs = 1500, settleMs = 800, now = () => Date.now(), watch = true } = {}
+  {
+    take,
+    onChange = () => {},
+    everyMs = 1500,
+    settleMs = 800,
+    largest = FILM_LIMITS.pictureBytes,
+    now = () => Date.now(),
+    watch = true
+  } = {}
 ) {
   const seen = new Set();
   const pending = new Map();
@@ -596,13 +808,22 @@ export function watchCopy(
     }
   };
 
-  /** The pictures ready to take now, read: all that are new when `final`, otherwise those that have settled. */
+  /**
+   * The pictures ready to take now, read: all that are new when `final`, otherwise those that have settled. One larger
+   * than `largest` is passed over by its size, unread, and not looked at again until it is written again.
+   */
   const readyPictures = final => {
     const at = now();
     const ready = [];
     for (const entry of pictures().sort((a, b) => a.mtimeMs - b.mtimeMs)) {
       const key = keyOf(entry);
       if (seen.has(key) || !entry.size) continue;
+      if (entry.size > largest) {
+        seen.add(key);
+        pending.delete(entry.rel);
+        ready.push({ entry, bytes: null });
+        continue;
+      }
       const before = pending.get(entry.rel);
       if (!final && (!before || before.key !== key)) {
         pending.set(entry.rel, { key, since: at });
@@ -612,7 +833,7 @@ export function watchCopy(
       seen.add(key);
       pending.delete(entry.rel);
       try {
-        ready.push({ entry, bytes: fs.readFileSync(entry.file) });
+        ready.push({ entry, bytes: readAtMost(entry.file, largest) });
       } catch {}
     }
     return ready;
@@ -684,19 +905,31 @@ export function watchCopy(
 /**
  * The films of the builds Wing runs: each kept in Wing's home (`home/films/<build>/`) while its build runs, and moved
  * into its game's `.wing/film/<build>/` when it ends. `projectDir(id)` says where a game lies; `onChange(job)` is told
- * when a film takes a picture or a clip, for the workbench to hear of it.
+ * when a film takes a picture or a clip, for the workbench to hear of it. Each running build's pictures are developed
+ * in a worker of its own (`PictureDeveloper`, made with `developer`), ended with the build.
  */
 export class BuildFilms {
-  constructor({ home, projectDir = () => null, onChange = () => {}, limits = {}, now = () => Date.now() }) {
+  constructor({
+    home,
+    projectDir = () => null,
+    onChange = () => {},
+    limits = {},
+    now = () => Date.now(),
+    developer = {}
+  }) {
     this.root = path.join(home, 'films');
     this.projectDir = projectDir;
     this.onChange = onChange;
     this.limits = { ...FILM_LIMITS, ...limits };
     this.now = now;
-    // The builds at work with a film: the film, the copy watched and the build, by the build's id.
+    this.developer = developer;
+    // The builds at work with a film: the film, the copy watched, the build and its pictures' worker, by the build's id.
     this.live = new Map();
     // What the workbench is told of the films of builds that ended, read once.
     this.told = new Map();
+    // The films that could not be removed, with when: not tried again for a while, so that settling every recent build
+    // as Wing starts does not wait on the same held file again and again.
+    this.stuck = new Map();
   }
 
   /** Where the film of build `id` is kept while the build runs, and where it lies in its game after. */
@@ -732,9 +965,15 @@ export class BuildFilms {
     live.film ??= new BuildFilm(this.homeFolder(job.id), {
       build: { id: job.id, kind: job.kind, title: job.title, startedAt: job.startedAt },
       limits: this.limits,
-      now: this.now
+      now: this.now,
+      develop: (bytes, options) => (live.developer ??= new PictureDeveloper(this.developer)).develop(bytes, options)
     });
     return live.film;
+  }
+
+  /** Ends the pictures' workers of the builds still at work, as Wing closes. */
+  close() {
+    for (const live of this.live.values()) live.developer?.close();
   }
 
   /** The step the build `job` is at, its title and what the agent last said it was doing. */
@@ -750,7 +989,8 @@ export class BuildFilms {
   /**
    * Watches the copy `dir` the build `job` works in, played on the stage as `studioId`: new pictures go into the build's
    * film, and the copy's changed files are told with the build. Returns what ends the watch, which looks at the copy a
-   * last time; a build that ended meanwhile has its film moved to its game then.
+   * last time; a build that ended meanwhile has its film moved to its game then. What it returns resolves once the
+   * last pictures are taken, and never rejects: the build does not wait for it.
    */
   watch(job, { studioId, dir }) {
     const film = this.film(job);
@@ -758,11 +998,12 @@ export class BuildFilms {
     live.studioId = studioId;
     const watcher = watchCopy(dir, {
       now: this.now,
+      largest: this.limits.pictureBytes,
       // The copy's files changed: the creator playing it is told at once.
       onChange: () => this.onChange(live.job),
       take: async (bytes, { name, source }) => {
         const { step, title, caption } = this.moment(live.job);
-        const result = film.take(bytes, { at: this.now(), step, title, caption, source, name });
+        const result = await film.take(bytes, { at: this.now(), step, title, caption, source, name });
         if (result.taken) this.onChange(live.job);
       }
     });
@@ -771,14 +1012,19 @@ export class BuildFilms {
     return () => {
       if (ended) return Promise.resolve();
       ended = true;
-      return watcher.stop().then(() => {
-        if (live.watcher === watcher) {
-          live.watcher = null;
-          live.studioId = '';
-        }
-        this.onChange(live.job);
-        if (live.settle) this.settle(live.settle);
-      });
+      return watcher
+        .stop()
+        .then(() => {
+          if (live.watcher === watcher) {
+            live.watcher = null;
+            live.studioId = '';
+          }
+          try {
+            this.onChange(live.job);
+          } catch {}
+          if (live.settle) this.settle(live.settle);
+        })
+        .catch(() => {});
     };
   }
 
@@ -805,7 +1051,7 @@ export class BuildFilms {
       done: recorded => {
         live.clipping = false;
         if (!recorded || recorded.skipped || !sizeOf(file)) {
-          for (const one of [file, poster]) fs.rmSync(one, { force: true });
+          for (const one of [file, poster]) remove(one);
           return null;
         }
         const now = live.job;
@@ -834,19 +1080,24 @@ export class BuildFilms {
    * picture only, as the list of builds needs no more and the whole film is read on its own.
    */
   describe(job) {
-    const live = this.live.get(job.id);
-    if (live?.film) {
-      return {
-        studioId: live.watcher ? live.studioId : '',
-        draft: live.watcher ? { changes: live.watcher.changes() } : null,
-        film: live.film.summary()
-      };
+    try {
+      const live = this.live.get(job.id);
+      if (live?.film) {
+        return {
+          studioId: live.watcher ? live.studioId : '',
+          draft: live.watcher ? { changes: live.watcher.changes() } : null,
+          film: live.film.summary()
+        };
+      }
+      if (!this.told.has(job.id)) {
+        const folder = this.locate(job.id, job.projectId);
+        this.told.set(job.id, folder ? new BuildFilm(folder, { limits: this.limits }).summary(1) : null);
+      }
+      return { studioId: '', draft: null, film: this.told.get(job.id) };
+    } catch {
+      // A film that cannot be read is told as none: the build is told all the same.
+      return { studioId: '', draft: null, film: null };
     }
-    if (!this.told.has(job.id)) {
-      const folder = this.locate(job.id, job.projectId);
-      this.told.set(job.id, folder ? new BuildFilm(folder, { limits: this.limits }).summary(1) : null);
-    }
-    return { studioId: '', draft: null, film: this.told.get(job.id) };
   }
 
   /** The whole film of build `id`, for its viewer and replay, with where it lies; null when there is none. */
@@ -859,7 +1110,9 @@ export class BuildFilms {
 
   /**
    * After the build `job` ended, moves its film from Wing's home into its game's `.wing/film/`, once its copy is no
-   * longer watched, and keeps the latest `keep` films of the game and `homeless` of the home.
+   * longer watched, ends the worker that developed its pictures, and keeps the latest `keep` films of the game and
+   * `homeless` of the home. It never throws: Wing settles every recent build as it starts, and tells a build that ended
+   * right after settling it.
    */
   settle(job) {
     const live = this.live.get(job.id);
@@ -867,12 +1120,13 @@ export class BuildFilms {
       live.settle = job;
       return;
     }
+    live?.developer?.close();
     this.live.delete(job.id);
     this.told.delete(job.id);
     const from = this.homeFolder(job.id);
     // How the build ended and the game it made, as the film's replay tells it.
-    if (fs.existsSync(path.join(from, INDEX_FILE))) {
-      try {
+    try {
+      if (fs.existsSync(path.join(from, INDEX_FILE))) {
         const film = new BuildFilm(from, { limits: this.limits });
         film.index.build = {
           ...film.index.build,
@@ -882,25 +1136,29 @@ export class BuildFilms {
           endedAt: job.endedAt || this.now()
         };
         film.save();
-      } catch {}
-    }
+      }
+    } catch {}
     const to = this.gameFolder(job.projectId, job.id);
-    if (to && fs.existsSync(from) && !fs.existsSync(to)) {
-      try {
+    try {
+      if (to && fs.existsSync(from) && !fs.existsSync(to)) {
         fs.mkdirSync(path.dirname(to), { recursive: true });
         try {
           fs.renameSync(from, to);
         } catch {
           fs.cpSync(from, to, { recursive: true });
-          fs.rmSync(from, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+          // What another program holds open stays in Wing's home, its copy in the game, till a later settling.
+          remove(from, { retries: 3 });
         }
         this.prune(path.dirname(to), this.limits.keep, job.id);
-      } catch {}
-    }
+      }
+    } catch {}
     this.prune(this.root, this.limits.homeless, job.id);
   }
 
-  /** Keeps the latest `most` films in `folder`, by when their builds began, and the film of `keeping`. */
+  /**
+   * Keeps the latest `most` films in `folder`, by when their builds began, and the film of `keeping`. A film that
+   * cannot be removed whole, as another program holds one of its files open, is left for the next time.
+   */
   prune(folder, most, keeping) {
     let names = [];
     try {
@@ -920,7 +1178,10 @@ export class BuildFilms {
     const ordered = names.map(name => ({ name, at: began(name) })).sort((a, b) => b.at - a.at);
     for (const { name } of ordered.slice(most)) {
       if (name === keeping) continue;
-      fs.rmSync(path.join(folder, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      const target = path.join(folder, name);
+      if (this.now() - (this.stuck.get(target) ?? -Infinity) < STUCK_MS) continue;
+      if (remove(target, { retries: 3 })) this.stuck.delete(target);
+      else this.stuck.set(target, this.now());
     }
   }
 }

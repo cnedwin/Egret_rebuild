@@ -1384,10 +1384,14 @@ export default function App() {
     setStageDraft({ buildId: build.id, studioId: build.studioId, loadedAt: Date.now(), token: Date.now() });
   }
 
-  /** Plays the current version on the stage again. */
+  /** Plays the current version on the stage again, running: the version being made could not be paused or edited. */
   function showCurrent() {
     setStageDraft(null);
     setDraftErrors([]);
+    setPaused(false);
+    setInspectMode(false);
+    setEditTool('move');
+    setActiveScrubIdx(null);
     if (viewBeforeDraft.current) setViewMode(viewBeforeDraft.current);
     viewBeforeDraft.current = null;
   }
@@ -2157,6 +2161,8 @@ export default function App() {
         openQuickSparkCapture();
       } else if (e.altKey && e.code === 'KeyP') {
         e.preventDefault();
+        // The version being made is only played: like its button, the shortcut neither pauses it nor edits it.
+        if (stageDraftRef.current) return;
         setPaused(prev => {
           const next = !prev;
           setInspectMode(next);
@@ -2274,8 +2280,13 @@ export default function App() {
     }
   }
 
+  /**
+   * Opens the capsule for an idea, with the moment the stage shows. A moment of the version being made is not the
+   * game's: there the capsule takes words only, and the stage is not asked for its frame.
+   */
   function openQuickSparkCapture() {
-    postToStage({ type: 'capture-moment', label: '灵感胶囊瞬间', requestId: `spark-${Date.now()}` });
+    if (stageDraftRef.current) setCapturedMoment(null);
+    else postToStage({ type: 'capture-moment', label: '灵感胶囊瞬间', requestId: `spark-${Date.now()}` });
     setQuickSparkOpen(true);
   }
 
@@ -4173,7 +4184,8 @@ export default function App() {
                       className="timeline-latest"
                       data-testid="timeline-latest"
                       onClick={() => {
-                        if (!latestEv) return;
+                        // The version being made is only played, never paused for editing.
+                        if (!latestEv || stageDraft) return;
                         setPaused(true);
                         setInspectMode(true);
                         postToStage({ type: 'set-paused', paused: true, inspect: true });
@@ -4190,6 +4202,7 @@ export default function App() {
                     key={ev.id}
                     className={`event-chip ${ev.kind}`}
                     onClick={() => {
+                      if (stageDraft) return;
                       setPaused(true);
                       setInspectMode(true);
                       postToStage({ type: 'set-paused', paused: true, inspect: true });

@@ -979,37 +979,69 @@ let pageVideo = null;
  * WebM, with a picture of its middle in `poster`, a JPEG. Where Playwright's ffmpeg is installed, Playwright records the
  * page (`recordVideo`); elsewhere the game's canvas is recorded in the page (`captureStream` and `MediaRecorder`), which
  * every Chromium can. `by` asks for one of the two (`'video'` or `'canvas'`). Resolves with `{ file, poster, seconds,
- * start, width, height, by }`, `start` being where in the video the game has started, or with `skipped` and why.
+ * start, width, height, by }`, `start` being where in the video the game has started, or with `skipped` and why. It
+ * never rejects, and what has no time limit of its own is given one: a page that crashes or goes away while it records
+ * loses the clip, never the build.
  */
 export async function recordClip(
   browser,
   { url, width, height, seconds = 8, file, poster, timeoutMs = 30000, by = null }
 ) {
-  const target = url + (url.includes('?') ? '&' : '?') + 'autoplay=1';
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (by === 'video' || (!by && pageVideo !== false)) {
-    const made = await clipOfPage(browser, { target, width, height, seconds, file, poster, timeoutMs }).catch(
-      error => ({ failed: String(error?.message || error).split('\n')[0] })
-    );
-    if (!made.failed) {
-      pageVideo = true;
-      return made;
+  try {
+    const target = url + (url.includes('?') ? '&' : '?') + 'autoplay=1';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (by === 'video' || (!by && pageVideo !== false)) {
+      const made = await clipOfPage(browser, { target, width, height, seconds, file, poster, timeoutMs }).catch(
+        error => ({ failed: firstLine(error) })
+      );
+      if (!made.failed) {
+        pageVideo = true;
+        return made;
+      }
+      if (by) return { skipped: made.failed };
+      // Playwright without its ffmpeg records no page: the canvas is recorded instead, from now on.
+      if (/ffmpeg|Executable doesn't exist/i.test(made.failed)) pageVideo = false;
     }
-    if (by) return { skipped: made.failed };
-    // Playwright without its ffmpeg records no page: the canvas is recorded instead, from now on.
-    if (/ffmpeg|Executable doesn't exist/i.test(made.failed)) pageVideo = false;
+    return await clipOfCanvas(browser, { target, width, height, seconds, file, poster, timeoutMs });
+  } catch (error) {
+    return { skipped: firstLine(error) };
   }
-  return clipOfCanvas(browser, { target, width, height, seconds, file, poster, timeoutMs });
+}
+
+/** The first line of what an error says. */
+function firstLine(error) {
+  return String(error?.message || error).split('\n')[0];
+}
+
+/**
+ * What `promise` comes to, its outcome handled from this moment on: its value, `{ failed }` with what it rejected
+ * with, or `late` when it has not settled within `ms`. It never rejects.
+ */
+function settledWithin(promise, ms, late) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(late), ms);
+    Promise.resolve(promise).then(
+      value => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      error => {
+        clearTimeout(timer);
+        resolve({ failed: firstLine(error) });
+      }
+    );
+  });
 }
 
 /** A clip of the page as Playwright records it, from the page's start: the game starts `start` seconds in. */
 async function clipOfPage(browser, { target, width, height, seconds, file, poster, timeoutMs }) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-clip-'));
-  const context = await browser.newContext({
-    viewport: { width, height },
-    recordVideo: { dir: folder, size: { width, height } }
-  });
+  let context = null;
   try {
+    context = await browser.newContext({
+      viewport: { width, height },
+      recordVideo: { dir: folder, size: { width, height } }
+    });
     const opened = Date.now();
     const page = await context.newPage();
     page.setDefaultTimeout(timeoutMs);
@@ -1023,11 +1055,17 @@ async function clipOfPage(browser, { target, width, height, seconds, file, poste
     await page.waitForTimeout((seconds * 1000) / 2);
     const video = page.video();
     await context.close();
-    await video.saveAs(file);
+    // Saved in the recording's own folder first, so that a save given up on never writes into the film after.
+    const saved = path.join(folder, 'clip.webm');
+    const outcome = await settledWithin(video.saveAs(saved), timeoutMs, { failed: '录像没有及时保存' });
+    if (outcome?.failed) throw new Error(outcome.failed);
+    fs.copyFileSync(saved, file);
     return { file, poster, seconds, start, width, height, by: 'video' };
   } finally {
-    await context.close().catch(() => {});
-    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    await context?.close().catch(() => {});
+    try {
+      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    } catch {}
   }
 }
 
@@ -1039,7 +1077,10 @@ async function clipOfCanvas(browser, { target, width, height, seconds, file, pos
     const { booted, bootError } = await openStage(page, target, { timeoutMs });
     if (!booted || bootError) return { skipped: bootError || '游戏没有启动' };
     await page.waitForTimeout(400);
-    const recording = page.evaluate(async ms => {
+    // The recording's outcome is handled from the moment it starts: a page that crashes or closes while the poster is
+    // taken rejects it, and the build must not hear of that. A page evaluation has no time limit of its own.
+    const recording = settledWithin(
+      page.evaluate(async ms => {
       const canvas = window.__wingController?.runtime?.rawGame?.canvas || document.querySelector('canvas');
       if (!canvas?.captureStream || typeof MediaRecorder === 'undefined') return { error: '页面里没有可以录制的画布' };
       const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(kind =>
@@ -1062,10 +1103,14 @@ async function clipOfCanvas(browser, { target, width, height, seconds, file, pos
       let text = '';
       for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
       return { data: btoa(text), width: canvas.width, height: canvas.height };
-    }, seconds * 1000);
+    }, seconds * 1000),
+      seconds * 1000 + timeoutMs,
+      { error: '录制没有在时限内结束' }
+    );
     await page.waitForTimeout((seconds * 1000) / 2);
     await page.screenshot({ path: poster, type: 'jpeg', quality: 80 }).catch(() => {});
     const made = await recording;
+    if (made?.failed) return { skipped: `录制中断：${made.failed}` };
     if (made?.error || !made?.data) return { skipped: made?.error || '没有录到画面' };
     fs.writeFileSync(file, Buffer.from(made.data, 'base64'));
     return { file, poster, seconds, start: 0, width: made.width, height: made.height, by: 'canvas' };
