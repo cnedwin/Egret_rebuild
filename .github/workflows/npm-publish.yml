@@ -1,0 +1,134 @@
+name: Publish the npm packages
+# npm trusted publishing: each @egret package on npmjs.com names this repository, this workflow file and the `npm`
+# environment as its trusted publisher, so no npm token is stored anywhere. The release's archives are verified against
+# the GitHub release first, and the job that publishes holds the OIDC permission alone.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z, or vX.Y.Z-suffix for the next tag)
+        required: true
+        type: string
+      source_commit:
+        description: Full commit SHA resolved from the release tag
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 from the release.json GitHub asset record, without the prefix
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: publish-egret-npm
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  SOURCE_COMMIT: ${{ inputs.source_commit }}
+  MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+
+jobs:
+  pack:
+    if: github.repository == 'cnedwin/Egret_rebuild' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ && "$MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          VERSION="${TAG#v}"
+          release="$RUNNER_TEMP/release"
+          mkdir "$release"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/release-api.json"
+          prerelease=false
+          if [[ "$VERSION" == *-* ]]; then prerelease=true; fi
+          jq -e --arg tag "$TAG" --argjson pre "$prerelease" '.tag_name == $tag and .draft == false and .prerelease == $pre' "$RUNNER_TEMP/release-api.json"
+          digest=$(jq -er '[.assets[] | select(.name == "release.json")] | select(length == 1) | .[0].digest' "$RUNNER_TEMP/release-api.json")
+          test "$digest" = "sha256:$MANIFEST_SHA256"
+          # A late run for an older stable tag must not move npm's latest tag backwards.
+          if [[ "$prerelease" == false ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$release" --pattern release.json --pattern 'npm-*.tgz' --pattern egret-browser.zip
+          (cd "$release" && echo "$MANIFEST_SHA256  release.json" | sha256sum -c -)
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version == $v and .sourceCommit == $c' "$release/release.json"
+          # Use only release sources that passed through the main branch selected for this dispatch.
+          git merge-base --is-ancestor "$SOURCE_COMMIT" "$GITHUB_SHA"
+          git checkout --detach "$SOURCE_COMMIT"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Package the browser bundles with the tagged packer
+        run: |
+          set -euo pipefail
+          node tools/pack-browser-npm.mjs --release "$RUNNER_TEMP/release" --manifest-sha256 "$MANIFEST_SHA256" --out "$RUNNER_TEMP/browser"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: npm-packages
+          path: |
+            ${{ runner.temp }}/release/release.json
+            ${{ runner.temp }}/release/npm-*.tgz
+            ${{ runner.temp }}/browser/browser-npm.json
+            ${{ runner.temp }}/browser/*.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    # Each package's trusted publisher names this environment.
+    environment: npm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # No registry-url: setup-node would then set NODE_AUTH_TOKEN, which npm sends instead of trusted publishing.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/packages
+      - name: Publish each package and read it back
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/packages/release" && echo "$MANIFEST_SHA256  release.json" | sha256sum -c -)
+          printf 'npm %s\n' "$(npm --version)"
+          node tools/publish-registry.mjs --trusted --release "$RUNNER_TEMP/packages/release" --browser "$RUNNER_TEMP/packages/browser" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install the packages by name in an empty project
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '%s\n' '{"name":"egret-npm-consumer","private":true,"type":"module"}' > package.json
+          npm install --save-exact --ignore-scripts --no-audit --no-fund "@egret/engine@$VERSION" "@egret/project@$VERSION" "@egret/spine@$VERSION" "@egret/2d@$VERSION" "@egret/3d@$VERSION"
+          node --input-type=module -e "
+            const engine = await import('@egret/engine');
+            if (typeof engine.createEngine !== 'function') throw new Error('@egret/engine has no createEngine');
+            const flat = await import('@egret/2d');
+            if (typeof flat.play !== 'function') throw new Error('@egret/2d has no play');
+            const world = await import('@egret/3d');
+            if (typeof world.play3d !== 'function') throw new Error('@egret/3d has no play3d');
+          "
+          printf 'Installed @egret/engine, project, spine, 2d and 3d %s by name from npm.\n' "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"

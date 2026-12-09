@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Publish the npm packages from GitHub Actions through trusted publishing",
+    "body": "A new workflow, npm-publish.yml, publishes a release's five modular packages and the @egret/2d and @egret/3d browser packages to npm without an npm token or login: each package names the workflow as its trusted publisher on npmjs.com. The workflow verifies the tag, the commit and release.json against the GitHub release, packs the browser packages with the tagged packer, publishes from a job that alone may ask for an OIDC token, reads every package back and installs them by name. tools/publish-registry.mjs gains --trusted and --browser for it."
+  },
+  "zh": {
+    "title": "通过受信任发布，从 GitHub Actions 发布 npm 包",
+    "body": "新增工作流 npm-publish.yml，把一个发行版的五个模块包以及 @egret/2d、@egret/3d 两个浏览器包发布到 npm，不需要 npm 令牌，也不需要登录：每个包在 npmjs.com 上把这个工作流设为受信任的发布者。工作流先按 GitHub Release 核对标签、提交和 release.json，用该标签的打包工具生成浏览器包，再由唯一可申请 OIDC 令牌的作业发布，逐个读回比对，并按包名安装验证。tools/publish-registry.mjs 为此新增 --trusted 和 --browser 选项。"
+  }
+}
