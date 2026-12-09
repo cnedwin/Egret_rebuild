@@ -3478,7 +3478,10 @@ export class CharacterController3D {
       steps = Math.min(Math.max(Math.ceil(distance / (this.radius * 0.9)), 1), 32);
     const p = this.position,
       probe = this.#probe,
-      walkable = Math.cos(this.slopeLimit);
+      walkable = Math.cos(this.slopeLimit),
+      // A lift grows as one over the normal's height, so a nearly vertical surface (within about 6 degrees, which
+      // only a slope limit that steep admits) is pushed out along its normal like a wall.
+      stand = Math.max(walkable, 0.1);
     this.isGrounded = false;
     this.groundBody = undefined;
     this.hitCeiling = false;
@@ -3507,10 +3510,18 @@ export class CharacterController3D {
           }
         });
         if (!hit.body) break;
-        const push = hit.depth + this.skin;
-        p[0]! -= hit.nx * push;
-        p[1]! -= hit.ny * push;
-        p[2]! -= hit.nz * push;
+        const push = hit.depth + this.skin,
+          up = -hit.ny;
+        if (up >= stand) {
+          // Walkable ground lifts the capsule straight up by what clears the contact along its normal. A push
+          // along a tilted normal would also move it sideways, so pressing down on a slope would creep downhill.
+          p[1]! += push / up;
+        } else {
+          // Walls, ceilings and slopes too steep to stand on push out along the normal, so the capsule slides.
+          p[0]! -= hit.nx * push;
+          p[1]! -= hit.ny * push;
+          p[2]! -= hit.nz * push;
+        }
         this.onContact?.(hit.body, hit.nx, hit.ny, hit.nz, hit.depth);
         if (hit.ny > 0.7) this.hitCeiling = true;
         if (-hit.ny >= walkable) {

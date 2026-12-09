@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { packBrowserNpm } from '../../tools/pack-browser-npm.mjs';
 import { releaseBaseUrl } from '../../tools/pack-release.mjs';
-import { archiveManifest } from '../../tools/publish-registry.mjs';
+import { archiveManifest, checkBrowserRelease } from '../../tools/publish-registry.mjs';
 import { archiveFiles } from '../../tools/verify-release.mjs';
 
 const sha = content => createHash('sha256').update(content).digest('hex');
@@ -102,6 +102,17 @@ test('browser npm packages contain their own scripts and the notices from the ve
       for (const member of [classic, module, types, ambient, ...extras])
         assert.equal(files.get('package/' + member), sha(members[member]));
     }
+    // What publishes them holds each package to browser-npm.json, and that to the release it was made from.
+    assert.deepEqual(
+      checkBrowserRelease(release, out).map(item => item.name + '@' + item.version + ' ' + item.tag),
+      ['@egret/2d@' + version + ' latest', '@egret/3d@' + version + ' latest']
+    );
+    const flat = path.join(out, result.packages[0].file);
+    const packed = fs.readFileSync(flat);
+    fs.appendFileSync(flat, 'changed');
+    assert.throws(() => checkBrowserRelease(release, out), { code: 'BROWSER_DIGEST' });
+    fs.writeFileSync(flat, packed);
+    checkBrowserRelease(release, out);
     assert.throws(() => packBrowserNpm({ release, out, manifestSha256: digest }), /already exists/);
     const collectionDir = path.join(root, 'github');
     const collection = packBrowserNpm({ release, out: collectionDir, manifestSha256: digest, target: 'github' });
@@ -110,6 +121,8 @@ test('browser npm packages contain their own scripts and the notices from the ve
       ['@cnedwin/egret-browser']
     );
     assert.equal(collection.sourceCommit, result.sourceCommit);
+    // The GitHub collection is not one of the npm packages.
+    assert.throws(() => checkBrowserRelease(release, collectionDir), { code: 'BROWSER_PACKAGES' });
     assert.equal(collection.browserZipSha256, result.browserZipSha256);
     const item = collection.packages[0];
     assert.equal(item.file, 'cnedwin-egret-browser-' + version + '.tgz');

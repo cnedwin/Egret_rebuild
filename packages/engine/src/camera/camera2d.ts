@@ -228,6 +228,35 @@ export function createCamera2D(options: Camera2DOptions): Camera2D {
     clamp();
     place();
   }
+  /** A point of the stage as a point of the world, as the world is placed now: shake, rotation and pixels included. */
+  function toWorld(x: number, y: number): CameraPoint {
+    const angle = ((rotation + shakeAngle) * Math.PI) / 180,
+      cos = Math.cos(angle),
+      sin = Math.sin(angle);
+    const dx = x - viewX(),
+      dy = y - viewY();
+    return { x: cx + (dx * cos + dy * sin) / zoom, y: cy + (-dx * sin + dy * cos) / zoom };
+  }
+  /** The upright rectangle of the world round the four corners of the stage. */
+  function shownRect(): CameraRect {
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const [x, y] of [
+      [0, 0],
+      [width, 0],
+      [0, height],
+      [width, height]
+    ] as const) {
+      const corner = toWorld(x, y);
+      left = Math.min(left, corner.x);
+      top = Math.min(top, corner.y);
+      right = Math.max(right, corner.x);
+      bottom = Math.max(bottom, corner.y);
+    }
+    return Object.freeze({ x: left, y: top, width: right - left, height: bottom - top });
+  }
 
   clamp();
   try {
@@ -440,12 +469,7 @@ export function createCamera2D(options: Camera2DOptions): Camera2D {
     },
     screenToWorld(x: number, y: number): CameraPoint {
       if (!finite(x) || !finite(y)) throw new EgretError('CAMERA_OPTIONS_INVALID');
-      const angle = ((rotation + shakeAngle) * Math.PI) / 180,
-        cos = Math.cos(angle),
-        sin = Math.sin(angle);
-      const dx = x - viewX(),
-        dy = y - viewY();
-      return Object.freeze({ x: cx + (dx * cos + dy * sin) / zoom, y: cy + (-dx * sin + dy * cos) / zoom });
+      return Object.freeze(toWorld(x, y));
     },
     isVisible(value: CameraRect): boolean {
       if (!rect(value)) throw new EgretError('CAMERA_OPTIONS_INVALID');
@@ -467,6 +491,7 @@ export function createCamera2D(options: Camera2DOptions): Camera2D {
         rotation,
         trauma,
         view: Object.freeze({ x: cx - halfW, y: cy - halfH, width: halfW * 2, height: halfH * 2 }),
+        visible: shownRect(),
         following: follow !== undefined,
         time
       });

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Spine nodes follow bones, and unseen skeletons can stand still",
+    "body": "A Spine display now gives a container that follows a bone: add a sword, an effect or a name to `display.followBone('hand')` and it is placed where the bone is drawn at every committed drawing, turned, scaled and mirrored with it, y pointing down as the drawing does; `rotation: false` keeps a label upright and unmirrored. Opt-in culling, `display.setCullView(view, margin)`, leaves a player whose drawing cannot be seen — hidden, off the stage, or outside the view after every transform and camera above it — standing still: a tick with nothing queued takes its tick and changes nothing else, and queued commands still apply with no time. A review against Spine defect classes another engine reported fixed (skin changes, retirement, last frames, node moves, bounds, opacity and turning, reset, interrupted mixes) found them handled here and keeps each as a regression. Shared rendering checks in Edge pass 25 cases and reject 11 wrong controls on each of WebGL2 and WebGPU."
+  },
+  "zh": {
+    "title": "Spine 节点可跟随骨骼，看不见的骨骼可原地不动",
+    "body": "Spine 显示对象现在可以提供跟随骨骼的容器：把剑、特效或名字加到 `display.followBone('hand')` 中，每次提交绘制时它都会被放到骨骼在绘制中的位置，并随骨骼旋转、缩放和镜像，y 轴与绘制一样朝下；`rotation: false` 可让文字保持正立且不镜像。按需启用的剔除 `display.setCullView(view, margin)` 会让看不到的播放器原地不动——包括被隐藏、不在舞台上，或经过其上方所有变换和镜头后落在视口之外的情况：没有排队命令的 tick 只占用该 tick，其他不变；排队的命令仍以零时间应用。本次对照另一引擎已修复的 Spine 缺陷类别（换皮肤、退役、最后一帧、移动节点、包围盒、透明度与旋转、重置、被打断的混合）进行了检查，本运行时均已处理，并为每一类保留了回归用例。Edge 中的共享渲染检查在 WebGL2 和 WebGPU 上各通过 25 个用例，并拒绝 11 个错误对照。"
+  }
+}

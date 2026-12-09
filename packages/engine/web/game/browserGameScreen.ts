@@ -95,6 +95,9 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
       // CSS dimensions are set in the holder's layout space. A transformed bounding box is
       // measured in page space and would multiply the ancestor scale a second time.
       const box = { width: holder.clientWidth || projected.width, height: holder.clientHeight || projected.height };
+      // A holder that is hidden, or not laid out yet, has no size to fit to: the canvas stays as it was, for every fit,
+      // until the holder has one again.
+      if (!(box.width > 0 && box.height > 0 && finite(box.width) && finite(box.height))) return;
       const style = canvas.style;
       if (fit === 'cover' || fit === 'stretch') {
         const wide = box.width / width,
@@ -108,7 +111,6 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
         style.marginTop = (box.height - height * scaleY) / 2 + 'px';
         return;
       }
-      if (!(box.width > 0 && box.height > 0)) return;
       const next = plan({ width: box.width, height: box.height }, pageInsets()),
         before = current();
       follow(next);
@@ -127,7 +129,12 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
       if (moved) movedTo(next);
     };
     place();
-    watcher = new ResizeObserver(place);
+    // The canvas's own window watches its holder: the page's, or a frame's when the canvas is in one.
+    const view = (canvas.ownerDocument as Document | null | undefined)?.defaultView as
+      | { readonly ResizeObserver?: typeof ResizeObserver }
+      | null
+      | undefined;
+    watcher = new (view?.ResizeObserver ?? ResizeObserver)(place);
     watcher.observe(holder);
   }
   return () => {

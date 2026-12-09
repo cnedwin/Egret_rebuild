@@ -21,6 +21,10 @@ export interface BrowserGameFrameUsage {
  * label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from
  * `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
+ * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
+ * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
+ * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
+ *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
  * starts. What that function throws is the tool's, and is not told.
@@ -31,7 +35,8 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGE_BUDGET'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
-    | 'PLAY_MADE_EVERY_FRAME';
+    | 'PLAY_MADE_EVERY_FRAME'
+    | 'BACKEND_FALLBACK';
   readonly message: string;
   readonly usage?: BrowserGameFrameUsage;
   readonly cause?: unknown;

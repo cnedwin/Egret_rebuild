@@ -17,10 +17,13 @@ const tiles = scope.use(createTileMap({ map, textures: { terrain: terrainLease, 
 world.addChild(tiles.display);
 
 function frame() {
-  tiles.cull(camera.snapshot().view);   // 只显示看得见的部分
+  // 只显示看得见的部分：相机显示的范围（计入旋转和震动），从世界换算到地图中。
+  tiles.cull(camera.snapshot().visible, { space: world });
   engine.renderSharedFrame(frameOptions);
 }
 ```
+
+2026 年 12 月 9 日之前，这段示例写的是 `tiles.cull(camera.snapshot().view)`。这个矩形是震动和旋转之前的视图，而且无论地图放在世界中的什么位置，`cull` 都把它当作地图自身单位下的矩形：相机旋转或震动时，或者地图在世界中被移动、缩放或旋转时，四角和边缘仍然看得见的区块会被藏起来。[相机](camera-2d.md)的 `visible` 矩形包住全部显示内容，`space` 说明这个矩形用的是谁的单位。
 
 ## 能读取什么
 
@@ -49,6 +52,7 @@ function frame() {
 | `tiles.propertiesOf(gid)` | 图块自身的属性，例如是否阻挡 |
 | `tiles.cellAt(x, y)`、`tiles.cellOrigin(column, row)` | 地图上某点所在的格子，以及某格的角点 |
 | `tiles.cull(view)` | 只显示与地图上某矩形相交的区块（考虑比格子高或宽的图块），并返回显示的数量 |
+| `tiles.cull(view, { space })` | 同上，但矩形使用 `space` 的单位：`space` 是地图的显示对象，或包含它的显示对象，例如相机移动的世界。矩形按地图及其图层当前绘制时的位置、缩放和旋转换算到每个图块层自身的单位中，再用包住它的、与坐标轴对齐的矩形剔除该层。缩放为零的图层不显示任何区块。不包含地图的 `space` 以 `TILEMAP_OPTIONS_INVALID` 拒绝 |
 | `tiles.layer(name).chunks` | 每个区块及其网格、几何数据和绘制的图块数 |
 
 全局编号的最高三位是翻转标志（`TILE_FLIP_MASK`），与 Tiled 写法一致。地图以 `Mesh2D` 节点在共享渲染器上绘制；不会在页面的画布上绘制任何东西。
@@ -69,8 +73,8 @@ function frame() {
 
 | 内容 | 环境 | 结果 |
 | --- | --- | --- |
-| 导入器：图块集、图层、分组、对象、base64、无限地图、单独文件中的图块集、每一种拒绝及其边界；绘制出的地图：区块、按图块集划分的网格、跨过边距和间距的图块切分、翻转、较高的图块、读取和修改格子、裁剪、无限图层、严格 TypeScript 使用方（含五处被拒绝的误用）以及导出 | Node，[`tests/gameplay/tilemap.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/tilemap.test.mjs) | 14 个用例 |
-| 把两个构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 226 处改动，212 处被发现。剩下的 14 处是多走一步也读不到任何内容的循环边界、没有实际构造的一千六百万格上限、恰好是下一个图块集开头的图块集边界，以及另一项检查会拒绝同一个值的选项检查 |
+| 导入器：图块集、图层、分组、对象、base64、无限地图、单独文件中的图块集、每一种拒绝及其边界；绘制出的地图：区块、按图块集划分的网格、跨过边距和间距的图块切分、翻转、较高的图块、读取和修改格子、裁剪、无限图层、按旋转和震动的相机所显示的范围剔除在世界中被移动、缩放和旋转的地图、严格 TypeScript 使用方（含五处被拒绝的误用）以及导出 | Node，[`tests/gameplay/tilemap.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/tilemap.test.mjs) | 15 个用例 |
+| 在 `cull` 接受 `space` 之前，把两个构建后模块中的每个比较、布尔和逻辑运算符逐个改掉 | Node | 226 处改动，212 处被发现。剩下的 14 处是多走一步也读不到任何内容的循环边界、没有实际构造的一千六百万格上限、恰好是下一个图块集开头的图块集边界，以及另一项检查会拒绝同一个值的选项检查 |
 | 示例：从画布读取第一帧、挡住弟子的院墙和河流、相机跟随到地图边缘并裁剪区块、缩小后看到整个庭院、点击种花和拔花、隐藏树木图层、实时按键、手机配置下的轻触 | 无头 Chromium 153，软件 WebGL2 | 8 个场景 |
 | Tiled 本身保存的地图；硬件 GPU；真实手机 | — | 未运行 |
 

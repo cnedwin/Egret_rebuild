@@ -906,7 +906,7 @@ function captureSharedContent(
     const explicit = state.renderBoundary === 'isolate' ? open('explicit-enter') : undefined;
     const alpha = parentAlpha * state.alpha;
     // A node that is some node's shape mask is not drawn itself, as Egret hid a mask.
-    if (!state.visible || state.maskUses > 0 || state.alpha === 0 || alpha === 0) {
+    if (!state.visible || state.maskUsers !== undefined || state.alpha === 0 || alpha === 0) {
       close(explicit, undefined);
       return false;
     }

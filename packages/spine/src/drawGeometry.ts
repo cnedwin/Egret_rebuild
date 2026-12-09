@@ -14,6 +14,8 @@ export interface SpineDrawRow {
   lease: AssetLease<Texture>;
   geometry: SharedGeometry2D;
   material: SharedMaterial2D;
+  /** The extent of the geometry in display coordinates: least x and y, then greatest x and y. */
+  bounds: readonly [number, number, number, number];
 }
 export function drawFault(code: string): EgretError {
   return new EgretError('SPINE_DISPLAY_' + code);
@@ -263,9 +265,20 @@ export function copySpineDraws(
     }
     // The factory below finishes copying before the next command can reuse this exact-size scratch.
     const { positions, lightColors, darkColors } = scratch.forVertices(n);
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
     for (let i = 0; i < n; i++) {
       positions[i * 2] = command.positions[i * 2]!;
       positions[i * 2 + 1] = -command.positions[i * 2 + 1]!;
+      // Measured on the stored values, so the extent is that of the geometry as it is drawn.
+      const x = positions[i * 2]!,
+        y = positions[i * 2 + 1]!;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
       // Core emits packed ARGB8; shared vertices store straight light and dark coefficients.
       const light = command.colors[i]!,
         dark = command.darkColors[i]!;
@@ -284,6 +297,7 @@ export function copySpineDraws(
     rows.push({
       lease,
       material,
+      bounds: [minX, minY, maxX, maxY],
       geometry: createSharedGeometry2D({
         positions,
         // Core owns these exact used-range views until its next render. The

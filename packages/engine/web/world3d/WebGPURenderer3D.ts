@@ -24,7 +24,7 @@ import {
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D } from '../../rendering/world3d/Texture3D.js';
+import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import type { Texture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
@@ -677,9 +677,13 @@ export class WebGPURenderer3D implements Renderer3D {
     if (!entry || !this.device.features.has(entry[0])) return undefined;
     return (entry[1] + (srgb ? '-srgb' : '')) as GPUTextureFormat;
   }
-  /** True when textures in this compressed format can be used on this device. */
-  supportsCompressedFormat(format: CompressedFormat3D): boolean {
-    return this.compressedFormat(format, false) !== undefined;
+  /**
+   * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
+   * spaces when it is left out. Each WebGPU feature carries the sRGB and linear variants together.
+   */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    if (colorSpace !== undefined) return this.compressedFormat(format, colorSpace === 'srgb') !== undefined;
+    return this.compressedFormat(format, false) !== undefined && this.compressedFormat(format, true) !== undefined;
   }
   private textureCube(texture: CubeTexture3D): TextureGpu {
     return this.textureEntry(texture, () => {

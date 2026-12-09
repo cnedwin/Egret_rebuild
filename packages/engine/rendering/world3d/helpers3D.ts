@@ -9,7 +9,7 @@ import { Mesh3D } from './Mesh3D.js';
 import { createPlaneGeometry3D } from './primitives3D.js';
 import { Texture3D } from './Texture3D.js';
 import type { TextureSource3D } from './Texture3D.js';
-import { Object3D } from './Object3D.js';
+import { Object3D, cloneSubtree3D } from './Object3D.js';
 
 function lineGeometry(positions: number[], colors?: number[]): Geometry3D {
   const geometry = new Geometry3D();
@@ -121,10 +121,12 @@ export class Lod3D extends Object3D {
     this.currentLevel = chosen;
   }
   override clone(): this {
-    const copy = new Lod3D() as this;
-    copy.copyFrom(this);
-    for (const level of this.#levels) copy.addLevel(level.object.clone(true), level.distance);
-    return copy;
+    return cloneSubtree3D(() => {
+      const copy = new Lod3D() as this;
+      copy.copyFrom(this);
+      for (const level of this.#levels) copy.addLevel(level.object.clone(true), level.distance);
+      return copy;
+    });
   }
 }
 

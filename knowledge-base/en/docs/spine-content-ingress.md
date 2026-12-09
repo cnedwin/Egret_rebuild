@@ -166,3 +166,7 @@ Validation: 122 optional SDK behavior/type cases passed, including 15 finite-pla
 ## Explicit asset-version RESET
 
 The optional [single-slot RESET coordinator](spine-reset-slot.md) now loads a new genuine asset group, silently initializes a detached time-zero player/display and publishes through the existing prepared-subtree CPU transaction. Initial content/loaders stay borrowed; owned predecessors retire automatically after CPU commit. Host upload readiness, submission and completion remain distinct. State preservation, coordinated recovery and complete M2.4 remain OPEN.
+
+## Bone followers and culling
+
+For engine 7.1.0 the display also offers `followBone(bone, options?)`, a container drawn above the skeleton that stands where a bone is with the drawing's y flip, and opt-in culling with `setCullView(view, margin?)`, which leaves a player whose drawing cannot be seen standing still at each tick with nothing queued. See [Spine bone followers and culling](spine-follow-and-cull.md), which also reviews this runtime against Spine defect classes another engine reported fixed.
