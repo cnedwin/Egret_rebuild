@@ -186,6 +186,32 @@ function exmlFailure(path, offset, message, extra = {}, sourceText = undefined) 
   fail('MIGRATE_EXML_UNSUPPORTED', message, { path, offset, ...lineColumnAt(sourceText, offset), ...extra });
 }
 
+// Findings of the compile in progress: what converts, but not as the original drew it. They go to the
+// caller's report, never into the descriptor tree that the converted project stores. compileExml is
+// synchronous and holds the caller's list for exactly its own call.
+let findings;
+const REPEAT_FILL =
+  'EUI Image fillMode="repeat" is drawn as "scale": the picture is stretched over the box instead of tiled. Repeat fill of atlas regions is planned in the engine.';
+/** `override` names the state, and the part ID of its element, when the value is a state override. */
+function repeatFillFinding(path, node, override) {
+  const id = override === undefined ? node.attributes.get('id') : override.id;
+  findings?.push({
+    code: 'MIGRATE_EUI_REPEAT_FILL_AS_SCALE',
+    file: path,
+    ...lineColumnAt(node.sourceText, node.offset),
+    offset: node.offset,
+    node: {
+      element: node.local,
+      ...(id === undefined ? {} : { id }),
+      ...(override === undefined ? {} : { state: override.state }),
+      attribute: override === undefined ? 'fillMode' : 'fillMode.' + override.state,
+      value: 'repeat'
+    },
+    conversion: 'scale',
+    message: REPEAT_FILL
+  });
+}
+
 function themeFailure(path, message, extra = {}) {
   fail('MIGRATE_THEME_UNSUPPORTED', message, { path, ...extra });
 }
@@ -396,7 +422,7 @@ function stateNames(value, path, node) {
   return list;
 }
 
-function readProperties(node, path, ids, layout = false) {
+function readProperties(node, path, ids, layout = false, override = undefined) {
   const properties = new Map();
   const src = node.sourceText;
   for (const [key, value] of node.attributes) {
@@ -406,6 +432,8 @@ function readProperties(node, path, ids, layout = false) {
       exmlFailure(path, node.offset, 'Unsupported progress direction.', {}, src);
     if (type === 'Rect' && key === 'locked' && ['true', 'false'].includes(value)) continue;
     if (type === 'Image' && key === 'fillMode' && ['scale', 'clip', 'repeat'].includes(value)) {
+      // The bridge draws repeat as scale; the authored value is kept and the difference reported.
+      if (value === 'repeat' && node.namespace === euiNamespace) repeatFillFinding(path, node, override);
       properties.set(key, value);
       continue;
     }
@@ -556,7 +584,10 @@ function compileNode(node, path, ids, knownStates = []) {
   }
   if (special.size)
     metadata.overrides = Object.fromEntries(
-      [...special].map(([name, attributes]) => [name, readProperties({ ...node, attributes }, path, ids)])
+      [...special].map(([name, attributes]) => [
+        name,
+        readProperties({ ...node, attributes }, path, ids, false, { state: name, id: node.attributes.get('id') })
+      ])
     );
   if (!custom && !controls.has(node.local))
     exmlFailure(path, node.offset, 'EXML control requires a migration rule.', { element: node.local }, src);
@@ -650,15 +681,27 @@ function compileNode(node, path, ids, knownStates = []) {
   };
 }
 
-/** Compile the admitted static EUI skin grammar to data for the migration bridge. */
-export function compileExml(text, { path = '<EXML>' } = {}) {
-  const node = readXml(text, path);
-  if (node.local !== 'Skin' || node.namespace !== euiNamespace)
-    exmlFailure(path, node.offset, 'Expected a Skin root.', {}, node.sourceText);
-  const className = node.attributes.get('class') ?? null;
-  if (className !== null && !isIdentifier(className))
-    exmlFailure(path, node.offset, 'Invalid skin class name.', {}, node.sourceText);
-  return { className, root: compileNode(node, path, new Set()), sourcePath: path };
+/**
+ * Compile the admitted static EUI skin grammar to data for the migration bridge. Give `findings` an
+ * array to receive, in source order, what converts but is not drawn as the original drew it.
+ */
+export function compileExml(text, { path = '<EXML>', findings: sink } = {}) {
+  const outer = findings;
+  const own = (findings = []);
+  try {
+    const node = readXml(text, path);
+    if (node.local !== 'Skin' || node.namespace !== euiNamespace)
+      exmlFailure(path, node.offset, 'Expected a Skin root.', {}, node.sourceText);
+    const className = node.attributes.get('class') ?? null;
+    if (className !== null && !isIdentifier(className))
+      exmlFailure(path, node.offset, 'Invalid skin class name.', {}, node.sourceText);
+    const skin = { className, root: compileNode(node, path, new Set()), sourcePath: path };
+    // Only a skin that compiled completely reports.
+    sink?.push(...own.sort((a, b) => a.offset - b.offset));
+    return skin;
+  } finally {
+    findings = outer;
+  }
 }
 
 function portableExml(value, themePath) {
@@ -674,8 +717,15 @@ function portableExml(value, themePath) {
 const themeFields = new Set(['skins', 'exmls', 'styles', 'autoGenerateExmlsList', 'path']);
 const record = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Discover theme-owned EXML files through the caller's admitted read function. No directory or network scan occurs. */
-export function discoverLegacySkins(read, themePath = 'resource/default.thm.json', { maxSkins = 512 } = {}) {
+/**
+ * Discover theme-owned EXML files through the caller's admitted read function. No directory or network
+ * scan occurs. `findings` receives the findings of every skin, in theme order.
+ */
+export function discoverLegacySkins(
+  read,
+  themePath = 'resource/default.thm.json',
+  { maxSkins = 512, findings: sink } = {}
+) {
   let declaration;
   const bytes = read(themePath).bytes;
   try {
@@ -725,7 +775,7 @@ export function discoverLegacySkins(read, themePath = 'resource/default.thm.json
     } catch {
       themeFailure(themePath, 'EXML is not valid UTF-8.', { path });
     }
-    const compiled = compileExml(text, { path });
+    const compiled = compileExml(text, { path, findings: sink });
     if (compiled.className !== null) {
       if (classes.has(compiled.className))
         themeFailure(themePath, 'Duplicate EXML class.', { className: compiled.className });

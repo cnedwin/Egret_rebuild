@@ -461,10 +461,12 @@ export function generateGapReport(folder, options = {}) {
 
   const resourceFiles = walkDirFiles(owner, 'resource');
   const exmlFiles = resourceFiles.filter(f => f.endsWith('.exml'));
+  // Findings do not block conversion: they say what will not be drawn as the original drew it.
+  const findings = [];
   for (const exmlFile of exmlFiles) {
     try {
       const text = read(exmlFile).bytes.toString('utf8');
-      compileExml(text, { path: exmlFile });
+      compileExml(text, { path: exmlFile, findings });
     } catch (error) {
       exmlIssues.push({
         code: error.code ?? 'MIGRATE_EXML_UNSUPPORTED',
@@ -614,6 +616,7 @@ export function generateGapReport(folder, options = {}) {
       assets: assetIssues,
       api: apiIssues
     },
+    ...(findings.length ? { findings } : {}),
     supportedApisUsed: [...supportedApis].sort()
   };
 }

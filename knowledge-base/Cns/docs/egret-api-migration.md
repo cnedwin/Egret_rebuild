@@ -76,7 +76,7 @@
 | 按 URL 加载一张图片 | `await game.loadTexture(url)` | PNG。不用 `createBrowserGame` 时：`@egret/engine/web/image` 的 `createBrowserTextureProvider` |
 | `egret.SpriteSheet`、纹理图集 | 通过内容加载器使用图集；位图显示其中一个区域 | 见[图集帧](atlas-frame-layout-contract.md) |
 | `bitmap.scale9Grid` | `NineSliceBitmap` | 见[九宫格位图](九宫格位图契约.md) |
-| `bitmap.fillMode = REPEAT` | 不是位图的属性 | 用 `Sprite` 的 `graphics.beginBitmapFill(lease)` 加一个 `drawRect` 可以画出平铺的图片 |
+| `bitmap.fillMode = REPEAT` | 不是位图的属性 | 用 `Sprite` 的 `graphics.beginBitmapFill(lease)` 加一个 `drawRect` 可以画出平铺的图片。引擎已计划支持图集区域的平铺填充；Egret Migrate 会报告按拉伸绘制的 EXML `fillMode="repeat"` |
 | `RES.destroyRes` | `lease.release()`，或销毁持有它的作用域 | 最后一个租约释放时纹理才释放 |
 
 ## 输入

@@ -226,3 +226,79 @@ test('unsupported alignments, wrap modes, tile orientations and root attributes 
   ])
     assert.throws(() => compileExml(source), { code: 'MIGRATE_EXML_UNSUPPORTED' }, source);
 });
+
+test('a repeat image fill converts as scale, as before, and is reported as a finding of its file and node', () => {
+  const file = 'resource/skins/Field.exml';
+  const source =
+    '<e:Skin xmlns:e="' +
+    namespace +
+    '" class="skins.Field" states="up,down">\n' +
+    '  <e:Image id="grass" source="grass_png" width="64" height="32" fillMode="repeat"/>\n' +
+    '  <e:Group>\n' +
+    '    <e:Image source="stone_png" fillMode="clip" fillMode.down="repeat"/>\n' +
+    '  </e:Group>\n' +
+    '</e:Skin>';
+  const findings = [],
+    result = compileExml(source, { path: file, findings });
+  // The descriptor tree is what it was: the authored value, which the bridge draws as scale. The
+  // findings go to the caller's report and stay out of the tree the converted project stores.
+  assert.deepEqual(result, compileExml(source, { path: file }));
+  assert.deepEqual(Object.keys(result), ['className', 'root', 'sourcePath']);
+  const [grass, group] = result.root.children;
+  assert.equal(grass.properties.fillMode, 'repeat');
+  assert.deepEqual(group.children[0].properties, { source: 'stone_png', fillMode: 'clip' });
+  assert.deepEqual(group.children[0].overrides, { down: { fillMode: 'repeat' } });
+  const message =
+    'EUI Image fillMode="repeat" is drawn as "scale": the picture is stretched over the box instead of tiled. Repeat fill of atlas regions is planned in the engine.';
+  assert.deepEqual(findings, [
+    {
+      code: 'MIGRATE_EUI_REPEAT_FILL_AS_SCALE',
+      file,
+      line: 2,
+      column: 3,
+      offset: source.indexOf('<e:Image id="grass"'),
+      node: { element: 'Image', id: 'grass', attribute: 'fillMode', value: 'repeat' },
+      conversion: 'scale',
+      message
+    },
+    {
+      code: 'MIGRATE_EUI_REPEAT_FILL_AS_SCALE',
+      file,
+      line: 4,
+      column: 5,
+      offset: source.indexOf('<e:Image source="stone_png"'),
+      node: { element: 'Image', state: 'down', attribute: 'fillMode.down', value: 'repeat' },
+      conversion: 'scale',
+      message
+    }
+  ]);
+  // A skin without one reports nothing; a skin that is refused reports nothing either.
+  const none = [];
+  compileExml(skin('<e:Image fillMode="clip"/><e:Image fillMode="scale"/>'), { findings: none });
+  assert.throws(() => compileExml(skin('<e:Image fillMode="repeat"/><e:Bogus/>'), { findings: none }), {
+    code: 'MIGRATE_EXML_UNSUPPORTED'
+  });
+  assert.deepEqual(none, []);
+  // An inline button skin reports from inside its own skin, and theme discovery gathers every file's findings.
+  const files = new Map([
+    ['resource/default.thm.json', JSON.stringify({ skins: {}, exmls: [file, 'resource/skins/Button.exml'] })],
+    [file, source],
+    [
+      'resource/skins/Button.exml',
+      skin('<e:Button><e:skinName><e:Skin><e:Image id="face" fillMode="repeat"/></e:Skin></e:skinName></e:Button>')
+    ]
+  ]);
+  const read = key => ({ bytes: Buffer.from(files.get(key)) });
+  const gathered = [],
+    theme = discoverLegacySkins(read, undefined, { findings: gathered });
+  assert.deepEqual(
+    gathered.map(item => [item.file, item.node.id ?? item.node.state, item.line]),
+    [
+      [file, 'grass', 2],
+      [file, 'down', 4],
+      ['resource/skins/Button.exml', 'face', 1]
+    ]
+  );
+  assert.deepEqual(theme, discoverLegacySkins(read));
+  assert.equal(Object.hasOwn(theme, 'findings'), false);
+});

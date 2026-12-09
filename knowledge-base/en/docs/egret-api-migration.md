@@ -76,7 +76,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | Loading one image by URL | `await game.loadTexture(url)` | PNG. Without `createBrowserGame`: `createBrowserTextureProvider` from `@egret/engine/web/image` |
 | `egret.SpriteSheet`, a texture atlas | Atlases through the content loader; a bitmap shows a region | See [atlas frames](atlas-frame-layout-contract.md) |
 | `bitmap.scale9Grid` | `NineSliceBitmap` | See [nine-slice bitmaps](nine-slice-bitmap-contract.md) |
-| `bitmap.fillMode = REPEAT` | Not as a property of a bitmap | A `Sprite` with `graphics.beginBitmapFill(lease)` and a `drawRect` draws a tiled image |
+| `bitmap.fillMode = REPEAT` | Not as a property of a bitmap | A `Sprite` with `graphics.beginBitmapFill(lease)` and a `drawRect` draws a tiled image. Repeat fill of an atlas region is planned in the engine; Egret Migrate reports an EXML `fillMode="repeat"` that it draws as scale |
 | `RES.destroyRes` | `lease.release()`, or dispose the scope that holds it | A texture is released when its last lease is |
 
 ## Input

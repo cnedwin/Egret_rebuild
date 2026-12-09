@@ -260,6 +260,7 @@ function staticSkins(read, themeKey) {
   if (paths.size > 4096) refuse('MIGRATE_THEME_UNSUPPORTED', 'Too many declared skin paths.');
   const exmls = [],
     gaps = [],
+    findings = [],
     classes = new Set();
   for (const name of paths) {
     if (typeof name !== 'string' || !name.endsWith('.exml')) {
@@ -267,7 +268,7 @@ function staticSkins(read, themeKey) {
       continue;
     }
     try {
-      const skin = compileExml(decode(read(logicalPath(name)).bytes), { path: name });
+      const skin = compileExml(decode(read(logicalPath(name)).bytes), { path: name, findings });
       if (skin.className && classes.has(skin.className)) {
         gaps.push({ path: name, reason: 'duplicate-class' });
         continue;
@@ -291,7 +292,7 @@ function staticSkins(read, themeKey) {
     if (classes.has(target) || admittedPaths.has(target)) skins[control] = target;
     else unresolvedMappings.push({ control, target, themePath: themeKey });
   }
-  return { themePath: themeKey, skins, exmls, gaps, unresolvedMappings };
+  return { themePath: themeKey, skins, exmls, gaps, unresolvedMappings, ...(findings.length ? { findings } : {}) };
 }
 
 export function compileClassic({
