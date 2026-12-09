@@ -1202,7 +1202,9 @@ test('PH30 disposing the world ends every contact in progress, in the order of t
   assert.throws(
     () => v.dispose(),
     error =>
-      error.code === 'PHYSICS_LISTENER_FAILED' && error.cause.message === 'at the end' && error.cleanupErrors.length === 0
+      error.code === 'PHYSICS_LISTENER_FAILED' &&
+      error.cause.message === 'at the end' &&
+      error.cleanupErrors.length === 0
   );
   assert.deepEqual([heard, v.state, v.bodies.length, v.snapshot().contacts], [['end'], 'closed', 0, 0]);
   v.dispose();
@@ -1244,7 +1246,10 @@ test('PH32 a body whose display object is disposed leaves the world at the next 
   assert.equal(crate.state, 'active', 'nothing is done until the world steps');
   // Even an update that takes no fixed step lets it go.
   assert.equal(w.step(0), 0);
-  assert.deepEqual([crate.state, rope.state, w.bodies.includes(crate), w.joints.length], ['removed', 'removed', false, 0]);
+  assert.deepEqual(
+    [crate.state, rope.state, w.bodies.includes(crate), w.joints.length],
+    ['removed', 'removed', false, 0]
+  );
   assert.deepEqual(told.at(-1).slice(0, 2), ['end', '1:2']);
   assert.deepEqual([...open], ['1:3']);
   // A container disposed with its children takes their bodies with it.

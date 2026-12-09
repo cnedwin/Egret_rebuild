@@ -754,8 +754,7 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
   function prune(failures: unknown[]): void {
     for (;;) {
       let orphans: Body[] | undefined;
-      for (const body of bodies)
-        if (body.display !== undefined && body.display.isDisposed) (orphans ??= []).push(body);
+      for (const body of bodies) if (body.display !== undefined && body.display.isDisposed) (orphans ??= []).push(body);
       if (orphans === undefined) return;
       // A listener told of these ends may dispose another display: it is looked for again.
       for (const body of orphans) remove(body, failures);
