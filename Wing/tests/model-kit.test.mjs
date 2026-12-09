@@ -300,6 +300,26 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
 });
 
+test("Echoes Beneath Ice's seven figures are sound, those a playtest seldom reaches too", async () => {
+  // A playtest checks the figures on the stage while it plays. Echoes Beneath Ice meets its later guardians only deep
+  // in a run, and three of them were changed with cracks and hidden parts that no playtest reached: each figure is
+  // checked here as a playtest would check it.
+  const game = path.join(wingDir, 'games', 'echoes-beneath-ice', 'src');
+  const models = await import(pathToFileURL(path.join(game, 'models.ts')).href);
+  const guardians = await import(pathToFileURL(path.join(game, 'guardians.ts')).href);
+  const figures = [models.heroModel, models.poleModel, ...Object.values(guardians.guardianModels)];
+  assert.deepEqual(
+    figures.map(kind => kind.kind),
+    ['hero', 'boss-pole', 'boss-heron', 'boss-winch', 'boss-cup', 'boss-eave', 'boss-bell']
+  );
+  for (const kind of figures)
+    assert.deepEqual(
+      checked(kind).problems.map(problem => problem.message),
+      [],
+      kind.kind
+    );
+});
+
 test("a playtest checks the game's models as it plays and shows them in a sheet", {
   skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the game in Chromium'
 }, async t => {
