@@ -30,7 +30,7 @@ Open `/examples/tilemap/index.html` on the host and port the server prints. Add 
 | The tileset images | Painted by the page into textures, leased from the Engine's assets |
 | Drawing it | `createTileMap({ map, textures, chunkSize: 16 })`, with the disciple put between the details and the trees |
 | What may be walked on | `tiles.tileAt` and the `solid` and `water` properties the tileset gives its tiles |
-| What is drawn | `tiles.cull(camera.snapshot().view)` each frame |
+| What is drawn | `tiles.cull(camera.snapshot().visible, { space: world })` each frame |
 | Planting | `camera.screenToWorld`, `tiles.cellAt` and `tiles.setTile` |
 
 See the [tile map guide](../../knowledge-base/en/docs/tilemap.md).

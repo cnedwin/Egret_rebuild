@@ -42,9 +42,9 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 `Object3D` 用类型化数组保存位置、单位四元数和缩放，提供 `setPosition`、`setRotation`、`setQuaternion`、`setScale`、`rotateOnAxis`、`lookAt` 和 `setMatrix`。直接写入数组后需要调用 `markTransformDirty()`。局部和世界矩阵只对脏节点及其后代重新计算，静态子树每帧没有开销。
 
-层级沿用熟悉的白鹭名称 `addChild`、`addChildAt`、`removeChild`、`removeChildren`、`getChildAt` 和 `numChildren`。节点只有一个父节点，加入其他父节点即为移动。成环、把场景作为子节点以及超过 256 层的深度会被拒绝。`clone()` 复制子树，几何和材质按引用共享。
+层级沿用熟悉的白鹭名称 `addChild`、`addChildAt`、`removeChild`、`removeChildren`、`getChildAt` 和 `numChildren`。节点只有一个父节点，加入其他父节点即为移动。成环、把场景作为子节点以及超过 256 层的深度会被拒绝。`clone()` 复制子树，几何和材质按引用共享。蒙皮网格的骨骼若随它一起被复制，副本就由复制出的骨骼驱动，这些骨骼与源共用逆绑定矩阵，因此克隆出的角色站在自己的位置并独立播放动画；不在被复制子树中的骨骼保持原样。
 
-`Scene3D` 是根节点，包含背景（颜色、立方体纹理或无）、用于基于图像照明的可选环境立方体，以及可选的线性或指数雾。
+`Scene3D` 是根节点，包含背景（颜色、立方体纹理或无）、用于基于图像照明的可选环境立方体，以及可选的线性或指数雾。线性雾在 `near` 与 `far` 之间按 smoothstep 曲线渐入；指数雾覆盖颜色的 `1 - exp(-(density × distance)²)`，即平方指数。
 
 ## 几何、材质与纹理
 
@@ -62,7 +62,7 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留 `range` 能照到相机的灯（没有设置范围或投射阴影的灯总是算作照得到），再按强度除以一加距离平方取最亮的。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
 
-平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
+平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定；`shadow.mapSize` 目前还不会改变灯光的图块。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
 ## 网格、实例化、蒙皮与变形
 
@@ -210,13 +210,13 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 ## 压缩资源
 
-纹理源可以是块压缩的多级链：`{width, height, format, levels}`，`format` 为 `bc1`、`bc3`、`bc7`、`etc2-rgb8`、`etc2-rgba8` 或 `astc-4x4`。数据按存储的样子上传，在显存中保持压缩。`renderer.supportsCompressedFormat(format)` 报告设备是否接受某种格式；桌面 GPU 通常提供 BC，移动 GPU 提供 ETC2 和 ASTC。
+纹理源可以是块压缩的多级链：`{width, height, format, levels}`，`format` 为 `bc1`、`bc3`、`bc7`、`etc2-rgb8`、`etc2-rgba8` 或 `astc-4x4`。数据按存储的样子上传，在显存中保持压缩。`renderer.supportsCompressedFormat(format, colorSpace)` 报告设备是否接受某种格式的 `'srgb'` 或 `'linear'` 纹理，省略色彩空间时报告两者是否都接受；桌面 GPU 通常提供 BC，移动 GPU 提供 ETC2 和 ASTC。WebGL2 中 sRGB 的 BC1 和 BC3 需要单独的扩展，有些设备提供线性格式却缺少它。
 
 `parseKtx23D(bytes, options)` 读取 KTX2 容器。未压缩的 RGBA8 和上述块格式直接使用。显式提供的 `options.transcode` 优先处理超级压缩或未知格式，返回设备支持的像素或压缩链。未提供该回调时，读取器内置解开已知格式的 Zstandard 或 zlib 超级压缩，并在解码前校验每个纹理层级的实际字节数。Basis Universal 仍需要转码器。`loadTexture3D` 通过文件头识别 KTX2。
 
 `EXT_meshopt_compression` 由引擎自行解码：`decodeMeshopt3D` 用 TypeScript 实现了顶点、三角形和索引序列三种编码，以及八面体、四元数和指数三种过滤器，这类文件不需要任何额外选项即可加载。如果提供了 `decodeMeshopt` 钩子，则改用钩子，例如在文件非常大时换成 WebAssembly 解码器。KTX2 读取器还会解开包在可读层级外面的 Zstandard 和 zlib 超级压缩（`decompressZstd3D` 和 `inflate3D` 也已导出，可另作他用）；不支持 Zstandard 字典。格式参考包括 [KTX 2.0 规范](https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html)、[EXT_meshopt_compression 位流规范](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_meshopt_compression)、[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)、[RFC 1951](https://www.rfc-editor.org/rfc/rfc1951) 和 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)。
 
-`KHR_draco_mesh_compression` 和 Basis Universal 纹理（`KHR_texture_basisu`）仍然需要官方的 WebAssembly 解码器，引擎不附带它们。应用自行加载解码模块，再用适配函数包装：`decodeDraco: createDracoDecoder3D(dracoModule)`，`transcodeKtx2: createBasisTranscoder3D(basisModule, format => renderer.supportsCompressedFormat(format))`。Basis 适配函数会选择设备支持的最佳压缩格式，都不支持时退回普通 RGBA。文件要求 Draco 而没有提供钩子时，以 `WORLD3D_GLTF_UNSUPPORTED` 拒绝。两个适配函数按官方模块的公开接口编写，目前只用替身模块测试过，还没有在真实模块上运行。
+`KHR_draco_mesh_compression` 和 Basis Universal 纹理（`KHR_texture_basisu`）仍然需要官方的 WebAssembly 解码器，引擎不附带它们。应用自行加载解码模块，再用适配函数包装：`decodeDraco: createDracoDecoder3D(dracoModule)`，`transcodeKtx2: createBasisTranscoder3D(basisModule, (format, colorSpace) => renderer.supportsCompressedFormat(format, colorSpace))`。Basis 适配函数读取文件的色彩空间，选择设备在该色彩空间下支持的最佳压缩格式，都不支持时退回普通 RGBA。文件要求 Draco 而没有提供钩子时，以 `WORLD3D_GLTF_UNSUPPORTED` 拒绝。两个适配函数按官方模块的公开接口编写，目前只用替身模块测试过，还没有在真实模块上运行。
 
 表面扩展 `KHR_materials_transmission`、`KHR_materials_ior`、`KHR_materials_volume`、`KHR_materials_clearcoat` 和 `KHR_materials_sheen` 按各自的数值系数读取；这些扩展可能附带的纹理不会被使用。
 
@@ -268,7 +268,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 接过来的形状对每次查询和射线的回答都与原来的形状完全相同：`tests/world3d/world3d-mesh-transfer.test.mjs` 用一块 18 432 个三角形的地形，以 `structuredClone` 加转移（与 `postMessage` 的移动方式相同）验证了这一点。
 
-`world.raycast(origin, direction, maxDistance, mask)` 返回最近的实体刚体及命中点和法线，`world.overlapSphere(center, radius, mask)` 列出一个体积内的实体刚体。`world.shapeCast(shape, origin, direction, maxDistance, mask, quaternion)` 让球、胶囊、盒子、凸包或组合体沿单位方向移动，返回它最先碰到的实体刚体：移动的距离、接触点和朝向该形状的法线。它能发现从中间穿过的射线会漏掉的物体，相机防穿墙、近战挥砍和台阶探测都需要它。路径按不超过形状最薄处一半的步长前进，并在两步之间细化，因此比这个步长更薄的障碍物可能被越过；起点已在物体内部时返回距离零。`createCharacterController3D(world, options)` 是运动学胶囊：`move(dx, dy, dz)` 沿障碍物滑动，并报告 `isGrounded`、`groundNormal` 和 `groundBody`。
+`world.raycast(origin, direction, maxDistance, mask)` 返回最近的实体刚体及命中点和法线，`world.overlapSphere(center, radius, mask)` 列出一个体积内的实体刚体。`world.shapeCast(shape, origin, direction, maxDistance, mask, quaternion)` 让球、胶囊、盒子、凸包或组合体沿单位方向移动，返回它最先碰到的实体刚体：移动的距离、接触点和朝向该形状的法线。它能发现从中间穿过的射线会漏掉的物体，相机防穿墙、近战挥砍和台阶探测都需要它。路径按不超过形状最薄处一半的步长前进，并在两步之间细化，因此比这个步长更薄的障碍物可能被越过；起点已在物体内部时返回距离零。`createCharacterController3D(world, options)` 是运动学胶囊：`move(dx, dy, dz)` 沿障碍物滑动，并报告 `isGrounded`、`groundNormal` 和 `groundBody`。在 `slopeLimit` 以内的地面上，胶囊被竖直向上推出接触，因此为保持着地而向下按压时不会沿坡下滑，上坡行走也保持水平速度；墙面和更陡的坡沿其法线推出胶囊，使它从上面滑下。
 
 `createCharacterMotor3D(world, options)` 在这个胶囊上构建会行走和跳跃的角色。在 `world.step()` 之后调用 `motor.update(deltaSeconds, wishX, wishZ, jump)`，传入玩家期望的水平速度。它处理重力和跳跃（`jumpSpeed`，走出平台边缘后还有一小段 `coyoteTime` 可以起跳）、地面与空中的加速（`acceleration`、`airControl`），能走上不高于 `stepHeight` 的台阶，下台阶和下坡时贴住地面，头顶碰到天花板时停止上升。脚下的运动学或动力学刚体会带着角色移动，包括绕旋转平台转动；`motor.carriedYaw` 是应加到角色朝向上的转角，离开移动平台时保留平台的速度。走向动力学刚体时会以角色自身的速度推动它，推力上限为 `pushForce`。平台要用速度来移动，不要直接改写位置，这样角色才能知道平台的运动。低台阶靠胶囊的圆形底部爬上去，速度会变慢；较长的楼梯用斜坡碰撞体走起来更顺。`motor.teleport(x, y, z)` 重新放置角色并清除其运动状态。若任一坐标不是有限数值，位置与运动状态都保持原样。
 

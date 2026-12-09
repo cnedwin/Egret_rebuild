@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Release a shape mask when its node or the mask is disposed",
+    "body": "Disposing a node masked by `renderEffect.shapeMask` or `mask = sprite` now gives the mask back, so a mask on the stage that masks nothing else is drawn again instead of staying hidden. Disposing a mask that live nodes still use takes it out of their effects and keeps the effects' other parts: those nodes draw as unmasked and frames are still captured, where every later frame used to be refused. A disposed node also lets go of its effect and of what the shared capture kept for it. Image masks (`alphaMask`) keep their lease rule: a disposed mask Bitmap or a released lease still prevents a new capture."
+  },
+  "zh": {
+    "title": "节点或遮罩销毁时释放形状遮罩",
+    "body": "销毁由 `renderEffect.shapeMask` 或 `mask = sprite` 遮罩的节点时，现在会交还遮罩：舞台上不再遮罩其他节点的遮罩会重新画出，不再一直隐藏。销毁仍被活动节点使用的遮罩时，会把它从这些节点的效果中移除并保留效果的其余部分：这些节点按无遮罩绘制，帧照常捕获，而此前之后的每一帧都会被拒绝。被销毁的节点也会释放它的效果以及共享捕获为它保留的记录。图像遮罩（`alphaMask`）仍遵循租约规则：遮罩 Bitmap 已销毁或租约已释放时，仍不能进行新的捕获。"
+  }
+}

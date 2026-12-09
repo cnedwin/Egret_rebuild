@@ -18,7 +18,7 @@ const layer:TileMapLayer=tiles.layer('ground'),chunk:TileMapChunk|undefined=laye
 const info:TileInfo|undefined=tiles.tileAt('ground',1,2),props:TileMapProperties=tiles.propertiesOf(3),value:TileMapPropertyValue|undefined=props['solid'];void info;void value;
 tiles.setTile('ground',1,2,(5|0x80000000)>>>0);
 const cell:{readonly column:number;readonly row:number}=tiles.cellAt(10,20),origin:{readonly x:number;readonly y:number}=tiles.cellOrigin(1,2);void cell;void origin;
-const shown:number=tiles.cull({x:0,y:0,width:480,height:270});void shown;
+const shown:number=tiles.cull({x:0,y:0,width:480,height:270}),held:number=tiles.cull({x:0,y:0,width:480,height:270},{space:tiles.display});void shown;void held;
 // @ts-expect-error a tile map needs the images of its tilesets
 createTileMap({map});
 // @ts-expect-error a cell is two numbers

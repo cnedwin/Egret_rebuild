@@ -6,6 +6,7 @@ import { engineOf } from "./engineAffinity.js";
 import { EgretError } from "./EgretError.js";
 
 import type { RenderEffect2D } from "./renderEffect.js";
+import { forgetShapeMaskImage } from "./graphicsShape.js";
 import type { ShapeState } from "./graphicsShape.js";
 
 export interface Primitive {
@@ -37,13 +38,19 @@ export interface VisualState {
   sharedMaterial: SharedMaterial2D | null;
   renderBoundary: "none" | "isolate";
   renderEffect: RenderEffect2D | undefined;
-  /** How many nodes take this one as their shape mask. While any do, it is not drawn, as Egret hid a mask. */
-  maskUses: number;
+  /**
+   * The live nodes that take this one as their shape mask, or undefined when none does. While any does, it is not drawn,
+   * as Egret hid a mask.
+   */
+  maskUsers: Set<DisplayObject> | undefined;
   clipRect: Rectangle2D | undefined;
   primitives: Primitive[];
   /** What the node draws besides filled rectangles: triangles and a path, which Graphics alone writes. */
   shape: ShapeState | undefined;
-  /** What the shared capture keeps of this node between frames; the capture alone reads and writes it. */
+  /**
+   * What the shared capture keeps of this node between frames. The capture alone reads and writes it; disposing the node
+   * forgets it.
+   */
   sharedCapture: object | undefined;
   /** How many changes were recorded for this node, of any kind. It only grows. */
   changes: number;
@@ -143,7 +150,7 @@ export function registerVisual(node: DisplayObject): void {
     anchorOffsetY: 0,
     visible: true,
     renderEffect: undefined,
-    maskUses: 0,
+    maskUsers: undefined,
     sharedMaterial: null,
     renderBoundary: "none",
     clipRect: undefined,
@@ -157,6 +164,56 @@ export function registerVisual(node: DisplayObject): void {
 
 export function visualOf(node: DisplayObject): VisualState {
   return states.get(node)!;
+}
+
+/** `node` takes `mask` as its shape mask. While any live node does, the mask is not drawn. */
+export function takeShapeMask(mask: DisplayObject, node: DisplayObject): void {
+  const state = visualOf(mask);
+  (state.maskUsers ??= new Set()).add(node);
+  recordVisualChange(mask, VISUAL_APPEARANCE);
+}
+
+/** `node` no longer takes `mask`. A mask that no node takes is drawn again; a disposed one has no users left. */
+export function releaseShapeMask(mask: DisplayObject, node: DisplayObject): void {
+  const state = visualOf(mask),
+    users = state.maskUsers;
+  if (users === undefined || !users.delete(node)) return;
+  if (users.size === 0) state.maskUsers = undefined;
+  recordVisualChange(mask, VISUAL_APPEARANCE);
+}
+
+/** An effect as `mask = null` leaves it: its other parts when any of them does something, and none otherwise. */
+function withoutShapeMask(effect: RenderEffect2D): RenderEffect2D | undefined {
+  const { shapeMask: _mask, ...rest } = effect;
+  return Object.keys(rest).some(key => key !== "blurRadius" || rest.blurRadius !== 0) ? Object.freeze(rest) : undefined;
+}
+
+/**
+ * What a node lets go of when it is disposed, once it is terminal; no callback runs here. Its effect goes, so the shape
+ * mask it took is drawn again once no other node takes it. As a mask, it stops masking: each node it masked keeps the
+ * rest of its effect, as `mask = null` would leave it, and draws as unmasked. What the capture kept of it is forgotten.
+ */
+export function releaseVisualReferences(node: DisplayObject): void {
+  const state = readRevisionState(node);
+  if (state === undefined) return;
+  const effect = state.renderEffect;
+  if (effect !== undefined) {
+    state.renderEffect = undefined;
+    recordVisualChange(node, VISUAL_APPEARANCE);
+    if (effect.shapeMask !== undefined) releaseShapeMask(effect.shapeMask, node);
+  }
+  const users = state.maskUsers;
+  state.maskUsers = undefined;
+  if (users !== undefined)
+    for (const user of users) {
+      const held = visualOf(user),
+        masked = held.renderEffect;
+      if (masked?.shapeMask !== node) continue;
+      held.renderEffect = withoutShapeMask(masked);
+      recordVisualChange(user, VISUAL_APPEARANCE);
+    }
+  forgetShapeMaskImage(node);
+  state.sharedCapture = undefined;
 }
 
 type AnchorAxis = "anchorOffsetX" | "anchorOffsetY";

@@ -17,10 +17,13 @@ const tiles = scope.use(createTileMap({ map, textures: { terrain: terrainLease, 
 world.addChild(tiles.display);
 
 function frame() {
-  tiles.cull(camera.snapshot().view);   // only what can be seen
+  // Only what can be seen: what the camera shows, turned and shaken, taken from the world into the map.
+  tiles.cull(camera.snapshot().visible, { space: world });
   engine.renderSharedFrame(frameOptions);
 }
 ```
+
+Before December 9, 2026 this recipe read `tiles.cull(camera.snapshot().view)`. That rectangle is the view before any shake and rotation, and `cull` took it in the map's own units, wherever the map was placed in the world: a turned or shaking camera, or a map moved, scaled or turned inside the world, hid chunks that could still be seen at the corners and edges. The [camera's](camera-2d.md) `visible` rectangle holds all that is shown, and `space` names whose units it is in.
 
 ## What is read
 
@@ -49,6 +52,7 @@ function frame() {
 | `tiles.propertiesOf(gid)` | What a tile says of itself, such as whether it is solid |
 | `tiles.cellAt(x, y)`, `tiles.cellOrigin(column, row)` | The cell under a point of the map, and the corner of a cell |
 | `tiles.cull(view)` | Shows only the chunks that meet a rectangle of the map, allowing for tiles taller or wider than a cell, and says how many show |
+| `tiles.cull(view, { space })` | The same for a rectangle in the units of `space`: the map's display or a display object that holds it, such as the world a camera moves. The rectangle is taken into each tile layer's own units through the place, scale and turn the map and its layers are drawn with now, and a layer is culled by the upright box round it there. A layer scaled to nothing shows no chunk. A `space` that does not hold the map is refused with `TILEMAP_OPTIONS_INVALID` |
 | `tiles.layer(name).chunks` | Each chunk with its meshes, their geometry and how many tiles they draw |
 
 A global id carries its flips in its top three bits (`TILE_FLIP_MASK`), as Tiled writes it. The map is drawn on the shared renderer as `Mesh2D` nodes; nothing of it is drawn on a canvas of the page.
@@ -69,8 +73,8 @@ A global id carries its flips in its top three bits (`TILE_FLIP_MASK`), as Tiled
 
 | What | Where | Result |
 | --- | --- | --- |
-| The importer: tilesets, layers, groups, objects, base64, infinite maps, tilesets of their own files, every refusal and its edges; the drawn map: chunks, meshes per tileset, the cut of each tile past margins and spacing, flips, tall tiles, reading and changing cells, culling, infinite layers, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/gameplay/tilemap.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/tilemap.test.mjs) | 14 cases |
-| Every comparison, boolean and logical operator of the two built modules changed one at a time | Node | 226 changes, 212 caught. The 14 left are loop bounds where the extra step reads nothing, limits of sixteen million cells that were not built, a tileset boundary where the next set begins, and option checks where another check refuses the same value |
+| The importer: tilesets, layers, groups, objects, base64, infinite maps, tilesets of their own files, every refusal and its edges; the drawn map: chunks, meshes per tileset, the cut of each tile past margins and spacing, flips, tall tiles, reading and changing cells, culling, infinite layers, culling by what a turned and shaking camera shows through a map moved, scaled and turned in the world, a strict TypeScript consumer with five refused misuses, and the exports | Node, [`tests/gameplay/tilemap.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/tilemap.test.mjs) | 15 cases |
+| Every comparison, boolean and logical operator of the two built modules changed one at a time, before `cull` took a `space` | Node | 226 changes, 212 caught. The 14 left are loop bounds where the extra step reads nothing, limits of sixteen million cells that were not built, a tileset boundary where the next set begins, and option checks where another check refuses the same value |
 | The example: the first frame read from the canvas, walls and the river that stop the disciple, the camera to the edge of the map with chunks culled, the whole yard zoomed out, flowers planted and taken away by a press, the trees layer hidden, real-time keys, a tap on a phone profile | Headless Chromium 153, software WebGL2 | 8 scenarios |
 | A map saved by Tiled itself; a hardware GPU; a real phone | — | Not run |
 

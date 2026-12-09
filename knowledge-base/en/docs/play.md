@@ -269,7 +269,7 @@ for (const block of blocks) {
 | Call | Does |
 | --- | --- |
 | `game.after(seconds, fn)` | Calls `fn` once, after that much play. It returns a function that calls it off |
-| `game.every(seconds, fn)` | Calls `fn` again and again. It returns a function that ends it |
+| `game.every(seconds, fn)` | Calls `fn` again and again, that much play apart, once for every time it falls due. It returns a function that ends it |
 | `game.tween(sprite).to({ x: 100, alpha: 0 }, 0.3, 'quadOut')` | Moves numbers of an object over time, from what they are. It starts by itself. Chain `.to`, `.wait(seconds)`, `.call(fn)`, `.loop(times)` and `.onFinish(fn)`. Easings: `linear`, `quadIn`, `quadOut`, `quadInOut`, `cubicOut`, `backOut`, `elasticOut`, `bounceOut` and the rest of [`animate`](api-reference.md)'s |
 | `await game.tween(sprite).to({ y: 200 }, 0.2).done` | Waits for a tween to finish, so steps can follow one another in an `async` function |
 | `await game.wait(seconds)` | Waits for that much play |
@@ -279,6 +279,12 @@ for (const block of blocks) {
 | `game.restart()` | Removes everything in the world and the `ui` layer, calls off timers and tweens, and runs `setup` again |
 
 Use these and not `setTimeout`: they stop with a pause, a hit stop and a hidden tab, as the game does.
+
+### Repeats in a long step
+
+A timer is called in the step in which its time comes, after the tweens and before `update`. One step can hold several calls of a repeat: at a `timeScale` of 8 a frame of a sixtieth of a second is more than a tenth of a second of play, and a frame that took long is played as one step of up to a tenth of a second, times the time scale. The repeat is then called once for each time it fell due, in order, and the next call keeps its phase, so the calls keep pace with `game.time`. At most 1,000 calls of one repeat are made in one step, which no step of play reaches; past that, the calls due are left out and the next comes in phase. A timer made in a callback waits for the next step. A callback that pauses the game or stops it with `hitStop` ends the calls of that step, and those still due come when play goes on; one that restarts or closes the game ends them for good.
+
+Until December 9, 2026, a repeat was called at most once a step and began its next interval from the end of that step, so at a high time scale or after a long frame it lost calls and drifted from its phase. Build the workspace and run `node tests/web/play-timers-browser.mjs <absolute Playwright index.mjs> <new absolute output directory> <absolute browser executable>`. The fixture starts Play in a real browser, with the browser's own frames, and counts the calls of a repeat at the end of every step against the times that fell due: at a time scale of 8, and after updates that hold the page a quarter of a second. It also checks that a timer made in a callback is called in the next step, and that a repeat that ends itself, restarts the game or closes it is called no more. On December 9, 2026, headless Chromium 156 with SwiftShader WebGL2 on Windows, driven by Playwright 1.65.0, passed all 12 checks. With the engine before this change the first check failed: at a time scale of 8 the repeat of a hundredth of a second was called once a step, 39 times in 39 steps, and after a long frame no step held more than one call.
 
 ## Effects of a hit
 

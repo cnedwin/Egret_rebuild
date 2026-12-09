@@ -509,3 +509,92 @@ test('a decal on a skinned mesh keeps the bones that move the surface', () => {
   }
   assert.ok(geometry.getAttribute('joints'));
 });
+
+test('a cloned skinned character moves on its own bones', () => {
+  const { root, mesh, bones, sway } = rig();
+  const decal = createDecal3D(mesh, createStandardMaterial3D({}), {
+    position: [...root.localToWorld([0, 0, 0], [0.25, 1.5, 0])],
+    normal: [Math.cos(0.7), 0, -Math.sin(0.7)],
+    width: 0.6,
+    height: 0.6,
+    depth: 0.5
+  });
+  const twin = root.clone();
+  const body = twin.getObjectByName('body'),
+    skin = body.skeleton;
+  // The copy gets a skeleton of its own copied bones, in the same order and with the same bind data.
+  assert.notEqual(skin, mesh.skeleton);
+  assert.deepEqual(
+    skin.bones.map(bone => bone.name),
+    bones.map(bone => bone.name)
+  );
+  skin.bones.forEach((bone, i) => {
+    assert.notEqual(bone, bones[i]);
+    assert.equal(twin.getObjectByName(bone.name), bone);
+  });
+  assert.deepEqual([...skin.inverseBindMatrices], [...mesh.skeleton.inverseBindMatrices]);
+  assert.deepEqual([...body.bindMatrix], [...mesh.bindMatrix]);
+  // A second skinned mesh on the same skeleton, here the decal, shares the copy's one new skeleton.
+  const decalCopy = body.children.find(child => child.name === 'decal');
+  assert.notEqual(decalCopy, decal);
+  assert.equal(decalCopy.skeleton, skin);
+  assert.equal(decal.skeleton, mesh.skeleton);
+
+  // Stand the copy elsewhere and drive each character with its own mixer at its own time.
+  twin.setPosition(-4, 0, 3).setRotation(0, -1.2, 0);
+  const left = new AnimationMixer3D(root),
+    right = new AnimationMixer3D(twin);
+  left.clipAction(sway).play();
+  right.clipAction(sway).play();
+  left.update(0.25);
+  right.update(0.75);
+  // Each draws as a fresh character built and posed the same way, placed where it stands.
+  const expect = (position, rotation, time) => {
+    const fresh = rig();
+    fresh.root.setPosition(...position).setRotation(0, rotation, 0);
+    const mixer = new AnimationMixer3D(fresh.root);
+    mixer.clipAction(fresh.sway).play();
+    mixer.update(time);
+    fresh.root.updateWorldMatrices();
+    fresh.mesh.skeleton.update(1);
+    return fresh.mesh;
+  };
+  root.updateWorldMatrices();
+  twin.updateWorldMatrices();
+  mesh.skeleton.update(1);
+  skin.update(1);
+  const reference = [expect([5, 1, -2], 0.7, 0.25), expect([-4, 0, 3], -1.2, 0.75)];
+  for (const [actual, wanted] of [
+    [mesh, reference[0]],
+    [body, reference[1]]
+  ]) {
+    actual.skeleton.boneMatrices.forEach((value, i) => close(value, wanted.skeleton.boneMatrices[i]));
+    for (let i = 0; i < 3; i++) close(actual.worldBoundingSphere[i], wanted.worldBoundingSphere[i]);
+  }
+  // The two poses differ, so neither character follows the other.
+  assert.ok(Math.abs(mesh.skeleton.boneMatrices[32 + 12] - skin.boneMatrices[32 + 12]) > 0.5);
+});
+
+test('a clone keeps the skeleton of bones it did not copy', () => {
+  const { root, mesh, bones } = rig();
+  // Cloning the mesh alone copies its bones, which hang under it.
+  assert.notEqual(mesh.clone().skeleton, mesh.skeleton);
+  // A mesh whose bones live outside the copied subtree keeps drawing from those bones.
+  const outside = new Mesh3D(mesh.geometry, mesh.material);
+  root.addChild(outside);
+  outside.bind(mesh.skeleton);
+  const copy = outside.clone();
+  assert.equal(copy.skeleton, mesh.skeleton);
+  // With some bones inside and some outside, only those inside are replaced.
+  const holder = new Object3D(),
+    inner = new Bone3D();
+  inner.name = 'inner';
+  holder.addChild(inner);
+  const mixed = new Mesh3D(mesh.geometry, mesh.material);
+  holder.addChild(mixed);
+  mixed.bind(new Skeleton3D([bones[0], inner]));
+  const held = holder.clone(),
+    mixedCopy = held.children[1];
+  assert.deepEqual(mixedCopy.skeleton.bones, [bones[0], held.children[0]]);
+  assert.equal(mixed.skeleton.bones[1], inner);
+});

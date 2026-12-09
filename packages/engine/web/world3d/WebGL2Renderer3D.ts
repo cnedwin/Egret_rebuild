@@ -17,7 +17,7 @@ import type { PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js'
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import { CubeTexture3D, RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D } from '../../rendering/world3d/Texture3D.js';
+import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
@@ -1538,9 +1538,17 @@ export class WebGL2Renderer3D implements Renderer3D {
     for (const entry of this.#materialPrograms.values()) entry.unsubscribe();
     this.#materialPrograms.clear();
   }
-  /** True when textures in this compressed format can be used on this device. */
-  supportsCompressedFormat(format: CompressedFormat3D): boolean {
-    return this.#resources.compressedFormat(format, false) !== undefined;
+  /**
+   * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
+   * spaces when it is left out. BC1 and BC3 need an extension of their own for sRGB textures, which some devices
+   * lack while offering the linear formats.
+   */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    const resources = this.#resources;
+    if (colorSpace !== undefined) return resources.compressedFormat(format, colorSpace === 'srgb') !== undefined;
+    return (
+      resources.compressedFormat(format, false) !== undefined && resources.compressedFormat(format, true) !== undefined
+    );
   }
   /** Release every GPU object and detach from the canvas. Idempotent. */
   dispose(): void {

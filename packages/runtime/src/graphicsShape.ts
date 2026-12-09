@@ -962,6 +962,10 @@ interface KeptMask {
   readonly value: ShapeMaskImage;
 }
 const keptMasks = new WeakMap<object, KeptMask>();
+/** A disposed mask keeps no image, even while the application still holds the node. */
+export function forgetShapeMaskImage(mask: object): void {
+  keptMasks.delete(mask);
+}
 /** How far an even change of size may go before the image is drawn again: an eighth of an octave either way. */
 const STRETCH = 2 ** (1 / 8);
 /**
