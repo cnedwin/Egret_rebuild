@@ -27,8 +27,7 @@ const sideNames=['R','L'] as const;
 function limbs(m:ModelBuilder,p:Skeleton,b:Bind,scale:number,material:number,boot:number){
  for(const side of sideNames){const d=side==='R'?-1:1,th='thigh'+side as Joint,sh='shin'+side as Joint,arm='arm'+side as Joint,el='elbow'+side as Joint,hand='hand'+side as Joint;
    const foot:Vec3=[p[sh][0]+d*.035,.08,p[sh][2]-.04];
-   // 负钟君的宽裤整个裹住大腿，不另做股骨。
-   if(p!==skeletons.bell)b(th,'股骨',m.limb(p[th],p[sh],.13*scale,material,{end:.095*scale,sides:6}));
+   // 盏使的腿瓷、檐羽的长袍和负钟君的宽裤都整个裹住大腿，所以不另做股骨，腿从膝下的胫骨起。
    b(sh,'胫骨',m.limb(p[sh],foot,(p===skeletons.cup?.083:.115)*scale,boot,{end:(p===skeletons.cup?.058:.077)*scale,sides:6}));
    b(sh,'足座',m.box(.20*scale,.14,.31*scale,boot,{bevel:.035}).ground().move(foot[0],0,foot[2]+.04));
    const longSleeve=p===skeletons.eave;
@@ -90,7 +89,8 @@ function winch(m:ModelBuilder,p:Skeleton,b:Bind){
  b('spine','绞盘底',m.box(.65,.11,.34,guardianWood,{bevel:.04}).at(0,.72,-.10));
  b('spine','卷轴',m.limb([-.38,.88,-.10],[.38,.88,-.10],.035,guardianGold,{sides:6}));
  b('spine','铜盘毂',m.prism(.145,.47,guardianGold,10).turn(0,0,90).at(0,.88,-.10));
- for(let i=0;i<9;i++)b('spine','盘缆绳股'+i,m.prism(.145,.045,0xaf8b57,10).turn(0,0,90).at(-.20+i*.05,.88,-.10));
+ // 缆绳一圈圈缠在铜盘毂外面，比毂粗一点才露得出来。
+ for(let i=0;i<9;i++)b('spine','盘缆绳股'+i,m.prism(.162,.045,0xaf8b57,10).turn(0,0,90).at(-.20+i*.05,.88,-.10));
  for(const d of [-1,1]){
    b('spine','卷筒缘'+d,m.prism(.19,.04,guardianWood,10).turn(0,0,90).at(d*.25,.88,-.10));
    b('spine','轴架'+d,m.limb([d*.27,.64,-.10],[d*.27,1.06,-.10],.037,guardianGold,{sides:5}));
@@ -143,13 +143,17 @@ function eave(m:ModelBuilder,p:Skeleton,b:Bind){
  for(let tier=0;tier<2;tier++){const y=1.81+tier*.13,r=tier?.39:.40,top=tier?.045:.16;
  for(let i=0;i<8;i++){const a=i*Math.PI/4,n=a+Math.PI/4,pt=(t:number,rad:number,h:number):Vec3=>[Math.sin(t)*rad,h,Math.cos(t)*rad*.83];
  b('head','瓦帽'+tier+'-'+i,m.hull([pt(a,r,y+.045*Math.abs(Math.sin(2*a))),pt(n,r,y+.045*Math.abs(Math.sin(2*n))),pt(a,r*.63,y+.045),pt(n,r*.63,y+.045),pt(a,top,y+.12),pt(n,top,y+.12)],guardianInk));}}
+ // 帽圈坐在脊兽面顶上、藏在下层瓦檐下面，托住两层瓦帽和帽脊芯，帽子才不悬空。
+ b('head','帽圈',m.prism(.168,.12,guardianInk,8).scale(1,1,.83).at(0,1.86,0));
  b('head','帽脊芯',m.prism(.042,.27,guardianGold,7).at(0,1.995,0));
- b('head','宝顶',m.ball(.027,guardianGold,1).at(0,2.105,0));
+ // 宝顶比帽脊芯粗，包住它的顶端，帽子不因此变高，设定图的上色仍然对得上。
+ b('head','宝顶',m.ball(.052,guardianGold,1).at(0,2.078,0));
  // Five overlapping courses form the long asymmetric tile mantle.
  for(let tier=0;tier<5;tier++)for(let i=0;i<7;i++){
  const a=-1.8+i*.52,n=a+.52,upper=1.51-tier*.22,lower=upper-.30,r=.25+tier*.012,edge=.38+tier*.006;
  const pt=(t:number,rad:number,y:number):Vec3=>[Math.sin(t)*rad,y,-Math.cos(t)*rad*.90];
- b('spine','叠瓦披'+tier+'-'+i,m.hull([pt(a,r,upper),pt(n,r,upper),pt(a,edge,lower+.025),pt(n,edge,lower),pt((a+n)/2,edge+.012,lower+.13)],tier%2?guardianWood:0x936346));
+ // 每片瓦朝里有一面，下一层瓦的上沿顶着它，五层瓦连成一整件披肩。
+ b('spine','叠瓦披'+tier+'-'+i,m.hull([pt(a,r,upper),pt(n,r,upper),pt(a,r+.02,lower+.10),pt(n,r+.02,lower+.10),pt(a,edge,lower+.025),pt(n,edge,lower),pt((a+n)/2,edge+.012,lower+.13)],tier%2?guardianWood:0x936346));
  }
  for(const side of sideNames){const d=side==='R'?-1:1,hand='hand'+side as Joint;b(hand,'檐刃',m.limb(p[hand],[d*.73,1.21,d<0?1.01:.75],.065,steel,{end:.007,sides:4})).held();}
 }
