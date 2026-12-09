@@ -153,7 +153,7 @@ Host 已经取得画布之后的 WebGPU 失败（它自己的设备、限制或�
 
 浏览器可能收回游戏的 WebGL2 上下文或 WebGPU 设备：驱动重置、GPU 进程重启或手机内存不足时都会这样。WebGL2 Host 在浏览器归还上下文后恢复它。游戏的 WebGPU Host 会自己创建新设备：设备归游戏所有，只要页面有恢复所需读取的 `GPUDevice` 接口（所有支持 WebGPU 的浏览器都有），Host 就以[自动恢复](resource-recovery-contract.md#稳定-host-与代次恢复)创建。
 
-在此期间循环照常继续。时间、`update` 和输入照常推进，不绘制任何东西，屏幕保留上一幅画面；`onFrameTiming` 把这样的一轮报告为 `retained`，把丢失发生时正在绘制的那一帧报告为 `refused`，且不报错。恢复后的第一帧完整绘制，图片从 Engine 保留的副本重新上传，`renderMode: 'on-demand'` 也是如此。保留的图层会失效，见[下文](#保留在-gpu-中的背景显式启用)。没能恢复的丢失（WebGL2 Host 的恢复期限已过，或 WebGPU Host 唯一一次重建设备的尝试失败）会作为下一帧的失败告知 `onError`，并停止循环。
+在此期间循环照常继续。时间、`update` 和输入照常推进，不绘制任何东西；在 Host 恢复之前，浏览器可能把画布显示为空白。`onFrameTiming` 把这样的一轮报告为 `retained`，把丢失发生时正在绘制的那一帧报告为 `refused`，且不报错。恢复后的第一帧完整绘制，图片从 Engine 保留的副本重新上传，`renderMode: 'on-demand'` 也是如此。保留的图层会失效，见[下文](#保留在-gpu-中的背景显式启用)。没能恢复的丢失（WebGL2 Host 的恢复期限已过，或 WebGPU Host 唯一一次重建设备的尝试失败）会作为下一帧的失败告知 `onError`，并停止循环。
 
 ## 面板
 

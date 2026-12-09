@@ -816,7 +816,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       host,
       frame: frameNow,
       ...(revision === undefined
-        ? // While the Host restores its context or device, the frame shown is kept; time and input still advance.
+        ? // While the Host restores its context or device, nothing is drawn; time and input still advance.
           { shouldRender: () => !restoring() }
         : {
             shouldRender: () => {
