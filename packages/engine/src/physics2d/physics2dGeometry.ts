@@ -178,6 +178,157 @@ export function meet(a: Placed, b: Placed): Meeting | undefined {
   }
   return { nx: nx + 0, ny: ny + 0, depth };
 }
+/** An edge of a polygon from (x1, y1) to (x2, y2), and the corner of it furthest along the way it was chosen for. */
+interface Edge {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly fx: number;
+  readonly fy: number;
+}
+/** The edge of a polygon that faces a direction most squarely: of the two edges at its furthest corner, the one more across it. */
+function facing(shape: Placed, dx: number, dy: number): Edge {
+  const n = shape.points.length / 2;
+  let best = 0,
+    far = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const d = shape.points[i * 2]! * dx + shape.points[i * 2 + 1]! * dy;
+    if (d > far) {
+      far = d;
+      best = i;
+    }
+  }
+  const p = (best + n - 1) % n,
+    q = (best + 1) % n;
+  const vx = shape.points[best * 2]!,
+    vy = shape.points[best * 2 + 1]!,
+    px = shape.points[p * 2]!,
+    py = shape.points[p * 2 + 1]!,
+    qx = shape.points[q * 2]!,
+    qy = shape.points[q * 2 + 1]!;
+  const before = Math.abs((vx - px) * dx + (vy - py) * dy) / (Math.hypot(vx - px, vy - py) || 1),
+    after = Math.abs((qx - vx) * dx + (qy - vy) * dy) / (Math.hypot(qx - vx, qy - vy) || 1);
+  return after <= before
+    ? { x1: vx, y1: vy, x2: qx, y2: qy, fx: vx, fy: vy }
+    : { x1: px, y1: py, x2: vx, y2: vy, fx: vx, fy: vy };
+}
+/** The part of a segment, as four numbers, where `ux * x + uy * y >= offset`. */
+function clipSegment(segment: readonly number[], ux: number, uy: number, offset: number): number[] {
+  const out: number[] = [],
+    d1 = segment[0]! * ux + segment[1]! * uy - offset,
+    d2 = segment[2]! * ux + segment[3]! * uy - offset;
+  if (d1 >= 0) out.push(segment[0]!, segment[1]!);
+  if (d2 >= 0) out.push(segment[2]!, segment[3]!);
+  if (d1 * d2 < 0) {
+    const t = d1 / (d1 - d2);
+    out.push(segment[0]! + (segment[2]! - segment[0]!) * t, segment[1]! + (segment[3]! - segment[1]!) * t);
+  }
+  return out;
+}
+/**
+ * Where two polygons touch: the edge of one that faces the normal most squarely is the reference, the facing edge of
+ * the other is cut to its length, and each end of that inside the reference shape is a point, moved halfway back to
+ * the reference edge. Empty when the cut leaves nothing, for the caller's single deepest point.
+ */
+function polygonContact(a: Placed, b: Placed, nx: number, ny: number): number[] {
+  const first = facing(a, nx, ny),
+    second = facing(b, -nx, -ny);
+  const across = (edge: Edge): number =>
+    Math.abs((edge.x2 - edge.x1) * nx + (edge.y2 - edge.y1) * ny) /
+    (Math.hypot(edge.x2 - edge.x1, edge.y2 - edge.y1) || 1);
+  const flip = across(second) < across(first),
+    reference = flip ? second : first,
+    incident = flip ? first : second;
+  const length = Math.hypot(reference.x2 - reference.x1, reference.y2 - reference.y1);
+  if (length === 0) return [];
+  const ux = (reference.x2 - reference.x1) / length,
+    uy = (reference.y2 - reference.y1) / length;
+  let segment = clipSegment(
+    [incident.x1, incident.y1, incident.x2, incident.y2],
+    ux,
+    uy,
+    ux * reference.x1 + uy * reference.y1
+  );
+  if (segment.length < 4) return [];
+  segment = clipSegment(segment, -ux, -uy, -(ux * reference.x2 + uy * reference.y2));
+  if (segment.length < 4) return [];
+  // The reference edge's normal, out of its own shape toward the other.
+  let mx = uy,
+    my = -ux;
+  if ((mx * nx + my * ny) * (flip ? -1 : 1) < 0) {
+    mx = -mx;
+    my = -my;
+  }
+  const face = mx * reference.x1 + my * reference.y1,
+    out: number[] = [];
+  for (let i = 0; i < segment.length; i += 2) {
+    const px = segment[i]!,
+      py = segment[i + 1]!,
+      depth = face - (mx * px + my * py);
+    if (depth >= 0) out.push(px + (mx * depth) / 2, py + (my * depth) / 2);
+  }
+  return out;
+}
+/**
+ * Where two shapes that meet touch, in the world, as x, y pairs: one point, or two where an edge lies along an edge.
+ * Each is halfway through the overlap along the normal from the first to the second.
+ */
+export function contactPoints(a: Placed, b: Placed, meeting: Meeting): number[] {
+  const { nx, ny, depth } = meeting;
+  if (a.kind === 'circle') {
+    const reach = a.radius - depth / 2;
+    return [a.x + nx * reach, a.y + ny * reach];
+  }
+  if (b.kind === 'circle') {
+    const reach = b.radius - depth / 2;
+    return [b.x - nx * reach, b.y - ny * reach];
+  }
+  const points = polygonContact(a, b, nx, ny);
+  if (points.length > 0) return points;
+  // The corner of the second that reaches deepest into the first, halfway back out.
+  const deepest = facing(b, -nx, -ny);
+  return [deepest.fx + (nx * depth) / 2, deepest.fy + (ny * depth) / 2];
+}
+/** For a point inside a shape: the shortest way out of it, as a unit direction, and how far that is. */
+export function exitOf(shape: Placed, x: number, y: number): Meeting {
+  if (shape.kind === 'circle') {
+    const dx = x - shape.x,
+      dy = y - shape.y,
+      distance = Math.hypot(dx, dy);
+    // From the centre every way is as short; down is chosen, as for two circles at one place.
+    if (distance === 0) return { nx: 0, ny: 1, depth: shape.radius };
+    return { nx: dx / distance + 0, ny: dy / distance + 0, depth: Math.max(0, shape.radius - distance) };
+  }
+  const n = shape.points.length / 2,
+    [cx, cy] = centre(shape);
+  let best = Infinity,
+    bx = 0,
+    by = 1;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n,
+      px = shape.points[i * 2]!,
+      py = shape.points[i * 2 + 1]!,
+      ex = shape.points[j * 2]! - px,
+      ey = shape.points[j * 2 + 1]! - py,
+      length = Math.hypot(ex, ey);
+    if (length === 0) continue;
+    let ox = ey / length,
+      oy = -ex / length;
+    // The outward normal of the edge, away from the middle of the polygon.
+    if ((px - cx) * ox + (py - cy) * oy < 0) {
+      ox = -ox;
+      oy = -oy;
+    }
+    const distance = (px - x) * ox + (py - y) * oy;
+    if (distance < best) {
+      best = distance;
+      bx = ox;
+      by = oy;
+    }
+  }
+  return { nx: bx + 0, ny: by + 0, depth: Math.max(0, best) };
+}
 function centre(shape: Placed): [number, number] {
   if (shape.kind === 'circle') return [shape.x, shape.y];
   let x = 0,

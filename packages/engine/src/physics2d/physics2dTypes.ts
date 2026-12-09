@@ -104,7 +104,7 @@ export interface PhysicsJoint {
   /** How far apart its anchors are now. */
   distance(): number;
 }
-/** Two bodies that began or ended touching, with the normal between them. */
+/** Two bodies that began or ended touching, with the normal between them and the points where they touch. */
 export interface PhysicsContact {
   readonly type: 'begin' | 'end';
   readonly a: PhysicsBody;
@@ -113,6 +113,13 @@ export interface PhysicsContact {
   readonly normal: PhysicsVector;
   /** One of the two is a sensor: nothing was pushed. */
   readonly sensor: boolean;
+  /** How many points they touch at: 1, or 2 where an edge of one lies along an edge of the other. */
+  readonly pointCount: number;
+  /**
+   * Where they touch, in world units, at the same moment as the normal: each point is halfway through the overlap
+   * along the normal. A box resting on the ground touches at its two bottom corners; a ball, at one point.
+   */
+  readonly points: readonly PhysicsVector[];
 }
 /** What a ray hit: the body, where, its normal, and how far along the ray. */
 export interface PhysicsRayHit {
@@ -189,7 +196,8 @@ export interface PhysicsWorld {
   /**
    * Told each contact that begins and ends, after the step it happened in, once that step is done. A listener may change
    * the world: add and remove bodies and joints, push bodies, change their kind. What it changes takes effect from the
-   * next step, and a body it removes tells the end of its contacts at once. It may not call `step`.
+   * next step, and a body it removes tells the end of its contacts at once. It may not call `step`. A listener that
+   * disposes the world ends the telling: no other listener or contact is told after it.
    */
   onContact(listener: (contact: PhysicsContact) => void): () => void;
   /** The bodies whose shapes hold a point, or meet a rectangle. */
@@ -198,6 +206,35 @@ export interface PhysicsWorld {
     rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
     mask?: number
   ): readonly PhysicsBody[];
+  /**
+   * The bodies `queryPoint` finds, in its order, each with its shape, the point, and the shortest way out of the shape
+   * for that point: a unit `normal` and how far, `depth`.
+   */
+  queryPointHits(
+    x: number,
+    y: number,
+    mask?: number
+  ): readonly {
+    readonly body: PhysicsBody;
+    readonly shape: PhysicsShape;
+    readonly point: PhysicsVector;
+    readonly normal: PhysicsVector;
+    readonly depth: number;
+  }[];
+  /**
+   * The bodies `queryRect` finds, in its order, each with its shape, the point where the rectangle touches it, halfway
+   * through their overlap, and the shortest way out of the shape for the rectangle: a unit `normal` and how far, `depth`.
+   */
+  queryRectHits(
+    rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    mask?: number
+  ): readonly {
+    readonly body: PhysicsBody;
+    readonly shape: PhysicsShape;
+    readonly point: PhysicsVector;
+    readonly normal: PhysicsVector;
+    readonly depth: number;
+  }[];
   /** The first body a segment meets, sensors left out. */
   raycast(from: PhysicsVector, to: PhysicsVector, mask?: number): PhysicsRayHit | undefined;
   /** Moves a body by a distance at once, sliding along what is solid instead of passing into it. For characters. */

@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { DisplayObject, EgretError } from '@egret/runtime';
-import { areaOf, boxesMeet, boxOf, cast, convex, holds, meet, place } from './physics2dGeometry.js';
-import type { Box, Placed } from './physics2dGeometry.js';
+import {
+  areaOf,
+  boxesMeet,
+  boxOf,
+  cast,
+  contactPoints,
+  convex,
+  exitOf,
+  holds,
+  meet,
+  place
+} from './physics2dGeometry.js';
+import type { Box, Meeting, Placed } from './physics2dGeometry.js';
 import type {
   PhysicsBody,
   PhysicsBodyKind,
@@ -67,7 +78,19 @@ interface Touch {
   nx: number;
   ny: number;
   readonly sensor: boolean;
+  /** The shapes as they met and how deep; the points are worked out from them only when the contact is told. */
+  readonly pa: Placed;
+  readonly pb: Placed;
+  readonly depth: number;
 }
+/** A hit of a point or rectangle query. */
+type QueryHit = {
+  readonly body: PhysicsBody;
+  readonly shape: PhysicsShape;
+  readonly point: PhysicsVector;
+  readonly normal: PhysicsVector;
+  readonly depth: number;
+};
 const SLOP = 0.01,
   CORRECTION = 0.8;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -560,10 +583,12 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       now = new Map<string, Touch>();
     const solid: { a: Body; b: Body; nx: number; ny: number; depth: number }[] = [];
     for (const [a, b] of found) {
-      const meeting = meet(shapeOf(a), shapeOf(b));
+      const pa = shapeOf(a),
+        pb = shapeOf(b),
+        meeting = meet(pa, pb);
       if (meeting === undefined) continue;
       const sensor = a.sensor || b.sensor;
-      now.set(a.id + ':' + b.id, { a, b, nx: meeting.nx, ny: meeting.ny, sensor });
+      now.set(a.id + ':' + b.id, { a, b, nx: meeting.nx, ny: meeting.ny, sensor, pa, pb, depth: meeting.depth });
       if (!sensor && (a.kind === 'dynamic' || b.kind === 'dynamic')) solid.push({ a, b, ...meeting });
     }
     // Speeds first, in rounds, so that a stack settles; then the places, so that nothing stays inside another.
@@ -625,40 +650,39 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       }
     for (let pass = 0; pass < 3; pass++) for (const joint of joints) holdPlace(joint);
     const told: PhysicsContact[] = [];
-    for (const [key, touch] of now)
-      if (!touching.has(key))
-        told.push(
-          Object.freeze({
-            type: 'begin',
-            a: touch.a.face,
-            b: touch.b.face,
-            normal: Object.freeze({ x: touch.nx, y: touch.ny }),
-            sensor: touch.sensor
-          })
-        );
-    for (const [key, touch] of touching)
-      if (!now.has(key))
-        told.push(
-          Object.freeze({
-            type: 'end',
-            a: touch.a.face,
-            b: touch.b.face,
-            normal: Object.freeze({ x: touch.nx, y: touch.ny }),
-            sensor: touch.sensor
-          })
-        );
+    for (const [key, touch] of now) if (!touching.has(key)) told.push(contactOf('begin', touch));
+    for (const [key, touch] of touching) if (!now.has(key)) told.push(contactOf('end', touch));
     touching = now;
     tell(told);
   }
+  /** A contact as it is told: the normal, and the points where the shapes touched as they last met. */
+  function contactOf(type: 'begin' | 'end', touch: Touch): PhysicsContact {
+    const flat = contactPoints(touch.pa, touch.pb, { nx: touch.nx, ny: touch.ny, depth: touch.depth }),
+      points: PhysicsVector[] = [];
+    // No negative zero in what is told.
+    for (let i = 0; i < flat.length; i += 2) points.push(Object.freeze({ x: flat[i]! + 0, y: flat[i + 1]! + 0 }));
+    return Object.freeze({
+      type,
+      a: touch.a.face,
+      b: touch.b.face,
+      normal: Object.freeze({ x: touch.nx, y: touch.ny }),
+      sensor: touch.sensor,
+      pointCount: points.length,
+      points: Object.freeze(points)
+    });
+  }
   function tell(told: readonly PhysicsContact[]): void {
     const failures: unknown[] = [];
-    for (const contact of told)
-      for (const listener of [...listeners])
+    // A listener that disposes the world ends the telling: no other listener or contact is told of a closed world.
+    telling: for (const contact of told)
+      for (const listener of [...listeners]) {
+        if (closed) break telling;
         try {
           listener(contact);
         } catch (cause) {
           failures.push(cause);
         }
+      }
     if (failures.length > 0)
       throw new EgretError('PHYSICS_LISTENER_FAILED', { cause: failures[0], cleanupErrors: failures.slice(1) });
   }
@@ -680,15 +704,7 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     for (const [key, touch] of [...touching])
       if (touch.a === body || touch.b === body) {
         touching.delete(key);
-        ended.push(
-          Object.freeze({
-            type: 'end',
-            a: touch.a.face,
-            b: touch.b.face,
-            normal: Object.freeze({ x: touch.nx, y: touch.ny }),
-            sensor: touch.sensor
-          })
-        );
+        ended.push(contactOf('end', touch));
       }
     try {
       tell(ended);
@@ -701,6 +717,40 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     if (!bits(value)) throw new EgretError('PHYSICS_OPTIONS_INVALID');
     return value as number;
   };
+  /** A rectangle to query, checked, as a box in the world; one without width or height is a sliver. */
+  function probeOf(rect: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  }): Placed {
+    if (
+      rect === null ||
+      typeof rect !== 'object' ||
+      !finite(rect.x) ||
+      !finite(rect.y) ||
+      !finite(rect.width) ||
+      !finite(rect.height) ||
+      rect.width < 0 ||
+      rect.height < 0
+    )
+      throw new EgretError('PHYSICS_OPTIONS_INVALID');
+    return place(
+      { kind: 'box', width: Math.max(rect.width, 1e-9), height: Math.max(rect.height, 1e-9) },
+      rect.x + rect.width / 2,
+      rect.y + rect.height / 2,
+      0
+    );
+  }
+  function hitOf(body: Body, x: number, y: number, way: Meeting): QueryHit {
+    return Object.freeze({
+      body: body.face,
+      shape: body.shape,
+      point: Object.freeze({ x: x + 0, y: y + 0 }),
+      normal: Object.freeze({ x: way.nx + 0, y: way.ny + 0 }),
+      depth: way.depth
+    });
+  }
 
   return Object.freeze({
     get state(): 'active' | 'closed' {
@@ -835,27 +885,48 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
       mask?: number
     ): readonly PhysicsBody[] {
-      if (
-        rect === null ||
-        typeof rect !== 'object' ||
-        !finite(rect.x) ||
-        !finite(rect.y) ||
-        !finite(rect.width) ||
-        !finite(rect.height) ||
-        rect.width < 0 ||
-        rect.height < 0
-      )
-        throw new EgretError('PHYSICS_OPTIONS_INVALID');
-      const m = maskOf(mask),
-        probe = place(
-          { kind: 'box', width: Math.max(rect.width, 1e-9), height: Math.max(rect.height, 1e-9) },
-          rect.x + rect.width / 2,
-          rect.y + rect.height / 2,
-          0
-        );
+      const probe = probeOf(rect),
+        m = maskOf(mask);
       return Object.freeze(
         bodies.filter(body => (body.layer & m) !== 0 && meet(probe, shapeOf(body)) !== undefined).map(body => body.face)
       );
+    },
+    queryPointHits(x: number, y: number, mask?: number): readonly QueryHit[] {
+      if (!finite(x) || !finite(y)) throw new EgretError('PHYSICS_OPTIONS_INVALID');
+      const m = maskOf(mask),
+        hits: QueryHit[] = [];
+      // The bodies queryPoint finds, in its order; the way out is from the point, out of the shape.
+      for (const body of bodies)
+        if ((body.layer & m) !== 0 && holds(shapeOf(body), x, y))
+          hits.push(hitOf(body, x, y, exitOf(shapeOf(body), x, y)));
+      return Object.freeze(hits);
+    },
+    queryRectHits(
+      rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+      mask?: number
+    ): readonly QueryHit[] {
+      const probe = probeOf(rect),
+        m = maskOf(mask),
+        hits: QueryHit[] = [];
+      for (const body of bodies) {
+        if ((body.layer & m) === 0) continue;
+        const shape = shapeOf(body),
+          meeting = meet(probe, shape);
+        if (meeting === undefined) continue;
+        // Where the rectangle touches the shape: the middle of the points of contact. It leaves the shape against the normal.
+        const flat = contactPoints(probe, shape, meeting);
+        let px = 0,
+          py = 0;
+        for (let i = 0; i < flat.length; i += 2) {
+          px += flat[i]!;
+          py += flat[i + 1]!;
+        }
+        const count = flat.length / 2;
+        hits.push(
+          hitOf(body, px / count, py / count, { nx: 0 - meeting.nx, ny: 0 - meeting.ny, depth: meeting.depth })
+        );
+      }
+      return Object.freeze(hits);
     },
     raycast(from: PhysicsVector, to: PhysicsVector, mask?: number): PhysicsRayHit | undefined {
       if (!vector(from) || !vector(to)) throw new EgretError('PHYSICS_OPTIONS_INVALID');

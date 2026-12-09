@@ -976,3 +976,148 @@ test('PH26 a body changes kind in place, keeping its contacts; a contact listene
   assert.ok(other.vy < 0, 'the push took effect');
   assert.throws(() => ball.setKind('static'), coded('PHYSICS_BODY_INVALID'));
 });
+
+/** The first contact of one step between two bodies that overlap where they are put, with nothing moving. */
+function firstContact(bodies) {
+  const w = createPhysicsWorld(),
+    told = [];
+  w.onContact(contact => told.push(contact));
+  for (const options of bodies) w.addBody(options);
+  w.step(1 / 60);
+  return { w, told, contact: told[0] };
+}
+const byX = points => [...points].sort((p, q) => p.x - q.x).map(p => [p.x, p.y]);
+
+test('PH27 a contact tells where the bodies touch: how many points and where they are in the world, halfway through the overlap', () => {
+  // A box sunk one unit into the ground touches it along its bottom edge: two points, at its corners.
+  const flat = firstContact([
+    { kind: 'static', shape: box(200, 10), x: 1000, y: -450 },
+    { shape: box(20, 10), x: 1000, y: -459 }
+  ]).contact;
+  assert.deepEqual([flat.type, flat.a.id, flat.b.id, flat.normal], ['begin', 1, 2, { x: 0, y: -1 }]);
+  assert.equal(flat.pointCount, 2);
+  assert.deepEqual(byX(flat.points), [
+    [990, -454.5],
+    [1010, -454.5]
+  ]);
+  assert.ok(Object.isFrozen(flat.points) && flat.points.every(Object.isFrozen));
+  // A circle touches at one point, as does a box turned to stand on a corner.
+  const ball = firstContact([
+    { kind: 'static', shape: box(200, 10), y: 50 },
+    { shape: circle(5), y: 41 }
+  ]).contact;
+  assert.equal(ball.pointCount, 1);
+  assert.deepEqual(byX(ball.points), [[0, 45.5]]);
+  const corner = firstContact([
+    { kind: 'static', shape: box(200, 10), y: 50 },
+    { shape: box(20, 20), angle: 45, y: 46 - 10 * Math.SQRT2 }
+  ]).contact;
+  assert.equal(corner.pointCount, 1);
+  near(corner.points[0].x, 0, 'corner x');
+  near(corner.points[0].y, 45.5, 'corner y');
+  // Two circles touch halfway through what they share.
+  const pair = firstContact([
+    { kind: 'static', shape: circle(5) },
+    { shape: circle(5), x: 8 }
+  ]).contact;
+  assert.deepEqual([pair.pointCount, byX(pair.points)], [1, [[4, 0]]]);
+  // A sensor is told where it is entered, and an end tells where the bodies last touched.
+  const { w, told } = firstContact([
+    { kind: 'static', shape: box(200, 10), y: 50 },
+    { kind: 'static', shape: box(40, 40), y: 40, sensor: true },
+    { shape: box(20, 10), y: 41 }
+  ]);
+  const sensed = told.find(contact => contact.sensor);
+  assert.ok(sensed.pointCount >= 1 && sensed.points.length === sensed.pointCount);
+  for (let i = 0; i < 10; i++) w.step(1 / 60);
+  w.removeBody(w.bodies[2]);
+  const ended = told.filter(contact => contact.type === 'end' && !contact.sensor);
+  assert.equal(ended.length, 1);
+  assert.equal(ended[0].pointCount, 2);
+  for (const point of ended[0].points) near(point.y, 45, 'last touched', 0.5);
+});
+
+test('PH28 point and rectangle queries can tell each hit: the body, its shape, the point, and the shortest way out', () => {
+  const w = createPhysicsWorld();
+  const round = w.addBody({ kind: 'static', shape: circle(10) }),
+    square = w.addBody({ kind: 'static', shape: box(20, 20), x: 30 }),
+    zone = w.addBody({ kind: 'static', shape: circle(4), x: 2, sensor: true });
+  // The queries that tell bodies alone tell what they told before.
+  assert.deepEqual(w.queryPoint(3, 0), [round, zone]);
+  assert.deepEqual(w.queryRect({ x: 18, y: -6, width: 4, height: 4 }), [square]);
+  const atPoint = w.queryPointHits(3, 0);
+  assert.deepEqual(
+    atPoint.map(hit => hit.body),
+    w.queryPoint(3, 0)
+  );
+  assert.deepEqual(
+    atPoint.map(hit => [hit.shape === hit.body.shape, hit.point, hit.normal, hit.depth]),
+    [
+      [true, { x: 3, y: 0 }, { x: 1, y: 0 }, 7],
+      [true, { x: 3, y: 0 }, { x: 1, y: 0 }, 3]
+    ]
+  );
+  const inBox = w.queryPointHits(36, 2);
+  assert.deepEqual(
+    inBox.map(hit => [hit.body, hit.point, hit.normal, hit.depth]),
+    [[square, { x: 36, y: 2 }, { x: 1, y: 0 }, 4]]
+  );
+  // A rectangle hit tells where it meets the shape, halfway through the overlap, and which way it leaves it.
+  const overCircle = w.queryRectHits({ x: 8, y: -2, width: 4, height: 4 });
+  assert.deepEqual(
+    overCircle.map(hit => [hit.body, hit.point, hit.normal, hit.depth]),
+    [[round, { x: 9, y: 0 }, { x: 1, y: 0 }, 2]]
+  );
+  const overBox = w.queryRectHits({ x: 18, y: -6, width: 4, height: 4 });
+  assert.deepEqual(
+    overBox.map(hit => [hit.body, hit.shape, hit.point, hit.normal, hit.depth]),
+    [[square, square.shape, { x: 21, y: -4 }, { x: -1, y: 0 }, 2]]
+  );
+  for (const hits of [atPoint, inBox, overCircle, overBox]) {
+    assert.ok(Object.isFrozen(hits));
+    for (const hit of hits)
+      assert.ok(Object.isFrozen(hit) && Object.isFrozen(hit.point) && Object.isFrozen(hit.normal));
+  }
+  // Masks choose as they do for the other queries.
+  assert.deepEqual(w.queryPointHits(3, 0, 0), []);
+  assert.deepEqual(w.queryRectHits({ x: 8, y: -2, width: 4, height: 4 }, 0), []);
+  assert.deepEqual(w.queryRectHits({ x: -100, y: -100, width: 5, height: 5 }), []);
+  for (const bad of [
+    () => w.queryPointHits(NaN, 0),
+    () => w.queryPointHits(0, 0, -1),
+    () => w.queryRectHits(null),
+    () => w.queryRectHits({ x: 0, y: 0, width: -1, height: 1 })
+  ])
+    assert.throws(bad, coded('PHYSICS_OPTIONS_INVALID'));
+});
+
+test('PH29 a contact listener that disposes the world stops the listeners and contacts still to be told', () => {
+  const w = createPhysicsWorld(),
+    calls = [];
+  w.onContact(contact => {
+    calls.push('first ' + contact.type);
+    w.dispose();
+  });
+  w.onContact(contact => calls.push('second ' + contact.type));
+  w.addBody({ kind: 'static', shape: box(10, 10) });
+  w.addBody({ shape: box(10, 10), x: 5 });
+  w.addBody({ shape: box(10, 10), x: -5 });
+  assert.equal(w.step(1 / 60), 1);
+  assert.deepEqual(calls, ['first begin']);
+  assert.equal(w.state, 'closed');
+  // The ends a removed body tells stop the same way.
+  const v = createPhysicsWorld(),
+    heard = [];
+  const ground = v.addBody({ kind: 'static', shape: box(10, 10) });
+  v.addBody({ shape: box(10, 10), x: 5 });
+  v.addBody({ shape: box(10, 10), x: -5 });
+  v.step(1 / 60);
+  v.onContact(contact => {
+    heard.push('first ' + contact.type);
+    v.dispose();
+  });
+  v.onContact(contact => heard.push('second ' + contact.type));
+  v.removeBody(ground);
+  assert.deepEqual(heard, ['first end']);
+  assert.equal(v.state, 'closed');
+});
