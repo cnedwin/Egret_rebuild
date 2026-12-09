@@ -3,7 +3,7 @@
 // Z axis, matching cameras and glTF punctual lights. Colors are linear RGB.
 import { setColor3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
-import { Object3D } from './Object3D.js';
+import { Object3D, cloneSubtree3D } from './Object3D.js';
 
 /** The kind of a light: ambient, hemisphere, directional, point or spot. */
 export type LightType3D = 'ambient' | 'hemisphere' | 'directional' | 'point' | 'spot';
@@ -91,10 +91,12 @@ export class Light3D extends Object3D {
     this.castShadow = false;
   }
   override clone(recursive = true): this {
-    const copy = new Light3D(this.lightType) as this;
-    copy.copyFrom(this);
-    if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
-    return copy;
+    return cloneSubtree3D(() => {
+      const copy = new Light3D(this.lightType) as this;
+      copy.copyFrom(this);
+      if (recursive) for (const child of this.children) copy.addChild(child.clone(true));
+      return copy;
+    });
   }
   protected override copyFrom(source: this): void {
     super.copyFrom(source);
