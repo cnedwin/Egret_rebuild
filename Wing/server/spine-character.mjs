@@ -45,11 +45,11 @@ const KINDS = {
           back_leg: { rotate: -26 },
           arm: { rotate: -22 },
           back_arm: { rotate: 22 },
-          body: { y: 0.015 },
-          cape: { rotate: -6 }
+          body: { y: 0.035 },
+          cape: { rotate: -10 }
         }
       },
-      { at: 0.5, pose: { body: { y: 0 } } },
+      { at: 0.5, pose: { body: { y: -0.01 } } },
       {
         at: 0.75,
         pose: {
@@ -57,29 +57,42 @@ const KINDS = {
           back_leg: { rotate: 26 },
           arm: { rotate: 22 },
           back_arm: { rotate: -22 },
-          body: { y: 0.015 },
-          cape: { rotate: -6 }
+          body: { y: 0.035 },
+          cape: { rotate: -10 }
         }
       }
     ]
   },
   attack: {
-    duration: 0.55,
+    duration: 0.6,
     keys: [
-      { at: 0.3, pose: { body: { rotate: 5, x: -0.02 }, arm: { rotate: 40 }, head: { rotate: 3 } }, ease: 'out' },
+      // Facing right, a positive rotation swings an arm forward: the weapon rises behind the shoulder and comes down
+      // in front. The held item is aimed by its own bone, which bends no mesh.
       {
-        at: 0.45,
-        pose: { body: { rotate: -6, x: 0.03 }, arm: { rotate: -75 }, wrist: { rotate: -25 }, cape: { rotate: 6 } },
+        at: 0.35,
+        pose: { body: { rotate: 4, x: -0.02 }, arm: { rotate: 130 }, item: { rotate: 20 }, head: { rotate: 4 } },
+        ease: 'out'
+      },
+      {
+        at: 0.5,
+        pose: {
+          body: { rotate: -6, x: 0.03 },
+          arm: { rotate: 30 },
+          wrist: { rotate: -10 },
+          item: { rotate: -110 },
+          cape: { rotate: 6 }
+        },
         ease: 'sharp',
         events: ['hit']
       },
-      { at: 0.75, pose: { arm: { rotate: -25 }, body: { rotate: -2 } } }
+      { at: 0.78, pose: { arm: { rotate: 15 }, item: { rotate: -60 } } }
     ]
   },
   hit: {
     duration: 0.4,
     keys: [
-      { at: 0.18, pose: { body: { rotate: -9, x: -0.035 }, head: { rotate: 12 }, cape: { rotate: 8 } }, ease: 'sharp' }
+      // Struck from the front: the body is knocked back, leaning away.
+      { at: 0.18, pose: { body: { rotate: 9, x: -0.035 }, head: { rotate: 12 }, cape: { rotate: 8 } }, ease: 'sharp' }
     ]
   },
   jump: {
@@ -104,12 +117,19 @@ const KINDS = {
     duration: 1,
     settle: false,
     keys: [
-      { at: 0.25, pose: { body: { rotate: 8 }, head: { rotate: -10 } }, ease: 'out' },
+      { at: 0.25, pose: { body: { rotate: -8 }, head: { rotate: 12 } }, ease: 'out' },
       {
-        at: 1,
-        pose: { body: { rotate: -82, y: -0.02 }, head: { rotate: 10 }, arm: { rotate: 30 }, back_arm: { rotate: -20 } },
+        at: 0.85,
+        pose: {
+          root: { rotate: 86 },
+          body: { rotate: 4 },
+          head: { rotate: -10 },
+          arm: { rotate: 40 },
+          back_arm: { rotate: 25 }
+        },
         ease: 'in'
-      }
+      },
+      { at: 1, pose: { root: { rotate: 82 }, head: { rotate: -6 } }, ease: 'out' }
     ]
   },
   cheer: {

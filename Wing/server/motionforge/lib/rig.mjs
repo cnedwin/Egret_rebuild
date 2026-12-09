@@ -391,6 +391,18 @@ export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3
       fail('head turn grid, radii and neck fade are invalid');
     for (const [name, keys] of Object.entries(profile.angles)) {
       if (!(name in animations)) fail('head turn names a clip the motion does not have: ' + name);
+      // A clip lasts until its last key, so a turn that ran past it would lengthen it.
+      let length = 0;
+      const visit = value => {
+        if (Array.isArray(value)) value.forEach(visit);
+        else if (value && typeof value === 'object') {
+          if (typeof value.time === 'number') length = Math.max(length, value.time);
+          Object.values(value).forEach(visit);
+        }
+      };
+      visit(animations[name]);
+      if (keys.length && keys.at(-1)[0] > length + 1e-6)
+        fail('head turn keys of ' + name + ' run to ' + keys.at(-1)[0] + ' s, past the clip (' + length + ' s)');
       const timelines = yawTimelines(keys, yawMeshes, profile, scale).default;
       const target = ((animations[name].attachments ??= {}).default ??= {});
       for (const [slot, entries] of Object.entries(timelines))
@@ -447,6 +459,45 @@ export function buildRig(manifest, readPart, motion, { scale, stem, spine = '4.3
   return { skeleton, files, bones: bones.length, clips: Object.keys(animations).length };
 }
 
+/**
+ * A copy of a part whose fully transparent pixels take the colour of the nearest visible pixel, alpha unchanged. The
+ * pages are not premultiplied, so linear filtering at an edge mixes in the colour of the transparent texels beside it:
+ * black there would draw a dark fringe around every part.
+ */
+function spreadColour(image) {
+  const out = { width: image.width, height: image.height, data: Uint8Array.from(image.data) };
+  const count = image.width * image.height;
+  const queue = new Int32Array(count);
+  const filled = new Uint8Array(count);
+  let head = 0,
+    tail = 0;
+  for (let i = 0; i < count; i++)
+    if (out.data[i * 4 + 3] > 0) {
+      filled[i] = 1;
+      queue[tail++] = i;
+    }
+  if (!tail) return out;
+  while (head < tail) {
+    const i = queue[head++],
+      x = i % image.width,
+      y = (i - x) / image.width;
+    for (const j of [
+      x > 0 ? i - 1 : -1,
+      x + 1 < image.width ? i + 1 : -1,
+      y > 0 ? i - image.width : -1,
+      y + 1 < image.height ? i + image.width : -1
+    ]) {
+      if (j < 0 || filled[j]) continue;
+      filled[j] = 1;
+      out.data[j * 4] = out.data[i * 4];
+      out.data[j * 4 + 1] = out.data[i * 4 + 1];
+      out.data[j * 4 + 2] = out.data[i * 4 + 2];
+      queue[tail++] = j;
+    }
+  }
+  return out;
+}
+
 /** A part with its edge pixels repeated outward, so linear filtering at its border samples its own colour. */
 function bleed(image) {
   const width = image.width + 2 * BORDER,
@@ -475,7 +526,7 @@ export function packTextures(textures, stem) {
     row = 0;
   const sorted = [...textures].sort((a, b) => b[1].height - a[1].height || (a[0] < b[0] ? -1 : 1));
   for (const [name, image] of sorted) {
-    const padded = bleed(image);
+    const padded = bleed(spreadColour(image));
     if (Math.max(padded.width, padded.height) > ATLAS_LIMIT)
       fail('part is larger than an atlas page: ' + name + '; use a smaller scale');
     if (x + padded.width > ATLAS_LIMIT) {

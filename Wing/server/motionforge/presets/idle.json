@@ -1,108 +1,60 @@
 {
-  "description": "A slow breathing loop: the body rises and swells a little, the head and arm drift and return.",
+  "description": "A breathing loop: the body rises and swells, the head and arm drift and return.",
   "roles": [
     "body",
     "head",
     "arm",
     "wrist"
   ],
-  "duration": 5,
+  "duration": 3.2,
   "loop": true,
   "keys": [
     {
-      "at": 0.32,
+      "at": 0.25,
       "pose": {
         "body": {
-          "x": 0.001,
-          "y": 0.0052
-        }
-      }
-    },
-    {
-      "at": 0.35,
-      "pose": {
-        "body": {
-          "scaleX": 0.0065,
-          "scaleY": 0.009
+          "y": 0.012,
+          "scaleX": 0.012,
+          "scaleY": 0.018
         },
         "head": {
-          "rotate": 1
-        }
-      }
-    },
-    {
-      "at": 0.4,
-      "pose": {
+          "rotate": 1.5
+        },
         "arm": {
-          "rotate": 0.95
+          "rotate": 2
         }
       }
     },
     {
-      "at": 0.47,
-      "pose": {
-        "wrist": {
-          "rotate": -0.85
-        }
-      }
-    },
-    {
-      "at": 0.49,
+      "at": 0.5,
       "pose": {
         "body": {
-          "x": 0.0006,
-          "y": 0.0034
-        }
-      }
-    },
-    {
-      "at": 0.58,
-      "pose": {
-        "body": {
-          "scaleX": 0.002,
-          "scaleY": 0.0032
-        }
-      }
-    },
-    {
-      "at": 0.73,
-      "pose": {
+          "y": 0,
+          "scaleX": 0,
+          "scaleY": 0
+        },
         "head": {
-          "rotate": -1.2
-        }
-      }
-    },
-    {
-      "at": 0.74,
-      "pose": {
-        "body": {
-          "x": -0.0011,
-          "y": -0.0011
-        }
-      }
-    },
-    {
-      "at": 0.77,
-      "pose": {
+          "rotate": 0
+        },
         "arm": {
-          "rotate": -0.7
+          "rotate": 0
         }
       }
     },
     {
-      "at": 0.78,
+      "at": 0.75,
       "pose": {
         "body": {
-          "scaleX": -0.0028,
-          "scaleY": -0.0037
-        }
-      }
-    },
-    {
-      "at": 0.81,
-      "pose": {
+          "y": -0.004
+        },
+        "head": {
+          "rotate": -1.5
+        },
+        "arm": {
+          "rotate": -1.5
+        },
         "wrist": {
-          "rotate": 0.6
+          "rotate": 2
         }
       }
     }

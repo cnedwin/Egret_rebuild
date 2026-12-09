@@ -94,13 +94,13 @@ test('a hero gets the clips the game plays, as Spine 4.3 the official runtime pl
   }
   assert.deepEqual(events, ['hit']);
 
-  // A fall holds its last pose: it does not return to rest.
+  // A fall turns the figure about its feet and holds its last pose: it does not return to rest.
   skeleton.setupPose();
-  const rest = skeleton.findBone('torso').appliedPose.rotation;
+  const rest = skeleton.findBone('root').appliedPose.rotation;
   state.setAnimation(0, 'die', false);
   state.update(1);
   state.apply(skeleton);
-  assert.ok(Math.abs(skeleton.findBone('torso').appliedPose.rotation - rest) > 45);
+  assert.ok(Math.abs(skeleton.findBone('root').appliedPose.rotation - rest) > 45);
 
   // The game then carries the official runtime and its licence.
   assert.equal(projectUsesSpine(dir), true);

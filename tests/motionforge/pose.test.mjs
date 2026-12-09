@@ -727,7 +727,8 @@ for (const name of ['linear', 'stepped']) {
 
 test('a key applies from its exact time on', () => {
   const hip = time => rig.pose({ animation: 'stepped', time }).bones[BONE_INDEX.hip].rotation;
-  assert.equal(hip(0.4), 15 + 25);
+  // A key's time is a 32-bit float, as in the runtimes: 0.4 is stored just above 0.4.
+  assert.equal(hip(Math.fround(0.4)), 15 + 25);
   assert.equal(hip(0.3999), 15);
   assert.equal(hip(1), 15 - 30);
 });
@@ -811,7 +812,7 @@ test('draw order, attachment switches, colour fades and hidden slots follow the 
     // tail moves from 0 to 4 and head from 5 to 2; the others keep their setup order around them.
     ['leg', 'torso', 'head', 'cloth', 'tail', 'arm', 'fx']
   );
-  assert.equal(at(0.6).draws.find(draw => draw.slot === 'arm').attachment, 'arm-alt');
+  assert.equal(at(Math.fround(0.6)).draws.find(draw => draw.slot === 'arm').attachment, 'arm-alt');
   assert.equal(at(1.3).draws.find(draw => draw.slot === 'arm').attachment, 'arm');
   assert.ok(!at(1.45).draws.some(draw => draw.slot === 'head'), 'a null attachment key hides the slot');
   assert.ok(!at(1.5).draws.some(draw => draw.slot === 'fx'), 'alpha 0 is not drawn');

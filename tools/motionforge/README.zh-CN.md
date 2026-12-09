@@ -13,11 +13,13 @@ node tools/motionforge/bin/motionforge.mjs release-check job/build
 
 | 文件 | 作用 |
 | --- | --- |
-| `bin/motionforge.mjs` | 命令行：`new`、`build`、`release-check`、`presets`。 |
-| `lib/` | 拆图、绑定、动作、检查、官方 Spine 运行时检查（`official.mjs`）、预览及其自带的姿势求值器、PNG 与 ZIP 编解码，以及程序化示例角色。 |
+| `bin/motionforge.mjs` | 命令行：`new`、`cut`、`build`、`runtime-check`、`frames`、`release-check`、`presets`。 |
+| `lib/` | 拆图、绑定、动作、检查、官方 Spine 运行时检查（`official.mjs`）及其审查页（`official-viewer.mjs`）、预览及其自带的姿势求值器、无需浏览器的帧图和拆图叠加图（`inspect.mjs`）、PNG 与 ZIP 编解码，以及程序化示例角色。 |
 | `presets/` | 可作为动作起点的关键姿势示例。 |
 | `skill/` | Skill 的说明和参考资料。 |
-| `export.mjs` | 打包 Codex 插件和 WorkBuddy Skill。 |
+| `export.mjs` | 打包 Codex 插件和 WorkBuddy Skill，各附一份 README。 |
+| `demos.mjs` | 客户交付包中的演示角色，以及为它们编写的动作需求。 |
+| `deliver.mjs` | 制作客户交付包：演示角色经官方运行时检查、录制、审查并通过发布检查，连同安装包、首页和说明文档打成一个压缩包。 |
 | `sync-wing.mjs` | 把库复制到 Egret Wing，并复制 Wing 游戏播放 Spine 角色所用的官方 Spine Core 4.3.13。 |
 | `verify-browser.mjs` | 在已安装的 Edge 中通过 WebGL2 和 WebGPU，用基于官方 Spine 运行时的 Wing 播放器播放示例角色并检查像素。 |
 
