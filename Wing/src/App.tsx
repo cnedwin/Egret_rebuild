@@ -7877,6 +7877,7 @@ export default function App() {
             setQueueOpen(false);
             setBuildsOpen(true);
           }}
+          filmOf={id => buildById(id)?.film ?? null}
         />
       )}
 
