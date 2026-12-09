@@ -366,6 +366,7 @@
 | `CLOCK_SUBSCRIPTION_INVALID` | 交给游戏时钟的 `subscription` 无效。 |
 | `CLOCK_TICK_ID_EXHAUSTED` | 游戏时钟的 `tick id` 计数器用尽了。请新建一个。 |
 | `CLOCK_TIME_RANGE` | `time` 超出了游戏时钟的范围。 |
+| `CLOCK_TIME_SCALE_INVALID` | 交给 engine.clock.setTimeScale 的时间倍率不是 0 到 16 之间的有限数；1 表示按宿主给出的时间运行。 |
 
 ### CONTENT
 

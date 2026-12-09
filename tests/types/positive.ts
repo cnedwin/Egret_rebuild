@@ -350,7 +350,7 @@ type ClockOptionsExact = ClockAssert<ClockEqual<GameClockOptions, {readonly maxD
 type ClockStatesExact = ClockAssert<ClockEqual<GameClockState, 'running' | 'paused' | 'closed'>>;
 type ClockTickExact = ClockAssert<ClockEqual<GameClockTick, {readonly tickId: number; readonly elapsedSeconds: number; readonly deltaSeconds: number}>>;
 type ClockHandlerExact = ClockAssert<ClockEqual<GameClockHandler, (tick: GameClockTick) => undefined>>;
-type ClockFields = {readonly state: GameClockState; readonly elapsedSeconds: number; readonly tickId: number; readonly maxDeltaSeconds: number; onTick(scope: ClockScope, handler: GameClockHandler): GameClockSubscription; pause(): void; resume(): void};
+type ClockFields = {readonly state: GameClockState; readonly elapsedSeconds: number; readonly tickId: number; readonly maxDeltaSeconds: number; readonly timeScale: number; onTick(scope: ClockScope, handler: GameClockHandler): GameClockSubscription; pause(): void; resume(): void; setTimeScale(scale: number): void};
 type ClockKeysExact = ClockAssert<ClockEqual<Extract<keyof GameClock, string>, keyof ClockFields>>;
 type ClockFieldsExact = ClockAssert<ClockEqual<Pick<GameClock, keyof ClockFields>, ClockFields>>;
 type ClockBrandPresent = ClockAssert<ClockEqual<Extract<keyof GameClock, symbol> extends never ? false : true, true>>;

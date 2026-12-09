@@ -398,6 +398,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The time given to engine.advanceTime is earlier than the last one. It takes seconds that never go back.',
   CLOCK_SOURCE_INVALID: 'The time given to engine.advanceTime is not a finite number of seconds, zero or more.',
   CLOCK_REENTRANT: 'engine.advanceTime was called from inside a tick or while a frame was being captured.',
+  CLOCK_TIME_SCALE_INVALID:
+    'The time scale given to engine.clock.setTimeScale is not a finite number from 0 to 16; 1 runs game time as the host gives it.',
   FRAME_LOOP_CLOSED: 'The frame loop was disposed. Create a new one.',
   ASSET_LOAD_FAILED: 'A provider failed to load the asset. What it threw is in cause.',
   ASSET_PROVIDER_MISSING:
