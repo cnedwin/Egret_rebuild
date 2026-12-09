@@ -10,6 +10,7 @@ import test from 'node:test';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import {
   artWeight,
+  namingJpegs,
   OPAQUE_PNG_MAX_BYTES,
   pictureSize,
   projectOnly,
@@ -146,6 +147,27 @@ test('without the lossless pass, only the heavy opaque picture changes and every
   assert.deepEqual(slimmed.jpegs, ['bg']);
   assert.equal(slimmed.recompressed, 0);
   for (const [name, bytes] of before) assert.deepEqual(fs.readFileSync(path.join(assets, name)), bytes, name);
+});
+
+test('the slots Wing held while the pictures were slimmed name the JPEGs, as the files do', async t => {
+  const dir = game(t);
+  fs.writeFileSync(path.join(dir, 'assets', 'bg.png'), picture(700, 400));
+  // An edit's slots, read from the agent's copy before the pictures were slimmed, as Wing writes them to slots.json.
+  const held = [
+    { id: 'bg', kind: 'sprite2d', file: 'assets/bg.png', url: '/games-live/demo/assets/bg.png' },
+    { id: 'town', kind: 'sprite2d', file: 'assets/town-bg.png', url: '/games-live/demo/assets/town-bg.png' }
+  ];
+  const slimmed = await slimPictures(dir, async () => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(100)]), {
+    lossless: false
+  });
+  assert.deepEqual(slimmed.jpegs, ['bg']);
+  const named = namingJpegs(held, slimmed.jpegs);
+  assert.deepEqual(named[0], { ...held[0], file: 'assets/bg.jpg', url: '/games-live/demo/assets/bg.jpg' });
+  // A picture whose name only ends the same way keeps its name, and every slot names a file that is there.
+  assert.deepEqual(named[1], held[1]);
+  for (const slot of named) assert.ok(fs.existsSync(path.join(dir, slot.file)), slot.file);
+  // Nothing slimmed leaves what was held as it was.
+  assert.equal(namingJpegs(held, []), held);
 });
 
 test('a PNG written again without loss drops an alpha channel opaque everywhere', () => {
