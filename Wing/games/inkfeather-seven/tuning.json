@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "parameters": [
+    {
+      "key": "impactStrength",
+      "label": "斩击震感",
+      "value": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.1,
+      "group": "笔锋"
+    },
+    {
+      "key": "brushTrailSeconds",
+      "label": "刀光留痕时长",
+      "value": 0.3,
+      "min": 0.15,
+      "max": 0.6,
+      "step": 0.05,
+      "group": "笔锋"
+    },
+    {
+      "key": "featherTrailSeconds",
+      "label": "刀尖与飞羽留痕时长",
+      "value": 0.31,
+      "min": 0.12,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "羽闪"
+    },
+    {
+      "key": "impactShakeSeconds",
+      "label": "命中震动时长",
+      "value": 0.1,
+      "min": 0.02,
+      "max": 0.3,
+      "step": 0.01,
+      "group": "笔锋"
+    },
+    {
+      "key": "choiceTimeScale",
+      "label": "择艺展开速度",
+      "value": 0.72,
+      "min": 0.3,
+      "max": 1,
+      "step": 0.01,
+      "group": "择艺"
+    },
+    {
+      "key": "killTimeScale",
+      "label": "精英与首领终击速度",
+      "value": 0.55,
+      "min": 0.2,
+      "max": 1,
+      "step": 0.01,
+      "group": "笔锋"
+    },
+    {
+      "key": "bossSlowSeconds",
+      "label": "首领终击慢动作时长",
+      "value": 0.42,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.01,
+      "group": "笔锋"
+    },
+    {
+      "key": "eliteSlowSeconds",
+      "label": "精英终击慢动作时长",
+      "value": 0.24,
+      "min": 0.05,
+      "max": 0.6,
+      "step": 0.01,
+      "group": "笔锋"
+    }
+  ],
+  "presets": []
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Wing: Inkfeather Seven, the showcase of Egret Engine 7, is the template Wing opens on",
+    "body": "A twelfth official template, Inkfeather Seven (墨羽七斩): a landscape 3D action survivors-like on two ink-wash islands, seven-minute runs against hundreds of ink creatures with bosses at minutes three, five and seven. Weapons fire on their own while the player dashes and glides; five wing slots light as they fill, and paired weapons evolve. When the final boss falls, the ink the run spilled rises into the official Egret Engine 7 mark in the sky, the teal 7 lit last, and the run becomes an ink painting. It uses instancing, GPU particles, bloom, trails, terrain and water and lowers its effects by device. Built in Wing's studio by OpenAI Codex and taken through curation, visual, interface, independent review and consistency passes; 120 rule tests and its balance tests pass, with a reading guide in both languages. Wing now opens on it."
+  },
+  "zh": {
+    "title": "Wing：白鹭引擎 7 的展示作《墨羽七斩》成为 Wing 打开时的模板",
+    "body": "第十二个官方模板《墨羽七斩》（Inkfeather Seven）：横屏 3D 动作割草，两座水墨岛屿，一局七分钟，对抗成百上千的墨魇，第三、五、七分钟各有一位首领。武器自动出招，玩家专心走位、羽闪和滑翔；五个翼槽装满一个亮一个，两件武器配对可以进化。击败最终首领后，一局溅下的墨迹升空，在天空中聚成白鹭引擎 7 的官方标志，青色的 7 最后亮起，随后整局化作一幅水墨画。它用到实例化、GPU 粒子、泛光、拖尾、地形和水面，并按设备降低特效。由 Wing 工作室里的 OpenAI Codex 制作，经过整理、画面、界面、独立审查和一致性几轮打磨；120 项规则测试和平衡测试全部通过，附中英文导读。Wing 现在打开时显示它。"
+  }
+}

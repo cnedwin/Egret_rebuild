@@ -1,0 +1,41 @@
+{
+  "version": "1.0.0",
+  "name": {
+    "zh": "墨羽七斩",
+    "en": "Inkfeather Seven"
+  },
+  "summary": {
+    "zh": "走过一座岛，留下自己的水墨画。",
+    "en": "Cross the island. Leave a painting in your wake."
+  },
+  "description": {
+    "zh": "一只墨蚁正沿湖岸扑来。侧身羽闪，让它掠过你的翼尖，回身一剑，墨花便溅在带着宣纸纤维的岸上。沿着竹影绕过墨湖，或把追兵引入雪岭古寺的窄廊。墨羽的横扫和霁翎的追踪羽镖给同一条路两种起手。\n\n剑招自动出手，你来决定脚下的路。拾取经验羽，从三张牌中择一艺，把六式剑招中的五式装进翼环，再用八项强化与四条合笔配方磨出自己的笔锋。第三、第五、第七分钟，画幅边缘的墨色压下来，三位首领依次亮相题名。满阶后，每收满 80 点经验，凝成一枚墨晶，并为七斩回充 0.4 秒；尚未习得七斩时，回充起手招。看清墨渊的落砚，在它收招时杀回去。\n\n墨渊倒下，散落的墨迹从各自的落点升起，在空中聚成白鹭与引擎字标，青色的 7 最后亮起。开启「减少晃动和闪光」时，镜头停在原处，白鹭、连线与青色的 7 依次显现。胜败都能摊开这一局的岛图。图上有你的足迹、羽闪和倒下的首领。点「净画」收起操作栏，用设备截图，再点画面恢复。把墨晶带回岸边，可以换取青雷连锁、开局强化和第二位剑客。\n\n键鼠用 WASD 或方向键移动、Shift 或右键羽闪、按住空格滑翔。手柄用左摇杆移动、RB 羽闪、按住 A 滑翔。触屏用左摇杆走位，右手点羽闪或按住展翅。可在设置中开启「减少晃动和闪光」。",
+    "en": "An ink ant breaks from the bamboo. Dash across its path, turn, and scatter the first drops of ink across the paper-grained shore. Circle the lake to stretch the horde out, or draw it into a narrow gallery in the snowbound temple. Moyu starts with a sweeping blade. Jiling starts with Seeking Darts.\n\nYour swords strike on their own. You choose where to stand. Gather XP feathers, choose one of three arts, and fit five of the six weapons into the rings on your wing. Eight passives and four fusion recipes shape your build. At three, five and seven minutes, ink gathers at the edges of the scene as each boss steps forward under its name. At max level, every 80 XP forms a crystal and cuts 0.4 seconds from Seventh Stroke’s remaining cooldown, or from your starting weapon’s if you haven’t learned Seventh Stroke. Dodge the Ink Abyss’s falling inkstone and close in as it recovers.\n\nDefeat the Ink Abyss and the ink lifts from the places where enemies fell, forming the egret and its wordmark overhead. A jade 7 lights up last. With “Reduce shaking and flashes” on, the camera holds still as the egret, neural links and 7 fade into view. Win or lose, unfold a painting of your run, complete with your route, dashes and fallen bosses. Hide the controls to take a screenshot with your device, then tap the painting to return. Spend your crystals ashore on Jade Chain, starting passives or the second swordsman.\n\nMove with WASD or arrows, dash with Shift or right-click, and hold Space to glide. On a controller, use the left stick, RB and A. On a touch screen, steer with the left stick and use the dash and glide buttons on the right. Enable “Reduce shaking and flashes” in Settings."
+  },
+  "keywords": {
+    "zh": [
+      "水墨",
+      "白鹭",
+      "动作肉鸽",
+      "自动剑招",
+      "七分钟",
+      "水墨画卷"
+    ],
+    "en": [
+      "ink wash",
+      "egret",
+      "action roguelite",
+      "auto attacks",
+      "seven minutes",
+      "battle painting"
+    ]
+  },
+  "screenshots": {
+    "zh": [
+      "store/screens/snow-temple.png"
+    ],
+    "en": [
+      "store/screens/bamboo-lake.png"
+    ]
+  }
+}
