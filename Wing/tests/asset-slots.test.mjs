@@ -1260,7 +1260,7 @@ test('a music slot of a game that writes no music plays from the start through e
 });
 
 // A stage tells a game that writes its music, whose music slot follows that music, from one that writes none.
-test('a stage and an exported page know whether the game writes music of its own', t => {
+test('a stage and an exported page know whether the game writes music of its own', async t => {
   assert.equal(playsMusic("void game.music.play('calm');"), true);
   assert.equal(playsMusic("g.music?.play({ mood: 'tense' });"), true);
   assert.equal(playsMusic("// game.music.play('calm')\nmusic(game, 'front');"), false);
@@ -1274,11 +1274,11 @@ test('a stage and an exported page know whether the game writes music of its own
       vendorDir: path.join(wing, 'vendor'),
       sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')
     });
-  assert.equal(exported(page()).gameMusic, true);
+  assert.equal(exported(await page()).gameMusic, true);
   const code = path.join(dir, 'game.mjs');
   fs.writeFileSync(code, fs.readFileSync(code, 'utf8').replaceAll('game.music.play(', 'void ('));
   assert.equal(projectBoot(dir, 'snow-shrine-3d').gameMusic, false);
-  assert.equal(exported(page()).gameMusic, false);
+  assert.equal(exported(await page()).gameMusic, false);
 });
 
 /** The code of an official template's modules, one text. */
@@ -1368,8 +1368,8 @@ test("a stage boots with each slot's model or file and the sounds its audio slot
   assert.deepEqual(boot.kinds, []);
 });
 
-test('an exported page carries a slot model and sound under their own types', t => {
-  const html = exportPlayableHtml({
+test('an exported page carries a slot model and sound under their own types', async t => {
+  const html = await exportPlayableHtml({
     projectDir: project(t, declared),
     vendorDir: path.join(wing, 'vendor'),
     sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')

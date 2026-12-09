@@ -204,9 +204,9 @@ function releasedGame(t) {
   };
 }
 
-test('the playable page is the game: its name, icon, language and store link', t => {
+test('the playable page is the game: its name, icon, language and store link', async t => {
   const options = releasedGame(t);
-  const html = exportPlayableHtml(options);
+  const html = await exportPlayableHtml(options);
   assert.match(html, /<html lang="zh-CN">/);
   assert.match(html, /<title>五行照夜<\/title>/);
   assert.match(html, /<meta name="description" content="换珠斗牌，点亮渡口的三盏灯。" \/>/);
@@ -237,7 +237,7 @@ test('a mini-game carries the app id and ad unit of its platform, and says what 
   assert.match(strFromU8(douyin['README-WECHAT.md']), /激励视频广告单元：未填写（不放广告，奖励直接发放）/);
 });
 
-test('a mini-game ships the pictures its game uses, and leaves the style picture and unused art in the project', t => {
+test('a mini-game ships the pictures its game uses, and leaves the style picture and unused art in the project', async t => {
   const options = releasedGame(t);
   const assets = path.join(options.projectDir, 'assets');
   fs.writeFileSync(path.join(assets, 'style.png'), 'the picture the art is drawn from');
@@ -247,13 +247,13 @@ test('a mini-game ships the pictures its game uses, and leaves the style picture
   assert.equal(wechat['subpackages/assets/style.png'], undefined);
   assert.equal(wechat['subpackages/assets/concept-sketch.png'], undefined);
   // The source package is the project, and keeps them.
-  const source = unzipSync(exportProjectSourceZip(options));
+  const source = unzipSync(await exportProjectSourceZip(options));
   assert.ok(Object.keys(source).some(name => name.endsWith('assets/style.png')));
 });
 
-test('the source package holds the whole game, installs on a phone, and carries its store kit', t => {
+test('the source package holds the whole game, installs on a phone, and carries its store kit', async t => {
   const options = releasedGame(t);
-  const files = unzipSync(exportProjectSourceZip(options));
+  const files = unzipSync(await exportProjectSourceZip(options));
   const names = Object.keys(files);
   // The art, the sound, the slots, the tests and the release travel with the source.
   for (const name of ['slots.json', 'release.json', 'tests/rules.test.ts', 'assets/emblem.png', 'assets/atlas-0.png']) {

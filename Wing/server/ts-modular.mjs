@@ -560,7 +560,7 @@ function moduleStatements(code) {
 
 /**
  * Bundles a modular `src/main.ts` project into a single self-contained ES module JS string
- * for standalone Playable HTML, WeChat Mini-Game `game.js`, and revision snapshots.
+ * for mini-game exports, static inspection, and revision snapshots.
  */
 export function bundleModularTsProject(projectDir) {
   const mainTsPath = path.join(projectDir, 'src', 'main.ts');
