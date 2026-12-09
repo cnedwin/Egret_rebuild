@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Fix browser exports for multi-module Wing games",
+    "body": "Standalone HTML and the web preview inside a source ZIP preserve the scope of each game module and load their packaged assets. Re-export affected games after updating Wing."
+  },
+  "zh": {
+    "title": "修复 Wing 多模块游戏的浏览器导出",
+    "body": "单文件 HTML 和源码 ZIP 的浏览器试玩保留各游戏模块的作用域，并加载包内素材。更新 Wing 后，可重新导出受影响的游戏。"
+  }
+}

@@ -175,24 +175,24 @@ jobs:
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          Wing 0.9 Beta includes Egret Engine 7.0.7.
+          Wing 0.9 Beta 2 includes Egret Engine 7.0.7.
 
-          - Wing opens on Inkfeather Seven, a twelfth official template and the showcase of Egret Engine 7: a 3D action survivors-like on two ink-wash islands, whose last boss ends the run with the Egret Engine 7 mark rising from the ink in the sky.
-          - Watch a build as it grows: the stage can play the version being made, the pictures the agent and the playtests take appear as they are taken, each step records a short clip, and a finished build offers a growth replay that can be saved as a video.
-          - In 3D games the agent draws a model sheet for each figure and builds it to the sheet. A model made with Tripo's or Meshy's command-line tool starts from that sheet, rigged and lighter.
+          - Standalone HTML and source ZIP previews now preserve the scope of each game module. Source ZIP previews load their packaged images, and both browser formats include local audio files named by asset slots.
+          - Five Lanterns and Inkfeather Seven were exported from a clean source build. Both formats for each game started and accepted gameplay input in macOS Edge. Five Lanterns played its packaged audio in both formats.
+          - Update Wing and re-export any games affected by the Beta 1 browser export issue.
 
-          The Windows x64 installer bundles Node.js. The attached checksum covers the installer. Windows may show a publisher warning for this unsigned preview.
+          The Windows x64 installer includes Node.js. Verify it using the attached SHA-256 checksum. Windows may show a publisher warning for this unsigned preview.
 
-          For macOS and other platforms, you can start Wing from the tagged source with Node.js 26.7.0. In the Wing directory, run `npm ci --ignore-scripts` and then `npm start`.
+          On macOS and other platforms, extract the complete tagged source. From the Wing directory, run `npm ci --ignore-scripts` and `npm start` with Node.js 26.7.0.
 
-          Wing 0.9 Beta 内置白鹭引擎 7.0.7。
+          Wing 0.9 Beta 2 内置白鹭引擎 7.0.7。
 
-          - Wing 打开时显示第十二个官方模板、白鹭引擎 7 的展示作《墨羽七斩》：两座水墨岛屿上的 3D 动作割草，击败最终首领后，墨迹在天空中聚成白鹭引擎 7 的标志。
-          - 看着游戏一步步做出来：舞台可以试玩 AI 正在做的版本，AI 和试玩截下的图随拍随出现，每一步录一段片段，构建完成后可以看成长回放并保存成视频。
-          - 在 3D 游戏里，AI 会给每个角色画设定图，并照设定图建模。用 Tripo 或 Meshy 的命令行工具做模型时，也从这张设定图开始，绑好骨骼、体积更小。
+          - 单文件 HTML 和源码 ZIP 试玩页会保留各游戏模块的作用域。源码 ZIP 从包内加载图片，两种导出都会收录素材槽指向的本地音频。
+          - 从干净源码构建并导出《五行照夜》和《墨羽七斩》。两款游戏的两种导出都在 macOS Edge 启动并接受游戏操作。《五行照夜》的两种导出都成功播放了配乐。
+          - 在 Beta 1 遇到浏览器导出故障的项目，更新 Wing 后请重新导出。
 
-          Windows x64 安装包内置 Node.js，附件提供安装包校验值。此预览版安装包未经过发布者签名，Windows 可能显示发布者警告。
+          Windows x64 安装包内置 Node.js，可使用附件中的 SHA-256 校验值核对下载。此预览版安装包未经过发布者签名，Windows 可能显示发布者警告。
 
-          macOS 及其他平台可使用 Node.js 26.7.0 从此标签的源码启动。在 Wing 目录运行 `npm ci --ignore-scripts`，然后运行 `npm start`。
-          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --prerelease --latest=false --title 'Egret Wing 0.9 Beta' --notes-file -
+          macOS 及其他平台可以解压完整的标签源码，用 Node.js 26.7.0 进入 Wing 目录运行 `npm ci --ignore-scripts` 和 `npm start`。
+          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --prerelease --latest=false --title 'Egret Wing 0.9 Beta 2' --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

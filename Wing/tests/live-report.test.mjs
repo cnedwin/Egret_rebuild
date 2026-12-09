@@ -102,7 +102,7 @@ test('an exported game reports its screens, moments and errors, and a stopped ga
 
   const dir = project(t, { version: '2.1.0', analyticsUrl: `${origin}/collect` });
   const files = unzipSync(
-    exportProjectSourceZip({
+    await exportProjectSourceZip({
       projectDir: dir,
       vendorDir: path.join(wing, 'vendor'),
       sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs')

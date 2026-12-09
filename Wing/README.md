@@ -33,8 +33,8 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 - **`egret7-weapp-adapter.js`**: Engineered against Egret Engine 7.0.6's host checks—reserves the first `wx.createCanvas()` as the primary WebGL2 stage, normalizes WebGL2 framebuffer & precision queries, provides full prototype-descriptor shims, and bridges `wx.onTouch*` to `PointerEvent`.
 - **Isolated JSVM Sandbox Verifier & DevTools Launch**: Run an isolated DOM-less `wx` JSVM boot check directly inside the Publish Hub and unpack/launch WeChat or Douyin DevTools in one click.
 
-### 6. Zero-Environment Desktop Client (`.exe` / `.dmg`), Crash Watchdog & OTA Updates (P2)
-- **Standalone Graphical Installer**: `npm run build:desktop` packages a ~50 MB single-file Windows installer (`EgretWing-Setup-x64.exe`) bundling a portable Node runtime (zero prerequisites required), alongside Tauri v2 and Electron configurations for Windows `.exe` and separate Apple Silicon and Intel macOS `.dmg` images.
+### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
+- **Windows installer.** `npm run build:desktop` builds a versioned x64 installer with its own Node.js runtime. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
 - **Desktop updates.** The theater can check an update feed. Applying an online update or rolling back an installation is disabled pending trusted publisher signatures.
 
@@ -42,7 +42,9 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ## Quick Start
 
-Wing 0.9 Beta (`0.9.0-beta.1`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
+Wing 0.9 Beta (`0.9.0-beta.2`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
+
+On Windows x64, download `EgretWing-Setup-0.9.0-beta.2-x64.exe` and `SHA256SUMS.txt` from the Beta release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.9 Beta downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0-beta.2)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
@@ -58,7 +60,7 @@ npm start
 npm run typecheck
 npm run build
 npm test
-# Build standalone Windows Setup.exe (~50 MB, zero Node.js required on target PC):
+# Build the Windows x64 installer with bundled Node.js:
 npm run build:desktop
 ```
 

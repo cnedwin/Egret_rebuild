@@ -575,7 +575,7 @@ test('a film never ships: not in an export, a snapshot of the hub, a fork or a t
     vendorDir: path.join(wingDir, 'vendor'),
     sdkPath: path.join(wingDir, 'public/runtime/wing-sdk.mjs')
   };
-  for (const archive of [exportProjectSourceZip(options), exportWechatMiniGameZip(options)].map(data =>
+  for (const archive of [await exportProjectSourceZip(options), exportWechatMiniGameZip(options)].map(data =>
     unzipSync(data)
   )) {
     assert.deepEqual(
@@ -583,7 +583,7 @@ test('a film never ships: not in an export, a snapshot of the hub, a fork or a t
       []
     );
   }
-  const html = exportPlayableHtml(options);
+  const html = await exportPlayableHtml(options);
   assert.doesNotMatch(html, /一个秘密的画面|step-1\.webm|\.wing\/film/);
 
   // The hub's snapshots leave the films out, and keep the game.
