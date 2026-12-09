@@ -90,7 +90,7 @@ semantics.add({
 
 ### 段落的阴影
 
-段落请求接受 `shadow: { color, alpha, offsetX, offsetY, blur }`，含义与[文字栅格的阴影](text-raster-t1-contract.md)相同：颜色为 0xRRGGBB；alpha 从 0 到 1，默认 1；每个轴上的偏移从 −512 到 512 舞台单位，默认 0；模糊从 0 到 128 舞台单位，默认 0，即标准差为其一半的高斯模糊。不合理的阴影在设置请求时以 `PARAGRAPH_REQUEST_INVALID` 被拒绝。省略的字段在请求生成键之前取默认值，所以 `{ color }` 与完整写出的同一阴影共用一张图像，任一字段改变都会生成另一张。alpha 为 0 的阴影等于没有阴影，键也与无阴影相同。
+段落请求接受 `shadow: { color, alpha, offsetX, offsetY, blur }`，含义与[文字栅格的阴影](文字栅格T1契约.md)相同：颜色为 0xRRGGBB；alpha 从 0 到 1，默认 1；每个轴上的偏移从 −512 到 512 舞台单位，默认 0；模糊从 0 到 128 舞台单位，默认 0，即标准差为其一半的高斯模糊。不合理的阴影在设置请求时以 `PARAGRAPH_REQUEST_INVALID` 被拒绝。省略的字段在请求生成键之前取默认值，所以 `{ color }` 与完整写出的同一阴影共用一张图像，任一字段改变都会生成另一张。alpha 为 0 的阴影等于没有阴影，键也与无阴影相同。
 
 provider 只有通过 `capabilities.shadow` 声明后才会绘制阴影。对其他 provider，缓存在保留槽位或调用 provider 之前以 `PARAGRAPH_FEATURE_UNSUPPORTED` 拒绝阴影。`@egret/engine/web/paragraph` 的 Canvas provider 在其 2D 上下文能把一个画布绘制到另一个画布上（`drawImage` 与 `fillRect`）时声明此能力，网页和微信小游戏的上下文都可以。CanvasKit provider 不投射阴影。
 
