@@ -92,8 +92,18 @@ sprite.graphics.beginBitmapFill(lease, { a: 2, b: 0, c: 0, d: 2, tx: 140, ty: 10
 
 - `matrix` places the image in the sprite: its pixel (x, y) is drawn at `a·x + c·y + tx`, `b·x + d·y + ty`. Without it a pixel is one unit and the image starts at the sprite's origin.
 - The image repeats in both directions. With `repeat` false its edge pixels go on outwards instead; it is not cut off at its edge.
-- The texture must be a whole image. A part of an atlas is refused with `GRAPHICS_VALUE_INVALID`, because the image around it would show when it repeats.
-- A repeating image is drawn no farther than 8,192 of its own pixels from where it starts. A shape that reaches beyond that is refused with `GRAPHICS_BUDGET`.
+- The texture may be a whole image or a part of an atlas: a crop made by `createTexture(image, rect)`, or a view made by `createTextureView` with trimmed margins and a quarter turn. A part repeats with the period of its untrimmed size, `logicalWidth` by `logicalHeight`, and nothing of the atlas around it shows. Its trimmed margins are transparent in every tile, as Egret's `BitmapFillMode.REPEAT` draws a trimmed frame. With `repeat` false a part goes on outwards as its untrimmed edge, which is transparent where a margin was trimmed.
+- A repeating image or part is drawn no farther than 8,192 of its own untrimmed pixels from where it starts. A shape that reaches beyond that is refused with `GRAPHICS_BUDGET`.
+- The sprite's material chooses the filter, as for any image: nearest by default, or `linear` through `sharedMaterial`, which mixes texels across the edges of tiles as they would mix inside one image.
+
+```js
+// A frame of an atlas, 6 by 5 untrimmed with a margin of one texel, tiled across a 240 by 40 strip.
+const frame = createTextureView(atlas, {
+  packed: { x: 5, y: 3, width: 4, height: 3 }, logicalWidth: 6, logicalHeight: 5, trimX: 1, trimY: 1, quarterTurn: 0
+});
+// ...lease `frame` as any texture, then:
+sprite.graphics.beginBitmapFill(frameLease).drawRect(0, 0, 240, 40).endFill();
+```
 - Keep the lease for as long as the drawing is shown. A frame with a drawing whose lease was released is refused.
 - An image fills, it does not line.
 

@@ -92,8 +92,18 @@ sprite.graphics.beginBitmapFill(lease, { a: 2, b: 0, c: 0, d: 2, tx: 140, ty: 10
 
 - `matrix` 决定图片在 sprite 中的位置：图片的像素 (x, y) 画在 `a·x + c·y + tx`、`b·x + d·y + ty`。省略时一个像素是一个单位，图片从 sprite 的原点开始。
 - 图片在两个方向上重复。`repeat` 为 false 时，改为把边缘像素向外延伸；图片不会在边缘处被截断。
-- 纹理必须是一整张图片。图集中的一部分会以 `GRAPHICS_VALUE_INVALID` 被拒绝，因为重复时它周围的图片内容会露出来。
-- 重复的图片最远只画到距起点 8,192 个自身像素处。超出这个范围的形状以 `GRAPHICS_BUDGET` 被拒绝。
+- 纹理可以是一整张图片，也可以是图集中的一部分：用 `createTexture(image, rect)` 裁出的区域，或用 `createTextureView` 建立、带裁边和四分之一旋转的视图。图集中的一部分以其未裁边尺寸 `logicalWidth` × `logicalHeight` 为周期重复，图集中周围的内容不会露出。每一块中被裁掉的边都是透明的，与 Egret 的 `BitmapFillMode.REPEAT` 绘制裁边帧的方式一致。`repeat` 为 false 时，这一部分以其未裁边的边缘向外延伸；裁掉边的一侧是透明的。
+- 重复的图片或图集部分最远只画到距起点 8,192 个自身未裁边像素处。超出这个范围的形状以 `GRAPHICS_BUDGET` 被拒绝。
+- 与其他图片一样，过滤方式由 sprite 的材质决定：默认最近邻，或通过 `sharedMaterial` 使用 `linear`；线性过滤在相邻两块的接缝处混合纹素，与在一张图片内部混合的方式相同。
+
+```js
+// 图集中的一帧，未裁边尺寸 6 × 5，四周各裁去一个纹素，平铺在 240 × 40 的条带上。
+const frame = createTextureView(atlas, {
+  packed: { x: 5, y: 3, width: 4, height: 3 }, logicalWidth: 6, logicalHeight: 5, trimX: 1, trimY: 1, quarterTurn: 0
+});
+// ……像其他纹理一样为 `frame` 取得租约，然后：
+sprite.graphics.beginBitmapFill(frameLease).drawRect(0, 0, 240, 40).endFill();
+```
 - 绘图显示期间要一直持有租约。租约已释放的绘图所在的帧会被拒绝。
 - 图片只能用于填充，不能用于线条。
 

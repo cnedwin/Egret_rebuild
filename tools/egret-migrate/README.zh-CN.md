@@ -167,7 +167,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 静态和动态皮肤共用工程事务和浏览器宿主。`eui` 默认读取 `resource/default.thm.json`，也可用 `--theme <相对路径>` 指定另一份本地主题。编译器把主题声明的 EXML 作为数据读取，保留皮肤部件 ID、层级、字面量属性、尺寸及受支持的基础与线性布局。业务代码可用原 ID 访问部件。0.3 版支持 `{hostComponent.model.title}`、`{data.name}` 等属性链，注册 EXML 以限定名引用的工程组件，并按状态更新属性和子项。验收时应替换一次绑定对象，再卸载并重新进入页面，核对监听和部件状态。编译器会指出无法转换的表达式位置。保留原主题并记录任何主题范围调整，部分未实例化的默认皮肤也可能包含未支持声明。适配器复用显示树和作用域文字资源。
 
-带 `fillMode="repeat"` 的 EUI `Image` 可以转换，但桥接层按 `scale` 绘制：图片被拉伸铺满其范围，而不是平铺。`inspect`、`gap-report` 和 `conversion.json` 会在 `findings` 中以代码 `MIGRATE_EUI_REPEAT_FILL_AS_SCALE` 列出每一处这样的属性。每条记录给出皮肤文件、行、列与偏移，以及节点的元素、部件 ID、状态和属性。`compile-classic --theme` 生成的 `static-skins.json` 也会列出。此类发现不阻止转换，也不写入转换后的工程。引擎已计划支持图集区域的平铺填充。在此之前，可用 `graphics.beginBitmapFill` 平铺一张完整图片，或核对拉伸后的效果。由游戏代码设置的 `fillMode` 按同样方式绘制，不会被报告。
+带 `fillMode="repeat"` 的 EUI `Image`，以及在游戏代码中设置了 `fillMode = "repeat"` 和宽度或高度的 `egret.Bitmap`，会像 Egret 5 一样在其范围内平铺图片：每一块是图片的未裁边尺寸，从范围的左上角开始。一整张图片按其页平铺。图集帧按它在页中的区域平铺，每一块中被裁掉的边都是透明的，图集其余部分不会露出；它的视图在下一个任务中取得租约，在此之前该帧不显示内容。九宫格仍优先于平铺。因大于一页而被拆到多页上的图片仍拉伸铺满其范围；距一块起点超过 8,192 个纹素的范围同样按拉伸绘制。EXML 编译不再报告 `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`：`inspect`、`gap-report`、`conversion.json` 和 `static-skins.json` 只在存在发现时列出 `findings`，目前已接受的声明都不会产生发现。
 
 `index.html` 的 `data-scale-mode` 会保留。`showAll`、`noBorder` 和 `exactFit` 的舞台保持设计尺寸。`fixedWidth`、`fixedHeight`、`fixedNarrow` 和 `fixedWide` 按白鹭 5 的方式计算舞台。窗口变化时，`stage.stageWidth` 和 `stage.stageHeight` 跟着变化，EUI 按新尺寸重新排布各个根节点，舞台派发 `egret.Event.RESIZE`。`noScale` 在 `inspect` 时被拒绝。
 
