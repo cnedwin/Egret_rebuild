@@ -112,8 +112,11 @@ function stagedGame(t, { personal = false, englishDesign = true } = {}) {
   write(path.join(stage, 'assets', 'hero.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]));
   write(path.join(stage, '.wing', 'shots', '1-opening.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 9]));
   write(path.join(stage, '.wing', 'shots', '2-playing.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 8]));
-  // What Wing kept of its builds, and what the agent installed, stay behind.
+  // What Wing kept of its builds, the pictures and clips taken while they ran, and what the agent installed, stay
+  // behind.
   write(path.join(stage, '.wing', 'health.json'), '{}');
+  write(path.join(stage, '.wing', 'film', 'build-0001-made', 'p', '0001.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  write(path.join(stage, '.wing', 'film', 'build-0001-made', 'c', 'step-1.webm'), Buffer.from([0x1a, 0x45, 0xdf]));
   write(path.join(stage, 'node_modules', 'left', 'index.js'), 'module.exports = 1;\n');
   const guides = path.join(work, 'guides', ID);
   if (englishDesign)
@@ -156,7 +159,7 @@ test('a dry run of the importer says what it would write and writes nothing', t 
   assert.match(run.out, /1 declared before, 12 after/);
   assert.match(run.out, / text Wing\/games\/test-lanterns\/design\.zh-CN\.md/);
   assert.match(run.out, / copy Wing\/games\/test-lanterns\/assets\/hero\.png/);
-  assert.doesNotMatch(run.out, /health\.json|node_modules/);
+  assert.doesNotMatch(run.out, /health\.json|node_modules|\.wing\/film/);
   assert.deepEqual(snapshotOf(repo), before);
 });
 
@@ -191,7 +194,7 @@ test('the importer writes the template through the canonical writer and declares
     fs.readFileSync(path.join(stage, 'assets', 'hero.png'))
   );
   assert.ok(fs.existsSync(path.join(dir, '.wing', 'shots', '2-playing.png')));
-  for (const left of ['.wing/health.json', 'node_modules', 'src/stale.ts']) {
+  for (const left of ['.wing/health.json', '.wing/film', 'node_modules', 'src/stale.ts']) {
     assert.equal(fs.existsSync(path.join(dir, left)), false, left);
   }
 
