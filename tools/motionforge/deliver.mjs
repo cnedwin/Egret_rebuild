@@ -8,7 +8,8 @@
 //          [--spine-41 <spine-player-4.1.x.min.js>] [--review <review.json>]
 // Without --review it stops after the builds and the key frames, and says what to review. The review file is written
 // by whoever looked at the key frames and the playback:
-//   { "reviewer": "…", "method": "…", "demos": { "<demo>": { "<check>": { "status": "pass", "note": "…" } } } }
+//   { "reviewer": "…", "method": "…", "zh"?: "the same in Chinese, for the landing page",
+//     "demos": { "<demo>": { "<check>": { "status": "pass", "note": "…" } } } }
 // with one entry per check of lib/job.mjs VISUAL_CHECKS.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -256,7 +257,7 @@ ${cards}
 <tbody>
 ${rows}
 </tbody></table>
-<p>视觉审查：${escape(review ? review.reviewer + '。' + review.method : '尚未完成。')}</p>
+<p>视觉审查：${escape(review ? (review.zh ?? review.reviewer + '. ' + review.method) : '尚未完成。')}</p>
 <p>浏览器：${escape(environment.browser)}；Node ${escape(process.version)}；生成日期 ${escape(date)}。详细结果见 ${link('verification.json', 'verification.json')}。</p>
 
 <h2>0.4.0 的变化</h2>
@@ -271,7 +272,7 @@ ${rows}
 <h2>说明</h2>
 <p>使用说明见 ${link('docs/guide.zh-CN.md', '中文说明')}（${link('docs/guide.en.md', 'English')}）。示例角色由 MotionForge 的程序化模块原创绘制，不含客户美术。</p>
 <p>MotionForge 以 ${link('LICENSE', 'Apache-2.0')} 发布。各角色 <code>preview/official/</code> 中的 Spine 运行时是 Esoteric Software 的官方 Spine Runtimes，适用其中的 <code>SPINE-LICENSE.txt</code>，供持有 Spine 授权的用户使用。</p>
-<footer>尚未验证：真人美术审查、其他画师的角色、手机和其他设备、Safari 和 Firefox、多角色同屏性能，以及在 Spine Editor 中打开 <code>editor/</code> 输出。</footer>
+<footer>尚未验证：${review ? '' : '人工视觉审查、'}其他画师的角色、手机和其他设备、Safari 和 Firefox、多角色同屏性能，以及在 Spine Editor 中打开 <code>editor/</code> 输出。</footer>
 </main>
 </body>
 </html>
@@ -336,7 +337,9 @@ async function main() {
   }
   const review = readJson(path.resolve(values.review));
   applyReview(built, review);
-  const date = new Date().toISOString().slice(0, 10);
+  // The local date, as the person who builds the package reads it.
+  const now = new Date();
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const name = 'MotionForge-' + VERSION + '-delivery';
   const pack = path.join(output, name);
   const place = (relative, data) => {
@@ -361,7 +364,7 @@ async function main() {
     tool: 'MotionForge ' + VERSION,
     date,
     environment: { node: process.version, ...environment },
-    review: { reviewer: review.reviewer, method: review.method },
+    review: { reviewer: review.reviewer, method: review.method, ...(review.zh ? { zh: review.zh } : {}) },
     demos: built.map(item => ({
       name: item.demo.name,
       target: item.target,

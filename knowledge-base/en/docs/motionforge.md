@@ -133,11 +133,12 @@ On 2026-12-09, Windows 11 x64, Node 26.7.0:
   The record is `verification/devices/wing-spine-player-20261209.json`. An earlier run of MotionForge's own game player, since removed, is `verification/devices/motionforge-player-20261209.json`.
 - Wing's character, export and end-to-end tests pass.
 - `deliver.mjs` built the three demonstrations as Spine 4.3 and 4.1. All six passed the official runtime check: Spine Core 4.3.13 and the Spine Web Player 4.1.56 runtime. Every clip loaded and played, with its events, and the preview stayed within 5e-5 world units. Edge 158 recorded the official runtime pages: five frames of every clip, and the playback of the 4.3 builds. The record is `verification/devices/motionforge-delivery-20261209.json`.
+- On 2026-12-10 the project owner approved the visual review of the demonstrations from those frames. With it, every candidate passed `release-check`, and the package was built: 223 files in a 6.6 MiB archive. Opened from an unpacked copy in Edge, all 30 links of its landing page resolved, and all nine playback pages ran without errors. The record is `verification/devices/motionforge-delivery-package-20261210.json`.
 
 Not established:
 
 - Rigs of other artists' characters.
-- A person reviewing motion quality, including the visual review of the demonstrations, which waits for one.
+- A professional animator reviewing motion quality in motion; the owner's review was of key frames.
 - Phones and other devices, Safari and Firefox.
 - Performance with many characters.
 - The Spine Editor opening the `editor/` output.

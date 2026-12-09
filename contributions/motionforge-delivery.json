@@ -38,6 +38,10 @@
     {
       "path": "verification/devices/motionforge-delivery-20261209.json",
       "originRole": "First-party record of the MotionForge client delivery demonstrations built, checked with the official Spine runtimes and recorded in installed Edge; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/motionforge-delivery-package-20261210.json",
+      "originRole": "First-party record of the MotionForge 0.4.0 client delivery: the archive identity, the owner-approved visual review, each demonstration's release check and the package opened in installed Edge; AI-assisted; Apache-2.0."
     }
   ],
   "documents": []

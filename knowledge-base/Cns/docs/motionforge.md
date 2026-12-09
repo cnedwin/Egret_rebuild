@@ -74,5 +74,6 @@ MotionForge 自己的播放器只留在工作台。主角的槽位卡片会显�
 - `node tools/motionforge/verify-browser.mjs` 使用已安装的 Edge 158.0.4370.61 和 Playwright 1.62.1，用 Wing 的播放器（基于官方 Spine Core 4.3.13）通过 Egret 的 WebGL2 和 WebGPU Host（NVIDIA Blackwell 适配器）播放示例角色：两条路径上静止姿势的 200 个采样点全部与原画一致；摆出姿势后刀刃的 40 个采样点全部落在官方运行时给出的位置（y 轴朝下）；期望刀刃仍在静止位置的对照 40 个点中 0 个匹配；`hit` 事件只触发一次。记录见 `verification/devices/wing-spine-player-20261209.json`；此前 MotionForge 自己的游戏播放器（现已移除）的一次运行记录见 `verification/devices/motionforge-player-20261209.json`。
 - Wing 的角色生成、导出和端到端测试通过。
 - `deliver.mjs` 把三个演示角色分别构建为 Spine 4.3 和 4.1，六个构建全部通过官方运行时检查（Spine Core 4.3.13 和 Spine Web Player 4.1.56 运行时）：每段动作都能加载、播放并发出事件，预览差异在 5e-5 个世界单位以内。Edge 158 录下了官方运行时播放页：每段动作 5 帧，以及 4.3 构建的播放录像。记录见 `verification/devices/motionforge-delivery-20261209.json`。
+- 2026-12-10，项目负责人根据这些帧确认了演示角色的视觉审查。之后每个候选都通过了 `release-check`，交付包随之生成：223 个文件，压缩包 6.6 MiB。在 Edge 中打开解压后的副本，首页 30 个链接全部可用，9 个播放页全部运行无误。记录见 `verification/devices/motionforge-delivery-package-20261210.json`。
 
-尚未验证：其他画师角色的绑定效果、真人对动作质量的审查（包括演示角色的视觉审查，尚待人工完成）、手机和其他设备、Safari 和 Firefox、大量角色同屏时的性能，Spine Editor 打开 `editor/` 输出的情况，以及从 Spine Editor 导入的 Spine 角色在真实浏览器中的 Wing 游戏里的播放。
+尚未验证：其他画师角色的绑定效果、专业动画师对动态效果的审查（项目负责人审查的是关键帧）、手机和其他设备、Safari 和 Firefox、大量角色同屏时的性能，Spine Editor 打开 `editor/` 输出的情况，以及从 Spine Editor 导入的 Spine 角色在真实浏览器中的 Wing 游戏里的播放。
