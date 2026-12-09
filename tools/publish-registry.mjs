@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/publish-registry.mjs --release <directory> [--dry-run]
+// Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory>] [--trusted] [--dry-run]
 // Publishes the five registry archives of a release to the public npm registry, each after those it depends on. The
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
 // published every archive is held to the size and SHA-256 that release.json records, and its manifest to the release's
-// version. A package already on the registry at that version is not published again: its integrity must equal the
-// archive's. After publishing, the registry's integrity of each package is read back and compared, waiting up to five
-// minutes for the registry to serve the new version. Publishing uses the npm login of the person running it; with
-// --dry-run npm only shows what it would send.
+// version. With --browser, the two browser packages that tools/pack-browser-npm.mjs made from the same release follow,
+// each held to the browser-npm.json beside them. A package already on the registry at that version is not published
+// again: its integrity must equal the archive's. After publishing, the registry's integrity of each package is read back
+// and compared, waiting up to five minutes for the registry to serve the new version. Publishing uses the npm login of
+// the person running it, or with --trusted the trusted publishing of a GitHub Actions job; with --dry-run npm only shows
+// what it would send.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -14,6 +16,9 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { registryArchiveName, registryTag, RELEASE_PACKAGES, RELEASE_VERSION } from './pack-release.mjs';
+
+/** The browser packages tools/pack-browser-npm.mjs makes for npm, in the order they are published. */
+export const BROWSER_PACKAGES = Object.freeze(['@egret/2d', '@egret/3d']);
 
 const refuse = (code, message) => Object.assign(new Error(code + ': ' + message), { code });
 
@@ -64,6 +69,55 @@ export function checkRegistryRelease(directory) {
   });
 }
 
+/**
+ * The browser packages in `directory` that tools/pack-browser-npm.mjs made from the release in `release`. Their
+ * browser-npm.json must name that release.json by its SHA-256, its version and its source commit, and each archive is
+ * held to the size, SHA-256 and integrity recorded there and to its manifest's name and version.
+ */
+export function checkBrowserRelease(release, directory) {
+  const index = fs.readFileSync(path.join(release, 'release.json'));
+  const record = JSON.parse(index.toString('utf8'));
+  const result = JSON.parse(fs.readFileSync(path.join(directory, 'browser-npm.json'), 'utf8'));
+  if (
+    result.manifestSha256 !== crypto.createHash('sha256').update(index).digest('hex') ||
+    result.version !== record.version ||
+    result.sourceCommit !== record.sourceCommit
+  )
+    throw refuse('BROWSER_RELEASE', 'browser-npm.json was not made from this release.json');
+  const rows = result.packages ?? [];
+  if (JSON.stringify(rows.map(row => row.name)) !== JSON.stringify(BROWSER_PACKAGES))
+    throw refuse('BROWSER_PACKAGES', 'browser-npm.json does not list ' + BROWSER_PACKAGES.join(', '));
+  return rows.map(row => {
+    if (typeof row.file !== 'string' || path.basename(row.file) !== row.file)
+      throw refuse('BROWSER_RECORD', row.name + ' is recorded as ' + row.file);
+    const file = path.join(directory, row.file);
+    if (!fs.existsSync(file)) throw refuse('BROWSER_MISSING', row.file + ' is not in ' + directory);
+    const bytes = fs.readFileSync(file);
+    const integrity = 'sha512-' + crypto.createHash('sha512').update(bytes).digest('base64');
+    if (
+      bytes.byteLength !== row.bytes ||
+      crypto.createHash('sha256').update(bytes).digest('hex') !== row.sha256 ||
+      integrity !== row.integrity
+    )
+      throw refuse('BROWSER_DIGEST', row.file + ' is not the archive browser-npm.json records');
+    const manifest = archiveManifest(file);
+    if (manifest.name !== row.name || manifest.version !== record.version || 'private' in manifest)
+      throw refuse('BROWSER_MANIFEST', row.file + ' holds ' + manifest.name + '@' + manifest.version);
+    return { name: row.name, version: record.version, file, tag: registryTag(record.version), integrity };
+  });
+}
+
+/**
+ * Refuses unless npm can publish through trusted publishing here: a GitHub Actions job that may ask for an OIDC token
+ * (`permissions: id-token: write`), and no NODE_AUTH_TOKEN, which npm would send in place of the token it exchanges.
+ */
+export function assertTrustedPublishing(env = process.env) {
+  if (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+    throw refuse('REGISTRY_TRUSTED', 'trusted publishing needs a GitHub Actions job with id-token: write');
+  if (env.NODE_AUTH_TOKEN)
+    throw refuse('REGISTRY_TRUSTED', 'NODE_AUTH_TOKEN is set and npm would send it instead of trusted publishing');
+}
+
 /** Runs npm and returns what it printed; with `show`, npm talks to the person directly, as for a sign-in. */
 function runNpm(npm, args, show = false) {
   const result = spawnSync(npm, args, {
@@ -97,9 +151,12 @@ export function readBack(view, attempts = 30, waitMs = 10000) {
   }
 }
 
-export function publishRegistry({ release, dryRun = false, npm = 'npm' }) {
+export function publishRegistry({ release, browser, trusted = false, dryRun = false, npm = 'npm' }) {
   const packages = checkRegistryRelease(release);
-  if (!dryRun && !runNpm(npm, ['whoami']).ok) throw refuse('REGISTRY_LOGIN', 'run npm login first');
+  if (browser !== undefined) packages.push(...checkBrowserRelease(release, browser));
+  // A trusted publisher has no login to show: npm exchanges the job's OIDC token when it publishes.
+  if (trusted) assertTrustedPublishing();
+  else if (!dryRun && !runNpm(npm, ['whoami']).ok) throw refuse('REGISTRY_LOGIN', 'run npm login first');
   const done = [];
   for (const item of packages) {
     const before = publishedIntegrity(npm, item.name, item.version);
@@ -120,11 +177,15 @@ export function publishRegistry({ release, dryRun = false, npm = 'npm' }) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const usage = 'Usage: node tools/publish-registry.mjs --release <directory> [--dry-run]';
+  const usage =
+    'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory>] [--trusted] [--dry-run]';
   const args = process.argv.slice(2),
     options = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--dry-run' && !('dryRun' in options)) options.dryRun = true;
+    else if (args[i] === '--trusted' && !('trusted' in options)) options.trusted = true;
+    else if (args[i] === '--browser' && args[i + 1] !== undefined && !('browser' in options))
+      options.browser = path.resolve(args[++i]);
     else if (args[i] === '--release' && args[i + 1] !== undefined && !('release' in options))
       options.release = path.resolve(args[++i]);
     else throw new TypeError(usage);

@@ -20,7 +20,7 @@ import {
   RELEASE_VERSION
 } from '../../tools/pack-release.mjs';
 import { archiveFiles } from '../../tools/verify-release.mjs';
-import { checkRegistryRelease, readBack } from '../../tools/publish-registry.mjs';
+import { assertTrustedPublishing, checkRegistryRelease, readBack } from '../../tools/publish-registry.mjs';
 
 const coded = code => error => error?.code === code;
 const built = fs.existsSync(new URL('../../packages/engine/dist/index.js', import.meta.url));
@@ -242,6 +242,18 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
   } finally {
     fs.rmSync(path.dirname(out), { recursive: true, force: true });
   }
+});
+
+test('trusted publishing is refused outside a GitHub Actions job that may ask for an OIDC token', () => {
+  const oidc = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://token.invalid/', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request' };
+  assertTrustedPublishing(oidc);
+  assert.throws(() => assertTrustedPublishing({}), coded('REGISTRY_TRUSTED'));
+  assert.throws(
+    () => assertTrustedPublishing({ ACTIONS_ID_TOKEN_REQUEST_URL: oidc.ACTIONS_ID_TOKEN_REQUEST_URL }),
+    coded('REGISTRY_TRUSTED')
+  );
+  // A token setup-node writes for a registry would be sent in place of the one npm exchanges.
+  assert.throws(() => assertTrustedPublishing({ ...oidc, NODE_AUTH_TOKEN: 'token' }), coded('REGISTRY_TRUSTED'));
 });
 
 test('a version the registry does not serve yet is read again until it does, and not for ever', () => {

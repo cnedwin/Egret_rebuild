@@ -12,6 +12,9 @@ export default defineConfig({
         for (const [fileName, source] of Object.entries(engineNotices())) {
           this.emitFile({ type: 'asset', fileName, source });
         }
+        // The licence of the official Spine runtime, which a game with a Spine character carries.
+        const { SPINE_LICENSE_FILE, spineLicense } = await import('./server/spine-runtime.mjs');
+        this.emitFile({ type: 'asset', fileName: SPINE_LICENSE_FILE, source: spineLicense() });
       }
     }
   ],

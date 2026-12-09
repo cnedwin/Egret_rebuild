@@ -1,0 +1,59 @@
+# MotionForge：从角色原画制作 2D 骨骼动画
+
+[English](../../en/docs/motionforge.md) | 简体中文
+
+MotionForge 帮助使用 Spine 制作动画的团队，从一张角色原画更快得到可审查的 Spine 骨架。它是 Spine 制作流程中的工具，不取代 Spine：它写出的一切都以官方 Spine 运行时为基准，团队仍用商业版 Spine 制作和发布动画。输入一张角色原画和游戏需要的动作，输出拆分好的部件（含补画的遮挡区域）、带加权网格的骨架、关键帧动作、预览和验收材料，格式为 Spine JSON；每次构建都要先通过对应版本官方 Spine 运行时的加载和播放检查，才能发布。正式发布的工具支持默认的 4.3；4.1 仍为使用它的团队保留，在本地用团队自备的 4.1 运行时检查。MotionForge 位于 `tools/motionforge/`，需要 Node 20 或更新版本。同一份源码有三种用法：在本仓库中运行 `node tools/motionforge/bin/motionforge.mjs`；在 Egret Wing 中为选择了骨骼动画的主角绘制并绑定，游戏用官方 Spine 运行时播放；用 `node tools/motionforge/export.mjs` 打包为 Codex 插件和 WorkBuddy Skill，脱离引擎独立使用。
+
+## 来源与权利
+
+MotionForge 最初是为客户编写的 Python Skill（0.3.0 版，依赖 Pillow 和 NumPy），输出 Spine 4.1。代码归项目所有者所有，在本仓库以 Apache-2.0 发布。客户的演示美术不在仓库中；仓库里的示例角色是原创的，由 MotionForge 自己的程序化模块绘制。当前版本（0.4.0）是借助 AI 完成的 Node 移植。它保留了原有的流程、计划文件格式和检查，并做了以下改变：动作按项目需要编写，不再固定为四段；原先针对某个角色皮肤和衣服颜色写死的规则，改为写在计划中的颜色规则；程序化的眼睛和嘴部变形改为使用替换贴图；官方运行时检查同时覆盖 4.3 和 4.1，离线预览不再需要 Spine Web Player。
+
+## 流程
+
+1. **任务**：`motionforge new` 保存原画和需求说明；Word 文档会转成 `requirements.md`。
+2. **部件**：拆图计划用多边形、矩形、遮罩或颜色追踪把每个可见像素分给一个部件；被遮挡的区域用相邻像素延伸或独立的补画填充；所有部件必须逐像素还原原画。也可以在清单中直接提供已分开的部件。
+3. **骨架**：每个部件对应一根骨骼和一张加权网格，在关节附近向父骨骼过渡。连续的小臂可以在手腕处带一根末端骨，其他部件（例如手持物品）可以挂在这类末端骨上。部件打包进 2048 像素的图集页，边缘向外复制以防采样串色。
+4. **动作**：动作需求列出游戏需要的每段动作，用角色语义名或骨骼名上的关键姿势表示，可带缓动、事件和附件切换；循环动作首尾闭合，单次动作回到静止姿势或停在最后一帧。每个通道编译为独立的 Spine 时间轴，使用不会过冲的 Bézier 切线。预设只是可以复制修改的起点数据，不限定能做什么；也可以直接编写 Spine 时间轴。
+5. **检查**：输出版本对应的官方 Spine 运行时加载骨架，以 30 Hz 播放每段动作，不得出现加载错误、非有限或翻转的三角形，附件和事件须符合预期（`qa/runtime.json`）；静止姿势与原画逐像素一致；以 30 Hz 和 60 Hz 采样每段动作，所有加权三角形既不翻转也不塌陷；按需求检查动作起止是否回到静止姿势；检查小臂宽度，不通过时先尝试调整袖口权重。任何一项失败都会停止构建。
+6. **审查**：自包含的 `preview/index.html` 可离线播放，带网格叠加和截帧功能；`qa/visual-review.json` 记录人工检查结果；只有输出版本的官方运行时检查已通过、所有项目通过、截图齐全、运行时文件与检查时一致，`release-check` 才会通过。
+
+## 官方运行时检查与 MotionForge 自带预览
+
+骨架能否正常工作，由官方 Spine 运行时决定。构建会查找已安装的目标版本 `@esotericsoftware/spine-core`（本仓库为 4.3.13），或使用 `--spine-runtime` 指定的运行时：spine-core 包目录，或来自正版 Spine 发行包的 Spine Web Player 脚本，例如原版 MotionForge 使用的 `spine-player-4.1.56.min.js`。没有对应版本的运行时时，候选仍会生成，但保持待定，`release-check` 会拒绝它。
+
+MotionForge 还带有一个小型求值器，只用于离线预览和快速几何检查，让审查不必先安装播放器。它不是 Spine 运行时，也不取代 Spine 运行时；官方运行时检查会把它与运行时对比，差异超过角色尺寸的 1 % 时构建失败。`lib/pose.mjs` 和 `lib/atlas.mjs` 独立实现了 MotionForge 所写子集的求值，没有参考任何 Spine 运行时源码：普通继承的骨骼、区域和加权网格附件、旋转/平移/缩放/切变时间轴（含单通道形式）、附件和颜色切换、网格变形关键帧、绘制顺序、事件以及交叉淡入淡出。子集以外的内容会被拒绝并指出名称。仓库测试在手工构造的骨架上与 Spine Core 4.3.13 对比：骨骼矩阵误差在 7.3e-6 以内，顶点误差在 1.5e-5 以内，UV、绘制顺序、附件和事件完全一致；Bézier 关键帧按 Spine 运行时的方式求值：在曲线参数的每个十分之一处取点，再用直线连接。早先的版本精确求解曲线，使 Wing 的一段快速攻击动作与运行时相差 2.8 个世界单位，官方运行时检查发现了这一问题。现在示例角色每段动作的预览与 Spine Core 4.3.13 的差异都在 1.6e-5 个世界单位以内。
+
+在 Egret Engine 7 中，4.3 输出通过运行官方 Spine Core 4.3.13 的 `@egret/spine` 播放；仓库中有一项测试会在其中加载并播放示例角色。MotionForge 没有自己的游戏播放器。
+
+## Egret Wing
+
+当 2D 游戏需要骨骼动画时，Wing 按需求说明中的颜色（配置了 AI 时由 AI 生成配色）绘制 MotionForge 的原创角色。动作是 Wing 运行时会播放的 `idle`、`move`、`attack`、`hit`，加上游戏指定的其他动作；动作名按词义对应到一类动作，无法对应时生成一个手势。只有几何检查通过、并且游戏所用的官方运行时 Spine Core 4.3.13 播放每段动作的结果与 MotionForge 的检查一致时，Wing 才写入文件。原先生成器输出的 4.1 格式 Egret 自己的 Spine 运行时无法加载，现已替换；已有项目保留原来的骨架和播放方式。
+
+游戏用官方运行时播放 Spine 角色：
+
+- `Wing/public/runtime/spine-player.mjs` 用 Spine Core 4.3.13（npm 发行版中未经修改的文件）加载 Spine 4.3 导出文件。动画、约束和物理由运行时计算，绘制命令也由运行时生成；这个模块只把命令复制到引擎的 `Mesh2D`，做法与 `@egret/spine` 相同。
+- 从 Spine Editor 导入的 4.3 角色也由同一个播放器播放。其他版本的 Spine 数据仍走 Wing 原有的逐骨骼路径。
+- 只有包含 Spine 4.3 角色的游戏才带上运行时。这时它的舞台、源码包和模块化游戏的单页都会包含播放器、运行时及其许可证，游戏发布须遵守 Spine 的授权条件。
+
+MotionForge 自己的播放器只留在工作台。主角的槽位卡片会显示一个由导出文件生成的预览页；这个页面由只读的项目源站提供，不属于游戏资源。
+
+简单的关节动作不需要 Spine。Agent 在代码里编写：把各部件放进嵌套容器，在关节处转动；Wing 给 Agent 的说明里写明了这一点。
+
+打包后的 Wing 没有 `tools/` 目录，因此 `node tools/motionforge/sync-wing.mjs` 会把库复制到 `Wing/server/motionforge/`，把官方运行时复制到 `Wing/public/vendor/spine/`；仓库测试要求每个副本与来源逐字节一致。游戏在运行时旁附带的许可证，是仓库中经过审查的 `third-party/spine-core-4.3.13.LICENSE`，与发行版自带的许可证字节一致；Wing 构建时会把它放在打包应用的引擎文件旁边。
+
+## Codex 插件与 WorkBuddy Skill
+
+`node tools/motionforge/export.mjs --output <目录>` 根据 `tools/motionforge/skill/` 和脚本生成两个压缩包：`motionforge-codex-plugin.zip`（`plugin.json` 和 `skills/motionforge/`），以及 `motionforge-workbuddy-skill.zip`（同一个 Skill，加上 WorkBuddy 的显示字段，引用路径改为 `@` 形式）。两者都附带 Apache-2.0 许可证，只需 Node 即可运行；测试会解压 Codex 包并运行其中的脚本。
+
+## 验证
+
+2026-12-09，Windows 11 x64，Node 26.7.0：
+
+- MotionForge 的 92 项测试全部通过，覆盖编解码、栅格操作、求值器与 Spine Core 的对比、动作需求、骨架、拆图和检查、从 `new` 到 `release-check` 的完整任务（含旧的第 1 版任务）、预览脚本、两个压缩包以及 Wing 副本。
+- 官方运行时检查：测试中的每次构建都通过了官方 Spine Core 4.3.13 的检查；没有 4.1 运行时的 4.1 构建保持待定，并被 `release-check` 拒绝。测试之外，示例角色以 Spine 4.1 构建后，也通过了来自正版发行包的官方 Spine Web Player 4.1.56 运行时的检查：每段动作都能加载和播放，`hit` 事件时间与 4.3 相同。
+- Wing 绑定的每个主角都用 Wing 自带的 Spine Core 文件检查；测试中绑定的主角最多有六段动作，全部通过。
+- 示例角色每段动作的 MotionForge 预览与 Spine Core 4.3.13 的差异都在 1.6e-5 个世界单位以内（含 Bézier 关键帧），示例角色能通过 `@egret/spine` 播放。
+- `node tools/motionforge/verify-browser.mjs` 使用已安装的 Edge 158.0.4370.61 和 Playwright 1.62.1，用 Wing 的播放器（基于官方 Spine Core 4.3.13）通过 Egret 的 WebGL2 和 WebGPU Host（NVIDIA Blackwell 适配器）播放示例角色：两条路径上静止姿势的 200 个采样点全部与原画一致；摆出姿势后刀刃的 40 个采样点全部落在官方运行时给出的位置（y 轴朝下）；期望刀刃仍在静止位置的对照 40 个点中 0 个匹配；`hit` 事件只触发一次。记录见 `verification/devices/wing-spine-player-20261209.json`；此前 MotionForge 自己的游戏播放器（现已移除）的一次运行记录见 `verification/devices/motionforge-player-20261209.json`。
+- Wing 的角色生成、导出和端到端测试通过。
+
+尚未验证：其他画师角色的绑定效果、真人对动作质量的审查、手机和其他设备、Safari 和 Firefox、大量角色同屏时的性能，Spine Editor 打开 `editor/` 输出的情况，以及从 Spine Editor 导入的 Spine 角色在真实浏览器中的 Wing 游戏里的播放。
