@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Prepare Wing 0.9 Beta",
+    "body": "Version the Wing desktop and browser workbench as 0.9.0-beta.1, still with Egret Engine 7.0.7. Its Windows installer is now also checked by copying and exporting Inkfeather Seven, the 3D template Wing opens on, beside the 2D Five Lanterns."
+  },
+  "zh": {
+    "title": "准备 Wing 0.9 Beta",
+    "body": "将 Wing 桌面端和浏览器工作台的版本设为 0.9.0-beta.1，内置引擎仍为白鹭引擎 7.0.7。Windows 安装包的验收现在除了克隆并导出 2D 模板《五行照夜》，也克隆并导出 Wing 打开时显示的 3D 模板《墨羽七斩》。"
+  }
+}
