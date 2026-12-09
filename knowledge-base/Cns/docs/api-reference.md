@@ -1547,7 +1547,7 @@
 | `PhysicsBody` | 接口 | A body in the physics world: its place and motion, its material and layers, and the calls that push it. |
 | `PhysicsBodyKind` | 类型 | A static body never moves; a kinematic one moves by its speed alone and pushes; a dynamic one is moved by everything. |
 | `PhysicsBodyOptions` | 接口 | A body to add: its kind and shape, where it is and how it moves, its material, its layers and what it moves. |
-| `PhysicsContact` | 接口 | Two bodies that began or ended touching, with the normal between them. |
+| `PhysicsContact` | 接口 | Two bodies that began or ended touching, with the normal between them and the points where they touch. |
 | `PhysicsJoint` | 接口 | A joint of the world: its kind, its bodies and its length, which can change, as a rope that is wound in. |
 | `PhysicsJointOptions` | 接口 | A joint to add between two bodies, or between a body and a fixed point of the world. |
 | `PhysicsMoveResult` | 接口 | Where a moved body ended up, and the normals of what it hit on the way. |

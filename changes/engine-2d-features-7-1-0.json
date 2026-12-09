@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Slow motion on the Engine clock, part of a sequence, particles that face their way, and where physics bodies touch",
+    "body": "`engine.clock.setTimeScale(scale)` runs game time at 0 to 16 times the host's, so tweens, motions, timers, sequence playback and sequence controllers slow down, hold and speed up together without Play. At 0 game time holds and goes on without a jump, a step too small to move it is kept for the next, and a fast-forwarded step comes as equal ticks no longer than `maxDeltaSeconds`. A sequence controller takes `range: { start, end }`, by frame index or marker id, loops inside it, tells only its markers and ends on its last frame; `SequencePlayer.frameStartSeconds(clip, index)` gives where a frame begins. `alignToDirection` turns each particle to the way it sets off, with `rotation` as an offset. Physics contacts carry `pointCount` and `points` in world units, `queryPointHits` and `queryRectHits` give each body with its shape, a point and the shortest way out, and a contact listener that disposes the world ends the telling."
+  },
+  "zh": {
+    "title": "Engine 时钟支持慢动作，序列帧可播放片段的一部分，粒子朝向运动方向，物理接触给出接触点",
+    "body": "`engine.clock.setTimeScale(scale)` 让游戏时间以宿主时间的 0 至 16 倍运行，缓动、motion、定时器、序列帧播放和序列帧控制器无需 Play 即可一起变慢、停住和加快。倍率为 0 时游戏时间停住，恢复后不会跳变；不足以推进时间的步长保留到下一次；快进的步长拆成相等且不超过 `maxDeltaSeconds` 的 tick。序列帧控制器接受按帧索引或标记 id 指定的 `range: { start, end }`，在其中循环，只通知其中的标记，并停在其中的最后一帧；`SequencePlayer.frameStartSeconds(clip, index)` 给出某一帧开始的时刻。`alignToDirection` 让每个粒子朝向出发方向，`rotation` 作为偏移。物理接触新增以世界单位表示的 `pointCount` 和 `points`，`queryPointHits` 与 `queryRectHits` 为每个刚体给出形状、一个点和离开的最短路径，释放了世界的接触监听器会结束本次通知。"
+  }
+}
