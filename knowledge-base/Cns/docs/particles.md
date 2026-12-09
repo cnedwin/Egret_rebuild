@@ -47,6 +47,40 @@ function frame(seconds) { fire.update(seconds); engine.renderSharedFrame(frameOp
 
 粒子的颜色和透明度是其顶点颜色，渲染器把它与纹理相乘。颜色按所见颜色给出，并转换为渲染器使用的线性光照，所以白色纹理显示为所给的颜色。普通混合下，重叠的火焰只与其中最亮的一样亮；给 `blendMode: 'add'` 后，重叠处会叠加变亮，火焰和火花应当如此。
 
+## 拖尾
+
+`createTrail2D` 生成跟随一个移动点的条带：刀光、彗尾或冲刺留下的痕迹。它和发射器一样没有自己的时钟，由 `update(seconds)` 让各点老化并绘制条带。
+
+```js
+import { createTrail2D } from '@egret/engine/particles';
+
+const streak = scope.use(createTrail2D({
+  texture: glowLease, lifetime: 0.35, startWidth: 18, endWidth: 0, startAlpha: 0.9, endAlpha: 0,
+  startColor: 0xbfe8ff, endColor: 0x3a6cff, blendMode: 'add', target: blade,
+}));
+world.addChild(streak.display);
+
+function frame(seconds) { streak.update(seconds); engine.renderSharedFrame(frameOptions); }
+```
+
+| 选项 | 含义 | 默认值 |
+| --- | --- | --- |
+| `texture` | 沿条带铺设的租用纹理，从头到尾拉伸一次，纹理的高度横跨条带。不给时条带是按着色绘制的普通形状 | 无 |
+| `lifetime` | 条带上每个点存活的秒数 | 0.5 |
+| `startWidth`、`endWidth` | 刚放下的点处与即将消亡的点处的宽度 | 16、0 |
+| `startAlpha`、`endAlpha`、`startColor`、`endColor` | 这两处的透明度和着色 | 1、0、白色、白色 |
+| `minDistance` | 头部离最新的点移动多远才放下下一个点 | 4 |
+| `maxPoints` | 最多保留的点数，2 到 4096；再放下一个点时最旧的点让位 | 256 |
+| `target` | 头部在每次更新时跟随其原点的显示对象，坐标为 `display` 中的坐标。目标被销毁后不再跟随 | 无 |
+| `emitting` | 一开始是否放下点 | true |
+| `blendMode` | 与发射器相同 | `'normal'` |
+
+没有目标时，用 `moveTo(x, y)` 移动头部，`x` 和 `y` 读取头部位置。拖尾放点期间，头部离最新的点达到 `minDistance` 时，就在头部所在处放下一个点。宽度、透明度和着色按点的年龄从头到尾变化：刚放下的点取起始值，生命将尽的点取结束值，因此停止的拖尾会随着点的消亡变细并淡出。头部本身画在它所在的位置，位于两次放点之间。`stop()` 不再放点，已放下的点活完各自的生命；`start()` 重新放点；`clear()` 一次移除所有点。`points()` 从最新到最旧给出每个点及其 0 到 1 的年龄，`snapshot()` 给出保留的点数、放下过的点数、是否在放点以及它的时间。
+
+有纹理时，条带是该纹理上的一个 `Mesh2D`，每次更新按每点两个顶点重新构建；顶点颜色是渲染器线性光下的着色，透明度原样使用，与粒子相同。每个点处的两条边与条带的走向垂直，不做斜接，所以急转处条带会变窄。没有纹理时，条带是一个 `Sprite`，其图形在每两个点之间填充一个四边形，取其中点的着色和透明度。点少于两个时，两种条带都会隐藏并保留。
+
+拖尾借用纹理租约，从不释放它：先销毁拖尾，再释放租约。`dispose()` 移除网格或精灵以及显示对象，此后拖尾对 `stop()` 和 `dispose()` 以外的调用都以 `PARTICLE_CLOSED` 拒绝。拖尾抛出的错误代码与发射器相同。
+
 ## 错误
 
 | 代码 | 何时出现 |
@@ -64,8 +98,10 @@ function frame(seconds) { fire.update(seconds); engine.renderSharedFrame(frameOp
 | Engine 7.1.0 的 `alignToDirection`：向下、向后发射和带自转的粒子的朝向，64 个有种子的粒子各自朝向自己的速度，且位置和速度与不对齐时相同，网格按该角度旋转绘制，非布尔值被拒绝 | Node，`tests/gameplay/particles.test.mjs` | 新增 1 个用例；粒子测试共 18 个通过 |
 | 把构建后模块中的每个比较、布尔和逻辑运算符逐个改掉（早期实现，尚无批量 API） | Node | 122 处改动，全部被发现 |
 | 示例：第一帧、同样步进下同样燃烧的火盆、飘落的花瓣、点击处的火花、熄灭后重新点燃的火焰、真实时间、手机配置下的轻触 | 无头 Chromium 153，软件 WebGL2 | 7 个场景 |
-| 硬件 GPU、真实手机、每帧数千个粒子的开销 | — | 未运行 |
+| 拖尾：按距离放点、点的年龄与消亡、最旧的点让位、头尾处逐个顶点比对的网格、沿条带的图像、普通条带、跟随显示对象、销毁与租约、被拒绝的选项、通过公共 Engine 捕获的一帧，以及严格 TypeScript 使用方（含五处被拒绝的误用） | Node，[`tests/gameplay/trail2d.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/gameplay/trail2d.test.mjs) | 9 个用例 |
+| 硬件 GPU、真实手机、每帧数千个粒子的开销、浏览器中的拖尾 | — | 未运行 |
 
 ## 不在本次范围内
 
 - 粒子生命周期内播放精灵表的帧；会碰撞的粒子；沿路径移动的发射器。
+- 图像沿长度重复的拖尾；斜接或圆角的连接；在点之间按曲线绘制的拖尾。

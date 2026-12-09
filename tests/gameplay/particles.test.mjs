@@ -355,7 +355,7 @@ test('PA12 a strict consumer compiles against the entry, and seven misuses are r
     { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.deepEqual(Object.keys(await import('@egret/engine/particles')), ['createParticleEmitter']);
+  assert.deepEqual(Object.keys(await import('@egret/engine/particles')), ['createParticleEmitter', 'createTrail2D']);
   for (const entry of ['@egret/engine', '@egret/engine/camera', '@egret/runtime'])
     assert.equal('createParticleEmitter' in (await import(entry)), false, entry);
 });

@@ -10,9 +10,13 @@ const particlesTypes = [
   'ParticleRange',
   'ParticleShape',
   'ParticleSnapshot',
-  'ParticleView'
+  'ParticleView',
+  'Trail2D',
+  'Trail2DOptions',
+  'Trail2DPoint',
+  'Trail2DSnapshot'
 ];
-const particlesValues = ['createParticleEmitter'];
+const particlesValues = ['createParticleEmitter', 'createTrail2D'];
 for (const [file, values, types] of [
   ['packages/engine/src/particles.ts', particlesValues, particlesTypes],
   ['packages/engine/dist/particles.js', particlesValues, []],
@@ -31,15 +35,31 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Particles: leaked to default/other entry: ' + label + '/' + name);
 }
 const particlesImports = {
-  'src/particles.ts': ['./particles/particleEmitter.js', './particles/particleTypes.js'],
-  'dist/particles.js': ['./particles/particleEmitter.js'],
-  'dist/particles.d.ts': ['./particles/particleEmitter.js', './particles/particleTypes.js'],
+  'src/particles.ts': [
+    './particles/particleEmitter.js',
+    './particles/particleTypes.js',
+    './particles/trail2D.js',
+    './particles/trail2DTypes.js'
+  ],
+  'dist/particles.js': ['./particles/particleEmitter.js', './particles/trail2D.js'],
+  'dist/particles.d.ts': [
+    './particles/particleEmitter.js',
+    './particles/particleTypes.js',
+    './particles/trail2D.js',
+    './particles/trail2DTypes.js'
+  ],
   'src/particles/particleEmitter.ts': ['@egret/contracts', '@egret/runtime', '@egret/contracts', './particleTypes.js'],
   'dist/particles/particleEmitter.js': ['@egret/contracts', '@egret/runtime', '@egret/contracts'],
   'dist/particles/particleEmitter.d.ts': ['./particleTypes.js'],
   'src/particles/particleTypes.ts': ['@egret/runtime'],
   'dist/particles/particleTypes.js': [],
-  'dist/particles/particleTypes.d.ts': ['@egret/runtime']
+  'dist/particles/particleTypes.d.ts': ['@egret/runtime'],
+  'src/particles/trail2D.ts': ['@egret/contracts', '@egret/runtime', '@egret/runtime', './trail2DTypes.js'],
+  'dist/particles/trail2D.js': ['@egret/contracts', '@egret/runtime'],
+  'dist/particles/trail2D.d.ts': ['./trail2DTypes.js'],
+  'src/particles/trail2DTypes.ts': ['@egret/runtime'],
+  'dist/particles/trail2DTypes.js': [],
+  'dist/particles/trail2DTypes.d.ts': ['@egret/runtime']
 };
 for (const [file, expected] of Object.entries(particlesImports)) {
   const body = uiRead('packages/engine/' + file),
@@ -51,7 +71,9 @@ for (const [file, expected] of Object.entries(particlesImports)) {
 }
 const particlesAllowed = {
   'src/particles/particleEmitter.js': ['src/particles.ts'],
-  'dist/particles/particleEmitter.js': ['dist/particles.js', 'dist/particles.d.ts']
+  'dist/particles/particleEmitter.js': ['dist/particles.js', 'dist/particles.d.ts'],
+  'src/particles/trail2D.js': ['src/particles.ts'],
+  'dist/particles/trail2D.js': ['dist/particles.js', 'dist/particles.d.ts']
 };
 for (const file of [
   ...files(path.join(root, 'packages/engine/src')),

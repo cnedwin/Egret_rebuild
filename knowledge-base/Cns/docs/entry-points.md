@@ -42,7 +42,7 @@
 | 位图上只响应鼠标的按钮（已弃用：请在浏览器指针输入上用 `createActionControl`） | `createMouseInput`、`createBitmapButton` | `@egret/engine/web/input` |
 | 能跟随、缩放和震动的相机 | `createCamera2D` | `@egret/engine/camera` |
 | 瓦片地图，也可从 Tiled 导入 | `createTileMap`、`importTiledMap` | `@egret/engine/tilemap` |
-| 粒子 | `createParticleEmitter` | `@egret/engine/particles` |
+| 粒子、拖尾 | `createParticleEmitter`、`createTrail2D` | `@egret/engine/particles` |
 | 碰撞和物理 | `createPhysicsWorld` | `@egret/engine/physics2d` |
 | 位图字体文本 | `parseBitmapFont`、`createBitmapText` | `@egret/engine/bitmapfont` |
 | 单行文本 | `createTextField`、`createTextRasterCache` | `@egret/engine/text` |
