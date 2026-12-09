@@ -8,6 +8,7 @@
  * installed, or the one `WING_BROWSER_EXE` names.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { graphicsInfo, graphicsLine } from './graphics-info.mjs';
@@ -167,7 +168,9 @@ export async function playtestGame({
   timeoutMs = 30000,
   autoplaySeconds = 0,
   // The game's style picture, which its 3D world is set beside after it plays itself.
-  style = null
+  style = null,
+  // Where to record a clip of the game playing itself after the playtest (`recordClip`): `{ file, poster, seconds }`.
+  clip = null
 }) {
   if (!browserPath) return { skipped: '没有找到 Microsoft Edge 或 Google Chrome，无法试玩截图' };
   let chromium;
@@ -324,7 +327,14 @@ export async function playtestGame({
             : [])
         ]
       : [];
+    // A few seconds of the game playing itself, for the creator to watch the build grow (`build-film.mjs`).
+    const recorded = clip
+      ? await recordClip(browser, { url, width, height, timeoutMs, ...clip }).catch(error => ({
+          skipped: String(error?.message || error).split('\n')[0]
+        }))
+      : null;
     return {
+      ...(recorded ? { clip: recorded } : {}),
       shots: [
         ...shots,
         ...(autoplay?.sceneShots || []),
@@ -952,6 +962,113 @@ async function selfPlay(
         file
       }
     };
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+/**
+ * Whether Playwright records a page's video on this machine: it encodes the video with an ffmpeg of its own, which is
+ * there where Playwright's browsers were installed and not in a Wing installed without them. Null until a recording
+ * tells.
+ */
+let pageVideo = null;
+
+/**
+ * Records `seconds` of the game on the stage at `url` playing itself (`autoplay=1`), `width` by `height`, into `file`, a
+ * WebM, with a picture of its middle in `poster`, a JPEG. Where Playwright's ffmpeg is installed, Playwright records the
+ * page (`recordVideo`); elsewhere the game's canvas is recorded in the page (`captureStream` and `MediaRecorder`), which
+ * every Chromium can. `by` asks for one of the two (`'video'` or `'canvas'`). Resolves with `{ file, poster, seconds,
+ * start, width, height, by }`, `start` being where in the video the game has started, or with `skipped` and why.
+ */
+export async function recordClip(
+  browser,
+  { url, width, height, seconds = 8, file, poster, timeoutMs = 30000, by = null }
+) {
+  const target = url + (url.includes('?') ? '&' : '?') + 'autoplay=1';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (by === 'video' || (!by && pageVideo !== false)) {
+    const made = await clipOfPage(browser, { target, width, height, seconds, file, poster, timeoutMs }).catch(
+      error => ({ failed: String(error?.message || error).split('\n')[0] })
+    );
+    if (!made.failed) {
+      pageVideo = true;
+      return made;
+    }
+    if (by) return { skipped: made.failed };
+    // Playwright without its ffmpeg records no page: the canvas is recorded instead, from now on.
+    if (/ffmpeg|Executable doesn't exist/i.test(made.failed)) pageVideo = false;
+  }
+  return clipOfCanvas(browser, { target, width, height, seconds, file, poster, timeoutMs });
+}
+
+/** A clip of the page as Playwright records it, from the page's start: the game starts `start` seconds in. */
+async function clipOfPage(browser, { target, width, height, seconds, file, poster, timeoutMs }) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-clip-'));
+  const context = await browser.newContext({
+    viewport: { width, height },
+    recordVideo: { dir: folder, size: { width, height } }
+  });
+  try {
+    const opened = Date.now();
+    const page = await context.newPage();
+    page.setDefaultTimeout(timeoutMs);
+    const { booted, bootError } = await openStage(page, target, { timeoutMs });
+    if (!booted || bootError) return { skipped: bootError || '游戏没有启动' };
+    // The first frames after the start may still show the page coming up.
+    await page.waitForTimeout(400);
+    const start = (Date.now() - opened) / 1000;
+    await page.waitForTimeout((seconds * 1000) / 2);
+    await page.screenshot({ path: poster, type: 'jpeg', quality: 80 });
+    await page.waitForTimeout((seconds * 1000) / 2);
+    const video = page.video();
+    await context.close();
+    await video.saveAs(file);
+    return { file, poster, seconds, start, width, height, by: 'video' };
+  } finally {
+    await context.close().catch(() => {});
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  }
+}
+
+/** A clip of the game's canvas, recorded in the page from the moment it has started. */
+async function clipOfCanvas(browser, { target, width, height, seconds, file, poster, timeoutMs }) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  try {
+    page.setDefaultTimeout(timeoutMs + seconds * 1000);
+    const { booted, bootError } = await openStage(page, target, { timeoutMs });
+    if (!booted || bootError) return { skipped: bootError || '游戏没有启动' };
+    await page.waitForTimeout(400);
+    const recording = page.evaluate(async ms => {
+      const canvas = window.__wingController?.runtime?.rawGame?.canvas || document.querySelector('canvas');
+      if (!canvas?.captureStream || typeof MediaRecorder === 'undefined') return { error: '页面里没有可以录制的画布' };
+      const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(kind =>
+        MediaRecorder.isTypeSupported(kind)
+      );
+      if (!type) return { error: '浏览器不能录制 WebM' };
+      const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 1_600_000 });
+      const chunks = [];
+      recorder.ondataavailable = event => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      const stopped = new Promise(resolve => {
+        recorder.onstop = resolve;
+      });
+      recorder.start(1000);
+      await new Promise(resolve => setTimeout(resolve, ms));
+      recorder.stop();
+      await stopped;
+      const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+      let text = '';
+      for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+      return { data: btoa(text), width: canvas.width, height: canvas.height };
+    }, seconds * 1000);
+    await page.waitForTimeout((seconds * 1000) / 2);
+    await page.screenshot({ path: poster, type: 'jpeg', quality: 80 }).catch(() => {});
+    const made = await recording;
+    if (made?.error || !made?.data) return { skipped: made?.error || '没有录到画面' };
+    fs.writeFileSync(file, Buffer.from(made.data, 'base64'));
+    return { file, poster, seconds, start: 0, width: made.width, height: made.height, by: 'canvas' };
   } finally {
     await page.close().catch(() => {});
   }

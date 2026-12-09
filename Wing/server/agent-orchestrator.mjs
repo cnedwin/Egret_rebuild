@@ -62,6 +62,7 @@ import { playtestGame } from './playtest.mjs';
 import {
   BuildStopped,
   buildKeepsWork,
+  currentBuild,
   noteCheckpoint,
   setBuildProject,
   throwIfStopped,
@@ -641,6 +642,29 @@ export class AgentOrchestrator {
     this.previewOrigin = '';
     // Local agents that said not long ago that they are not logged in.
     this.signedOut = new SignedOutAgents();
+    // What keeps a build's film (`build-film.mjs`): `onStudio({ studioId, dir })` watches the copy a build works in and
+    // returns what ends the watch; `planClip()` says whether the playtest under way records a clip of the game, and
+    // where. Both are asked within the build, and either may be absent.
+    this.onStudio = null;
+    this.planClip = null;
+  }
+
+  /**
+   * Watches the folder `dir` of the current build, played on the stage as `studioId`: each change of it is a heartbeat
+   * (`watchBuildFolder`), and the pictures taken in it go into the build's film. Returns what ends both.
+   */
+  watchStudio(dir, studioId) {
+    const beat = watchBuildFolder(dir);
+    let film = () => {};
+    try {
+      film = this.onStudio?.({ studioId, dir }) || film;
+    } catch {}
+    return () => {
+      beat();
+      try {
+        film();
+      } catch {}
+    };
   }
 
   /**
@@ -815,7 +839,7 @@ export class AgentOrchestrator {
         height,
         skeleton: prepared.skeleton || null
       });
-      unwatch = watchBuildFolder(dir);
+      unwatch = this.watchStudio(dir, studioId);
       lending = await lendAgentBrowser(dir, { game: this.studioPage(studioId) });
       const outcome = await runStudio({
         dir,
@@ -1011,20 +1035,36 @@ export class AgentOrchestrator {
           prompt: `${ENGINE_REPAIR_CONTRACT}\n\nPROBLEMS:\n${describeEngineProblems(problems)}\n\nFix them in the files, then reply in one line.`
         };
       },
-      playtest: round =>
-        this.previewOrigin
-          ? playtestGame({
-              url: `${this.studioPage(studioId)}&t=${Date.now()}`,
-              // A round of the final playtests is numbered; a look between two milestones is named.
-              outDir: path.join(dir, STUDIO_DIR, 'playtest', typeof round === 'number' ? `round-${round}` : round),
-              width,
-              height,
-              // Then the game plays itself, to show its systems at work and whether it reaches an end.
-              autoplaySeconds,
-              // A 3D game's world is set beside its style picture, read as each playtest starts.
-              style: stylePicture(dir)
-            })
-          : Promise.resolve({ skipped: '舞台预览没有启动' })
+      playtest: async round => {
+        if (!this.previewOrigin) return { skipped: '舞台预览没有启动' };
+        // The first playtest after a step is built records a clip of the game playing itself, for the build's film.
+        let clip = null;
+        try {
+          clip = this.planClip?.() || null;
+        } catch {}
+        let seen;
+        try {
+          seen = await playtestGame({
+            url: `${this.studioPage(studioId)}&t=${Date.now()}`,
+            // A round of the final playtests is numbered; a look between two milestones is named.
+            outDir: path.join(dir, STUDIO_DIR, 'playtest', typeof round === 'number' ? `round-${round}` : round),
+            width,
+            height,
+            // Then the game plays itself, to show its systems at work and whether it reaches an end.
+            autoplaySeconds,
+            // A 3D game's world is set beside its style picture, read as each playtest starts.
+            style: stylePicture(dir),
+            clip: clip ? { file: clip.file, poster: clip.poster, seconds: clip.seconds } : null
+          });
+        } finally {
+          try {
+            clip?.done(seen?.clip ?? null);
+          } catch {}
+        }
+        // The clip is the film's; what the playtest saw goes on without it.
+        const { clip: _recorded, ...played } = seen;
+        return played;
+      }
     };
   }
 
@@ -1104,7 +1144,7 @@ export class AgentOrchestrator {
         : STUDIO_EDIT_REVIEW_ROUNDS;
       const ready = await this.checkAgentEnvironment(cli, work);
       if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
-      unwatch = watchBuildFolder(work);
+      unwatch = this.watchStudio(work, studioId);
       lending = await lendAgentBrowser(work, { game: this.studioPage(studioId) });
       const outcome = await runStudio({
         dir: work,
@@ -1597,7 +1637,15 @@ export class AgentOrchestrator {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      meta: { engineUsed, revision: 1, isModularTs: true, offline, ...(adopted ? { adopted: true } : {}) }
+      meta: {
+        engineUsed,
+        revision: 1,
+        isModularTs: true,
+        offline,
+        ...(adopted ? { adopted: true } : {}),
+        // The build that made the game, whose film the reply offers to replay.
+        ...(currentBuild() ? { buildId: currentBuild().id } : {})
+      }
     });
 
     return { ...projectMeta, isModularTs: true, ...(notice ? { notice } : {}) };
@@ -2111,7 +2159,9 @@ export class AgentOrchestrator {
         protectedKeys,
         learnedTraits,
         patchedFiles,
-        offline: Boolean(result.offline)
+        offline: Boolean(result.offline),
+        // The build that made the change, whose film the reply offers to replay.
+        ...(currentBuild() ? { buildId: currentBuild().id } : {})
       }
     });
 
@@ -2421,7 +2471,14 @@ export class AgentOrchestrator {
     const assistantMsg = this.memory.appendChatMessage(projectId, {
       role: 'assistant',
       text: replyText,
-      meta: { engineUsed, revision: nextRev, regenerated: true, protectedKeys, learnedTraits }
+      meta: {
+        engineUsed,
+        revision: nextRev,
+        regenerated: true,
+        protectedKeys,
+        learnedTraits,
+        ...(currentBuild() ? { buildId: currentBuild().id } : {})
+      }
     });
     return {
       project: nextMeta,

@@ -18,7 +18,8 @@ import {
 import { MemoryEngine } from './memory-engine.mjs';
 import { MultimodalByokHub } from './multimodal-byok.mjs';
 import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
-import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES } from './build-jobs.mjs';
+import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES, currentBuild } from './build-jobs.mjs';
+import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
@@ -192,6 +193,52 @@ function serveStaticFile(res, filePath, cacheControl = 'no-store') {
 }
 
 /**
+ * Serves a file of a build's film, a part of it when the request asks for a range, as a video player seeking in a clip
+ * does. The file does not change once written, and is cached for a day.
+ */
+function serveRangedFile(req, res, filePath) {
+  let size;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) throw new Error('not a file');
+    size = stat.size;
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
+    return;
+  }
+  const headers = {
+    'Content-Type': MIME_MAP[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'private, max-age=86400',
+    'Accept-Ranges': 'bytes'
+  };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  let start = 0;
+  let end = size - 1;
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
+      return;
+    }
+    res.writeHead(206, {
+      ...headers,
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Content-Length': end - start + 1
+    });
+  } else {
+    res.writeHead(200, { ...headers, 'Content-Length': size });
+  }
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  fs.createReadStream(filePath, { start, end })
+    .on('error', () => res.destroy())
+    .pipe(res);
+}
+
+/**
  * Egret Wing's server. Beyond its folders and port, `options.engineSources` names where the engine's releases are read
  * from (`engineSourcesFromEnvironment()` gives npm and GitHub); without it Wing reads none and offers the engine it
  * ships and the releases its home keeps, as Wing's tests run.
@@ -289,9 +336,18 @@ export async function createWingServer(options = {}) {
   const buildSent = new Map();
   const sendBuild = snapshot => {
     const last = buildSent.get(snapshot.id);
-    const key = [snapshot.state, snapshot.stage, snapshot.milestone?.index, snapshot.turns, snapshot.notes.length].join(
-      '|'
-    );
+    // A new picture or clip of the build's film is told at once too.
+    const key = [
+      snapshot.state,
+      snapshot.stage,
+      snapshot.milestone?.index,
+      snapshot.turns,
+      snapshot.notes.length,
+      snapshot.film?.count,
+      snapshot.film?.clips?.length,
+      snapshot.studioId,
+      snapshot.draft?.changes?.at(-1)
+    ].join('|');
     const now = Date.now();
     if (last?.timer) clearTimeout(last.timer);
     if (!last || last.key !== key || now - last.at >= 500 || snapshot.state !== 'running') {
@@ -313,14 +369,45 @@ export async function createWingServer(options = {}) {
   };
   // A build with no heartbeat for AI Center's stall time (`studioStallMinutes`) has its agent ended, and is ended
   // itself when it still does not move; a build Wing was closed during is told as interrupted.
+  // What the creator sees of a build as it goes and after it (`build-film.mjs`): the pictures taken of its game as it is
+  // made and a clip of each step, kept in Wing's home while it runs and with its game after.
+  const RUNNING_BUILD = new Set(['running', 'stopping', 'paused']);
+  const films = new BuildFilms({
+    home: homeDir,
+    projectDir: id => workspace.resolveProject(id)?.dir ?? null,
+    onChange: job => jobs.changed(job)
+  });
   const jobs = new BuildJobs({
     file: path.join(homeDir, 'builds.json'),
-    onChange: sendBuild,
+    onChange: snapshot => {
+      if (!RUNNING_BUILD.has(snapshot.state)) films.settle(snapshot);
+      sendBuild(snapshot);
+    },
     stallMs: () => {
       const minutes = byok.loadRawConfig?.().studioStallMinutes;
       return (Number.isInteger(minutes) ? minutes : DEFAULT_STALL_MINUTES) * 60_000;
+    },
+    extend: job => {
+      const told = films.describe(job);
+      // Before a running build's first picture, how long the first one took to come in the last builds of its kind.
+      return RUNNING_BUILD.has(job.state) && !told.film?.count
+        ? { ...told, firstPicture: firstPictureMinutes(job.kind) }
+        : told;
     }
   }).watch(options.buildWatch || {});
+  /** How many minutes after it began the first picture of the last builds of `kind` came, the middle one; or null. */
+  function firstPictureMinutes(kind) {
+    const delays = [...jobs.jobs.values()]
+      .filter(other => other.kind === kind && !RUNNING_BUILD.has(other.state))
+      .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))
+      .slice(0, 8)
+      .map(other => (films.describe(other).film?.firstAt ?? NaN) - other.startedAt)
+      .filter(delay => Number.isFinite(delay) && delay >= 0)
+      .sort((a, b) => a - b);
+    return delays.length ? Math.max(1, Math.round(delays[Math.floor(delays.length / 2)] / 60000)) : null;
+  }
+  // The films of builds that ended while Wing was closed go to their games.
+  for (const build of jobs.list().recent) films.settle(build);
 
   const orchestrator = new AgentOrchestrator({
     gamesRoot,
@@ -333,6 +420,15 @@ export async function createWingServer(options = {}) {
       broadcast('agent-progress', job ? { ...progressEvt, buildId: job.id } : progressEvt);
     }
   });
+  // The copy a build works in is watched for its film, and a playtest after each step records the step's clip.
+  orchestrator.onStudio = ({ studioId, dir }) => {
+    const job = currentBuild();
+    return job ? films.watch(job, { studioId, dir }) : null;
+  };
+  orchestrator.planClip = () => {
+    const job = currentBuild();
+    return job ? films.planClip(job) : null;
+  };
   // Working folders that a Wing closed while an agent worked left behind are cleared away, but for those of new games'
   // builds that can be taken up again.
   orchestrator.clearLeftWorkspaces(undefined, jobs.keptFolders());
@@ -644,6 +740,30 @@ export async function createWingServer(options = {}) {
       // The builds Wing runs and remembers; a running one can be stopped.
       if (pathname === '/api/builds' && req.method === 'GET') {
         sendJson(res, 200, jobs.list());
+        return;
+      }
+      // A build's film (`build-film.mjs`): every picture and clip, and each file of them. A build Wing no longer
+      // remembers is found in the game its reply names (`project`).
+      const filmMatch = /^\/api\/builds\/([\w-]{8,64})\/film(?:\/([ptc])\/([\w.-]+))?$/.exec(pathname);
+      if (filmMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+        const [, buildId, folder, name] = filmMatch;
+        const named = parsedUrl.searchParams.get('project') || '';
+        const projectId = jobs.get(buildId)?.projectId || (validSegment(named) ? named : null);
+        const whole = films.whole(buildId, projectId);
+        if (!whole) {
+          sendJson(res, 404, { code: 'FILM_NOT_FOUND', error: '这次构建没有留下截图或片段' });
+          return;
+        }
+        if (!folder) {
+          const { folder: _where, ...film } = whole;
+          sendJson(res, 200, { buildId, projectId, ...film });
+          return;
+        }
+        if (name.startsWith('.') || /\.(?:tmp|json)$/i.test(name)) {
+          res.writeHead(404).end();
+          return;
+        }
+        serveRangedFile(req, res, path.join(whole.folder, folder, name));
         return;
       }
       const stopBuildMatch = /^\/api\/builds\/([^/]+)\/stop$/.exec(pathname);
@@ -2129,6 +2249,7 @@ export async function createWingServer(options = {}) {
     byok,
     orchestrator,
     jobs,
+    films,
     async close() {
       jobs.close();
       for (const client of wss.clients) client.terminate();

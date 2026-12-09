@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
+import { ReplayCard } from './BuildFilm';
+import type { AskedPicture } from './BuildFilm';
 import { BuildNotices, BuildQueueView, useBuildQueue } from './BuildQueue';
 import type { BuildList, BuildSnapshot } from './BuildPanel';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -156,6 +158,17 @@ function fileToAttachment(file: File): Promise<AttachmentItem> {
 interface PendingBuild {
   id: string;
   startedAt: number;
+}
+
+/**
+ * The version a build is still making, as the stage plays it (制作中): the build, the copy it works in as it was when
+ * the creator switched to it or last refreshed it, and when that was.
+ */
+interface StageDraft {
+  buildId: string;
+  studioId: string;
+  loadedAt: number;
+  token: number;
 }
 
 /** The kinds of request that start a build, one of each at a time from this workbench. */
@@ -1083,6 +1096,26 @@ export default function App() {
   // The build at work on the open project, whoever started it: this workbench, another window, or one before a reload.
   const activeBuild = builds.running.find(build => build.projectId === activeId) ?? null;
   const projectBusy = iterating || autoHealing || Boolean(activeBuild);
+  // The stage may play the version a build is still making instead of the current one. Switching changes only what the
+  // creator sees: the agent, its browser, its copy and the build go on as they were.
+  const [stageDraft, setStageDraft] = useState<StageDraft | null>(null);
+  const stageDraftRef = useRef<StageDraft | null>(null);
+  stageDraftRef.current = stageDraft;
+  // A new game's build the creator chose to watch on the stage, offered by the stage's switch while it runs.
+  const [draftOffer, setDraftOffer] = useState('');
+  // What the version being made reported going wrong, kept apart from the game's own errors and repairs.
+  const [draftErrors, setDraftErrors] = useState<string[]>([]);
+  // A short word on the stage when it goes back to the current version.
+  const [stageNotice, setStageNotice] = useState('');
+  // How the stage was held before it played a new game being made, held its own way.
+  const viewBeforeDraft = useRef<'landscape' | 'portrait' | 'split' | null>(null);
+  const draftBuild = stageDraft ? buildById(stageDraft.buildId) : null;
+  const offeredBuild = builds.running.find(build => build.id === draftOffer && build.studioId) ?? null;
+  const stageBuild = draftBuild ?? offeredBuild ?? (activeBuild?.studioId ? activeBuild : null);
+  // The copy's files the agent changed since the creator loaded it, and whether it works in another copy now.
+  const draftChanged =
+    stageDraft && draftBuild ? (draftBuild.draft?.changes ?? []).filter(at => at > stageDraft.loadedAt).length : 0;
+  const draftMoved = Boolean(stageDraft && draftBuild?.studioId && draftBuild.studioId !== stageDraft.studioId);
   // How long a new game takes, as the creator should expect it: Codex or Claude Code in its own folder builds step by
   // step, plays and has the game reviewed, which takes an hour or hours; one answer in a message takes minutes.
   const studioWriter =
@@ -1330,6 +1363,116 @@ export default function App() {
     mainIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
     if (alsoCompare) {
       compareIframeRef.current?.contentWindow?.postMessage({ target: 'egret-wing-stage', ...msg }, previewOrigin);
+    }
+  }
+
+  /**
+   * Plays on the stage the copy `build` works in: the version it is still making (制作中). A new game is shown the way
+   * it is held, landscape or portrait, until the stage plays the current version again.
+   */
+  function showDraft(build: BuildSnapshot) {
+    if (!build.studioId) return;
+    setDraftErrors([]);
+    setPaused(false);
+    setInspectMode(false);
+    setDraftOffer(build.id);
+    const size = build.stageSize;
+    if (size && viewMode !== 'split') {
+      viewBeforeDraft.current ??= viewMode;
+      setViewMode(size.width >= size.height ? 'landscape' : 'portrait');
+    }
+    setStageDraft({ buildId: build.id, studioId: build.studioId, loadedAt: Date.now(), token: Date.now() });
+  }
+
+  /** Plays the current version on the stage again. */
+  function showCurrent() {
+    setStageDraft(null);
+    setDraftErrors([]);
+    if (viewBeforeDraft.current) setViewMode(viewBeforeDraft.current);
+    viewBeforeDraft.current = null;
+  }
+
+  /** Loads the version being made again, with what the agent changed since; only when the creator asks. */
+  function refreshDraft() {
+    setDraftErrors([]);
+    setStageDraft(draft =>
+      draft
+        ? {
+            ...draft,
+            studioId: draftBuild?.studioId || draft.studioId,
+            loadedAt: Date.now(),
+            token: Date.now()
+          }
+        : draft
+    );
+  }
+
+  // When the build ends, the stage plays the current version again, which is now the new one; a build of another game
+  // than the one opened is not played on its stage.
+  useEffect(() => {
+    if (!stageDraft) return;
+    const build = buildById(stageDraft.buildId);
+    if (!build) return;
+    if (build.projectId && build.projectId !== activeId) {
+      showCurrent();
+      return;
+    }
+    if (RUNNING_STATES.has(build.state)) return;
+    showCurrent();
+    setStageReloadToken(token => token + 1);
+    // Told on the stage itself, where the creator was playing, so that no other notice takes its place.
+    setStageNotice(
+      build.state === 'done'
+        ? '制作完成了，舞台已切回当前版本，现在玩的就是新版本'
+        : '这次制作结束了，舞台已切回当前版本'
+    );
+  }, [stageDraft, builds, activeId]);
+  useEffect(() => {
+    if (!stageNotice) return;
+    const timer = window.setTimeout(() => setStageNotice(''), 7000);
+    return () => window.clearTimeout(timer);
+  }, [stageNotice]);
+
+  /** From the new-game window: the game being made on the stage, and the window out of the way. */
+  function watchCreation(build: BuildSnapshot) {
+    showDraft(build);
+    setNewSparkModal(false);
+    setProjectHubOpen(false);
+    notify('舞台上是 AI 正在做的新游戏，切换只影响你看的画面，不打扰 AI；做好后会打开新游戏', 6000);
+  }
+
+  /**
+   * Puts a picture of a build's film in the director's desk as a reference picture, as one the creator attached, for
+   * the AI to see with their next request. A picture of another game's build waits for that game to be opened.
+   */
+  async function askAboutPicture(picture: AskedPicture, projectId: string | null) {
+    if (!projectId || projectId !== activeIdRef.current) {
+      notify('这张截图属于另一个游戏：先打开那个游戏，再把它发到对话里');
+      return;
+    }
+    try {
+      const response = await fetch(picture.url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('读取截图失败'));
+        reader.readAsDataURL(blob);
+      });
+      setChatAttachments(list =>
+        list.some(item => item.name === picture.name)
+          ? list
+          : [...list, { name: picture.name, mimeType: blob.type || 'image/png', dataUrl }]
+      );
+      setDockTab('chat');
+      notify(
+        projectBusy
+          ? '已放进导播台的附图：这次制作结束后写一句要改什么发出去，AI 会照着这张图看'
+          : '已放进导播台的附图，写一句要改什么再发出去'
+      );
+    } catch {
+      notify('没能把这张截图放进导播台');
     }
   }
 
@@ -1864,6 +2007,18 @@ export default function App() {
       if (!previewOrigin || e.origin !== previewOrigin || e.source !== mainIframeRef.current?.contentWindow) return;
       const d = e.data;
       if (!d || d.source !== 'egret-wing-stage') return;
+      if (stageDraftRef.current) {
+        // The version still being made tells the creator only: its errors are a quiet note under the stage, and none
+        // of what it reports reaches the game, its layout, its health or Wing's repairs.
+        if (d.type === 'runtime-error') {
+          setDraftErrors(list => [...list, plainText(String(d.message || '运行异常'))].slice(-5));
+        } else if (d.type === 'telemetry') {
+          setTelemetry(d);
+        } else if (d.type === 'ready') {
+          if (!document.activeElement || document.activeElement === document.body) focusStage();
+        }
+        return;
+      }
       if (d.type === 'ready') {
         setStageError('');
         // A stage that has just loaded has nothing drawn on it.
@@ -3281,7 +3436,7 @@ export default function App() {
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
       <main className="wing-main">
         {/* CENTER: Live Egret 7.0.6 Game Stage */}
-        <section className="stage-zone" aria-label="主游戏舞台">
+        <section className={`stage-zone${stageDraft ? ' drafting' : ''}`} aria-label="主游戏舞台">
           <div className="stage-subbar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden' }}>
               <strong
@@ -3295,6 +3450,41 @@ export default function App() {
               >
                 {bundle?.project?.title || '加载中…'}
               </strong>
+
+              {/* 当前版本 | 制作中: the stage plays the version a build is still making, without disturbing it. */}
+              {stageBuild && (stageBuild.studioId || stageDraft) && (
+                <div
+                  className="segmented draft-switch"
+                  role="group"
+                  aria-label="舞台上的版本"
+                  data-testid="draft-switch"
+                >
+                  <button
+                    type="button"
+                    data-testid="draft-switch-current"
+                    className={stageDraft ? '' : 'active'}
+                    aria-pressed={!stageDraft}
+                    onClick={showCurrent}
+                  >
+                    当前版本
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="draft-switch-draft"
+                    className={stageDraft ? 'active' : ''}
+                    aria-pressed={Boolean(stageDraft)}
+                    disabled={!stageDraft && !stageBuild.studioId}
+                    title="在舞台上玩 AI 正在做的版本；切换只影响你看的画面，不打扰 AI"
+                    onClick={() => {
+                      if (!stageDraft) showDraft(stageBuild);
+                      focusStage();
+                    }}
+                  >
+                    <span className="agent-progress-dot" aria-hidden="true" />
+                    制作中{stageBuild.milestone?.index ? ` · 第 ${stageBuild.milestone.index} 步` : ''}
+                  </button>
+                </div>
+              )}
 
               {/* Multi-Scene Instant Router Pills (e.g. 铁匠铺养成 -> 裂隙讨伐战 -> 章节结算) */}
               {scenes.length > 1 && (
@@ -3545,7 +3735,39 @@ export default function App() {
                   当前最新 r{bundle?.project?.revision || 1}
                 </div>
               )}
-              {stageError && (
+              {stageDraft && (
+                <div className="draft-top">
+                  <div className="draft-ribbon" data-testid="draft-ribbon">
+                    <span className="agent-progress-dot" aria-hidden="true" />
+                    <span>
+                      制作中的版本
+                      {draftBuild?.milestone?.index
+                        ? ` · 第 ${draftBuild.milestone.index} 步「${draftBuild.milestone.titles[draftBuild.milestone.index - 1] || ''}」`
+                        : draftBuild?.title
+                          ? ` · ${draftBuild.title}`
+                          : ''}
+                    </span>
+                    <em>未完成，存档不会保留</em>
+                  </div>
+                  {(draftChanged > 0 || draftMoved) && (
+                    <button
+                      type="button"
+                      className="draft-refresh"
+                      data-testid="draft-refresh"
+                      onClick={refreshDraft}
+                      title="AI 改过的文件要重新载入才看得到；你正在玩的这一局会从头开始"
+                    >
+                      ⟳ {draftMoved ? 'AI 换到了新的一步' : `AI 又改了 ${draftChanged} 个文件`} · 刷新看看
+                    </button>
+                  )}
+                </div>
+              )}
+              {stageNotice && !stageDraft && (
+                <div className="stage-notice" data-testid="stage-notice" role="status">
+                  {stageNotice}
+                </div>
+              )}
+              {stageError && !stageDraft && (
                 <div
                   style={{
                     position: 'absolute',
@@ -3581,13 +3803,27 @@ export default function App() {
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  previewOrigin
-                    ? `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}`
-                    : undefined
+                  !previewOrigin
+                    ? undefined
+                    : stageDraft
+                      ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`
+                      : `${previewOrigin}/stage.html?project=${encodeURIComponent(activeId)}&t=${stageReloadToken}`
                 }
               />
             </div>
           </div>
+
+          {stageDraft && (
+            <div className="draft-note" data-testid="draft-note" role="status">
+              <span>这是 AI 正在做的版本，可能缺东西或者报错；它报的错只记在这里，不会打断制作，也不会触发修复。</span>
+              {draftErrors.length > 0 && (
+                <span className="draft-errors" data-testid="draft-errors">
+                  它刚报错：{draftErrors.at(-1)}
+                  {draftErrors.length > 1 ? `（最近 ${draftErrors.length} 条）` : ''}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Context-Sensitive Bottom Stage Bar: Ultra-Clean When Playing, Direct Canvas Level Editor When Paused! */}
           <div className={`causal-bar ${paused ? 'edit-mode-bar' : ''}`}>
@@ -3597,6 +3833,8 @@ export default function App() {
                   type="button"
                   data-testid="btn-pause-resume"
                   className={paused ? 'btn-inspect-active' : ''}
+                  disabled={Boolean(stageDraft)}
+                  title={stageDraft ? '制作中的版本只能玩，不能编辑；切回当前版本再编辑画面' : undefined}
                   onClick={() => {
                     const next = !paused;
                     setPaused(next);
@@ -4182,6 +4420,14 @@ export default function App() {
                 {(bundle?.chat || []).map((m: any) => (
                   <div key={m.id} className={`chat-msg ${m.role}`}>
                     <div>{m.text}</div>
+                    {m.role === 'assistant' && typeof m.meta?.buildId === 'string' && (
+                      <ReplayCard
+                        buildId={m.meta.buildId}
+                        projectId={activeId}
+                        gameTitle={bundle?.project?.title}
+                        onAsk={picture => void askAboutPicture(picture, activeId)}
+                      />
+                    )}
                     {Array.isArray(m.meta?.patchedFiles) && m.meta.patchedFiles.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
                         {m.meta.patchedFiles.map((pf: any, idx: number) => (
@@ -4216,6 +4462,7 @@ export default function App() {
                     fallback={autoHealing ? '正在修复舞台报错…' : '正在读取游戏和你锁定的参数…'}
                     hint="可以关掉或刷新页面，构建会继续；顶栏会显示它的进度。"
                     onStop={requestStop}
+                    onAsk={picture => void askAboutPicture(picture, activeId)}
                     modelName={modelName}
                   />
                 )}
@@ -5291,6 +5538,7 @@ export default function App() {
                       fallback="AI 正在工作…"
                       hint={guidedWait}
                       onStop={requestStop}
+                      onWatch={watchCreation}
                       modelName={modelName}
                     />
                   }
@@ -5572,6 +5820,7 @@ export default function App() {
                           fallback="正在读取你的描述和参考素材…"
                           hint={`${createTiming}可以关掉这个窗口，构建会继续，顶栏会显示它的进度；写好后会自动打开新游戏。`}
                           onStop={requestStop}
+                          onWatch={watchCreation}
                           modelName={modelName}
                         />
                       )}
@@ -7593,6 +7842,15 @@ export default function App() {
               builds={builds}
               now={clockNow}
               onStop={requestStop}
+              onWatch={build => {
+                showDraft(build);
+                setBuildsOpen(false);
+                setProjectHubOpen(false);
+              }}
+              onAsk={(picture, projectId) => {
+                setBuildsOpen(false);
+                void askAboutPicture(picture, projectId);
+              }}
               onOpenProject={id => {
                 setActiveId(id);
                 setBuildsOpen(false);
@@ -7619,6 +7877,7 @@ export default function App() {
             setQueueOpen(false);
             setBuildsOpen(true);
           }}
+          filmOf={id => buildById(id)?.film ?? null}
         />
       )}
 

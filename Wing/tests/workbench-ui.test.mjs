@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { recordBuild } from '../server/game-health.mjs';
 
@@ -187,6 +188,125 @@ test('a build shows its stage and step, is still there after a reload, and stops
   const deadline = Date.now() + 10_000;
   while (calls.some(alive) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual(calls.filter(alive), []);
+});
+
+/** A picture of a game, 640 × 360: blocks of colours chosen by `seed`. */
+function gamePicture(seed) {
+  const width = 640;
+  const height = 360;
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const block = Math.floor(y / 40) * 16 + Math.floor(x / 40);
+      const at = (y * width + x) * 4;
+      rgba[at] = (block * 37 * seed) % 256;
+      rgba[at + 1] = (block * 91 + seed * 53) % 256;
+      rgba[at + 2] = (x + seed * 70) % 256;
+      rgba[at + 3] = 255;
+    }
+  }
+  return encodeRgbaToPng(width, height, rgba);
+}
+
+test('a build shows its pictures as they are taken, and plays the version being made on the stage until it ends', {
+  skip
+}, async t => {
+  const pids = path.join(tempDir(t, 'ui-film-pids'), 'pids.txt');
+  const { page, app } = await openWing(t, {
+    providers: {
+      preferredBrain: 'local-cli',
+      preferredCli: 'codex',
+      customCliPaths: { codex: slowStudioCodex(t, pids) }
+    }
+  });
+  await page.getByTestId('project-select').selectOption('catch-the-moon');
+  await page.getByTestId('open-new-spark').click();
+  await page.getByTestId('new-spark-textarea').fill('在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上');
+  await page.getByTestId('new-spark-submit').click();
+  await page.getByTestId('spark-mode-quick').click();
+  const run = page.getByTestId('spark-progress-banner');
+  await run.locator('.build-stages li.active', { hasText: '搭建 1/2' }).waitFor({ timeout: 60_000 });
+  // Before the first picture, the build says where its pictures will show.
+  await run.getByTestId('spark-progress-banner-film-empty').waitFor();
+
+  // The agent takes two pictures of its game in its scratch folder; they come in, the newest large, with its step.
+  const copy = [...app.orchestrator.studioDirs.values()][0];
+  const scratch = path.join(copy, '.wing', 'scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  fs.writeFileSync(path.join(scratch, 'check-1.png'), gamePicture(1));
+  await run.getByTestId('spark-progress-banner-film-latest').waitFor({ timeout: 20_000 });
+  fs.writeFileSync(path.join(scratch, 'check-2.png'), gamePicture(2));
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="spark-progress-banner-film-strip"] .film-thumb').length === 2,
+    null,
+    { timeout: 20_000 }
+  );
+  assert.match(await run.getByTestId('spark-progress-banner-film-latest').innerText(), /刚刚 · 第 1 步/);
+  assert.match(await run.getByTestId('spark-progress-banner-film').innerText(), /制作现场\s*2 张/);
+
+  // The version being made plays on the stage: the window closes, the stage says what it is, and its saves are its own.
+  await run.getByTestId('spark-progress-banner-watch').click();
+  await page.getByTestId('spark-progress-banner').waitFor({ state: 'detached' });
+  const ribbon = page.getByTestId('draft-ribbon');
+  await ribbon.waitFor();
+  assert.match(await ribbon.innerText(), /制作中的版本[\s\S]*未完成，存档不会保留/);
+  const studioId = path.basename(copy);
+  const frameSrc = () => page.getByTestId('main-stage-iframe').getAttribute('src');
+  assert.match(await frameSrc(), new RegExp(`project=${studioId}&draft=1`));
+  const stage = () => page.frames().find(frame => frame.url().includes(`project=${studioId}`));
+  for (let tries = 0; tries < 100 && !stage(); tries++) await page.waitForTimeout(100);
+  await stage().waitForFunction(() => document.readyState === 'complete');
+  const stored = await stage().evaluate(id => {
+    localStorage.setItem('best', '42');
+    return { kept: sessionStorage.getItem(`wing-draft:${id}:best`), read: localStorage.getItem('best') };
+  }, studioId);
+  assert.deepEqual(stored, { kept: '42', read: '42' });
+  assert.match(await page.getByTestId('draft-note').innerText(), /不会打断制作/);
+
+  // The agent changes a file of its copy: the stage offers to load it again, and never does it by itself.
+  const before = await frameSrc();
+  const main = fs.existsSync(path.join(copy, 'src', 'main.ts'))
+    ? path.join(copy, 'src', 'main.ts')
+    : path.join(copy, 'game.mjs');
+  fs.appendFileSync(main, '\n// a change while the creator plays\n');
+  const pill = page.getByTestId('draft-refresh');
+  await pill.waitFor({ timeout: 20_000 });
+  assert.match(await pill.innerText(), /AI 又改了 1 个文件 · 刷新看看/);
+  assert.equal(await frameSrc(), before);
+  await pill.click();
+  await pill.waitFor({ state: 'detached' });
+  assert.notEqual(await frameSrc(), before);
+
+  // The stage's switch goes back to the current version and to the version being made again.
+  await page.getByTestId('draft-switch-current').click();
+  await ribbon.waitFor({ state: 'detached' });
+  assert.match(await frameSrc(), /project=catch-the-moon/);
+  await page.getByTestId('draft-switch-draft').click();
+  await ribbon.waitFor();
+
+  // The topbar shows the newest picture; any picture opens the viewer, which pages with the arrows and closes on Esc.
+  const chip = page.getByTestId('builds-chip');
+  await chip.getByTestId('builds-chip-thumb').waitFor();
+  await chip.click();
+  const list = page.getByTestId('builds-list');
+  await list.locator('[data-testid$="-film-latest"]').click();
+  const viewer = page.getByTestId('film-viewer');
+  await viewer.getByText('第 2 / 2 张').first().waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await viewer.getByText('第 1 / 2 张').first().waitFor();
+  assert.match(await viewer.getByTestId('film-viewer-facts').innerText(), /第 1 步/);
+  // A picture of a game that is not made yet cannot be sent to another game's desk.
+  assert.equal(await viewer.getByTestId('film-ask').count(), 0);
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'detached' });
+
+  // When the build ends, the stage plays the current version again and says so.
+  await list.locator('[data-testid$="-stop"]').first().click();
+  await page.getByTestId('confirm-ok').click();
+  await ribbon.waitFor({ state: 'detached', timeout: 30_000 });
+  assert.match(await page.getByTestId('stage-notice').innerText(), /这次制作结束了，舞台已切回当前版本/);
+  assert.match(await frameSrc(), /project=catch-the-moon/);
+  assert.equal(await page.getByTestId('draft-switch').count(), 0);
 });
 
 test('a project is deleted only after asking, and comes back from the recycle bin', { skip }, async t => {

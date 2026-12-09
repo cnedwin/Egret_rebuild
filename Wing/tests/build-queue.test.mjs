@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { BuildFilm, FILM_FOLDER } from '../server/build-film.mjs';
 import { buildQueue, queueEntry, STALL_MINUTES } from '../server/build-queue.mjs';
 import { createWingServer } from '../server/index.mjs';
 
@@ -296,6 +297,11 @@ test('the queue is reached from the topbar and the hub, follows its builds and t
       ]
     })
   );
+  // The build that made the game left its film in the game: a clip of its one step.
+  const film = new BuildFilm(path.join(gamesRoot, 'catch-the-moon', '.wing', FILM_FOLDER, 'ui-made-0001'));
+  fs.mkdirSync(path.join(film.dir, 'c'), { recursive: true });
+  fs.writeFileSync(path.join(film.dir, 'c', 'step-1.webm'), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  film.clip({ step: 1, title: '接住第一颗月亮', file: path.join(film.dir, 'c', 'step-1.webm') });
   const app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   t.after(async () => {
@@ -315,6 +321,13 @@ test('the queue is reached from the topbar and the hub, follows its builds and t
   assert.equal(await queue.getByTestId('queue-state-ui-made-0001').innerText(), '完成');
   assert.match(await queue.getByTestId('queue-elapsed-ui-made-0001').innerText(), /^1:30:00$/);
   await queue.getByTestId('queue-open-ui-made-0001').waitFor();
+  // Its growth replay opens from the queue, over it, and closes back to it.
+  await queue.getByTestId('queue-replay-ui-made-0001').click();
+  const replay = page.getByTestId('growth-replay');
+  assert.match(await replay.getByTestId('replay-title').innerText(), /第 1 步 · 接住第一颗月亮/);
+  await page.keyboard.press('Escape');
+  await replay.waitFor({ state: 'detached' });
+  await queue.waitFor();
   await queue.getByTestId('queue-notify').waitFor();
 
   // A build that begins shows at once, with its step and the latest note of its agent.
