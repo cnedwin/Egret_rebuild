@@ -240,6 +240,62 @@
       background: rgba(52, 211, 153, 0.75);
     }
   </style>
+  <script>
+    // The version an agent is still making, played on the workbench's stage while it works (`draft=1`), keeps its saves
+    // apart from the game's: what it writes to the page's storage lives in this browser tab only, under a name of its
+    // own, and the game's own saves are neither read nor changed. It runs before the game's modules load.
+    (() => {
+      const params = new URLSearchParams(location.search);
+      if (params.get('draft') !== '1') return;
+      const prefix = `wing-draft:${params.get('project') || ''}:`;
+      let store;
+      try {
+        store = window.sessionStorage;
+      } catch {
+        return;
+      }
+      const keys = () => {
+        const found = [];
+        for (let at = 0; at < store.length; at++) {
+          const key = store.key(at);
+          if (key !== null && key.startsWith(prefix)) found.push(key.slice(prefix.length));
+        }
+        return found;
+      };
+      const own = {
+        get length() {
+          return keys().length;
+        },
+        key: index => keys()[index] ?? null,
+        getItem: key => store.getItem(prefix + String(key)),
+        setItem: (key, value) => store.setItem(prefix + String(key), String(value)),
+        removeItem: key => store.removeItem(prefix + String(key)),
+        clear: () => keys().forEach(key => store.removeItem(prefix + key))
+      };
+      // Read and written as a Storage is, by its methods or by its keys as properties.
+      const storage = new Proxy(own, {
+        get: (target, name) =>
+          name in target ? target[name] : typeof name === 'string' ? (target.getItem(name) ?? undefined) : undefined,
+        set: (target, name, value) => {
+          if (typeof name === 'string' && !(name in target)) target.setItem(name, value);
+          return true;
+        },
+        deleteProperty: (target, name) => {
+          if (typeof name === 'string') target.removeItem(name);
+          return true;
+        },
+        has: (target, name) => name in target || (typeof name === 'string' && target.getItem(name) !== null),
+        ownKeys: () => keys(),
+        getOwnPropertyDescriptor: (target, name) => {
+          const value = typeof name === 'string' ? target.getItem(name) : null;
+          return value === null ? undefined : { value, enumerable: true, configurable: true, writable: true };
+        }
+      });
+      try {
+        Object.defineProperty(window, 'localStorage', { configurable: true, get: () => storage });
+      } catch {}
+    })();
+  </script>
 </head>
 <body>
   <div id="egret-boot-splash">
@@ -929,7 +985,10 @@
         causes.push(' | Cause: ' + code + message);
       }
       window.__stageBootError = (err?.message || String(err)) + causes.join('');
-      console.error('STAGE_BOOT_ERR:', window.__stageBootError);
+      // A version still being made (`draft=1`) may not start while its agent writes it: a warning, which the workbench
+      // shows as a quiet note, not an error of the game.
+      if (params.get('draft') === '1') console.warn('STAGE_BOOT_ERR:', window.__stageBootError);
+      else console.error('STAGE_BOOT_ERR:', window.__stageBootError);
       window.parent.postMessage({
         source: 'egret-wing-stage',
         type: 'runtime-error',

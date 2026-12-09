@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "kind": "wing-model-sheets",
+  "date": "2026-12-09",
+  "subject": "The first guardian of Echoes Beneath Ice, 篙衣 (kit model boss-pole, 169 parts, 2.16 high, rigged by the game's own bones), in Wing/games/echoes-beneath-ice as shipped on main at 1d0a9d15.",
+  "question": "How near a figure built in code can come to its game's style picture, without and with a 3D generation service, and what Wing should give the agent for it.",
+  "environment": {
+    "browser": "Microsoft Edge, headless, in Wing's own stage, WebGL2, high quality set after the game started",
+    "imageAgent": "OpenAI Codex CLI codex-cli 0.167.0-alpha.4.1, model gpt-6.1-sol, its own image generation tool",
+    "modelAgent": "the same Codex CLI, reasoning effort medium, unelevated Windows sandbox",
+    "service": "tripo-cli 0.7.2, international region, the creator's own account"
+  },
+  "generatedFigure": {
+    "steps": [
+      { "step": "the style picture's turnaround front view, about 90 x 200 pixels, enlarged four times", "credits": 0 },
+      { "step": "redrawn clean by image-to-image (banana_pro), 2048 x 2048", "credits": 15, "seconds": 36 },
+      { "step": "image-to-model, v3.1-20260211, face_limit 20000, texture_quality detailed", "credits": 40, "seconds": 78 },
+      { "step": "rig check: riggable, biped", "credits": 0, "seconds": 1 },
+      { "step": "rig, v2.5-20260210", "credits": 25, "seconds": 16 },
+      { "step": "retarget idle, walk, slash and hurt, in place", "credits": 40, "seconds": 23 },
+      { "step": "convert, textures 1024 JPEG", "credits": 10 },
+      { "step": "image-to-image of the whole style picture to extract the figure: no head, the background bled in", "credits": 15, "seconds": 35 }
+    ],
+    "creditsSpent": 145,
+    "result": {
+      "triangles": 19378,
+      "joints": 78,
+      "clips": { "idle": 15.38, "walk": 2.33, "slash": 6.58, "hurt": 13.88 },
+      "bytesAsGenerated": 12664160,
+      "bytesWithTextures1024": 2773424
+    },
+    "inTheGame": "Given to the boss-pole slot with setSlot, it loaded in about 2 seconds and followed the stand-in. Its shape was nearest the style picture of all tried. The hurt clip is a fall to the ground held for 13.9 seconds, played for each hit; slash is a long empty-handed swing; the figure has no paddle; it stood shorter than the stand-in; the model faces +x where the game's figures face +z."
+  },
+  "silhouetteCheck": {
+    "method": "The sheet's three figures cut from its background; the model's parts, what it holds left out, drawn from the same three sides with an orthographic camera as tall as the figure; the two set on each other by the median column of their pixels; overlap as intersection over union, and the width in 16 bands of height.",
+    "sheet": "a model sheet Codex drew from the style picture with its image tool, front, left side and back, 1672 x 941, the figures about 870 pixels high, in 52 seconds",
+    "overlap": {
+      "shipped": { "front": 0.567, "side": 0.539, "back": 0.576 },
+      "movedTowardTheSheetByProgram": { "front": 0.625, "side": 0.643, "back": 0.605 },
+      "afterOneRoundOfCodex": { "front": 0.726, "side": 0.598, "back": 0.747 }
+    },
+    "bandsFarOff": {
+      "range": "model width over the sheet's below 0.8 or above 1.25",
+      "shipped": { "front": 10, "side": 12, "back": 11 },
+      "afterOneRoundOfCodex": { "front": 5, "side": 11, "back": 2 }
+    },
+    "landmarksShipped": {
+      "fromTheTop": "shares of the height",
+      "widestRowNearTheTop": { "sheet": 0.10, "model": 0.16 },
+      "narrowestRowUnderIt": { "sheet": 0.13, "model": 0.28 },
+      "middleOpensBetweenTheLegs": { "sheet": 0.74, "model": 0.62 }
+    },
+    "codexRound": {
+      "seconds": 234,
+      "filesChanged": ["src/models.ts"],
+      "given": "the overlaps, the three landmarks, the widths by band with the parts named, the sheet and the front and side overlays, and to keep the hero, the part names, the paddle and the grip",
+      "said": "raised and narrowed the hat, lifted and spread the cape, thinned the bamboo body and limbs, and lengthened the skirt"
+    },
+    "alignmentNote": "Set on each other by the middles of their boxes, as first tried, an arm held out moved the whole body aside: Codex's model then measured 0.517, 0.455 and 0.481. Every number above is by the median column."
+  },
+  "painting": {
+    "method": "Each triangle takes, of the views it faces more squarely than 0.35 (front, back, the left side, the right as its mirror), the first whose figure covers its middle, and is laid on it by height and by the median columns; one met squarely by none, or outside every figure it faces, takes the one colour of its middle. Pixels outside a figure take the colour of the nearest pixel inside it.",
+    "lowResolutionSheet": "From the style picture's own turnaround, about 200 pixels high, the painted model read as straw and bamboo at the game's distance and was blurred near.",
+    "highResolutionSheet": "From Codex's sheet the lines, rope bindings and joints were sharp; the legs lost the diagonal streaks of the first choice of views; the underside of the hat kept some streaks; the arm held forward took the red strips the sheet draws hanging there.",
+    "inTheGame": "Codex's revised guardian, painted, read as a tall thin straw and bamboo figure near its sheet, in the game's own poses, at the five moments compared with the generated model in the same frames.",
+    "kitPaintInAPage": { "sheetPixels": "1672 x 941", "milliseconds": 246, "orientationOnTheGpu": "as the sheet draws it" },
+    "notes": [
+      "The experiment's painting replaced the game's materials, which lost their flash when hit; the kit paints its own materials and keeps them.",
+      "Moving the model toward the sheet by program scaled its meshes and not its bones: in a kneeling pose the shins parted from the body."
+    ]
+  },
+  "outcome": "Wing's kit 3 paints a kind from a model sheet (kind.paint, .held(), kind.painting), Wing's check lays each painted figure on its sheet after a playtest (7-sheets.png and the bands far off), and the studio asks the agent to draw a sheet for each figure the player meets and to build the figure to it."
+}

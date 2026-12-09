@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/build-film.mjs",
+      "originRole": "First-party Egret Wing server module that keeps a build's film: each new picture taken in the copy an agent works in, passed over when tiny, blank or nearly the one before, with a thumbnail and the agent's note, a clip of each step, and the copy's changed files for the stage's version being made, moved into the game when the build ends and never shipped; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/BuildFilm.tsx",
+      "originRole": "First-party Egret Wing workbench views of a build's film: the pictures as they are taken, their viewer, each step's clip and the growth replay with its saved video; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/build-film.test.mjs",
+      "originRole": "First-party Egret Wing regression of a build's film: the pictures taken and passed over, the watch of the copy, its bounds, a film that outlives the copy, the clips recorded in a browser, the snapshot, the routes, and nothing of it shipped; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

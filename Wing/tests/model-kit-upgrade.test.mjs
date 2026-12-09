@@ -69,8 +69,8 @@ const OLDER_OWN_KIT = [
 
 test("a kit says its version, and its names are what it exports and its classes' methods", () => {
   const source = modelKitSource();
-  assert.equal(kitVersionOf(source), 2);
-  assert.match(source.split('\n')[1], /^\/\/ Kit version 2\. Keep this line when you add to the kit/);
+  assert.equal(kitVersionOf(source), 3);
+  assert.match(source.split('\n')[1], /^\/\/ Kit version 3\. Keep this line when you add to the kit/);
   assert.equal(kitVersionOf(OLDER_OWN_KIT), 1, 'a kit that says no version is the first');
   const names = kitNamesOf(source);
   for (const name of [
@@ -82,7 +82,11 @@ test("a kit says its version, and its names are what it exports and its classes'
     'material',
     'rock',
     'hull',
-    'add'
+    'add',
+    'paint',
+    'painting',
+    'held',
+    'SheetPixels'
   ])
     assert.ok(names.has(name), name);
   for (const name of ['if', 'for', 'fail', 'tri', 'constructor', 'return'])
@@ -94,7 +98,8 @@ test('a copy an earlier Wing wrote is replaced, and a copy the agent changed sta
   // The earlier kits' bytes are not in this checkout: a copy is recognised by its SHA-256 alone.
   for (const known of [
     '77b24e05ac7872e020a2d3323760d2e9973e83f9b9870fd46f30869e61f5607d',
-    '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743'
+    '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743',
+    'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887'
   ])
     assert.ok(EARLIER_KIT_DIGESTS.has(known), known);
   assert.ok(!EARLIER_KIT_DIGESTS.has(digest(modelKitSource())), 'this kit is not called earlier');
@@ -121,9 +126,9 @@ test("an older kit the agent made its own is given Wing's newer kit beside it, w
   const own = gameWith(t, OLDER_OWN_KIT);
   const offer = offerNewerKit(own, { mode: '3d' });
   assert.equal(offer.file, NEWER_MODEL_KIT_FILE);
-  assert.equal(offer.version, 2);
+  assert.equal(offer.version, 3);
   assert.equal(offer.own, 1);
-  for (const name of ['material', 'rock', 'hull', 'worldLook', 'MaterialKind'])
+  for (const name of ['material', 'rock', 'hull', 'worldLook', 'MaterialKind', 'paint', 'held'])
     assert.ok(offer.adds.includes(name), name);
   assert.ok(!offer.adds.includes('box'), 'what both have is not new');
   assert.deepEqual(offer.kept, ['facet']);
@@ -138,7 +143,7 @@ test("an older kit the agent made its own is given Wing's newer kit beside it, w
   assert.match(told, /^## Wing's newer modeling kit/);
   assert.match(
     told,
-    /version 2 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
+    /version 3 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
   );
   assert.match(told, /`material`/);
   assert.match(told, /add back what the game's own copy added \(`facet`\)/);

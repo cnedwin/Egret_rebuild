@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "en": {
+    "title": "Watch a Wing build as it grows",
+    "body": "While a build runs, the stage can play the version being made without disturbing the agent, and offers to reload it when the agent changes its files. The pictures the agent and Wing's playtests take appear in the build's view as they are taken and open in a viewer that can hand one to the director's desk. Each step records a short clip of the game playing itself, and a finished build's reply offers a growth replay that can be saved as a video. The pictures and clips stay with the game and never ship."
+  },
+  "zh": {
+    "title": "看着 Wing 把游戏一步步做出来",
+    "body": "构建进行时，舞台可以切换去玩 AI 正在做的版本，不打扰 AI；AI 改了文件时会提示刷新。AI 和 Wing 试玩截下的图随拍随出现在构建视图里，可以放大翻看，也可以发到导播台让 AI 看。每完成一步录一段游戏自动试玩的片段，构建完成后的回复里可以看成长回放，并保存成视频。这些截图和片段留在游戏里，不会随游戏发布。"
+  }
+}

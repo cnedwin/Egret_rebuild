@@ -489,9 +489,21 @@ ${
   After each playtest Wing checks every model, names the part that floats loose, leaves a crack or hides inside
   another, and shows you a sheet of the models from four sides and \`5-style.png\`, the style picture beside the game
   as it played: fix what it names, and the three differences from the style picture that matter most. A figure that
-  moves by itself, a person, an animal or a creature, is the hardest to build from parts: give it a stand-in that reads
-  at the game's distance, by its silhouette, colours and pose, and spend the detail on the buildings, props and land; a
-  3D service the creator sets up makes the finished figure from its views.
+  moves by itself, a person, an animal or a creature, is the hardest to build from parts, so build each one the
+  player meets (the hero, a boss, a creature that comes back) to a model sheet. With your image tool, draw
+  \`assets/<id>-sheet.png\`, the figure as the style picture draws it, three times side by side on a plain, flat, light
+  grey background: its front, its left side (facing the picture's left edge) and its back, as tall as each other,
+  their soles on one line, standing in one pose with its arms held a little away from its body, nothing it holds, no
+  ground stroke, no shadow and no text. Declare it as a slot, \`{ "id": "<id>-sheet", "kind": "sprite2d", "file":
+  "assets/<id>-sheet.png", "prompt": "..." }\` (not a cutout). Build the figure in the sheet's pose and proportions,
+  mark what it holds \`.held()\`, and call \`kind.paint(wing.asset('<id>-sheet'))\` once as the game starts: the kit
+  paints the model with the sheet, its lines and folds and markings, which parts of flat colour cannot give. After
+  each playtest Wing lays the model's silhouette on the sheet's from the three sides, in \`7-sheets.png\`, and names
+  the heights where it is wider or narrower than the sheet: move and resize those parts until they overlap. A figure
+  the game rigs with bones of its own is painted with \`kind.painting\` (see the top of the kit). Without an image
+  tool, give the figure a stand-in that reads at the game's distance, by its silhouette, colours and pose, and spend
+  the detail on the buildings, props and land; a 3D service the creator sets up makes the finished figure from its
+  views.
   Your model is the slot's model: never export it into a
   \`.glb\` in \`assets/\` for its slot. A file in a \`model3d\` slot is for a model made elsewhere, and it freezes yours
   and hides it from Wing's check: a tower defence had exported every model it built, and its changes and its check
@@ -2480,6 +2492,9 @@ export async function runStudio({
       buildSession = session;
       look = '';
       lookImages = [];
+      // What the step added, as the agent said it, for the step's clip in the creator's replay of the build.
+      const said = answerLine(answer.text);
+      report('step-done', '', { stepDone: { index: index + 1, said: /^DONE\b/i.test(said) ? '' : said } });
       if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
       await repairEngine(1);
       await repairTests(1);

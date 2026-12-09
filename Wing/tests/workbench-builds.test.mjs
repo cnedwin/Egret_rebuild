@@ -127,7 +127,15 @@ test('a build records its stages, steps, pace, agent, model and effort, and stay
       tell('milestone', '🧱 第 2/3 步：潮汐…', { milestone: 2, milestones: ['海湾', '潮汐', '结局'], through: 3 });
       const now = jobs.get(job.id);
       assert.equal(now.stage, 'build');
-      assert.deepEqual(now.milestone, { index: 2, total: 3, through: 3, titles: ['海湾', '潮汐', '结局'] });
+      // Each step is told with when it began, for how long it took, and what it added once built (none yet).
+      assert.deepEqual(now.milestone, {
+        index: 2,
+        total: 3,
+        through: 3,
+        titles: ['海湾', '潮汐', '结局'],
+        begun: { 1: 1_240_000, 2: 1_900_000 },
+        said: {}
+      });
       // The first step took eleven minutes: the two left take about twenty-two.
       assert.equal(now.remainingMinutes, 22);
       assert.equal(now.agent, 'OpenAI Codex CLI');

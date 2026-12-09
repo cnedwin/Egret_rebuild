@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BuildList } from './BuildPanel';
 import { EFFORT_NAMES, formatElapsed, spokenMinutes } from './BuildPanel';
+import { FilmOverlay, type FilmOpen, type FilmSummary } from './BuildFilm';
 
 /** A build as the queue lists it (`server/build-queue.mjs`). */
 export interface QueueEntry {
@@ -386,20 +387,24 @@ function timing(entry: QueueEntry, now: number) {
 /**
  * Every build of this Wing home in one list: the game or, before it has a project, its brief; its state; its stage and
  * step with the step's title; how long it has taken and may take; the latest note of its agent; and a way to the game.
+ * A build that ended with a film (`filmOf`, `server/build-film.mjs`) offers its growth replay and its pictures.
  */
 export function BuildQueueView({
   queue,
   now,
   onClose,
   onOpenProject,
-  onShowDetails
+  onShowDetails,
+  filmOf = () => null
 }: {
   queue: BuildQueueData | null;
   now: number;
   onClose: () => void;
   onOpenProject: (projectId: string) => void;
   onShowDetails: () => void;
+  filmOf?: (id: string) => FilmSummary | null;
 }) {
+  const [film, setFilm] = useState<{ entry: QueueEntry; open: FilmOpen } | null>(null);
   const builds = queue?.builds ?? [];
   // The workbench's clock moves while a build runs; the queue's reading is never older than the server's time of it.
   const at = Math.max(now, queue?.at ?? 0);
@@ -505,11 +510,35 @@ export function BuildQueueView({
                         查看详情
                       </button>
                     )}
+                    {!entry.active && (filmOf(entry.id)?.clips.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        data-testid={`queue-replay-${entry.id}`}
+                        onClick={() => setFilm({ entry, open: { kind: 'replay' } })}
+                      >
+                        成长回放
+                      </button>
+                    )}
+                    {!entry.active && (filmOf(entry.id)?.count ?? 0) > 0 && (
+                      <button type="button" onClick={() => setFilm({ entry, open: { kind: 'viewer', at: null } })}>
+                        {filmOf(entry.id)!.count} 张截图
+                      </button>
+                    )}
                   </div>
                 </li>
               );
             })}
           </ul>
+        )}
+        {film && (
+          <FilmOverlay
+            open={film.open}
+            onOpen={open => setFilm(open ? { ...film, open } : null)}
+            buildId={film.entry.id}
+            projectId={film.entry.projectId}
+            gameTitle={film.entry.game || film.entry.brief}
+            ended
+          />
         )}
       </div>
     </div>

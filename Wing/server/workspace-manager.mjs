@@ -121,6 +121,8 @@ function collectFilesForBackup(dir, relPrefix = '', out = {}) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'backups' || entry.name === 'node_modules') continue;
+    // The pictures and clips of the game's builds (`build-film.mjs`) are no part of the game a snapshot keeps.
+    if (relPrefix === '.wing' && entry.name === 'film') continue;
     const full = path.join(dir, entry.name);
     const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
