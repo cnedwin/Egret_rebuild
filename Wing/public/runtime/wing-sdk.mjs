@@ -3088,6 +3088,12 @@ function createWingController(mode, initialConfig, kit = null) {
   };
   /** How long a model with no clip of a move takes to make it, in seconds. */
   const MOVE_SECONDS = { attack: 0.35, hit: 0.3, die: 0.6, jump: 0.45, cheer: 0.8, other: 0.35 };
+  /**
+   * The longest a clip of a move plays, in seconds: a longer one plays faster to end within it. A service's clips are
+   * made for a showcase, not for a game's beat: a slash of 6.6 seconds read as standing still between the game's own
+   * attacks.
+   */
+  const MOVE_LONGEST = { attack: 1.2, hit: 0.6, die: 2, jump: 1, cheer: 2, other: 1.5 };
 
   /** The move an action or a clip's name is: one of `MOVES`, or 'other'. */
   function moveKind(name) {
@@ -3260,6 +3266,9 @@ function createWingController(mode, initialConfig, kit = null) {
       const one = m.mixer.clipAction(clip);
       one.loop = 'once';
       one.clampWhenFinished = kind === 'die';
+      const longest = MOVE_LONGEST[kind] ?? MOVE_LONGEST.other;
+      const duration = Number(clip.duration);
+      one.timeScale = Number.isFinite(duration) && duration > longest ? duration / longest : 1;
       one.reset().play();
       if (m.base && m.base !== one) m.base.crossFadeTo(one, 0.12);
       m.acting = one;
@@ -3383,7 +3392,12 @@ function createWingController(mode, initialConfig, kit = null) {
       const ratios = [ph.halfX / model.halfX, ph.halfY / model.halfY, ph.halfZ / model.halfZ].filter(
         ratio => Number.isFinite(ratio) && ratio > 0
       );
-      holder.fit = ratios.length ? Math.min(...ratios) : 1;
+      // A figure, a model with clips of its own, is as tall as its stand-in: the stand-in's box may hold the sword or
+      // the paddle it carries, which the model of the figure alone lacks, and fitted into that box it stood short.
+      const tall = ph.halfY / model.halfY;
+      const figure =
+        Array.isArray(asset?.animations) && asset.animations.length > 0 && Number.isFinite(tall) && tall > 0;
+      holder.fit = figure ? tall : ratios.length ? Math.min(...ratios) : 1;
       holder.model = model;
       holder.motion = startMotion(holder, scene, asset);
       followStandIn(holder);
