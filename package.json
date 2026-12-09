@@ -7,8 +7,12 @@
   "engines": {
     "node": "26.7.0"
   },
+  "bin": {
+    "egret": "./tools/egret.mjs"
+  },
   "scripts": {
     "build": "node tools/build.mjs",
+    "egret": "node tools/egret.mjs",
     "test": "node tools/test.mjs",
     "check:boundaries": "node tools/check-boundaries.mjs",
     "check:types": "node tools/check-types.mjs",
