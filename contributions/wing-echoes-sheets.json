@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/hero-sheet.jpg",
+      "originRole": "Model sheet of the swordsman in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the figure's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-pole-sheet.jpg",
+      "originRole": "Model sheet of the first keeper, the Pole Mantle, in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-heron-sheet.jpg",
+      "originRole": "Model sheet of the keeper Gauge Heron in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-winch-sheet.jpg",
+      "originRole": "Model sheet of the keeper Cable Claw in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-cup-sheet.jpg",
+      "originRole": "Model sheet of the keeper Cup-Swallow Crone in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-eave-sheet.jpg",
+      "originRole": "Model sheet of the keeper Twin Eaves in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/assets/boss-bell-sheet.jpg",
+      "originRole": "Model sheet of the keeper Bell-Back Lord in the official Egret Wing template game Echoes Beneath the Ice: its front, left side and back in its model's pose, drawn by OpenAI Codex CLI's image generation tool from the game's style picture and portrait on a first-party brief written by Claude Code (Anthropic), then redrawn by the same tool in the pose of the model's silhouette; scaled to 1280 pixels wide and saved as JPEG in a browser; the game paints the keeper's model with it; Apache-2.0."
+    },
+    {
+      "path": "verification/wing-echoes-sheets-20261209.json",
+      "originRole": "First-party record of painting the seven figures of Echoes Beneath the Ice from model sheets and rebuilding their models toward the sheets with Wing's silhouette check, checked by the game's tests, Wing's engine check and runs in headless Microsoft Edge; prepared with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
