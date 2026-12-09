@@ -1052,7 +1052,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     const sceneAfter = filesAfter.files.find(f => f.path === 'src/scenes/stage.scene.ts').content;
     assert.equal(sceneAfter, sceneBefore, 'Stage scene file bytes must be identical after surgical system/UI patch');
 
-    // 15. P0-3: Agent Spine 4.1 Synthesis, Local Spine Bundle Import & DOM-Free Pre-Baked PNG Texture Atlas
+    // 15. P0-3: MotionForge Spine 4.3 Synthesis, Local Spine Bundle Import & DOM-Free Pre-Baked PNG Texture Atlas
     const spineGenRes = await (
       await fetch(`${app.url}/api/projects/${forkedId}/slots/hero-forge/generate-spine`, {
         method: 'POST',
@@ -1061,10 +1061,10 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       })
     ).json();
     assert.equal(spineGenRes.ok, true);
-    assert.equal(spineGenRes.format, 'spine-4.1');
+    assert.equal(spineGenRes.format, 'spine-4.3');
     assert.ok(spineGenRes.url.endsWith('.spine.json'));
     const spineDoc = await (await fetch(`${app.url}${spineGenRes.url}`)).json();
-    assert.ok(spineDoc.bones.length >= 8, 'Generated Spine 4.1 rig must have articulated multi-bone hierarchy');
+    assert.ok(spineDoc.bones.length >= 8, 'Generated Spine 4.3 rig must have articulated multi-bone hierarchy');
     assert.ok(
       spineDoc.animations.idle && spineDoc.animations.move && spineDoc.animations.attack,
       'Must include idle/move/attack animations'
