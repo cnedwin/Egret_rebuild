@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
+import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { projectOnly, shippedAssets } from './art-weight.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
@@ -17,7 +18,8 @@ import {
   gameSlotKinds,
   normalizeSlots,
   slotSoundMap,
-  slotStageUrl
+  slotStageUrl,
+  validSegment
 } from './play-preview.mjs';
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
@@ -64,13 +66,24 @@ function readSlots(projectDir, mode) {
   return { ...doc, slots: normalizeSlots(doc.slots, mode) };
 }
 
-export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
+/** Resolve a slot to an owned asset, preferring the file currently used on the stage. */
+function browserSlotFile(slot, files) {
+  const url = slotStageUrl(slot);
+  const stageFile = typeof url === 'string' ? /^\.?\/(?:games-live\/[^/]+\/)?(assets\/[^?#]+)$/.exec(url)?.[1] : null;
+  return [stageFile, slot.file].find(
+    file =>
+      typeof file === 'string' && file.startsWith('assets/') && file.split('/').every(validSegment) && files.has(file)
+  );
+}
+
+export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const slotsDoc = readSlots(projectDir, project.mode);
-  const rawCode = bundleModularTsProject(projectDir);
+  const modular = fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
+  const rawCode = modular ? '' : bundleModularTsProject(projectDir);
 
   const tuningMap = {};
   for (const p of tuningDoc.parameters || []) tuningMap[p.key] = p.value;
@@ -88,25 +101,22 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     '.glb': 'model/gltf-binary'
   };
   const inlineSlots = {};
-  for (const s of slotsDoc.slots || []) {
-    const url = slotStageUrl(s);
-    if (url && url.startsWith('/games-live/') && !url.endsWith('.sheet.json')) {
-      const rel = url.split('/assets/')[1];
-      const diskFile = rel ? path.join(projectDir, 'assets', rel) : null;
-      if (diskFile && fs.existsSync(diskFile)) {
-        const mime = inlineMime[path.extname(diskFile).toLowerCase()] || 'image/png';
-        inlineSlots[s.id] = `data:${mime};base64,${fs.readFileSync(diskFile).toString('base64')}`;
-      }
-    }
+  const assetFiles = new Set(filesBelow(projectDir, 'assets'));
+  for (const slot of slotsDoc.slots || []) {
+    const file = browserSlotFile(slot, assetFiles);
+    if (!file || file.endsWith('.sheet.json')) continue;
+    const mime = inlineMime[path.extname(file).toLowerCase()] || 'image/png';
+    inlineSlots[slot.id] = `data:${mime};base64,${fs.readFileSync(path.join(projectDir, file)).toString('base64')}`;
   }
 
-  const is3D = project.mode === '3d' || rawCode.includes('wingPlay3d');
-  const engineJs = fs
-    .readFileSync(path.join(vendorDir, is3D ? 'egret3d/egret3d.js' : 'egret2d/egret2d.js'), 'utf8')
-    .replace(/<\/script>/gi, '<\\/script>');
+  const is3D = modular
+    ? playableProjectIs3d(projectDir, project.mode)
+    : project.mode === '3d' || rawCode.includes('wingPlay3d');
+  const engineFile = path.join(vendorDir, is3D ? 'egret3d/egret3d' : 'egret2d/egret2d');
+  const engineJs = fs.readFileSync(engineFile + '.js', 'utf8').replace(/<\/script>/gi, '<\\/script>');
 
   const rawSdk =
-    sdkPath && fs.existsSync(sdkPath)
+    !modular && sdkPath && fs.existsSync(sdkPath)
       ? fs
           .readFileSync(sdkPath, 'utf8')
           .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
@@ -114,9 +124,11 @@ export function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
           .replace(/<\/script>/gi, '<\\/script>')
       : '';
 
-  const standaloneGameCode = rawCode
-    .replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '')
-    .replace(/<\/script>/gi, '<\\/script>');
+  const standaloneGameCode = (
+    modular
+      ? await bundlePlayableProject({ projectDir, engineModulePath: engineFile + '.mjs', sdkPath })
+      : rawCode.replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '')
+  ).replace(/<\/script>/gi, '<\\/script>');
 
   // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
   const release = readRelease(projectDir);
@@ -403,6 +415,7 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
 
 /** Every file under `dir/sub`, as paths from `dir` with forward slashes; links are not followed. */
 function filesBelow(dir, sub) {
+  if (!fs.lstatSync(path.join(dir, sub), { throwIfNoEntry: false })?.isDirectory()) return [];
   const found = [];
   const walk = (rel, depth) => {
     let entries = [];
@@ -427,16 +440,27 @@ function filesBelow(dir, sub) {
  * home screen with the game's own name and icon, and the store kit under `store/`. Served from the root of a site,
  * `index.html` plays the game as Wing's stage does.
  */
-export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
+export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const slotsDoc = readSlots(projectDir, project.mode);
-  const is3D = project.mode === '3d';
+  const modular = fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
+  const is3D = modular ? playableProjectIs3d(projectDir, project.mode) : project.mode === '3d';
+  const engineMode = is3D ? 'egret3d' : 'egret2d';
+  const engineModulePath = path.join(vendorDir, engineMode, engineMode + '.mjs');
+  const engineArchivePath = 'vendor/egret/' + engineMode + '.mjs';
   const landscape = project.aspect !== '9:16';
   const files = engineNotices(vendorDir);
-  const gameCode = bundleModularTsProject(projectDir);
+  const gameCode = modular
+    ? await bundlePlayableProject({
+        projectDir,
+        engineModulePath,
+        sdkPath,
+        externalEngineUrl: './' + engineArchivePath
+      })
+    : bundleModularTsProject(projectDir);
 
   files['wing.project.json'] = fs.readFileSync(path.join(projectDir, 'wing.project.json'));
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));
@@ -456,23 +480,22 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   }
   // Its art and sound: a sprite sheet names its frames by the stage's addresses, which here are the page's own.
   const stageAssets = /\/games-live\/[^/"]+\/assets\//g;
-  for (const name of filesBelow(projectDir, 'assets')) {
+  const assetFiles = new Set(filesBelow(projectDir, 'assets'));
+  for (const name of assetFiles) {
     const bytes = fs.readFileSync(path.join(projectDir, name));
     files[name] = name.endsWith('.sheet.json')
       ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
       : bytes;
   }
   // A modular project's types read the engine's declarations, so they travel with its source.
-  if (fs.existsSync(path.join(projectDir, 'src', 'main.ts'))) {
+  if (modular) {
     for (const file of ENGINE_DECLARATIONS) {
       files['types/egret/' + path.basename(file)] = fs.readFileSync(path.join(vendorDir, file));
     }
   }
   files['runtime/wing-sdk.mjs'] = fs.readFileSync(sdkPath);
   files['vendor/egret/llms.txt'] = fs.readFileSync(path.join(vendorDir, 'egret2d/llms.txt'));
-  files[is3D ? 'vendor/egret/egret3d.mjs' : 'vendor/egret/egret2d.mjs'] = fs.readFileSync(
-    path.join(vendorDir, is3D ? 'egret3d/egret3d.mjs' : 'egret2d/egret2d.mjs')
-  );
+  files[engineArchivePath] = fs.readFileSync(engineModulePath);
 
   const biblePath = path.join(projectDir, '.wing', 'bible.md');
   if (fs.existsSync(biblePath)) files['DESIGN.md'] = fs.readFileSync(biblePath);
@@ -516,7 +539,7 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
       '',
       '## 中文',
       '',
-      '- 试玩：在本目录运行一个静态网站服务（例如 `npx serve .`），用浏览器打开它的根地址。游戏从网站根目录读取 `/runtime/` 和 `/vendor/`，不能直接双击 `index.html` 打开。',
+      '- 试玩：在本目录运行一个静态网站服务（例如 `npx serve .`），用浏览器打开它的根地址。请通过 HTTP 打开 `index.html`。',
       '- 上线：把本目录的全部文件放到网站的根目录。手机浏览器可以把游戏添加到主屏幕（`manifest.webmanifest`）。',
       '- 小游戏：在 Egret Wing 的发布面板导出微信或抖音小游戏包。',
       '- 上架：`store/` 里有中英文商店介绍、隐私说明、图标和截图；它们来自 `release.json`。',
@@ -524,7 +547,7 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
       '',
       '## English',
       '',
-      '- Play: serve this folder as a static site (such as `npx serve .`) and open its root in a browser. The game reads `/runtime/` and `/vendor/` from the root of the site, so `index.html` does not play when opened as a file.',
+      '- Play: serve this folder as a static site (such as `npx serve .`) and open its root in a browser. Open `index.html` over HTTP.',
       '- Publish: put every file of this folder at the root of a site. A phone can add the game to its home screen (`manifest.webmanifest`).',
       '- Mini-games: export a WeChat or Douyin package from the publish panel of Egret Wing.',
       '- Stores: `store/` holds the store page and privacy note in Chinese and English, the icon and screenshots, written from `release.json`.',
@@ -535,13 +558,13 @@ export function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
 
   const pageSlots = {};
   for (const slot of slotsDoc.slots || []) {
-    const url = slotStageUrl(slot);
-    const rel = typeof url === 'string' && url.includes('/assets/') ? url.split('/assets/')[1] : '';
-    if (rel && files['assets/' + rel]) pageSlots[slot.id] = './assets/' + rel;
+    const file = browserSlotFile(slot, assetFiles);
+    if (file) pageSlots[slot.id] = './' + file.split('/').map(encodeURIComponent).join('/');
   }
   const tuningMap = Object.fromEntries((tuningDoc.parameters || []).map(p => [p.key, p.value]));
   const pageBoot = {
     projectId: project.id,
+    assetBase: './',
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: pageSlots,

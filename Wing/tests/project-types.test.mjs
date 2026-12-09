@@ -183,7 +183,7 @@ test("an earlier Wing's type file and tsconfig are replaced, a developer's are k
   );
 });
 
-test("the engine's declarations travel with a project's source but are not among its files", t => {
+test("the engine's declarations travel with a project's source but are not among its files", async t => {
   const dir = scaffold(tempDir(t, 'project-types-export'), "import { wingPlay } from '/runtime/wing-sdk.mjs';\n", {
     id: 'probe',
     title: 'Probe'
@@ -195,7 +195,7 @@ test("the engine's declarations travel with a project's source but are not among
     ['types/egret7-wing.d.ts']
   );
   const zip = unzipSync(
-    exportProjectSourceZip({
+    await exportProjectSourceZip({
       projectDir: dir,
       vendorDir: path.join(wingDir, 'vendor'),
       sdkPath: path.join(wingDir, 'public', 'runtime', 'wing-sdk.mjs')
