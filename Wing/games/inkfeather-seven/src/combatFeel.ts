@@ -9,13 +9,21 @@ export function impactFor(damage: number, calm: boolean, c: Content) {
   return {shake:tier.shake, freeze:tier.freeze};
 }
 
+/** Steering only affects the pose. A dash always shows its locked heading immediately. */
+export function turnMoyu(current: number, target: number, dt: number, dash: boolean): number {
+  if (dash) return target;
+  const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + delta * (1 - Math.exp(-26 * dt));
+}
+
 export function strikeWindows(seconds: number) {
-  let strongest = 0, impactAt = Infinity;
+  let strongest: CombatEvent | undefined, nextImpact = 0;
   const targets = new Map<number, { until: number; last: CombatEvent }>();
   return {
     hit(e: CombatEvent, time: number) {
-      if (!strongest) impactAt = time + seconds;
-      strongest = Math.max(strongest, e.amount);
+      // Select one contact in this frame. Later hits still contribute to their
+      // target's number, but cannot queue another stop inside the quiet period.
+      if (time >= nextImpact && e.amount > (strongest?.amount ?? 0)) strongest = e;
       if (e.kind !== 'hit') return;
       const group = targets.get(e.id);
       if (group) {
@@ -24,11 +32,11 @@ export function strikeWindows(seconds: number) {
         group.last.z = e.z;
       } else targets.set(e.id, { until: time + seconds, last: { ...e } });
     },
-    flush(time: number, onNumber: (e: CombatEvent) => void, onImpact: (amount: number) => void) {
-      if (time >= impactAt) {
-        onImpact(strongest);
-        strongest = 0;
-        impactAt = Infinity;
+    flush(time: number, onNumber: (e: CombatEvent) => void, onImpact: (amount: number, event: CombatEvent) => void) {
+      if (strongest) {
+        onImpact(strongest.amount, strongest);
+        strongest = undefined;
+        nextImpact = time + seconds;
       }
       for (const [id, group] of targets) {
         if (time < group.until) continue;

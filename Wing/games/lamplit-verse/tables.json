@@ -3324,10 +3324,10 @@
       },
       {
         "id": "audio",
-        "role": "音乐作曲与音效",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
-        "roleEn": "Composition and sound design",
-        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+        "role": "配乐改编与声音",
+        "name": "J. S. Bach · BWV 846 / Wing",
+        "roleEn": "Music adaptation & sound",
+        "nameEn": "J. S. Bach · BWV 846 / Wing"
       }
     ]
   }

@@ -57,6 +57,13 @@ test('each keeper has matching bilingual voice slots and each scoring mood decla
       }
     }
   }
+  assert.ok(book.credits.rows.some(row=>row.name.includes('Terry, 1921')));
+  for (const track of book.scores.rows) {
+    const slot=slots.find(row=>row.id===track.slot);
+    assert.equal(slot?.kind,'audio_bgm');
+    assert.equal(slot?.file, 'assets/'+track.slot+'.ogg');
+    assert.ok(track.tempo>=60 && track.tempo<=150);
+  }
   for(const mood of ['bank','dock','surge','whale','berth','fog']){
     const score=slots.find(s=>s.id==='bgm-'+mood);
     assert.equal(score?.kind,'audio_bgm');
@@ -73,5 +80,5 @@ test('editable content has a declared picture or sound, and the credits identify
   const sounds=new Set(game.slots.filter(s=>s.kind==='audio_sfx').flatMap(s=>s.sounds));
   for(const cue of book.soundEffects.rows)assert.ok(sounds.has(cue.id),cue.id);
   const credit=book.credits.rows.filter(row=>row.name.includes('OpenAI Codex')).map(row=>row.role).join(' ');
-  for(const role of ['策划','编写','绘制','作曲'])assert.ok(credit.includes(role));
+  for(const role of ['策划','编写','绘制','编曲'])assert.ok(credit.includes(role));
 });

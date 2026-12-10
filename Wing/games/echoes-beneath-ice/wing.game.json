@@ -70,7 +70,8 @@
       "label": "远寺钟殿",
       "kind": "model3d",
       "rig": false,
-      "prompt": "Dark open timber bell hall, layered snowy roof, vermilion pillars, amber light glimpsed through the front bay."
+      "prompt": "Dark open timber bell hall, layered snowy roof, vermilion pillars, amber light glimpsed through the front bay.",
+      "file": "assets/bell-hall.glb"
     },
     {
       "id": "ice-plate",
@@ -772,7 +773,8 @@
       "label": "殿后大钟架与悬空钟口",
       "kind": "model3d",
       "rig": false,
-      "prompt": "殿后大钟架与悬空钟口，光仅从一侧切入，钟舌有真实轮廓。；冰蓝暗影，铜饰亮边，木刻漆面。"
+      "prompt": "殿后大钟架与悬空钟口，光仅从一侧切入，钟舌有真实轮廓。；冰蓝暗影，铜饰亮边，木刻漆面。",
+      "file": "assets/bell-frame.glb"
     },
     {
       "id": "sfx-art",
@@ -912,6 +914,57 @@
         "porcelain"
       ],
       "prompt": "碎盏叩冰"
+    },
+    {
+      "id": "traveller-skin",
+      "kind": "model3d",
+      "label": "檀涉 · 霜行衣",
+      "rig": true,
+      "prompt": "檀涉 · 霜行衣 · 13 joints",
+      "file": "assets/traveller-skin.glb"
+    },
+    {
+      "id": "keeper-skin",
+      "kind": "model3d",
+      "label": "篙衣 · 青笠",
+      "rig": true,
+      "prompt": "篙衣 · 青笠 · 13 joints",
+      "file": "assets/keeper-skin.glb"
+    },
+    {
+      "id": "ice-theme",
+      "label": "渡湖夜色",
+      "kind": "audio_bgm",
+      "file": "assets/ice-theme.mp3",
+      "prompt": "渡湖夜色 · Beethoven Op.27 No.2 (1802)"
+    },
+    {
+      "id": "ice-duel",
+      "label": "浪下追声",
+      "kind": "audio_bgm",
+      "file": "assets/ice-duel.mp3",
+      "prompt": "浪下追声 · Beethoven Op.27 No.2 (1802)"
+    },
+    {
+      "id": "ice-flood",
+      "label": "水破冰弦",
+      "kind": "audio_bgm",
+      "file": "assets/ice-flood.mp3",
+      "prompt": "水破冰弦 · Beethoven Op.27 No.2 (1802)"
+    },
+    {
+      "id": "ice-return",
+      "label": "归岸",
+      "kind": "audio_bgm",
+      "file": "assets/ice-return.mp3",
+      "prompt": "归岸 · Beethoven Op.27 No.2 (1802)"
+    },
+    {
+      "id": "ice-fall",
+      "label": "湖底沉灯",
+      "kind": "audio_bgm",
+      "file": "assets/ice-fall.mp3",
+      "prompt": "湖底沉灯 · Beethoven Op.27 No.2 (1802)"
     }
   ]
 }

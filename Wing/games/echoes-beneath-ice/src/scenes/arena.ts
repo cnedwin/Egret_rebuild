@@ -2,7 +2,7 @@ import { previewBattleClock,previewOutro } from '../autoplay.ts';
 import {beginPractice} from '../campaign.ts';
 import { combatSound,playEcho,score } from '../audio.ts';
 import { createControls } from '../controls.ts';
-import { catalog,rewardFor } from '../data.ts';
+import { catalog,rewardFor,sword } from '../data.ts';
 import { createHud } from '../hud.ts';
 import { duelPauseItems,enter, go, persist, rewardCheckpoint, rewardPauseItems, takeFirstInput, noteFirstDefense, trackBattleResult } from '../journey.ts';
 import { command,shade,words,type Game,type Wing } from '../presentation.ts';
@@ -55,7 +55,8 @@ export function registerArena(w:Wing) {
       w.say('voice-hero-shore');
     }
     w.pause.items(duelPauseItems(g,w));
-    let leftover=0, outro=0, first=takeFirstInput(), lastStep=state.frame;
+    let leftover=0, outro=0, first=takeFirstInput();
+    let released=false;
     let heldSeconds=0,previousQi=state.qi;
     const previewStep=previewBattleClock(state,{combatRate:tune(w,'previewCombatRate'),
       parryHold:tune(w,'parryHoldSeconds'),repeatHold:tune(w,'repeatParryHoldSeconds'),parrySpeed:tune(w,'parryTimeScale')});
@@ -117,13 +118,27 @@ export function registerArena(w:Wing) {
       draw(visualDt,events);
       if(previousQi<catalog.playerStats[0].qi && state.qi>=catalog.playerStats[0].qi)g.sfx.play('full');
       previousQi=state.qi;
+      // A cancelled wind-up makes no swing sound. Dispatch once even when one draw spans several ticks.
+      const move=sword(state.comboNode);
+      const newMotion=events.some(e=>e.kind==='light'||e.kind==='heavy');
+      if(newMotion||!move)released=false;
+      if(move&&!released&&(move.kind==='light'||move.kind==='heavy')&&
+          state.heroActionFrame>=move.windup-(move.kind==='heavy'?4:2)){
+        released=true;
+        g.sfx.play(move.kind,{pitch:move.id==='L2'?1.15:move.id==='L3'?.87:1});
+      }
       for(const event of events) {
         const kind=event.kind;
         const sound=combatSound(event);
         if(kind==='bossStrike' && event.move==='pole-sweep' && state.firstSweepLesson){
           hud.sweepContact();
         }
-        if(sound)g.sfx.play(sound,event.tap?{pitch:[.85,1.16,1.32][event.tap.beat]??1}:undefined);
+        if(sound&&kind!=='light'&&kind!=='heavy'){
+          const heavy=kind==='hit'&&sword(event.move??'')?.kind==='heavy';
+          const pitch=event.tap?[.85,1.16,1.32][event.tap.beat]??1:heavy?.74:event.move==='L2'?1.12:1;
+          g.sfx.play(sound,{pitch});
+          if(heavy)g.sfx.play('iceThump');
+        }
         if(kind==='pithQi')persist(w);
         if(kind==='hit'||kind==='hurt') w.emitEvent('hit',w.text(kind==='hit'?'landed':'wounded'),{move:event.move,damage:event.amount});
         if(kind==='miss') w.emitEvent('miss',w.text('missed'));
@@ -147,9 +162,6 @@ export function registerArena(w:Wing) {
           announceResult(kind==='win');
           persist(w);g.timeScale=1;
         }
-      }
-      if(Math.hypot(state.heroVx,state.heroVz)>1.1 && state.frame-lastStep>=23){
-        lastStep=state.frame;g.sfx.play('step',{volume:.25});
       }
     };
   },update(dt){tick(dt);}});

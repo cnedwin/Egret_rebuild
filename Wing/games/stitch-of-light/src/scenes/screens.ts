@@ -163,10 +163,24 @@ function title(game: PlayGame, w: WingContext) {
 
   // The silk stays lit as the player changes actors. The casts move on separate rods;
   // the light ellipse is an effect and all three silhouettes are replaceable artwork.
-  game.sprite(g => g.beginRadialGradientFill(596, 252, 195, [
+  const lamp = game.sprite(g => g.beginRadialGradientFill(596, 252, 195, [
     { offset: 0, color: 0xfff5c4, alpha: .68 }, { offset: .62, color: 0xffeeb4, alpha: .30 },
     { offset: 1, color: 0xffdc8f, alpha: 0 }
   ], 204).drawEllipse(397, 45, 398, 417).endFill(), game.ui);
+  // Keep the original stencil untouched. The low shadow and control rods
+  // follow each carriage, while its touch target stays on the destination peg.
+  const rods = content.heroes.map(() => game.sprite(g => {
+    g.beginFill(0x7b2c10,.13).drawEllipse(-109,145,214,12).endFill();
+    g.lineStyle(1.6,0x511b0d,.42).moveTo(-74,163).lineTo(-13,21)
+      .moveTo(82,166).lineTo(39,-46);
+    for (const [x,y] of [[-13,21],[39,-46]]) {
+      g.beginFill(0x713115,.8).drawCircle(x,y,3).endFill();
+    }
+  }, game.ui));
+  const motes = game.reducedMotion ? [] : Array.from({length:18}, (_,i) => {
+    const r = i%3 ? 1 : 1.7;
+    return game.sprite(g => g.beginFill(cream).drawEllipse(-r,-r,r*2,r*1.4).endFill(),game.ui);
+  });
   const actors = content.heroes.map(h =>
     puppet(game, w, h.slot, 595, 244, 275, 337, localized(w, h)));
   // The art travels on rods. Its three touch areas stay on separate pegs during the tween.
@@ -185,7 +199,9 @@ function title(game: PlayGame, w: WingContext) {
   label(game, '‹  ' + w.text('selectHero') + '  ›', 790, 106, 21, ink, 'center', true);
   const foot = 361;
   let elapsed = 0;
+  let entrance = 0;
   function choose(index: number, animate: boolean) {
+    entrance = animate ? .42 : 0;
     selected = wrap(index, actors.length);
     const h = content.heroes[selected];
     draftHero = h.id;
@@ -196,7 +212,7 @@ function title(game: PlayGame, w: WingContext) {
     actors.forEach((pu, i) => {
       const ordering = wrap(i - selected, actors.length);
       const scale = ordering === 0 ? 1 : .57;
-      pu.frame.visible = tabs[i].visible = ordering < 3;
+      rods[i].visible = pu.frame.visible = tabs[i].visible = ordering < 3;
       const x = pegs[ordering % 3];
       picks[i].visible = ordering < 3;
       picks[i].x = x;
@@ -205,6 +221,8 @@ function title(game: PlayGame, w: WingContext) {
       const target = { x, y, scaleX: scale, scaleY: scale, alpha: ordering === 0 ? 1 : .68 };
       if (animate && !game.reducedMotion) game.tween(pu.frame).to(target, .20, 'quadOut');
       else Object.assign(pu.frame, target);
+      Object.assign(rods[i],{x:pu.frame.x,y:pu.frame.y,scaleX:pu.frame.scaleX,
+        scaleY:pu.frame.scaleY,alpha:pu.frame.alpha});
       tabs[i].text = localized(w, content.heroes[i]);
       tabs[i].x = x;
       tabs[i].y = standingLine + 13;
@@ -238,7 +256,16 @@ function title(game: PlayGame, w: WingContext) {
   });
   sceneName.text = playbillLine();
   let primary: ReturnType<typeof button> | undefined;
-  box(game, 0, 449, 960, 91, 0x211518, .94);
+  box(game, 0, 449, 960, 91, 0x300f11, .95);
+  line(game, 0, 450, 960, gold, .7);
+  line(game, 222, 529, 654, gold, .53);
+  game.sprite(g=>{
+    for(const x of [233,436,637]) {
+      g.lineStyle(1,gold,.54).moveTo(x,476).lineTo(x+6,487).lineTo(x,498)
+        .lineTo(x-6,487).lineTo(x,476);
+      g.beginFill(gold,.82).drawCircle(x,487,1.8).endFill();
+    }
+  },game.ui);
   const goal = printLines(game,w.text('openingGoal'),245,21);
   goal.forEach((words,i)=>label(game,words,149,415+(i-(goal.length-1)/2)*23,21,cream,'center'));
   controls = { cast: () => choose(selected + 1, true), map: () => go(w, 'map'), enter: begin };
@@ -274,7 +301,23 @@ function title(game: PlayGame, w: WingContext) {
     const line = playbillLine();
     if (sceneName.text !== line) sceneName.text = line;
     actors.forEach((p, i) => {
-      if (!game.reducedMotion) p.actor.rotation = Math.sin(elapsed * 1.6 + i * .74) * (i === selected ? .85 : .35);
+      if (game.reducedMotion) return;
+      const step = Math.floor(elapsed * 14) / 14;
+      const bow = i === selected ? Math.sin(entrance / .42 * Math.PI) : 0;
+      p.actor.rotation = Math.sin(step * 1.6 + i * .74) * (i === selected ? .85 : .35) - bow*3;
+      p.actor.y = -bow*6;
+      const rod = rods[i];
+      rod.x=p.frame.x; rod.y=p.frame.y;
+      rod.scaleX=p.frame.scaleX; rod.scaleY=p.frame.scaleY;
+      rod.alpha=p.frame.alpha; rod.rotation=p.actor.rotation*.48;
+    });
+    entrance = Math.max(0,entrance-dt);
+    if (!game.reducedMotion) lamp.alpha=.87+.08*Math.sin(elapsed*2.3)+.04*Math.sin(elapsed*5.6);
+    motes.forEach((m,i)=>{
+      const u=(elapsed*(.064+.012*(i%3))+i*.383)%1;
+      m.x=306+(i*127)%562+Math.sin(u*6+i)*10;
+      m.y=347-u*256;
+      m.alpha=Math.sin(u*Math.PI)*.72;
     });
     if (confirm(game)) begin();
     else if (game.keys.pressed('m', 'pad:y')) go(w, 'map');

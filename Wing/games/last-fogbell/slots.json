@@ -5,8 +5,9 @@
       "kind": "model3d",
       "label": "折灯",
       "rig": true,
-      "prompt": "折灯，短身雨衣、斜挎抽屉包、黄围领，右手灯套与左肩盐渍醒目，正面略分双臂。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。正面站立，肢体略分开。",
-      "url": null
+      "prompt": "折灯，救援橙兜帽雨衣、青色护目镜、深蓝背包和高筒雨靴，直立。",
+      "url": "/games-live/last-fogbell/assets/salvager-foldlamp.glb",
+      "file": "assets/salvager-foldlamp.glb"
     },
     {
       "id": "enemy-ticker",
@@ -85,8 +86,9 @@
       "kind": "model3d",
       "label": "三区共见的钟楼",
       "rig": false,
-      "prompt": "三区共见的钟楼，开窗外露摆锤，末钟时钟槌真实摆动。 浸盐低多边形钟械，铜绿、深蓝黑和旧黄铜。",
-      "url": null
+      "prompt": "港口钟楼，蓝瓦尖顶、铸铜檐口、夜光钟面和暖灯高窗。",
+      "url": "/games-live/last-fogbell/assets/city-belltower.glb",
+      "file": "assets/city-belltower.glb"
     },
     {
       "id": "clock-hammer",
@@ -1041,48 +1043,48 @@
     {
       "id": "music-streets",
       "kind": "audio_bgm",
-      "label": "巡街七拍木轮",
-      "prompt": "巡街七拍木轮，旧铜、低簧和木轮组成的原创循环。",
+      "label": "雾街低拨",
+      "prompt": "Grieg · Op. 46 No. 4 · streets",
       "file": "assets/music-streets.wav",
       "url": null
     },
     {
       "id": "music-alert",
       "kind": "audio_bgm",
-      "label": "守卫追索",
-      "prompt": "守卫追索，旧铜、低簧和木轮组成的原创循环。",
+      "label": "夜巡警觉",
+      "prompt": "Grieg · Op. 46 No. 4 · alert",
       "file": "assets/music-alert.wav",
       "url": null
     },
     {
       "id": "music-bell",
       "kind": "audio_bgm",
-      "label": "末班低脉冲",
-      "prompt": "末班低脉冲，旧铜、低簧和木轮组成的原创循环。",
+      "label": "钟楼余振",
+      "prompt": "Grieg · Op. 46 No. 4 · bell",
       "file": "assets/music-bell.wav",
       "url": null
     },
     {
       "id": "music-manifest",
       "kind": "audio_bgm",
-      "label": "归舱两支簧音",
-      "prompt": "归舱两支簧音，旧铜、低簧和木轮组成的原创循环。",
+      "label": "归港清单",
+      "prompt": "Grieg · Op. 46 No. 4 · manifest",
       "file": "assets/music-manifest.wav",
       "url": null
     },
     {
       "id": "music-loss",
       "kind": "audio_bgm",
-      "label": "失联低簧",
-      "prompt": "失联低簧，旧铜、低簧和木轮组成的原创循环。",
+      "label": "雨后空港",
+      "prompt": "Grieg · Op. 46 No. 4 · loss",
       "file": "assets/music-loss.wav",
       "url": null
     },
     {
       "id": "music-restored",
       "kind": "audio_bgm",
-      "label": "三城应答",
-      "prompt": "三城应答，旧铜、低簧和木轮组成的原创循环。",
+      "label": "灯塔重明",
+      "prompt": "Grieg · Op. 46 No. 4 · restored",
       "file": "assets/music-restored.wav",
       "url": null
     },

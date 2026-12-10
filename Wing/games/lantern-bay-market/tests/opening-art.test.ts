@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openingArt, sceneArt } from '../src/scene-art.ts';
+import { openingArt, welcomeArt, sceneArt } from '../src/scene-art.ts';
 import { fresh, data } from './market-fixture.ts';
+
+test('the illustrated front warms the live pair only for a new stall',()=>{
+  const state=fresh();
+  assert.deepEqual(welcomeArt(state,data,false),['lantern-welcome','food-a02']);
+  assert.deepEqual(welcomeArt(state,data,true),['lantern-welcome']);
+  state.board.fill(null);
+  assert.deepEqual(welcomeArt(state,data,false),['lantern-welcome']);
+});
 
 test('the first playable board waits only for the starter pair and the seven opening pictures',()=>{
   const state=fresh();

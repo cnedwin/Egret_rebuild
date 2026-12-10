@@ -91,6 +91,10 @@ const moyuPlumage = (snow: boolean) => defineModel(snow ? 'moyu-snow-plumage' : 
           vane(m,barb,[tip[0]+side*.045,tip[1]+.018,tip[2]-.14],.049,.019,i===3 ? silver : silk,'岔羽留白');
         }
       }
+      // A split kingfisher-blue marking follows each shoulder joint, even in a tight turn.
+      const mark = snow ? 0x9cbeca : 0x3b9997;
+      vane(m, [side*.56,1.52,-.30], [side*1.64,1.79,-1.34], .092, .042, mark, '青翎');
+      vane(m, [side*.77,1.56,-.45], [side*1.24,1.55,-1.46], .058, .026, silver, '银翎');
       // Two ivory coverts catch skylight in front of the dark wings from either side.
       vane(m, [side * 0.10, 1.30, 0.21], [side * 0.83, 1.47, -0.25], 0.146, 0.074, silk, '骨白肩羽');
       vane(m, [side * 0.16, 1.30, 0.10], [side * 0.57, 1.39, -0.59], 0.098, 0.065, silver, '肩羽覆片');

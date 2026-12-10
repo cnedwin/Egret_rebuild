@@ -133,7 +133,7 @@ The Bellwhale's three moves are 3 seconds apart. The sweep warns for 1.0 second,
 - Pause and rescue: pause, return to battle, saved, save failed, leave voyage, confirm leaving, lamp out, watch to revive, settle now, rescue incomplete, revive protection, rescue used.
 - Voyage receipt: ferry docked, lost in the fog, lamp out, voyage time, coins brought back, docking fee, credited, best record, return to camp, voyage records, team credits, move descriptions.
 
-Planning, writing, drawing and composing were done by the AI of the Egret Wing studio (OpenAI Codex); creators can change the name in credits to their own. The launch store title is 雾港借火人 / Fogharbor Lamplighter, version 1.0.0. The recommended gameplay genes are pick-of-three, telegraphs, boss-finale and upgrade-shop, corresponding to this game's existing card drafting, move reading, finale and camp.
+Original planning, writing and illustration were done by the AI of the Egret Wing studio (OpenAI Codex); creators can change the name in credits to their own. The launch store title is 雾港借火人 / Fogharbor Lamplighter, version 1.0.0. The recommended gameplay genes are pick-of-three, telegraphs, boss-finale and upgrade-shop, corresponding to this game's existing card drafting, move reading, finale and camp.
 
 `voiceLines` has 6 rows recording one departure line and one evolution line for each of the three, with Chinese and English subtitles and voice slot references. The bilingual names of Lamp Patch, Port Wages and Refill Oil come from the three supply cards. Every screen's buttons use names in the current language; volume, language, "Reduce shaking and flashes" and credits are provided uniformly by the Wing front end.
 
@@ -141,7 +141,7 @@ Planning, writing, drawing and composing were done by the AI of the Egret Wing s
 
 Indigo-black panels hold salt-white body text; amber gold is used for main actions and lamplight, and sea green marks experience and secondary information. With Wing's "Reduce shaking and flashes" or the system's reduced-motion preference on, the evolution is indicated by a still evolved-weapon seal and its name, and the tide clearing keeps the warning, defeat count and experience settlement.
 
-1. **The lamp shed door (title).** The player already stands on half-wet planks, and the lamp on the keeper's back is the brightest thing on screen. The ship is on the right of the frame, the title lettering at the upper left. The first stick push, arrow key or drag on the left half of the screen sets sail carrying that first step of movement; tapping "Set sail" also starts the run directly. The bottom holds entries for the camp, settings, credits and, when a save exists, continue. When there is an unfinished voyage, direction input only moves menu focus and the main button becomes Continue; starting a new run requires explicitly abandoning the old voyage. Within 3 seconds of the first action you can see a salt moth get hit and drop the first point of starlight.
+1. **The pier.** Title and controls sit to the left of Cen and the breaching whale. Move to start a fresh game. A saved game changes the main action to Continue and requires confirmation before abandoning the voyage.
 2. **Seabed (battlefield).** Two rows at the upper left show the portrait, health and weapon slots; a brass bell in the center shows the countdown, with four elite ticks and a whale-tail tick; at the upper right are the lamp level and experience, the coins are at the lower right, and pause has the top-right corner to itself. The experience line hugs the top edge, and the battlefield center is left for bodies and attack warnings. The first wave only prompts movement, automatic attack and pickup in turn at the corners, each folding away once the matching action is done. When your position is exposed, enemies press in; turn around the broken pile, an old shot grazes past behind you, and the salt stars on the ground start chasing the lamp. After a card choice play continues from the same spot. When the tide bell rings, the camera lifts slightly to glance at the newly revealed landmark, then settles back on the player.
 3. **The Lamplighter's bench (pick one of three).** The battlefield darkens in place, and three lamp-fixture blueprints laid out in a row frame their pictures with white margins. Each has a large picture, the value changes, the level currently held and the silhouette of its pairing item. Focus is edged in copper; a tap preselects, and the card is taken at the lower right; gamepad and keyboard can move sideways and confirm. While equipment can still be upgraded, the next card appears only after the previous choice and any evolution have finished playing; if the whole batch can only take supplies, the bench shows the number of pending levels and the total gain of each choice.
 4. **Powering up (evolution).** The head and both hands always stay in frame. As the camera closes in, the line drawings of the two tools inlay into the evolved weapon's copper seal, the wick turns white and the name lands in the lower third; once the camera pulls back you can clearly see where the first strike starts, where the enemy horde breaks and along which route the gems flow in. The HUD brightens again after the first strike. Pressing pause during the animation still pauses, and returning resumes the same segment.
@@ -185,14 +185,16 @@ Large title 50, title 32, body 22, notes 21. Panel and button corner radius 6. M
 
 The fog harbor is painted as a two-color woodcut nautical chart: the far view in indigo-black and lead blue, the middle ground carving monster outlines in dry-brushed salt gray, and the foreground brightening only the amber wick, cyan-white experience and orange-red warnings. As the tide pulse passes, the dark shapes in the enemy formation each reveal a line of copper in turn, and only then comes the cold light of the gems.
 
-First finish the internal style board style, then make the picture slots below with the same facets, copper line weight and warm light from above to the side. Actors use transparent-background sprite2d and all appear through wing.slot2d; breathing, left/right facing, charging, attacking, getting hit, falling and cheering from the same source picture are driven by motion. Portraits and cards reuse local crops of their own slots. Spore mist, debris, warning lines, HUD frames, the stick and buttons use procedural effects.
+The illustrated pier, tidal compass floor and portrait use `front-pier`, `bank-floor` and `hero-cen`. The built-in Cen uses a hierarchical 2D rig in battle. Knees, cape, reel and lantern follow each stride. A replacement portrait uses the creator’s picture with the original motion path. The other two keepers retain their own art and actions.
+
+Combat advances 30 times per second. The rig interpolates the last completed stride at display cadence. Drifting fog, shafts, ripples and foreground rain occupy separate layers. Contact sparks follow hit events. Ordinary contact can freeze play for 18 ms, spaced over 420 ms apart. Reduced motion suppresses those stops, sparks and weather drift.
 
 - style: Internal drawing reference, with the proportions of the three characters, silhouettes of both tiers of monsters, Survey Bank ground, warnings and one card; not shown in the game.
 - icon: A square emblem without text: in a black sea, a sail-shaped wick catches a grain of salt star with copper wire.
-- front-pier: The lamp shed door with space left for the title lettering; one end of the planking disappears into the fog, and the paper window at the ship's bow is still dark.
+- `front-pier` — Cen and the whale
 - camp-shed: The lamp repair shed with its cabinet doors open, eight stations around a ring of warm light on the table.
 - bank-sky: The far view of Survey Bank, with a few broken lighthouse chimneys showing through the indigo fog.
-- bank-floor: Diagonally laid bank stones and large stretches of dark tidal mud, with moss lines pointing out the corridor.
+- `bank-floor` — Wet masonry and brass compass
 - dock-sky: The far view of Inverted Bell Dock: silhouettes of furnace towers, suspension cables and upside-down bell shells.
 - dock-floor: The dry dock's twin arc rails, drainage patterns and steel plates with exposed copper, leaving a wide central path.
 - chart-bank: A top-down paper chart of Survey Bank, its foldrule-shaped bank line stringing the five anchors together.
@@ -212,7 +214,7 @@ First finish the internal style board style, then make the picture slots below w
 - mark-inverted: An inverted hanging bell, its clapper casting an elliptical shadow on the ground.
 - mark-keel: The cross-section of a capsized keel, a few ribs like the comb of a music box.
 - mark-winch: The dock winch, its spokes worn salt-white, the cable stretching out of frame.
-- hero-cen: Cen Deng's broad-shouldered yellow cloak, the junction reel on the back and the gleaming shuttle tip in the right hand.
+- `hero-cen` — Rain cape, red scarf and spool
 - hero-qi: Qi Chui, short and sturdy, thick boots showing below a red leather apron, a bronze bell clapper hanging at the waist.
 - hero-lu: Xiao Lu's slanted sail headscarf and a pair of narrow blades, leaning forward in stance.
 - foe-moth: The Salt Moth's wings are triangles of broken salt, with a point of dark purple light under its belly.
@@ -269,17 +271,18 @@ First finish the internal style board style, then make the picture slots below w
 
 ## Sound
 
-The music shares a three-note docking signal, "short, short, long": at the opening it is a fingernail tapping glass, during the enemy tides it becomes an iron nail striking a bell, and at victory it is answered from the ship for the first time. `scores` stores each scene's tracks and synthesis parameters, and `soundEffects` stores each action's sound recipe. Each sound effect can be replaced independently. The battlefield records the last play time separately for each sound name. The ordinary hit sound of the same name (`hit`) is spaced at least 0.12 seconds apart; later hits within this time still resolve as usual.
+The six loops are new instrumental arrangements of the traditional shanty *Drunken Sailor*, rendered from the [public-domain score](https://www.gutenberg.org/files/20774/20774-h/20774-h.htm) in R. R. Terry’s *The Shanty Book*, part I (1921), no. 14, pp. 30–31. No modern recording was sampled.
 
-- The lobby and the lamp shed play the engine-synthesized `front` and `camp` tracks respectively, both at 72 BPM.
-- `theme-bgm` is the global score slot. When it is empty, tracks switch by scene; once audio is placed in it, Wing plays this replacement score in every scene, including title, camp, battle and settlement.
-- bgm-bank: Survey Bank patrol, 96 BPM, keeping pace with a low hand drum and copper-wire overtones.
-- bgm-dock: Dock patrol, 96 BPM, rail friction replacing the drum rim, sounding emptier.
-- bgm-surge: Surges and elites, 120 BPM, low drums offset by three beats, leaving space for the bell at warnings.
-- bgm-whale: The final minute, pulses layered under a sunken bell at 60 BPM, the accompaniment rising in intensity after half health.
-- bgm-berth: Victory, three xylophone notes followed by a same-pitch answer carried across the water.
-- bgm-fog: Fall or lost in fog, two short whistles, the last note left to the sea wind.
-- Footsteps trigger by distance walked, sounding once about every 47 units. The crisp salt-ground step of Survey Bank (`bank`) comes from `sfx-step`, and the steel-rail sound of the dock (`dock`) from `sfx-dock-step`.
+Nine states share six OGG loops. A global `theme-bgm` takes priority. Failed overrides fall back to the scene loop. If neither loads, effects remain available. All 46 sound recipes were retuned. The twelve bilingual voice clips are unchanged.
+
+- `bgm-berth` · 84 BPM · front / camp / won
+- `bgm-bank` · 112 BPM · bank
+- `bgm-dock` · 98 BPM · dock
+- `bgm-surge` · 138 BPM · surge
+- `bgm-whale` · 92 BPM · whale
+- `bgm-fog` · 66 BPM · lost / missing
+
+- Footsteps trigger by distance walked, sounding once about every 37.7 units. The crisp salt-ground step of Survey Bank (`bank`) comes from `sfx-step`, and the steel-rail sound of the dock (`dock`) from `sfx-dock-step`.
 - sfx-wire: Storm Shuttle jumps: copper wire twanging from low to high.
 - sfx-bell: Fog Bell strikes out a ring: dull copper first, then a high tone.
 - sfx-knife: Homebound Blade cuts the wind going out and gives a short whistle on the return.

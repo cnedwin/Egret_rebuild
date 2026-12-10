@@ -65,7 +65,20 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
   const finishPlate=panel(480,105,bannerWidth,61);
   const finishEdge=game.rect(480,135,bannerWidth,3,gold,game.ui);
   finishPlate.visible=finishEdge.visible=false;
-  const count=label('',480,143,64,gold,true,'center'),countPlate=plateFor(count);
+  // The signal and its paper border are drawn once. They share no timing with the physics.
+  const signal=game.sprite(p=>{
+    p.beginFill(ink,.94).moveTo(-79,0).lineTo(-53,-35).lineTo(53,-35).lineTo(79,0)
+      .lineTo(53,35).lineTo(-53,35).lineTo(-79,0).endFill();
+    for (const side of [-1,1]) {
+      p.lineStyle(2,gold).moveTo(35*side,-30).lineTo(50*side,-30).lineTo(72*side,0)
+        .lineTo(50*side,30).lineTo(35*side,30);
+      p.lineStyle().beginFill(gold).moveTo(57*side,-6).lineTo(62*side,0)
+        .lineTo(57*side,6).lineTo(52*side,0).lineTo(57*side,-6).endFill();
+    }
+  },game.ui);
+  signal.x=480; signal.y=115; signal.visible=false; signal.touchEnabled=false;
+  const count=label('',480,87,48,gold,true,'center'),countPlate=plateFor(count);
+  const trackPlate=panel(480,34,402,38);
   const track=label('',480,21,18,cream,true,'center');
   type Sprite=ReturnType<Play3DGame['sprite']>;
   const artNodes=new Map<string,Sprite>();
@@ -184,11 +197,15 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     speed.text=String(Math.round(Math.abs(car.speedMps)*3.6));
     const fill=Math.max(0.015,Math.min(1,car.speedMps/car.top));
     gauge.scaleX=fill; gauge.x=31+75*fill;
-    count.y=car.finishMs!==null?80:143;
-    count.size=car.finishMs!==null?48:64;
+    const ready = race.countdownS > 0;
+    count.y=car.finishMs!==null?80:ready?87:94;
+    count.size=car.finishMs!==null||ready?48:34;
+    count.color=ready||car.finishMs!==null?gold:0x82f6ce;
     count.text=race.countdownS>0 ? String(Math.ceil(race.countdownS/0.5)) :
       car.finishMs !== null ? (showingFinish?wing.text('finish'):'') : race.elapsedS<0.65 ? wing.text('countdownGo') : '';
-    finishPlate.visible=finishEdge.visible=countPlate(car.finishMs!==null&&showingFinish);
+    const signalReady = countPlate(!!count.text);
+    signal.visible = signalReady && car.finishMs === null;
+    finishPlate.visible=finishEdge.visible=signalReady && car.finishMs!==null && showingFinish;
     if(count.text && count.text!==shownCount) accent(count,1.2);
     shownCount=count.text;
     track.visible=race.elapsedS<3;
@@ -312,6 +329,8 @@ export function createHud(game:Play3DGame, wing:WingContext<Play3DGame>) {
     const round=cup?wing.text('cup.route',{n:cup.tracks.indexOf(race.trackId)+1,total:cup.tracks.length}):'';
     const limit=race.countdownS>0?wing.text('race.limit',{s:race.limitS}):'';
     track.text=[session.course.track[wing.language],round,limit].filter(Boolean).join(' · ');
+    trackPlate.visible=track.visible && !!track.text;
+    track.scaleX = Math.min(1, 376 / Math.max(1, track.width));
     noticePanel.visible=notice.visible=noticeLeft>0;
     noticeLeft=Math.max(0,noticeLeft-realDt);
     const ahead=sampleCourse(session.course,car.stationM+Math.max(7,car.speedMps*.65));

@@ -70,7 +70,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
     }, layer);
     movePad.touchEnabled = movePad.visible = !options.front;
     movePad.touchChildren = false;
-    const thumb = game.circle(0, 0, 19, 0x75959c, movePad);
+    const thumb = game.circle(0, 0, 19, 0x47759a, movePad);
     thumb.graphics.lineStyle(1.6, 0xcfddd7, .8).drawCircle(0, 0, 18);
     thumb.alpha = .82;
     const pointer = game.browser.pointer;
@@ -110,9 +110,13 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             for(let i=0;i<face.numChildren;i++)face.getChildAt(i).visible=false;
             face.touchChildren=false;
             const g=face.graphics.clear();
-            g.lineStyle(primary?3:1.5,primary?0xffcc7c:0x829fa6,.95)
-                .beginFill(primary?wing.ui.tokens.palette.primary:0x112732,primary?.98:pad?.68:.94).drawCircle(0,0,rim-2).endFill();
+            g.lineStyle(primary?3:1.5,primary?0xffcf87:0xadd7e2,.95)
+                .beginFill(primary?wing.ui.tokens.palette.primary:0x0b2038,primary?.98:pad?.68:.94).drawCircle(0,0,rim-2).endFill();
             if(primary)g.lineStyle(1.5,0xffe8b0).drawCircle(0,0,rim);
+            for(const side of [-1,1]){
+                const x=(rim-5)*side;
+                g.lineStyle(1.4,0xf6d8a7,.9).moveTo(x-side*5,-7).lineTo(x,0).lineTo(x-side*5,7);
+            }
             const hit=Math.max(78,size);
             face.hitArea={x:-hit/2,y:-hit/2,width:hit,height:hit};
             return control;
@@ -147,7 +151,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             if(remaining>0){
                 if(action==='dodge' && remaining>rules.dodgeCancel || action==='guard')return 'waitSword';
                 if(action==='light'||action==='heavy')
-                    return remaining<=rules.comboBuffer && (action==='heavy'?current.nextHeavy:current.nextLight)?'':'waitSword';
+                    return (s.swordHit || remaining<=rules.comboBuffer) && (action==='heavy'?current.nextHeavy:current.nextLight)?'':'waitSword';
             }
         }
         if(action==='guard')return s.frame+1<s.guardReady?'waitGuard':'';
@@ -158,9 +162,17 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         const move=sword((action==='heavy'?chain?.nextHeavy:chain?.nextLight)??'')??openingSword(action);
         return s.stamina+1e-8<Math.max(0,move.cost+formValue(s,'cost',move.id))?'lowStamina':'';
     }
+    // Input buffering still accepts every tap. Repeated taps share one brief cue.
+    let noticeUntil=0;
+    function explainOnce(reason:string) {
+        const now=performance.now();
+        if(now<noticeUntil)return;
+        noticeUntil=now+810;
+        wing.ui.toast(wing.text(reason),{seconds:reason==='waitSword'?.14:.38});
+    }
     const explain=(action:Action)=>{
         const reason=unavailable(action);
-        if(reason)wing.ui.toast(wing.text(reason));
+        if(reason)explainOnce(reason);
     };
     const buttons = catalog.touchButtons.map(row => {
         const spec = { ...row, id: row.id as Action };
@@ -276,7 +288,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
                 const b = buttons.find(row => row.spec.id === 'heavy')!;
                 if (entry.startY - pos.y >= feel.swipeDistance) {
                     const reason=unavailable('heavy');
-                    if(reason && reason!=='lowStamina')wing.ui.toast(wing.text(reason));
+                    if(reason && reason!=='lowStamina')explainOnce(reason);
                     artSource='swipe';edges.add('art');
                 }
                 else if (Math.max(Math.abs(pos.x-b.button.x),Math.abs(pos.y-b.button.y)) <= Math.max(52,wing.ui.tokens.height.secondary/2)+8){
@@ -321,6 +333,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             arrow.scaleX=arrow.scaleY=primary==='dodge'?1.22:1;
             arrow.rotation=guide.rotation;
         }
+        const queued=state.queuedNode?sword(state.queuedNode)?.kind:undefined;
         for (const row of buttons) {
             const {spec,button,label,baseArt,executionArt,fullArt,halo}=row;
             const execute=primary==='heavy' && spec.id==='heavy' && canExecute(state);
@@ -333,18 +346,19 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             if(row.pair.primary.text!==caption){row.pair.primary.text=caption;row.pair.secondary.text=caption;}
             const guarding=spec.id==='guard' && !!defense;
             const pulse=guarding && defense==='parry';
-            halo.visible=leading || guarding;
-            halo.alpha=pulse?1:leading?.88:.72;
+            const buffered=queued===spec.id;
+            halo.visible=leading || guarding || buffered;
+            halo.alpha=buffered||pulse?1:leading?.88:.72;
             const calm=wing.settings.values.calm||game.reducedMotion;
             halo.scaleX=halo.scaleY=pulse?(calm?1.18:1.12+.12*Math.cos(state.bossActionFrame*.8)):1;
             label.color=leading?wing.ui.tokens.palette.onPrimary:wing.ui.tokens.palette.onSecondary;
             const on = held(spec.id) || (spec.id === 'guard' ? guardTarget : edges.has(spec.id));
             // A key that cannot act keeps its disc: only its picture and words dim, still legible over bright ice.
             const resting = !full && !!unavailable(spec.id);
-            button.alpha = on||leading ? 1 : .85;
+            button.alpha = on||leading||buffered ? 1 : .85;
             for(const picture of [baseArt,executionArt,fullArt])if(picture)picture.alpha=resting?.45:1;
             label.alpha=resting?.62:1;
-            label.scaleX=label.scaleY=leading?1.1:1;
+            label.scaleX=label.scaleY=buffered&&!calm?1.14:leading?1.1:1;
         }
     }
     const claims = ['space', 'up', 'down', 'left', 'right'].map(key => game.keys.claim(key, () => !disposed && !!layer.parent && !wing.pause.paused));

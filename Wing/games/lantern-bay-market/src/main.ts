@@ -12,9 +12,10 @@ import { buildCounter, STALL_POINT, type BoardFocus, type CounterActions } from 
 import { buildLedger, type Page } from './scenes/ledger.ts';
 import { revealRenovation, revealInstall } from './scenes/street.ts';
 import { greet, sayLine } from './scenes/voices.ts';
+import { bindScore } from './score.ts';
 import { answer, flyCoins, marketMusic, feastMusic, prepareSound } from './feedback.ts';
 import { W,H } from './stage.ts';
-import { openingArt, sceneArt, sceneTextures } from './scene-art.ts';
+import { openingArt, welcomeArt, sceneArt, sceneTextures } from './scene-art.ts';
 import { takeMountedPictures } from './scenes/widgets.ts';
 import { createBillVideo, hasRewardedPlacement, type RewardedHost } from './rewarded-bill.ts';
 
@@ -190,7 +191,7 @@ function controls(game:PlayGame,wing:WingContext):CounterActions {
         const firstDishes=Object.values(data.items).filter(item=>result.unlockedChains?.includes(item.chain) && item.tier<=3);
         void warmArt(firstDishes.map(item=>item.slot));
         game.sfx.play('lamp');
-        marketMusic(game,data,data.levels.find(row=>row.level===state.marketLevel)!,false);
+        marketMusic(data,data.levels.find(row=>row.level===state.marketLevel)!,false);
         if(!game.reducedMotion) game.flash(0xffe4ab,.12);
         wing.emitEvent('milestone','market_level',{level:state.marketLevel});
         const unlocks=(result.unlockedChains||[]).map(id=>data.chains[id][wing.language]);
@@ -242,7 +243,7 @@ function register(game:PlayGame,wing:WingContext):void {
   const counterScene=(front:boolean)=>({
       label:wing.text('counter.title'),icon:'🏮',
       setup(g:PlayGame,w:WingContext){
-        marketMusic(g,data,data.levels.find(row=>row.level===state.marketLevel)!,false);
+        marketMusic(data,data.levels.find(row=>row.level===state.marketLevel)!,false);
         if(front) {
           if(entered && !hidden) {tick(state,data,time(w),false);save(w);frontSave=snapshotForSave(state,data);}
           billVideo.reset();
@@ -291,14 +292,14 @@ function register(game:PlayGame,wing:WingContext):void {
     setup(g,w){
       counter=undefined;
       if(page==='feast' && state.feast){
-        feastMusic(g,data);
+        feastMusic(data);
         if(announcingFeast){
           announcingFeast=false;
           g.sfx.play('finale');
           if(!g.reducedMotion)g.flash(0xffda8c,.18);
           sayLine(w,data.goals.feast.voiceSlot,data.goals.feast.copy.voice,data.keeper.voice);
         }
-      } else marketMusic(g,data,data.levels.find(row=>row.level===state.marketLevel)!,true);
+      } else marketMusic(data,data.levels.find(row=>row.level===state.marketLevel)!,true);
       if(page==='offline')g.sfx.play('ledger');
       const api=controls(g,w);
       turnTab=buildLedger(g,w,state,data,page,detailCell,{
@@ -369,7 +370,9 @@ await wingPlay({
       lastSave=state.clockMs;
     }
     warmArt=sceneTextures(game,wing);
-    await warmArt(openingArt(state,data));
+    await warmArt(wing.asset('lantern-welcome')
+      ? welcomeArt(state,data,!wing.autoplay && wing.progress.has('auto'))
+      : openingArt(state,data));
     wing.ui.theme(marketTheme);
     wing.pause.items([{text:wing.text('saveMarket'),tap:()=>{
       tick(state,data,time(wing),false);
@@ -381,6 +384,7 @@ await wingPlay({
       go(wing,'title');
     }}]);
     prepareSound(game,data);
+    bindScore(game,wing);
     if(wing.autoplay) game.timeScale=3;
     bindLifecycle(wing);
     register(game,wing);
@@ -393,8 +397,7 @@ await wingPlay({
         if(node.x===424 && node.y===26)node.scaleX=node.scaleY=52/48;
       }
     });
-    // The labels, board gestures and stall are live while the remaining portraits
-    // and ticket illustrations finish in the same texture cache.
+    // Warm the full counter after the first two offerings can be merged.
     void warmArt(sceneArt('title',state,data));
   },
   update(dt,game,wing){

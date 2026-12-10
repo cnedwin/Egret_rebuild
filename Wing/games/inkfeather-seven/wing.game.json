@@ -126,7 +126,8 @@
       "label": "墨羽",
       "kind": "model3d",
       "rig": true,
-      "prompt": "Facing viewer, arms away from body, elegant white egret swordsman, long needle beak, flowing S neck, layered matte ink flight feathers and five separate hollow turquoise rings along the back wing, pale breast, two long black legs. Sumi-e facets, no logo."
+      "prompt": "Moyu, a white egret spirit with a curved neck and charcoal beak, trailing white crest, jade eyes, two separate dark legs, spread ink-tipped wings, ivory shoulders. Hand-painted ink-wash style. No base. The game attaches five turquoise rings at runtime.",
+      "file": "assets/hero-moyu.glb"
     },
     {
       "id": "foe-ant",

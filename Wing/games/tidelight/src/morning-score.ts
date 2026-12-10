@@ -1,7 +1,7 @@
 export type Voice = 'glass' | 'wood' | 'bow' | 'string';
 export interface Note {beat:number; length:number; midi:number; voice:Voice; strength:number; pan:number}
 
-/** Encode the original score as stereo PCM. The engine mixer owns decoding,
+/** Encode the selected chapter arrangement as stereo PCM. The engine mixer owns decoding,
  * playback and music-bus gain. Small, deterministic and independent of audio hardware. */
 export function encodeScore(notes:Note[],tempo:number,rate=16000):Uint8Array {
   const beat=60/tempo, frames=Math.ceil(16*beat*rate);

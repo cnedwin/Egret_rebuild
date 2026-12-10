@@ -26,6 +26,7 @@ export function registerMission(w:Wing) {
   let sailingTime:ReturnType<typeof label>,ferryNotice:ReturnType<typeof label>;
   let guideName:ReturnType<typeof label>,boarding:ReturnType<typeof label>;
   let arrow:ReturnType<typeof group>;
+  let pingUntil=0;
   let salvage:ReturnType<typeof button>,rollKey:typeof salvage,reloadKey:typeof salvage;
   let sight:ReturnType<typeof group>,identity:ReturnType<typeof group>;
   let reloadBar:ReturnType<typeof plate>,hpbar:ReturnType<typeof plate>,action:ReturnType<typeof button>,mode:ReturnType<typeof button>,hints:ReturnType<Game['hints']>;
@@ -69,16 +70,14 @@ export function registerMission(w:Wing) {
       case 'search':queue({interact:true});break;
       case 'ringApproach':case 'ringHold':{
         if(goal.live){
-          const {dir,meters}=guideLocation(state.player,goal.live);
-          w.ui.toast(goal.action==='ringHold'?boarding.text:w.text('trackedBearing',{name:goal.live[w.language],dir:w.text(dir),m:meters}));
+          pingUntil=state.elapsed+1.35;
         }
         break;
       }
       case 'findWeight':case 'cradleFollowing':case 'northFollowing':case 'locateDrawer':
         if(goal.drawer){
           world.pulseDrawer(goal.drawer.id);
-          const {dir,meters}=guideLocation(state.player,goal.drawer);
-          w.ui.toast(w.text('trackedBearing',{name:w.text(drawerNameKey(goal.drawer.id)),dir:w.text(dir),m:meters}));
+          pingUntil=state.elapsed+1.35;
         }
         break;
       default:page('map');
@@ -111,6 +110,10 @@ export function registerMission(w:Wing) {
     if(feeGate && missingFare(state,feeGate))ferryNotice.text=fareWarning(feeGate);
     if(unreachable && ferry && !missingFare(state,ferry))ferryNotice.text=w.text('pinLate');
     ferryNotice.visible=!!ferryNotice.text;
+    // Flash the live bearing in its own panel, leaving both thumb zones clear.
+    const ping=pingUntil>state.elapsed;
+    readout.color=ping?gold:muted;
+    arrow.scaleX=arrow.scaleY=ping?1.3:1;
     arrow.visible=!!target && !(ferry && Math.hypot(ferry.x-state.player.x,ferry.z-state.player.z)<=ferry.radius);
     if(target){
       const way=pathDirection(state.player,target),{dir}=guideLocation({x:0,z:0},way);
@@ -233,7 +236,7 @@ export function registerMission(w:Wing) {
   w.scenes.register('mission',{
     label:w.text('cityStreet'),
     setup(g){
-      resetArt(g);
+      resetArt(g);pingUntil=0;
       warnedPin='';lastAutomatic='';
       cleanup();inputQueue={};viewedShift=0;accumulator=0;landing=0;going=false;lastSave=state.elapsed;lastHint='';aim={source:'walk',angle:state.player.angle};controls=[];
       g.timeScale=1;
@@ -254,13 +257,13 @@ export function registerMission(w:Wing) {
         if(!state.trackWeight)state.guidedExitId=id;
         checkpoint(w);
       });
-      plate(g,16,12,276,95,0x11292c,.95,hud);line(g,16,12,276,hud);
+      plate(g,16,12,276,95,0x0b1d34,.95,hud);line(g,16,12,276,hud);
       guideName=label(g,'',28,17,25,paper,hud,true);
       arrow=g.sprite(p=>p.beginFill(mint).moveTo(0,-10).lineTo(8,6).lineTo(0,2).lineTo(-8,6).lineTo(0,-10).endFill(),hud);
       arrow.x=38;arrow.y=60;
       readout=label(g,'',54,48,21,muted,hud);
       boarding=label(g,'',28,73,22,gold,hud);
-      plate(g,603,12,263,94,0x11292c,.95,hud);line(g,606,12,283,hud);
+      plate(g,603,12,263,94,0x0b1d34,.95,hud);line(g,606,12,283,hud);
       void pic(g,art(w,'hud-exit'),628,34,24,24,hud);
       label(g,w.text('cityClock'),649,19,19,gold,hud);
       timer=label(g,'09:00',857,15,30,paper,hud,true,'right');
@@ -269,18 +272,18 @@ export function registerMission(w:Wing) {
       ferryNotice=label(g,'',857,109,18,gold,hud,false,'right');
       threat=label(g,'',480,101,17,gold,hud,false,'center');
       const low=glass.touch?16:423,left=glass.touch?296:19;
-      plate(g,left,low,glass.touch?306:345,71,0x0e2529,.95,hud);
+      plate(g,left,low,glass.touch?306:345,71,0x09182d,.95,hud);
       line(g,left,low,glass.touch?306:345,hud);
       const portrait=group(g,hud);void pic(g,art(w,content.salvager.cardArt),left+29,low+36,48,48,portrait);
       health=label(g,'',left+59,low+8,16,paper,hud);ammo=label(g,'',left+176,low+8,17,gold,hud);
-      plate(g,left+60,low+35,90,4,0x39504e,1,hud);
+      plate(g,left+60,low+35,90,4,0x325a75,1,hud);
       hpbar=plate(g,0,0,90,4,mint,1,hud);hpbar.x=left+60;hpbar.y=low+35;
       reloadBar=plate(g,0,0,96,4,gold,1,hud);reloadBar.x=left+176;reloadBar.y=low+35;
       load=label(g,'',left+60,low+48,14,muted,hud);
       // The key legend sits above the status, clear of Wing's hint bar along the foot, which runs wide in English.
       const keybar=group(g,hud);
       if(!glass.touch){
-        plate(g,19,393,345,28,0x0e2529,.84,keybar);
+        plate(g,19,393,345,28,0x09182d,.84,keybar);
         label(g,w.text('keyLegend'),29,398,13,muted,keybar);
       }
       const objectiveX=glass.touch?300:19,objectiveY=glass.touch?95:110;

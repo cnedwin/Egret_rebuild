@@ -205,7 +205,11 @@ export function EngineVersionPicker({
   const project = info?.project?.id === projectId ? info.project : null;
   const engine = project?.engine ?? null;
   const running = info?.jobs?.find(job => job.version === project?.pending || job.version === engine?.wants) ?? null;
-  const buttonLabel = !engine ? '引擎' : engine.builtin ? '引擎 · 自带' : `引擎 ${engine.version}`;
+  const buttonLabel = !engine
+    ? '引擎'
+    : engine.builtin
+      ? '引擎 · 自带 ' + info?.builtin.version
+      : `引擎 ${engine.version}`;
   const marked = (key: string) =>
     project ? (project.choice === 'default' ? effectiveOf(info) === key : project.choice === key) : false;
   const newest = info?.releases.find(item => item.compatible)?.version;

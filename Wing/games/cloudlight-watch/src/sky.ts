@@ -1,7 +1,7 @@
 import { createPlaneGeometry3D, createUnlitMaterial3D, loadTexture3D, Mesh3D, type Material3D } from '@egret/3d';
 import { bundled } from './interface.ts';
 import type { Game, Wing } from './data.ts';
-const twilight = createUnlitMaterial3D({ color: 0x132d49, side: 'double', fog: true });
+const twilight = createUnlitMaterial3D({ color: 0x6ebde6, side: 'double', fog: true });
 let cloud: Material3D | undefined;
 let loading: Promise<void> | undefined;
 const plane = createPlaneGeometry3D({ width: 620, height: 620 });
@@ -11,7 +11,7 @@ export function loadCloud(w: Wing) {
         texture.wrapS = texture.wrapT = 'mirror';
         texture.repeat.set([4, 4]);
         texture.offset.set([-1.5, -1.5]);
-        cloud = createUnlitMaterial3D({ map: texture, color: 0xa9bacd, side: 'double', fog: true });
+        cloud = createUnlitMaterial3D({ map: texture, color: 0xffffff, side: 'double', fog: true });
     }).catch(() => { loading = undefined; });
 }
 

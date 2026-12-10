@@ -71,6 +71,31 @@ async function openLevel(game:PlayGame,w:WingContext) {
     }
     w.juice.popup(x,y,words,opts);
   }
+  // A single trailing cut of paper follows the hero's wrist. Use stage
+  // coordinates after camera projection and never introduce a new hit area.
+  let nextCut = 0;
+  function silk(x:number,y:number,weight:number) {
+    if(game.reducedMotion || w.autoplay || state.elapsed < nextCut) return;
+    nextCut = state.elapsed + .06;
+    const facing = state.player.facing;
+    const cut = game.sprite(g => {
+      for (const side of [-1,1]) {
+        g.beginFill(side>0 ? 0xac281a : 0xffdf89,.88)
+          .moveTo(-64,side*7).lineTo(-26,side*12).lineTo(10,0)
+          .lineTo(-29,side*6).lineTo(-64,side*7).endFill();
+        for (let j=0;j<3;j++) {
+          const u = j*15-10, v = side*(12+4*j);
+          g.beginFill(0xffedaa).moveTo(u,v).lineTo(u+7,v+side*5)
+            .lineTo(u+13,v+side*5).lineTo(u,v).endFill();
+        }
+      }
+    },game.ui);
+    cut.x=x; cut.y=y; cut.rotation=-18*facing;
+    cut.scaleX=facing*.46;cut.scaleY=.4;
+    game.tween(cut).to({scaleX:facing*weight, scaleY:weight, alpha:0,
+      x:x+facing*21, y:y-7},.23,'quadOut');
+    game.after(.25,()=>{ if(!cut.isDisposed) game.remove(cut); });
+  }
   function feedback(ev:FrameEvent) {
     const at=point(ev);
     switch(ev.type) {
@@ -105,7 +130,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
       case 'jump':
         player.act('jump'); sound(ev.kind==='air'?'air-jump':'jump');
         stage.burst(ev.x,ev.y,false,ev.kind==='air'?14:5);
-        if(ev.kind==='air') puff(ev,0,6);
+        if(ev.kind==='air') { puff(ev,0,6); silk(at.x,at.y+22,.7); }
         break;
       case 'dodge':
         player.act('dodge'); sound('dodge'); stage.burst(ev.x,ev.y-12,false,9); break;
@@ -152,6 +177,7 @@ async function openLevel(game:PlayGame,w:WingContext) {
         if(ev.combo>1) impactLabel(at.x+28,at.y-43,'×'+ev.combo,{color:0x752c26,size:21,rise:17});
         stage.burst(ev.x,ev.y-30,false,heavy?14:8);
         puff(ev,30,heavy?6:3);
+        silk(at.x,at.y,heavy?1.38:.92);
         if(!game.reducedMotion) {
           game.hitStop(snap*(heavy?tune(w,'heavyPauseRatio'):1)/Math.max(1,playback));
           game.shake(shake*(heavy?tune(w,'heavyShakeRatio'):1),tune(w,'hitShakeSeconds'));

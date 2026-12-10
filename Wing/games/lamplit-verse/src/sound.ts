@@ -20,12 +20,12 @@ function tone(wave: SfxWave, from: number, to: number, seconds: number, volume: 
 const effects: Record<string, SfxRecipe> = {
   'sfx-open': tone('noise', 980, 1800, .20, .18),
   'sfx-ui': tone('triangle', 530, 280, .075, .28, 7),
-  'sfx-pick': tone('triangle', 520, 635, .09, .34),
+  'sfx-pick': [tone('noise', 2850, 568, .058, .19, 3), tone('triangle', 474, 291, .072, .24, 5)],
   'sfx-lift': tone('noise', 1740, 720, .08, .13),
   'sfx-place': tone('noise', 620, 210, .09, .22),
   'sfx-deal': tone('noise', 880, 2300, .13, .19),
   'sfx-discard': tone('noise', 1700, 220, .22, .26),
-  'sfx-submit': tone('triangle', 198, 81, .11, .44),
+  'sfx-submit': [tone('noise', 1310, 330, .048, .3), tone('triangle', 183, 61, .135, .42, 4)],
   'sfx-glyph': tone('noise', 2100, 910, .04, .12, 7),
   'sfx-seal': [tone('noise', 1220, 365, .021, .24, 3), tone('triangle', 155, 62, .086, .58, 4)],
   // A short overtone at the nail gives way to the ringing string. Both

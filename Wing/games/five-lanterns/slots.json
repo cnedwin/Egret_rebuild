@@ -646,6 +646,14 @@
       "prompt": "夜航木版套色的「春还」牌面插画，不嵌文字。",
       "url": "/games-live/five-lanterns/assets/card-return.png",
       "file": "assets/card-return.png"
+    },
+    {
+      "id": "keeper-night",
+      "kind": "sprite2d",
+      "label": "阿照引灯",
+      "prompt": "朱衣守灯人提灯过桥，左上留夜色，纵向 9:16。",
+      "file": "assets/keeper-night.jpg",
+      "url": "/games-live/five-lanterns/assets/keeper-night.jpg"
     }
   ]
 }

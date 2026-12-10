@@ -1,5 +1,13 @@
 # Lantern Bay Market · Egret Wing template
 
+## Opening and checks on 7.2.1
+
+The 72 editable images include the new entrance, 30 dishes, 7 characters, 9 stall fronts and the ledger art. The separate reference is `assets/style.jpg`. The opening pair comes from the actual board, so reopening never supplies an extra pair.
+
+The three cues adapt the traditional Jasmine Flower melody from the [public-domain Moo-lee-wha score](https://www.gutenberg.org/files/28729/28729-h/images/i_mooleewha.png) in John Barrow, *Travels in China* (1804), p. 316. All instruments were rendered locally without sampling a recording.
+
+Headless Edge 158 on Windows covered taps, drag, keyboard, cancellation, delivery, reload and playback continuity. Automated touch on a Galaxy Z Fold7 (Android 17, Chrome 158, 411 × 813 CSS pixels) went from the opening drag to the receipt. After reload and collection the save retained one displayed dish and 8 XP. Its 50 coins comprised 48 for the order, 1 online and 1 offline. This check did not assess listening quality or sustained frame rate.
+
 Lantern Bay Market (灯湾夜市) is a portrait merge and idle-management game. Ruo runs a snack stall on a riverside night market. On a 7×9 board the player drags two identical dishes together to make the next tier, taps a generator (1 energy) for base ingredients, puts a dish of tier three or higher on a stall to earn coins every minute, and serves the neighbours who queue at the stalls for coins and experience. Experience lights the street lamp by lamp and opens new recipes, stalls and decorations, until the Lantern Street Feast. Counted from the files: 1 street, 7 residents (Ruo and 6 customers), 63 board cells, 3 recipe chains of 10 tiers (30 dishes), 3 generators, 3 stalls with 3 grades each (9 fronts), 8 market levels (8 lamps), 18 orders, 3 decorations, 9 daily tasks in 3 groups, 7 check-in pages, a 4-step tutorial, offline earnings for up to 8 hours with an optional double by video, 23 content tables and the 14 systems of `plan.json`. The stage is 450×800 portrait and plays with touch, mouse, keyboard and gamepad.
 
 ## The wow moment
@@ -26,6 +34,8 @@ Lantern Bay Market (灯湾夜市) is a portrait merge and idle-management game. 
 
 ## Play and clone
 
+Select or drag a dish. A jade frame and a plus mark other dishes you can merge with it. The last tier has no merge targets. The opening pair of leaf parcels sits in row 5, columns 3 and 4. Two taps or one drag produce a tier-three cake. Each cell keeps its own hit area even when its screen reader name is longer than the tile.
+
 | Action | Touch or mouse | Keyboard | Gamepad |
 | --- | --- | --- | --- |
 | Merge or move | drag a dish onto an identical one or an empty cell, or tap one then the other | arrows or WASD move the focus, Enter picks and drops | d-pad, A |
@@ -37,7 +47,7 @@ Lantern Bay Market (灯湾夜市) is a portrait merge and idle-management game. 
 | Pages | *Orders*, *Stalls*, *Journal* on the dock; tap a stall front | Tab cycles board, order, generator, stalls, journal, ribbon, recipes; on a page Backspace goes back and Left/Right turn tabs | B, d-pad |
 | Pause (not on the title) | the button at the top right | Esc | Start |
 
-The title is the playable opening board: dragging the two leaf parcels together opens the stall, as does *Open stall*. With a save the wide button reads *Reopen*, and *Settings* and *Credits* sit below it. Returning after time away opens the bill first.
+On a fresh stall, tap the two Leaf Parcels in turn or drag one onto the other to make a tier-three cake. Select it, choose *Display dish*, prepare rice and serve Uncle Zhou for 48 coins and 8 XP. Arrows or Tab move opening focus and Enter confirms. Space or *Open stall* skips to the board. *Reopen* continues a save and shows any outstanding bill first.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. Because `wing.project.json` sets `"exampleOf": "management"`, Wing gives its agent this template's `src/`, `tests/`, `design.md`, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from the `management` skeleton.
 
@@ -70,7 +80,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/rewarded-bill.ts` | `createBillVideo`, `hasRewardedPlacement` |
 | `src/autoplay.ts` | `createAutoplay`, `marketDecision`: the demo and the balance players' decisions |
 | `src/feedback.ts` | `answer` (sound, particles and popups for each result), `flyCoins`, `marketMusic`, `feastMusic`, `prepareSound` |
-| `src/scene-art.ts` | `openingArt`, `sceneArt`, `sceneTextures`: which pictures each screen needs, decoded before it shows |
+| `src/scene-art.ts` | `welcomeArt`, `openingArt`, `sceneArt`, `sceneTextures`: which pictures each screen needs, decoded before it shows |
 | `src/art-registry.ts` | `artRegistry`: a literal mount for each declared picture slot, written by `tools/prepare-art.mjs` |
 | `src/art-references.ts` | `checkArtReferences`: every table picture has a declared slot |
 | `src/scenes/theme.ts` | `marketTheme`, the design tokens |
@@ -88,7 +98,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 `game.mjs` only imports `src/main.ts`. Two tools sit beside the code: `tools/prepare-art.mjs` checks the art and regenerates `src/art-registry.ts`, and `tools/check-opening.mjs` plays the opening in a real browser (see *Quality it meets*). Below, modules are named by path from `src/`.
 
-**Screens.** `main.ts` registers `title` (the playable board, with `front` and no pause), `market`, and ten pages: `orders`, `stalls`, `calendar`, `receipt`, `goal`, `food`, `chains`, `decor`, `offline` and `feast`. The title and the market share `buildCounter`; the pages are built by `buildLedger`, which hands the bill, calendar and feast to their own modules. A first merge or *Open stall* goes from the title to the market; a pending bill shows `offline` first. Pages return to the market, `receipt` follows the first delivery after 1.45 s, `feast` opens when the feast is sealed, and *Close for the night* in the pause menu returns to the title. Before each move `go` decodes the next screen's pictures (`sceneArt`).
+**Screens.** `main.ts` registers `title` (the interactive steamer in `welcome.ts`, with `front` and no pause), `market`, and ten pages: `orders`, `stalls`, `calendar`, `receipt`, `goal`, `food`, `chains`, `decor`, `offline` and `feast`. The title and the market share `buildCounter`; the pages are built by `buildLedger`, which hands the bill, calendar and feast to their own modules. A first merge or *Open stall* goes from the title to the market; a pending bill shows `offline` first. Pages return to the market, `receipt` follows the first delivery after 1.45 s, `feast` opens when the feast is sealed, and *Close for the night* in the pause menu returns to the title. Before each move `go` decodes the next screen's pictures (`sceneArt`).
 
 **State.** One `GameState` (`state.ts`, version 6) holds the board, stalls and grades, wallet, energy and experience, clocks and remainders, pending bills, the calendar, tickets per stall, guests on the street, decorations, the tutorial, the first receipt, the feast snapshot and the counters `report()` sends. Wing saves `snapshotForSave` to slot `auto` (the demo uses `slot3`), after every successful action and at least every `economy.autosaveMs` (10 s) in the foreground; hiding the page saves, and showing it again books the time away.
 
@@ -103,9 +113,9 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `danger` / `onDanger` | `0x964331` / `0xffedcf` |
 | `surface` / `onSurface` / `muted` | `0x253b36` / `0xffedc6` / `0xd4c3a5` |
 | `font` | display 34, title 26, body 18, caption 16 |
-| `radius`, `height` | 11; primary 64, secondary 52, text 52 |
+| `radius`, `height` | 17; primary 64, secondary 52, text 52 |
 
-Each screen has one primary action. On the title it is the 392×56 *Open stall* / *Reopen*; in the market it is the 218×54 generator button, with the recipe arrow, *Orders*, *Stalls*, *Journal*, *Serve* and the selected dish's ribbon (*Display dish* or *Recipe*) around it. On a ledger page the first command without a role becomes the wide primary `wing.ui.button` at the foot (on an empty stall, *Display dish*), and the rest are secondary or danger. The bill's primary is *Collect*, with *Watch video* and *Fold receipt* as secondaries; the calendar's is *Collect* or *Stamp today*; the feast's is *Return to market*. A button with a reason is disabled and says why when pressed: the coins or market level a renovation still needs (`renFunds`, `opensAt`), a decoration or recipe not yet open, a task's progress, a full board, or a video that cannot play. On the orders page a missing dish is a row that returns to the board with its recipe's generator selected. Refused actions toast their `err_` string, and an empty generator shows the countdown to the next energy point (`energyNext`). Tap areas are at least 51×51 (`buttonArea`), and every board cell reads out its row, column, dish, tier and the action available.
+Each screen has one primary action. On the title it is the 332×69 *Open stall* / *Reopen*; in the market it is the 218×54 generator button, with the recipe arrow, *Orders*, *Stalls*, *Journal*, *Serve* and the selected dish's ribbon (*Display dish* or *Recipe*) around it. On a ledger page the first command without a role becomes the wide primary `wing.ui.button` at the foot (on an empty stall, *Display dish*), and the rest are secondary or danger. The bill's primary is *Collect*, with *Watch video* and *Fold receipt* as secondaries; the calendar's is *Collect* or *Stamp today*; the feast's is *Return to market*. A button with a reason is disabled and says why when pressed: the coins or market level a renovation still needs (`renFunds`, `opensAt`), a decoration or recipe not yet open, a task's progress, a full board, or a video that cannot play. On the orders page a missing dish is a row that returns to the board with its recipe's generator selected. Refused actions toast their `err_` string, and an empty generator shows the countdown to the next energy point (`energyNext`). Tap areas are at least 51×51 (`buttonArea`), and every board cell reads out its row, column, dish, tier and the action available.
 
 ## Systems
 
@@ -158,7 +168,7 @@ The fireworks are covered by `fireworks.test.ts`. Each check key is sent every f
 | `dailyTasks` | 9 | a daily task | `id`, `group`, `zh`, `en`, `zhDetail`, `enDetail`, `event`, `target`, `gold`, `energy`, `slot` |
 | `checkInRewards` | 7 | a check-in page | `id`, `page`, `gold`, `energy`, `zh`, `en` |
 | `sounds` | 22 | a synthesized sound | `id`, `recipe` |
-| `music` | 3 | a synthesized score | `id`, `mood`, `seed`, `tempo`, `bars`, `volume` |
+| `music` | 3 | a scene cue | `id`, `mood`, `seed`, `tempo`, `bars`, `volume` |
 
 How the rows connect: an item's `next` names the next tier (left `null`, it is filled by chain and tier). A chain names its generator, whose `item` is the tier-one dish, and its stall. A stall has one facade per grade and one price per step up (`renovationPrices[0]` buys grade two). A dish sells at `stallRates.perMinute` for its tier times the stall grade's `multiplier`. The `minLevel` columns of chains, stalls, residents and decorations become each level's unlock lists. Orders need dishes whose chains are open at their `minLevel`. `levels.music` and the feast's `music` name `music` rows, and `generators.sound` names a `sounds` row. `streetLayouts` positions are street coordinates; the street band starts 50 units down the screen. Every table and column is read: `loadData` reads all but `strings` and `credits`, which Wing reads for `wing.text` and its credits panel. The credits name the AI and invite the creator to put their own name.
 
@@ -217,7 +227,7 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 2. `art` in `scenes/widgets.ts` mounts a slot from `artRegistry`, or from `wing.slots` for a slot added in the editor, so a new dish shows as soon as its row and slot exist. `checkArtReferences` (run by `tests/artwork.test.ts`) names any table row whose slot is undeclared.
 3. Check the art with `node tools/prepare-art.mjs --check` (a Node that runs TypeScript, such as Node 26; the script finds the template folder by itself). It confirms that every picture a table names is declared, that every declared file exists inside the template, and that each PNG uses only the chunks Wing's texture loader accepts (`IHDR`, `IDAT`, `IEND`, `sRGB`, `gAMA`, `cHRM`), then prints how many sprite declarations it verified. Run without `--check`, it also rewrites `src/art-registry.ts` from `wing.game.json`, giving a new slot its literal mount. The game shows the new picture without this step (step 2); the literal index is for template catalogues that scan source code.
 4. Sounds are recipes in the `sounds` table, and each of the 22 has a slot. A file in an `audio_sfx` slot replaces the sounds its `sounds` list names: for example, `sfx-prep` covers `prep`, `prep-candy` and `prep-tea`, and `sfx-ripples` covers the water that closes the feast music.
-5. Music is synthesized from the `music` table: `opening` for levels 1–2, `market` from level 3 (`levels.music`), `feast` for the finale. A file in the single `audio_bgm` slot, `theme-bgm`, replaces the synthesized music for the whole session.
+5. Levels 1–2 use `bay-opening` (84 BPM), level 3 onward uses `bay-market` (108 BPM) and the finale uses `bay-feast` (120 BPM). A `theme-bgm` override takes priority. A decode failure falls back to the scene cue. Receipts lower the same player to 52% of its previous volume without rewinding.
 6. Voices: each resident's `voice` names an `audio_voice` slot holding a bundled Mandarin WAV. `sayLine` plays a replaced recording first, otherwise a local speech voice in the current language, otherwise the bundled file. A neighbour's first arrival or order also shows the line as a caption (`greet`).
 
 ### Change a number and check it
@@ -271,7 +281,7 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 | Interface | `marketTheme` through `wing.ui.theme`, one primary per screen, disabled buttons that say why |
 | Phone | drag or tap-tap, 51-unit tap areas, 58×51 board cells, readable cell names |
 | New player | four guide steps with notes, highlighted cell, ribbon or generator, the first receipt |
-| Music and sounds | three synthesized scores (one `theme-bgm` file can replace them), 22 synthesized sounds with a slot each, eight voiced lines |
+| Music and sounds | Three OGG cues with an optional `theme-bgm` override, 22 reworked sounds and 8 retained Mandarin lines |
 | Calm | glow instead of fireworks, no shake, instant lamps, damped motion |
 | Credits | the `credits` table names the AI and leaves room for the creator |
 | Store page | `release.json`: version 1.0.0, name, summary, description, six keywords per language |
@@ -305,11 +315,13 @@ These are feel values only; `feel` reads them live through `wing.tune`. All rule
 | `game.gestures`, `game.onTap`, `game.button`, `game.keys`, `game.hints` | drag and hold, taps, readable buttons, keys, key hints | `scenes/board.ts`, `scenes/widgets.ts`, `scenes/counter.ts` |
 | `game.confirm`, `game.toast` | swap and discard quotes, messages | `scenes/display-dish.ts`, `scenes/ledger.ts`, `main.ts`, `feedback.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | scenes, `feedback.ts`, `main.ts` |
-| `game.sfx`, `game.music` | synthesized sounds and scores | `feedback.ts`, `main.ts` |
+| `game.sfx`, `bindScore` | action sounds, cue changes and pause | `feedback.ts`, `score.ts`, `main.ts` |
 | `game.browser.loadTexture` | decoding a screen's pictures before it shows | `scene-art.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `main.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, Graphics, `clipRect` | drawing | scenes |
 
 ## How it was made
+
+**Original edition (7.0.6)**
 
 Lantern Bay Market was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI (`synthesizedBy` in `wing.project.json`), from the written brief kept there as `brief`, on Egret Engine 7.0.6. The agent wrote the design document (`design.md`) and a plan of seven milestones (`plan.json`, all marked done in `wing.project.json`), built each milestone against the rule and balance tests, and checked the game in browser playtests (pictures in `.wing/shots/`). The same agent drew the pictures, starting from the style frame `assets/style.jpg`, wrote the sound and music recipes and synthesized the eight Mandarin voice lines. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.

@@ -1915,8 +1915,8 @@
       },
       {
         "id": "billVideoFailed",
-        "zh": "影片未结算，仍可领取原额",
-        "en": "Video unpaid · Base payout available"
+        "zh": "视频奖励不可用，可领取原额",
+        "en": "Video unavailable · Collect base payout"
       },
       {
         "id": "billCloseShop",
@@ -1951,12 +1951,12 @@
       {
         "id": "illustration",
         "role": "美术绘制 / Illustration",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+        "name": "Egret Wing · OpenAI Image Generation"
       },
       {
         "id": "sound",
-        "role": "音乐作曲 / Composition",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+        "role": "音乐改编 / Arrangement",
+        "name": "茉莉花 · Moo-lee-wha (J. Barrow, 1804, p. 316)"
       }
     ]
   },
@@ -2198,49 +2198,93 @@
     "rows": [
       {
         "id": "tap",
-        "recipe": {
-          "wave": "triangle",
-          "from": 460,
-          "to": 400,
-          "seconds": 0.055,
-          "volume": 0.22
-        }
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 468,
+            "to": 154.44,
+            "seconds": 0.054,
+            "volume": 0.21,
+            "noise": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 556,
+            "to": 287,
+            "seconds": 0.032,
+            "volume": 0.1,
+            "noise": 0
+          }
+        ]
       },
       {
         "id": "lift",
-        "recipe": {
-          "wave": "sine",
-          "from": 290,
-          "to": 448,
-          "seconds": 0.075,
-          "volume": 0.19
-        }
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 340,
+            "to": 112.2,
+            "seconds": 0.054,
+            "volume": 0.135,
+            "noise": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 482,
+            "to": 906,
+            "seconds": 0.078,
+            "volume": 0.16,
+            "noise": 0
+          }
+        ]
       },
       {
         "id": "place",
-        "recipe": {
-          "wave": "triangle",
-          "from": 420,
-          "to": 290,
-          "seconds": 0.08,
-          "volume": 0.2
-        }
+        "recipe": [
+          {
+            "wave": "triangle",
+            "from": 320,
+            "to": 105.60000000000001,
+            "seconds": 0.054,
+            "volume": 0.21,
+            "noise": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.04,
+            "volume": 0.07,
+            "noise": 0.79
+          }
+        ]
       },
       {
         "id": "prep",
         "recipe": [
           {
             "wave": "triangle",
-            "from": 280,
-            "to": 540,
-            "seconds": 0.075,
-            "volume": 0.23
+            "from": 239,
+            "to": 78.87,
+            "seconds": 0.054,
+            "volume": 0.21,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 730,
-            "seconds": 0.07,
-            "volume": 0.15
+            "from": 232,
+            "to": 74,
+            "seconds": 0.115,
+            "volume": 0.128,
+            "noise": 0.79
+          },
+          {
+            "wave": "sine",
+            "from": 480,
+            "to": 365,
+            "seconds": 0.062,
+            "volume": 0.11,
+            "noise": 0
           }
         ]
       },
@@ -2248,18 +2292,28 @@
         "id": "prep-candy",
         "recipe": [
           {
-            "wave": "triangle",
-            "from": 590,
-            "to": 530,
-            "seconds": 0.047,
-            "volume": 0.24
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.055,
+            "volume": 0.12,
+            "noise": 0.79
           },
           {
             "wave": "sine",
-            "from": 883,
-            "to": 810,
-            "seconds": 0.13,
-            "volume": 0.17
+            "from": 796,
+            "to": 1250,
+            "seconds": 0.045,
+            "volume": 0.14,
+            "noise": 0
+          },
+          {
+            "wave": "sine",
+            "from": 1440,
+            "to": 1418.4,
+            "seconds": 0.095,
+            "volume": 0.1,
+            "noise": 0
           }
         ]
       },
@@ -2268,17 +2322,27 @@
         "recipe": [
           {
             "wave": "sine",
-            "from": 1260,
-            "to": 1080,
-            "seconds": 0.068,
-            "volume": 0.19
+            "from": 232,
+            "to": 74,
+            "seconds": 0.125,
+            "volume": 0.12,
+            "noise": 0.79
           },
           {
             "wave": "sine",
-            "from": 813,
-            "to": 795,
-            "seconds": 0.15,
-            "volume": 0.17
+            "from": 310,
+            "to": 661,
+            "seconds": 0.071,
+            "volume": 0.134,
+            "noise": 0
+          },
+          {
+            "wave": "sine",
+            "from": 533,
+            "to": 1090,
+            "seconds": 0.087,
+            "volume": 0.09,
+            "noise": 0
           }
         ]
       },
@@ -2286,18 +2350,28 @@
         "id": "merge",
         "recipe": [
           {
-            "wave": "sine",
-            "from": 395,
-            "to": 525,
-            "seconds": 0.085,
-            "volume": 0.38
+            "wave": "triangle",
+            "from": 278,
+            "to": 91.74000000000001,
+            "seconds": 0.054,
+            "volume": 0.17,
+            "noise": 0.14
           },
           {
-            "wave": "triangle",
-            "from": 660,
-            "to": 792,
-            "seconds": 0.15,
-            "volume": 0.24
+            "wave": "sine",
+            "from": 397,
+            "to": 825,
+            "seconds": 0.067,
+            "volume": 0.23,
+            "noise": 0
+          },
+          {
+            "wave": "sine",
+            "from": 1280,
+            "to": 1260.8,
+            "seconds": 0.195,
+            "volume": 0.13,
+            "noise": 0
           }
         ]
       },
@@ -2305,26 +2379,31 @@
         "id": "refuse",
         "recipe": {
           "wave": "triangle",
-          "from": 181,
-          "to": 131,
-          "seconds": 0.12,
-          "volume": 0.25
+          "from": 242,
+          "to": 103,
+          "seconds": 0.135,
+          "volume": 0.24,
+          "noise": 0.14
         }
       },
       {
         "id": "display",
         "recipe": [
           {
-            "wave": "sine",
-            "from": 440,
-            "seconds": 0.07,
-            "volume": 0.28
+            "wave": "triangle",
+            "from": 385,
+            "to": 127.05000000000001,
+            "seconds": 0.054,
+            "volume": 0.21,
+            "noise": 0.14
           },
           {
-            "wave": "triangle",
-            "from": 660,
-            "seconds": 0.16,
-            "volume": 0.21
+            "wave": "sine",
+            "from": 958,
+            "to": 943.63,
+            "seconds": 0.17,
+            "volume": 0.144,
+            "noise": 0
           }
         ]
       },
@@ -2333,85 +2412,135 @@
         "recipe": [
           {
             "wave": "sine",
-            "from": 1046,
-            "to": 1175,
-            "seconds": 0.06,
-            "volume": 0.26
+            "from": 1640,
+            "to": 1615.4,
+            "seconds": 0.057,
+            "volume": 0.18,
+            "noise": 0
           },
           {
             "wave": "sine",
-            "from": 1568,
-            "seconds": 0.13,
-            "volume": 0.14
+            "from": 2428,
+            "to": 2391.58,
+            "seconds": 0.111,
+            "volume": 0.11,
+            "noise": 0
           }
         ]
       },
       {
         "id": "order",
-        "recipe": {
-          "wave": "triangle",
-          "from": 575,
-          "to": 510,
-          "seconds": 0.09,
-          "volume": 0.2
-        }
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.071,
+            "volume": 0.12,
+            "noise": 0.79
+          },
+          {
+            "wave": "triangle",
+            "from": 516,
+            "to": 170.28,
+            "seconds": 0.054,
+            "volume": 0.17,
+            "noise": 0.14
+          }
+        ]
       },
       {
         "id": "serve",
         "recipe": [
           {
             "wave": "triangle",
-            "from": 392,
-            "seconds": 0.09,
-            "volume": 0.27
+            "from": 295,
+            "to": 97.35000000000001,
+            "seconds": 0.054,
+            "volume": 0.3,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 587,
-            "seconds": 0.08,
-            "volume": 0.27
+            "from": 232,
+            "to": 74,
+            "seconds": 0.038,
+            "volume": 0.11,
+            "noise": 0.79
           },
           {
             "wave": "sine",
-            "from": 784,
-            "seconds": 0.24,
-            "volume": 0.24
+            "from": 1360,
+            "to": 1339.6,
+            "seconds": 0.212,
+            "volume": 0.16,
+            "noise": 0
           }
         ]
       },
       {
         "id": "lamp",
-        "recipe": {
-          "wave": "sine",
-          "from": 1175,
-          "to": 1320,
-          "seconds": 0.22,
-          "volume": 0.16
-        }
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.16,
+            "volume": 0.12,
+            "noise": 0.79
+          },
+          {
+            "wave": "sine",
+            "from": 854,
+            "to": 841.1899999999999,
+            "seconds": 0.26,
+            "volume": 0.16,
+            "noise": 0
+          },
+          {
+            "wave": "sine",
+            "from": 1705,
+            "to": 1679.425,
+            "seconds": 0.31,
+            "volume": 0.077,
+            "noise": 0
+          }
+        ]
       },
       {
         "id": "build",
         "recipe": [
           {
             "wave": "triangle",
-            "from": 275,
-            "to": 115,
-            "seconds": 0.085,
-            "volume": 0.31
+            "from": 514,
+            "to": 169.62,
+            "seconds": 0.054,
+            "volume": 0.23,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 392,
-            "to": 330,
-            "seconds": 0.09,
-            "volume": 0.26
+            "from": 232,
+            "to": 74,
+            "seconds": 0.06,
+            "volume": 0.12,
+            "noise": 0.79
           },
           {
             "wave": "triangle",
-            "from": 635,
-            "to": 830,
-            "seconds": 0.19,
-            "volume": 0.2
+            "from": 260,
+            "to": 85.8,
+            "seconds": 0.054,
+            "volume": 0.22,
+            "noise": 0.14
+          },
+          {
+            "wave": "sine",
+            "from": 507,
+            "to": 884,
+            "seconds": 0.13,
+            "volume": 0.085,
+            "noise": 0
           }
         ]
       },
@@ -2420,17 +2549,19 @@
         "recipe": [
           {
             "wave": "triangle",
-            "from": 175,
-            "to": 101,
-            "seconds": 0.045,
-            "volume": 0.14
+            "from": 207,
+            "to": 68.31,
+            "seconds": 0.054,
+            "volume": 0.085,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 110,
-            "to": 83,
-            "seconds": 0.035,
-            "volume": 0.08
+            "from": 232,
+            "to": 74,
+            "seconds": 0.042,
+            "volume": 0.072,
+            "noise": 0.79
           }
         ]
       },
@@ -2438,19 +2569,20 @@
         "id": "stamp",
         "recipe": [
           {
-            "wave": "triangle",
-            "from": 215,
-            "to": 78,
-            "seconds": 0.08,
-            "volume": 0.36,
-            "noise": 0.19
+            "wave": "sine",
+            "from": 198,
+            "to": 66,
+            "seconds": 0.062,
+            "volume": 0.32,
+            "noise": 0.29
           },
           {
-            "wave": "sine",
-            "from": 152,
-            "to": 85,
-            "seconds": 0.11,
-            "volume": 0.17
+            "wave": "triangle",
+            "from": 450,
+            "to": 148.5,
+            "seconds": 0.054,
+            "volume": 0.147,
+            "noise": 0.14
           }
         ]
       },
@@ -2458,102 +2590,149 @@
         "id": "finale",
         "recipe": [
           {
-            "wave": "triangle",
-            "from": 252,
-            "to": 136,
-            "seconds": 0.12,
-            "volume": 0.32
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.13,
+            "volume": 0.12,
+            "noise": 0.79
           },
           {
             "wave": "sine",
-            "from": 784,
-            "to": 782,
-            "seconds": 0.16,
-            "volume": 0.23
+            "from": 723,
+            "to": 712.155,
+            "seconds": 0.4,
+            "volume": 0.235,
+            "noise": 0
           },
           {
             "wave": "sine",
-            "from": 1046,
-            "to": 1038,
-            "seconds": 0.32,
-            "volume": 0.16
+            "from": 1444,
+            "to": 1422.34,
+            "seconds": 0.64,
+            "volume": 0.106,
+            "noise": 0
           }
         ]
       },
       {
         "id": "ripples",
-        "recipe": {
-          "wave": "sine",
-          "from": 146,
-          "to": 126,
-          "seconds": 0.46,
-          "volume": 0.09,
-          "noise": 0.45
-        }
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.29,
+            "volume": 0.093,
+            "noise": 0.79
+          },
+          {
+            "wave": "sine",
+            "from": 346,
+            "to": 598,
+            "seconds": 0.128,
+            "volume": 0.058,
+            "noise": 0
+          },
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.24,
+            "volume": 0.065,
+            "noise": 0.79
+          }
+        ]
       },
       {
         "id": "hang",
         "recipe": [
           {
             "wave": "triangle",
-            "from": 360,
-            "to": 520,
-            "seconds": 0.055,
-            "volume": 0.21
+            "from": 397,
+            "to": 131.01000000000002,
+            "seconds": 0.054,
+            "volume": 0.154,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 1180,
-            "to": 1075,
-            "seconds": 0.26,
-            "volume": 0.22
+            "from": 969,
+            "to": 954.465,
+            "seconds": 0.18,
+            "volume": 0.135,
+            "noise": 0
           }
         ]
       },
       {
         "id": "rocket",
-        "recipe": {
-          "wave": "triangle",
-          "from": 330,
-          "to": 1380,
-          "seconds": 0.16,
-          "volume": 0.17
-        }
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 440,
+            "to": 1470,
+            "seconds": 0.187,
+            "volume": 0.128,
+            "noise": 0.12
+          },
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.054,
+            "volume": 0.052,
+            "noise": 0.79
+          }
+        ]
       },
       {
         "id": "bloom",
-        "recipe": {
-          "wave": "triangle",
-          "from": 280,
-          "to": 80,
-          "seconds": 0.22,
-          "volume": 0.25,
-          "noise": 0.34
-        }
+        "recipe": [
+          {
+            "wave": "sine",
+            "from": 157,
+            "to": 44,
+            "seconds": 0.177,
+            "volume": 0.285,
+            "noise": 0.47
+          },
+          {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.198,
+            "volume": 0.095,
+            "noise": 0.79
+          }
+        ]
       },
       {
         "id": "ledger",
         "recipe": [
           {
+            "wave": "sine",
+            "from": 232,
+            "to": 74,
+            "seconds": 0.058,
+            "volume": 0.146,
+            "noise": 0.79
+          },
+          {
             "wave": "triangle",
-            "from": 685,
-            "to": 310,
-            "seconds": 0.04,
-            "volume": 0.24
+            "from": 499,
+            "to": 164.67000000000002,
+            "seconds": 0.054,
+            "volume": 0.095,
+            "noise": 0.14
           },
           {
             "wave": "sine",
-            "from": 390,
-            "to": 215,
-            "seconds": 0.065,
-            "volume": 0.13
-          },
-          {
-            "wave": "triangle",
-            "from": 795,
-            "to": 360,
-            "seconds": 0.055,
-            "volume": 0.23
+            "from": 232,
+            "to": 74,
+            "seconds": 0.044,
+            "volume": 0.081,
+            "noise": 0.79
           }
         ]
       }
@@ -2566,25 +2745,28 @@
         "id": "opening",
         "mood": "calm",
         "seed": "lantern-quay",
-        "tempo": 72,
+        "tempo": 84,
         "bars": 4,
-        "volume": 0.6
+        "volume": 0.54,
+        "source": "Moo-lee-wha · Barrow (1804), p. 316"
       },
       {
         "id": "market",
         "mood": "calm",
         "seed": "lantern-quay",
-        "tempo": 88,
+        "tempo": 108,
         "bars": 4,
-        "volume": 0.6
+        "volume": 0.55,
+        "source": "Moo-lee-wha · Barrow (1804), p. 316"
       },
       {
         "id": "feast",
         "mood": "triumph",
         "seed": "lantern-quay",
-        "tempo": 88,
+        "tempo": 120,
         "bars": 4,
-        "volume": 0.65
+        "volume": 0.63,
+        "source": "Moo-lee-wha · Barrow (1804), p. 316"
       }
     ]
   }

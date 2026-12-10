@@ -12,7 +12,7 @@ export const gold = 0xffca63;
 // without it still shows a sans face rather than the browser's default.
 export const uiFont = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif';
 export const theme = {
-  palette: { primary: gold, onPrimary: 0x29180f, secondary: 0x303d56, onSecondary: cream,
+  palette: { primary: 0xffc441, onPrimary: 0x491407, secondary: 0x284055, onSecondary: cream,
     danger: 0xa92c38, onDanger: 0xfff5de, surface: ink, onSurface: cream, muted: 0xc8b99f },
   font: {display:40, title:30, body:21, caption:18}, radius:9,
   height:{primary:76,secondary:64,text:64}
@@ -44,7 +44,7 @@ export function drawStreet(game:PlayGame,wing:WingContext) {
   const id=content.arena.slot;
   mountPrint(game,wing,id,{x:225,y:400,width:450,height:800,layer:live,role:'backdrop'});
   // Night ink pushes the lantern market into the distance. Live paper actors are mounted above it.
-  const night=game.sprite(g=>g.beginFill(0x071424,.46).drawRect(0,0,450,800).endFill(),live);
+  const night=game.sprite(g=>g.beginFill(0x071424,.32).drawRect(0,0,450,800).endFill(),live);
   wing.tag(night,{role:'scenery',id:'night-ink'});
   const printUrl=id==='bg-quay'?wing.asset('bg-quay'):
     id==='bg-alley'?wing.asset('bg-alley'):wing.slots[id]??null;

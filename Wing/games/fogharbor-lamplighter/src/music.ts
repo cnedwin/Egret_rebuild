@@ -12,10 +12,10 @@ export function playScore(game:PlayGame,theme:string):void{
   if(active?.game===game && active.theme===theme)return;
   active?.stop();
   const score=data.scores.find(row=>row.id===theme)??data.scores[0],w=wing;
-  const compose=()=>{void game.music.play({mood:score.mood,tempo:score.tempo,seed:score.seed,bars:4}).catch(()=>{});};
   game.music.intensity=score.intensity;
-  if(!w || typeof Audio==='undefined'){compose();return;}
-  let player:HTMLAudioElement|undefined,route='',failed='',waiting=false,pending=false,closed=false;
+  if(!w || typeof Audio==='undefined')return;
+  let player:HTMLAudioElement|undefined,route='',waiting=false,pending=false,closed=false;
+  const failed=new Set<string>();
   function release(){
     if(player){
       player.onerror=null;player.pause();player.removeAttribute('src');player.load();player=undefined;
@@ -29,32 +29,33 @@ export function playScore(game:PlayGame,theme:string):void{
     void Promise.resolve(track.play()).catch(error=>{
       if(player!==track)return;
       if(error?.name==='NotAllowedError')waiting=true;
-      else if(error?.name!=='AbortError')failed=route;
+      else if(error?.name!=='AbortError')failed.add(route);
     }).finally(()=>{if(player===track)pending=false;});
   }
   function sync(){
     if(closed)return;
     const url=score.slot?w!.asset(score.slot):null;
-    // Wing owns the global replacement and pauses the engine score when it takes over.
-    const desired=w!.asset('theme-bgm')?'global':url && url!==failed?url:'engine';
+    // A custom soundtrack wins. A failed override can fall back to the
+    // score for this scene without starting two players or retrying each tick.
+    const themeFile=w!.asset('theme-bgm');
+    const desired=[themeFile,url].find(file=>file && !failed.has(file)) || '';
     if(desired!==route){
       release();route=desired;
-      if(desired==='engine' || desired==='global')compose();
-      else{
+      if(desired){
         game.music.stop(0);
         try{
           const track=new Audio();player=track;track.loop=true;track.preload='auto';
-          track.onerror=()=>{if(player===track){failed=desired;sync();}};
+          track.onerror=()=>{if(player===track){failed.add(desired);sync();}};
           track.src=desired;
         }catch{
-          failed=desired;sync();return;
+          failed.add(desired);sync();return;
         }
       }
     }
     if(!player)return;
     const moment=state.run?.evolutionScene?.elapsed;
     const hush=w!.scenes.current==='field' && moment!==undefined && moment>=data.rules.evolutionReleaseAt-.18 && moment<data.rules.evolutionReleaseAt;
-    const strength=theme==='whale' && game.music.intensity>.9?1:.87;
+    const strength=theme==='whale' && game.music.intensity>.9?.93:.72;
     player.volume=Math.min(1,game.music.volume*strength);
     player.muted=w!.settings.values.music<=0 || game.sfx.muted || hush;
     if(game.paused || w!.pause.paused || (typeof document!=='undefined' && document.hidden)){

@@ -1,5 +1,5 @@
 import {feel} from './sim/catalog.ts';
-import {Mesh3D,Object3D,Raycaster3D,Texture3D,loadTexture3D,createGeometry3D,createDecal3D,createPhysicsWorld3D,createPointLight3D,createRagdoll3D,createRingGeometry3D,createUnlitMaterial3D} from '@egret/3d';
+import {createPlaneGeometry3D,Mesh3D,Object3D,Raycaster3D,Texture3D,loadTexture3D,createGeometry3D,createDecal3D,createPhysicsWorld3D,createPointLight3D,createRagdoll3D,createRingGeometry3D,createUnlitMaterial3D} from '@egret/3d';
 import type {Play3DGame,PlayThing3D,Material3D,Ragdoll3D} from '@egret/3d';
 import type {WingContext} from '@egret/wing/runtime';
 import {worldLook,type ModelKind} from './kit/model3d.ts';
@@ -41,14 +41,14 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   const floor=.022;
   const map=title?content.maps[0]:content.map,quay=map.id==='quay';
   game.follow();game.look({
-    background:0x284c49,sky:0x9bbcb0,ground:0x304746,light:title?.66:.64,
-    sun:0xffda9f,sunIntensity:title?1.08:.98,sunFrom:[-11,8,6],fog:title?.021:.036
+    background:0x324b70,sky:0xc3ddff,ground:0x465781,light:title?.87:.83,
+    sun:0xffe6bc,sunIntensity:title?1.22:1.14,sunFrom:[-11,8,6],fog:title?.021:.036
   });
   const post=game.app.renderer.postProcess;
   const low=game.app.quality==='low';
   Object.assign(post,{enabled:true,bloom:true,bloomLevels:low?2:3,ssao:!low,ssaoRadius:.56,fxaa:true});
   worldLook(game,{exposure:title?1.14:1.18,bloom:.10,occlusion:low?0:.26,vignette:.09,contrast:1.13,saturation:.98});
-  const sea=game.ground(520,0x1a343e,-.9);things.push(sea);
+  const sea=game.ground(520,0x112541,-.9);things.push(sea);
   // 近港沿用八米细甲板，远街以大块石岸打底，两环用连续的黄铜轨线标出。
   const paving=map.id==='foundry'?foundryPaving:quay?stoneQuay:marketPaving;
   const inspectionRoute=map.patrols.find(p=>p.kind==='warden')?.route??[];
@@ -174,7 +174,9 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const mat=createUnlitMaterial3D({color,side:'double',depthWrite:false,blending:'additive',opacity});
     materials.push(mat);const node=own(new Mesh3D(ringGeo,mat));node.setPosition(x,y,z);node.setRotation(-Math.PI/2,0,0);node.setScale(size);return node;
   }
-  const heroRing=groundRing(0,6,.57,0xe8c986,.58);
+  const heroRing=groundRing(0,6,.57,0x8edfff,.76);
+  // Guide only the first search. Keep the floor clear when a player chooses a different route.
+  const route=Array.from({length:4},()=>groundRing(0,0,.09,0x83eeff,.86,.084));
   // One set of ten brass dial marks follows the single ferry called by the tower.
   const tickGeo=createRingGeometry3D({innerRadius:1.03,outerRadius:1.13,thetaLength:Math.PI*.147,thetaSegments:6});
   const tickInk=createUnlitMaterial3D({color:0xffcc79,side:'double',blending:'additive',depthWrite:false});
@@ -275,6 +277,21 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   const ray=new Raycaster3D();
   const textures=[imprint(true),imprint(false)];
   const inks=textures.map((tex,i)=>createUnlitMaterial3D({map:tex,color:i?0x342c26:0xb3bcb0,opacity:i?.86:.34,alphaMode:'blend',depthWrite:false,side:'double'}));
+  // The painted far quay stays behind the real crane, tower and moving light.
+  // A late decode belongs to this visit only, just like the street decals.
+  const horizon=title ? createPlaneGeometry3D({width:236,height:132.75}) : null;
+  if(horizon){
+    const sky=wing.asset('bg-front')??new URL('../assets/bg-front.jpg',import.meta.url).href;
+    void loadTexture3D(sky).then(map=>{
+      if(dead){map.dispose();return;}
+      textures.push(map);
+      const night=createUnlitMaterial3D({map,color:0xf0f5ff,opacity:.76,alphaMode:'blend',depthWrite:false,fog:false,side:'double'});
+      materials.push(night);
+      const backdrop=own(new Mesh3D(horizon,night));
+      backdrop.setPosition(10,-3,-66);
+      backdrop.pickable=backdrop.castShadow=backdrop.receiveShadow=false;
+    }).catch(()=>{ /* Keep the storm-blue sky on a failed custom image. */ });
+  }
   const stamps=[
     wing.asset('decal-step')??new URL('../assets/decal-step.png',import.meta.url).href,
     wing.asset('decal-hole')??new URL('../assets/decal-hole.png',import.meta.url).href
@@ -558,7 +575,17 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     }
     const near=state.crates.find(c=>c.id===state.nearbyCrateId&&!c.opened)||state.crates.find(c=>!c.opened&&Math.hypot(c.x-x,c.z-z)<8);
     const pulsed=now<pulseUntil && state.crates.find(c=>c.id===pulsedDrawer);
-    const tracked=title?map.crates[0]:pulsed||introDrawer(state)||near;
+    const objective=title?map.crates[0]:introDrawer(state);
+    const tracked=pulsed||objective||near;
+    const guide=pulsed||objective;
+    const span=guide?Math.hypot(guide.x-x,guide.z-z):0;
+    route.forEach((dot,i)=>{
+      dot.visible=!!guide && span>1.8 && span<9 && (title || visible(state.player,guide));
+      if(!dot.visible || !guide)return;
+      const along=(.68+(span-1.43)*(i+.5)/route.length)/span;
+      dot.setPosition(x+(guide.x-x)*along,.084,z+(guide.z-z)*along);
+      dot.setScale(game.reducedMotion?.085:.088+.044*Math.cos(now*5-i*1.32));
+    });
     weather.update(now,x+.26*fz+fx*.39,z-.26*fx+fz*.39,a,bodyY+(crouch?.83:1.18),tracked);
     marker.visible=!!tracked;drawerPool.visible=!!tracked;
     if(tracked){
@@ -602,6 +629,6 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     for(const m of [...materials,...inks])m.dispose();
     for(const node of extra)node.removeFromParent();
     for(const body of things)if(!body.removed)game.remove(body);
-    spotGeo.dispose();ringGeo.dispose();tickGeo.dispose();shaftGeo.dispose();cargoOutline.dispose();alarmGeo.dispose();
+    horizon?.dispose();spotGeo.dispose();ringGeo.dispose();tickGeo.dispose();shaftGeo.dispose();cargoOutline.dispose();alarmGeo.dispose();
   }};
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Egret Wing Causal Stage SDK (for Egret Engine 7.0.6)
+ * Egret Wing Causal Stage SDK (for Egret Engine 7)
  *
- * Wraps authentic Egret 7.0.6 `play` (2D WebGL2/WebGPU) and `play3d` (World3D)
+ * Wraps authentic Egret 7 `play` (2D WebGL2/WebGPU) and `play3d` (World3D)
  * with zero-friction AI-Native superpowers:
  *  1. Zero-reload live `wing.tune(key, fallback)` reactive parameters + `@pinned` awareness
  *  2. Live Entity Graph & `StageSourceMap` for direct canvas click-to-inspect (2D & 3D)
@@ -3194,6 +3194,7 @@ function createWingController(mode, initialConfig, kit = null) {
       x: Number(ph.x) || 0,
       z: Number(ph.z) || 0,
       walk: 0,
+      walkHold: 0,
       phase: 0,
       move: holder.fallen ? { kind: 'die', t: MOVE_SECONDS.die, seconds: MOVE_SECONDS.die } : null,
       fallen: holder.fallen,
@@ -3249,7 +3250,11 @@ function createWingController(mode, initialConfig, kit = null) {
     const height = 2 * (Number(ph.halfY) || 0) * Math.abs(scaleAlong(ph, 'Y'));
     const x = Number(ph.x) || 0;
     const z = Number(ph.z) || 0;
-    const moving = Math.hypot(x - m.x, z - m.z) / step > 0.25 * size;
+    // A stationary render sample between fixed updates is not a stop. Hold
+    // only the animation choice, never the actor's position or the input.
+    const moved = Math.hypot(x - m.x, z - m.z) / step > 0.25 * size;
+    m.walkHold = moved ? 0.04 : Math.max(0, m.walkHold - step);
+    const moving = m.walkHold > 0;
     m.x = x;
     m.z = z;
     m.walk += ((moving && !m.fallen ? 1 : 0) - m.walk) * Math.min(1, step * 8);
@@ -5338,6 +5343,16 @@ function createWingController(mode, initialConfig, kit = null) {
     return wrapped;
   }
 
+  // Apply the game's final transform and action of this tick before rendering.
+  // Input sampling must still run first so replay and live input use the same tick.
+  function stepModels(dt) {
+    for (const [, holder] of standIns()) {
+      if (!holder.model) continue;
+      stepMotion(holder, dt);
+      followStandIn(holder);
+    }
+  }
+
   function stepInstrumentation(dt) {
     if (Number.isFinite(dt) && dt > 0) feelSeconds += dt;
     if (!runtime.inFrame) {
@@ -5379,12 +5394,6 @@ function createWingController(mode, initialConfig, kit = null) {
 
     if (runtime.frameCount % SNAPSHOT_STRIDE === 0 && runtime.rawGame?.canvas) {
       captureThumb(null);
-    }
-
-    for (const [, holder] of standIns()) {
-      if (!holder.model) continue;
-      stepMotion(holder, dt);
-      followStandIn(holder);
     }
 
     // Step Organic Multi-State Character Rig & 4-State Sprite Sheet Animator (Zero Stiff Cardboard Cutouts!)
@@ -5791,6 +5800,7 @@ function createWingController(mode, initialConfig, kit = null) {
     instrumentGame,
     settleMusic,
     stepInstrumentation,
+    stepModels,
     getEntityScreenBoxes,
     getButtonTargets,
     getTextOverlaps,
@@ -6356,6 +6366,7 @@ export async function wingPlay3d(options) {
     if (!wrappedGame) return;
     ctrl.stepInstrumentation(dt);
     if (userUpdate) userUpdate(dt, wrappedGame, ctrl.wing);
+    ctrl.stepModels(dt);
   };
 
   const rawGame = await egret3d.play3d({

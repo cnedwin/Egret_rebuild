@@ -139,10 +139,10 @@ export class BoardView {
     art.picture(tray, 'board-tray', 225, Y + P * 4, Math.min(450,P * 8 + 12), P * 8 + 10);
     game.sprite(g => {
       for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
-        g.beginFill((row + col) % 2 ? 0x211d1e : 0x141719, 0.85)
+        g.beginFill((row + col) % 2 ? 0x174353 : 0x021524, 0.38)
           .drawRect(X + col * P, Y + row * P, P, P).endFill();
       }
-      g.lineStyle(0.75, 0xc29563, 0.38);
+      g.lineStyle(0.75, 0x74bbbc, 0.15);
       for (let i = 0; i <= 8; i++) {
         g.moveTo(X + i * P, Y).lineTo(X + i * P, Y + 8 * P);
         g.moveTo(X, Y + i * P).lineTo(X + 8 * P, Y + i * P);
@@ -166,7 +166,7 @@ export class BoardView {
     this.sync(board);
   }
   private take(elem: number, i: number) {
-    const node = this.pool[elem].pop() ?? this.art.bead(this.layer,elem, 0, 0, 40, 40);
+    const node = this.pool[elem].pop() ?? this.art.bead(this.layer,elem, 0, 0, 48, 48);
     Object.assign(node, cellPoint(i, this.layout), { visible: true, alpha: 1, scaleX: 1, scaleY: 1 });
     return node;
   }
@@ -228,30 +228,55 @@ export class BoardView {
   exchange(a: number, b: number, valid: boolean) {
     const an = this.cells[a], bn = this.cells[b];
     const ac = cellPoint(a, this.layout), bc = cellPoint(b, this.layout);
+    this.held=-1;
+    an.scaleX=an.scaleY=1;
     if (valid) {
-      this.move(an).to(bc, 0.12, 'quadOut');
-      this.move(bn).to(ac, 0.12, 'quadOut');
+      this.move(an).to(bc, 0.094, 'quadOut');
+      this.move(bn).to(ac, 0.094, 'quadOut');
       [this.cells[a], this.cells[b]] = [bn, an];
       [this.elements[a], this.elements[b]] = [this.elements[b], this.elements[a]];
     } else {
-      this.move(an).to(bc, 0.12, 'quadOut').to(ac, 0.15, 'quadOut');
-      this.move(bn).to(ac, 0.12, 'quadOut').to(bc, 0.15, 'quadOut');
+      this.move(an).to(bc, 0.094, 'quadOut').to(ac, 0.15, 'quadOut');
+      this.move(bn).to(ac, 0.094, 'quadOut').to(bc, 0.15, 'quadOut');
     }
   }
-  clear(indices: number[], flyToFoe: boolean) {
-    const flight = new Set<number>();
-    for (const i of indices) {
-      const pos = cellPoint(i, this.layout), elem = this.elements[i];
-      this.move(this.cells[i]).to({ scaleX: 1.15, scaleY: 1.15 }, 0.06, 'quadOut')
-        .to({ scaleX: 0.25, scaleY: 0.25, alpha: 0 }, 0.09, 'quadOut');
-      this.game.burst(pos.x, pos.y, { color: elementRules[elem].color, count: this.game.reducedMotion ? 2 : 6, speed: 64, life: 0.26, size: 2.2 });
-      if (!flight.has(elem)) {
-        flight.add(elem);
-        const shard = this.art.bead(this.game.ui,elem,pos.x,pos.y,17,17);
-        this.game.tween(shard).to({ ...energyWell(elem,flyToFoe), scaleX:.7, scaleY:.7, alpha:.55 }, 0.32, 'quadOut');
-        this.game.after(0.34, () => { if (!shard.isDisposed) this.game.remove(shard); });
+  private held=-1;
+  track(cell:number,dx:number,dy:number) {
+    if(this.game.reducedMotion)return;
+    const node=this.cells[cell],at=cellPoint(cell,this.layout);
+    this.held=cell;
+    const horiz=Math.abs(dx)>Math.abs(dy),limit=this.layout.pitch*.66;
+    node.x=at.x+(horiz?Math.max(-limit,Math.min(limit,dx*.86)):0);
+    node.y=at.y+(horiz?0:Math.max(-limit,Math.min(limit,dy*.86)));
+    node.scaleX=node.scaleY=1.13;
+  }
+  release() {
+    if(this.held<0)return;
+    const node=this.cells[this.held];
+    Object.assign(node,cellPoint(this.held,this.layout),{scaleX:1,scaleY:1});
+    this.held=-1;
+  }
+  clear(indices:number[], wave:number) {
+    for (const [j,i] of indices.entries()) {
+      const node=this.cells[i];
+      if(this.game.reducedMotion){
+        this.move(node).to({alpha:0},.09,'quadOut');
+        continue;
       }
+      const size=1.24+Math.min(wave,3)*.05;
+      this.move(node).to({scaleX:size,scaleY:size},.05+Math.min(.04,j*.011),'quadOut')
+        .to({scaleX:.12,scaleY:.12,alpha:0},.056,'quadIn');
     }
+  }
+  private settle(node:Sprite,cell:number){
+    const at=cellPoint(cell,this.layout);
+    if(this.game.reducedMotion){
+      Object.assign(node,at);
+      return;
+    }
+    const seconds=.098+Math.min(.048,Math.abs(node.y-at.y)*.00031);
+    this.move(node).to({y:at.y+3,scaleX:1.09,scaleY:.91},seconds,'quadIn')
+      .to({y:at.y,scaleX:1,scaleY:1},.064,'quadOut');
   }
   fall(cleared: number[], after: number[]) {
     const removed = new Set(cleared);
@@ -265,14 +290,14 @@ export class BoardView {
         const dest = row-- * 8 + c;
         const node = this.cells[s];
         next[dest] = node;
-        if (s !== dest) this.move(node).to(cellPoint(dest, this.layout), 0.21, 'quadOut');
+        if (s !== dest) this.settle(node,dest);
       }
       const top = row + 1;
       for (; row >= 0; row--) {
         const dest = row * 8 + c, node = this.take(after[dest], dest);
         node.y -= top * this.layout.pitch;
         next[dest] = node;
-        this.move(node).to(cellPoint(dest, this.layout), 0.24, 'quadOut');
+        this.settle(node,dest);
       }
     }
     this.cells = next;

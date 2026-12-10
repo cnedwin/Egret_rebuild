@@ -1,10 +1,10 @@
 export const bundledTables = {
   elements: {label: "五行阵珠", rows: [
-    {"id":"fire","index":0,"zh":"火","en":"Fire","shapeZh":"朱砂焰","shapeEn":"Flame","color":15558729,"generates":1,"overcomes":2,"slot":"tile-fire","markZh":"焰","markEn":"Flame","dropCard":"embers"},
-    {"id":"earth","index":1,"zh":"土","en":"Earth","shapeZh":"方玺","shapeEn":"Seal","color":15314256,"generates":2,"overcomes":3,"slot":"tile-earth","markZh":"盾","markEn":"Ward","dropCard":"echo"},
-    {"id":"metal","index":2,"zh":"金","en":"Metal","shapeZh":"菱刃","shapeEn":"Blade","color":15783850,"generates":3,"overcomes":4,"slot":"tile-metal","markZh":"剑","markEn":"Blade","dropCard":"edge"},
-    {"id":"water","index":3,"zh":"水","en":"Water","shapeZh":"水滴","shapeEn":"Drop","color":7839446,"generates":4,"overcomes":0,"slot":"tile-water","markZh":"潮","markEn":"Tide","dropCard":"shoal"},
-    {"id":"wood","index":4,"zh":"木","en":"Wood","shapeZh":"双叶","shapeEn":"Leaves","color":8825457,"generates":0,"overcomes":1,"slot":"tile-wood","markZh":"芽","markEn":"Bud","dropCard":"rings"},
+    {"id":"fire","index":0,"zh":"火","en":"Fire","shapeZh":"朱砂焰","shapeEn":"Flame","color":16745308,"generates":1,"overcomes":2,"slot":"tile-fire","markZh":"焰","markEn":"Flame","dropCard":"embers"},
+    {"id":"earth","index":1,"zh":"土","en":"Earth","shapeZh":"方玺","shapeEn":"Seal","color":16763469,"generates":2,"overcomes":3,"slot":"tile-earth","markZh":"盾","markEn":"Ward","dropCard":"echo"},
+    {"id":"metal","index":2,"zh":"金","en":"Metal","shapeZh":"菱刃","shapeEn":"Blade","color":14537727,"generates":3,"overcomes":4,"slot":"tile-metal","markZh":"剑","markEn":"Blade","dropCard":"edge"},
+    {"id":"water","index":3,"zh":"水","en":"Water","shapeZh":"水滴","shapeEn":"Drop","color":6412799,"generates":4,"overcomes":0,"slot":"tile-water","markZh":"潮","markEn":"Tide","dropCard":"shoal"},
+    {"id":"wood","index":4,"zh":"木","en":"Wood","shapeZh":"双叶","shapeEn":"Leaves","color":8320921,"generates":0,"overcomes":1,"slot":"tile-wood","markZh":"芽","markEn":"Bud","dropCard":"rings"},
   ]},
   cards: {label: "阵牌", rows: [
     {"id":"spark","zh":"灯花","en":"Spark","elem":0,"cost":3,"value":6,"kind":"attack","hits":1,"pierce":0,"block":0,"counter":0,"chill":0,"growth":0,"heal":0,"targets":0,"growthFirst":false,"descZh":"造成6点伤害。","descEn":"Deal 6 damage.","slot":"card-spark","tag":"ember"},
@@ -140,9 +140,10 @@ export const bundledTables = {
   ]},
   credits: {label: "制作名单", rows: [
     {"id":"design","role":"策划与编写 / Design & programming","name":"Egret Wing 工作室的 AI（OpenAI Codex）"},
-    {"id":"visuals","role":"绘制与作曲 / Art & music","name":"Egret Wing 工作室的 AI（OpenAI Codex）"},
+    {"id":"visuals","role":"美术 / Art","name":"Egret Wing · OpenAI"},
     {"id":"engine","role":"引擎 / Engine","name":"Egret Engine 7 · Wing"},
     {"id":"rename","role":"创作者署名 / Attribution","name":"创作者可以改成自己的名字。"},
+    {"id":"night-score","role":"配乐改编 / Music","name":"王大娘 · Van Aalst (1884), p.38"},
   ]},
 };
 export const bundledParameters = [

@@ -3,6 +3,7 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData, BoardLayout } from '../data.ts';
 import type { GameState } from '../state.ts';
+import { canMergeAt } from '../rules/board.ts';
 import type { Action } from '../rules.ts';
 import { art, namedButtonArea, label, star } from './widgets.ts';
 
@@ -35,22 +36,30 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
   const surface=game.sprite(undefined,layer);
   surface.clipRect={x:x-8,y:y-4,width:width+16,height:height+10};
   art(wing,surface,'prep-board',x+width/2,y+height/2,width+18,height+12);
-  // One translucent wash and inset wooden seams leave the painted grain visible.
-  game.sprite(g=>g.beginFill(0xffe6b3,.32).drawRect(x,y,width,height).endFill(),layer);
-  for(let r=0;r<=b.rows;r++)game.sprite(g=>{
-    const edge=y+r*b.cellHeight;
-    g.beginFill(0x805329,.83).drawRect(x,edge-1,width,1.7).endFill();
-    g.beginFill(0xffe7ad,.63).drawRect(x,edge+1,width,1).endFill();
-  },layer);
-  for(let c=0;c<=b.columns;c++)game.sprite(g=>{
-    const edge=x+c*b.cellWidth;
-    g.beginFill(0x805329,.83).drawRect(edge-1,y,1.7,height).endFill();
-    g.beginFill(0xffe7ad,.63).drawRect(edge+1,y,1,height).endFill();
+  // Paint the inlaid porcelain wells once. The interactive grid and every
+  // drop destination continue to use the editable board dimensions.
+  game.sprite(g=>{
+    for(let row=0;row<b.rows;row++)for(let col=0;col<b.columns;col++){
+      const j=row*b.columns+col,p=cellCenter(j,b),w=b.cellWidth-4,h=b.cellHeight-4;
+      const left=p.x-w/2,top=p.y-h/2;
+      g.beginFill(0x502510,.45).drawRoundRect(left-1,top,w+2,h+2,12).endFill();
+      g.beginFill(0xdb9859,.85).drawRoundRect(left,top,w,h,11).endFill();
+      g.beginFill((row+col)%2?0xf8d99c:0xffeab7,.78).drawRoundRect(left,top,w,h-2,11).endFill();
+      g.lineStyle(1,0xfff3c8,.81).moveTo(left+7,top+2).lineTo(left+w-7,top+2).endFill();
+      g.lineStyle();
+      if((col+row*3)%5===0) {
+        for(const [dx,dy] of [[4,0],[-4,0],[0,4],[0,-4]]) {
+          g.beginFill(0xa45521,.15).drawCircle(p.x+dx,p.y-1+dy,2.5).endFill();
+        }
+      }
+    }
   },layer);
   const contents=game.sprite(undefined,layer);
   const hints=game.sprite(undefined,layer);
+  const matches=game.sprite(undefined,hints);
+  matches.touchEnabled=false;
   const selection=game.sprite(g=>{
-    g.lineStyle(2.8,0x3c6e5e).beginFill(0x7bcaa4,.13).drawRoundRect(-26,-23,52,46,8).endFill();
+    g.lineStyle(3,0xd54815).beginFill(0xffc034,.08).drawRoundRect(-26,-23,52,46,8).endFill();
     g.lineStyle(1,0xffedb8).drawRoundRect(-24.2,-21.3,48.4,42.6,6);
   },hints);
   const focus=game.sprite(g=>g.lineStyle(2,0x48324a,.82).drawRoundRect(-24,-21,48,42,7),hints);
@@ -61,9 +70,9 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
   const instruction=data.tutorial[0][wing.language];
   const promptWidth=wing.language==='zh'?224:286;
   game.sprite(g=>{
-    g.lineStyle(1,0xd4b37d).beginFill(0x355446,.97)
+    g.lineStyle(1,0xd4b37d).beginFill(0x083e41,.97)
       .drawRoundRect(-promptWidth/2,-14,promptWidth,28,13).endFill();
-    g.lineStyle().beginFill(0x355446).moveTo(-5,12).lineTo(0,18).lineTo(5,12).lineTo(-5,12).endFill();
+    g.lineStyle().beginFill(0x083e41).moveTo(-5,12).lineTo(0,18).lineTo(5,12).lineTo(-5,12).endFill();
   },prompt);
   const promptLabel=label(game,prompt,instruction,0,0,wing.language==='zh'?15:14,0xffedc1,{align:'center',bold:true});
   const faces:({id:string;root:Sprite}|null)[]=Array(b.rows*b.columns).fill(null);
@@ -123,19 +132,44 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
     game.tween(root).to({scaleX:pop,scaleY:pop},seconds*.44,'quadOut').to({scaleX:1,scaleY:1},seconds*.56,'quadOut');
   }
   let semanticKey='';
+  function markMatches(from:number) {
+    // Redraw the jade corners only when the board or the held item changes.
+    const p=matches.graphics.clear();
+    matches.visible=false;
+    if(from<0 || !state.board[from])return;
+    const halfX=b.cellWidth/2-4, halfY=b.cellHeight/2-4;
+    for(let i=0;i<state.board.length;i++){
+      if(!canMergeAt(state,data,from,i))continue;
+      matches.visible=true;
+      const {x,y}=cellCenter(i,b);
+      p.lineStyle(2.8,0x008675).beginFill(0x00dfbb,.12).drawRoundRect(x-halfX,y-halfY,halfX*2,halfY*2,7).endFill();
+      for(const side of [-1,1]){
+        const edge=x+side*(halfX-2);
+        p.lineStyle(2,0xfff0ae).moveTo(edge-side*10,y-halfY+2)
+          .lineTo(edge,y-halfY+2).lineTo(edge,y-halfY+12);
+      }
+      // A small plus stays legible without colour and clears the tier label.
+      const stampX=x-halfX+5, stampY=y-halfY+5;
+      p.lineStyle().beginFill(0x1f5547).drawCircle(stampX,stampY,8).endFill();
+      p.beginFill(0xffefb4).drawRect(stampX-4,stampY-1,8,2).drawRect(stampX-1,stampY-4,2,8).endFill();
+    }
+  }
   function update(dt:number,selected:number,focusCell:number,guideAction:Action|null,guideText:string) {
     if(layer.isDisposed||!layer.parent||game.scope.signal.aborted)return;
     elapsed+=dt;
-    const inventory=selected+'|'+state.board.join('.');
+    const source=drag?.from ?? selected;
+    const inventory=source+'|'+state.board.join('.');
+    const calm=game.reducedMotion || wing.settings.values.calm;
     if(semanticKey!==inventory) {
       semanticKey=inventory;
-      const held=state.board[selected];
+      const held=state.board[source];
+      markMatches(source);
       cells.forEach((hit,i)=>{
         const id=state.board[i],dish=data.items[id??''];
         const where=wing.text('counter.cell',{r:Math.floor(i/b.columns)+1,c:i%b.columns+1});
         const value=dish?dish[wing.language]+' · '+wing.text('dishTier',{n:dish.tier}):wing.text('counter.empty');
-        const action=i===selected?'counter.deselect':held
-          ?!id?'counter.moveHere':held===id&&dish?.next?'counter.mergeHere':'counter.incompatible'
+        const action=i===source?'counter.deselect':held
+          ?!id?'counter.moveHere':canMergeAt(state,data,source,i)?'counter.mergeHere':'counter.incompatible'
           :'counter.pick';
         const name=where+' · '+value+' · '+wing.text(action);
         if(hit.label.text!==name)hit.label.text=name;
@@ -164,16 +198,17 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       root.x=p.x;root.y=p.y;
       root.visible=true;root.alpha=1;
       if(!reused) {
-        game.sprite(g=>g.beginFill(0x80502f,.25).drawEllipse(-18,10,36,8).endFill(),root);
-        art(wing,root,item.slot,0,-2,47,43);
-        game.sprite(g=>g.lineStyle(.9,0xffddb0).beginFill(data.tiers.find(t=>t.tier===item.tier)?.displayable?0x98502f:0x366351)
-          .drawRoundRect(6,3,21,21,6).endFill(),root);
+        game.sprite(g=>g.beginFill(0x502214,.28).drawEllipse(-19,9,38,9).endFill(),root);
+        art(wing,root,item.slot,-1,-2,48,44);
+        game.sprite(g=>g.lineStyle(.9,0xffddb0).beginFill(data.tiers.find(t=>t.tier===item.tier)?.displayable?0xaa341e:0x075554)
+          .drawCircle(16,13,10.5).endFill(),root);
         label(game,root,item.tier,16.5,13.5,16,0xfff0cb,{align:'center',bold:true});
       }
       wing.tag(root,{id:'dish-'+i,role:'item',label:item[wing.language]});
       faces[i]={root,id};
       if(elapsed>0)pulseCell(i);
     }
+    if (matches.visible) matches.alpha=calm ? 1 : .88+.12*Math.cos(elapsed*4);
     const cursor=hover>=0?hover:selected;
     selection.visible=cursor>=0;
     if(cursor>=0)Object.assign(selection,cellCenter(cursor,b));
@@ -207,13 +242,13 @@ export function buildBoard(game:PlayGame,wing:WingContext,layer:Sprite,state:Gam
       if(key!==traceKey) {
         const g=trace.graphics.clear();
         for(const p of [a,d]) {
-          g.lineStyle(2,0xffefaf,.95).drawRoundRect(p.x-26,p.y-23,52,46,8);
+          g.lineStyle(2.5,0xfff8ca,.95).drawRoundRect(p.x-26,p.y-23,52,46,8);
           g.lineStyle(1,0x9c6b32,.8).drawRoundRect(p.x-25,p.y-22,50,44,7);
         }
         g.lineStyle(3,0x805233,.45).moveTo(a.x+7,a.y-18).curveTo(mx,my-1,d.x-7,d.y-18);
         g.lineStyle(1.5,0xffe9a9,.97).moveTo(a.x+7,a.y-19).curveTo(mx,my-2,d.x-7,d.y-19);
       }
-      const q=game.reducedMotion ? .5 : (elapsed*.72)%1;
+      const q=calm ? .5 : (elapsed*.72)%1;
       glint.x=(1-q)*(1-q)*(a.x+7)+2*(1-q)*q*mx+q*q*(d.x-7);
       glint.y=(1-q)*(1-q)*(a.y-19)+2*(1-q)*q*(my-2)+q*q*(d.y-19);
       glint.alpha=.62+Math.sin(q*Math.PI)*.38;

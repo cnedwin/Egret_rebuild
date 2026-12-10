@@ -4147,10 +4147,10 @@
     "label": "夜班工票",
     "rows": [
       {
-        "role": "策划与编写、绘制、作曲",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
-        "roleEn": "Design, code, art and music",
-        "nameEn": "Egret Wing studio AI (OpenAI Codex)"
+        "role": "美术与编排 · 原曲",
+        "name": "Egret Wing  /  格里格",
+        "roleEn": "Art & adaptation · Music",
+        "nameEn": "Egret Wing  /  E. Grieg"
       }
     ]
   },

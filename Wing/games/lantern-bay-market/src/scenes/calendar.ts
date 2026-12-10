@@ -34,9 +34,9 @@ export function buildCalendar(game:PlayGame,wing:WingContext,s:GameState,data:Ma
     return line;
   };
   const ui=game.ui;
-  game.rect(225,400,450,800,0x263733);
+  game.rect(225,400,450,800,0x082f36);
   const street=buildStreet(game,wing,ui,s,data,(_stall,i)=>api.open('stalls',i));
-  box(game,ui,225,24,452,50,1,0x293a36);
+  box(game,ui,225,24,452,50,1,0x0c4042);
   art(wing,ui,'ui-calendar',28,25,30,31);
   say(ui,t('counter.marketLevel',{n:s.marketLevel}),51,25,18,cream,'left',true,147);
   art(wing,ui,'ui-coin',245,25,23,23);
@@ -49,7 +49,7 @@ export function buildCalendar(game:PlayGame,wing:WingContext,s:GameState,data:Ma
   box(game,sheet,225,450,399,555,11,paper);
   art(wing,sheet,'calendar-paper',225,450,397,555);
   box(game,sheet,225,175,393,6,2,red);
-  for(let x=43;x<=410;x+=15)game.circle(x,728,2.3,0x263733,sheet);
+  for(let x=43;x<=410;x+=15)game.circle(x,728,2.3,0x082f36,sheet);
   art(wing,sheet,'ui-calendar',77,215,48,48);
   say(sheet,t('openCalendar'),112,207,28,ink,'left',true,282);
   const date=say(sheet,printedDate(s.day,wing.language),113,237,15,sepia);
@@ -142,14 +142,14 @@ export function buildCalendar(game:PlayGame,wing:WingContext,s:GameState,data:Ma
     }
     // The stamp strip also opens the book, even after today's reward has been collected.
     if(tasks.length>pageSize)return;
-    say(content,t('sevenStamps'),61,686,15,sepia,'left',true,145);
+    say(content,t('sevenStamps'),87,681,15,ink,'left',true,118);
     for(const [i,row] of data.checkInRewards.slice(Math.floor(Math.min(s.signedDays,data.checkInRewards.length-1)/7)*7).slice(0,7).entries()){
       const x=231+25*i;
-      game.circle(x,686,10,0xdfceaf,content);
-      if(row.page<=s.signedDays)art(wing,content,'ui-seal',x,686,20,20);
-      else say(content,String(row.page),x,686,12,sepia,'center');
+      game.circle(x,681,10,0xdfceaf,content);
+      if(row.page<=s.signedDays)art(wing,content,'ui-seal',x,681,20,20);
+      else say(content,String(row.page),x,681,12,sepia,'center');
     }
-    if(tasks.length<=pageSize)buttonArea(game,content,225,686,350,52,t('sevenStamps'),changeTab);
+    if(tasks.length<=pageSize)buttonArea(game,content,225,681,350,52,t('sevenStamps'),changeTab);
   }
 
   function stamps(day:number) {

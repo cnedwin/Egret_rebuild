@@ -15,7 +15,7 @@ let lastArrival = '';
 let arrangeShell = false;
 
 // Wing attaches its standard buttons after scene setup. Place the front's two
-// utilities in the header; the playable title already owns Continue in its footer.
+// utilities in the footer; the playable title already owns Continue in its footer.
 function fitShell(game: PlayGame, wing: WingContext) {
   const title=wing.scenes.current==='title';
   const buttons:PlayButton[]=[];
@@ -26,10 +26,8 @@ function fitShell(game: PlayGame, wing: WingContext) {
     else if(!title && button.x===418 && button.y===32) button.scaleX=button.scaleY=56/48;
   }
   if(!buttons.length) return;
-  // Use the same public menu callbacks and labels in compact header controls.
+  // Use the same public menu callbacks and labels in compact footer controls.
   for (const button of buttons) game.remove(button);
-  wing.ui.button(wing.text('settings'),{x:266,y:29,width:113,role:'secondary',size:17},()=>wing.settings.open());
-  wing.ui.button(wing.text('credits'),{x:389,y:29,width:113,role:'secondary',size:17},()=>wing.credits());
   refreshArenaControls();
 }
 

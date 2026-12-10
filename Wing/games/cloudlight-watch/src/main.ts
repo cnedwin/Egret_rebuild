@@ -21,7 +21,7 @@ await wingPlay3d({ width: W, height: H, background: 0x192b43, pauseButton: true,
         }
         shownLanguage = wing.language;
         shellScene = '';
-        sounds(game);
+        sounds(game,wing);
         wing.ui.theme(interfaceTheme);
         registerScreens(wing);
         registerArena(wing);

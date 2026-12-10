@@ -744,6 +744,30 @@
       "prompt": "除夕庙会年画套印，两块并排雕花木镇纸。朱砂、靛青、旧金、米纸白，透明底。",
       "url": "/games-live/thousand-doors/assets/ui-pause.png",
       "file": "assets/ui-pause.png"
+    },
+    {
+      "id": "festival-front",
+      "kind": "audio_bgm",
+      "label": "开街",
+      "file": "assets/festival-front.mp3",
+      "url": "/games-live/thousand-doors/assets/festival-front.mp3",
+      "prompt": "开街 · Mozart K.331 III"
+    },
+    {
+      "id": "festival-lane",
+      "kind": "audio_bgm",
+      "label": "守夜",
+      "file": "assets/festival-lane.mp3",
+      "url": "/games-live/thousand-doors/assets/festival-lane.mp3",
+      "prompt": "守夜 · Mozart K.331 III"
+    },
+    {
+      "id": "festival-stall",
+      "kind": "audio_bgm",
+      "label": "歇市",
+      "file": "assets/festival-stall.mp3",
+      "url": "/games-live/thousand-doors/assets/festival-stall.mp3",
+      "prompt": "歇市 · Mozart K.331 III"
     }
   ]
 }

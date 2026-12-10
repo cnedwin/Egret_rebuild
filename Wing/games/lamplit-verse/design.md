@@ -1,5 +1,9 @@
 ## Play
 
+**Playing on 7.2.1**
+
+The crane and moon frame the first choice. The first seat opens onto morning reeds. The six cues adapt bars 1–4 of [Bach’s Prelude BWV 846](https://imslp.org/wiki/Das_wohltemperierte_Klavier_I%2C_BWV_846-869_(Bach%2C_Johann_Sebastian)) from the 1722 manuscript. Tempo, register and timbre distinguish the scenes. The audio was rendered from the score without third-party recordings.
+
 **Lamplit Verse.** At dusk a ferryman sets a lamp beside three wet stone steps. On the desk lie three slips, each bearing one word: 苔 *Moss*, 荷 *Lotus* and 砧 *Fulling Stone*. The player lays them out as one line, hears three plucked notes and two seals strike, and watches firelight eat away the points the desk still needs. From there the player writes on through eight poetry gatherings until daybreak, and the scroll keeps the eight verses of the way. The game opens in Simplified Chinese and can be switched to English.
 
 **Taking a seat and redrafting.** A run carries the 12 unique slips of each season, spring, summer, autumn and winter, two society seals in the order *Vermilion Touch*, *Returning Tide*, and a purse of 3 wen. Each seat reshuffles the run's 48 instances and draws 8. A seat normally allows 4 plays and 2 discards. Each play or discard takes 1–5 selected slips; tapping a slip again unselects it. After a play or a discard the unselected words keep their order, and the hand is refilled from the top of the draw pile up to 8. Discarded and written words do not return to the pile within the seat; when the pile runs out, the hand is refilled only with the slips that remain. Selecting nothing, a sixth slip, or acting with no uses left each states the reason and spends nothing. Each hand arranges its line in the **relative order of the rack, left to right and top to bottom**; the order in which the slips were tapped does not affect the poem positions. Dragging on the rack changes the order of the line.
@@ -104,7 +108,7 @@ Each item below corresponds to the finished `tables.json`. Every content row has
 | openingStalls | 2 | The first seat fixes Spring Path, Lone Skiff, Gold Dust and the Three Steps Across folio; the second seat fixes Twin Stamens, Square Pavilion, Lamp Wick and the Three Steps Across folio. Shared by all players, a shelf is fixed as soon as its seat is entered; the candidate seals of these two seats do not overlap. |
 | runRules | 1 | The standard gathering: plays, discards, hand size, the five poem positions, the opening words, the starting seals, the cap on the spare-play bonus, shelf sampling, the hosts' preferences and the redraft threshold. |
 | strings | 176 | Each row one bilingual entry ready to read, filled in with the actual seat count, numbers or names. |
-| credits | 3 | The AI of the Egret Wing studio (OpenAI Codex) is credited with design, writing, drawing and music. A creator can change the Chinese and English names in the credits table to their own. |
+| credits | 3 | Design, art and audio have separate credits. The music credit includes Bach and BWV 846. |
 
 The twelve words of each season, indexed directly by rank:
 
@@ -314,15 +318,15 @@ Each of the 48 finished slips has its own large word, rank and season tab and it
 
 ## Sound
 
-Six original looping recordings change with the seat and the screen; when a recording is unavailable, `game.music` continues with generated music for the same scene, and the first gesture unlocks audio. General feedback goes through `game.sfx`; the scoring voice raises the same plucked string one step per beat in the actual trigger order of the hand's bill, at the same sound-effects volume. The master music slot `theme-bgm` can replace the whole score; five scene motifs each have their own recording, and the end of the scroll is split into two pieces by the outcome. Every sound effect has a replaceable slot of its own name. The host's lines beside the edict use `wing.say` voice slots and keep bilingual subtitles.
+Six looping arrangements change with the seat and the screen; when a recording is unavailable, `game.music` continues with generated music for the same scene, and the first gesture unlocks audio. General feedback goes through `game.sfx`; the scoring voice raises the same plucked string one step per beat in the actual trigger order of the hand's bill, at the same sound-effects volume. The master music slot `theme-bgm` can replace the whole score; five scene motifs each have their own recording, and the end of the scroll is split into two pieces by the outcome. Every sound effect has a replaceable slot of its own name. The host's lines beside the edict use `wing.say` voice slots and keep bilingual subtitles.
 
 - theme-bgm: the master slot that can replace the whole game's music; with no recording in it, the music changes by scene.
-- theme-front: the opening scroll; a low guqin, one note and a pause, leaving a little sound of water to wait for the first touch.
-- theme-table: the small and middle seats; four beats of bamboo knocks and a sparse, low guqin. It leaves the upper voice clear when slips are dealt or a sample line is shown.
-- theme-host: the large seat; a long note of a xun over the low and middle registers, leaving pauses for the declared edict.
-- theme-shop: the shop; short knocks of a wooden fish alternating with two plucked strings of different timbres.
-- theme-end: every receipt and the binding; morning harmonics rising along the lamplight motif.
-- theme-end-loss: laying down the brush; the same motif falling to the low register and leaving its sound on an open string.
+- `theme-front` Opening, 68 BPM, ringing tones
+- `theme-table` Small and middle seats, 81 BPM, short plucks
+- `theme-host` Large seat, 72 BPM, lower wood tones
+- `theme-shop` Shop, 95 BPM, brisk plucks
+- `theme-end` Receipt, 78 BPM, upper-register harmonics
+- `theme-end-loss` Putting down the brush, 57 BPM, soft low wind
 - sfx-open: opening the scroll, opening a seat and turning a leaf of verse: pages moving from near to far.
 - sfx-ui: the response of every menu button, a light tap of a short wooden slip.
 - sfx-pick: selecting a slip, a fingertip brushing coarse paper; unselecting uses the same sound slightly lowered.

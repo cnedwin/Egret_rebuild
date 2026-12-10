@@ -1,10 +1,9 @@
 import { defineModel, type ModelKind, type Vec3 } from './kit/model3d.ts';
 import { dockModel, postModel, hallModel, shoreModel } from './models.ts';
 import { hollowBell } from './guardians.ts';
-import { Mesh3D,type Material3D,type Play3DGame,type PlayThing3D } from '@egret/3d';
+import { createGeometry3D,createUnlitMaterial3D,Mesh3D,type Material3D,type Play3DGame,type PlayThing3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { catalog,type arenaFor } from './data.ts';
-import {iceInk,type IceStroke} from './lakeInk.ts';
 import { landingRadius,postObscuresDuel,postOpacity,type StandingBounds,type ViewPoint } from './sightlines.ts';
 const stone=0x59696c,tile=0x344955,shoreWood=0x785440,shoreGold=0xb58a54,white=0xa7b7ad;
 const gauge=defineModel('gauge-post',m=>{
@@ -111,21 +110,62 @@ function fadingPost(thing:PlayThing3D) {
    }
  };
 }
+// The bank carries its own reed bed. Root deltas are zero, even in the strongest gust.
+// Morph targets keep the geometry resident while the entire shore shares two wind weights.
+function winterReeds(){
+ const positions:number[]=[],colors:number[]=[],bend:number[]=[],flutter:number[]=[];
+ const vertex=(x:number,y:number,z:number,weight:number,hue:number,variation:number)=>{
+   positions.push(x,y,z);
+   const tint=(hue>>16&255)/255,green=(hue>>8&255)/255,blue=(hue&255)/255;
+   colors.push(tint**2.2,green**2.2,blue**2.2);
+   bend.push(.148*weight,-.031*weight,-.049*weight);
+   flutter.push(.064*variation*weight,0,.051*variation*weight);
+ };
+ for(const [k,[cx,cz]] of [[-.93,.38],[-1.43,-.15],[.82,-.39],[1.55,-.08]].entries()){
+   for(let j=0;j<23;j++){
+     const a=j*2.4+k*2,dx=Math.cos(a),dz=Math.sin(a);
+     const x=cx+dx*(.1+.16*(j%6)/5),z=cz+dz*.19;
+     const h=(.42+.59*(.5+.5*Math.sin(j*38.1+k)))*(k===3?.75:1);
+     const w=j%3===0?.041:.025;
+     const reed=(u:number,side:number,width:number,tint:number)=>{
+       const sway=u*u,wide=width*side;
+       vertex(x+(.16+dx*.28)*sway-dz*wide,.91+h*u,z+dz*.26*sway+dx*wide,sway,tint,dx);
+     };
+     const stalk=j%4===0,tip=stalk?0xf2cd8a:j%3?0xa58458:0xcab67c;
+     reed(0,-1,w,0x473e39);reed(0,1,w,0x473e39);reed(.61,-1,w*.57,0x97714d);
+     reed(.61,-1,w*.57,0x97714d);reed(0,1,w,0x473e39);reed(.61,1,w*.57,0xb29361);
+     reed(.61,-1,w*.57,0x967342);reed(.61,1,w*.57,0xb1975e);reed(1,0,0,tip);
+     if(stalk){
+       reed(.86,0,0,0x9a7144);reed(1,-1,.045,tip);reed(1,1,.045,tip);
+       reed(1,-1,.045,tip);reed(1,1,.045,tip);reed(1.19,0,0,0xffedc0);
+     }
+   }
+ }
+ const geometry=createGeometry3D({positions,colors});
+ geometry.setMorphTargets([{name:'wind',position:new Float32Array(bend)},{name:'gust',position:new Float32Array(flutter)}]);
+ const material=createUnlitMaterial3D({vertexColors:true,side:'double'});
+ const clumps:Mesh3D[]=[];
+ let clock=0;
+ return {
+   plant(bank:PlayThing3D){
+     const clump=new Mesh3D(geometry,material);
+     clump.name='风苇';clump.castShadow=true;
+     bank.node.addChild(clump);clumps.push(clump);
+   },
+   sway(dt:number,quiet:boolean){
+     if(!quiet)clock+=dt;
+     for(let i=0;i<clumps.length;i++){
+       const phase=clock*1.68+i*1.81;
+       clumps[i].morphWeights[0]=quiet?.24:.45+.24*Math.sin(phase)+.21*Math.sin(phase*.63);
+       clumps[i].morphWeights[1]=quiet?0:.49+.45*Math.sin(phase*2.81);
+     }
+   },
+   dispose(){for(const clump of clumps)clump.removeFromParent();geometry.dispose();material.dispose();}
+ };
+}
 export function shoreLayout(game:Play3DGame,w:WingContext<Play3DGame>,arena:Arena){
  const obstacles:(StandingBounds & {thing:PlayThing3D;post?:ReturnType<typeof fadingPost>})[]=[];
- const glints:{x:number;y:number;z:number;lamp:PlayThing3D;ink:ReturnType<typeof iceInk>}[]=[];
- function lightInk(lamp:PlayThing3D,x:number,y:number,z:number){
-   const strokes:IceStroke[]=[];
-   for(let i=0;i<19;i++){
-     const u=i/18,shift=(Math.sin(i*4.31)+Math.sin(i*2.13))*.087;
-     const width=(.09+.29*Math.sin(u*Math.PI))*(.43+.57*Math.abs(Math.cos(i*2.9)));
-     const along=(u-.5)*2.16;
-     strokes.push({path:[[shift-width,along],[shift,along+.012*Math.sin(i)],[shift+width*.94,along-.010]],
-       width:t=>.003+(.016+.012*Math.sin(u*Math.PI))*Math.sin(t*Math.PI),color:i%4===2?0xffc57f:0xe98136});
-   }
-   const ink=iceInk('灯下水纹',strokes,.019,true);
-   ink.material.opacity=.61;game.scene.addChild(ink.mesh);glints.push({x,y,z,lamp,ink});
- }
+ const grass=winterReeds();
  for(const [i,p] of arena.landmarks.entries()){
    const m=landmarkModels[p.slot];if(!m)continue;
    const [width,height,depth]=m.size,opts={id:arena.id+'-'+p.slot+'-'+i,width,height,depth,fallback:()=>m.add(game)};
@@ -134,11 +174,6 @@ export function shoreLayout(game:Play3DGame,w:WingContext<Play3DGame>,arena:Aren
    thing.x=p.x;thing.z=p.z;thing.y=p.slot==='dock'?-.88:p.slot==='reed-post'?-.21:-.08;
    if('scale' in p && typeof p.scale==='number')thing.scale=p.scale;
    thing.rotationY=p.slot==='gallery'&&p.x<0?180:p.slot==='dock'&&arena.bossId==='winch'?31:p.slot==='bell-hall'?-10:0;
-   if(p.slot==='reed-post')lightInk(thing,p.x,thing.y+1.55*thing.scale,p.z);
-   if(p.slot==='bell-hall'){
-     const a=thing.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-     for(const x of [-1.85,1.85])lightInk(thing,p.x+(c*x+s*1.38)*thing.scale,thing.y+2.32*thing.scale,p.z+(c*1.38-s*x)*thing.scale);
-   }
    obstacles.push({x:p.x,z:p.z,r:Math.hypot(width,depth)*.50*thing.scale,bottom:thing.y,top:thing.y+height*thing.scale,thing,
        post:p.slot==='gauge-post'||p.slot==='reed-post'?fadingPost(thing):undefined});
    if(['bell-hall','bell-frame','basin','gate','capstan'].includes(p.slot))game.lamp(0xeab67d,{x:p.x,y:1.7,z:p.z+.72},{range:4.6,intensity:p.slot==='bell-hall'?.64:1.75});
@@ -146,9 +181,10 @@ export function shoreLayout(game:Play3DGame,w:WingContext<Play3DGame>,arena:Aren
  for(const [i,a] of (shoreAngles[arena.bossId]??shoreAngles.pole).entries()){
    const rock=w.slot3d('shore',{id:'shore-'+i,width:6.2,height:1,depth:3.07,fallback:()=>shoreModel.add(game)});
    rock.x=Math.sin(a)*(arena.halfX+4.7);rock.z=-Math.cos(a)*(arena.halfZ+4.9);rock.y=-.79+(i%3)*.046;rock.rotationY=18+i*37;rock.scaleX=1.15+i%3*.19;
+   if(!w.asset('shore'))grass.plant(rock);
    obstacles.push({x:rock.x,z:rock.z,r:Math.hypot(6.2*rock.scaleX,3.07)*.5,bottom:rock.y,top:rock.y+1,thing:rock});
  }
- return {obstacles,onIce:glints.map(g=>g.ink.mesh),clearView(camera:ViewPoint,hx:number,hz:number,bx:number,bz:number,dt:number,duel:boolean){
+ return {obstacles,sway:grass.sway,clearView(camera:ViewPoint,hx:number,hz:number,bx:number,bz:number,dt:number,duel:boolean){
    const {x:cx,z:cz}=camera;
    const landing=landingRadius(catalog.playerStats[0]);
    // 镜头到剑手、首领各取一条逐渐加宽的通道，涵盖出刀距离和脚下的裂冰，包含相机落在建筑包围圆内的情形。
@@ -164,12 +200,5 @@ export function shoreLayout(game:Play3DGame,w:WingContext<Play3DGame>,arena:Aren
        o.post.update(postObscuresDuel(camera,o,hx,hz,bx,bz,landing),dt);
      }else o.thing.visible=!(blocked(o,hx,hz)||blocked(o,bx,bz));
    }
-   // 镜像灯心到观察者的射线与冰面相交，短横纹顺着这一束暖光断续铺开。
-   for(const g of glints){
-     const t=g.y/Math.max(.1,camera.y+g.y);
-     const px=g.x+(cx-g.x)*t,pz=g.z+(cz-g.z)*t;
-     g.ink.mesh.visible=g.lamp.visible;
-     g.ink.mesh.setPosition(px,0,pz);g.ink.mesh.setRotation(0,Math.atan2(cx-g.x,cz-g.z),0);
-   }
- },dispose(){for(const o of obstacles)o.post?.dispose();for(const g of glints)g.ink.dispose();}};
+ },dispose(){for(const o of obstacles)o.post?.dispose();grass.dispose();}};
 }

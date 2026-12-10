@@ -2,11 +2,11 @@ import type { PlayGame, Sprite, ViewDescription, ViewPart } from '@egret/2d';
 
 export const lanternTheme = {
   palette: {
-    primary: 0xffc675, onPrimary: 0x291c16, secondary: 0x38332f, onSecondary: 0xf1dfc0,
-    danger: 0x993d2e, onDanger: 0xffefda, surface: 0x17191c, onSurface: 0xf1dfc0, muted: 0xc99b61
+    primary: 0xffc557, onPrimary: 0x481f11, secondary: 0x134854, onSecondary: 0xffefc7,
+    danger: 0x993d2e, onDanger: 0xffefda, surface: 0x061d29, onSurface: 0xffefc7, muted: 0xf1c780
   },
   font: { display: 34, title: 26, body: 19, caption: 16 },
-  radius: 6,
+  radius: 15,
   height: { primary: 64, secondary: 56, text: 56 }
 };
 

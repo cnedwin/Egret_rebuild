@@ -26,6 +26,13 @@ export function generate(s:GameState,data:MarketData,a:Extract<Action,{type:'gen
   return {ok:true,kind:'generate',item:gen.item,to}
 }
 
+/** Only identical dishes below the final tier are valid merge targets. */
+export function canMergeAt(s:GameState,data:MarketData,from:number,to:number):boolean {
+  if(from===to || !inBoard(s,from) || !inBoard(s,to)) return false
+  const item=s.board[from]
+  return !!item && s.board[to]===item && !!data.items[item].next
+}
+
 export function drop(s:GameState,data:MarketData,a:Extract<Action,{type:'drop'}>):Result {
   const fromError=checkSource(s,a.from,a.expected)
   if(fromError) return fromError

@@ -3,9 +3,9 @@ import { Bitmap, type AssetLease, type Texture, type PlayGame, type Sprite } fro
 import type { WingContext } from '@egret/wing/runtime';
 import { sfx } from '../audio.ts';
 
-export const ink = 0x10232a, night = 0x0a171c, cream = 0xf8ebcc, gold = 0xedb768, mist = 0xb3c7c0;
+export const ink = 0x0b2331, night = 0x061723, cream = 0xfff2ce, gold = 0xffc25c, mist = 0xa7d5cf;
 export const harborTheme = {
-  palette: { primary: gold, onPrimary: ink, secondary: 0x263b3c, onSecondary: cream,
+  palette: { primary: gold, onPrimary: ink, secondary: 0x113642, onSecondary: cream,
     danger: 0x994b3b, onDanger: 0xfff3dd, surface: ink, onSurface: cream, muted: mist },
   font: { display: 50, title: 32, body: 22, caption: 21 },
   radius: 6, height: { primary: 88, secondary: 76, text: 76 }
@@ -15,7 +15,7 @@ export function type(game: PlayGame, words: string, x: number, y: number, size: 
   color = cream, serif = false, layer = game.ui, align: 'left'|'center'|'right' = 'left') {
   const family = serif ? (/[\u3400-\u9fff]/.test(words) ? 'SimSun' : 'Georgia') : 'Microsoft YaHei UI';
   const font=harborTheme.font;
-  const textSize=size>40?font.display:size>=28?font.title:size>=22?font.body:font.caption;
+  const textSize=size>40?font.display:size>=28?font.title:Math.max(16,Math.min(26,size));
   return game.text(words, {x,y,size:textSize,color,align,layer,fontFamily:family,
     bold:serif,baseline:'middle'});
 }

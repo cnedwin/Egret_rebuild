@@ -46,17 +46,24 @@ export function openDraft(game:PlayGame, w:WingContext, onPicked:()=>void, asset
     const old=(passive?run.passives[id]:run.owned[id])??0;
     const next=weaponLevel(id,old+1), previous=weaponLevel(id,old);
     const name=entry[w.language];
-    const card=game.sprite(g=>g.beginFill(0x1a3339,0.99).lineStyle(1,0x72847a)
+    const card=game.sprite(g=>g.beginFill(0x0c2938,0.99).lineStyle(1,0x69a79f)
       .drawRoundRect(-134,-154,268,308,6).endFill(),choices);
     card.x=193+287*i;card.y=266;
     const frame=game.sprite(g=>g.lineStyle(3,gold).drawRoundRect(-134,-154,268,308,6)
       .endFill().beginFill(gold).drawRect(-23,-156,46,4).endFill(),card);
     frame.visible=i===0;
+    game.sprite(g=>{
+      g.lineStyle(1,0xd4ab6f,.45).drawRoundRect(-127,-147,254,294,5).endFill()
+        .beginFill(0x071c25).lineStyle(1,0xeeb659,.58).drawCircle(-77,-88,31).endFill()
+        .lineStyle().beginFill(0xf4b253,.1).drawRect(-126,108,252,35).endFill();
+      for(const x of [-120,120])for(const y of [-140,140])
+        g.beginFill(gold,.75).drawCircle(x,y,1.8).endFill();
+    },card);
     const category=weapon?(old?'enhance':'newWeapon'):passive?'passive':'supply';
     type(game,String(i+1)+'  ·  '+w.text(category),-113,-132,17,gold,false,card);
     type(game,weapon || passive?w.text('rankChange',{a:old,b:old+1}):String(i+1),
       112,-98,17,mist,false,card,'right');
-    assets.place(entry.slot,card,-77,-88,62);
+    assets.place(entry.slot,card,-77,-88,52);
     type(game,name,0,-42,w.language==='en'?22:25,cream,true,card,'center');
     rule(game,-111,-23,222,card);
     if(weapon) {

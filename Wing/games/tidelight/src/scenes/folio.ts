@@ -19,7 +19,7 @@ interface Chapter {
 interface FolioActions {play(index:number,replay?:boolean):void; next():void; home():void; go(scene:string):void}
 export let paintingUnveiled = false;
 interface Choice {x:number; y:number; width:number; height:number; select:()=>void}
-const brass = 0xdcae70, ivory = 0xf7e9cc, mist = 0xaac5c3, ink = 0x0d1b28;
+const brass = 0xffbf86, ivory = 0xfff7e6, mist = 0xb4ebff, ink = 0x101e4d;
 function chapters(wing:WingContext) {
   const overrides=rowsOf<Plate>(wing,'panels');
   return [...rowsOf<Chapter>(wing,'chapters')].sort((a,b)=>a.order-b.order).map(ch=>{
@@ -125,7 +125,7 @@ function mosaic(game:PlayGame,wing:WingContext,page:Page,ch:Chapter,top:number,s
   const width=size*ch.cols, height=size*ch.rows, left=225-width/2;
   const available=state.levels.filter(level=>level.chapter===ch.id);
   const panelRows=plates(wing,ch);
-  const ground=game.rect(225,top+height/2,width+10,height+10,0x21353b,page.layer);
+  const ground=game.rect(225,top+height/2,width+10,height+10,0x17284e,page.layer);
   border(game,page.layer,225,ground.y,width+10,height+10,brass,.56);
   if (available.length) tablePrint(game,wing,ch.art,225,top+height/2,width,height,page.layer);
   if (options.interactive) giltFrame(game,wing,page.layer,225,top+height/2,width,height);
@@ -372,7 +372,7 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
       page.words(heading,225,46,33,ivory,'center',true);
       const size=fitPainting(ch,390,413).cell, top=130, left=225-ch.cols*size/2;
       const width=ch.cols*size,height=ch.rows*size;
-      game.rect(225,top+height/2,width+10,height+10,0x222e31,page.layer);
+      game.rect(225,top+height/2,width+10,height+10,0x12214a,page.layer);
       const painting=tablePrint(game,w,ch.art,225,top+height/2,width,height,page.layer);
       const pieces=game.sprite(undefined,page.layer);
       const glass=plates(w,ch).map(p=>({
@@ -386,9 +386,9 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
       const lens=game.sprite(undefined,page.layer);
       lens.blendMode='add';
       const petals=[
-        [.352,.264,0xf49cb0], [.478,.215,0xc4d8ff], [.620,.252,0xbcdeb6],
-        [.694,.332,0xffc18b], [.519,.384,0xf5bce5], [.353,.353,0x9be1dc],
-        [.445,.305,0xffeab3]
+        [.122,.140,0xf49cb0], [.266,.182,0xc4d8ff], [.766,.155,0xbcdeb6],
+        [.213,.677,0xffc18b], [.538,.596,0xf5bce5], [.213,.162,0x9be1dc],
+        [.337,.169,0xffeab3]
       ];
       let elapsed=0;
       function develop(dt:number) {
@@ -409,7 +409,7 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         const light=lens.graphics.clear();
         if (ch.paintEffect==='beacon' && elapsed>1 && !game.reducedMotion) {
           const pulse=.5+.5*Math.sin(elapsed*2.2);
-          const x=left+width*.868,y=top+height*.108;
+          const x=left+width*.753,y=top+height*.198;
           const horizon=top+height*(.28+.066*Math.sin(elapsed*.77));
           light.beginFill(0xffdf9b,.028+.035*pulse).moveTo(x,y)
             .lineTo(left+2,horizon-4).lineTo(left+2,horizon+6).lineTo(x,y).endFill();
@@ -418,7 +418,7 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         }
         if(ch.paintEffect==='sails' && elapsed>1 && !game.reducedMotion) {
           // The morning star and its reflection run along the restored rigging.
-          const x=left+width*.872,y=top+height*.052;
+          const x=left+width*.455,y=top+height*.047;
           const breath=(1+Math.cos(elapsed*2.5))*.5;
           light.lineStyle(.9,0xffe9bf,.25+.60*breath)
             .moveTo(x-3-breath*2,y).lineTo(x+3+breath*2,y)
@@ -442,7 +442,7 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         }
         if(ch.paintEffect==='ferry' && elapsed>1 && !game.reducedMotion) {
           const glow=.5+.5*Math.cos(elapsed*1.55);
-          const x=left+width*.578,y=top+height*.483;
+          const x=left+width*.365,y=top+height*.433;
           light.beginFill(0xffcb73,.07+.07*glow).drawCircle(x,y,6+2*glow).endFill();
           for(let i=0;i<3;i++) {
             const px=left+width*(.52+.075*Math.sin(elapsed*.76+i*1.8)),py=top+height*(.74+.051*i);

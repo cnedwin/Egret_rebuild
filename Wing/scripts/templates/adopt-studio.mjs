@@ -44,6 +44,7 @@ const load = name => import(pathToFileURL(path.join(wingDir, 'server', name)).hr
 const { reconcileSlots } = await load('play-preview.mjs');
 const { bundleModularTsProject } = await load('ts-modular.mjs');
 const { MemoryEngine } = await load('memory-engine.mjs');
+const { builtinEngineVersion } = await load('engine-versions.mjs');
 const { readGeneChoice } = await load('gameplay-genes.mjs');
 
 const gamesRoot = path.join(path.resolve(home), 'games');
@@ -92,7 +93,7 @@ const meta = {
   genes: readGeneChoice(game.genes),
   brief,
   controls: game.controls,
-  engineVersion: '7.0.6',
+  engineVersion: builtinEngineVersion(),
   synthesizedBy: writer,
   playtestRounds: 1,
   plan: {

@@ -1,3 +1,4 @@
+import { lampwright } from './lampwright.ts';
 import { actorArt } from '../actorArt.ts';
 import type {PlayGame,Sprite} from '@egret/2d';
 import type {WingContext} from '@egret/wing/runtime';
@@ -32,7 +33,10 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
   const owns=(id:string)=>(roster?state.career.unlockedCharacters:state.career.unlockedMaps).includes(id);
   const assigned=()=>roster?state.career.selectedCharacter:state.career.selectedMap;
   let selected=Math.max(0,rows.findIndex(r=>r.id===assigned())),focus=selected,age=0,lastChange=-1;
-  const jobs=[art(g,w,'camp-shed',480,270,960,540,g.sprite())];
+  let preview: ReturnType<typeof lampwright> | undefined;
+  let demoTime=0, cenIndex=-1;
+  let stand: Sprite | undefined;
+  const jobs:Promise<unknown>[]=[art(g,w,'camp-shed',480,270,960,540,g.sprite())];
   g.sprite(b=>b.beginFill(night,.88).drawRect(0,0,960,80).drawRect(0,448,960,92).endFill(),g.ui);
   type(g,roster?tr('roster'):w.text('map'),28,43,36,cream,true);
   jobs.push(art(g,w,'coin-port',706,40,38,38,g.ui));
@@ -47,6 +51,13 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
       const weapon=data.weapons.find(a=>a.id===r.starter)!;
       g.sprite(p=>p.lineStyle(1,gold,.35).drawCircle(145,83,62).endFill(),card);
       const actor=actorArt(w,r.slot,{x:145,y:80,width:125,height:145,layer:card,label:r[lang],role:'character'});
+      if(r.id==='cen') {
+        stand=g.sprite(undefined,card);cenIndex=i;
+        stand.x=145;stand.y=101;
+        stand.scaleX=stand.scaleY=2.42;
+        preview=lampwright(g,w,stand,actor);
+        jobs.push(preview.ready);
+      }
       actors.push(actor);
       type(g,r[lang],21,158,27,cream,true,card);
       type(g,zh?r.roleZh:r.roleEn,21,184,18,gold,false,card);
@@ -112,6 +123,7 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
     if(i<0 || i>=rows.length)return;
     if(selected!==i)sfx(g,'focus');
     selected=focus=i;refresh();
+    if(roster && rows[i].id==='cen'){demoTime=2.3;preview?.strike();}
   }
   function commit(){
     const row=rows[selected],owned=owns(row.id);
@@ -121,10 +133,21 @@ export function harborOffice(g:PlayGame,w:WingContext,kind:'character'|'map',
     if(!outfit(w,kind,row.id,owned?'select':'unlock')){sfx(g,'deny');refresh();w.ui.toast(w.text('saveFailed'));return false;}
     lastChange=age;sfx(g,owned?'confirm':'unlock');
     if(actors[selected])w.act(actors[selected],'cheer');
+    if(roster && rows[selected]?.id==='cen')preview?.strike();
     refresh();return true;
   }
   function update(dt:number){
     age+=dt;
+    // Default to the keeper portrait. Select Cen for a brief in-game motion preview.
+    if(preview){
+      demoTime=Math.max(0,demoTime-dt);
+      const demo=demoTime>0 && rows[selected].id==='cen' && !g.reducedMotion;
+      preview.draw(age,dt,age*29,demo ? .65 : 0,false);
+      if(preview.active) {
+        stand!.visible=demo;
+        actors[cenIndex].visible=!demo;
+      }
+    }
     const k=g.keys;
     if(k.pressed('pad:b')){back();return;}
     let next=focus;

@@ -41,3 +41,12 @@ export function framePair(eye:ViewPoint,near:ViewPoint,far:ViewPoint){
   const scale=Math.max(.1,Math.hypot(ax,ay,az))/Math.max(.1,Math.hypot(bx,by,bz));
   return {x:eye.x+(ax+bx*scale)*.5,y:eye.y+(ay+by*scale)*.5,z:eye.z+(az+bz*scale)*.5};
 }
+
+/** A tall pack camera looks past the rear axle at low speed. Limit its pitch
+ * using the live vertical FOV so the rear tyre stays above the bottom hints.
+ * Wider angles that already frame the kart retain their original look target. */
+export function chaseAimHeight(eyeY:number, tyreY:number, rearRange:number, aimRange:number, desiredY:number, fov:number) {
+  const tyrePitch = Math.atan2(tyreY-eyeY, Math.max(.1, rearRange));
+  const safePitch = tyrePitch + Math.atan(.68 * Math.tan(fov * Math.PI / 360));
+  return Math.min(desiredY, eyeY + Math.max(.1, aimRange) * Math.tan(safePitch));
+}

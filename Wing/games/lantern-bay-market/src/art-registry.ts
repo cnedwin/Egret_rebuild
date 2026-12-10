@@ -52,6 +52,7 @@ export const artRegistry = new Map<string, Mount>([
   ["guest-zhou", (wing, options) => wing.slot2d("guest-zhou", options)],
   ["icon", (wing, options) => wing.slot2d("icon", options)],
   ["keeper-ruo", (wing, options) => wing.slot2d("keeper-ruo", options)],
+  ["lantern-welcome", (wing, options) => wing.slot2d("lantern-welcome", options)],
   ["pier-lamp-lit", (wing, options) => wing.slot2d("pier-lamp-lit", options)],
   ["prep-board", (wing, options) => wing.slot2d("prep-board", options)],
   ["receipt-paper", (wing, options) => wing.slot2d("receipt-paper", options)],

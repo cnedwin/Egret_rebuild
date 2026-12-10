@@ -89,20 +89,20 @@ Added chapters use the same folio. The gallery orders the paintings by the order
 
 ## Interface
 
-The old gold of the lamp beam marks the next step. The harbor backdrop stays darkest, pieces and secondary buttons use middle brightness, and lit crystals and the return flow along light paths keep their own light colors.
+The gold beam marks the light path and coral marks the primary action. The harbor backdrop stays darkest, pieces and secondary buttons use middle brightness, and lit crystals and the return flow along light paths keep their own light colors.
 
 | Use | Background | Text on it |
 | --- | --- | --- |
-| Primary action | Lamp gold #D3A767 | Deep ink #132930 |
-| Secondary action | Verdigris #203D46 | Salt white #FFECCA |
+| Primary action | Coral #FF976E | Violet #231E48 |
+| Secondary action | Ocean #2F509E | Salt white #FFF7DF |
 | Warning action | Rust-copper red #924937 | Warm white #FFF1DF |
-| Panel | Ink teal #102B34 | Salt white #FFECCA; notes use mist teal #BAD2D1 |
+| Panel | Ink blue #132754 | Salt white #FFF7DF; notes use mist teal #BFEAFF |
 
-On the 450 × 800 stage: large title 36, title 26, body 20, notes 17, corner radius 6. Primary buttons are 76 high, and the touch areas of secondary and text buttons are 62 high. The footer reserves a row for the primary action, and the title above the board leaves room for the pause area at top right. Readable feedback stays on the current screen; locked items are dimmed, and tapping one explains how to open it.
+On a 450 × 800 stage the harbor masthead is 46, display 36, title 26, body 20 and caption 17. The theme radius is 19. Primary, secondary and text buttons are 68, 57 and 62 high respectively.
 
 | Screen | What is seen first | Single primary action | Secondary actions |
 | --- | --- | --- | --- |
-| Home worktable | Game name, the off-target light and the first silver mirror; when continuing, the saved level number | First mirror turn; with a save, tap "Continue" | Sea chart, settings, credits; the board can also be tapped directly |
+| Home worktable | Game name, the off-target light and the first silver mirror; when continuing, the saved level number | Turn the mirror, continue a draft or view the stars for a solved plate | Sea chart, settings, credits; the board can also be tapped directly |
 | Puzzle worktable | Unlit crystals and light paths, then the move count and three-star par | Act on the selected cell: turn, place, push or inspect, depending on the piece | Mirror tray, undo, restart, hint, sea chart, pause |
 | Video hint | Watch a video to highlight one move | Watch video | Cancel |
 | Restart confirmation | This level's pieces will return to the start | Cancel and keep the current board | The rust-copper red restart button confirms clearing the board |
@@ -122,14 +122,14 @@ On the 450 × 800 stage: large title 36, title 26, body 20, notes 17, corner rad
 
 Painted as salt-etched glass prints that a harbor craftsman inspects against the light at night: the indigo backdrop is darkest, the bronze plates and blue-gray etched lines sit in the middle, and the brightest places are kept for gold lines and colored light.
 
-First paint a style reference page that fixes ink blue #101B2D, tide teal #335563, old copper #A57B50, salt white #F4EACE, lamp gold #FFD485 and translucent samples of the seven colors. The page shows a harbor view, a beacon, a crystal and a short stretch of playable worktable side by side; the style page is only for painting. All game images are declared as `sprite2d` and used in `wingPlay` scenes through `wing.slot2d`. Pieces have transparent backgrounds, and fixed rivets, axles and direction notches are directly recognizable. The four full paintings are drawn at 3:5, and each is cut seamlessly into 15 squares; the same crop fills the board in its level and returns to its place in the folio. The following are all the replaceable image slots.
+Paper layers form the coast. Coral mounts mark the mirrors. The first desk hides its backing while keeping the real cell coordinates. For each replacement painting, cut the 480×800 image into three columns and five rows of 160×160 tiles using the panels table. All 60 tiles reassembled into the four decoded paintings pixel for pixel.
 
-- icon: A square, wordless emblem: a crescent-shaped silver mirror bends a thread of gold light into a six-sided salt crystal.
+- The icon shows the lighthouse beneath a cut-paper moon.
 - harbor-night: The Mirror Harbor backdrop: a low breakwater, the waterline and a storm lantern, darkened behind the board.
 - sail-dock: The Sailmakers’ Dock backdrop: a corner of a triangular sail, not yet raised, showing in the night wind.
 - salt-garden: The Saltglass Gardens backdrop: thin salt crusted on the arched roof of a glasshouse, with a teal tint in the distance.
 - tide-station: The Tide Gates backdrop: stone arches on both shores reaching out of a light mist, with a touch of dawn red on the horizon.
-- glass-desk: The square bronze worktable that holds the board; its edge seams can catch the full ring of light after the return flow.
+- glass-desk: The square marine worktable that holds the board; its edge seams can catch the full ring of light after the return flow.
 - glass-blank: Flat glass engraved with tide lines, overlaid with grid lines for the current square board.
 - plate: The base slot shared by chapter paintings and plates, with the original First Reflection picture as fallback.
 - plate-01 to plate-60: The sixty square crops of the four chapter paintings, used for developing on the worktable, plate filing and chapter-end mounting.
@@ -174,7 +174,7 @@ Beacons and color filters mark their own components on a solid background. Below
 
 ## Sound
 
-The music is built from rubbed glass rims, wooden ship ribs and the recorded texture of a distant tide. The seven color tones share one set of pitches, and a beam that keeps arriving does not sound again every frame. Music and effects are each controlled by the volume settings, and the first action turns sound on; when muted, engraved marks, wave heads and interface text still convey all feedback. The music shares the replaceable `theme-bgm` slot, and each sound effect below has an `sfx-` slot of the same name.
+The six cues adapt the [Ode to Joy theme from Beethoven’s Ninth Symphony](https://imslp.org/wiki/Symphony_No.9%2C_Op.125_%28Beethoven%2C_Ludwig_van%29), movement IV, Schott 1826, plate 2322. There are 19 interaction effects. These are public-domain scores. No commercial recording was sampled.
 
 - harbor: Mirror Harbor and the first worktable: sparse glass-rim overtones leave gaps for the rise and fall of the tide.
 - rigging: Sailmakers’ Dock: two melodies in call and response, made by lightly plucked ship's rigging.

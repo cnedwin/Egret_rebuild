@@ -46,21 +46,25 @@ export function music(game: PlayGame, mood: string, finale=false): void {
   playing.set(owner(game), mood);
   for(const [cue,recipe] of effects) game.sfx.define(cue,songData.fittings?.[cue] ?? recipe);
   game.music.intensity=songData.intensity;
-  const native=()=>game.music.play(songData.play).catch(() => {
-    if (playing.get(owner(game)) === mood) playing.delete(owner(game));
-  });
+  // Only play the creator's native override when present. The default score
+  // comes from the chapter table and must not overlap another music source.
   const custom=replacementByGame.get(owner(game)) ?? (()=>false);
-  if(custom() || typeof document==='undefined') {void native();return;}
-  const song=game.music.volume>0 ? native() : Promise.resolve();
+  const native=()=>{
+    if(!custom())return;
+    void game.music.play(songData.play).catch(()=>{
+      if(playing.get(owner(game))===mood)playing.delete(owner(game));
+    });
+  };
+  if(custom() || typeof document==='undefined') {native();return;}
   const session:ScoreSession={finale};
   scores.set(owner(game),session);
-  void song.then(async()=>{
+  void Promise.resolve().then(async()=>{
     const {startScorePlayer}=await import('./score-player.ts');
     if(scores.get(owner(game))!==session || game.scope.state!=='open' || custom()) return;
     session.player=startScorePlayer(game,custom,()=>{
       if(scores.get(owner(game))===session && game.scope.state==='open') void native();
     },songData,session.finale);
-  }).catch(()=>{}); // Non-WebAudio exports retain the native score.
+  }).catch(()=>{}); // A missing decoder leaves gameplay and effects available.
 }
 
 export function sound(game: PlayGame, cue: string, pitch = 1): void {

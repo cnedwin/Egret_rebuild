@@ -8,17 +8,17 @@ import { state } from '../state.ts';
 
 export const theme = {
   palette: {
-    primary: 0xd3a767, onPrimary: 0x132930, secondary: 0x203d46, onSecondary: 0xffecca,
-    danger: 0x924937, onDanger: 0xfff1df, surface: 0x102b34, onSurface: 0xffecca, muted: 0xbad2d1
+    primary: 0xff976e, onPrimary: 0x231e48, secondary: 0x2f509e, onSecondary: 0xfff7df,
+    danger: 0x924937, onDanger: 0xfff1df, surface: 0x132754, onSurface: 0xfff7df, muted: 0xbfeaff
   },
   font: { display: 36, title: 26, body: 20, caption: 17 },
-  radius: 6,
-  height: { primary: 76, secondary: 62, text: 62 }
+  radius: 19,
+  height: { primary: 68, secondary: 57, text: 62 }
 };
 export const ink = theme.palette.surface;
-export const cream = 0xffecca;
-export const brass = 0xe4b675;
-export const mist = 0xbad2d1;
+export const cream = 0xfff7df;
+export const brass = 0xffcf93;
+export const mist = 0xbfeaff;
 const mountedPrints = new Set<Sprite>();
 
 // Wing gives slot actors an idle pose. The etched background and registered
@@ -72,7 +72,7 @@ export function boardPlate(game:PlayGame,wing:WingContext,level:typeof state.lev
 
 export function panel(game: PlayGame, x: number, y: number, width: number, height: number, fill = ink, alpha = .92) {
   const p = game.sprite(g => {
-    g.lineStyle(1, 0xa58859, .62).beginFill(fill, alpha)
+    g.lineStyle(1, 0x91d5ff, .6).beginFill(fill, alpha)
       .drawRoundRect(-width / 2, -height / 2, width, height, theme.radius).endFill();
   }, game.ui);
   p.x = x;
@@ -91,7 +91,7 @@ export function button(game:PlayGame, text:string, x:number, y:number, width:num
     color:theme.palette.secondary,textColor:theme.palette.onSecondary},()=>{
     sound(game,'tap'); fn();
   });
-  game.sprite(g=>g.lineStyle(1,0xc09b60,.72)
+  game.sprite(g=>g.lineStyle(1,0xa9e3ff,.7)
     .drawRoundRect(-width/2+2,-height/2+2,width-4,height-4,theme.radius),b);
   return b;
 }
@@ -102,9 +102,12 @@ export function backdrop(game: PlayGame, wing: WingContext, chapterId = 'harbor'
   const available=backdropId && state.levels.some(level=>level.chapter===chapterId);
   tablePrint(game,wing,available ? backdropId : 'harbor-night',225,400,450,800,layer);
   game.sprite(g => {
-    g.beginFill(0x081a23, .32).drawRect(0, 0, 450, 800).endFill();
-    g.beginFill(0x061924, .69).drawRect(0, 0, 450, 110).endFill();
-    g.lineStyle(1, 0xd3b783, .65).moveTo(23, 108).lineTo(427, 108);
+    // The header and lower dock shade the paper illustration independently.
+    g.beginLinearGradientFill(0,0,0,800,[
+      {offset:0,color:0x0b1946,alpha:.48},{offset:.113,color:0x132c61,alpha:.52},
+      {offset:.22,color:0x19366c,alpha:.03},{offset:.62,color:0x0a1d50,alpha:.02},
+      {offset:.86,color:0x0b2152,alpha:.59},{offset:1,color:0x071945,alpha:.86}
+    ]).drawRect(0,0,450,800).endFill();
   },layer);
   return layer;
 }

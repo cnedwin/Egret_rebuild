@@ -56,7 +56,7 @@ function curledMist(){
 
 /** 原生阴影聚光灯参与高度雾的体散射。另加贴地的散射截面，让低画质仍能读出光束的方向和墙面闭塞。 */
 export function dockWeather(game:Play3DGame,walls:readonly Bulkhead[],distance:number,fullAngle:number,fogDensity:number,lampIntensity:number,title=false){
-  const fog=createVolumetricFog3D({color:0x729b90,density:fogDensity,height:.2,falloff:.28,distance:title?37:30,anisotropy:.22,sunStrength:.22,ambientStrength:.20,lightStrength:.53});
+  const fog=createVolumetricFog3D({color:0x6895bd,density:fogDensity,height:.2,falloff:.28,distance:title?37:30,anisotropy:.22,sunStrength:.22,ambientStrength:.20,lightStrength:.53});
   game.scene.addChild(fog);
   const light=createSpotLight3D({color:0xffd488,intensity:lampIntensity,range:distance,angle:fullAngle*Math.PI/360,penumbra:.94,castShadow:true});
   game.scene.addChild(light);
@@ -94,7 +94,7 @@ export function dockWeather(game:Play3DGame,walls:readonly Bulkhead[],distance:n
     return {i,a,dx:Math.sin(a),dz:Math.cos(a),reach:1.5+distance*Math.min(1,feather*2)*.78,feather};
   }).filter(ray=>ray.feather>0);
   const ramp=new Texture3D({width:2,height:1,data:new Uint8Array([255,255,255,0,255,255,255,255])},{wrapS:'clamp',wrapT:'clamp',mipmaps:false});
-  const veilInk=createUnlitMaterial3D({map:ramp,color:0x1b393b,opacity:.68,alphaMode:'blend',side:'double',depthWrite:false,fog:false});
+  const veilInk=createUnlitMaterial3D({map:ramp,color:0x1b3a5d,opacity:.68,alphaMode:'blend',side:'double',depthWrite:false,fog:false});
   const veil=new Mesh3D(veilGeo,veilInk);veil.renderOrder=-1;game.scene.addChild(veil);
   const bank=title?undefined:streetFogBank(game.app.quality==='low');
   if(bank){veil.visible=false;game.scene.addChild(bank.mesh);}

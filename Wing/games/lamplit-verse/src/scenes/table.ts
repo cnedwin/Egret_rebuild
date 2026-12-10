@@ -344,12 +344,33 @@ class Desk {
 
   fail(key:string) { sfx(this.game,'no'); this.wing.ui.toast(this.wing.text(key)); return false; }
 
+  private impression(index:number) {
+    if(index<0 || this.game.reducedMotion) return;
+    const anchor=draftPoint(index);
+    const print=this.game.sprite(g=>{
+      for(const dir of [-1,1]) {
+        for(const sy of [-1,1]) {
+          g.lineStyle(2,0xffda8d).moveTo(dir*22,sy*40)
+            .lineTo(dir*34,sy*40).lineTo(dir*34,sy*27);
+          g.beginFill(0xfff1b4).drawCircle(dir*39,sy*44,2.2).endFill();
+          g.beginFill(0xe96c45).drawEllipse(dir*28-4,sy*45,8,4).endFill();
+        }
+      }
+    },this.layer);
+    print.x=anchor.x; print.y=anchor.y;
+    print.scaleX=print.scaleY=.73;
+    this.game.tween(print).to({scaleX:1.22,scaleY:1.18,alpha:0},.39,'quadOut');
+    this.game.after(.41,()=>{if(!print.isDisposed) this.game.remove(print);});
+  }
+
   select(id:string) {
     if(!this.ready || !state.hand.includes(id)) return false;
     if(!toggleCard(id)) return this.fail('desk_limit');
     sfx(this.game,'pick');
     this.hovering=undefined;
-    this.refresh(); checkpoint(this.wing); return true;
+    this.refresh();
+    this.impression(this.drafts.findIndex(d=>d.id===id));
+    checkpoint(this.wing); return true;
   }
   draft(ids:readonly string[]) {
     if(!this.ready || state.selected.length || !ids.length || ids.length>data.runRules[0].maxSelected

@@ -559,6 +559,13 @@
         "generation"
       ],
       "prompt": "五声依次拨响，末音如铜铃留韵。"
+    },
+    {
+      "id": "keeper-night",
+      "kind": "sprite2d",
+      "label": "阿照引灯",
+      "prompt": "朱衣守灯人提灯过桥，左上留夜色，纵向 9:16。",
+      "file": "assets/keeper-night.jpg"
     }
   ]
 }

@@ -175,7 +175,9 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       const landing=predictLakeLanding(car,session.course,session.data,race.items?.seats[0]?.pendingSpin,contacts.tyreRay);
       const finalLap=car.completedLaps===race.lapGoal-1;
       const toLip=featuresFor(session.course).ramp-(car.stationM%session.course.lengthM);
-      score.mix(finalLap,finalLap && ((toLip>=0 && toLip<car.speedMps*120/session.course.track.tempo) || (car.feature.gliding && car.feature.lake)));
+      const overLake = (toLip>=0 && toLip<car.speedMps*120/session.course.track.tempo)
+        || (car.feature.gliding && car.feature.lake);
+      score.mix(finalLap, finalLap && overLake, race.countdownS>0 || race.elapsedS<.24);
       world.render(race.cars,dt,dt/Math.max(.1,game.timeScale),manual.look,landing);
       tools.render(race);hud.draw(race,controls,dt/Math.max(.1,game.timeScale),world.showingFinish,landing);
       const post=race.items?.seats[0];

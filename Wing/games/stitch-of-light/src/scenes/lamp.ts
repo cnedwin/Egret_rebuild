@@ -9,7 +9,7 @@ import { W,H } from '../stage.ts';
 interface ShadowFrame {id:string;x:number;y:number;width:number;height:number}
 interface Foot {x:number;y:number;facing?:number;visible?:boolean;rotation?:number;scaleX?:number}
 
-export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Level,mask:Sprite,glow:Sprite) {
+export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Level,glow:Sprite) {
   if(!level.arena) return undefined;
   const spec=bossOf(level.arena.bossId);
   const frames=new Map(rows<ShadowFrame>(w,'shadowParts').map(r=>[r.id,r]));
@@ -65,8 +65,8 @@ export async function hangLamp(game:PlayGame,w:WingContext,world:Sprite,level:Le
     pan.rotation=game.reducedMotion?0:-light.angle*.27;
     reflection.rotation=game.reducedMotion?0:-light.angle*.7;
     veil.alpha=.035+Math.abs(light.tilt/spec.lamp.tilt)*.19;
-    glow.x=mask.x=355-light.angle*6.4;
-    glow.y=mask.y=160+Math.abs(light.angle)*1.3;
+    glow.x=355-light.angle*6.4;
+    glow.y=160+Math.abs(light.angle)*1.3;
     for(const {node,sample} of entries) {
       const p=sample();
       node.visible=p.visible!==false;

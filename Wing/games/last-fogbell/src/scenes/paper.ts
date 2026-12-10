@@ -13,7 +13,7 @@ export function art(wing:Wing,id:string){
 import { packagedArt, lootKind } from '../data.ts';
 import { ticketTheme } from './theme.ts';
 const { palette, font, height: buttonHeight } = ticketTheme;
-export const ink = 0x091a20, gold = palette.primary, paper = palette.onSurface, muted = palette.muted, brass = 0xa07f51, mint = 0x8ed6c1;
+export const ink = 0x071525, gold = palette.primary, paper = palette.onSurface, muted = palette.muted, brass = 0xce743a, mint = 0x77eaf2;
 // Titles take a serif face. SimSun's Latin letters are monospaced, so English titles take Times New Roman. Each is
 // followed by the faces of other systems and the browser's serif; other words take Microsoft YaHei and the sans faces
 // of other systems. The face follows the language, and every setup, which a change of language runs, sets it.

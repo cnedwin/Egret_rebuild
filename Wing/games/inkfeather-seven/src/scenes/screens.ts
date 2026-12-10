@@ -76,6 +76,28 @@ export function registerScreens(w: Wing) {
       const chart = action(g,w,'chart',112,382,147,()=>go(w,'chart'));
       const box = action(g,w,'case',271,382,139,()=>enterCase('title'));
       const items = [main,chart,box];
+      // Only a deliberate tap may request immersive mode. The stage stays
+      // playable in its original bounds if the host or orientation API refuses.
+      if (navigator.maxTouchPoints && document.fullscreenEnabled && window.top === window) {
+        const wide = g.button(cn ? '横屏全屏' : 'Full screen',
+          { x:836, y:66, width:192, height:94, color:night, textColor:glow, size:24 }, () => {
+            if (document.fullscreenElement) {
+              void document.exitFullscreen().catch(() => {});
+              return;
+            }
+            void document.documentElement.requestFullscreen().then(async () => {
+              const device = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> };
+              await device?.lock?.('landscape');
+            }).catch(() => {});
+          });
+        const sync = () => {
+          wide.label.text = document.fullscreenElement
+            ? (cn ? '退出全屏' : 'Exit full') : (cn ? '横屏全屏' : 'Full screen');
+        };
+        sync();
+        document.addEventListener('fullscreenchange', sync);
+        w.scenes.scope.use({ dispose:() => document.removeEventListener('fullscreenchange', sync) });
+      }
       if (continuing) items.push(action(g,w,'newRun',422,382,130,async()=>{
         if (confirming || leaving) return;
         confirming = true;

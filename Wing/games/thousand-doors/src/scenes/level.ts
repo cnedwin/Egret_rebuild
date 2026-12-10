@@ -34,7 +34,54 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   const bossWave=!!content.waves[state.wave-1]?.boss;
   music(game,front?'front':bossWave?'boss':'lane');
   const {rules}=content;
+  // Decorative paper sparks stay behind the actors. Only an actual contact
+  // can light a rosette. Both pools live and die with this street.
+  const sparks = game.reducedMotion ? [] : Array.from({length:22},(_,i)=>
+    game.sprite(g=>{
+      g.beginFill(i%3===0?0xff5a2a:0xffcc65,.35).drawCircle(0,0,3).endFill();
+      g.beginFill(0xffecb2).drawEllipse(-.95,-1.9,1.9,3.8).endFill();
+    },game.world));
   const art=makeFightView(game,w);
+  const flowers = game.reducedMotion ? [] : [0xff6132,0xffc552,0x44e6d0,0xffc552].map(color=>{
+    const node=game.sprite(g=>{
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6, u=Math.cos(a), v=Math.sin(a);
+        const r=i%2?33:48;
+        g.beginFill(color,.94).moveTo(u*18,v*18).lineTo(u*r+v*2,v*r-u*2)
+          .lineTo(u*(r+8),v*(r+8)).lineTo(u*r-v*2,v*r+u*2).lineTo(u*18,v*18).endFill();
+        g.beginFill(0xffefb8).drawCircle(u*(r+11),v*(r+11),1.7).endFill();
+      }
+    },game.world);
+    node.visible=false;
+    return {node,life:0,span:0};
+  });
+  let paperTime=0;
+  function light(x:number,y:number,large:boolean){
+    const flower=flowers.find(f=>!f.node.visible);
+    if(!flower) return;
+    flower.life=.36;
+    flower.span=large?1.16:.68;
+    Object.assign(flower.node,{x,y,alpha:1,visible:true,scaleX:.25,scaleY:.25});
+  }
+  function flutter(dt:number){
+    paperTime+=dt;
+    sparks.forEach((s,i)=>{
+      const t=(i*.618+paperTime*(.07+.011*(i%5)))%1;
+      s.x=(i%2?44:406)+(i%6-2.5)*15+Math.sin(t*5+i)*14;
+      s.y=626-476*t;
+      s.rotation=t*85;
+      s.alpha=Math.sin(t*Math.PI)*.94;
+    });
+    for(const f of flowers) {
+      if(!f.node.visible) continue;
+      f.life=Math.max(0,f.life-dt);
+      const remain=f.life/.36;
+      f.node.scaleX=f.node.scaleY=(1-remain*remain*.84)*f.span;
+      f.node.rotation=(1-remain)*19;
+      f.node.alpha=Math.sqrt(remain);
+      f.node.visible=f.life>0;
+    }
+  }
   const preview=firstFlightPace(shownPatterns);
   let transitioning=false, finishing=0, slow=0, didHit=false, fullSalute=false;
   let encoreFlight=!front && state.phase==='encore';
@@ -164,6 +211,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     hit(id,x,y,damage,killed,last,salvo) {
       didHit=true;
       art.hit(id,x,y,damage,killed,last,salvo);
+      if(killed || salvo) light(x,y,last || !!salvo);
       if(last) {
         // The time scale slows every battlefield tween and ribbon as well as physics. The
         // hold below uses real elapsed time, so a fast automatic preview sees the same beat.
@@ -397,6 +445,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
         }
       } else world.advance(preview.slowFlight()?preview.seconds(real,game.timeScale):dt);
     }
+    flutter(dt);
     art.update(preview.slowFlight()?preview.seconds(real,game.timeScale):dt,real);
     updateRack();
     const canFire=ready();

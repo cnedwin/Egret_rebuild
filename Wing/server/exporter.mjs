@@ -289,7 +289,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     }
   }
 
-  // 1. Official Egret 7.0.6 WeChat / Douyin JSVM Adapter (Primary Canvas Reservation + Fonts + ImageBitmap + Capsule Safe-Area + Touch->Pointer)
+  // 1. Official Egret 7 WeChat / Douyin JSVM Adapter (Primary Canvas Reservation + Fonts + ImageBitmap + Capsule Safe-Area + Touch->Pointer)
   files['egret7-weapp-adapter.js'] = strToU8(generateEgret7WeappAdapterJs());
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding

@@ -124,7 +124,7 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     if (!queued) chordAt=clock+melody.window;
     queued = Math.min(melody.chord.length, queued + 1);
   }
-  function draw(dt: number) {
+  function draw(dt: number, socket?: PlayThing3D['node']) {
     clock += dt;
     feathers.draw(clock);
     const ranks = Object.values(run.weapons), count = ranks.length;
@@ -135,7 +135,7 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
     }
     ringShine = Math.max(0, ringShine - dt);
     lit = count;
-    const joint = hero.node.getObjectByName('pinion-right');
+    const joint = socket ?? hero.node.getObjectByName('pinion-right');
     const anchor = joint ?? hero.node;
     cameraAt[0] = g.camera.x;
     cameraAt[1] = g.camera.y;
@@ -154,7 +154,11 @@ export function growthView(g: Play3DGame, w: WingContext<Play3DGame>, c: Content
       // The spread tip of Moyu curves upward more steeply than Jiling's straight
       // silver mantle. Lift the outer aperture just enough to clear that primary.
       const lip = c.characters[run.characterId].model === c.hero.model ? .012 + .062 * (i / Math.max(1,nodes.length-1)) ** 2 : .012;
-      mesh.setPosition(row.x - (joint ? joint.position[0] : 0), row.y + lip - (joint ? joint.position[1] : 0), row.z - (joint ? joint.position[2] : 0));
+      // The GLB shoulder points outwards in bind space. Unlike the kit's
+      // swept wing, it gets its backwards sweep from the animated fold parent.
+      if (socket) mesh.setPosition(row.x - .17, .14 + (row.y - 1.42) * 1.68 + lip, (row.z + .36) * .19 - .12);
+      else mesh.setPosition(row.x - (joint?.position[0] ?? 0), row.y + lip - (joint?.position[1] ?? 0),
+        row.z - (joint?.position[2] ?? 0));
       mesh.setQuaternion(-ny / q, nx / q, 0, wq / q);
       if (phoneRings.length) mesh.geometry = phoneRings[Math.max(0,(ranks[i] ?? 0)-1)];
       mesh.material = i < count ? bright : dark;

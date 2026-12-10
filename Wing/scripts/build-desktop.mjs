@@ -20,6 +20,46 @@ import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
+// Mini-game exports bake extra files into assets. The desktop distribution includes the originals once.
+function isTemplateFile(name) {
+  return (
+    !name.split(path.sep).includes('.wing') &&
+    !/(?:^|[\\/])assets[\\/](?:atlas-0\.(?:json|png)|[^\\/]+\.baked\.png)$/.test(name)
+  );
+}
+
+function gameFiles(root) {
+  return fs
+    .readdirSync(root, { recursive: true })
+    .filter(name => fs.statSync(path.join(root, name)).isFile())
+    .sort();
+}
+
+// Check the extracted payload, including unexpected files, before the same installer can be published.
+export function verifyInstalledTemplates(installed, setup) {
+  const games = path.join(ROOT, 'games');
+  const output = path.join(installed, 'games');
+  const expected = gameFiles(games).filter(isTemplateFile);
+  const actual = gameFiles(output);
+  const extra = actual.find(name => !isTemplateFile(name));
+  if (extra) throw new Error('Unexpected generated file in installer: ' + extra);
+  if (!expected.length || actual.length !== expected.length) throw new Error('Installed game file count differs');
+  let gameBytes = 0;
+  for (const [index, name] of expected.entries()) {
+    const source = fs.readFileSync(path.join(games, name));
+    if (actual[index] !== name || !source.equals(fs.readFileSync(path.join(output, name)))) {
+      throw new Error('Installed template differs: ' + name);
+    }
+    gameBytes += source.length;
+  }
+  // Preserve the original shell allowance and account for the offline games separately.
+  const bytes = fs.statSync(setup).size;
+  if (bytes <= 25 * 1024 ** 2 || bytes >= 95 * 1024 ** 2 + gameBytes) {
+    throw new Error('Installer outside its size budget: ' + bytes + ' bytes');
+  }
+  return expected.length;
+}
+
 function findCscCompiler() {
   const candidates = [
     'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
@@ -78,8 +118,8 @@ export async function buildWindowsDesktopPackages() {
 
   console.log('🪽 [1/4] 正在组装免 Node 环境便携工作台与内置白鹭运行时...');
   for (const folder of ['bin', 'server', 'public', 'dist', 'games', 'vendor']) {
-    copyDirRecursive(path.join(ROOT, folder), path.join(stageDir, folder), (_p, ent) => {
-      return ent.name !== '.wing';
+    copyDirRecursive(path.join(ROOT, folder), path.join(stageDir, folder), (file, ent) => {
+      return ent.name !== '.wing' && (folder !== 'games' || isTemplateFile(path.relative(ROOT, file)));
     });
   }
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(stageDir, 'package.json'));

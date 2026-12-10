@@ -1,5 +1,17 @@
 # Tidelight · Egret Wing template
 
+## Playing and editing the 7.2.1 edition
+
+Tap the angled mirror on the water to send light to the crystal. The beacon follows, three stars fly to the counter and a piece of the moon joins the chart. The grid appears in the second puzzle. Turn the lower movable mirror first, then the upper mirror. Undo reverses a turn. Reopening a solved plate offers **View stars** to return to its result.
+
+Paper layers form the coast. Coral mounts mark the mirrors. The first desk hides its backing while keeping the real cell coordinates. For each replacement painting, cut the 480×800 image into three columns and five rows of 160×160 tiles using the panels table. All 60 tiles reassembled into the four decoded paintings pixel for pixel.
+
+The six cues adapt the [Ode to Joy theme from Beethoven’s Ninth Symphony](https://imslp.org/wiki/Symphony_No.9%2C_Op.125_%28Beethoven%2C_Ludwig_van%29), movement IV, Schott 1826, plate 2322. There are 19 interaction effects. These are public-domain scores. No commercial recording was sampled.
+
+On 2026-12-10 the standalone file ran in headless Edge 158 on Windows and with automated touches in Chrome 158 on a Galaxy Z Fold7 running Android 17. Two puzzles yielded six stars and two tiles. Undo restored zero moves in the second puzzle. Reloading preserved the result and allowed entry to puzzle three. Of 392 intervals, the longest was 99.4 ms during the first transition to results. Foreground animation frame callbacks over about 6.8 seconds per run had a p95 of 16.7 ms. This check excludes GPU execution times, full campaigns and listening tests.
+
+## Gameplay
+
 Tidelight (潮光显影) is a portrait light-path puzzle. On a glass worktable the player turns, places and moves silver mirrors and splitting prisms, pushes salt stones along their rails, and sends coloured light through colour filters and paired tide gates until every crystal receives exactly its colour. Red, green and blue mix as bits, so a gold crystal needs red and green and nothing else. When the last crystal lights, the light runs back along the route that fed it, the board develops into a square glass plate, and the plate is filed into its chapter's painting; fifteen plates make a painting and four paintings make the final polyptych. A level has no timer and no lives: a solver proves the shortest solution of every level, and that number is the three-star target. Counted from the files: 4 chapters, 60 levels (15 per chapter), 60 plates, 4 paintings and 4 backdrops, 180 stars, 8 kinds of piece (beacon, crystal, silver mirror, prism, colour filter, tide gate, salt stone, reef wall), 7 light colours, boards of 5×5 to 7×7, 9 content tables and the 12 systems of `plan.json`. The stage is 450×800 portrait and plays with touch, mouse, keyboard and gamepad.
 
 ## The wow moment
@@ -127,7 +139,7 @@ Each check key is sent every frame through `wing.state` by `reportForScene` in `
 | `panels` | 60 | a plate's place | `id`, `level`, `chapter`, `col`, `row`; optional `slot` |
 | `optics` | 8 | a kind of piece | `id`, `zh`, `en`, `slot`, and the spoken words of that piece (`darkZh`/`darkEn`, `missingZh`/`missingEn`, `excessZh`/`excessEn`, `fixedZh`/`fixedEn`, `socketZh`/`socketEn`, `risingZh`/`risingEn`, `fallingZh`/`fallingEn`, `passZh`/`passEn`, `inputZh`/`inputEn`, `outputZh`/`outputEn`, `pairZh`/`pairEn`, `exitZh`/`exitEn`, `railZh`/`railEn`, `pushZh`/`pushEn`); `socketSlot` (prism), `shellSlots` (gate) |
 | `spectra` | 7 | a light colour | `mask`, `zh`, `en`, `hex`, `marks`, `hz` |
-| `strings` | 63 | an interface word or line | `id`, `zh`, `en` |
+| `strings` | 64 | an interface word or line | `id`, `zh`, `en` |
 | `credits` | 4 | a credits line | `role`, `roleEn`, `name`, `nameEn` |
 | `sounds` | 19 | a synthesized sound | `id`, `recipe` |
 | `music` | 6 | a score | `id`, `play` (`mood`, `seed`, `tempo`, `bars`), `intensity`, `notes` (`beat`, `length`, `midi`, `voice`, `strength`, `pan`), `ending`, `finale`, `fittings` |
@@ -219,7 +231,7 @@ Each chapter after the first brought one element, and each arrived the same way.
 2. `mountArt` in `scenes/art-slots.ts` names each fixed slot as a literal and handles the plates as the `plate-` family (with the `plate` slot as the family's default picture), because Wing indexes literal slot names and family prefixes. Any other declared name is loaded from `wing.slots`. `node scripts/check-release-art.mjs` checks that every picture is a PNG, the icon is square, and every `slot2d` call in `src/` names a declared slot or family.
 3. `tests/release.test.ts` checks that every backdrop, painting, plate, piece and fixed mark has a declared PNG.
 4. Sounds are the 19 recipes in the `sounds` table, each with an `sfx-<id>` slot whose `sounds` list names it; a file there replaces the synthesized sound. A `music` row's `fittings` can give a sound a different recipe while that score plays. `sfxGain` sets their volume.
-5. Music: each scene plays a `music` row: the chapter's score on the worktable, `folio` on the chart and results, `daybreak` for the paintings and the polyptych. The engine's own song for the row's `play` starts first, then `encodeScore` renders the row's `notes` (with `ending`, or `finale` at the end) at the row's `play.tempo` to stereo PCM for an engine music bus; `daybreak` runs at 76 beats a minute. A file in the single `audio_bgm` slot, `theme-bgm`, replaces all of it for the whole session.
+5. Use the chapter music row for the desk, folio for charts and results, and daybreak for paintings. The default transport plays only stereo PCM from encodeScore. A theme-bgm override replaces the score for the session. Gameplay remains available after a decode failure.
 
 ### Change a number and check it
 
@@ -267,7 +279,7 @@ The `balance` line reports `winRate` (1, that is 12 of 12) beside the counts `op
 | Interface | `theme` through `wing.ui.theme`, one primary per screen, disabled buttons that say why, every cell named for screen readers |
 | Phone | portrait 450×800, thumb-side keys, drag or tap-tap for every move |
 | New player | level 1 has one turnable mirror and one line, *Tap the mirror to bend gold light into the crystal.*; each chapter's first level teaches one thing |
-| Music and sounds | six scores (engine song plus a rendered score), 19 sounds with a slot each, one `theme-bgm` for a session-wide track |
+| Music and sounds | six rendered arrangements, 19 sounds with a slot each, one `theme-bgm` for a session-wide track |
 | Calm | `game.reducedMotion`: no photons, crest, shake, hit-stop or bursts; returns and plates light in place |
 | Credits | the `credits` table names the AI in both languages for each role; a creator replaces `name` and `nameEn` |
 | Store page | `release.json`: version 1.0.0, name, summary, description, six keywords per language |
@@ -300,11 +312,11 @@ The `balance` line reports `winRate` (1, that is 12 of 12) beside the counts `op
 | `game.gestures`, `game.onTap`, `game.button`, `game.keys`, `game.hints` | drags, taps, keys, key hints | `scenes/desk.ts`, `scenes/level.ts`, `scenes/folio.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop` | motion and feedback | scenes |
 | Graphics `blendMode`, `renderEffect`, `clipRect`, `game.mix` | additive light, dyed sprites, cropped plates, colour blends | `scenes/beam.ts`, `scenes/chrome.ts` |
-| `game.sfx`, `game.music`, `createBrowserAudio` | sounds, the engine song, the rendered score on a music bus | `audio.ts`, `score-player.ts` |
+| `game.sfx`, `game.music`, `createBrowserAudio` | sounds, the creator override, the rendered score on a music bus | `audio.ts`, `score-player.ts` |
 | `game.browser.loadTexture`, `game.image` | pictures decoded before a scene shows | `scenes/screens.ts`, `scenes/presentation.ts`, `scenes/art-slots.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `autoplay.ts` |
 | `game.sprite`, `text`, `rect`, Graphics | drawing | scenes |
 
 ## How it was made
 
-Tidelight was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI running on the local machine (`synthesizedBy` in `wing.project.json`), from the written brief kept there as `brief`, on Egret Engine 7.0.6. The agent wrote the design document (`design.md`) and a plan of eight milestones (`plan.json`, all marked done in `wing.project.json`), built each milestone against the rule tests and the solver, and checked the game in browser playtests (pictures in `.wing/shots/`). `design.md`'s 验收 keeps the per-level pars, the balance table and the browser reviews. The same agent drew the pictures from the style frame `assets/style.png` and wrote the sound recipes and the scores. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.
+The first edition used Egret 7.0.6. The original brief and milestones remain in wing.project.json and plan.json. The 7.2.0 edition combines new illustrations made with OpenAI image generation and programmatically drawn interface elements and effects. Template code, illustrations and arrangements are provided under Apache-2.0.

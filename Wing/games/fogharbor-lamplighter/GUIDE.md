@@ -1,5 +1,15 @@
 # Fogharbor Lamplighter · Egret Wing template
 
+## Playing the 7.2.1 edition
+
+Choose Set sail, or drag from the left on a fresh save. Steer with WASD, arrows or a drag and watch Cen raise the lamp near the first moth. Tap Cen in the camp roster for a 2.3-second preview. A standalone touch browser with fullscreen support offers landscape mode in the space reserved for New voyage.
+
+The illustrated pier, tidal compass floor and portrait use `front-pier`, `bank-floor` and `hero-cen`. The built-in Cen uses a hierarchical 2D rig in battle. Knees, cape, reel and lantern follow each stride. A replacement portrait uses the creator’s picture with the original motion path. The other two keepers retain their own art and actions.
+
+Combat advances 30 times per second. The rig interpolates the last completed stride at display cadence. Drifting fog, shafts, ripples and foreground rain occupy separate layers. Contact sparks follow hit events. Ordinary contact can freeze play for 18 ms, spaced over 420 ms apart. Reduced motion suppresses those stops, sparks and weather drift.
+
+The six loops are new instrumental arrangements of the traditional shanty *Drunken Sailor*, rendered from the [public-domain score](https://www.gutenberg.org/files/20774/20774-h/20774-h.htm) in R. R. Terry’s *The Shanty Book*, part I (1921), no. 14, pp. 30–31. No modern recording was sampled.
+
 Fogharbor Lamplighter (雾港借火人) is a landscape survivors-like. Fog has swallowed the harbor bells, and the last ferry can only count lights. The player carries the harbor's last living lamp onto the seabed left by the ebb and, for ten minutes, leads a growing horde of fog creatures away from it. The keeper only walks; the tools attack by themselves. Defeated foes drop salt stars, and every level offers three blueprints: a new weapon, a higher rank of one already carried, a passive item, or a supply. A weapon at its top rank that meets its paired passive evolves. An elite arrives every two minutes, the Silent Bellwhale surfaces at 09:00, and the ferry docks at 10:00 only if the lamp is still lit and the whale has fallen. Coins picked up on the voyage go back to the lamp shed for permanent upgrades, two more keepers and a second harbor. Counted from the files: 3 keepers, 2 harbors with 5 landmarks each, 5 rings of seabed, 10 one-minute waves, 6 ordinary enemies, 4 elites and a boss, 7 surges of 240 placed foes, 8 weapons with 5 ranks, 8 passives with 3 ranks, 8 evolutions, 3 supplies, 6 kinds of pickup, 8 camp stations with 5 ranks, 20 content tables and the 17 systems of `plan.json`. The stage is 960×540 landscape and plays with keyboard, gamepad, touch and mouse.
 
 ## The wow moment
@@ -71,7 +81,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/session.ts` | Saving (`saveGame`, `launch`, `finishGame`, `buyAtCamp`, `outfit`, `takeDraftCard`), loading (`loadSession`), `goto`, analytics context |
 | `src/autoplay.ts` | The demo and the balance players: `steer`, `chooseAutoplayCard`, `autoplayRescue`, `voyagePlaybackSpeed`, `followDischarge` |
 | `src/input.ts` | Keys, pads and the floating stick (`bindStick`, `movement`) |
-| `src/audio.ts`, `src/music.ts` | `prepareAudio`, `sfx`, `speakKeeper`; `playScore` (synthesized score or a slot's file) |
+| `src/audio.ts`, `src/music.ts` | `prepareAudio`, `sfx`, `speakKeeper`; `playScore` plays a scene or global slot |
 | `src/artSlot.ts`, `src/actorArt.ts` | Pictures by family (`wing.asset`) and actors (`wing.slot2d`) |
 | `src/scenes/screens.ts` | Registers `title`, `replace`, `camp`, `roster`, `chart` and `end` |
 | `src/scenes/field.ts` | Registers `field`: the fixed-step loop, events into sound and motion, painting, the demo's speed |
@@ -175,7 +185,7 @@ Each check key is sent every frame through `wing.state` (`report()`, plus `scene
 | `evolutions` | 8 | an evolved weapon | `id`, `weapon`, `passive`, `zh`, `en`, `slot`, `damage`, `cooldown`, `range`, `targets`, `pierce`, `radius`, `secondRadius`, `interval`, `duration`, `lanes`, `laneSpacing`, `firstDamage`, `strongDamage`, `chargeSeconds` |
 | `metaUpgrades` | 8 | a camp station | `id`, `zh`, `en`, `slot`, `stat`, `amount`, `basePrice`, `maxRank`, `unit`, `statZh`, `statEn`; optional `atTicketDesk` |
 | `soundEffects` | 46 | a synthesized sound | `id`, `recipe` |
-| `scores` | 9 | a synthesized score | `id`, `mood`, `tempo`, `seed`, `intensity`; optional `slot` |
+| `scores` | 9 | a scene cue | `id`, `mood`, `tempo`, `seed`, `intensity`; `slot` |
 
 `runRules` groups its columns by purpose: the clock and body (`duration`, `hp`, `accelSeconds`, `brakeSeconds`, `heroRadius`, `contactGrace`, `hitFlash`, `knockback`, `eliteKnockback`, `bossKnockback`, `maxWalkSpeed`, `minCooldownFactor`), stars and levels (`absorbRadius`, `gemStartSpeed`, `gemTopSpeed`, `gemAcceleration`, `gemCap`, `levelBase`, `levelStep`, `lateLevelStart`, `lateLevelStep`, `slowSeconds`, `slowFactor`, `weaponSlots`, `passiveSlots`), the crowd (`foeCap`, `strongCap`, `spawnMargin`, `openingEnemy`, `openingX`, `openingY`, `formationReserveSeconds`, `formationTelegraph`, `formationSafeRadius`, `formationLaneHalfWidth`, `formationSpacing`, `netSpacing`, `bossEnrageFraction`), the evolution and discharge (`evolutionZoomAt`, `evolutionZoom`, `evolutionSlow`, `evolutionReleaseAt`, `evolutionEnd`, `chargeThreshold`, `chargeStrongRange`, `chargeWindup`, `chargeSweep`, `pressureRadius`, `galaxySeconds`), money and rescue (`winBonus`, `coinChance`, `dropCellSize`, `reviveHpFraction`, `reviveProtection`, `reviveRadius`) and the opening and demo (`tutorialDistance`, `tourSeed`, `returnSeed`). Experience to the next level is `levelBase + levelStep × (L − 1) + lateLevelStep × max(0, L − lateLevelStart)²`, that is 6, 10, 14… up to level 22, then growing faster.
 
@@ -254,7 +264,7 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 1. Add a `maps` row: `id`, names, `width` and `height` of the inner ring, `expandEvery`, `expandWidth`, `expandHeight`, `rings`, `price`, the pictures `sky` (the far background), `floor` (tiled and mirrored) and `chart` (its page in the chart office), `music` (a `scores` id), `spawnRotation` (0, 90, 180 or 270), `leadingSides`, `stepSound`, `washColor`, `washAlpha`, `routeZh`/`routeEn`, and optionally `atTicketDesk`.
 2. Add its `landmarks`: `map`, `x`, `y` from the centre, `radius` (0 to walk through, otherwise a solid circle for the keeper and every foe), `ring` (when the tide reveals it), `slot` (`mark-<name>`), `chartPin` (its place on the chart, in a 950×540 frame), `artWidth`, `artOffsetY`. Surge places avoid solid landmarks.
 3. The pale starting plate that brightens as the keeper walks away is tied to the slots `mark-station` and `mark-track` in `scenes/shore.ts`. The chart office shows two harbors a page.
-4. For new music add a `scores` row (`mood`, `tempo`, `seed`, `intensity`) and, for a recorded loop, an `audio_bgm` slot named `bgm-<name>` in its `slot`.
+4. For each new cue in `scores`, set `slot` to an `audio_bgm` file slot named `bgm-<name>`.
 5. Raise `maps` and `landmarks` in `plan.json`; `tests/maps.test.ts` shows the checks for the dock.
 
 ### Add or replace a picture or a sound
@@ -263,7 +273,7 @@ How the rows connect: a keeper's `starter` names a weapon; a weapon's ranks are 
 2. Code reaches pictures through `wing.asset`, `wing.slot2d` and `game.image`. `artSlot.ts` and `actorArt.ts` spell each family's prefix as a literal, because Wing reads these families when it exports an editable template: `gear-`, `part-`, `super-`, `supply-`, `bench-`, `chart-`, `bank-`, `dock-`, `gem-`, `mark-`, and for actors `hero-`, `foe-`, `elite-`, `boss-`, `purse-`. Other names still load through the last branch; name a new picture in its family where one fits.
 3. `tests/release.test.ts` checks that every table `slot` and each harbor's `sky`, `floor` and `chart` is a declared `sprite2d`, and that the icon is a PNG. `node checks/release-media.mjs` checks the shipped files themselves: a 512×512 icon, twelve WAV voices and six OGG loops.
 4. Sounds are the 46 recipes in `soundEffects`, defined with `game.sfx.define`. Each has one `audio_sfx` slot whose `sounds` list names it (`sfx-wire` covers `chain`, `sfx-step` covers `bank`, `sfx-dock-step` covers `dock`); a file there replaces the synthesized sound. The test checks that every recipe is covered.
-5. Music: each moment plays a `scores` row: `front` on the title, `camp` in the shed and offices, the harbor's own score on the seabed, `surge` while an elite is alive, `whale` from the whale's warning, `lost` on the relight panel, and `won`, `missing` or `lost` on the receipt. Seven rows name an `audio_bgm` slot, and six slots ship an OGG loop (`bgm-bank`, `bgm-dock`, `bgm-surge`, `bgm-whale`, `bgm-berth`, `bgm-fog`) that `playScore` plays in place of the synthesized score, falling back if the file fails. `theme-bgm` ships empty: a file there replaces all the game's music for the whole session, because Wing plays any slot whose id ends in `-bgm` throughout. Name a new per-moment slot `bgm-<name>` so it stays per moment.
+5. Music: each moment plays a `scores` row: `front` on the title, `camp` in the shed and offices, the harbor's own score on the seabed, `surge` while an elite is alive, `whale` from the whale's warning, `lost` on the relight panel, and `won`, `missing` or `lost` on the receipt. Nine states share six OGG loops. A global `theme-bgm` takes priority. Failed overrides fall back to the scene loop. If neither loads, effects remain available. All 46 sound recipes were retuned. The twelve bilingual voice clips are unchanged.
 6. Voices: twelve `audio_voice` WAVs in Mandarin and English. `speakKeeper` plays `voice-<keeper>-out` at departure and `-fuse` at each evolution, with `-en` in English, unless the voice volume is zero.
 
 ### Change a number and check it
@@ -330,7 +340,7 @@ At this revision all three pass: `node checks/release-media.mjs`, and, with `WIN
 | Interface | `harborTheme` through `wing.ui.theme`, Wing's dialogs re-laid by `fitShellViews`, one primary per screen, disabled buttons that say why |
 | Phone | floating stick on the left half, a second finger free to pause, 76-unit secondary buttons, landscape |
 | New player | movement key hints until the keeper walks 12 units or 9 s pass; along the bottom, the keeper's departure line, then short lines on automatic attacks and on picking up stars |
-| Music and sounds | nine synthesized scores, six recorded loops, one empty `theme-bgm` for a session-wide track, 46 synthesized sounds with a slot each, twelve voiced lines |
+| Music and sounds | 9 cues, 6 shanty arrangements, 46 replaceable effects and 12 voice lines |
 | Calm | `game.reducedMotion`, from Wing's setting or the system preference: a still camera, a static seal, no discharge lines, rings, tails or kill popups, no shakes or hit-stops |
 | Credits | the `credits` table names the AI and leaves room for the creator |
 | Store page | `release.json`: version 1.0.0, name, summary, description, six keywords per language |
@@ -368,11 +378,11 @@ All but `weapon_evolved` and `encounter_defeated`, which carry their id and the 
 | `game.browser.pointer`, `game.keys`, `game.pointer`, `game.onTap`, `game.hints` | a stick that never claims taps, keys and pads, taps, key hints | `input.ts`, scenes, `scenes/fieldHud.ts` |
 | `game.view`, `game.world`, `game.ui`, `clipRect` | the camera, world and interface layers, the seabed's edge | `scenes/field.ts`, `scenes/shore.ts` |
 | `game.tween`, `burst`, `shake`, `hitStop`, `flash`, `toast` | motion and feedback | scenes |
-| `game.sfx`, `game.music` | synthesized sounds and scores | `audio.ts`, `music.ts` |
+| `game.sfx`, `game.music` | effects and music volume | `audio.ts`, `music.ts` |
 | `game.timeScale`, `game.random`, `game.reducedMotion` | demo speed, a new voyage's seed, calm play | `scenes/field.ts`, `session.ts` |
 | `game.show` | Wing's dialogs in stage units | `scenes/shellViews.ts` |
 | `game.sprite`, `text`, `rect`, Graphics | drawing | scenes |
 
 ## How it was made
 
-Fogharbor Lamplighter was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI running on the local machine (`synthesizedBy` in `wing.project.json`), from the written brief kept there as `brief`, on Egret Engine 7.0.6. The agent wrote the design document (`design.md`) and a plan of nine milestones (`plan.json`, all marked done in `wing.project.json`), built each against the rule and balance tests, and checked the game in browser playtests (pictures in `.wing/shots/`). `design.md`'s 验收 keeps a dated record of each milestone's measurements, including those still open, and `checks/` keeps the media, browser and device checks it describes. The same agent drew the pictures from the style frame `assets/style.jpg`, wrote the sound and score recipes and the six music loops, and synthesized the twelve voice lines in Mandarin and English. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.
+Original edition. Fogharbor Lamplighter was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI running on the local machine (`synthesizedBy` in `wing.project.json`), from the written brief kept there as `brief`, on Egret Engine 7.0.6. The agent wrote the design document (`design.md`) and a plan of nine milestones (`plan.json`, all marked done in `wing.project.json`), built each against the rule and balance tests, and checked the game in browser playtests (pictures in `.wing/shots/`). `design.md`'s 验收 keeps a dated record of each milestone's measurements, including those still open, and `checks/` keeps the media, browser and device checks it describes. The same agent drew the pictures from the style frame `assets/style.jpg`, wrote the original release’s sound and music recipes, and synthesized the twelve voice lines in Mandarin and English. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.

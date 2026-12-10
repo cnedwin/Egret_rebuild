@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Play twelve Wing templates on Egret Engine 7.2.1",
+    "body": "Wing 0.10.0 uses the bundled Studio build for all seven 2D and five 3D games. Try a game offline, then fork it to edit or choose a different engine. Preview, source export and standalone HTML use the same runtime. Existing projects keep their choice. The Windows installer checks the shipped files and leaves generated mini-game atlases out."
+  },
+  "zh": {
+    "title": "在 Wing 中用白鹭引擎 7.2.1 试玩 12 款模板",
+    "body": "Wing 0.10.0 的七款 2D 和五款 3D 游戏统一使用内置的 Studio 构建。可以先离线试玩，再创建个人副本进行编辑或切换引擎。预览、源码导出和独立 HTML 使用同一套运行时，已有工程保留原来的选择。Windows 安装包在发布前核对随包文件，并排除小程序导出产生的临时图集。"
+  }
+}
