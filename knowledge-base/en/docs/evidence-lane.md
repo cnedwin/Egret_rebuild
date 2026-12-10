@@ -22,6 +22,7 @@ A recorded hash proves one thing: these are the bytes that were checked. It does
 | `check-boundaries` | Package dependency direction, approved import edges, DOM-free core |
 | `check-spine-content` | Optional Spine dependency and its notice |
 | `check-type-lanes` | Consumers of fourteen features compile, and fail, exactly as recorded |
+| `check-api-compatibility` | No public entry, name or member is gone unless the base deprecated it ([policy](version-and-deprecation-policy.md)) |
 | `check-types` | The remaining public type fixtures and their diagnostics |
 | `test` | Every behavior test file outside the evidence lane |
 | `verify-spine-f2-source` | The Spine experiment source |

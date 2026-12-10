@@ -124,7 +124,7 @@ await engine.dispose();
 
 新默认使用`on`、typed AssetRef、Scope、ESM和Engine服务。旧`addEventListener(type, listener, thisObject, ...)`、`RES`静态入口、namespace/全局脚本、EXML、旧Tween计时及内部字段访问由迁移器识别；已支持的旧行为在`/compat`保留必要适配。事件remove不能每次bind生成新函数，handler/thisObject/capture身份必须稳定。既有有限RES证据不建立全部历史资源调用的一对一方法映射。
 
-兼容分别核查公共类型、模块/打包解析、外部行为及工程/资源/桥接格式。稳定接口的语义变化也算破坏性变更，发布迁移规则与弃用信息；experimental明确标注，不成为永久默认示例。初期三个公共包可以锁步发布，projectSchema、resourceFormat、bridgeProtocol和toolProtocol各自独立版本与兼容范围。
+兼容分别核查公共类型、模块/打包解析、外部行为及工程/资源/桥接格式。稳定接口的语义变化也算破坏性变更，发布迁移规则与弃用信息；experimental明确标注，不成为永久默认示例。初期三个公共包可以锁步发布，projectSchema、resourceFormat、bridgeProtocol和toolProtocol各自独立版本与兼容范围。从7.2起，[公共API的版本与弃用](version-and-deprecation-policy.md)规定各类发布可以改变什么、名字如何弃用和移除，以及拒绝未经弃用就移除的检查。
 
 R008/V006的完整迁移、持续编辑、目标发布和更新仍是首个完整发布目标；保留名字或通过类型检查都不能替代它。规范验收覆盖多个Engine隔离、尺寸/排序、once重入、取消竞态、Scope迟到、租约共享、颜色/坐标与旧工程对照，见[工程结构门槛](工程技术架构与项目结构.md)。
 

@@ -9,7 +9,8 @@ if (new Set(options).size !== options.length || options.some(option => option !=
 const withoutTests = options.includes("--no-tests");
 // Keep source-boundary, type and behavior checks in one fail-fast sequence. A check written against
 // one exact set of product bytes is evidence, listed in tools/lib/evidence-lane.mjs; it never runs here.
-const gates = [...(options.includes("--no-build") ? [] : ["build"]), "check-boundaries", "check-spine-content", "check-type-lanes", "check-types", ...(withoutTests ? [] : ["test"]), "verify-spine-f2-source"];
+// check-api-compatibility compares the public names and members with those of the base commit (EGRET_METADATA_BASE).
+const gates = [...(options.includes("--no-build") ? [] : ["build"]), "check-boundaries", "check-spine-content", "check-type-lanes", "check-api-compatibility", "check-types", ...(withoutTests ? [] : ["test"]), "verify-spine-f2-source"];
 if (gates.some(script => EVIDENCE_TOOLS.includes(script))) throw new Error("An evidence tool cannot be a merge gate");
 for (const script of gates) {
   console.log(`VERIFY ${script}`);

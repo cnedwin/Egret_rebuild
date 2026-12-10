@@ -19,7 +19,7 @@ Keep each contribution focused. Explain the problem, resulting behavior, affecte
 
 Use Issues and PRs for repository contributions. A proposal's recorded status changes only after review; a draft or successful build is not a completed product feature. Maintain technical discussion around the problem, evidence and tradeoffs.
 
-A change that readers should hear of adds its changelog entry as a file, `changes/<name>.json`, rather than editing the two changelogs: `{ "date": "YYYY-MM-DD", "en": { "title", "body" }, "zh": { "title", "body" } }`. Two pull requests then never write the same lines. `node tools/changelog.mjs` checks the waiting entries, and the tests run it; `node tools/changelog.mjs --fold` moves them into both changelogs, newest first, in a change of its own.
+A change that readers should hear of adds its changelog entry as a file, `changes/<name>.json`, rather than editing the two changelogs: `{ "date": "YYYY-MM-DD", "en": { "title", "body" }, "zh": { "title", "body" } }`. Two pull requests then never write the same lines. An entry that deprecates or removes public API also lists it under `deprecated` or `removed`; see [versions and deprecation](knowledge-base/en/docs/version-and-deprecation-policy.md). `node tools/changelog.mjs` checks the waiting entries, and the tests run it; `node tools/changelog.mjs --fold` moves them into both changelogs, newest first, in a change of its own.
 
 ## Reproducing existing core checks
 

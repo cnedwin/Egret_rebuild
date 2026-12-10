@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Versions and deprecation of the public API",
+    "body": "From 7.2, the published `@egret/*` packages follow semantic versioning: a patch release only fixes, a minor release adds and deprecates, and removals wait for a major release. A public entry, name or member is removed only after it has shipped with a `@deprecated Since X.Y.Z.` tag that names its replacement, for at least one minor release and six months. `createMouseInput` and `createBitmapButton`, deprecated before this policy, count their window from 7.2.0.\n\nA changelog entry may now list the APIs it deprecates or removes under `deprecated` and `removed`; a fold prints them as a Deprecated / Removed part of the entry. `node tools/check-api-compatibility.mjs` asks the compiler for the public names and members of every package entry, in the base commit and in the working tree, and refuses a removal that the base did not deprecate, a new deprecation without its version and replacement, and either one without its announcement. It runs in verify, the push hook and incremental feedback. See [versions and deprecation](docs/version-and-deprecation-policy.md)."
+  },
+  "zh": {
+    "title": "公共 API 的版本与弃用",
+    "body": "从 7.2 起，发布的 `@egret/*` 各包遵守语义化版本：修订版只做修复，次版本做新增和弃用，移除要等到主版本。公共入口、名字或成员必须先带着写明替代者的 `@deprecated Since X.Y.Z.` 标记发布至少一个次版本并经过六个月，才能移除。在本规则之前已弃用的 `createMouseInput` 和 `createBitmapButton`，弃用期从 7.2.0 算起。\n\n更新日志条目现在可以在 `deprecated` 和 `removed` 中列出它弃用或移除的 API，折叠时印成该条目的“弃用 / 移除”部分。`node tools/check-api-compatibility.mjs` 向编译器询问基准提交和工作区中每个包入口的公共名字和成员，拒绝基准未弃用的移除、没有写版本号和替代者的新弃用，以及未经公布的弃用或移除。它在 verify、推送钩子和增量反馈中运行。见[版本与弃用](docs/version-and-deprecation-policy.md)。"
+  }
+}

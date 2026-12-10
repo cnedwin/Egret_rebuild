@@ -1,0 +1,121 @@
+# Versions and deprecation of the public API
+
+English | [简体中文](../../Cns/docs/version-and-deprecation-policy.md)
+
+From 7.2, every release of the `@egret/*` packages follows the rules below, and a change that removes public API without them is refused before it can merge. A game that builds against one 7.x release keeps building against later 7.x releases. A name goes away only in a major release, after it has shipped deprecated, with its replacement named, for at least one minor release and six months.
+
+## What the public API is
+
+A release publishes five packages to npm under one version: `@egret/contracts`, `@egret/runtime`, `@egret/engine`, `@egret/project` and `@egret/spine`. Their public API is:
+
+- every entry in a package's `exports` map, such as `@egret/engine` or `@egret/engine/web/pointer`;
+- every name an entry exports, as its built declarations present it;
+- every public or protected member of those names: the properties and methods of a class and its static members, the members of an interface, of an object type, of an enum and of an exported object such as a table of limits. A subclass sees protected members, so they count.
+
+Outside the public API are the package-private `#` imports, files under `dist/` that no entry names, private members (`private` and `#name`), members keyed by a module's own unique symbol (type brands, which no consumer can name), and members that only the language's library declares, such as the methods of `String` on a branded string. The browser bundles `@egret/2d` and `@egret/3d` are built from the engine's entries under the same version and follow the engine.
+
+## Semantic versioning in 7.x
+
+| Release | May contain | Must not contain |
+| --- | --- | --- |
+| Patch, 7.x.Z | Fixes. A public type changes only as a correction, so that the declaration says what the code already does. | New entries, names or members; deprecations; removals; any other type change |
+| Minor, 7.Y.0 | What a patch may contain; new entries, names and members; new optional parameters and options; deprecations | Removals and other breaking changes |
+| Major, 8.0.0 | Removals and other breaking changes, each after its deprecation window | A removal whose window has not passed |
+
+A breaking change is one after which consumer code that compiled, or ran as documented, against the previous release no longer does. Examples are removing an entry, a name or a member; making a value type-only; adding a required parameter or option; narrowing what a parameter accepts or widening what a result may be; and changing documented behaviour. The project, resource, bridge and tool formats keep their own versions and compatibility ranges, as the [public API design](public-api-design-and-naming.md) describes under "Compatibility and versions".
+
+## Deprecation
+
+A public name or member is deprecated with a JSDoc `@deprecated` tag on its declaration. The tag starts with the version that first ships the deprecation and names what to use instead, in code:
+
+```ts
+/**
+ * @deprecated Since 7.2.0. Use `newName` of `@egret/engine/ui` instead.
+ */
+export function oldName(): void;
+```
+
+When nothing replaces it, the tag says so: `@deprecated Since 7.2.0. No replacement: <the reason>.` Tags are source comments and, like all of them, are written in English.
+
+- Deprecations ship in minor releases.
+- A deprecated name or member keeps working, and keeps its tests, until it is removed. Its documentation points to the replacement.
+- It may be removed once both hold: it has shipped deprecated in at least one minor release, and six months have passed since that release. The removal ships in the next major release.
+- `createMouseInput` and `createBitmapButton` of `@egret/engine/web/input` were deprecated before this policy, and their tags name no version. Their window counts from 7.2.0, the first release under this policy.
+
+## Announcing deprecations and removals
+
+A change that deprecates or removes public API lists it in its changelog entry, `changes/<name>.json`, beside `date`, `en` and `zh`:
+
+```json
+{
+  "date": "2026-12-10",
+  "en": { "title": "…", "body": "…" },
+  "zh": { "title": "…", "body": "…" },
+  "deprecated": [
+    {
+      "entry": "@egret/engine/ui",
+      "name": "OldControl.press",
+      "since": "7.2.0",
+      "replacement": { "entry": "@egret/engine/ui", "name": "OldControl.activate" }
+    }
+  ],
+  "removed": [{ "entry": "@egret/engine", "name": "oldName", "since": "7.2.0" }]
+}
+```
+
+- `entry` is the entry consumers import from. `name` is the exported name, or `Name.member`, as the check prints it. One line covers a declaration in every entry that exports it again and every class that inherits it.
+- `since` of a deprecation is the version in its tag. `since` of a removal is the version it was deprecated in.
+- `replacement` is `null` when nothing replaces the API.
+- Both lists are optional. A list that is present holds at least one API, and `node tools/changelog.mjs` checks its shape.
+
+`node tools/changelog.mjs --fold` prints the lists at the end of the entry's section, under the heading Deprecated / Removed in the English changelog and 弃用 / 移除 in the Chinese one:
+
+```text
+### Deprecated / Removed
+
+- Deprecated in 7.2.0: `OldControl.press` from `@egret/engine/ui`. Use `OldControl.activate` from `@egret/engine/ui` instead.
+- Removed: `oldName` from `@egret/engine`, deprecated in 7.2.0.
+```
+
+Searching either changelog for that heading lists every deprecation and removal with its date.
+
+## The check
+
+`tools/check-api-compatibility.mjs` compares the public API of the working tree with that of a base commit:
+
+```text
+node tools/check-api-compatibility.mjs [--base <commit>]
+```
+
+The base is `--base`, else `EGRET_METADATA_BASE`, else the merge base of `HEAD` and `origin/main`. CI sets `EGRET_METADATA_BASE` to the base of the pull request, or to the previous `main` after a merge, and `node tools/check-incremental.mjs` sets it to the base it selected.
+
+When nothing under `packages/` and no `tsconfig.base.json` differs from the base, there is nothing to compare and the check passes at once. Otherwise it writes the base's packages into a temporary directory, builds them with the installed compiler and asks the compiler, through the TypeScript 7 API, for every entry's exports and their public and protected members, in the base and in the built working tree. The working tree is read from its built declarations, so build first. The check refuses:
+
+| Refusal | When |
+| --- | --- |
+| `not-deprecated` | An entry, a name or a member is gone, and the base marked neither it nor the name it belongs to `@deprecated` |
+| `removal-unannounced` | A deprecated name or member is gone, and no waiting changelog entry lists it under `removed` |
+| `removal-version` | The `since` of that announcement differs from the version in the base's tag |
+| `deprecation-tag` | A new `@deprecated` tag does not start with `Since X.Y.Z`, or names no replacement in code and does not say "No replacement" |
+| `deprecation-unannounced` | A new deprecation is not listed under `deprecated` in a waiting changelog entry |
+| `deprecation-version` | The `since` of that announcement differs from the version in the tag |
+
+Additions always pass. Because the base is the change's own base, a name cannot be deprecated and removed in one change.
+
+The check runs in `tools/verify.mjs`, and so in `node tools/prepush.mjs` and in the Windows merge job of CI; in the pre-push hook's `tools/check-push.mjs`, after it builds; and in `tools/check-incremental.mjs` after the build of every route that compiles. A change to documentation only does not run it.
+
+It records nothing and compares no bytes, so it is not part of the [evidence lane](evidence-lane.md). A change that rewrites a declaration file and keeps its names and members passes.
+
+### What it does not check
+
+- Types and signatures. A changed parameter or result type can break consumers without removing a name. Review covers it, and the type lanes hold the consumer types of fourteen features exactly.
+- Behaviour, which the behaviour tests hold.
+- Timing: whether a removal's window has passed, and whether the release that carries a change has the right number. The release review covers it.
+
+## Release review
+
+Before a version is tagged, read the Deprecated / Removed parts folded since the previous release:
+
+- a patch release carries none;
+- a minor release carries deprecations and no removals;
+- a major release carries removals, each of a name or member that shipped deprecated in a minor release at least six months earlier.

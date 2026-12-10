@@ -140,6 +140,8 @@ export function feedbackCommands(plan) {
     ...common,
     ['tools/build.mjs'],
     ['tools/check-boundaries.mjs'],
+    // Reads EGRET_METADATA_BASE, which runIncremental sets to the selection's base.
+    ['tools/check-api-compatibility.mjs'],
     behavior,
     ['examples/headless.mjs'],
     ['examples/nine-slice-bitmap-headless.mjs']

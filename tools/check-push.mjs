@@ -10,6 +10,8 @@ for (const command of [
   ['tools/doctor.mjs'],
   ['tools/check-repository-hygiene.mjs', ...args],
   ['tools/check-test-baselines.mjs'],
+  // The baselines built the packages; their public names and members are compared with the base commit.
+  ['tools/check-api-compatibility.mjs'],
   ['tools/check-publication.mjs', '--contribution'],
   ['tools/validate-knowledge-base.mjs', '--check-only']
 ]) {

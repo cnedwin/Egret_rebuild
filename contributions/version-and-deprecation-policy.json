@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/check-api-compatibility.mjs",
+      "originRole": "First-party merge check that builds the base commit's packages in a temporary directory, reads the exported names and public and protected members of every published entry through the installed TypeScript 7.0.2 compiler API (a development tool), and refuses removals the base did not deprecate and deprecations or removals that no changelog entry announces; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/repository/api-compatibility.test.mjs",
+      "originRole": "First-party tests of the public API check on two small packages compiled at a base commit and in the working tree: removals without deprecation refused, announced removals after deprecation and additions allowed, deprecation tags and announcements checked, and the check wired into verify, push and incremental feedback outside the evidence lane; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/version-and-deprecation-policy.md",
+      "originRole": "First-party English policy for semantic versioning, deprecation windows, changelog announcements and the API compatibility check of the published packages; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/version-and-deprecation-policy.md",
+      "originRole": "First-party Chinese reading of the policy for semantic versioning, deprecation windows, changelog announcements and the API compatibility check of the published packages; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "changes/version-and-deprecation-policy.json",
+      "originRole": "First-party changelog entry for the version and deprecation policy, the Deprecated / Removed lists of changelog entries and the API compatibility check; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/version-and-deprecation-policy.md",
+      "zh": "knowledge-base/Cns/docs/version-and-deprecation-policy.md"
+    }
+  ]
+}
