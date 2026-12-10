@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/webgpuMemory3D.ts",
+      "originRole": "First-party WebGPU allocation accounting for World3D buffers, textures, mip chains, cache lifetimes and advisory budgets; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-memory.test.mjs",
+      "originRole": "First-party controlled public World3D WebGPU tests of allocation sizes, sharing, release, failed allocation and recovery; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-memory-browser.mjs",
+      "originRole": "First-party local browser check of World3D WebGPU memory estimates, readback and device replacement on a procedural scene; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-webgpu-memory.md",
+      "originRole": "First-party guide to the World3D WebGPU memory snapshot, advisory budget and estimation limits; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-webgpu-memory.md",
+      "originRole": "First-party Chinese edition of the World3D WebGPU memory snapshot and budget guide; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-webgpu-memory.json",
+      "originRole": "First-party changelog entry for World3D WebGPU memory reporting; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-webgpu-memory.md",
+      "zh": "knowledge-base/Cns/docs/world3d-webgpu-memory.md"
+    }
+  ]
+}

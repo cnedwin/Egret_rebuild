@@ -5,6 +5,7 @@
 export { WebGPURenderer3D, createWebGPURenderer3D } from './WebGPURenderer3D.js';
 export type { WebGPURenderer3DOptions } from './WebGPURenderer3D.js';
 export type { WebGPUFrameMetrics3D, WebGPUFramePass3D, WebGPUTiming3D, WebGPUStage3D } from './webGPUFrameMetrics3D.js';
+export type { WebGPUMemory3D, WebGPUMemoryCategory3D } from './webgpuMemory3D.js';
 export * from './shared3D.js';
 
 export { play3dAttached } from './BrowserPlay3D.js';

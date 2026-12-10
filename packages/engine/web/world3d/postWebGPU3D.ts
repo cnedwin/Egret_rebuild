@@ -3,6 +3,7 @@
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
 import type { WebGPUFrameRecorder3D, WebGPUStage3D } from './webGPUFrameMetrics3D.js';
+import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import {
   POST_DOF_WGSL_3D,
@@ -62,6 +63,7 @@ export class PostChainWebGPU3D {
     return material;
   })();
   readonly #device: GPUDevice;
+  readonly #memory: WebGPUMemoryTracker3D;
   readonly #layout: GPUBindGroupLayout;
   readonly #pipelineLayout: GPUPipelineLayout;
   readonly #sampler: GPUSampler;
@@ -90,8 +92,10 @@ export class PostChainWebGPU3D {
 
   constructor(
     device: GPUDevice,
+    memory: WebGPUMemoryTracker3D,
     private readonly metrics: WebGPUFrameRecorder3D
   ) {
+    this.#memory = memory;
     this.#device = device;
     this.#layout = device.createBindGroupLayout({
       entries: [
@@ -111,11 +115,15 @@ export class PostChainWebGPU3D {
       addressModeU: 'clamp-to-edge',
       addressModeV: 'clamp-to-edge'
     });
-    this.#black = device.createTexture({ size: [1, 1], format: LDR, usage: TEXTURE_BINDING | TEXTURE_COPY_DST });
+    this.#black = this.#memory.texture(device, 'post', {
+      size: [1, 1],
+      format: LDR,
+      usage: TEXTURE_BINDING | TEXTURE_COPY_DST
+    });
     device.queue.writeTexture({ texture: this.#black }, new Uint8Array(4), {}, [1, 1]);
     this.#blackView = this.#black.createView();
     // Stands in when the scene target has no readable depth; it reads as the near plane and is never used for effects.
-    this.#noDepth = device.createTexture({
+    this.#noDepth = this.#memory.texture(device, 'post', {
       size: [1, 1],
       format: 'depth24plus',
       usage: TEXTURE_BINDING | RENDER_ATTACHMENT
@@ -124,8 +132,8 @@ export class PostChainWebGPU3D {
   }
   private surface(existing: Surface | undefined, width: number, height: number, format: GPUTextureFormat): Surface {
     if (existing && existing.width === width && existing.height === height) return existing;
-    existing?.texture.destroy();
-    const texture = this.#device.createTexture({
+    this.#memory.destroy(existing?.texture);
+    const texture = this.#memory.texture(this.#device, 'post', {
       size: [width, height],
       format,
       usage: RENDER_ATTACHMENT | TEXTURE_BINDING
@@ -184,7 +192,7 @@ export class PostChainWebGPU3D {
     let slot = this.#slots[this.#slot];
     if (!slot)
       slot = this.#slots[this.#slot] = {
-        buffer: device.createBuffer({ size: this.#params.byteLength, usage: UNIFORM | COPY_DST }),
+        buffer: this.#memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM | COPY_DST }),
         group: undefined,
         source: undefined,
         bloom: undefined,
@@ -405,13 +413,13 @@ export class PostChainWebGPU3D {
     return this.#slot;
   }
   dispose(): void {
-    for (const surface of this.#levels) surface.texture.destroy();
-    this.#ldr?.texture.destroy();
-    this.#ao?.texture.destroy();
-    this.#dof?.texture.destroy();
-    this.#noDepth.destroy();
-    for (const slot of this.#slots) slot.buffer.destroy();
-    this.#black.destroy();
+    for (const surface of this.#levels) this.#memory.destroy(surface.texture);
+    this.#memory.destroy(this.#ldr?.texture);
+    this.#memory.destroy(this.#ao?.texture);
+    this.#memory.destroy(this.#dof?.texture);
+    this.#memory.destroy(this.#noDepth);
+    for (const slot of this.#slots) this.#memory.destroy(slot.buffer);
+    this.#memory.destroy(this.#black);
     this.#levels.length = 0;
     this.#slots.length = 0;
     this.#ldr = undefined;

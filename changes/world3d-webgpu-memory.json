@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "World3D reports WebGPU buffer and texture memory",
+    "body": "WebGPURenderer3D.memory reports estimated live and peak bytes and breaks down allocations by category. Set memoryBudgetBytes for an advisory threshold. Rendering and cache policy stay unchanged. Current charges clear on device loss, and the peak survives restoration."
+  },
+  "zh": {
+    "title": "World3D 支持查看 WebGPU 缓冲区和纹理显存估算",
+    "body": "WebGPURenderer3D.memory 提供当前用量、峰值、各分类字节数和分配数量。可用 memoryBudgetBytes 设置提示阈值，超额时绘制与缓存策略保持不变。设备丢失后当前用量清零，恢复后保留历史峰值。"
+  }
+}

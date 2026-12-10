@@ -268,3 +268,18 @@ test('a failed timestamp allocation or resolve leaves the original draw and late
   await settle(renderer, maps[0], [100n, 300n]);
   assert.equal(good.gpuCoverage.validRatio, 1);
 });
+
+test('timing buffers share the renderer memory budget and survive only until disposal', async t => {
+  const { renderer, draw, capture, maps } = await setup(t);
+  draw();
+  const before = renderer.memory.usedBytes;
+  assert.equal(renderer.memory.byCategory.readback.bytes, 0);
+  capture();
+  assert.equal(renderer.memory.byCategory.readback.bytes, 1024);
+  assert.equal(renderer.memory.usedBytes, before + 1024);
+  await settle(renderer, maps[0], [100n, 200n]);
+  capture();
+  assert.equal(renderer.memory.byCategory.readback.count, 2);
+  renderer.dispose();
+  assert.equal(renderer.memory.usedBytes, 0);
+});

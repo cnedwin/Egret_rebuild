@@ -4,6 +4,8 @@
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
 import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
+import { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
+import type { WebGPUMemory3D } from './webgpuMemory3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
@@ -81,6 +83,8 @@ export interface WebGPURenderer3DOptions {
   readonly shadows?: boolean;
   /** Edge of the shared shadow atlas in texels; each shadow light receives a quarter. */
   readonly shadowAtlasSize?: number;
+  /** Optional advisory limit in bytes. Exceeding it only changes the memory snapshot. */
+  readonly memoryBudgetBytes?: number;
   /** Borrow an existing device instead of requesting one; the caller keeps ownership. */
   readonly device?: GPUDevice;
   /**
@@ -330,6 +334,7 @@ export class WebGPURenderer3D implements Renderer3D {
     textures: 0,
     postSamples: 1
   };
+  readonly #memory: WebGPUMemoryTracker3D;
   readonly #options: WebGPURenderer3DOptions;
   readonly #context: GPUCanvasContext;
   readonly #format: GPUTextureFormat;
@@ -337,7 +342,7 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #alpha: boolean;
   #device: GPUDevice;
   #ownsDevice: boolean;
-  readonly #metrics = new WebGPUFrameRecorder3D();
+  readonly #metrics: WebGPUFrameRecorder3D;
   readonly #list = new RenderList3D();
   readonly #frameData = new Float32Array(FRAME_BLOCK_FLOATS_3D);
   readonly #tiledTable = new Float32Array(TILED_LIGHTS_3D.width * TILED_LIGHTS_3D.rows * 4);
@@ -421,6 +426,8 @@ export class WebGPURenderer3D implements Renderer3D {
 
   /** Use createWebGPURenderer3D(); the constructor needs an acquired device. */
   constructor(options: WebGPURenderer3DOptions, device: GPUDevice, ownsDevice: boolean) {
+    this.#memory = new WebGPUMemoryTracker3D(options.memoryBudgetBytes);
+    this.#metrics = new WebGPUFrameRecorder3D(this.#memory);
     const canvas = options.canvas;
     const context = (canvas as HTMLCanvasElement).getContext('webgpu') as GPUCanvasContext | null;
     if (!context) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu canvas context');
@@ -435,7 +442,11 @@ export class WebGPURenderer3D implements Renderer3D {
     this.toneMapping = options.toneMapping ?? 'aces';
     this.exposure = options.exposure ?? 1;
     this.shadowsEnabled = options.shadows ?? true;
-    this.build(device);
+    this.#memory.prepare(() => this.build(device));
+  }
+  /** Frozen estimate of renderer-owned buffer and texture storage, including idle caches. */
+  get memory(): WebGPUMemory3D {
+    return this.#memory.snapshot();
   }
   /** The device drawn with; another one after `restoreDevice()`. */
   get device(): GPUDevice {
@@ -494,24 +505,24 @@ export class WebGPURenderer3D implements Renderer3D {
       bindGroupLayouts: [this.#depthFrameLayout, this.#materialLayout, this.#objectLayout, this.#skinLayout]
     });
 
-    this.#frameBuffer = device.createBuffer({
+    this.#frameBuffer = this.#memory.buffer(device, 'internal', {
       size: FRAME_BLOCK_FLOATS_3D * 4,
       usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
     });
-    this.#tiledBuffer = device.createBuffer({
+    this.#tiledBuffer = this.#memory.buffer(device, 'internal', {
       size: this.#tiledTable.byteLength,
       usage: BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST
     });
     this.#objectBuffer = this.createObjectBuffer();
     this.#objectGroup = this.createObjectGroup();
-    const white = (this.#whiteTexture = device.createTexture({
+    const white = (this.#whiteTexture = this.#memory.texture(device, 'internal', {
       size: [1, 1],
       format: 'rgba8unorm',
       usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
     }));
     device.queue.writeTexture({ texture: white }, new Uint8Array([255, 255, 255, 255]), {}, [1, 1]);
     this.#white = white.createView();
-    const whiteCube = (this.#whiteCubeTexture = device.createTexture({
+    const whiteCube = (this.#whiteCubeTexture = this.#memory.texture(device, 'internal', {
       size: [1, 1, 6],
       format: 'rgba8unorm',
       usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
@@ -533,8 +544,8 @@ export class WebGPURenderer3D implements Renderer3D {
       addressModeU: 'clamp-to-edge',
       addressModeV: 'clamp-to-edge'
     });
-    this.#dummyBones = device.createBuffer({ size: 64, usage: BUFFER_USAGE.STORAGE });
-    this.#dummyMorph = device.createBuffer({ size: 16, usage: BUFFER_USAGE.STORAGE });
+    this.#dummyBones = this.#memory.buffer(device, 'internal', { size: 64, usage: BUFFER_USAGE.STORAGE });
+    this.#dummyMorph = this.#memory.buffer(device, 'internal', { size: 16, usage: BUFFER_USAGE.STORAGE });
     this.#dummySkin = this.createSkinGroup(this.#dummyBones, this.#dummyMorph);
     this.#unsubscribeDeviceLoss = observeDeviceLoss(device, info => {
       this.#lost = true;
@@ -548,6 +559,7 @@ export class WebGPURenderer3D implements Renderer3D {
    */
   private forgetDevice(): void {
     this.#metrics.reset(true);
+    this.#memory.forgetDevice();
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
     for (const entry of this.#targets.values()) entry.unsubscribe();
@@ -613,7 +625,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#ownsDevice = supplied === undefined;
     this.#lost = false;
     try {
-      this.build(device);
+      this.#memory.prepare(() => this.build(device));
     } catch (cause) {
       this.#lost = true;
       this.forgetDevice();
@@ -641,7 +653,7 @@ export class WebGPURenderer3D implements Renderer3D {
 
   // ---- small GPU helpers -----------------------------------------------------
   private createObjectBuffer(): GPUBuffer {
-    return this.device.createBuffer({
+    return this.#memory.buffer(this.device, 'internal', {
       size: this.#objectCapacity * OBJECT_BLOCK_BYTES_3D,
       usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
     });
@@ -669,15 +681,16 @@ export class WebGPURenderer3D implements Renderer3D {
     entry: BufferGpu | undefined,
     data: Float32Array | Uint32Array | Uint16Array,
     usage: number,
+    category: 'geometry' | 'instances' | 'animation' = 'geometry',
     length = data.length,
     capacity = length
   ): BufferGpu {
     const bytes = Math.max(4, Math.ceil((Math.max(length, capacity) * data.BYTES_PER_ELEMENT) / 4) * 4);
     let target = entry;
     if (!target || target.bytes < bytes) {
-      target?.buffer.destroy();
+      this.#memory.destroy(target?.buffer);
       target = {
-        buffer: this.device.createBuffer({ size: bytes, usage: usage | BUFFER_USAGE.COPY_DST }),
+        buffer: this.#memory.buffer(this.device, category, { size: bytes, usage: usage | BUFFER_USAGE.COPY_DST }),
         version: -1,
         bytes
       };
@@ -821,7 +834,7 @@ export class WebGPURenderer3D implements Renderer3D {
   ): GPUTexture {
     const limit = this.device.limits.maxTextureDimension2D;
     if (width > limit || height > limit) throw new World3DError('WORLD3D_BUDGET', 'texture size');
-    return this.device.createTexture({
+    return this.#memory.texture(this.device, 'textures', {
       size: [width, height, layers],
       format: texture.colorSpace === 'srgb' ? 'rgba8unorm-srgb' : 'rgba8unorm',
       mipLevelCount: texture.mipmaps ? Math.floor(Math.log2(Math.max(width, height))) + 1 : 1,
@@ -834,7 +847,7 @@ export class WebGPURenderer3D implements Renderer3D {
   ): TextureGpu {
     let entry = this.#textures.get(texture);
     if (entry && entry.version === texture.version) return entry;
-    const { texture: gpu, view } = create();
+    const { texture: gpu, view } = this.#memory.prepare(create);
     const previous = entry?.texture;
     if (entry) {
       entry.texture = gpu;
@@ -848,12 +861,12 @@ export class WebGPURenderer3D implements Renderer3D {
         maxMip: 0,
         unsubscribe: texture.onDispose(() => {
           const current = this.#textures.get(texture);
-          if (current && this.#textures.delete(texture)) current.texture.destroy();
+          if (current && this.#textures.delete(texture)) this.#memory.destroy(current.texture);
         })
       };
       this.#textures.set(texture, (entry = created));
     }
-    previous?.destroy();
+    this.#memory.destroy(previous);
     entry.sampler = this.sampler(texture);
     entry.maxMip = gpu.mipLevelCount - 1;
     entry.version = texture.version;
@@ -868,7 +881,7 @@ export class WebGPURenderer3D implements Renderer3D {
       if (source === this.#drawing) {
         // A new texture holds zeros: transparent black.
         const clear = (this.#clear ??= (() => {
-          const made = this.device.createTexture({
+          const made = this.#memory.texture(this.device, 'internal', {
             size: [1, 1],
             format: 'rgba8unorm',
             usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
@@ -890,7 +903,7 @@ export class WebGPURenderer3D implements Renderer3D {
             'compressed format ' + source.format + ' is not supported by this device'
           );
         // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
-        const gpu = this.device.createTexture({
+        const gpu = this.#memory.texture(this.device, 'textures', {
           size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
           format,
           mipLevelCount: source.levels.length,
@@ -976,7 +989,7 @@ export class WebGPURenderer3D implements Renderer3D {
         )
           throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
         const edge = Math.ceil(first.width / 4) * 4;
-        const gpu = this.device.createTexture({
+        const gpu = this.#memory.texture(this.device, 'textures', {
           size: [edge, edge, 6],
           format,
           mipLevelCount: first.levels.length,
@@ -998,39 +1011,44 @@ export class WebGPURenderer3D implements Renderer3D {
     if (entry && entry.version === target.version) return entry;
     const limit = this.device.limits.maxTextureDimension2D;
     if (target.width > limit || target.height > limit) throw new World3DError('WORLD3D_BUDGET', 'render target size');
-    const color = this.device.createTexture({
-      size: [target.width, target.height],
-      format: target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT,
-      usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_SRC
+    const category = target === this.#post?.scene || target === this.#post?.mask ? 'post' : 'targets';
+    // Keep the old pair usable if allocation of the new depth image or either view fails.
+    const { color, colorView, depth, depthView } = this.#memory.prepare(() => {
+      const color = this.#memory.texture(this.device, category, {
+        size: [target.width, target.height],
+        format: target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT,
+        usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_SRC
+      });
+      const depth = target.depth
+        ? this.#memory.texture(this.device, category, {
+            size: [target.width, target.height],
+            format: DEPTH_FORMAT,
+            usage: target.depthTexture
+              ? TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+              : TEXTURE_USAGE.RENDER_ATTACHMENT
+          })
+        : undefined;
+      return { color, colorView: color.createView(), depth, depthView: depth?.createView() };
     });
-    const depth = target.depth
-      ? this.device.createTexture({
-          size: [target.width, target.height],
-          format: DEPTH_FORMAT,
-          usage: target.depthTexture
-            ? TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
-            : TEXTURE_USAGE.RENDER_ATTACHMENT
-        })
-      : undefined;
     if (entry) {
-      entry.color.destroy();
-      entry.depth?.destroy();
+      this.#memory.destroy(entry.color);
+      this.#memory.destroy(entry.depth);
       entry.color = color;
-      entry.colorView = color.createView();
+      entry.colorView = colorView;
       entry.depth = depth;
-      entry.depthView = depth?.createView();
+      entry.depthView = depthView;
     } else {
       const created: TargetGpu = {
         color,
-        colorView: color.createView(),
+        colorView,
         depth,
-        depthView: depth?.createView(),
+        depthView,
         version: -1,
         unsubscribe: target.onDispose(() => {
           const current = this.#targets.get(target);
           if (current && this.#targets.delete(target)) {
-            current.color.destroy();
-            current.depth?.destroy();
+            this.#memory.destroy(current.color);
+            this.#memory.destroy(current.depth);
           }
         })
       };
@@ -1061,7 +1079,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     const position = geometry.getAttribute('position');
     if (!position) {
-      entry.position?.buffer.destroy();
+      this.#memory.destroy(entry.position?.buffer);
       entry.position = undefined;
     } else if (entry.position?.attribute !== position || entry.position.version !== position.version) {
       const next = this.writeBuffer(
@@ -1094,11 +1112,11 @@ export class WebGPURenderer3D implements Renderer3D {
         };
       }
     } else if (entry.index) {
-      entry.index.buffer.destroy();
+      this.#memory.destroy(entry.index.buffer);
       entry.index = undefined;
     }
     if (entry.layoutVersion !== geometry.layoutVersion) {
-      entry.morph?.buffer.destroy();
+      this.#memory.destroy(entry.morph?.buffer);
       entry.morph = undefined;
       const targets = geometry.morphTargets;
       if (targets.length > 0) {
@@ -1107,9 +1125,13 @@ export class WebGPURenderer3D implements Renderer3D {
         const data = packMorphStorage3D(targets, channels, vertexCount);
         if (data.byteLength > this.device.limits.maxStorageBufferBindingSize)
           throw new World3DError('WORLD3D_BUDGET', 'morph target data');
-        entry.morph = { buffer: this.writeBuffer(undefined, data, BUFFER_USAGE.STORAGE).buffer, channels, vertexCount };
+        entry.morph = {
+          buffer: this.writeBuffer(undefined, data, BUFFER_USAGE.STORAGE, 'animation').buffer,
+          channels,
+          vertexCount
+        };
       }
-      entry.wire?.buffer.destroy();
+      this.#memory.destroy(entry.wire?.buffer);
       entry.wire = undefined;
       entry.layoutVersion = geometry.layoutVersion;
     }
@@ -1119,7 +1141,7 @@ export class WebGPURenderer3D implements Renderer3D {
   private wireframe(geometry: Geometry3D, entry: GeometryGpu): { buffer: GPUBuffer; count: number } {
     if (entry.wire && entry.wire.version === geometry.version) return entry.wire;
     const lines = packWireIndices3D(geometry);
-    entry.wire?.buffer.destroy();
+    this.#memory.destroy(entry.wire?.buffer);
     const wire = {
       buffer: this.writeBuffer(undefined, lines, BUFFER_USAGE.INDEX).buffer,
       count: lines.length,
@@ -1132,12 +1154,12 @@ export class WebGPURenderer3D implements Renderer3D {
     const entry = this.#geometries.get(geometry);
     if (!entry) return;
     this.#geometries.delete(geometry);
-    entry.position?.buffer.destroy();
-    entry.surface?.gpu?.buffer.destroy();
-    entry.skin?.gpu?.buffer.destroy();
-    entry.index?.buffer.destroy();
-    entry.wire?.buffer.destroy();
-    entry.morph?.buffer.destroy();
+    this.#memory.destroy(entry.position?.buffer);
+    this.#memory.destroy(entry.surface?.gpu?.buffer);
+    this.#memory.destroy(entry.skin?.gpu?.buffer);
+    this.#memory.destroy(entry.index?.buffer);
+    this.#memory.destroy(entry.wire?.buffer);
+    this.#memory.destroy(entry.morph?.buffer);
   }
   /**
    * The stream for a new layout or vertex count: `current` when both are the same, else a new one with nothing packed
@@ -1149,7 +1171,7 @@ export class WebGPURenderer3D implements Renderer3D {
     vertexCount: number
   ): StreamGpu | undefined {
     if (!layout) {
-      current?.gpu?.buffer.destroy();
+      this.#memory.destroy(current?.gpu?.buffer);
       return undefined;
     }
     if (current && current.layout.key === layout.key && current.vertexCount === vertexCount) return current;
@@ -1246,7 +1268,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const matrixRevision = revisions?.matrices ?? mesh.instanceVersion;
     if (words === 16) {
       if (entry.sources[0] === matrices && entry.revisions[0] === matrixRevision && drawn <= entry.packed) return entry;
-      entry.gpu = this.writeBuffer(entry.gpu, matrices, BUFFER_USAGE.VERTEX, drawn * 16, capacity * 16);
+      entry.gpu = this.writeBuffer(entry.gpu, matrices, BUFFER_USAGE.VERTEX, 'instances', drawn * 16, capacity * 16);
       entry.sources[0] = matrices;
       entry.revisions[0] = matrixRevision;
       entry.packed = drawn;
@@ -1282,7 +1304,14 @@ export class WebGPURenderer3D implements Renderer3D {
     entry.packed = changed ? drawn : Math.max(entry.packed, drawn);
     // A draw binds the buffer even when a short source leaves no instance to write.
     if (wrote || !entry.gpu)
-      entry.gpu = this.writeBuffer(entry.gpu, records, BUFFER_USAGE.VERTEX, drawn * words, capacity * words);
+      entry.gpu = this.writeBuffer(
+        entry.gpu,
+        records,
+        BUFFER_USAGE.VERTEX,
+        'instances',
+        drawn * words,
+        capacity * words
+      );
     return entry;
   }
   /** Bind group holding the bone matrices and morph deltas for a mesh. */
@@ -1294,7 +1323,7 @@ export class WebGPURenderer3D implements Renderer3D {
       // Baked poses are uploaded once and stay until the table is disposed.
       let table = this.#animations.get(crowd);
       if (!table) {
-        table = this.device.createBuffer({
+        table = this.#memory.buffer(this.device, 'animation', {
           size: crowd.data.byteLength,
           usage: BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST
         });
@@ -1309,7 +1338,7 @@ export class WebGPURenderer3D implements Renderer3D {
         const created = table;
         crowd.onDispose(() => {
           if (this.#animations.get(crowd) === created) {
-            created.destroy();
+            this.#memory.destroy(created);
             this.#animations.delete(crowd);
           }
         });
@@ -1321,9 +1350,9 @@ export class WebGPURenderer3D implements Renderer3D {
         count = skeleton.bones.length;
       let bones = this.#bones.get(skeleton);
       if (!bones || bones.count !== count) {
-        bones?.buffer.destroy();
+        this.#memory.destroy(bones?.buffer);
         bones = {
-          buffer: this.device.createBuffer({
+          buffer: this.#memory.buffer(this.device, 'animation', {
             size: Math.max(count, 1) * 64,
             usage: BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST
           }),
@@ -1359,7 +1388,7 @@ export class WebGPURenderer3D implements Renderer3D {
   private material(material: Material3D): GPUBindGroup {
     let entry = this.#materials.get(material);
     if (!entry) {
-      const buffer = this.device.createBuffer({
+      const buffer = this.#memory.buffer(this.device, 'materials', {
         size: MATERIAL_BLOCK_BYTES_3D,
         usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
       });
@@ -1369,7 +1398,7 @@ export class WebGPURenderer3D implements Renderer3D {
         key: '',
         serial: -1,
         unsubscribe: material.onDispose(() => {
-          if (this.#materials.delete(material)) buffer.destroy();
+          if (this.#materials.delete(material)) this.#memory.destroy(buffer);
         })
       };
       this.#materials.set(material, (entry = created));
@@ -2113,7 +2142,7 @@ export class WebGPURenderer3D implements Renderer3D {
   private ensureShadowAtlas(): GPUTextureView {
     if (!this.#shadowTexture) {
       const size = this.#shadowAtlasSize;
-      this.#shadowTexture = this.device.createTexture({
+      this.#shadowTexture = this.#memory.texture(this.device, 'shadows', {
         size: [size, size],
         format: SHADOW_FORMAT,
         usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
@@ -2125,10 +2154,10 @@ export class WebGPURenderer3D implements Renderer3D {
   private canvasAttachments(texture: GPUTexture): { color: GPUTextureView | undefined; depth: GPUTextureView } {
     const key = texture.width + 'x' + texture.height;
     if (key !== this.#canvasKey || !this.#canvasDepth) {
-      this.#canvasDepth?.destroy();
-      this.#canvasColor?.destroy();
+      this.#memory.destroy(this.#canvasDepth);
+      this.#memory.destroy(this.#canvasColor);
       const size = [texture.width, texture.height];
-      this.#canvasDepth = this.device.createTexture({
+      this.#canvasDepth = this.#memory.texture(this.device, 'canvas', {
         size,
         format: DEPTH_FORMAT,
         sampleCount: this.#sampleCount,
@@ -2136,7 +2165,7 @@ export class WebGPURenderer3D implements Renderer3D {
       });
       this.#canvasColor =
         this.#sampleCount > 1
-          ? this.device.createTexture({
+          ? this.#memory.texture(this.device, 'canvas', {
               size,
               format: this.#format,
               sampleCount: this.#sampleCount,
@@ -2158,24 +2187,26 @@ export class WebGPURenderer3D implements Renderer3D {
     if (current && current.color.width === width && current.color.height === height && current.samples === samples)
       return current;
     this.releaseMultisample();
-    const color = this.device.createTexture({
-      size: [width, height],
-      format: HDR_FORMAT,
-      sampleCount: samples,
-      usage: TEXTURE_USAGE.RENDER_ATTACHMENT
+    this.#multisample = this.#memory.prepare(() => {
+      const color = this.#memory.texture(this.device, 'post', {
+        size: [width, height],
+        format: HDR_FORMAT,
+        sampleCount: samples,
+        usage: TEXTURE_USAGE.RENDER_ATTACHMENT
+      });
+      const depth = this.#memory.texture(this.device, 'post', {
+        size: [width, height],
+        format: DEPTH_FORMAT,
+        sampleCount: samples,
+        usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+      });
+      return { color, depth, colorView: color.createView(), depthView: depth.createView(), samples };
     });
-    const depth = this.device.createTexture({
-      size: [width, height],
-      format: DEPTH_FORMAT,
-      sampleCount: samples,
-      usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
-    });
-    this.#multisample = { color, depth, colorView: color.createView(), depthView: depth.createView(), samples };
     return this.#multisample;
   }
   private releaseMultisample(): void {
-    this.#multisample?.color.destroy();
-    this.#multisample?.depth.destroy();
+    this.#memory.destroy(this.#multisample?.color);
+    this.#memory.destroy(this.#multisample?.depth);
     this.#multisample = undefined;
   }
   /** Write the first sample of each pixel of a multisampled depth image into a single-sampled depth attachment. */
@@ -2268,7 +2299,10 @@ export class WebGPURenderer3D implements Renderer3D {
       });
       this.#pipelines.set(key, pipeline);
     }
-    this.#skyBuffer ??= device.createBuffer({ size: 80, usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST });
+    this.#skyBuffer ??= this.#memory.buffer(device, 'internal', {
+      size: 80,
+      usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
+    });
     const data = new Float32Array(20);
     data.set(this.#scratch16);
     data[16] = intensity;
@@ -2462,14 +2496,17 @@ export class WebGPURenderer3D implements Renderer3D {
         this.#sceneDepth.texture.width !== softWidth ||
         this.#sceneDepth.texture.height !== softHeight)
     ) {
-      this.#sceneDepth?.texture.destroy();
-      this.#sceneDepth?.buffer.destroy();
-      const texture = device.createTexture({
+      this.#memory.destroy(this.#sceneDepth?.texture);
+      this.#memory.destroy(this.#sceneDepth?.buffer);
+      const texture = this.#memory.texture(device, 'targets', {
         size: [softWidth, softHeight],
         format: SHADOW_FORMAT,
         usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
       });
-      const buffer = device.createBuffer({ size: 128, usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST });
+      const buffer = this.#memory.buffer(device, 'internal', {
+        size: 128,
+        usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
+      });
       this.#sceneDepth = {
         texture,
         view: texture.createView(),
@@ -2510,7 +2547,7 @@ export class WebGPURenderer3D implements Renderer3D {
         needed += Array.isArray(mesh.material) ? Math.max(mesh.geometry.groups.length, 1) : 1;
     if (needed > this.#objectCapacity) {
       while (this.#objectCapacity < needed) this.#objectCapacity *= 2;
-      this.#objectBuffer.destroy();
+      this.#memory.destroy(this.#objectBuffer);
       this.#objectBuffer = this.createObjectBuffer();
       this.#objectGroup = this.createObjectGroup();
       this.#objectStaging = new ArrayBuffer(this.#objectCapacity * OBJECT_BLOCK_BYTES_3D);
@@ -2536,7 +2573,10 @@ export class WebGPURenderer3D implements Renderer3D {
       for (const plan of plans) {
         let slot = this.#depthFrames[plan.slot];
         if (!slot) {
-          const buffer = device.createBuffer({ size: 128, usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST });
+          const buffer = this.#memory.buffer(device, 'shadows', {
+            size: 128,
+            usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
+          });
           slot = this.#depthFrames[plan.slot] = {
             buffer,
             group: device.createBindGroup({
@@ -2685,8 +2725,8 @@ export class WebGPURenderer3D implements Renderer3D {
         entry.texture.height !== outputHeight ||
         entry.texture.format !== format
       ) {
-        entry?.texture.destroy();
-        const texture = device.createTexture({
+        this.#memory.destroy(entry?.texture);
+        const texture = this.#memory.texture(device, 'targets', {
           size: [outputWidth, outputHeight],
           format,
           usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
@@ -2759,8 +2799,9 @@ export class WebGPURenderer3D implements Renderer3D {
     const current = target ? undefined : this.#context.getCurrentTexture();
     const width = target ? target.width : current!.width,
       height = target ? target.height : current!.height;
-    this.#post ??= new PostChainWebGPU3D(this.device, this.#metrics);
-    const post = this.#post;
+    const post = (this.#post ??= this.#memory.prepare(
+      () => new PostChainWebGPU3D(this.device, this.#memory, this.#metrics)
+    ));
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
     const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
     if (!multisample) this.releaseMultisample();
@@ -2902,12 +2943,12 @@ export class WebGPURenderer3D implements Renderer3D {
     if (frame % PRUNE_INTERVAL !== 0) return;
     for (const [mesh, entry] of this.#instances) {
       if (frame - entry.lastFrame < PRUNE_INTERVAL) continue;
-      entry.gpu?.buffer.destroy();
+      this.#memory.destroy(entry.gpu?.buffer);
       this.#instances.delete(mesh);
     }
     for (const [skeleton, entry] of this.#bones) {
       if (frame - entry.lastFrame < PRUNE_INTERVAL) continue;
-      entry.buffer.destroy();
+      this.#memory.destroy(entry.buffer);
       this.#bones.delete(skeleton);
     }
   }
@@ -2923,7 +2964,7 @@ export class WebGPURenderer3D implements Renderer3D {
       height = target.height;
     // Buffer rows must be padded to a multiple of 256 bytes.
     const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
-    const buffer = device.createBuffer({
+    const buffer = this.#memory.buffer(device, 'readback', {
       size: bytesPerRow * height,
       usage: BUFFER_USAGE.COPY_DST | BUFFER_USAGE.MAP_READ
     });
@@ -2944,7 +2985,7 @@ export class WebGPURenderer3D implements Renderer3D {
     } catch (cause) {
       throw new World3DError('WORLD3D_RESOURCE_FAILED', 'render target readback', cause);
     } finally {
-      buffer.destroy();
+      this.#memory.destroy(buffer);
     }
   }
   /** Release every GPU object and unconfigure the canvas. Idempotent. */
@@ -2967,24 +3008,24 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const entry of this.#textures.values()) {
       entry.unsubscribe();
-      entry.texture.destroy();
+      this.#memory.destroy(entry.texture);
     }
     for (const entry of this.#targets.values()) {
       entry.unsubscribe();
-      entry.color.destroy();
-      entry.depth?.destroy();
+      this.#memory.destroy(entry.color);
+      this.#memory.destroy(entry.depth);
     }
     for (const entry of this.#materials.values()) {
       entry.unsubscribe();
-      entry.buffer.destroy();
+      this.#memory.destroy(entry.buffer);
     }
     for (const entry of this.#instances.values()) {
-      entry.gpu?.buffer.destroy();
+      this.#memory.destroy(entry.gpu?.buffer);
     }
-    for (const entry of this.#bones.values()) entry.buffer.destroy();
-    for (const table of this.#animations.values()) table.destroy();
+    for (const entry of this.#bones.values()) this.#memory.destroy(entry.buffer);
+    for (const table of this.#animations.values()) this.#memory.destroy(table);
     this.#animations.clear();
-    for (const slot of this.#depthFrames) slot?.buffer.destroy();
+    for (const slot of this.#depthFrames) this.#memory.destroy(slot?.buffer);
     this.#textures.clear();
     this.#targets.clear();
     this.#materials.clear();
@@ -2992,23 +3033,23 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#bones.clear();
     this.#pipelines.clear();
     this.#modules.clear();
-    this.#frameBuffer.destroy();
-    this.#tiledBuffer.destroy();
-    this.#objectBuffer.destroy();
-    this.#skyBuffer?.destroy();
-    this.#dummyBones.destroy();
-    this.#dummyMorph.destroy();
-    this.#whiteTexture.destroy();
-    this.#whiteCubeTexture.destroy();
-    this.#clear?.texture.destroy();
+    this.#memory.destroy(this.#frameBuffer);
+    this.#memory.destroy(this.#tiledBuffer);
+    this.#memory.destroy(this.#objectBuffer);
+    this.#memory.destroy(this.#skyBuffer);
+    this.#memory.destroy(this.#dummyBones);
+    this.#memory.destroy(this.#dummyMorph);
+    this.#memory.destroy(this.#whiteTexture);
+    this.#memory.destroy(this.#whiteCubeTexture);
+    this.#memory.destroy(this.#clear?.texture);
     this.#clear = undefined;
-    for (const entry of this.#grabs.values()) entry.texture.destroy();
+    for (const entry of this.#grabs.values()) this.#memory.destroy(entry.texture);
     this.#grabs.clear();
-    this.#shadowTexture?.destroy();
-    this.#canvasDepth?.destroy();
-    this.#canvasColor?.destroy();
-    this.#sceneDepth?.texture.destroy();
-    this.#sceneDepth?.buffer.destroy();
+    this.#memory.destroy(this.#shadowTexture);
+    this.#memory.destroy(this.#canvasDepth);
+    this.#memory.destroy(this.#canvasColor);
+    this.#memory.destroy(this.#sceneDepth?.texture);
+    this.#memory.destroy(this.#sceneDepth?.buffer);
     this.#sceneDepth = undefined;
     try {
       this.#context.unconfigure();

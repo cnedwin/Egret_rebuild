@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional WebGPU profiling. The renderer owns the descriptors and submits the original command buffers.
+import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 
 type Missing =
@@ -135,11 +136,11 @@ async function readSlot(slot: Slot, batch: Batch): Promise<void> {
   }
 }
 
-function release(slot: Slot): void {
+function release(slot: Slot, memory: WebGPUMemoryTracker3D): void {
   delete slot.batch;
   slot.queries.destroy();
-  slot.resolve.destroy();
-  slot.read.destroy();
+  memory.destroy(slot.resolve);
+  memory.destroy(slot.read);
 }
 
 function summary(
@@ -202,6 +203,8 @@ export class WebGPUFrameRecorder3D {
   readonly #slots: Slot[] = [];
   #capture: Capture | undefined;
 
+  constructor(private readonly memory: WebGPUMemoryTracker3D) {}
+
   get current() {
     return this.#capture;
   }
@@ -212,14 +215,14 @@ export class WebGPUFrameRecorder3D {
     const queries = device.createQuerySet({ type: 'timestamp', count: MAX_PASSES * 2 });
     let resolve: GPUBuffer | undefined;
     try {
-      resolve = device.createBuffer({ size: BYTES, usage: QUERY_RESOLVE | COPY_SRC });
-      const read = device.createBuffer({ size: BYTES, usage: COPY_DST | MAP_READ });
+      resolve = this.memory.buffer(device, 'readback', { size: BYTES, usage: QUERY_RESOLVE | COPY_SRC });
+      const read = this.memory.buffer(device, 'readback', { size: BYTES, usage: COPY_DST | MAP_READ });
       const slot = { queries, resolve, read };
       this.#slots.push(slot);
       return slot;
     } catch (error) {
       queries.destroy();
-      resolve?.destroy();
+      this.memory.destroy(resolve);
       throw error;
     }
   }
@@ -263,7 +266,7 @@ export class WebGPUFrameRecorder3D {
 
   private discard(slot: Slot): void {
     this.#slots.splice(this.#slots.indexOf(slot), 1);
-    release(slot);
+    release(slot, this.memory);
   }
 
   private resolve(device: GPUDevice, slot: Slot, frame: Capture): void {
@@ -303,7 +306,7 @@ export class WebGPUFrameRecorder3D {
     if (this.#capture) fail(this.#capture, status);
     for (const slot of this.#slots) {
       if (slot.batch) fail(slot.batch, status);
-      release(slot);
+      release(slot, this.memory);
     }
     this.#slots.length = 0;
   }
