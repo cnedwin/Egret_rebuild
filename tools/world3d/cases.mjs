@@ -228,6 +228,115 @@ export async function verifyObliquePostDepth(W, renderer, createCustomPost3D) {
   }
 }
 
+/**
+ * With post-processing, an untoned draw keeps its color, does not glow and stays behind nearer scene geometry; a
+ * mirror that inherits the tone mapping and a captured cube are drawn without the curve. Each is compared with a
+ * reference drawn in the same run, so the check holds on any device.
+ */
+export async function verifyUntonedPost(W, renderer, captureCubeTexture3D) {
+  const saved = { toneMapping: renderer.toneMapping, exposure: renderer.exposure, post: { ...renderer.postProcess } };
+  const owned = [];
+  const own = value => (owned.push(value), value);
+  const pixel = (data, width, x, y) => Array.from(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3));
+  const near = (a, b, tolerance) => a.every((value, index) => Math.abs(value - b[index]) <= tolerance);
+  try {
+    renderer.toneMapping = 'aces';
+    renderer.exposure = 1;
+    Object.assign(renderer.postProcess, {
+      enabled: true,
+      fxaa: false,
+      msaa: false,
+      bloom: true,
+      bloomThreshold: 0.5,
+      bloomIntensity: 2
+    });
+
+    // A white untoned label over the middle of the view, half hidden behind a nearer toned grey strip.
+    const camera = W.createOrthographicCamera3D({ height: 2, aspect: 1, near: 0.1, far: 10 });
+    camera.setPosition(0, 0, 4).lookAt(0, 0, 0);
+    const scene = new W.Scene3D();
+    scene.background = [0, 0, 0];
+    const square = own(W.createPlaneGeometry3D({ width: 1, height: 1 })),
+      strip = own(W.createPlaneGeometry3D({ width: 0.25, height: 1 }));
+    const label = new W.Mesh3D(
+      square,
+      own(W.createUnlitMaterial3D({ color: [1, 1, 1], alphaMode: 'blend', toneMapped: false, side: 'double' }))
+    );
+    const cover = new W.Mesh3D(strip, own(W.createUnlitMaterial3D({ color: [0.18, 0.18, 0.18], side: 'double' })));
+    cover.setPosition(-0.375, 0, 0.5);
+    scene.addChild(label);
+    scene.addChild(cover);
+    const target = own(new W.RenderTarget3D(32, 32));
+    const draw = async () => {
+      if (!renderer.render(scene, camera, target)) throw new Error('Renderer lost during untoned post verification');
+      const data = await renderer.readRenderTargetPixels(target);
+      return { label: pixel(data, 32, 20, 16), cover: pixel(data, 32, 10, 16), outside: pixel(data, 32, 28, 16) };
+    };
+    label.visible = false;
+    const without = await draw();
+    label.visible = true;
+    const shown = await draw();
+    if (shown.label.some(value => value < 250))
+      throw new Error('An untoned draw was tone mapped by the post chain: ' + shown.label.join(','));
+    if (!near(shown.cover, without.cover, 2))
+      throw new Error('An untoned draw was not hidden by nearer geometry: ' + shown.cover + ' / ' + without.cover);
+    if (!near(shown.outside, without.outside, 2))
+      throw new Error('An untoned draw glowed: ' + shown.outside + ' / ' + without.outside);
+
+    // A grey ceiling seen in a floor mirror: inheriting the curve under the chain must equal no curve at all.
+    const sky = new W.Scene3D();
+    sky.background = [0, 0, 0];
+    const ceiling = new W.Mesh3D(
+      own(W.createPlaneGeometry3D({ width: 200, height: 200 })),
+      own(W.createUnlitMaterial3D({ color: [0.18, 0.18, 0.18], side: 'double' }))
+    );
+    ceiling.setPosition(0, 6, 0).setRotation(Math.PI / 2, 0, 0);
+    sky.addChild(ceiling);
+    const eye = W.createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 100 });
+    eye.setPosition(0, 3, 1).lookAt(0, 0, 0);
+    const mirror = new W.PlanarReflection3D({ width: 16, height: 16 });
+    owned.push(mirror);
+    const mirrored = async toneMapping => {
+      mirror.toneMapping = toneMapping;
+      if (!mirror.render(renderer, sky, eye, [0, 1, 0, 0])) throw new Error('The mirror was not drawn');
+      return pixel(await renderer.readRenderTargetPixels(mirror.target), 16, 8, 8);
+    };
+    const inherited = await mirrored(undefined),
+      linear = await mirrored('none'),
+      curved = await mirrored('aces');
+    if (!near(inherited, linear, 1) || near(inherited, curved, 4))
+      throw new Error('A mirror under post-processing was tone mapped: ' + inherited + ' / ' + linear + ' / ' + curved);
+
+    // A captured cube holds linear light whatever the renderer's curve.
+    const room = new W.Scene3D();
+    room.addChild(
+      new W.Mesh3D(
+        own(W.createBoxGeometry3D({ width: 10, height: 10, depth: 10 })),
+        own(W.createUnlitMaterial3D({ color: [0.18, 0.18, 0.18], side: 'double' }))
+      )
+    );
+    const face = async toneMapping => {
+      renderer.toneMapping = toneMapping;
+      const cube = await captureCubeTexture3D(renderer, room, [0, 0, 0], { size: 8 });
+      try {
+        if (renderer.toneMapping !== toneMapping) throw new Error('The capture changed the tone mapping');
+        return pixel(cube.faces[0].data, 8, 4, 4);
+      } finally {
+        cube.dispose();
+      }
+    };
+    const toned = await face('aces'),
+      plain = await face('none');
+    if (!near(toned, plain, 1)) throw new Error('A captured cube was tone mapped: ' + toned + ' / ' + plain);
+    return { label: shown.label, mirror: inherited, cube: toned };
+  } finally {
+    renderer.toneMapping = saved.toneMapping;
+    renderer.exposure = saved.exposure;
+    Object.assign(renderer.postProcess, saved.post);
+    for (const value of owned.reverse()) value.dispose();
+  }
+}
+
 /** A standard receiver must stay visible and draw a shadow with every directional atlas split count. */
 export async function verifyDirectionalShadowReceiver(W, renderer) {
   const scene = new W.Scene3D();

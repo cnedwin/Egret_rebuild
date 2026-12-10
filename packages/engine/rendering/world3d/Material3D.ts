@@ -181,6 +181,11 @@ export class Material3D extends Resource3D {
   /** Multiply the base color by the geometry's `color` attribute. */
   vertexColors = false;
   fog = true;
+  /**
+   * false leaves the renderer's tone curve out. While post-processing is on, such a draw is made after the chain,
+   * over the finished picture, so bloom and grading leave it alone too; an opaque or cutout one without a depth test,
+   * like an underlay screen layer, stays in the scene beneath what follows it and passes through the chain.
+   */
   toneMapped = true;
   visible = true;
   readonly emissive = new Float32Array([0, 0, 0]);

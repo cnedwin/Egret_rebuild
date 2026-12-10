@@ -15,7 +15,10 @@ import { colorFromHex, mat4Invert, quatFromRotationMatrix } from './math3D.js';
 /** Output and inclusion settings shared by reflection draws and program preparation. */
 export interface PlanarReflectionPass3D {
   readonly target: RenderTarget3D;
-  /** Undefined uses the renderer's tone mapping. The target still owns its color encoding. */
+  /**
+   * Undefined uses the renderer's tone mapping, or none while the renderer post-processes: its chain then maps the
+   * main view, the mirror included, once. The target still owns its color encoding.
+   */
   readonly toneMapping: 'none' | 'reinhard' | 'aces' | undefined;
   readonly shadows: boolean;
   readonly layerMask: number;
@@ -59,7 +62,11 @@ export class PlanarReflection3D {
   layerMask = 0xffffffff;
   /** false leaves shadows out of the mirror image, which saves the shadow passes for it. */
   shadows = true;
-  /** Override tone mapping in the mirror only. Undefined inherits the renderer's setting. */
+  /**
+   * Override tone mapping in the mirror only. Undefined inherits the renderer's setting; while the renderer
+   * post-processes, the mirror is then drawn without the curve, which the main view's chain applies once. A curve set
+   * here is applied in the mirror whatever the renderer does, and with post-processing the chain applies its own on top.
+   */
   toneMapping: PlanarReflectionPass3D['toneMapping'] = undefined;
   #calls = 0;
   #drawn:
@@ -202,8 +209,11 @@ export class PlanarReflection3D {
     this.camera.layerMask = pass.layerMask;
     if (pass.toneMapping !== undefined && !renderer.renderReflectionPass)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'reflection tone mapping requires a pass-aware renderer');
+    // The curve the mirror is drawn with, as a pass-aware renderer chooses it, so a change draws the image again.
     const inheritedTone = 'toneMapping' in renderer ? renderer.toneMapping : undefined;
-    const toneMapping = pass.toneMapping ?? (typeof inheritedTone === 'string' ? inheritedTone : undefined);
+    const chained = renderer.renderReflectionPass !== undefined && renderer.postProcess?.enabled === true;
+    const toneMapping =
+      pass.toneMapping ?? (chained ? 'none' : typeof inheritedTone === 'string' ? inheritedTone : undefined);
     const shadows = pass.shadows && renderer.shadowsEnabled !== false;
     const scheduled = this.#calls === 0;
     this.#calls = (this.#calls + 1) % interval;
