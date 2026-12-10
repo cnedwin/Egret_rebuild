@@ -82,6 +82,11 @@ await wingPlay({
         if(node.x===912 && node.y===43 && node.label){
           pauseControl=node;
           node.scaleX=node.scaleY=76/48;
+          node.graphics.clear().lineStyle(1,0xf9bd61,.75).beginFill(0x071c29,.95)
+            .drawCircle(0,0,21).endFill().lineStyle().beginFill(0xffdb8b)
+            .drawRoundRect(-6,-7,4,14,1).drawRoundRect(2,-7,4,14,1).endFill();
+          node.label.visible=false;
+          node.hitArea={x:-24,y:-24,width:48,height:48};
           break;
         }
       }

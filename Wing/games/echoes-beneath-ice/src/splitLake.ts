@@ -1,5 +1,5 @@
 import { tune } from './tuning.ts';
-import { createGeometry3D,createUnlitMaterial3D,Mesh3D, type Material3D, type Play3DGame, type Water3D } from '@egret/3d';
+import { PlanarReflection3D,createGeometry3D,createUnlitMaterial3D,Mesh3D, type Material3D, type Play3DGame, type Water3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import { defineModel } from './kit/model3d.ts';
 import { iceInk, type IceStroke } from './lakeInk.ts';
@@ -44,7 +44,10 @@ function iceLayout(seeds:readonly (readonly number[])[],radius:number,halfX=radi
 }
 export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:readonly (readonly number[])[],radius:number,water:Water3D,halfX=radius,halfZ=radius,shape='circle'){
   const patches=iceLayout(seeds,radius,halfX,halfZ,shape),materials=new Set<Material3D>(),strokes:IceStroke[]=[];
-  const reflectionStrength=tune(wing,'iceReflection');
+  // Solid ice and moving water cannot share one screen-space mirror plane.
+  const iceMirror=new PlanarReflection3D({width:384,height:256});
+  iceMirror.shadows=false;
+  const reflectionStrength=tune(wing,'iceReflection')*.64;
   const seen=new Set<string>();
   const floes=patches.map(({x,z,ring},i)=>{
     const xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
@@ -53,14 +56,15 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
     // 建模器沿本地 +Z 挤出轮廓，转到水平面后以 0.36m 断面接水。两层同形，沿裂边露出蓝冰芯。
     const key=local.map(p=>p.map(v=>v.toFixed(2)).join('_')).join('-');
     const model=defineModel('wharf-floe-'+i+'-'+hash(key),m=>{
-      const bed=m.extrude(local,.31,0x2b414d).turn(-90,0,0).ground().name('透青冰芯');
-      m.extrude(local,.066,[0x485e69,0x607580,0x506976,0x657b85][i%4]).turn(-90,0,0).on(bed).sink(.016).name('雾面霜层');
+      const bed=m.extrude(local,.31,0x183956).turn(-90,0,0).ground().name('透青冰芯');
+      m.extrude(local,.066,[0x355877,0x4b7494,0x386788,0x5886a5][i%4]).turn(-90,0,0).on(bed).sink(.016).name('雾面霜层');
     });
     const thing=wing.slot3d('ice-plate',{id:'wharf-floe-'+i,width:w,height:.36,depth:d,fallback:()=>model.add(game)});
     thing.x=cx;thing.y=-.36;thing.z=cz;
     thing.node.traverse(node=>{if(node instanceof Mesh3D)for(const mat of Array.isArray(node.material)?node.material:[node.material]){
       groundPrintUVs(node.geometry,cx,cz);mat.map=printPlate('ice');materials.add(mat);
-      if(water.reflection){mat.reflectionMap=water.reflection.texture;mat.reflectionStrength=reflectionStrength;mat.reflectionDistortion=.003;mat.roughness=.53;}
+      mat.reflectionMap=iceMirror.texture;
+      mat.reflectionStrength=reflectionStrength;mat.reflectionDistortion=.001;mat.roughness=.63;
       mat.touch();
     }});
     for(let n=0;n<ring.length;n++){
@@ -104,7 +108,7 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   const scaleModel=defineModel('wharf-footing',m=>{
     const rim:Point[]=[[-.79,-.26],[-.70,-.57],[-.30,-.67],[-.06,-.62],[.33,-.71],[.72,-.34],[.80,.17],[.54,.44],[.28,.43],[.09,.66],[-.39,.63],[-.51,.39],[-.75,.27]];
     const edge=m.extrude(rim,.215,0x345254).turn(-90,0,0).ground().name('浮冰蓝断面');
-    m.extrude(rim,.06,0x495f70).turn(-90,0,0).on(edge).sink(.014).name('脚下带霜冰皮');
+    m.extrude(rim,.06,0x3f6981).turn(-90,0,0).on(edge).sink(.014).name('脚下带霜冰皮');
   });
   const foothold=wing.slot3d('ice-plate',{id:'travelling-shard',width:1.59,height:.261,depth:1.37,fallback:()=>scaleModel.add(game)});
   foothold.visible=false;
@@ -147,12 +151,13 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
     lightning.mesh.visible=under&&frame>=1&&frame<40;
     if(lightning.mesh.visible){lightning.reveal(Math.max(.07,clampIceFraction(frame/24)));lightning.material.opacity=(1-smooth((frame-23)/17))*(quiet?.56:.93);}
     // 平静模式保留蓝色水隙、下潜和出水三种读点，收低水浪和板块的摆幅。
-    water.amplitude=.05+.07*open+(quiet?.08:.36)*heave;
+    water.amplitude=.029+.062*open+(quiet?.08:.36)*heave;
     water.setPosition(0,-.32+(quiet?.05:.13)*heave,0);
   }
-  return {floes:[...floes.map(f=>f.thing),foothold],seam:lightning.mesh,draw,dispose(){
+  return {iceMirror,glaze,floes:[...floes.map(f=>f.thing),foothold],seam:lightning.mesh,draw,dispose(){
     glaze.removeFromParent();glazeGeometry.dispose();glazeMaterial.dispose();
     lightning.dispose();floes.forEach(f=>f.grain.dispose());for(const m of materials){m.reflectionMap=undefined;m.roughness=.8;m.touch();}
+    iceMirror.dispose();
   }};
 }
 function hash(s:string){let h=17;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return (h>>>0).toString(36);}

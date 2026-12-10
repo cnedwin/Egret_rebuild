@@ -682,7 +682,11 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
   let stage;
   let knight;
   let box;
+  let advance = () => {};
   await wingPlay3d({
+    update() {
+      advance();
+    },
     setup(wrapped, context) {
       [stage, wing] = [wrapped, context];
       knight = wing.slot3d('knight', { fallback: () => new Thing(node('stand-in', [node('sword')]), [0.5, 1, 0.5]) });
@@ -726,8 +730,24 @@ test("a slot's model keeps the game's rules on its stand-in, and walks, acts and
   // Standing it plays its idle; going, its walk; and the move the game asks, once, before it goes back.
   frames(3);
   assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
-  frames(10, () => (knight.x += 0.2));
+  // Movement happens inside the game update, including the first tick of a dash.
+  advance = () => {
+    knight.x += 0.2;
+    knight.rotationY += 9;
+  };
+  frames(1);
+  assert.equal(knightModel.x, knight.x, 'a moving character must not trail its collision body by a frame');
+  assert.equal(knightModel.rotationY, knight.rotationY);
+  frames(9);
+  advance = () => {};
   assert.deepEqual(mixers[0].playing(), ['Armature|Walk']);
+  // A 60 Hz simulation can leave three render frames between position changes.
+  // Switching to idle in those gaps would rewind every footfall on a 240 Hz display.
+  for (let frame = 0; frame < 24; frame++) {
+    if (frame % 4 === 0) knight.x += 0.12;
+    update(1 / 240);
+    assert.deepEqual(mixers[0].playing(), ['Armature|Walk']);
+  }
   frames(10);
   assert.deepEqual(mixers[0].playing(), ['Armature|Idle']);
   wing.act(knight, 'attack');

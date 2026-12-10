@@ -1,5 +1,9 @@
 # Lantern Bay Market
 
+## Art in 7.2.0
+
+The 72 editable images include the new entrance, 30 dishes, 7 characters, 9 stall fronts and the ledger art. The separate reference is `assets/style.jpg`. The opening pair comes from the actual board, so reopening never supplies an extra pair.
+
 ## Play
 
 As the last ferry of the night docks at the bridgehead, Ruo lifts the steamer lid. The player takes over her board, drags two Leaf Parcels together and makes the first basket of dim sum fit to be a signature dish. Uncle Zhou orders something homely, and the new dish on the counter can stay there to earn money. From then on, every good dish brings the same choice: keep it on the board to merge further, hand it to a waiting neighbour, or set it out in front of the stall to trade for good.
@@ -48,9 +52,9 @@ Below is the content ledger at completion. Every row in the tables has a stable 
 | checkInRewards | 7 | Each row records a page's Chinese and English page name, page number, coins and energy. The stamp cells are laid out in two columns by page number, with the seventh page alone on the last row. |
 | goals | 2 | "First Sale Receipt" keeps the first customer, dish and coin value; "Lantern Street Feast" records the market level at completion, the signature dish names, the three stalls and the decorations, for looking back at the end. |
 | sounds | 22 | The timbre, pitch, duration and volume of each action's sound, replaceable through sound slots. |
-| music | 3 | Opening, busy market and feast share the bay melody seed, each with its own tempo, loop bars and volume. |
+| music | 3 | Level and feast state select a cue. Table volume combines with player settings. |
 | strings | 104 | Short interface lines are grouped by the word list below. Dish names, resident names, order names, errand names and their English translations live directly in their own content rows. |
-| credits | 4 | The AI of the Egret Wing studio (OpenAI Codex) handled the design, writing, drawing and composing. Creators can replace the credit in each row with their own name. |
+| credits | 4 | Original production credits are retained. The scene music source is listed below. |
 
 **The three recipes.** A, B and C are the Bamboo Steamer, Amber Candy and River Tea of the table below; the numbers are food tiers, independent of the market level. For example, B3 is the Plum Blossom Pop.
 
@@ -132,19 +136,19 @@ From the original artwork, lantern gold is taken as the action colour, stall-cur
 
 | Token | Value |
 | --- | --- |
-| Primary / text | Lantern gold #F2B360 / Tea brown #38261E |
-| Secondary / text | Curtain teal #35584B / Rice white #FFEDC6 |
-| Warning / text | Seal-paste vermilion #964331 / Pale rice #FFEDCF |
-| Background / text / muted text | Night-bank teal #253B36 / Rice white #FFEDC6 / Warm grey #D4C3A5 |
+| Primary / text | Lantern gold #ffc256 / Tea brown #52230e |
+| Secondary / text | Curtain teal #12504e / Rice white #fff0c5 |
+| Warning / text | Seal-paste vermilion #a23825 / Pale rice #fff6dc |
+| Background / text / muted text | Night-bank teal #092e36 / Rice white #fff0c5 / Warm grey #e2cba1 |
 | Display title / title / body / caption | 34/26/18/16 |
-| Corner radius | 11 |
-| Primary / secondary / text button height | Regular ledger pages 64/52/52. On the board's compact dock the primary button is 54 high and 218 wide, and on the street entrance the primary button is 56 high and 392 wide. |
+| Corner radius | 17 |
+| Primary / secondary / text button height | Regular ledger pages 64/52/52. On the board's compact dock the primary button is 54 high and 218 wide, and on the street entrance the primary button is 69 high and 332 wide. |
 
 Ticket pages keep rice paper and dark ink, and lantern gold goes to the current screen's primary button. By Wing's 390×844 phone measure, each cell is 58×51, about 50×44 CSS pixels in practice. Text over pictures sits on paper strips or dark backgrounds. Locked actions dim, and tapping one explains the market level needed, the coins still lacking, the missing ingredients or the condition for the next reward.
 
 | Screen | What to see first | Single primary action | Secondary actions |
 | --- | --- | --- | --- |
-| Street entrance | The shop name, the first lamp and two Leaf Parcels | Open stall; Reopen when there is an old ledger | Settings, Credits; or open directly by dragging the pair together |
+| Street entrance | Ruo offers two Leaf Parcels | Open stall or Reopen | Tap or drag the pair, Settings, Credits |
 | Trading desk and opening guide | The ingredient, counter or order the current note points to | Prep the current ingredient | Merge, Display dish, Serve, Change recipe, Turn the ledger, Pause |
 | Order ticket holder | The guest at the front, which dish is missing, and the reward | Serve when everything is ready; when short, go and prep the first missing dish; with no guest, back to the board | Choose stall, locate other missing dishes, Back |
 | Food details | Dish name, tier and next dish | Display dish if it can be displayed, otherwise back to the board | Confirm before clearing, Back |
@@ -162,7 +166,10 @@ Ticket pages keep rice paper and dark ink, and lantern gold goes to the current 
 | Credits | The night market's production credits | Close and go back | Read the list |
 | Swap / clear confirmation | Income quotes for the old and new dish, or the name of the dish to be cleared | Confirm this swap or clear | Cancel and keep the original dish |
 
-- **Street entrance and the first step.** The title and the trading desk share the same playable bay. A small shop name hangs under the eaves; at first glance you see one lamp, Uncle Zhou and two identical Leaf Parcels in the middle of the board. A faint arc of light is drawn between the two; dragging them together opens the stall directly, and tapping "Open stall" also enters the same board. A new player's first gesture is committed only once across the scene handover. With a save, a preview of the original street is shown, and the main action becomes "Reopen". A cold start first decodes the board, starting dishes, stall fronts, riverbank, lamps and gesture guide, and resource values, touch and the board are enabled together. After the stall opens, customers, small order pictures and fronts about to unlock continue to load, and the matching illustrations are fetched when a ledger is opened. The blocking pictures of the opening board total 7 images and 293,096 bytes; the 14 complete original pictures of the same title screen total 358,895 bytes after fitting. With 2 Mbps downstream, 30 ms latency, the browser cache disabled and gzip on for text, acceptance timing starts at navigation, and after merging with real touch events the two cells and the autosave are checked. Before optimization the first-screen images were 3,113,765 bytes and the first merge took 17.06 seconds; after optimization, the playable first screen appeared at 4.76 and 4.92 seconds in two cold starts, and the first merge took 5.80 and 6.53 seconds. The title screen registers the resume of front; settings and credits sit in a reserved area at the bottom, which is handed over to the dock on entering trading.
+- **The first order.** On a fresh stall, tap the two Leaf Parcels in turn or drag one onto the other to make a tier-three cake. Select it, choose *Display dish*, prepare rice and serve Uncle Zhou for 48 coins and 8 XP. Arrows or Tab move opening focus and Enter confirms. Space or *Open stall* skips to the board. *Reopen* continues a save and shows any outstanding bill first.
+
+> Historical board opening. The sizes and load times below apply only to that earlier build.
+> - **Street entrance and the first step.** The title and the trading desk share the same playable bay. A small shop name hangs under the eaves; at first glance you see one lamp, Uncle Zhou and two identical Leaf Parcels in the middle of the board. A faint arc of light is drawn between the two; dragging them together opens the stall directly, and tapping "Open stall" also enters the same board. A new player's first gesture is committed only once across the scene handover. With a save, a preview of the original street is shown, and the main action becomes "Reopen". A cold start first decodes the board, starting dishes, stall fronts, riverbank, lamps and gesture guide, and resource values, touch and the board are enabled together. After the stall opens, customers, small order pictures and fronts about to unlock continue to load, and the matching illustrations are fetched when a ledger is opened. The blocking pictures of the opening board total 7 images and 293,096 bytes; the 14 complete original pictures of the same title screen total 358,895 bytes after fitting. With 2 Mbps downstream, 30 ms latency, the browser cache disabled and gzip on for text, acceptance timing starts at navigation, and after merging with real touch events the two cells and the autosave are checked. Before optimization the first-screen images were 3,113,765 bytes and the first merge took 17.06 seconds; after optimization, the playable first screen appeared at 4.76 and 4.92 seconds in two cold starts, and the first merge took 5.80 and 6.53 seconds. The title screen registers the resume of front; settings and credits sit in a reserved area at the bottom, which is handed over to the dock on entering trading.
 - **The persistent trading desk.** The 450×800 portrait screen is designed for one hand. The top, y=0–49, holds the market sign level, the fine experience bar, coins, energy and pause. y=50–173 is the full waterfront, with independent front and back layers; y=174–226 shows a real front-of-queue order's dish samples side by side, the counts held and the Serve button, and can be tapped to open all tickets. The board starts at (22,228), with a horizontal pitch of 58 and a vertical pitch of 51, exactly seven columns and nine rows; picture centres align with cell centres, and a cell corner is left for the tier number. y=692–743 is the separate action ribbon for the selected dish, and y=744–799 is for the dock and safe margin; the lower row holds the current generator, a separate recipe-switch arrow, stalls and calendar, with the order entry on the left of the row above. The generator is the widest primary button and produces an ingredient on tap, and a separate arrow beside it switches chain. When an eligible dish is selected the action ribbon shows "Display dish", and for other dishes it shows "Recipe". The action ribbon has a 214×51 tap area, 44.2 pixels tall on a 390-wide portrait screen, and it does not overlap the prep button. Tier numbers use size 16 type and order quantities size 17. Merge notes stick close to the target on the board first; when there is no room they move to the second line of the order strip. When a note is on the board, the order strip shows the guest's name, and the serve hot zone stays whole.
 - **Ticket holder.** Tap the ticket strip or the orders on the dock to switch between the open stalls from west to east. Each page keeps its own ticket number and lists the person, dish samples, quantities ready and reward. Tapping a missing dish switches to the matching generator, and on returning to the board points out lower-tier food that can be merged further, or the prep button. Serving settles only the items and reward of the selected stall, and other pages keep their original tickets. After the guest at the front takes the meal, they leave the street along the walkway with their bag, and those behind move up by queue place. In the time between one ticket being fully served and the new guest reaching the counter, the ticket holder shows the number waiting; once the new guest stands still, the open ticket page shows their own new ticket.
 - **Recipes.** Tap the arrow to the right of the prep button or press G to open the three recipe books. Each book draws all dish samples, names and tiers from tier one to tier ten. The page header states the generator, the energy cost or the opening market level. Tap a tab or press Left/Right to turn books, and press the prep button below to select the generator and return to the current board.
@@ -181,7 +188,7 @@ First make the global reference assets/style.jpg, putting Ruo, Uncle Zhou, the t
 - icon: Square app badge. A moon-like rice cake rises from an opened bamboo steamer; no text.
 - bay-skyline: A wet-indigo river bay, low eaves, a thin moon and a distant bridge, with the lamp spots left empty.
 - bay-quay: The stone steps of the bay mouth, wooden boardwalk and shallow water, with a continuous walkway left between the stall feet.
-- prep-board: A polished pale beech prep board with a woven bamboo edge, hidden tenons marking the grid lines; it also serves as the board on the title screen.
+- prep-board: A walnut rim surrounds warm porcelain tiles. The selected cell has its own highlight.
 - receipt-paper: A small fibrous receipt with creases, a ticket pin and blank space, stretchable for orders, the opening ticket and the return bill.
 - calendar-paper: Double-sided bound blue-cloth journal pages with seven blank paper spaces that can be stamped.
 - finale-frame: A pierced lattice-window photo frame showing the player's own street and neighbours inside.
@@ -189,7 +196,7 @@ First make the global reference assets/style.jpg, putting Ruo, Uncle Zhou, the t
 - decor-shell: A wind chime woven of three shells and red cotton thread.
 - decor-fishflag: An indigo cloth fish pennant across the street, its swallowtail hem showing the stitches on the back.
 - decor-window: A six-petal papercut window on the east bank, with a little orange light from the room showing through.
-- keeper-ruo: Stall keeper Ruo, with a bamboo-green apron, rolled-up sleeves and a beige headscarf, raising one eyebrow as she lifts the lid.
+- keeper-ruo: Ruo ties back her hair with a scarf, rolls up her sleeves and offers a steaming basket.
 - guest-zhou: Uncle Zhou, in an ochre short jacket with rolled-up trouser legs and a boat rope under his arm.
 - guest-yan: Yanqing, with narrow square glasses and a moon-white long gown, holding a thread-bound book protectively to the chest.
 - guest-mumian: Mumian, in a deep orange short vest, carrying a small checked cloth bag slung across the body.
@@ -254,9 +261,11 @@ First make the global reference assets/style.jpg, putting Ruo, Uncle Zhou, the t
 
 Eight neighbour lines come with synthesized Mandarin voices, and when a line is spoken its text appears in the current language at the same time. When the device provides a local voice for the language, the line can be read aloud in that language, and creators can also replace the recordings for each character.
 
-The default synthesized music shares an original one-bar melody, the "Ferry Chant", and the busier the street gets, the more instruments can be heard. Music starts after the first valid input, overlays keep a quiet bed underneath, and cue sounds avoid the beats of dialogue. The Chinese voices come with short subtitles of equal meaning in Chinese and English.
+The three cues adapt the traditional Jasmine Flower melody from the [public-domain Moo-lee-wha score](https://www.gutenberg.org/files/28729/28729-h/images/i_mooleewha.png) in John Barrow, *Travels in China* (1804), p. 316. All instruments were rendered locally without sampling a recording.
 
-- theme-bgm: Global background music. Drop in one track to replace the synthesized score of the whole session, from opening and trading to the feast. When empty, the synthesized score switches with the market level and the feast.
+Levels 1–2 use `bay-opening` (84 BPM), level 3 onward uses `bay-market` (108 BPM) and the finale uses `bay-feast` (120 BPM). A `theme-bgm` override takes priority. A decode failure falls back to the scene cue. Receipts lower the same player to 52% of its previous volume without rewinding.
+
+- theme-bgm: Optional global music slot. Leave it empty for the three scene cues.
 - sfx-tap: A light wooden-chip sound when pressing a tab, confirming, closing or resuming from pause.
 - sfx-lift: A light brush against the corner of the bamboo board when selecting a dish or lifting its drag shadow.
 - sfx-place: A soft paper-mat sound when moving to a cell, taking back a counter sample or confirming the clearing of a prepped item.

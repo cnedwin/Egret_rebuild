@@ -43,6 +43,59 @@ interface Song { id:string; play:Score; intensity:number }
 let scores = new Map<string,Song>();
 const mix = new WeakMap<PlayGame,{ song:string; intensity:number; hold:number }>();
 
+// Keep the editable master slot and the table score as fallback paths.
+// Use one player per street session, including rapid visits to the stall.
+const records = new WeakMap<PlayGame, ReturnType<typeof streetRecord>>();
+function streetRecord(game:PlayGame, wing:WingContext) {
+  const record = new Audio();
+  record.loop=true;
+  const events = new AbortController();
+  let held=false;
+  const options = {capture:true,signal:events.signal};
+  let url='', blocked=false, fallback:(()=>void)|undefined;
+  function sync() {
+    const bus=mix.get(game);
+    const level=wing.settings.values.music*(bus && bus.hold>0 ? .16:.44);
+    if(record.volume!==level) record.volume=level;
+    if (!url || document.hidden || game.paused || wing.pause.paused || !record.volume || game.sfx.muted) {
+      held=true;
+      if (!record.paused) record.pause();
+      return;
+    }
+    if(held) {blocked=false;held=false;}
+    if (record.paused && !blocked) {
+      const active=url;
+      void record.play().catch(()=>{ if (active===url && record.paused && !held) blocked=true; });
+    }
+  }
+  const unlock=()=>{blocked=false;sync();};
+  for (const event of ['pointerdown','keydown']) document.addEventListener(event,unlock,options);
+  document.addEventListener('visibilitychange',unlock,options);
+  record.addEventListener('error',()=>{
+    if (!url) return;
+    url=''; fallback?.();
+  },options);
+  const off=wing.settings.onChange(sync);
+  game.scope.use({dispose(){
+    events.abort();off();records.delete(game);url='';
+    record.pause();record.removeAttribute('src');record.load();
+  }});
+  return {
+    sync,
+    cue(id:string, generated:()=>void) {
+      const target=id==='boss'||id==='lane' ? wing.asset('festival-lane') :
+        id==='mist'||id==='stall' ? wing.asset('festival-stall') : wing.asset('festival-front');
+      fallback=generated;
+      if(!target || wing.asset('theme-bgm')) {
+        record.pause();url='';generated();return;
+      }
+      if(url!==target) {
+        record.pause();url=target;record.src=url;blocked=false;
+      }
+      sync();
+    }
+  };
+}
 export function setupAudio(game:PlayGame,wing:WingContext) {
   // 部分手机异步列出离线语音，开街时先请求一次。
   if(typeof window!=='undefined') window.speechSynthesis?.getVoices();
@@ -52,6 +105,7 @@ export function setupAudio(game:PlayGame,wing:WingContext) {
   }
   scores=new Map(gameRows<Song>(wing,'music').map(row=>[row.id,row]));
   mix.set(game,{song:'',intensity:.6,hold:0});
+  if (typeof Audio!=='undefined' && !records.has(game)) records.set(game,streetRecord(game,wing));
 }
 export function sound(game:PlayGame,id:string,pitch=1,x=W/2) {
   const pan=Math.max(-1,Math.min(1,2*x/W-1));
@@ -64,6 +118,7 @@ export function sound(game:PlayGame,id:string,pitch=1,x=W/2) {
 }
 export function stepAudio(game:PlayGame,dt:number) {
   const bus=mix.get(game);
+  records.get(game)?.sync();
   if(!bus || bus.hold<=0) return;
   bus.hold=Math.max(0,bus.hold-dt);
   if(bus.hold===0) game.music.intensity=bus.intensity;
@@ -77,7 +132,9 @@ export function music(game:PlayGame,id:string) {
   bus.hold=0;
   game.music.intensity=bus.intensity;
   // 同一摊内翻页沿用原曲。切场用引擎淡入下一支曲，音量仍归玩家的设置管理。
-  void game.music.play(song.play).catch(()=>{if(bus.song===id) bus.song='';});
+  const table=()=>{void game.music.play(song.play).catch(()=>{if(bus.song===id) bus.song='';});};
+  const record=records.get(game);
+  if(record) record.cue(id,table); else table();
 }
 
 export function localizeCredits(wing:WingContext) {

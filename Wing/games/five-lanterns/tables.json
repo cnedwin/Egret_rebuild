@@ -9,7 +9,7 @@
         "en": "Fire",
         "shapeZh": "朱砂焰",
         "shapeEn": "Flame",
-        "color": 15558729,
+        "color": 16745308,
         "generates": 1,
         "overcomes": 2,
         "slot": "tile-fire",
@@ -24,7 +24,7 @@
         "en": "Earth",
         "shapeZh": "方玺",
         "shapeEn": "Seal",
-        "color": 15314256,
+        "color": 16763469,
         "generates": 2,
         "overcomes": 3,
         "slot": "tile-earth",
@@ -39,7 +39,7 @@
         "en": "Metal",
         "shapeZh": "菱刃",
         "shapeEn": "Blade",
-        "color": 15783850,
+        "color": 14537727,
         "generates": 3,
         "overcomes": 4,
         "slot": "tile-metal",
@@ -54,7 +54,7 @@
         "en": "Water",
         "shapeZh": "水滴",
         "shapeEn": "Drop",
-        "color": 7839446,
+        "color": 6412799,
         "generates": 4,
         "overcomes": 0,
         "slot": "tile-water",
@@ -69,7 +69,7 @@
         "en": "Wood",
         "shapeZh": "双叶",
         "shapeEn": "Leaves",
-        "color": 8825457,
+        "color": 8320921,
         "generates": 0,
         "overcomes": 1,
         "slot": "tile-wood",
@@ -1287,8 +1287,8 @@
       },
       {
         "id": "visuals",
-        "role": "绘制与作曲 / Art & music",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）"
+        "role": "美术 / Art",
+        "name": "Egret Wing · OpenAI"
       },
       {
         "id": "engine",
@@ -1299,6 +1299,11 @@
         "id": "rename",
         "role": "创作者署名 / Attribution",
         "name": "创作者可以改成自己的名字。"
+      },
+      {
+        "id": "night-score",
+        "role": "配乐改编 / Music",
+        "name": "王大娘 · Van Aalst (1884), p.38"
       }
     ]
   }

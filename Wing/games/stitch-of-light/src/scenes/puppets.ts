@@ -121,7 +121,9 @@ export function makePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: st
       + guard * -8 + broken * 24 + gait * run * rig.motion.run.arm + tuck * 8 + breath * still * 2;
     j.forearm.rotation = draw * -elbowArc + release * elbowArc + recoil * 18 + guard * 8
       - gait * run * 6 + tuck * -12 + (hound ? Math.sin(stride - .6) * run * 7 : 0);
-    j.hand.rotation = draw * 9 - release * rig.motion.attack.wrist
+    // Let the cut-paper cuff settle one beat behind the forearm.
+    const follow = game.reducedMotion || p.foe ? 0 : 4*run*Math.sin(stride-.78)+3*release*draw;
+    j.hand.rotation = follow + draw * 9 - release * rig.motion.attack.wrist
       + recoil * 7 + fall * 7 + breath * still * 1.3;
     function leg(side: string, phase: number, near: boolean) {
       const wave = Math.sin(stride + phase) * run;

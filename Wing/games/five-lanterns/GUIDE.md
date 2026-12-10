@@ -1,5 +1,17 @@
 # Lanterns of the Five · Egret Wing template
 
+## Playing and editing the 7.2.0 edition
+
+Slide the fire bead beneath the lantern upward, tap it and then the earth bead above it, or press ↑. The four beads come from the first live board. After the trails reach the wells, select the first fire card and play it. Fire drops from 4 to 1 and the opponent goes from 24 health to 17. A saved run can be resumed directly.
+
+The new cover, landscapes, portraits and cards use painted light and enamel details. The actors retain their rig and props. Adjacent matches light up together, trails arc into the wells and falling beads rebound. Reduced motion skips the debris and trails while keeping the same swaps, costs and rewards.
+
+The six cues adapt [Wang Ta-niang](https://upload.wikimedia.org/wikipedia/commons/7/70/Chinese_music_%28IA_cu31924067290001%29.pdf#page=52) from J. A. van Aalst, Chinese Music (1884), printed page 38. The 22 prioritized effects distinguish a chain from the arrival of energy. These are public-domain scores. No commercial recording was sampled.
+
+On 2026-12-10 the standalone file ran in headless Edge 158 on Windows and with automated touches in Chrome 158 on a Galaxy Z Fold7 running Android 17. Swiping, playing a card and reloading preserved 1 fire and 17 enemy health. Two runs of 394 and 397 intervals peaked at 99.4 and 99.5 ms. The second peak spanned the transition into battle. Foreground animation frame callbacks over about 6.8 seconds per run had a p95 of 16.7 ms. This check excludes GPU execution times, full campaigns and listening tests.
+
+## Gameplay
+
 Lanterns of the Five (五行照夜) is a portrait card battle fought over a shared match-3 board. Azhao, a lamp keeper, has to light three ferry lanterns before dawn. At each gate she and a gatekeeper take turns on one 8×8 board: swapping neighbouring beads into a line of three earns energy in the colours cleared, that energy pays for cards of the same element, and every sixth bead a side clears drops a temporary card. The gatekeeper shows the cards it means to play next, so each swap also decides which colours to leave it. Counted from the files: 3 stages, 3 gatekeepers (4 characters with Azhao), 15 cards in 5 elements, a 10-card starting deck, 2 two-card bonds, 2 legacy picks between gates and the 11 systems of `plan.json`. The stage is 450×800 portrait and plays with mouse, touch, keyboard and gamepad.
 
 ## The wow moment
@@ -187,7 +199,7 @@ Elements are numbered 0 fire, 1 earth, 2 metal, 3 water, 4 wood in `elem`, `gene
 2. Put a new file into the slot in Wing's asset panel, or overwrite `assets/<id>.png` under the same name: `Gallery` asks `wing.asset(id)` first and falls back to that file. Backdrops are cropped to 450×154 in battle and 470×300 behind the reward and end screens and in the finale; beads are drawn at 40×40, cards at up to 94×76.
 3. While an actor slot holds its bundled 450×408 print, the game shows a jointed woodcut rig instead, built from the `actor-joints` atlas (256-pixel tiles, four to a row) and the print's hem. Any other file in the slot (an illustration, a sheet, a Spine skeleton) shows in its place, and `wing.act` passes it `attack`, `block`, `hurt`, `die` and `cheer`.
 4. Effects are synthesized from the `sounds` recipes in `src/sound.ts`; a file in an `audio_sfx` slot such as `sfx-hit` replaces the sounds its `sounds` list names.
-5. `theme-hearth`, `theme-stone`, `theme-tide`, `theme-choice`, `theme-home` and `theme-ash` hold the WAVs in `assets/`; `startScore` plays the slot's file, then the bundled one, then a synthesized `game.music` arrangement. A file in `theme-bgm` replaces the whole score.
+5. `theme-hearth`, `theme-stone`, `theme-tide`, `theme-choice`, `theme-home` and `theme-ash` hold the WAVs in `assets/`; `startScore` plays the slot's file, then the bundled one. Decode failures leave effects available. A file in `theme-bgm` replaces the whole score.
 6. The eight `voice-…` slots hold no file yet: with one, `speak` plays it and lowers the music; without, the line shows as a subtitle.
 
 ### Add a line of text in both languages
@@ -257,7 +269,7 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | Interface | `lanternTheme` through `wing.ui.theme`, one primary `wing.ui.button` per screen, disabled buttons that say why |
 | Phone | swipe or two taps, buttons at least 56 units tall (64 for the primary; 44 while the first-turn hint line shows), arena and page captions at least 16 units, `fit: 'contain'` |
 | New player | the first-turn swap hint line (`game.hints`), the `openingGuide` arrow and lines at the first gate, the guiding primary button, teaching seed 3 for a first run, cost, shortage, bond and generation lines |
-| Music and sounds | six themes, 21 synthesized effects with a priority mix, eight voice slots with subtitles |
+| Music and sounds | six themes, 22 synthesized effects with a priority mix, eight voice slots with subtitles |
 | Calm | no shakes or hit-stops, the glow instead of the show, still backdrops; the engine keeps flashes faint |
 | Credits | the `credits` table names the AI and leaves a line for the creator's name |
 | Store page | `release.json`: version 1.0.0, name, summary, description, six keywords per language |
@@ -295,9 +307,9 @@ It also prints 218 temporary cards for the player and 130 points of overflow.
 | `createCamera2D` (`@egret/2d`) | the push-in | `five-lights.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, fast demo | scenes, `autoplay.ts`, `battle.ts` |
 | `game.keys`, `game.pointer`, `game.hints` | input; the first-turn swap hint | `battle.ts`, `screens.ts` |
-| `game.sfx`, `game.music` | effects, fallback music | `sound.ts` |
+| `game.sfx`, `game.music` | effects and music settings | `sound.ts` |
 | `game.random`, `game.scope.use` | seeds, cleanup | `screens.ts`, `battle.ts`, `main.ts`, `interface.ts`, `sound.ts`, `five-lights.ts` |
 
 ## How it was made
 
-Lanterns of the Five was built in Egret Wing's studio by an AI agent, OpenAI Codex CLI (`synthesizedBy` in `wing.project.json`), from the written brief kept there as `brief`, on Egret Engine 7.0.6 and the `cardbattle` skeleton. The agent wrote the design document (`design.md`) and a plan of five milestones of about twenty minutes each (`plan.json`, all marked done), built each milestone against the rule and balance tests, checked the game in browser playtests (pictures in `.wing/shots/`) and went through an independent review. The same agent drew the pictures, starting from the style frame `assets/style.jpg`, drew the characters' woodcut parts in code, synthesized the six music themes and wrote the sound-effect recipes. For the template, the content was then moved wholly into the tables, the show was given its own test and reduced-motion form, and an interface pass added the 界面 section of `design.md`. Code, art and text are licensed Apache-2.0 with the rest of Egret Wing.
+The first edition used Egret 7.0.6. The original brief and milestones remain in wing.project.json and plan.json. The 7.2.0 edition combines new illustrations made with OpenAI image generation and programmatically drawn interface elements and effects. Template code, illustrations and arrangements are provided under Apache-2.0.

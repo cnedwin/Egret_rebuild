@@ -68,7 +68,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
     for (const [i, [x, z]] of c.level.lamps.entries())
         at(w.slot3d('beacon', { id: 'beacon-' + i, width: .5, height: 1.2, depth: .5, fallback: () => m.lamp(g) }), x, 0, z);
     const lights = shoreLights(g,c);
-    const whale = whaleView(g,w,r,c);
+    const whale = whaleView(g,w,r,c,title && c.level.landscape==='cape');
     const gateSignal = Array.from({length: 5}, (_,i) => {
         const bar=g.box(i===2?2.46:.095,i===2?.10:i%2?.28:2.78,.095,0xffc475);
         bar.visible=false;bar.glow=1.1;
@@ -167,7 +167,7 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
         core.visible=clearsWhale(0,0) && !(volley?.kind==='chain' && !calm && volley.points.some(p=>Math.hypot(p.x,p.z)<2.7));
         lights(motion.lamps(r.litLamps,falling,r.bossClock,c.rules.lightDelay),falling?r.bossClock:t,falling,calm);
         whale(dt,t,events,sweep,whalePosition??undefined);
-        core.rotationY = broken ? 0 : t * 13;
+        core.rotationY = broken ? 0 : title ? 115+14*Math.sin(t*.63) : t * 13;
         core.y = broken ? 0 : Math.sin(t * 2) * .045;
         const selected = plotById.get(r.selected);
         const next = selected ?? (!r.towers.length ? recommended : undefined);
@@ -233,8 +233,9 @@ export function makeWorld(g: Game, w: Wing, c: Content, r: Run, title = false) {
                 collars.set(p.id,[]);
                 if (events.some(e => e.kind === 'build' && e.plot === p.id)) {
                     b.scaleY = .08;
-                    g.tween(b).to({ scaleY: 1 }, .28, 'quadOut');
-                    g.burst(p.x, .4, p.z, { color: 0xc4bc99, count: 7 });
+                    g.tween(b).to({ scaleY: 1.13 }, .21, 'quadOut').to({scaleY:1},.12,'quadOut');
+                    g.burst(p.x,.38,p.z,{color:0xffd460,count:12});
+                    g.burst(p.x,1.1,p.z,{color:0xc1ffff,count:6});
                 }
             }
             m.aimTower(b,kind.attack==='aura' ? 180+t*21 : tower.yaw);

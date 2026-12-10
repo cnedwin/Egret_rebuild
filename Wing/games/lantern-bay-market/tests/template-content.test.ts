@@ -6,6 +6,7 @@ import { loadData } from '../src/data.ts'
 import { act, tasksForDay } from '../src/rules.ts'
 import { createState } from '../src/state.ts'
 import { trackAction, trackEntry, beforeAction } from '../src/market-events.ts'
+import { bindScore, playScore } from '../src/score.ts'
 import { data, fresh } from './market-fixture.ts'
 
 function json(file:string) { return JSON.parse(readFileSync(new URL('../'+file,import.meta.url),'utf8')) }
@@ -47,13 +48,52 @@ test('the release and the content ledger describe the shipped tables, pictures a
   const preview=json('slots.json').slots
   const declarations=rows=>rows.map(({id,kind,file,sounds})=>({id,kind,file,sounds})).sort((a,b)=>a.id.localeCompare(b.id))
   assert.deepEqual(declarations(preview),declarations(slots))
-  assert.deepEqual(slots.filter(s=>s.kind==='audio_bgm').map(s=>s.id),['theme-bgm'])
+  const cues = tables.music.rows.map(row=>'bay-'+row.id)
+  assert.deepEqual(slots.filter(s=>s.kind==='audio_bgm').map(s=>s.id).sort(),['theme-bgm',...cues].sort())
+  for(const id of cues)assert.equal(slots.find(s=>s.id===id)?.file,'assets/'+id+'.ogg')
+  assert.equal(slots.find(s=>s.id==='lantern-welcome')?.kind,'sprite2d')
+  assert.ok(tables.credits.rows.some(row=>row.id==='sound' && row.name.includes('1804')))
   const effects=slots.filter(s=>s.kind==='audio_sfx')
   assert.deepEqual(effects.flatMap(s=>s.sounds).sort(),tables.sounds.rows.map(s=>s.id).sort())
   assert.deepEqual(effects.find(s=>s.id==='sfx-ripples')?.sounds,['ripples'])
   const icon=slots.find(s=>s.id==='icon')
   assert.equal(icon.kind,'sprite2d')
   assert.ok(icon.file.endsWith('.png'))
+})
+
+test('screen setup keeps one music playhead and a receipt only lowers its volume',()=>{
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'Audio')
+  const cleanup:{dispose():void}[]=[]
+  const players:Stub[]=[]
+  class Stub {
+    paused=true; volume=1; src=''
+    constructor(){players.push(this)}
+    play(){this.paused=false;return Promise.resolve()}
+    pause(){this.paused=true}
+    removeAttribute(){this.src=''}
+    load(){}
+  }
+  const game={music:{stop(){}},sfx:{muted:false},scope:{use(resource:{dispose():void}){cleanup.push(resource)}}}
+  const wing={settings:{values:{music:1},onChange:()=>()=>{}},pause:{paused:false},asset:(id:string)=>id==='theme-bgm'?'':id}
+  const setup=()=>bindScore(game as unknown as Parameters<typeof bindScore>[0],wing as unknown as Parameters<typeof bindScore>[1])
+  try{
+    Object.defineProperty(globalThis,'Audio',{value:Stub,configurable:true})
+    setup();playScore(data.music.opening)
+    const first=players[0], full=first.volume
+    setup();playScore(data.music.opening,true)
+    assert.equal(players.length,1)
+    assert.ok(first.volume>0&&first.volume<full)
+    setup();playScore(data.music.market)
+    assert.equal(first.paused,true)
+    assert.deepEqual(players.filter(p=>!p.paused).map(p=>p.src),['bay-market'])
+    playScore(data.music.feast)
+    assert.deepEqual(players.filter(p=>!p.paused).map(p=>p.src),['bay-feast'])
+  }finally{
+    cleanup.forEach(r=>r.dispose())
+    if(saved)Object.defineProperty(globalThis,'Audio',saved)
+    else Reflect.deleteProperty(globalThis,'Audio')
+  }
+  assert.ok(players.every(p=>p.paused&&p.src===''))
 })
 
 test('opening, a refused delivery, tutorial completion and paid renovation report real level time',()=>{

@@ -1,5 +1,11 @@
 # 一灯缀夜 · Egret Wing 模板
 
+**7.2.0 试玩**
+
+原有皮影刻纹、暖色幕布、戏台和七段场景音乐全部保留。点两旁的影人换角，操纵杆跟着影人移动，选中的角色稍一欠身再立定。点「开演」，左手向右推，右手点「跳」，靠近第一位对手后依次点轻、轻、重。收招提示放在上方，脚下的落点始终可见。
+
+人物轮廓和雕花由原图决定。灯下浮尘和换角动作在减少动态效果时关闭。纸屑只在空中借力或命中时掠过，不参与碰撞判定。270 × 168 的椭圆渐变在边缘已完全透明，灯摆只需移动光圈本身。脚步、落地和换角使用短促的木板与纸响。
+
 《一灯缀夜》（A Stitch of Light）是一款横屏 2D 皮影动作闯关游戏。整个世界是一出演在灯照白布上的皮影戏：玩家从灯脚班的三位皮影侠客中挑一位登台，跑、二段跳、折袖闪身，用轻重交替的连击打过一场场由固定瓦片地图搭成的幕景，在每场尽头挑起幕穗；另两位侠客只在灯能蓄满、放出合击大招时登场。每一幕的最后一场由首领用提线拴住幕穗，首领血量降到一半时换成第二形态，布后的油灯同时被风吹得摇晃。梭台、压花板和风口闸挡在路上，每场都有一道暗帘通向第三枚灯芯，每次过关按用时、受伤和拾芯评一到三星，剧团的最佳星数解锁六项被动天赋。按文件清点：3 幕各 3 场（62 到 90 列、18 行的瓦片地图）、3 位侠客与 3 种合击大招、6 种敌偶、3 位首领（各有两形四招，共 12 招）、3 类机关（共摆放梭台 5 座、压花板 5 块、风口闸 5 道）、9 条暗线、27 枚灯芯、27 颗星、6 项天赋、20 张内容表、73 个图片槽、7 首配乐、24 个音效、6 句双语声口，以及 `plan.json` 中的 15 个系统。舞台为 960×540 横屏，支持触屏、键盘和手柄。
 
 ## 高光时刻
@@ -14,7 +20,7 @@
 | 进入竞技台 | 领演越过本场的 `arena.entryX` 时，`enterArena`（`src/boss.ts`）开战：首领站到 `arena.spawn`，第一名缚线戳签卒在 `firstPeg` 松开，`bossEntry` 换上 `boss-first` 配乐。首领未败时幕穗挑不起来（`src/rules.ts` 的 `step`） |
 | 半血门槛 | `damageBoss`（`src/boss.ts`）是挥击和合击每一拍共用的唯一入口。一形时它最多扣到 `hp − ceil(hp × threshold)`，所以任何一击都停在半血（鼓囊守 200 血中的 100）。到半血时设 `phase` 为 2、`intent: 'flip'`、`clock` 为 `flipTime`（0.95 秒），清掉籽弹和风纹，在领演一侧相距 `secondPegOffset` 处落下第二名缚线卒，并发出 `bossFlip`。换形期间 `damageBoss` 返回 0，`advanceAttack` 跳过首领；之后 `advanceBoss` 调用 `warn` 起第二形态的第一招 |
 | 摆角 | `lampMotion`（`src/lamp-motion.ts`）由首领行的 `lamp` 给出唯一一个角度：在 `flipTime` 的 0.16、0.39、0.59、0.78 处取关键帧（`peak` 的 1、−0.83、0.57、−0.38），按余弦缓动，之后是 `residual × sin(5.8 t)` 的微摆。影子的 `stretch` 和 `tilt` 随角度变化。鼓囊守摆 13°，影长 1.65 倍，倾斜 19°，微摆 3°；折染婆为 16°、1.72 倍、22°、3.5°；缄天匠为 18°、1.85 倍、25°、4° |
-| 油灯 | `hangLamp`（`src/scenes/lamp.ts`），只在有竞技台的幕景里搭建：挂在 (672, −8) 吊架上的 `oil-lamp` 槽随角度转动，灯盘反向转动角度的 0.27，油面反光反向转动 0.7；布面上一层紫色暗幕随倾斜加深（透明度 0.035 到 0.225）；暖光和它的遮罩随角度移动（`lamp.ts:68–69`） |
+| 油灯 | `hangLamp`（`src/scenes/lamp.ts`），只在有竞技台的幕景里搭建：挂在 (672, −8) 吊架上的 `oil-lamp` 槽随角度转动，灯盘反向转动角度的 0.27，油面反光反向转动 0.7；布面上一层紫色暗幕随倾斜加深（透明度 0.035 到 0.225）；暖光随角度移动（`lamp.ts:68–69`） |
 | 所有影子 | `cast`（`lamp.ts`）按同名槽位的 `shadowParts` 行从 `shadow-atlas` 裁出剪影，挂在逐帧采样的脚点上：领演（`src/scenes/level.ts`），每个敌偶、缚线卒、首领的两种形态及其风纹（`src/scenes/drum.ts`），幕穗、灯签、暗帘、灯芯、带操杆的压花板和风口闸（`src/scenes/stage-world.ts`）；每一段外露的瓦片还各加一条暗色长影。`update` 把每道影子的纵向缩放设为 0.80 × `stretch`，横斜设为 −13° + `tilt`，透明度设为 0.36 + 0.24 × 当前倾斜占满幅的比例 |
 | 第二形态 | `drumScene`（`src/scenes/drum.ts`）把两种形态都挂成槽位演员（`boss-<id>` 和 `boss-<id>-open`），各按首领的 `rigs` 行切成六个关节。换形期间纸偶侧身收窄（`turn.scaleX`，最窄到 0.12），在 `flipTime` 的 44% 处张开形态替换第一形态；张开形态带 `outline`，转身层带 `glow`（`renderEffect`）。首领名牌先显示该行的 `turnZh`（「风掀鼓翼」），之后显示新招式的名字 |
 | 声音与配乐 | `src/scenes/level.ts` 的 `feedback`：`bossFlip` 时播放 `wind`，换上 `boss-second` 配乐（`src/audio.ts` 的 `music` 不做淡入，直接从它留白的第一拍开始），并迸出 15 粒火星；经 `wing.emitEvent` 发出节点 `<boss>-flip` |
@@ -75,7 +81,7 @@
 | `src/credits.ts` | `bindCredits`：按当前语言显示制作人员的职责和署名 |
 | `src/scenes/screens.ts` | 注册 `title`、`map`、`talents`、`result` 和 `end`；`saveGame`、`setupPause`、`menuControl`、`finaleVisible`、`openRun`、`resume`、`actionStrip`（Tab 与肩键在底部按钮上移动焦点） |
 | `src/scenes/level.ts` | 注册 `level`：`openLevel` 搭建舞台、HUD、输入、纸偶、首领与合击的画面，按自动试玩的播放速度从累加器推进固定步，把事件转成反馈、统计和存档（`feedback`），并绘制（`draw`） |
-| `src/scenes/stage-world.ts` | `warmStage`；`hangStage`：白布和远景槽位、油灯暖光及其遮罩、摄像机、瓦片地图、暗帘、梭台、压花板、幕穗、灯签、灯芯、风口闸、粒子发射器（纸屑、火星、碎纸）、`query`、`update` |
+| `src/scenes/stage-world.ts` | `warmStage`；`hangStage`：白布和远景槽位、油灯暖光、摄像机、瓦片地图、暗帘、梭台、压花板、幕穗、灯签、灯芯、风口闸、粒子发射器（纸屑、火星、碎纸）、`query`、`update` |
 | `src/scenes/stage-interface.ts` | `stageInputs`（触屏摇杆、五个触屏键、经 `actionEdges` 合并的键盘与手柄、不可用原因）、`stageHud`（领演、气血、灯能、幕名与灯芯数、教学提示） |
 | `src/scenes/puppets.ts` | `makePuppet`：带操杆、画出的影子和前摇标记的槽位演员；`pose` |
 | `src/scenes/puppet-rig.ts` | `rigActor`：关节树及其取自 `rig-parts` 的骨片 |
@@ -421,7 +427,7 @@
 | `createParticleEmitter`（`@egret/2d`） | 受重力的纸屑（120）、`spark` 纹理上的加色火星（120）、合击碎纸（每种敌偶一个 `confetti` 发射器，按 `paperInk` 着色，18 或 6 片）和风口闸的碎屑（20）；在事件处迸发，随画面更新，随作用域释放 | `src/scenes/stage-world.ts:161–169`、`:174–191`、`:253–255`；`src/scenes/vent.ts:28–33`、`:48–52` |
 | 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光） | `src/scenes/trio.ts:27–28`；`src/scenes/drum.ts:159–160`、`:205`；`src/scenes/dye-puppets.ts:60`、`:89–90` |
 | 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:161`、`:250–251`；`src/scenes/dye-puppets.ts:59`、`:89–90` |
-| 带 `shapeMask` 的 `renderEffect` | 油灯的光圈：一片暖色径向渐变，由 270×168 的椭圆裁切，轻轻闪动，并随灯摆移动 | `src/scenes/stage-world.ts:69–76`、`:213`；`src/scenes/lamp.ts:68–69` |
+| 椭圆径向渐变 | 270 × 168 暖色光圈随灯摆轻移，边沿透明 | `stage-world.ts`、`lamp.ts` |
 | `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:15–19`、`:37–57`、`:65–76`、`:81–88` |
 | `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:28–50`、`:87–107`、`:120–146` |
 | `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:74`、`:79`、`:132–137`；`src/scenes/seals.ts:38` |

@@ -10,9 +10,9 @@ import { state } from '../state.ts';
 import { W, H } from '../stage.ts';
 
 const paper = 0xf4e6c2;
-const copper = 0xd3a361;
-const glass = 0x9edbcd;
-const ink = 0x0b1b22;
+const copper = 0xf9bd61;
+const glass = 0x84eddf;
+const ink = 0x071c29;
 type Run = NonNullable<typeof state.run>;
 
 function write(label: PlayText, words: string) {
@@ -23,33 +23,37 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
   const base = game.sprite(undefined, game.ui);
   const label = (words: string, x: number, y: number, size: number, color = paper,
     align: 'left' | 'center' | 'right' = 'left', family = 'sans-serif', layer = base) =>
-    game.text(words, { layer, x, y, size:Math.max(size,21), color, align, fontFamily: family,
+    game.text(words, { layer, x, y, size:Math.max(size,16), color, align, fontFamily: family,
       baseline: 'middle', retainLastText: true });
 
   game.sprite(g => {
-    // Cut corners, oxidised edges and engraved dividers imitate a brass tide instrument.
-    g.beginFill(ink, 0.96).lineStyle(1, copper, 0.58)
-      .moveTo(12, 13).lineTo(289, 13).lineTo(281, 54).lineTo(271, 54)
-      .lineTo(267, 76).lineTo(65, 76).lineTo(59, 66).lineTo(12, 66).lineTo(12, 13).endFill();
-    g.beginFill(0x22383a).lineStyle(1, copper, 0.8).drawCircle(39, 39, 21).endFill();
-    g.lineStyle(1, copper, 0.23).moveTo(66, 33).lineTo(229, 33).endFill();
-    g.beginFill(ink, 0.96).lineStyle(1, copper, 0.65)
-      .moveTo(358, 9).lineTo(602, 9).lineTo(595, 53).lineTo(587, 64)
-      .lineTo(373, 64).lineTo(365, 53).lineTo(358, 9).endFill();
-    g.lineStyle(1, copper, 0.5).moveTo(426, 13).lineTo(534, 13).endFill();
-    g.lineStyle(1, copper, 0.45).moveTo(431, 40).lineTo(529, 40).endFill();
-    for (const x of [422, 538]) g.beginFill(copper).lineStyle().drawCircle(x, 14, 1.3).endFill();
-    g.beginFill(ink, 0.91).lineStyle(1, copper, 0.4)
-      .moveTo(729, 13).lineTo(865, 13).lineTo(865, 60).lineTo(739, 60)
-      .lineTo(729, 50).lineTo(729, 13).endFill();
-    g.beginFill(ink, 0.9).lineStyle().drawRect(0, 0, 868, 6).endFill();
+    // Match the tide marks on the ticket and leave the centre of the sea open.
+    g.lineStyle(1, copper, .76).beginFill(ink,.95)
+      .moveTo(15,11).lineTo(282,11).lineTo(294,23).lineTo(284,54)
+      .lineTo(276,54).lineTo(269,77).lineTo(57,77).lineTo(50,69).lineTo(15,69).lineTo(15,11).endFill();
+    g.beginFill(0x0f404a).lineStyle(2,copper,.9).drawCircle(40,40,26).endFill()
+      .lineStyle(1,glass,.7).drawCircle(40,40,22).endFill();
+    g.lineStyle().beginFill(0x334f54).drawRoundRect(75,38,189,8,3).endFill();
+    g.beginFill(copper).drawCircle(280,23,1.7).endFill();
+    g.lineStyle(1,copper,.7).beginFill(ink,.94)
+      .moveTo(350,10).lineTo(610,10).lineTo(592,53).lineTo(574,67)
+      .lineTo(386,67).lineTo(368,53).lineTo(350,10).endFill();
+    for(const dx of [-1,1]){
+      g.lineStyle(1,copper,.76).moveTo(480+dx*62,28).lineTo(480+dx*99,28).endFill();
+      g.lineStyle().beginFill(copper).moveTo(480+dx*84,23).lineTo(480+dx*89,28)
+        .lineTo(480+dx*84,33).lineTo(480+dx*79,28).lineTo(480+dx*84,23).endFill();
+    }
+    g.lineStyle(1,copper,.65).beginFill(ink,.94)
+      .moveTo(705,11).lineTo(863,11).lineTo(863,60).lineTo(717,60)
+      .lineTo(705,48).lineTo(705,11).endFill();
+    g.lineStyle().beginFill(0x081727,.96).drawRect(0,0,960,6).endFill();
   }, base);
   const portrait = artSlot(wing,data.character.slot);
   if (portrait) {
-    void game.image(portrait, { x: 39, y: 42, height: 41, layer: base }).catch(() => {});
+    void game.image(portrait, { x: 40, y: 40, height: 43, layer: base }).catch(() => {});
   }
-  label(data.character[wing.language], 69, 24, 16);
-  const hp = label('', 272, 24, 17, paper, 'right', 'monospace');
+  label(data.character[wing.language], 75, 24, 19);
+  const hp = label('', 264, 24, 17, paper, 'right', 'monospace');
   const belt=new Map<string,Sprite>();
   const ranks=new Map<string,PlayText>();
   function inventory(run:Run) {
@@ -67,7 +71,7 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
           belt.set(key,slot);
           ranks.set(key,label('',7,4,10,group?glass:paper,'left','monospace',slot));
         }
-        slot.x=73+(group*data.rules.weaponSlots+i)*26;slot.y=62;
+        slot.x=79+(group*data.rules.weaponSlots+i)*26;slot.y=62;
         write(ranks.get(key)!,evolved?'◆':String(rank));
       });
     }
@@ -94,10 +98,10 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
         .beginFill(ratio>=1?0xffd47e:glass).drawRect(left,19,(section-4)*ratio,3).endFill();
     });
   }
-  const level = label('', 854, 25, 14, glass, 'right');
-  const xp = label('', 854, 46, 13, paper, 'right');
-  const time = label('', W / 2, 27, 25, paper, 'center', 'monospace');
-  const wave = label('', W / 2, 50, 11, copper, 'center');
+  const level = label('', 851, 24, 17, glass, 'right');
+  const xp = label('', 851, 45, 16, paper, 'right');
+  const time = label('', W / 2, 28, 28, paper, 'center', 'monospace');
+  const wave = label('', W / 2, 52, 16, copper, 'center');
   const bars = game.sprite(undefined, base);
   const stats = game.sprite(g => {
     g.beginFill(ink, 0.86).lineStyle(1, copper, 0.38)
@@ -114,14 +118,15 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
   purse.x = W - 15; purse.y = H - 25;
   const coins = label('',-10,0,13,copper,'right','sans-serif',purse);
   const guide = game.sprite(g => {
-    g.beginFill(ink, 0.88).drawRoundRect(-310,-16,620,32,6).endFill();
+    g.beginFill(ink, 0.88).lineStyle(1,copper,.65).drawRoundRect(-300,-20,600,40,6).endFill();
   }, base);
   guide.x = W / 2;
   guide.y = H - 84;
-  const cue = label('', 0, 0, 14, paper, 'center', 'sans-serif', guide);
+  const cue = label('', 0, 0, 18, paper, 'center', 'sans-serif', guide);
   const greeting=data.voiceLines.find(line=>line.id===initial.characterId+'-out')?.[wing.language]??'';
   const starter=data.weapons.find(w=>w.id===data.character.starter)!;
   const stick = game.sprite(undefined, base);
+  let oldMax = -1;
   let oldHp = -1, oldXp = -1, oldLevel = -1, oldTime = -1, oldKills = -1, oldCoins = -1;
   let gearVersion = '';
   let hints = initial.time < 6 && initial.distanceWalked < data.rules.tutorialDistance
@@ -140,21 +145,20 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
     }
     stats.visible = !hints;
     const health = Math.ceil(run.hp);
-    if (oldHp !== health || oldXp !== run.xp || oldLevel !== run.level) {
-      oldHp = health; oldXp = run.xp; oldLevel = run.level;
+    if (oldMax !== run.maxHp || oldHp !== health || oldXp !== run.xp || oldLevel !== run.level) {
+      oldMax=run.maxHp;oldHp = health; oldXp = run.xp; oldLevel = run.level;
       const target = xpNeeded(run.level);
       write(hp, wing.text('field.hp', { hp: health, max: run.maxHp }));
       write(level, wing.text('field.level', { n: run.level }));
       write(xp, wing.text('field.xp', { n: run.xp, max: target }));
       const g = bars.graphics.clear();
-      g.beginFill(0x374441).drawRect(69, 39, 159, 7).endFill();
       const ratio = Math.max(0, run.hp / run.maxHp);
-      if (ratio > 0) g.beginFill(ratio < 0.3 ? 0xef785f : 0xd8a95a)
-        .drawRect(69, 39, 159 * ratio, 7).endFill();
+      if (ratio > 0) g.beginFill(ratio < 0.3 ? 0xef785f : 0xffbb4c)
+        .drawRect(75, 38, 189 * ratio, 8).endFill();
       g.lineStyle(1, ink, 0.85);
-      for (let x = 1; x < 10; x++) g.moveTo(69 + x * 15.9, 39).lineTo(69 + x * 15.9,46);
+      for (let x = 1; x < 10; x++) g.moveTo(75 + x * 18.9, 39).lineTo(75 + x * 18.9,46);
       g.endFill().lineStyle();
-      if (run.xp > 0) g.beginFill(glass).drawRect(0, 1, 868 * Math.min(1,run.xp / target), 3).endFill();
+      if (run.xp > 0) g.beginFill(glass).drawRect(0, 1, 960 * Math.min(1,run.xp / target), 4).endFill();
     }
     const seconds = Math.max(0, Math.ceil(data.rules.duration - run.time));
     if (oldTime !== seconds) {
@@ -187,7 +191,8 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
       stick.x = held.x; stick.y = held.y;
       const g = stick.graphics.clear().beginFill(ink, 0.30).lineStyle(1.4, glass, 0.78)
         .drawCircle(0,0,data.input.stickRadius).endFill();
-      g.beginFill(glass,0.35).lineStyle(1,copper,0.8).drawCircle(held.dx,held.dy,13).endFill();
+      g.beginFill(glass,.27).lineStyle(1,copper,.86).drawCircle(held.dx,held.dy,18).endFill()
+        .lineStyle().beginFill(0xffd480,.89).drawCircle(held.dx,held.dy,8).endFill();
     }
   }
   update(initial);

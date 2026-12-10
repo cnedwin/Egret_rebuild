@@ -100,6 +100,10 @@ export function personalKite(id:string,opened=false,pilot=false){
         sheet(cut.stamp.map(([x,y])=>[-x,y]),0x263f47,.024,-.084,'pilot-block').glow();
       }
     }
+    if(pilot && !opened){
+      // Keep the same light paper and dark stamp when the player's kite folds.
+      sheet(cut.stamp.map(([x,y])=>[-x,y]),0x244654,.032,-.041,'folded-pilot-block').glow();
+    }
     const mark=sheet(cut.stamp,cut.silk,.032,-.041,'woodblock-print');
     if(!pilot)m.mirror('x',mark);
     const shoulder=cut.outline.reduce((outer,p)=>p[0]>outer[0]?p:outer);

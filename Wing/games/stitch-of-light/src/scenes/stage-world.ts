@@ -66,21 +66,19 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     }
   },game.world);
   if(stitches)stitches.alpha=0;
-  // The oil light is a small warm wash, clipped with the engine's vector mask.
-  // The complete background art below retains its woven texture and dark frame.
-  const mask = game.sprite(g => g.beginFill(0xffffff).drawEllipse(0,0,270,168).endFill());
+  // The lamp fades to zero on this very ellipse. Drawing the gradient
+  // directly avoids rasterizing a second, identical alpha mask on entry.
   const glow = game.sprite(g => g.beginRadialGradientFill(135,84,135,[
     {offset:0,color:0xffcf72,alpha:0.16}, {offset:0.76,color:0xffc76c,alpha:0.045},
-    {offset:1,color:0xffc76c,alpha:0}],84).drawRect(0,0,270,168).endFill());
-  mask.x=glow.x=350; mask.y=glow.y=183;
-  glow.renderEffect = {shapeMask:mask};
+    {offset:1,color:0xffc76c,alpha:0}],84).drawEllipse(0,0,270,168).endFill());
+  glow.x=350; glow.y=183;
   // Keep the distant roof ornaments behind the action. This pale veil is
   // strongest near the actors' heads and disappears into the upper cloth.
   game.sprite(g=>g.beginLinearGradientFill(0,215,0,454,[
     {offset:0,color:0xffdfa4,alpha:0}, {offset:0.57,color:0xffe1ad,alpha:0.36},
     {offset:1,color:0xffdda2,alpha:0.49}]).drawRect(0,215,W,240).endFill());
   const world = game.sprite();
-  const light=await hangLamp(game,wing,world,level,mask,glow);
+  const light=await hangLamp(game,wing,world,level,glow);
   const size = level.tileSize;
   const camera = game.scope.use(createCamera2D({world,width:W,height:H,
     bounds:{x:0,y:0,width:level.map[0].length*size,height:Math.max(H,level.map.length*size)}}));

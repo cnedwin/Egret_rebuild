@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Real Headless Microsoft Edge Verification of Egret Wing + Egret Engine 7.0.6 WebGL2 & World3D
+ * Real Headless Microsoft Edge Verification of Egret Wing + Egret Engine 7 WebGL2 & World3D
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -59,7 +59,7 @@ try {
   page.setDefaultTimeout(10000);
   page.on('pageerror', err => consoleErrors.push(err.message));
 
-  // 1. Open Workbench -> select Catch the Moon -> verify Egret 7.0.6 WebGL2 & Co-Director audit completes!
+  // 1. Open Workbench -> select Catch the Moon -> verify Egret 7 WebGL2 & Co-Director audit completes!
   await page.goto(app.url, { waitUntil: 'networkidle' });
   await page.getByTestId('project-select').selectOption('catch-the-moon');
   await page.getByTestId('mode-pro').click();
@@ -94,7 +94,7 @@ try {
   await page.waitForTimeout(1400);
   await page.screenshot({ path: path.join(outDir, 'wing-02-split-compare.png') });
 
-  // 3. Switch to 3D World (`雪夜神祠 3D`) -> verify real Egret 7.0.6 World3D (`play3d`) renders!
+  // 3. Switch to 3D World (`雪夜神祠 3D`) -> verify real Egret 7 World3D (`play3d`) renders!
   await page.getByRole('button', { name: /横屏 16:9/ }).click();
   await page.getByTestId('project-select').selectOption('snow-shrine-3d');
   await waitForStage('snow-shrine-3d');

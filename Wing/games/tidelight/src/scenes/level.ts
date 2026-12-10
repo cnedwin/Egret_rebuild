@@ -77,7 +77,7 @@ function brackets(g: Graphics, x: number, y: number, radius: number, color: numb
   }
 }
 
-export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardInput) {
+export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardInput, openWater = false) {
   const level = currentLevel();
   const size = level.size;
   const { width, top, left, face } = boardGeometry(size);
@@ -93,25 +93,26 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   const deskOptions = { x:left + width/2, y:top + width/2, width, height:width, layer:root, role:'board' };
   const desk = size === 5 ? wing.slot2d('glass-desk',deskOptions) : wing.slot2d('glass-blank',deskOptions);
   wing.tag(desk, { id: 'light-table', label: level[wing.language === 'en' ? 'en' : 'zh'], tunableKeys: ['glowWidth', 'pulsePeriod'] });
-  // The instrument is etched in deep green. A blue lacquer veil preserves contrast under moving gold.
+  // Keep a dark, quiet sea behind mixed beams, even in the bright dawn chapter.
   const lacquer = game.rect(left + width / 2, top + width / 2, width - 6, width - 6, 0x071c28, root);
-  lacquer.alpha = .31;
+  lacquer.alpha = openWater ? 0 : .135;
+  desk.visible = !openWater;
   // Movable optics sit on individual ground-glass panes; fixed fittings are
   // bolted straight into the engraved desk. Keep the etched borders in register.
   const adjustable=new Set([...level.sockets,...(level.prismSockets ?? []),...level.mirrors.filter(p=>!p.fixed && p.cell>=0).map(p=>p.cell)]);
   const tiles=[...adjustable].map(cell=>{
     const tile=wing.slot2d('floor-tile',{...center(cell),width:pitch-2,height:pitch-2,layer:root,role:'optical-floor'});
-    tile.alpha=.43;
+    tile.alpha=openWater ? .2 : .63;
     return tile;
   });
   if (size !== 5) game.sprite(g => {
     const x = left + rim, y = top + rim;
-    g.lineStyle(2, 0x996c43, .9).drawRect(left+2,top+2,width-4,width-4).endFill();
-    g.lineStyle(.8, 0xe0b978, .65).drawRect(x-1,y-1,face+2,face+2).endFill();
+    g.lineStyle(2, 0x97d9f4, .9).drawRect(left+2,top+2,width-4,width-4).endFill();
+    g.lineStyle(.8, 0xdddfff, .65).drawRect(x-1,y-1,face+2,face+2).endFill();
     for (let i = 1; i < size; i++) {
       const offset = i * pitch;
-      stroke(g, {x:x+offset,y}, {x:x+offset,y:y+face}, 1.25, 0xd29a60, .61);
-      stroke(g, {x,y:y+offset}, {x:x+face,y:y+offset}, 1.25, 0xd29a60, .61);
+      stroke(g, {x:x+offset,y}, {x:x+offset,y:y+face}, 1.25, 0x8bdcfc, .61);
+      stroke(g, {x,y:y+offset}, {x:x+face,y:y+offset}, 1.25, 0x8bdcfc, .61);
     }
   }, root);
   const socketLayer = game.sprite(undefined, root);
@@ -300,7 +301,15 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         }
         if (piece.kind !== 'stone' && art.slash !== piece.slash) {
           if(game.reducedMotion) art.node.rotation=piece.slash ? 0 : 90;
-          else game.tween(art.node).to({ rotation: piece.slash ? 0 : 90 }, setting(wing,'turnDuration'), 'quadOut');
+          else {
+            const duration=setting(wing,'turnDuration');
+            game.tween(art.node).to({rotation:piece.slash?-5:95},duration*.78,'quadOut')
+              .to({rotation:piece.slash?0:90},duration*.22,'quadOut');
+            const ripple=game.sprite(gr=>gr.lineStyle(2.3,0xb0f8ff).drawCircle(0,0,pitch*.37),actors);
+            ripple.x=p.x;ripple.y=p.y;
+            game.tween(ripple).to({scaleX:1.64,scaleY:1.64,alpha:0},.31,'quadOut');
+            game.after(.34,()=>{if(!ripple.isDisposed)game.remove(ripple);});
+          }
         }
         if (!game.reducedMotion && previousTrace && piece.cell >= 0 && (piece.cell !== art.cell || art.slash !== piece.slash)) {
           const stone = piece.kind === 'stone';
@@ -357,7 +366,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       marks(received);
       glint.visible=lit;glint.alpha=.62+.33*breath;
       aura.alpha = lit ? .72 + breath * .25 : .15 + breath * .04;
-      crystal.alpha = lit ? 1 : .61;
+      crystal.alpha = lit ? 1 : openWater ? .83 : .61;
       // The two interrupted rings on the housing complete when the color matches.
       const r = pitch * .38;
       if (lit && !game.reducedMotion && wonAt >= 0 && wonAt < .24) {

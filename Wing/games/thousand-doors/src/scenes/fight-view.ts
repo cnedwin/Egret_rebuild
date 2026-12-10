@@ -202,6 +202,11 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       }
       const root = game.sprite();
       root.x = pos.x; root.y = pos.y;
+      // Preserve the silhouette of red paper against a street of red lanterns.
+      game.sprite(g=>g.beginRadialGradientFill(0,-3,34,[
+        {offset:0,color:ink,alpha:.98},{offset:.61,color:ink,alpha:.8},
+        {offset:1,color:ink,alpha:0}
+      ],39).drawEllipse(-35,-44,70,82).endFill(),root);
       // A narrow shadow keeps the cut-paper feet attached to their assigned paving stone.
       const shadow = game.sprite(v => v.beginFill(ink,.53).drawEllipse(-18,12,36,9).endFill(), root);
       shadow.y = 1;
@@ -246,12 +251,21 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       const visible=Math.min(len,remaining);
       remaining-=visible;
       const uncertain=preview.dynamicFrom>=0 && i-1>=preview.dynamicFrom;
-      if(!uncertain) art.lineStyle(preview.entry?3:2, gold, (preview.entry?.6:.24)/i).moveTo(a.x,a.y).lineTo(a.x+dx*visible/len,a.y+dy*visible/len);
+      if(!uncertain && i===1) art.lineStyle(7,0x401a09,.8).moveTo(a.x,a.y)
+        .lineTo(a.x+dx*visible/len,a.y+dy*visible/len);
+      if(!uncertain) art.lineStyle(preview.entry?3:2, gold, (preview.entry?.91:.72)/i).moveTo(a.x,a.y).lineTo(a.x+dx*visible/len,a.y+dy*visible/len);
       art.lineStyle(0).beginFill(ivory,(uncertain?.43:.88)/i);
-      for (let d=spacing; d<visible; d+=15) art.drawCircle(a.x+dx*d/len,a.y+dy*d/len, i===1?1.9:1.5);
+      for (let d=spacing; d<visible; d+=15) art.drawCircle(a.x+dx*d/len,a.y+dy*d/len, i===1?2.45:1.7);
       art.endFill();
       const clippedEnd=i===path.length-1 && preview.distance>=aimLength() && !preview.enemyId;
-      if(visible===len && !clippedEnd) art.lineStyle(1.4, gold, .84/i).drawCircle(b.x,b.y,i===1?6.5:4);
+      if(visible===len && !clippedEnd) {
+        if(i===1) {
+          const r=game.reducedMotion?12:12+Math.sin(elapsed*5)*2;
+          art.lineStyle(1.6,ivory,.85).moveTo(b.x-r,b.y).lineTo(b.x,b.y-r)
+            .lineTo(b.x+r,b.y).lineTo(b.x,b.y+r).lineTo(b.x-r,b.y);
+        }
+        art.lineStyle(1.4, gold, .84/i).drawCircle(b.x,b.y,i===1?6.5:4);
+      }
       spacing = (spacing - len%15 + 15)%15;
     }
     const theta = state.aimAngle*Math.PI/180;

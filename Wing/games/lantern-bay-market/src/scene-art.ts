@@ -2,7 +2,15 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData } from './data.ts';
 import type { GameState } from './state.ts';
-import { focusedTicket, stallFacade } from './rules.ts';
+import { focusedTicket, stallFacade, nextOpeningAction } from './rules.ts';
+
+/** On the illustrated front the only interactive stock is the opening pair.
+ * Keep the full counter on its own existing loading budget. */
+export function welcomeArt(s:GameState, data:MarketData, saved:boolean) {
+  const pair = saved || s.tutorialHidden ? null : nextOpeningAction(s,data);
+  const dish = pair?.type==='drop' && data.items[s.board[pair.from]??''];
+  return dish ? ['lantern-welcome', dish.slot] : ['lantern-welcome'];
+}
 
 /** Only the painted play surface, visible stock and street silhouette block input. */
 export function openingArt(s:GameState,data:MarketData):string[] {
@@ -21,6 +29,7 @@ export function sceneArt(page:string, s:GameState, data:MarketData, cell=-1):str
   const active = data.chains[s.activeChain];
   const ticket = focusedTicket(s);
   const shop = data.street.stalls[cell]?.id;
+  if(page==='title') put('lantern-welcome');
   if(page==='title' || page==='market') {
     put('bay-skyline','bay-quay','prep-board','pier-lamp-lit','ui-xp','ui-coin','ui-energy','ui-hint-hand',data.keeper.slot);
     s.board.forEach(dish);

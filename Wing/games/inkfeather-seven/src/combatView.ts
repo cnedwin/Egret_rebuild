@@ -34,6 +34,7 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
   return {
     ink,
     hideNumbers: digits.hide,
+    hasMoyuRig: () => Boolean(motion.ringSocket()),
     finishImpact(dt:number,realDt:number) {
       displayTime+=dt;
       wallTime+=realDt;
@@ -50,11 +51,6 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
         void prepareSkyMark(w);
       }
       digits.advance(realDt);
-      windows.flush(wallTime, event => digits.show(event,false), amount => {
-        const { shake, freeze } = impactFor(amount, calm(), c);
-        if (shake > 0) g.shake(shake * impactStrength(),w.tune<number>('impactShakeSeconds'));
-        g.hitStop(freeze);
-      });
       // On fast-forward, coalesce the presentation for one frame. The simulation still resolves every hit.
       for (const e of events) {
         crowd.event(e, displayTime);
@@ -85,9 +81,15 @@ export function combatView(g: Game, w: Wing, c: Content, run: Run, hero: PlayThi
             break;
         }
       }
+      windows.flush(wallTime, event => digits.show(event,false), (amount, contact) => {
+        const { shake, freeze } = impactFor(amount, calm(), c);
+        if (shake > 0) g.shake(shake * impactStrength(), w.tune<number>('impactShakeSeconds'));
+        g.hitStop(freeze);
+        if (contact.kind === 'hit') motion.contact(contact);
+      });
       flowers.draw(dt,wallTime);
       motion.draw(dt,displayTime);
-      growth.draw(dt);
+      growth.draw(dt, motion.ringSocket());
       weapons.draw(dt);
       readMarksAndActors();
       threats.draw(dt);

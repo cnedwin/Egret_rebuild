@@ -1,4 +1,4 @@
-import { AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
+import { loadGltfFromUrl3D, AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
 import { carving, heroModel, parentBone, pivots, poleModel, type Joint } from './models.ts';
 import type { Painting, Vec3 } from './kit/model3d.ts';
 
@@ -8,7 +8,7 @@ type Fighter=string;
 export type Pose='lowSleeve'|'lowSweep'|'highSleeve'|'highSweep'|'foldNeck'|'beakStrike'|'idle'|'walk'|'light'|'backhand'|'heavy'|'thrust'|'windSweep'|'windThrust'|'guard'|'dodge'|'hit'|'die'|'windLeap'|'windCharge'|'windShot'|'windGrab'|'drop'|'crush'|'cast'|'clasp'|'kneel'|'rise'|'parried'|'bind'|'sinkReed'|'waterRise'|'leftSet'|'rightSet'|'leftPoint'|'rightPoint'|'iceBalance'|'drawSword'|'finishCut'|'severed'|'ultimate';
 type Turn=[number,number,number];
 type Stance=Partial<Record<FigureJoint,Turn>>;
-type Motion={time:number;loop?:boolean;frames: Stance[]; drop?:number[]};
+type Motion={time:number;loop?:boolean;frames: Stance[]; drop?:number[]; times?:number[]; advance?:number[]};
 
 // 各姿势都是关节局部空间角度（度）。以手腕持剑，肩、肘与脊柱同时转，刃尖可沿真实世界轨迹采样。
 const poses:Record<Pose,Motion>={
@@ -54,6 +54,146 @@ const poses:Record<Pose,Motion>={
  hit:{time:.21,frames:[{}, {spine:[-21,-15,-14],head:[-11,4,7],armR:[-30,-30,-8],armL:[-19,35,11]},{}]},
  die:{time:.62,frames:[{}, {spine:[20,0,12],thighL:[-44,0,0],shinL:[68,0,0]}, {root:[-70,0,24],spine:[18,10,10],armR:[-18,-42,-15],armL:[0,15,22]}]}
 };
+
+// The weight shifts first. The chest follows the hips, then the wrist releases.
+// Angles are local to the 13-joint skeleton. The tip crosses at 42% on every attack.
+const ready:Stance={
+  spine:[7,-11,-3],head:[-5,11,1],armR:[-18,2,-3],elbowR:[-28,6,5],handR:[34,18,1],
+  armL:[-8,-7,12],elbowL:[-24,-18,4],thighR:[-26,3,-7],shinR:[29,0,0],
+  thighL:[-4,-4,7],shinL:[24,0,0]
+};
+const stance=(changes:Stance):Stance=>({...ready,...changes});
+const inhaling=stance({spine:[3,-15,-2],head:[-1,14,0],armR:[-22,4,-5],elbowR:[-27,7,4],
+  handR:[37,18,5],armL:[-15,-12,15],thighR:[-23,3,-7],shinR:[26,0,0]});
+const rest:Motion={loop:true,time:2.6,times:[0,.24,.44,.65,.87,1],
+  drop:[-.039,-.028,-.016,-.019,-.033,-.039],advance:[0,.008,.014,.013,.003,0],
+  frames:[ready,stance({spine:[5,-12,-3],head:[-4,11,2]}),inhaling,
+    {...inhaling,spine:[4,-14,-3],head:[-2,13,3],handR:[42,16,4]},
+    stance({head:[-3,13,1],armL:[-10,-9,13]}),ready]};
+
+function stroke(pose:'light'|'backhand'|'heavy'|'thrust'|'ultimate'):Motion {
+ const back=pose==='backhand',down=pose==='heavy',point=pose==='thrust',wide=pose==='ultimate';
+ const side=back?-1:1;
+ const draw=stance({
+   spine:down?[-7,-27,-7]:point?[5,-39,4]:[3,-34*side,-8*side],
+   head:[1,26*side,4*side],armR:down?[-82,-8,5]:point?[5,-22,-3]:[-38,-22*side,6],
+   elbowR:down?[-39,3,7]:point?[-33,5,-4]:[-22,-20*side,6],handR:down?[49,12,4]:point?[48,44,9]:[63,-14*side,14],
+   armL:[-39,13*side,26],elbowL:[-29,-8,5],thighR:[-33,4,-9],shinR:[51,0,0],thighL:[-20,0,10],shinL:[47,0,0]
+ });
+ const load:Stance={...draw,spine:down?[-12,-22,-8]:[6,-43*side,-7*side],
+   elbowR:down?[-52,-3,10]:[-37,-20*side,2],handR:down?[34,9,6]:[62,-17*side,13],
+   head:[down?12:-4,31*side,6],armL:[-52,17*side,28]};
+ const hit=stance({
+   spine:[down?21:13,point?22:17,back?7:-5],head:[-11,-13,0],
+   armR:[-37,1,-6],elbowR:[-10,3,1],handR:[down?52:50,-1,0],
+   armL:[13,8,16],elbowL:[-19,13,3],thighR:[-50,0,-6],shinR:[49,0,0],
+   thighL:[7,0,7],shinL:[25,0,0]
+ });
+ const follow=stance({
+   spine:[down?26:14,point?30:back?-26:43,side*8],head:[-10,point?-17:-23*side,-4],
+   armR:down?[-15,8,1]:point?[-36,6,-4]:[-41,31*side,9],
+   elbowR:down?[-6,3,2]:point?[-4,8,-2]:[-13,13*side,1],
+   handR:down?[51,2,8]:point?[46,-27,8]:[59,12*side,-8],
+   armL:[24,-8*side,21],elbowL:[-10,14,3],
+   thighR:[-48,6,-9],shinR:[50,0,0],thighL:[8,-5,8],shinL:[28,0,0]
+ });
+ const travel=point?.315:down?.235:wide?.20:.154;
+ return {
+   time:down?.76:point?.64:.46,
+   times:down?[0,.10,.213,.276,.42,.48,.61,.75,.90,1]:[0,.092,.176,.237,.42,.48,.61,.73,.90,1],
+   drop:[-.035,-.059,-.072,-.06,-.096,-.108,-.097,-.071,-.045,-.039],
+   advance:[0,-.043,-.086,-.065,travel,travel+.015,travel,travel*.65,.024,0],
+   frames:[ready,stance({spine:[7,-21*side,-4],armR:[-22,-14*side,-4],thighR:[-34,1,-6],shinR:[37,0,0]}),draw,load,
+     hit,{...hit,spine:[down?24:16,point?24:back?10:27,3],armL:[19,5,17]},follow,
+     {...follow,spine:[14,point?22:side*24,2],elbowR:[-17,7,7],armL:[7,-1,11]},
+     stance({spine:[9,2,2],armR:[-23,side*8,-3],handR:[49,10,3]}),ready]
+ };
+}
+
+const human:Partial<Record<Pose,Motion>>={
+ idle:rest,light:stroke('light'),backhand:stroke('backhand'),heavy:stroke('heavy'),thrust:stroke('thrust'),ultimate:stroke('ultimate'),
+ guard:{time:.19,times:[0,.29,.62,1],drop:[-.039,-.091,-.075,-.057],advance:[0,-.055,-.01,0],
+   frames:[ready,stance({spine:[15,6,3],armR:[-62,28,5],elbowR:[-38,8,-14],handR:[25,9,-20],thighR:[-43,0,-8],shinR:[51,0,0]}),
+    stance({spine:[9,13,3],armR:[-49,42,3],handR:[8,5,-22],armL:[-38,-7,14]}),
+    stance({spine:[8,11,2],armR:[-53,35,4],handR:[14,7,-18],armL:[-34,-6,12]})]},
+ hit:{time:.245,times:[0,.18,.39,.69,1],drop:[-.045,-.068,-.096,-.084,-.039],advance:[0,-.067,-.112,-.078,0],
+   frames:[stance({spine:[1,-6,-4]}),stance({spine:[-17,-23,-13],head:[5,16,4],armR:[-34,-22,-12],armL:[-16,6,23]}),
+    stance({spine:[-12,-29,-16],head:[-18,14,10],armR:[-26,-41,-6],armL:[-32,12,24],thighL:[-25,0,7],shinL:[52,0,0]}),
+    stance({spine:[13,-18,-7],head:[-1,17,4],armR:[-18,-23,3],handR:[57,2,7]}),ready]},
+ walk:{time:.51,loop:true,frames:[ready,inhaling,ready]},
+};
+for(const [wind,attack] of [['windSweep','light'],['windThrust','thrust']] as const){
+ const swing=human[attack]!;
+ human[wind]={time:.69,times:[0,.18,.55,.8,.9,1],advance:[0,-.025,-.068,-.092,-.065,.119],
+   drop:[-.039,-.051,-.075,-.089,-.078,-.093],frames:[ready,swing.frames[1],swing.frames[2],
+    {...swing.frames[2],head:[-6,31,6]},swing.frames[3],swing.frames[4]]};
+}
+
+// Forward and lateral speed in body space, in world units per second.
+export interface MotionCue {
+  phase?:number;
+  recoil?:number;
+  prepare?:Pose;
+  onPlant?:(left:boolean)=>void;
+  forward?:number;
+  side?:number;
+  focus?:{x:number;y:number;z:number;weight:number};
+}
+
+// Solve the two links against a moving foothold. One boot plants while the other clears the ice.
+function strideAnimator(bones:Map<FigureJoint,Bone3D>,scale:number){
+ let distance=0,strength=0,forward=1,side=0;
+ const set=(bone:FigureJoint,pitch:number,yaw:number,roll:number)=>{
+   const [x,y,z,w]=quat([pitch,yaw,roll]);bones.get(bone)!.setQuaternion(x,y,z,w);
+ };
+ return (dt:number,cue:MotionCue)=>{
+   const dz=cue.forward??0,dx=cue.side??0,speed=Math.hypot(dx,dz);
+   const step=Math.min(1,dt*15);
+   strength+=step*(Math.min(1,speed/1.75)-strength);
+   if(speed>.01){forward+=(dz/speed-forward)*step;side+=(dx/speed-side)*step;}
+   const stride=.47+.29*Math.min(1,speed/4.6);
+   const previousStep=Math.floor(distance/Math.PI);
+   distance+=Math.min(speed,5.8)*dt*Math.PI/(stride*scale);
+   const stepIndex=Math.floor(distance/Math.PI);
+   if(stepIndex>previousStep&&speed>1.1)cue.onPlant?.(stepIndex%2===1);
+   const phase=distance%(2*Math.PI),swing=Math.cos(phase),lift=Math.sin(phase);
+   const root=bones.get('root')!;
+   root.setPosition(.034*strength*lift,.800-strength*(.054+.027*swing*swing),.013);
+   for(const d of [-1,1]){
+     const air=Math.max(0,d*lift),travel=-d*swing*stride*.44*strength;
+     const z=travel*forward-.042-d*.114*(1-strength);
+     const x=travel*side+.047*d;
+     const y=root.position[1]+.025-.16*air*air*strength;
+     const length=Math.min(.839,Math.hypot(y,z,x));
+     const knee=Math.acos(Math.min(1,Math.max(-1,(length*length-.4*.4-.44*.44)/(.8*.44))));
+     const hip=-Math.atan2(z,y)-Math.atan2(.44*Math.sin(knee),.4+.44*Math.cos(knee));
+     set(d>0?'thighL':'thighR',hip*180/Math.PI,0,Math.atan2(x,y)*180/Math.PI);
+     set(d>0?'shinL':'shinR',knee*180/Math.PI,0,0);
+   }
+   set('spine',7+6*strength,-11+9*strength*swing,-3+strength*(4*lift-8*side));
+   set('head',-5-6*strength,11-7*strength*swing,1+5*strength*side);
+   set('armL',-8+strength*31*Math.cos(phase-.33),-7,12+strength*7);
+   set('elbowL',-24-strength*(15+14*Math.sin(phase-.61)),-18,4);
+   set('armR',-18-strength*12*swing,2, -3-6*strength);
+   set('handR',34+12*strength*Math.cos(phase-.30),18-5*strength*swing,1);
+ };
+}
+
+// Align the prop in wrist space for the brief contact window only. The simulation owns reach.
+function meetTarget(grip:Bone3D,tip:Object3D,target:NonNullable<MotionCue['focus']>){
+ const [x,y,z]=grip.worldToLocal([0,0,0],[target.x,target.y,target.z]);
+ const [a,b,c]=tip.position,den=Math.hypot(x,y,z)*Math.hypot(a,b,c);
+ if(den<1e-5)return;
+ const cosine=(x*a+y*b+z*c)/den;
+ if(cosine<=.17)return;
+ const blend=Math.min(1,(cosine-.17)/.45);
+ const k=target.weight*blend*blend*(3-2*blend)/(den*(1+cosine));
+ const i=(b*z-c*y)*k,j=(c*x-a*z)*k,h=(a*y-b*x)*k;
+ const [u,v,w,t]=grip.quaternion,inv=1/Math.hypot(i,j,h,1);
+ grip.setQuaternion((u+t*i+v*h-w*j)*inv,(v+t*j+w*i-u*h)*inv,
+   (w+t*h+u*j-v*i)*inv,(t-u*i-v*j-w*h)*inv);
+}
+
 const bodyJoints=Object.keys(pivots) as Joint[];
 function figureBones(kind:Fighter){
   const anchors=skeletons[kind]??pivots;
@@ -125,7 +265,7 @@ function quat([a,b,c]:Turn){
  const k=Math.PI/360, x=Math.sin(a*k),y=Math.sin(b*k),z=Math.sin(c*k), w=Math.cos(a*k),v=Math.cos(b*k),u=Math.cos(c*k);
  return [x*v*u+w*y*z,w*y*u-x*v*z,w*v*z+x*y*u,w*v*u-x*y*z];
 }
-export function makeFighter(g:Play3DGame,kind:Fighter){
+export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  const root=new Object3D(), bones=new Map<FigureJoint,Bone3D>();
  root.name='model3d:'+(kind==='hero'?'hero':'boss-'+kind);
  const anchors=skeletons[kind]??pivots;
@@ -168,8 +308,43 @@ export function makeFighter(g:Play3DGame,kind:Fighter){
  const sleeveTip=kind==='eave'?new Object3D():undefined;
  if(sleeveTip){sleeveTip.setPosition(.12,.12,.53);bones.get('handL')!.addChild(sleeveTip);}
  const machine=createAnimationStateMachine3D(new AnimationMixer3D(root));
+ const biped=kind==='hero'||kind==='pole';
+ const stride=strideAnimator(bones,kind==='hero'?1.15:1);
+ // Layer a short reaction over a committed wind-up without cancelling the readable tell.
+ function leanBack(bone:FigureJoint,degrees:number){
+   const joint=bones.get(bone)!,[x,y,z,w]=joint.quaternion;
+   const s=Math.sin(degrees*Math.PI/360),c=Math.cos(degrees*Math.PI/360);
+   joint.setQuaternion(c*x+s*w,c*y-s*z,c*z+s*y,c*w-s*x);
+ }
+ // An accepted follow-up can carry the shoulders through recovery instead of
+ // returning to guard between cuts. The legs and contact clock stay untouched.
+ let prepared:Pose|undefined;
+ let lead=0;
+ function anticipate(pose:Pose,cue:MotionCue,dt:number){
+   const phase=cue.phase;
+   if(phase===undefined){prepared=undefined;lead=0;return;}
+   if(cue.prepare&&phase>.64){
+     prepared=cue.prepare;
+     lead=Math.min(.69,lead+dt*6.5,2.8*(phase-.64));
+   }else if(prepared===pose&&phase<.18){
+     lead=Math.min(lead,.69*(1-phase/.18));
+   }else{prepared=undefined;lead=0;return;}
+   const draw=human[prepared]?.frames[2];
+   if(!draw||!lead)return;
+   for(const name of ['spine','head','armL','armR','elbowR','handR'] as const){
+     const turn=draw[name];
+     if(!turn)continue;
+     const joint=bones.get(name)!,[x,y,z,w]=joint.quaternion,[a,b,c,d]=quat(turn);
+     const k=x*a+y*b+z*c+w*d<0?-lead:lead;
+     const l=1-lead,u=x*l+a*k,v=y*l+b*k,s=z*l+c*k,t=w*l+d*k;
+     const inv=1/Math.hypot(u,v,s,t);
+     joint.setQuaternion(u*inv,v*inv,s*inv,t*inv);
+   }
+ }
+ const motion=(key:Pose)=>(biped?human[key]:undefined)??poses[key];
  for(const key of Object.keys(poses) as Pose[]){
-   const def=poses[key],times=def.frames.map((_,i)=>i*def.time/(def.frames.length-1));
+   const def=motion(key);
+   const times=def.frames.map((_,i)=>(def.times?.[i]??i/(def.frames.length-1))*def.time);
    const rotation=(joint:FigureJoint,stance:Stance,i:number):Turn=>{
      if(joint==='jawR'||joint==='jawL'){
        const sign=joint==='jawR'?-1:1;
@@ -185,20 +360,83 @@ export function makeFighter(g:Play3DGame,kind:Fighter){
    // 低伏的缆腹螯髋高仅半米；屈膝、落刀按各自髋高下沉，甲壳仍贴着冰面。
    const dropScale=key==='severed'||key==='kneel'?anchors.root[1]/pivots.root[1]:1;
    const tracks=[...Array.from(layout.keys(),j=>({targetName:j,path:'quaternion' as const,times,values:def.frames.flatMap((f,i)=>quat(rotation(j,f,i)))})),
-      {targetName:'root',path:'position' as const,times,values:def.frames.flatMap((_,i)=>[anchors.root[0],anchors.root[1]+dropScale*(def.drop?.[i]??0),anchors.root[2]])}];
+      {targetName:'root',path:'position' as const,times,values:def.frames.flatMap((_,i)=>[anchors.root[0],anchors.root[1]+dropScale*(def.drop?.[i]??0),anchors.root[2]+(def.advance?.[i]??0)])}];
    machine.addState(key,{loop:!!def.loop,clip:createAnimationClip3D({name:key,tracks,duration:def.time})});
  }
  machine.play('idle'); const thing=g.add(root);
+ // A costume follows the combat skeleton, including its hand and foot anchors.
+ // Keep the carved figure visible until the entire skin has been validated.
+ const loading=new AbortController();
+ let costume:Awaited<ReturnType<typeof loadGltfFromUrl3D>>|undefined;
+ const links:{from:Bone3D,to:Object3D}[]=[];
+ function dress(){
+   for(const {from,to} of links){
+     const q=from.quaternion;
+     to.setQuaternion(q[0],q[1],q[2],q[3]);
+     if(from===bones.get('root'))to.setPosition(from.position[0],from.position[1],from.position[2]);
+   }
+ }
+ if(costumeUrl){
+   const prefix=kind==='hero'?'traveller-skin-':'keeper-skin-';
+   void loadGltfFromUrl3D(costumeUrl,{signal:loading.signal}).then(asset=>{
+     if(loading.signal.aborted){asset.dispose();return;}
+     const nodes=new Map<string,Object3D>();
+     asset.scene.traverse(node=>{
+       if(node.name.startsWith(prefix))nodes.set(node.name.slice(prefix.length),node);
+       if(node instanceof Mesh3D){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=false;}
+     });
+     if(!bodyJoints.every(id=>nodes.has(id))){
+       asset.dispose();throw new Error('Costume has an incompatible bind pose');
+     }
+     for(const id of bodyJoints) links.push({from:bones.get(id)!,to:nodes.get(id)!});
+     dress();
+     for(const mat of asset.materials)litSurfaces.push({mat,bounce:.078});
+     root.addChild(asset.scene);
+     costume=asset;
+     for(const {mesh,entry} of meshes)mesh.visible=entry.held;
+     waitingPaint.get(kind)?.delete(paint);
+   }).catch(error=>{
+     if(!loading.signal.aborted)console.warn('Keeping the carved fallback for '+kind,error);
+   });
+ }
  const foot=new Object3D();foot.name='plantedSole';foot.setPosition(.013,-anchors.shinL[1]+.018,.052);bones.get('shinL')!.addChild(foot);
- return {thing,tip,sleeveTip,grip,shell,elbow:bones.get('elbowR')!,chest:bones.get('head')!,foot,apply(pose:Pose,dt:number,white:number,wet=0){
-   if(machine.current!==pose)machine.play(pose,pose==='die'?.035:.064);
-   machine.update(dt);
+ return {thing,tip,sleeveTip,grip,shell,elbow:bones.get('elbowR')!,chest:bones.get('head')!,foot,apply(pose:Pose,dt:number,white:number,wet=0,cue:MotionCue={}){
+   const paced=biped&&cue.phase!==undefined;
+   if(machine.current!==pose){
+     const fade=pose==='hit'?.023:pose==='die'?.035:paced?.039:.082;
+     machine.play(pose,fade);
+   }
+   // Re-entering a clip during its fade-out keeps its old time. If the simulation
+   // starts a fresh swing, clear that residual weight before sampling frame one.
+   if(paced&&machine.normalizedTime>cue.phase!+.00001){
+     machine.play('idle',0);
+     machine.play(pose,.039);
+   }
+   const delta=paced?Math.max(0,cue.phase!-machine.normalizedTime)*motion(pose).time:dt;
+   machine.update(delta);
+   if(biped&&pose==='walk')stride(dt,cue);
+   if(kind==='hero')anticipate(pose,cue,dt);
+   if(biped&&cue.recoil){
+     leanBack('spine',-14*cue.recoil);
+     leanBack('head',9*cue.recoil);
+     leanBack('armL',-16*cue.recoil);
+   }
+   if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
+   if(costume)dress();
    solid.roughness=.91-.24*wet;metal.roughness=.32-.09*wet;
    if(kind==='pole')reed.roughness=.90-.20*wet;
    for(const [base,painted] of paintedMaterials)painted.roughness=base.roughness;
    for(const {mat,bounce} of litSurfaces){
-     mat.emissive.set([bounce+white,bounce*.65+white*.91,bounce*.36+white*.75]);
+     // Keep cloth and facial detail readable. The contact burst carries the bright accent.
+     const glint=white*white*(mat===metal?.39:.073);
+     mat.emissive.set([bounce+glint,bounce*.65+glint*.61,bounce*.36+glint*.29]);
      mat.emissiveIntensity=1.1;
    }
- },dispose(){waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values()]).forEach(m=>m.dispose());}};
+ },dispose(){
+   loading.abort();
+   links.length=0;
+   costume?.scene.removeFromParent();
+   costume?.dispose();
+   costume=undefined;
+   waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values()]).forEach(m=>m.dispose());}};
 }

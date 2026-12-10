@@ -49,7 +49,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   const stall = data.street.stalls.find(s=>s.id===data.keeper.preferredStall);
   const sx=stall.x, sy=50+stall.y;
   scene.clipRect = {x:0, y:48, width:450, height:126};
-  art(wing, scene, 'bay-skyline', 225, 91, 450, 165);
+  art(wing, scene, 'bay-skyline', 225, 93, 458, 141);
   const nightAir=game.sprite(g=>g.beginLinearGradientFill(0,48,0,144,[
     {offset:0,color:0x162340,alpha:.91},{offset:.65,color:0x162a45,alpha:.84},
     {offset:1,color:0x19394b,alpha:.68}
@@ -58,7 +58,7 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
   // Subtle glaze behind the painted street sign keeps the distant shore visible.
   const glaze=game.sprite(g => {
     g.beginLinearGradientFill(450, 70, 244, 117, [
-      {offset:0,color:0x172239,alpha:.92},{offset:.65,color:0x242337,alpha:.62},{offset:1,color:0x242337,alpha:0}
+      {offset:0,color:0x04272c,alpha:.87},{offset:.65,color:0x102836,alpha:.53},{offset:1,color:0x242337,alpha:0}
     ]).drawRect(239,48,211,126).endFill();
     g.beginLinearGradientFill(0,145,0,174,[
       {offset:0,color:0x282635,alpha:0},{offset:1,color:0x241c28,alpha:.48}
@@ -90,10 +90,14 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     mark.visible=false;return {mark,age:1};
   });
   let footIndex=0,lastSound=-1;
+  // Warm steam rises separately from the moving customers and their hit areas.
+  const steam=Array.from({length:5},(_,i)=>game.sprite(g=>{
+    g.lineStyle(1.3,0xfff6d5).moveTo(0,0).curveTo(-4,-4,0,-9).curveTo(4,-14,0,-19);
+  },scene));
   const patrons=game.sprite(undefined,scene);
   const keeperRoot=game.sprite(undefined,patrons);
   keeperRoot.x=sx-30;keeperRoot.y=sy+10;
-  const keeper=art(wing,keeperRoot,data.keeper.slot,0,-23,32,49);
+  const keeper=art(wing,keeperRoot,data.keeper.slot,0,-25,42,53);
   type GuestActor={root:Sprite;pose:Sprite;body:Sprite;parcel:Sprite;visit:number;phase:string;step:number;lastFoot:number};
   const people=new Map<string,GuestActor>();
   streetLayers.set(game,{fronts:facades,scene,decor,lookUp:()=>{
@@ -130,9 +134,15 @@ export function buildStreet(game: PlayGame, wing: WingContext, layer: Sprite, st
     if(scene.isDisposed||!scene.parent||game.scope.signal.aborted)return;
     clock += dt;
     const levelFraction=(state.marketLevel-1)/Math.max(1,data.levels.length-1);
-    nightAir.alpha=.91-.31*levelFraction;
+    nightAir.alpha=.38-.25*levelFraction;
     for(const {id,pool} of lights)pool.visible=Boolean(state.stalls[id]?.item);
-    const calm = game.reducedMotion;
+    const calm = game.reducedMotion || wing.settings.values.calm;
+    for(const [i,wisp] of steam.entries()){
+      const q=(clock*.49+i*.2)%1;
+      wisp.x=sx-13+i*7+Math.sin(q*5+i)*4;
+      wisp.y=sy-32-q*26;
+      wisp.alpha=calm?0:.53*Math.sin(q*Math.PI);
+    }
     for(const print of footprints) {
       print.age+=dt;print.mark.visible=print.age<.55;
       if(print.mark.visible)print.mark.alpha=(1-print.age/.55)*(calm?.35:.8);

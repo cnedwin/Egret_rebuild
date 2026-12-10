@@ -11,6 +11,7 @@ import { pickArt, previewActions, steer } from '../autoplay.ts';
 import { choose } from '../growth.ts';
 import { choiceView } from '../choiceView.ts';
 import { combatView } from '../combatView.ts';
+import { dashInputTick } from '../movement.ts';
 import { step, type CombatEvent } from '../rules.ts';
 import { awaitingSettlement, completeTutorial, beginRun, save, finish, expedition, session } from '../session.ts';
 import { closestBoss, bossPresentation } from '../bossPresentation.ts';
@@ -91,16 +92,16 @@ function enterArena(g:Game,w:Wing) {
   const checkpointTicks = hz * content.rules.checkpointSeconds;
   // pressedButtons includes a right-button click shorter than one simulation tick.
   // Preserve the edge through fast rendering and consume it on exactly one fixed step.
-  let dashQueued = false;
+  let dashAt = 0;
   let lastFrame=performance.now();
   const inputScope = new AbortController();
   w.scenes.scope.use({dispose:()=>inputScope.abort()});
-  const clearOnMenu = w.pause.back(() => { dashQueued = false; return false; });
+  const clearOnMenu = w.pause.back(() => { dashAt = 0; return false; });
   w.scenes.scope.use({ dispose: clearOnMenu });
   g.canvas.addEventListener('contextmenu', event => {
     if (!w.pause.paused) event.preventDefault();
   }, {signal:inputScope.signal});
-  window.addEventListener('blur', () => { dashQueued = false; }, {signal:inputScope.signal});
+  window.addEventListener('blur', () => { dashAt = 0; }, {signal:inputScope.signal});
   let lastTip = -100, lastSave = Math.floor(run.tick / checkpointTicks);
   let nextTourCheckpoint = 0;
   let inspectedHand=false;
@@ -111,7 +112,7 @@ function enterArena(g:Game,w:Wing) {
       cards.close();
       inspectedHand=true;
     }
-    dashQueued = false;
+    dashAt = 0;
     if(presented) residual = 0;
     slowRemaining = 0;
     g.timeScale = 1;
@@ -169,14 +170,14 @@ function enterArena(g:Game,w:Wing) {
     const keys = g.keys.axis();
     // The native touch stick and the gamepad left stick both feed this same normalized axis.
     const dashPressed = g.keys.pressed('shift','pad:r1') || (g.pointer.pressedButtons & 2) !== 0;
-    if (!w.autoplay && dashPressed && (!run.dashCharges || run.tick < run.dashUntil)) {
-      w.ui.toast(w.text(run.dashCharges ? 'dashInFlight' : 'dashRecharging'));
+    if (!w.autoplay && dashPressed && !dashAt) {
+      dashAt = dashInputTick(run, hz);
+      if (!dashAt) w.ui.toast(w.text(run.dashCharges ? 'dashInFlight' : 'dashRecharging'));
     }
     if (!w.autoplay && g.keys.pressed('space','pad:a') && !run.glideActive) {
       if (run.tick < run.dashUntil) w.ui.toast(w.text('dashInFlight'));
       else if (run.tick < run.glideReadyAt) w.ui.toast(w.text('glideRecovering'));
     }
-    dashQueued ||= dashPressed;
     const manual = { x: keys.x, z: keys.y, dash: false, glide: g.keys.down('space','pad:a') };
 
     return manual;
@@ -195,8 +196,8 @@ function enterArena(g:Game,w:Wing) {
     let steps = 0;
     const events: CombatEvent[] = [];
     while (residual >= 1 && run.outcome === 'playing') {
-      manual.dash = dashQueued;
-      dashQueued = false;
+      manual.dash = dashAt === run.tick + 1;
+      if (dashAt <= run.tick + 1) dashAt = 0;
       const input = w.autoplay ? steer(run, content) : manual;
       const batch = step(run, content, input);
       events.push(...batch);
@@ -291,7 +292,8 @@ function enterArena(g:Game,w:Wing) {
     const movedNow = Math.hypot(run.vx, run.vz) > 1;
     if (movedNow && !run.glideActive && run.altitude === 0 && run.tick >= run.dashUntil && displayTime >= nextFoot) {
       g.sfx.play(content.map.terrain==='temple'?'snowStep':'step', { volume: .13, pitch: .94 + (run.tick % 19) / 100 });
-      nextFoot = displayTime + .33;
+      // The 440 ms walk cycle has two footfalls. Leave the kit gait unchanged.
+      nextFoot = displayTime + (view.hasMoyuRig() ? .22 : .33);
     }
   }
   function reportBattle(events:CombatEvent[], focus:BossActor|undefined) {
@@ -339,7 +341,7 @@ function enterArena(g:Game,w:Wing) {
     if (ended) return;
     const now=performance.now(), wall=Math.min(.12,(now-lastFrame)/1000);
     lastFrame=now;
-    if (w.pause.paused) { dashQueued = false; return; }
+    if (w.pause.paused) { dashAt = 0; return; }
     if (!Number.isFinite(seconds) || seconds <= 0)
       return;
     const dt = Math.min(.25, seconds);
@@ -350,7 +352,7 @@ function enterArena(g:Game,w:Wing) {
     if (!settled && run.offers.length) {
       hud.showMovementControls();
       cards.update(realDt,w.autoplay ? pickArt(run,content) : undefined);
-      dashQueued = false;
+      dashAt = 0;
       return;
     }
     if (slowRemaining > 0) {

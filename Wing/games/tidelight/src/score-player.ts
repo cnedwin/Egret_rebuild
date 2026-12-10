@@ -11,8 +11,7 @@ function score(mood:MusicRow,finale:boolean) {
   return cache.get(finale)!;
 }
 
-/** A short authored piece on an engine music bus. The procedural native song
- * remains audible until this mixer's output has actually unlocked. */
+/** Decode each movement once per arrangement. A stale result must never restart a previous chapter. */
 export function startScorePlayer(game:PlayGame,custom:()=>boolean,restoreNative:()=>void,mood:MusicRow,finale:boolean) {
   let active=true,playing=false,paused=false,gain=-1,frame=0,revision=0;
   const audio=createBrowserAudio({buses:['music'],pauseWhenHidden:true,onError:()=>{if(active) fallback();}});

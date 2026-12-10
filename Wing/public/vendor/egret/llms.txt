@@ -151,6 +151,7 @@ A sprite with `visible = false` or removed overlaps nothing; one with `alpha` 0 
 | `game.timeScale = 0.5` | Slow motion |
 | `game.pause()`, `game.resume()`, `game.paused` | Stops and starts updates, timers and tweens; `update` is not called while paused, so keys are not asked, but a button still works |
 | `game.restart()` | Clears the world, the ui, timers and tweens, and runs `setup` again |
+| `game.keepAwake(true)`, `game.keepAwake(false)`, `game.wakeLock` | Keeps the screen from dimming while the player watches without touching: an idle game, a replay, a long scene. It is the browser's screen wake lock, and `wx.setKeepScreenOn` in a WeChat mini game; a hidden page lets it go and it is asked for again when shown. `game.wakeLock` reads `'held'`, `'pending'`, `'hidden'`, `'denied'`, `'unavailable'` or `'off'`; a refusal is never thrown |
 
 Easings: `linear`, `quadIn`, `quadOut`, `quadInOut`, `cubicOut`, `backOut`, `elasticOut`, `bounceOut`.
 

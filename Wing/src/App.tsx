@@ -1347,6 +1347,7 @@ export default function App() {
   };
 
   const [previewOrigin, setPreviewOrigin] = useState('');
+  const [bundledVersion, setBundledVersion] = useState('');
 
   /** The keyboard to the game: after a control of the stage is used, the arrows and keys move the game, not the page. */
   function focusStage() {
@@ -1498,6 +1499,7 @@ export default function App() {
     const res = await fetch('/api/bootstrap');
     const data = await res.json();
     setPreviewOrigin(data.previewOrigin);
+    setBundledVersion(data.engineVersion);
     setProjects(data.projects || []);
     if (data.workspace) {
       setWorkspaceCatalog(data.workspace);
@@ -2271,7 +2273,7 @@ export default function App() {
       setActiveId(data.project.id);
       const s = data.scanSummary;
       notify(
-        `已将白鹭 ${s?.engineVersion || '5.x'} 老工程升维迁移至 Engine 7.0.6（扫描 ${s?.tsFileCount || 0} 个 TS · 挂载 ${s?.copiedAssetCount || 0} 份原版贴图）！`
+        `已将白鹭 ${s?.engineVersion || '5.x'} 老工程迁入 Wing（扫描 ${s?.tsFileCount || 0} 个 TS · 挂载 ${s?.copiedAssetCount || 0} 份原版贴图）！`
       );
     } catch (err: any) {
       notify(`${err?.message || '迁移导入失败'}`);
@@ -3446,7 +3448,7 @@ export default function App() {
 
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
       <main className="wing-main">
-        {/* CENTER: Live Egret 7.0.6 Game Stage */}
+        {/* CENTER: Live Egret Game Stage */}
         <section className={`stage-zone${stageDraft ? ' drafting' : ''}`} aria-label="主游戏舞台">
           <div className="stage-subbar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden' }}>
@@ -5927,7 +5929,7 @@ export default function App() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
                       自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
-                      <code>.exml</code>，迁入原版贴图并升维为 60FPS Egret 7.0.6 舞台。
+                      <code>.exml</code>，迁入原版贴图并在当前项目的引擎上试玩。
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
@@ -7309,8 +7311,7 @@ export default function App() {
                     单文件买量试玩广告包 (Playable Ad HTML)
                   </strong>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    零外链单文件 <code>&lt;3MB</code>，完整内联 Egret 7.0.6 引擎、配表、关卡布局与 MRAID / 穿山甲 /
-                    优量汇 / AppLovin 商店跳转钩子。
+                    单文件包含当前项目选用的白鹭引擎、配表、关卡布局与 MRAID / 穿山甲 / 优量汇 / AppLovin 商店跳转钩子。
                   </span>
                 </div>
                 <a
@@ -7330,7 +7331,7 @@ export default function App() {
 
               <div className="publish-card">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <strong style={{ fontSize: 14, color: 'var(--text-main)' }}>标准白鹭 7.0.6 多文件工程源码包</strong>
+                  <strong style={{ fontSize: 14, color: 'var(--text-main)' }}>白鹭多文件工程源码包</strong>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                     包含完整 ES Module 代码、<code>tables.json</code>、<code>layout.json</code>、<code>AGENTS.md</code>{' '}
                     与官方 <code>llms.txt</code>，方便团队 Git 协作二次开发。
@@ -7453,7 +7454,7 @@ export default function App() {
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               自动扫描经典白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
               <code>resource/**/*.exml</code> 皮肤，提取原版美术贴图与手感常量，剥离废弃 <code>EUI / RES</code>{' '}
-              旧管线，直接合成为 <strong>60FPS Egret Engine 7.0.6</strong> 深度可玩重制舞台，并生成完整迁移审计报告写入{' '}
+              旧管线，直接合成为 <strong>白鹭引擎 7</strong> 深度可玩重制舞台，并生成完整迁移审计报告写入{' '}
               <code>bible.md</code>。
             </div>
 
@@ -7644,7 +7645,7 @@ export default function App() {
                     </span>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    无需目标电脑安装 Node.js 或敲任何命令行——内置便携运行时、白鹭 7.0.6
+                    无需目标电脑安装 Node.js 或敲任何命令行——内置便携运行时、白鹭 {bundledVersion}
                     引擎、系统托盘驻留、原生文件对话框与崩溃自动重启守护，策划、独立美术与高校学生双击即装即用。
                   </span>
                 </div>
@@ -7729,7 +7730,10 @@ export default function App() {
                     未捕获异常防护盾拦截：<code>{desktopStatus?.shieldedExceptions ?? 0} 次</code>
                   </div>
                   <div>
-                    便携引擎版本：<code>Egret 7.0.6 · Node {desktopStatus?.nodeVersion || ''}</code>
+                    便携引擎版本：
+                    <code>
+                      Egret {bundledVersion} · Node {desktopStatus?.nodeVersion || ''}
+                    </code>
                   </div>
                 </div>
               </div>

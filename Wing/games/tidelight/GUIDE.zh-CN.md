@@ -1,5 +1,17 @@
 # 潮光显影 · Egret Wing 模板
 
+## 7.2.0 试玩与素材
+
+点海面上唯一的斜镜，让金光照到晶体。灯塔随之转向，三颗航星飞向右上角，月亮的第一块画片归入航图。第二关出现网格。先转下方的活动镜，再转上方那面。转错可撤销，已解关卡重新打开时可点「查看航星」回到结算。
+
+海港的远景由剪纸叠出，珊瑚红镜托标出可转动的银镜。首关保留真实格位，只隐藏底板。更换章画时，将 480×800 的画分成三列五行，按 panels 表中的行列切出 160×160 方片。四章共 60 块，按坐标拼回时已逐像素核对解码后的四幅底图。
+
+六段配乐取材于贝多芬第九交响曲第四乐章的[《欢乐颂》主题](https://imslp.org/wiki/Symphony_No.9%2C_Op.125_%28Beethoven%2C_Ludwig_van%29)，依据 Schott 1826 年版（版号 2322）改编，另有 19 个操作音效。使用公版乐谱，未采样商业录音。
+
+2026-12-10 在 Windows Edge 158 无头浏览器检查独立文件，并在 Galaxy Z Fold7、Android 17、Chrome 158 上自动触控。两关共 6 星、2 块画片。第二关撤销后步数回到 0。刷新后回到结算再进入第三关。392 个间隔中，最长 99.4 ms，出现在首关转入结算时。前台帧回调每轮约 6.8 秒，P95 为 16.7 ms。该短测不覆盖 GPU 执行时间、全流程或真人听感。
+
+## 玩法
+
 《潮光显影》（Tidelight）是一款竖屏光路解谜游戏。玩家在玻璃灯桌上转动、安装和移动银镜与分光棱镜，沿石槽推开盐石，让彩色的光穿过颜色滤镜和成对的潮门，直到每颗晶体都恰好收到自己的颜色。红、绿、蓝按位混合，所以金晶需要红和绿，且不能多出别的颜色。最后一颗晶体亮起时，光沿供光的路线回流，整块棋盘显影成一块方形玻璃画片，画片归入本章的画中；十五块画片拼成一幅画，四幅画组成终章的四联画。关卡没有倒计时，也没有生命数：求解器证明每一关的最短解，这个步数就是三星标准。按文件清点：4 章、60 关（每章 15 关）、60 块画片、4 幅全画与 4 张远景、180 颗航星、8 种棋具（灯座、晶体、银镜、棱镜、颜色滤镜、潮门、盐石、礁墙）、7 种光色、5×5 到 7×7 的棋盘、9 张内容表，以及 `plan.json` 中的 12 个系统。舞台为 450×800 竖屏，支持触屏、鼠标、键盘和手柄。
 
 ## 高光时刻
@@ -127,7 +139,7 @@
 | `panels` | 60 | 一块画片的位置 | `id`、`level`、`chapter`、`col`、`row`；可选 `slot` |
 | `optics` | 8 | 一种棋具 | `id`、`zh`、`en`、`slot`，以及该棋具的读法用词（`darkZh`/`darkEn`、`missingZh`/`missingEn`、`excessZh`/`excessEn`、`fixedZh`/`fixedEn`、`socketZh`/`socketEn`、`risingZh`/`risingEn`、`fallingZh`/`fallingEn`、`passZh`/`passEn`、`inputZh`/`inputEn`、`outputZh`/`outputEn`、`pairZh`/`pairEn`、`exitZh`/`exitEn`、`railZh`/`railEn`、`pushZh`/`pushEn`）；`socketSlot`（棱镜）、`shellSlots`（潮门） |
 | `spectra` | 7 | 一种光色 | `mask`、`zh`、`en`、`hex`、`marks`、`hz` |
-| `strings` | 63 | 一条界面文字 | `id`、`zh`、`en` |
+| `strings` | 64 | 一条界面文字 | `id`、`zh`、`en` |
 | `credits` | 4 | 一条署名 | `role`、`roleEn`、`name`、`nameEn` |
 | `sounds` | 19 | 一个合成音效 | `id`、`recipe` |
 | `music` | 6 | 一段乐曲 | `id`、`play`（`mood`、`seed`、`tempo`、`bars`）、`intensity`、`notes`（`beat`、`length`、`midi`、`voice`、`strength`、`pan`）、`ending`、`finale`、`fittings` |
@@ -219,7 +231,7 @@
 2. `scenes/art-slots.ts` 的 `mountArt` 把每个固定槽写成字面量，并把画片作为 `plate-` 美术组处理（`plate` 槽是该组的默认图片），因为 Wing 按字面槽名和美术组前缀建立索引。其他已声明的名字从 `wing.slots` 加载。`node scripts/check-release-art.mjs` 检查每张图都是 PNG、图标是正方形，以及 `src/` 中每次 `slot2d` 调用都指向已声明的槽或美术组。
 3. `tests/release.test.ts` 检查每张远景、整画、画片、棋具和固定标记都有已声明的 PNG。
 4. 音效是 `sounds` 表中的 19 个配方，每个都有一个 `sfx-<id>` 槽，其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。`music` 行的 `fittings` 可以让某个音效在这段乐曲播放时换一个配方。`sfxGain` 控制音效音量。
-5. 音乐：每个画面播放 `music` 的一行：灯桌上是本章的乐曲，航图和结算是 `folio`，章画和四联画是 `daybreak`。先启动引擎按该行 `play` 生成的乐曲，再由 `encodeScore` 按该行的 `play.tempo` 把 `notes`（加上 `ending`，结尾处用 `finale`）渲染成双声道 PCM，在引擎的音乐总线上播放；`daybreak` 为每分钟 76 拍。唯一的 `audio_bgm` 槽 `theme-bgm` 放入文件后，会在整个会话中替换全部音乐。
+5. 灯桌播放本章的 music 行，航图与结算播放 folio，章画与四联画播放 daybreak。默认只播放 encodeScore 渲染的双声道 PCM。设置 theme-bgm 会替换全程配乐。解码失败时仍可游玩。
 
 ### 调整数值并验证
 
@@ -267,7 +279,7 @@
 | 界面 | `theme` 经 `wing.ui.theme` 生效，每个画面一个主操作，不可用的按钮说明原因，每个格子都有读屏名称 |
 | 手机 | 竖屏 450×800，按键靠拇指一侧，每种动作都可拖动或两次点按完成 |
 | 新手 | 第 1 关只有一面可转的银镜和一句「点一下镜子，让金光照进晶体。」；每章第一关只教一件事 |
-| 音乐与音效 | 六段乐曲（引擎乐曲加渲染的乐谱）、19 个各有槽位的音效、一个用于全程配乐的 `theme-bgm` |
+| 音乐与音效 | 六段渲染配乐、19 个各有槽位的音效、一个用于全程配乐的 `theme-bgm` |
 | 减少动态效果 | `game.reducedMotion`：没有光点、光头、震屏、顿帧和光屑；回流与画片原地亮起 |
 | 制作人员 | `credits` 表按职责用两种语言写明 AI；创作者可替换 `name` 和 `nameEn` |
 | 商店页 | `release.json`：版本 1.0.0、名称、简介、正文、每种语言六个关键词 |
@@ -300,11 +312,11 @@
 | `game.gestures`、`game.onTap`、`game.button`、`game.keys`、`game.hints` | 拖动、点按、按键、按键提示 | `scenes/desk.ts`、`scenes/level.ts`、`scenes/folio.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop` | 动效与反馈 | 各画面 |
 | Graphics `blendMode`、`renderEffect`、`clipRect`、`game.mix` | 叠加的光、染色的图片、裁切的画片、颜色混合 | `scenes/beam.ts`、`scenes/chrome.ts` |
-| `game.sfx`、`game.music`、`createBrowserAudio` | 音效、引擎乐曲、在音乐总线上播放的渲染乐谱 | `audio.ts`、`score-player.ts` |
+| `game.sfx`、`game.music`、`createBrowserAudio` | 音效、自定义配乐、在音乐总线上播放的渲染乐谱 | `audio.ts`、`score-player.ts` |
 | `game.browser.loadTexture`、`game.image` | 在画面显示前解码图片 | `scenes/screens.ts`、`scenes/presentation.ts`、`scenes/art-slots.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态效果、自动试玩速度 | 各画面、`autoplay.ts` |
 | `game.sprite`、`text`、`rect`、Graphics | 绘制 | 各画面 |
 
 ## 制作过程
 
-《潮光显影》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），依据保存在同一文件 `brief` 字段里的书面需求，基于 Egret Engine 7.0.6。智能体编写了设计文档（`design.md`）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成），每个里程碑都对照规则测试和求解器构建，并在浏览器试玩中检查（截图在 `.wing/shots/`）。`design.md` 的验收一节保存了逐关三星步数、平衡表和浏览器复核记录。同一个智能体以风格板 `assets/style.png` 为基准绘制了图片，并编写了音效配方和乐谱。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+原项目基于白鹭 7.0.6。初版需求和里程碑保存在 wing.project.json 与 plan.json 中。7.2.0 版使用 OpenAI 图像生成制作新插画，结合程序绘制的界面与效果。模板代码、插画和配乐改编按 Apache-2.0 提供。

@@ -1,8 +1,11 @@
 import type { Game,Wing } from './presentation.ts';
-import type {MusicMood, SfxRecipe} from '@egret/3d';
+import type {createBrowserAudio, AudioSound, SfxRecipe} from '@egret/3d';
 import {catalog,enemyMove,rewardFor} from './data.ts';
 import type { CombatEvent } from './duelInput.ts';
-export function prepareAudio(g:Game) {
+export function prepareAudio(g:Game,w:Wing,makeAudio:typeof createBrowserAudio) {
+  if(!players.has(g.canvas))players.set(g.canvas,lakePlayer(g,w,makeAudio));
+  g.sfx.define('iceThump',[{wave:'sine',from:122,to:40,seconds:.16,volume:.64,noise:.12},
+    {wave:'noise',from:4400,to:350,seconds:.28,volume:.19}]);
   for(const {id,recipe} of catalog.soundCues) g.sfx.define(id,recipe as SfxRecipe);
 }
 
@@ -82,10 +85,71 @@ export function returnEchoes(shores:readonly string[],ring:(sound:string,shore:s
     }
   };
 }
-/** Wing 接管已绑定的 BGM 录音；槽清空时引擎恢复最近一次请求的场景乐谱。 */
+// Only the most recent scene may start a loop. Keep the loaded sound when revisiting a shore.
+function lakePlayer(g:Game,w:Wing,makeAudio:typeof createBrowserAudio) {
+    const requests=new AbortController();
+    const audio=makeAudio({buses:['music'],pauseWhenHidden:true});
+    const mixer=audio.mixer;
+    const tracksByUrl=new Map<string,Promise<AudioSound>>();
+    let lastVolume=-1, revision=0, paused=false, queued:AudioSound|undefined, last='', frame=0;
+    function update(){
+        const volume=g.sfx.muted ? 0 : w.settings.values.music;
+        if(volume!==lastVolume){mixer.master.setVolume(volume);lastVolume=volume;}
+        if(paused!==w.pause.paused){
+            paused=w.pause.paused;
+            if(paused)mixer.suspend('game-pause');else mixer.resume('game-pause');
+        }
+        if(queued&&!paused&&mixer.state==='running'){
+            mixer.playMusic(queued,{loop:true,fade:.24,volume:.54});
+            queued=undefined;
+        }
+        frame=requestAnimationFrame(update);
+    }
+    update();
+    g.scope.use({dispose(){
+        revision++;
+        if(players.get(g.canvas)===player)players.delete(g.canvas);
+        requests.abort();
+        cancelAnimationFrame(frame);
+        audio.dispose();
+    }});
+    function stop(fade:number){
+        ++revision;
+        queued=undefined;
+        last='';
+        mixer.stopMusic({fade});
+    }
+    const player={stop,async play(slot:string){
+        const url=w.asset(slot.slice(4)+'-bgm') || w.asset(slot);
+        if(!url){stop(.25);return;}
+        if(last===url)return;
+        const ticket=++revision;
+        last=url;
+        queued=undefined;
+        if('resume' in audio.context)void (audio.context as AudioContext).resume().catch(()=>{});
+        try{
+            let task=tracksByUrl.get(url);
+            if(!task){
+                task=fetch(url,{signal:requests.signal}).then(async response=>{
+                    if(!response.ok)throw Error('Music '+response.status);
+                    return mixer.decode(await response.arrayBuffer());
+                });
+                tracksByUrl.set(url,task);
+            }
+            const sound=await task;
+            if(ticket===revision)queued=sound;
+        }catch(error){
+            if(!requests.signal.aborted)console.warn('Music unavailable',slot,error);
+            tracksByUrl.delete(url);
+            if(ticket===revision)stop(.15);
+        }
+    }};
+    return player;
+}
+const players=new WeakMap<HTMLCanvasElement,ReturnType<typeof lakePlayer>>();
+
 export function score(g:Game,slotId:string) {
-  const row=catalog.music.find(piece=>piece.id===slotId);
-  if(!row){g.music.stop();return;}
-  g.music.intensity=row.intensity;
-  void g.music.play({mood:row.mood as MusicMood,seed:row.seed,tempo:row.tempo,bars:row.bars as 4|8});
+  const deck=players.get(g.canvas);
+  if(!catalog.music.some(piece=>piece.id===slotId)){deck?.stop(.15);return;}
+  void deck?.play('ice-'+slotId.replace(/-bgm$/,''));
 }

@@ -6,7 +6,7 @@ import { lampFringe } from './portrait-ink.ts';
 export function arrivalLights(game:PlayGame, frame:Sprite) {
   const lights=game.sprite(undefined,frame);
   const reflections=game.sprite(undefined,lights);
-  for(const [x,y,r,water] of [[14,113,20,201],[249,148,7,166],[361,136,9,159]]) {
+  for(const [x,y,r,water] of [[81,63,21,206],[223,65,20,206],[363,63,21,206]]) {
     game.sprite(g=>g.beginRadialGradientFill(x,y,r*2,[
       {offset:0,color:0xffedac,alpha:.95},{offset:.32,color:0xffb449,alpha:.65},
       {offset:1,color:0xff9235,alpha:0}]).drawCircle(x,y,r*2).endFill(),lights);

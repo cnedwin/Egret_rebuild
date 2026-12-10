@@ -35,17 +35,55 @@ export function registerScreens(w:Wing) {
     g.timeScale=1;
     score(g,'theme-bgm');
     world.sync(preview,0,[],{title:true});
-    // A narrow painted plate leaves both fighters, the pier and their footing visible. Its picture is cut to the plate,
-    // and the ink over it is thin enough to show the far shore and the lanterns behind the title.
-    installArt(g,g.ui,w.asset('front-wash'),'front-wash',205,134,390,244);
-    shade(g,10,12,390,244,.76);
-    shade(g,28,37,3,68,1,0xf3bc72);
-    words(g,existing?name(shore):w.text('chapter'),43,30,18,0xf3bc72,true);
-    const heading=words(g,w.text('title'),40,62,w.language==='zh'?46:32,0xfff3db,true);
-    // "Echoes Beneath the Ice" is 370 units at the title size: 30 keeps it inside the 390-unit plate.
-    if(w.language==='en')heading.size=30;
-    words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),41,128,18);
-    const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',41,192,18,0xc3d4cf);
+    // Keep the real shore visible behind the title. None of the ornaments own a hit area.
+    const lacquer=0x09182c, gilt=0xffda91;
+    const dusk=g.sprite(p=>{
+      for(let i=0;i<44;i++)p.beginFill(lacquer,.84*Math.pow(1-i/44,1.35))
+        .drawRect(i*14,0,14,540).endFill();
+      for(let i=0;i<12;i++)p.beginFill(lacquer,(i+1)*.049)
+        .drawRect(0,360+i*15,960,15).endFill();
+    },g.ui);
+    dusk.touchEnabled=false;
+    const silk=installArt(g,g.ui,w.asset('front-wash'),'front-wash',205,134,390,244);
+    silk.alpha=.28;
+    const book=g.sprite(p=>{
+      p.beginFill(lacquer,.50).moveTo(12,18).lineTo(386,18).lineTo(386,226)
+        .lineTo(357,255).lineTo(12,255).endFill();
+      p.lineStyle(1,gilt,.86).moveTo(21,238).lineTo(21,28).lineTo(68,28)
+        .moveTo(203,28).lineTo(373,28).lineTo(373,56)
+        .moveTo(373,214).lineTo(373,225).lineTo(351,247).lineTo(316,247);
+      p.lineStyle(2,gilt,.91).moveTo(17,53).lineTo(17,24).lineTo(45,24);
+      p.lineStyle(1,gilt,.52).moveTo(40,122).lineTo(334,122);
+      for(let j=0;j<3;j++)p.lineStyle(1,0xa2e2ef,.4-j*.09).moveTo(40,182+j*3)
+        .curveTo(106,172+j*3,155,181+j*3).curveTo(213,190+j*3,310,179+j*3);
+      if(w.language==='zh'){
+        p.lineStyle(1,0xffc8a5,.69).beginFill(0xac342a,.96).drawRect(312,60,35,50).endFill();
+        p.lineStyle(1,0xffc99a,.67).drawRect(315,63,29,44);
+      }
+    },g.ui);
+    book.touchEnabled=false;
+    const chapter=words(g,existing?name(shore):w.text('chapter'),42,27,18,gilt,true);
+    chapter.size=w.language==='zh'?18:16;
+    const title=g.text(w.text('title'),{x:37,y:w.language==='zh'?51:65,size:w.language==='zh'?62:29,
+      fontFamily:'KaiTi, STKaiti, "Songti SC", "Noto Serif CJK SC", serif',bold:true,color:0xfff6e2,layer:g.ui});
+    title.touchEnabled=false;
+    if(w.language==='zh'){
+      const seal=words(g,'归\n声',330,66,18,0xffeed1,true,'center');seal.size=17;
+    }
+    words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),41,127,18);
+    const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',41,193,18,0xb1e4f2);
+    // Two sheets of snow at different speeds, each tiled vertically at a fixed cost.
+    const snow=[0,1].map(depth=>{
+      const sheet=g.sprite(p=>{
+        for(let i=0;i<37;i++){
+          const x=393+(i*103+depth*31)%597,y=(i*173+depth*52)%540;
+          for(const offset of [-540,0])p.beginFill(0xe9faff,.26+depth*.32)
+             .drawCircle(x,y+offset,.76+depth*.7).endFill();
+        }
+      },g.ui);
+      sheet.touchEnabled=false;
+      return sheet;
+    });
     let lastDevice:GuideDevice|undefined;
     function showFirstStep(){
       const device=controls.inputDevice;
@@ -57,9 +95,20 @@ export function registerScreens(w:Wing) {
     showFirstStep();
     const start=()=>existing?resume(g,w):begin(g,w);
     command(g,w,existing?'continueJourney':'startIce',782,460,296,start,'primary');
+    const trim=g.sprite(p=>{
+      for(const side of [-1,1]){
+        const x=782+side*139;
+        p.lineStyle(2,gilt,.93).moveTo(x-side*27,422).lineTo(x,422).lineTo(x,445)
+        .moveTo(x,475).lineTo(x,498).lineTo(x-side*27,498)
+        .lineStyle(1,gilt,.98).moveTo(x,453).lineTo(x+side*5,460)
+        .lineTo(x,467).lineTo(x-side*5,460).lineTo(x,453);
+      }
+    },g.ui);
+    trim.touchEnabled=false;
     command(g,w,'chart',107,308,170,()=>readPage(w,'chart','title'));
     command(g,w,'folio',291,308,170,()=>readPage(w,'folio','title'));
-    shade(g,174,419,327,83,.88);
+    shade(g,174,419,327,83,.72,lacquer);
+    shade(g,174,419,327,1,.58,gilt);
     command(g,w,'lakeSettings',251,460,148,()=>w.settings.open(),'text');
     command(g,w,'lakeCredits',421,460,148,()=>w.credits(),'text');
     if(existing) command(g,w,'newTrip',480,308,174,async()=>{
@@ -71,6 +120,9 @@ export function registerScreens(w:Wing) {
       if(nativeStart>=0){fitNativeButtons(g,nativeStart,true,w.ui.tokens.height.secondary);nativeStart=-1;}
       if(g.asking||choosingDeparture(g))return;
       age+=dt;
+      if(!g.reducedMotion&&!w.settings.values.calm)snow.forEach((sheet,i)=>{
+        sheet.y=age*(18+26*i)%540;sheet.x=Math.sin(i+age*.58)*(8+i*17);
+      });
       controls.poll(dt);
       showFirstStep();
       world.sync(preview,dt,[],{title:true,yaw:controls.yawOffset*Math.PI/180,pitch:(controls.pitch-catalog.inputFeel[0].restPitch)*Math.PI/180});

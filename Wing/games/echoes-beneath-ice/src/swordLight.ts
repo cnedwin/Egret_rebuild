@@ -35,3 +35,50 @@ export function contactInk(g:Play3DGame,radius:number){
  const mesh=new Mesh3D(geometry,mat);mesh.name='脚底团墨';mesh.castShadow=false;mesh.receiveShadow=false;g.scene.addChild(mesh);
  return {mesh,dispose(){mesh.removeFromParent();geometry.dispose();mat.dispose();}};
 }
+
+// One short-lived, camera-facing spray and a ground echo. Update transforms only on contact.
+export function iceImpact(g:Play3DGame) {
+ const positions:number[]=[],colors:number[]=[];
+ for(let j=0;j<17;j++){
+   const a=j*2.39996,dx=Math.cos(a),dy=Math.sin(a);
+   const reach=j%4===0?.86:j%3===0?.52:.29+Math.sin(j*24)*.12;
+   const stem=.014+(j%4)*.016,half=j%4===0?.033:.019;
+   positions.push(dx*stem-dy*half,dy*stem+dx*half,0,dx*reach,dy*reach,0,
+                  dx*stem+dy*half,dy*stem-dx*half,0);
+   colors.push(1,.98,.72,1,.41,.09,1,.81,.44);
+ }
+ const geometry=createGeometry3D({positions,colors});
+ const material=createUnlitMaterial3D({vertexColors:true,side:'double',alphaMode:'blend',
+   depthWrite:false,blending:'additive',toneMapped:false});
+ const spark=new Mesh3D(geometry,material);
+ spark.castShadow=spark.receiveShadow=false;
+ spark.name='交锋 · 飞金';
+ const echo=iceInk('交锋 · 碎玉',Array.from({length:7},(_,i)=>({
+   path:bow(1,i*.898+.08,i*.898+.67,9),width:(u:number)=>.014+.042*Math.sin(Math.PI*u),
+   color:i%2?0x7addfb:0xffe1a0
+ })),.04);
+ spark.visible=echo.mesh.visible=false;
+ g.scene.addChild(spark);g.scene.addChild(echo.mesh);
+ let age=1,power=1,life=.22;
+ return {
+   nodes:[spark,echo.mesh],
+   start(x:number,y:number,z:number,strength:number){
+     age=0;power=strength;life=.16+strength*.055;
+     spark.setPosition(x,y,z);echo.mesh.setPosition(x,0,z);
+   },
+   update(dt:number,quiet:boolean){
+     if(quiet)age=1;
+     const u=age/life;
+     spark.visible=u<.79;echo.mesh.visible=u<1;
+     if(u>=1)return;
+     const p=spark.position;
+     spark.setRotation(0,Math.atan2(g.camera.x-p[0],g.camera.z-p[2]),.35+u*.27);
+     spark.setScale(power*(.54+Math.sin(u*2.6)*.57));
+     material.opacity=Math.max(0,1-u*1.35);
+     echo.mesh.setScale(power*(.23+u*(1.6-u*.6)),1,power*(.23+u*(1.6-u*.6)));
+     echo.material.opacity=.82*(1-u);
+     age+=dt;
+   },
+   dispose(){spark.removeFromParent();geometry.dispose();material.dispose();echo.dispose();}
+ };
+}

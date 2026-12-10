@@ -24,10 +24,10 @@ export function buildBill(game:PlayGame,wing:WingContext,state:GameState,data:Ma
     align:'left'|'center'|'right'='left',bold=false)=>
     label(game,layer,value,x,y,size,color,{align,bold,fontFamily:'Microsoft YaHei'});
   const framing=game.ui;
-  game.rect(225,400,450,800,0x263733);
+  game.rect(225,400,450,800,0x082f36);
   const street=buildStreet(game,wing,framing,state,data,(_id,index)=>api.open('stalls',index));
   street(0);
-  box(game,framing,225,24,454,50,1,0x293a36);
+  box(game,framing,225,24,454,50,1,0x0c4042);
   art(wing,framing,'ui-orders',30,24,26,28);
   wording(framing,t('openStalls'),50,24,17,0xffe5b4,'left',true);
   art(wing,framing,'ui-coin',244,24,23,23);
@@ -39,7 +39,7 @@ export function buildBill(game:PlayGame,wing:WingContext,state:GameState,data:Ma
   box(game,sheet,225,455,371,577,13,paper);
   art(wing,sheet,'receipt-paper',225,455,371,577).alpha=.5;
   game.rect(225,171,363,6,vermilion,sheet);
-  for(let x=53;x<403;x+=13)game.circle(x,743,2.4,0x263733,sheet);
+  for(let x=53;x<403;x+=13)game.circle(x,743,2.4,0x082f36,sheet);
   const left=62,right=388;
   const rule=(y:number)=>game.rect(225,y,right-left,1,0xbca27c,sheet);
   const serial=t('openSerial',{n:String(bill.id).padStart(4,'0')});
@@ -69,8 +69,8 @@ export function buildBill(game:PlayGame,wing:WingContext,state:GameState,data:Ma
     if(index<data.street.stalls.length-1)rule(y+24);
   }
   for(let x=60;x<390;x+=11)game.rect(x,524,6,1,0xad9069,sheet);
-  game.circle(41,524,6,0x263733,sheet);
-  game.circle(409,524,6,0x263733,sheet);
+  game.circle(41,524,6,0x082f36,sheet);
+  game.circle(409,524,6,0x082f36,sheet);
   wording(sheet,t('billTotal'),left,555,18,ink,'left',true);
   art(wing,sheet,'ui-coin',right-100,559,25,25);
   const total=wording(sheet,String(bill.amount),right,558,30,vermilion,'right',true);

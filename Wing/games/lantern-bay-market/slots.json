@@ -10,17 +10,17 @@
     },
     {
       "id": "bay-skyline",
-      "label": "湿靛色河湾、矮檐、细月与远桥",
+      "label": "月牙下的江南石拱桥与万家灯影",
       "kind": "sprite2d",
-      "prompt": "湿靛色河湾、矮檐、细月与远桥，灯位留空。",
+      "prompt": "月牙下的江南石拱桥与万家灯影，灯湾手绘水粉，朱红、流金与青碧。",
       "url": "/games-live/lantern-bay-market/assets/bay-skyline.png",
       "file": "assets/bay-skyline.png"
     },
     {
       "id": "prep-board",
-      "label": "磨亮的浅榉木备料案与竹编收边",
+      "label": "描金胡桃木食盘与格口",
       "kind": "sprite2d",
-      "prompt": "磨亮的浅榉木备料案与竹编收边，暗榫界定格线，兼作门面案板。",
+      "prompt": "描金胡桃木食盘与格口，灯湾手绘水粉，朱红、流金与青碧。",
       "url": "/games-live/lantern-bay-market/assets/prep-board.png",
       "file": "assets/prep-board.png"
     },
@@ -42,9 +42,9 @@
     },
     {
       "id": "keeper-ruo",
-      "label": "摊主阿箬",
+      "label": "阿箬 · 头巾、竹青衫、朱红围裙与蒸笼",
       "kind": "sprite2d",
-      "prompt": "摊主阿箬，竹青围裙、挽起的袖子和米色头巾，掀盖时抬一边眉。",
+      "prompt": "阿箬 · 头巾、竹青衫、朱红围裙与蒸笼，灯湾手绘水粉，朱红、流金与青碧。",
       "url": "/games-live/lantern-bay-market/assets/keeper-ruo.png",
       "file": "assets/keeper-ruo.png"
     },
@@ -162,9 +162,9 @@
     },
     {
       "id": "ui-energy",
-      "label": "竹叶裹住的小火苗",
+      "label": "翠叶包着炉火",
       "kind": "sprite2d",
-      "prompt": "竹叶裹住的小火苗，表示备料体力。",
+      "prompt": "翠叶包着炉火，灯湾手绘水粉，朱红、流金与青碧。",
       "url": "/games-live/lantern-bay-market/assets/ui-energy.png",
       "file": "assets/ui-energy.png"
     },
@@ -351,7 +351,7 @@
       "label": "全局背景音乐",
       "kind": "audio_bgm",
       "url": null,
-      "prompt": "替换整局合成配乐，从开张、营业一直到灯宴。留空时按场景播放默认合成音乐。"
+      "prompt": "全程替换场景配乐，留空时按开摊、营业与灯宴播放《茉莉花》的不同编配。"
     },
     {
       "id": "voice-ruo-open",
@@ -778,8 +778,8 @@
     },
     {
       "id": "calendar-paper",
-      "label": "蓝布营业历",
-      "prompt": "绣花蓝布装订的米色营业历。",
+      "label": "绀青包边的线装纸历",
+      "prompt": "绀青包边的线装纸历，灯湾手绘水粉，朱红、流金与青碧。",
       "kind": "sprite2d",
       "url": "/games-live/lantern-bay-market/assets/calendar-paper.jpg",
       "file": "assets/calendar-paper.jpg"
@@ -846,6 +846,38 @@
       "line": "瞧，整条湾都亮了。",
       "prompt": "年轻摊主轻声笑着说完，让出最后一个乐句。",
       "file": "assets/voice-ruo-feast.wav",
+      "url": null
+    },
+    {
+      "id": "lantern-welcome",
+      "kind": "sprite2d",
+      "label": "阿箬开笼 · 夜市开场",
+      "file": "assets/lantern-welcome.jpg",
+      "prompt": "竖版江南夜市，暖金灯影，右侧的阿箬托一笼桂花月糕，左上为标题留空，最下方暗色。",
+      "url": "/games-live/lantern-bay-market/assets/lantern-welcome.jpg"
+    },
+    {
+      "id": "bay-opening",
+      "kind": "audio_bgm",
+      "label": "开摊 · 灯上桥",
+      "file": "assets/bay-opening.ogg",
+      "prompt": "《茉莉花》公版谱器乐改编 · 84 BPM",
+      "url": null
+    },
+    {
+      "id": "bay-market",
+      "kind": "audio_bgm",
+      "label": "营业 · 一街香",
+      "file": "assets/bay-market.ogg",
+      "prompt": "《茉莉花》公版谱器乐改编 · 108 BPM",
+      "url": null
+    },
+    {
+      "id": "bay-feast",
+      "kind": "audio_bgm",
+      "label": "灯宴 · 满湾春",
+      "file": "assets/bay-feast.ogg",
+      "prompt": "《茉莉花》公版谱器乐改编 · 120 BPM",
       "url": null
     }
   ]

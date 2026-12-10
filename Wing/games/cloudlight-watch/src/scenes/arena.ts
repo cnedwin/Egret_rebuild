@@ -12,7 +12,7 @@ import { advanceBossCinematic, bossCinematicActive, cinematicClock, skipBossArri
 import { bossHud } from '../bossHud.ts';
 import { gateLabels } from '../gateLabels.ts';
 import { combatFrames } from '../combatFrames.ts';
-import { combatMix, music } from '../audio.ts';
+import { combatMix, music, stopMusic } from '../audio.ts';
 import { crownPrice, rankPrice } from '../research.ts';
 
 export function registerArena(w: Wing) {
@@ -25,7 +25,7 @@ export function registerArena(w: Wing) {
             const motion = () => battleMotion(w.settings.values.calm, g.reducedMotion);
             const fallRate = () => motion().fallRate(w.tune('bossSlow', c.tuning.bossSlow));
             g.timeScale = r.bossPhase === 4 && r.bossClock < c.rules.fallSeconds ? fallRate() : 1;
-            if (r.bossPhase === 4) g.music.stop(0); else music(g, r.bossPhase ? 'tense' : 'battle');
+            if (r.bossPhase === 4) stopMusic(g,0); else music(g, r.bossPhase ? 'tense' : 'battle');
             let finished = false, shownSand = r.sand, shownLife = r.hp, statusUntil = 0, dirty = true;
             const events: Fact[] = [];
             const renderFrame = combatFrames();
@@ -86,6 +86,8 @@ export function registerArena(w: Wing) {
                 }
                 return success;
             };
+            // A finger releasing Build must not immediately cycle to a different socket.
+            let builtAt = -Infinity;
             const purchase = (type:string) => {
                 if (!r.selected)
                     return;
@@ -104,6 +106,7 @@ export function registerArena(w: Wing) {
                     completeBuildTutorial(w);
                 }
                 w.commercial.track('upgrade', { ...battleMetrics(), type: 'build', tower: type, rank: rank.level, rankId: rank.id, cost: rank.price });
+                builtAt=performance.now();
                 g.sfx.play('build');
                 select(null);
                 saveGame();
@@ -165,7 +168,7 @@ export function registerArena(w: Wing) {
             }));
             const palette=buildPalette(g,w,c,r,purchase,refit,crown,()=>select(null));
             const forecastLetters=previews.map(view=>view.route);
-            const toolbar = panel(g, 12, 415, 936, 114, 0x102431, .96);
+            const toolbar = panel(g, 12, 415, 936, 114, 0x102f59, .95);
             const hint = label(g, '', 25, 435, 15, muted);
             const focusButton = action(g,w, w.text('focusPlot'), 411, 456, 122, () => cycle(1));
             const resetButton = action(g,w, w.text('resetView'), 548, 456, 128, () => Object.assign(r.camera, initialCamera(c)), 'text');
@@ -179,7 +182,7 @@ export function registerArena(w: Wing) {
                 if (firstOrder) saveGame();
             };
             const call = action(g,w, w.text('startWave'), 845, 466, 186, sendWave, 'primary');
-            const defend = action(g,w, w.text('focusPlot'), 845, 466, 186, () => cycle(1), 'primary');
+            const defend = action(g,w, w.text('focusPlot'), 845, 466, 186, () => { if (performance.now()-builtAt>350) cycle(1); }, 'secondary');
             const drawBoss = bossHud(g,w,c,r);
             w.pause.items([{ text: w.text('saveRun'), leave: true, tap: () => { if (saveGame()) {
                         g.sfx.play('save');
@@ -365,7 +368,7 @@ export function registerArena(w: Wing) {
                         if (e.kind==='bossRupture') g.music.intensity=.92;
                         if (down) {
                             g.timeScale = fallRate();
-                            g.music.stop(.10);
+                            stopMusic(g,.10);
                         }
                         if (e.kind === 'bossRupture') { showcase=.14; showcaseSpeed=1; }
                         w.emitEvent('milestone',w.text(arrival?'bossArrives':down?'bossFalls':'bossOpens'),{route:e.route,phase:r.bossPhase});

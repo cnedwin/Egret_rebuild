@@ -4,13 +4,13 @@ import { step } from '../src/rules.ts';
 import { steer } from '../src/autoplay.ts';
 import { ant, content as c, start, still } from './fixture.ts';
 
-test('墨羽在八个战步内起速，斜向归一；六步收住，湖水推回岸线', () => {
+test('墨羽在五个战步内起速，斜向归一；四步收住，湖水推回岸线', () => {
   const r = start();
-  for (let i = 0; i < 8; i++)
+  for (let i = 0; i < 5; i++)
     step(r, c, { x: 1, z: 1 });
   assert.ok(Math.abs(Math.hypot(r.vx, r.vz) - 7.2) < 1e-8);
-  assert.ok(r.travelMeters > 0 && r.travelMeters <= 8 * 7.2 / 60);
-  for (let i = 0; i < 6; i++)
+  assert.ok(r.travelMeters > 0 && r.travelMeters <= 5 * 7.2 / 60);
+  for (let i = 0; i < 4; i++)
     step(r, c, still);
   assert.ok(Math.hypot(r.vx, r.vz) < 1e-8);
   r.x = -9;

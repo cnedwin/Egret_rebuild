@@ -75,6 +75,13 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   const light=action('j','pad:x'), heavy=action('k','pad:y');
   const trio=action('i','u','pad:l1');
   const max=content.rules.combat.maxEnergy;
+  // A recovery notice must never sit between the player and the next foe.
+  let notice: Sprite | null = null;
+  function cue(reason:string, energy:number) {
+    if (notice?.parent) notice.visible=false;
+    notice=w.ui.toast(w.text(reason,{n:max-energy}),{seconds:reason==='waitStrike'?.36:.83}) as Sprite|null;
+    if (notice) notice.y=133;
+  }
   let down=false, move=0, lastEnergy=-1, dropTick=false;
   return {
     sample() {
@@ -95,7 +102,7 @@ export function stageInputs(game:PlayGame, w:WingContext) {
       buttons.forEach(({glyph,key},i)=>{
         const reason=reasons[i];
         glyph.alpha=reason ? .45 : 1;
-        if(reason && (k.pressed(key) || taps.has(key))) w.ui.toast(w.text(reason,{n:max-p.energy}));
+        if(reason && (k.pressed(key) || taps.has(key))) cue(reason,p.energy);
       });
       taps.clear();
       if(state.player.energy!==lastEnergy) {

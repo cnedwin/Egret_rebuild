@@ -1,7 +1,7 @@
 # 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作剧场
 
 > **羽翼为形，连接为意 · 墨色为骨，青色为心**  
-> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.0.7 · `egret2d` & `egret3d` World3D）**。
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.2.0 · `egret2d` & `egret3d` World3D）**。
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
@@ -10,7 +10,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 ## 剧场能力
 
 ### 1. 🏠 项目主页（Project Hub）与母版只读隔离（P0-1）
-- **官方模板库只读保护（Copy-on-Write）**：内置 5 款官方 2D/3D/竖屏标杆项目母版受到硬隔离保护。任何编辑动作或点击「🚀 克隆为我的项目」都会自动 Fork 独立副本到你的个人工作区，绝不污染母版。
+- **官方模板库只读保护（Copy-on-Write）**：内置 12 款官方 2D/3D/竖屏标杆项目母版受到硬隔离保护。任何编辑动作或点击「🚀 克隆为我的项目」都会自动 Fork 独立副本到你的个人工作区，绝不污染母版。
 - **任意磁盘工作区与本地目录挂载**：支持在「🏠 项目主页」通过原生系统文件夹选择框指定个人默认工作区（如 `D:\MyGames`），或直接挂载打开电脑任意位置的已有游戏工程，每次迭代自动生成本地 `.wing/backups/` ZIP 快照备份。
 
 - **构建一目了然**：在工作室里搭建一整款游戏要几个小时。工作台显示当前阶段和第几步、计划里的全部步骤、按已完成步骤的速度估计剩下的时间，以及正在工作的 Agent 和它的模型、思考强度；刷新页面后构建仍在，也可以停止，游戏保持开始前的样子。
@@ -31,7 +31,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 - **刘海灵动岛与微信右上角胶囊（`87×32`）安全区**：舞台内置安全区参考框与右上角 `••• | ⊙` 胶囊禁区指示，支持 `top-left-safe`、`top-right-capsule-safe`、`bottom-right-safe`、`center` 等 7 种安全区锚点及试玩交互绑定，自动持久化至 `layout.json`。
 
 ### 5. 💬 微信 / 抖音小游戏真机零报错闭环与开发者工具联动（P1-5）
-- **`egret7-weapp-adapter.js` 真机适配层**：严格对齐 Egret Engine 7.0.6 底层宿主校验——锁定首次 `wx.createCanvas()` 为主屏 WebGL2 画布、补齐 WebGL2 帧缓冲与精度校验、实现完整原型链与多点触控 `wx.onTouch* -> PointerEvent` 桥接，并输出纯 CommonJS `game.js` 与 `<4MB` 自动分包（`subpackages/assets`）。
+- **`egret7-weapp-adapter.js` 真机适配层**：严格对齐 Egret Engine 7 底层宿主校验——锁定首次 `wx.createCanvas()` 为主屏 WebGL2 画布、补齐 WebGL2 帧缓冲与精度校验、实现完整原型链与多点触控 `wx.onTouch* -> PointerEvent` 桥接，并输出纯 CommonJS `game.js` 与 `<4MB` 自动分包（`subpackages/assets`）。
 - **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，挂载项目所选的引擎进行跑帧检查；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
 
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
@@ -48,7 +48,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ## 快速启动
 
-Wing 0.9（`0.9.0`）内置白鹭引擎 7.0.7，可离线使用。游戏项目也可从项目菜单选择通过校验的已发布引擎。
+当前源码中的 12 款官方模板都使用 Wing 内置的白鹭引擎 7.2.0，可离线试玩。为模板选择其他引擎时，Wing 会先创建个人副本。已发布的 Wing 0.9.0 安装包仍内置 7.0.7。
 
 Windows x64 用户可从发行页下载 `EgretWing-Setup-0.9.0-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 0.9 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0)
 
@@ -68,7 +68,7 @@ npm start
 # Windows 亦可直接双击: Start-Egret-Wing.cmd
 # macOS   亦可直接双击: Start-Egret-Wing.command
 
-# 3. 运行类型检查、生产构建与全量 18 项端到端测试
+# 3. 运行类型检查、生产构建与端到端测试
 npm run typecheck
 npm run build
 npm test
@@ -84,7 +84,7 @@ TypeScript 7.0.2 同时也是运行时依赖：AI 写出的每个游戏和每次
 
 esbuild 0.25.12 和 robust-predicates 3.0.3 也是运行时依赖。每个游戏使用自己的引擎版本，在项目切换框旁的引擎菜单里从最新的五个发布版和 Wing 自带的引擎中选择。Wing 从 npm 下载发布版的软件包，连不上 npm 时从 GitHub 发布页下载，逐个按记录校验，再用 esbuild 打包成它提供的文件；esbuild 固定为打包 Wing 自带引擎文件时用的版本。robust-predicates 是引擎导入的唯一第三方包，Wing 把自己的副本打包进发布版。7.0.7 之前的发布版不能选择：Wing 运行时用到 7.0.6 之后才加入引擎的功能。Wing 以 `--ignore-scripts` 安装依赖，esbuild 各平台的程序是各自独立的可选包；桌面安装包带上 esbuild 及其 Windows x64 程序，约 11 MB。见[游戏的引擎版本](./docs/ARCHITECTURE.zh-CN.md#游戏的引擎版本)。
 
-`npm test` 中的 3 项浏览器测试只在 `WING_TEST_BROWSER_EXE` 指向 Chrome、Edge 等 Chromium 内核浏览器时运行，未设置时会跳过。凡是改动 `Wing/` 的提交，[Egret Wing 工作流](../.github/workflows/wing.yml) 都会在 Ubuntu（Chrome）和 Windows（Edge）上运行类型检查、构建和全部测试，包括浏览器测试。
+`npm test` 中的浏览器测试只在 `WING_TEST_BROWSER_EXE` 指向 Chrome、Edge 等 Chromium 内核浏览器时运行，未设置时会跳过。凡是改动 `Wing/` 的提交，[Egret Wing 工作流](../.github/workflows/wing.yml) 都会在 Ubuntu（Chrome）和 Windows（Edge）上运行类型检查、构建和全部测试，包括浏览器测试。
 
 TypeScript 项目从 `@egret/wing/runtime` 导入 Wing 运行时，从 `@egret/2d`、`@egret/3d` 导入引擎类型，类型检查依据的是引擎自己的声明。每个接口错误都带有稳定的 `code`。详见 [TypeScript 项目](./docs/ARCHITECTURE.zh-CN.md#4-typescript-项目) 和 [错误码](./docs/ARCHITECTURE.zh-CN.md#5-错误码)。
 

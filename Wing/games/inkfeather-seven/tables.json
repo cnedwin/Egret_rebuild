@@ -10,8 +10,8 @@
         "portrait": "portrait-moyu",
         "hp": 100,
         "speed": 7.2,
-        "accelSeconds": 0.12,
-        "brakeSeconds": 0.1,
+        "accelSeconds": 0.08,
+        "brakeSeconds": 0.06,
         "weapon": "brush"
       },
       {

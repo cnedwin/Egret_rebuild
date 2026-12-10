@@ -1,12 +1,12 @@
 // Lantern light, dark shop fronts and the red seal on the market receipts.
 export const marketTheme = {
   palette: {
-    primary: 0xf2b360, onPrimary: 0x38261e,
-    secondary: 0x35584b, onSecondary: 0xffedc6,
-    danger: 0x964331, onDanger: 0xffedcf,
-    surface: 0x253b36, onSurface: 0xffedc6, muted: 0xd4c3a5,
+    primary: 0xffc256, onPrimary: 0x52230e,
+    secondary: 0x12504e, onSecondary: 0xfff0c5,
+    danger: 0xa23825, onDanger: 0xfff6dc,
+    surface: 0x092e36, onSurface: 0xfff1c7, muted: 0xe2cba1,
   },
   font: { display: 34, title: 26, body: 18, caption: 16 },
-  radius: 11,
+  radius: 17,
   height: { primary: 64, secondary: 52, text: 52 },
 };

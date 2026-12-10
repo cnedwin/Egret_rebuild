@@ -12,6 +12,14 @@ export interface MoveInput extends Point {
   pick?: string;
 }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+/** The fixed step increments the clock and recharges before checking the press.
+ * One press may wait up to 100 ms of simulation time, never a whole cooldown. */
+export function dashInputTick(r: Run, hz: number): number {
+  if (!r.dashCharges && !r.dashRechargeAt) return 0;
+  const next = Math.max(r.tick + 1, r.dashUntil, r.dashCharges ? 0 : r.dashRechargeAt);
+  return next - r.tick <= Math.max(1, Math.floor(hz / 10)) ? next : 0;
+}
+
 /** Project into the shore rectangle and out of the inland water. Tangential movement is retained. */
 export function constrain(p: Point, map: Island, margin: number): void {
   p.x = clamp(p.x, -map.halfWidth + margin, map.halfWidth - margin);

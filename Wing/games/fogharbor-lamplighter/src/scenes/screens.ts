@@ -1,4 +1,3 @@
-import { actorArt } from '../actorArt.ts';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { tour } from '../autoplay.ts';
@@ -13,6 +12,70 @@ import { receiptPending } from '../economy.ts';
 import { music, sfx } from '../audio.ts';
 import { carryDeparture } from '../input.ts';
 import { art, button, cream, gold, ink, mist, navigation, rule, scrim, type } from './paper.ts';
+
+// Leave the lamp, rain cloak and whale silhouette clear of every title action.
+function pierTitle(g:PlayGame,w:WingContext, port:string,keeper:string,tool:string) {
+  const cn=w.language==='zh';
+  const artLayer=g.sprite();
+  const loaded=art(g,w,'front-pier',480,270,960,540,artLayer);
+  const face=(words:string,x:number,y:number,size:number,color:number,bold=false,serif=false)=>
+    g.text(words,{layer:g.ui,x,y,size,color,bold,fontFamily:serif?(cn?'KaiTi':'Georgia'):'Microsoft YaHei UI',baseline:'middle'});
+  const brass=0xf6c471;
+  g.sprite(p=>{
+    // Shallow vignette under the controls, with a brass tide line.
+    for(let i=0;i<9;i++)p.beginFill(0x031620,.09+i*.085).drawRect(0,390+i*17,960,17.5).endFill();
+    p.lineStyle(1,brass,.65).moveTo(23,412).lineTo(933,412).endFill();
+    for(let i=0;i<3;i++)p.beginFill(brass).moveTo(38+i*10,55).lineTo(41+i*10,51)
+      .lineTo(44+i*10,55).lineTo(41+i*10,59).lineTo(38+i*10,55).endFill();
+    p.lineStyle(1,brass,.56).moveTo(72,55).lineTo(129,55).endFill();
+  },g.ui);
+  face(port,142,54,17,brass,true);
+  const title=w.text('title');
+  if(cn){
+    face(title.slice(0,2),34,130,88,cream,true,true);
+    face(title.slice(2),68,215,83,brass,true,true);
+    face('F O G H A R B O R    /    L A M P L I G H T E R',42,276,12,0xb8dad8,true);
+  }else{
+    face('Fogharbor',34,135,63,cream,true,true);
+    face('Lamplighter',34,198,54,brass,true,true);
+    face('雾 港 借 火 人',42,258,19,0xb8dad8,true);
+  }
+  face(w.text('subtitle'),42,317,cn?23:21,cream,true,true);
+  face(cn?'走位引开雾群，守灯十分钟。':'Keep moving. Hold the lamp for 10 min.',42,353,17,0xd5e8e6);
+  face(keeper+'   /   '+tool+(cn?' · 自动迎敌':' · Auto'),42,381,16,brass);
+  const flecks=Array.from({length:16},(_,i)=>g.sprite(p=>{
+    const d=i%4===0?2:1;
+    p.beginFill(i%3?brass:0xfffadc).moveTo(-d,0).lineTo(0,-d*2.5).lineTo(d,0).lineTo(0,d*2.5).lineTo(-d,0).endFill();
+  },g.ui));
+  return {loaded,draw(time:number){
+    flecks.forEach((dot,i)=>{
+      dot.visible=!g.reducedMotion;
+      if(!dot.visible)return;
+      const f=(i*.618+time*(.16+(i%4)*.04))%1;
+      dot.x=405+f*(i%3?1:-1)*(48+i*10)+Math.sin(i+f*6)*13;
+      dot.y=264-f*(115+i*7);
+      dot.rotation=18-7*i+f*90;
+      dot.alpha=Math.sin(f*Math.PI)*.86;
+    });
+  }};
+}
+
+/** Brass corner guards stay attached to the live button, including focus and scale. */
+function rail(g:PlayGame,node:import('@egret/2d').Sprite,half:number,high:number,main=false){
+  const edge=g.sprite(p=>{
+    const line=main?0x713e17:0xd4af6b;
+    p.lineStyle(1,line,.66).drawRoundRect(-half+5,-high+5,half*2-10,high*2-10,5).endFill();
+    for(const sign of [-1,1]){
+      const x=sign*(half-11);
+      p.lineStyle().beginFill(line).moveTo(x-2,0).lineTo(x,-4).lineTo(x+2,0).lineTo(x,4).lineTo(x-2,0).endFill();
+    }
+    if(main) {
+      p.lineStyle(2,line,.9).moveTo(79,-6).lineTo(86,0).lineTo(79,6).endFill();
+      p.lineStyle(2,line,.6).moveTo(71,-6).lineTo(78,0).lineTo(71,6).endFill();
+    }
+  },node);
+  edge.touchEnabled=false;
+}
 
 export function registerScreens(w:WingContext):void {
   let drive=(dt:number)=>{};
@@ -42,29 +105,44 @@ export function registerScreens(w:WingContext):void {
       const pending=state.run?.outcome==='playing' || unpaid;
       const saved=!!w.progress.latest();
       music(g,'front');
-      const loaded=art(g,w,'front-pier',480,270,960,540,g.sprite());
-      scrim(g);
       const keeper=data.characters.find(r=>r.id===(pending?state.run!.characterId:state.career.selectedCharacter))!;
       const port=data.maps.find(r=>r.id===(pending?state.run!.mapId:state.career.selectedMap))!;
-      const hero=actorArt(w,keeper.slot,{x:682,y:363,width:80,height:97,label:keeper[w.language],role:'player'});
-      const title=w.text('title');
-      rule(g,56,113,280);
-      type(g,port[w.language],57,94,17,gold);
-      if(w.language==='en') {
-        type(g,title.split(' ')[0],54,179,49,cream,true);
-        type(g,title.split(' ').slice(1).join(' '),54,238,49,cream,true);
-      } else type(g,title,52,182,51,cream,true);
-      const descY=w.language==='en'?288:250;
-      type(g,w.text('subtitle'),57,descY,19,cream,true);
-      const hint=w.text('openingHint',{weapon:data.weapons.find(r=>r.id===keeper.starter)![w.language]});
-      hint.split('\n').forEach((line,i)=>type(g,line,57,descY+31+i*24,18,mist));
+      const cover=pierTitle(g,w,port[w.language],keeper[w.language],
+        data.weapons.find(row=>row.id===keeper.starter)![w.language]);
+      const loaded=cover.loaded;
       const play=()=>{sfx(g,'confirm');if(pending || saved)resumeGame(g,w);else start(g);};
       const camp=button(g,w,w.text('camp'),383,480,150,()=>visit(g,'camp'));
       const main=button(g,w,w.text(pending || saved?'resume':'start'),799,472,250,play,true);
       const fresh=(pending || saved) && !unpaid?
         button(g,w,w.text('newVoyage'),557,480,172,()=>depart(g)):null;
+      main.caption.size=29;
+      rail(g,main.node,125,44,true);
+      rail(g,camp.node,75,38);
+      if(fresh)rail(g,fresh.node,86,38);
       const items:import('./paper.ts').Item[]=[main,camp];
       if(fresh)items.push(fresh);
+      // A new voyage occupies this spot when a save exists. Never rotate the Wing editor.
+      const wide = !fresh && navigator.maxTouchPoints && document.fullscreenEnabled && window.top === window
+        ? button(g,w,'',557,480,172,()=>{
+          if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(()=>{});
+            return;
+          }
+          void document.documentElement.requestFullscreen().then(async ()=>{
+            const display = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> };
+            await display?.lock?.('landscape');
+          }).catch(()=>{});
+        }) : null;
+      if (wide) {
+        const cn=w.language==='zh';
+        const sync=()=>{wide.control.text=document.fullscreenElement
+          ? (cn?'退出全屏':'Exit full') : (cn?'横屏全屏':'Full screen');};
+        sync();
+        document.addEventListener('fullscreenchange',sync);
+        w.scenes.scope.use({dispose:()=>document.removeEventListener('fullscreenchange',sync)});
+        rail(g,wide.node,86,38);
+        items.push(wide);
+      }
       let keys=navigation(g,items);
       let arranged=false;
       function arrangeFront(){
@@ -72,7 +150,7 @@ export function registerScreens(w:WingContext):void {
         const row:import('@egret/2d').PlayButton[]=[];
         for(let i=0;i<g.ui.numChildren;i++){
           const child=g.ui.getChildAt(i) as import('@egret/2d').PlayButton;
-          if(child.y===480 && child.label && child!==camp.node && child!==fresh?.node)row.push(child);
+          if(child.y===480 && child.label && child!==camp.node && child!==fresh?.node && child!==wide?.node)row.push(child);
         }
         if(row.length!==(saved?3:2))return;
         if(saved)g.remove(row.shift()!);
@@ -81,7 +159,8 @@ export function registerScreens(w:WingContext):void {
           node.x=82+i*150;
           node.scaleX=.94;
           node.scaleY=76/44;
-          node.label.size=21;
+          node.label.size=19;
+          rail(g,node,74,22);
           node.label.scaleX=1/node.scaleX;node.label.scaleY=1/node.scaleY;
           const mark=g.rect(-68,0,3,16,gold,node);mark.visible=false;
           items.push({node,caption:node.label,mark,activate:actions[i]});
@@ -92,7 +171,7 @@ export function registerScreens(w:WingContext):void {
       drive=dt=>{
         t+=dt;
         if(!arranged)arrangeFront();
-        if(!g.reducedMotion)hero.y=363+Math.sin(t*2.8)*1.2;
+        cover.draw(t);
         if(!pending && !saved && (g.keys.axis().x || g.keys.axis().y)) {start(g);return;}
         if(!pending && !saved && g.pointer.pressed && g.pointer.x<480 && g.pointer.y<350) {
           originX=g.pointer.x; originY=g.pointer.y;

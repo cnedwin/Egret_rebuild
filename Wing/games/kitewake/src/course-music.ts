@@ -9,16 +9,19 @@ export function startCourseMusic(game:Play3DGame,w:WingContext<Play3DGame>,track
   const fallback=()=>game.music.play({mood:'tense',seed:track.id,tempo:track.tempo,bars:4});
   let audio:ReturnType<typeof createBrowserAudio>;
   try { audio=createBrowserAudio({buses:['music']}); }
-  catch { void fallback();return {mix(_lastLap:boolean,_overWater:boolean){},dispose(){}}; }
+  catch { void fallback();return {mix(_lastLap:boolean,_overWater:boolean,_starting:boolean){},dispose(){}}; }
   const bus=audio.mixer.bus('music');
-  bus.setVolume(w.settings.values.music*.70);
+  // Make room for the start cues without restarting the score or overriding mute.
+  let starting=true;
+  const level=(preference:number)=>preference*(starting ? .39 : .70);
+  bus.setVolume(level(w.settings.values.music));
   let paused=false;
   const pauseCheck=setInterval(()=>{
     if(paused===w.pause.paused)return;
     paused=w.pause.paused;
     if(paused)audio.mixer.suspend('race');else audio.mixer.resume('race');
   },100);
-  const off=w.settings.onChange(v=>bus.setVolume(v.music*.70));
+  const off=w.settings.onChange(v=>bus.setVolume(level(v.music)));
   const abort=new AbortController();
   const channels=['music','beat','whistle'].map((part,i)=>({
     url:w.asset(part+'-'+track.art) || new URL('../assets/'+part+'-'+track.art+'.wav',import.meta.url).href,
@@ -47,7 +50,11 @@ export function startCourseMusic(game:Play3DGame,w:WingContext<Play3DGame>,track
   });
   let lastLap=false,overWater=false;
   const handle={
-    mix(finalLap:boolean,quiet:boolean){
+    mix(finalLap:boolean,quiet:boolean,onGrid:boolean){
+      if (starting!==onGrid) {
+        starting=onGrid;
+        bus.setVolume(level(w.settings.values.music), {fade:.32});
+      }
       if(lastLap!==finalLap)channels[2].line.setVolume(finalLap?.8:0,{timeConstant:.055});
       if(overWater!==quiet)channels[1].line.setVolume(quiet?0:1,{timeConstant:.035});
       lastLap=finalLap;overWater=quiet;

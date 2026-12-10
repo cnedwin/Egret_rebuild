@@ -1,4 +1,5 @@
 import { wingPlay3d } from '@egret/wing/runtime';
+import { createBrowserAudio } from '@egret/3d';
 import { prepareAudio } from './audio.ts';
 import { loadData } from './data.ts';
 import { phoneTheme,stageScale } from './presentation.ts';
@@ -22,7 +23,7 @@ await wingPlay3d({
     language=wing.language;
     wing.ui.theme(phoneTheme(stageScale(game)));
     fitWingMenus(game,wing);
-    prepareAudio(game);
+    prepareAudio(game,wing,createBrowserAudio);
     registerScreens(wing);
     registerArena(wing);
     await wing.scenes.start('title',game);

@@ -1,24 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
+import { turnMoyu, adaptiveTier, battleLayers, impactFor, strikeWindows } from '../src/combatFeel.ts';
 import { makeEvent } from '../src/combat.ts';
 import { content } from './fixture.ts';
 
-test('100 ms windows preserve each target sum and choose the strongest individual hit for camera impact', () => {
-  const windows=strikeWindows(content.rules.hitWindowSeconds), labels:number[][]=[], impacts:number[]=[];
-  const drain=(at:number)=>windows.flush(at,e=>labels.push([e.id,e.amount]),n=>impacts.push(n));
-  const hit=(at:number,id:number,n:number)=>windows.hit(makeEvent('hit',{x:id,z:0},id,n),at);
-  hit(0,1,15); hit(.04,2,12); hit(.06,1,56);
-  drain(.099);
-  assert.deepEqual([labels,impacts],[[],[]]);
+test('first contact fires this frame, numbers still accumulate per target for 100 ms', () => {
+  const windows = strikeWindows(content.rules.hitWindowSeconds);
+  const labels: number[][] = [], impacts: number[][] = [];
+  const drain = (at: number) => windows.flush(at, e => labels.push([e.id, e.amount]),
+    (amount, event) => impacts.push([event.id, amount]));
+  const hit = (at: number, id: number, n: number) =>
+    windows.hit(makeEvent('hit', { x: id, z: 0 }, id, n), at);
+  drain(0);
+  assert.deepEqual(impacts, []);
+  hit(0, 1, 15); hit(0, 2, 22); drain(0);
+  assert.deepEqual(impacts, [[2, 22]]);
+  hit(.06, 1, 56); drain(.06);
+  assert.deepEqual(labels, []);
   drain(.101);
-  assert.deepEqual(labels,[[1,71]]);
-  assert.deepEqual(impacts,[56]);
-  hit(.11,1,7); drain(.15);
-  assert.deepEqual(labels,[[1,71],[2,12]]);
-  drain(.22);
-  assert.deepEqual(impacts,[56,7]);
-  assert.deepEqual(labels.at(-1),[1,7]);
+  assert.deepEqual(labels, [[1, 71], [2, 22]]);
+  assert.deepEqual(impacts, [[2, 22]]);
+  hit(.11, 1, 7); drain(.11); drain(.22);
+  assert.deepEqual(impacts, [[2, 22], [1, 7]]);
+  assert.deepEqual(labels.at(-1), [1, 7]);
+});
+
+test('Moyu takes the short arc, turns consistently at 30/60 Hz and never delays a dash', () => {
+  const start = Math.PI - .1, end = -Math.PI + .1;
+  const half = turnMoyu(start, end, 1 / 60, false);
+  assert.ok(half > start && half < start + .2);
+  assert.ok(Math.abs(turnMoyu(half, end, 1 / 60, false) - turnMoyu(start, end, 1 / 30, false)) < 1e-6);
+  assert.equal(turnMoyu(start, end, 0, true), end);
 });
 
 test('all three hit bands respect the reduced-motion ceiling', () => {

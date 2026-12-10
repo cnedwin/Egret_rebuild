@@ -40,6 +40,21 @@ test('轻轻重在最后八帧缓存后继，三次合法命中共43伤、耗体
     assert.equal(s.bossHp, 157);
     assert.equal(spent, 38);
 });
+test('确认命中就收下一刀，保持原出招间隔，挥空不额外缓存', () => {
+    for (const landed of [true, false]) {
+        const s = ring();
+        if (!landed) s.bossZ = 5;
+        const starts: number[] = [];
+        for (let frame = 1; frame <= 48; frame++) {
+            const events = step(s, { light: frame === 1 || frame === 9, heavy: frame === 35 });
+            if (events.some(e => e.kind === 'light' || e.kind === 'heavy')) starts.push(frame);
+            if (frame === 9) assert.equal(s.queuedNode, landed ? 'L2' : '');
+            if (frame === 35 && landed) assert.equal(s.queuedNode, 'LLH');
+            if (!landed && frame === 26) break;
+        }
+        assert.deepEqual(starts, landed ? [1, 26] : [1]);
+    }
+});
 test('重剑起手时不能架防，打空仍消耗20体', () => {
     const s = ring();
     s.bossZ = 5;

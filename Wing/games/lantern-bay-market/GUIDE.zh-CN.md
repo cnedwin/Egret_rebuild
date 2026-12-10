@@ -1,5 +1,13 @@
 # 灯湾夜市 · Egret Wing 模板
 
+## 7.2.0 版的开场与验收
+
+72 个可编辑图像槽位包括新绘的开场画、30 道点心、7 位人物、9 张摊面和账页等。风格参考图另存为 `assets/style.jpg`。开场两枚青叶团直接取自实际案板，读档不会再送一对。
+
+配乐改编自传统曲《茉莉花》。旋律依据 John Barrow《Travels in China》1804 年版第 316 页的[《Moo-lee-wha》公版乐谱](https://www.gutenberg.org/files/28729/28729-h/images/i_mooleewha.png)。三个版本均在本地合成，未采样现成录音。
+
+Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单、重开和音乐进度。Galaxy Z Fold7（Android 17，Chrome 158，411 × 813 CSS 像素）用自动触控从开场拖合到交单。重开领取后保留一个招牌和 8 经验，50 铜钱含首单 48、营业 1 和离店 1。此处未做真人听感评测或长时帧率统计。
+
 《灯湾夜市》（Lantern Bay Market）是一款竖屏合成放置经营游戏。阿箬在河湾夜市摆小吃摊：玩家在 7×9 的案板上把两件相同的菜拖到一起，合成下一级；点备料器（花 1 体力）产出一级原料；把三级以上的菜摆上摊位当招牌，按分钟进账；再给在摊前排队的街坊交单，换取金币和经验。经验让街灯一盏盏亮起，依次开放新食谱、新摊位和街饰，直到办成满街灯宴。按文件清点：1 条街、7 位人物（阿箬和 6 位顾客）、63 个案板格、3 条各 10 级的食谱（30 道菜）、3 个备料器、3 个摊位各 3 档（9 种立面）、8 个街级（8 盏灯）、18 种订单、3 件街饰、分 3 组的 9 项每日差事、7 页签到、4 步新手引导、最长 8 小时的离店收益（可看视频翻倍）、23 张内容表，以及 `plan.json` 中的 14 个系统。舞台为 450×800 竖屏，支持触屏、鼠标、键盘和手柄。
 
 ## 高光时刻
@@ -26,6 +34,8 @@
 
 ## 试玩与克隆
 
+点选或拖起一份食材，玉色边框和加号会标出所有可合成的目标。满级食材不显示合成标记。开场点选第 5 行第 3、4 格的青叶团，或把一个拖到另一个上，均可合成三级点心。每格的点击区域固定，读屏名称再长也不会挡住相邻格。
+
 | 操作 | 触屏或鼠标 | 键盘 | 手柄 |
 | --- | --- | --- | --- |
 | 合成或搬动 | 把菜拖到相同的菜或空格上，或依次点两格 | 方向键或 WASD 移动焦点，回车拿起、放下 | 方向键、A |
@@ -37,7 +47,7 @@
 | 翻页 | 底栏的「订单」「摊位」「历页」；点街上的摊门 | Tab 在案板、订单、备料器、摊位、历页、操作带、食谱之间轮换；在账页上 Backspace 返回，左右键翻页签 | B、方向键 |
 | 暂停（标题除外） | 右上角按钮 | Esc | Start |
 
-标题就是可操作的开张案板：把两枚青叶团拖到一起即可开摊，点「开摊」也一样。有存档时宽按钮变为「继续营业」，「设置」和「制作人员」位于其下方。离店一段时间后回来，会先打开账单。
+新摊开张时，依次点选蒸笼里的两枚青叶团，或将一枚拖到另一枚上，即可合成三级竹笼双糕。选中双糕，点「摆招牌」，再点「备米团」和「交单」。舟伯付 48 铜钱，另得 8 经验。方向键或 Tab 切换开场焦点，回车确认，空格或「开摊」直接进案板。读档时点「继续营业」，若有离店收益会先到账页。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」。克隆会生成一个属于你自己的项目，模板本身保持原样。由于 `wing.project.json` 写明了 `"exampleOf": "management"`，从 `management` 骨架新建游戏时，Wing 会把本模板的 `src/`、`tests/`、`design.md`、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
@@ -70,7 +80,7 @@
 | `src/rewarded-bill.ts` | `createBillVideo`、`hasRewardedPlacement` |
 | `src/autoplay.ts` | `createAutoplay`、`marketDecision`：自动试玩和平衡测试的决策 |
 | `src/feedback.ts` | `answer`（按结果放音效、粒子和飘字）、`flyCoins`、`marketMusic`、`feastMusic`、`prepareSound` |
-| `src/scene-art.ts` | `openingArt`、`sceneArt`、`sceneTextures`：每个画面需要哪些图，在显示前先解码 |
+| `src/scene-art.ts` | `welcomeArt`、`openingArt`、`sceneArt`、`sceneTextures`：每个画面需要哪些图，在显示前先解码 |
 | `src/art-registry.ts` | `artRegistry`：每个已声明图槽的字面挂载项，由 `tools/prepare-art.mjs` 写出 |
 | `src/art-references.ts` | `checkArtReferences`：表中每张图都有已声明的图槽 |
 | `src/scenes/theme.ts` | `marketTheme`，设计令牌 |
@@ -88,7 +98,7 @@
 
 `game.mjs` 只负责导入 `src/main.ts`。代码旁还有两个工具：`tools/prepare-art.mjs` 核对美术并重新生成 `src/art-registry.ts`，`tools/check-opening.mjs` 在真实浏览器里跑一遍开局（见「质量标准」）。下文提到模块时写 `src/` 之下的路径。
 
-**场景流转。** `main.ts` 注册 `title`（可操作的案板，以 `front` 注册，不可暂停）、`market` 和十个账页：`orders`、`stalls`、`calendar`、`receipt`、`goal`、`food`、`chains`、`decor`、`offline`、`feast`。标题和经营台共用 `buildCounter`；账页由 `buildLedger` 搭建，账单、历页和灯宴交给各自的模块。在标题上第一次合成或点「开摊」即进入经营台；有待领账单时先显示 `offline`。各账页返回经营台；首次交单 1.45 秒后打开 `receipt`；灯宴封存时打开 `feast`；暂停菜单里的「收摊离店」回到标题。每次切换前，`go` 先解码下一画面要用的图（`sceneArt`）。
+**场景流转。** `main.ts` 注册 `title`（由 `welcome.ts` 构建的可操作蒸笼，以 `front` 注册，不可暂停）、`market` 和十个账页：`orders`、`stalls`、`calendar`、`receipt`、`goal`、`food`、`chains`、`decor`、`offline`、`feast`。标题和经营台共用 `buildCounter`；账页由 `buildLedger` 搭建，账单、历页和灯宴交给各自的模块。在标题上第一次合成或点「开摊」即进入经营台；有待领账单时先显示 `offline`。各账页返回经营台；首次交单 1.45 秒后打开 `receipt`；灯宴封存时打开 `feast`；暂停菜单里的「收摊离店」回到标题。每次切换前，`go` 先解码下一画面要用的图（`sceneArt`）。
 
 **状态。** 一个 `GameState`（`state.ts`，第 6 版）存放案板、各摊招牌与档次、钱包、体力和经验、各时钟与零头、待领账单、历页、各摊票据、街上的顾客、街饰、引导、开张小票、灯宴留影，以及 `report()` 上报的计数。Wing 把 `snapshotForSave` 存进 `auto` 槽（自动试玩用 `slot3`）：每次操作成功后保存，前台至少每 `economy.autosaveMs`（10 秒）保存一次；页面隐藏时保存，重新显示时把离开的时间记账。
 
@@ -103,9 +113,9 @@
 | `danger` / `onDanger` | `0x964331` / `0xffedcf` |
 | `surface` / `onSurface` / `muted` | `0x253b36` / `0xffedc6` / `0xd4c3a5` |
 | `font` | 大标题 34、标题 26、正文 18、注释 16 |
-| `radius`、`height` | 11；主按钮 64，次按钮和文字按钮 52 |
+| `radius`、`height` | 17；主按钮 64，次按钮和文字按钮 52 |
 
-每个画面只有一个主操作。标题上是 392×56 的「开摊」/「继续营业」；经营台上是 218×54 的备料按钮，周围是换食谱箭头、「订单」「摊位」「历页」「交单」，以及选中菜后出现的操作带（「摆招牌」或「看菜谱」）。在账页上，第一个没有指定角色的命令成为底部的宽主按钮（`wing.ui.button`；空摊位页上是「摆招牌」），其余为次要或警示按钮。账单的主操作是「领取原额」，「看视频领双份」和「收起账单，回摊位」为次要；历页的主操作是「领取」或「盖今日戳」；灯宴的主操作是「回街经营」。带原因的按钮不可用，按下时会说明原因：翻新还差的铜钱或街级（`renFunds`、`opensAt`）、尚未开放的街饰或食谱、差事的进度、案板已满，或视频无法播放。订单页上，缺少的菜会列成一行，点按即回到案板并选中对应食谱的备料器。被拒绝的操作以提示条显示对应的 `err_` 文字；体力不足时，备料按钮显示距下一点体力的倒计时（`energyNext`）。点击区域至少 51×51（`buttonArea`），每个案板格都会读出行、列、菜名、品级和当下可做的操作。
+每个画面只有一个主操作。标题上是 332×69 的「开摊」/「继续营业」；经营台上是 218×54 的备料按钮，周围是换食谱箭头、「订单」「摊位」「历页」「交单」，以及选中菜后出现的操作带（「摆招牌」或「看菜谱」）。在账页上，第一个没有指定角色的命令成为底部的宽主按钮（`wing.ui.button`；空摊位页上是「摆招牌」），其余为次要或警示按钮。账单的主操作是「领取原额」，「看视频领双份」和「收起账单，回摊位」为次要；历页的主操作是「领取」或「盖今日戳」；灯宴的主操作是「回街经营」。带原因的按钮不可用，按下时会说明原因：翻新还差的铜钱或街级（`renFunds`、`opensAt`）、尚未开放的街饰或食谱、差事的进度、案板已满，或视频无法播放。订单页上，缺少的菜会列成一行，点按即回到案板并选中对应食谱的备料器。被拒绝的操作以提示条显示对应的 `err_` 文字；体力不足时，备料按钮显示距下一点体力的倒计时（`energyNext`）。点击区域至少 51×51（`buttonArea`），每个案板格都会读出行、列、菜名、品级和当下可做的操作。
 
 ## 系统
 
@@ -158,7 +168,7 @@
 | `dailyTasks` | 9 | 一项每日差事 | `id`、`group`、`zh`、`en`、`zhDetail`、`enDetail`、`event`、`target`、`gold`、`energy`、`slot` |
 | `checkInRewards` | 7 | 一页签到 | `id`、`page`、`gold`、`energy`、`zh`、`en` |
 | `sounds` | 22 | 一个合成音效 | `id`、`recipe` |
-| `music` | 3 | 一段合成配乐 | `id`、`mood`、`seed`、`tempo`、`bars`、`volume` |
+| `music` | 3 | 一段场景配乐 | `id`、`mood`、`seed`、`tempo`、`bars`、`volume` |
 
 各行如何相连：菜的 `next` 指向下一级（留空为 `null` 时，按同链、下一品级自动补上）。食谱指向自己的备料器（其 `item` 是一级菜）和摊位。摊位每档一张立面，每升一档一个价格（`renovationPrices[0]` 买第二档）。一道菜的售价是其品级的 `stallRates.perMinute` 乘以铺面档次的 `multiplier`。食谱、摊位、人物和街饰的 `minLevel` 列合成每个街级的开放清单。订单所需的菜，其食谱必须在订单的 `minLevel` 时已开放。`levels.music` 和灯宴的 `music` 指向 `music` 行，`generators.sound` 指向 `sounds` 行。`streetLayouts` 中的位置是街景坐标，街景横幅从屏幕往下 50 单位处开始。每张表、每一列都有读者：`loadData` 读取除 `strings` 和 `credits` 之外的所有表，这两张由 Wing 读取，分别用于 `wing.text` 和制作名单面板。制作名单写明出自 AI，并请创作者换上自己的署名。
 
@@ -217,7 +227,7 @@
 2. `scenes/widgets.ts` 的 `art` 从 `artRegistry` 挂载图槽；编辑器里新加的图槽则从 `wing.slots` 挂载，所以新菜一有数据行和图槽就能显示。`checkArtReferences`（由 `tests/artwork.test.ts` 运行）会指出哪一行引用了未声明的图槽。
 3. 用 `node tools/prepare-art.mjs --check` 核对美术（需能直接运行 TypeScript 的 Node，如 Node 26；脚本会自己找到模板目录）。它确认数据表用到的每张图都已声明、每个已声明的文件都在模板目录内，且每张 PNG 只含 Wing 贴图加载器接受的数据块（`IHDR`、`IDAT`、`IEND`、`sRGB`、`gAMA`、`cHRM`），最后报出核对过的精灵声明数。不加 `--check` 时，它还会依据 `wing.game.json` 重写 `src/art-registry.ts`，为新图槽生成字面挂载项。游戏本身不靠这一步也能显示新图（见第 2 步）；字面索引供会静态扫描源码的模板目录使用。
 4. 音效是 `sounds` 表中的配方，22 个音效各有槽位。给 `audio_sfx` 槽位放入文件，会替换该槽位 `sounds` 列出的音效：例如 `sfx-prep` 同时覆盖 `prep`、`prep-candy` 和 `prep-tea`，`sfx-ripples` 覆盖灯宴乐曲收尾时的水声。
-5. 配乐由 `music` 表合成：1–2 级用 `opening`，3 级起用 `market`（见 `levels.music`），终章用 `feast`。唯一的 `audio_bgm` 槽位 `theme-bgm` 放入文件后，会在整局中代替合成配乐。
+5. 1–2 级播放 `bay-opening`（84 BPM），3 级起用 `bay-market`（108 BPM），终章用 `bay-feast`（120 BPM）。`theme-bgm` 可整体替换，若无法解码则切回场景曲。收据页将同一播放器音量降至原来的 52%，保留进度。
 6. 语音：每位人物的 `voice` 指向一个 `audio_voice` 槽位，里面是随包的普通话 WAV。`sayLine` 优先播放替换后的录音，其次用当前语言的本地朗读嗓音，最后播放随包文件。街坊第一次到来或点单时，台词还会以字幕显示（`greet`）。
 
 ### 调整数值并验证
@@ -271,7 +281,7 @@
 | 界面 | `marketTheme` 经 `wing.ui.theme` 生效，每个画面一个主操作，不可用的按钮说明原因 |
 | 手机 | 拖动或依次点选，点击区域 51 单位，案板格 58×51，可朗读的格名 |
 | 新手引导 | 四步引导配短签，高亮格子、操作带或备料器，开张小票 |
-| 音乐与音效 | 三段合成配乐（可由一个 `theme-bgm` 文件整体替换）、22 个各有槽位的合成音效、八句配音台词 |
+| 音乐与音效 | 3 段 OGG 场景曲，可用 `theme-bgm` 替换。22 个重制音效和 8 句原普通话配音。 |
 | 减少动态 | 用暖光代替烟花，不震屏，灯直接亮起，动作幅度减小 |
 | 制作名单 | `credits` 表写明出自 AI，并留出创作者署名的位置 |
 | 商店页 | `release.json`：版本 1.0.0，名称、简介、详细描述，每种语言六个关键词 |
@@ -305,11 +315,13 @@
 | `game.gestures`、`game.onTap`、`game.button`、`game.keys`、`game.hints` | 拖动与长按、点击、可朗读的按钮、按键、按键提示 | `scenes/board.ts`、`scenes/widgets.ts`、`scenes/counter.ts` |
 | `game.confirm`、`game.toast` | 换菜与清菜确认、提示 | `scenes/display-dish.ts`、`scenes/ledger.ts`、`main.ts`、`feedback.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与反馈 | 各场景、`feedback.ts`、`main.ts` |
-| `game.sfx`、`game.music` | 合成音效与配乐 | `feedback.ts`、`main.ts` |
+| `game.sfx`、`bindScore` | 操作反馈、音乐切换与暂停 | `feedback.ts`、`score.ts`、`main.ts` |
 | `game.browser.loadTexture` | 画面显示前先解码图片 | `scene-art.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、试玩速度 | 各场景、`main.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、Graphics、`clipRect` | 绘制 | 各场景 |
 
 ## 制作过程
+
+**初版记录（7.0.6）**
 
 《灯湾夜市》由 AI 智能体 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`）在 Egret Wing 的工作室中完成，依据的是同一文件 `brief` 字段里保存的书面需求，基于 Egret Engine 7.0.6。智能体先写出设计文档 `design.md` 和由七个里程碑组成的计划 `plan.json`（在 `wing.project.json` 中均已标记完成），再逐个里程碑开发，用规则测试和平衡测试把关，并在浏览器中试玩（截图保存在 `.wing/shots/`）。图片也出自同一个智能体，从风格稿 `assets/style.jpg` 起步；音效和配乐的配方由它编写，八句普通话配音也由它合成。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。

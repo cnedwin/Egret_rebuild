@@ -1,6 +1,6 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.0.7 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.0 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
@@ -9,7 +9,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 ## Theater capabilities
 
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)
-- **Read-Only Official Showcase Templates**: All 5 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
+- **Read-Only Official Showcase Templates**: All 12 built-in 2D, 3D, and portrait showcase games are protected by Copy-on-Write isolation. Any edit or click on **Fork to My Project** automatically clones an independent copy into your personal workspace without ever mutating the original template.
 - **Custom Disk Workspaces & Local Folder Mount**: Pick any drive or folder (such as `D:\MyGames`) via native OS folder dialogs or mount existing game directories directly, with automatic ZIP snapshot backups in `.wing/backups/`.
 
 - **Builds in view**: A studio build of a whole game takes hours. The workbench shows its stage and step, the steps of the plan, how long the rest may take at the pace so far, and the agent with its model and effort; the build is still there after a reload, and it can be stopped, leaving the game as it was.
@@ -30,7 +30,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 - **Notch & WeChat Capsule Safe-Area Guide**: Toggle the live overlay showing notch boundaries and WeChat's top-right `87x32` native capsule button, with 7 safe-area anchor presets (`top-left-safe`, `top-right-capsule-safe`, `bottom-right-safe`, `center`, etc.).
 
 ### 5. WeChat / Douyin Mini-Game Zero-Error Loop & DevTools Integration (P1-5)
-- **`egret7-weapp-adapter.js`**: Engineered against Egret Engine 7.0.6's host checks—reserves the first `wx.createCanvas()` as the primary WebGL2 stage, normalizes WebGL2 framebuffer & precision queries, provides full prototype-descriptor shims, and bridges `wx.onTouch*` to `PointerEvent`.
+- **`egret7-weapp-adapter.js`**: Engineered against Egret Engine 7's host checks—reserves the first `wx.createCanvas()` as the primary WebGL2 stage, normalizes WebGL2 framebuffer & precision queries, provides full prototype-descriptor shims, and bridges `wx.onTouch*` to `PointerEvent`.
 - **Isolated JSVM Sandbox Verifier & DevTools Launch**: Run an isolated DOM-less `wx` JSVM boot check directly inside the Publish Hub and unpack/launch WeChat or Douyin DevTools in one click.
 
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
@@ -42,7 +42,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ## Quick Start
 
-Wing 0.9 (`0.9.0`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
+All 12 official templates in this checkout use the bundled Egret Engine 7.2.0 and work offline. Choosing a different engine for a template creates a personal copy. The published Wing 0.9.0 installer still bundles 7.0.7.
 
 On Windows x64, download `EgretWing-Setup-0.9.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.9 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0)
 
@@ -70,7 +70,7 @@ TypeScript 7.0.2 is also a runtime dependency. The server checks every game and 
 
 esbuild 0.25.12 and robust-predicates 3.0.3 are runtime dependencies as well. Each game runs on an engine version of its own, picked in the engine menu beside the project switcher from the five newest releases or the engine Wing ships. Wing downloads a release's packages from npm, or from the GitHub release when npm cannot be reached, checks each against its record, and packs the files it serves with esbuild, pinned to the version Wing's own engine files were packed with. robust-predicates is the one third-party package the engine imports, and Wing packs its own copy into a release. Releases before 7.0.7 cannot be chosen: Wing's runtime needs what came into the engine after 7.0.6. Wing installs with `--ignore-scripts`, and esbuild's program for each platform is an optional package of its own; the desktop package carries esbuild with its program for Windows x64, about 11 MB. See [A game's engine version](./docs/ARCHITECTURE.md#a-games-engine-version).
 
-The three browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
+The browser cases of `npm test` run only when `WING_TEST_BROWSER_EXE` names a Chromium-based browser, such as Chrome or Edge; without it they are skipped. The [Egret Wing workflow](../.github/workflows/wing.yml) runs the typecheck, the build and every test, browser cases included, on Ubuntu with Chrome and on Windows with Edge for each change under `Wing/`.
 
 A TypeScript project imports Wing's runtime as `@egret/wing/runtime` and the engine's types from `@egret/2d` and `@egret/3d`, checked against the engine's own declarations. Every API error carries a stable `code`. See [TypeScript projects](./docs/ARCHITECTURE.md#4-typescript-projects) and [Errors](./docs/ARCHITECTURE.md#5-errors).
 

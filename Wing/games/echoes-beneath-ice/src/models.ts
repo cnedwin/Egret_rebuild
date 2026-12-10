@@ -166,14 +166,34 @@ export const dockModel=defineModel('dock',m=>{
     const bitt=m.taper(.127,.11,.69,0x675444,7).at(-.83,1.27,z).name('系船短柱');
     m.prism(.136,.074,0xa78860,7).on(bitt).sink(.11).name('缚桩熟麻');
   }
+  for(const side of [-1,1]){
+    for(let i=0;i<9;i++){
+      const z=(i-4)*.439;
+      m.box(.066+.054*Math.cos(i*9),.023,.37,0xc7dfeb)
+        .at(side*.98,.994,z).name('桥沿积雪'+side+'-'+i);
+      m.prism(.024,.019,0x5c4733,5).at(side*.73,.988,z).material('metal').name('桥钉'+side+'-'+i);
+    }
+  }
+  for(const z of [-1.7,1.7]){
+    const lantern=m.taper(.103,.132,.32,0xff7636,8).at(-.83,1.79,z).glow().name('渡头朱灯');
+    const crown=m.prism(.165,.045,0x542e29,8).on(lantern).name('罩檐');
+    m.taper(.171,.057,.09,0xdeeff2,8).on(crown).name('灯上新雪');
+    for(let j=0;j<3;j++)m.prism(.135,.012,0xffc06a,8).at(-.83,1.69+.092*j,z).name('灯箍'+j);
+    m.taper(.08,.11,.23,0xa13e31,5).at(-.83,1.3,z).move(.137,0,0).name('渡缨');
+  }
   m.tube([[-.83,1.52,-1.7],[-.84,1.37,-.7],[-.85,1.33,0],[-.84,1.37,.7],[-.83,1.52,1.7]],.030,0xb69262,5).name('湿缆扶手');
 });
 export const postModel=defineModel('reed-post',m=>{
   const footing=m.taper(.28,.215,.30,0x61615a,6).ground().name('石墩');
   const shaft=m.taper(.148,.112,1.31,0x786447,7).on(footing).sink(.059).name('篙柱');
   const collar=m.prism(.158,.072,0xb98546,7).on(shaft).sink(.085).name('束箍');
-  const lamp=m.taper(.158,.17,.26,0xab7d55,8).on(collar).sink(.012).glow().name('漆隙灯');
-  m.cone(.213,.161,0x574e45,6).on(lamp).sink(.012).name('雨帽');
+  const lamp=m.taper(.158,.17,.26,0xff9c48,8).on(collar).sink(.012).glow().name('漆隙灯');
+  const roof=m.cone(.24,.161,0x573228,6).on(lamp).sink(.012).name('雨帽');
+  m.cone(.21,.149,0xe4edf2,6).on(roof).sink(.115).name('雪笠');
+  for(const side of [-1,1]){
+    m.box(.028,.32,.028,0x824723).on(collar,{x:.16*side}).name('灯棂');
+    m.box(.22,.047,.24,0xd7e6e8).on(footing,{x:side*.122}).name('墩边雪');
+  }
   for(let i=0;i<4;i++){
     const a=i*1.8, dx=Math.cos(a),dz=Math.sin(a);
     m.limb([dx*.086,.31,dz*.086],[dx*(.14+.024*i),.77+.12*i,dz*(.13+.022*i)],.020,0xb6a478,{end:.008,sides:4}).name('束中芦茎'+i);
@@ -221,19 +241,13 @@ export const shoreModel=defineModel('shore',m=>{
   const rim:[number,number][]=[[-2.98,-.12],[-2.30,-1.02],[-.83,-1.32],[.68,-1.19],[2.33,-.81],[3.03,.04],[2.07,.88],[.72,1.23],[-1.26,1.16],[-2.57,.67]];
   const top=rim.map(([x,z],i):Vec3=>[x*.91,.83+.075*Math.sin(2.37*i),z*.93]);
   m.hull([...rim.map(([x,z]):Vec3=>[x,.02,z]),...top],0x3c484a).name('露出水线的页岩');
-  const crust=m.hull([...top, ...top.map(([x,y,z]):Vec3=>[x*.92,y+.12,z*.89])],0x838b85).name('风积雪沿');
+  const crust=m.hull([...top, ...top.map(([x,y,z]):Vec3=>[x*.92,y+.12,z*.89])],0x9db8c9).name('风积雪沿');
   for(let i=0;i<rim.length;i+=2){
     const [x,y,z]=top[i],[xx,yy,zz]=top[(i+1)%top.length];
     m.hull([[x,y+.055,z],[xx,yy+.06,zz],[(x+xx)*.44,(y+yy)*.5+.14,(z+zz)*.44],
-      [x*.38+xx*.62,(y+yy)*.5-.04,z*.38+zz*.62]],0xb5b7aa).name('断雪唇'+i);
+      [x*.38+xx*.62,(y+yy)*.5-.04,z*.38+zz*.62]],0xcad9db).name('断雪唇'+i);
   }
   for(const [i,[x,z]] of [[-.93,.38],[-1.43,-.15],[.82,-.39]].entries()){
-    const root=m.ball(.23,0x45575c,1).scale(1.38,.73,.84).on(crust,{x,z}).sink(.07).name('灰石根'+i);
-    for(let j=0;j<5;j++){
-      const sx=x+.044*(j-2),sz=z+.028*((j*3)%4),h=.53+.15*(j%3);
-      const stalk=m.limb([sx,.97,sz],[sx+.13+(j-2)*.062,1+h,sz-.16],.018,0x96744f,{end:.009,sides:4}).name('岸苇梗'+i+j);
-      m.taper(.033,.010,.16,0xb29970,5).on(stalk).sink(.026).name('干穗'+i+j);
-    }
-    m.limb([x-.08,1.00,z],[x-.47,1.34,z+.10],.024,0x727663,{end:.006,sides:4}).name('压风苇'+i);
+    m.ball(.22,0x45575c,1).scale(1.32,.52,.87).on(crust,{x,z}).sink(.12).name('苇根青石'+i);
   }
 });

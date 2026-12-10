@@ -45,7 +45,11 @@ export function namedButtonArea(game:PlayGame, layer:Sprite, x:number, y:number,
     if(!target.isDisposed && target.parent && !game.asking && !game.scope.signal.aborted)activate();
   });
   target.graphics.clear().beginFill(0xffffff,.001).drawRect(-width/2,-height/2,width,height).endFill();
+  // Hidden text still contributes to getBounds(). Keep its live reader name,
+  // but let only the painted rectangle size the pointer and semantic targets.
   target.label.visible=false;
+  target.label.scaleX=target.label.scaleY=0;
+  target.hitArea={x:-width/2,y:-height/2,width,height};
   return target;
 }
 

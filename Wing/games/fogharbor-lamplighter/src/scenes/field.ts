@@ -1,4 +1,5 @@
 import { artSlot } from '../artSlot.ts';
+import { lampwright, contactInk } from './lampwright.ts';
 import { actorArt } from '../actorArt.ts';
 // Rendering and input are adapters. The same fixed-step combat rules also run without Egret.
 import { Bitmap,type PlayGame } from '@egret/2d';
@@ -16,6 +17,7 @@ import { H, W } from '../stage.ts';
 import { state, type Run, type Point } from '../state.ts';
 import { makeEvolutionView } from './evolutionView.ts';
 import { makeEncounterView } from './encounterView.ts';
+import { harborAir } from './harborAir.ts';
 import { makeShore } from './shore.ts';
 import { makeSwarm,spriteSheetBatch } from './swarm.ts';
 import { makeTideSignals } from './tideSignals.ts';
@@ -53,13 +55,17 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const champions=layer(),plate=layer(),heroLayer=layer(),lightning=layer(),zone=layer();
   plate.visible=false;
   const shore=makeShore(game,wing,terrain);
+  const air=harborAir(game,groundLight,layer());
   const cardArt=loadGearArt(game,wing);
   const drawWeapons=makeWeaponEffects(game,lightning,cardArt,omenFloor);
   const swarm=makeSwarm(game,wing,foeLayer);
   const signals=makeTideSignals(game,wing,zone);
-  const artLoads:Promise<unknown>[]=[cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
+  const artLoads:Promise<unknown>[]=[air.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
   const hero = actorArt(wing,data.character.slot, { layer: heroLayer, x: 0, y: 0,
     width: 44, height: 51, label: data.character[wing.language], role: 'player', fallbackDraw: () => {} });
+  const joints=data.character.id==='cen' ? lampwright(game,wing,heroLayer,hero) : undefined;
+  if(joints)artLoads.push(joints.ready);
+  const marks=contactInk(game,zone);
   const encounters=makeEncounterView(game,wing,omenFloor,champions);
   const fieldScope=game.scope;
   const pickupSizes=new Map(data.pickups.map(row=>[row.id,row.size]));
@@ -228,10 +234,17 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         sound('star-land',.3);if(!game.reducedMotion)ring(run.x,run.y,43,.25,salt);break;
       case 'attack': {
         const weapon=data.weapons.find(row=>row.id===e.weapon);
-        if(realTime-lastHeroAction>=0.12){wing.act(hero,'attack');lastHeroAction=realTime;}
+        if(realTime-lastHeroAction>=0.12){wing.act(hero,'attack');joints?.strike();lastHeroAction=realTime;}
         if(weapon && weapon.kind!=='mark')sound(weapon.sound,0.085);
         if (weapon?.kind==='ring') ring(run.x,run.y,e.value ?? 86,0.32,amber);
-        else if (weapon?.kind==='chain' && onScreen && bolts.length<12) wire({ x: e.fromX ?? run.x, y: (e.fromY ?? run.y) - 8 }, { x: e.x, y: e.y - 8 }, e.targetId ?? 1);
+        else if (weapon?.kind==='chain' && onScreen && bolts.length<12) {
+          // Only the first segment comes from the lamp. Bounces still connect
+          // the actual hit positions so the line never jumps back to the hero.
+          const first=joints?.active && (e.fromX??run.x)===run.x && (e.fromY??run.y)===run.y;
+          const origin=first ? {x:run.x+run.facing*15,y:run.y-31} :
+            {x:e.fromX??run.x,y:(e.fromY??run.y)-8};
+          wire(origin,{x:e.x,y:e.y-8},e.targetId??1);
+        }
         break;
       }
       case 'return':
@@ -250,6 +263,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         }
         break;
       case 'hit':
+        if(onScreen)marks.hit(e.x,e.y,realTime);
         encounters.act(e.targetId,'hit');
         if(onScreen) swarm.act(e.targetId,'hit',realTime);
         if (visible(game,e) && realTime - lastPopup >= 0.065) {
@@ -275,7 +289,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
           game.burst(e.x,e.y - 5,{ color: salt, count: 6, life: 0.26 * game.timeScale, speed: 74, size: 1.8 });
           ring(e.x,e.y - 5,19,0.18,salt);
         }
-        if (run.kills === 1 && !game.reducedMotion) { game.shake(2, 0.11); game.hitStop(0.035); }
+        if (run.kills === 1 && !game.reducedMotion) game.shake(2, 0.11);
         sound('break',0.15);
         if(onScreen && realTime-lastNotice>.10){
           lastNotice=realTime;wing.emitEvent('hit',data.enemies.find(f=>f.id===e.enemy)?.[wing.language]??wing.text('repelled'),{id:e.targetId});
@@ -283,6 +297,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         break;
       }
       case 'hurt':
+        joints?.hurt();
         wing.act(hero,'hit');
         swarm.act(e.targetId,'attack',realTime);
         sound('hurt',0.13);
@@ -350,9 +365,24 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   }
 
   let paintedAt=-1,paintedClock=0,compactUntil=-1;
+  let previousTravel = run.distanceWalked;
+  function poseKeeper(frameDt: number) {
+    if (!joints) return;
+    // Sample the last completed stride between ticks. Never move the hit box or
+    // extrapolate travel beyond the distance allowed by the simulation.
+    const speed = Math.hypot(run.vx, run.vy);
+    const blend = wing.autoplay || run.phase !== 'field' || speed < 1
+      ? 1 : Math.max(0, Math.min(1, accumulator / TICK));
+    const travel = previousTravel + (run.distanceWalked - previousTravel) * blend;
+    joints.draw(realTime, frameDt, travel, Math.min(1, speed / data.rules.walkSpeed), run.phase === 'rescue');
+  }
   function paint(realDt: number) {
-    // World art changes on the same fixed ticks as collision, even on a 240 Hz display.
-    if(paintedAt===run.time)return;
+    // World art follows collision. The articulated keeper also poses on intervening frames.
+    if (paintedAt === run.time) {
+      poseKeeper(realDt);
+      return;
+    }
+    const frameDt = realDt;
     paintedAt=run.time;
     realDt=realTime-paintedClock;paintedClock=realTime;
     // Keep the full crowd and its warning geometry. After a slow crowded paint, briefly
@@ -363,6 +393,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     frameCamera(game,run);
     const signs = zone.graphics.clear();
     shore.update(run,realDt);
+    air.paint(run,realDt,compact);
     swarm.paint(run,compact);
     encounters.paint(run);
     if(run.bossSpawned&&!run.bossDefeated&&!whaleEnraged){
@@ -423,6 +454,8 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       hero.alpha=.74;
       glow.alpha=.11;
     }
+    poseKeeper(frameDt);
+    marks.paint(realDt);
     if (run.invulnerable > 0 && !protectedByRescue) {
       signs.lineStyle(1,amber,0.86);
       for (let i = 0; i < 6; i++) {
@@ -431,9 +464,9 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       }
       signs.endFill();
     }
-    if (run.distanceWalked - footfall > 47) {
+    if (run.distanceWalked - footfall > 37.7) {
       footfall = run.distanceWalked;
-      sound(data.map.stepSound,0.23);
+      sound(data.map.stepSound,0.18);
     }
     const g = lightning.graphics.clear();
     for (let i = bolts.length - 1; i >= 0; i--) {
@@ -442,7 +475,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       if (b.remaining <= 0) { bolts.splice(i,1); continue; }
       const strength = b.remaining / 0.19;
       for (let pass = 0; pass < 2; pass++) {
-        g.lineStyle(pass ? 1.3 : 4.2,pass ? 0xffffdb : 0x69d8c6,strength * (pass ? 1 : 0.56));
+        g.lineStyle(pass ? 1.8 : 6.2,pass ? 0xfffddd : 0x4cecea,strength * (pass ? 1 : 0.56));
         g.moveTo(b.points[0].x,b.points[0].y);
         for (let j = 1; j < b.points.length; j++) g.lineTo(b.points[j].x,b.points[j].y);
         g.endFill();
@@ -504,6 +537,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
         nextSteer = run.time + 0.18 - 1e-9;
       }
       const priorSlow = run.levelSlow;
+      previousTravel = run.distanceWalked;
       const events = step(TICK, move);
       let pulseFrame=false;
       for (const e of events) {

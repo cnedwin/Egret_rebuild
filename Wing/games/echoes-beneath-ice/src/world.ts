@@ -8,11 +8,12 @@ import { poleModel } from './models.ts';
 import { guardianModels } from './guardians.ts';
 import { shoreLayout } from './scenery.ts';
 import { leapHeight,lockCamera } from './lockCamera.ts';
-import { crossingNote,contactInk } from './swordLight.ts';
+import { crossingNote,contactInk,iceImpact } from './swordLight.ts';
 import { executionView } from './executionView.ts';
 import { cutFrame,holdExecutionFall } from './execution.ts';
 import { committedSwing,fighterYaw } from './swordplay.ts';
-import { makeFighter, paintFigure, type Pose } from './rig.ts';
+import { formValue } from './forms.ts';
+import { makeFighter, paintFigure, type Pose,type MotionCue } from './rig.ts';
 import { winterAir } from './lake.ts';
 import { keeperSigns } from './guardianSigns.ts';
 import { riposteIce } from './riposteIce.ts';
@@ -101,17 +102,21 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   const arena=arenaFor(bossId),spec=bossFor(bossId), calm=()=>!!(game.reducedMotion||wing.settings.values.calm);
   // 先设 look，再写渲染器后处理。低角度暖日光的两级阴影涵盖近战步法和远处石阶。
   const shadowPrevious={...game.sun.shadow},castPrevious=game.sun.castShadow,fovPrevious=game.camera.fov;
-  game.look({background:0x20333c,sky:0x9baeb7,ground:0x484448,light:.69,sun:0xffddb2,sunIntensity:1.26,sunFrom:[4.8,4.6,-2.4],fog:.018});
+  game.look({background:0x20333c,sky:0x9ebde1,ground:0x424563,light:.78,sun:0xffe6cd,sunIntensity:1.12,sunFrom:[4.8,4.6,-2.4],fog:.018});
+  const priorShadows=game.app.renderer.shadowsEnabled;
+  const small=game.app.quality==='low';
+  game.app.renderer.shadowsEnabled=true;
   game.sun.castShadow=true;
-  Object.assign(game.sun.shadow,{cascades:2,mapSize:1024,cascadeDistance:32,cascadeLambda:.62,normalBias:.025,radius:1});
+  Object.assign(game.sun.shadow,{cascades:small?1:2,extent:10,mapSize:small?512:1024,cascadeDistance:25,cascadeLambda:.52,normalBias:.016,radius:1.45});
   const post=game.app.renderer.postProcess;
   const previous={enabled:post.enabled,bloom:post.bloom,bloomThreshold:post.bloomThreshold,bloomIntensity:post.bloomIntensity,dof:post.dof,dofRadius:post.dofRadius,dofRange:post.dofRange,dofFocus:post.dofFocus,saturation:post.saturation,contrast:post.contrast,vignette:post.vignette};
-  worldLook(game,{saturation:.83,contrast:1.075,vignette:.10});
+  worldLook(game,{saturation:.96,contrast:1.06,vignette:.18});
   Object.assign(post,{enabled:true,bloom:true,bloomThreshold:.92,bloomIntensity:tune(wing,'bladeGlow'),dof:false});
   landscapePigment(wing.asset('lake-chart')||new URL('../'+slotFile('lake-chart'),import.meta.url).href);
   const art=winterAir(game,catalog.bosses.indexOf(spec));
   // 湖面与浮冰分层。水有真实反射和波纹，低频重绘反射纹理，水形每一显示帧都动。
-  const water=createWater3D({width:115,depth:115,segments:42,color:0x344e5b,deepColor:0x192e3c,amplitude:.05,wavelength:6.2,rippleStrength:.036,rippleLength:1.52,roughness:.43,caustics:.020,foamWidth:.15,clarity:.31,reflectionSize:256,speed:.46});
+  const water=createWater3D({width:106,depth:106,segments:96,color:0x244e73,deepColor:0x112842,amplitude:.029,wavelength:4.8,rippleStrength:.084,rippleLength:.72,roughness:.29,caustics:.014,foamWidth:.13,clarity:.47,reflectionSize:small?320:512,speed:.52});
+  if(!Array.isArray(water.material))water.material.reflectionDistortion=.079;
   water.setPosition(0,-.32,0);game.scene.addChild(water);
   const lake=splitLake(game,wing,arena.icePlates,arena.radius,water,arena.halfX,arena.halfZ,arena.shape);
   const tides=surgingWaters(game,arena),mirror=water.reflection;
@@ -124,25 +129,30 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
   // 主角与守关者按各自的设定图上色：设定图在后台读取，读好之前用原色。
   const sheetOf=(slot:string)=>wing.asset(slot)||new URL('../'+slotFile(slot),import.meta.url).href;
   paintFigure('hero',sheetOf('hero-sheet'));
-  const hero=wing.slot3d('hero',{width:1.21,height:1.95,depth:1.51,fallback:()=>{heroRig=makeFighter(game,'hero');return heroRig.thing;}});
+  const hero=wing.slot3d('hero',{width:1.21,height:1.95,depth:1.51,fallback:()=>{heroRig=makeFighter(game,'hero',wing.asset('traveller-skin'));return heroRig.thing;}});
   const modelKind = guardianModels[spec.modelKind] ? spec.modelKind : 'pole';
   paintFigure(modelKind,sheetOf('boss-'+modelKind+'-sheet'));
   const [width,height,depth]=(guardianModels[modelKind]??poleModel).size;
-  const boss=wing.slot3d(spec.slot,{width,height,depth,fallback:()=>{bossRig=makeFighter(game,modelKind);return bossRig.thing;}});
+  const boss=wing.slot3d(spec.slot,{width,height,depth,fallback:()=>{bossRig=makeFighter(game,modelKind,modelKind==='pole'?wing.asset('keeper-skin'):null);return bossRig.thing;}});
   hero.scale=1.15;boss.scale=spec.modelScale;
   const contact=[contactInk(game,.76),contactInk(game,spec.contactRadius)],ultimate=crossingNote(game);
   const copperLight=game.lamp(0xe3bd93,{x:0,y:2.15,z:0},{range:2.9,intensity:1.48});
-  const weaponLight=game.lamp(0xd9c6a9,{x:0,y:2.5,z:0},{range:2.8,intensity:.96});
+  const weaponLight=game.lamp(0x9fcafa,{x:0,y:2.5,z:0},{range:2.8,intensity:.96});
   wing.tag(hero,{id:'hero',label:catalog.playerStats[0][wing.language==='en'?'nameEn':'nameZh'],role:'player'});
   wing.tag(boss,{id:bossId,label:spec[wing.language==='en'?'nameEn':'nameZh'],role:'boss'});
-  const traces=[0xc7f7ef,0xffbb72].map(c=>{const t=createTrail3D({color:c,endColor:0xa1bdc0,minDistance:.022,lifetime:.14,points:28,width:.145,endWidth:.012,opacity:.86,endOpacity:0});game.scene.addChild(t);return t;});
+  const traces=[0xc7f7ef,0xffbb72].map(c=>{const t=createTrail3D({color:c,endColor:0xa1bdc0,minDistance:.022,lifetime:.165,points:28,width:.18,endWidth:.007,opacity:.92,endOpacity:0});game.scene.addChild(t);return t;});
   const parrySpeed=tune(wing,'parryTimeScale');
   const signs=keeperSigns(game,bossId),riposte=riposteIce(game,tune(wing,'parryHoldSeconds')),execution=executionView(game,layout.obstacles,tune(wing,'cutFocusRadius'));
   // 地表的警戒线和裂纹直接绘在冰层上。镜像若再次采它们，弹反成功后会残留上一拍的敌方扇面。
-  const excludedFromMirror=[water,...lake.floes.map(f=>f.node),lake.seam,...layout.onIce,...tides.onIce,art.onIce,...signs.onIce,...riposte.onIce,...contact.map(s=>s.mesh)];
+  const impact=iceImpact(game);
+  const excludedFromMirror=[water,...impact.nodes,...lake.floes.map(f=>f.node),lake.seam,lake.glaze,...tides.onIce,art.onIce,...signs.onIce,...riposte.onIce,...contact.map(s=>s.mesh)];
+  const lastEye={x:Infinity,y:0,z:0,tx:0,ty:0,tz:0};
+  let iceAge=1;
   let riseFrames=0,wasAirborne=false;
   const follow=lockCamera();
   let heroFlash=0,bossFlash=0,heroHit=0,bossHit=0,reflectClock=1;
+  let pushX=0,pushZ=0,slide=0,reaction=0;
+  const footfall=(left:boolean)=>game.sfx.play('step',{volume:.21,pitch:left?.95:1.04});
   let priorBX=arena.bossX,priorBZ=arena.bossZ,priorPose:'alive'|'hero'|'boss'='alive';
   let lastSimFrame:number|undefined,lastPhaseFrame=-1,lastCut=-1;
   let gone=false,cutFall=false;
@@ -158,13 +168,26 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     const underwater=!title&&state.bossStage==='submerged',phaseFrame=underwater?lakeFrame(state):0;
     if((underwater&&lastPhaseFrame<0)||(executing&&lastCut<0)){
       riposte.clear();traces.forEach(t=>t.clear());
-      reflectClock=1;
+      reflectClock=iceAge=1;
     }
     const ease=(val:number)=>{const x=Math.max(0,Math.min(1,val));return x*x*(3-2*x);};
     // 冰面托住剑手滑向安全的岸标；首领在完全潜没时移往重升位置，交还操作时恰好接上规则位置。
     const heroShift=underwater?ease((phaseFrame-48)/48):0,bossShift=underwater?ease((phaseFrame-48)/8):0;
     let hx=title?arena.heroX:blendWorldValue(state.heroX,arena.heroX,heroShift),hz=title?arena.heroZ:blendWorldValue(state.heroZ,arena.heroZ,heroShift);
-    const bx=title?arena.bossX:blendWorldValue(state.bossX,arena.bossX,bossShift),bz=title?arena.bossZ:blendWorldValue(state.bossZ,arena.bossZ,bossShift);
+    // Present the rules' instantaneous push over a planted contact and a short slide.
+    const landed=events.find(e=>e.kind==='hit');
+    if(title||quiet||underwater||executing||state.bossHp===0)slide=0;
+    else if(landed){
+      const rules=catalog.duelRules[0];
+      const heavy=sword(landed.move??'')?.kind==='heavy';
+      const push=heavy?rules.heavyPush:rules.lightPush;
+      const dx=state.bossX-hx,dz=state.bossZ-hz,d=Math.hypot(dx,dz)||1;
+      pushX=push*dx/d;pushZ=push*dz/d;
+      slide=1;reaction=heavy?1.14:.79;
+    }else slide=Math.max(0,slide-dt/.115);
+    const drift=slide*slide;
+    const bx=title?arena.bossX:blendWorldValue(state.bossX,arena.bossX,bossShift)-pushX*drift;
+    const bz=title?arena.bossZ:blendWorldValue(state.bossZ,arena.bossZ,bossShift)-pushZ*drift;
     if(executing){
       const gap=Math.hypot(bx-hx,bz-hz);
       const lunge=Math.max(0,1-1.28/Math.max(.01,gap))*ease(cut/27)*(1-ease((cut-74)/13));
@@ -179,7 +202,7 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       if(!title && enemyMove(state.bossMoveId)?.motion === 'opposedSweeps')
         boss.rotationY-=enemyMove(state.bossMoveId)!.beats[state.signatureBeat].yawOffsetDeg;
     }
-    for(let i=0;i<2;i++)contact[i].mesh.setPosition((i?bx:hx)+.08,.027,(i?bz:hz)-.055);
+    for(let i=0;i<2;i++)contact[i].mesh.setPosition((i?bx:hx)-.034,.022,(i?bz:hz)+.017);
     hero.rotationY=DEG*(title?Math.atan2(bx-hx,bz-hz):fighterYaw(state));
     // 两盏反光随各自持兵的一侧转动，迎面与背光方位都能读出手腕、面具及兵器轮廓。
     const handLight=(body:PlayThing3D,lamp:typeof copperLight)=>{
@@ -188,7 +211,8 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
       lamp.z=body.z+1.04*Math.sin(a)+.83*Math.cos(a);
     };
     handLight(hero,copperLight);handLight(boss,weaponLight);
-    const bossWalking=Math.hypot(bx-priorBX,bz-priorBZ)>.001;priorBX=bx;priorBZ=bz;
+    const bossDX=bx-priorBX,bossDZ=bz-priorBZ;
+    const bossWalking=slide<=0&&Math.hypot(bossDX,bossDZ)>.001;priorBX=bx;priorBZ=bz;
     const family=enemyMove(state.bossMoveId)?.family;
     const sink=underwater?keeperImmersion(phaseFrame):0;
     const jumpTime=state.bossStage==='windup'&&family==='leap'&&!title?state.bossActionFrame/windupFor(state.bossMoveId,state.bossPhase,state.signatureBeat):0;
@@ -197,7 +221,8 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     if(airborne&&!wasAirborne)wing.act(boss,'jump');wasAirborne=airborne;
     if(!keepFallenRoot)boss.y=underwater?-(height*boss.scale+.55)*sink:lift;
     boss.visible=!underwater||sink<1;
-    contact[1].mesh.visible=boss.visible&&sink<.16;
+    contact[0].mesh.visible=!underwater||phaseFrame<10||phaseFrame>=83;
+    contact[1].mesh.visible=boss.visible&&sink<.16&&lift<.24;
     if(underwater){traces.forEach(t=>t.clear());}
     art.onIce.visible=title||state.bossPhase===1||underwater&&phaseFrame<11;
     lake.draw(title?1:state.bossPhase,phaseFrame,underwater,bx,bz,hx,hz,calm());
@@ -205,6 +230,8 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     const parryContact=events.some(e=>e.kind==='parry');
     const postureFalls=events.some(e=>e.kind==='break');
     for(const ev of events){
+      if(ev.kind==='parry'&&!quiet)impact.start((hx+bx)*.5,1.33,(hz+bz)*.5,1.29);
+      if(ev.kind==='executeHit'&&!quiet)impact.start(bx,1.17,bz,1.69);
       if(ev.kind==='execution'||ev.kind==='ultimate')wing.act(hero,'attack');
       if(ev.kind==='executeHit'){if(!cutFall)wing.act(boss,'hit');bossFlash=calm()?0:.074;}
       if(ev.kind==='phaseBreak'&&!calm())game.shake(tune(wing,'lakeBreakShake'),tune(wing,'lakeShakeSeconds'));
@@ -237,10 +264,17 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
         const toBoss=ev.kind==='hit', victim=toBoss?boss:hero, opponent=toBoss?hero:boss;
         const dx=opponent.x-victim.x,dz=opponent.z-victim.z,dist=Math.hypot(dx,dz)||1;
         const hard=toBoss&&sword(ev.move||state.comboNode)?.kind==='heavy';
+        // The flash originates on the facing side of the victim. Misses never spend a hit stop.
+        const contactX=victim.x+.37*dx/dist,contactZ=victim.z+.37*dz/dist;
+        if(!quiet&&!parryContact)impact.start(contactX,toBoss?1.38:1.18,contactZ,
+          postureFalls?1.48:hard?1.25:ev.kind==='block'?.63:.90);
+        if(hard&&!quiet)game.burst(contactX,.09,contactZ,{count:9,color:0x86dbff});
         game.burst(victim.x+.26*dx/dist,toBoss?1.5:1.18,victim.z+.26*dz/dist,{count:calm()?3:hard?14:8,color:ev.kind==='block'?0xffcc82:toBoss?0xeaf6e6:0xf39c6d});
         if(!calm()&&!parryContact&&!riposte.holding&&(!wing.autoplay||state.bossIndex===0)){
-          game.hitStop(tune(wing,hard?'heavyHitStop':'lightHitStop'));
-          if(hard||!toBoss)game.shake(tune(wing,'hitShake'),tune(wing,'hitShakeSeconds'));
+          game.hitStop(tune(wing,hard?'heavyHitStop':'lightHitStop')*
+            (ev.kind==='block'?.56:postureFalls?1.20:1));
+          if(hard||!toBoss||postureFalls)game.shake(tune(wing,'hitShake')*
+            (postureFalls?1.28:hard?1.1:ev.kind==='block'?.38:.82),tune(wing,'hitShakeSeconds'));
         }
         if(ev.kind!=='block'){
           wing.act(victim,'hit');
@@ -265,12 +299,52 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     lastCut=cut;
     riseFrames=Math.max(0,riseFrames-simDt*catalog.duelRules[0].fps);
     lastSimFrame=state.frame;
-    heroRig?.apply(hp,riposte.holding&&hp==='bind'?dt:heroDt,heroFlash/.08);
-    bossRig?.apply(bp,bossDt*(bp==='light'||bp==='thrust'?1.8:1),bossFlash/.08,!title&&state.bossPhase===2?1:0);
+    // Drive release from the same active frame as the rules, regardless of output FPS.
+    const swing=sword(move),strike=enemyMove(state.bossMoveId);
+    const action=state.heroActionFrame;
+    const phase=(frame:number,wind:number,active:number,recovery:number)=>{
+      const t=frame-wind-1;
+      if(t<0)return .42*frame/(wind+1);
+      if(t<active)return .42+.19*t/active;
+      return Math.min(1,.61+.39*(t-active+1)/Math.max(1,recovery));
+    };
+    const release=swing&&hp===swing.pose&&!executing?
+      phase(action,swing.windup,swing.active,swing.recovery+formValue(state,'recovery',swing.id)):undefined;
+    function motion(forward:number,side:number,yaw:number):MotionCue{
+      const s=Math.sin(yaw),c=Math.cos(yaw);
+      return {forward:forward*s+side*c,side:forward*c-side*s};
+    }
+    const heroCue=motion(state.heroVx,state.heroVz,state.heroYaw);
+    heroCue.phase=release;
+    if(state.queuedNode)heroCue.prepare=sword(state.queuedNode)?.pose as Pose;
+    if(!title&&!wing.autoplay)heroCue.onPlant=footfall;
+    const gap=Math.hypot(hx-bx,hz-bz)||1;
+    const facing=((bx-hx)*Math.sin(state.swordYaw)+(bz-hz)*Math.cos(state.swordYaw))/gap;
+    if(release!==undefined&&swing&&gap<=swing.range+formValue(state,'range',swing.id)&&
+        facing>=Math.cos((swing.arc+formValue(state,'arc',swing.id))*Math.PI/360)){
+      const weight=ease(1-Math.abs(release-.42)/.129);
+      if(weight>0)heroCue.focus={x:bx,y:Math.min(1.38,height*boss.scale*.62)+boss.y,z:bz,weight};
+    }
+    const bossCue=motion(bossDX/Math.max(.001,bossDt),bossDZ/Math.max(.001,bossDt),state.bossYaw);
+    if(slide>0&&bp!=='hit'&&bp!=='kneel'&&bp!=='die'&&state.bossStage!=='active')
+      bossCue.recoil=reaction*slide*(1.66-.98*slide);
+    if(modelKind==='pole'&&strike&&(family==='sweep'||family==='thrust')){
+      if(bp==='windSweep'||bp==='windThrust'){
+        const frames=windupFor(strike.id,state.bossPhase,state.signatureBeat);
+        bossCue.phase=Math.min(1,state.bossActionFrame/(frames+1));
+      }else if(bp==='light'||bp==='thrust'){
+        const frame=state.bossActionFrame+(state.bossStage==='recover'?strike.active:0);
+        bossCue.phase=phase(frame,0,strike.active,Math.min(10,strike.recovery));
+        if(state.bossStage==='active'&&gap<=strike.range+.24)
+          bossCue.focus={x:hx,y:1.23,z:hz,weight:Math.max(0,1-(frame-1)*.37)};
+      }
+    }
+    heroRig?.apply(hp,riposte.holding&&hp==='bind'?dt:heroDt,heroFlash/.08,0,heroCue);
+    bossRig?.apply(bp,bossDt*(bp==='light'||bp==='thrust'?1.8:1),bossFlash/.08,!title&&state.bossPhase===2?1:0,bossCue);
     // 刃尖在各自手骨下，拖尾本身在场景根。外部替换模型从实体的朝向按出剑时相补足刀尖。
     for(let i=0;i<2;i++){
       const trail=traces[i],rig=i?bossRig:heroRig,body=i?boss:hero;
-      const active=!title&&((executing&&!i&&cut>=22&&cut<43)||(i?state.bossStage==='active':committedSwing(state)&&state.heroActionFrame>3));
+      const active=!title&&((executing&&!i&&cut>=22&&cut<43)||(i?state.bossStage==='active':committedSwing(state)&&swing&&action>=swing.windup-2));
       if(active&&!calm()){
         if(rig){
           const tip=i && enemyMove(state.bossMoveId)?.motion === 'opposedSweeps' && state.signatureBeat===1?rig.sleeveTip??rig.tip:rig.tip;
@@ -294,23 +368,36 @@ export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=s
     game.camera.fov=45;game.camera.x=camera.x;game.camera.y=camera.y;game.camera.z=camera.z;
     game.camera.lookAt(camera.focusX,camera.focusY,camera.focusZ);
     execution.draw(cut,follow.bearing,hx,hz,bx,bz,calm(),spec.executionChestHeight,state.bossPhase===2&&(executing||dead==='boss'),executing?bladeContact(heroRig,undefined,false):undefined);
+    layout.sway(dt,quiet);
+    impact.update(dt,quiet||title||underwater);
     layout.clearView(game.camera,hx,hz,bx,bz,dt,!title);
     water.update(riposte.holding?dt*parrySpeed:dt);reflectClock+=dt;
     const renderer=game.app.renderer;
-    const mirrorInterval=(underwater||executing) ? .10 : .26;
-    if(reflectClock>mirrorInterval){
-      // 常态以冰面为镜；破冰后反射平面随暴露的水体一起升降，刀锋和屋檐的倒影不会悬在水上。
-      const planeY=state.bossPhase===2&&!title?water.position[1]:0;
-      mirror?.render(renderer,game.scene,game.camera.node,[0,1,0,-planeY],excludedFromMirror);reflectClock=0;
+    // A camera cut invalidates both planes. At rest the shoreline may update more slowly.
+    const delta=Math.max(Math.abs(camera.x-lastEye.x),Math.abs(camera.z-lastEye.z),
+      Math.abs(camera.y-lastEye.y),Math.abs(camera.focusX-lastEye.tx),
+      Math.abs(camera.focusZ-lastEye.tz),Math.abs(camera.focusY-lastEye.ty));
+    const moving=delta>.025;
+    if(moving||underwater||reflectClock>=.10){
+      mirror?.render(renderer,game.scene,game.camera.node,[0,1,0,-water.position[1]],excludedFromMirror);
+      lastEye.x=camera.x;lastEye.y=camera.y;lastEye.z=camera.z;
+      lastEye.tx=camera.focusX;lastEye.ty=camera.focusY;lastEye.tz=camera.focusZ;
+      reflectClock=0;
+    }
+    iceAge+=dt;
+    if(moving||underwater||iceAge>=(title?.08:.032)){
+      lake.iceMirror.render(renderer,game.scene,game.camera.node,[0,1,0,0],excludedFromMirror);
+      iceAge=0;
     }
   }
   return {get bearing(){return follow.bearing;},sync,dispose(){
     if(gone)return;gone=true;
     traces.forEach(t=>{t.clear();t.removeFromParent();t.dispose();});
-    layout.dispose();signs.dispose();riposte.dispose();execution.dispose();ultimate.dispose();contact.forEach(s=>s.dispose());
+    impact.dispose();layout.dispose();signs.dispose();riposte.dispose();execution.dispose();ultimate.dispose();contact.forEach(s=>s.dispose());
     tides.dispose();lake.dispose();
     art.dispose();water.removeFromParent();water.dispose();heroRig?.dispose();bossRig?.dispose();
     Object.assign(post,previous);Object.assign(game.sun.shadow,shadowPrevious);
+    game.app.renderer.shadowsEnabled=priorShadows;
     game.sun.castShadow=castPrevious;game.camera.fov=fovPrevious;
   }};
 }

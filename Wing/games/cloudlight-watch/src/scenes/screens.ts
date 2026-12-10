@@ -53,26 +53,41 @@ export function registerScreens(w: Wing) {
             };
             const inHarbour = (x: number, y: number) => y < 342 && !(x <= 380 && y < 335);
             const input = controls(g, w, port, trial.camera, true, inHarbour, id => { if (id && !confirmingRestart) embark(id); }, undefined, () => voyage.busy);
-            panel(g, 24, 38, 356, 287, 0x10232f, .95);
-            const plate = await art(g, (w.asset('front-plate') ?? bundled('front-plate')), 202, 77, 354, 76);
-            void art(g, w.asset('icon') ?? bundled('icon'), 350, 76, 40);
-            if (plate)
-                plate.alpha = .6;
-            // The plate's line ends before the lantern badge at its right (from x 330): a longer English line is drawn
-            // smaller, its size known as it is made.
-            const plateLine = label(g, name+' · '+w.text('islandLit'), 54, 76, 15, 0xf6d9a9, true);
-            if (plateLine.width > 268) plateLine.scaleX = plateLine.scaleY = 268 / plateLine.width;
-            label(g, w.text('title'), 48, 138, w.language==='en'?30:49, ivory, true);
-            const subtitle = label(g, w.text('subtitle'), 51, 194, 19, amber);
-            // The rule stands under the subtitle, two lines of it in English; the wave count moves down with it, and the
-            // hint under the count when it must.
-            const below = Math.max(0, Math.ceil(194 + subtitle.height + 2 - 239));
-            panel(g, 50, 239 + below, 257, 1, 0x8b7759);
-            const progress = checkpoint ? w.text('waveOf', { n: checkpoint.wave + 1, max: port.waves.length })
-                : w.text('waveTotal', { n: port.waves.length });
-            const wave = label(g, progress, 51, 245 + below, 17, ivory);
-            const hintAt = w.language==='en' ? Math.max(269, Math.ceil(245 + below + wave.height + 2)) : 287 + below;
-            label(g, w.language==='en'?w.text('hintPlot').replace(' beside','\nbeside'):w.text('hintPlot'), 51, hintAt, w.language==='en'?13:15, muted);
+            // Let the player orbit and select a build site on the live island behind the cover.
+            const plate = await art(g, w.asset('front-plate') ?? bundled('front-plate'), 218, 125, 504, 328);
+            const wash = g.sprite(p => {
+                p.beginLinearGradientFill(0,0,0,540,[
+                    {offset:0,color:0x142e61,alpha:0},{offset:.5,color:0x193e80,alpha:.04},
+                    {offset:.88,color:0x0c2559,alpha:.84},{offset:1,color:0x081b43,alpha:.94}
+                ]).drawRect(0,0,960,540).endFill();
+                p.beginLinearGradientFill(0,0,465,0,[
+                    {offset:0,color:0x092353,alpha:.95},{offset:.65,color:0x092353,alpha:.78},
+                    {offset:1,color:0x092353,alpha:0}
+                ]).drawRect(0,177,465,165).endFill();
+                p.beginFill(amber).drawRect(0,177,226,4).endFill();
+            },g.ui);
+            wash.touchEnabled = false;
+            if (plate) plate.touchEnabled = false;
+            const motes = g.sprite(p=>{
+                for (let i=0;i<25;i++) {
+                    const x = 15+(i*141)%426, y = 18+(i*63)%150;
+                    p.beginFill(0xfff9b1,.92).drawCircle(x,y,i%3===0?2.1:1).endFill();
+                    if (i%3===0) p.beginFill(ivory).drawRect(x-.6,y-5,1.2,10).drawRect(x-4,y-.5,8,1).endFill();
+                }
+            },g.ui);
+            motes.touchEnabled=false;
+            const english=w.language==='en';
+            const progress=checkpoint ? w.text('waveOf',{n:checkpoint.wave+1,max:port.waves.length})
+                : w.text('waveTotal',{n:port.waves.length});
+            const hero=(words:string,y:number,size:number,color:number,width=365)=>{
+                const t=g.text(words,{x:32,y,size,color,layer:g.ui,bold:true,fontFamily:'Microsoft YaHei UI'});
+                if(t.width>width)t.scaleX=t.scaleY=width/t.width;
+                return t;
+            };
+            hero(name+'   /   '+progress,190,18,amber);
+            hero(w.text('title'),214,english?38:54,ivory);
+            hero(w.text('subtitle'),278,20,0xddf6ff);
+            hero(w.text('hintPlot'),309,17,0x81f2ef);
             action(g,w, checkpoint ? w.text('continueRun') : w.text('defend',{name}), 764, 397, 336, () => embark(), 'primary');
             action(g,w, w.text('chart'), 114, 397, 172, () => void w.scenes.goto('chart'));
             action(g,w, w.text('workshop'), 302, 397, 184, () => openWorkshop(w,'title'));
@@ -87,11 +102,12 @@ export function registerScreens(w: Wing) {
                     })) await voyage.sail(port.level.id, null, true);
                 } finally { confirmingRestart = false; }
             }, 'text');
-            panel(g, 562, 301, 370, 42);
-            label(g,w.text('hintOrbit')+' · '+w.text('hintPinch'),747,308,17,ivory,false,'center');
+            panel(g, 690, 16, 253, 34, 0x092353,.84);
+            const orbitTip=label(g,w.text('hintOrbit')+' · '+w.text('hintPinch'),816,22,17,ivory,false,'center');
+            orbitTip.scaleX=orbitTip.scaleY=Math.min(1,232/Math.max(1,orbitTip.width));
             // The label stays attached to the socket even after a full orbit or pinch.
-            const tagWidth = w.language === 'en' ? 150 : 97;
-            const tag = panel(g,0,0,tagWidth,30,0x112936,.94);
+            const tagWidth = w.language === 'en' ? 160 : 106;
+            const tag = panel(g,0,0,tagWidth,34,0x0d3870,.96);
             const stem = panel(g,0,0,2,17,amber);
             const tower = trial.towers.find(tower => tower.plot === site.id);
             const siteName = port.towers.find(type => type.id === tower?.type)?.[w.language] ?? w.text('emptyPlot');
@@ -99,18 +115,23 @@ export function registerScreens(w: Wing) {
             tag.touchEnabled = stem.touchEnabled = caption.touchEnabled = false;
             const pointAtSite = () => {
                 const point = screenPoint(trial.camera,site.x,.34,site.z,true,port.level.lens);
-                const show = point.x - tagWidth / 2 > 385 && point.x + tagWidth / 2 < 958 && point.y > 60 && point.y < 296;
+                const show = point.x - tagWidth / 2 > 385 && point.x + tagWidth / 2 < 958 && point.y > 119 && point.y < 296;
                 tag.visible = stem.visible = caption.visible = show;
                 tag.x = caption.x = stem.x = point.x;
-                tag.y = point.y - 37;
+                tag.y = point.y - 41 + (g.reducedMotion ? 0 : 3*Math.sin(atPort*3));
                 caption.y = tag.y - 13;
-                stem.y = point.y - 18;
+                stem.y = tag.y + 24;
                 return point;
             };
             pointAtSite();
             let toolsReady = false;
             titleStep = dt => {
                 if (!toolsReady) toolsReady = fitPortTools(g, !!checkpoint);
+                if (!g.reducedMotion) {
+                    if (plate) plate.y=125+3*Math.sin(atPort*1.34);
+                    motes.y=-8*Math.sin(atPort*1.1);
+                    motes.alpha=.7+.26*Math.sin(atPort*2.2);
+                }
                 input(dt);
                 world.draw(dt);
                 const point = pointAtSite();

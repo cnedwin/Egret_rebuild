@@ -12,7 +12,7 @@ import { buildFeast, drawFeastRequirements } from './feast.ts';
 
 export type Page = 'orders'|'stalls'|'calendar'|'receipt'|'goal'|'food'|'chains'|'decor'|'offline'|'feast';
 const headings = {orders:'openOrders',stalls:'openStalls',food:'openFood',chains:'counter.chain',decor:'decorPage'};
-const ink=0x3a2b25, sepia=0x775438, red=0x9d4835, moss=0x35584b;
+const ink=0x382211, sepia=0x69442b, red=0xa5331b, moss=0x105453;
 type Command = {text:string, run:()=>void, role?:'secondary'|'danger', why?:()=>string};
 export interface LedgerActions {
   locate(item:string):void;
@@ -39,17 +39,24 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
     art(wing,game.ui,id,x,y,width,height);
   };
   const rule=(y:number)=>game.rect(225,y,324,1,0xbca882,game.ui);
-  game.rect(225,400,450,800,0x222e2e);
-  plate('bay-skyline',225,115,450,230);
-  game.rect(225,144,450,45,0x24332e,game.ui);
+  game.rect(225,400,450,800,0x062c31);
+  plate('bay-skyline',225,87,556,175);
+  game.rect(225,144,450,45,0x103941,game.ui);
   text(t('counter.title'),32,144,19,0xf0c880,'left',true);
   const purse=text(t('countGold',{n:state.gold}),412,144,15,0xffda89,'right');
   // The receipt is one continuous sheet. Long translated lines wrap only at word boundaries.
   game.rect(230,448,390,569,0x162527,game.ui);
   game.rect(225,442,390,569,0xf3e8cf,game.ui);
   const sheet=wing.slot2d('receipt-paper',{x:225,y:442,width:390,height:569,layer:game.ui,fallbackDraw:()=>{}});
-  sheet.alpha=.45;
-  game.rect(225,164,390,8,0xaf533a,game.ui);
+  sheet.alpha=.87;
+  game.rect(225,164,390,8,0xb64423,game.ui);
+  game.sprite(g=>{
+    for(const x of [55,395]){
+      g.lineStyle(1.7,0xf7ca76).beginFill(0x125150).drawCircle(x,164,8).endFill();
+      g.lineStyle(2.1,0x7e3019).moveTo(x,140).lineTo(x,164).endFill();
+    }
+    g.lineStyle(1,0xa57032,.66).drawRoundRect(43,173,364,540,10).endFill();
+  },game.ui);
   for(let x=48;x<413;x+=18) game.circle(x,724,3,0x283433,game.ui);
   const title=page==='receipt'?name(data.goals.opening):page==='goal'?name(data.goals.feast):t(headings[page]);
   const isStall=page==='stalls';

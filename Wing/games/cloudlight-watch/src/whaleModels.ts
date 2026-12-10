@@ -2,7 +2,7 @@ import type {Game} from './data.ts';
 import {forwardModel} from './carving.ts';
 
 type Point = [number, number, number];
-const slate = 0x314653, teal = 0x506d74, bone = 0xb1b9a9, bronze = 0xcd9455;
+const slate = 0x122c56, teal = 0x255eab, bone = 0xffedba, bronze = 0xf8b74d;
 
 /** The exposed furnace shines through the pleats of the animal, tracing the
  * long jaw and forked flukes even after the camera retreats to the lamps. */
@@ -41,7 +41,7 @@ export function whaleHull(g: Game) {
                 const a = i * Math.PI / 5;
                 return [width * Math.sin(a), y + height * Math.cos(a), z];
             }));
-        const skin = [0x405763,0x536e77,0x456470,0x91a9a8,bone,0xc4c7af,0x92a8a5,0x456370,0x4e6b74,0x354a59];
+        const skin = [0x2458b8,0x177ac6,0x2655a5,0x4b9fdd,bone,0xfffcdb,0x79c4f6,0x234d99,0x325fc3,0x12366a];
         for (let j = 1; j < rings.length; j++) {
             for (let i = 0; i < 10; i++) {
                 const k = (i + 1) % 10;

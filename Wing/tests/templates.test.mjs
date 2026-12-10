@@ -40,6 +40,36 @@ function textFiles(dir) {
  */
 const TEMPLATE_TESTS_TIMEOUT_MS = 5 * 60 * 1000;
 
+test('inkfeather-seven ships a skinned Moyu with wing sockets and action clips', () => {
+  const gameFile = file => fs.readFileSync(path.join(games, 'inkfeather-seven', file));
+  const file = 'assets/hero-moyu.glb';
+  for (const manifest of ['slots.json', 'wing.game.json']) {
+    const slot = JSON.parse(gameFile(manifest).toString()).slots.find(s => s.id === 'hero-moyu');
+    assert.equal(slot.file, file);
+    assert.equal(slot.rig, true);
+  }
+  const bytes = gameFile(file);
+  assert.equal(bytes.readUInt32LE(0), 0x46546c67);
+  assert.equal(bytes.readUInt32LE(8), bytes.length);
+  const glb = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  const primitive = glb.meshes[0].primitives[0];
+  assert.ok(glb.accessors[primitive.indices].count <= 12500 * 3);
+  const count = glb.accessors[primitive.attributes.POSITION].count;
+  for (const attr of ['JOINTS_0', 'WEIGHTS_0']) {
+    assert.equal(glb.accessors[primitive.attributes[attr]].count, count);
+  }
+  const joints = glb.skins[0].joints.map(id => glb.nodes[id].name);
+  for (const name of ['moyu-keel', 'moyu-fold-left', 'moyu-fold-right', 'moyu-pinion-right', 'moyu-head']) {
+    assert.ok(joints.includes(name), name);
+  }
+  for (const name of ['idle', 'walk', 'attack', 'jump', 'hit']) {
+    assert.ok(
+      glb.animations.some(clip => clip.name === name && clip.channels.length > 1),
+      name
+    );
+  }
+});
+
 for (const id of FEATURED_TEMPLATE_IDS) {
   test(`${id} meets Wing's template standard`, async () => {
     const dir = path.join(games, id);
@@ -155,4 +185,62 @@ test('the hub lists the official templates, each with a guide and a cover', asyn
     fs.readFileSync(path.join(games, first, 'design.zh-CN.md'), 'utf8')
   );
   assert.ok(!fs.existsSync(path.join(copy, 'design.zh-CN.md')));
+});
+
+test('Lantern Bay merges adjacent tiles when their hidden names extend beyond the cells', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to check the board in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-board-'));
+  const previous = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  let browser;
+  let app;
+  t.after(async () => {
+    await browser?.close();
+    await app?.close();
+    if (previous === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = previous;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  app = await createWingServer({ port: 0, engineSources: null });
+  const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  for (const method of ['click', 'drag']) {
+    const page = await browser.newPage({ viewport: { width: 450, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(previewOrigin + '/stage.html?project=lantern-bay-market');
+    const waitForScene = scene =>
+      page.waitForFunction(id => window.__wingController?.runtime.latestState?.scene === id, scene);
+    await waitForScene('title');
+    await page.mouse.click(225, 712);
+    await waitForScene('market');
+    // Wait for the full row/column and tier descriptions to acquire their text bounds.
+    await page.evaluate(async () => {
+      const labels = [];
+      function visit(node) {
+        if (node.label && node.y === 457.5) labels.push(node.label.ready);
+        for (let i = 0; i < node.numChildren; i++) visit(node.getChildAt(i));
+      }
+      visit(window.__wingController.runtime.rawGame.world);
+      if (labels.length !== 7) throw Error('Expected the opening row of seven cells');
+      await Promise.all(labels);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    if (method === 'click') {
+      await page.mouse.click(167, 457);
+      await page.mouse.click(225, 457);
+    } else {
+      await page.mouse.move(167, 457);
+      await page.mouse.down();
+      await page.mouse.move(225, 457, { steps: 8 });
+      await page.mouse.up();
+    }
+    await page.waitForFunction(() => window.__wingController.runtime.latestState.highestMergedTier === 3, null, {
+      timeout: 5000
+    });
+    assert.deepEqual(errors, [], method);
+    await page.close();
+  }
 });

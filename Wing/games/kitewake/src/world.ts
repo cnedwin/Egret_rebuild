@@ -14,7 +14,7 @@ import {createSilkWake} from './silk-wake.ts';
 import {tileGate,shuttleGate,cloudGate,roofKiln,ridgeWinch,inletBeacon} from './dusk-landmarks.ts';
 
 import {worldLook} from './kit/model3d.ts';
-import {obscures,framePair,packClearance,underKart,type SceneryBox,type ViewPoint} from './sightline.ts';
+import {obscures,framePair,chaseAimHeight,packClearance,underKart,type SceneryBox,type ViewPoint} from './sightline.ts';
 
 const DEG=180/Math.PI;
 type Wing=WingContext<Play3DGame>;
@@ -37,7 +37,7 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       : wing.slot3d('part-plain',{width:1.92,height:.31,depth:.48,fallback:()=>plainModel.add(game)});
   const driver=wing.slot3d('driver-'+driverArt,{width:.82,height:1.03,depth:.66,fallback:()=>driverModel(driverArt).add(game)});
   const livery=wing.slot3d('livery-'+driverArt,{width:1.86,height:.35,depth:.85,fallback:()=>personalLivery(driverArt).add(game)});
-  const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>personalKite(driverArt).add(game)});
+  const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>personalKite(driverArt,false,marked).add(game)});
   const open=wing.slot3d('kite-open-'+driverArt,{width:4.32,height:2.03,depth:2.35,fallback:()=>personalKite(driverArt,true,marked).add(game)});
   open.visible=false;
   const ribbon=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon && session.loadout.driverId===driverId);
@@ -437,6 +437,19 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     let aimY=c.y+1.02-clamp((c.y+.57-lakeLevelY)*.58,0,3.4)*mirrorFraming;
     let aimZ=(c.z+cz*aimDistance)*(1-deckMix)+land.z*deckMix;
     const pilot={x:-c.x,y:c.y+1.4+c.feature.wingOpen*.45,z:c.z};
+    // Use the nearer rear corner on turns. Keep the existing lake and finish shots.
+    if (c.finishMs === null && lakeFraming < 1) {
+      const eye = game.camera;
+      const rearX = pilot.x + Math.sin(c.yaw) * 1.54;
+      const rearZ = pilot.z - Math.cos(c.yaw) * 1.54;
+      const offsetX = Math.cos(c.yaw) * .91, offsetZ = Math.sin(c.yaw) * .91;
+      const rearRange = Math.min(
+        Math.hypot(rearX + offsetX - eye.x, rearZ + offsetZ - eye.z),
+        Math.hypot(rearX - offsetX - eye.x, rearZ - offsetZ - eye.z)
+      );
+      const safeY = chaseAimHeight(eye.y, c.y, rearRange, Math.hypot(aimX-eye.x,aimZ-eye.z), aimY, fov);
+      aimY += (safeY - aimY) * (1 - lakeFraming);
+    }
     if(lakeFraming>.001){
       const pair=framePair(game.camera,pilot,nosePoint);
       aimX+=(pair.x-aimX)*lakeFraming;aimY+=(pair.y-aimY)*lakeFraming;aimZ+=(pair.z-aimZ)*lakeFraming;

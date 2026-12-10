@@ -1,3 +1,4 @@
+import { playScore } from './score.ts';
 import { feel } from './content.ts';
 import { lightTheQuay } from './scenes/fireworks.ts';
 import { mergeBlooms } from './rules/fireworks.ts';
@@ -7,28 +8,12 @@ import type { MarketData, Level } from './data.ts';
 import type { Result } from './rules.ts';
 import { cellCenter, GOLD_POINT, STALL_POINT } from './scenes/counter.ts';
 
-const scores=new WeakMap<PlayGame,string>();
-export function marketMusic(game:PlayGame,data:MarketData,level:Level,quiet:boolean):void {
-  const score=data.music[level.music];
-  if(scores.get(game)!==score.id || game.music.mood!==score.mood){
-    void game.music.play(score);
-    scores.set(game,score.id);
-  }
-  game.music.intensity=quiet?.26:level.intensity;
-  game.music.volume=quiet?.35:score.volume;
+export function marketMusic(data:MarketData, level:Level, quiet:boolean) {
+  playScore(data.music[level.music],quiet);
 }
 
-export function feastMusic(game:PlayGame,data:MarketData):void {
-  const goal=data.goals.feast, score=data.music[goal.music];
-  scores.set(game,score.id);
-  void game.music.play(score);
-  game.music.intensity=goal.intensity;
-  game.music.volume=score.volume;
-  game.after(score.bars*4*60/score.tempo,()=>{
-    if(scores.get(game)!==score.id)return;
-    game.music.stop(.9);
-    game.sfx.play('ripples');
-  });
+export function feastMusic(data:MarketData) {
+  playScore(data.music[data.goals.feast.music]);
 }
 
 export function prepareSound(game:PlayGame,data:MarketData):void {
@@ -62,9 +47,11 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
   switch (result.kind) {
     case 'merge': {
       const tier=data.items[result.item!].tier;
-      game.sfx.play('merge',{pitch:1+(tier-2)*.06});
+      const center=data.board.x+data.board.columns*data.board.cellWidth/2;
+      const pan=.55*(point.x-center)/(center-data.board.x);
+      game.sfx.play('merge',{pitch:1+(tier-2)*.06,pan});
       if(!game.reducedMotion) game.burst(point.x,point.y,{color:0xffce75,count:10,speed:48,life:.32,size:2});
-      wing.juice.popup(point.x,point.y-12,wing.text('dishTier',{n:tier}),{color:0xffdf99,size:15,rise:24});
+      wing.juice.popup(point.x,point.y-12,wing.text('dishTier',{n:tier}),{color:0x793113,size:17,rise:34});
       wing.emitEvent('hit','merge',{tier});
       const count=mergeBlooms(data,result);
       if (count>0) lightTheQuay(game,wing,data,point,count);
@@ -91,7 +78,19 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       game.sfx.play('display');
       const stallId=data.chains[data.items[result.item!].chain].stall;
       const pos=data.street.stalls.find(s=>s.id===stallId);
-      game.burst(pos?.x??STALL_POINT.x,pos?50+pos.y:STALL_POINT.y,{color:0xffcc72,count:9,life:.32,speed:48});
+      const x=pos?.x??STALL_POINT.x, y=pos?50+pos.y:STALL_POINT.y;
+      if(!game.reducedMotion && !wing.settings.values.calm && result.from!==undefined) {
+        // One short delivery arc for a committed display action. The stall
+        // already owns the dish even if the scene closes halfway through it.
+        const start=cellCenter(result.from,data.board);
+        const food=wing.slot2d(data.items[result.item!].slot,{
+          ...start,layer:game.ui,width:50,height:46,fallbackDraw:()=>{}
+        });
+        food.touchEnabled=false;
+        game.tween(food).to({x:(x+start.x)/2+26,y:Math.min(start.y-48,y+86),scaleX:1.15,scaleY:1.15},.2,'quadOut')
+          .to({x,y:y-24,scaleX:.51,scaleY:.51},.14,'quadIn')
+          .call(()=>{if(!food.isDisposed){game.remove(food);game.burst(x,y-22,{color:0xffcc72,count:9,life:.32,speed:48});}});
+      }
       wing.emitEvent('milestone','stock');
       break;
     }

@@ -23,6 +23,7 @@ import {
 } from '../server/engine-versions.mjs';
 import { engineGuideSection } from '../server/agent-orchestrator.mjs';
 import { STUDIO_ENTRIES, WING_ENGINE_EXPORTS } from '../server/engine-packer.mjs';
+import { FEATURED_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { upgradeProjectToModularTs } from '../server/ts-modular.mjs';
 import { standInDependency, standInRelease, startEngineSources, tarGz } from './fixtures/engine-releases.mjs';
@@ -62,6 +63,28 @@ async function waitFor(check, what, timeoutMs = 60_000) {
   }
 }
 
+test('the official games, offline previews, exports and types use the same Studio build', () => {
+  const { version, label } = builtinEngine();
+  assert.equal(version, '7.2.0');
+  assert.ok(label.includes(version));
+  for (const base of ['egret2d', 'egret3d']) {
+    const dir = path.join(wingDir, 'vendor', base);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version, version);
+    for (const ext of ['js', 'mjs']) {
+      const name = base + '.' + ext;
+      const code = fs.readFileSync(path.join(dir, name));
+      assert.ok(code.toString('utf8', 0, 96).includes('Egret engine ' + version + ','), name);
+      assert.ok(code.equals(fs.readFileSync(path.join(wingDir, 'public/vendor/egret', name))), name);
+    }
+    for (const suffix of ['.d.ts', '.ambient.d.ts']) assert.ok(fs.statSync(path.join(dir, base + suffix)).size > 0);
+  }
+  for (const id of FEATURED_TEMPLATE_IDS) {
+    const meta = JSON.parse(fs.readFileSync(path.join(wingDir, 'games', id, 'wing.project.json'), 'utf8'));
+    assert.equal(meta.engineVersion, version, id);
+    assert.equal(meta.engine, 'builtin', id);
+  }
+});
+
 test('the minimum, the order of releases and what makes one incompatible', () => {
   assert.deepEqual(
     newestReleases(['7.0.2', '7.0.10', '7.0.6', '0.0.0-stage', '7.0.1-rc.3', '7.0.6', '7.1.0', '7.0.9']),
@@ -80,7 +103,7 @@ test('the minimum, the order of releases and what makes one incompatible', () =>
   assert.match(lacking.reason, /@egret\/engine\/ui/);
   assert.match(lacking.reason, /play3d/);
   // The engine Wing ships names the release its files are numbered as.
-  assert.match(builtinEngine().label, /Wing 自带引擎（7\.0\.\d+/);
+  assert.ok(builtinEngine().label.includes('Wing 自带引擎（' + builtinEngine().version));
 });
 
 test('what Wing packs is what the repository packs, and the names its runtime reads are the engine it ships', async () => {
@@ -491,7 +514,7 @@ test('each game keeps its own engine: its stage, exports and types follow it, an
   assert.ok(playableA.includes(releaseScript.slice(-3000).replace(/<\/script>/gi, '<\\/script>')));
   assert.match(playableA, /Apache License 2\.0 \(stand-in for a test\)/);
   const playableB = (await download('moon-b', 'playable.html')).toString('utf8');
-  assert.match(playableB, /Egret engine 7\.0\.\d+, the 2D/);
+  assert.ok(playableB.includes('Egret engine ' + builtinEngine().version + ', the 2D'));
   assert.doesNotMatch(playableB, /stand-in for a test/);
   const sourceA = unzipSync(await download('moon-a', 'source.zip'));
   assert.ok(
@@ -618,22 +641,25 @@ test('deleting a project during download cancels its engine selection', async t 
 test('a template is copied before its engine changes, as every change of one is', async t => {
   const served = await sources(t, [['7.9.4', {}]]);
   const { api, gamesRoot } = await wingWith(t, { served, templates: ['five-lanterns'] });
-  // Listing the engines starts the download of the newest release, which the template then follows.
-  await waitFor(async () => {
-    const now = (await api('/api/engines?project=five-lanterns')).body;
-    return now.project.engine.version === '7.9.4';
-  }, 'the template to follow 7.9.4');
+  // An official game stays on the tested engine even when a newer one is available.
+  const listed = (await api('/api/engines?project=five-lanterns')).body;
+  assert.equal(listed.project.choice, 'builtin');
+  assert.equal(listed.project.engine.builtin, true);
+  assert.equal(listed.project.engine.wants, null);
   const chosen = await api('/api/projects/five-lanterns/engine', { engine: '7.9.4' });
-  assert.equal(chosen.status, 200);
+  assert.equal(chosen.status, 202);
+  assert.equal(chosen.body.pending, '7.9.4');
   assert.equal(chosen.body.autoForked, true);
   assert.notEqual(chosen.body.projectId, 'five-lanterns');
   assert.equal(
     JSON.parse(fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'wing.project.json'), 'utf8')).engine,
-    undefined
+    'builtin'
   );
-  const fork = (await api(`/api/engines?project=${chosen.body.projectId}`)).body.project;
-  assert.equal(fork.choice, '7.9.4');
-  assert.equal(fork.engine.version, '7.9.4');
+  await waitFor(async () => {
+    const now = (await api('/api/engines?project=' + chosen.body.projectId)).body;
+    return now.project.choice === '7.9.4' && now.project.engine.version === '7.9.4';
+  }, 'the copy to run on 7.9.4');
+  assert.equal((await api('/api/engines?project=five-lanterns')).body.project.engine.builtin, true);
 });
 
 test('offline with nothing kept, a game runs on the engine Wing ships, and says why', async t => {
@@ -655,7 +681,9 @@ test('offline with nothing kept, a game runs on the engine Wing ships, and says 
   assert.equal(offline.status, 409);
   assert.equal(offline.body.code, 'ENGINE_OFFLINE');
   const playable = Buffer.from(await (await fetch(`${app.url}/api/projects/moon/export/playable.html`)).arrayBuffer());
-  assert.match(playable.toString('utf8'), /Egret engine 7\.0\.\d+, the 2D engine in one file/);
+  assert.ok(
+    playable.toString('utf8').includes('Egret engine ' + builtinEngine().version + ', the 2D engine in one file')
+  );
 });
 
 test('Wing packs the repository built packages into the files the repository packer gives', {
@@ -765,7 +793,7 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
   );
   for (const item of options.filter(option => option.disabled)) assert.match(item.title, /低于 Wing 需要的 7\.0\.7/);
   assert.match(await panel.getByTestId('engine-option-7.0.6').innerText(), /不可选/);
-  assert.match(await panel.getByTestId('engine-option-builtin').innerText(), /Wing 自带引擎（7\.0\.7）/);
+  assert.ok((await panel.getByTestId('engine-option-builtin').innerText()).includes(builtinEngine().label));
   assert.match(await panel.getByTestId('engine-list-source').innerText(), /版本列表来自 npm/);
 
   // A greyed release cannot be chosen: nothing is asked of the server.

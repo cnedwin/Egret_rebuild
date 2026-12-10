@@ -4,7 +4,7 @@
       "id": "icon",
       "label": "银镜盐晶徽记",
       "kind": "sprite2d",
-      "prompt": "月牙银镜把灯金色的光折入盐晶，方形无字徽记。",
+      "prompt": "方形纸雕绘本图标，星月照耀红白灯塔，远处有金色航灯。",
       "url": "/games-live/tidelight/assets/icon.png",
       "file": "assets/icon.png"
     },
@@ -12,15 +12,15 @@
       "id": "harbor-night",
       "label": "镜港夜色",
       "kind": "sprite2d",
-      "prompt": "9:16 镜港远景，靛青山湾和月下水线之间，一盏遮风灯引船归港。",
+      "prompt": "镜港夜色，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，九比十六，主景放在画面边缘，中部海面留给光路。",
       "url": "/games-live/tidelight/assets/harbor-night.jpg",
       "file": "assets/harbor-night.jpg"
     },
     {
       "id": "glass-desk",
-      "label": "青铜灯桌",
+      "label": "纸雕海图灯桌",
       "kind": "sprite2d",
-      "prompt": "方形烟青玻璃棋盘，五行五列，细铜丝封边，海雾的蚀痕透在玻璃深处。",
+      "prompt": "深蓝五乘五海图，浅蓝色细圆角边线，叠纸浪纹，格心清晰。",
       "url": "/games-live/tidelight/assets/glass-desk.jpg",
       "file": "assets/glass-desk.jpg"
     },
@@ -28,7 +28,7 @@
       "id": "light-source",
       "label": "金光灯座",
       "kind": "sprite2d",
-      "prompt": "透明底横向旧铜灯座，右端为琥珀出光镜，外壳有航海罗盘刻线。",
+      "prompt": "透明底横放的珊瑚红航海信号灯，右端奶黄透光，带深蓝色开关。",
       "url": "/games-live/tidelight/assets/light-source.png",
       "file": "assets/light-source.png"
     },
@@ -36,7 +36,7 @@
       "id": "mirror",
       "label": "银镜",
       "kind": "sprite2d",
-      "prompt": "透明底银镜，铜轴居中，长镜面从左下朝右上斜置，两端有旧铜镜托。",
+      "prompt": "透明底右上倾斜的青蓝镜面，珊瑚红包头，白色纸边，两端镶浅金铆钉。",
       "url": "/games-live/tidelight/assets/mirror.png",
       "file": "assets/mirror.png"
     },
@@ -44,7 +44,7 @@
       "id": "crystal",
       "label": "金色盐晶",
       "kind": "sprite2d",
-      "prompt": "透明底纵向琥珀盐晶，切面清透，内嵌海港刻纹和微亮灯芯。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底纵向琥珀盐晶，切面清透，内嵌海港刻纹和微亮灯芯。",
       "url": "/games-live/tidelight/assets/crystal.png",
       "file": "assets/crystal.png"
     },
@@ -52,7 +52,7 @@
       "id": "socket-mirror",
       "label": "银镜空位",
       "kind": "sprite2d",
-      "prompt": "透明底相对的两枚弧形银耳，细铜纹勾出可落镜的凹口。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底相对的两枚弧形银耳，细浅金纹勾出可落镜的凹口。",
       "url": "/games-live/tidelight/assets/socket-mirror.png",
       "file": "assets/socket-mirror.png"
     },
@@ -60,7 +60,7 @@
       "id": "kit-tray",
       "label": "镜盘",
       "kind": "sprite2d",
-      "prompt": "透明底横置的墨绿绒面镜盘，旧铜四角，中央留空用于放入银镜。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底横置的墨绿绒面镜盘，珊瑚红四角，中央留空用于放入银镜。",
       "url": "/games-live/tidelight/assets/kit-tray.png",
       "file": "assets/kit-tray.png"
     },
@@ -68,7 +68,7 @@
       "id": "plate-moon",
       "label": "月下引灯全画",
       "kind": "sprite2d",
-      "prompt": "三比五港景玻璃画，天光、灯塔、帆船与波纹相接，整幅以夜蓝和琥珀绘成。",
+      "prompt": "月下引灯全画，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，三比五完整章画，构图连续。",
       "url": "/games-live/tidelight/assets/plate-moon.jpg",
       "file": "assets/plate-moon.jpg"
     },
@@ -76,7 +76,7 @@
       "id": "ui-star",
       "label": "航星",
       "kind": "sprite2d",
-      "prompt": "透明底八芒铜金航星，中央一枚刻线罗盘，尖角有清晰亮边。",
+      "prompt": "透明底可折叠的金色五角航星，奶白纸边。",
       "url": "/games-live/tidelight/assets/ui-star.png",
       "file": "assets/ui-star.png"
     },
@@ -84,7 +84,7 @@
       "id": "ui-lock",
       "label": "缆绳扣",
       "kind": "sprite2d",
-      "prompt": "透明底旧铜航海挂锁，粗麻绳穿过锁环，表示尚待修复。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底珊瑚红航海挂锁，粗麻绳穿过锁环，表示尚待修复。",
       "url": "/games-live/tidelight/assets/ui-lock.png",
       "file": "assets/ui-lock.png"
     },
@@ -92,7 +92,7 @@
       "id": "ui-map",
       "label": "航图",
       "kind": "sprite2d",
-      "prompt": "透明底摊开的玻璃海图册，左右铜框分别嵌帆船与罗盘。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底摊开的玻璃海图册，左右浅金框分别嵌帆船与罗盘。",
       "url": "/games-live/tidelight/assets/ui-map.png",
       "file": "assets/ui-map.png"
     },
@@ -100,7 +100,7 @@
       "id": "ui-undo",
       "label": "撤销箭头",
       "kind": "sprite2d",
-      "prompt": "透明底向左折返的铜箭头，箭尾雕一小圈潮浪纹。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底向左折返的浅金箭头，箭尾雕一小圈潮浪纹。",
       "url": "/games-live/tidelight/assets/ui-undo.png",
       "file": "assets/ui-undo.png"
     },
@@ -108,7 +108,7 @@
       "id": "ui-reset",
       "label": "重来箭头",
       "kind": "sprite2d",
-      "prompt": "透明底青铜环形箭头，青绿玻璃嵌在环中，表示拨回灯桌初始状态。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。透明底珊瑚红环形箭头，青绿玻璃嵌在环中，表示拨回灯桌初始状态。",
       "url": "/games-live/tidelight/assets/ui-reset.png",
       "file": "assets/ui-reset.png"
     },
@@ -116,7 +116,7 @@
       "id": "stone",
       "label": "盐石",
       "kind": "sprite2d",
-      "prompt": "带有盐霜纹和铜滚轮的青石。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。带有盐霜纹和浅金滚轮的青石。",
       "url": "/games-live/tidelight/assets/stone.png",
       "file": "assets/stone.png"
     },
@@ -124,7 +124,7 @@
       "id": "stone-rail",
       "label": "铜石槽",
       "kind": "sprite2d",
-      "prompt": "俯视的双铜轨与榫点。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。俯视的双浅金轨与榫点。",
       "url": "/games-live/tidelight/assets/stone-rail.png",
       "file": "assets/stone-rail.png"
     },
@@ -132,7 +132,7 @@
       "id": "rivet",
       "label": "固定镜铆钉",
       "kind": "sprite2d",
-      "prompt": "固定在镜架上的黑铜铆钉。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。固定在镜架上的珊瑚红铆钉。",
       "url": "/games-live/tidelight/assets/rivet.png",
       "file": "assets/rivet.png"
     },
@@ -140,7 +140,7 @@
       "id": "reef",
       "label": "礁墙",
       "kind": "sprite2d",
-      "prompt": "深青色海礁的盐蚀断面。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。深青色海礁的盐蚀断面。",
       "url": "/games-live/tidelight/assets/reef.png",
       "file": "assets/reef.png"
     },
@@ -148,7 +148,7 @@
       "id": "glass-blank",
       "label": "海图玻璃",
       "kind": "sprite2d",
-      "prompt": "刻有潮线的平面玻璃，按关卡方阵覆上格线。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。刻有潮线的平面玻璃，按关卡方阵覆上格线。",
       "url": "/games-live/tidelight/assets/glass-blank.jpg",
       "file": "assets/glass-blank.jpg"
     },
@@ -277,7 +277,7 @@
       "label": "镜港组曲",
       "kind": "audio_bgm",
       "url": null,
-      "prompt": "镜港组曲"
+      "prompt": "替换全章配乐。内置为贝多芬第九交响曲终乐章主题改编。"
     },
     {
       "id": "sfx-scrape",
@@ -293,7 +293,7 @@
       "id": "prism",
       "label": "分光棱镜",
       "kind": "sprite2d",
-      "prompt": "两片折射切面嵌在铜卡扣间的三角分光棱镜。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。两片折射切面嵌在浅金卡扣间的三角分光棱镜。",
       "url": "/games-live/tidelight/assets/prism.png",
       "file": "assets/prism.png"
     },
@@ -301,7 +301,7 @@
       "id": "socket-prism",
       "label": "三角镜位",
       "kind": "sprite2d",
-      "prompt": "带铜卡扣的空三角凹口。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。带浅金卡扣的空三角凹口。",
       "url": "/games-live/tidelight/assets/socket-prism.png",
       "file": "assets/socket-prism.png"
     },
@@ -309,7 +309,7 @@
       "id": "mark-red",
       "label": "红光圆点",
       "kind": "sprite2d",
-      "prompt": "灯红光的一枚圆点刻纹。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。灯红光的一枚圆点刻纹。",
       "url": "/games-live/tidelight/assets/mark-red.png",
       "file": "assets/mark-red.png"
     },
@@ -317,7 +317,7 @@
       "id": "mark-green",
       "label": "绿光横纹",
       "kind": "sprite2d",
-      "prompt": "苔绿光的一条横纹。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。苔绿光的一条横纹。",
       "url": "/games-live/tidelight/assets/mark-green.png",
       "file": "assets/mark-green.png"
     },
@@ -325,7 +325,7 @@
       "id": "mark-blue",
       "label": "蓝光双纹",
       "kind": "sprite2d",
-      "prompt": "靛蓝光的两条竖纹。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。靛蓝光的两条竖纹。",
       "url": "/games-live/tidelight/assets/mark-blue.png",
       "file": "assets/mark-blue.png"
     },
@@ -353,7 +353,7 @@
       "id": "ui-hint",
       "label": "视频提示",
       "kind": "sprite2d",
-      "prompt": "带播放三角的铜边透光镜片。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。带播放三角的浅金边透光镜片。",
       "url": "/games-live/tidelight/assets/ui-hint.png",
       "file": "assets/ui-hint.png"
     },
@@ -361,7 +361,7 @@
       "id": "ui-turn",
       "label": "镜轴转向",
       "kind": "sprite2d",
-      "prompt": "贴着镜轴顺时针旋转的铜金箭头。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。贴着镜轴顺时针旋转的珊瑚红箭头。",
       "url": "/games-live/tidelight/assets/ui-turn.png",
       "file": "assets/ui-turn.png"
     },
@@ -379,7 +379,7 @@
       "id": "filter",
       "label": "刻纹滤窗",
       "kind": "sprite2d",
-      "prompt": "固定的方形铜窗框，中央玻璃受光后只透过标定颜色。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。固定的方形浅金窗框，中央玻璃受光后只透过标定颜色。",
       "url": "/games-live/tidelight/assets/filter.png",
       "file": "assets/filter.png"
     },
@@ -397,7 +397,7 @@
       "id": "portal",
       "label": "双生潮门",
       "kind": "sprite2d",
-      "prompt": "贝壳拱起的透空铜门，珠母镶边刻出门的轮廓。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。贝壳拱起的透空浅金门，珠母镶边刻出门的轮廓。",
       "url": "/games-live/tidelight/assets/portal.png",
       "file": "assets/portal.png"
     },
@@ -405,7 +405,7 @@
       "id": "shell-single",
       "label": "一号贝纹",
       "kind": "sprite2d",
-      "prompt": "第一对潮门共用的金色单贝章。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。第一对潮门共用的金色单贝章。",
       "url": "/games-live/tidelight/assets/shell-single.png",
       "file": "assets/shell-single.png"
     },
@@ -413,7 +413,7 @@
       "id": "shell-double",
       "label": "二号贝纹",
       "kind": "sprite2d",
-      "prompt": "第二对潮门共用的蓝银双贝章。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。第二对潮门共用的蓝银双贝章。",
       "url": "/games-live/tidelight/assets/shell-double.png",
       "file": "assets/shell-double.png"
     },
@@ -441,7 +441,7 @@
       "id": "floor-tile",
       "label": "烟蓝盐玻璃格",
       "kind": "sprite2d",
-      "prompt": "可平铺的深青蓝盐玻璃表面，蚀刻细纹留在暗部。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。可平铺的深青蓝盐玻璃表面，蚀刻细纹留在暗部。",
       "url": "/games-live/tidelight/assets/floor-tile.png",
       "file": "assets/floor-tile.png"
     },
@@ -449,7 +449,7 @@
       "id": "beam-ribbon",
       "label": "辉光光带",
       "kind": "sprite2d",
-      "prompt": "横向细白光丝及柔软透明晕光，随光谱着色。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。横向细白光丝及柔软透明晕光，随光谱着色。",
       "url": "/games-live/tidelight/assets/beam-ribbon.png",
       "file": "assets/beam-ribbon.png"
     },
@@ -457,7 +457,7 @@
       "id": "beam-tip",
       "label": "行光光尖",
       "kind": "sprite2d",
-      "prompt": "朝右流动的白色折射光尖，以半透明光丝表现行进方向。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。朝右流动的白色折射光尖，以半透明光丝表现行进方向。",
       "url": "/games-live/tidelight/assets/beam-tip.png",
       "file": "assets/beam-tip.png"
     },
@@ -465,7 +465,7 @@
       "id": "glint",
       "label": "晶面星芒",
       "kind": "sprite2d",
-      "prompt": "小巧的四向白色晶面星芒，长短交错的衍射亮线。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。小巧的四向白色晶面星芒，长短交错的衍射亮线。",
       "url": "/games-live/tidelight/assets/glint.png",
       "file": "assets/glint.png"
     },
@@ -473,7 +473,7 @@
       "id": "album-frame",
       "label": "蚀铜画框",
       "kind": "sprite2d",
-      "prompt": "纤细的铜刻画框，边角刻有潮汐纹，通透的中央露出完整画作。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。纤细的浅金刻画框，边角刻有潮汐纹，通透的中央露出完整画作。",
       "url": "/games-live/tidelight/assets/album-frame.png",
       "file": "assets/album-frame.png"
     },
@@ -481,7 +481,7 @@
       "id": "ui-move",
       "label": "移位图标",
       "kind": "sprite2d",
-      "prompt": "四向明亮的旧铜箭头从中心指向四方。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。四向明亮的珊瑚红箭头从中心指向四方。",
       "url": "/games-live/tidelight/assets/ui-move.png",
       "file": "assets/ui-move.png"
     },
@@ -489,7 +489,7 @@
       "id": "ui-pause",
       "label": "暂停图标",
       "kind": "sprite2d",
-      "prompt": "两条并列的短铜柱，带金色抛光棱边。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。两条并列的短浅金柱，带金色抛光棱边。",
       "url": "/games-live/tidelight/assets/ui-pause.png",
       "file": "assets/ui-pause.png"
     },
@@ -497,7 +497,7 @@
       "id": "plate",
       "label": "盐玻璃画片 · 默认原画",
       "kind": "sprite2d",
-      "prompt": "章画和画片共用的默认盐玻璃版画，单独登记的画片优先显示各自原画。",
+      "prompt": "航海绘本，叠纸边缘，靛蓝、珊瑚红和奶白。章画和画片共用的默认盐玻璃版画，单独登记的画片优先显示各自原画。",
       "url": "/games-live/tidelight/assets/plate-01.png",
       "file": "assets/plate-01.png"
     },
@@ -505,7 +505,7 @@
       "id": "plate-01",
       "label": "第一折 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "第一折 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 1 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-01.png",
       "file": "assets/plate-01.png"
     },
@@ -513,7 +513,7 @@
       "id": "plate-02",
       "label": "第二折 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "第二折 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 1 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-02.png",
       "file": "assets/plate-02.png"
     },
@@ -521,7 +521,7 @@
       "id": "plate-03",
       "label": "空镜托 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "空镜托 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 1 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-03.png",
       "file": "assets/plate-03.png"
     },
@@ -529,7 +529,7 @@
       "id": "plate-04",
       "label": "旧铆钉 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "旧铆钉 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 2 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-04.png",
       "file": "assets/plate-04.png"
     },
@@ -537,7 +537,7 @@
       "id": "plate-05",
       "label": "换泊位 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "换泊位 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 2 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-05.png",
       "file": "assets/plate-05.png"
     },
@@ -545,7 +545,7 @@
       "id": "plate-06",
       "label": "让潮 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "让潮 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 2 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-06.png",
       "file": "assets/plate-06.png"
     },
@@ -553,7 +553,7 @@
       "id": "plate-07",
       "label": "岸线 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "岸线 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 3 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-07.png",
       "file": "assets/plate-07.png"
     },
@@ -561,7 +561,7 @@
       "id": "plate-08",
       "label": "灯脚 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "灯脚 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 3 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-08.png",
       "file": "assets/plate-08.png"
     },
@@ -569,7 +569,7 @@
       "id": "plate-09",
       "label": "两盏守灯 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "两盏守灯 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 3 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-09.png",
       "file": "assets/plate-09.png"
     },
@@ -577,7 +577,7 @@
       "id": "plate-10",
       "label": "岩耳 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "岩耳 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 4 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-10.png",
       "file": "assets/plate-10.png"
     },
@@ -585,7 +585,7 @@
       "id": "plate-11",
       "label": "双榫 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双榫 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 4 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-11.png",
       "file": "assets/plate-11.png"
     },
@@ -593,7 +593,7 @@
       "id": "plate-12",
       "label": "低桥 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "低桥 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 4 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-12.png",
       "file": "assets/plate-12.png"
     },
@@ -601,7 +601,7 @@
       "id": "plate-13",
       "label": "月牙湾 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "月牙湾 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 5 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-13.png",
       "file": "assets/plate-13.png"
     },
@@ -609,7 +609,7 @@
       "id": "plate-14",
       "label": "岸灯成对 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "岸灯成对 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 5 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-14.png",
       "file": "assets/plate-14.png"
     },
@@ -617,7 +617,7 @@
       "id": "plate-15",
       "label": "满月引航 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "满月引航 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-moon 纸雕章画按三列五行等分，取第 5 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-15.png",
       "file": "assets/plate-15.png"
     },
@@ -625,7 +625,7 @@
       "id": "plate-16",
       "label": "双桅 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双桅 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 1 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-16.png",
       "file": "assets/plate-16.png"
     },
@@ -633,7 +633,7 @@
       "id": "plate-17",
       "label": "长短索 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "长短索 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 1 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-17.png",
       "file": "assets/plate-17.png"
     },
@@ -641,7 +641,7 @@
       "id": "plate-18",
       "label": "空桅 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "空桅 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 1 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-18.png",
       "file": "assets/plate-18.png"
     },
@@ -649,7 +649,7 @@
       "id": "plate-19",
       "label": "并线 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "并线 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 2 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-19.png",
       "file": "assets/plate-19.png"
     },
@@ -657,7 +657,7 @@
       "id": "plate-20",
       "label": "双舷 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双舷 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 2 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-20.png",
       "file": "assets/plate-20.png"
     },
@@ -665,7 +665,7 @@
       "id": "plate-21",
       "label": "十字索 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "十字索 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 2 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-21.png",
       "file": "assets/plate-21.png"
     },
@@ -673,7 +673,7 @@
       "id": "plate-22",
       "label": "双帆耳 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双帆耳 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 3 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-22.png",
       "file": "assets/plate-22.png"
     },
@@ -681,7 +681,7 @@
       "id": "plate-23",
       "label": "桅脚 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "桅脚 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 3 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-23.png",
       "file": "assets/plate-23.png"
     },
@@ -689,7 +689,7 @@
       "id": "plate-24",
       "label": "剪影 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "剪影 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 3 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-24.png",
       "file": "assets/plate-24.png"
     },
@@ -697,7 +697,7 @@
       "id": "plate-25",
       "label": "船影 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "船影 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 4 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-25.png",
       "file": "assets/plate-25.png"
     },
@@ -705,7 +705,7 @@
       "id": "plate-26",
       "label": "船肋 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "船肋 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 4 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-26.png",
       "file": "assets/plate-26.png"
     },
@@ -713,7 +713,7 @@
       "id": "plate-27",
       "label": "帆角 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "帆角 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 4 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-27.png",
       "file": "assets/plate-27.png"
     },
@@ -721,7 +721,7 @@
       "id": "plate-28",
       "label": "三股索 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "三股索 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 5 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-28.png",
       "file": "assets/plate-28.png"
     },
@@ -729,7 +729,7 @@
       "id": "plate-29",
       "label": "逆风 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "逆风 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 5 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-29.png",
       "file": "assets/plate-29.png"
     },
@@ -737,7 +737,7 @@
       "id": "plate-30",
       "label": "开帆 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "开帆 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-sail 纸雕章画按三列五行等分，取第 5 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-30.png",
       "file": "assets/plate-30.png"
     },
@@ -745,7 +745,7 @@
       "id": "plate-31",
       "label": "红瓣 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "红瓣 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 1 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-31.png",
       "file": "assets/plate-31.png"
     },
@@ -753,7 +753,7 @@
       "id": "plate-32",
       "label": "留青 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "留青 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 1 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-32.png",
       "file": "assets/plate-32.png"
     },
@@ -761,7 +761,7 @@
       "id": "plate-33",
       "label": "空窗 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "空窗 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 1 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-33.png",
       "file": "assets/plate-33.png"
     },
@@ -769,7 +769,7 @@
       "id": "plate-34",
       "label": "枝剪 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "枝剪 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 2 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-34.png",
       "file": "assets/plate-34.png"
     },
@@ -777,7 +777,7 @@
       "id": "plate-35",
       "label": "次序 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "次序 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 2 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-35.png",
       "file": "assets/plate-35.png"
     },
@@ -785,7 +785,7 @@
       "id": "plate-36",
       "label": "回廊 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "回廊 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 2 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-36.png",
       "file": "assets/plate-36.png"
     },
@@ -793,7 +793,7 @@
       "id": "plate-37",
       "label": "黄花 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "黄花 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 3 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-37.png",
       "file": "assets/plate-37.png"
     },
@@ -801,7 +801,7 @@
       "id": "plate-38",
       "label": "紫花 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "紫花 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 3 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-38.png",
       "file": "assets/plate-38.png"
     },
@@ -809,7 +809,7 @@
       "id": "plate-39",
       "label": "透叶 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "透叶 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 3 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-39.png",
       "file": "assets/plate-39.png"
     },
@@ -817,7 +817,7 @@
       "id": "plate-40",
       "label": "水道 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "水道 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 4 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-40.png",
       "file": "assets/plate-40.png"
     },
@@ -825,7 +825,7 @@
       "id": "plate-41",
       "label": "背光 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "背光 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 4 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-41.png",
       "file": "assets/plate-41.png"
     },
@@ -833,7 +833,7 @@
       "id": "plate-42",
       "label": "盐晶簇 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "盐晶簇 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 4 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-42.png",
       "file": "assets/plate-42.png"
     },
@@ -841,7 +841,7 @@
       "id": "plate-43",
       "label": "花影 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "花影 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 5 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-43.png",
       "file": "assets/plate-43.png"
     },
@@ -849,7 +849,7 @@
       "id": "plate-44",
       "label": "切面 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "切面 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 5 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-44.png",
       "file": "assets/plate-44.png"
     },
@@ -857,7 +857,7 @@
       "id": "plate-45",
       "label": "花房亮窗 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "花房亮窗 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-bloom 纸雕章画按三列五行等分，取第 5 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-45.png",
       "file": "assets/plate-45.png"
     },
@@ -865,7 +865,7 @@
       "id": "plate-46",
       "label": "隔堤 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "隔堤 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 1 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-46.png",
       "file": "assets/plate-46.png"
     },
@@ -873,7 +873,7 @@
       "id": "plate-47",
       "label": "门后折 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "门后折 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 1 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-47.png",
       "file": "assets/plate-47.png"
     },
@@ -881,7 +881,7 @@
       "id": "plate-48",
       "label": "贝号 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "贝号 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 1 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-48.png",
       "file": "assets/plate-48.png"
     },
@@ -889,7 +889,7 @@
       "id": "plate-49",
       "label": "隔海窗 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "隔海窗 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 2 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-49.png",
       "file": "assets/plate-49.png"
     },
@@ -897,7 +897,7 @@
       "id": "plate-50",
       "label": "无形弯 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "无形弯 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 2 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-50.png",
       "file": "assets/plate-50.png"
     },
@@ -905,7 +905,7 @@
       "id": "plate-51",
       "label": "跨礁索 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "跨礁索 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 2 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-51.png",
       "file": "assets/plate-51.png"
     },
@@ -913,7 +913,7 @@
       "id": "plate-52",
       "label": "石闸口 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "石闸口 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 3 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-52.png",
       "file": "assets/plate-52.png"
     },
@@ -921,7 +921,7 @@
       "id": "plate-53",
       "label": "双埠 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双埠 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 3 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-53.png",
       "file": "assets/plate-53.png"
     },
@@ -929,7 +929,7 @@
       "id": "plate-54",
       "label": "回声 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "回声 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 3 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-54.png",
       "file": "assets/plate-54.png"
     },
@@ -937,7 +937,7 @@
       "id": "plate-55",
       "label": "同泊 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "同泊 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 4 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-55.png",
       "file": "assets/plate-55.png"
     },
@@ -945,7 +945,7 @@
       "id": "plate-56",
       "label": "借门 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "借门 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 4 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-56.png",
       "file": "assets/plate-56.png"
     },
@@ -953,7 +953,7 @@
       "id": "plate-57",
       "label": "连跳 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "连跳 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 4 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-57.png",
       "file": "assets/plate-57.png"
     },
@@ -961,7 +961,7 @@
       "id": "plate-58",
       "label": "留灯 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "留灯 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 5 行第 1 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-58.png",
       "file": "assets/plate-58.png"
     },
@@ -969,7 +969,7 @@
       "id": "plate-59",
       "label": "双岸对照 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "双岸对照 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 5 行第 2 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-59.png",
       "file": "assets/plate-59.png"
     },
@@ -977,7 +977,7 @@
       "id": "plate-60",
       "label": "第一班潮船 · 盐玻璃画片",
       "kind": "sprite2d",
-      "prompt": "第一班潮船 · 盐玻璃画片，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "从 plate-return 纸雕章画按三列五行等分，取第 5 行第 3 列，保留边缘拼接。",
       "url": "/games-live/tidelight/assets/plate-60.png",
       "file": "assets/plate-60.png"
     },
@@ -985,7 +985,7 @@
       "id": "plate-bloom",
       "label": "玻璃花房",
       "kind": "sprite2d",
-      "prompt": "玻璃花房，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "玻璃花房，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，三比五完整章画，构图连续。",
       "url": "/games-live/tidelight/assets/plate-bloom.jpg",
       "file": "assets/plate-bloom.jpg"
     },
@@ -993,7 +993,7 @@
       "id": "plate-return",
       "label": "晨船归港",
       "kind": "sprite2d",
-      "prompt": "晨船归港，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "晨船归港，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，三比五完整章画，构图连续。",
       "url": "/games-live/tidelight/assets/plate-return.jpg",
       "file": "assets/plate-return.jpg"
     },
@@ -1001,7 +1001,7 @@
       "id": "plate-sail",
       "label": "张帆出坞",
       "kind": "sprite2d",
-      "prompt": "张帆出坞，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "张帆出坞，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，三比五完整章画，构图连续。",
       "url": "/games-live/tidelight/assets/plate-sail.jpg",
       "file": "assets/plate-sail.jpg"
     },
@@ -1009,7 +1009,7 @@
       "id": "sail-dock",
       "label": "风帆坞远景",
       "kind": "sprite2d",
-      "prompt": "风帆坞远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "风帆坞远景，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，九比十六，主景放在画面边缘，中部海面留给光路。",
       "url": "/games-live/tidelight/assets/sail-dock.jpg",
       "file": "assets/sail-dock.jpg"
     },
@@ -1017,7 +1017,7 @@
       "id": "salt-garden",
       "label": "盐花圃远景",
       "kind": "sprite2d",
-      "prompt": "盐花圃远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "盐花圃远景，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，九比十六，主景放在画面边缘，中部海面留给光路。",
       "url": "/games-live/tidelight/assets/salt-garden.jpg",
       "file": "assets/salt-garden.jpg"
     },
@@ -1025,7 +1025,7 @@
       "id": "tide-station",
       "label": "潮门台远景",
       "kind": "sprite2d",
-      "prompt": "潮门台远景，海港盐蚀玻璃版画，靛青、旧铜和灯金。",
+      "prompt": "潮门台远景，分层剪纸绘本，纤维纸张、柔和投影、奶油白与珊瑚红，九比十六，主景放在画面边缘，中部海面留给光路。",
       "url": "/games-live/tidelight/assets/tide-station.jpg",
       "file": "assets/tide-station.jpg"
     }

@@ -29,7 +29,7 @@ await wingPlay({
     setPlainFace(game.fontFamily);
     wing.ui.theme({
       palette: {
-        primary: 0xf7c879, onPrimary: 0x231b14, secondary: 0x304746, onSecondary: 0xf4eee0,
+        primary: 0xd04c2e, onPrimary: 0xfff7d7, secondary: 0x16464a, onSecondary: 0xf4eee0,
         danger: 0x913b32, onDanger: 0xfff5e7, surface: 0x172b2b, onSurface: 0xf5ebd7, muted: 0xbfcac0
       },
       font: { display: 46, title: 30, body: 22, caption: 16 }, radius: 8,

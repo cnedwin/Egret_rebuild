@@ -10,7 +10,7 @@ import { dodgePrompt,formButtons,recoveryPrompt,type GuideDevice,type GuideHeadi
 import { riposteFraction } from './posture.ts';
 import type { GameState } from './state.ts';
 import type { CombatEvent } from './duelInput.ts';
-const fg = 0xecf4f1, muted = 0xb3c7ca, hudCopper = 0xf3bc72, ice = 0x83dfe6, hudInk = 0x10232e;
+const fg = 0xfff7e7, muted = 0xc1d8e0, hudCopper = 0xfec986, ice = 0x7ce8ff, hudInk = 0x09192d;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const write = (label: PlayText, value: string) => { if (label.text !== value)
     label.text = value; };
@@ -37,12 +37,17 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     function plate(parent: Sprite, w: number, h: number) {
         parent.graphics.beginFill(hudInk, .89).moveTo(0, 7).lineTo(7, 0).lineTo(w - 3, 0)
             .lineTo(w, 3).lineTo(w, h - 7).lineTo(w - 7, h).lineTo(0, h).lineTo(0, 7).endFill()
-            .lineStyle(1, 0x75939a, .8).moveTo(5, h - 1).lineTo(w - 8, h - 1).lineTo(w - 1, h - 8);
+            .lineStyle(1, 0xbf9f72, .88).moveTo(5, h - 1).lineTo(w - 8, h - 1).lineTo(w - 1, h - 8)
+            .lineStyle(2, hudCopper, .85).moveTo(1, 21).lineTo(1, 8).lineTo(8, 1).lineTo(39, 1)
+            .lineStyle(1, ice, .53).moveTo(42, 1).lineTo(w-10, 1)
+            .moveTo(w-8, 4).lineTo(w-4, 8).lineTo(w-8, 12).lineTo(w-12, 8).lineTo(w-8, 4);
     }
     function meter(parent: Sprite, x: number, y: number, w: number, h: number, color: number) {
         rect(parent, x, y, w, h, 0x08161c);
         const back = rect(parent, x, y, w, h, 0xb4d0cb, .57);
         const fill = rect(parent, x, y, w, h, color);
+        if(h>=4)for(let mark=1;mark<5;mark++)
+            rect(parent,x+w*mark/5,y,1,h,0x09192d,.56);
         let display:number|undefined;
         const fit = (bar: Sprite, value: number) => { bar.scaleX = value; bar.x = x + w * value / 2; bar.visible = value > .001; };
         return (value: number, dt: number, immediate=false) => {
@@ -57,7 +62,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         nameEn: string;
     }) => wing.language === 'en' ? row.nameEn : row.nameZh;
     const portrait = (parent: Sprite, url: string | null, id: string, x: number, y: number, size: number) => {
-        const frame = game.rect(x, y, size + 3, size + 3, 0x6d8c8d, parent);
+        const frame = game.rect(x, y, size + 3, size + 3, 0xe5bb7c, parent);
         frame.alpha = .85;
         installArt(game, parent, url, id, x, y, size);
     };
@@ -70,7 +75,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     words(boss, names(bossFor(initial.bossId)), 70, 19, 24, fg, 'left', true);
     const moveName=words(boss, wing.text('phaseOne'), plateWidth-14, 18, 16, muted, 'right');
     words(boss,wing.text('duelVital'),70,42,19,fg);
-    const bossHp = meter(boss, 136, 39, bossBarWidth, 7, 0xe6a578);
+    const bossHp = meter(boss, 136, 39, bossBarWidth, 7, 0xff9472);
     // 中央刻痕与换相裁决共用生命比例。
     const split=phaseFor(initial.bossId,1).hpFraction;
     rect(boss,136+bossBarWidth*split-1,37,3,11,0xffe1aa);
@@ -88,7 +93,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const railMove=words(rail,'',moveRight,18,23,muted,'right');
     words(rail,wing.text('duelVital'),lifeX,17,23,fg);
     const railHealth=words(rail,'',lifeX+lifeWidth,17,23,fg,'right');
-    const railHp=meter(rail,lifeX,32,lifeWidth,4,0xe6a578);
+    const railHp=meter(rail,lifeX,32,lifeWidth,4,0xff9472);
     rect(rail,lifeX-1+lifeWidth*split,30,2,8,0xffe1aa);
     words(rail,wing.text('poiseLabel'),poiseX,17,23,hudCopper);
     const railPosture=words(rail,'',poiseX+poiseWidth,17,23,hudCopper,'right');
@@ -102,7 +107,7 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         portrait(hero,wing.asset('portrait-hero'),'portrait-hero',compact?24:32,compact?19:36,compact?29:49);
         words(hero,names(catalog.playerStats[0]),headX,17,23,fg,'left',true);
         const heroHp=words(hero,'',right,17,23,fg,'right');
-        const hpBar=meter(hero,headX,compact?30:33,right-headX,compact?4:7,0xcf856e);
+        const hpBar=meter(hero,headX,compact?30:33,right-headX,compact?4:7,0xff7051);
         const staBar=meter(hero,rowX,compact?60:66,right-rowX,5,hudCopper);
         const qiBar=meter(hero,rowX,compact?89:101,right-rowX,5,ice);
         const staLabel=words(hero,wing.text('duelEndure'),rowX,compact?46:52,resourceSize,hudCopper);
@@ -173,6 +178,15 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     const touchTip=words(tipPlate,'',tipWidth/2,18,25,fg,'center',true);
     // Centred under the vitals in Chinese; the longer English ("Qi full · RB for Crossing Note") starts at their left edge.
     const readyText=words(root,'',0,0,20,hudCopper,english?'left':'center',true);
+    // Show resolved health deltas, including phase caps. Never display a predicted hit.
+    const wounds=[0,1].map(i=>{
+        const node=sprite(root);
+        const label=words(node,'',0,0,26,i?0xffe4a6:0xffbaa2,'center',true);
+        node.graphics.beginFill(hudInk,.9).moveTo(-42,15).lineTo(-29,-16).lineTo(45,-16)
+          .lineTo(32,15).endFill().lineStyle(2,i?hudCopper:0xfa7958).moveTo(-42,15).lineTo(29,15);
+        node.visible=false;
+        return {node,label,life:0,value:i?initial.bossHp:initial.playerHp};
+    });
     let contactSeconds=0;
     function update(s: GameState, dt: number, events:readonly CombatEvent[] = []) {
         const safe = game.safe, top = Math.max(0, safe.y), bottom = Math.min(540, safe.y + safe.height);
@@ -199,6 +213,23 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
             hero.x=Math.max(0,safe.x)+12;hero.y=top+14;
         }
         const interval = Math.max(0, Math.min(.15, dt));
+        const quiet=game.reducedMotion||wing.settings.values.calm;
+        for(const [i,wound] of wounds.entries()){
+            const health=i?s.bossHp:s.playerHp;
+            const loss=wound.value-health;
+            wound.value=health;
+            if(loss>0&&events.some(e=>i?(e.kind==='hit'||e.kind==='executeHit'):(e.kind==='hurt'||e.kind==='floodHit'))){
+                write(wound.label,'−'+Math.ceil(loss));
+                wound.life=.50;
+            }else wound.life=Math.max(0,wound.life-interval);
+            const chip=wound.node;
+            chip.visible=wound.life>0 && s.campaignStage==='duel';
+            if(!chip.visible)continue;
+            chip.alpha=Math.min(1,wound.life*7);
+            chip.x=i?647:308;
+            chip.y=top+146-(quiet?0:23*(1-wound.life*2));
+            chip.scaleX=chip.scaleY=quiet?1:1+Math.max(0,wound.life-.39)*1.6;
+        }
         staminaNotice=Math.max(0,staminaNotice-dt);
         qiNotice=Math.max(0,qiNotice-dt);
         formSeconds=Math.max(0,formSeconds-dt);

@@ -193,18 +193,18 @@
           "finalDistance": 36
         },
         "light": {
-          "background": 1518915,
-          "sky": 11459812,
-          "ground": 6848907,
-          "light": 0.77,
+          "background": 8899059,
+          "sky": 16774364,
+          "ground": 8033225,
+          "light": 1.06,
           "sun": 16767646,
           "sunFrom": [
             -9,
             14,
             5
           ],
-          "sunIntensity": 1.32,
-          "fog": 0.01
+          "sunIntensity": 1.52,
+          "fog": 0.007
         },
         "ruleset": "standard"
       },
@@ -3954,10 +3954,10 @@
     "rows": [
       {
         "id": "creators",
-        "role": "策划、编写、绘制与作曲",
-        "name": "Egret Wing 工作室的 AI（OpenAI Codex）",
-        "roleEn": "Design, code, art & music",
-        "nameEn": "Egret Wing Studio AI (OpenAI Codex)"
+        "role": "美术与编排 · 原曲",
+        "name": "Egret Wing  /  佩措尔德",
+        "roleEn": "Art & adaptation · Music",
+        "nameEn": "Egret Wing  /  C. Petzold"
       },
       {
         "id": "engine",

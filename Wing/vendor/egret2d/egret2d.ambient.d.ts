@@ -21,6 +21,7 @@ import type { ScreenPin } from '__egret_types_egret2d__/packages/engine/dist/web
 import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
 import { PlayText } from '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts';
 import type { PlayTextOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts';
+import type { BrowserWakeLockStatus } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
 import type { PlayStickOptions, PlayTouchButtonOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playTouch.d.ts';
 import type { PlayTiles, PlayTilesOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playOverlap.d.ts';
 import type { PlayMusic, PlaySfx } from '__egret_types_egret2d__/packages/engine/dist/web/play/playAudio.d.ts';
@@ -311,6 +312,59 @@ export interface PlayBurstOptions {
  * When it is a promise, as an `async` function returns, its failure is told as the function's own would be.
  */
 export function tapListener(callback: () => unknown, fail: (cause: unknown) => void): () => void;
+/** The part of a page's storage that `game.save` and `game.load` use. */
+export interface PlaySaveStorage {
+    getItem(name: string): string | null;
+    setItem(name: string, value: string): void;
+}
+/** `game.save` and `game.load`, and what the window tells of storage that another page of the origin changed. */
+export interface PlaySaves {
+    save(key: string, value: unknown): void;
+    load<T>(key: string, fallback: T): T;
+    /** Another page changed what `storage` holds under `name`, or, given `null`, cleared it. */
+    changed(name: string | null): void;
+}
+/**
+ * Saves of a game, as JSON, in `storage` under the name `name` gives each key. A value is also kept for the visit,
+ * so that a full or blocked storage, or a page without one, loses nothing until the page closes.
+ *
+ * A save of the value storage already holds under its name, as this game last wrote or read it there, is not written
+ * again. A WeChat mini game's storage writes synchronously, and a game that saves its state every frame would
+ * otherwise write every frame. Knowing what storage holds takes no read of it.
+ */
+export function playSaves(storage: PlaySaveStorage | undefined, name: (key: string) => string): PlaySaves;
+/** The mouse buttons of `game.pointer`, from the pointer and mouse events of the game's surface. */
+export interface PlayMouseButtons {
+    /** The browser's bitmask, 1 primary, 2 secondary, 4 auxiliary, while the mouse that pressed on the surface holds. */
+    readonly buttons: number;
+    /** Bits that went down, or came up, since the last update. */
+    readonly pressed: number;
+    readonly released: number;
+    /** A `pointerdown` on the surface. */
+    down(event: PointerEvent): void;
+    /** A `pointermove`, `pointerup` or `pointercancel` of the window. */
+    move(event: PointerEvent): void;
+    up(event: PointerEvent): void;
+    cancel(event: PointerEvent): void;
+    /** A `mousedown` or `mouseup` of the window. */
+    mouse(event: MouseEvent): void;
+    /** Every button let go, as a change of the lock, a blur or a hidden page does. */
+    clear(): void;
+    /** The update has read the edges. */
+    endStep(): void;
+}
+/**
+ * The mouse buttons on `surface`: those of a mouse that pressed on it, or of any while the pointer is locked to it.
+ * The window's mouse events are read as well as the pointer events, as a second button pressed while the first is
+ * held is told by `mousedown` and `mouseup` alone.
+ *
+ * A browser also sends mouse events for a finger's tap, after the touch's own pointer events, and for a pen, for
+ * pages that know only the mouse. They are the same press again, which the pointer events have told as `pressed`,
+ * and are left out. A mouse event is the mouse's own when the last pointer event seen was a mouse's: the mouse sends
+ * one before each of its mouse events (a `pointerdown`, or a `pointermove` for a second button), and a browser sends
+ * none of the mouse kind for the events it makes for a finger or a pen. Chromium also marks those it makes for a touch.
+ */
+export function playMouseButtons(surface: EventTarget, ownsLock: () => boolean): PlayMouseButtons;
 /** What a sprite does with gestures. Places are in the game's units; `localX` and `localY` are the sprite's own. */
 export interface PlayGestures {
     readonly doubleTap?: (at: GesturePoint) => void;
@@ -496,6 +550,20 @@ export interface PlayGame {
      * off, and `setup` runs again. Concurrent requests share one promise. Updates resume on success; a failed setup can be retried.
      */
     restart(): Promise<void>;
+    /**
+     * Keeps the screen from dimming and locking while `on` is true: for an idle game, a replay or a long scene that the
+     * player watches without touching. The page's screen wake lock is asked for within the call; while the page is
+     * hidden the browser lets it go, and it is asked for again when the page is shown. The promise gives `wakeLock` once
+     * the platform has answered and is never rejected: a refusal or a page without the lock is read there, not thrown.
+     * Asking again while the lock is held or asked for asks nothing. A restart leaves it as it is; `dispose` lets it go,
+     * and afterwards the promise gives `'off'`.
+     */
+    keepAwake(on: boolean): Promise<BrowserWakeLockStatus>;
+    /**
+     * What `keepAwake` has come to: `'off'`, `'pending'`, `'held'` while the screen is kept awake, `'hidden'` while the
+     * page is, `'denied'` when the platform refused or took it back, and `'unavailable'` without a wake lock to ask.
+     */
+    readonly wakeLock: BrowserWakeLockStatus;
     /**
      * A picture from an address (a PNG beside the page, say), its middle at `x`, `y`, scaled to `width` and `height`.
      * Given one of the two, it keeps its shape; given neither, its own size. It is smooth, and drawn from its smaller
@@ -1028,7 +1096,13 @@ export interface SharedMaterialInput2D {
     readonly blend?: Blend | undefined;
     readonly samplingDomain?: Domain | undefined;
     readonly filter?: Filter | undefined;
+    /**
+     * What is read across, past the edge of what is sampled: its edge held (the default), the image repeated, or, for a
+     * whole page, the image mirrored. A region repeats with the period of its untrimmed size, so the margins trimmed from
+     * it are transparent in every tile; a region does not mirror.
+     */
     readonly addressU?: Address | undefined;
+    /** As `addressU`, down. */
     readonly addressV?: Address | undefined;
     readonly regionIsolation?: Isolation | undefined;
     readonly mipLevel?: number | undefined;
@@ -1645,6 +1719,8 @@ export interface SequenceSample {
 }
 /** Checks and freezes a sequence from its atlas size and frames; malformed input is refused. */
 export function createSequenceClip(input: unknown, profile?: 'trim-rotation-v1'): SequenceClip;
+/** Where frame `frameIndex` of an authentic clip begins, in seconds; `frameCount` gives the end of the last frame. */
+export function sequenceFrameStart(clip: SequenceClip, frameIndex: number): number;
 export function sampleSequenceClip(clip: SequenceClip, elapsedSeconds: number, options: {
     readonly mode: 'once' | 'loop';
     readonly stopAtSeconds?: number;
@@ -1744,7 +1820,7 @@ export class DisplayObject extends EventDispatcher {
      * Egret's `mask`. A display object masks this one with its Graphics, as `renderEffect = { shapeMask }`, and is not
      * drawn while it masks; a rectangle in this object's own units clips it, as `clipRect`. `undefined` or `null` takes
      * either away. Reading it gives the shape mask, else the clip rectangle. Setting a shape mask keeps the effect's other
-     * parts and replaces an image mask.
+     * parts and replaces an image mask. Disposing the shape mask takes it away and keeps the effect's other parts.
      */
     get mask(): DisplayObject | Rectangle2D | undefined;
     set mask(value: DisplayObject | Rectangle2D | null | undefined);
@@ -1786,7 +1862,8 @@ export interface RenderEffect2D {
      * Graphics covers, faded where they are translucent. On the stage with the node it masks where it is, as in Egret;
      * off the stage it is placed as if it were a child of the node. Only its own drawing counts, not its children's, and
      * its alpha and visibility do not. On the stage it is not drawn while it masks, as in Egret. One effect has an alpha
-     * mask or a shape mask.
+     * mask or a shape mask. A disposed node gives its mask back; a disposed mask is taken out of every effect that holds
+     * it, and the rest of each effect stays.
      */
     readonly shapeMask?: DisplayObject;
     /**
@@ -2422,10 +2499,13 @@ export class Graphics {
     /** Removes everything drawn and ends the fill and the line. Returns the graphics, so drawing can follow at once. */
     clear(): this;
     /**
-     * A fill of an image. `lease` is the lease of a texture that is a whole image, not a part of an atlas. `matrix`
-     * places the image in the node: its pixel (x, y) is drawn at `a·x + c·y + tx`, `b·x + d·y + ty`; without it a pixel
-     * is one unit and the image starts at the node's origin. The image repeats unless `repeat` is false, and then its
-     * edge pixels go on outwards. Keep the lease for as long as the drawing is shown.
+     * A fill of an image. `lease` is the lease of a texture: a whole image, or a part of an atlas, as a crop or a view
+     * with trimmed margins. `matrix` places the image in the node: its pixel (x, y) is drawn at `a·x + c·y + tx`,
+     * `b·x + d·y + ty`; without it a pixel is one unit and the image starts at the node's origin. The image repeats unless
+     * `repeat` is false, and then its edge pixels go on outwards. A part of an atlas repeats with the period of its
+     * untrimmed size, so its trimmed margins are transparent in every tile, and nothing of the atlas around it shows;
+     * held at its edge, it goes on outwards as its untrimmed edge, transparent where a margin was trimmed. Keep the lease
+     * for as long as the drawing is shown.
      */
     beginBitmapFill(lease: AssetLease<Texture>, matrix?: GradientBoxMatrix, repeat?: boolean): this;
     private gradient;
@@ -2606,6 +2686,8 @@ export const SHAPE_MASK_LIMITS: Readonly<{
     maxEdge: 2048;
     samples: 4;
 }>;
+/** A disposed mask keeps no image, even while the application still holds the node. */
+export function forgetShapeMaskImage(mask: object): void;
 /**
  * The image of what a mask draws, its filled rectangles and its drawing placed by `matrix` in the masked node's units,
  * at `scale` pixels to a unit of that node. `mask` is what the image is kept for.
@@ -2861,6 +2943,11 @@ import { Bitmap } from '__egret_types_egret2d__/packages/runtime/dist/Bitmap.d.t
 import type { SequenceClip, SequencePlaybackMode, SequenceSample } from '__egret_types_egret2d__/packages/runtime/dist/sequenceClip.d.ts';
 /** Explicit absolute-time selection borrowing a target and its exact current lease. */
 export class SequencePlayer {
+    /**
+     * Where frame `frameIndex` of an authentic clip begins, in seconds: 0 for the first frame, and `clip.durationSeconds`
+     * for `clip.frameCount`, the end of the last frame. These are the times `applyAt` changes frame at.
+     */
+    static frameStartSeconds(clip: SequenceClip, frameIndex: number): number;
     constructor(bitmap: Bitmap, clip: SequenceClip, mode?: SequencePlaybackMode);
     applyAt(elapsedSeconds: number): SequenceSample;
     get lastSample(): SequenceSample | undefined;
@@ -3132,12 +3219,24 @@ export interface GameClockSubscription extends Disposable {
 export interface GameClock {
     readonly [clockBrand]: true;
     readonly state: GameClockState;
+    /** Game seconds so far: the host's seconds times the time scale in force when each was given. */
     readonly elapsedSeconds: number;
     readonly tickId: number;
     readonly maxDeltaSeconds: number;
+    /**
+     * How fast game time runs against the host's time: 1 as given, 0.5 at half speed, 2 at twice, and 0 held. Every
+     * tween, motion, timer and sequence on the clock follows it, since each tick's `deltaSeconds` is already scaled.
+     */
+    readonly timeScale: number;
     onTick(scope: Scope, handler: GameClockHandler): GameClockSubscription;
     pause(): void;
     resume(): void;
+    /**
+     * Sets `timeScale`, a finite number from 0 to 16, from the next time the host advances the clock. At 0 the clock
+     * takes the host's samples and gives no tick, so game time does not jump when it moves again. A game step longer
+     * than `maxDeltaSeconds` is given as several equal ticks, none longer than it.
+     */
+    setTimeScale(scale: number): void;
 }
 export {};
 }
@@ -4906,7 +5005,7 @@ export interface BrowserGame {
  * pointer input that threw, which ends that input, is told as a failure of the loop is: to `onError`, or to the page,
  * where the console shows it. Without this it was told to no one, and the game went on without its input.
  */
-export function gameDiagnostics(onError: ((error: unknown) => void) | undefined): DiagnosticHandler;
+export function gameDiagnostics(onError: ((error: unknown) => void) | undefined, passing?: (diagnostic: Parameters<DiagnosticHandler>[0]) => boolean): DiagnosticHandler;
 /**
  * Makes a game ready to draw: `await createBrowserGame({ canvas, width, height, update })`, then add display objects
  * to `game.stage`. Everything it makes is what the separate entries make; a game that outgrows it takes them apart.
@@ -5012,12 +5111,16 @@ export interface BrowserGameFrameUsage {
  * label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from
  * `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
+ * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
+ * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
+ * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
+ *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
  * starts. What that function throws is the tool's, and is not told.
  */
 export interface BrowserGameWarning {
-    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME';
+    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK';
     readonly message: string;
     readonly usage?: BrowserGameFrameUsage;
     readonly cause?: unknown;
@@ -5106,6 +5209,21 @@ import type { Texture } from '__egret_types_egret2d__/packages/runtime/dist/Text
 const requestBrand: unique symbol;
 const planBrand: unique symbol;
 const cacheBrand: unique symbol;
+/**
+ * A shadow cast by the text: its colour and opacity, how far it falls and how soft it is. Distances are stage units,
+ * so the shadow looks the same at every raster density.
+ */
+export interface TextShadow {
+    /** 0xRRGGBB. */
+    readonly color: number;
+    /** 0 to 1. Defaults to 1; a shadow of 0 is no shadow. */
+    readonly alpha?: number;
+    /** How far it falls to the right and down, -512 to 512. Default to 0. */
+    readonly offsetX?: number;
+    readonly offsetY?: number;
+    /** How soft its edge is, 0 to 128, as the blur of a canvas shadow: a Gaussian whose deviation is half of it. Defaults to 0. */
+    readonly blur?: number;
+}
 export interface TextRasterRequestInput {
     readonly text: string;
     readonly fontFamily: string;
@@ -5120,6 +5238,8 @@ export interface TextRasterRequestInput {
     /** Outline radius in stage units. Zero draws only the fill. */
     readonly strokeWidth?: number;
     readonly strokeColor?: number;
+    /** A shadow under the fill and the outline. Its extent is part of the ink, the raster and the bytes charged. */
+    readonly shadow?: TextShadow;
 }
 /** UTF-16 ranges [start, end) omit a delimiter; [end, breakEnd) preserves it. */
 export interface TextSourceLine {
@@ -5166,6 +5286,10 @@ export interface TextRasterPlacement {
     readonly width: number;
     readonly height: number;
     readonly byteLength: number;
+    /**
+     * Raster pixels per stage unit: the request's density, or a lower one when the text would pass 4096 pixels on an
+     * edge or 1048576 in all at the request's. Providers paint at this density; x, y and the logical size place it.
+     */
     readonly density: number;
     readonly x: number;
     readonly y: number;
@@ -5212,6 +5336,8 @@ export interface TextRasterContext {
 export interface TextRasterProvider {
     /** Advertise only when both ink measurement and painting account for outlines. */
     readonly supportsStroke?: true;
+    /** Advertise only when both ink measurement and painting account for shadows, at the request's density. */
+    readonly supportsShadow?: true;
     readonly identity: string;
     readonly profile: 'canvas-explicit-lines-v1';
     /** Return this invocation's exact context.createPlan result. */
@@ -5294,7 +5420,7 @@ export function createTextField(engine: Engine, scope: Scope, cache: TextRasterC
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameLabels.d.ts' {
 import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { AssetLease, Engine, Scope, Texture } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
-import type { TextField, TextRasterCache } from '__egret_types_egret2d__/packages/engine/dist/text.d.ts';
+import type { TextField, TextRasterCache, TextShadow } from '__egret_types_egret2d__/packages/engine/dist/text.d.ts';
 import type { CanvasWorkSchedule } from '__egret_types_egret2d__/packages/engine/dist/web/text/browserTextWork.d.ts';
 import type { BrowserGameParagraphLabel, BrowserGameParagraphLabelCreateOptions, createGameParagraphs } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameParagraph.d.ts';
 import type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions, buildGameGlyphFont } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameGlyphFont.d.ts';
@@ -5315,6 +5441,11 @@ export interface BrowserGameLabelOptions {
     readonly strokeWidth?: number;
     /** Outline RGB color. Defaults to black. */
     readonly strokeColor?: number;
+    /**
+     * A shadow under the words and their outline: its color, alpha, offset and blur in stage units, drawn at the game's
+     * pixel ratio. None unless given; `undefined` takes it away.
+     */
+    readonly shadow?: TextShadow | undefined;
     /** The language of the text, such as "zh" or "en": "en" unless given. */
     readonly locale?: string;
     readonly direction?: 'ltr' | 'rtl';
@@ -5419,7 +5550,7 @@ export function createGameLabels(context: GameLabelsContext): GameLabels;
 export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameParagraph.d.ts' {
-import type { Paragraph, ParagraphMetrics, ParagraphTextAlign } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
+import type { Paragraph, ParagraphMetrics, ParagraphTextAlign, TextShadow } from '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts';
 import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
 import type { CanvasWorkSchedule } from '__egret_types_egret2d__/packages/engine/dist/web/text/browserTextWork.d.ts';
@@ -5437,6 +5568,11 @@ export interface BrowserGameParagraphLabelOptions {
     readonly textAlign?: ParagraphTextAlign | undefined;
     /** Optional line cap; overflow ends with the paragraph provider's ellipsis. */
     readonly maxLines?: number | undefined;
+    /**
+     * A shadow under the text, as a label's: color, alpha, offset and blur in stage units, drawn at the game's pixel
+     * ratio. None unless given; `undefined` takes it away.
+     */
+    readonly shadow?: TextShadow | undefined;
 }
 /** The initial wrapping width is required; ownership defaults to the game's scope. */
 export interface BrowserGameParagraphLabelCreateOptions extends BrowserGameParagraphLabelOptions {
@@ -5468,13 +5604,14 @@ declare module '__egret_types_egret2d__/packages/engine/dist/paragraph.d.ts' {
 import type { Scope } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
 import type { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
 import type { Paragraph, ParagraphCache } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
-export { createParagraphCache } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
+export { createParagraphCache, TextEvent } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
 export type * from '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts';
 /** Optional paragraph assembly authenticates Engine, Scope and exact cache profile. */
 export function createParagraph(engine: Engine, scope: Scope, cache: ParagraphCache): Paragraph;
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/paragraph/index.d.ts' {
 export { createParagraphCache } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/ParagraphCache.d.ts';
+export { TextEvent } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/links.d.ts';
 export type * from '__egret_types_egret2d__/packages/runtime/dist/paragraph/types.d.ts';
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/paragraph/ParagraphCache.d.ts' {
@@ -5490,8 +5627,11 @@ export function createParagraphCache(assets: AssetManager, options: ParagraphCac
 declare module '__egret_types_egret2d__/packages/runtime/dist/paragraph/types.d.ts' {
 import type { CancellationSignal, ImageData2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { AssetLease } from '__egret_types_egret2d__/packages/runtime/dist/AssetLease.d.ts';
+import type { EventType } from '__egret_types_egret2d__/packages/runtime/dist/Event.d.ts';
 import type { Texture } from '__egret_types_egret2d__/packages/runtime/dist/Texture.d.ts';
 import type { DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/DisplayObjectContainer.d.ts';
+import type { TextShadow } from '__egret_types_egret2d__/packages/runtime/dist/text/types.d.ts';
+export type { TextShadow } from '__egret_types_egret2d__/packages/runtime/dist/text/types.d.ts';
 export type ParagraphTextAffinity = 'upstream' | 'downstream';
 export interface ParagraphTextBox {
     readonly left: number;
@@ -5547,6 +5687,8 @@ export interface ParagraphProviderCapabilities {
     readonly textAlign?: boolean;
     readonly textGeometry?: boolean;
     readonly maxLines?: boolean;
+    /** Draws a request's `shadow`, at its density. The cache refuses a shadow for a provider that does not say so. */
+    readonly shadow?: boolean;
 }
 /** Sorted, nonoverlapping UTF-16 [start, end); omitted fields inherit paragraph defaults. */
 export interface ParagraphStyleRun {
@@ -5555,6 +5697,12 @@ export interface ParagraphStyleRun {
     readonly fontFamilies?: readonly string[];
     readonly fontSize?: number;
     readonly fillColor?: number;
+    /**
+     * Makes the run a link: 1 to 2048 UTF-16 units, no control characters. A tap or a click on its text dispatches
+     * `TextEvent.LINK` on the paragraph; runs next to each other with the same href are one link. The engine never opens
+     * it: what it means is the game's. Providers never see it, and it is not part of the cache key.
+     */
+    readonly href?: string;
 }
 export interface ParagraphRequestInput {
     /** Immutable session key from a font-set provider; omission preserves fixed-font APIs. */
@@ -5575,8 +5723,13 @@ export interface ParagraphRequestInput {
     readonly textAlign?: ParagraphTextAlign;
     /** At most this many lines; overflowing text uses the fixed U+2026 marker. */
     readonly maxLines?: number;
-    /** Opt in to source hit/selection/caret geometry; omission keeps the old cache key. */
+    /** Opt in to source hit/selection/caret geometry; omission keeps the old cache key. A request with a link has it. */
     readonly textGeometry?: boolean;
+    /**
+     * A shadow under the text, as a text raster's: distances in stage units, scaled by the density, and its extent part
+     * of the image. Alpha 0 is no shadow. Needs a provider with `capabilities.shadow`.
+     */
+    readonly shadow?: TextShadow;
 }
 export interface ParagraphRequest extends ParagraphRequestInput {
 }
@@ -5605,6 +5758,11 @@ export interface ParagraphRaster {
     /** Logical placement of the density-scaled image, including signed ink bearings. */
     readonly offsetX: number;
     readonly offsetY: number;
+    /**
+     * Image pixels per stage unit, when the provider drew the image at a lower density than the request's so that it
+     * fits its image limits. Omitted means the request's; more than the request's is refused.
+     */
+    readonly density?: number;
 }
 export interface ParagraphProvider {
     /** Immutable backend identity. Fixed providers also include their immutable fonts. */
@@ -5633,6 +5791,7 @@ export interface PreparedParagraph {
     readonly metrics: ParagraphMetrics;
     readonly offsetX: number;
     readonly offsetY: number;
+    /** Image pixels per stage unit: the request's, or lower when the provider lowered it to fit its image limits. */
     readonly density: number;
 }
 const cacheBrand: unique symbol;
@@ -5664,14 +5823,68 @@ export interface ParagraphStatus {
     readonly metrics: ParagraphMetrics | undefined;
     readonly geometry?: ParagraphTextGeometry;
 }
+/**
+ * A link of the paragraph on the stage: what the event of its activation carries. Its boxes are where its text was laid
+ * out, in the paragraph's own units: one for each line it is on, as wide as its characters there and as tall as the
+ * line. A link that a line cap hides has none.
+ */
+export interface ParagraphLink {
+    readonly href: string;
+    /** The text of the link, hidden part included: its accessible name. */
+    readonly text: string;
+    /** UTF-16 [start, end) of the source text. */
+    readonly start: number;
+    readonly end: number;
+    readonly boxes: readonly ParagraphTextBox[];
+}
+/** Where an activation happened on the stage: what a pointer tap and a mouse activation both carry. */
+export interface ParagraphActivationPoint {
+    readonly globalX: number;
+    readonly globalY: number;
+}
+/** The events of rich text, by their Egret names. */
+export interface ParagraphTextEvents {
+    /** Dispatched on a paragraph, once for each activation of one of its links. It does not bubble. */
+    readonly LINK: EventType<ParagraphLink>;
+}
 /** Scope-owned, readonly display container. UI bindings prepare it while detached. */
 export interface Paragraph extends DisplayObjectContainer {
     readonly [paragraphBrand]: true;
     setRequest(request: ParagraphRequestInput): void;
     prepare(): Promise<ParagraphMetrics>;
     getStatus(): ParagraphStatus;
+    /** The links of the paragraph on the stage, in source order; they change when a prepared request is shown. */
+    getLinks(): readonly ParagraphLink[];
+    /** The link drawn at a point in the paragraph's own units. */
+    linkAt(x: number, y: number): ParagraphLink | undefined;
+    /**
+     * Activates a link of `getLinks()`, as for a key or an assistive action: `TextEvent.LINK` is dispatched once. False,
+     * and nothing dispatched, for a link the paragraph no longer shows.
+     */
+    activateLink(link: ParagraphLink): boolean;
+    /**
+     * Activates the link under each event of this type that reaches the paragraph as its target, such as a pointer
+     * input's `events.tap` or a mouse input's `events.activate`. The paragraph is picked only where its `hitArea` is, as
+     * every node is. One listener serves however many calls give the same type; it ends when every returned function
+     * has been called, or their signals aborted, or the paragraph is disposed.
+     */
+    activateLinksWith<T extends ParagraphActivationPoint>(type: EventType<T>, options?: Readonly<{
+        signal?: CancellationSignal;
+    }>): () => void;
 }
-export {};
+}
+declare module '__egret_types_egret2d__/packages/runtime/dist/paragraph/links.d.ts' {
+import type { ParagraphLink, ParagraphRequest, ParagraphTextEvents, ParagraphTextGeometry } from '__egret_types_egret2d__/packages/runtime/dist/paragraph/types.d.ts';
+/** The events of rich text, by their Egret names. */
+export const TextEvent: ParagraphTextEvents;
+/**
+ * The links of a request as its layout shows them, in source order. Runs next to each other with the same href are one
+ * link. Each box spans the characters of the link on one line and the whole height of that line, so that a finger
+ * between the glyphs of a line still finds it.
+ */
+export function paragraphLinksOf(request: ParagraphRequest, geometry: ParagraphTextGeometry | undefined): readonly ParagraphLink[];
+/** The link whose box holds a point: left and top edges in, right and bottom edges out, so a shared edge hits once. */
+export function paragraphLinkAt(links: readonly ParagraphLink[], x: unknown, y: unknown): ParagraphLink | undefined;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameGlyphFont.d.ts' {
 import type { BitmapFont } from '__egret_types_egret2d__/packages/engine/dist/bitmapfont.d.ts';
@@ -7401,6 +7614,54 @@ export interface PlayTexts {
 /** Makes `game.text` for a game. */
 export function createPlayTexts(context: PlayTextsContext): PlayTexts;
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts' {
+/**
+ * What keeping the screen awake has come to. `'off'` while it is not asked for. `'pending'` while the platform has not
+ * answered, or, for a page just shown again, has yet to be asked again. `'held'` while the platform keeps the screen
+ * awake. `'hidden'` while the page is hidden, where no platform keeps it; it is asked for again when the page is shown.
+ * `'denied'` when the platform refused it, or took it back while the page was shown; it is asked for again when the
+ * page is shown again or the game asks again. `'unavailable'` where the page has no way to keep the screen awake.
+ */
+export type BrowserWakeLockStatus = 'off' | 'pending' | 'held' | 'hidden' | 'denied' | 'unavailable';
+/** The page whose screen is kept awake. The global `document` and `navigator` unless given, as for another frame. */
+export interface BrowserWakeLockOptions {
+    /** Whether the page is shown, and the `visibilitychange` events that say when that changes. */
+    readonly document?: {
+        readonly visibilityState: string;
+        addEventListener(type: 'visibilitychange', listener: () => void): void;
+        removeEventListener(type: 'visibilitychange', listener: () => void): void;
+    };
+    /** Its `wakeLock`, as `navigator.wakeLock` gives it. A navigator without one cannot keep the screen awake. */
+    readonly navigator?: {
+        readonly wakeLock?: {
+            request(type: 'screen'): Promise<{
+                readonly released: boolean;
+                release(): Promise<void>;
+                addEventListener(type: 'release', listener: () => void): void;
+                removeEventListener(type: 'release', listener: () => void): void;
+            }>;
+        };
+    };
+}
+/** The screen kept awake while asked: `keepAwake(true)` asks, `keepAwake(false)` lets it go, `dispose` ends it. */
+export interface BrowserWakeLock {
+    /**
+     * Keeps the screen from dimming and locking while `on` is true. The request is made within the call, so a call from
+     * a tap is made within the tap. The promise gives `status` once the platform has answered, and is never rejected. A
+     * call that changes nothing asks nothing: while the lock is held or asked for, asking again only waits for it.
+     */
+    keepAwake(on: boolean): Promise<BrowserWakeLockStatus>;
+    /** What keeping the screen awake has come to now. */
+    readonly status: BrowserWakeLockStatus;
+    /** Lets the screen go and stops following the page. Afterwards `status` is `'off'` and `keepAwake` asks nothing. */
+    dispose(): void;
+}
+/**
+ * Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches
+ * without touching. See `keepAwake` of `@egret/engine/play` for a game of `play`.
+ */
+export function createBrowserWakeLock(options?: BrowserWakeLockOptions): BrowserWakeLock;
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playTouch.d.ts' {
 import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { PointerCancelReason } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserPointerInput.d.ts';
@@ -8812,7 +9073,10 @@ export interface PlayScrollViewport extends PlayViewScroll {
     reveal(node: Sprite, bounds: ViewRect): void;
     dispose(): void;
 }
-/** Owns one touch stream for the viewports in a game. Nested viewports claim the nearest eligible ancestor. */
+/**
+ * Owns one touch stream for the viewports in a game. Nested viewports claim the nearest eligible ancestor. A released
+ * pan glides on the game's Engine clock as a scroll control's does, with its default momentum.
+ */
 export function createPlayViewScrolls(game: PlayGame): {
     create: (viewport: Sprite, offset: number, enabled: () => boolean) => PlayScrollViewport;
     wheel(x: number, y: number, delta: number, mode: number): boolean;
@@ -9020,7 +9284,8 @@ export const viewTapActivation: typeof Shared.viewTapActivation;
 declare module '__egret_types_egret2d__/packages/engine/dist/animation/index.d.ts' {
 /** Optional owned sequence controls share the Engine clock without loading into the default entry. */
 export { createSequenceController } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceController.d.ts';
-export type { SequenceMarker, SequenceControllerOptions, SequenceControllerState, SequenceEventSource, SequenceControllerEvent, SequenceSeekRequest, SequenceControllerStatus, SequenceController } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+export type { SequenceMarker, SequenceControllerOptions, SequenceControllerState, SequenceEventSource, SequenceControllerEvent, SequenceSeekRequest, SequenceControllerStatus, SequenceController, SequenceCullView } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+export { createSequenceCullView } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceCull.d.ts';
 export { createSequenceResetSlot } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetSlot.d.ts';
 export type { SequenceResetInitial, SequenceResetActive, SequenceResetRequest, SequenceResetState, SequenceResetTicket, SequenceResetSlot } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetTypes.d.ts';
 }
@@ -9102,6 +9367,7 @@ export interface SequenceTargetClaims {
 export function createSequenceTargetClaims(): SequenceTargetClaims;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts' {
+import type { Rectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { SequenceSample } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
 /** Immutable authored marker; its input index breaks equal-time ties. */
 export interface SequenceMarker {
@@ -9115,6 +9381,36 @@ export interface SequenceControllerOptions {
     readonly rate?: number;
     readonly markers?: readonly SequenceMarker[];
     readonly onEvent?: (event: SequenceControllerEvent) => undefined;
+    /**
+     * The part of the clip to play. `start` is a frame index, from the moment that frame begins, or the id of one of
+     * `markers`; `end` is a frame index, taking in the whole of that frame, or a marker id. Each play runs from `start`
+     * to `end`, plays loop inside the part, and only the markers inside it are told. Defaults to the whole clip.
+     */
+    readonly range?: {
+        readonly start?: number | string;
+        readonly end?: number | string;
+    };
+    /**
+     * Culling, off unless given: a view from `createSequenceCullView`, which many controllers may share. While the
+     * bitmap cannot be seen in it, a clock tick moves the controller's time on, tells its markers and its completion as
+     * ever, and leaves the bitmap's frame as it was. The frame of the place it has reached is shown at the first tick
+     * that finds the bitmap in view again, at completion, and by a command such as a seek or a pause.
+     */
+    readonly cull?: SequenceCullView;
+}
+const cullViewBrand: unique symbol;
+/**
+ * The view sequence controllers judge whether their bitmap can be seen against: a rectangle of the stage in stage
+ * units and a margin that widens it on every side. The bitmap cannot be seen when it or a container above it has
+ * `visible` false, when it is not on a Stage, or when its bounds, carried to the stage, miss the widened view.
+ */
+export interface SequenceCullView {
+    readonly [cullViewBrand]: true;
+    /** The rectangle, or undefined while the view culls nothing. */
+    readonly view: Rectangle2D | undefined;
+    readonly margin: number;
+    /** Sets the rectangle and margin, as after a resize, or culls nothing with undefined; from each controller's next tick. */
+    set(view?: Rectangle2D, margin?: number): void;
 }
 /** Whether a sequence controller is idle, running, paused, completed, stopped or faulted. */
 export type SequenceControllerState = 'idle' | 'running' | 'paused' | 'completed' | 'stopped' | 'faulted';
@@ -9153,6 +9449,7 @@ export interface SequenceControllerStatus {
     readonly playIndex: number;
     readonly rate: number;
     readonly totalPlays: number | 'infinite';
+    /** The sample the bitmap shows: while culled, the last one applied. */
     readonly lastSample: SequenceSample | undefined;
     readonly pendingCommands: number;
     readonly committedEventCount: number;
@@ -9160,6 +9457,8 @@ export interface SequenceControllerStatus {
         code: string;
         clockTickId: number;
     }> | undefined;
+    /** Whether the last clock tick left the bitmap's frame as it was because the bitmap could not be seen. */
+    readonly culled: boolean;
 }
 const controllerBrand: unique symbol;
 /** Receiver-checked owned handle; time is driven only by its genuine Engine. */
@@ -9176,6 +9475,37 @@ export interface SequenceController {
     getStatus(): SequenceControllerStatus;
 }
 export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/animation/sequenceCull.d.ts' {
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { Rectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { SequenceCullView } from '__egret_types_egret2d__/packages/engine/dist/animation/types.d.ts';
+/** A view as admitted: a rectangle of the stage in stage units, and the margin that widens it on every side. */
+export interface CullRectangle {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly margin: number;
+}
+/** What a cull view holds now; undefined while culling is off. */
+export interface CullState {
+    current: CullRectangle | undefined;
+}
+/**
+ * Makes a view for culling sequence controllers: a rectangle of the stage in stage units, normally the area the host
+ * draws, and a margin that widens it on every side. Undefined makes a view that culls nothing until it is set.
+ */
+export function createSequenceCullView(view?: Rectangle2D, margin?: number): SequenceCullView;
+/** The state of a genuine view, for a controller's options; anything else is refused. */
+export function requireCullView(value: unknown): CullState;
+/**
+ * Whether `target` cannot be seen: it or a container above it has `visible` false, it is not on a Stage, or its
+ * bounds, carried to the stage through every transform above it, miss the view widened by its margin. A camera that
+ * places a world container is taken into account without being named. A target that cannot be measured counts as seen,
+ * so that its next update runs and reports what is wrong with it.
+ */
+export function outOfView(target: DisplayObject, view: CullRectangle): boolean;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/animation/sequenceResetSlot.d.ts' {
 import { DisplayObjectContainer } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
@@ -9378,6 +9708,11 @@ export interface CameraSnapshot {
     readonly trauma: number;
     /** The rectangle of the world that is shown, before any shake and rotation. */
     readonly view: CameraRect;
+    /**
+     * The upright rectangle of the world round everything shown, with the shake, the rotation and the rounding to
+     * pixels: the rectangle to cull by. It is `view` while the view is neither turned, shaken nor rounded.
+     */
+    readonly visible: CameraRect;
     readonly following: boolean;
     /** Seconds the camera has been updated for. */
     readonly time: number;
@@ -9462,6 +9797,9 @@ declare module '__egret_types_egret2d__/packages/engine/dist/particles.d.ts' {
 /** Optional 2D particles: emitters drawn as one mesh each, moved by the time a game gives them. */
 export { createParticleEmitter } from '__egret_types_egret2d__/packages/engine/dist/particles/particleEmitter.d.ts';
 export type { ParticleBurstSite, ParticleEmitter, ParticleEmitterOptions, ParticleRange, ParticleShape, ParticleSnapshot, ParticleView } from '__egret_types_egret2d__/packages/engine/dist/particles/particleTypes.d.ts';
+/** A 2D trail: a ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. */
+export { createTrail2D } from '__egret_types_egret2d__/packages/engine/dist/particles/trail2D.d.ts';
+export type { Trail2D, Trail2DOptions, Trail2DPoint, Trail2DSnapshot } from '__egret_types_egret2d__/packages/engine/dist/particles/trail2DTypes.d.ts';
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/particles/particleEmitter.d.ts' {
 import type { ParticleEmitter, ParticleEmitterOptions } from '__egret_types_egret2d__/packages/engine/dist/particles/particleTypes.d.ts';
@@ -9490,7 +9828,10 @@ export interface ParticleEmitterOptions {
     readonly texture: AssetLease<Texture>;
     /** The most particles alive at once, 1 to 16384. Defaults to 512. */
     readonly maxParticles?: number;
-    /** Particles born each second while the emitter runs. Defaults to 50. */
+    /**
+     * Particles born each second while the emitter runs. Defaults to 50. Each is born at its own moment inside the step of
+     * an update and is aged and moved for the rest of it, so a long step leaves no clump of particles of the same age.
+     */
     readonly rate?: number;
     /** Seconds a particle lives. Defaults to 1. */
     readonly lifetime?: ParticleRange;
@@ -9505,6 +9846,26 @@ export interface ParticleEmitterOptions {
     };
     /** How much of its speed a particle loses each second, as a rate: 0 none. Defaults to 0. */
     readonly drag?: number;
+    /**
+     * Units a second, every second, out along the way from a particle's centre to the particle; a negative value pulls it
+     * in. The centre of a particle is where the emitter was when it was born, and stays there when the emitter moves. At
+     * its centre a particle's way out is the way it moves; at rest there it has none. Defaults to none.
+     */
+    readonly radialAcceleration?: ParticleRange;
+    /**
+     * Units a second, every second, across the way out, toward a greater angle when positive: from right toward down,
+     * which with y down is clockwise on the screen, the way `angle` and `spin` count. Defaults to none.
+     */
+    readonly tangentialAcceleration?: ParticleRange;
+    /**
+     * Turns each particle about its centre, and its velocity with it, by `strength` degrees a second, toward a greater
+     * angle when positive. With a `radius` it turns by less the farther it is from its centre, in proportion, and not at
+     * all at the radius and beyond. Defaults to none.
+     */
+    readonly vortex?: {
+        readonly strength: ParticleRange;
+        readonly radius?: number;
+    };
     /** The width and height of a particle in units at the scale of 1. Defaults to 8. */
     readonly size?: number | {
         readonly width: number;
@@ -9522,6 +9883,12 @@ export interface ParticleEmitterOptions {
     /** Degrees it is born turned by, and turns by each second. Default to 0. */
     readonly rotation?: ParticleRange;
     readonly spin?: ParticleRange;
+    /**
+     * Whether each particle is born turned to the way it sets off: the direction of its first velocity, with `rotation`
+     * added as an offset, so that a texture drawn pointing right points along the path. A particle with a negative speed
+     * faces back along `angle`. `spin` still turns it from there. Defaults to false.
+     */
+    readonly alignToDirection?: boolean;
     readonly shape?: ParticleShape;
     /** The same seed gives the same particles for the same updates. Defaults to 1. */
     readonly seed?: number;
@@ -9570,11 +9937,16 @@ export interface ParticleView {
 export interface ParticleEmitter {
     readonly state: 'active' | 'closed';
     readonly display: DisplayObjectContainer;
-    /** The place particles are born around. */
+    /**
+     * The place particles are born around. An update lays what it emits along the straight way from where the emitter
+     * was at the previous update to where it is now; the first update after it is made, started or cleared has no way
+     * yet and lays them around where it is.
+     */
     x: number;
     y: number;
     readonly running: boolean;
     readonly alive: number;
+    /** Emits again from the next update; a stopped emitter that starts sets out from where it is then. */
     start(): void;
     /** Stops new particles; those alive live out their lives. */
     stop(): void;
@@ -9586,13 +9958,97 @@ export interface ParticleEmitter {
      * the last site, even if its count is zero; an empty batch does nothing.
      */
     burstAtMany(sites: readonly ParticleBurstSite[]): void;
-    /** Takes every particle away at once. */
+    /** Takes every particle away at once, and forgets where the emitter was at the last update. */
     clear(): void;
+    /**
+     * Ages and moves every particle by this many seconds, lets those at the end of their life go, emits what falls due
+     * while it runs, and builds the mesh again.
+     */
     update(seconds: number): void;
     /** Each particle alive, in the order they are drawn. For checks and tools. */
     particles(): readonly ParticleView[];
     snapshot(): ParticleSnapshot;
     /** Takes the mesh off the display and lets go of it. A scope can own an emitter through this. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/particles/trail2D.d.ts' {
+import type { Trail2D, Trail2DOptions } from '__egret_types_egret2d__/packages/engine/dist/particles/trail2DTypes.d.ts';
+/** A ribbon that follows a moving point, its width, alpha and tint running from its head to its tail. */
+export function createTrail2D(options?: Trail2DOptions): Trail2D;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/particles/trail2DTypes.d.ts' {
+import type { AssetLease, DisplayObject, DisplayObjectContainer, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+/** A trail to make: what it looks like from its head to its tail, how long a point of it lives, and what it follows. */
+export interface Trail2DOptions {
+    /**
+     * An image laid along the ribbon, stretched once over it: its width runs from the head to the tail, and its height
+     * across the ribbon. Leave it out for a plain ribbon in the colours given. The trail borrows the lease and never
+     * releases it: release it after the trail is disposed.
+     */
+    readonly texture?: AssetLease<Texture>;
+    /** Seconds a point of the ribbon lives. Defaults to 0.5. */
+    readonly lifetime?: number;
+    /** The width of the ribbon where a point was just laid, and where a point is about to die. Default to 16 and 0. */
+    readonly startWidth?: number;
+    readonly endWidth?: number;
+    /** Its alpha there. Default to 1 and 0. */
+    readonly startAlpha?: number;
+    readonly endAlpha?: number;
+    /** Its tint there, as 0xRRGGBB. Default to white. */
+    readonly startColor?: number;
+    readonly endColor?: number;
+    /** How far the head moves from the last point before another is laid. Defaults to 4. */
+    readonly minDistance?: number;
+    /** The most points kept, 2 to 4096; laying another lets the oldest go. Defaults to 256. */
+    readonly maxPoints?: number;
+    /**
+     * A display object whose place the head follows at each update: its origin, in the coordinates of the trail's
+     * display. Leave it out and move the head with `moveTo`. A target that is disposed is no longer followed.
+     */
+    readonly target?: DisplayObject;
+    /** Whether it starts laying points. Defaults to true. */
+    readonly emitting?: boolean;
+    /** How the ribbon is combined with what is under it, as `DisplayObject.blendMode`: `add` for glows. Defaults to `normal`. */
+    readonly blendMode?: 'normal' | 'add' | 'multiply' | 'screen' | 'erase';
+}
+/** One point of the ribbon: where it is, and how far through its life, 0 when laid and 1 when it dies. */
+export interface Trail2DPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly age: number;
+}
+/** A trail as it is now: how many points it keeps and has laid, whether it lays more, and its time. */
+export interface Trail2DSnapshot {
+    readonly points: number;
+    readonly laid: number;
+    readonly emitting: boolean;
+    readonly time: number;
+}
+/**
+ * A ribbon that follows a moving point, drawn as one mesh over its texture or as plain shapes. Put `display` in the
+ * world; the points stay where they were laid. It keeps no clock: `update` ages the points and draws the ribbon.
+ */
+export interface Trail2D {
+    readonly state: 'active' | 'closed';
+    readonly display: DisplayObjectContainer;
+    /** Where the head is, inside `display`. */
+    readonly x: number;
+    readonly y: number;
+    readonly emitting: boolean;
+    /** Moves the head. While it lays points, a point is laid here once it is `minDistance` from the last one. */
+    moveTo(x: number, y: number): void;
+    start(): void;
+    /** Lays no more points; those laid live out their lives. */
+    stop(): void;
+    /** Takes every point away at once. */
+    clear(): void;
+    /** Ages every point by this many seconds, lets those at the end of their life go, follows the target, and draws. */
+    update(seconds: number): void;
+    /** Each point kept, from the newest to the oldest. For checks and tools. */
+    points(): readonly Trail2DPoint[];
+    snapshot(): Trail2DSnapshot;
+    /** Takes the ribbon off the display and lets go of it. The texture lease stays the caller's. */
     dispose(): void;
 }
 }
@@ -9650,7 +10106,10 @@ export interface PhysicsBodyOptions {
     readonly mask?: number;
     /** A sensor tells of what enters and leaves it and pushes nothing. */
     readonly sensor?: boolean;
-    /** A display object placed where the body is, and turned as it is, after each step. */
+    /**
+     * A display object placed where the body is, and turned as it is, after each step: its `x`, `y` and `rotation` are
+     * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step.
+     */
     readonly display?: DisplayObject;
     /** Whatever the game keeps with the body. */
     readonly data?: unknown;
@@ -9723,7 +10182,7 @@ export interface PhysicsJoint {
     /** How far apart its anchors are now. */
     distance(): number;
 }
-/** Two bodies that began or ended touching, with the normal between them. */
+/** Two bodies that began or ended touching, with the normal between them and the points where they touch. */
 export interface PhysicsContact {
     readonly type: 'begin' | 'end';
     readonly a: PhysicsBody;
@@ -9732,6 +10191,13 @@ export interface PhysicsContact {
     readonly normal: PhysicsVector;
     /** One of the two is a sensor: nothing was pushed. */
     readonly sensor: boolean;
+    /** How many points they touch at: 1, or 2 where an edge of one lies along an edge of the other. */
+    readonly pointCount: number;
+    /**
+     * Where they touch, in world units, at the same moment as the normal: each point is halfway through the overlap
+     * along the normal. A box resting on the ground touches at its two bottom corners; a ball, at one point.
+     */
+    readonly points: readonly PhysicsVector[];
 }
 /** What a ray hit: the body, where, its normal, and how far along the ray. */
 export interface PhysicsRayHit {
@@ -9799,7 +10265,11 @@ export interface PhysicsWorld {
     removeBody(body: PhysicsBody): void;
     /** Static boxes for the solid cells of a grid, such as the walls of a tile map. */
     addTileColliders(grid: PhysicsTileColliders): readonly PhysicsBody[];
-    /** Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. */
+    /**
+     * Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. Bodies whose
+     * display was disposed are removed before each fixed step and before the displays are placed. A contact listener that
+     * throws stops nothing: every step is taken and every display placed, and then the failures are thrown.
+     */
     step(seconds: number): number;
     /** Joins two bodies, or a body and a point. A joint goes with either of its bodies when that is removed. */
     addJoint(options: PhysicsJointOptions): PhysicsJoint;
@@ -9808,7 +10278,10 @@ export interface PhysicsWorld {
     /**
      * Told each contact that begins and ends, after the step it happened in, once that step is done. A listener may change
      * the world: add and remove bodies and joints, push bodies, change their kind. What it changes takes effect from the
-     * next step, and a body it removes tells the end of its contacts at once. It may not call `step`.
+     * next step, and a body it removes tells the end of its contacts at once. It may not call `step`. A contact that
+     * ends while its begin is being told, as when a listener removes its body or disposes the world, is not told as
+     * beginning to the listeners after, and its end is told only to those told it began; a listener added while a
+     * contact goes on is told its end.
      */
     onContact(listener: (contact: PhysicsContact) => void): () => void;
     /** The bodies whose shapes hold a point, or meet a rectangle. */
@@ -9819,12 +10292,43 @@ export interface PhysicsWorld {
         readonly width: number;
         readonly height: number;
     }, mask?: number): readonly PhysicsBody[];
+    /**
+     * The bodies `queryPoint` finds, in its order, each with its shape, the point, and the shortest way out of the shape
+     * for that point: a unit `normal` and how far, `depth`.
+     */
+    queryPointHits(x: number, y: number, mask?: number): readonly {
+        readonly body: PhysicsBody;
+        readonly shape: PhysicsShape;
+        readonly point: PhysicsVector;
+        readonly normal: PhysicsVector;
+        readonly depth: number;
+    }[];
+    /**
+     * The bodies `queryRect` finds, in its order, each with its shape, the point where the rectangle touches it, halfway
+     * through their overlap, and the shortest way out of the shape for the rectangle: a unit `normal` and how far, `depth`.
+     */
+    queryRectHits(rect: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    }, mask?: number): readonly {
+        readonly body: PhysicsBody;
+        readonly shape: PhysicsShape;
+        readonly point: PhysicsVector;
+        readonly normal: PhysicsVector;
+        readonly depth: number;
+    }[];
     /** The first body a segment meets, sensors left out. */
     raycast(from: PhysicsVector, to: PhysicsVector, mask?: number): PhysicsRayHit | undefined;
     /** Moves a body by a distance at once, sliding along what is solid instead of passing into it. For characters. */
     moveAndSlide(body: PhysicsBody, dx: number, dy: number): PhysicsMoveResult;
     snapshot(): PhysicsSnapshot;
-    /** Removes every body. A scope can own a world through this. */
+    /**
+     * Removes every body and joint, and tells the end of every contact in progress, in the order of the ids of its two
+     * bodies; then nothing more is told. Disposed by a contact listener, the world tells no begin after it, and tells
+     * these ends once the telling it was called from is done. A scope can own a world through this.
+     */
     dispose(): void;
 }
 }
@@ -9926,7 +10430,7 @@ export const TILE_FLIP_MASK = 3758096384;
 export function importTiledMap(json: unknown, options?: TiledImportOptions): TileMapData;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/tilemap/tilemapTypes.d.ts' {
-import type { AssetLease, DisplayObjectContainer, Mesh2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { AssetLease, DisplayObject, DisplayObjectContainer, Mesh2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
 import type { TexturedGeometry2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 /** The value of a tile map property. */
 export type TileMapPropertyValue = string | number | boolean;
@@ -10097,12 +10601,19 @@ export interface TileMap {
         readonly x: number;
         readonly y: number;
     };
-    /** Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. */
+    /**
+     * Shows only the chunks that meet a rectangle of the map. Returns how many chunks show. With `space`, the
+     * rectangle is in the units of that display object, the map's display or one that holds it, such as the world a
+     * camera moves: `tiles.cull(camera.snapshot().visible, { space: world })`. It is then taken into each layer's own
+     * units through the place, scale and turn the map and its layers are drawn with.
+     */
     cull(view: {
         readonly x: number;
         readonly y: number;
         readonly width: number;
         readonly height: number;
+    }, options?: {
+        readonly space?: DisplayObject;
     }): number;
     /** Takes the meshes off the display and lets go of them. A scope can own a tile map through this. */
     dispose(): void;
@@ -10128,7 +10639,7 @@ export type { MovementValue, MovementControl, MovementControlOptions, ActionCont
 export { createHoverControl, createToggleControl, createSelectionGroup } from '__egret_types_egret2d__/packages/engine/dist/ui/stateControls.d.ts';
 export type { HoverControl, HoverControlOptions, ToggleControl, ToggleControlOptions, SelectionItem, SelectionGroup, SelectionGroupOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/stateControls.d.ts';
 export { createScrollControl } from '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts';
-export type { ScrollAxis, ScrollControl, ScrollControlOptions, ScrollThumb, ScrollThumbOptions, ScrollWheelOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts';
+export type { ScrollAxis, ScrollControl, ScrollControlOptions, ScrollMomentumOptions, ScrollPanOptions, ScrollThumb, ScrollThumbOptions, ScrollWheelOptions } from '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts';
 export { createTextFieldControl } from '__egret_types_egret2d__/packages/engine/dist/ui/textFieldControl.d.ts';
 export type { TextFieldChange, TextFieldControl, TextFieldControlOptions, TextFieldEditor, TextFieldRectangle, TextFieldSession } from '__egret_types_egret2d__/packages/engine/dist/ui/textFieldControl.d.ts';
 export { createRangeControl } from '__egret_types_egret2d__/packages/engine/dist/ui/rangeControl.d.ts';
@@ -10395,6 +10906,12 @@ export interface VirtualListRevealOptions {
 }
 /** A virtual list of a UI root: reveal a record, change its source or scroll, and read its snapshot. */
 export interface VirtualListHandle<T> {
+    /**
+     * The display object that holds the rows, where the list shows. A contact on a row reaches it on its way to the
+     * stage, so a scroll control pans the list from it: `pan: { input, target: list.target }`. It stays where it is while
+     * the rows scroll. It belongs to the root: listen on it, and add nothing to it, move it or dispose it.
+     */
+    readonly target: DisplayObject;
     /** Stage key-directed scrolling. Undefined cancels an uncommitted reveal. */
     reveal(key: string | undefined, options?: VirtualListRevealOptions): void;
     setSource(source: VirtualDataSource<T>): void;
@@ -10876,14 +11393,14 @@ export function createSelectionGroup(options: SelectionGroupOptions): SelectionG
 declare module '__egret_types_egret2d__/packages/engine/dist/ui/scrollControl.d.ts' {
 import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
 import type { HoverInput } from '__egret_types_egret2d__/packages/engine/dist/input/hoverInputTypes.d.ts';
-import type { PointerInput } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
+import type { PointerInput, PointerType } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInputTypes.d.ts';
 /**
  * The scroll position of one axis of a clipped viewport an application draws itself.
  *
  * It owns the offset only. The wheel arrives from the hover input, a drag of the scrollbar thumb
- * from the contact input, and keys through its methods. The application moves its content and
- * draws its thumb from what the control reports. Panning the content with a finger is a gesture
- * and is not recognized here.
+ * and a pan of the content from the contact input, and keys through its methods. A released pan
+ * glides on the Engine clock. The application moves its content and draws its thumb from what the
+ * control reports.
  */
 export type ScrollAxis = 'x' | 'y';
 /** How the wheel scrolls: the hover input, the target, and how far one line is. */
@@ -10910,7 +11427,51 @@ export interface ScrollThumbOptions {
     /** The shortest the thumb is drawn. Defaults to 16, and is never more than the track. */
     readonly minimumLength?: number;
 }
-/** A scroll control to make: its axis, the lengths of its viewport and content, its wheel and thumb, and what it calls. */
+/**
+ * Dragging the content itself: its input and viewport, the kinds of pointer that pan, and how far a contact moves
+ * before it pans rather than presses what is under it.
+ */
+export interface ScrollPanOptions {
+    readonly input: PointerInput;
+    /**
+     * The viewport. A contact that begins on it or on a display object inside it may pan, on empty space or on a row
+     * alike. It stays where it is while its content scrolls: the clipped container, not the content. For a list of a
+     * UI root, the `target` of the list's handle.
+     */
+    readonly target: DisplayObject;
+    /** The kinds of pointer that pan. Defaults to touch alone; add `'mouse'` or `'pen'` to pan with them too. */
+    readonly pointerTypes?: readonly PointerType[];
+    /**
+     * How far, in stage units, a contact moves before it pans. Shorter moves stay a press of what it began on, so that a
+     * tap on a row still activates the row. Defaults to 12, the distance of a tap.
+     */
+    readonly slop?: number;
+    /**
+     * The glide after a pan is released: on unless false, gliding after touch alone; or how it glides. It runs on the
+     * clock of the Engine the input belongs to.
+     */
+    readonly momentum?: boolean | ScrollMomentumOptions;
+}
+/**
+ * How a released pan glides. The content goes on at the speed the contact had as it lifted and slows by the same share
+ * in every second of the Engine clock: after `t` seconds it has gone `v·τ·(1 − e^(−t/τ))`, `v` the speed of the release
+ * and `τ` the time constant, and it travels `v·τ` in all. It stops at either end of the range, without overscroll, and
+ * a contact that begins on the viewport catches it.
+ */
+export interface ScrollMomentumOptions {
+    /** The kinds of pointer whose release glides. Defaults to touch alone. A kind that does not pan never glides. */
+    readonly pointerTypes?: readonly PointerType[];
+    /** The time constant `τ`, in seconds, from more than 0 to 10: the speed falls to about 37% in this time. Defaults to 0.325. */
+    readonly timeConstant?: number;
+    /** The fastest glide, in the viewport's units per second; a faster release glides at this speed. Defaults to 8000. */
+    readonly maxSpeed?: number;
+    /**
+     * The slowest release that glides, in the viewport's units per second, from 0 to `maxSpeed`. A contact that catches a
+     * glide still this fast presses nothing. Defaults to 50.
+     */
+    readonly minSpeed?: number;
+}
+/** A scroll control to make: its axis, the lengths of its viewport and content, its wheel, thumb and pan, and what it calls. */
 export interface ScrollControlOptions {
     /** The axis of the stage the offset moves along. Defaults to 'y'. */
     readonly axis?: ScrollAxis;
@@ -10921,8 +11482,13 @@ export interface ScrollControlOptions {
     readonly offset?: number;
     readonly wheel?: ScrollWheelOptions;
     readonly thumb?: ScrollThumbOptions;
+    readonly pan?: ScrollPanOptions;
     readonly onScroll?: (offset: number) => void;
     readonly onDragChange?: (dragging: boolean) => void;
+    /** Told when a pan starts and when it ends. */
+    readonly onPanChange?: (panning: boolean) => void;
+    /** Told when a glide starts after a pan and when it ends. */
+    readonly onGlideChange?: (gliding: boolean) => void;
 }
 /** Where the thumb is on its track and how long it is. */
 export interface ScrollThumb {
@@ -10941,6 +11507,10 @@ export interface ScrollControl {
     /** Present when a thumb was given. A thumb as long as its track means nothing can scroll. */
     readonly thumb: ScrollThumb | undefined;
     readonly dragging: boolean;
+    /** Whether a contact pans the content now. */
+    readonly panning: boolean;
+    /** Whether the content glides now, after a pan was released. Any call that scrolls stops the glide. */
+    readonly gliding: boolean;
     readonly enabled: boolean;
     /** Each returns whether the offset changed. */
     scrollTo(offset: number): boolean;
@@ -11839,6 +12409,11 @@ export function registerUiEngine(engine: object, assembly: UiAssembly): UiEngine
 export function requireUiEngine(engine: unknown): UiEnginePort;
 export function captureUiInputDelivery(engine: object): UiEngineOwner['deliver'];
 export function registerUiPointerInput(input: object, engine: object, port: UiInputPort): void;
+/**
+ * The open Engine a genuine pointer input was made for, so that a control of the UI entry can move on that Engine's
+ * clock, as a scroll view glides after a pan. Undefined for anything else, and once the Engine has closed.
+ */
+export function uiInputEngine(input: unknown): object | undefined;
 /** Register only an authentic channel assembled against this Engine. */
 export function registerUiKeyboardInput(input: KeyboardInput, engine: object, claim: (owner: object) => UiKeyboardScope): void;
 export {};
@@ -12869,7 +13444,7 @@ export interface BitmapButton {
 export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/kit.d.ts' {
-/** Browser parts a game builds on: pictures as textures, input from the page and touch controls, browser storage for saves (local storage and IndexedDB), and asset bundles over HTTP with a cache. Importing the entry performs no browser work. */
+/** Browser parts a game builds on: pictures as textures, input from the page and touch controls, browser storage for saves (local storage and IndexedDB), asset bundles over HTTP with a cache, and a screen kept awake. Importing the entry performs no browser work. */
 export { createBrowserImageTextureProvider, decodeBrowserImage, fitBrowserImageSize, sniffBrowserImageFormat, textureFromCanvas } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts';
 export type { BrowserDecodedImage, BrowserImageCanvas, BrowserImageContext, BrowserImageFormat, BrowserImageOptions, BrowserImagePorts, BrowserImageSource, BrowserImageTextureProviderOptions } from '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts';
 export { bindBrowserInputActions, browserSaveStorage, createTouchButton, createTouchStick } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserInputActions.d.ts';
@@ -12879,6 +13454,8 @@ export type { BrowserAssetBundle, BrowserAssetBundleOptions } from '__egret_type
 export { openBrowserBundleCache, openIndexedDBSaveStorage } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserStorage.d.ts';
 export type { BundleCache, IndexedDBSaveStorage, IndexedDBSaveStorageOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserStorage.d.ts';
 export { browserLanguages, prefersReducedMotion, watchReducedMotion } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserPreferences.d.ts';
+export { createBrowserWakeLock } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
+export type { BrowserWakeLock, BrowserWakeLockOptions, BrowserWakeLockStatus } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
 export { pickBrowserTextFile, downloadBrowserTextFile } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
 export type { BrowserTextFile, BrowserTextFileOptions, BrowserTextDownloadOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
 }
@@ -13179,6 +13756,15 @@ export interface CanvasParagraphContext {
     getImageData(x: number, y: number, width: number, height: number): {
         readonly data: ArrayLike<number>;
     };
+    /** What a shadow is cast with. A context without `drawImage` and `fillRect` casts none: the provider says so. */
+    shadowColor?: string;
+    shadowBlur?: number;
+    shadowOffsetX?: number;
+    shadowOffsetY?: number;
+    globalAlpha?: number;
+    globalCompositeOperation?: string;
+    drawImage?(image: CanvasParagraphCanvas, x: number, y: number): void;
+    fillRect?(x: number, y: number, width: number, height: number): void;
 }
 /** A canvas paragraph provider to make. */
 export interface CanvasParagraphProviderOptions {

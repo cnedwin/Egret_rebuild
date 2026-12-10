@@ -26,23 +26,23 @@ const tau=Math.PI*2;
 function ringPoint(r:number,a:number,y:number):P{return [r*Math.sin(a),y,r*Math.cos(a)];}
 export function winterAir(game:Play3DGame,shoreIndex:number){
  const sky=batch();
- const horizonColors=[0x63757c,0x607179,0x596c76,0x6a7479,0x586770,0x6f706e];
+ const horizonColors=[0x758fa8,0x697a9a,0x536783,0x796b7b,0x415471,0xbd8675];
  const hour=Math.max(0,shoreIndex)%horizonColors.length;
- const bands:[number,number][]=[[-20,0x39494a],[0,horizonColors[hour]],[5,0x536665],[15,0x354b4c],[30,0x2b3f40],[60,0x263735],[110,0x202f30]];
+ const bands:[number,number][]=[[-20,0x39494a],[0,horizonColors[hour]],[5,0x4d6894],[15,0x273e65],[30,0x192e51],[60,0x102448],[110,0x0a1835]];
  for(let j=1;j<bands.length;j++)for(let i=0;i<64;i++){
    const a=i*tau/64,b=(i+1)*tau/64,[lo,c]=bands[j-1],[hi,d]=bands[j];
    const bl=ringPoint(70,a,lo),br=ringPoint(70,b,lo),tl=ringPoint(70,a,hi),tr=ringPoint(70,b,hi);
    sky.tri(bl,br,tr,c,c,d);sky.tri(bl,tr,tl,c,d,d);
  }
  // 月轮与薄云同在远方。没有镜头定位的平面背景，沿湖任意绕行仍可见连续地平线。
- const moon:P=[-19+hour*3.5,6.8+hour*.65,-60], radius=2.36;
+ const moon:P=[-19+hour*3.5,9.9+hour*.65,-60], radius=3.06;
  for(let i=0;i<56;i++){const a=i*tau/56,b=(i+1)*tau/56;
    sky.tri(moon,[moon[0]+radius*Math.cos(a),moon[1]+radius*Math.sin(a),moon[2]],[moon[0]+radius*Math.cos(b),moon[1]+radius*Math.sin(b),moon[2]],0xffe2ad);
  }
  // 风把云层拉成断续的长笔。云脚只比天色亮一档，山后的留白托住屋檐和兵器。
  for(let i=0;i<21;i++){
    const start=i*2.39996,span=.27+.035*(i%6),y=8+(i%7)*2.3;
-   const tone=[0x526460,0x586b66,0x5e6f69][i%3];
+   const tone=[0x425a7d,0x506b8f,0x5c7492][i%3];
    const edge=(u:number,upper:boolean)=>{
      const wave=Math.sin(u*Math.PI),rise=upper?wave*(.7+.16*(i%4)):0;
      return ringPoint(64,start+span*u,y+.74*Math.sin(3*u+i)+rise);
@@ -116,6 +116,41 @@ export function winterAir(game:Play3DGame,shoreIndex:number){
    const a:P=[x+ox,y,z+oz],b:P=[xx+ox,y,zz+oz],c:P=[xx-ox,y,zz-oz],e:P=[x-ox,y,z-oz];
    features.tri(a,b,c,color);features.tri(a,c,e,color);
  }
+ // All ground marks share the same mesh and leave with the first sheet of ice.
+ // Keep the duel lane clear. The opaque top of a resting floe is at y=.000.
+ for(let i=0;i<64;i++){
+   const a=i*2.39996+hour*.25,r=2.32+(i*137%341)*.011;
+   const x=Math.sin(a)*r,z=Math.cos(a)*r;
+   if(i%3===0){
+     // Pockets of frozen air: a pale rim around a recessed blue centre.
+     for(let j=0;j<4;j++){
+       const u=x+.097*j,v=z+.078*Math.sin(j*5+i),size=.058-.01*j;
+       const p:P=[u,.007,v];
+       for(let k=0;k<7;k++){
+         const rim=(q:number):P=>[u+size*Math.sin(q*tau/7),.007,v+size*Math.cos(q*tau/7)];
+         features.tri(p,rim(k),rim(k+1),0x284d66,k<3?0x83c9d6:0x46829b,0x5996af);
+       }
+     }
+   }else{
+     const span=.26+(i*41%23)/51;
+     for(let j=0;j<4;j++){
+       const w=span*(1-j*.19),u=x+.08*j,v=z+.055*j;
+       features.tri([u-w,.008,v+.066],[u,.008,v-.012],[u+w,.008,v-.045],
+                    0x47788b,j===1?0xbce1e4:0x669fb3,0x548798);
+     }
+   }
+ }
+ // Fan-shaped rime at the shore fades into the ice between warning arcs.
+ for(let i=0;i<28;i++){
+   const a=i*tau/28+.034*Math.sin(i*11),r=5.44+.48*Math.cos(i*13);
+   const p=ringPoint(r,a,.011);
+   for(let j=-2;j<=2;j++){
+     const h=.36+.36*(.5+.5*Math.sin(i*11+j*1.8));
+     const b=ringPoint(r-h,a+.036*j,.011);
+     features.tri(p,b,[b[0]+.052,.011,b[2]-.034],0xb5e1e6,0x5797b1,0x64abc3);
+     line(p[0],p[2],b[0],b[2],.009,0x8ebecd,.012);
+   }
+ }
  const paths=[
  [[-7.3,-1.9],[-5.9,-1.3],[-5.2,-1.45],[-4.01,-.68],[-3.28,-.9],[-2.64,-.2]],
  [[-5.2,-1.45],[-5.12,-2.15],[-4.73,-2.60]],
@@ -128,7 +163,9 @@ export function winterAir(game:Play3DGame,shoreIndex:number){
  ];
  for(const pts of paths)for(let i=1;i<pts.length;i++){
    const [x,z]=pts[i-1],[xx,zz]=pts[i],w=.012*(1-i/(pts.length+2))+.003;
-   line(x,z,xx,zz,w,0x294957);line(x+.012,z+.006,xx+.012,zz+.006,w*.43,0x66888f,.013);
+   line(x,z,xx,zz,w*2.7,0x193852,.014);
+   line(x+.021,z+.015,xx+.021,zz+.015,w*.92,0x9bd4da,.016);
+   if(i===1)line(xx,zz,xx+.14,zz-.39,.009,0x81b6c7,.015);
  }
  for(let i=0;i<120;i++){
    const a=i*2.39996,r=Math.sqrt((i+.5)/120)*6.75,x=Math.sin(a)*r,z=Math.cos(a)*r;

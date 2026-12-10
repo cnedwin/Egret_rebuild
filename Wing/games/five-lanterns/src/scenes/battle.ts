@@ -13,6 +13,8 @@ import { FiveLights } from './five-lights.ts';
 import { journeySlot, savedJourney } from '../stage.ts';
 import { bondHint, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
 import { confirmingJourney, lanternTheme } from './interface.ts';
+import { MatchFlow } from './match-flow.ts';
+import { nightWatch } from './night-watch.ts';
 import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX } from './board-view.ts';
 
 export type ArenaAction = { type: 'swap'; a: number; b: number } | { type: 'play'; index: number; targets?: number[] } | { type: 'end' };
@@ -44,6 +46,8 @@ class Arena {
   private ribbons: Sprite;
   private handLayer: Sprite;
   private ui: Sprite;
+  private flow: MatchFlow;
+  private cover?: ReturnType<typeof nightWatch>;
   private labels: Record<string, PlayText> = {};
   private hpBars: Sprite[] = [];
   private intentPanel!: Sprite;
@@ -90,15 +94,29 @@ class Arena {
     const stage=stageAt(state.stageIndex), foe=actorAt('foe',state.stageIndex);
     this.art.picture(landscape, stage.backdrop, 225, 77, 450, 154,'cover');
     const figures=g.sprite(undefined,landscape);
-    figures.y=title?15:0;
+    figures.y=-3;
     this.actors = makeActors(g, w, this.art, actorAt('player').slot, foe.slot, getName(foe,w,'foe'),stage,figures);
     this.board = new BoardView(g, this.art, state.board, title ? titleLayout : battleLayout);
+    this.flow = new MatchFlow(g, title ? titleLayout : battleLayout);
     this.ui = g.sprite(undefined, g.ui);
     this.drawFrame();
     this.ribbons = g.sprite(undefined, this.ui);
     this.handLayer = g.sprite(undefined, this.ui);
     this.lights=new FiveLights(g,this.art,landscape);
     if(isFinalStage(state.stageIndex)) this.art.preload([stage.victoryBackdrop]);
+    if (title && !w.autoplay && w.asset('keeper-night')) {
+      this.ui.visible=false;
+      this.cover=nightWatch(g,w,this.art,!!this.saved,()=>{
+        if(!this.cover || this.busy) return;
+        const guide=openingGuide();
+        if(guide?.type!=='swap' || !guide.opening) return;
+        const cover=this.cover;
+        this.cover=undefined;
+        g.remove(cover.layer);
+        this.ui.visible=true;
+        this.action({type:'swap',a:guide.a,b:guide.b});
+      },()=>this.begin(),()=>this.activateControl(0));
+    }
     this.openingLabels=[];
     this.render();
     this.openingReady=Promise.allSettled(this.openingLabels.map(label=>label.ready));
@@ -136,28 +154,30 @@ class Arena {
   private drawFrame() {
     const {g, w, ui} = this;
     const {font,palette}=lanternTheme;
-    const headlineY=this.title?30:20;
+    const headlineY=20;
     g.rect(225,headlineY,450,headlineY*2,palette.surface,ui);
     const gate=getName(stageAt(state.stageIndex),w,'gate');
-    const heading=this.caption(this.title?w.text('title'):gate,12,headlineY,this.title?font.display:22,paper,'left',ui,true);
-    this.fit(heading,this.title?190:91);
+    const heading=this.caption(gate,12,headlineY,22,paper,'left',ui,true);
+    this.fit(heading,91);
     this.labels.turn=this.caption('',374,20,16,paper,'right');
-    this.labels.turn.visible=!this.title;
+    this.labels.turn.visible=true;
     const count=stageCount(), spacing=Math.min(18,60/count);
     for(let i=0;i<count;i++) {
       const lamp=this.art.picture(ui,'icon-lamp',136+(i-(count-1)/2)*spacing,20,13,19);
-      lamp.visible=!this.title;
+      lamp.visible=true;
       lamp.alpha=i<state.gatesCleared?1:i===state.stageIndex?.67:.22;
       this.lamps.push(lamp);
     }
     const combat=g.sprite(undefined,ui);
-    combat.visible=!this.title;
+    combat.visible=true;
     this.intentPanel=g.sprite(undefined,combat);
-    this.intentPanel.graphics.beginFill(0x10151c,.96).drawRoundRect(112,41,226,96,6).endFill();
+    this.intentPanel.graphics.beginFill(0x041922,.92).drawRoundRect(112,41,226,96,11).endFill()
+      .lineStyle(1,0xeecc82,.55).drawRoundRect(112,41,226,96,11)
+      .lineStyle(1,0xbca36f,.45).moveTo(224,65).lineTo(224,117);
     const intentTitle=this.caption(w.text('intent'),118,52,16,brass,'left',combat,true);
-    intentTitle.visible=!this.title;
+    intentTitle.visible=true;
     this.labels.foeImprint=this.caption('',332,52,16,paper,'right');
-    this.labels.foeImprint.visible=!this.title;
+    this.labels.foeImprint.visible=true;
     for(let i=0;i<2;i++) {
       const x=118+i*110;
       this.labels['intent'+i]=this.caption('',x,72,16,paper,'left',combat,true);
@@ -166,12 +186,12 @@ class Arena {
     }
     for(const [i,side] of (['player','foe'] as const).entries()) {
       const x=i?343:6, who=state[side];
-      const plate=g.rect(x+50,115,102,41,palette.surface,combat); plate.alpha=.94;
+      const plate=g.rect(x+50,115,102,41,palette.surface,combat); plate.alpha=.96;
       this.fit(this.caption(getName(actorAt(side,state.stageIndex),w,side)+' · '+elementName(w,who.affinity),
         x+50,104,16,paper,'center',combat,true),99);
       this.labels[side+'Hp']=this.caption('',x+50,123,16,paper,'center',combat);
       g.rect(x+50,135,98,4,0x493d37,combat);
-      const bar=g.sprite(gr=>gr.beginFill(i?0xec7754:0xbab278).drawRect(0,-2,98,4).endFill(),combat);
+      const bar=g.sprite(gr=>gr.beginFill(i?0xff6855:0x6cf5c5).drawRect(0,-2,98,4).endFill(),combat);
       bar.x=x+1; bar.y=135; this.hpBars.push(bar);
       this.badges[side]=statusKeys.map((key,j)=>{
         const badge=g.sprite(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-15,-10,32,20,4).endFill(),combat);
@@ -181,7 +201,7 @@ class Arena {
         return badge;
       });
     }
-    g.rect(225,148,450,22,0x222326,ui);
+    g.rect(225,148,450,22,0x092f39,ui);
     for(let i=0;i<5;i++) {
       for(const foe of [false,true]) {
         const at=energyWell(i,foe);
@@ -195,7 +215,10 @@ class Arena {
     this.labels.reserve=this.caption('',438,148,16,paper,'right');
     for(let i=0;i<6;i++) this.pipLights.push(g.rect(304+i*10,148,7,4,brass,ui));
     this.labels.allowance=this.caption('',174,20,16,brass);
-    this.labels.allowance.visible=!this.title;
+    this.labels.allowance.visible=true;
+    g.sprite(gr=>gr.beginLinearGradientFill(0,673,0,800,[
+      {offset:0,color:0x103e49,alpha:1},{offset:1,color:0x03141d,alpha:1}
+    ]).drawRect(0,673,450,127).endFill(),ui);
     this.labels.detail=this.caption('',225,681,font.body,paper,'center');
     this.labels.detail2=this.caption('',225,699,16,brass,'center');
     this.labels.linkGuide=this.caption('',225,717,16,paper,'center');
@@ -265,7 +288,7 @@ class Arena {
     this.hudStamp = stamp;
     this.tutorial = this.busy || this.saved || this.targetMode ? null : openingGuide();
     const teach = this.tutorial;
-    const showSwapHints=!this.saved && active==='player' && state.stageIndex===0 && state.turn===1 &&
+    const showSwapHints=!this.title && !this.saved && active==='player' && state.stageIndex===0 && state.turn===1 &&
       !state.playerCleared && !state.energySpent && this.selectedCard<0 && !this.targetMode;
     if(showSwapHints && !this.swapHints) {
       this.swapHints=this.g.hints([{action:w.text('focusBoard'),key:'enter',pad:'a',touch:w.text('touchSwap')}]);
@@ -323,7 +346,7 @@ class Arena {
     this.labels.linkGuide.text = modifiers || cardPrompt || guidance ||
       (active==='player' && !this.saved && !this.targetMode && side.castsLeft ? generationHint(w,side.lastElement) : '');
     this.fit(this.labels.linkGuide,424);
-    this.fit(this.labels.allowance,119);
+    this.fit(this.labels.allowance,116);
     const guidedMetal = !selected && active==='player' && side.turnTag==='shield' && side.castsLeft>0;
     const teachingElement = teach && teach.type!=='end' ? teach.elem : undefined;
     this.feeMarker.visible = !!projection || teachingElement!==undefined || guidedMetal;
@@ -368,9 +391,9 @@ class Arena {
       }
     }
     const threeLines=!!top && !!bottom && !!this.labels.linkGuide.text;
-    this.labels.detail.y=showSwapHints || threeLines?685:690;
+    this.labels.detail.y=showSwapHints || threeLines?685:689;
     this.labels.detail2.y=threeLines?702:709;
-    this.labels.linkGuide.y=threeLines?719:bottom?719:709;
+    this.labels.linkGuide.y=threeLines?720:bottom?720:709;
     this.labels.detail.text = showSwapHints ? [top,bottom].filter(Boolean).join(' · ') : top;
     this.labels.detail2.text = showSwapHints ? '' : bottom;
     this.fit(this.labels.detail,426);
@@ -382,6 +405,10 @@ class Arena {
     const {g, w} = this;
     const controls: {id:number; key:string; primary:boolean; why?:string}[]=[];
     const selected=this.selectedCard>=0;
+    if(this.title && !this.cover && !this.w.autoplay && this.busy){
+      this.ribbons.visible=false;
+      return;
+    }
     if (this.targetMode) {
       controls.push({id:1,key:'cancel',primary:false},{id:0,key:'pickBead',primary:true});
     } else if (this.title) {
@@ -398,7 +425,7 @@ class Arena {
         controls.push({id:0,key,primary:true,why:selected?this.castReason():undefined});
       }
     }
-    const buttonY=this.swapHints ? 724 : 755;
+    const buttonY=this.swapHints ? 724 : 764;
     const stamp=JSON.stringify([controls,buttonY,this.busy,this.keyFocus && this.focus==='controls'?this.focusButton:-1]);
     if(stamp===this.buttonStamp) return;
     this.buttonStamp=stamp;
@@ -467,24 +494,28 @@ class Arena {
       const p = state.player.hand[i]===id ? previewCard(i,'player') : null;
       const ready = !!p && available[c.elem] >= p.cost && canPlay(i);
       const taught = this.tutorial?.type==='play' && this.tutorial.index===i && ready;
-      const border = this.selectedCard === i ? paper : taught ? 0xffdc87 : ready ? elementRules[c.elem].color : 0x7a6856;
+      const border = this.selectedCard === i ? paper : taught ? 0xffdc87 : ready ? elementRules[c.elem].color : 0x50727a;
       const tile = g.sprite(gr => {
-        gr.beginFill(0x302a26).drawRoundRect(-cw / 2, 0, cw, 67, 5).endFill()
+        gr.beginFill(0x0a303e).drawRoundRect(-cw / 2, 0, cw, 67, 5).endFill()
           .lineStyle(taught ? 3 : this.selectedCard === i ? 2.4 : 1.2, border).drawRoundRect(-cw / 2, 0, cw, 67, 5);
-        gr.beginFill(ready ? elementRules[c.elem].color : 0x75644e).drawRect(-cw/2 + 4, 65, cw - 8, 2).endFill();
+        gr.beginFill(ready ? elementRules[c.elem].color : 0x3a6670).drawRect(-cw/2 + 4, 65, cw - 8, 2).endFill();
       }, this.handLayer);
       tile.x=x; tile.y=y;
+      if((taught || (ready && this.selectedCard<0 && state.turn===1)) && !g.reducedMotion){
+        const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,67,6),tile);
+        g.tween(crest).to({scaleX:1.13,scaleY:1.09,alpha:0},.34,'quadOut');
+      }
       w.tag(tile,{id:'hand-'+i,label:getName(c,w,'hand'),role:'card'});
-      this.art.picture(tile,c.slot,0,19,cw-6,36).alpha=ready?1:.53;
+      this.art.picture(tile,c.slot,0,18,cw-5,33,'cover').alpha=ready?1:.78;
       const discounted = p && p.cost!==c.cost;
       const fee=p?.missing ? available[c.elem]+'/'+p.cost : discounted ? c.cost+'→'+p.cost : String(p?.cost ?? c.cost);
       const feeWidth=fee.length>1 ? Math.min(35,cw-33) : 23;
-      g.sprite(gr => gr.beginFill(discounted?0x574528:0x1a1a1d,0.96).drawRoundRect(-cw/2 + 3, 2, feeWidth, 22, 4).endFill()
+      g.sprite(gr => gr.beginFill(discounted?0x574528:0x031720,0.96).drawRoundRect(-cw/2 + 3, 2, feeWidth, 22, 4).endFill()
         .lineStyle(discounted?2:1,elementRules[c.elem].color).drawRoundRect(-cw/2 + 3,2,feeWidth,22,4),tile);
       this.fit(this.caption(fee,-cw/2+3+feeWidth/2,13,16,paper,'center',tile,true),feeWidth-3);
       const marked = p?.chain || p?.sameOrigin;
       const sealWidth = w.language==='en' ? 31 : 21;
-      const seal = g.sprite(gr=>gr.beginFill(marked?0x625037:0x201e21,.96)
+      const seal = g.sprite(gr=>gr.beginFill(marked?0x625037:0x061a22,.96)
         .drawRoundRect(-sealWidth/2,-9,sealWidth,18,4).endFill()
         .lineStyle(marked?1.8:.8,elementRules[c.elem].color).drawRoundRect(-sealWidth/2,-9,sealWidth,18,4),tile);
       seal.x=cw/2-sealWidth/2-3; seal.y=12;
@@ -493,12 +524,12 @@ class Arena {
         g.sprite(gr=>gr.beginFill(0x221e29,.95).drawCircle(cw/2-9,36,7).endFill()
           .lineStyle(1.6,0xffdb89).drawCircle(cw/2-9,36,4.5),tile);
       }
-      this.fit(this.caption(getName(c,w,'hand'),0,40,w.language === 'en' ? 11 : 15,paper,'center',tile,true),cw-6);
+      this.fit(this.caption(getName(c,w,'hand'),0,42,w.language === 'en' ? 11 : 15,paper,'center',tile,true),cw-6);
       const estimate=c.hits && p ? '↗ '+p.damage : cardPips(c,w);
       this.caption(estimate,0,58,16,paper,'center',tile);
       tile.alpha=ready?1:.92;
       g.onTap(tile,()=>{
-        if(!this.busy && state.active==='player' && !this.w.pause.paused && !g.asking) this.chooseCard(i);
+        if(!this.cover && !this.busy && state.active==='player' && !this.w.pause.paused && !g.asking) this.chooseCard(i);
       },{name:getName(c,w,'hand')+' · '+(p?this.costText(c,p,available[c.elem]):String(c.cost))});
     });
   }
@@ -557,12 +588,13 @@ class Arena {
     const {g,w} = this;
     const row = this.row(actor);
     for (const [waveIndex,wave] of result.waves.entries()) {
-      this.enqueue(.18,()=>{
-        this.board.clear(wave.cleared,actor==='foe');
-        cue(g,'match',Math.pow(2,Math.min(waveIndex,4)*2/12));
+      this.enqueue(.151,()=>{
+        this.flow.ignite(wave.cleared,wave.before,waveIndex,actor==='foe',w.language==='en');
+        this.board.clear(wave.cleared,waveIndex);
+        cue(g,waveIndex || wave.cleared.length>=4?'cascade':'match',1+Math.min(waveIndex,4)*.085);
       });
-      this.enqueue(.14,()=>this.board.fall(wave.cleared,wave.after));
-      this.enqueue(wave.drops?.length ? .38 : .19,()=> {
+      this.enqueue(.133,()=>this.board.fall(wave.cleared,wave.after));
+      this.enqueue(wave.drops?.length ? .33 : .126,()=> {
         const counts = new Map<number,number>();
         wave.cleared.forEach(i=>counts.set(wave.before[i],1+(counts.get(wave.before[i])??0)));
         for(const [elem,count] of counts) {
@@ -790,7 +822,7 @@ class Arena {
       const firstLight=actor==='player' && state.stageIndex===0 && state.playerCleared===0;
       const result=swap(action.a,action.b);
       this.board.exchange(action.a,action.b,!!result);
-      this.timeLeft=result ? .13 : .28;
+      this.timeLeft=result ? .106 : .255;
       if(!result) {
         cue(g,'return');this.showNotice(w.text('invalid'));
         w.emitEvent('miss',w.text('invalid'));return false;
@@ -897,12 +929,14 @@ class Arena {
     let dest=-1;
     if(swipe) dest=Math.abs(dx)>=Math.abs(dy) ? neighbor(this.drag.i,Math.sign(dx),0) : neighbor(this.drag.i,0,Math.sign(dy));
     this.hover=this.targetMode?-1:dest;
+    if(!this.targetMode && p.down)this.board.track(this.drag.i,dx,dy);
     if(p.released) {
+      if(!swipe || dest<0 || this.targetMode)this.board.release();
       const first=this.drag.i; this.drag=null; this.hover=-1;
       if(this.targetMode) {if(!swipe && i===first) this.chooseCell(first);}
       else if(swipe && dest>=0) this.action({type:'swap',a:first,b:dest});
       else if(!swipe && i===first) this.chooseCell(first);
-    } else if(!p.down) { this.drag=null; this.hover=-1; }
+    } else if(!p.down) { this.board.release();this.drag=null; this.hover=-1; }
   }
   private keyboard() {
     const k=this.g.keys;
@@ -944,6 +978,7 @@ class Arena {
   }
   update(dt: number) {
     this.t+=dt;
+    this.flow.step(dt);
     const realDt=dt/Math.max(.01,this.g.timeScale);
     if(state.levelSeconds!==null && currentScene()==='battle' && !this.w.pause.paused && !this.scenePending) {
       state.levelSeconds+=realDt;
@@ -951,6 +986,10 @@ class Arena {
     this.lights.step(realDt);
     this.actors.step(this.lights.finale && !this.g.reducedMotion ? realDt*.53 : dt);
     if(this.scenePending) return;
+    if(this.cover){
+      this.cover.update(this.t,!this.busy && !this.w.pause.paused && !confirmingJourney() && !this.g.asking);
+      return;
+    }
     // At Wing's 8x transport ceiling, trim the resting beats between actions
     // in the fast review. The opening and all interactive play keep their score.
     let elapsed=dt*(this.w.autoplay && this.g.timeScale>=8 ? 1.8 : 1);
@@ -963,9 +1002,12 @@ class Arena {
     }
     this.timeLeft=Math.max(0,this.timeLeft-elapsed);
     if(this.notice && this.t>=this.noticeEnds) { this.notice=''; this.hudStamp=''; }
+    if(this.drag && (this.busy || this.w.pause.paused || confirmingJourney() || this.g.asking)){
+      this.board.release();this.drag=null;this.hover=-1;
+    }
     if(!this.busy && currentScene()==='battle' && state.active==='player' && !this.w.pause.paused && !confirmingJourney() && !this.g.asking && !this.w.autoplay) {
       this.pointer();
-      if(!this.busy) this.keyboard();
+      if(!this.busy && !this.drag) this.keyboard();
       if (this.scenePending) return;
     }
     if(!this.busy && !this.title && currentScene()!=='battle' && !this.lights.holdingFinale && !this.lights.active) {

@@ -67,7 +67,7 @@ export function shoreLights(g:Game,c:Content){
     };
 }
 
-export function whaleView(g:Game,w:Wing,r:Run,c:Content){
+export function whaleView(g:Game,w:Wing,r:Run,c:Content,harbour=false){
     function spawn(){
         const species=c.enemies[r.foes.find(f=>f.id===r.bossPose?.id)?.type] ?? Object.values(c.enemies).find(row=>row.boss)!;
         const body=w.slot3d('enemy-'+species.skin,{id:'mountain-whale',label:species[w.language],width:2.56,height:2.1,depth:5.16,fallback:()=>whaleHull(g)});
@@ -88,17 +88,20 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content){
     }
     let actor:ReturnType<typeof spawn>, openTime=-1;
     return (dt:number,t:number,events:Fact[],sweep:number,position?:{x:number;z:number})=>{
-        if(!r.bossPose || !r.bossPhase || r.bossPhase===5){
+        // The harbour fly-by is cosmetic. It never spawns a foe or advances a wave.
+        const calm=w.settings.values.calm || g.reducedMotion;
+        if(calm)t=0;
+        const pose=harbour ? {id:'harbour-whale',x:-6.5+1.4*Math.sin(.32*t),
+            z:-8.8-.7*Math.sin(.32*t),yaw:110+8*Math.sin(.52*t)} :
+            r.bossPose && (r.foes.find(f=>f.id===r.bossPose.id)??r.bossPose);
+        if(!pose || (!harbour && (!r.bossPhase || r.bossPhase===5))){
             if(actor)for(const part of [actor.body,actor.pleats,...actor.fins,...actor.ridges,...actor.fires])part.visible=false;
             return;
         }
         actor??=spawn();
         const {body,ridges,fins,fires,pleats}=actor;
-        const pose=r.foes.find(f=>f.id===r.bossPose.id)??r.bossPose;
         const arrival=r.bossPhase===1, down=r.bossPhase===4;
         const u=Math.min(1,r.bossClock/sweep);
-        const calm=w.settings.values.calm || g.reducedMotion;
-        if(calm)t=0;
         const emergence=arrival&&!calm?1-Math.min(1,u/.72):0;
         const yaw=pose.yaw*Math.PI/180;
         const fall=down?(calm?1:Math.min(1,r.bossClock/c.rules.fallSeconds)):0;
@@ -108,14 +111,18 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content){
         // Lift into the lethal hit, roll against the distant sky, then settle
         // onto the road. The hull and mounted fins stay above the island deck.
         const heave=fall>0?1.06*Math.sin(Math.PI*fall):0;
-        body.y=.41+.115*Math.sin(t*2.1)-emergence*3.2+heave+dive*.93;
+        if(harbour)body.scale=body.node.visible?1:1.4;
+        body.y=(harbour ? -.52 : .41)+.115*Math.sin(t*2.1)-emergence*3.2+heave+dive*.93;
         body.rotationY=pose.yaw;
         body.rotationZ=-2.8*Math.sin(t*2.15)-dive*76;
         body.rotationX=2.1*Math.sin(t*1.42+.7)-emergence*13-dive*18;
         body.node.updateWorldMatrix();
         const opened=r.bossPhase>=3;
         mount(body,pleats,0,0,0);
-        pleats.visible=opened;
+        // The complete mesh includes fins and ridges. Keep the removable parts
+        // on the fallback until the slot has actually switched to the loaded mesh.
+        const assembled=body.node.visible;
+        pleats.visible=opened && assembled;
         if(opened && openTime<0)openTime=events.some(e=>e.kind==='bossRupture')?0:1;
         if(opened)openTime+=dt;
         const spine=[[1.05,1.54,.82],[.10,1.72,1.10],[-.93,1.43,.72]];
@@ -127,6 +134,7 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content){
             part.rotationZ+=side*(-48*s-6*dive);
             part.rotationX+=i===2?-10:0;
             part.scale=scale;
+            part.visible=assembled;
             const fire=fires[i];
             mount(body,fire,0,y+.26,z);
             fire.visible=a>.05;
@@ -137,6 +145,7 @@ export function whaleView(g:Game,w:Wing,r:Run,c:Content){
             const side=i===0?-1:1;
             const flap=13*Math.sin(t*2.15+.4)-18*dive;
             mount(body,part,-side*1.53,.71+.15*Math.sin(t*2.15+.4),.42);
+            part.visible=assembled;
             part.scaleX=side;
             part.rotationZ-=side*flap;
         });

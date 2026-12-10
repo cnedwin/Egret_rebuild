@@ -1,6 +1,8 @@
 # 云灯守望 · Egret Wing 模板
 
-云灯守望（Cloudlight Watch）是一款横屏 3D 塔防，战场是云海之上的浮空岛。玩家可以自由转动整座岛，在石路旁的铜环塔基上建塔，守住岛心的晶核，挡住从几个入口沿路进攻的敌人。每座岛的最后都是负山鲸：它登岛时镜头绕岛掠过一周，它倒下时战斗放慢，岸边的灯一起亮起。按文件统计：3 座岛（折帆岬、断潮环、长夜灯冠），9 个入口，27 块塔基，53 波（15、18、20 波），5 种塔，每种 3 级，Ⅲ级时在 2 顶塔冠中选一顶（15 行等级、10 顶塔冠），8 类敌人（含负山鲸），12 项研究分三条线、每线四项，每座岛按晶核剩余生命评一到三星，12 张内容表，5 个调节滑块，以及 `plan.json` 的 15 个系统。舞台上的每个模型都由 Wing 的建模工具在代码里搭建，37 个模型槽位都不放文件。舞台为 960×540 横屏，支持触屏、鼠标、键盘和手柄。
+点标题岛上的亮圈，选箭塔并确认，首波随即开始。负山鲸在码头的巡游只作展示。拖动可以环看浮岛。
+
+云灯守望（Cloudlight Watch）是一款横屏 3D 塔防，战场是云海之上的浮空岛。玩家可以自由转动整座岛，在石路旁的铜环塔基上建塔，守住岛心的晶核，挡住从几个入口沿路进攻的敌人。每座岛的最后都是负山鲸：它登岛时镜头绕岛掠过一周，它倒下时战斗放慢，岸边的灯一起亮起。按文件统计：3 座岛（折帆岬、断潮环、长夜灯冠），9 个入口，27 块塔基，53 波（15、18、20 波），5 种塔，每种 3 级，Ⅲ级时在 2 顶塔冠中选一顶（15 行等级、10 顶塔冠），8 类敌人（含负山鲸），12 项研究分三条线、每线四项，每座岛按晶核剩余生命评一到三星，12 张内容表，5 个调节滑块，以及 `plan.json` 的 15 个系统。37 个模型槽位中有两个随附 GLB。舞台为 960×540 横屏，支持触屏、鼠标、键盘和手柄。
 
 ## 高光时刻
 
@@ -258,9 +260,9 @@
 ### 新增或替换图片、模型文件或音效
 
 1. **图片**是 `wing.game.json` 和 `slots.json` 里的 42 个 `sprite2d` 槽位，文件在 `assets/`。代码用 `w.asset(id)` 取槽位的文件，没有时退回随包的 `assets/<id>.png`（`bundled`）。由数据拼出名字的几类：`card-` 加 kit、`badge-` 加塔冠、`portrait-` 加 skin、`map-` 加 landscape、`research-` 加 line；固定的：`hud-life`、`hud-sand`、`hud-star`、`hud-wick`、`chart-back`、`workshop-back`、`front-plate`、`card-back`、`voyage-dawn`、`result-dawn`、`result-dark`、`cloud-sea` 和 `icon`。用同名文件替换，或在 Wing 的素材面板里替换。`assets/style.png` 是绘制这些图片所依据的风格页，没有槽位。
-2. **模型**是 37 个文件为空的 `model3d` 槽位：代码里的模型就是槽位的模型，不导出 `.glb`。放进槽位的 `.glb` 或 `.gltf` 会替换代码模型，缩放进 `slot3d` 调用给出的包围盒，并跟随它的位置、转动、大小和可见性。生物槽位标有 `rig: true`；`wing.act` 让带骨骼的模型播放 `attack`、`hit` 和 `die` 片段。由数据拼出名字的几类按名字共用槽位：`tower-` 加 kit、`crown-` 加塔冠、`enemy-` 加 skin、`island-` 加 landscape。
+2. **模型** 37 个模型槽位中有两个随附 GLB。负山鲸 enemy-boss 使用 12,109 个三角形和 5 根骨骼。背岛随躯干运动，胸鳍与尾鳍单独摆动。晶核 crystal 使用 5,754 个三角形。两份 GLB 的基础网格与 PBR 贴图来自 Tripo P1。骨骼和动画在本地制作。替换时统一使用 Y 向上、Z 正向朝前，保持 slots.json 与 wing.game.json 的文件名一致。模型加载失败时沿用代码模型。
 3. **音效**是 `audio.ts` 的 `cues` 里的 30 个配方，用 `game.sfx.define` 定义，其中 29 个有 `audio_sfx` 槽位 `sfx-<id>`，槽位的 `sounds` 列表写着它，槽位里的文件会替换合成的声音。每个按键、塔卡和研究节点现在都会播放的 `button` 在当前版本没有槽位。战斗中由 `combatMix` 决定播放什么：每种事件有优先级和最小间隔，同时最多播放三个，音量依次降低；负山鲸的登场、翻甲和鲸落（优先级 19 及以上）单独播放，并在 0.48 秒内压下次要的声音。
-4. **音乐**是引擎生成的音乐：`music(g, mood)` 播放五种情绪之一，`calm`（标题、航图、工坊）、`battle`、`tense`（从负山鲸登场起）、`triumph`（获胜和终章）和 `mystery`（失败），鲸落时停止。五个 `audio_bgm` 槽位（`theme-bgm`、`battle-bgm`、`boss-bgm`、`dawn-bgm`、`dusk-bgm`）在代码里都没有用到：任何一个放了文件，就会在这些情绪播放的地方循环播放，代替它们，并在它们停止的地方停止，例如鲸落时；几个槽位都有文件时，只播第一个。
+4. **音乐** 三个循环改编自佩措尔德《G 大调小步舞曲》[BWV Anh. 114](https://imslp.org/wiki/Minuet_in_G_Major_%28Pezold%2C_Christian%29) 的第一段，底本为 1725 年《安娜·玛格达莱娜笔记本》。码头和落败使用 music-harbor，迎敌和负山鲸出场使用 music-vigil，胜利使用 music-beacon。鲸落时停止配乐。保留五个旧版全局替换槽。 依据公版乐谱在本地合成，未使用外部录音。
 
 ### 改一个数值并检查
 
@@ -306,7 +308,7 @@
 | 界面 | 经 `wing.ui.theme` 使用 `interfaceTheme`，每个画面一个主操作，卡片说明缺什么，塔基、塔、入口、卡片、塔冠、晶核和负山鲸都有名字（`wing.tag`） |
 | 手机 | 960×540 横屏，单指环岛，双指缩放，44 像素触控目标 |
 | 新玩家 | 第一波等第一座塔；按键提示说明怎样选塔基；标题上有一个标签指出可以点的塔基 |
-| 音乐与音效 | 五种生成的情绪音乐，30 个音效（其中 29 个有槽位），五个音乐槽位 |
+| 音乐与音效 | 三段配乐，五个兼容替换槽，30 个音效 |
 | 平静模式 | `calm` 或 `game.reducedMotion`：直线闪电、没有炮弹尾迹、没有慢镜、岸灯立即亮起、固定全景 |
 | 制作人员 | `credits` 表用两种语言写明 AI，并给创作者留出位置 |
 | 商店页 | `release.json`：版本 1.0.0，名称、简介、描述，每种语言六个关键词 |
@@ -336,7 +338,7 @@
 | `Object3D`、`Mesh3D`、`InstancedMesh3D`、`createGeometry3D`、`createStandardMaterial3D`、`createUnlitMaterial3D`、`loadTexture3D`（`@egret/3d`） | 建模工具的网格、实例化的景物和特效、云海 | `kit/model3d.ts`、`modelEffects.ts`、`weaponView.ts`、`whaleView.ts`、`sky.ts` |
 | `game.look`、`game.sun`、`game.lamp`、`game.camera` | 光照、阴影、灯、视场角 | `world.ts`、`whaleView.ts` |
 | `game.tween`、`burst`、`shake`、`hitStop`、`flash`、`timeScale`、`reducedMotion` | 动效与反馈、慢镜、平静模式 | `world.ts`、`weaponView.ts`、`scenes/arena.ts` |
-| `game.sfx`、`game.music` | 合成音效和生成音乐 | `audio.ts` |
+| `game.sfx`、`createBrowserAudio` | 合成音效与分场配乐 | `audio.ts` |
 
 ## 制作过程
 

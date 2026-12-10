@@ -6,6 +6,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
+import { builtinEngineVersion } from '../server/engine-versions.mjs';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
 // QR success fixtures bind a local test socket without requiring a physical LAN adapter.
@@ -402,6 +403,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     const bootRes = await fetch(`${app.url}/api/bootstrap`);
     assert.equal(bootRes.status, 200);
     const boot = await bootRes.json();
+    assert.equal(boot.engineVersion, builtinEngineVersion());
     assert.ok(boot.projects.length >= 4);
     const moonProj = boot.projects.find(p => p.id === 'catch-the-moon');
     assert.ok(moonProj);
@@ -1184,7 +1186,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     assert.equal(
       jsvmVerifyRes.ok,
       true,
-      `Isolated WeChat JSVM sandbox must boot Egret 7.0.6 with 0 errors: ${JSON.stringify(jsvmVerifyRes.report?.errors)}`
+      `Isolated WeChat JSVM sandbox must boot Egret 7 with 0 errors: ${JSON.stringify(jsvmVerifyRes.report?.errors)}`
     );
     assert.equal(jsvmVerifyRes.report.adapterMounted, true);
     assert.equal(

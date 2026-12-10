@@ -111,7 +111,8 @@ export function heroIntent(s: GameState, i: CombatInput, events: CombatEvent[]) 
         if (s.heroActionFrame <= duration) {
             if (i.dodge && s.heroActionFrame > duration - rules.dodgeCancel && dodge(s, i, events))
                 return;
-            if (s.heroActionFrame > duration - rules.comboBuffer) {
+            // A confirmed hit opens one follow-up slot. Recovery and stamina still gate its release.
+            if (s.swordHit || s.heroActionFrame > duration - rules.comboBuffer) {
                 const next = nextNode(current.id, i);
                 if (next)
                     s.queuedNode = next;

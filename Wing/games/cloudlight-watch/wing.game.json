@@ -147,7 +147,8 @@
       "label": "六棱琥珀晶核悬在三只铜爪之间",
       "kind": "model3d",
       "rig": false,
-      "prompt": "六棱琥珀晶核悬在三只铜爪之间，光照出切面和两层深色石台。 参照风格页，低多边形硬切面和冷暖光。"
+      "prompt": "晶莹剔透的蜜糖金晶核，三片白瓷羽翼与铜环，青瓷与黄铜叠座。",
+      "file": "assets/crystal.glb"
     },
     {
       "id": "plot",
@@ -293,6 +294,24 @@
         "save"
       ],
       "prompt": "sfx-save"
+    },
+    {
+      "id": "music-harbor",
+      "kind": "audio_bgm",
+      "prompt": "Petzold · Minuet in G · harbor",
+      "file": "assets/music-harbor.wav"
+    },
+    {
+      "id": "music-vigil",
+      "kind": "audio_bgm",
+      "prompt": "Petzold · Minuet in G · vigil",
+      "file": "assets/music-vigil.wav"
+    },
+    {
+      "id": "music-beacon",
+      "kind": "audio_bgm",
+      "prompt": "Petzold · Minuet in G · beacon",
+      "file": "assets/music-beacon.wav"
     },
     {
       "id": "theme-bgm",
@@ -736,7 +755,8 @@
       "label": "负山鲸",
       "kind": "model3d",
       "rig": true,
-      "prompt": "贴地悬游的巨鲸，胸鳍外展，三块玄武岩甲、青蓝鲸腹与琥珀灯孔。低多边形冷暖切面。"
+      "prompt": "负山鲸，背生青山和松林，金眼，海蓝皮肤与象牙白的喉褶，宽胸鳍，分叉尾。整体朝前。",
+      "file": "assets/enemy-boss.glb"
     },
     {
       "id": "sfx-boss",

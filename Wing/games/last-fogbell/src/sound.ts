@@ -16,8 +16,8 @@ const recipes: Record<string, SfxRecipe> = {
   rivet:[{wave:'noise',from:490,to:115,seconds:.09,volume:.4},{wave:'triangle',from:760,to:530,seconds:.28,volume:.38}],
   reedShot:{wave:'square',from:510,to:130,seconds:.075,decay:6,noise:.25},
   dialShot:{wave:'saw',from:210,to:48,seconds:.24,decay:5,noise:.55},
-  paperClick: { wave: 'triangle', from: 420, to: 230, seconds: .055, noise: .22 },
-  cargoDrop: [{ wave: 'noise', from: 180, seconds: .06, volume: .23 }, { wave: 'sine', from: 370, to: 270, seconds: .15 }],
+  paperClick: [{wave:'noise',from:1360,to:413,seconds:.044,noise:.68,volume:.27},{wave:'triangle',from:710,to:239,seconds:.083,volume:.42}],
+  cargoDrop: [{ wave: 'noise', from: 180, seconds: .06, volume: .23 }, { wave: 'sine', from: 247, to: 85, seconds: .18 }],
   returnChime: [{ wave: 'sine', from: 349, seconds: .20 }, { wave: 'triangle', from: 523, seconds: .40, volume: .32 }],
   lostChime: [{ wave: 'triangle', from: 165, to: 130, seconds: .38 }, { wave: 'sine', from: 110, seconds: .42 }],
   shot: { wave: 'saw', from: 360, to: 69, seconds: .15, noise: .47, decay: 7 },
@@ -58,7 +58,7 @@ export function installSounds(game: Play3DGame): void {
 }
 
 const scores={
-  front:['','mystery',64,.47],home:['','calm',60,.42],
+  front:['music-streets','mystery',86,.48],home:['music-manifest','calm',107,.39],
   streets:['music-streets','mystery',66,.45],alert:['music-alert','tense',82,.24],
   bell:['music-bell','tense',60,.17],win:['music-manifest','triumph',78,.53],
   loss:['music-loss','calm',52,.38],restored:['music-restored','triumph',66,.52]
@@ -80,7 +80,11 @@ function scorePlayer(game:Play3DGame,wing:WingContext<Play3DGame>){
     watch=requestAnimationFrame(pollPause);
   }
   return async (which:Score)=>{
-    if(which===current && (scores[which][0] || game.music.mood===scores[which][1]))return;
+    if(which===current)return;
+    if(current && !wing.asset('theme-bgm') && scores[which][0]===scores[current][0]){
+      current=which;
+      return;
+    }
     current=which;
     const turn=++serial,[slot,mood,tempo,volume]=scores[which];
     const generated=()=>{
@@ -89,7 +93,7 @@ function scorePlayer(game:Play3DGame,wing:WingContext<Play3DGame>){
       return game.music.play({mood:mood as MusicMood,seed:'fog-clock-'+which,tempo});
     };
     // Wing 的全局主题替换优先；分场音乐经引擎混音器解码，可在同一出勤内交叉淡入。
-    if(!slot||wing.asset('theme-bgm')){await generated();return;}
+    if(wing.asset('theme-bgm')){await generated();return;}
     const url=wing.asset(slot)??new URL('../assets/'+slot+'.wav',import.meta.url).href;
     try{
       if(!audio){
@@ -114,7 +118,7 @@ function scorePlayer(game:Play3DGame,wing:WingContext<Play3DGame>){
       audio.mixer.playMusic(track,{volume,fade:which==='streets'?1.8:.35});
     }catch{
       sounds.delete(url);
-      if(serial===turn)await generated();
+      if(serial===turn){current=undefined;audio?.mixer.stopMusic({fade:.25});}
     }
   };
 }

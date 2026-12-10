@@ -1,5 +1,15 @@
 # 雾港借火人 · Egret Wing 模板
 
+## 7.2.0 试玩
+
+点「出航」，或在没有续航记录时从左侧拖动。按 WASD、方向键或拖动走位，靠近盐蛾看提灯引雷。进修灯营地的名册，点岑灯可看约 2.3 秒动作。支持全屏的独立触屏页会在没有「新航次」按钮时提供横屏入口。
+
+开场、折尺雾堤和岑灯的立绘分别对应 `front-pier`、`bank-floor` 和 `hero-cen`。内置岑灯在战场使用分层二维关节，交替屈膝，带动披风、线盘和提灯。替换立绘后使用创作者的图片与原有动作。其余两位角色保留原有演出。
+
+战场按每秒 30 次结算。关节在显示帧之间按真实步距插值。雾、斜光、脚下水纹与近景雨丝分层绘制，命中火花来自实际命中事件。普通接触顿帧为 18 毫秒，间隔超过 420 毫秒。减弱动态效果时关闭这组顿帧、火花和雨雾漂移。
+
+六段循环均据传统海歌《Drunken Sailor》的[1921 年公版谱](https://www.gutenberg.org/files/20774/20774-h/20774-h.htm)重新编配并渲染。原谱见 R. R. Terry 编订的《The Shanty Book》第一册第 14 曲，第 30–31 页。未采样现代录音。
+
 《雾港借火人》（Fogharbor Lamplighter）是一款横屏割草幸存者游戏。海雾吞掉了港口的钟声，末班渡船上的人只能数灯。玩家背着港里最后一盏活灯走上退潮露出的海床，在十分钟里把越聚越多的雾群引开。借火人只管走位，兵器自己出手。被击败的敌人掉落盐星，每升一级就在三张图纸里挑一张：新兵器、已持兵器的下一级、被动配件或补给。兵器升到顶级并配上对应的被动，就会进化成超武。每两分钟来一名精英，09:00 无声钟鲸浮出，到 10:00 只有灯还亮着、钟鲸也已倒下，渡船才会靠岸。航次里拾到的港币带回灯棚，可以买永久强化、雇另外两名借火人、开通第二座港。按文件清点：3 名借火人，2 座港各 5 处地标，5 圈海床，10 波各一分钟，6 种普通敌人、4 名精英和 1 个首领，7 次环潮各 240 个阵位，8 件兵器各 5 级，8 件被动各 3 级，8 种超武，3 种补给，6 种拾取物，8 个营地工位各 5 级，20 张内容表，以及 `plan.json` 中的 17 个系统。舞台为 960×540 横屏，支持键盘、手柄、触屏和鼠标。
 
 ## 高光时刻
@@ -71,7 +81,7 @@
 | `src/session.ts` | 存档（`saveGame`、`launch`、`finishGame`、`buyAtCamp`、`outfit`、`takeDraftCard`）、读档（`loadSession`）、`goto`、统计上下文 |
 | `src/autoplay.ts` | 自动试玩与平衡测试的决策：`steer`、`chooseAutoplayCard`、`autoplayRescue`、`voyagePlaybackSpeed`、`followDischarge` |
 | `src/input.ts` | 按键、手柄和浮动摇杆（`bindStick`、`movement`） |
-| `src/audio.ts`、`src/music.ts` | `prepareAudio`、`sfx`、`speakKeeper`；`playScore`（合成配乐或槽位文件） |
+| `src/audio.ts`、`src/music.ts` | `prepareAudio`、`sfx`、`speakKeeper`；`playScore` 播放场景或全局槽 |
 | `src/artSlot.ts`、`src/actorArt.ts` | 按美术组取图（`wing.asset`）和演员（`wing.slot2d`） |
 | `src/scenes/screens.ts` | 注册 `title`、`replace`、`camp`、`roster`、`chart` 和 `end` |
 | `src/scenes/field.ts` | 注册 `field`：固定步长循环、把事件变成声音和动作、绘制、自动试玩的速度 |
@@ -175,7 +185,7 @@
 | `evolutions` | 8 | 一种超武 | `id`、`weapon`、`passive`、`zh`、`en`、`slot`、`damage`、`cooldown`、`range`、`targets`、`pierce`、`radius`、`secondRadius`、`interval`、`duration`、`lanes`、`laneSpacing`、`firstDamage`、`strongDamage`、`chargeSeconds` |
 | `metaUpgrades` | 8 | 一个营地工位 | `id`、`zh`、`en`、`slot`、`stat`、`amount`、`basePrice`、`maxRank`、`unit`、`statZh`、`statEn`；可选 `atTicketDesk` |
 | `soundEffects` | 46 | 一个合成音效 | `id`、`recipe` |
-| `scores` | 9 | 一段合成配乐 | `id`、`mood`、`tempo`、`seed`、`intensity`；可选 `slot` |
+| `scores` | 9 | 一项场景曲配置 | `id`、`mood`、`tempo`、`seed`、`intensity`；`slot` |
 
 `runRules` 的列按用途分组：时钟与身体（`duration`、`hp`、`accelSeconds`、`brakeSeconds`、`heroRadius`、`contactGrace`、`hitFlash`、`knockback`、`eliteKnockback`、`bossKnockback`、`maxWalkSpeed`、`minCooldownFactor`），盐星与升级（`absorbRadius`、`gemStartSpeed`、`gemTopSpeed`、`gemAcceleration`、`gemCap`、`levelBase`、`levelStep`、`lateLevelStart`、`lateLevelStep`、`slowSeconds`、`slowFactor`、`weaponSlots`、`passiveSlots`），敌群（`foeCap`、`strongCap`、`spawnMargin`、`openingEnemy`、`openingX`、`openingY`、`formationReserveSeconds`、`formationTelegraph`、`formationSafeRadius`、`formationLaneHalfWidth`、`formationSpacing`、`netSpacing`、`bossEnrageFraction`），进化与放电（`evolutionZoomAt`、`evolutionZoom`、`evolutionSlow`、`evolutionReleaseAt`、`evolutionEnd`、`chargeThreshold`、`chargeStrongRange`、`chargeWindup`、`chargeSweep`、`pressureRadius`、`galaxySeconds`），金钱与救援（`winBonus`、`coinChance`、`dropCellSize`、`reviveHpFraction`、`reviveProtection`、`reviveRadius`），开场与自动试玩（`tutorialDistance`、`tourSeed`、`returnSeed`）。从 L 级升到下一级所需经验为 `levelBase + levelStep × (L − 1) + lateLevelStep × max(0, L − lateLevelStart)²`，即 6、10、14……直到 22 级，此后增长更快。
 
@@ -254,7 +264,7 @@
 1. 在 `maps` 中加一行：`id`、名称、内圈的 `width` 和 `height`、`expandEvery`、`expandWidth`、`expandHeight`、`rings`、`price`，图片 `sky`（远景）、`floor`（镜像平铺）和 `chart`（海图页上的图），`music`（`scores` 的编号）、`spawnRotation`（0、90、180 或 270）、`leadingSides`、`stepSound`、`washColor`、`washAlpha`、`routeZh`/`routeEn`，可选 `atTicketDesk`。
 2. 加上它的 `landmarks`：`map`，以中心为原点的 `x`、`y`，`radius`（0 可穿行，否则对借火人和所有敌人都是实心圆），`ring`（潮退到第几圈时露出），`slot`（`mark-<name>`），`chartPin`（在海图上的位置，按 950×540 的画幅），`artWidth`，`artOffsetY`。环潮阵位会避开实心地标。
 3. 借火人走远后渐渐变亮的出航盘只认 `scenes/shore.ts` 里的 `mark-station` 和 `mark-track` 两个槽。海图页每页两座港。
-4. 需要新配乐时，在 `scores` 中加一行（`mood`、`tempo`、`seed`、`intensity`），要用录制的循环曲，就在它的 `slot` 里写一个名为 `bgm-<name>` 的 `audio_bgm` 槽。
+4. 新曲目在 `scores` 中填写场景和节拍，将 `slot` 指向名为 `bgm-<name>` 的 `audio_bgm` 文件槽。
 5. 调大 `plan.json` 里的 `maps` 和 `landmarks`；`tests/maps.test.ts` 展示了对船坞的检查。
 
 ### 新增或替换图片、声音
@@ -263,7 +273,7 @@
 2. 代码经由 `wing.asset`、`wing.slot2d` 和 `game.image` 取图。`artSlot.ts` 和 `actorArt.ts` 把每个美术组的前缀写成字面量，因为 Wing 导出可编辑模板时会读取这些美术组：`gear-`、`part-`、`super-`、`supply-`、`bench-`、`chart-`、`bank-`、`dock-`、`gem-`、`mark-`，演员为 `hero-`、`foe-`、`elite-`、`boss-`、`purse-`。其他名字走最后一个分支也能加载；新图片能归入哪个美术组就用哪个组的名字。
 3. `tests/release.test.ts` 检查每个表格里的 `slot` 以及每座港的 `sky`、`floor`、`chart` 都已声明为 `sprite2d`，并检查图标是 PNG。`node checks/release-media.mjs` 则检查随附的文件本身：512×512 的图标、十二个 WAV 配音和六首 OGG 循环曲。
 4. 音效是 `soundEffects` 中的 46 个配方，用 `game.sfx.define` 定义。每个配方都由一个 `audio_sfx` 槽的 `sounds` 列出（`sfx-wire` 对应 `chain`，`sfx-step` 对应 `bank`，`sfx-dock-step` 对应 `dock`）；在槽里放文件即替换对应的合成音。测试会核对每个配方都有槽。
-5. 音乐：每个时刻播放 `scores` 中的一行。标题是 `front`，灯棚和名册、海图是 `camp`，海床上是该港自己的配乐，有精英在场时是 `surge`，钟鲸预告起是 `whale`，续灯面板是 `lost`，收据按结局为 `won`、`missing` 或 `lost`。其中七行指定了 `audio_bgm` 槽，六个槽附带 OGG 循环曲（`bgm-bank`、`bgm-dock`、`bgm-surge`、`bgm-whale`、`bgm-berth`、`bgm-fog`），`playScore` 用它代替合成配乐，文件出错时退回合成。`theme-bgm` 默认为空：放进文件后，它会在整个会话里替换游戏的全部音乐，因为 Wing 会全程播放任何以 `-bgm` 结尾的槽。新的分时刻槽请命名为 `bgm-<name>`，以免变成全程配乐。
+5. 音乐：每个时刻播放 `scores` 中的一行。标题是 `front`，灯棚和名册、海图是 `camp`，海床上是该港自己的配乐，有精英在场时是 `surge`，钟鲸预告起是 `whale`，续灯面板是 `lost`，收据按结局为 `won`、`missing` 或 `lost`。九种状态共用六个 OGG 循环。全局槽 `theme-bgm` 优先，读取失败就回到场景曲，两者都不可用时保留音效。重新调校了 46 项音效，保留原有 12 句双语语音。
 6. 语音：十二个 `audio_voice` WAV，中英各一套。`speakKeeper` 在出航时播放 `voice-<keeper>-out`，每次进化时播放 `-fuse`，英文界面加 `-en`；语音音量为零时不播放。
 
 ### 调整数值并验证
@@ -330,7 +340,7 @@
 | 界面 | `harborTheme` 经 `wing.ui.theme` 生效，`fitShellViews` 重排 Wing 对话框，每个画面一个主操作，不可用的按钮说明原因 |
 | 手机 | 左半屏浮动摇杆，另一根手指可随时暂停，次要按钮高 76 单位，横屏 |
 | 新手 | 移动按键提示显示到借火人走满 12 单位或满 9 秒；底部依次显示出航台词、自动迎敌说明和拾星提示 |
-| 音乐与音效 | 九段合成配乐、六首录制循环曲、一个留空的 `theme-bgm` 供全程配乐使用、46 个各有槽位的合成音效、十二句配音 |
+| 音乐与音效 | 9 种场景，6 段海歌改编，46 个独立音效，12 句配音 |
 | 减少动态效果 | `game.reducedMotion`，来自 Wing 的设置或系统偏好：镜头不动、铜印静止，不画放电电网、光环、星尾和击杀数字，不震屏、不顿帧 |
 | 制作人员 | `credits` 表写明 AI，并为创作者留出署名 |
 | 商店页 | `release.json`：版本 1.0.0、名称、简介、正文、每种语言六个关键词 |
@@ -368,11 +378,11 @@
 | `game.browser.pointer`、`game.keys`、`game.pointer`、`game.onTap`、`game.hints` | 不抢点按的摇杆、按键与手柄、点按、按键提示 | `input.ts`、各画面、`scenes/fieldHud.ts` |
 | `game.view`、`game.world`、`game.ui`、`clipRect` | 镜头、世界层与界面层、海床边缘 | `scenes/field.ts`、`scenes/shore.ts` |
 | `game.tween`、`burst`、`shake`、`hitStop`、`flash`、`toast` | 动效与反馈 | 各画面 |
-| `game.sfx`、`game.music` | 合成音效与配乐 | `audio.ts`、`music.ts` |
+| `game.sfx`、`game.music` | 音效与音乐音量 | `audio.ts`、`music.ts` |
 | `game.timeScale`、`game.random`、`game.reducedMotion` | 自动试玩速度、新航次的种子、减少动态效果 | `scenes/field.ts`、`session.ts` |
 | `game.show` | 按舞台单位显示 Wing 对话框 | `scenes/shellViews.ts` |
 | `game.sprite`、`text`、`rect`、Graphics | 绘制 | 各画面 |
 
 ## 制作过程
 
-《雾港借火人》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），依据保存在同一文件 `brief` 字段里的书面需求，基于 Egret Engine 7.0.6。智能体编写了设计文档（`design.md`）和九个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成），每个里程碑都对照规则测试和平衡测试构建，并在浏览器试玩中检查（截图在 `.wing/shots/`）。`design.md` 的验收一节按时间记录了每个里程碑的实测结果，也写明了尚未完成的验收；`checks/` 保存了其中提到的素材、浏览器和设备检查。同一个智能体以风格板 `assets/style.jpg` 为基准绘制了图片，编写了音效和配乐配方以及六首循环曲，并合成了中英两种语言的十二句配音。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。
+首版记录。《雾港借火人》在 Egret Wing 工作室中由 AI 智能体制作，即在本机运行的 OpenAI Codex CLI（见 `wing.project.json` 的 `synthesizedBy`），依据保存在同一文件 `brief` 字段里的书面需求，基于 Egret Engine 7.0.6。智能体编写了设计文档（`design.md`）和九个里程碑的计划（`plan.json`，在 `wing.project.json` 中均已标记完成），每个里程碑都对照规则测试和平衡测试构建，并在浏览器试玩中检查（截图在 `.wing/shots/`）。`design.md` 的验收一节按时间记录了每个里程碑的实测结果，也写明了尚未完成的验收；`checks/` 保存了其中提到的素材、浏览器和设备检查。同一个智能体以风格板 `assets/style.jpg` 为基准绘制了图片，编写了首版音效和配乐配方，并合成了中英两种语言的十二句配音。代码、美术和文字与 Egret Wing 的其余部分一样，采用 Apache-2.0 许可。

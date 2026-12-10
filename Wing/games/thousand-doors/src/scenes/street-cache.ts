@@ -15,7 +15,7 @@ async function bake(game:PlayGame,url:string,density:number) {
   const g=sheet.getContext('2d');
   if(!g) throw new Error('无法铺开画纸');
   g.drawImage(print,0,0,sheet.width,sheet.height);
-  g.fillStyle='rgba(7,20,36,0.46)';
+  g.fillStyle='rgba(7,20,36,0.32)';
   g.fillRect(0,0,sheet.width,sheet.height);
   // 用引擎上传这一次套印的静景，复用纹理租约；转轴、纸兽与灯芯另画，换场时才交还旧纹理。
   return game.browser.textureFromCanvas(sheet);

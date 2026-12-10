@@ -29,6 +29,7 @@ function button(wing: WingContext, game: PlayGame, id: string, y: number, tap: (
     () => { sfx(game, 'ui'); tap(); });
 }
 
+let turnPage: (dt:number)=>void = ()=>{};
 function title(game: PlayGame, wing: WingContext): void {
   const leaf = page(game, wing, 'front-desk');
   // A save from another edition of the tables (a clone that changed its seats or slips) is read only once it
@@ -39,16 +40,56 @@ function title(game: PlayGame, wing: WingContext): void {
   const unreadable = stored && !scroll;
   const unfinished = !!scroll && scroll.phase !== 'end';
   music(game, 'front');
-  rule(game, leaf, 35, 69, 34);
-  fitLine(game,leaf,unfinished?seatName(wing,scroll.encounterIndex):wing.text('firstSeat',{place:localized(data.stages.find(row=>row.id===data.encounters[0].stageId)!,wing)}),80,69,333,17,gold);
-  fitLine(game, leaf, wing.text('title'), 33, 125,389,wing.language === 'zh' ? 61 : 46, pale, 'left', true);
-  words(game, leaf, wing.text('subtitle'), 37, 184, 19, 0xe9d9b9);
+  // Keep the moon, the crane and the first choice visible at once.
+  game.sprite(g => {
+    g.beginLinearGradientFill(0,0,0,211,[
+      {offset:0,color:0x07192a,alpha:.85},{offset:.58,color:0x11293a,alpha:.65},
+      {offset:1,color:0x163541,alpha:0}
+    ]).drawRect(0,0,450,211).endFill();
+    g.beginLinearGradientFill(0,356,0,800,[
+      {offset:0,color:0x041f2a,alpha:0},{offset:.29,color:0x032929,alpha:.90},
+      {offset:1,color:0x031e22,alpha:.97}
+    ]).drawRect(0,356,450,444).endFill();
+  },leaf);
+  const petals = game.reducedMotion ? [] : Array.from({length:16},(_,i)=>
+    game.sprite(g=>{
+      const r = i%4===0 ? 4.4 : 2.6;
+      g.beginFill(i%3 ? 0xffddba : 0xe67b58,.91).drawEllipse(-r,-r*.5,2*r,r).endFill();
+      g.beginFill(0xfff1cb,.8).drawCircle(r*.6,0,.7).endFill();
+    },leaf));
+  let breeze=0;
+  turnPage = dt => {
+    breeze+=dt;
+    petals.forEach((p,i)=>{
+      const u=(i*.618+breeze*(.065+.018*(i%3)))%1;
+      p.x=14+(i*153)%407+Math.sin(u*5+i*3)*37-u*23;
+      p.y=86+u*383;
+      p.alpha=Math.sin(u*Math.PI);
+      p.rotation=u*300+i*39;
+      p.scaleY=.25+.75*Math.abs(Math.sin(u*7+i));
+    });
+  };
+  rule(game, leaf, 32, 38, 33);
+  fitLine(game,leaf,unfinished?seatName(wing,scroll.encounterIndex):wing.text('firstSeat',{place:localized(data.stages.find(row=>row.id===data.encounters[0].stageId)!,wing)}),78,38,333,16,gold);
+  fitLine(game, leaf, wing.text('title'), 28, 91,394,wing.language === 'zh' ? 61 : 46, pale, 'left', true);
+  words(game, leaf, wing.text('subtitle'), 34, 146, 18, 0xe9d9b9);
   if(!unfinished){
-    plate(game,leaf,225,237,402,65,0x192a26,.85,undefined,3);
-    if(wing.language==='zh') fitLine(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),225,237,368,19,pale,'center');
-    else paragraph(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),39,225,368,19,pale,wing.language,22);
+    plate(game,leaf,225,wing.language==='zh'?185:193,404,wing.language==='zh'?32:52,0x10242a,.78,undefined,3);
+    if(wing.language==='zh') fitLine(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),225,185,372,17,pale,'center');
+    else paragraph(game,leaf,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),34,181,384,17,pale,wing.language,21);
   }
-  plate(game,leaf,225,unfinished?500:523,408,unfinished?214:202,0x172623,.88,0x907650);
+  const rail=unfinished?419:449;
+  if (unfinished) plate(game,leaf,225,501,410,212,0x071f23,.8,undefined,3);
+  if (!unfinished && !scroll && wing.language==='zh') {
+    rule(game,leaf,58,rail,91);
+    rule(game,leaf,301,rail,91);
+    game.sprite(g=>{
+      for(const x of [154,296]){
+        g.beginFill(gold).moveTo(x,rail-4).lineTo(x+4,rail).lineTo(x,rail+4)
+          .lineTo(x-4,rail).lineTo(x,rail-4).endFill();
+      }
+    },leaf);
+  }
   const invitation=unfinished?text(wing,'front_saved'):scroll?text(wing,'front_previous',{n:scroll.clearedEncounters}):wing.text('pickVerse');
   fitLine(game,leaf,invitation,225,unfinished?419:451,378,22,gold,'center',true);
   const fresh = async (id?: string) => {
@@ -58,10 +99,13 @@ function title(game: PlayGame, wing: WingContext): void {
   };
   const cards=unfinished && scroll.hand.length?scroll.hand.slice(0,3):data.runRules[0].openingCards;
   cards.forEach((id, i) => {
+    const backing = plate(game,leaf,112+i*113,(unfinished?500:538)+(i===1?-6:0),
+      95,99,0x030e10,.7,0xab7745);
+    backing.rotation=(i-1)*6;
     const card = slip(game, wing, leaf, id, false);
     card.x = 112 + i * 113;
     card.y = (unfinished?495:533) + (i === 1 ? -6 : 0);
-    card.rotation = (i - 1) * 4;
+    card.rotation = (i - 1) * 6;
     game.onTap(card, () => { if (unfinished) resume(game,wing); else void fresh(id); },
       { name: (unfinished?wing.text('resumeSeat')+' · ':'')+cardName(wing,id) });
     const rest = card.y;
@@ -307,7 +351,7 @@ export function registerScreens(wing: WingContext): void {
   registerJournal(wing);
   const focusedControl=()=>document.activeElement?.closest('button,[role="button"]');
   wing.scenes.register('title',{pause:false,front:{resume,y:frontRowY},label:wing.text('title'),setup:title,
-    update(_dt,game,w){if(!readingQuestion() && !focusedControl() && game.keys.pressed('enter','space')) {
+    update(dt,game,w){turnPage(dt); if(!readingQuestion() && !focusedControl() && game.keys.pressed('enter','space')) {
       const saved=w.progress.has('auto')?w.progress.load('auto'):null;
       if(isRestorable(saved) && saved.phase!=='end') resume(game,w);else startRun(game,w);
     }}});

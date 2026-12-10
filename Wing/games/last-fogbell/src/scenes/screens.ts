@@ -51,10 +51,11 @@ let releaseMenuModels:(()=>void)|undefined;
 export function registerScreens(w:Wing) {
   releaseMenuModels?.();
   let street:ReturnType<typeof createStreet>|null=null;
+  let moveWeather=(_seconds:number)=>{};
   let frontClock=0,walked=0,managed=false,frontWall=0;
   const frontPose={x:0,z:6,angle:Math.PI};
   let file: ReturnType<typeof titleSave> = null;
-  function disposeFront(){street?.dispose();street=null;}
+  function disposeFront(){moveWeather=()=>{};street?.dispose();street=null;}
   function depart(){
     if(managed)return;
     managed=true;
@@ -79,22 +80,55 @@ export function registerScreens(w:Wing) {
       disposeFront();managed=false;frontClock=0;walked=0;g.timeScale=1;
       Object.assign(frontPose,content.maps[0].spawn,{angle:Math.PI});
       street=createStreet(g,w,true,frontPose);
-      shade(g,365);
-      seal(g,49,46);
-      label(g,w.text('registry'),80,35,16,gold);
-      line(g,32,77,253);
-      label(g,w.text('gameName'),30,97,w.ui.tokens.font.display,paper,g.ui,true);
+      const portrait=group(g);
+      portrait.touchEnabled=false;
+      void pic(g,art(w,'portrait-foldlamp'),168,161,407,407,portrait);
+      const rain=group(g);
+      rain.touchEnabled=false;
+      const reduced=g.reducedMotion;
+      if(!reduced){
+        // A single repeatable strip. Only its transform changes during the storm.
+        g.sprite(p=>{
+          for(let i=0;i<102;i++){
+            const x=(i*257)%1058, y=(i*89)%540, h=8+(i*23)%30;
+            p.lineStyle(i%3===0?1.3:.7,0xc1eaff,.09+(i%4)*.035);
+            for(const k of [-540,0])p.moveTo(x-k*.12,y+k).lineTo(x-(k+h)*.12,y+k+h);
+          }
+        },rain);
+      }
+      moveWeather=seconds=>{
+        if(reduced)return;
+        rain.y=(seconds*390)%540;
+        rain.x=-rain.y*.12;
+      };
+      g.sprite(p=>{
+        p.beginLinearGradientFill(0,126,0,422,[
+          {offset:0,color:0x061323,alpha:0},{offset:.4,color:0x061323,alpha:.88},
+          {offset:1,color:0x061323,alpha:.94}
+        ]).drawRect(0,126,366,414).endFill();
+        p.beginLinearGradientFill(366,0,494,0,[
+          {offset:0,color:0x061323,alpha:.72},{offset:1,color:0x061323,alpha:0}
+        ]).drawRect(366,233,128,307).endFill();
+        p.beginFill(gold).drawRect(28,188,5,21).endFill();
+        p.beginFill(0x97d6ea,.72).drawRect(30,318,278,1).endFill();
+        for(let i=0;i<9;i++)p.beginFill(gold,.86).drawRect(278+i*8,192,4,12).endFill();
+      },g.ui);
+      const stencil=(s:string,x:number,y:number,size:number,color:number,width:number)=>{
+        const text=g.text(s,{x,y,size,color,layer:g.ui,bold:true,fontFamily:'Microsoft YaHei UI'});
+        if(text.width>width)text.scaleX=text.scaleY=width/text.width;
+        return text;
+      };
+      stencil(w.text('registry'),42,187,18,gold,215);
+      stencil(w.text('gameName'),24,214,59,paper,330);
+      stencil(w.text('frontGoal'),30,287,18,muted,321);
       file=w.autoplay?null:titleSave(w.progress);
       const district=content.maps.find(m=>m.id===(file?.active?file.currentDistrictId:file?.selectedDistrictId))??content.maps[0];
       const site=file&&!file.active?w.text('home'):district[w.language];
-      line(g,35,235,294);
-      label(g,w.text(file?'logLastEntry':'entryTag'),35,251,18,gold);
-      label(g,site,34,280,26,paper,g.ui,true);
-      label(g,w.text('frontGoal'),35,173,17,muted);
+      stencil(w.text(file?'logLastEntry':'entryTag')+'   /   '+site,30,328,20,gold,310);
       if(!file){
-        label(g,w.text('lampTip'),35,350,18,muted);
+        stencil(w.text('lampTip'),30,371,17,muted,319);
         button(g,w,'depart',800,462,246,depart,'primary');
-      }else button(g,w,'newRun',125,352,182,()=>void freshStart(g),'text');
+      }else button(g,w,'newRun',824,353,202,()=>void freshStart(g),'text');
       playScore(g,w,'front');
       frontWall=performance.now();
     },
@@ -102,7 +136,7 @@ export function registerScreens(w:Wing) {
       if(g.asking)return;
       const now=performance.now();
       const advance=w.autoplay?(document.hidden?0:Math.max(0,Math.min(.5,(now-frontWall)/1000))):dt;
-      frontWall=now;frontClock+=advance;
+      frontWall=now;frontClock+=advance;moveWeather(frontClock);
       const axis=g.keys.axis(),right=g.keys.look();
       if(axis.x||axis.y){
         const step=Math.min(dt,.08)*content.salvager.walk;

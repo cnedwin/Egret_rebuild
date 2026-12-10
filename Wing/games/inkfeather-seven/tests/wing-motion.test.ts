@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { menuPilot, steer } from '../src/autoplay.ts';
+import { dashInputTick } from '../src/movement.ts';
 import { step, type MoveInput } from '../src/rules.ts';
 import { wound } from '../src/enemyContact.ts';
 import { newProfile, report, restore, snapshot, type Run } from '../src/state.ts';
@@ -187,4 +188,25 @@ test('自动菜单依次点击真实可达按钮；结尾停在战报、重开�
   menuPilot('end', { scroll: () => assert.fail('tour completed') })(3);
   menuPilot('title', { chart: () => walked.push('restart') })(1);
   assert.equal(walked.at(-1), 'restart');
+});
+
+test('羽闪只在最后 100 毫秒暂存一次按键，回充和锁向均结束才可触发', () => {
+  const r = quietRun(), hz = c.rules.ticksPerSecond;
+  assert.equal(dashInputTick(r, hz), r.tick + 1);
+  step(r, c, { ...still, dash: true });
+  assert.equal(dashInputTick(r, hz), 0);
+  advance(r, r.dashUntil - r.tick - 6);
+  const chained = dashInputTick(r, hz);
+  assert.equal(chained, r.dashUntil);
+  while (r.tick < chained + 2) step(r, c, { ...still, dash: r.tick + 1 === chained });
+  assert.equal(r.dashCount, 2);
+  assert.equal(dashInputTick(r, hz), 0);
+  advance(r, r.dashRechargeAt - r.tick - 7);
+  assert.equal(dashInputTick(r, hz), 0);
+  advance(r, 1);
+  const fresh = dashInputTick(r, hz);
+  assert.equal(fresh, r.dashRechargeAt);
+  advance(r, 5);
+  assert.equal(step(r, c, { ...still, dash: true })[0].kind, 'dash');
+  assert.equal(r.dashCount, 3);
 });

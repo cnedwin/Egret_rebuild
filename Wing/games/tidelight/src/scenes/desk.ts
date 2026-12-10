@@ -33,6 +33,42 @@ export function saveGame(wing: WingContext): boolean {
   return wing.autoplay ? wing.progress.save('preview',snapshot()) : wing.progress.save('auto',snapshot());
 }
 
+/** The first mirror floats in the harbor. Only the scenery moves: the real
+ * lamp, crystal and all hit targets stay on their original optical cells. */
+function harborLight(game: PlayGame, layer: ReturnType<typeof backdrop>) {
+  const fan = game.sprite(g => {
+    g.beginLinearGradientFill(0, 0, 310, 0, [
+      {offset:0, color:0xffe8a2, alpha:.88},
+      {offset:1, color:0xffe8a2, alpha:0}
+    ]).moveTo(0, -4).lineTo(315, -42).lineTo(315, 42).lineTo(0, 4).endFill();
+    g.beginFill(0xfff3c8, .95).drawCircle(0, 0, 6).endFill();
+  }, layer);
+  fan.x = 45;
+  fan.y = 180;
+  const crests = Array.from({length: 3}, (_, i) => {
+    const line = game.sprite(g => {
+      for (const [x, y, width] of [[0, 0, 95], [68, 6, 50], [148, 0, 17]]) {
+        g.beginFill(0xb4f1ff, .62).drawRoundRect(x, y, width, 2, 1).endFill();
+      }
+    }, layer);
+    line.y = 291 + i * 102;
+    return line;
+  });
+  let arrival = 0;
+  return (time: number, dt: number) => {
+    // Keep the beacon off the receiver until the player has solved the path.
+    arrival = state.won ? Math.min(1, arrival + dt * 3) : 0;
+    const phase = game.reducedMotion ? 0 : time;
+    const idle = -7 + 4 * Math.sin(phase * .92);
+    fan.rotation = game.reducedMotion ? -7 : idle + (18 - idle) * arrival;
+    for (const [i, crest] of crests.entries()) {
+      const a = phase * 1.5 + i * 2.4;
+      crest.x = (i === 1 ? 265 : 142) + 13 * Math.sin(a);
+      crest.alpha = .32 + .18 * Math.cos(a);
+    }
+  };
+}
+
 export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go: (scene: string) => void, resume:()=>void): DeskControls {
   const level = currentLevel();
   const awaitingContinue = front && state.won;
@@ -59,19 +95,39 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const returnText = chapter?.[en?'returnEn':'returnZh'] || t('cleared');
   const developText = chapter?.[en?'developEn':'developZh'] || t('cleared');
   const text = (key: string) => t(key);
-  backdrop(game, wing, level.chapter);
-  const heading=front ? t('title') : level[en ? 'en' : 'zh'];
-  label(game, chapter?.[en?'headerEn':'headerZh'] || t('introChapter'), 20, 4, 17, brass);
-  label(game,heading,20,26,front ? theme.font.display : theme.font.title,cream,'left',true);
+  const shore = backdrop(game, wing, level.chapter);
+  const openWater = front && level.demo === 'first' && level.chapter === 'harbor' &&
+    level.size === 5 && level.mirrors.length === 1 && !level.mirrors[0].portable;
+  const beam = openWater ? harborLight(game, shore) : undefined;
+  const header = chapter?.[en ? 'headerEn' : 'headerZh'] || t('introChapter');
+  const heading = front ? t('title') : level[en ? 'en' : 'zh'];
+  if (openWater) {
+    // Offset paper layers keep the title legible over the night sky.
+    label(game, header, 225, 7, 17, brass, 'center');
+    label(game, heading, 227, 30, 46, 0x14204d, 'center', true);
+    label(game, heading, 225, 27, 46, cream, 'center', true);
+  } else {
+    label(game, header, 20, 4, 17, brass);
+    label(game, heading, 20, 26, front ? theme.font.display : theme.font.title, cream, 'left', true);
+  }
+  const statusY = openWater ? 104 : 80;
+  if (front) {
+    game.sprite(g => {
+      g.beginFill(0x142859, .73).drawRoundRect(16, statusY - 16, 418, 32, 16).endFill();
+      g.lineStyle(1, 0xb7e7ff, .4);
+      for (const x of [184, 318]) g.moveTo(x, statusY - 9).lineTo(x, statusY + 9);
+    }, game.ui);
+    art(game, wing, 'ui-star', 337, statusY, 18, 18, game.ui);
+  }
   const name = t('lit', {n:state.trace.lit.length,total:level.targets.length});
-  const chapterLine = label(game, level.id+'  ·  '+name, 20, 71, 17);
-  const moves = label(game, t('steps',{n:state.moves}), 302, 71, 17, cream, 'right', true);
-  label(game, t('par', {n:level.par}), 431, 71, 17, brass, 'right');
+  const chapterLine = label(game, level.id+'  ·  '+name, 30, statusY - 9, 17);
+  const moves = label(game, t('steps',{n:state.moves}), 302, statusY - 9, 17, cream, 'right', true);
+  label(game, t('par', {n:level.par}), 421, statusY - 9, 17, brass, 'right');
   const board = createBoard(game, wing, {cell:pressCell, drop:(from,to) => {
     if(state.board.some(piece=>piece.cell===from && piece.kind==='stone')) pushStone(from,to);
     else movePiece(from,to);
-  }});
-  panel(game, 225, 568, 420, 54, 0x0b222b, .94);
+  }}, openWater);
+  panel(game, 225, 568, 420, 54, 0x142857, .91);
   const notices=Array.from({length:3},()=>label(game,'',225,560,17,cream,'center'));
   let shownNotice: string | null = null;
   function setNotice(message: string) {
@@ -89,7 +145,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       if(node.visible) node.y=positions[i];
     }
   }
-  setNotice(hint);
+  setNotice(awaitingContinue ? t('cleared') : hint);
   const hasTray = level.mirrors.some(p => p.portable);
   const barY = 706;
   const tools = [
@@ -155,7 +211,8 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   for(const cell of [...level.walls,...level.sockets,...(level.prismSockets??[]),
       ...(level.portals??[]).flat(),...(level.rails??[]).flat()]) readableCells.add(cell);
   function actionName() {
-    if(savedFront || awaitingContinue) return t('continue');
+    if(awaitingContinue) return t('viewResult');
+    if(savedFront) return t('continue');
     if(state.won) return t('cleared');
     const piece=state.board.find(p=>p.cell===focus);
     if(selected!==null) {
@@ -234,7 +291,18 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       const gain = state.records[level.id].stars - priorStars;
       const lastCrystal = boardCellCenter(state.trace.lit.find(cell=>!previouslyLit.includes(cell)) ?? level.targets[0].cell,level.size);
       if(!game.reducedMotion) {game.hitStop(setting(wing,'crystalStop'));game.shake(setting(wing,'crystalShake'),setting(wing,'shakeDuration'));}
-      if(gain>0) wing.juice.popup(Math.max(76,Math.min(374,lastCrystal.x)),lastCrystal.y-24,t('starGain',{n:gain}),
+      if (openWater && gain > 0 && !game.reducedMotion) {
+        // Let the player follow each star from the crystal to the score.
+        for (let i = 0; i < gain; i++) {
+          const star = art(game, wing, 'ui-star', lastCrystal.x, lastCrystal.y, 32, 32, game.ui);
+          const offset = i - (gain - 1) / 2;
+          game.tween(star)
+            .to({x: lastCrystal.x + offset * 42, y: lastCrystal.y - 69 + 10 * Math.abs(offset)}, .24, 'quadOut')
+            .to({y: lastCrystal.y - 77 + 10 * Math.abs(offset)}, .21 + .08 * i, 'quadOut')
+            .to({x: 337, y: statusY, scaleX: .48, scaleY: .48, alpha: .12}, .28, 'quadOut');
+          game.after(.8 + .08 * i, () => {if (!star.isDisposed) game.remove(star);});
+        }
+      } else if(gain>0) wing.juice.popup(Math.max(76,Math.min(374,lastCrystal.x)),lastCrystal.y-24,t('starGain',{n:gain}),
         {size:theme.font.caption,color:brass,rise:game.reducedMotion ? 0 : 26});
       wing.emitEvent('milestone', level[en?'en':'zh']);
       wing.emitEvent('win',level[en?'en':'zh']);
@@ -360,6 +428,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       return;
     }
     elapsed+=dt; noteTime-=dt;
+    beam?.(elapsed, dt);
     if(shownHint!==state.hintAction) {
       shownHint=state.hintAction;hintText=hintInstruction(wing);noteTime=0;
     }

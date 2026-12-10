@@ -5825,33 +5825,51 @@
         "id": "select",
         "recipe": [
           {
-            "wave": "triangle",
-            "from": 864,
-            "to": 703,
-            "seconds": 0.045,
-            "volume": 0.34,
+            "wave": "noise",
+            "from": 1860,
+            "to": 650,
+            "seconds": 0.018,
+            "volume": 0.32,
             "decay": 4
           },
           {
             "wave": "triangle",
-            "from": 577,
-            "to": 421,
-            "seconds": 0.065,
-            "volume": 0.36,
+            "from": 470,
+            "to": 233,
+            "seconds": 0.08,
+            "volume": 0.28,
+            "decay": 6
+          },
+          {
+            "wave": "noise",
+            "from": 1450,
+            "to": 480,
+            "seconds": 0.068,
+            "volume": 0.18,
             "decay": 4
           }
         ]
       },
       {
         "id": "step",
-        "recipe": {
-          "wave": "noise",
-          "from": 165,
-          "to": 120,
-          "seconds": 0.035,
-          "volume": 0.09,
-          "decay": 4
-        }
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 825,
+            "to": 230,
+            "seconds": 0.024,
+            "volume": 0.15,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 238,
+            "to": 130,
+            "seconds": 0.044,
+            "volume": 0.1,
+            "decay": 4
+          }
+        ]
       },
       {
         "id": "jump",
@@ -5866,14 +5884,24 @@
       },
       {
         "id": "land",
-        "recipe": {
-          "wave": "triangle",
-          "from": 155,
-          "to": 65,
-          "seconds": 0.095,
-          "volume": 0.36,
-          "decay": 4
-        }
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 1010,
+            "to": 310,
+            "seconds": 0.036,
+            "volume": 0.17,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 182,
+            "to": 74,
+            "seconds": 0.091,
+            "volume": 0.28,
+            "decay": 4
+          }
+        ]
       },
       {
         "id": "light",
@@ -5899,25 +5927,53 @@
       },
       {
         "id": "hit",
-        "recipe": {
-          "wave": "square",
-          "from": 176,
-          "to": 72,
-          "seconds": 0.09,
-          "volume": 0.29,
-          "decay": 4
-        }
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 2100,
+            "to": 260,
+            "seconds": 0.026,
+            "volume": 0.38,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 176,
+            "to": 65,
+            "seconds": 0.096,
+            "volume": 0.35,
+            "decay": 4
+          }
+        ]
       },
       {
         "id": "finish-hit",
-        "recipe": {
-          "wave": "triangle",
-          "from": 305,
-          "to": 64,
-          "seconds": 0.18,
-          "volume": 0.58,
-          "decay": 4
-        }
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 2200,
+            "to": 420,
+            "seconds": 0.043,
+            "volume": 0.39,
+            "decay": 4
+          },
+          {
+            "wave": "triangle",
+            "from": 157,
+            "to": 57,
+            "seconds": 0.14,
+            "volume": 0.42,
+            "decay": 3
+          },
+          {
+            "wave": "noise",
+            "from": 1350,
+            "to": 503,
+            "seconds": 0.102,
+            "volume": 0.17,
+            "decay": 5
+          }
+        ]
       },
       {
         "id": "hurt",
@@ -6076,14 +6132,24 @@
       },
       {
         "id": "dodge",
-        "recipe": {
-          "wave": "noise",
-          "from": 1000,
-          "to": 205,
-          "seconds": 0.14,
-          "volume": 0.24,
-          "decay": 4
-        }
+        "recipe": [
+          {
+            "wave": "noise",
+            "from": 440,
+            "to": 1680,
+            "seconds": 0.075,
+            "volume": 0.18,
+            "decay": 1.7
+          },
+          {
+            "wave": "noise",
+            "from": 1670,
+            "to": 163,
+            "seconds": 0.13,
+            "volume": 0.14,
+            "decay": 3
+          }
+        ]
       },
       {
         "id": "secret",

@@ -4,7 +4,7 @@ import { curtainPrint } from './curtain-art.ts';
 
 export const theme = {
   palette: {
-    primary: 0xf5c468, onPrimary: 0x281b16, secondary: 0x35434b, onSecondary: 0xfff1d4,
+    primary: 0xf5c468, onPrimary: 0x281b16, secondary: 0x722f25, onSecondary: 0xfff1d4,
     danger: 0x963f37, onDanger: 0xfff5e2, surface: 0x251f25, onSurface: 0xfaedd2, muted: 0xc7b9a7
   },
   font: { display: 48, title: 32, body: 24, caption: 21 },

@@ -1,13 +1,13 @@
 {
   "name": "@egret/3d",
-  "version": "7.0.7",
+  "version": "7.2.0",
   "description": "Standalone Egret Engine 2D and World3D browser bundle",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cnedwin/Egret_rebuild.git"
   },
-  "homepage": "https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7",
+  "homepage": "https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0",
   "type": "module",
   "main": "./egret3d.mjs",
   "types": "./egret3d.d.ts",

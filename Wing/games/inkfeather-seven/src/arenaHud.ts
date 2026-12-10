@@ -213,10 +213,15 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   void attachArt(g, w, portraitLayer, portrait, 31, 31, 62).catch(() => { });
   label(g,w,nameplate, localName(w,character), 81, 21, 25, paper, true);
   const health = label(g,w,nameplate, '', 81, 47, 19, pale);
-  const healthTrack = g.sprite(p => p.beginFill(0x3c4a50).drawRect(0, 0, 153, 4).endFill(), nameplate);
+  const healthTrack = g.sprite(p => p.beginFill(0x3c4a50).drawRect(0, 0, 153, 6).endFill(), nameplate);
   healthTrack.x = 81;
   healthTrack.y = 64;
-  const healthBar = g.sprite(p => p.beginFill(cyan).drawRect(0, 0, 153, 4).endFill(), healthTrack);
+  // The bright stroke is exact. Only the vermilion trace remembers the last hit.
+  const lostHp = g.sprite(p => p.beginFill(0xe78258).drawRect(0, 0, 153, 6).endFill(), healthTrack);
+  const healthBar = g.sprite(p => p.beginFill(cyan).drawRect(0, 0, 153, 6).endFill(), healthTrack);
+  g.sprite(p => {
+    for (const x of [38, 76, 114]) p.beginFill(deep, .7).drawRect(x, 0, 1, 6).endFill();
+  }, healthTrack);
   let shownIcon='',weaponLayer:Sprite|undefined;
   const {clock,clockWidth,kills,updateClock} = waveClock(g,w,c,r);
   const {comboPanel,updateCombo} = comboDisplay(g,w,c,r);
@@ -250,7 +255,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   let touch = touchLayout();
   const hint = g.hints([{ action: w.text('arenaMove'), key: w.text(touch ? 'arenaTouch' : 'arenaKeys'), pad: w.text('arenaPad'), touch: w.text('arenaTouch') }]);
   let hintOpen = true, hintPhase = 'move', lastHp = -1, lastKills = -1, lastCharge = -1;
-  let shownHp = r.hp, shownKills = r.defeated;
+  let shownHp = r.hp, shownKills = r.defeated, lastMaxHp = -1;
 
   const stick = g.touchStick({ x: g.safe.x + 94, y: g.safe.y + g.safe.height - 111, radius: 55, always: true });
   const stickArt = w.asset('hud-stick') ?? new URL('../assets/hud-stick.png', import.meta.url).href;
@@ -274,7 +279,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   const right = g.safe.x + g.safe.width, bottom = g.safe.y + g.safe.height;
   const dashDisc = wingKey('wingDash',right - 87,bottom - 104,53,
     w.asset('hud-dash') ?? new URL('../assets/hud-dash.png',import.meta.url).href,'shift');
-  const glideDisc = wingKey('wingGlide',right - 204,bottom - 105,40,
+  const glideDisc = wingKey('wingGlide',right - 204,bottom - 105,52,
     w.asset('hud-glide') ?? new URL('../assets/hud-glide.png',import.meta.url).href,'space');
   const movementControls = [stick,dashDisc,glideDisc];
   function showMovementControls() {
@@ -346,6 +351,13 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     comboPanel.x = left;
     comboPanel.y = top + scale * 195;
     objective.y = comboPanel.y;
+    // Keep hit regions aligned with both thumbs after a safe-area change.
+    stick.x = s.x + 94;
+    stick.y = s.y + s.height - 111;
+    dashDisc.x = s.x + s.width - 87;
+    dashDisc.y = s.y + s.height - 104;
+    glideDisc.x = s.x + s.width - 204;
+    glideDisc.y = s.y + s.height - 105;
     hintBacking.x = middle;
     hintBacking.y = s.y + s.height - 26;
   }
@@ -421,16 +433,23 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   let nextCounterTick = 0;
   function updateVitals(dt: number) {
     const eased = 1 - Math.exp(-dt * 16);
-    shownHp += (r.hp - shownHp) * eased;
+    const calm = g.reducedMotion || w.settings.values.calm;
+    shownHp = calm || r.hp >= shownHp ? r.hp : r.hp + (shownHp - r.hp) * Math.exp(-dt * 4.5);
     shownKills += (r.defeated - shownKills) * eased;
-    healthBar.scaleX = Math.max(.0001, shownHp / r.maxHp);
+    const fraction = Math.max(0, Math.min(1, r.hp / r.maxHp));
+    lostHp.visible = shownHp - r.hp > .25;
+    lostHp.scaleX = Math.max(.0001, Math.min(1, shownHp / r.maxHp));
+    healthBar.visible = fraction > 0;
+    healthBar.scaleX = Math.max(.0001, fraction);
     // Keep the bar continuous. Coalesce intermediate text rasterizations on
     // the small HUD where a burst can change a counter on every simulation tick.
     if (touch && r.tick < nextCounterTick && r.outcome === 'playing') return;
     nextCounterTick = r.tick + c.rules.ticksPerSecond / 10;
-    const hp = Math.round(shownHp), count = Math.round(shownKills);
-    if (lastHp !== hp) {
+    const hp = Math.round(r.hp), count = Math.round(shownKills);
+    if (lastHp !== hp || lastMaxHp !== r.maxHp) {
       lastHp = hp;
+      lastMaxHp = r.maxHp;
+      health.color = fraction <= .25 ? 0xffad86 : pale;
       health.text = w.text('arenaHp', { hp, max: r.maxHp });
     }
     if (count !== lastKills) {

@@ -643,6 +643,7 @@ export async function createWingServer(options = {}) {
           lastProjectId: workspace.lastOpened(),
           builds: jobs.list(),
           desktopStatus: desktop.getStatus(),
+          engineVersion: builtinEngine().version,
           previewOrigin: localPreview.url,
           lanUrl: lanPreview?.url ?? null,
           mcpEndpoint: `http://127.0.0.1:${actualPort}/mcp`

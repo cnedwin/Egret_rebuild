@@ -228,7 +228,7 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices
 // ============================================================================
 function buildCounterPulseArena({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — Deep Counter-Pulse & Boss Roguelite on Egret Engine 7.0.6
+// 《${shortTitle}》 — Deep Counter-Pulse & Boss Roguelite on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = ${width};
@@ -750,7 +750,7 @@ function buildRicochetPrismBreaker({
   uploadedImgUrl
 }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — Kinetic Ricochet Breaker & Core Boss on Egret Engine 7.0.6
+// 《${shortTitle}》 — Kinetic Ricochet Breaker & Core Boss on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = ${width};
@@ -1094,7 +1094,7 @@ function buildTelegraphRhythmClash({
   uploadedImgUrl
 }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — 3-Lane Telegraph Rhythm & Feint Clash on Egret Engine 7.0.6
+// 《${shortTitle}》 — 3-Lane Telegraph Rhythm & Feint Clash on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = ${width};
@@ -1353,7 +1353,7 @@ function buildSurvivorBulletHeaven({
   uploadedImgUrl
 }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — Auto-Fire Bullet-Heaven Survivor & Boss on Egret Engine 7.0.6
+// 《${shortTitle}》 — Auto-Fire Bullet-Heaven Survivor & Boss on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = ${width};
@@ -1690,7 +1690,7 @@ await wingPlay({
 // ============================================================================
 function buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — Tactical Vision-Cone Stealth & Sonar Lure Heist on Egret Engine 7.0.6
+// 《${shortTitle}》 — Tactical Vision-Cone Stealth & Sonar Lure Heist on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
 
 const W = ${width};
@@ -1965,7 +1965,7 @@ await wingPlay({
 // ============================================================================
 function buildWorld3dBossArena({ brief, shortTitle, theme, mediaBadge, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
-// 《${shortTitle}》 — 3D Dash Blessing & Giant Golem Boss Arena on Egret Engine 7.0.6 World3D
+// 《${shortTitle}》 — 3D Dash Blessing & Giant Golem Boss Arena on Egret Engine 7 World3D
 import { wingPlay3d } from '/runtime/wing-sdk.mjs';
 
 let hero, heroLamp, shrines, drones, bossGroup, bossRing, energyBar, bossBar, hudTitle, hudHint;
@@ -2198,7 +2198,7 @@ await wingPlay3d({
     width: 960,
     height: 540,
     controls: 'WASD / 方向键或触屏移动，按【空格】发动无敌帧脉冲闪击——既可穿越弹幕，又能在终幕直接重创巨像首领核心！',
-    summary: `已为你生成白鹭 7.0.6 World3D 深度动作战境《${shortTitle}》${mediaBadge}，包含四方圣坛唤醒、三选一立体战技赐福、以及带地面红圈蓄力预警的多部件立体首领对决！`,
+    summary: `已为你生成白鹭 7 World3D 深度动作战境《${shortTitle}》${mediaBadge}，包含四方圣坛唤醒、三选一立体战技赐福、以及带地面红圈蓄力预警的多部件立体首领对决！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
