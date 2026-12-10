@@ -3,6 +3,7 @@
 // list, frame block and shadow plan as the WebGL2 backend and mirrors its
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
+import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
@@ -89,9 +90,31 @@ export interface WebGPURenderer3DOptions {
   readonly onDeviceLost?: (message: string) => void;
 }
 
-// 'hdr-msaa' is a post-processed scene drawn multisampled, then resolved into the chain's half-float target.
-// 'canvas-single' draws over what the chain wrote to the canvas, single-sampled like that output.
-type PassKind = 'canvas' | 'canvas-single' | 'target' | 'hdr' | 'hdr-msaa' | 'depth' | 'scene-depth';
+interface PipelineInputs3D {
+  surface: { layout: StreamLayout3D } | undefined;
+  skin: { layout: StreamLayout3D } | undefined;
+  morph: { channels: number } | undefined;
+  index: { format: GPUIndexFormat } | undefined;
+}
+
+/** The same layout facts as resident geometry, without allocating or uploading a single GPU buffer. */
+function preparationInputs(geometry: Geometry3D): PipelineInputs3D {
+  const surface = surfaceLayout3D(geometry),
+    skin = skinLayout3D(geometry),
+    targets = geometry.morphTargets;
+  return {
+    surface: surface && { layout: surface },
+    skin: skin && { layout: skin },
+    morph: targets.length ? { channels: targets.some(target => target.normal) ? 2 : 1 } : undefined,
+    index: geometry.index ? { format: geometry.index.data instanceof Uint32Array ? 'uint32' : 'uint16' } : undefined
+  };
+}
+
+interface PipelineJob3D {
+  done: Promise<World3DError | undefined>;
+  finish: (pipeline?: GPURenderPipeline, cause?: unknown) => void;
+}
+
 interface BufferGpu {
   buffer: GPUBuffer;
   version: number;
@@ -252,7 +275,7 @@ function withoutDepthHook3D(features: ShaderFeatures3D): ShaderFeatures3D {
 }
 
 /** Whether the surface stream of a geometry holds the attribute. */
-function holds(gpu: GeometryGpu, name: string): boolean {
+function holds(gpu: PipelineInputs3D, name: string): boolean {
   return gpu.surface?.layout.slots.some(slot => slot.name === name) === true;
 }
 /** A mesh as an error names it: by its name, or by its id when it has none. */
@@ -347,8 +370,8 @@ export class WebGPURenderer3D implements Renderer3D {
   // Caches of device objects, emptied when the device is lost.
   readonly #modules = new Map<string, GPUShaderModule>();
   readonly #pipelines = new Map<string, GPURenderPipeline>();
-  /** Pipelines being made in the background, by key; a key that fails to make one is kept as refused. */
-  readonly #pendingPipelines = new Map<string, 'making' | 'refused'>();
+  /** Pipelines being made in the background, by key; only failed optional depth hooks stay refused. */
+  readonly #pendingPipelines = new Map<string, PipelineJob3D | 'refused'>();
   readonly #geometries = new Map<Geometry3D, GeometryGpu>();
   readonly #instances = new Map<InstancedMesh3D, InstanceGpu>();
   readonly #textures = new Map<Texture3D | CubeTexture3D, TextureGpu>();
@@ -538,7 +561,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#animations.clear();
     this.#modules.clear();
     this.#pipelines.clear();
-    this.#pendingPipelines.clear();
+    this.cancelCompilation();
     this.#samplers.clear();
     this.#mipPipelines.clear();
     this.#grabs.clear();
@@ -1467,17 +1490,117 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     return entry.group;
   }
+  /**
+   * Prepare material pipelines for a stable scene and output without drawing or running callbacks.
+   * Returns false when the device has no async compiler. A lost or disposed renderer rejects the request.
+   * Reissue after device restoration or a change to the scene's variants. Does not upload assets or warm
+   * fullscreen effects, skyboxes, reflection passes or outline masks.
+   */
+  async preparePipelines(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): Promise<boolean> {
+    const device = this.#device;
+    const check = (): void => {
+      if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+      if (this.#lost || this.#device !== device) throw new World3DError('WORLD3D_CONTEXT_LOST', 'pipeline preparation');
+      if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
+    };
+    check();
+    if (typeof device.createRenderPipelineAsync !== 'function') return false;
+    const pause = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+    await pause();
+    check();
+    const post = this.postProcess.enabled;
+    const output = target ? (target.format === 'rgba16f' ? 'hdr' : 'target') : 'canvas';
+    const color = post ? (this.postProcess.msaa && multisampleCount3D(HDR_FORMAT) > 1 ? 'hdr-msaa' : 'hdr') : output;
+    const after = post ? (output === 'canvas' ? 'canvas-single' : output) : undefined;
+    const flags = { fog: scene.fog !== undefined, environment: !!scene.environment && !scene.environment.isDisposed };
+    const tone = post ? 'none' : outputToneMapping3D(this.toneMapping, target);
+    const inputs = new Map<Geometry3D, PipelineInputs3D>();
+    const jobs = new Set<PipelineJob3D>();
+    const drain = async (): Promise<void> => {
+      const failures = await Promise.all(Array.from(jobs, job => job.done));
+      jobs.clear();
+      check();
+      for (const failure of failures) if (failure) throw failure;
+    };
+    let steps = 0;
+    for (const draw of preparationDraws3D(
+      scene,
+      camera,
+      color,
+      after,
+      this.shadowsEnabled,
+      this.#list.autoInstanceThreshold
+    )) {
+      // Bound submission and traversal separately. An unrelated draw never waits for this work.
+      if (++steps >= 128 || jobs.size >= 8) {
+        await drain();
+        await pause();
+        check();
+        steps = 0;
+      }
+      if (!draw) continue;
+      const { item, kind, mirrored } = draw;
+      const { geometry, material } = item;
+      if (geometry.isDisposed || material.isDisposed) continue;
+      let gpu = inputs.get(geometry);
+      if (!gpu) inputs.set(geometry, (gpu = preparationInputs(geometry)));
+      const built = this.features(item, gpu, kind, flags, draw, tone);
+      const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
+      this.pipeline(built, item, gpu, kind, mirrored && !built.skinning, wire, jobs);
+    }
+    await drain();
+    check();
+    return true;
+  }
+
+  private cancelCompilation(): void {
+    for (const job of this.#pendingPipelines.values()) if (job !== 'refused') job.finish();
+    this.#pendingPipelines.clear();
+  }
+
+  /** Resolve waiters even when the driver never settles. A late driver callback holds only the detached job. */
+  private compilePipeline(key: string, descriptor: GPURenderPipelineDescriptor, hook: boolean): PipelineJob3D {
+    let resolve!: (failure: World3DError | undefined) => void;
+    const done = new Promise<World3DError | undefined>(finish => {
+      resolve = finish;
+    });
+    const job: PipelineJob3D = {
+      done,
+      finish: (pipeline, cause) => {
+        job.finish = () => {};
+        this.#pendingPipelines.delete(key);
+        if (pipeline) {
+          // A synchronous draw may already have populated the cache while this job was in flight.
+          if (!this.#pipelines.has(key)) this.#pipelines.set(key, pipeline);
+        } else if (hook) this.#pendingPipelines.set(key, 'refused');
+        resolve(pipeline ? undefined : new World3DError('WORLD3D_SHADER_FAILED', key, cause));
+      }
+    };
+    this.#pendingPipelines.set(key, job);
+    try {
+      Promise.resolve(this.#device.createRenderPipelineAsync(descriptor)).then(
+        p => job.finish(p),
+        cause => job.finish(undefined, cause)
+      );
+    } catch (cause) {
+      job.finish(undefined, cause);
+    }
+    return job;
+  }
+
   private features(
     item: RenderItem3D,
-    gpu: GeometryGpu,
+    gpu: PipelineInputs3D,
     kind: PassKind,
-    frameFlags: { fog: boolean; environment: boolean }
+    frameFlags: { fog: boolean; environment: boolean },
+    prepared?: PreparedDraw3D,
+    tone = this.#frameToneMapping
   ): ShaderFeatures3D {
     const { mesh, material } = item,
       depthOnly = kind === 'depth' || kind === 'scene-depth';
     const lit = material.shading !== 'unlit' && material.shading !== 'matcap' && !depthOnly;
     const uv = holds(gpu, 'uv'),
-      instanced = mesh.isInstanced;
+      instanced = mesh.isInstanced || prepared?.batch === true;
     // A map on the second coordinate set needs only that set; it falls back to the first when the geometry lacks it.
     const second = holds(gpu, 'uv1') && !depthOnly,
       occlusionUv1 = second && lit && material.occlusionMap?.channel === 1;
@@ -1508,7 +1631,7 @@ export class WebGPURenderer3D implements Renderer3D {
       skinInstancing: instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D && gpu.skin !== undefined,
       splat: !depthOnly && uv && material.splat !== undefined,
       gpuParticles: instanced && !depthOnly && mesh instanceof GpuParticles3D,
-      softDepth: !depthOnly && material.softness > 0 && this.#softDepth,
+      softDepth: !depthOnly && material.softness > 0 && (prepared?.soft ?? this.#softDepth),
       instancing: instanced,
       instanceColor: instanced && !depthOnly && (mesh as InstancedMesh3D).instanceColors !== undefined,
       billboard: material.billboard && !material.screenSpace,
@@ -1523,7 +1646,8 @@ export class WebGPURenderer3D implements Renderer3D {
       emissiveUv1: emissiveUv1 && !baked,
       lightMap,
       lightUv1: lightUv1 && !baked,
-      transmission: !depthOnly && this.#grabbed && material.shading === 'standard' && material.transmission > 0,
+      transmission:
+        !depthOnly && (prepared?.grab ?? this.#grabbed) && material.shading === 'standard' && material.transmission > 0,
       emissiveMap:
         !depthOnly && (uv || emissiveUv1) && material.emissiveMap !== undefined && material.shading !== 'matcap',
       alphaMask: material.alphaMode === 'mask',
@@ -1533,7 +1657,7 @@ export class WebGPURenderer3D implements Renderer3D {
       premultipliedAlpha: !depthOnly && material.alphaMode === 'blend' && material.blending === 'premultiplied',
       flatShading: material.flatShading,
       doubleSided: material.side === 'double',
-      receiveShadow: lit && mesh.receiveShadow && this.#shadowCount > 0,
+      receiveShadow: lit && mesh.receiveShadow && (prepared?.shadows ?? this.#shadowCount > 0),
       environment: lit && frameFlags.environment,
       fog: !depthOnly && frameFlags.fog && material.fog,
       ...((!depthOnly || depthHook) && material.shader?.wgsl !== undefined
@@ -1547,7 +1671,7 @@ export class WebGPURenderer3D implements Renderer3D {
         ? { customKey: material.shader.key, customNormalWgsl: material.shader.wgslNormal }
         : {}),
       reflectionMap: lit && material.shading === 'standard' && material.reflectionMap !== undefined,
-      toneMapped: !depthOnly && this.#frameToneMapping !== 'none' && material.toneMapped,
+      toneMapped: !depthOnly && tone !== 'none' && material.toneMapped,
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa'
     };
   }
@@ -1559,10 +1683,11 @@ export class WebGPURenderer3D implements Renderer3D {
   private pipeline(
     features: ShaderFeatures3D,
     item: RenderItem3D,
-    gpu: GeometryGpu,
+    gpu: PipelineInputs3D,
     kind: PassKind,
     mirrored: boolean,
-    wire: boolean
+    wire: boolean,
+    jobs?: Set<PipelineJob3D>
   ): {
     readonly key: string;
     readonly pipeline: GPURenderPipeline | undefined;
@@ -1576,7 +1701,11 @@ export class WebGPURenderer3D implements Renderer3D {
       features,
       gpu.surface?.layout,
       gpu.skin?.layout,
-      mesh.isInstanced ? this.instanceLayout(mesh as InstancedMesh3D) : undefined
+      mesh.isInstanced
+        ? this.instanceLayout(mesh as InstancedMesh3D)
+        : features.instancing
+          ? instanceLayout3D(0, false)
+          : undefined
     );
     const streams = inputs.streams;
     const topology: GPUPrimitiveTopology = wire
@@ -1612,7 +1741,15 @@ export class WebGPURenderer3D implements Renderer3D {
     if (pipeline) return { key, pipeline, streams };
     const device = this.device,
       background = features.depthHook === true && typeof device.createRenderPipelineAsync === 'function';
-    if (background && this.#pendingPipelines.has(key)) return { key, pipeline: undefined, streams };
+    if (background || jobs) {
+      const pending = this.#pendingPipelines.get(key);
+      if (pending) {
+        if (pending === 'refused') {
+          if (jobs) throw new World3DError('WORLD3D_SHADER_FAILED', key);
+        } else jobs?.add(pending);
+        return { key, pipeline: undefined, streams };
+      }
+    }
     // A pipeline that reads more buffers or attributes than the device allows would be refused, and with it the whole
     // frame's commands; the draw is refused here instead, naming the mesh and what it reads.
     const { maxVertexBuffers, maxVertexAttributes } = device.limits;
@@ -1637,11 +1774,14 @@ export class WebGPURenderer3D implements Renderer3D {
       );
     let module = this.#modules.get(featureKey);
     if (!module) {
-      // A hook that does not compile in a depth pass is told here, not as an error of the device.
-      const scoped = background && typeof device.pushErrorScope === 'function';
+      // Async pipeline creation reports shader validation to the caller. Never leave a scope open across a yield.
+      const scoped = (background || jobs !== undefined) && typeof device.pushErrorScope === 'function';
       if (scoped) device.pushErrorScope('validation');
-      module = device.createShaderModule({ code: buildMaterialWgsl3D(features), label: featureKey });
-      if (scoped) Promise.resolve(device.popErrorScope()).catch(() => undefined);
+      try {
+        module = device.createShaderModule({ code: buildMaterialWgsl3D(features), label: featureKey });
+      } finally {
+        if (scoped) Promise.resolve(device.popErrorScope()).catch(() => undefined);
+      }
       this.#modules.set(featureKey, module);
     }
     const blendState: GPUBlendState | undefined =
@@ -1698,21 +1838,9 @@ export class WebGPURenderer3D implements Renderer3D {
           }
         : {})
     };
-    if (background) {
-      this.#pendingPipelines.set(key, 'making');
-      const settle = (made: GPURenderPipeline | undefined): void => {
-        // A pipeline of a device lost meanwhile is not kept.
-        if (this.#device !== device || this.#pendingPipelines.get(key) !== 'making') return;
-        if (made) {
-          this.#pendingPipelines.delete(key);
-          this.#pipelines.set(key, made);
-        } else this.#pendingPipelines.set(key, 'refused');
-      };
-      try {
-        Promise.resolve(device.createRenderPipelineAsync(descriptor)).then(settle, () => settle(undefined));
-      } catch {
-        settle(undefined);
-      }
+    if (background || jobs) {
+      const job = this.compilePipeline(key, descriptor, background);
+      jobs?.add(job);
       return { key, pipeline: undefined, streams };
     }
     pipeline = device.createRenderPipeline(descriptor);
@@ -1753,6 +1881,8 @@ export class WebGPURenderer3D implements Renderer3D {
     Material3D,
     {
       version: number;
+      slope: number | undefined;
+      bias: number | undefined;
       variants: Map<
         number,
         Map<
@@ -1828,8 +1958,11 @@ export class WebGPURenderer3D implements Renderer3D {
       (mesh instanceof SkinnedInstancedMesh3D ? 16384 : 0) |
       (mesh instanceof GpuParticles3D ? 32768 : 0);
     let cache = this.#drawVariants.get(material);
-    if (!cache || cache.version !== material.version)
-      this.#drawVariants.set(material, (cache = { version: material.version, variants: new Map() }));
+    // The pipeline key includes both bias values. A presence bit alone aliases different offsets.
+    const slope = material.polygonOffset?.[0],
+      bias = material.polygonOffset?.[1];
+    if (!cache || cache.version !== material.version || cache.slope !== slope || cache.bias !== bias)
+      this.#drawVariants.set(material, (cache = { version: material.version, slope, bias, variants: new Map() }));
     // Material fields that select shader features or pipeline state. They are read every
     // draw so plain assignments (a new map, another blend mode) need no touch().
     const map = material.map;
@@ -1863,7 +1996,8 @@ export class WebGPURenderer3D implements Renderer3D {
       (material.lightMap?.channel === 1 ? 8388608 : 0) |
       (material.reflectionMap ? 16777216 : 0) |
       (material.softness > 0 && this.#softDepth ? 33554432 : 0) |
-      (material.splat ? 67108864 : 0);
+      (material.splat ? 67108864 : 0) |
+      (material.transmission > 0 && this.#grabbed && material.shading === 'standard' ? 134217728 : 0);
     const variantKey = surface * 131072 + bits;
     let byGeometry = cache.variants.get(geometry.id);
     if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
@@ -1887,7 +2021,7 @@ export class WebGPURenderer3D implements Renderer3D {
       if (ready) {
         variant.pipeline = ready;
         variant.upgrade = undefined;
-      } else if (this.#pendingPipelines.get(variant.upgrade) !== 'making') variant.upgrade = undefined;
+      } else if (this.#pendingPipelines.get(variant.upgrade) === 'refused') variant.upgrade = undefined;
     }
     const features = variant.features;
     if (variant.pipeline !== this.#boundPipeline) {
@@ -2101,7 +2235,7 @@ export class WebGPURenderer3D implements Renderer3D {
   }
   /** Samples per pixel of a pass of this kind. */
   private passSamples(kind: PassKind): number {
-    return kind === 'canvas' ? this.#sampleCount : kind === 'hdr-msaa' ? (this.#multisample?.samples ?? 1) : 1;
+    return kind === 'canvas' ? this.#sampleCount : kind === 'hdr-msaa' ? multisampleCount3D(HDR_FORMAT) : 1;
   }
   private drawSkybox(
     pass: GPURenderPassEncoder,
@@ -2448,13 +2582,7 @@ export class WebGPURenderer3D implements Renderer3D {
       const none = { fog: false, environment: false };
       // Scene depth follows the main view's culling and material offset.
       for (const item of list.opaque) {
-        if (
-          item.geometry.topology === 'triangles' &&
-          item.material.depthWrite &&
-          !item.material.billboard &&
-          !item.material.screenSpace
-        )
-          this.draw(pass, item, 'scene-depth', none);
+        if (writesSceneDepth3D(item)) this.draw(pass, item, 'scene-depth', none);
       }
       this.#metrics.end(pass);
     }
@@ -2823,6 +2951,9 @@ export class WebGPURenderer3D implements Renderer3D {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.cancelCompilation();
+    this.#drawVariants = new WeakMap();
+    this.resetPassState();
     this.#unsubscribeDeviceLoss();
     this.#metrics.reset(false);
     this.#list.clear();

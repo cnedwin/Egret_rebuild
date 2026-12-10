@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/pipelinePreparation3D.ts",
+      "originRole": "First-party WebGPU World3D material pass planning without drawing or changing the scene. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-pipeline-warmup.test.mjs",
+      "originRole": "First-party public World3D recording-device tests for async pipeline identity, draw races, release and recovery. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-pipeline-browser.mjs",
+      "originRole": "First-party isolated Chromium World3D first-input and replacement-device pixel checks. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-webgpu-pipeline-warmup.md",
+      "originRole": "First-party English guide to preparing World3D WebGPU material pipelines, limits and recovery. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-webgpu-pipeline-warmup.md",
+      "originRole": "First-party Chinese guide to preparing World3D WebGPU material pipelines, limits and recovery. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-webgpu-pipeline-warmup.md",
+      "zh": "knowledge-base/Cns/docs/world3d-webgpu-pipeline-warmup.md"
+    }
+  ]
+}
