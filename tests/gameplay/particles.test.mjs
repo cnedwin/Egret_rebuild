@@ -948,8 +948,7 @@ function rotated(dx, dy, degrees) {
 function forcedStep(p, centre, forces, seconds) {
   const r = Math.hypot(p.x - centre.x, p.y - centre.y),
     s = Math.hypot(p.vx, p.vy);
-  const [ux, uy] =
-    r > 0 ? [(p.x - centre.x) / r, (p.y - centre.y) / r] : s > 0 ? [p.vx / s, p.vy / s] : [0, 0];
+  const [ux, uy] = r > 0 ? [(p.x - centre.x) / r, (p.y - centre.y) / r] : s > 0 ? [p.vx / s, p.vy / s] : [0, 0];
   const ax = forces.gravity.x + forces.radial * ux - forces.tangential * uy,
     ay = forces.gravity.y + forces.radial * uy + forces.tangential * ux,
     damp = Math.exp(-forces.drag * seconds),
@@ -1111,7 +1110,8 @@ test('PA25 tangentialAcceleration pushes a particle across its way out, toward a
       both.update(seconds);
       expected = expected.map(p => forcedStep(p, { x: 70, y: -30 }, forces, seconds));
       both.particles().forEach((p, i) => {
-        for (const key of ['x', 'y', 'vx', 'vy']) near(p[key], expected[i][key], key + ' of ' + i + ' after ' + seconds);
+        for (const key of ['x', 'y', 'vx', 'vy'])
+          near(p[key], expected[i][key], key + ' of ' + i + ' after ' + seconds);
       });
     }
   }));
@@ -1266,7 +1266,8 @@ test('PA27 under forces 10 and 60 updates a second give the same particles: exac
     const apart = [];
     for (let i = 0; i < slow.length; i++) {
       near(slow[i].age, fast[i].age, 'age ' + i);
-      for (const key of ['x', 'y', 'vx', 'vy']) assert.ok(Number.isFinite(slow[i][key]) && Number.isFinite(fast[i][key]));
+      for (const key of ['x', 'y', 'vx', 'vy'])
+        assert.ok(Number.isFinite(slow[i][key]) && Number.isFinite(fast[i][key]));
       apart.push(
         Math.hypot(slow[i].x - fast[i].x, slow[i].y - fast[i].y) / Math.max(1, Math.hypot(fast[i].x, fast[i].y))
       );
@@ -1333,7 +1334,12 @@ test('PA28 forces left out or of nothing change nothing; ranged forces pick from
     };
     // Forces of nothing give what no forces give, to the last bit of the mesh.
     const plain = make(options),
-      none = make({ ...options, radialAcceleration: 0, tangentialAcceleration: [0, 0], vortex: { strength: 0, radius: 40 } });
+      none = make({
+        ...options,
+        radialAcceleration: 0,
+        tangentialAcceleration: [0, 0],
+        vortex: { strength: 0, radius: 40 }
+      });
     drive(plain);
     drive(none);
     assertSameEmission(plain, none);
@@ -1398,7 +1404,11 @@ test('PA28 forces left out or of nothing change nothing; ranged forces pick from
       { vortex: { strength: 1, radius: Infinity } },
       { vortex: { strength: 1, radius: '5' } }
     ])
-      assert.throws(() => createParticleEmitter({ texture, ...bad }), coded('PARTICLE_OPTIONS_INVALID'), JSON.stringify(bad));
+      assert.throws(
+        () => createParticleEmitter({ texture, ...bad }),
+        coded('PARTICLE_OPTIONS_INVALID'),
+        JSON.stringify(bad)
+      );
     for (const good of [
       { radialAcceleration: -1e6 },
       { tangentialAcceleration: [-5, 5] },
