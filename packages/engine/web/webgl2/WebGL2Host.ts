@@ -1312,7 +1312,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                   : cause.reason === 'serial'
                     ? 'WEBGL2_SERIAL_EXHAUSTED'
                     : 'WEBGL2_FRAME_BUDGET',
-              cause
+              cause,
+              cause.details
             );
           if (cause instanceof GeometryPreparationError) throw glFailure('WEBGL2_GEOMETRY_RANGE', cause);
         }

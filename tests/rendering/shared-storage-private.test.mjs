@@ -108,19 +108,26 @@ test('UNIT SST03 logical upload and color caps retain exact-fit and plus-one ref
 test('UNIT SST04 all pending dimensions retain exact remaining capacity and serial priority', () => {
   const s = tight(prepared(), limits);
   const cases = [
-    ['pendingFrames', 2, 1],
-    ['pendingUploadBytes', 64 * MiB, 8],
-    ['pendingReadbackBytes', 64 * MiB, 1040],
-    ['pendingTextureBytes', 32 * MiB, 8],
-    ['pendingGeometryBytes', 32 * MiB, 44],
-    ['pendingColorBytes', 128 * MiB, 520],
-    ['pendingCanonicalBytes', 32 * MiB, 16]
+    ['pendingFrames', 'pending-frames', 2, 1],
+    ['pendingUploadBytes', 'pending-upload', 64 * MiB, 8],
+    ['pendingReadbackBytes', 'pending-readback', 64 * MiB, 1040],
+    ['pendingTextureBytes', 'pending-pages', 32 * MiB, 8],
+    ['pendingGeometryBytes', 'pending-geometry', 32 * MiB, 44],
+    ['pendingColorBytes', 'pending-color', 128 * MiB, 520],
+    ['pendingCanonicalBytes', 'pending-canonical', 32 * MiB, 16]
   ];
-  for (const [key, cap, amount] of cases) {
+  for (const [key, expected, cap, amount] of cases) {
     assert.doesNotThrow(() => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount }, 8, 8), key + ' exact fit');
     assert.throws(
       () => checkSharedCapacity2D(s, { ...owner(), [key]: cap - amount + 1 }, 8, 8),
-      reason('backpressure'),
+      error => {
+        assert.ok(reason('backpressure')(error));
+        const { details } = error;
+        assert.equal(details.reason, expected);
+        assert.equal(details.requestedBytes ?? details.requestedFrames, cap + 1);
+        assert.equal(details.limitBytes ?? details.limitFrames, cap);
+        return true;
+      },
       key + ' plus one'
     );
   }
@@ -132,6 +139,22 @@ test('UNIT SST04 all pending dimensions retain exact remaining capacity and seri
   );
   for (const invalid of [-1, NaN, Number.MAX_SAFE_INTEGER + 1])
     assert.throws(() => checkSharedCapacity2D(s, { ...owner(), pendingFrames: invalid }), reason('backpressure'));
+});
+
+test('UNIT pending color uses the recorded effect charge regardless of backing size', () => {
+  const storage = { ...tight(), effectBytes: 48 };
+  const held = { ...owner(), pendingColorBytes: 128 * MiB - storage.colorBytes - 48 };
+  assert.doesNotThrow(() => checkSharedCapacity2D(storage, held));
+  assert.throws(
+    () => checkSharedCapacity2D(storage, { ...held, pendingColorBytes: held.pendingColorBytes + 1 }),
+    error => {
+      assert.ok(reason('backpressure')(error));
+      assert.equal(error.details.reason, 'pending-color');
+      assert.equal(error.details.requestedBytes, 128 * MiB + 1);
+      assert.equal(error.details.limitBytes, 128 * MiB);
+      return true;
+    }
+  );
 });
 
 test('UNIT SST05 canonical CPU peak includes held output and the maximum source copy', () => {

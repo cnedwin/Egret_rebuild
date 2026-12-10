@@ -33,8 +33,8 @@ export interface GLNativeOwner {
   diagnosticUnknown?: boolean;
 }
 const failures = new WeakSet<object>();
-export function glFailure(code: WebGL2HostErrorCode, cause?: unknown): EgretError {
-  const failure = new EgretError(code, { cause });
+export function glFailure(code: WebGL2HostErrorCode, cause?: unknown, details?: EgretError['details']): EgretError {
+  const failure = new EgretError(code, { cause, details });
   failures.add(failure);
   return failure;
 }

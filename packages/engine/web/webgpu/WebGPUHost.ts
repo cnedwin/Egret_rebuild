@@ -507,8 +507,8 @@ interface Submission {
   layerWrite?: LayerWrite | undefined;
   layerReads?: LayerRead[] | undefined;
 }
-function error(code: WebGPUHostErrorCode, cause?: unknown): EgretError {
-  return new EgretError(code, { cause });
+function error(code: WebGPUHostErrorCode, cause?: unknown, details?: EgretError['details']): EgretError {
+  return new EgretError(code, { cause, details });
 }
 /** Private control-flow origin; callers receive only publicError, never this signal. */
 class ClassifiedWebGPUFailure {
@@ -2469,7 +2469,8 @@ class WebGPUHostImplementation {
                   : cause.reason === 'serial'
                     ? 'WEBGPU_SERIAL_EXHAUSTED'
                     : 'WEBGPU_FRAME_BUDGET',
-              cause
+              cause,
+              cause.details
             );
           if (cause instanceof GeometryPreparationError)
             throw error(

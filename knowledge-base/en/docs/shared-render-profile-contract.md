@@ -36,6 +36,25 @@ Material reads all top-level fields once in this order: light, dark, blend, samp
 
 Pure contracts factories use TypeError/RangeError with their declared messages; read wrappers preserve cause, while actual native intrinsic/allocation failures retain their identity. They do not depend on runtime EgretError. Runtime adds only TEXTURE_VIEW_REGION_INVALID, TEXTURE_VIEW_REGION_IMMUTABLE, FRAME_PROFILE_METADATA_UNSUPPORTED and SHARED_MATERIAL_UNSUPPORTED. The latter describes an effective material/content mismatch after resource qualification, not an unsupported factory option. Old source, lease, lifecycle and error precedence remain. Engine render wraps a direct Host failure as FRAME_RENDER_FAILED with the original cause; direct Host calls expose their Host error.
 
+### Diagnosing a SharedFrame2D storage refusal
+
+On a direct `stageSharedFrame` or `renderSharedFrame` call, check `EgretError.code` first. WebGL2 and WebGPU keep their respective `WEBGL2_FRAME_BUDGET`, `WEBGPU_FRAME_BUDGET`, `WEBGL2_BACKPRESSURE` and `WEBGPU_BACKPRESSURE` codes. When Engine wraps a Host error in `FRAME_RENDER_FAILED`, inspect the Host error in `cause`. Other failures, including earlier capture, profile and device checks, can have no `details`.
+
+The optional, read-only `EgretError.details` records the first storage limit reached. Import `EgretError` from `@egret/engine` and use `NonNullable<EgretError['details']>` for the snapshot type. The frozen snapshot holds backing dimensions `width` and `height` in pixels, maximum effect nesting `depth` (zero without effects), a stable `reason` and a human-readable `hint`. Branch on the reason. The wording of the hint may change.
+
+| Reason | What the Host compared | What to try |
+| --- | --- | --- |
+| `color` | Base color plus the effect storage charged for this frame, capped at 67,108,864 bytes | Lower `pixelRatio` or reduce nested effects. |
+| `upload` | Logical upload before batching against `maxUploadBytes` | Reduce draws or split the work. |
+| `readback` | Staging plus output against `maxReadbackBytes`, including WebGPU row padding | Reduce backing dimensions or disable unused readback. |
+| `canonical` | Converted pages plus the largest source copy | Use fewer or smaller pages. |
+| `pending-frames` | Frame slots including this request against `maxPendingFrames` | Submit or dispose held uploads and wait for outstanding work. |
+| `pending-upload`, `pending-readback`, `pending-pages`, `pending-geometry`, `pending-color`, `pending-canonical` | Existing charge plus this request for the named resource | Release held work. If the frame alone exceeds the limit, reduce its cost before retrying. |
+
+Byte checks report `requestedBytes` and `limitBytes`. Only `pending-frames` uses `requestedFrames` and `limitFrames`. For example, a held 440-byte upload and another 440-byte request against an 800-byte limit give `pending-upload`, 880 and 800. These are logical charges. A refusal allocates no native resources and consumes no submission serial.
+
+`EgretErrorOptions.details` accepts the same shape. The constructor copies only known own data fields, ignores invalid details and preserves the original `cause` and `cleanupErrors`. It never derives details from a foreign cause. The snapshot cannot be replaced. Treat application-supplied hints as text.
+
 ## Sources, regions and ordinary display content
 
 The current source is authentic straight-alpha, top-left, sRGB RGBA8 ImageData2D, identified by object identity. Equal bytes in two source objects do not merge owners. Texture.imageData remains that genuine source; Texture.width/height and sourceRect retain packed-image meaning. A new read-only viewRegion records packed rectangle, logicalWidth/Height, trimX/Y and clockwise quarterTurn 0–3. Odd turns swap content dimensions. All fields are safe integers; content must fit both its page and untrimmed logical extent.
