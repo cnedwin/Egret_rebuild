@@ -118,13 +118,12 @@ fn pageSample(unit: u32, at: vec2<f32>) -> vec4<f32> {
 ${paged ? units(page => `textureSampleLevel(${page}, pageSampler, at, 0.0)`) : '    return textureSampleLevel(page0, pageSampler, at, 0.0);'}
 }
 `;
-const SAMPLED = `fn addressed(value: i32, extent: i32, mode: u32) -> i32 {
-    if (mode == 0u) { return clamp(value, 0, extent - 1); }
-    if (mode == 1u) { return ((value % extent) + extent) % extent; }
-    let period = 2 * extent; let index = ((value % period) + period) % period;
-    return select(index, period - 1 - index, index >= extent);
-}
-// A logical texel of a region of this extent: wrapped on an axis that repeats, held at the edge on one that does not.
+/**
+ * A logical texel of a region and its coordinate in logical texels, wrapped on an axis that repeats. Only the pipelines
+ * that repeat a region hold these: a Host makes the pipelines that hold a region at its edge when it starts, as before
+ * regions could repeat, and a pipeline that repeats one the first time a batch does.
+ */
+const REGION_ADDRESS = `// A logical texel of a region of this extent: wrapped on an axis that repeats, held at the edge on one that does not.
 // The period is the region's untrimmed size, so its trimmed margins are transparent in every tile.
 fn regionIndex(logical: vec2<i32>, extent: vec2<i32>) -> vec2<i32> {
     return vec2<i32>(addressed(logical.x, extent.x, draw.samplerPolicy.x),
@@ -135,8 +134,15 @@ fn regionCoordinate(uv: vec2<f32>, extent: vec2<f32>) -> vec2<f32> {
     let q = uv * extent;
     return select(clamp(q, vec2<f32>(0.0), extent), q, draw.samplerPolicy.xy != vec2<u32>(0u));
 }
-fn regionTap(logical: vec2<i32>, input: VertexOutput) -> vec4<f32> {
-    let index = regionIndex(logical, vec2<i32>(input.logicalTrim.xy));
+`;
+const sampledStage = (repeat: boolean): string => `fn addressed(value: i32, extent: i32, mode: u32) -> i32 {
+    if (mode == 0u) { return clamp(value, 0, extent - 1); }
+    if (mode == 1u) { return ((value % extent) + extent) % extent; }
+    let period = 2 * extent; let index = ((value % period) + period) % period;
+    return select(index, period - 1 - index, index >= extent);
+}
+${repeat ? REGION_ADDRESS : ''}fn regionTap(logical: vec2<i32>, input: VertexOutput) -> vec4<f32> {
+    let index = ${repeat ? 'regionIndex(logical, vec2<i32>(input.logicalTrim.xy))' : 'clamp(logical, vec2<i32>(0), vec2<i32>(input.logicalTrim.xy) - vec2<i32>(1))'};
     let local = index - vec2<i32>(input.logicalTrim.zw);
     let size = vec2<i32>(input.contentOrigin.xy);
     if (any(local < vec2<i32>(0)) || any(local >= size)) { return vec4<f32>(0.0); }
@@ -161,10 +167,14 @@ fn sampled(input: VertexOutput) -> vec4<f32> {
     }
     let extent = vec2<f32>(input.logicalTrim.xy);
     // Clamp only after fragment interpolation, before any integer conversion.
-    let q = regionCoordinate(uv, extent);
+    let q = ${repeat ? 'regionCoordinate(uv, extent)' : 'clamp(uv * extent, vec2<f32>(0.0), extent)'};
     if (draw.samplerPolicy.z == 0u) { return regionTap(vec2<i32>(floor(q)), input); }
-    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
-    if (draw.samplerPolicy.w == 1u || any(draw.samplerPolicy.xy != vec2<u32>(0u))) {
+${
+  repeat
+    ? `    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
+    if (draw.samplerPolicy.w == 1u || any(draw.samplerPolicy.xy != vec2<u32>(0u))) {`
+    : '    if (draw.samplerPolicy.w == 1u) {'
+}
         let shifted = q - vec2<f32>(0.5); let base = vec2<i32>(floor(shifted)); let w = fract(shifted);
         return mix(mix(regionTap(base, input), regionTap(base + vec2<i32>(1, 0), input), w.x),
             mix(regionTap(base + vec2<i32>(0, 1), input), regionTap(base + vec2<i32>(1, 1), input), w.x), w.y);
@@ -201,7 +211,7 @@ fn levelPage(q: vec2<f32>, level: i32, modes: vec2<u32>, input: VertexOutput) ->
 fn levelRegionTap(logical: vec2<i32>, level: i32, input: VertexOutput) -> vec4<f32> {
     let shift = vec2<u32>(u32(level));
     let extent = vec2<i32>(input.logicalTrim.xy) >> shift;
-    let index = regionIndex(logical, extent);
+    let index = ${repeat ? 'regionIndex(logical, extent)' : 'clamp(logical, vec2<i32>(0), extent - vec2<i32>(1))'};
     let local = index - (vec2<i32>(input.logicalTrim.zw) >> shift);
     let size = vec2<i32>(input.contentOrigin.xy) >> shift;
     if (any(local < vec2<i32>(0)) || any(local >= size)) { return vec4<f32>(0.0); }
@@ -217,8 +227,8 @@ fn levelRegionTap(logical: vec2<i32>, level: i32, input: VertexOutput) -> vec4<f
 fn atLevel(input: VertexOutput, level: i32) -> vec4<f32> {
     if (draw.domain.w == 1u) { return levelPage(input.uv * vec2<f32>(input.page.yz), level, draw.samplerPolicy.xy, input); }
     let extent = vec2<f32>(input.logicalTrim.xy);
-    let q = regionCoordinate(input.uv, extent);
-    if (draw.domain.z == 1u) { return levelPage(q, level, draw.samplerPolicy.xy, input); }
+    let q = ${repeat ? 'regionCoordinate(input.uv, extent)' : 'clamp(input.uv * extent, vec2<f32>(0.0), extent)'};
+    if (draw.domain.z == 1u) { return levelPage(q, level, ${repeat ? 'draw.samplerPolicy.xy' : 'vec2<u32>(0u)'}, input); }
     let shifted = q / f32(1 << u32(level)) - vec2<f32>(0.5);
     let base = vec2<i32>(floor(shifted)); let w = fract(shifted);
     return mix(mix(levelRegionTap(base, level, input), levelRegionTap(base + vec2<i32>(1, 0), level, input), w.x),
@@ -275,16 +285,23 @@ function blendState(blend: SharedMaterial2D['blend']): GPUBlendState {
 }
 /** The pipelines of a draw without a region, of a batch of one page, and of a batch of several pages. */
 export const SHARED_PIPELINE_KINDS = ['solid', 'sampled', 'paged'] as const;
-/** All shaders and promises are immediately owned by the Host's captured startup boundaries. */
-export function createSharedWebGPUPipeline(
+/**
+ * All shaders and promises are immediately owned by the Host's captured startup boundaries. A sampled pipeline with
+ * `repeat` also repeats a region on an axis whose address mode is repeat; the Host makes it, by `pipeline`, inside the
+ * error scopes of the first frame that has a batch that does, and draws every other batch with a pipeline without it.
+ */
+export function createSharedWebGPUPipeline<Made = Promise<GPURenderPipeline>>(
   shader: (d: GPUShaderModuleDescriptor) => GPUShaderModule,
-  pipeline: (d: GPURenderPipelineDescriptor) => Promise<GPURenderPipeline>,
+  pipeline: (d: GPURenderPipelineDescriptor) => Made,
   kind: (typeof SHARED_PIPELINE_KINDS)[number],
   blend: SharedMaterial2D['blend'],
-  srgb = false
-): Promise<GPURenderPipeline> {
+  srgb = false,
+  repeat = false
+): Made {
   const module = shader({
-    code: finished(srgb) + (kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + SAMPLED)
+    code:
+      finished(srgb) +
+      (kind === 'solid' ? SOLID : header(kind === 'paged') + pages(kind === 'paged') + sampledStage(repeat))
   });
   return pipeline({
     layout: 'auto',

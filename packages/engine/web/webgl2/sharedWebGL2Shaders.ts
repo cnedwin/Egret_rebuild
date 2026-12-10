@@ -172,6 +172,11 @@ export const sharedWebGL2SolidFragmentSource = sharedWebGL2SolidFragment(false);
  * A logical texel of a region of this extent: wrapped on an axis that repeats, held at the edge on one that does not.
  * The period is the region's untrimmed size, so its trimmed margins are transparent in every tile. The coordinate of a
  * region in its logical texels is clamped to its extent only on an axis that does not repeat. Both need `addressed`.
+ *
+ * Only the programs that repeat a region hold these. ANGLE's Direct3D translation inlines every call, so wrapping each
+ * place that reads a region makes the program much slower to build; a Host builds the programs that hold a region at
+ * its edge when it starts, as it did before regions could repeat, and the program that repeats one the first time a
+ * batch does.
  */
 const REGION_ADDRESS = `ivec2 regionIndex(ivec2 logical, ivec2 extent) {
     return ivec2(addressed(logical.x, extent.x, samplerPolicy.x), addressed(logical.y, extent.y, samplerPolicy.y));
@@ -193,14 +198,22 @@ vec2 regionCoordinate(vec2 coordinate, vec2 extent) {
  * The four taps of a deeper level are read in one loop through one tap: a compiler that inlines every call, as
  * ANGLE's Direct3D translation does, then holds a single fetch for every deeper read, or a single choice among the
  * eight units in the program of several pages.
+ *
+ * A program that repeats a region wraps its texel on each level and reads a region on a page by itself with the
+ * region's address modes; any other program holds a region at its edge.
  */
-const MIPMAPPED = `// One texel at (at, level): of the page, addressed by modes on a level of size texels; or, of a region, its logical
-// texel on that level, wrapped or clamped to its logical extent, turned as it is packed and transparent outside its
-// content.
+const mipmapped = (
+  repeat: boolean
+): string => `// One texel at (at, level): of the page, addressed by modes on a level of size texels; or, of a region, its logical
+${
+  repeat
+    ? '// texel on that level, wrapped or clamped to its logical extent, turned as it is packed and transparent outside its\n// content.'
+    : '// texel on that level, clamped to its logical extent, turned as it is packed and transparent outside its content.'
+}
 vec4 levelTap(ivec2 at, int level, bool region, ivec2 size, uvec2 modes) {
     ivec2 index;
     if (region) {
-        ivec2 clamped = regionIndex(at, ivec2(logicalTrim.xy) >> level);
+        ivec2 clamped = ${repeat ? 'regionIndex(at, ivec2(logicalTrim.xy) >> level)' : 'clamp(at, ivec2(0), (ivec2(logicalTrim.xy) >> level) - ivec2(1))'};
         ivec2 local = clamped - (ivec2(logicalTrim.zw) >> level);
         ivec2 content = ivec2(contentOrigin.xy) >> level;
         if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, content))) { return vec4(0.0); }
@@ -221,14 +234,17 @@ vec4 levelTap(ivec2 at, int level, bool region, ivec2 size, uvec2 modes) {
 vec4 atLevel(vec2 coordinate, int level) {
     ivec2 size = max(ivec2(1), ivec2(pageOfRegion.yz) >> level);
     vec2 extent = vec2(logicalTrim.xy);
-    vec2 q = regionCoordinate(coordinate, extent);
+    vec2 q = ${repeat ? 'regionCoordinate(coordinate, extent)' : 'clamp(coordinate * extent, vec2(0.0), extent)'};
     vec2 shifted;
     bool region = false;
-    // A region's address modes are clamp, or repeat on an axis that repeats.
-    uvec2 modes = samplerPolicy.xy;
+${
+  repeat
+    ? "    // A region's address modes are clamp, or repeat on an axis that repeats.\n    uvec2 modes = samplerPolicy.xy;"
+    : '    uvec2 modes = uvec2(0u);'
+}
     if (domain.w == 1u) {
         vec2 position = coordinate * vec2(pageOfRegion.yz);
-        shifted = position * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);
+        shifted = position * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);${repeat ? '' : '\n        modes = samplerPolicy.xy;'}
     } else if (domain.z == 1u) {
         shifted = q * vec2(size) / vec2(pageOfRegion.yz) - vec2(0.5);
     } else {
@@ -272,8 +288,11 @@ vec4 mipmapped(vec4 top, vec2 coordinate, float rho) {
  * the expressions and the order of operations it had, so the values drawn are the same; on a cold browser cache the
  * program of several pages builds in about 0.4 s instead of 1.8 s. Level 0 keeps its straight reads: looping over
  * them too would build in well under 0.1 s, and draw the default region reads about twice as slowly on the same GPU.
+ *
+ * With `repeat`, the program also repeats a region on an axis whose address mode is repeat, by four wrapped taps when
+ * linear; it draws every other batch as the program without it does. Without `repeat`, a region is held at its edge.
  */
-export const sampledFragmentSource = (paged: boolean, srgb: boolean): string => `#version 300 es
+export const sampledFragmentSource = (paged: boolean, srgb: boolean, repeat = false): string => `#version 300 es
 precision highp float;
 precision highp int;
 ${DRAW_UNIFORM}
@@ -322,7 +341,7 @@ int addressed(int value, int extent, uint mode) {
     int index = wrapped(value, period);
     return index >= extent ? period - 1 - index : index;
 }
-${REGION_ADDRESS}
+${repeat ? REGION_ADDRESS : ''}
 vec4 pageTap(ivec2 index, uvec2 modes) {
     return decodedPageTap(ivec2(addressed(index.x, int(pageOfRegion.y), modes.x),
         addressed(index.y, int(pageOfRegion.z), modes.y)));
@@ -341,7 +360,7 @@ vec4 pageTaps(vec2 shifted, bool linear, uvec2 modes) {
 }
 
 vec4 regionTap(ivec2 logical) {
-    ivec2 index = regionIndex(logical, ivec2(logicalTrim.xy));
+    ivec2 index = ${repeat ? 'regionIndex(logical, ivec2(logicalTrim.xy))' : 'clamp(logical, ivec2(0), ivec2(logicalTrim.xy) - ivec2(1))'};
     ivec2 local = index - ivec2(logicalTrim.zw);
     ivec2 size = ivec2(contentOrigin.xy);
     if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, size))) { return vec4(0.0); }
@@ -376,9 +395,18 @@ vec4 sampled(vec2 coordinate) {
     }
     vec2 extent = vec2(logicalTrim.xy);
     // Clamp after fragment interpolation, before integer conversion.
-    vec2 q = regionCoordinate(coordinate, extent);
-    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.
-    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {
+${
+  repeat
+    ? [
+        '    vec2 q = regionCoordinate(coordinate, extent);',
+        '    // A region that repeats mixes its four wrapped taps, so that tiles meet as the texels of one image do.',
+        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u || any(notEqual(samplerPolicy.xy, uvec2(0u)))) {'
+      ].join('\n')
+    : [
+        '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);',
+        '    if (samplerPolicy.z == 0u || samplerPolicy.w == 1u) {'
+      ].join('\n')
+}
         bool linear = samplerPolicy.z != 0u;
         return regionTaps(linear ? q - vec2(0.5) : q, linear);
     }
@@ -399,7 +427,7 @@ vec4 sampled(vec2 coordinate) {
     return pageTaps(vec2(contentOrigin.zw) + packedCoordinate - vec2(0.5), true, uvec2(0u)) * (coverage.x * coverage.y);
 }
 
-${MIPMAPPED}
+${mipmapped(repeat)}
 ${TINTED}
 ${finished(srgb)}
 void main() {
@@ -416,37 +444,10 @@ export const sharedWebGL2FragmentSource = sampledFragmentSource(false, false);
 export const sharedWebGL2PagedFragmentSource = sampledFragmentSource(true, false);
 
 /**
- * Hardware-sampled fragment stage (`sampling: 'hardware'`). Page textures use `SRGB8_ALPHA8` so the GPU texture unit
- * decodes sRGB per texel before hardware `NEAREST` / `LINEAR` / `LINEAR_MIPMAP_LINEAR` filtering and wrapping,
- * replacing `4..8 × texelFetch` and `12..24 × pow()` per fragment with explicit-LOD hardware sampling.
+ * A region that repeats, read through the hardware sampler: each logical texel wrapped into the region and read at its
+ * centre. Only a hardware-sampled program that repeats a region holds this.
  */
-export const hardwareSampledFragmentSource = (paged: boolean, srgb: boolean): string => `#version 300 es
-precision highp float;
-precision highp int;
-${DRAW_UNIFORM}
-${paged ? [0, 1, 2, 3, 4, 5, 6, 7].map(unit => `uniform highp sampler2D page${unit};`).join('\n') : 'uniform highp sampler2D page;'}
-in vec2 vertexUV;
-in vec4 vertexLight;
-in vec3 vertexDark;
-flat in float drawOpacity;
-flat in uvec4 logicalTrim;
-flat in uvec4 contentOrigin;
-flat in uint quarterTurn;
-flat in uvec3 pageOfRegion;
-layout(location = 0) out vec4 fragmentColor;
-
-vec4 hardwareTap(vec2 uv, float lod) {
-${
-  paged
-    ? `    switch (pageOfRegion.x) {
-${[1, 2, 3, 4, 5, 6, 7].map(unit => `        case ${unit}u: return textureLod(page${unit}, uv, lod);`).join('\n')}
-        default: return textureLod(page0, uv, lod);
-    }`
-    : '    return textureLod(page, uv, lod);'
-}
-}
-
-int wrapped(int value, int period) {
+const HARDWARE_REPEAT = `int wrapped(int value, int period) {
     // GLSL ES leaves negative integer remainder undefined. Both % operands stay non-negative.
     return value < 0 ? period - 1 - ((-1 - value) % period) : value % period;
 }
@@ -484,7 +485,43 @@ vec4 hardwareRepeatRegion(vec2 q, int level, bool linear) {
         weight.y);
 }
 
-vec4 hardwareLinearRegion(vec2 q, vec2 extent, float scale, float lod) {
+`;
+
+/**
+ * Hardware-sampled fragment stage (`sampling: 'hardware'`). Page textures use `SRGB8_ALPHA8` so the GPU texture unit
+ * decodes sRGB per texel before hardware `NEAREST` / `LINEAR` / `LINEAR_MIPMAP_LINEAR` filtering and wrapping,
+ * replacing `4..8 × texelFetch` and `12..24 × pow()` per fragment with explicit-LOD hardware sampling.
+ *
+ * With `repeat`, the program also repeats a region, as `sampledFragmentSource` does; without it, a region is held at
+ * its edge.
+ */
+export const hardwareSampledFragmentSource = (paged: boolean, srgb: boolean, repeat = false): string => `#version 300 es
+precision highp float;
+precision highp int;
+${DRAW_UNIFORM}
+${paged ? [0, 1, 2, 3, 4, 5, 6, 7].map(unit => `uniform highp sampler2D page${unit};`).join('\n') : 'uniform highp sampler2D page;'}
+in vec2 vertexUV;
+in vec4 vertexLight;
+in vec3 vertexDark;
+flat in float drawOpacity;
+flat in uvec4 logicalTrim;
+flat in uvec4 contentOrigin;
+flat in uint quarterTurn;
+flat in uvec3 pageOfRegion;
+layout(location = 0) out vec4 fragmentColor;
+
+vec4 hardwareTap(vec2 uv, float lod) {
+${
+  paged
+    ? `    switch (pageOfRegion.x) {
+${[1, 2, 3, 4, 5, 6, 7].map(unit => `        case ${unit}u: return textureLod(page${unit}, uv, lod);`).join('\n')}
+        default: return textureLod(page0, uv, lod);
+    }`
+    : '    return textureLod(page, uv, lod);'
+}
+}
+
+${repeat ? HARDWARE_REPEAT : ''}vec4 hardwareLinearRegion(vec2 q, vec2 extent, float scale, float lod) {
     float halfTexel = 0.5 * scale;
     vec2 r = clamp(q, vec2(halfTexel), max(vec2(halfTexel), extent - vec2(halfTexel)));
     vec2 trim = vec2(logicalTrim.zw);
@@ -512,16 +549,22 @@ vec4 hardwareSampled(vec2 coordinate, float rho) {
         return hardwareTap(coordinate, lod);
     }
     vec2 extent = vec2(logicalTrim.xy);
-    vec2 q = regionCoordinate(coordinate, extent);
-    if (any(notEqual(samplerPolicy.xy, uvec2(0u)))) {
-        bool linear = samplerPolicy.z == 1u;
-        if (!linear || lod <= 0.0) { return hardwareRepeatRegion(q, 0, linear); }
-        int level = int(floor(lod));
-        float blend = lod - float(level);
-        vec4 near = hardwareRepeatRegion(q, level, true);
-        if (level >= int(domain.y) || blend == 0.0) { return near; }
-        return mix(near, hardwareRepeatRegion(q, level + 1, true), blend);
-    }
+${
+  repeat
+    ? [
+        '    vec2 q = regionCoordinate(coordinate, extent);',
+        '    if (any(notEqual(samplerPolicy.xy, uvec2(0u)))) {',
+        '        bool linear = samplerPolicy.z == 1u;',
+        '        if (!linear || lod <= 0.0) { return hardwareRepeatRegion(q, 0, linear); }',
+        '        int level = int(floor(lod));',
+        '        float blend = lod - float(level);',
+        '        vec4 near = hardwareRepeatRegion(q, level, true);',
+        '        if (level >= int(domain.y) || blend == 0.0) { return near; }',
+        '        return mix(near, hardwareRepeatRegion(q, level + 1, true), blend);',
+        '    }'
+      ].join('\n')
+    : '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);'
+}
     if (samplerPolicy.z == 0u) {
         vec2 index = clamp(floor(q), vec2(0.0), extent - vec2(1.0));
         vec2 local = index - vec2(logicalTrim.zw);

@@ -36,7 +36,10 @@ export interface PhysicsBodyOptions {
   readonly mask?: number;
   /** A sensor tells of what enters and leaves it and pushes nothing. */
   readonly sensor?: boolean;
-  /** A display object placed where the body is, and turned as it is, after each step. */
+  /**
+   * A display object placed where the body is, and turned as it is, after each step: its `x`, `y` and `rotation` are
+   * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step.
+   */
   readonly display?: DisplayObject;
   /** Whatever the game keeps with the body. */
   readonly data?: unknown;
@@ -187,7 +190,11 @@ export interface PhysicsWorld {
   removeBody(body: PhysicsBody): void;
   /** Static boxes for the solid cells of a grid, such as the walls of a tile map. */
   addTileColliders(grid: PhysicsTileColliders): readonly PhysicsBody[];
-  /** Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. */
+  /**
+   * Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. Bodies whose
+   * display was disposed are removed before each fixed step and before the displays are placed. A contact listener that
+   * throws stops nothing: every step is taken and every display placed, and then the failures are thrown.
+   */
   step(seconds: number): number;
   /** Joins two bodies, or a body and a point. A joint goes with either of its bodies when that is removed. */
   addJoint(options: PhysicsJointOptions): PhysicsJoint;
@@ -196,8 +203,10 @@ export interface PhysicsWorld {
   /**
    * Told each contact that begins and ends, after the step it happened in, once that step is done. A listener may change
    * the world: add and remove bodies and joints, push bodies, change their kind. What it changes takes effect from the
-   * next step, and a body it removes tells the end of its contacts at once. It may not call `step`. A listener that
-   * disposes the world ends the telling: no other listener or contact is told after it.
+   * next step, and a body it removes tells the end of its contacts at once. It may not call `step`. A contact that
+   * ends while its begin is being told, as when a listener removes its body or disposes the world, is not told as
+   * beginning to the listeners after, and its end is told only to those told it began; a listener added while a
+   * contact goes on is told its end.
    */
   onContact(listener: (contact: PhysicsContact) => void): () => void;
   /** The bodies whose shapes hold a point, or meet a rectangle. */
@@ -240,6 +249,10 @@ export interface PhysicsWorld {
   /** Moves a body by a distance at once, sliding along what is solid instead of passing into it. For characters. */
   moveAndSlide(body: PhysicsBody, dx: number, dy: number): PhysicsMoveResult;
   snapshot(): PhysicsSnapshot;
-  /** Removes every body. A scope can own a world through this. */
+  /**
+   * Removes every body and joint, and tells the end of every contact in progress, in the order of the ids of its two
+   * bodies; then nothing more is told. Disposed by a contact listener, the world tells no begin after it, and tells
+   * these ends once the telling it was called from is done. A scope can own a world through this.
+   */
   dispose(): void;
 }
