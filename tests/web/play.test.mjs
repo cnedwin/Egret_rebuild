@@ -337,3 +337,162 @@ test('Play permits both WebGL2 page policies before a page is required', async (
     assert.match(error.message, /needs a page$/);
   }
 });
+
+// Break caught: write a save that storage already holds, which in a WeChat mini game is a synchronous write each
+// time a game saves; read storage to find out; or skip a write that storage does not hold.
+test('PL13 a save that storage already holds is not written again; one it does not hold is', async () => {
+  const { playSaves } = await import('../../packages/engine/dist/web/play/BrowserPlay.js');
+  const calls = [],
+    held = new Map([['egret.play:/a/:best', '12']]);
+  let full = false,
+    path = '/a/';
+  const storage = {
+    getItem(name) {
+      calls.push(['get', name]);
+      return held.get(name) ?? null;
+    },
+    setItem(name, value) {
+      calls.push(['set', name, value]);
+      if (full) throw new Error('QuotaExceededError');
+      held.set(name, value);
+    }
+  };
+  const saves = playSaves(storage, key => 'egret.play:' + path + ':' + key);
+  // Read once: storage holds 12, so a save of 12 writes nothing and reads nothing.
+  assert.equal(saves.load('best', 0), 12);
+  saves.save('best', 12);
+  assert.deepEqual(calls, [['get', 'egret.play:/a/:best']]);
+  // A new value is written once however often it is saved, and read back from the visit.
+  calls.length = 0;
+  for (let i = 0; i < 60; i++) saves.save('state', { level: 2, hp: [3, 4] });
+  assert.deepEqual(calls, [['set', 'egret.play:/a/:state', '{"level":2,"hp":[3,4]}']]);
+  assert.deepEqual(saves.load('state', null), { level: 2, hp: [3, 4] });
+  saves.save('state', { level: 3, hp: [3, 4] });
+  saves.save('state', { level: 2, hp: [3, 4] });
+  assert.deepEqual(
+    calls.map(call => call[2]),
+    ['{"level":2,"hp":[3,4]}', '{"level":3,"hp":[3,4]}', '{"level":2,"hp":[3,4]}']
+  );
+  // A key storage does not hold is read as nothing, and its first save is written.
+  calls.length = 0;
+  assert.equal(saves.load('coins', 5), 5);
+  saves.save('coins', 5);
+  assert.deepEqual(calls, [
+    ['get', 'egret.play:/a/:coins'],
+    ['set', 'egret.play:/a/:coins', '5']
+  ]);
+  // A write that failed is tried again by the next save of the same value; the visit keeps the value meanwhile.
+  calls.length = 0;
+  full = true;
+  saves.save('best', 13);
+  assert.equal(saves.load('best', 0), 13);
+  full = false;
+  saves.save('best', 13);
+  saves.save('best', 13);
+  assert.deepEqual(calls, [
+    ['set', 'egret.play:/a/:best', '13'],
+    ['set', 'egret.play:/a/:best', '13']
+  ]);
+  assert.equal(held.get('egret.play:/a/:best'), '13');
+  // Another page of the origin changed a name, or cleared the storage: the next save is written.
+  calls.length = 0;
+  held.set('egret.play:/a/:best', '99');
+  saves.changed('egret.play:/a/:best');
+  saves.save('best', 13);
+  saves.changed(null);
+  saves.save('coins', 5);
+  assert.deepEqual(calls, [
+    ['set', 'egret.play:/a/:best', '13'],
+    ['set', 'egret.play:/a/:coins', '5']
+  ]);
+  // Under another name, as when the page's path changed, the value is written there.
+  calls.length = 0;
+  path = '/b/';
+  saves.save('coins', 5);
+  assert.deepEqual(calls, [['set', 'egret.play:/b/:coins', '5']]);
+  // Without storage the visit keeps the values; what JSON cannot write is not saved.
+  const visit = playSaves(undefined, key => key);
+  visit.save('x', [1]);
+  visit.save('f', () => 1);
+  assert.deepEqual([visit.load('x', 0), visit.load('f', 'none')], [[1], 'none']);
+});
+
+// Break caught: count a finger's tap as a press of the primary mouse button as well, from the mouse events a browser
+// makes after a touch for pages that know only the mouse; a game that reads `pressed` for a tap and `pressedButtons`
+// for a click is then pressed twice by one tap.
+test('PL14 a tap is no mouse button: the mouse events that follow a touch or a pen leave the button bits alone', async () => {
+  const { playMouseButtons } = await import('../../packages/engine/dist/web/play/BrowserPlay.js');
+  const surface = { name: 'canvas' },
+    elsewhere = { name: 'page' };
+  let locked = false;
+  const mouse = playMouseButtons(surface, () => locked);
+  const event = (type, buttons, fields = {}) => ({ type, target: surface, buttons, ...fields });
+  const pointer = (type, pointerType, buttons) => event(type, buttons, { pointerType, pointerId: 3 });
+  /** The bits an update reads, as it reads them; the step then ends. */
+  const step = () => {
+    const seen = [mouse.buttons, mouse.pressed, mouse.released];
+    mouse.endStep();
+    return seen;
+  };
+  const compatibility = () => {
+    mouse.mouse(event('mousedown', 1));
+    mouse.mouse(event('mouseup', 0));
+  };
+
+  // A tap as a touch screen's browser sends it: the touch's pointer events, then mouse events for the same tap.
+  mouse.down(pointer('pointerdown', 'touch', 1));
+  mouse.up(pointer('pointerup', 'touch', 0));
+  compatibility();
+  assert.deepEqual(step(), [0, 0, 0]);
+  // A finger held across updates, whose mouse events come after it lifts.
+  mouse.down(pointer('pointerdown', 'touch', 1));
+  assert.deepEqual(step(), [0, 0, 0]);
+  mouse.move(pointer('pointermove', 'touch', 1));
+  mouse.up(pointer('pointerup', 'touch', 0));
+  compatibility();
+  assert.deepEqual(step(), [0, 0, 0]);
+  // A pen's tip, whose mouse events come at once.
+  mouse.down(pointer('pointerdown', 'pen', 1));
+  mouse.mouse(event('mousedown', 1));
+  mouse.up(pointer('pointerup', 'pen', 0));
+  mouse.mouse(event('mouseup', 0));
+  assert.deepEqual(step(), [0, 0, 0]);
+
+  // The mouse of the same page, after the touch: a click, then a second button pressed while the first is held, which
+  // only the mouse events tell, and the two let go one at a time.
+  mouse.move(pointer('pointermove', 'mouse', 0));
+  mouse.down(pointer('pointerdown', 'mouse', 1));
+  mouse.mouse(event('mousedown', 1));
+  assert.deepEqual(step(), [1, 1, 0]);
+  mouse.move(pointer('pointermove', 'mouse', 3));
+  mouse.mouse(event('mousedown', 3));
+  assert.deepEqual(step(), [3, 2, 0]);
+  mouse.move(pointer('pointermove', 'mouse', 2));
+  mouse.mouse(event('mouseup', 2));
+  assert.deepEqual(step(), [2, 0, 1]);
+  mouse.up(pointer('pointerup', 'mouse', 0));
+  mouse.mouse(event('mouseup', 0));
+  assert.deepEqual(step(), [0, 0, 2]);
+
+  // A mouse event Chromium marks as made for a touch is the touch's, whatever pointer came before it.
+  mouse.move(pointer('pointermove', 'mouse', 0));
+  mouse.mouse(event('mousedown', 1, { sourceCapabilities: { firesTouchEvents: true } }));
+  assert.deepEqual(step(), [0, 0, 0]);
+  // A press of the mouse elsewhere on the page is not the game's; while the pointer is locked, every one is.
+  mouse.mouse(event('mousedown', 1, { target: elsewhere }));
+  mouse.mouse(event('mouseup', 0, { target: elsewhere }));
+  assert.deepEqual(step(), [0, 0, 0]);
+  locked = true;
+  mouse.move(pointer('pointermove', 'mouse', 0));
+  mouse.mouse(event('mousedown', 4, { target: elsewhere }));
+  assert.deepEqual(step(), [4, 4, 0]);
+  // A cancel, a lost lock or a blur lets every button go.
+  mouse.clear();
+  assert.deepEqual(step(), [0, 0, 0]);
+  locked = false;
+  // A tap while locked is the touch's, too.
+  mouse.down(pointer('pointerdown', 'touch', 1));
+  mouse.up(pointer('pointerup', 'touch', 0));
+  compatibility();
+  assert.deepEqual(step(), [0, 0, 0]);
+});
