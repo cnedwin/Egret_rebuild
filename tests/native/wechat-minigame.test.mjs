@@ -112,9 +112,10 @@ function fake2d() {
 
 /**
  * GameGlobal as WeChat makes it, with a wx that keeps what the adapter asked of it. Frames run when the test says.
- * `files` are the package's files by path.
+ * `files` are the package's files by path. Given `windowInfo`, wx has `getWindowInfo`, which gives the window and
+ * what `windowInfo` holds. `calls` counts the calls of wx's storage and of what tells of the system and the window.
  */
-function miniGame({ files = {}, width = 390, height = 844, safeArea } = {}) {
+function miniGame({ files = {}, width = 390, height = 844, safeArea, windowInfo } = {}) {
   const handlers = {},
     storage = new Map(),
     written = new Map(),
@@ -181,8 +182,36 @@ function miniGame({ files = {}, width = 390, height = 844, safeArea } = {}) {
     onKeyUp: on('keyup'),
     onShow: on('show'),
     onHide: on('hide'),
-    onWindowResize: on('resize')
+    onWindowResize: on('resize'),
+    ...(windowInfo === undefined
+      ? {}
+      : {
+          getWindowInfo: () => ({
+            windowWidth: width,
+            windowHeight: height,
+            screenWidth: width,
+            screenHeight: height,
+            pixelRatio: 2,
+            ...windowInfo
+          })
+        })
   };
+  const calls = {};
+  for (const name of [
+    'getSystemInfoSync',
+    'getWindowInfo',
+    'getStorageInfoSync',
+    'getStorageSync',
+    'setStorageSync',
+    'removeStorageSync'
+  ]) {
+    const original = wx[name];
+    if (typeof original === 'function')
+      wx[name] = (...args) => {
+        calls[name] = (calls[name] ?? 0) + 1;
+        return original(...args);
+      };
+  }
   const G = vm.createContext({
     wx,
     console,
@@ -201,6 +230,7 @@ function miniGame({ files = {}, width = 390, height = 844, safeArea } = {}) {
     images,
     storage,
     written,
+    calls,
     emit: (name, value) => (handlers[name] ?? []).forEach(fn => fn(value)),
     frame() {
       const due = frames.splice(0);
@@ -744,6 +774,66 @@ test('WX13 the stand-in serves MP3, WAV, OGG and M4A sounds under their own type
     ['.mp3', '.wav', '.ogg', '.m4a'].map(extension => PACKAGE_TYPES[extension]),
     ['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4']
   );
+});
+
+// Break caught: read the safe area from wx.getSystemInfoSync, which WeChat has deprecated, where wx.getWindowInfo gives
+// it; or find no safe area on a WeChat that has only the old call.
+test('WX14 the safe-area insets come from wx.getWindowInfo, and from wx.getSystemInfoSync only without it', async () => {
+  const probe = finish(`
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+      const style = getComputedStyle(probe);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+    `);
+  const old = { top: 20, left: 0, right: 390, bottom: 844, width: 390, height: 824 };
+  const current = miniGame({
+    safeArea: old,
+    windowInfo: { safeArea: { top: 47, left: 0, right: 390, bottom: 810, width: 390, height: 763 } }
+  });
+  // The adapter asks once as it starts, for the window's size and the language.
+  const started = () => current.calls.getSystemInfoSync;
+  assert.deepEqual([...(await run(current, probe))], ['47px', '0px', '34px', '0px']);
+  assert.deepEqual([started(), current.calls.getWindowInfo], [1, 1]);
+  const before = miniGame({ safeArea: old });
+  assert.deepEqual([...(await run(before, probe))], ['20px', '0px', '0px', '0px']);
+  assert.deepEqual([before.calls.getSystemInfoSync, before.calls.getWindowInfo], [2, undefined]);
+});
+
+// Break caught: ask wx for the list of every stored key at each read of localStorage, a synchronous call over the
+// whole storage that a game may make every frame; or keep a list that a write, a removal or a clear made wrong.
+test('WX15 localStorage asks wx for its keys once, and again only after it writes or removes', async () => {
+  const world = miniGame();
+  world.storage.set('ls:best', '12');
+  world.storage.set('ls:empty', '');
+  world.storage.set('wx-own', 'x');
+  const result = await run(
+    world,
+    finish(`
+      const read = () => [localStorage.getItem('best'), localStorage.getItem('empty'), localStorage.getItem('none')];
+      const seen = [read(), read(), read()];
+      localStorage.setItem('none', 'now');
+      seen.push(read(), [localStorage.length, localStorage.key(0), localStorage.key(5)]);
+      localStorage.removeItem('best');
+      seen.push(read(), [localStorage.length, localStorage.key(0)]);
+      localStorage.clear();
+      seen.push(read(), [localStorage.length, localStorage.key(0)]);
+      return seen;
+    `)
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), [
+    ['12', '', null],
+    ['12', '', null],
+    ['12', '', null],
+    ['12', '', 'now'],
+    [3, 'best', null],
+    [null, '', 'now'],
+    [2, 'empty'],
+    [null, null, null],
+    [0, null]
+  ]);
+  // Once for the first reads, and once after each of the write, the removal and the clear.
+  assert.equal(world.calls.getStorageInfoSync, 4);
+  assert.deepEqual([...world.storage.keys()], ['wx-own']);
 });
 
 // Break caught: every export failing on Windows with "The page has no import map entry for C:\...\src\main.mjs",
