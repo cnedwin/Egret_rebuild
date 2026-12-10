@@ -249,7 +249,10 @@ function layerScene() {
   const geometry = createBoxGeometry3D({}),
     material = createStandardMaterial3D({ color: [0.8, 0.5, 0.2] });
   scene.addChild(new Mesh3D(geometry, material));
-  const under = createScreenLayer3D({ width: 1, height: 1, data: new Uint8Array([40, 60, 90, 255]) }, { order: 'underlay' });
+  const under = createScreenLayer3D(
+    { width: 1, height: 1, data: new Uint8Array([40, 60, 90, 255]) },
+    { order: 'underlay' }
+  );
   const over = createScreenLayer3D({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 128]) });
   scene.addChild(under);
   scene.addChild(over);
@@ -299,7 +302,10 @@ test('WebGPU draws an untoned mesh after the post chain, over the finished pictu
     const box = gpuDraws(passes, label => label.startsWith('standard'));
     assert.ok(box.length > 0 && box.every(draw => colorOf(draw.pass).format === 'rgba16float'));
     const scene = box[0].pass;
-    assert.ok(postParams.some(params => params[1] === 2), 'the composite applies the ACES curve');
+    assert.ok(
+      postParams.some(params => params[1] === 2),
+      'the composite applies the ACES curve'
+    );
 
     // The label is drawn once, into the canvas, after every pass of the chain, onto what the chain left there.
     const label = gpuDraws(passes, label => label.startsWith('unlit'));
@@ -310,7 +316,10 @@ test('WebGPU draws an untoned mesh after the post chain, over the finished pictu
     const lastChain = passes.findLastIndex(record => record.draws.some(made => gpuChain(made.descriptor.label ?? '')));
     assert.ok(lastChain >= 0 && index > lastChain, 'after the chain');
     // It is depth tested against the scene the chain processed, with a single-sampled pipeline of the canvas format.
-    assert.equal(pass.descriptor.depthStencilAttachment.view.texture, scene.descriptor.depthStencilAttachment.view.texture);
+    assert.equal(
+      pass.descriptor.depthStencilAttachment.view.texture,
+      scene.descriptor.depthStencilAttachment.view.texture
+    );
     assert.equal(pass.descriptor.depthStencilAttachment.depthLoadOp, 'load');
     assert.equal(pipeline.descriptor.multisample.count, 1);
     assert.equal(pipeline.descriptor.fragment.targets[0].format, 'bgra8unorm');
@@ -451,16 +460,24 @@ test('WebGL2 keeps an untoned underlay in the processed scene and draws the unto
 
 test('with outlines the mask is drawn before the scene, so untoned draws use the scene frame data', async t => {
   const backends = [
-    ['WebGL2', () => {
-      const { canvas, gl, calls, frames } = glStandIn();
-      const after = () => glDraws(gl, calls).filter(draw => draw.defines.has('SHADING_UNLIT') && draw.framebuffer === null);
-      return { renderer: createWebGL2Renderer3D({ canvas }), frames, after };
-    }],
-    ['WebGPU', async () => {
-      const { canvas, device, current, passes, frames } = gpuStandIn(t);
-      const after = () => gpuDraws(passes, label => label.startsWith('unlit')).filter(draw => colorOf(draw.pass) === current);
-      return { renderer: await createWebGPURenderer3D({ canvas, device }), frames, after };
-    }]
+    [
+      'WebGL2',
+      () => {
+        const { canvas, gl, calls, frames } = glStandIn();
+        const after = () =>
+          glDraws(gl, calls).filter(draw => draw.defines.has('SHADING_UNLIT') && draw.framebuffer === null);
+        return { renderer: createWebGL2Renderer3D({ canvas }), frames, after };
+      }
+    ],
+    [
+      'WebGPU',
+      async () => {
+        const { canvas, device, current, passes, frames } = gpuStandIn(t);
+        const after = () =>
+          gpuDraws(passes, label => label.startsWith('unlit')).filter(draw => colorOf(draw.pass) === current);
+        return { renderer: await createWebGPURenderer3D({ canvas, device }), frames, after };
+      }
+    ]
   ];
   for (const [name, make] of backends) {
     const { renderer, frames, after } = await make();
@@ -472,7 +489,11 @@ test('with outlines the mask is drawn before the scene, so untoned draws use the
       fixture.camera.layerMask = 3;
       assert.equal(renderer.render(fixture.scene, fixture.camera), true);
       // The mask goes to an 8-bit target with the renderer's curve, the scene to the chain's with none.
-      assert.deepEqual(frames.map(frame => frame[FRAME_TONE_MAPPING]), [2, 0], name);
+      assert.deepEqual(
+        frames.map(frame => frame[FRAME_TONE_MAPPING]),
+        [2, 0],
+        name
+      );
       assert.equal(after().length, 1, name);
     } finally {
       renderer.dispose();
@@ -503,14 +524,20 @@ test('WebGL2 prepares the program an untoned mesh is drawn with after the chain'
 
 test('a mirror that inherits the tone mapping is drawn without the curve while the renderer post-processes', async t => {
   const backends = [
-    ['WebGL2', () => {
-      const { canvas, frames } = glStandIn();
-      return { renderer: createWebGL2Renderer3D({ canvas }), frames, postParams: undefined };
-    }],
-    ['WebGPU', async () => {
-      const { canvas, device, frames, postParams } = gpuStandIn(t);
-      return { renderer: await createWebGPURenderer3D({ canvas, device }), frames, postParams };
-    }]
+    [
+      'WebGL2',
+      () => {
+        const { canvas, frames } = glStandIn();
+        return { renderer: createWebGL2Renderer3D({ canvas }), frames, postParams: undefined };
+      }
+    ],
+    [
+      'WebGPU',
+      async () => {
+        const { canvas, device, frames, postParams } = gpuStandIn(t);
+        return { renderer: await createWebGPURenderer3D({ canvas, device }), frames, postParams };
+      }
+    ]
   ];
   for (const [name, make] of backends) {
     const { renderer, frames, postParams } = await make();
@@ -530,8 +557,16 @@ test('a mirror that inherits the tone mapping is drawn without the curve while t
       frames.length = 0;
       if (postParams) postParams.length = 0;
       assert.equal(renderer.render(fixture.scene, fixture.camera), true);
-      assert.deepEqual(frames.map(frame => frame[FRAME_TONE_MAPPING]), [0], name);
-      if (postParams) assert.ok(postParams.some(params => params[1] === 2), name);
+      assert.deepEqual(
+        frames.map(frame => frame[FRAME_TONE_MAPPING]),
+        [0],
+        name
+      );
+      if (postParams)
+        assert.ok(
+          postParams.some(params => params[1] === 2),
+          name
+        );
 
       renderer.postProcess.enabled = false;
       assert.deepEqual(mirrored(), [2], name + ': without the chain the mirror is mapped as it is drawn');
@@ -588,14 +623,22 @@ test('WebGL2 prepares a mirror that inherits the tone mapping without the curve 
 
 test('a captured cube is drawn without the tone curve, and the renderer keeps its own setting', async t => {
   const backends = [
-    ['WebGL2', captureCubeWebGL2, () => {
-      const { canvas, frames } = glStandIn();
-      return { renderer: createWebGL2Renderer3D({ canvas }), frames };
-    }],
-    ['WebGPU', captureCubeWebGPU, async () => {
-      const { canvas, device, frames } = gpuStandIn(t);
-      return { renderer: await createWebGPURenderer3D({ canvas, device }), frames };
-    }]
+    [
+      'WebGL2',
+      captureCubeWebGL2,
+      () => {
+        const { canvas, frames } = glStandIn();
+        return { renderer: createWebGL2Renderer3D({ canvas }), frames };
+      }
+    ],
+    [
+      'WebGPU',
+      captureCubeWebGPU,
+      async () => {
+        const { canvas, device, frames } = gpuStandIn(t);
+        return { renderer: await createWebGPURenderer3D({ canvas, device }), frames };
+      }
+    ]
   ];
   for (const [name, capture, make] of backends) {
     const { renderer, frames } = await make();
