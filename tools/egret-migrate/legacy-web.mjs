@@ -1210,6 +1210,9 @@ export function createLegacyBindings(sdk, game, options, ports) {
   // trimmed margins, which the engine repeats with the period of the frame's untrimmed size. Each fill leases a view of
   // its own for as long as it draws it.
   let repeatViews;
+  // Egret Engine 7.0 repeats a whole page only and refuses a fill of a part of one. The first refusal turns repeat fills
+  // of sheet frames into the stretched picture of earlier versions of the bridge; whole pictures still tile.
+  let regionRepeat = true;
   function acquireRepeatView(page, frame) {
     if (repeatViews === undefined) {
       const sources = new Map();
@@ -1353,6 +1356,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
      */
     #repeatLease(entry) {
       if (!entry.sheet) return entry;
+      if (!regionRepeat) return null;
       if (this.#tilesEntry === entry) return this.#tilesLease;
       this.#dropTiles();
       this.#tilesEntry = entry;
@@ -1376,6 +1380,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #drawTiles(width, height, entry) {
       if (entry.tiles) return false;
       const lease = this.#repeatLease(entry);
+      if (lease === null) {
+        this.#dropTiles();
+        return false;
+      }
       // Drawn again with these when a frame's view is ready.
       this.#tilesArgs = [width, height, undefined, 'repeat'];
       if (lease !== undefined) {
@@ -1393,9 +1401,13 @@ export function createLegacyBindings(sdk, game, options, ports) {
             if (width > 0 && height > 0)
               g.beginBitmapFill(lease, undefined, true).drawRect(0, 0, width, height).endFill();
           } catch (error) {
-            if (error?.code !== 'GRAPHICS_BUDGET') throw error;
+            const refused = entry.sheet && error?.code === 'GRAPHICS_VALUE_INVALID';
+            if (error?.code !== 'GRAPHICS_BUDGET' && !refused) throw error;
             g.clear();
-            this.#tiles.visible = false;
+            if (refused) {
+              regionRepeat = false;
+              this.#dropTiles();
+            } else this.#tiles.visible = false;
             return false;
           }
           this.#tilesDrawn = { lease, width, height };

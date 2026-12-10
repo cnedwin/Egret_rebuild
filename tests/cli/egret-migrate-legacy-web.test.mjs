@@ -889,6 +889,109 @@ test('legacy Bitmap repeat fill tiles a sheet frame with its untrimmed size and 
   }
 });
 
+// Break caught: on Egret Engine 7.0, which refuses a bitmap fill of a part of a page, a repeat fill of a sheet frame
+// threw into the game once its view was ready. There it is stretched, as before tiling, and a whole picture still tiles.
+test('legacy Bitmap repeat fill stretches a sheet frame where the engine repeats whole pages only', async () => {
+  const { sdk, canvas } = host();
+  // An engine before 7.2: Graphics refuses a fill of a view as it refuses any invalid fill.
+  const views = new WeakSet();
+  let viewsMade = 0;
+  const createTextureView = sdk.createTextureView;
+  sdk.createTextureView = (...args) => {
+    const view = createTextureView(...args);
+    views.add(view);
+    viewsMade++;
+    return view;
+  };
+  const Sprite = sdk.Sprite;
+  sdk.Sprite = class extends Sprite {
+    constructor(...args) {
+      super(...args);
+      // This sprite's own Graphics only: the bridge calls the methods of its prototype, so it gets one of its own.
+      const graphics = this.graphics,
+        real = Object.getPrototypeOf(graphics);
+      Object.setPrototypeOf(
+        graphics,
+        Object.create(real, {
+          beginBitmapFill: {
+            writable: true,
+            value(lease, ...rest) {
+              if (views.has(lease?.value)) throw new engine.EgretError('GRAPHICS_VALUE_INVALID');
+              return real.beginBitmapFill.call(this, lease, ...rest);
+            }
+          }
+        })
+      );
+    }
+  };
+  const errors = [];
+  let frame, again, whole;
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 200,
+    height: 100,
+    projectId: 'p_repeat_7_0',
+    onError: error => errors.push(error),
+    resources: {
+      ...resources,
+      resources: [
+        { name: 'icons', type: 'json', url: 'resource/icons.json' },
+        { name: 'page', type: 'image', url: 'resource/icons.png' }
+      ],
+      groups: [{ name: 'preload', keys: ['icons', 'page'] }]
+    },
+    sheets: [
+      {
+        name: 'icons',
+        page: 'page',
+        subkeys: ['star'],
+        frames: [
+          { name: 'star', x: 0, y: 0, width: 1, height: 1, sourceWidth: 3, sourceHeight: 2, offsetX: 1, offsetY: 1 }
+        ]
+      }
+    ],
+    async createMain({ egret, RES }) {
+      await RES.loadConfig('resource/default.res.json', 'resource/');
+      await RES.loadGroup('preload');
+      const root = new egret.Sprite();
+      frame = new egret.Bitmap(RES.getRes('star'));
+      frame.fillMode = 'repeat';
+      frame.width = 9;
+      frame.height = 4;
+      whole = new egret.Bitmap(RES.getRes('page'));
+      whole.x = 20;
+      whole.fillMode = 'repeat';
+      whole.width = 5;
+      whole.height = 3;
+      root.addChild(frame);
+      root.addChild(whole);
+      return root;
+    }
+  });
+  try {
+    for (let i = 0; i < 20 && viewsMade < 1; i++) await new Promise(resolve => setImmediate(resolve));
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(viewsMade, 1, 'the frame asked for one view');
+    assert.deepEqual(errors, [], 'nothing is thrown into the game');
+    // The frame is shown stretched over its box, with no tiles left; the whole picture tiles.
+    assert.equal(frame.getChildAt(0).visible, true);
+    assert.ok(frame.numChildren === 1 || frame.getChildAt(frame.numChildren - 1).visible === false);
+    assert.equal(whole.getChildAt(0).visible, false);
+    assert.equal(whole.getChildAt(whole.numChildren - 1).visible, true);
+    // Another repeat fill of a frame goes straight to the stretched picture, without another view.
+    again = new frame.constructor(frame.texture);
+    again.fillMode = 'repeat';
+    again.width = 6;
+    again.height = 2;
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(viewsMade, 1);
+    assert.equal(again.getChildAt(0).visible, true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('custom events retain payload, cancellation and target across a bubbling dispatch', async () => {
   const { sdk, canvas } = host();
   const calls = [];
