@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Text too large for one raster is drawn at a lower density instead of going blank",
+    "body": "Text whose raster would pass 4096 pixels on an edge or 1048576 pixels in all at the requested density used to be refused with `TEXT_REQUEST_LIMIT`, and the label, text field or paragraph showing it stayed blank. The text raster plan now draws it at the largest whole number of 256ths below the requested density at which it fits, never lower than the density that keeps an em of 12 raster pixels, and places it at the same logical size; the canvas paragraph provider does the same. The lowering is reported: `metrics.raster.density` of a text result and `density` of a prepared paragraph are lower than the request's, and the caches report a `TEXT_RASTER_DENSITY_REDUCED` or `PARAGRAPH_DENSITY_REDUCED` warning through the Engine's `onDiagnostic`. Text that does not fit at that floor is still refused with `TEXT_REQUEST_LIMIT` or `PARAGRAPH_IMAGE_LIMIT`, and the ceilings remain hard limits on the raster allocated. A text raster provider paints at `metrics.raster.density` rather than at the request's, and a paragraph provider may return a `density` no higher than the request's."
+  },
+  "zh": {
+    "title": "一张栅格放不下的文字改为按更低密度绘制，不再显示为空白",
+    "body": "在请求的密度下栅格每边会超过 4096 像素或总量超过 1048576 像素的文字，过去以 `TEXT_REQUEST_LIMIT` 被拒绝，显示它的标签、文字框或段落保持空白。现在文字栅格计划改为按低于请求密度、且放得下的最大的 1/256 整数倍绘制，最低不低于让 em 仍有 12 个栅格像素的密度，并以同样的逻辑尺寸放置；canvas 段落 provider 也同样处理。降低密度会被报告：文字结果的 `metrics.raster.density` 与已准备段落的 `density` 低于请求的密度，缓存还会通过 Engine 的 `onDiagnostic` 报告 `TEXT_RASTER_DENSITY_REDUCED` 或 `PARAGRAPH_DENSITY_REDUCED` 警告。在这个下限仍放不下的文字照旧以 `TEXT_REQUEST_LIMIT` 或 `PARAGRAPH_IMAGE_LIMIT` 拒绝，这些上限仍是已分配栅格的硬性限制。文字栅格 provider 应按 `metrics.raster.density` 而不是请求的密度绘制；段落 provider 可以返回不高于请求密度的 `density`。"
+  }
+}
