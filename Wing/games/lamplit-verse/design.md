@@ -1,6 +1,6 @@
 ## Play
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 The crane and moon frame the first choice. The first seat opens onto morning reeds. The six cues adapt bars 1–4 of [Bach’s Prelude BWV 846](https://imslp.org/wiki/Das_wohltemperierte_Klavier_I%2C_BWV_846-869_(Bach%2C_Johann_Sebastian)) from the 1722 manuscript. Tempo, register and timbre distinguish the scenes. The audio was rendered from the score without third-party recordings.
 

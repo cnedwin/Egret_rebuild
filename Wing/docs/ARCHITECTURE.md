@@ -92,7 +92,7 @@ Wing/
 │   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
 ├── games/                        # 5 read-only protected official showcase projects
-├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.0): files, declarations, llms.txt
+├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.1): files, declarations, llms.txt
 ├── desktop/
 │   ├── win32/                    # Native Win64 launcher (EgretWingLauncher.cs) & Setup (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)

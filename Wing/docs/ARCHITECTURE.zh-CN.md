@@ -92,7 +92,7 @@ Wing/
 │   ├── vendor/spine/             # 官方 Spine Core 4.3.13（从 npm 发行版同步）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
 ├── games/                        # 5 款只读保护的官方 2D/3D/竖屏标杆样板工程
-├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.2.0）：引擎文件、类型声明与 llms.txt
+├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.2.1）：引擎文件、类型声明与 llms.txt
 ├── desktop/
 │   ├── win32/                    # 原生 Win64 启动器 (EgretWingLauncher.cs) 与安装器 (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 跨平台桌面壳（支持 Windows NSIS & macOS Universal .dmg）

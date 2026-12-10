@@ -1,6 +1,6 @@
 # A Thousand Doors
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 Lantern Alley and the snowy bridge have distinct night prints. The three loops adapt the opening of the third movement of [Mozart’s K.331](https://imslp.org/wiki/Piano_Sonata_No.11_in_A_major%2C_K.331_(Mozart%2C_Wolfgang_Amadeus)) from the public-domain 1784 edition. They were rendered from the score without third-party recordings. Paper snaps and low impacts distinguish launches, bounces, breaks and salvos.
 

@@ -1,6 +1,6 @@
 # Fogharbor Lamplighter · Egret Wing template
 
-## Playing the 7.2.0 edition
+## Playing the 7.2.1 edition
 
 Choose Set sail, or drag from the left on a fresh save. Steer with WASD, arrows or a drag and watch Cen raise the lamp near the first moth. Tap Cen in the camp roster for a 2.3-second preview. A standalone touch browser with fullscreen support offers landscape mode in the space reserved for New voyage.
 

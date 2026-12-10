@@ -179,11 +179,11 @@
     },
     {
       "path": "Wing/games/cloudlight-watch/assets/crystal.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template."
+      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/cloudlight-watch/assets/enemy-boss.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template. Local skinning and keyframe animation."
+      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the cloudlight-watch template. Local skinning and keyframe animation. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/cloudlight-watch/assets/front-plate.png",
@@ -679,11 +679,11 @@
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/bell-frame.glb",
-      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally."
+      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/bell-hall.glb",
-      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally."
+      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/echo-bell.wav",
@@ -815,7 +815,7 @@
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/keeper-skin.glb",
-      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Local 13-joint skin binding. The woven hat was rebuilt locally."
+      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Local 13-joint skin binding. The woven hat was rebuilt locally. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/key-art.png",
@@ -887,7 +887,7 @@
     },
     {
       "path": "Wing/games/echoes-beneath-ice/assets/traveller-skin.glb",
-      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Local 13-joint skin binding."
+      "originRole": "Tripo P1 model generated from an original Egret Wing text brief. Materials and textures prepared locally. Local 13-joint skin binding. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/echoes-beneath-ice/design.md",
@@ -2651,7 +2651,7 @@
     },
     {
       "path": "Wing/games/inkfeather-seven/assets/hero-moyu.glb",
-      "originRole": "Moyu, an original Wing game character. Base mesh and PBR textures generated with Tripo P1 (20260311) from text. Game-space fitting, skin weights, a 19-joint skeleton and five animation clips authored locally for Inkfeather Seven. No external game artwork or motion libraries imported."
+      "originRole": "Moyu, an original Wing game character. Base mesh and PBR textures generated with Tripo P1 (20260311) from text. Game-space fitting, skin weights, a 19-joint skeleton and five animation clips authored locally for Inkfeather Seven. No external game artwork or motion libraries imported. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/inkfeather-seven/assets/hud-clean.png",
@@ -5291,7 +5291,7 @@
     },
     {
       "path": "Wing/games/last-fogbell/assets/city-belltower.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template."
+      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/last-fogbell/assets/decal-hole.png",
@@ -5427,7 +5427,7 @@
     },
     {
       "path": "Wing/games/last-fogbell/assets/salvager-foldlamp.glb",
-      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template. Local skinning and keyframe animation."
+      "originRole": "Generated with Tripo P1 from an original Wing text brief. The model, materials and textures were prepared locally for the last-fogbell template. Local skinning and keyframe animation. Generated for this distribution from a first-party prompt using Tripo credits. Output use and redistribution are covered by Section 5.2 of https://www.tripo3d.ai/terms."
     },
     {
       "path": "Wing/games/last-fogbell/assets/sfx-bell.wav",
@@ -8271,23 +8271,23 @@
     },
     {
       "path": "Wing/public/vendor/egret/egret2d.js",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/public/vendor/egret/egret2d.mjs",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/public/vendor/egret/egret3d.js",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/public/vendor/egret/egret3d.mjs",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/public/vendor/egret/llms.txt",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/scripts/build-desktop.mjs",
@@ -9555,27 +9555,27 @@
     },
     {
       "path": "Wing/vendor/egret2d/egret2d.ambient.d.ts",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret2d/egret2d.d.ts",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret2d/egret2d.js",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret2d/egret2d.mjs",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret2d/llms.txt",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret2d/package.json",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/README.md",
@@ -9587,27 +9587,27 @@
     },
     {
       "path": "Wing/vendor/egret3d/egret3d.ambient.d.ts",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/egret3d.d.ts",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/egret3d.js",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/egret3d.mjs",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/llms.txt",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vendor/egret3d/package.json",
-      "originRole": "Egret Engine 7.2.0 Studio distribution from the v7.2.0 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
+      "originRole": "Egret Engine 7.2.1 Studio distribution from the v7.2.1 source tag (tools/pack-single-file.mjs --with studio), including declarations and the engine guide. Apache-2.0 with robust-predicates notices."
     },
     {
       "path": "Wing/vite.config.ts",

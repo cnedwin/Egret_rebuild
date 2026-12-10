@@ -1,6 +1,6 @@
 # Lantern Bay Market · Egret Wing template
 
-## Opening and checks on 7.2.0
+## Opening and checks on 7.2.1
 
 The 72 editable images include the new entrance, 30 dishes, 7 characters, 9 stall fronts and the ledger art. The separate reference is `assets/style.jpg`. The opening pair comes from the actual board, so reopening never supplies an extra pair.
 

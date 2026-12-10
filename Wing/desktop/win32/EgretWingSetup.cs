@@ -15,9 +15,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Setup")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing 安装向导")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("0.9.0.0")]
-[assembly: AssemblyFileVersion("0.9.0.3")]
-[assembly: AssemblyInformationalVersion("0.9.0")]
+[assembly: AssemblyVersion("0.10.0.0")]
+[assembly: AssemblyFileVersion("0.10.0.0")]
+[assembly: AssemblyInformationalVersion("0.10.0")]
 
 namespace EgretWingInstaller
 {
@@ -33,7 +33,7 @@ namespace EgretWingInstaller
 
         public SetupWizardForm()
         {
-            this.Text = "白鹭引擎 7 · Egret Wing 0.9 安装向导";
+            this.Text = "白鹭引擎 7 · Egret Wing 0.10.0 安装向导";
             this.ClientSize = new Size(560, 340);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -56,7 +56,7 @@ namespace EgretWingInstaller
             this.Controls.Add(title);
 
             Label subtitle = new Label();
-            subtitle.Text = "免 Node 环境独立桌面版 · 内置白鹭 7.0.7 运行时、AI 创游工作台与小游戏真机沙箱";
+            subtitle.Text = "免 Node 环境独立桌面版 · 内置白鹭 7.2.1 运行时、AI 创游工作台与小游戏真机沙箱";
             subtitle.Font = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular);
             subtitle.ForeColor = Color.FromArgb(180, 198, 206);
             subtitle.Location = new Point(30, 58);

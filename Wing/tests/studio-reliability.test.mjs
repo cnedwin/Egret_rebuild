@@ -505,6 +505,24 @@ test("a stalled build ends its agent's process, and the turn answers that it sta
   assert.ok(ended, "the agent's process ended");
 });
 
+test('desktop discovery uses the shipped package version even if an update is staged', t => {
+  const rootDir = tempDir(t, 'desktop-package');
+  const homeDir = tempDir(t, 'desktop-home');
+  const release = path.join(rootDir, 'release');
+  fs.mkdirSync(release);
+  const manifest = path.join(rootDir, 'package.json');
+  fs.writeFileSync(manifest, JSON.stringify({ version: '0.10.0' }));
+  fs.writeFileSync(path.join(homeDir, 'ota-state.json'), JSON.stringify({ installedVersion: '1.0.0' }));
+  fs.writeFileSync(path.join(release, 'EgretWing-Setup-1.0.0-x64.exe'), 'other build');
+  const desktop = createDesktopRuntimeManager({ rootDir, homeDir });
+  assert.equal(desktop.getStatus().artifacts.windowsSetupExe, null);
+  const installer = path.join(release, 'EgretWing-Setup-0.10.0-x64.exe');
+  fs.writeFileSync(installer, 'current build');
+  assert.equal(desktop.getStatus().artifacts.windowsSetupExe, installer);
+  fs.writeFileSync(manifest, JSON.stringify({ version: '../outside' }));
+  assert.equal(desktop.getStatus().artifacts.windowsSetupExe, null);
+});
+
 test('an error no code caught while a build works fails that build with the error, and leaves the others', async t => {
   const home = tempDir(t, 'crash-home');
   // The shield's process handlers are installed once per process: here they are not, and its record is called.

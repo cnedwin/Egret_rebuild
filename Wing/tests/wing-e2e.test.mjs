@@ -1321,10 +1321,7 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
     // Verify compiled Windows Standalone Setup `.exe` + Zero-Node `EgretWing.exe` Crash Auto-Guardian on Windows!
     if (process.platform === 'win32' && desktopSt.artifacts.windowsSetupExe) {
       const { spawnSync } = await import('node:child_process');
-      assert.ok(
-        desktopSt.artifacts.windowsSetupSizeMb > 25 && desktopSt.artifacts.windowsSetupSizeMb < 95,
-        `Expected 40~80MB standalone Setup.exe, got ${desktopSt.artifacts.windowsSetupSizeMb} MB`
-      );
+      const { verifyInstalledTemplates } = await import('../scripts/build-desktop.mjs');
 
       const silentInstallDir = path.join(tmpRoot, 'installed-egret-wing');
       const runSetup = spawnSync(desktopSt.artifacts.windowsSetupExe, ['--silent', `--dir=${silentInstallDir}`], {
@@ -1336,6 +1333,10 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       const installedNode = path.join(silentInstallDir, 'runtime', 'node.exe');
       assert.ok(fs.existsSync(installedLauncher), 'Setup.exe must extract EgretWing.exe');
       assert.ok(fs.existsSync(installedNode), 'Setup.exe must extract portable runtime/node.exe');
+
+      verifyInstalledTemplates(silentInstallDir, desktopSt.artifacts.windowsSetupExe);
+      const installed = JSON.parse(fs.readFileSync(path.join(silentInstallDir, 'package.json'), 'utf8'));
+      assert.equal(installed.version, JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version);
 
       const watchdogReportFile = path.join(tmpRoot, 'watchdog-self-test.json');
       const runWatchdog = spawnSync(installedLauncher, ['--verify-watchdog-json', `--out=${watchdogReportFile}`], {

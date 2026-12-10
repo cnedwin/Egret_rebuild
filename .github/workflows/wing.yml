@@ -90,6 +90,9 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP 'installed-wing'
           $process = Start-Process -FilePath $env:WING_SETUP -ArgumentList '--silent', "--dir=`"$install`"" -PassThru -Wait
           if ($process.ExitCode) { throw "Wing setup failed ($($process.ExitCode))" }
+          $env:WING_INSTALLED = $install
+          node --input-type=module -e "import { verifyInstalledTemplates } from './scripts/build-desktop.mjs'; console.log(verifyInstalledTemplates(process.env.WING_INSTALLED, process.env.WING_SETUP), 'installed files verified')"
+          if ($LASTEXITCODE) { throw 'Installed Wing templates or installer size differ' }
           $env:EGRET_WING_HOME = Join-Path $env:RUNNER_TEMP 'wing-acceptance-home'
           $check = @'
           import assert from 'node:assert/strict';
@@ -104,7 +107,19 @@ jobs:
             assert.equal(process.version, 'v' + manifest.engines.node);
             assert.equal(process.arch, 'x64');
             assert.ok(fs.statSync('EgretWing.exe').size > 0);
-            assert.equal(builtinEngineVersion(), '7.0.7');
+            const engineVersion = '7.2.1';
+            assert.equal(builtinEngineVersion(), engineVersion);
+            for (const mode of ['2d', '3d']) {
+              const vendor = JSON.parse(fs.readFileSync('vendor/egret' + mode + '/package.json', 'utf8'));
+              assert.equal(vendor.version, engineVersion);
+            }
+            const games = fs.readdirSync('games', { withFileTypes: true }).filter(item => item.isDirectory());
+            assert.equal(games.length, 12);
+            for (const { name } of games) {
+              const game = JSON.parse(fs.readFileSync('games/' + name + '/wing.project.json', 'utf8'));
+              assert.equal(game.engine, 'builtin', name);
+              assert.equal(game.engineVersion, engineVersion, name);
+            }
             assert.equal((await import('esbuild')).transformSync('const n: number = 1', { loader: 'ts' }).code.trim(), 'const n = 1;');
             const app = await createWingServer({ port: 0, protectTemplates: true });
             try {
@@ -121,7 +136,9 @@ jobs:
                 assert.equal(exported.status, 200);
                 const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
                 assert.ok(files['vendor/egret/NOTICE']);
-                assert.match(new TextDecoder().decode(files['vendor/egret/' + engine]), /^\/\*! Egret engine 7\.0\.7/);
+                const code = new TextDecoder().decode(files['vendor/egret/' + engine]);
+                assert.ok(code.startsWith('/*! Egret engine ' + engineVersion + ','), engine);
+                assert.ok(fs.readFileSync('vendor/' + engine.split('.')[0] + '/' + engine).equals(files['vendor/egret/' + engine]));
               }
               console.log('Windows x64 installer, bundled Node and esbuild, project copies and source exports verified');
             } finally {
@@ -175,30 +192,20 @@ jobs:
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          Wing 0.9 includes Egret Engine 7.0.7, which works offline. Each game can also run on a published engine release from 7.0.7 on, chosen in the engine menu; Wing downloads and checks the release first.
+          Wing 0.10.0 ships 12 playable templates with Egret Engine 7.2.1. Open a game offline, copy it to edit, then export a standalone page or a source project. Existing projects keep their engine selection.
 
-          New since Beta 2:
+          - Fly with the new egret in Inkfeather Seven, defend the island in Cloudlight Watch, and explore the revised harbor and ice arenas. The 3D games include new characters, scenery and motion.
+          - The 2D games have updated artwork, sound and feedback. Find asset credits in each game's guide and the contribution ledger.
+          - In an engine checkout, use `wing_describe_commands` to inspect build and export options for a project before invoking them.
 
-          - Spine characters. Wing rigs a game's hero in Spine 4.3 with MotionForge, with the clips the game plays, and checks every build with the official Spine runtime. Games play the hero, and Spine 4.3 characters imported from the Spine Editor, with the official Spine Core 4.3.13 through the engine's Mesh2D; only those games carry that runtime and its licence. The hero's attack strikes forward, its hit reaction leans back, its run bobs and its death lands on the ground.
-          - Model sheets. After each playtest, Wing draws the pose of each figure built with the modeling kit, so that its model sheet can be drawn in that pose. The picture of a game's models shows a figure painted from its sheet as the game draws it.
-          - The official template Echoes Beneath Ice paints its seven figures from model sheets, and its eave, winch and cup guardians are whole again.
-          - Run from an engine checkout, Wing's MCP server adds `wing_build_engine`, `wing_export_project` and `wing_doctor`, which call the engine's `egret` command.
+          On Windows x64, check the installer against SHA256SUMS.txt. It includes Node.js and is unsigned, so Windows may show a publisher warning. On macOS, extract the tagged source and run `npm ci --ignore-scripts` and `npm start` in Wing with Node.js 26.7.0.
 
-          The Windows x64 installer includes Node.js. Verify it using the attached SHA-256 checksum. The installer is not signed, so Windows may show a publisher warning.
+          Wing 0.10.0 内置白鹭引擎 7.2.1 和 12 款可玩模板。可以离线试玩，复制后编辑，再导出独立网页或源码工程。已有工程保留原来的引擎选择。
 
-          On macOS and other platforms, extract the complete tagged source. From the Wing directory, run `npm ci --ignore-scripts` and `npm start` with Node.js 26.7.0.
+          - 在《墨羽七斩》操控新白鹭，在《云灯守望》守卫浮岛，或进入重新打磨的雾港和冰湖。3D 游戏更新了角色、场景和动作。
+          - 2D 游戏更新了美术、音效和操作反馈。素材来源见各游戏指南和贡献记录。
+          - 从引擎仓库启动时，可用 `wing_describe_commands` 查询当前工程的构建和导出选项。
 
-          Wing 0.9 内置白鹭引擎 7.0.7，可离线使用。每个游戏也可以在引擎菜单中改用 7.0.7 及以后的已发布版本，Wing 会先下载并校验该版本。
-
-          自 Beta 2 以来的更新：
-
-          - Spine 角色。Wing 用 MotionForge 以 Spine 4.3 为游戏主角绑定骨骼，动作就是游戏要播放的那些，并用官方 Spine 运行时检查每次构建。游戏通过引擎的 Mesh2D，用官方 Spine Core 4.3.13 播放主角，以及从 Spine Editor 导入的 Spine 4.3 角色；只有这样的游戏才带上该运行时及其许可证。主角攻击时向前出手，受击时向后仰，跑步有起伏，倒地时落在地面上。
-          - 模型设定图。每次试玩后，Wing 为每个用建模工具建的角色画出姿势，设定图可以按这个姿势画。游戏的模型总图把按设定图上色的角色画成游戏里的样子。
-          - 官方模板《冰下还声》按模型设定图给七个角色上色，檐羽、缆腹螯和盏使恢复完整。
-          - 从引擎仓库运行时，Wing 的 MCP 服务新增 `wing_build_engine`、`wing_export_project` 和 `wing_doctor`，调用引擎的 `egret` 命令。
-
-          Windows x64 安装包内置 Node.js，可使用附件中的 SHA-256 校验值核对下载。安装包未经过发布者签名，Windows 可能显示发布者警告。
-
-          macOS 及其他平台可以解压完整的标签源码，用 Node.js 26.7.0 进入 Wing 目录运行 `npm ci --ignore-scripts` 和 `npm start`。
-          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title 'Egret Wing 0.9' --notes-file -
+          Windows x64 安装包内置 Node.js，下载后请用 SHA256SUMS.txt 核对。安装包未签名，Windows 可能显示发布者警告。macOS 用户可解压对应标签的完整源码，用 Node.js 26.7.0 在 Wing 目录运行 `npm ci --ignore-scripts` 和 `npm start`。
+          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title "Egret Wing $env:WING_VERSION" --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

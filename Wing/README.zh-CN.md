@@ -1,7 +1,7 @@
 # 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作剧场
 
 > **羽翼为形，连接为意 · 墨色为骨，青色为心**  
-> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.2.0 · `egret2d` & `egret3d` World3D）**。
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.2.1 · `egret2d` & `egret3d` World3D）**。
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
@@ -48,9 +48,9 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ## 快速启动
 
-当前源码中的 12 款官方模板都使用 Wing 内置的白鹭引擎 7.2.0，可离线试玩。为模板选择其他引擎时，Wing 会先创建个人副本。已发布的 Wing 0.9.0 安装包仍内置 7.0.7。
+当前源码中的 12 款官方模板都使用 Wing 内置的白鹭引擎 7.2.1，可离线试玩。为模板选择其他引擎时，Wing 会先创建个人副本。已有工程保留原来的引擎选择。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-0.9.0-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 0.9 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-0.10.0-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 0.10.0 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
@@ -75,7 +75,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-0.9.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-0.10.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。

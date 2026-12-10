@@ -1,6 +1,6 @@
 # Lanterns of the Five · Egret Wing template
 
-## Playing and editing the 7.2.0 edition
+## Playing and editing the 7.2.1 edition
 
 Slide the fire bead beneath the lantern upward, tap it and then the earth bead above it, or press ↑. The four beads come from the first live board. After the trails reach the wells, select the first fire card and play it. Fire drops from 4 to 1 and the opponent goes from 24 health to 17. A saved run can be resumed directly.
 

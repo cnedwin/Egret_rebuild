@@ -7641,7 +7641,7 @@ export default function App() {
                       className="cap-badge"
                       style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}
                     >
-                      v{desktopStatus?.appVersion || '1.0.0'} 正式成品
+                      {desktopStatus?.appVersion ? 'v' + desktopStatus.appVersion : 'Egret Wing'}
                     </span>
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>

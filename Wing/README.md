@@ -1,6 +1,6 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.0 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.1 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
@@ -42,9 +42,9 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ## Quick Start
 
-All 12 official templates in this checkout use the bundled Egret Engine 7.2.0 and work offline. Choosing a different engine for a template creates a personal copy. The published Wing 0.9.0 installer still bundles 7.0.7.
+All 12 official templates in this checkout use the bundled Egret Engine 7.2.1 and work offline. Choosing a different engine for a template creates a personal copy. Existing projects keep their engine selection.
 
-On Windows x64, download `EgretWing-Setup-0.9.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.9 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0)
+On Windows x64, download `EgretWing-Setup-0.10.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.10.0 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

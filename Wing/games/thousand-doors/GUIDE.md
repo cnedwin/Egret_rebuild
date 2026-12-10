@@ -1,6 +1,6 @@
 # A Thousand Doors · Egret Wing template
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 Fire once at the opening angle. Follow the first bounce and clear the wave to choose a slip. A dark backing separates paper spirits from the lanterns. A diamond marks the first projected contact. Rosettes require a real defeat or salvo. Reduced motion keeps the marker still.
 

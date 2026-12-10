@@ -219,15 +219,18 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
   let shieldedExceptions = 0;
   let lastCrashSummary = null;
 
-  function readPkgVersion() {
-    const otaState = readOtaState();
-    if (otaState.installedVersion) return otaState.installedVersion;
+  // An OTA marker describes a running patch. The installer name follows the package on disk.
+  function packagedVersion() {
     try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-      return pkg.version || '1.0.0';
+      const { version } = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+      return typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ? version : null;
     } catch {
-      return '1.0.0';
+      return null;
     }
+  }
+
+  function readPkgVersion() {
+    return readOtaState().installedVersion || packagedVersion() || '1.0.0';
   }
 
   function readOtaState() {
@@ -281,12 +284,13 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
 
   function inspectDesktopArtifacts() {
     const releaseDir = path.join(rootDir, 'release');
-    const setupExe = path.join(releaseDir, 'EgretWing-Setup-1.0.0-x64.exe');
+    const version = packagedVersion();
+    const setupExe = version && path.join(releaseDir, `EgretWing-Setup-${version}-x64.exe`);
     const portableExe = path.join(releaseDir, 'EgretWing-win-x64', 'EgretWing.exe');
     const tauriConf = path.join(rootDir, 'desktop', 'tauri', 'tauri.conf.json');
     const electronBuilder = path.join(rootDir, 'desktop', 'electron', 'electron-builder.yml');
 
-    const setupBuilt = fs.existsSync(setupExe);
+    const setupBuilt = setupExe && fs.statSync(setupExe, { throwIfNoEntry: false })?.isFile();
     const portableBuilt = fs.existsSync(portableExe);
 
     return {

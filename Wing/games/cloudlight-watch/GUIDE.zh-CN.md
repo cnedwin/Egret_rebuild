@@ -259,7 +259,7 @@
 
 ### 新增或替换图片、模型文件或音效
 
-1. **图片**是 `wing.game.json` 和 `slots.json` 里的 42 个 `sprite2d` 槽位，文件在 `assets/`。代码用 `w.asset(id)` 取槽位的文件，没有时退回随包的 `assets/<id>.png`（`bundled`）。由数据拼出名字的几类：`card-` 加 kit、`badge-` 加塔冠、`portrait-` 加 skin、`map-` 加 landscape、`research-` 加 line；固定的：`hud-life`、`hud-sand`、`hud-star`、`hud-wick`、`chart-back`、`workshop-back`、`front-plate`、`card-back`、`voyage-dawn`、`result-dawn`、`result-dark`、`cloud-sea` 和 `icon`。用同名文件替换，或在 Wing 的素材面板里替换。`assets/style.png` 是绘制这些图片所依据的风格页，没有槽位。
+1. **图片**是 `wing.game.json` 和 `slots.json` 里的 42 个 `sprite2d` 槽位，文件在 `assets/`。代码用 `w.asset(id)` 取槽位的文件，没有时退回随包的 `assets/<id>.png`（`bundled`）。由数据拼出名字的几类：`card-` 加 kit、`badge-` 加塔冠、`portrait-` 加 skin、`map-` 加 landscape、`research-` 加 line；固定的：`hud-life`、`hud-sand`、`hud-star`、`hud-wick`、`chart-back`、`workshop-back`、`front-plate`、`card-back`、`voyage-dawn`、`result-dawn`、`result-dark`、`cloud-sea` 和 `icon`。用同名文件替换，或在 Wing 的素材面板里替换。`assets/style.jpg` 是绘制这些图片所依据的风格页，没有槽位。
 2. **模型** 37 个模型槽位中有两个随附 GLB。负山鲸 enemy-boss 使用 12,109 个三角形和 5 根骨骼。背岛随躯干运动，胸鳍与尾鳍单独摆动。晶核 crystal 使用 5,754 个三角形。两份 GLB 的基础网格与 PBR 贴图来自 Tripo P1。骨骼和动画在本地制作。替换时统一使用 Y 向上、Z 正向朝前，保持 slots.json 与 wing.game.json 的文件名一致。模型加载失败时沿用代码模型。
 3. **音效**是 `audio.ts` 的 `cues` 里的 30 个配方，用 `game.sfx.define` 定义，其中 29 个有 `audio_sfx` 槽位 `sfx-<id>`，槽位的 `sounds` 列表写着它，槽位里的文件会替换合成的声音。每个按键、塔卡和研究节点现在都会播放的 `button` 在当前版本没有槽位。战斗中由 `combatMix` 决定播放什么：每种事件有优先级和最小间隔，同时最多播放三个，音量依次降低；负山鲸的登场、翻甲和鲸落（优先级 19 及以上）单独播放，并在 0.48 秒内压下次要的声音。
 4. **音乐** 三个循环改编自佩措尔德《G 大调小步舞曲》[BWV Anh. 114](https://imslp.org/wiki/Minuet_in_G_Major_%28Pezold%2C_Christian%29) 的第一段，底本为 1725 年《安娜·玛格达莱娜笔记本》。码头和落败使用 music-harbor，迎敌和负山鲸出场使用 music-vigil，胜利使用 music-beacon。鲸落时停止配乐。保留五个旧版全局替换槽。 依据公版乐谱在本地合成，未使用外部录音。
@@ -342,4 +342,4 @@
 
 ## 制作过程
 
-云灯守望由 Egret Wing 工作室里的 AI Agent 制作：本机运行的 OpenAI Codex CLI（`wing.project.json` 的 `synthesizedBy`），依据保存在其中 `brief` 的书面需求，基于 Egret Engine 7.0.6 和 `action3d` 骨架。Agent 写了设计文档（`design.md`）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中全部标记完成），每个里程碑都对照规则测试完成，并在浏览器试玩中检查（最近的图片在 `.wing/shots/`）。之后模型用 Wing 的建模工具重建，保留原来的形状、颜色和比例；长夜灯冠岛降到了三角形预算以内，不导出任何 `.glb`。同一个 Agent 依据风格页 `assets/style.png` 绘制了图片，并写了音效配方。代码、美术和文字与 Egret Wing 的其余部分一样采用 Apache-2.0 许可。
+云灯守望由 Egret Wing 工作室里的 AI Agent 制作：本机运行的 OpenAI Codex CLI（`wing.project.json` 的 `synthesizedBy`），依据保存在其中 `brief` 的书面需求，基于 Egret Engine 7.0.6 和 `action3d` 骨架。Agent 写了设计文档（`design.md`）和八个里程碑的计划（`plan.json`，在 `wing.project.json` 中全部标记完成），每个里程碑都对照规则测试完成，并在浏览器试玩中检查（最近的图片在 `.wing/shots/`）。之后模型用 Wing 的建模工具重建，保留原来的形状、颜色和比例；长夜灯冠岛降到了三角形预算以内，负山鲸和晶核改用随包的 GLB，网格和纹理由 Tripo P1 生成并在本地加工。同一个 Agent 依据风格页 `assets/style.jpg` 绘制了图片，并写了音效配方。代码、美术和文字与 Egret Wing 的其余部分一样采用 Apache-2.0 许可。

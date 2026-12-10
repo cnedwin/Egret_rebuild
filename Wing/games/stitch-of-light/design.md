@@ -1,6 +1,6 @@
 # A Stitch of Light
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 The original cutouts define the silhouettes. Reduced motion suppresses motes and the cast-change bow. Paper trails mark air jumps and impacts without changing hit detection. The 270 × 168 gradient is transparent at the rim, so only the oval needs to follow the swinging lamp. Short board taps and paper rustles accompany steps, landings and changes of cast.
 

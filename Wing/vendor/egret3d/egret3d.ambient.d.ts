@@ -1454,17 +1454,37 @@ export interface ProjectHistory {
 export {};
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/EgretError.d.ts' {
-/** What an EgretError can carry besides its code: the error or value that caused it. */
+const byteReasons: readonly ['color', 'upload', 'readback', 'canonical', 'pending-upload', 'pending-readback', 'pending-pages', 'pending-geometry', 'pending-color', 'pending-canonical'];
+/** Backing pixels and maximum effect nesting. Pending requests include work already held. */
+type BudgetDetails = {
+    readonly width: number;
+    readonly height: number;
+    readonly depth: number;
+    readonly hint: string;
+} & ({
+    readonly reason: (typeof byteReasons)[number];
+    readonly requestedBytes: number;
+    readonly limitBytes: number;
+} | {
+    readonly reason: 'pending-frames';
+    readonly requestedFrames: number;
+    readonly limitFrames: number;
+});
+/** Optional diagnostics are independent of the primary and cleanup failures. */
 export interface EgretErrorOptions {
     readonly cause?: unknown;
+    readonly details?: BudgetDetails | undefined;
     readonly cleanupErrors?: readonly unknown[];
 }
 /** Stable machine-readable code, original cause, and associated cleanup failures. The message is for people and may change. */
 export class EgretError extends Error {
     readonly code: string;
+    /** A frozen budget snapshot when the failing check supplied one. */
+    readonly details?: BudgetDetails;
     readonly cleanupErrors: readonly unknown[];
     constructor(code: string, options?: EgretErrorOptions);
 }
+export {};
 }
 declare module '__egret_types_egret3d__/packages/runtime/dist/errorHelp.d.ts' {
 /** The languages an error's sentence can be in. */
@@ -6768,9 +6788,17 @@ export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/sharedEffects2D.d.ts' {
 import type { SharedRenderFrame2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
-/** A schedule contains no native handles and borrows only immutable captured data. */
+/** Top-left coordinates in the backing surface. Siblings reuse a size but may have different origins. */
+interface EffectRect2D {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
 /** `spread` is the radius in backing pixels of a glow or outline, whose alpha a pass spreads into the group's scratch target, or -1 for neither. */
 export interface PreparedEffect2D {
+    readonly rect: EffectRect2D;
+    readonly parent: EffectRect2D;
     readonly enter: number;
     readonly exit: number;
     readonly depth: number;
@@ -6784,11 +6812,33 @@ export const EFFECT_UNIFORM_BYTES = 576;
 export interface PreparedEffects2D {
     readonly groups: readonly PreparedEffect2D[];
     readonly depth: number;
+    readonly levels: readonly {
+        readonly width: number;
+        readonly height: number;
+    }[];
     readonly targetCount: number;
     readonly uniformBytes: number;
 }
 /** All admission precedes target/buffer allocation. Clips execute at group composition. */
 export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enabled: boolean): PreparedEffects2D;
+type EffectEntry2D = {
+    readonly kind: 'barrier';
+    readonly ordinal: number;
+} | {
+    readonly kind: 'draw';
+    readonly pageIndex: number | undefined;
+    readonly polygons: readonly (readonly {
+        readonly x: number;
+        readonly y: number;
+    }[])[];
+};
+/**
+ * Plan only from validated, clipped backing geometry. No retained vertex or draw block is changed.
+ * Grow bounds outwards from children, then place the shared pair at each depth inside its actual parent.
+ * A wide sibling can change the size of a pair without moving another group's content on screen.
+ */
+export function fitEffectTargets2D(effects: PreparedEffects2D, entries: readonly EffectEntry2D[], width: number, height: number): PreparedEffects2D;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/texturedPreparationBudget2D.d.ts' {
 import type { PreparedStageCost2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/prepareRectangles2D.d.ts';
@@ -7093,7 +7143,7 @@ export function packSharedRegions2D(frame: PreparedSharedFrame2D['frame']): Uint
  * A kept draw that rested, whose record preparation gave again, is packed once and its packed record kept:
  * the next frame is given that record, while the draw goes on resting, for the charges alone.
  */
-export function packSharedDraws2D(prepared: PreparedSharedFrame2D): PackedSharedEntry2D[];
+export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjection?: boolean): PackedSharedEntry2D[];
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/sharedContainedQuad2D.d.ts' {
 import type { SharedPoint2D } from '__egret_types_egret3d__/packages/engine/dist/rendering/prepareSharedDraws2D.d.ts';
@@ -7128,9 +7178,40 @@ export interface SharedStorageLimits2D {
     /** Absent in a caller that predates the option: the profile's own 64 MiB. */
     readonly maxFramePageBytes?: number;
 }
+const hints: {
+    color: string;
+    upload: string;
+    readback: string;
+    canonical: string;
+    'pending-frames': string;
+    'pending-upload': string;
+    'pending-readback': string;
+    'pending-pages': string;
+    'pending-geometry': string;
+    'pending-color': string;
+    'pending-canonical': string;
+};
+function budgetDetails(prepared: PreparedSharedFrame2D, reason: keyof typeof hints, requested: number, limit: number): Readonly<{
+    reason: "pending-frames";
+    width: number;
+    height: number;
+    depth: number;
+    hint: string;
+    requestedFrames: number;
+    limitFrames: number;
+}> | Readonly<{
+    reason: "canonical" | "color" | "pending-canonical" | "pending-color" | "pending-geometry" | "pending-pages" | "pending-readback" | "pending-upload" | "readback" | "upload";
+    width: number;
+    height: number;
+    depth: number;
+    hint: string;
+    requestedBytes: number;
+    limitBytes: number;
+}>;
 export class SharedStorageError2D extends Error {
     readonly reason: 'budget' | 'device' | 'backpressure' | 'serial';
-    constructor(reason: 'budget' | 'device' | 'backpressure' | 'serial');
+    readonly details?: ReturnType<typeof budgetDetails> | undefined;
+    constructor(reason: 'budget' | 'device' | 'backpressure' | 'serial', details?: ReturnType<typeof budgetDetails> | undefined);
 }
 export interface SharedOwnerSnapshot2D {
     readonly pendingFrames: number;
@@ -7170,6 +7251,7 @@ export function materializeSharedPages2D(storage: SharedSubmissionStorage2D, col
     projections: (Uint8Array<ArrayBuffer> | undefined)[];
     canonicalBytes: number;
 };
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/sharedColor2D.d.ts' {
 import type { ImageData2D } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -10346,8 +10428,13 @@ interface InstanceStreamRevisions {
     observed: number;
     matrices: number;
     colors: number;
+    /** A bounded, non-consuming log. Each renderer has its own last uploaded revision. */
+    edits: number[];
+    bulk: number;
 }
 const readInstanceStreamRevisions: unique symbol;
+/** Changed fields since the two uploaded revisions, or undefined when a full refresh is needed. */
+export function instanceEdits3D(revisions: Readonly<InstanceStreamRevisions>, matrices: number, colors: number): Set<number> | undefined;
 /** Reconcile legacy bulk edits before a renderer checks either instance stream. */
 export function instanceStreamRevisions3D(mesh: InstancedMesh3D): Readonly<InstanceStreamRevisions>;
 /** Draw one geometry many times in a single call with per-instance transforms and colors. */
@@ -12376,6 +12463,13 @@ export interface PhysicsWorldOptions3D {
      */
     readonly solverSteps?: number;
     readonly allowSleep?: boolean;
+    /**
+     * Place each body's node between the pose the body had at the start of the last step and the pose it has now, by
+     * the share of a step left over, on every call of `step`, instead of at the last step: bodies stepped at a fixed rate
+     * then move smoothly at any refresh rate, one step behind. Positions are blended in a line and orientations by
+     * spherical interpolation. Bodies themselves, contacts and queries keep the poses the steps gave them. Defaults to false.
+     */
+    readonly interpolate?: boolean;
 }
 type Vec = Float64Array;
 /** A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. */
@@ -12419,7 +12513,12 @@ export class RigidBody3D {
     readonly compoundHalf: Vec;
     constructor(options: RigidBodyOptions3D);
     wake(): void;
+    /**
+     * Put the body at a place at once. In a world that interpolates, its node is shown there from the next `step`, without
+     * being blended from where it was, as a teleport needs.
+     */
     setPosition(x: number, y: number, z: number): this;
+    /** Turn the body at once; in a world that interpolates, its node is not blended from the old orientation. */
     setQuaternion(x: number, y: number, z: number, w: number): this;
     setLinearVelocity(x: number, y: number, z: number): this;
     setAngularVelocity(x: number, y: number, z: number): this;
@@ -12557,6 +12656,14 @@ export class PhysicsWorld3D {
     onContact: ((contact: PhysicsContact3D) => void) | undefined;
     constructor(options?: PhysicsWorldOptions3D);
     get bodies(): readonly RigidBody3D[];
+    /** Whether nodes are placed between the last two steps; fixed when the world is made. */
+    get interpolate(): boolean;
+    /** Seconds given to `step` and not yet stepped. */
+    get pendingSeconds(): number;
+    /** Seconds let go, since the world was made, because a `step` could not take them in `maxSubSteps` steps. */
+    get droppedSeconds(): number;
+    /** The whole fixed steps those seconds held. */
+    get droppedSteps(): number;
     /** @internal A static body was repositioned: its place among the others is worked out again. */
     staticMoved(body: RigidBody3D): void;
     /** Visit every body whose bounds meet a box: planes, bodies that can move, then static ones. */
@@ -12583,9 +12690,18 @@ export class PhysicsWorld3D {
     removeBody(body: RigidBody3D): void;
     /**
      * Advance by `deltaSeconds` in fixed steps, carrying the remainder to the
-     * next call. Returns the number of steps taken.
+     * next call. Returns the number of steps taken. Time the `maxSubSteps`
+     * budget cannot take is dropped and counted in `droppedSeconds` and
+     * `droppedSteps`. A world that interpolates places its nodes on every call.
      */
     step(deltaSeconds: number): number;
+    /** Keeps the pose each body that can move has at the start of a step, for its node to be blended from. */
+    private keepPoses;
+    /**
+     * Places each node between its body's pose at the start of the last step and its pose now, by the share of a step
+     * left over: positions in a line, orientations along the shorter arc.
+     */
+    private placeNodes;
     private syncNodes;
     private fixedUpdate;
     /**
@@ -17657,7 +17773,8 @@ export interface PhysicsBodyOptions {
     readonly sensor?: boolean;
     /**
      * A display object placed where the body is, and turned as it is, after each step: its `x`, `y` and `rotation` are
-     * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step.
+     * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step. In a
+     * world that interpolates, it is placed between the body's place at the start of the last step and its place now.
      */
     readonly display?: DisplayObject;
     /** Whatever the game keeps with the body. */
@@ -17673,6 +17790,10 @@ export interface PhysicsBody {
     readonly mass: number;
     readonly sensor: boolean;
     readonly state: 'active' | 'removed';
+    /**
+     * Where the body is, as the last step left it. Setting `x`, `y` or `angle` places it there at once: in a world that
+     * interpolates, its display is shown there without being blended from where it was, as a teleport needs.
+     */
     x: number;
     y: number;
     angle: number;
@@ -17782,6 +17903,13 @@ export interface PhysicsWorldOptions {
     readonly cellSize?: number;
     /** The most bodies, 1 to 65536. Defaults to 4096. */
     readonly maxBodies?: number;
+    /**
+     * Shows each display between the place its body had at the start of the last step and the place it has now, by the
+     * share of a step that is left over, instead of at the last step: bodies stepped at a fixed rate then move smoothly at
+     * any refresh rate, one step behind. Bodies themselves, contacts and queries keep the places the steps gave them.
+     * Defaults to false.
+     */
+    readonly interpolate?: boolean;
 }
 /** A grid of solid tiles to collide with: its size in tiles, its tile size, which are solid and where it is. */
 export interface PhysicsTileColliders {
@@ -17804,6 +17932,10 @@ export interface PhysicsSnapshot {
     readonly steps: number;
     /** Seconds given but not yet stepped. */
     readonly pending: number;
+    /** Seconds let go, since the world was made, because an update could not take them in `maxSteps` steps. */
+    readonly dropped: number;
+    /** The whole fixed steps those seconds held: the steps the world would have taken without `maxSteps`. */
+    readonly droppedSteps: number;
 }
 /** A world of 2D bodies that collide, without turning: simple, steady physics for a 2D game. It keeps no clock. */
 export interface PhysicsWorld {
@@ -17817,7 +17949,8 @@ export interface PhysicsWorld {
     /**
      * Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. Bodies whose
      * display was disposed are removed before each fixed step and before the displays are placed. A contact listener that
-     * throws stops nothing: every step is taken and every display placed, and then the failures are thrown.
+     * throws stops nothing: every step is taken and every display placed, and then the failures are thrown. Time beyond
+     * `maxSteps` steps is let go and counted in the snapshot's `dropped` and `droppedSteps`.
      */
     step(seconds: number): number;
     /** Joins two bodies, or a body and a point. A joint goes with either of its bodies when that is removed. */

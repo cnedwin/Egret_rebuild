@@ -1,6 +1,6 @@
 # Lamplit Verse · Egret Wing template
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 Open with the first slip (苔), then choose 荷 and 砧. A gold impression marks where each slip lands in hand order. Submit the line to score 200 against the first target of 180. With reduced motion, the selected slips and score remain visible.
 

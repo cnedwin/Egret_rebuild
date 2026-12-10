@@ -1,6 +1,6 @@
 # Tidelight · Egret Wing template
 
-## Playing and editing the 7.2.0 edition
+## Playing and editing the 7.2.1 edition
 
 Tap the angled mirror on the water to send light to the crystal. The beacon follows, three stars fly to the counter and a piece of the moon joins the chart. The grid appears in the second puzzle. Turn the lower movable mirror first, then the upper mirror. Undo reverses a turn. Reopening a solved plate offers **View stars** to return to its result.
 

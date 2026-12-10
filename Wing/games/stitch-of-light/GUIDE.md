@@ -1,6 +1,6 @@
 # A Stitch of Light · Egret Wing template
 
-**Playing on 7.2.0**
+**Playing on 7.2.1**
 
 The cutouts, backlit cloth, proscenium and seven stage cues are unchanged. Tap either side figure to change the cast. Its rods follow the figure and the new lead bows. Start the act, hold right and jump. Close the distance to the first opponent and try light, light, heavy. Recovery notices stay above the action so the landing is visible.
 
