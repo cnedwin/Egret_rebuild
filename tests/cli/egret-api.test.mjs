@@ -413,3 +413,46 @@ test('installed diagnostics do not quote manifest data or expose the game direct
   assert.equal(missing.exitCode, 1);
   assert.ok(!missing.diagnostics[0].message.includes(game.path));
 });
+
+const accessorTypes = [
+  'interface Base<T> {',
+  '  get value(): T;',
+  '  set value(next: T | number);',
+  '}',
+  'export interface Child extends Base<string> {}'
+];
+
+test('installed generic setters retain their distinct write type', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-setter-'));
+  const lookup = installedDeclarations(game.path, accessorTypes);
+  const row = await lookup('Child.value', '--detail');
+  assert.deepEqual(row.signatures, ['get value(): string;', 'set value(next: string | number);']);
+  assert.deepEqual(
+    row.details.declarations.map(d => d.line),
+    [2, 3]
+  );
+});
+
+test('installed mapped accessors expose a single readonly optional property', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-mapped-'));
+  const lookup = installedDeclarations(game.path, [...accessorTypes, 'export type R = Readonly<Partial<Child>>;']);
+  const row = await lookup('R.value', '--detail');
+  assert.deepEqual(row.signatures, ['readonly value?: string;']);
+  assert.equal(row.details.declarations.length, 1);
+  assert.equal(row.details.declarations[0].line, 2);
+});
+
+test('installed mixed star exports preserve a value path in either order', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-mixed-'));
+  const stars = ["export * from './base.js';", "export type * from './base.js';"];
+  const lookup = installedDeclarations(game.path, stars);
+  const dist = path.join(game.path, 'node_modules/@egret/engine/dist');
+  fs.writeFileSync(path.join(dist, 'base.d.ts'), 'export declare class Foo { constructor(x: number); }');
+  for (const lines of [stars, stars.toReversed()]) {
+    fs.writeFileSync(path.join(dist, 'index.d.ts'), lines.join('\n'));
+    const row = await lookup('Foo');
+    assert.equal(row.typeOnly, false);
+    assert.equal(row.publicConstructor, true);
+    assert.deepEqual((await lookup('Foo.constructor')).signatures, ['constructor(x: number);']);
+  }
+});

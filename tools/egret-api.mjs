@@ -130,7 +130,38 @@ function methodTypes(api, virtual, text) {
   }
 }
 
-function memberSignature(checker, symbol, node, methods) {
+function mappedAccessor(symbol, node) {
+  return (symbol.checkFlags & MAPPED) !== 0 && (node.kind === K.GetAccessor || node.kind === K.SetAccessor);
+}
+
+// The checker exposes an instantiated setter's write type at an assignment target.
+// This probe lives only in the existing virtual host and is never emitted or executed.
+function setterType(api, virtual, root, compilerOptions, match, target, request) {
+  const config = path.join(root, '.egret-setter.tsconfig.json');
+  const file = path.join(root, '.egret-setter.mts');
+  const entry = path
+    .relative(root, match.source.fileName)
+    .replaceAll('\\', '/')
+    .replace(/\.d\.ts$/, '.js');
+  const params = declarations(target).find(node => node.typeParameters?.length)?.typeParameters;
+  const generics = params ? '<' + params.map(param => param.name.getText()).join(', ') + '>' : '';
+  const receiver = `import(${JSON.stringify('./' + entry)}).${request.name}${generics}`;
+  virtual.set(config, JSON.stringify({ compilerOptions, files: [file] }));
+  virtual.set(file, `function probe${generics}(obj: ${receiver}) { obj.${request.member} = undefined as never; }`);
+  const snapshot = api.updateSnapshot({ openProjects: [config] });
+  try {
+    const { program, checker } = snapshot.getProject(config);
+    const left = program.getSourceFile(file).statements[0].body.statements[0].expression.left;
+    const type = checker.getTypeAtLocation(left);
+    if (!type || type.isErrorType() || !checker.getSymbolAtLocation(left))
+      throw new QueryError('Unresolved setter type for ' + request.member + '.');
+    return checker.typeToString(type, undefined, NodeBuilderFlags.NoTruncation);
+  } finally {
+    snapshot.dispose();
+  }
+}
+
+function memberSignature(checker, symbol, node, methods, writeType) {
   // Plain declarations keep their original spelling, including aliases, predicates and JSDoc visibility.
   if (!(symbol.flags & SymbolFlags.Transient)) return signature(node);
   const type = checker.getTypeOfSymbol(symbol);
@@ -144,7 +175,7 @@ function memberSignature(checker, symbol, node, methods) {
     return text;
   };
   const name = symbol.name + (optional ? '?' : '');
-  if (node.kind === K.PropertySignature || node.kind === K.PropertyDeclaration) {
+  if (node.kind === K.PropertySignature || node.kind === K.PropertyDeclaration || mappedAccessor(symbol, node)) {
     const readonly =
       symbol.checkFlags & MAPPED
         ? symbol.checkFlags & READONLY
@@ -153,7 +184,7 @@ function memberSignature(checker, symbol, node, methods) {
   }
   if (node.kind === K.GetAccessor) return 'get ' + name + '(): ' + print(type) + ';';
   if (node.kind === K.SetAccessor)
-    return 'set ' + name + '(' + node.parameters[0].name.getText() + ': ' + print(type) + ');';
+    return 'set ' + name + '(' + node.parameters[0].name.getText() + ': ' + writeType() + ');';
   if (node.kind !== K.MethodSignature && node.kind !== K.MethodDeclaration) return signature(node);
   // Match the original declaration, not the ordinal after hidden overloads have been filtered.
   const callable = optional ? checker.getNonNullableType(type) : type;
@@ -207,20 +238,24 @@ function typeOnlyExport(checker, symbol, target) {
 
 // Star re-exports forward the original symbol, without creating an alias at that boundary.
 function typeOnlyStar(checker, source, symbol, seen = new Set()) {
-  if (seen.has(source) || declarations(symbol).some(node => node.getSourceFile() === source)) return false;
+  // A single value path suffices. A cycle alone does not establish one.
+  if (declarations(symbol).some(node => node.getSourceFile() === source)) return false;
+  if (seen.has(source)) return true;
   seen.add(source);
+  let forwarded = false;
   for (const node of source.statements) {
     if (node.kind !== K.ExportDeclaration || node.exportClause || !node.moduleSpecifier) continue;
     const module = checker.getSymbolAtLocation(node.moduleSpecifier);
     if (!module || !checker.getExportsOfModule(module).some(item => item.id === symbol.id)) continue;
-    if (node.isTypeOnly) return true;
+    forwarded = true;
+    if (node.isTypeOnly) continue;
     const next = declarations(module).find(item => item.kind === K.SourceFile);
-    if (next && typeOnlyStar(checker, next, symbol, seen)) return true;
+    if (next && !typeOnlyStar(checker, next, symbol, seen)) return false;
   }
-  return false;
+  return forwarded;
 }
 
-function lookup(root, entries, request, { checker, program }, methods) {
+function lookup(root, entries, request, { checker, program }, methods, setter) {
   // Parse errors can leave recoverable symbols with incomplete signatures. Do not echo untrusted source text.
   const error = program.getSyntacticDiagnostics().find(d => d.fileName);
   if (error) {
@@ -286,11 +321,13 @@ function lookup(root, entries, request, { checker, program }, methods) {
   } else if (member && nodes.length) {
     const members = membersOf(checker, target);
     const found = members.get(member) ?? [];
-    const resolved = found.flatMap(symbol =>
-      declarations(symbol)
-        .filter(owned)
-        .map(node => ({ symbol, node }))
-    );
+    const resolved = found.flatMap(symbol => {
+      const visibleNodes = declarations(symbol).filter(owned);
+      // A mapped property has one signature and one location, even when backed by two accessors.
+      const getter = visibleNodes.find(node => node.kind === K.GetAccessor);
+      if (getter && mappedAccessor(symbol, getter)) return [{ symbol, node: getter }];
+      return visibleNodes.map(node => ({ symbol, node }));
+    });
     nodes = resolved.map(item => item.node);
     if (!nodes.length) {
       const publicNames = [...members].filter(([, group]) => group.some(s => declarations(s).some(owned)));
@@ -303,7 +340,9 @@ function lookup(root, entries, request, { checker, program }, methods) {
       );
     }
     selected = resolved[0].symbol;
-    memberSignatures = resolved.map(item => memberSignature(checker, item.symbol, item.node, methods));
+    memberSignatures = resolved.map(item =>
+      memberSignature(checker, item.symbol, item.node, methods, () => setter(match, target))
+    );
   }
   if (!nodes.length) return failure(EXIT.FAILED, 'EGRET_API_NOT_FOUND', 'No public declaration for ' + qualified + '.');
   const deprecated = checker.getJsDocTagsOfSymbol(selected).find(tag => tag.name === 'deprecated');
@@ -443,17 +482,15 @@ function installedEngine({ manifest, read }) {
 
 function inspect(root, entries, request, installed) {
   const config = path.join(root, '.egret-query.tsconfig.json');
-  const text = JSON.stringify({
-    compilerOptions: {
-      module: 'NodeNext',
-      target: 'ES2022',
-      types: [],
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true
-    },
-    files: entries.map(row => row.file)
-  });
+  const compilerOptions = {
+    module: 'NodeNext',
+    target: 'ES2022',
+    types: [],
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true
+  };
+  const text = JSON.stringify({ compilerOptions, files: entries.map(row => row.file) });
   const virtual = new Map([[config, text]]);
   const host = {
     readFile: file => virtual.get(path.resolve(root, file)) ?? (installed ? installed.content(file) : undefined),
@@ -474,7 +511,8 @@ function inspect(root, entries, request, installed) {
       if (!cache.has(type)) cache.set(type, methodTypes(api, virtual, type));
       return cache.get(type);
     };
-    const result = lookup(root, entries, request, snapshot.getProject(config), methods);
+    const setter = (match, target) => setterType(api, virtual, root, compilerOptions, match, target, request);
+    const result = lookup(root, entries, request, snapshot.getProject(config), methods, setter);
     installed?.check();
     return result;
   } finally {
