@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "The npm next tag follows the newest release",
+    "body": "The `next` tag of the five modular packages had stayed on 7.0.1-rc.3 while `latest` moved on, so `npm install @egret/engine@next` installed an older release; it now points to 7.2.0. Trusted publishing cannot move a dist-tag, so after a stable release the npm workflow runs `node tools/check-npm-next.mjs` and warns for every package whose `next` is older than the new version, with the command that moves it. The release guide now says what `next` points to."
+  },
+  "zh": {
+    "title": "npm 的 next 标签跟随最新版本",
+    "body": "五个模块包的 `next` 标签一直停在 7.0.1-rc.3，而 `latest` 已经更新，所以 `npm install @egret/engine@next` 会装到旧版本；现在它已指向 7.2.0。受信任发布不能移动 dist-tag，所以稳定版发布后，npm 工作流会运行 `node tools/check-npm-next.mjs`，对 `next` 比新版本旧的每个包给出警告，并附上移动它的命令。发行指南也写明了 `next` 指向什么。"
+  }
+}
