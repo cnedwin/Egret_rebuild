@@ -1,11 +1,11 @@
 {
   "date": "2026-12-09",
   "en": {
-    "title": "World3D 7.1: shadow tiles per light, multisampled post-processing, animation culling and subtree disposal",
+    "title": "World3D: shadow tiles per light, multisampled post-processing, animation culling and subtree disposal",
     "body": "`light.shadow.mapSize` now sets the edge of the tile a light draws its shadow into, capped at a quarter of the atlas. Its default is 0, which keeps the whole quarter as before, and scenes saved by earlier engines load with that automatic tile. Shadow taps stay half a texel inside their tile, so a filter radius below half a texel no longer reads a neighbouring light's depth, and lit volumetric fog clamps its lookup the same way.\n\n`postProcess.msaa` draws the post-processed scene multisampled, with up to 4 samples the device gives, and resolves its colour and depth into the chain on WebGL2 and WebGPU; FXAA stands in where no multisampled format is given, and `renderer.info.postSamples` reports the count. The `high` app quality now multisamples its scene instead of using FXAA. `mixer.cullWhenNotDrawn` leaves a mixer's pose unwritten while none of its meshes was drawn, and keeps its time, fades and finish callbacks; render lists stamp what they draw in `mesh.lastDrawnBuild`.\n\n`disposeSubtree3D` disposes the geometries, materials and textures a scene or subtree owns and leaves those used elsewhere in its scene graph or listed in `keep`. Render lists let go of meshes that left the scene on their next build, and only cameras with `choosesLevels` set which level of a `Lod3D` is shown, so reflections and minimaps no longer change it."
   },
   "zh": {
-    "title": "World3D 7.1：逐灯光阴影图块、多重采样后处理、动画剔除与子树销毁",
+    "title": "World3D：逐灯光阴影图块、多重采样后处理、动画剔除与子树销毁",
     "body": "`light.shadow.mapSize` 现在决定灯光绘制阴影所用图块的边长，上限为图集的四分之一。默认值为 0，与之前一样占满四分之一；早期引擎保存的场景加载后也使用这种自动图块。阴影采样点始终保持在图块内半个纹素处，因此小于半个纹素的过滤半径不会再读到相邻灯光的深度，受光照的体积雾也以同样方式限制查找范围。\n\n`postProcess.msaa` 在 WebGL2 和 WebGPU 上用设备提供的最多 4 个采样对后处理的场景做多重采样，并把颜色和深度解析到后处理链中；设备不提供多重采样格式时改用 FXAA，`renderer.info.postSamples` 报告采样数。应用的 `high` 画质现在对场景做多重采样，不再使用 FXAA。`mixer.cullWhenNotDrawn` 让混合器在其网格都未被绘制时不写入姿态，时间、淡入淡出和结束回调照常推进；渲染列表把绘制情况记录在 `mesh.lastDrawnBuild` 中。\n\n`disposeSubtree3D` 销毁一个场景或子树拥有的几何体、材质和纹理，保留其场景图中其他位置使用或列入 `keep` 的资源。渲染列表在下一次构建时释放已离开场景的网格，只有设置了 `choosesLevels` 的相机才会决定 `Lod3D` 显示哪一级，反射和小地图不再改变它。"
   }
 }
