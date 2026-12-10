@@ -225,7 +225,8 @@ export function fitEffectTargets2D(
       level.width = Math.max(level.width, rect.width);
       level.height = Math.max(level.height, rect.height);
       const parent = stack[stack.length - 1];
-      if (parent !== undefined) {
+      // An empty group still needs a valid pass target. Its 1x1 placeholder covers no pixels.
+      if (parent !== undefined && (bounds[index]!.left !== Infinity || group.uniform[143]! > 0)) {
         include(bounds[parent]!, rect.x, rect.y);
         include(bounds[parent]!, rect.x + rect.width, rect.y + rect.height);
       }
@@ -235,7 +236,7 @@ export function fitEffectTargets2D(
   const groups = effects.groups.map((group, index) => {
     const parent = ancestors[group.depth - 1]!;
     const size = levels[group.depth - 1]!;
-    const region = regions[index]!;
+    const region = bounds[index]!.left === Infinity && group.uniform[143]! <= 0 ? parent : regions[index]!;
     const rect = {
       x: Math.min(region.x, parent.x + parent.width - size.width),
       y: Math.min(region.y, parent.y + parent.height - size.height),
