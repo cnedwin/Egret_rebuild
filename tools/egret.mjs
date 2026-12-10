@@ -10,6 +10,7 @@
 //   node tools/egret.mjs check [<game folder>] [--strict] [--json]
 //   node tools/egret.mjs verify [<page>] [--playwright <index.mjs>] [--out <new folder>] [--play <script>] [--screens[=<names>] [--prepare <script>]]
 //   node tools/egret.mjs new <folder> [--target web|mobile|wechat|steam] [--genre <kind>] [--title <name>]
+//   node tools/egret.mjs api [@egret/engine[/entry]] <Name[.member]> [--version <version>] [--json]
 //   node tools/egret.mjs serve [--port <n>]
 //   node tools/egret.mjs build
 //   node tools/egret.mjs export <web|wechat|douyin|android|ios|harmonyos> [<folder>] --out <new path> [...]
@@ -22,8 +23,8 @@
 // The same file runs in this repository and in a game's engine copy, where tools/vendor-game.mjs puts it under
 // vendor/egret/tools/ with the guide beside it and vendor/egret.mjs to start it, so an agent working in the game's
 // folder runs `node vendor/egret.mjs guide <question>`. It reads only the folder it is in: no network, no model, and
-// the same answers in both places. serve, build, export and doctor hand their work to scripts that only a checkout
-// holds (tools/egret-commands.mjs); in an engine copy they answer "not available". The repository's package.json names
+// the same guide answers in both places. api, serve, build, export and doctor need a checkout. In an engine copy
+// they answer "not available". The repository's package.json names
 // this file as the `egret` bin, so a checkout linked or installed with npm or pnpm runs it as `egret`.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -54,8 +55,8 @@ const VENDORED = fs.existsSync(path.join(ROOT, 'error-codes.json'));
 /** How messages name this command where it runs. */
 export const COMMAND = VENDORED ? 'node vendor/egret.mjs' : 'node tools/egret.mjs';
 const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
-/** The commands that hand their work to scripts of an engine checkout (tools/egret-commands.mjs). */
-const CHECKOUT_COMMANDS = ['serve', 'build', 'export', 'doctor'];
+/** Commands that need an engine checkout. */
+const CHECKOUT_COMMANDS = ['api', 'serve', 'build', 'export', 'doctor'];
 
 function usage() {
   return [
@@ -72,6 +73,7 @@ function usage() {
     ...(VENDORED
       ? ['  serve, build, export and doctor run from an engine checkout: node tools/egret.mjs help there.']
       : [
+          `  ${COMMAND} api [<module>] <Name[.member]> [--version <version>] [--json]              public signatures in this build`,
           `  ${COMMAND} serve [--port <n>]                                                  this checkout's examples on 127.0.0.1 (tools/serve-example.mjs)`,
           `  ${COMMAND} build                                                               this checkout's engine packages (tools/build.mjs)`,
           `  ${COMMAND} export <web|wechat|douyin|android|ios|harmonyos> [<folder>] --out <new path> [--esbuild <module>]   a game for a platform, by the exporter its folder has`,
@@ -418,7 +420,7 @@ export async function main(args, cards = loadCards(), options = {}) {
   return printed(textResult(name, done, fields), true);
 }
 
-/** serve, build, export and doctor: tools/egret-commands.mjs in a checkout; "not available" in an engine copy. */
+/** Checkout tools are loaded only after ruling out a game copy. */
 async function checkoutCommand(command, rest, json, detail, engine = {}) {
   if (VENDORED)
     return printed(
@@ -435,6 +437,24 @@ async function checkoutCommand(command, rest, json, detail, engine = {}) {
       }),
       json
     );
+  // A game copy has no declarations or compiler. Keep both outside its agent kit and every other command.
+  if (command === 'api') {
+    try {
+      const { queryApi, apiText } = await import('./egret-api.mjs');
+      const result = queryApi(rest);
+      return printed(compactResult(result, detail), json, apiText(result));
+    } catch (error) {
+      return printed(
+        commandResult('api', {
+          exitCode: EXIT.FAILED,
+          diagnostics: [
+            diagnostic('error', CODES.PREREQUISITE, `Check the installed compiler and build. ${error.message}`)
+          ]
+        }),
+        json
+      );
+    }
+  }
   const commands = await import('./egret-commands.mjs');
   const { result, server } = await commands.runEngineCommand(
     command,

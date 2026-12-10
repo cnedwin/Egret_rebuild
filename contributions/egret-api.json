@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-api.mjs",
+      "originRole": "First-party CLI lookup of public engine signatures through the installed TypeScript compiler and built declarations. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-api.test.mjs",
+      "originRole": "First-party behavior tests for declaration lookup, aliases, overloads, version checks and game copy isolation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/egret-api.md",
+      "originRole": "First-party English guide to querying public engine signatures. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/egret-api.md",
+      "originRole": "First-party Chinese guide to querying public engine signatures. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/egret-api.json",
+      "originRole": "First-party bilingual changelog entry for egret api. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/egret-api.md",
+      "zh": "knowledge-base/Cns/docs/egret-api.md"
+    }
+  ]
+}
