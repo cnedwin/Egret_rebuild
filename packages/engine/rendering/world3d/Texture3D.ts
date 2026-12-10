@@ -34,8 +34,10 @@ export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, numb
 });
 /**
  * A pre-compressed mip chain, largest level first. Each level halves the
- * previous one and stores whole 4x4 blocks. Support depends on the device:
- * ask the renderer with supportsCompressedFormat() before choosing a format.
+ * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;
+ * the chain may stop early but ends at 1x1 at the latest. Support depends on
+ * the device: ask the renderer with supportsCompressedFormat() before
+ * choosing a format.
  */
 export interface CompressedPixels3D {
   readonly width: number;
@@ -81,8 +83,15 @@ function checkSource(source: TextureSource3D): void {
     if (block === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'compressed format');
     let width = requireCount3D(source.width, 'texture width', TEXTURE3D_LIMITS.maxEdge),
       height = requireCount3D(source.height, 'texture height', TEXTURE3D_LIMITS.maxEdge);
-    if (width === 0 || height === 0 || source.levels.length === 0 || source.levels.length > 14)
+    // A chain ends at its 1x1 level: a texture has no level past it on any device.
+    if (
+      width === 0 ||
+      height === 0 ||
+      source.levels.length === 0 ||
+      source.levels.length > 1 + Math.floor(Math.log2(Math.max(width, height)))
+    )
       throw new World3DError('WORLD3D_INPUT_INVALID', 'compressed levels');
+    // Every level stores whole 4x4 blocks, so a level of 2x2 or 1x1 texels still holds one block.
     for (const level of source.levels) {
       if (!(level instanceof Uint8Array) || level.byteLength !== Math.ceil(width / 4) * Math.ceil(height / 4) * block)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'compressed level size');

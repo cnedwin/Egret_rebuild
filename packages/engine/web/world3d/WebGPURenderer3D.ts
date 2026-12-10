@@ -24,7 +24,7 @@ import {
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
+import type { CompressedFormat3D, CompressedPixels3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import type { Texture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
@@ -101,6 +101,8 @@ interface GeometryGpu {
 }
 interface InstanceBufferGpu extends BufferGpu {
   source: Float32Array | undefined;
+  /** Instances of this source and version that the buffer holds. */
+  uploaded: number;
 }
 interface InstanceGpu {
   matrices: InstanceBufferGpu;
@@ -591,14 +593,18 @@ export class WebGPURenderer3D implements Renderer3D {
       ]
     });
   }
-  /** Write `data` into a buffer of at least its size, recreating the buffer when it must grow. */
+  /**
+   * Write the first `length` elements of `data` into a buffer of at least `capacity` elements, recreating the buffer
+   * when it must grow.
+   */
   private writeBuffer(
     entry: BufferGpu | undefined,
     data: Float32Array | Uint32Array | Uint16Array,
     usage: number,
-    length = data.length
+    length = data.length,
+    capacity = length
   ): BufferGpu {
-    const bytes = Math.max(4, Math.ceil((length * data.BYTES_PER_ELEMENT) / 4) * 4);
+    const bytes = Math.max(4, Math.ceil((Math.max(length, capacity) * data.BYTES_PER_ELEMENT) / 4) * 4);
     let target = entry;
     if (!target || target.bytes < bytes) {
       target?.buffer.destroy();
@@ -807,28 +813,14 @@ export class WebGPURenderer3D implements Renderer3D {
             'WORLD3D_RESOURCE_FAILED',
             'compressed format ' + source.format + ' is not supported by this device'
           );
-        const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
-        // The base size must be block-aligned; smaller mips are padded to whole blocks on upload.
+        // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
         const gpu = this.device.createTexture({
           size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
           format,
           mipLevelCount: source.levels.length,
           usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
         });
-        let width = gpu.width,
-          height = gpu.height;
-        source.levels.forEach((level, mipLevel) => {
-          const columns = Math.ceil(width / 4),
-            rows = Math.ceil(height / 4);
-          this.device.queue.writeTexture(
-            { texture: gpu, mipLevel },
-            level.buffer as ArrayBuffer,
-            { offset: level.byteOffset, bytesPerRow: columns * block, rowsPerImage: rows },
-            [columns * 4, rows * 4]
-          );
-          width = Math.max(1, width >> 1);
-          height = Math.max(1, height >> 1);
-        });
+        this.writeCompressedChain(gpu, source, 0);
         return { texture: gpu, view: gpu.createView() };
       }
       const [width, height] = isTexturePixels3D(source) ? [source.width, source.height] : hostSize(source);
@@ -838,6 +830,30 @@ export class WebGPURenderer3D implements Renderer3D {
       return { texture: gpu, view: gpu.createView() };
     });
     return { view: entry.view, sampler: entry.sampler, key: texture.id + ':' + texture.version };
+  }
+  /**
+   * Write a stored compressed chain into layer `layer` of `gpu`, whose base is the chain's rounded up to whole blocks.
+   * Each level stores whole 4x4 blocks, counted from its own size in the chain: a 2x2 or 1x1 level is one block. The
+   * copy names exactly those blocks, as WebGPU requires of block formats, and stays inside the texture's level, which is
+   * never smaller than the chain's. Where rounding the base up gives a level one more block than the chain stores, as
+   * for an 18-texel edge at its 4- and 5-texel level, that block stays zero.
+   */
+  private writeCompressedChain(gpu: GPUTexture, source: CompressedPixels3D, layer: number): void {
+    const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
+    let width = source.width,
+      height = source.height;
+    source.levels.forEach((level, mipLevel) => {
+      const columns = Math.ceil(width / 4),
+        rows = Math.ceil(height / 4);
+      this.device.queue.writeTexture(
+        { texture: gpu, mipLevel, origin: [0, 0, layer] },
+        level.buffer as ArrayBuffer,
+        { offset: level.byteOffset, bytesPerRow: columns * block, rowsPerImage: rows },
+        [columns * 4, rows * 4]
+      );
+      width = Math.max(1, width >> 1);
+      height = Math.max(1, height >> 1);
+    });
   }
   private compressedFormat(format: CompressedFormat3D, srgb: boolean): GPUTextureFormat | undefined {
     const table: Record<CompressedFormat3D, [GPUFeatureName, string]> = {
@@ -883,27 +899,14 @@ export class WebGPURenderer3D implements Renderer3D {
           )
         )
           throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
-        const block = COMPRESSED_BLOCK_BYTES_3D[first.format],
-          edge = Math.ceil(first.width / 4) * 4;
+        const edge = Math.ceil(first.width / 4) * 4;
         const gpu = this.device.createTexture({
           size: [edge, edge, 6],
           format,
           mipLevelCount: first.levels.length,
           usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
         });
-        faces.forEach((face, layer) => {
-          let width = edge;
-          face.levels.forEach((level, mipLevel) => {
-            const blocks = Math.ceil(width / 4);
-            this.device.queue.writeTexture(
-              { texture: gpu, mipLevel, origin: [0, 0, layer] },
-              level.buffer as ArrayBuffer,
-              { offset: level.byteOffset, bytesPerRow: blocks * block, rowsPerImage: blocks },
-              [blocks * 4, blocks * 4]
-            );
-            width = Math.max(1, width >> 1);
-          });
-        });
+        faces.forEach((face, layer) => this.writeCompressedChain(gpu, face, layer));
         return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
       }
       const size = isTexturePixels3D(first) ? first.width : hostSize(first)[0];
@@ -1055,15 +1058,30 @@ export class WebGPURenderer3D implements Renderer3D {
     entry.wire?.buffer.destroy();
     entry.morph?.buffer.destroy();
   }
+  /**
+   * Keep one instance stream of `width` floats an instance resident. The buffer is sized for every instance of the
+   * source, so drawing more of them later does not make it again, but only the `count` instances drawn are written, and
+   * only when the source, its version or a larger count asks for more than the buffer holds.
+   */
   private uploadInstances(
     entry: InstanceBufferGpu | undefined,
     source: Float32Array,
+    width: number,
+    count: number,
     version: number
   ): InstanceBufferGpu {
-    if (entry?.source === source && entry.version === version) return entry;
-    const buffer = this.writeBuffer(entry, source, BUFFER_USAGE.VERTEX) as InstanceBufferGpu;
+    const drawn = Math.min(count, Math.floor(source.length / width));
+    if (entry?.source === source && entry.version === version && drawn <= entry.uploaded) return entry;
+    const buffer = this.writeBuffer(
+      entry,
+      source,
+      BUFFER_USAGE.VERTEX,
+      drawn * width,
+      source.length
+    ) as InstanceBufferGpu;
     buffer.source = source;
     buffer.version = version;
+    buffer.uploaded = drawn;
     return buffer;
   }
 
@@ -1072,17 +1090,26 @@ export class WebGPURenderer3D implements Renderer3D {
     const revisions = crowd ? undefined : instanceStreamRevisions3D(mesh);
     const matrices = crowd?.drawMatrices ?? mesh.instanceMatrices;
     const matrixVersion = revisions?.matrices ?? mesh.instanceVersion;
+    const count = crowd ? crowd.drawCount : mesh.count;
     let entry = this.#instances.get(mesh);
-    const resident = this.uploadInstances(entry?.matrices, matrices, matrixVersion);
+    const resident = this.uploadInstances(entry?.matrices, matrices, 16, count, matrixVersion);
     if (!entry) {
       entry = { matrices: resident, colors: undefined, lastFrame: frame };
       this.#instances.set(mesh, entry);
     } else entry.matrices = resident;
     entry.lastFrame = frame;
     const colors = crowd ? crowd.drawColors : mesh.instanceColors;
-    if (colors) entry.colors = this.uploadInstances(entry.colors, colors, revisions?.colors ?? mesh.instanceVersion);
+    if (colors)
+      entry.colors = this.uploadInstances(
+        entry.colors,
+        colors,
+        mesh.instanceColorSize,
+        count,
+        revisions?.colors ?? mesh.instanceVersion
+      );
     else if (entry.colors) entry.colors.source = undefined;
-    if (crowd) entry.animation = this.uploadInstances(entry.animation, crowd.drawAnimation, mesh.instanceVersion);
+    if (crowd)
+      entry.animation = this.uploadInstances(entry.animation, crowd.drawAnimation, 12, count, mesh.instanceVersion);
     return entry;
   }
   /** Bind group holding the bone matrices and morph deltas for a mesh. */

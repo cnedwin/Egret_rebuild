@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-world3d-buffers-7-1-1.json",
+      "originRole": "First-party changelog entry for World3D 7.1.1 buffer and geometry fixes: WebGPU instance uploads of the drawn instances only, index width and range rules, compressed mip chain checks and block-sized WebGPU copies, and tangent handedness on mirrored seams and mirroring model matrices; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-buffers.test.mjs",
+      "originRole": "First-party Node validation, through the public World3D entries on stand-in GL and GPU devices that record their calls, of WebGPU instance upload ranges, index width and range rules in geometry, batching and glTF loading, compressed mip chain checks and WebGPU block-sized copies, mirrored-seam tangent splitting and the tangent frame in both shader languages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
