@@ -15,7 +15,7 @@ A mini game runs one script, `game.js`, in a global that holds `wx`, the console
 | Pointer, mouse and keyboard events | Touches become `PointerEvent`s on the stage, with a `click` after a tap. `wx.onKeyDown` becomes `KeyboardEvent`s. |
 | `fetch`, `Image`, `new URL(x, import.meta.url)` | The package's files are read from the package and other addresses through `wx.request`. Each module's `import.meta.url` names its file under `https://game.local/`. |
 | `Blob`, `createImageBitmap` | The engine decodes a PNG from bytes. The bytes are written to a file of the game's own under `wx.env.USER_DATA_PATH` and loaded as an image. |
-| `localStorage` | `wx` storage, each key under the prefix `ls:`. |
+| `localStorage` | `wx` storage, each key under the prefix `ls:`. Whether a key is stored is read from the list of keys of `wx.getStorageInfoSync`, which is asked once and asked again only after the game writes, removes or clears a key. |
 | `AudioContext` | `wx.createWebAudioContext()`, with `decodeAudioData` also returning a promise. |
 | `visibilitychange` | `wx.onShow` and `wx.onHide`. |
 | `navigator.wakeLock`, the screen kept awake | `wx.setKeepScreenOn`, where WeChat has it: the screen is kept on while a lock is held. A hidden game is given no lock and lets go of the locks it holds; `game.keepAwake` of Play asks again when the game is shown. Without `wx.setKeepScreenOn` there is no `navigator.wakeLock`, and `game.wakeLock` reads `'unavailable'`. `tests/native/wechat-keep-awake.test.mjs` checks the calls made of `wx`. |
@@ -93,6 +93,8 @@ The tests in `tests/native/wechat-minigame.test.mjs` run the adapter in a Node c
 - the screen canvas and the 2D canvases;
 - touches as pointer events and taps as clicks;
 - storage, package files, renamed pictures and decoded bytes;
+- one request for the list of stored keys until the game writes, removes or clears;
+- the safe-area insets from `wx.getWindowInfo`, and from `wx.getSystemInfoSync` on a WeChat without it;
 - the backdrop drawn under a frame, with the game's WebGL state bound again;
 - the export of a small game folder, run in that context.
 
@@ -105,7 +107,7 @@ On November 22, 2026, a ported 2D game exported this way was played in the stand
 **Limits.**
 
 - HTML the game shows over the canvas (menus, text fields, overlays) is not drawn. Only backgrounds under the stage are drawn.
-- The screen canvas fills the window. A stage of another shape is stretched unless the game fits with `fit: 'expand'` (see [Fitting a stage to a screen](screen-fit.md)), which fills the window at the design's scale; the adapter reports WeChat's `safeArea` as the page's insets. Touches stay where they are drawn either way. With `expand`, `game.width` and `game.height` stay the design's; `game.screen` is the whole window, and `arrange` is told when it changes. In the stand-in at 390 × 844, a 720 × 1280 design gave a stage of 720 × 1558 with `game.screen` at y = −139, and a backdrop drawn over `game.screen` in `arrange` reached the top and bottom rows. `game.pointer` is in the design's units and `localToGlobal` in the stage's: `game.toStage` and `game.fromStage` take one to the other.
+- The screen canvas fills the window. A stage of another shape is stretched unless the game fits with `fit: 'expand'` (see [Fitting a stage to a screen](screen-fit.md)), which fills the window at the design's scale; the adapter reports WeChat's `safeArea` as the page's insets, read from `wx.getWindowInfo`, or from `wx.getSystemInfoSync`, which it replaces, on a WeChat without it. The adapter still calls `wx.getSystemInfoSync` once as it starts, for the window's size, the pixel ratio, the language and the platform. Touches stay where they are drawn either way. With `expand`, `game.width` and `game.height` stay the design's; `game.screen` is the whole window, and `arrange` is told when it changes. In the stand-in at 390 × 844, a 720 × 1280 design gave a stage of 720 × 1558 with `game.screen` at y = −139, and a backdrop drawn over `game.screen` in `arrange` reached the top and bottom rows. `game.pointer` is in the design's units and `localToGlobal` in the stage's: `game.toStage` and `game.fromStage` take one to the other.
 - WebGPU is not available in a mini game. A game that requires it does not start.
 
 ## November 27 device follow-up

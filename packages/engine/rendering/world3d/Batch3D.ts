@@ -4,7 +4,7 @@
 // real width that always faces the camera.
 import type { Camera3D } from './Camera3D.js';
 import { World3DError, requireFinite3D } from './core3D.js';
-import { Attribute3D, Geometry3D } from './Geometry3D.js';
+import { Attribute3D, Geometry3D, createIndexArray3D } from './Geometry3D.js';
 import { Material3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
 import { mat3NormalFromMat4, mat4Identity } from './math3D.js';
@@ -138,7 +138,8 @@ export class BatchedMesh3D extends Mesh3D {
       normals = new Float32Array(Math.max(vertexTotal, 3) * 3);
     const uvs = anyUv ? new Float32Array(Math.max(vertexTotal, 3) * 2) : undefined,
       colors = this.#useColors ? new Float32Array(Math.max(vertexTotal, 3) * 3).fill(1) : undefined;
-    const indices = new Uint32Array(indexTotal);
+    // Merged indices stay 16-bit while the merged vertices fit them, and take 32 bits beyond.
+    const indices = createIndexArray3D(Math.max(vertexTotal, 3), indexTotal);
     let vertex = 0,
       index = 0;
     for (const item of this.#items) {
@@ -188,7 +189,7 @@ export class BatchedMesh3D extends Mesh3D {
     else geometry.removeAttribute('uv');
     if (colors) geometry.setAttribute('color', new Attribute3D(colors, 3));
     else geometry.removeAttribute('color');
-    geometry.setIndex(indices.length > 0 ? indices : new Uint32Array(3));
+    geometry.setIndex(indices.length > 0 ? indices : createIndexArray3D(3, 3));
     geometry.invalidateBounds();
   }
   override beforeRender(): void {
@@ -257,7 +258,7 @@ export class FatLine3D extends Mesh3D {
       segments = this.closed ? count : count - 1;
     // Two vertices per point (plus a repeated first pair when closed) and two triangles per segment.
     const pairs = this.closed ? count + 1 : count,
-      indices = new Uint32Array(segments * 6);
+      indices = createIndexArray3D(pairs * 2, segments * 6);
     for (let i = 0; i < segments; i++) {
       const a = i * 2;
       indices.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6);
