@@ -291,7 +291,13 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    vTangent = vec4(mat3(model) * aTangent.xyz, aTangent.w);
+    #ifdef USE_TANGENT
+    // A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
+    // normal and the tangent: the handedness is turned too.
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0));
+    #else
+    vTangent = vec4(1.0, 0.0, 0.0, 1.0);
+    #endif
     vColor = vec4(1.0);
     #ifdef USE_VERTEX_COLOR
     vColor = aColor;
@@ -372,19 +378,30 @@ const float PI = 3.141592653589793;
 #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
+    // This normal faces the viewer: from behind, the side the tangents were made for is the other one.
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
+    float facing = gl_FrontFacing ? 1.0 : -1.0;
     #else
     vec3 n = normalize(vNormal);
+    float facing = 1.0;
     #ifdef DOUBLE_SIDED
-    if (!gl_FrontFacing) n = -n;
+    if (!gl_FrontFacing) {
+        n = -n;
+        facing = -1.0;
+    }
     #endif
     #endif
     #ifdef USE_NORMAL_MAP
     vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;
     mapped.xy *= uSurface.z;
     #ifdef USE_TANGENT
-    vec3 t = normalize(vTangent.xyz);
-    vec3 b = cross(n, t) * vTangent.w;
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
+    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
+    // derived frame gives it.
+    vec3 front = n * facing;
+    vec3 t = normalize(vTangent.xyz - front * dot(front, vTangent.xyz));
+    vec3 b = cross(front, t) * (vTangent.w < 0.0 ? -1.0 : 1.0);
+    n = normalize(mat3(t, b, front) * mapped) * facing;
     #else
     // Derive a cotangent frame from screen-space derivatives.
     vec3 dp1 = dFdx(vWorldPosition), dp2 = dFdy(vWorldPosition);
@@ -394,8 +411,8 @@ vec3 surfaceNormal() {
     vec3 b = dp2perp * duv1.y + dp1perp * duv2.y;
     float invmax = inversesqrt(max(dot(t, t), dot(b, b)));
     t *= invmax; b *= invmax;
-    #endif
     n = normalize(mat3(t, b, n) * mapped);
+    #endif
     #endif
     return n;
 }
