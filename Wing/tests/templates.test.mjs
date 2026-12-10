@@ -234,12 +234,21 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
     } else {
       await page.mouse.move(167, 457);
       await page.mouse.down();
-      await page.mouse.move(225, 457, { steps: 8 });
+      // Cross the 12-unit drag threshold on the first move, while still over the source cell.
+      // A slow browser can otherwise turn the first 7.25 units into a hold and open the food panel.
+      await page.mouse.move(225, 457, { steps: 3 });
       await page.mouse.up();
     }
-    await page.waitForFunction(() => window.__wingController.runtime.latestState.highestMergedTier === 3, null, {
-      timeout: 5000
-    });
+    try {
+      await page.waitForFunction(() => window.__wingController.runtime.latestState.highestMergedTier === 3, null, {
+        timeout: 5000
+      });
+    } catch (cause) {
+      const state = await page.evaluate(() => window.__wingController.runtime.latestState);
+      throw new Error(`${method} ended in ${state.scene} at tier ${state.highestMergedTier}: ${errors.join(', ')}`, {
+        cause
+      });
+    }
     assert.deepEqual(errors, [], method);
     await page.close();
   }
