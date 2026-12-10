@@ -1375,10 +1375,11 @@ export function createLegacyBindings(sdk, game, options, ports) {
     /**
      * Tiles the box with the picture, as Egret's `BitmapFillMode.REPEAT` does: one tile is the picture's untrimmed size
      * from the box's corner, its trimmed margins transparent. False when this picture cannot repeat (one split over
-     * several pages) or the box is too large to place it exactly; the picture is then stretched over the box.
+     * several pages), the host replays no repeating sampler (`ports.repeatFill === false`, as the Android player) or
+     * the box is too large to place it exactly; the picture is then stretched over the box.
      */
     #drawTiles(width, height, entry) {
-      if (entry.tiles) return false;
+      if (entry.tiles || ports.repeatFill === false) return false;
       const lease = this.#repeatLease(entry);
       if (lease === null) {
         this.#dropTiles();

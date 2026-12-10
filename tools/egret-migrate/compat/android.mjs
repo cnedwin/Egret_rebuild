@@ -309,6 +309,9 @@ export async function openLegacyAndroid(services, options) {
     const { api, mount } = createLegacyBindings({ ...sdk, createBitmapText, parseBitmapFont }, game, options, {
       // An updated script bundle can run on an older AAR during development.
       sharedEffects: services.capabilities?.subtreeEffects === true,
+      // The player replays clamped samplers only and refuses a frame with a repeating one, so a repeat fill is
+      // stretched here, as Egret Migrate 1.0.3 drew it.
+      repeatFill: false,
       atlasRaster: (w, h, runs) => nativeAtlasRaster(raster, w, h, runs),
       async pngBytes(png) {
         if (scope.signal.aborted) throw scope.signal.reason;
