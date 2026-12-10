@@ -186,3 +186,17 @@ jobs:
             if (typeof world.play3d !== 'function') throw new Error('@egret/3d has no play3d');
           "
           printf 'Installed @egret/engine, project, spine, 2d and 3d %s by name from npm.\n' "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Trusted publishing cannot move a dist-tag: a next older than the new stable release is reported for a maintainer.
+      - name: Check that next is not behind the new stable release
+        if: ${{ !contains(inputs.tag, '-') }}
+        env:
+          PRODUCT: ${{ needs.pack.outputs.product }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#*v}"
+          case "$PRODUCT" in
+            rsdk) names=(@egret/rsdk @egret/rsdk-build-tools) ;;
+            migrate) names=(@egret/migrate) ;;
+            *) names=(@egret/contracts @egret/runtime @egret/engine @egret/project @egret/spine @egret/2d @egret/3d) ;;
+          esac
+          node tools/check-npm-next.mjs "$VERSION" "${names[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
