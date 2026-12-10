@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "World3D WebGPU reports asynchronous pass and frame timings",
+    "body": "`WebGPURenderer3D.measureFrame` and `pollFrameTimings` expose CPU submission, per-stage GPU intervals, the first-to-last pass span and valid sample coverage. GPU timing is optional and uses `timestamp-query` on enabled devices. Equal ticks, reversed intervals, missed samples and device loss have explicit states without a duration. See [WebGPU timing](docs/world3d-webgpu-timing.md)."
+  },
+  "zh": {
+    "title": "World3D WebGPU 支持异步分阶段和整帧计时",
+    "body": "`WebGPURenderer3D.measureFrame` 和 `pollFrameTimings` 提供 CPU 提交时间、各阶段 GPU 时长、首尾通道之间的整段时长与采样有效率。可选的 GPU 计时使用设备已启用的 `timestamp-query`。同刻度、倒序、丢样及设备丢失均有明确状态，不返回时长。详见 [WebGPU 计时](docs/world3d-webgpu-timing.md)。"
+  }
+}

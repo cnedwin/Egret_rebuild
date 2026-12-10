@@ -40,6 +40,7 @@ import {
 } from './frame3D.js';
 import { chainSettings3D, createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D } from './post3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
+import { WebGPUFrameRecorder3D, type WebGPUFrameMetrics3D } from './webGPUFrameMetrics3D.js';
 import { PostChainWebGPU3D } from './postWebGPU3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import {
@@ -225,9 +226,15 @@ async function requestDevice3D(powerPreference: GPUPowerPreference | undefined):
     throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: powerPreference ?? 'high-performance' });
   if (!adapter) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu adapter');
-  // Enable every block-compression family the adapter offers so compressed textures can be uploaded.
+  // A device cannot gain timestamp queries later. Request them only if offered, and allocate
+  // no queries until the caller opts in. Borrowed devices keep their original feature set.
   const requiredFeatures = (
-    ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'] as GPUFeatureName[]
+    [
+      'texture-compression-bc',
+      'texture-compression-etc2',
+      'texture-compression-astc',
+      'timestamp-query'
+    ] as GPUFeatureName[]
   ).filter(feature => adapter.features.has(feature));
   try {
     return await adapter.requestDevice({ requiredFeatures });
@@ -307,6 +314,7 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #alpha: boolean;
   #device: GPUDevice;
   #ownsDevice: boolean;
+  readonly #metrics = new WebGPUFrameRecorder3D();
   readonly #list = new RenderList3D();
   readonly #frameData = new Float32Array(FRAME_BLOCK_FLOATS_3D);
   readonly #tiledTable = new Float32Array(TILED_LIGHTS_3D.width * TILED_LIGHTS_3D.rows * 4);
@@ -516,6 +524,7 @@ export class WebGPURenderer3D implements Renderer3D {
    * callbacks, so that drawing on another device makes each again from the scene as it is then.
    */
   private forgetDevice(): void {
+    this.#metrics.reset(true);
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
     for (const entry of this.#targets.values()) entry.unsubscribe();
@@ -741,21 +750,28 @@ export class WebGPURenderer3D implements Renderer3D {
           baseArrayLayer: layer,
           arrayLayerCount: 1
         });
-        const pass = encoder.beginRenderPass({
-          colorAttachments: [
-            {
-              view: texture.createView({
-                dimension: '2d',
-                baseMipLevel: level,
-                mipLevelCount: 1,
-                baseArrayLayer: layer,
-                arrayLayerCount: 1
-              }),
-              loadOp: 'clear',
-              storeOp: 'store'
-            }
-          ]
-        });
+        const pass = this.#metrics.begin(
+          encoder,
+          {
+            colorAttachments: [
+              {
+                view: texture.createView({
+                  dimension: '2d',
+                  baseMipLevel: level,
+                  mipLevelCount: 1,
+                  baseArrayLayer: layer,
+                  arrayLayerCount: 1
+                }),
+                loadOp: 'clear',
+                storeOp: 'store'
+              }
+            ]
+          },
+          'mipmap',
+          Math.max(1, texture.width >> level),
+          Math.max(1, texture.height >> level),
+          'mipmap'
+        );
         pass.setPipeline(pipeline);
         pass.setBindGroup(
           0,
@@ -768,10 +784,11 @@ export class WebGPURenderer3D implements Renderer3D {
           })
         );
         pass.draw(3);
-        pass.end();
+        this.#metrics.end(pass, true);
       }
     }
     device.queue.submit([encoder.finish()]);
+    this.#metrics.submitted(encoder);
   }
   private createColorTexture(
     width: number,
@@ -1920,6 +1937,8 @@ export class WebGPURenderer3D implements Renderer3D {
       }
       pass.drawIndexed(item.count, instances, item.start);
     } else pass.draw(item.count, instances, item.start);
+    if (this.#metrics.current)
+      this.#metrics.record(!wire && geometry.topology === 'triangles' ? Math.floor(item.count / 3) * instances : 0);
     if (kind !== 'depth' && kind !== 'scene-depth') {
       this.info.drawCalls++;
       if (!wire && geometry.topology === 'triangles') this.info.triangles += (item.count / 3) * instances;
@@ -2026,7 +2045,13 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#multisample = undefined;
   }
   /** Write the first sample of each pixel of a multisampled depth image into a single-sampled depth attachment. */
-  private resolveDepth(encoder: GPUCommandEncoder, source: GPUTextureView, into: GPUTextureView): void {
+  private resolveDepth(
+    encoder: GPUCommandEncoder,
+    source: GPUTextureView,
+    into: GPUTextureView,
+    width: number,
+    height: number
+  ): void {
     const device = this.device;
     if (!this.#depthResolve) {
       const layout = device.createBindGroupLayout({
@@ -2049,10 +2074,17 @@ export class WebGPURenderer3D implements Renderer3D {
         })
       };
     }
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [],
-      depthStencilAttachment: { view: into, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' }
-    });
+    const pass = this.#metrics.begin(
+      encoder,
+      {
+        colorAttachments: [],
+        depthStencilAttachment: { view: into, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' }
+      },
+      'depth-resolve',
+      width,
+      height,
+      'depth-resolve'
+    );
     const resolve = this.#depthResolve;
     if (resolve.source !== source) {
       resolve.source = source;
@@ -2061,7 +2093,7 @@ export class WebGPURenderer3D implements Renderer3D {
     pass.setPipeline(resolve.pipeline);
     pass.setBindGroup(0, resolve.group!);
     pass.draw(3);
-    pass.end();
+    this.#metrics.end(pass, true);
     this.resetPassState();
   }
   private colorFormat(kind: PassKind): GPUTextureFormat {
@@ -2128,6 +2160,7 @@ export class WebGPURenderer3D implements Renderer3D {
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, this.#skyGroup.group);
     pass.draw(3);
+    this.#metrics.record(1);
     this.info.drawCalls++;
   }
 
@@ -2153,18 +2186,54 @@ export class WebGPURenderer3D implements Renderer3D {
   set autoInstancing(value: boolean) {
     this.#list.autoInstanceThreshold = value ? 8 : 0;
   }
+  /** Measure synchronous renderer calls. GPU timestamps are opt-in and never stall the draw. */
+  measureFrame(draw: () => void, options?: { readonly gpuTiming?: boolean }): WebGPUFrameMetrics3D {
+    if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+    return this.#metrics.capture(this.device, this.#lost, draw, options?.gpuTiming === true);
+  }
+
+  /** Publish completed readbacks without waiting. Starting another measurement also polls. */
+  pollFrameTimings(): void {
+    this.#metrics.poll();
+  }
+
   render(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): boolean {
-    return this.renderView(scene, camera, target);
+    // The mask and HDR scene belong to the outer view. Count its CPU time only once.
+    if (this.#inPost) return this.renderView(scene, camera, target);
+    return this.renderMeasuredView(scene, camera, target);
+  }
+
+  private renderMeasuredView(
+    scene: Scene3D,
+    camera: Camera3D,
+    target?: RenderTarget3D,
+    reflection?: PlanarReflectionPass3D
+  ): boolean {
+    const frame = this.#metrics.current;
+    if (!frame) return this.renderView(scene, camera, target, reflection);
+    frame.view = reflection ? 'reflection' : target ? 'offscreen' : 'main';
+    frame.viewIndex++;
+    const start = performance.now();
+    try {
+      const rendered = this.renderView(scene, camera, target, reflection);
+      if (rendered && reflection) frame.reflections.rendered++;
+      return rendered;
+    } finally {
+      frame.cpuMs += performance.now() - start;
+    }
   }
 
   /** Draw the mirror directly with its own output, shadows and object selection. */
   renderReflectionPass(scene: Scene3D, camera: Camera3D, pass: PlanarReflectionPass3D): boolean {
-    return this.renderView(scene, camera, pass.target, pass);
+    return this.renderMeasuredView(scene, camera, pass.target, pass);
   }
 
   /** The retained mirror image must still belong to the live WebGPU device. */
   reuseReflection(target: RenderTarget3D): boolean {
-    return !this.#disposed && !this.#lost && this.#targets.get(target)?.version === target.version;
+    const valid = !this.#disposed && !this.#lost && this.#targets.get(target)?.version === target.version;
+    const frame = this.#metrics.current;
+    if (valid && frame) frame.reflections.reused++;
+    return valid;
   }
 
   private renderView(
@@ -2318,10 +2387,18 @@ export class WebGPURenderer3D implements Renderer3D {
     const encoder = device.createCommandEncoder();
     if (plans.length > 0) {
       this.resetPassState();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [],
-        depthStencilAttachment: { view: atlas, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }
-      });
+      const pass = this.#metrics.begin(
+        encoder,
+        {
+          colorAttachments: [],
+          depthStencilAttachment: { view: atlas, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }
+        },
+        'shadow',
+        this.#shadowAtlasSize,
+        this.#shadowAtlasSize,
+        'shadow',
+        this.#metrics.current ? plans.map(plan => plan.tile) : undefined
+      );
       for (const plan of plans) {
         let slot = this.#depthFrames[plan.slot];
         if (!slot) {
@@ -2340,7 +2417,7 @@ export class WebGPURenderer3D implements Renderer3D {
         pass.setBindGroup(0, slot.group);
         for (const mesh of plan.casters) this.drawDepth(pass, mesh);
       }
-      pass.end();
+      this.#metrics.end(pass);
     }
     if (soft) {
       const depth = this.#sceneDepth!;
@@ -2348,10 +2425,17 @@ export class WebGPURenderer3D implements Renderer3D {
       device.queue.writeBuffer(depth.buffer, 0, camera.viewProjectionMatrix);
       device.queue.writeBuffer(depth.buffer, 64, camera.viewMatrix);
       this.resetPassState();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [],
-        depthStencilAttachment: { view: depth.view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }
-      });
+      const pass = this.#metrics.begin(
+        encoder,
+        {
+          colorAttachments: [],
+          depthStencilAttachment: { view: depth.view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }
+        },
+        'depth-prepass',
+        softWidth,
+        softHeight,
+        'depth-prepass'
+      );
       const rect = this.viewport;
       if (rect) {
         const w = Math.max(Math.round(rect[2] * softWidth), 1),
@@ -2372,7 +2456,7 @@ export class WebGPURenderer3D implements Renderer3D {
         )
           this.draw(pass, item, 'scene-depth', none);
       }
-      pass.end();
+      this.#metrics.end(pass);
     }
 
     const background = scene.background;
@@ -2428,11 +2512,19 @@ export class WebGPURenderer3D implements Renderer3D {
       outputHeight = current.height;
     }
     this.resetPassState();
+    const colorStage = target && target === this.#post?.mask ? 'outline-mask' : 'color';
     const depthStoreOp: GPUStoreOp = target?.depthTexture || grab ? 'store' : 'discard';
-    let pass = encoder.beginRenderPass({
-      colorAttachments: [colorAttachment],
-      depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp }
-    });
+    let pass = this.#metrics.begin(
+      encoder,
+      {
+        colorAttachments: [colorAttachment],
+        depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp }
+      },
+      colorStage,
+      outputWidth,
+      outputHeight,
+      colorStage
+    );
     const view = this.viewport;
     const frame = (): void => {
       if (!view) return;
@@ -2456,7 +2548,7 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(0, this.#frameGroup);
     }
     if (grab) {
-      pass.end();
+      this.#metrics.end(pass);
       const format = this.colorFormat(kind);
       let entry = this.#grabs.get(kind);
       if (
@@ -2491,14 +2583,21 @@ export class WebGPURenderer3D implements Renderer3D {
         entry.key = frameKey;
       }
       encoder.copyTextureToTexture({ texture: outputTexture }, { texture: entry.texture }, [outputWidth, outputHeight]);
-      pass = encoder.beginRenderPass({
-        colorAttachments: [{ ...colorAttachment, loadOp: 'load' }],
-        depthStencilAttachment: {
-          view: depthView,
-          depthLoadOp: 'load',
-          depthStoreOp: target?.depthTexture ? 'store' : 'discard'
-        }
-      });
+      pass = this.#metrics.begin(
+        encoder,
+        {
+          colorAttachments: [{ ...colorAttachment, loadOp: 'load' }],
+          depthStencilAttachment: {
+            view: depthView,
+            depthLoadOp: 'load',
+            depthStoreOp: target?.depthTexture ? 'store' : 'discard'
+          }
+        },
+        'color',
+        outputWidth,
+        outputHeight,
+        'transmission'
+      );
       frame();
       this.resetPassState();
       pass.setBindGroup(0, entry.group);
@@ -2506,7 +2605,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const item of list.transparent) if (drawn(item)) this.draw(pass, item, kind, flags);
     this.#grabbed = false;
-    pass.end();
+    this.#metrics.end(pass);
     if (this.#objectCount > 0)
       device.queue.writeBuffer(
         this.#objectBuffer,
@@ -2516,6 +2615,7 @@ export class WebGPURenderer3D implements Renderer3D {
         this.#objectCount * OBJECT_BLOCK_BYTES_3D
       );
     device.queue.submit([encoder.finish()]);
+    this.#metrics.submitted(encoder);
 
     this.#drawing = undefined;
     this.prune(list.frame);
@@ -2531,7 +2631,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const current = target ? undefined : this.#context.getCurrentTexture();
     const width = target ? target.width : current!.width,
       height = target ? target.height : current!.height;
-    const post = (this.#post ??= new PostChainWebGPU3D(this.device));
+    this.#post ??= new PostChainWebGPU3D(this.device, this.#metrics);
+    const post = this.#post;
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
     const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
     if (!multisample) this.releaseMultisample();
@@ -2582,7 +2683,8 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#multisampling = false;
     }
     const encoder = this.device.createCommandEncoder();
-    if (multisample) this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!);
+    if (multisample)
+      this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!, width, height);
     // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
     const output = target ? this.target(target).colorView : current!.createView();
     const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format;
@@ -2607,6 +2709,7 @@ export class WebGPURenderer3D implements Renderer3D {
       untoned.length = 0;
     }
     this.device.queue.submit([encoder.finish()]);
+    this.#metrics.submitted(encoder);
     return true;
   }
   /**
@@ -2626,10 +2729,17 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#serial++;
     this.#objectCount = 0;
     this.resetPassState();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: output, loadOp: 'load', storeOp: 'store' }],
-      depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'discard' }
-    });
+    const pass = this.#metrics.begin(
+      encoder,
+      {
+        colorAttachments: [{ view: output, loadOp: 'load', storeOp: 'store' }],
+        depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'discard' }
+      },
+      'color',
+      target?.width ?? this.canvas.width,
+      target?.height ?? this.canvas.height,
+      'after-post'
+    );
     const view = this.viewport;
     if (view) {
       const width = target ? target.width : this.#context.getCurrentTexture().width,
@@ -2647,7 +2757,7 @@ export class WebGPURenderer3D implements Renderer3D {
     try {
       for (const item of items) this.draw(pass, item, kind, this.#afterPostFlags);
     } finally {
-      pass.end();
+      this.#metrics.end(pass);
       this.#drawing = undefined;
     }
     if (this.#objectCount > 0)
@@ -2714,6 +2824,7 @@ export class WebGPURenderer3D implements Renderer3D {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#unsubscribeDeviceLoss();
+    this.#metrics.reset(false);
     this.#list.clear();
     this.#post?.dispose();
     this.#post = undefined;

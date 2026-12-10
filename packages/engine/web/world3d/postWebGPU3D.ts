@@ -2,6 +2,7 @@
 // WebGPU side of the world3d post-processing chain; mirrors postWebGL23D.
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
+import type { WebGPUFrameRecorder3D, WebGPUStage3D } from './webGPUFrameMetrics3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import {
   POST_DOF_WGSL_3D,
@@ -87,7 +88,10 @@ export class PostChainWebGPU3D {
   #width = 1;
   #height = 1;
 
-  constructor(device: GPUDevice) {
+  constructor(
+    device: GPUDevice,
+    private readonly metrics: WebGPUFrameRecorder3D
+  ) {
     this.#device = device;
     this.#layout = device.createBindGroupLayout({
       entries: [
@@ -170,7 +174,10 @@ export class PostChainWebGPU3D {
     output: GPUTextureView,
     load: boolean,
     a: readonly number[],
-    b: readonly number[]
+    b: readonly number[],
+    stage: WebGPUStage3D,
+    width = this.#width,
+    height = this.#height
   ): void {
     const device = this.#device;
     // Each pass in a frame owns one small uniform buffer, since all writes land before the encoder runs.
@@ -230,13 +237,22 @@ export class PostChainWebGPU3D {
       slot.ao = aoInput;
       slot.mask = mask;
     }
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: output, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }]
-    });
+    const pass = this.metrics.begin(
+      encoder,
+      {
+        colorAttachments: [
+          { view: output, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }
+        ]
+      },
+      'postprocess',
+      width,
+      height,
+      stage
+    );
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, slot.group);
     pass.draw(3);
-    pass.end();
+    this.metrics.end(pass, true);
   }
   /**
    * Process `sceneView` into `output`. `outputEncodes` is true when the
@@ -276,7 +292,8 @@ export class PostChainWebGPU3D {
         ao.view,
         false,
         [Math.max(settings.ssaoRadius, 0.001), settings.ssaoIntensity, settings.ssaoBias, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'ssao'
       );
       this.#aoView = ao.view;
     }
@@ -291,7 +308,8 @@ export class PostChainWebGPU3D {
         dof.view,
         false,
         [settings.dofFocus, Math.max(settings.dofRange, 0.001), settings.dofRadius, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'dof'
       );
       sceneView = dof.view;
     }
@@ -316,14 +334,29 @@ export class PostChainWebGPU3D {
           level.view,
           false,
           [1 / sourceWidth, 1 / sourceHeight, settings.bloomThreshold, Math.min(Math.max(settings.bloomKnee, 0), 1)],
-          [i === 0 ? 1 : 0, 0, 0, 0]
+          [i === 0 ? 1 : 0, 0, 0, 0],
+          'bloom-down',
+          w,
+          h
         );
         source = level.view;
       }
       for (let i = levels - 1; i > 0; i--) {
         const from = this.#levels[i]!,
           to = this.#levels[i - 1]!;
-        this.pass(encoder, up, from.view, black, to.view, true, [1 / from.width, 1 / from.height, 0, 0], [0, 0, 0, 0]);
+        this.pass(
+          encoder,
+          up,
+          from.view,
+          black,
+          to.view,
+          true,
+          [1 / from.width, 1 / from.height, 0, 0],
+          [0, 0, 0, 0],
+          'bloom-up',
+          to.width,
+          to.height
+        );
       }
     }
     // The hook needs depth; without a depth texture it is left out rather than reading garbage.
@@ -341,7 +374,8 @@ export class PostChainWebGPU3D {
         ldr.view,
         false,
         [...p.subarray(0, 4)],
-        [...p.subarray(4, 8)]
+        [...p.subarray(4, 8)],
+        'composite'
       );
       this.pass(
         encoder,
@@ -351,7 +385,8 @@ export class PostChainWebGPU3D {
         output,
         false,
         [1 / width, 1 / height, outputEncodes ? 1 : 0, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'fxaa'
       );
     } else {
       writeCompositeParams3D(p, settings, levels, toneMapping, !outputEncodes);
@@ -363,7 +398,8 @@ export class PostChainWebGPU3D {
         output,
         false,
         [...p.subarray(0, 4)],
-        [...p.subarray(4, 8)]
+        [...p.subarray(4, 8)],
+        'composite'
       );
     }
     return this.#slot;
