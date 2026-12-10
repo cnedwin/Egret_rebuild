@@ -174,9 +174,10 @@ function lineMetrics(metrics: TextMetrics, strokeWidth = 0, shadow?: Shadow): Te
 
 /**
  * Paints the shadow of every line, alone. A canvas shadow ignores the transform, so its offset and blur are scaled by
- * the density here, and the shadow looks the same at every density. The glyphs themselves are drawn a whole raster to
- * the left, where none of them lands, and their shadow is thrown back by that distance. It is cast opaque, so that the
- * shadows of an outline and its fill do not darken where they overlap, and then made as transparent as it was asked.
+ * the raster's density here, and the shadow looks the same at every density. The glyphs themselves are drawn a whole
+ * raster to the left, where none of them lands, and their shadow is thrown back by that distance. It is cast opaque, so
+ * that the shadows of an outline and its fill do not darken where they overlap, and then made as transparent as it was
+ * asked.
  */
 function paintShadow(
   canvas: TextContext,
@@ -185,7 +186,7 @@ function paintShadow(
   shadow: Shadow
 ): void {
   const { request } = plan;
-  const density = request.density,
+  const density = placement.density,
     away = placement.width + 16;
   setState(canvas, 'shadowColor', `#${shadow.color.toString(16).padStart(6, '0')}`);
   setState(canvas, 'shadowBlur', (shadow.blur ?? 0) * density);
@@ -458,7 +459,9 @@ export function createCanvasTextRasterProvider(options: CanvasTextRasterProvider
               state.rasterReadbackHint = readbackHint;
               drawingState(canvas, request, font, compatible);
               if (request.shadow !== undefined) paintShadow(canvas, plan, placement, request.shadow);
-              canvas.setTransform(request.density, 0, 0, request.density, -placement.pixelLeft, -placement.pixelTop);
+              // The plan's density: the request's, or a lower one when the text would not fit a raster at it.
+              const density = placement.density;
+              canvas.setTransform(density, 0, 0, density, -placement.pixelLeft, -placement.pixelTop);
               for (const line of plan.metrics.lines) {
                 const text = request.text.slice(line.source.start, line.source.end);
                 if (request.strokeWidth !== undefined) canvas.strokeText(text, 0, line.baselineY);

@@ -347,7 +347,7 @@ test('PA11 a disposed emitter has let go of its mesh and takes no more', async (
     emitter.stop();
   }));
 
-test('PA12 a strict consumer compiles against the entry, and seven misuses are refused; the entry has its factory alone', async () => {
+test('PA12 a strict consumer compiles against the entry, and eight misuses are refused; the entry has its factory alone', async () => {
   const { spawnSync } = await import('node:child_process');
   const result = spawnSync(
     process.execPath,
@@ -614,4 +614,863 @@ test('PA18 alignToDirection turns each particle to the way it sets off, with rot
     const corner = Array.from(meshOf(quad).geometry.positions.slice(0, 2)).map(v => Math.round(v * 1e9) / 1e9);
     assert.deepEqual(corner, [2, -2]);
     assert.throws(() => make({ alignToDirection: 'yes' }), coded('PARTICLE_OPTIONS_INVALID'));
+  }));
+
+// The emitter's own clock in these cases: what is due at a time and how old it is then.
+const sortedBy = (list, key) => [...list].sort((a, b) => a[key] - b[key]);
+/** The largest gap between the empirical distributions of two samples (two-sample Kolmogorov-Smirnov distance). */
+function distance(a, b) {
+  const x = [...a].sort((p, q) => p - q),
+    y = [...b].sort((p, q) => p - q);
+  let i = 0,
+    j = 0,
+    most = 0;
+  while (i < x.length && j < y.length) {
+    const v = Math.min(x[i], y[j]);
+    while (i < x.length && x[i] <= v) i++;
+    while (j < y.length && y[j] <= v) j++;
+    most = Math.max(most, Math.abs(i / x.length - j / y.length));
+  }
+  return most;
+}
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+test('PA19 an update spreads what it emits over its step: at 10 and 60 updates a second the ages and places are the same', async () =>
+  fixture(({ make }) => {
+    // A rate whose particles never fall due exactly at the end of a step of either length.
+    const rate = 43.7,
+      options = {
+        rate,
+        lifetime: 2,
+        speed: [20, 80],
+        angle: [0, 360],
+        shape: { kind: 'circle', radius: 5 },
+        maxParticles: 4096,
+        seed: 19
+      };
+    const run = (steps, seconds) => {
+      const emitter = make(options);
+      emitter.x = 100;
+      emitter.y = 50;
+      for (let i = 0; i < steps; i++) emitter.update(seconds);
+      return sortedBy(
+        emitter.particles().map(p => ({ age: p.age * 2, x: p.x, y: p.y, vx: p.vx, vy: p.vy })),
+        'age'
+      );
+    };
+    const slow = run(25, 0.1),
+      fast = run(150, 1 / 60);
+    // The k-th particle is due k / rate seconds in, and is 2.5 - k / rate seconds old at 2.5; those of 2 and more died.
+    const due = [];
+    for (let k = Math.floor(2.5 * rate); k / rate > 0.5; k--) due.push(2.5 - k / rate);
+    assert.equal(slow.length, due.length);
+    assert.equal(fast.length, due.length);
+    for (let i = 0; i < due.length; i++) {
+      near(slow[i].age, due[i], 'age at 10 a second, particle ' + i, 1e-9);
+      near(fast[i].age, due[i], 'age at 60 a second, particle ' + i, 1e-9);
+      // The same seed picks the same for the k-th particle whatever the steps; with no force it moves straight on.
+      for (const key of ['x', 'y', 'vx', 'vy']) near(slow[i][key], fast[i][key], key + ' of particle ' + i, 1e-9);
+    }
+    // No two are born at the same moment, so none share a place: the step leaves no clumps.
+    const places = new Set(slow.map(p => Math.round(p.x * 1e6) + ':' + Math.round(p.y * 1e6)));
+    assert.equal(places.size, slow.length);
+  }));
+
+test('PA20 under gravity and drag, 10 and 60 updates a second give the same ages and the same spread of places', async () =>
+  fixture(({ make }) => {
+    // At one speed, the particles of one moment lie on one ring about the emitter: born together at the end of each long
+    // step, they would make rings a step apart.
+    const options = {
+      rate: 317.3,
+      lifetime: 1.2,
+      speed: 80,
+      angle: [0, 360],
+      gravity: { x: 0, y: 30 },
+      drag: 0.5,
+      maxParticles: 4096,
+      seed: 20
+    };
+    const run = (steps, seconds) => {
+      const emitter = make(options);
+      for (let i = 0; i < steps; i++) emitter.update(seconds);
+      return emitter.particles();
+    };
+    const slow = run(30, 0.1),
+      fast = run(180, 1 / 60);
+    assert.ok(slow.length > 300, String(slow.length));
+    assert.equal(slow.length, fast.length);
+    // Each is born at the same moment whatever the steps, so the ages are the same, one by one.
+    const ages = list => list.map(p => p.age * 1.2).sort((a, b) => a - b),
+      slowAges = ages(slow),
+      fastAges = ages(fast);
+    for (let i = 0; i < slowAges.length; i++) near(slowAges[i], fastAges[i], 'age ' + i, 1e-9);
+    assert.equal(new Set(slowAges).size, slowAges.length, 'no two share an age');
+    // The places are spread alike: how far they are from the emitter is distributed alike, and no gap opens between
+    // rings. What differs is how finely their motion was stepped, as for any particle already alive.
+    const reach = list => list.map(p => Math.hypot(p.x, p.y)),
+      widest = values => {
+        const sorted = [...values].sort((a, b) => a - b);
+        let most = 0;
+        for (let i = 1; i < sorted.length; i++) most = Math.max(most, sorted[i] - sorted[i - 1]);
+        return most;
+      };
+    assert.ok(distance(reach(slow), reach(fast)) < 0.055, 'reach ' + distance(reach(slow), reach(fast)));
+    near(mean(reach(slow)), mean(reach(fast)), 'mean reach', 1.5);
+    assert.ok(
+      widest(reach(slow)) < 1.25 * widest(reach(fast)),
+      'widest gap ' + widest(reach(slow)) + ' and ' + widest(reach(fast))
+    );
+  }));
+
+test('PA21 a moving emitter lays what it emits along its path; the first update after it is made, started or cleared has none', async () =>
+  fixture(({ make }) => {
+    // From 0.1 seconds in, the emitter moves 100 across and 50 down a second; particles keep the place they are born at.
+    const run = (steps, seconds) => {
+      const emitter = make({ rate: 20, lifetime: 10, speed: 0, maxParticles: 1000 });
+      emitter.update(0.1);
+      for (let i = 1; i <= steps; i++) {
+        emitter.x = (100 * i * 1) / (steps / 1);
+        emitter.y = (50 * i) / steps;
+        emitter.update(seconds);
+      }
+      return sortedBy(
+        emitter.particles().map(p => ({ age: p.age * 10, x: p.x, y: p.y })),
+        'age'
+      );
+    };
+    for (const [steps, seconds] of [
+      [10, 0.1],
+      [60, 1 / 60]
+    ]) {
+      const laid = run(steps, seconds);
+      // The k-th is due at k / 20 seconds and was laid where the emitter was then.
+      assert.equal(laid.length, 22);
+      for (let i = 0; i < laid.length; i++) {
+        const k = 22 - i,
+          moved = Math.max(0, k / 20 - 0.1);
+        near(laid[i].age, 1.1 - k / 20, 'age of ' + k, 1e-9);
+        near(laid[i].x, 100 * moved, 'x of ' + k + ' at ' + steps, 1e-9);
+        near(laid[i].y, 50 * moved, 'y of ' + k + ' at ' + steps, 1e-9);
+      }
+    }
+    // Put somewhere before its first update, it does not lay particles from where it was made.
+    const placed = make({ rate: 20, lifetime: 10, speed: 0 });
+    placed.x = 500;
+    placed.update(0.5);
+    assert.ok(placed.particles().every(p => p.x === 500 && p.y === 0));
+    // Cleared, it forgets where it was; stopped and started, likewise.
+    placed.x = 900;
+    placed.clear();
+    placed.update(0.5);
+    assert.ok(placed.particles().every(p => p.x === 900));
+    placed.stop();
+    placed.update(0.2);
+    placed.x = 1300;
+    placed.start();
+    placed.update(0.5);
+    assert.deepEqual([...new Set(placed.particles().map(p => p.x))], [900, 1300], 'stopped, it laid none on its way');
+    // Moved while it runs, it lays particles all along the way.
+    placed.x = 1400;
+    placed.update(0.5);
+    const along = placed.particles().filter(p => p.x > 1300);
+    assert.equal(along.length, 10);
+    assert.ok(along.every(p => p.x <= 1400 && p.x > 1300));
+  }));
+
+test('PA22 a particle emitted inside a step is aged and moved for the rest of it, and one whose life ends there is never alive', async () =>
+  fixture(({ make }) => {
+    // Due half a second into a one-second update, it is where a particle burst then would be after half a second.
+    const options = {
+      lifetime: 10,
+      speed: [40, 90],
+      angle: [0, 360],
+      gravity: { x: 5, y: 120 },
+      drag: 0.7,
+      rotation: [0, 90],
+      spin: 30,
+      startScale: 1,
+      endScale: 3,
+      seed: 8
+    };
+    const emitted = make({ ...options, rate: 2 }),
+      burst = make({ ...options, running: false });
+    emitted.x = burst.x = 30;
+    emitted.y = burst.y = -20;
+    emitted.update(1);
+    burst.burst(1);
+    burst.update(0.5);
+    burst.burst(1);
+    assert.deepEqual(emitted.particles(), burst.particles());
+    near(emitted.particles()[0].age, 0.05, 'half a second of ten');
+    // Ten are due in one second; those born more than a quarter of a second before its end have died by then.
+    const brief = make({ rate: 10, lifetime: 0.25, speed: 0 });
+    brief.update(1);
+    assert.deepEqual([brief.snapshot().alive, brief.snapshot().born, brief.snapshot().refused], [3, 10, 0]);
+    assert.deepEqual(
+      sortedBy(brief.particles(), 'age').map(p => Math.round(p.age * 1e6) / 1e6),
+      [0, 0.4, 0.8]
+    );
+    // A duration that ends inside the step emits only before it ends.
+    const timed = make({ rate: 10, duration: 0.5, lifetime: 100, speed: 0 });
+    timed.update(1);
+    assert.deepEqual(
+      sortedBy(timed.particles(), 'age').map(p => Math.round(p.age * 100 * 1e6) / 1e6),
+      [0.5, 0.6, 0.7, 0.8, 0.9]
+    );
+    assert.equal(timed.running, false);
+    // With room for three, the first three of the step are kept, and the rest refused.
+    const full = make({ rate: 10, lifetime: 100, speed: 0, maxParticles: 3 });
+    full.update(1);
+    assert.deepEqual(
+      sortedBy(full.particles(), 'age').map(p => Math.round(p.age * 100 * 1e6) / 1e6),
+      [0.7, 0.8, 0.9]
+    );
+    assert.equal(full.snapshot().refused, 7);
+  }));
+
+/** Each particle's quad as the mesh should hold it, worked out from what `particles()` reports. */
+function quadsOf(particles, width, height) {
+  const linear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const positions = [],
+    uvs = [],
+    lightColors = [],
+    indices = [];
+  particles.forEach((p, i) => {
+    const hw = (width * p.scale) / 2,
+      hh = (height * p.scale) / 2,
+      a = (p.rotation * Math.PI) / 180,
+      cos = Math.cos(a),
+      sin = Math.sin(a);
+    for (const [cx, cy] of [
+      [-hw, -hh],
+      [hw, -hh],
+      [hw, hh],
+      [-hw, hh]
+    ])
+      positions.push(p.x + cx * cos - cy * sin, p.y + cx * sin + cy * cos);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    const tint = [(p.color >> 16) & 255, (p.color >> 8) & 255, p.color & 255].map(c => linear(c / 255));
+    for (let k = 0; k < 4; k++) lightColors.push(...tint, p.alpha);
+    indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  return { positions, uvs, lightColors, indices };
+}
+function assertClose(actual, expected, label, tolerance) {
+  assert.equal(actual.length, expected.length, label + ' length');
+  for (let i = 0; i < expected.length; i++)
+    assert.ok(
+      Math.abs(actual[i] - expected[i]) <= tolerance,
+      label + '[' + i + ']: ' + actual[i] + ' is not ' + expected[i]
+    );
+}
+
+test('PA23 the mesh is made again at each update from the particles alive as their count rises and falls; one given earlier keeps its values', async () =>
+  fixture(({ make }) => {
+    const width = 6,
+      height = 3,
+      emitter = make({
+        rate: 180,
+        lifetime: [0.05, 0.6],
+        speed: [10, 60],
+        gravity: { x: 0, y: 40 },
+        maxParticles: 300,
+        size: { width, height },
+        startScale: [0.5, 1.5],
+        endScale: [0, 2],
+        rotation: [0, 360],
+        spin: [-90, 90],
+        startColor: 0x20c0f0,
+        endColor: 0xf02040,
+        startAlpha: 0.9,
+        endAlpha: 0.1,
+        seed: 23
+      });
+    const mesh = () => meshOf(emitter);
+    const check = label => {
+      const g = mesh().geometry,
+        expected = quadsOf(emitter.particles(), width, height);
+      assert.equal(g.vertexCount, emitter.alive * 4, label + ' vertices');
+      assertClose(g.positions, expected.positions, label + ' positions', 1e-9);
+      assert.deepEqual(Array.from(g.uvs), expected.uvs, label + ' uvs');
+      assertClose(g.lightColors, expected.lightColors, label + ' colours', 1e-12);
+      assert.deepEqual(Array.from(g.indices), expected.indices, label + ' indices');
+    };
+    const counts = [];
+    let kept, keptValues;
+    const steps = [0.016, 0.016, 0.1, 0.25, 0.005, 0.033, 0.6, 0.016, 0.2, 0.05];
+    for (let round = 0; round < 4; round++)
+      for (let i = 0; i < steps.length; i++) {
+        if (i === 3) {
+          // A burst builds the mesh at once, here up to the most alive.
+          emitter.burst(round === 2 ? 400 : 120 + round * 30);
+          counts.push(emitter.alive);
+          check('round ' + round + ' burst with ' + emitter.alive);
+        }
+        if (i === 6 && round === 1) emitter.stop();
+        if (i === 2 && round === 2) emitter.start();
+        if (i === 8 && round === 3) emitter.clear();
+        emitter.update(steps[i]);
+        counts.push(emitter.alive);
+        const label = 'round ' + round + ' step ' + i + ' with ' + emitter.alive;
+        if (emitter.alive === 0) assert.equal(mesh()?.visible ?? false, false, label);
+        else {
+          assert.equal(mesh().visible, true, label);
+          check(label);
+        }
+        if (kept === undefined && emitter.alive > 100) {
+          kept = mesh().geometry;
+          keptValues = [kept.positions, kept.uvs, kept.lightColors, kept.indices].map(list => Array.from(list));
+        }
+      }
+    // The counts went up and down, to none and to the most, so the mesh was made at many sizes.
+    assert.ok(counts.includes(0) && counts.includes(300), counts.join(' '));
+    assert.ok(new Set(counts).size > 15, counts.join(' '));
+    assert.deepEqual(
+      [kept.positions, kept.uvs, kept.lightColors, kept.indices].map(list => Array.from(list)),
+      keptValues,
+      'a mesh published earlier does not change with later updates'
+    );
+  }));
+
+// Forces about the centre of each particle: the place of the emitter when it was born.
+/** (dx, dy) turned by this many degrees toward a greater angle, the way `angle` and `spin` count. */
+function rotated(dx, dy, degrees) {
+  const a = (degrees * Math.PI) / 180,
+    cos = Math.cos(a),
+    sin = Math.sin(a);
+  return [dx * cos - dy * sin, dx * sin + dy * cos];
+}
+/**
+ * One step of a particle as the emitter documents it: its way out from the centre where it is at the start of the step
+ * (the way it moves when it is at the centre, none when it is also at rest), the accelerations change its speed, drag
+ * takes its share, and it moves at the speed it then has.
+ */
+function forcedStep(p, centre, forces, seconds) {
+  const r = Math.hypot(p.x - centre.x, p.y - centre.y),
+    s = Math.hypot(p.vx, p.vy);
+  const [ux, uy] = r > 0 ? [(p.x - centre.x) / r, (p.y - centre.y) / r] : s > 0 ? [p.vx / s, p.vy / s] : [0, 0];
+  const ax = forces.gravity.x + forces.radial * ux - forces.tangential * uy,
+    ay = forces.gravity.y + forces.radial * uy + forces.tangential * ux,
+    damp = Math.exp(-forces.drag * seconds),
+    vx = (p.vx + ax * seconds) * damp,
+    vy = (p.vy + ay * seconds) * damp;
+  return { x: p.x + vx * seconds, y: p.y + vy * seconds, vx, vy };
+}
+
+test('PA24 radialAcceleration pushes a particle out from where the emitter was at its birth, and a negative one pulls it in', async () =>
+  fixture(({ make }) => {
+    // Born at the place of the emitter and moving right, its way out is the way it moves: it is pushed on along it, its
+    // speed growing by the acceleration each second.
+    const out = make({ running: false, speed: 30, angle: 0, lifetime: 10, radialAcceleration: 100 });
+    out.x = 10;
+    out.y = 20;
+    out.burst(1);
+    let x = 10;
+    for (let i = 1; i <= 5; i++) {
+      out.update(0.1);
+      x += (30 + 10 * i) * 0.1;
+      const p = out.particles()[0];
+      near(p.vx, 30 + 10 * i, 'speed after ' + i + ' steps');
+      near(p.x, x, 'x after ' + i + ' steps');
+      near(p.vy, 0, 'no speed across', 0);
+      near(p.y, 20, 'on its way', 0);
+    }
+    // At rest on a ring about the emitter, a negative value pulls each particle straight in along its own radius.
+    const ring = make({
+      running: false,
+      speed: 0,
+      lifetime: 10,
+      shape: { kind: 'circle', radius: 50, edge: true },
+      radialAcceleration: -200,
+      seed: 4
+    });
+    ring.x = -30;
+    ring.y = 40;
+    ring.burst(12);
+    const before = ring.particles();
+    ring.update(0.1);
+    ring.update(0.1);
+    ring.particles().forEach((p, i) => {
+      const dx = before[i].x + 30,
+        dy = before[i].y - 40;
+      // 50 - 200 × (0.1 × 0.1 + 0.1 × 0.2) from the centre, moving in at 200 × 0.2.
+      near(Math.hypot(p.x + 30, p.y - 40), 44, 'distance of ' + i);
+      near(p.vx, (-40 * dx) / 50, 'vx of ' + i);
+      near(p.vy, (-40 * dy) / 50, 'vy of ' + i);
+    });
+    // Each particle picks its own between the two ends.
+    const picked = make({
+      running: false,
+      speed: 10,
+      angle: [0, 360],
+      lifetime: 10,
+      radialAcceleration: [50, 150],
+      seed: 6
+    });
+    picked.burst(400);
+    picked.update(1);
+    const gained = picked.particles().map(p => Math.hypot(p.vx, p.vy) - 10);
+    assert.ok(gained.every(a => a >= 50 - 1e-9 && a <= 150 + 1e-9));
+    assert.ok(Math.min(...gained) < 55 && Math.max(...gained) > 145, Math.min(...gained) + ' ' + Math.max(...gained));
+    // The centre is where the emitter was when the particle was born: the emitter moved leaves it there, and each site of
+    // a batch is the centre of its own particles.
+    const moved = make({
+      running: false,
+      speed: 0,
+      lifetime: 10,
+      shape: { kind: 'circle', radius: 50, edge: true },
+      radialAcceleration: -200
+    });
+    moved.burst(8);
+    moved.x = 500;
+    moved.burst(8);
+    moved.burstAtMany([
+      { x: -300, y: 0, count: 8 },
+      { x: 0, y: 300, count: 8 }
+    ]);
+    moved.update(0.1);
+    const centres = [
+      [0, 0],
+      [500, 0],
+      [-300, 0],
+      [0, 300]
+    ];
+    moved.particles().forEach((p, i) => {
+      const [cx, cy] = centres[Math.floor(i / 8)];
+      near(Math.hypot(p.x - cx, p.y - cy), 48, 'particle ' + i + ' about its centre');
+    });
+  }));
+
+test('PA25 tangentialAcceleration pushes a particle across its way out, toward a greater angle when positive', async () =>
+  fixture(({ make }) => {
+    // Moving right from the place of the emitter, a positive value pushes it down: toward a greater angle, the way
+    // `angle` and `spin` count, which with y down is clockwise on the screen. A negative value pushes it up.
+    const run = tangential => {
+      const emitter = make({ running: false, speed: 40, angle: 0, lifetime: 10, tangentialAcceleration: tangential });
+      emitter.x = 5;
+      emitter.y = 5;
+      emitter.burst(1);
+      const states = [emitter.particles()[0]];
+      for (let i = 0; i < 6; i++) {
+        emitter.update(0.1);
+        states.push(emitter.particles()[0]);
+      }
+      return states;
+    };
+    const down = run(60),
+      up = run(-60);
+    near(down[1].vx, 40, 'across, vx');
+    near(down[1].vy, 6, 'across, vy');
+    near(down[1].x, 9, 'across, x');
+    near(down[1].y, 5.6, 'across, y');
+    near(up[1].vy, -6, 'the other way, vy');
+    near(up[1].y, 4.4, 'the other way, y');
+    for (const [states, sign] of [
+      [down, 1],
+      [up, -1]
+    ])
+      for (let i = 1; i < states.length; i++) {
+        const a = states[i - 1],
+          b = states[i];
+        // The way out at the start of the step (at the centre, the way it moves), and the speed the step added: 60 × 0.1,
+        // across that way, to the side of a greater angle or a smaller one.
+        const r = Math.hypot(a.x - 5, a.y - 5),
+          [ux, uy] = r > 0 ? [(a.x - 5) / r, (a.y - 5) / r] : [1, 0],
+          dvx = b.vx - a.vx,
+          dvy = b.vy - a.vy;
+        near(dvx * ux + dvy * uy, 0, 'across, step ' + i);
+        near(Math.hypot(dvx, dvy), 6, 'by 6, step ' + i);
+        near(ux * dvy - uy * dvx, 6 * sign, 'to its side, step ' + i);
+        // So its angle about the centre grows, or shrinks.
+        if (i > 1)
+          assert.ok(
+            sign * (Math.atan2(b.y - 5, b.x - 5) - Math.atan2(a.y - 5, a.x - 5)) > 0,
+            'turning ' + sign + ' at step ' + i
+          );
+      }
+    // With the other forces, over steps of several lengths, each particle as the step is documented.
+    const forces = { radial: 30, tangential: -50, gravity: { x: 5, y: 40 }, drag: 0.3 };
+    const both = make({
+      running: false,
+      speed: [10, 40],
+      angle: [0, 360],
+      lifetime: 10,
+      shape: { kind: 'circle', radius: 20 },
+      radialAcceleration: forces.radial,
+      tangentialAcceleration: forces.tangential,
+      gravity: forces.gravity,
+      drag: forces.drag,
+      seed: 12
+    });
+    both.x = 70;
+    both.y = -30;
+    both.burst(24);
+    let expected = both.particles().map(p => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy }));
+    for (const seconds of [0.05, 0.1, 1 / 60, 0.2, 0.033]) {
+      both.update(seconds);
+      expected = expected.map(p => forcedStep(p, { x: 70, y: -30 }, forces, seconds));
+      both.particles().forEach((p, i) => {
+        for (const key of ['x', 'y', 'vx', 'vy'])
+          near(p[key], expected[i][key], key + ' of ' + i + ' after ' + seconds);
+      });
+    }
+  }));
+
+test('PA26 vortex turns each particle and its velocity about where the emitter was at its birth, less farther out with a radius', async () =>
+  fixture(({ make }) => {
+    const ring = (radius, vortex, count = 16, seed = 3) => {
+      const emitter = make({
+        running: false,
+        speed: 0,
+        lifetime: 10,
+        shape: { kind: 'circle', radius, edge: true },
+        vortex,
+        seed
+      });
+      emitter.x = 30;
+      emitter.y = 40;
+      emitter.burst(count);
+      return emitter;
+    };
+    const turnedBy = (emitter, start, degrees, label) =>
+      emitter.particles().forEach((p, i) => {
+        const [x, y] = rotated(start[i].x - 30, start[i].y - 40, degrees);
+        near(p.x, 30 + x, label + ' x of ' + i);
+        near(p.y, 40 + y, label + ' y of ' + i);
+        near(p.vx, 0, label + ' vx of ' + i, 0);
+        near(p.vy, 0, label + ' vy of ' + i, 0);
+      });
+    // At rest on a ring, 90 degrees a second: a second later each is a quarter turn on, toward a greater angle.
+    const quarter = ring(50, { strength: 90 }),
+      quarterStart = quarter.particles();
+    for (let i = 0; i < 4; i++) quarter.update(0.25);
+    turnedBy(quarter, quarterStart, 90, 'a quarter');
+    // A negative strength turns the other way.
+    const back = ring(50, { strength: -90 }),
+      backStart = back.particles();
+    back.update(1);
+    turnedBy(back, backStart, -90, 'back');
+    // With a radius it turns by less the farther out: half as fast halfway, and not at all from the radius on.
+    const half = ring(50, { strength: 90, radius: 100 }),
+      halfStart = half.particles();
+    half.update(0.5);
+    half.update(0.5);
+    turnedBy(half, halfStart, 45, 'halfway');
+    for (const radius of [100, 120]) {
+      const still = ring(radius, { strength: 90, radius: 100 }),
+        stillStart = still.particles();
+      still.update(1);
+      turnedBy(still, stillStart, 0, 'at ' + radius);
+    }
+    // Moving out from the centre, a particle is carried round with its velocity: at 90 degrees a second, one sent right
+    // at 20 is 20 below the centre a second later, moving down, and 40 left of it a second after that, moving left, at
+    // 10 and at 60 updates a second alike.
+    for (const steps of [10, 60]) {
+      const emitter = make({ running: false, speed: 20, angle: 0, lifetime: 10, vortex: { strength: 90 } });
+      emitter.x = -5;
+      emitter.y = 15;
+      emitter.burst(1);
+      for (let i = 0; i < steps; i++) emitter.update(1 / steps);
+      let p = emitter.particles()[0];
+      near(p.x, -5, 'a second at ' + steps + ', x');
+      near(p.y, 35, 'a second at ' + steps + ', y');
+      near(p.vx, 0, 'a second at ' + steps + ', vx');
+      near(p.vy, 20, 'a second at ' + steps + ', vy');
+      for (let i = 0; i < steps; i++) emitter.update(1 / steps);
+      p = emitter.particles()[0];
+      near(p.x, -45, 'two seconds at ' + steps + ', x');
+      near(p.y, 15, 'two seconds at ' + steps + ', y');
+      near(p.vx, -20, 'two seconds at ' + steps + ', vx');
+      near(p.vy, 0, 'two seconds at ' + steps + ', vy');
+    }
+    // Each particle picks its own strength between the two ends.
+    const spread = ring(50, { strength: [-90, 90] }, 300, 9),
+      spreadStart = spread.particles();
+    spread.update(1);
+    const turns = spread.particles().map((p, i) => {
+      const ax = spreadStart[i].x - 30,
+        ay = spreadStart[i].y - 40,
+        bx = p.x - 30,
+        by = p.y - 40;
+      return (Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180) / Math.PI;
+    });
+    assert.ok(turns.every(t => t >= -90 - 1e-9 && t <= 90 + 1e-9));
+    assert.ok(Math.min(...turns) < -80 && Math.max(...turns) > 80, Math.min(...turns) + ' ' + Math.max(...turns));
+  }));
+
+test('PA27 under forces 10 and 60 updates a second give the same particles: exactly with a vortex, within the step otherwise', async () =>
+  fixture(({ make }) => {
+    const base = { rate: 43.7, lifetime: 2, speed: [20, 80], angle: [0, 360], maxParticles: 4096, seed: 27 };
+    const run = (options, steps, seconds) => {
+      const emitter = make({ ...base, ...options });
+      emitter.x = 100;
+      emitter.y = 50;
+      for (let i = 0; i < steps; i++) emitter.update(seconds);
+      return sortedBy(
+        emitter.particles().map(p => ({ age: p.age * 2, x: p.x - 100, y: p.y - 50, vx: p.vx, vy: p.vy })),
+        'age'
+      );
+    };
+    const rates = options => [
+      [run(options, 25, 0.1), 0.1],
+      [run(options, 150, 1 / 60), 1 / 60]
+    ];
+    const circle = { shape: { kind: 'circle', radius: 5 } };
+    // A vortex alone carries each particle round exactly: at either rate it is the particle the same seed gives without
+    // it, turned by 90 degrees for each second of its age, its place about the emitter and its velocity alike.
+    const plain = run(circle, 25, 0.1);
+    for (const [list, seconds] of rates({ ...circle, vortex: { strength: 90 } })) {
+      assert.equal(list.length, plain.length);
+      list.forEach((p, i) => {
+        const q = plain[i],
+          [x, y] = rotated(q.x, q.y, 90 * q.age),
+          [vx, vy] = rotated(q.vx, q.vy, 90 * q.age),
+          label = ' of ' + i + ' at steps of ' + seconds;
+        near(p.age, q.age, 'age' + label);
+        near(p.x, x, 'x' + label);
+        near(p.y, y, 'y' + label);
+        near(p.vx, vx, 'vx' + label);
+        near(p.vy, vy, 'vy' + label);
+      });
+    }
+    // A radial acceleration alone keeps each particle from a point on its way out, and adds to its speed exactly. It is
+    // farther out than the smooth path by at most half the acceleration times its age times the step, as under gravity.
+    const point = run({}, 25, 0.1);
+    for (const [list, seconds] of rates({ radialAcceleration: 150 })) {
+      assert.equal(list.length, point.length);
+      list.forEach((p, i) => {
+        const q = point[i],
+          speed = Math.hypot(q.vx, q.vy),
+          reach = Math.hypot(p.x, p.y),
+          smooth = speed * q.age + (150 * q.age * q.age) / 2,
+          label = ' of ' + i + ' at steps of ' + seconds;
+        near(Math.hypot(p.vx, p.vy), speed + 150 * q.age, 'speed' + label);
+        near((p.vx * q.vy - p.vy * q.vx) / speed, 0, 'on its way' + label);
+        near((p.x * q.y - p.y * q.x) / Math.max(reach, 1), 0, 'along its way' + label);
+        assert.ok(reach >= smooth - 1e-9 && reach <= smooth + (150 * q.age * seconds) / 2 + 1e-9, 'reach' + label);
+      });
+    }
+    // All of them with gravity and drag: born at the same moments at either rate, and the places spread alike. Each force
+    // is applied once a step, as gravity is, so a particle whose way out turns fast may end some way from its twin.
+    const all = {
+      ...circle,
+      radialAcceleration: [40, 120],
+      tangentialAcceleration: [-60, 60],
+      vortex: { strength: [30, 90], radius: 150 },
+      gravity: { x: 0, y: 30 },
+      drag: 0.4
+    };
+    const [[slow], [fast]] = rates(all);
+    assert.equal(slow.length, fast.length);
+    assert.ok(slow.length > 60, String(slow.length));
+    const apart = [];
+    for (let i = 0; i < slow.length; i++) {
+      near(slow[i].age, fast[i].age, 'age ' + i);
+      for (const key of ['x', 'y', 'vx', 'vy'])
+        assert.ok(Number.isFinite(slow[i][key]) && Number.isFinite(fast[i][key]));
+      apart.push(
+        Math.hypot(slow[i].x - fast[i].x, slow[i].y - fast[i].y) / Math.max(1, Math.hypot(fast[i].x, fast[i].y))
+      );
+    }
+    // How far they are from the emitter is distributed alike, and half of them lie within an eighth of that distance of
+    // their twins.
+    const reach = list => list.map(p => Math.hypot(p.x, p.y));
+    assert.ok(distance(reach(slow), reach(fast)) < 0.1, 'reach ' + distance(reach(slow), reach(fast)));
+    near(mean(reach(slow)), mean(reach(fast)), 'mean reach', 0.03 * mean(reach(fast)));
+    const middle = [...apart].sort((a, b) => a - b)[apart.length >> 1];
+    assert.ok(middle < 0.125, 'half within ' + middle);
+    // A particle due inside a step is moved under the forces for the rest of it, as one burst then and updated.
+    const options = {
+      lifetime: 10,
+      speed: [40, 90],
+      angle: [0, 360],
+      radialAcceleration: [10, 60],
+      tangentialAcceleration: [-40, 40],
+      vortex: { strength: [-120, 120], radius: 200 },
+      gravity: { x: 5, y: 20 },
+      drag: 0.5,
+      seed: 8
+    };
+    const emitted = make({ ...options, rate: 2 }),
+      burst = make({ ...options, running: false });
+    emitted.x = burst.x = 30;
+    emitted.y = burst.y = -20;
+    emitted.update(1);
+    burst.burst(1);
+    burst.update(0.5);
+    burst.burst(1);
+    assert.deepEqual(emitted.particles(), burst.particles());
+  }));
+
+test('PA28 forces left out or of nothing change nothing; ranged forces pick from a sequence of their own and leave the rest', async () =>
+  fixture(({ texture, make }) => {
+    const options = {
+      rate: 120,
+      lifetime: [0.2, 0.9],
+      speed: [10, 90],
+      angle: [180, 360],
+      gravity: { x: 3, y: 50 },
+      drag: 0.6,
+      shape: { kind: 'rectangle', width: 30, height: 8 },
+      startScale: [0.5, 2],
+      endScale: [0, 1],
+      startColor: 0xffaa00,
+      endColor: 0x2040ff,
+      rotation: [0, 360],
+      spin: [-90, 90],
+      alignToDirection: true,
+      maxParticles: 200,
+      seed: 28
+    };
+    const drive = emitter => {
+      for (const seconds of [0.016, 0.1, 0.033, 0.25, 0.016]) emitter.update(seconds);
+      emitter.x = 40;
+      emitter.burst(30);
+      emitter.burstAtMany([
+        { x: -10, y: 5, count: 7 },
+        { x: 60, y: -5, count: 3 }
+      ]);
+      for (const seconds of [0.05, 0.4, 0.016]) emitter.update(seconds);
+    };
+    // Forces of nothing give what no forces give, to the last bit of the mesh.
+    const plain = make(options),
+      none = make({
+        ...options,
+        radialAcceleration: 0,
+        tangentialAcceleration: [0, 0],
+        vortex: { strength: 0, radius: 40 }
+      });
+    drive(plain);
+    drive(none);
+    assertSameEmission(plain, none);
+    // Forces with ranges change how the particles move, not what they are born with, nor when they are born and die.
+    const ranged = {
+      radialAcceleration: [-50, 50],
+      tangentialAcceleration: [-80, 80],
+      vortex: { strength: [-180, 180], radius: 60 }
+    };
+    const still = { ...options, running: false },
+      bare = make(still),
+      forced = make({ ...still, ...ranged }),
+      twin = make({ ...still, ...ranged });
+    for (const emitter of [bare, forced, twin]) emitter.burst(64);
+    assert.deepEqual(forced.particles(), bare.particles());
+    const unmoved = list => list.map(p => [p.age, p.scale, p.alpha, p.color, p.rotation]);
+    for (const seconds of [0.05, 0.1, 0.2]) {
+      for (const emitter of [bare, forced, twin]) emitter.update(seconds);
+      assert.deepEqual(unmoved(forced.particles()), unmoved(bare.particles()), 'after ' + seconds);
+    }
+    assert.ok(
+      forced.particles().some((p, i) => Math.abs(p.x - bare.particles()[i].x) > 1),
+      'the forces moved the particles'
+    );
+    // The same seed, the same particles. Where nothing else is picked, another seed picks other forces alone.
+    assert.deepEqual(twin.particles(), forced.particles());
+    const fixed = { running: false, lifetime: 5, speed: 50, angle: 270, ...ranged },
+      other = make({ ...fixed, seed: 29 }),
+      same = make({ ...fixed, seed: 28 }),
+      kin = make({ ...fixed, seed: 28 });
+    for (const emitter of [other, same, kin]) {
+      emitter.burst(8);
+      emitter.update(0.5);
+    }
+    assert.deepEqual(same.particles(), kin.particles());
+    assert.notDeepEqual(other.particles(), same.particles());
+    // Running, they are born and die alike, with forces or without.
+    const flowing = make(options),
+      pushed = make({ ...options, ...ranged });
+    for (let i = 0; i < 40; i++) {
+      flowing.update(0.03);
+      pushed.update(0.03);
+    }
+    assert.deepEqual(pushed.snapshot(), flowing.snapshot());
+    assert.deepEqual(unmoved(sortedBy(pushed.particles(), 'age')), unmoved(sortedBy(flowing.particles(), 'age')));
+    // What is refused, and what is allowed.
+    for (const bad of [
+      { radialAcceleration: NaN },
+      { radialAcceleration: [2, 1] },
+      { radialAcceleration: '1' },
+      { radialAcceleration: [1] },
+      { tangentialAcceleration: [NaN, 1] },
+      { tangentialAcceleration: Infinity },
+      { vortex: 7 },
+      { vortex: null },
+      { vortex: [90] },
+      { vortex: {} },
+      { vortex: { strength: NaN } },
+      { vortex: { strength: [1, 0] } },
+      { vortex: { strength: 1, radius: 0 } },
+      { vortex: { strength: 1, radius: -1 } },
+      { vortex: { strength: 1, radius: Infinity } },
+      { vortex: { strength: 1, radius: '5' } }
+    ])
+      assert.throws(
+        () => createParticleEmitter({ texture, ...bad }),
+        coded('PARTICLE_OPTIONS_INVALID'),
+        JSON.stringify(bad)
+      );
+    for (const good of [
+      { radialAcceleration: -1e6 },
+      { tangentialAcceleration: [-5, 5] },
+      { vortex: { strength: -720 } },
+      { vortex: { strength: [0, 0], radius: 1e-6 } }
+    ])
+      assert.equal(make(good).state, 'active', JSON.stringify(good));
+  }));
+
+test('PA29 at the centre a particle takes the way it moves as its way out; at rest there no force moves it', async () =>
+  fixture(({ make }) => {
+    // At rest where it was born, no force has a way to push it: it stays, and nothing is not a number.
+    const rest = make({
+      running: false,
+      speed: 0,
+      lifetime: 100,
+      radialAcceleration: 100,
+      tangentialAcceleration: 100,
+      vortex: { strength: 90, radius: 50 }
+    });
+    rest.x = 7;
+    rest.y = -3;
+    rest.burst(3);
+    for (let i = 0; i < 20; i++) rest.update(0.1);
+    for (const p of rest.particles()) {
+      near(p.x, 7, 'x', 0);
+      near(p.y, -3, 'y', 0);
+      near(p.vx, 0, 'vx', 0);
+      near(p.vy, 0, 'vy', 0);
+    }
+    assert.ok(Array.from(meshOf(rest).geometry.positions).every(Number.isFinite));
+    // Pulled back through the centre: in steps of an eighth of a second every value is exact. Each time it is at the
+    // centre its way out is the way it moves, so the pull goes on through it; it comes to rest at the centre and stays.
+    const swing = make({ running: false, speed: 64, angle: 0, lifetime: 100, radialAcceleration: -128 });
+    swing.x = 16;
+    swing.y = -8;
+    swing.burst(1);
+    const places = [],
+      speeds = [];
+    for (let i = 0; i < 20; i++) {
+      swing.update(0.125);
+      const p = swing.particles()[0];
+      places.push(p.x - 16);
+      speeds.push(p.vx);
+      near(p.y, -8, 'y at step ' + i, 0);
+      near(p.vy, 0, 'vy at step ' + i, 0);
+    }
+    assert.deepEqual(places, [6, 10, 12, 12, 10, 6, 0, -4, -6, -6, -4, 0, 2, 2, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(speeds, [48, 32, 16, 0, -16, -32, -48, -32, -16, 0, 16, 32, 16, 0, -16, 0, 0, 0, 0, 0]);
+    // Many born at the centre and moving, under all the forces at once: every value stays a number.
+    const busy = make({
+      rate: 200,
+      speed: [0, 60],
+      angle: [0, 360],
+      lifetime: 3,
+      radialAcceleration: [-300, 300],
+      tangentialAcceleration: [-300, 300],
+      vortex: { strength: [-360, 360], radius: 30 },
+      seed: 29
+    });
+    for (let i = 0; i < 90; i++) busy.update(i % 3 === 0 ? 0.1 : 1 / 60);
+    assert.ok(busy.alive > 100);
+    for (const p of busy.particles()) for (const key of ['x', 'y', 'vx', 'vy']) assert.ok(Number.isFinite(p[key]), key);
+    assert.ok(Array.from(meshOf(busy).geometry.positions).every(Number.isFinite));
   }));

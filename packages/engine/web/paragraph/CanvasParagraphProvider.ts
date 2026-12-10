@@ -92,6 +92,66 @@ function token(value: unknown, limit: number): string {
     throw new EgretError('PARAGRAPH_REQUEST_INVALID');
   return value;
 }
+
+/** An image of a paragraph holds at most this many pixels, and as many on an edge as any image. */
+const MAX_IMAGE_PIXELS = 1048576;
+/** A lowered density is a whole number of 256ths, and still gives an em at least 12 image pixels. */
+const DENSITY_STEPS = 256,
+  MIN_EM_PIXELS = 12;
+interface ImageBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+/** The image of an ink box at a density: two guard pixels on every side. */
+function imageBox(inkLeft: number, inkTop: number, inkRight: number, inkBottom: number, density: number): ImageBox {
+  const left = Math.floor(inkLeft * density) - 2,
+    top = Math.floor(inkTop * density) - 2;
+  return {
+    left,
+    top,
+    width: Math.ceil(inkRight * density) + 2 - left,
+    height: Math.ceil(inkBottom * density) + 2 - top
+  };
+}
+function fitsImage(box: ImageBox): boolean {
+  return (
+    box.width <= IMAGE_LIMITS_2D.maxSourceEdge &&
+    box.height <= IMAGE_LIMITS_2D.maxSourceEdge &&
+    box.width * box.height <= MAX_IMAGE_PIXELS
+  );
+}
+/**
+ * The density to draw an ink box at: the one asked for when its image fits, or else the largest whole number of 256ths
+ * below it at which it fits, but none that leaves the em of the smallest size drawn fewer than 12 image pixels. A
+ * paragraph whose em is already that small is not lowered. When nothing fits, the floor is returned and refused.
+ */
+function fitDensity(
+  inkLeft: number,
+  inkTop: number,
+  inkRight: number,
+  inkBottom: number,
+  density: number,
+  smallestSize: number
+): number {
+  if (fitsImage(imageBox(inkLeft, inkTop, inkRight, inkBottom, density))) return density;
+  const lowest = Math.ceil((MIN_EM_PIXELS * DENSITY_STEPS) / smallestSize),
+    highest = Math.ceil(density * DENSITY_STEPS) - 1;
+  if (lowest > highest) return density;
+  // An image spans at least the ink times the density plus both guards, so no density above this bound fits.
+  const spanX = inkRight - inkLeft,
+    spanY = inkBottom - inkTop;
+  const bound = Math.min(
+    (IMAGE_LIMITS_2D.maxSourceEdge - 4) / spanX,
+    (IMAGE_LIMITS_2D.maxSourceEdge - 4) / spanY,
+    Math.sqrt(MAX_IMAGE_PIXELS / (spanX * spanY))
+  );
+  // Image widths are not monotonic in the density, so every step below the bound is tried in turn.
+  for (let step = Math.min(highest, Math.floor(bound * DENSITY_STEPS) + 1); step >= lowest; step--)
+    if (fitsImage(imageBox(inkLeft, inkTop, inkRight, inkBottom, step / DENSITY_STEPS))) return step / DENSITY_STEPS;
+  return lowest / DENSITY_STEPS;
+}
 /** Whether a code point is set in a script written without spaces, where a line may break between characters. */
 function wide(point: number): boolean {
   return (
@@ -865,11 +925,14 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
     }
   }
 
-  /** Draws what reaches ink into an image of its own, at the density asked for, its shadow included. */
+  /**
+   * Draws what reaches ink into an image of its own, its shadow included, at the density asked for, or at a lower one
+   * that the result reports when the image would pass its limits at that density.
+   */
   function rasterize(
     request: ParagraphRequest,
     draws: readonly { text: string; x: number; y: number; style: Style }[],
-    density: number,
+    asked: number,
     metrics: ParagraphRaster['metrics'],
     geometry: ParagraphRaster['geometry'],
     shadow: ParagraphRequest['shadow']
@@ -907,16 +970,16 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       inkRight = Math.max(inkRight, inkRight + dx + spread);
       inkBottom = Math.max(inkBottom, inkBottom + dy + spread);
     }
-    const pixelLeft = Math.floor(inkLeft * density) - 2,
-      pixelTop = Math.floor(inkTop * density) - 2;
-    const rasterWidth = Math.ceil(inkRight * density) + 2 - pixelLeft,
-      rasterHeight = Math.ceil(inkBottom * density) + 2 - pixelTop;
-    if (
-      rasterWidth > IMAGE_LIMITS_2D.maxSourceEdge ||
-      rasterHeight > IMAGE_LIMITS_2D.maxSourceEdge ||
-      rasterWidth * rasterHeight > 1048576
-    )
-      throw new EgretError('PARAGRAPH_IMAGE_LIMIT');
+    let smallest = Infinity;
+    for (const draw of draws) smallest = Math.min(smallest, draw.style.size);
+    const density = fitDensity(inkLeft, inkTop, inkRight, inkBottom, asked, smallest);
+    const box = imageBox(inkLeft, inkTop, inkRight, inkBottom, density);
+    // The limits stay hard limits on the image made, at the density drawn.
+    if (!fitsImage(box)) throw new EgretError('PARAGRAPH_IMAGE_LIMIT');
+    const pixelLeft = box.left,
+      pixelTop = box.top,
+      rasterWidth = box.width,
+      rasterHeight = box.height;
     const canvas = make();
     try {
       canvas.width = rasterWidth;
@@ -955,6 +1018,7 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
         image,
         offsetX: pixelLeft / density,
         offsetY: pixelTop / density,
+        ...(density === asked ? {} : { density }),
         ...(geometry ? { geometry } : {})
       });
     } finally {

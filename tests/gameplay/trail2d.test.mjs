@@ -272,3 +272,101 @@ test('TR08 a strict consumer compiles against the trail, and five misuses are re
   for (const entry of ['@egret/engine', '@egret/engine/camera', '@egret/runtime', '@egret/engine/world3d'])
     assert.equal('createTrail2D' in (await import(entry)), false, entry);
 });
+
+/** The ribbon's vertices as the mesh should hold them, worked out from the head and `points()`. */
+function ribbonFrom(trail, o) {
+  const linear = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4),
+    mix = (a, b, t) => a + (b - a) * t,
+    byte = (rgb, shift) => (rgb >> shift) & 255;
+  const points = trail.points(),
+    samples = [];
+  if (points.length > 0 && trail.emitting && (points[0].x !== trail.x || points[0].y !== trail.y))
+    samples.push({ x: trail.x, y: trail.y, age: 0 });
+  samples.push(...points);
+  const n = samples.length,
+    positions = [],
+    uvs = [],
+    lightColors = [],
+    indices = [],
+    along = [0];
+  for (let i = 1; i < n; i++)
+    along.push(along[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
+  let nx = 0,
+    ny = 1;
+  for (let i = 0; i < n; i++) {
+    const a = samples[Math.max(0, i - 1)],
+      b = samples[Math.min(n - 1, i + 1)],
+      length = Math.hypot(a.x - b.x, a.y - b.y);
+    if (length > 0) {
+      nx = -(a.y - b.y) / length;
+      ny = (a.x - b.x) / length;
+    }
+    const { x, y, age } = samples[i],
+      half = mix(o.startWidth, o.endWidth, age) / 2;
+    positions.push(x + nx * half, y + ny * half, x - nx * half, y - ny * half);
+    const u = along[n - 1] > 0 ? along[i] / along[n - 1] : 0;
+    uvs.push(u, 0, u, 1);
+    const tint = [16, 8, 0].map(shift =>
+        linear(Math.round(mix(byte(o.startColor, shift), byte(o.endColor, shift), age)) / 255)
+      ),
+      alpha = mix(o.startAlpha, o.endAlpha, age);
+    lightColors.push(...tint, alpha, ...tint, alpha);
+  }
+  for (let i = 0; i + 1 < n; i++) indices.push(2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2);
+  return { n, positions, uvs, lightColors, indices };
+}
+
+test('TR10 the ribbon is made again at each update from its points as their count rises and falls; one given earlier keeps its values', async () =>
+  fixture(({ texture, make }) => {
+    const o = {
+        lifetime: 2,
+        startWidth: 12,
+        endWidth: 2,
+        startAlpha: 1,
+        endAlpha: 0.2,
+        startColor: 0xff8800,
+        endColor: 0x0044ff,
+        minDistance: 3,
+        maxPoints: 40
+      },
+      trail = make({ texture, ...o });
+    const counts = [];
+    let kept,
+      keptValues,
+      turn = 0;
+    for (let frame = 0; frame < 260; frame++) {
+      // A head that circles at a speed that rises and falls, rests, stops laying points for a while, and is cleared once.
+      turn += frame % 80 < 50 ? 0.045 * (1 + (frame % 7)) : 0;
+      if (frame === 100) trail.stop();
+      if (frame === 170) trail.start();
+      if (frame === 230) trail.clear();
+      trail.moveTo(60 + 40 * Math.cos(turn), 60 + 40 * Math.sin(turn));
+      trail.update(1 / 30);
+      const expected = ribbonFrom(trail, o),
+        mesh = ribbonOf(trail),
+        label = 'frame ' + frame + ' with ' + expected.n;
+      counts.push(expected.n);
+      if (expected.n < 2) {
+        assert.equal(mesh?.visible ?? false, false, label);
+        continue;
+      }
+      const g = mesh.geometry;
+      assert.equal(mesh.visible, true, label);
+      assert.equal(g.vertexCount, expected.n * 2, label);
+      assert.deepEqual(round(g.positions), round(expected.positions), label + ' positions');
+      assert.deepEqual(round(g.uvs), round(expected.uvs), label + ' image');
+      assert.deepEqual(round(g.lightColors), round(expected.lightColors), label + ' colours');
+      assert.deepEqual(Array.from(g.indices), expected.indices, label + ' indices');
+      if (kept === undefined && expected.n > 20) {
+        kept = g;
+        keptValues = [g.positions, g.uvs, g.lightColors, g.indices].map(list => Array.from(list));
+      }
+    }
+    assert.ok(counts.includes(0) && counts.includes(41), counts.join(' '));
+    assert.ok(new Set(counts).size > 15, counts.join(' '));
+    assert.deepEqual(
+      [kept.positions, kept.uvs, kept.lightColors, kept.indices].map(list => Array.from(list)),
+      keptValues,
+      'a ribbon published earlier does not change with later updates'
+    );
+  }));

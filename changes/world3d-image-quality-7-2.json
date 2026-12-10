@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "World3D: smooth cut-out edges, metals without an environment map, and LOD by size on screen",
+    "body": "Masked materials draw with alpha to coverage in multisampled colour passes on both backends, so foliage and fences get smooth edges; shadow and depth passes keep the hard cut. A standard material without an environment map reflects the ambient and hemisphere light, so metals no longer go black under ambient light; scenes with an environment map draw as before. Lod3D.addScreenLevel chooses levels by the share of the view's height a group covers, with a hysteresis band that keeps a group near a threshold from flickering; distance levels choose exactly as before."
+  },
+  "zh": {
+    "title": "World3D：平滑的镂空边缘、无环境贴图时的金属，以及按屏幕大小选择 LOD",
+    "body": "遮罩材质在多重采样的颜色通道中以 alpha to coverage 绘制，两个后端都适用，树叶和栅栏因此得到平滑的边缘；阴影和深度通道保持硬裁剪。没有环境贴图的标准材质会反射环境光和半球光，金属在仅有环境光时不再发黑；有环境贴图的场景绘制与原来相同。Lod3D.addScreenLevel 按组覆盖的视图高度比例选择层级，并以滞后区间避免停在阈值附近的组闪烁；按距离的层级选择方式与原来完全相同。"
+  }
+}
