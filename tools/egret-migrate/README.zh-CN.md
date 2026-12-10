@@ -95,10 +95,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.3`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.3`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.4`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.4`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,14 +106,14 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.3.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
 ```
 
-使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7.0 系列 `egret2d.mjs`、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
+使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
 
 ```text
 egret-migrate inspect --source <old-project>
-egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module>
+egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>
 egret-migrate verify --old <old-built-index.html> --converted <new-project> --scenario <shared-scenario.mjs> --playwright <playwright-index.mjs> --out <new-evidence-directory>
 egret-migrate preview --run <new-evidence-directory> --address <LAN-IPv4> --qr-module <qrcode.mjs>
 ```
@@ -148,7 +148,7 @@ egret-migrate rebuild --source <可编辑转换目录> --out <新构建目录> -
 
 ```text
 egret-migrate inspect --profile eraser-lobby --source <EraserSanGuoSha-root>
-egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
+egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
 ```
 
 单独启动原版 Node 服务端，将其 `PORT` 设为示例使用的端口，以启用原作的多房间流程。通过 HTTP 托管生成的 `web/` 目录。两个服务同源时默认连接页面来源；在本机分端口运行时，用 `--socket-url` 指定回环地址。
@@ -167,7 +167,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 静态和动态皮肤共用工程事务和浏览器宿主。`eui` 默认读取 `resource/default.thm.json`，也可用 `--theme <相对路径>` 指定另一份本地主题。编译器把主题声明的 EXML 作为数据读取，保留皮肤部件 ID、层级、字面量属性、尺寸及受支持的基础与线性布局。业务代码可用原 ID 访问部件。0.3 版支持 `{hostComponent.model.title}`、`{data.name}` 等属性链，注册 EXML 以限定名引用的工程组件，并按状态更新属性和子项。验收时应替换一次绑定对象，再卸载并重新进入页面，核对监听和部件状态。编译器会指出无法转换的表达式位置。保留原主题并记录任何主题范围调整，部分未实例化的默认皮肤也可能包含未支持声明。适配器复用显示树和作用域文字资源。
 
-带 `fillMode="repeat"` 的 EUI `Image`，以及在游戏代码中设置了 `fillMode = "repeat"` 和宽度或高度的 `egret.Bitmap`，会像 Egret 5 一样在其范围内平铺图片：每一块是图片的未裁边尺寸，从范围的左上角开始。一整张图片按其页平铺。图集帧按它在页中的区域平铺，每一块中被裁掉的边都是透明的，图集其余部分不会露出；它的视图在下一个任务中取得租约，在此之前该帧不显示内容。九宫格仍优先于平铺。因大于一页而被拆到多页上的图片仍拉伸铺满其范围；距一块起点超过 8,192 个纹素的范围同样按拉伸绘制。EXML 编译不再报告 `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`：`inspect`、`gap-report`、`conversion.json` 和 `static-skins.json` 只在存在发现时列出 `findings`，目前已接受的声明都不会产生发现。
+带 `fillMode="repeat"` 的 EUI `Image`，以及在游戏代码中设置了 `fillMode = "repeat"` 和宽度或高度的 `egret.Bitmap`，会像 Egret 5 一样在其范围内平铺图片：每一块是图片的未裁边尺寸，从范围的左上角开始。一整张图片按其页平铺。图集帧按它在页中的区域平铺，每一块中被裁掉的边都是透明的，图集其余部分不会露出；它的视图在下一个任务中取得租约，在此之前该帧不显示内容。图集帧要在白鹭引擎 7.2.0 或更高版本上才会平铺；白鹭引擎 7.0 只能平铺整页，所以在 7.0 上图集帧按拉伸绘制。安卓播放器只回放不平铺的采样，所以在安卓上所有平铺填充都拉伸铺满其范围。游戏代码可以用 `egret.BitmapFillMode.REPEAT` 指定这种模式。九宫格仍优先于平铺。因大于一页而被拆到多页上的图片仍拉伸铺满其范围；距一块起点超过 8,192 个纹素的范围同样按拉伸绘制。EXML 编译不再报告 `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`：`inspect`、`gap-report`、`conversion.json` 和 `static-skins.json` 只在存在发现时列出 `findings`，目前已接受的声明都不会产生发现。
 
 `index.html` 的 `data-scale-mode` 会保留。`showAll`、`noBorder` 和 `exactFit` 的舞台保持设计尺寸。`fixedWidth`、`fixedHeight`、`fixedNarrow` 和 `fixedWide` 按白鹭 5 的方式计算舞台。窗口变化时，`stage.stageWidth` 和 `stage.stageHeight` 跟着变化，EUI 按新尺寸重新排布各个根节点，舞台派发 `egret.Event.RESIZE`。`noScale` 在 `inspect` 时被拒绝。
 

@@ -152,7 +152,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
       actorKind: 'legacy-converter',
       intent: 'Import the admitted stage and resource records',
       toolId: 'egret-migrate',
-      toolVersion: '1.0.3'
+      toolVersion: '1.0.4'
     },
     scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
     operations: [
@@ -302,8 +302,8 @@ export async function convertProject(options) {
     ? { ...selection.network, browserPath: 'socket.io.js', origin: socketOrigin(options.socketUrl) }
     : undefined;
   const out = outputOwner(owner, options.out);
-  if (!/^7\.0\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(options.engineVersion ?? '')) {
-    refuse('MIGRATE_TARGET_VERSION', 'Choose an exact Egret 7.0 build version.');
+  if (!/^7\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(options.engineVersion ?? '')) {
+    refuse('MIGRATE_TARGET_VERSION', 'Choose an exact Egret 7 build version.');
   }
   if (typeof options.esbuild?.transform !== 'function') refuse('MIGRATE_COMPILER', 'Provide an esbuild module.');
   const engine = fs.readFileSync(options.engine);

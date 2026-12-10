@@ -1003,7 +1003,51 @@ test('virtual and eager lists agree on overrides, resized viewports and unknown 
     list.getElementAt(5).height = 36;
     assert.equal(list.contentHeight, 1016);
     assert.equal(list.numChildren, 50);
-    assert.equal(list.getElementAt(6).y, 36);
+    // Scrolled by 100, the view starts with the overridden row and the next row follows it 36 units down. The eager
+    // layout places rows in content units and scrolls its container, so they are read where they are shown.
+    assert.deepEqual(
+      [5, 6].map(index => list.getElementAt(index).localToGlobal(0, 0).y),
+      [0, 36]
+    );
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: a scrolled eager vertical list moved its rows up by the scroll and its container up again, so with
+// scrollV 32 it showed, and a tap picked, the row 64 units down. Eager and virtual lists show the same row at the top.
+test('a scrolled vertical list shows and places each row once, eager or virtual', async () => {
+  const menuSkin = skin(
+    'MenuSkin',
+    '<e:List id="list" x="10" y="44" width="120" height="96" useVirtualLayout="false" scrollEnabled="true" dataProvider="{items}">' +
+      '<e:layout><e:VerticalLayout gap="0"/></e:layout><e:itemRendererSkinName><e:Skin width="120" height="32"/></e:itemRendererSkinName>' +
+      '</e:List>',
+    'width="480" height="320"'
+  );
+  const { sdk, options } = setup(menuSkin);
+  let menu;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      new eui.Theme('resource/default.thm.json');
+      class Menu extends eui.Component {}
+      menu = new Menu();
+      menu.items = new eui.ArrayCollection(Array.from({ length: 7 }, (_, i) => i));
+      return menu;
+    }
+  });
+  try {
+    const list = menu.list;
+    const tops = (...rows) => rows.map(index => list.getElementAt(index).localToGlobal(0, 0).y);
+    assert.equal(list.useVirtualLayout, false);
+    assert.deepEqual(tops(0, 1, 2), [44, 76, 108]);
+    list.scrollV = 32;
+    assert.equal(list.scrollV, 32);
+    assert.deepEqual(tops(1, 2, 3), [44, 76, 108]);
+    assert.deepEqual(list.clipRect, { x: 0, y: 32, width: 120, height: 96 });
+    list.useVirtualLayout = true;
+    assert.equal(list.scrollV, 32);
+    assert.deepEqual(tops(1, 2, 3), [44, 76, 108]);
   } finally {
     await game.dispose();
   }

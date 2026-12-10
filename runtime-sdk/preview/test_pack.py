@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 
 
 class PreviewKitTest(unittest.TestCase):

@@ -325,6 +325,23 @@ test('a repeat image fill in a skin converts with its authored value and is no f
   assert.equal(client.theme.exmls[0].root.children[0].properties.fillMode, 'repeat');
 });
 
+test('a fill mode named through egret.BitmapFillMode is a supported API of gap-report, not a blocker', async t => {
+  const { folder, write } = oldProject(t);
+  write(
+    'src/Main.ts',
+    'class Main extends egret.Sprite {\n' +
+      '  floor = new egret.Bitmap();\n' +
+      '  constructor() { super(); this.floor.fillMode = egret.BitmapFillMode.REPEAT; }\n' +
+      '}\n'
+  );
+  const gap = await runGapReport({ source: folder });
+  assert.deepEqual(
+    gap.issues.api.filter(issue => issue.symbol === 'egret.BitmapFillMode'),
+    []
+  );
+  assert.equal(gap.supportedApisUsed.includes('egret.BitmapFillMode'), true);
+});
+
 test('conversion admits an exact DragonBones image pair and writes only neutral data into the browser resource paths', async t => {
   const { folder, write } = oldProject(t);
   const outputs = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-bones-output-'));

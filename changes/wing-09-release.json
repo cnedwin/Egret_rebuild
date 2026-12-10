@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Egret Wing 0.9",
+    "body": "Wing 0.9.0 follows the two betas as a full release of the Windows x64 installer and tagged source. Since Beta 2 it rigs a game's hero in Spine 4.3 with MotionForge and plays it with the official Spine runtime, draws the pose of each built figure for its model sheet, repaints the Echoes Beneath Ice template from its model sheets, and adds the checkout tools of its MCP server. The bundled engine is Egret 7.0.7; a game can choose a later published release in the engine menu."
+  },
+  "zh": {
+    "title": "Egret Wing 0.9",
+    "body": "Wing 0.9.0 在两个测试版之后，以正式版发布 Windows x64 安装包和标签源码。自 Beta 2 以来，它用 MotionForge 以 Spine 4.3 为游戏主角绑定骨骼并用官方 Spine 运行时播放，为已建好的角色画出设定图所用的姿势，按模型设定图给《冰下还声》模板重新上色，并为 MCP 服务新增引擎仓库中的工具。内置引擎为白鹭 7.0.7，游戏可在引擎菜单中选择之后的已发布版本。"
+  }
+}

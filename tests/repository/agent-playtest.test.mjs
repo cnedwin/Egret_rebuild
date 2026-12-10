@@ -66,6 +66,19 @@ test('agent playtest preserves failure, rejects a different scenario or stale tr
   assert.deepEqual(fs.readFileSync(path.join(initial.out, 'report.json')), original);
 });
 
+test('agent playtest reaches chromium through the default export of a CommonJS Playwright entry', async t => {
+  const options = setup(t);
+  // Like playwright/index.js, the API is assigned as a whole, so Node finds no named `chromium` export.
+  options.playwright = path.join(options.folder, 'playwright-entry.cjs');
+  fs.writeFileSync(
+    options.playwright,
+    "const api = { chromium: { async launch() { throw new Error('stand-in browser launch'); } } };\nmodule.exports = api;\n"
+  );
+  const report = await runPlaytest(options);
+  assert.equal(report.status, 'failed');
+  assert.match(report.diagnostic.message, /stand-in browser launch/);
+});
+
 test('preview admits only sealed bytes and refuses changes on its next start', async t => {
   const { folder, web } = setup(t);
   const build = new Map([

@@ -105,7 +105,7 @@ export function inspectEngineBundle(enginePath) {
     bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),
-    gestures: /\bcreateBrowserGestures\b/.test(text),
+    gestures: /\bcreateGestures\b/.test(text),
     semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text)
   };
   return {

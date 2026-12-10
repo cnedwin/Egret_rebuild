@@ -139,7 +139,9 @@ export async function runPlaytest(options) {
     diagnostic: null
   };
   try {
-    const { chromium } = await import(pathToFileURL(options.playwright).href);
+    const playwright = await import(pathToFileURL(options.playwright).href);
+    // Playwright's CommonJS entry, which a package folder or an installed name resolves to, has its API on default.
+    const chromium = playwright.chromium ?? playwright.default?.chromium;
     const driver = options.executable
       ? { launch: settings => chromium.launch({ ...settings, executablePath: options.executable }) }
       : chromium;

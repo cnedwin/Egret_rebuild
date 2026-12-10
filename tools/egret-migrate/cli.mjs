@@ -16,13 +16,13 @@ import { discoverEngineBundle, discoverModulePath, inspectEngineBundle, runDocto
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
-export const MIGRATE_CLI_VERSION = '1.0.3';
+export const MIGRATE_CLI_VERSION = '1.0.4';
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>]
 egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>]
-egret-migrate convert --source <Egret 5 project> --out <new directory> [--engine <egret2d.mjs>] [--engine-version <7.0.x>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic]
+egret-migrate convert --source <Egret 5 project> --out <new directory> [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic]
 egret-migrate upgrade --source <converted project> --out <new directory> [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats]
 egret-migrate compile-theme --source <trusted legacy project> --classic <compiled scripts> --theme <relative theme> --playwright <module> --out <new directory> [--entry index.html] [--ready <project.ready>] [--namespaces <namespace,...>] [--executable <browser>]
 egret-migrate compile-classic --source <Egret 5.3 project> --compiler <trusted typescript.js> --out <new directory> [--compiler-sha256 <hash>] [--baseline <receipt>] [--groups <json>] [--theme <relative-path>] [--theme-factories <project profile> | --compiled-theme <compile-theme output>] [--mode debug|release] [--target config|es2015]
@@ -58,7 +58,9 @@ export async function verifyMigration(options) {
   const playwrightPath = discoverModulePath(options.playwright, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', root);
   if (!playwrightPath)
     refuse('MIGRATE_ARGUMENTS', 'Provide --playwright <module> or install playwright in node_modules.');
-  const { chromium } = await moduleAt(playwrightPath);
+  const playwright = await moduleAt(playwrightPath);
+  // Playwright's CommonJS entry, which a package folder or an installed name resolves to, has its API on default.
+  const chromium = playwright.chromium ?? playwright.default?.chromium;
   const driver = options.executable
     ? { launch: settings => chromium.launch({ ...settings, executablePath: options.executable }) }
     : chromium;
@@ -210,7 +212,7 @@ async function inspectOrConvert(command, values) {
   if (!enginePath || !engineVersion) {
     refuse(
       'MIGRATE_ARGUMENTS',
-      'Provide --engine <egret2d.mjs> and --engine-version <7.0.x>, or place a versioned egret2d.mjs / @egret/2d in the workspace.'
+      'Provide --engine <egret2d.mjs> and --engine-version <7.x.y>, or place a versioned egret2d.mjs / @egret/2d in the workspace.'
     );
   }
   const esbuildPath = resolveEsbuildPath(values.esbuild, config.source);

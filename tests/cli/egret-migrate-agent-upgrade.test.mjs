@@ -1021,7 +1021,7 @@ test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones conve
   const engineStub = path.join(tmp, 'egret2d.mjs');
   fs.writeFileSync(
     engineStub,
-    '/*! Egret engine 7.0.6 */\nexport function parseBitmapFont(){}\nexport function createBitmapText(){}\nexport function createBrowserTextInput(){}\nexport function createParticleEmitter(){}\nexport function createBrowserGestures(){}\nexport function createUiSemantics(){}\nexport function createBrowserSemantics(){}\nexport function createBrowserGame(){}\n'
+    '/*! Egret engine 7.0.6 */\nexport function parseBitmapFont(){}\nexport function createBitmapText(){}\nexport function createBrowserTextInput(){}\nexport function createParticleEmitter(){}\nexport function createGestures(){}\nexport function createUiSemantics(){}\nexport function createBrowserSemantics(){}\nexport function createBrowserGame(){}\n'
   );
 
   // 1. Doctor check

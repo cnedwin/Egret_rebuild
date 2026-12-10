@@ -12,6 +12,8 @@ export const JointStyle = Object.freeze({ BEVEL: 'bevel', MITER: 'miter', ROUND:
 export const EventPhase = Object.freeze({ CAPTURING_PHASE: 1, AT_TARGET: 2, BUBBLING_PHASE: 3 });
 export const HorizontalAlign = Object.freeze({ LEFT: 'left', CENTER: 'center', RIGHT: 'right' });
 export const VerticalAlign = Object.freeze({ TOP: 'top', MIDDLE: 'middle', BOTTOM: 'bottom' });
+// The values a Bitmap's and an EUI Image's fillMode take, as Egret 5 names them.
+export const BitmapFillMode = Object.freeze({ CLIP: 'clip', REPEAT: 'repeat', SCALE: 'scale' });
 
 export function legacyTouchEvent(Event) {
   class TouchEvent extends Event {

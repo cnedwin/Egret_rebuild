@@ -6,16 +6,16 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.0.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.3
+npm install --save-exact @cnedwin/egret-migrate@1.0.4
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -33,7 +33,7 @@ egret-migrate --version
 egret-migrate doctor
 egret-migrate gap-report --source <Egret-5-project> --merge-manifests --auto-bones
 egret-migrate inspect --source <Egret-5-project> --merge-manifests --auto-bones
-egret-migrate convert --source <Egret-5-project> --out <Egret-7-project> [--engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module>] --merge-manifests --auto-bones
+egret-migrate convert --source <Egret-5-project> --out <Egret-7-project> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>] --merge-manifests --auto-bones
 egret-migrate rebuild --source <editable-conversion> --out <new-build-dir> [--esbuild <esbuild-module>]
 egret-migrate verify [--old <old-index.html>] --converted <Egret-7-project> --scenario <scenario.mjs> [--playwright <playwright-module>] --out <evidence-dir>
 egret-migrate upgrade --source <Egret-7-project> --out <upgraded-project> --preset hd-smooth

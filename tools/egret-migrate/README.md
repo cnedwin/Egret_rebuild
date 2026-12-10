@@ -95,10 +95,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Use the CLI archive from the release page, or install `@egret/migrate@1.0.3` from public npm or `@cnedwin/egret-migrate@1.0.3` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+Use the CLI archive from the release page, or install `@egret/migrate@1.0.4` from public npm or `@cnedwin/egret-migrate@1.0.4` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,14 +106,14 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.3.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
 ```
 
-Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7.0-series `egret2d.mjs`, an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
+Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
 
 ```text
 egret-migrate inspect --source <old-project>
-egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module>
+egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>
 egret-migrate verify --old <old-built-index.html> --converted <new-project> --scenario <shared-scenario.mjs> --playwright <playwright-index.mjs> --out <new-evidence-directory>
 egret-migrate preview --run <new-evidence-directory> --address <LAN-IPv4> --qr-module <qrcode.mjs>
 ```
@@ -146,7 +146,7 @@ Use `eraser-lobby` with the upstream repository root containing both `client/` a
 
 ```text
 egret-migrate inspect --profile eraser-lobby --source <EraserSanGuoSha-root>
-egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
+egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
 ```
 
 Start the original Node game server separately. Set its `PORT` to the port used above to enable the original multi-room flow. Serve the generated `web/` directory over HTTP. The Socket.IO origin defaults to the page origin when both services share an origin. Use an explicit loopback origin when running them on separate local ports.
@@ -165,7 +165,7 @@ For a desktop comparison, start a fresh original loopback server for each build 
 
 Use the same import transaction and browser host for static and dynamic skins. For `eui`, the default theme is `resource/default.thm.json`; select another admitted local theme with `--theme <relative-path>`. The compiler reads declared EXML as data. It preserves named skin parts, nesting, literal properties, sizing and supported basic/linear layouts. Application code can access skin parts by their original IDs. Version 0.3 also binds property chains such as `{hostComponent.model.title}` and `{data.name}`, registers project components referenced by a qualified EXML name, and applies state-specific properties and membership. Replace a bound model and detach and reattach the screen when verifying an import. The parser reports unsupported expressions at the declaration. Keep the original theme and record any reduced theme selection; unused default skins may have unsupported declarations. The bridge uses the existing display tree and scoped labels.
 
-An EUI `Image` with `fillMode="repeat"`, or an `egret.Bitmap` given `fillMode = "repeat"` and a width or height in game code, tiles its picture over its box as Egret 5 did: one tile is the picture's untrimmed size, starting at the box's corner. A whole picture repeats as its page. A sheet frame repeats as its region of the page, with its trimmed margins transparent in every tile and nothing of the rest of the sheet showing; its view is leased in the next task, and the frame shows nothing until then. A nine-slice grid still wins over repeat. A picture split over several pages, because it is larger than one page, is still stretched over its box, and a box more than 8,192 texels from the tile's start is stretched too. The EXML compile no longer reports `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`: `inspect`, `gap-report`, `conversion.json` and `static-skins.json` list `findings` only when there are some, and no admitted declaration has one now.
+An EUI `Image` with `fillMode="repeat"`, or an `egret.Bitmap` given `fillMode = "repeat"` and a width or height in game code, tiles its picture over its box as Egret 5 did: one tile is the picture's untrimmed size, starting at the box's corner. A whole picture repeats as its page. A sheet frame repeats as its region of the page, with its trimmed margins transparent in every tile and nothing of the rest of the sheet showing; its view is leased in the next task, and the frame shows nothing until then. A sheet frame tiles on Egret Engine 7.2.0 or later; Egret Engine 7.0 repeats only whole pages, so there a sheet frame is stretched. The Android player replays clamped samplers only, so there every repeat fill is stretched over its box. Game code may name the mode as `egret.BitmapFillMode.REPEAT`. A nine-slice grid still wins over repeat. A picture split over several pages, because it is larger than one page, is still stretched over its box, and a box more than 8,192 texels from the tile's start is stretched too. The EXML compile no longer reports `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`: `inspect`, `gap-report`, `conversion.json` and `static-skins.json` list `findings` only when there are some, and no admitted declaration has one now.
 
 The `data-scale-mode` of `index.html` is kept. `showAll`, `noBorder` and `exactFit` keep a stage of the design's size. `fixedWidth`, `fixedHeight`, `fixedNarrow` and `fixedWide` size the stage as Egret 5 did. When the window changes, `stage.stageWidth` and `stage.stageHeight` follow it, EUI lays its roots out again against the new size, and the stage dispatches `egret.Event.RESIZE`. `noScale` is refused at `inspect`.
 

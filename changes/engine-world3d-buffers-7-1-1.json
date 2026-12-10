@@ -1,11 +1,11 @@
 {
   "date": "2026-12-10",
   "en": {
-    "title": "World3D 7.1.1: instance uploads, index widths, compressed mip chains and mirrored tangents",
+    "title": "World3D: instance uploads, index widths, compressed mip chains and mirrored tangents",
     "body": "The WebGPU renderer writes only the instances an `InstancedMesh3D` or a crowd draws, rather than its whole capacity, into a buffer that is still sized for the capacity; WebGL2 already did so.\n\nEvery index must name a vertex: a geometry without positions takes no index, and a listed index too large for 16 bits is refused rather than wrapped onto another vertex. A list of indices is stored in 16 bits up to 65535 vertices and in 32 bits beyond. Batches now choose the same way instead of always using 32 bits, and glTF primitives with 8- or 16-bit indices take 32 bits once they have more than 65535 vertices. Above 65535 vertices a 16-bit index may not hold 65535, the value at which a primitive restarts.\n\nA compressed mip chain with more levels than halving to 1x1 gives is refused. On WebGPU each level is written as the 4x4 blocks it stores, counted from its own size, so a chain whose base edges are not multiples of 4 uploads without validation errors.\n\n`computeTangents()` copies the vertices shared by the two sides of a mirrored texture seam, so each side keeps its own handedness. Both renderers build the bitangent from the normal, the tangent and its handedness, and turn it for a model matrix that mirrors, so normal maps on mirrored seams and on negatively scaled meshes light the right way."
   },
   "zh": {
-    "title": "World3D 7.1.1：实例上传、索引宽度、压缩多级链与镜像切线",
+    "title": "World3D：实例上传、索引宽度、压缩多级链与镜像切线",
     "body": "WebGPU 渲染器只写入 `InstancedMesh3D` 或人群实际绘制的实例，不再写入全部容量；缓冲区仍按容量分配。WebGL2 本来就是这样。\n\n每个索引都必须指向一个顶点：没有位置的几何体不接受索引，列表中超出 16 位的索引会被拒绝，不再回绕到另一个顶点。索引列表在 65535 个顶点以内存为 16 位，超过时存为 32 位。批次现在按同样的规则选择，不再总是使用 32 位；使用 8 位或 16 位索引的 glTF 图元在超过 65535 个顶点时改用 32 位。顶点超过 65535 个时，16 位索引不能含图元重启值 65535。\n\n层级数多于减半到 1x1 所得的压缩多级链会被拒绝。在 WebGPU 上，每一级按其存储的 4x4 块写入，块数由该级自身的尺寸计算，因此基础层边长不是 4 的倍数的多级链也能上传而不触发校验错误。\n\n`computeTangents()` 会复制镜像纹理接缝两侧共用的顶点，使每一侧保留自己的手性。两个渲染器都由法线、切线及其手性构造副切线，并在模型矩阵含镜像时翻转，因此镜像接缝和负缩放网格上的法线贴图都按正确的方向受光。"
   }
 }

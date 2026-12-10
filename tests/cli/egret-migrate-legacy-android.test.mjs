@@ -301,3 +301,85 @@ test('a classic matrix is admitted only when the installed Android player can re
     }
   }
 });
+
+// The Android player replays clamped samplers only: a frame holding a repeating material is refused whole. A repeat
+// fill there is the stretched picture of Egret Migrate 1.0.3, whatever the engine can repeat in a browser.
+test('a repeat fill on the Android player stretches the picture, so every frame still encodes', async t => {
+  globalThis.EgretRuntimeScripts = {
+    async loadGroup() {
+      const { egret, RES } = globalThis;
+      globalThis.TileRoot = class extends egret.DisplayObjectContainer {
+        constructor() {
+          super();
+          this.addEventListener(egret.Event.ADDED_TO_STAGE, this.open, this);
+        }
+        async open() {
+          await RES.loadConfig('resource/tiles.res.json', 'resource/');
+          await RES.loadGroup('tiles');
+          const floor = new egret.Bitmap(RES.getRes('floor_png'));
+          floor.fillMode = 'repeat';
+          floor.width = 24;
+          floor.height = 16;
+          this.addChild(floor);
+          const picture = floor.legacyMaskBitmap;
+          globalThis.tileObservation = {
+            width: floor.width,
+            height: floor.height,
+            stretched: [picture.visible, picture.scaleX, picture.scaleY]
+          };
+        }
+      };
+    }
+  };
+  t.after(() => {
+    delete globalThis.EgretRuntimeScripts;
+    delete globalThis.TileRoot;
+    delete globalThis.tileObservation;
+  });
+  let failure;
+  const project = createPlayerProject(
+    {
+      width: 32,
+      height: 24,
+      create: services =>
+        openLegacyAndroid(services, {
+          width: 32,
+          height: 24,
+          projectId: 'p_tiles',
+          scriptGroup: 'tiles',
+          entry: 'TileRoot',
+          resources: {
+            configUrl: 'resource/tiles.res.json',
+            root: 'resource/',
+            resources: [{ name: 'floor_png', type: 'image', url: 'floor.png' }],
+            groups: [{ name: 'tiles', keys: ['floor_png'] }]
+          },
+          images: [{ url: 'floor.png', page: 1, width: 8, height: 8 }],
+          onError(cause) {
+            failure = cause;
+          }
+        })
+    },
+    {
+      page() {},
+      releasePage() {},
+      raster(raw) {
+        const job = JSON.parse(raw);
+        if (job.op !== 'png') throw new Error('Unexpected raster request ' + job.op);
+        return JSON.stringify({ pixels: Buffer.alloc(job.width * job.height * 4, 255).toString('base64') });
+      }
+    }
+  );
+  try {
+    await project.start();
+    for (let turn = 0; turn < 8 && !globalThis.tileObservation; turn++)
+      await new Promise(resolve => setImmediate(resolve));
+    // The 8 × 8 picture is shown over the whole box, three times as wide and twice as high.
+    assert.deepEqual(globalThis.tileObservation, { width: 24, height: 16, stretched: [true, 3, 2] });
+    const buffer = project.frame(0, 1);
+    assert.ok(buffer.byteLength > 0);
+    assert.equal(failure, undefined);
+  } finally {
+    await project.close();
+  }
+});

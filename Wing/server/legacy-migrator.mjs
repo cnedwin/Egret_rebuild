@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Egret 5 Legacy Project Importer & AI-Native Egret 7.0.6 Live Stage Remaster Bridge
+ * Egret 5 Legacy Project Importer & AI-Native Egret 7 Live Stage Remaster Bridge
  * Connects the `egret-migrate` ecosystem directly into Egret Wing's Causal Live Stage!
  */
 import fs from 'node:fs';
@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { synthesizeDeepPlayableFromSpark } from './gameplay-dna-library.mjs';
+import { builtinEngineVersion } from './engine-versions.mjs';
 
 function walkFiles(dir, maxFiles = 250, out = []) {
   if (!fs.existsSync(dir) || out.length >= maxFiles) return out;
@@ -154,7 +155,8 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
     }
 
     // Try invoking local `egret-migrate` CLI if present on PATH for extra report diagnostics
-    let cliMigrateNote = '内置 AST 映射器 + egret-migrate@1.0.2 规则库直连';
+    // Wing reads the old source itself; an egret-migrate CLI on PATH is only named in the report.
+    let cliMigrateNote = 'Wing 内置的白鹭 5 源码扫描';
     try {
       const ver = execSync('egret-migrate --version', {
         encoding: 'utf8',
@@ -219,7 +221,7 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
       genre: 'egret5-remaster',
       brief: remasterBrief,
       controls: spec.controls,
-      engineVersion: '7.0.6',
+      engineVersion: builtinEngineVersion(),
       migratedFrom: egretProps.engineVersion || '5.x',
       synthesizedBy: cliMigrateNote,
       revision: 1,
@@ -233,7 +235,7 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
     fs.writeFileSync(path.join(destDir, 'game.mjs'), spec.gameMjs, 'utf8');
 
     const reportMd = [
-      `# 《${finalTitle}》白鹭 5 → 白鹭 7.0.6 自动迁移与 AI 升维档案`,
+      `# 《${finalTitle}》白鹭 5 → 白鹭 ${builtinEngineVersion()} 自动迁移与 AI 升维档案`,
       '',
       `- **原工程引擎版本**：Egret \`${egretProps.engineVersion || '5.x'}\`（模块：\`${(egretProps.modules || []).map(m => m.name).join(', ') || 'egret, game'}\`）`,
       `- **迁移管线**：${cliMigrateNote}`,
@@ -250,7 +252,7 @@ export async function importLegacyEgret5Project({ sourcePath, demoPreset, custom
     memory.saveBible(projectId, reportMd);
     memory.saveRevisionSnapshot(projectId, {
       revision: 1,
-      summary: `由白鹭 ${egretProps.engineVersion || '5.x'} 迁移重制为白鹭 7.0.6 首玩版`,
+      summary: `由白鹭 ${egretProps.engineVersion || '5.x'} 迁移重制为白鹭 ${builtinEngineVersion()} 首玩版`,
       code: spec.gameMjs,
       tuning: spec.tuning
     });
