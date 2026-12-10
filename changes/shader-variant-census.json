@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Shader variant census: every shader variant compiled on WebGPU and WebGL2, and a WGSL reserved-word lint",
+    "body": "A new browser suite, tools/browser-verify.mjs --suite shader-variants, compiles every shader variant the engine can build in Edge: World3D materials chosen by covering designs over the WGSL and GLSL flag spaces (every value, every admitted pair and maximal rows), the materials the engine makes with hooks, post-processing, sky, mipmap and depth-resolve shaders, and every shared 2D pass, resolve, effect and kept layer. WGSL goes through createShaderModule, getCompilationInfo and render pipeline creation; GLSL through compile, link and one draw. The ordinary tests now lint every generated WGSL module for reserved words, keywords used as names and other mistakes a device refuses. The first run found that a skinned InstancedMesh3D whose geometry has tangents or vertex colours and that has instance colours needs more than the 8 vertex buffers WebGPU allows; this is recorded and not yet fixed."
+  },
+  "zh": {
+    "title": "着色器变体普查：在 WebGPU 和 WebGL2 上编译每个着色器变体，并检查 WGSL 保留字",
+    "body": "新的浏览器套件 tools/browser-verify.mjs --suite shader-variants 在 Edge 中编译引擎能够生成的每个着色器变体：World3D 材质按 WGSL 与 GLSL 标志空间上的覆盖设计选取（每个取值、每对合法取值以及极大行），还包括引擎用钩子制作的材质，后处理、天空盒、mipmap 与深度解析着色器，以及共享 2D 的全部通道、解析、特效和保留图层。WGSL 经过 createShaderModule、getCompilationInfo 和渲染管线创建；GLSL 经过编译、链接和一次绘制。普通测试现在会检查每个生成的 WGSL 模块，查找保留字、被用作名称的关键字以及其他会被设备拒绝的错误。首次运行发现：绑定骨架的 InstancedMesh3D，如果几何体带切线或顶点颜色，并且设置了实例颜色，所需顶点缓冲区会超过 WebGPU 允许的 8 个；此问题已记录，尚未修复。"
+  }
+}

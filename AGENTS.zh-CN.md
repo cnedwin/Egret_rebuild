@@ -251,6 +251,26 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 
 `tests/rendering/shared-capture-retention.test.mjs` 是 CPU UNIT。它通过公开 Engine 构建并改动场景，把每一帧捕获两次：一次使用构建后的私有模块 `packages/runtime/dist/sharedFrameCapture.js` 中不读写任何保留记录的收集器，一次通过 `captureSharedFrame`。只有这个测试可以导入该模块。两次捕获必须相同，包括拒绝，既针对指明的改动，也针对随机改动的场景；它还说明哪些命令记录被再次给出、保留的内容不替代任何检查，以及静止的节点仍然被检查和收费。
 
+## 着色器变体普查单元
+
+`tools/shader-variants/sources.mjs` 是唯一导入构建后私有着色器生成器的模块，并且只导入以下文件：
+
+- `packages/engine/dist/web/world3d/wgsl3D.js`、`post3D.js`、`shaders3D.js` 和 `materialWebGL23D.js`；
+- `packages/engine/dist/web/webgpu/webgpuSharedPass.js` 和 `webgpuSharedResolvePass.js`；
+- `packages/engine/dist/web/shared/sharedEffectShaders.js`；
+- `packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js`。
+
+材质、钩子和纹理来自公开入口 `@egret/engine/world3d` 和 `@egret/engine/webgpu/world3d`。只有带标签的 UNIT `tests/rendering/shader-variant-lint.test.mjs` 和可选的普查工具 `tools/verify-shader-variants.mjs` 通过该模块读取这些生成器。它们以标志调用生成器，并保留生成器返回的源码和管线描述。它们不增加产品导出、加载钩子或拦截，其他测试和示例也不会因此获得私有导入。
+
+该 UNIT 在无头环境中检查每个枚举出的 WGSL 模块。它拒绝保留字、被用作名称的关键字，以及 `tools/shader-variants/wgsl-lint.mjs` 列出的其他错误，并检查覆盖设计；它不编译任何着色器。
+
+普查即 `tools/browser-verify.mjs --suite shader-variants`，它在有界面的 Edge 中以默认参数编译每个变体。WGSL 经过 `createShaderModule`、`getCompilationInfo`、验证错误作用域和 `createRenderPipelineAsync`；GLSL 经过编译、链接和一次绘制。普查的约束子句说明渲染器在什么条件下设置各标志：
+
+- 如果变体失败是因为某条子句纳入了渲染器从不生成的行，应修正该子句，并引用说明这一点的代码或约定。
+- 如果可达变体失败，那是引擎缺陷。绝不能为了让普查通过而删除该变体。
+
+UNIT 和普查都不证明像素、性能、其他 GPU 或其他浏览器。参见[普查指南](knowledge-base/Cns/docs/shader-variant-census.md)。
+
 ## 证据通道
 
 拿某个包的源文件或构建产物和记录下来的字节做比较的检查，属于证据。它永远不决定一个改动能否合并。`tools/lib/evidence-lane.mjs` 列出这些工具和测试文件；`tools/verify.mjs` 与 `tools/test.mjs` 不包含它们，`node tools/evidence.mjs` 运行它们并报告哪些仍然成立。参见[证据通道](knowledge-base/Cns/docs/evidence-lane.md)。

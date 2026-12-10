@@ -55,7 +55,7 @@ test('current browser entry selects a fixed suite and refuses implicit configura
   ])
     assert.throws(() => parseBrowserOptions(args));
 });
-test('the browser matrix states the minimum Node and Playwright and only the two shared suites', () => {
+test('the browser matrix states the minimum Node and Playwright and only the current suites', () => {
   const matrix = JSON.parse(fs.readFileSync(new URL('../../tools/browser-tool-matrix.json', import.meta.url)));
   assert.equal(matrix.schemaVersion, 2);
   assert.equal(matrix.nodeMinimum, '26.7.0');
@@ -66,7 +66,7 @@ test('the browser matrix states the minimum Node and Playwright and only the two
   assert.ok(isAllowedNode(fs.readFileSync(new URL('../../.node-version', import.meta.url), 'utf8').trim()));
   assert.deepEqual(
     matrix.current.map(row => row.id),
-    ['shared-webgpu', 'resource-recovery']
+    ['shared-webgpu', 'resource-recovery', 'shader-variants']
   );
   assert.ok(matrix.current.every(row => fs.existsSync(new URL('../../' + row.script, import.meta.url))));
 });
@@ -1414,4 +1414,91 @@ test('resource recovery encoding preserves exact raw bytes and refuses original 
   assert.throws(() => encodeRecoveryArtifact(tooLarge), quota);
   assert.strictEqual(encodeRecoveryArtifact(raw), raw);
   assert.equal(tooLarge.length, perFile + 1);
+});
+
+// The shader census receipt: a structural fixture of its three artifacts, never a browser run.
+function shaderCensusFixture() {
+  const design = {
+    factors: 42,
+    clauses: 66,
+    rows: 3,
+    byHow: { single: 1, pair: 1, maximal: 1 },
+    unreachableValues: [],
+    admittedPairs: 12,
+    heldAdmittedPairs: 12
+  };
+  const webgpu = [
+    { id: 'material/000-single', status: 'pass' },
+    { id: 'shared2d/solid-linear/normal', status: 'pass' }
+  ];
+  const webgl2 = [{ id: 'material/000-single', status: 'pass' }];
+  return {
+    report: {
+      schemaVersion: 1,
+      status: 'PASS',
+      node: process.version,
+      playwright: '1.65.2',
+      browser: 'structural-fixture',
+      launch: { channel: 'msedge', headless: false, additionalFlags: [] },
+      failure: null,
+      environment: {
+        webgpu: { adapter: { vendor: 'fixture', isFallbackAdapter: false } },
+        webgl2: { renderer: 'fixture' }
+      },
+      design: { wgsl: design, glsl: { ...design, factors: 46 } },
+      counts: {
+        webgpu: { modules: 2, pipelines: 2, passed: 2, failed: 0, missing: 0 },
+        webgl2: { programs: 1, passed: 1, failed: 0, missing: 0 },
+        lint: { modules: 2, withFindings: 0 }
+      },
+      failures: [],
+      uncaptured: [],
+      deviceLost: null,
+      pageErrors: [],
+      requests: [{ method: 'GET', path: '/variants.json', status: 200 }],
+      inputs: [{ path: 'tools/verify-shader-variants.mjs', bytes: 1, sha256: 'a'.repeat(64) }],
+      identitiesStable: true,
+      browserClosed: true,
+      serverClosed: true
+    },
+    variants: { schemaVersion: 1, design: { wgsl: design, glsl: { ...design, factors: 46 } }, webgpu, webgl2 },
+    lint: webgpu.map(row => ({ id: row.id, findings: [] }))
+  };
+}
+test('the shader census completes only when every enumerated variant compiled in a headed default launch', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-shader-census-'));
+  try {
+    const fixture = shaderCensusFixture();
+    const save = value => {
+      for (const name of ['report', 'variants', 'lint'])
+        fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify(value[name]));
+    };
+    save(fixture);
+    assert.deepEqual(readCompletion('shader-variants', dir, ''), {
+      status: 'PASS',
+      browser: 'structural-fixture',
+      playwright: '1.65.2'
+    });
+    const refuse = (label, change) => {
+      const altered = structuredClone(fixture);
+      change(altered);
+      save(altered);
+      assert.throws(() => readCompletion('shader-variants', dir, ''), /Incomplete shader variant receipt/, label);
+    };
+    refuse('a failed census', f => (f.report.status = 'FAIL'));
+    refuse('a variant that failed', f => (f.variants.webgpu[1].status = 'fail'));
+    refuse('a variant left out', f => f.variants.webgl2.pop());
+    refuse('a recorded failure', f => f.report.failures.push({ backend: 'webgpu', id: 'material/000-single' }));
+    refuse('a lint finding', f => f.lint[0].findings.push({ rule: 'reserved-word', text: 'from' }));
+    refuse('an uncaptured device error', f => f.report.uncaptured.push('validation'));
+    refuse('a lost device', f => (f.report.deviceLost = { reason: 'unknown' }));
+    refuse('a headless launch', f => (f.report.launch.headless = true));
+    refuse('an extra browser flag', f => f.report.launch.additionalFlags.push('--enable-unsafe-webgpu'));
+    refuse('a software adapter', f => (f.report.environment.webgpu.adapter.isFallbackAdapter = true));
+    refuse('changed inputs', f => (f.report.identitiesStable = false));
+    refuse('a pair the design left out', f => (f.report.design.wgsl.heldAdmittedPairs = 11));
+    refuse('an old Playwright', f => (f.report.playwright = '1.61.0'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

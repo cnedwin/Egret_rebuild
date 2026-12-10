@@ -1,0 +1,904 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "sourceCommit": "5a09bc9a with the uncommitted shader variant census change",
+  "scope": "Compilation of every shader variant the shader variant census enumerates, on WebGPU and WebGL2 in one Edge on one computer, and the headless WGSL lint of the same modules. Not a pixel, performance, phone, other-GPU, other-browser or complete-engine result.",
+  "environment": {
+    "os": "Windows 11 x64",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, headed default launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.65.2",
+    "webgpu": {
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "canvasFormat": "bgra8unorm",
+      "requiredFeatures": [
+        "texture-compression-bc"
+      ],
+      "limits": {
+        "maxVertexBuffers": 8,
+        "maxVertexAttributes": 16,
+        "maxBindGroups": 4,
+        "maxSampledTexturesPerShaderStage": 16
+      }
+    },
+    "webgl2": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+      "parallelCompile": true,
+      "limits": {
+        "maxTextureImageUnits": 16,
+        "maxCombinedTextureImageUnits": 32,
+        "maxVertexAttribs": 16,
+        "maxFragmentUniformVectors": 1024,
+        "maxVertexUniformVectors": 4095
+      }
+    },
+    "load": "Other agents shared the computer during the run."
+  },
+  "command": "node tools/browser-verify.mjs --suite shader-variants --playwright <installed-playwright-module> --output <new-directory>",
+  "gate": {
+    "status": "INCOMPLETE",
+    "completionError": "Incomplete shader variant receipt: environment/status",
+    "exitCode": 1,
+    "stable": true,
+    "inputs": [
+      {
+        "path": "tools/browser-verify.mjs",
+        "bytes": 35853,
+        "sha256": "3ec46f9cc728ab0b8b9fad96530429138475fca1f61636f1e0702164318b7f99"
+      },
+      {
+        "path": "tools/browser-tool-matrix.json",
+        "bytes": 595,
+        "sha256": "59c37a4f652efb9d1389fd4711a4c17628ecba4231cb32e2904bdbf24b7a7961"
+      },
+      {
+        "path": "tools/lib/tool-versions.mjs",
+        "bytes": 4983,
+        "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+      },
+      {
+        "path": "tools/verify-shader-variants.mjs",
+        "bytes": 12337,
+        "sha256": "2f859b8647219e0bf37bc0747cc298a2ccd3dc1eb53795dd682b4486a7687654"
+      }
+    ]
+  },
+  "census": {
+    "status": "FAIL",
+    "milliseconds": 15385,
+    "inputs": [
+      {
+        "path": "tools/verify-shader-variants.mjs",
+        "bytes": 12337,
+        "sha256": "2f859b8647219e0bf37bc0747cc298a2ccd3dc1eb53795dd682b4486a7687654"
+      },
+      {
+        "path": "tools/shader-variants/census-page.mjs",
+        "bytes": 13560,
+        "sha256": "f0c6513a85cacde8f5c2e9f3cf40bc6874aca238b60903223dbb9f21953fa6e1"
+      },
+      {
+        "path": "tools/shader-variants/design.mjs",
+        "bytes": 9791,
+        "sha256": "ea5a0ee4a1c13277a185779484cbf8f3f2edc742984a0da43060c6396a5280c7"
+      },
+      {
+        "path": "tools/shader-variants/page.html",
+        "bytes": 372,
+        "sha256": "48656c3584b2e1a99834dd6dc8c35bc2b1378511888fddafc56c2a8d95052dfc"
+      },
+      {
+        "path": "tools/shader-variants/sources.mjs",
+        "bytes": 1530,
+        "sha256": "2afb9be28845562b7c36fa849fc9466675286b3ab8aabf945654bccbe88d635e"
+      },
+      {
+        "path": "tools/shader-variants/variants.mjs",
+        "bytes": 40914,
+        "sha256": "213f83dde1c389019ecc0312d1fcb6e981534d3e3505e5f85cd1196011e8c627"
+      },
+      {
+        "path": "tools/shader-variants/wgsl-lint.mjs",
+        "bytes": 14251,
+        "sha256": "be088a17d1f96ea9d49217d0a74e3f5ab81ae765be6d1facbc3e0996f4d35c73"
+      },
+      {
+        "path": "packages/engine/dist/web/world3d/wgsl3D.js",
+        "bytes": 44161,
+        "sha256": "c3c1e37949f42798464fc79f18a1343759541ab1e8614f11e985b3a7d82baf2a"
+      },
+      {
+        "path": "packages/engine/dist/web/world3d/post3D.js",
+        "bytes": 22791,
+        "sha256": "b52d29d8f85ec0f73ab0b608c303d05bbc327934b74aaf3df379d749029590b4"
+      },
+      {
+        "path": "packages/engine/dist/web/world3d/shaders3D.js",
+        "bytes": 39802,
+        "sha256": "84474be467b1f3c5d6a9d054a5415c401a7a64dae5536c8d9feb5553cd77ded0"
+      },
+      {
+        "path": "packages/engine/dist/web/world3d/materialWebGL23D.js",
+        "bytes": 10773,
+        "sha256": "f0ad24beccc38d0acd5c3ed9d1c896044c0749738e7f6f6316cc0da2811b0aa3"
+      },
+      {
+        "path": "packages/engine/dist/web/webgpu/webgpuSharedPass.js",
+        "bytes": 17699,
+        "sha256": "41aab71c15dce0d7e4d402ad416741984a6abe5214aa10a4d31915b64b9224f8"
+      },
+      {
+        "path": "packages/engine/dist/web/webgpu/webgpuSharedResolvePass.js",
+        "bytes": 4589,
+        "sha256": "8355cde143a291328b98aee0fef5275b52d8d7abbc7773ab246ec904e7b09d19"
+      },
+      {
+        "path": "packages/engine/dist/web/shared/sharedEffectShaders.js",
+        "bytes": 11387,
+        "sha256": "7cd0a2f0c53cbb7f634d32a4805c9d8a5192b1039600130cd572e069fd63b0bc"
+      },
+      {
+        "path": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+        "bytes": 30319,
+        "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+      }
+    ],
+    "identitiesStable": true,
+    "design": {
+      "wgsl": {
+        "factors": 42,
+        "clauses": 73,
+        "rows": 178,
+        "byHow": {
+          "single": 94,
+          "pair": 36,
+          "maximal": 48
+        },
+        "unreachableValues": [],
+        "admittedPairs": 4167,
+        "heldAdmittedPairs": 4167
+      },
+      "glsl": {
+        "factors": 46,
+        "clauses": 42,
+        "rows": 155,
+        "byHow": {
+          "single": 98,
+          "pair": 21,
+          "maximal": 36
+        },
+        "unreachableValues": [],
+        "admittedPairs": 4636,
+        "heldAdmittedPairs": 4636
+      }
+    },
+    "counts": {
+      "webgpu": {
+        "modules": 163,
+        "pipelines": 254,
+        "passed": 133,
+        "failed": 30,
+        "missing": 0
+      },
+      "webgl2": {
+        "programs": 142,
+        "passed": 142,
+        "failed": 0,
+        "missing": 0
+      },
+      "lint": {
+        "modules": 163,
+        "withFindings": 0
+      }
+    },
+    "groups": {
+      "webgpu": {
+        "world3d-material": {
+          "variants": 127,
+          "passed": 97,
+          "failed": 30
+        },
+        "world3d-post": {
+          "variants": 9,
+          "passed": 9,
+          "failed": 0
+        },
+        "world3d-sky": {
+          "variants": 3,
+          "passed": 3,
+          "failed": 0
+        },
+        "shared2d-pass": {
+          "variants": 10,
+          "passed": 10,
+          "failed": 0
+        },
+        "shared2d-resolve": {
+          "variants": 4,
+          "passed": 4,
+          "failed": 0
+        },
+        "shared2d-effect": {
+          "variants": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "shared2d-layer": {
+          "variants": 2,
+          "passed": 2,
+          "failed": 0
+        }
+      },
+      "webgl2": {
+        "world3d-material": {
+          "variants": 100,
+          "passed": 100,
+          "failed": 0
+        },
+        "world3d-post": {
+          "variants": 9,
+          "passed": 9,
+          "failed": 0
+        },
+        "world3d-sky": {
+          "variants": 1,
+          "passed": 1,
+          "failed": 0
+        },
+        "shared2d-pass": {
+          "variants": 18,
+          "passed": 18,
+          "failed": 0
+        },
+        "shared2d-resolve": {
+          "variants": 4,
+          "passed": 4,
+          "failed": 0
+        },
+        "shared2d-effect": {
+          "variants": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "shared2d-layer": {
+          "variants": 2,
+          "passed": 2,
+          "failed": 0
+        }
+      }
+    },
+    "webgpuCompilerMessages": 0,
+    "webgl2Warnings": {
+      "fragment: '[]' : Performance: dynamic indexing of vectors and matrices is emulated and can be slow.": 50,
+      "link: warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value": 33,
+      "vertex: '[]' : Performance: dynamic indexing of vectors and matrices is emulated and can be slow.": 17,
+      "link: warning X4000: use of potentially uninitialized variable (f_sampled)": 8,
+      "link: warning X4000: use of potentially uninitialized variable (f_hardwareSampled)": 8
+    },
+    "uncapturedErrors": 0,
+    "deviceLost": null,
+    "pageErrors": 0
+  },
+  "failures": [
+    {
+      "backend": "webgpu",
+      "id": "material/094-pair",
+      "pass": "canvas-single",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-plain",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/097-pair",
+      "pass": "hdr-msaa",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-plain",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/100-pair",
+      "pass": "canvas-single",
+      "shading": "phong",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "phong alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-plain",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/106-pair",
+      "pass": "canvas-single",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget metallicRoughnessMap morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow reflectionMap skinning softDepth tangent toneMapped transmission uv uv1 vertexColor custom:census-plain",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/112-pair",
+      "pass": "canvas-single",
+      "shading": "toon",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "toon alphaMask billboard doubleSided emissiveMap emissiveUv1 flatShading fog instanceColor instancing map mapFromTarget morph morphNormals normal skinning softDepth toneMapped uv uv1 vertexColor custom:census-plain",
+      "errors": [
+        "Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/130-maximal",
+      "pass": "canvas",
+      "shading": "unlit",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "unlit alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 flatShading fog instanceColor instancing map mapFromTarget morph morphNormals normal skinning softDepth toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/132-maximal",
+      "pass": "hdr-msaa",
+      "shading": "unlit",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "unlit alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 flatShading fog instanceColor instancing linearOutput map mapFromTarget morph morphNormals normal skinning softDepth toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/134-maximal",
+      "pass": "target",
+      "shading": "unlit",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "unlit alphaMask billboard doubleSided emissiveMap emissiveUv1 flatShading fog instanceColor instancing linearOutput map mapFromTarget morph morphNormals normal skinning softDepth toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/138-maximal",
+      "pass": "canvas",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/140-maximal",
+      "pass": "hdr-msaa",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/142-maximal",
+      "pass": "target",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/146-maximal",
+      "pass": "canvas",
+      "shading": "phong",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "phong alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/148-maximal",
+      "pass": "hdr-msaa",
+      "shading": "phong",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "phong alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/150-maximal",
+      "pass": "target",
+      "shading": "phong",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "phong alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/154-maximal",
+      "pass": "canvas",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget metallicRoughnessMap morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow reflectionMap skinning softDepth tangent toneMapped transmission uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/156-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget metallicRoughnessMap morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow reflectionMap skinning softDepth tangent toneMapped transmission uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/158-maximal",
+      "pass": "target",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget metallicRoughnessMap morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow reflectionMap skinning softDepth tangent toneMapped transmission uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/162-maximal",
+      "pass": "canvas",
+      "shading": "toon",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "toon alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/164-maximal",
+      "pass": "hdr-msaa",
+      "shading": "toon",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "toon alphaMask alphaToCoverage billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/166-maximal",
+      "pass": "target",
+      "shading": "toon",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "toon alphaMask billboard doubleSided emissiveMap emissiveUv1 environment flatShading fog instanceColor instancing lightMap lightUv1 linearOutput map mapFromTarget morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:census-none",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-water-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard doubleSided emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped transmission uv uv1 vertexColor custom:world3d-water",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-volumetric-fog-maximal",
+      "pass": "hdr-msaa",
+      "shading": "lambert",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "lambert alphaBlend doubleSided emissiveMap emissiveUv1 environment instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning softDepth tangent toneMapped uv uv1 vertexColor custom:world3d-volumetric-fog",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-wood-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-wood",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-stone-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-stone",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-brick-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-brick",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-plaster-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-plaster",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-metal-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-metal",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-cloth-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-cloth",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-surface-bark-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:surface-bark",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "id": "material/profile-jelly-maximal",
+      "pass": "hdr-msaa",
+      "shading": "standard",
+      "vertexStreams": [
+        "normal",
+        "uv",
+        "tangent",
+        "vertexColor",
+        "uv1",
+        "skinning",
+        "instancing",
+        "instanceColor"
+      ],
+      "featureKey": "standard emissiveMap emissiveUv1 environment fog instanceColor instancing lightMap lightUv1 linearOutput morph morphNormals normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor custom:world3d-jelly",
+      "errors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).\n - While validating vertex state.\n (validation)"
+      ]
+    }
+  ],
+  "reproduction": {
+    "through": "Public World3D entries in the same Edge: a skinned cylinder geometry with joints, weights, tangents and vertex colours drawn by an InstancedMesh3D after setColorAt and bind(skeleton), with a standard material that has a normal map and vertex colours.",
+    "webgpu": [
+      "Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).",
+      "[Invalid RenderPipeline \"standard instanceColor instancing normal normalMap skinning tangent toneMapped uv vertexColor/canvas/triangle-list/back/ccw/off/true/true//4/3/\"] is invalid due to a previous error.",
+      "[Invalid CommandBuffer] is invalid due to a previous error."
+    ],
+    "webgl2": "Drawn without an error.",
+    "withoutTangentsAndColours": "Both backends draw the same skinned InstancedMesh3D without errors."
+  },
+  "findings": [
+    "All 30 WebGPU failures have one cause: a skinned InstancedMesh3D needs 9 or 10 vertex buffers when its geometry also has tangents, vertex colours or a second coordinate set and it has instance colours; WebGPU allows 8, Dawn refuses the pipeline and the frame command buffer is invalid. WebGL2 draws it. Recorded, not fixed: the fix needs a decision on which inputs such a draw gives up or how they are packed.",
+    "All 142 WebGL2 programs compiled, linked and drew; the headless lint found nothing in 163 WGSL modules.",
+    "Before this run, two clauses were corrected after they admitted rows the engine does not build: a splat material with maps in the slots its layers take (it exceeded 16 WebGL2 fragment samplers), and GPU particles without instance colours (the generated WGSL reads them)."
+  ]
+}

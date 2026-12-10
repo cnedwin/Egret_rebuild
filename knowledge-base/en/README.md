@@ -33,7 +33,7 @@ These guides cover the APIs used to make games. The later sections link engine c
 
 | Area | Contracts and active plan |
 | --- | --- |
-| Rendering/resources | [M1](docs/m1-rendering-resource-plan.md) · [Shared rendering](docs/shared-render-profile-contract.md) · [WebGL2](docs/webgl2-executor-contract.md) · [Recovery](docs/resource-recovery-contract.md) |
+| Rendering/resources | [M1](docs/m1-rendering-resource-plan.md) · [Shared rendering](docs/shared-render-profile-contract.md) · [WebGL2](docs/webgl2-executor-contract.md) · [Recovery](docs/resource-recovery-contract.md) · [Shader variant census](docs/shader-variant-census.md) |
 | Content/animation | [M2](docs/m2-spine-content-plan.md) · [Build/runtime](docs/content-build-pipeline.md) · [Spine](docs/spine-content-ingress.md) · [Spine seek](docs/spine-seek.md) · [Sequence RESET](docs/sequence-reset.md) |
 | UI/text/input | [M3](docs/m3-ui-text-input-plan.md) · [Managed UI](docs/ui-data-panel.md) · [Paragraphs](docs/readonly-paragraph-sdk.md) · [Fonts](docs/font-resource-generations.md) · [Effects](docs/shared-ui-effects.md) · [Hover and wheel](docs/pointer-hover.md) · [Control state](docs/ui-controls.md) · [Semantics](docs/ui-semantics.md) · [Screens to start from](docs/ui-examples.md) · [The screen stack](docs/ui-screen-stack.md) · [Testing a UI by what it says](docs/ui-testing.md) · [Gestures and drag and drop](docs/gestures.md) · [Screens as data](docs/ui-views.md) |
 | Sound and video | [Sound for a 2D game](docs/audio.md) · [Video](docs/video.md) |

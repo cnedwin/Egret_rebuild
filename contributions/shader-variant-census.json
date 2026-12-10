@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/verify-shader-variants.mjs",
+      "originRole": "First-party opt-in browser collector of the shader variant census: enumerates the variants in Node from the engine's built generators, lints every WGSL module, serves its page and the sources only, launches installed Edge headed with default flags through an installed Playwright (a development tool), and reports every variant's flags and the browser's own compile, link, pipeline and draw results; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/census-page.mjs",
+      "originRole": "First-party browser page script of the shader variant census: compiles each WGSL module with createShaderModule, getCompilationInfo and a validation error scope and creates its render pipelines with the engine's layouts, then compiles, links and draws each GLSL program once; imports nothing of the engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/page.html",
+      "originRole": "First-party page that loads the shader variant census script; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-variants/design.mjs",
+      "originRole": "First-party covering-design builder for flag spaces with clauses: a small satisfiability search with unit propagation and backtracking, and single, pairwise and maximal rows; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/variants.mjs",
+      "originRole": "First-party enumeration of the shader variants the engine can build: the WGSL and GLSL World3D material flag spaces with the clauses under which the renderers set each flag, the engine's hook materials, the census test hooks, the World3D post, sky, mipmap and depth-resolve shaders, the shared 2D sources of both Hosts and the WebGPU layouts the engine builds; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/sources.mjs",
+      "originRole": "First-party loader and the only importer of the built private shader generators the census reads, by exact file, with materials and hooks from the public World3D entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/wgsl-lint.mjs",
+      "originRole": "First-party headless WGSL lint: a tokenizer and checks for reserved words, keywords used as names, invalid names, duplicate declarations, bindings and locations, and unbalanced brackets, with the 26 keywords and 146 reserved words of WGSL sections 16.1 and 16.2 (W3C Candidate Recommendation Draft of 28 November 2026, from the reserved-word list of the gpuweb/gpuweb specification source) as facts; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader-variant-lint.test.mjs",
+      "originRole": "First-party UNIT tests of the WGSL lint over every enumerated variant, the historical spread shader with its reserved name restored, each lint rule, the covering designs and the stable enumeration; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/shader-variant-census.md",
+      "originRole": "First-party English guide to the shader variant census and the WGSL lint: what they check, how the variants are chosen, how to run and read them, the first results and what they do not cover; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/shader-variant-census.md",
+      "originRole": "First-party Chinese reading of the guide to the shader variant census and the WGSL lint; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/shader-variant-census-20261210.json",
+      "originRole": "First-party sanitized projection of an actual shader variant census run in installed Edge on one Windows computer through tools/browser-verify.mjs, with its environment, input identities, design coverage, counts, every failure with its flags and error text, and the public-API reproduction of the skinned instancing failure; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "changes/shader-variant-census.json",
+      "originRole": "First-party changelog entry for the shader variant census, the WGSL lint and the skinned instancing finding; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/shader-variant-census.md",
+      "zh": "knowledge-base/Cns/docs/shader-variant-census.md"
+    }
+  ]
+}
