@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Shared WebGL2 lifetime checks run again with World3D",
+    "body": "The standalone `tools/verify-shared-webgl2-lifetime.mjs` collector now resolves the installed engine dependency and uses the public World3D WebGL2 renderer for depth. The four cases retain the dirty-state, immediate readback, loss and replay, and close-before-restore checks. A second depth pass preserves the strict far-plane pixel expectation under forward LEQUAL. Two Windows Edge hardware runs matched across all six retained arrays, with 24 points and 96 channels at zero tolerance. See the [lifetime guide](docs/shared-webgl2-lifetime.md)."
+  },
+  "zh": {
+    "title": "共享 WebGL2 生命周期检查迁移到 World3D 后恢复运行",
+    "body": "独立采集器 `tools/verify-shared-webgl2-lifetime.mjs` 现在核对引擎实际安装的依赖，并使用公开的 World3D WebGL2 渲染器检查深度。四个用例保留了脏状态、即时读回、丢失后重放和恢复前关闭等检查。在正向 LEQUAL 比较下，第二轮深度绘制保留了原有的远平面严格边界像素期望。两次 Windows Edge 硬件实测的六份留存数组逐字节一致，24 个点、96 个通道均以零容差通过。详见[生命周期验证说明](docs/shared-webgl2-lifetime.md)。"
+  }
+}

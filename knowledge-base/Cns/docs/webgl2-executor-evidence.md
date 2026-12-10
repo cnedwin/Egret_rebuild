@@ -87,7 +87,9 @@ Canvas 复核覆盖 14 项已记录检查、预期 no-op 反例与三张解码 P
 
 第一入口负责固定像素／指定反例矩阵；第二入口负责单独的有限生命周期／深度／状态计划，其公开后继已有单独保留并通过独立复核的成功结果。产品清理不主动制造原生失效；生命周期夹具使用浏览器真实 `WEBGL_lose_context` 扩展，真实失效／恢复不可用时记为 INCOMPLETE。额外提出的错误深度／状态变异差值未执行，不获得验收计入。
 
-2026-12-10 补充：scene3d 移除后，像素入口仍加载其入口，因此在启动浏览器之前就会停止。现在它恢复运行，贡献者入口为 `node tools/browser-verify.mjs --suite shared-webgl2`。其 G 组用例通过 World3D WebGL2 渲染器绘制，十一个反例按当前编译产物重新定位锚点，见[契约](webgl2-executor-contract.md#复现有限像素矩阵)。在 Edge 158.0.4370.61、Node 26.7.0、Playwright 1.65.2 及 NVIDIA GeForce RTX 5090 Laptop GPU（ANGLE Direct3D 11）上，两次输入相同的运行均通过全部 63 个 context，读回逐字节一致。十个反例读到的值与其错误模型完全一致。N09 读到三角形最后一个顶点的颜色（WebGL2 的 provoking vertex），同一红色见证以 91 的差距失败。三十个读回中有二十八个与 2026-12-08 的共享 WebGPU 门禁运行逐字节一致。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/shared-webgl2-gate-20261210.json)保留了相关回执。生命周期入口仍导入 scene3d，无法运行，也不因这些运行获得验收计入。
+2026-12-10 补充：scene3d 移除后，像素入口仍加载其入口，因此在启动浏览器之前就会停止。现在它恢复运行，贡献者入口为 `node tools/browser-verify.mjs --suite shared-webgl2`。其 G 组用例通过 World3D WebGL2 渲染器绘制，十一个反例按当前编译产物重新定位锚点，见[契约](webgl2-executor-contract.md#复现有限像素矩阵)。在 Edge 158.0.4370.61、Node 26.7.0、Playwright 1.65.2 及 NVIDIA GeForce RTX 5090 Laptop GPU（ANGLE Direct3D 11）上，两次输入相同的运行均通过全部 63 个 context，读回逐字节一致。十个反例读到的值与其错误模型完全一致。N09 读到三角形最后一个顶点的颜色（WebGL2 的 provoking vertex），同一红色见证以 91 的差距失败。三十个读回中有二十八个与 2026-12-08 的共享 WebGPU 门禁运行逐字节一致。[记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/shared-webgl2-gate-20261210.json)保留了相关回执。当时生命周期入口仍导入 scene3d，无法运行。上述像素测试没有提供生命周期验收证据。
+
+2026-12-11 补充。独立生命周期采集器的 L02 现已使用 World3D。L01–L04 的单独运行结果及远平面外裁剪补测见[生命周期验证说明与 Windows Edge 实测记录](shared-webgl2-lifetime.md)。
 
 关闭 M1.4 前，还须完成当前完整门禁、最终集成复核及受保护交付。一次 generation 恢复与一次关闭竞争不能证明两秒恢复像素、五秒分阶段重载、十次失效循环、三十分钟持续运行、物理内存、帧耗时性能、手机／跨设备支持或完整 Spine R020/V020。既有 [#52](https://github.com/cnedwin/Egret_rebuild/issues/52) 真人／fork 与 [#54](https://github.com/cnedwin/Egret_rebuild/issues/54) 设备／素材缺口继续单独保留。
 

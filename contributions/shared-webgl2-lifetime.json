@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/rendering/shared-webgl2-lifetime.test.mjs",
+      "originRole": "First-party regression tests for the built WebGL2 lifetime input graph, World3D depth geometry, pixel comparisons, hardware identification and loss event sequence. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/shared-webgl2-lifetime.md",
+      "originRole": "First-party English guide to the standalone shared WebGL2 lifetime checks, World3D depth comparison and bounded Windows Edge results. AI-assisted. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/shared-webgl2-lifetime.md",
+      "originRole": "First-party Chinese guide to the standalone shared WebGL2 lifetime checks, World3D depth comparison and bounded Windows Edge results. AI-assisted. Apache-2.0."
+    },
+    {
+      "path": "changes/shared-webgl2-lifetime.json",
+      "originRole": "First-party bilingual changelog entry for the WebGL2 lifetime collector repair. AI-assisted. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/shared-webgl2-lifetime.md",
+      "zh": "knowledge-base/Cns/docs/shared-webgl2-lifetime.md"
+    }
+  ]
+}
