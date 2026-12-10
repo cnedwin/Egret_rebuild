@@ -388,6 +388,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private program: WebGLProgram | undefined;
   private solidProgram: WebGLProgram | undefined;
   private pagedProgram: WebGLProgram | undefined;
+  /** The programs that repeat a region, of one page (false) and of several (true), made when a batch first needs one. */
+  private readonly repeatPrograms = new Map<boolean, WebGLProgram>();
   private effectPrograms = new Map<SharedEffectPass, WebGLProgram>();
   private readonly uniformLocations = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private startupTiming: SharedWebGL2StartupTiming | undefined;
@@ -774,6 +776,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.program = undefined;
       this.solidProgram = undefined;
       this.pagedProgram = undefined;
+      this.repeatPrograms.clear();
       this.resolveProgram = undefined;
       this.layerProgram = undefined;
       this.layerEffectProgram = undefined;
@@ -2150,6 +2153,29 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
+  /**
+   * The program of a batch that repeats a region, of one page or of several. The programs a Host builds when it starts
+   * hold a region at its edge, as they did before a region could repeat; this one is built the first time a batch
+   * repeats one, as a kept layer's program is, and kept for the generation.
+   */
+  private regionRepeatProgram(native: GLNativeSession, paged: boolean): WebGLProgram {
+    const existing = this.repeatPrograms.get(paged);
+    if (existing) return existing;
+    const gl = native.gl,
+      fragment = this.options.sampling === 'hardware' ? hardwareSampledFragmentSource : sampledFragmentSource,
+      program = native.program(sharedWebGL2VertexSource, fragment(paged, native.codedTargets, true));
+    native.block(program, 'DrawUniform', DRAW_UNIFORM_MEMBERS, 128);
+    native.block(program, 'RegionWindow', ['regions'], SHARED_REGION_WINDOW_BYTES_2D, 1);
+    // Its samplers read the units the batch binds: the first alone, or all eight.
+    gl.useProgram(program);
+    if (paged)
+      for (let unit = 0; unit < SHARED_BATCH_PAGES_2D; unit++)
+        gl.uniform1i(gl.getUniformLocation(program, 'page' + unit), unit);
+    else gl.uniform1i(gl.getUniformLocation(program, 'page'), 0);
+    this.repeatPrograms.set(paged, program);
+    return program;
+  }
+
   private getLayerProgram(native: GLNativeSession, effect: boolean): LayerProgram {
     const existing = effect ? this.layerEffectProgram : this.layerProgram;
     if (existing) return existing;
@@ -2303,7 +2329,18 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         material = draw.prepared.material,
         page = draw.prepared.pageIndex;
       const plain = page === undefined || (draw.pages.length === 1 && plainPage(draw.pages[0]!));
-      const wanted = plain ? this.solidProgram! : draw.pages.length > 1 ? this.pagedProgram! : this.program!;
+      // A batch's block holds its material's address modes, so a batch repeats a region or holds it at its edge.
+      const repeat =
+        !plain &&
+        material.samplingDomain === 'region' &&
+        (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge');
+      const wanted = plain
+        ? this.solidProgram!
+        : repeat
+          ? this.regionRepeatProgram(native, draw.pages.length > 1)
+          : draw.pages.length > 1
+            ? this.pagedProgram!
+            : this.program!;
       if (wanted !== program) {
         gl.useProgram(wanted);
         program = wanted;
