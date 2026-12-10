@@ -10,8 +10,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describeErrorCode } from '../../packages/runtime/dist/errorHelp.js';
 import { collectErrorCodes } from '../../tools/error-codes.mjs';
-import { explain, main } from '../../tools/egret.mjs';
-import { loadCards, readArea, readIndex, run } from '../../tools/egret-guide.mjs';
+import { errorCodeRows, explain, main } from '../../tools/egret.mjs';
+import { ROOT, loadCards, readArea, readIndex, run } from '../../tools/egret-guide.mjs';
 import { agentKitFiles, vendorGame } from '../../tools/vendor-game.mjs';
 
 const cards = loadCards();
@@ -47,6 +47,22 @@ test('EG02 explain gives the runtime sentence in English and Chinese, then the c
   assert.equal(unknown.code, 1);
   assert.match(unknown.text, /is not one of this engine's error codes/);
   assert.equal((await explain('lower_case', cards)).code, 2);
+});
+
+// Break caught: where the runtime is not built (the engine knowledge a packaged Wing carries), explain reading codes or
+// sentences from the two references that differ from the runtime's own, or losing a code a row does not parse.
+test("EG02A the error code references list every code with the runtime's sentence in both languages", () => {
+  const read = language =>
+    fs.readFileSync(path.join(ROOT, 'knowledge-base', language, 'docs', 'error-codes.md'), 'utf8');
+  const en = errorCodeRows(read('en')),
+    zh = errorCodeRows(read('Cns'));
+  assert.deepEqual([...en.keys()].sort(), collectErrorCodes());
+  assert.deepEqual([...zh.keys()].sort(), collectErrorCodes());
+  for (const code of en.keys()) {
+    assert.equal(en.get(code), describeErrorCode(code, 'en'), code);
+    assert.equal(zh.get(code), describeErrorCode(code, 'zh'), code);
+  }
+  assert.equal(errorCodeRows('| `X_Y` | — |\r\n').get('X_Y'), '');
 });
 
 // Break caught: the engine copy without the command or the guide, a copy that answers differently from this repository,

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP server's build, export and doctor tools call the functions of the engine's `egret` command
 // (tools/egret-commands.mjs, in the checkout this Wing sits in) and answer with the same result object the command
-// prints with --json. These cases hold which function each tool reaches and with what, how a failed result and a
-// missing checkout reach the client, and that the tool descriptions no longer name an engine release. Only the
-// dispatcher is loaded: no Wing server, workspace or AI runs, and no delegate of the command is reached.
+// prints with --json, its details left out unless the client asks for them. These cases hold which function each tool
+// reaches and with what, how a failed result and a missing checkout reach the client, and that the tool descriptions
+// no longer name an engine release. Only the dispatcher is loaded: no Wing server, workspace or AI runs, and no
+// delegate of the command is reached.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WING_MCP_TOOLS, createMcpDispatcher, engineCommandsFile } from '../server/mcp-server.mjs';
 
 const SERVER = fileURLToPath(new URL('../server/mcp-server.mjs', import.meta.url));
@@ -33,7 +34,6 @@ function dispatcher(games, loadEngineCommands) {
     },
     memory: {},
     orchestrator: {},
-    llmsTxtPath: path.join(games, 'llms.txt'),
     loadEngineCommands
   });
 }
@@ -72,7 +72,7 @@ test('build, export and doctor call the functions of the egret command and retur
     fs.mkdirSync(path.join(games, 'lantern'));
     const seen = [];
     let ok = true;
-    const result = command => ({ schemaVersion: 1, command, ok, exitCode: ok ? 0 : 1, outputs: [], diagnostics: [] });
+    const result = command => ({ schemaVersion: 2, command, ok, exitCode: ok ? 0 : 1, outputs: [], diagnostics: [] });
     const commands = {
       build: async (options, ...rest) => (seen.push(['build', options, rest.length]), result('build')),
       exportProject: async (options, ...rest) => (seen.push(['export', options, rest.length]), result('export')),
@@ -100,6 +100,59 @@ test('build, export and doctor call the functions of the egret command and retur
     const unknown = await call(mcp, 'wing_export_project', { projectId: 'nobody', target: 'web', out });
     assert.equal(unknown.error.data.code, 'PROJECT_NOT_FOUND');
     assert.equal(seen.length, 4, 'neither refusal reached the command');
+  } finally {
+    fs.rmSync(games, { recursive: true, force: true });
+  }
+});
+
+// Break caught: a tool answering with the delegate's whole report, which `egret <command> --json` leaves out unless
+// --detail asks for it, a detail the client asked for left out, or a failed build's output, held nowhere else, dropped.
+test('the engine tools leave details out as the command does, unless the client asks for detail', async () => {
+  const games = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mcp-detail-'));
+  try {
+    fs.mkdirSync(path.join(games, 'lantern'));
+    // The command's own function, as the checkout gives it beside build, exportProject and doctor.
+    const { compactResult } = await import(pathToFileURL(path.join(CHECKOUT, 'tools', 'egret-commands.mjs')).href);
+    const full = command => ({
+      schemaVersion: 2,
+      command,
+      ok: true,
+      exitCode: 0,
+      outputs: [],
+      diagnostics: [],
+      details: { stdout: 'built '.repeat(200) }
+    });
+    const commands = {
+      build: async () => full('build'),
+      exportProject: async () => full('export'),
+      doctor: async () => full('doctor'),
+      compactResult
+    };
+    const mcp = dispatcher(games, async () => commands);
+    const out = path.join(games, 'exports');
+    for (const [name, args, command] of [
+      ['wing_build_engine', {}, 'build'],
+      ['wing_doctor', {}, 'doctor'],
+      ['wing_export_project', { projectId: 'lantern', target: 'web', out }, 'export']
+    ]) {
+      const { details, ...rest } = full(command);
+      assert.equal(details.stdout.length, 1200);
+      assert.deepEqual(answer(await call(mcp, name, args)), {
+        ...rest,
+        omitted: { fields: ['details'], flag: '--detail' }
+      });
+      assert.deepEqual(answer(await call(mcp, name, { ...args, detail: true })), full(command), name);
+    }
+    const failed = {
+      ...full('build'),
+      ok: false,
+      exitCode: 1,
+      diagnostics: [{ severity: 'error', code: 'EGRET_CLI_DELEGATE_FAILED', message: 'tools/build.mjs exited with 1.' }]
+    };
+    commands.build = async () => failed;
+    const reply = await call(mcp, 'wing_build_engine');
+    assert.equal(reply.result.isError, true);
+    assert.deepEqual(answer(reply), failed);
   } finally {
     fs.rmSync(games, { recursive: true, force: true });
   }

@@ -90,7 +90,8 @@ export async function buildWindowsDesktopPackages() {
     }
   }
   // What an AI writing a game reads of the engine beyond its llms.txt: documents, cards and example games, taken from
-  // the checkout Wing is built in, since the packaged Wing has none beside it.
+  // the checkout Wing is built in, since the packaged Wing has none beside it. The guide's tools go with them, for the
+  // MCP server's guide search, error explanations and game checks.
   packEngineKnowledge(path.join(stageDir, 'vendor', 'egret-knowledge'));
 
   // Copy ONLY the server's runtime packages and those they depend on, each with its own licence: `ws`, `fflate`, and

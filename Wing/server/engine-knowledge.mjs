@@ -138,6 +138,22 @@ const CARD_AREAS = [
 ];
 
 /**
+ * The engine guide's tools that Wing's MCP server runs (server/mcp-server.mjs): the `egret` command, which searches the
+ * guide, explains an error code and checks a game, with the modules it imports. tools/vendor-game.mjs copies the same
+ * files into a game's engine copy.
+ */
+export const GUIDE_TOOLS = Object.freeze([
+  'egret.mjs',
+  'egret-result.mjs',
+  'egret-guide.mjs',
+  'egret-notes.mjs',
+  'egret-check.mjs',
+  'egret-new.mjs',
+  'verify-game.mjs',
+  'verify-screens.mjs'
+]);
+
+/**
  * Where the engine's documents, guide and examples are: a copy kept with a packaged Wing, or the Egret Engine 7
  * checkout Wing lives in. Null when neither is there; the AI then has the llms.txt alone.
  */
@@ -154,7 +170,10 @@ export function engineKnowledgeRoot(
 
 /**
  * Copies what an AI may read of the engine from the checkout `root` to `target`, in the same layout, for a packaged
- * Wing that has no checkout beside it: the documents, the guide's index and cards, and the example games.
+ * Wing that has no checkout beside it: the documents, the guide's index, areas and cards, and the example games. The
+ * guide's tools go with them (GUIDE_TOOLS), with the two error code references, whose rows hold the runtime's own
+ * sentences, and the API reference that `egret check` reads the engine's names from, so that the MCP server searches
+ * the guide, explains a code and checks a game as the command does.
  */
 export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   if (!root) throw new Error('No Egret Engine 7 checkout to take the engine knowledge from');
@@ -170,8 +189,11 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
   for (const folder of new Set(Object.values(ENTRY_EXAMPLES).flat())) {
     for (const file of entryExampleFiles(root, folder)) copy(file);
   }
-  copy(path.join('guide', 'index.txt'));
-  for (const area of CARD_AREAS) copy(path.join('guide', 'cards', area));
+  // The whole guide: an AI's workspace still takes the cards of CARD_AREAS alone (writeEngineKnowledge).
+  for (const name of ['index.txt', 'resolved.json', 'areas', 'cards']) copy(path.join('guide', name));
+  for (const name of GUIDE_TOOLS) copy(path.join('tools', name));
+  copy(path.join('knowledge-base', 'Cns', 'docs', 'error-codes.md'));
+  copy(path.join('knowledge-base', 'en', 'docs', 'api-reference.md'));
 }
 
 /**
