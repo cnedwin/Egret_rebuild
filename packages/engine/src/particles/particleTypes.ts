@@ -14,7 +14,10 @@ export interface ParticleEmitterOptions {
   readonly texture: AssetLease<Texture>;
   /** The most particles alive at once, 1 to 16384. Defaults to 512. */
   readonly maxParticles?: number;
-  /** Particles born each second while the emitter runs. Defaults to 50. */
+  /**
+   * Particles born each second while the emitter runs. Defaults to 50. Each is born at its own moment inside the step of
+   * an update and is aged and moved for the rest of it, so a long step leaves no clump of particles of the same age.
+   */
   readonly rate?: number;
   /** Seconds a particle lives. Defaults to 1. */
   readonly lifetime?: ParticleRange;
@@ -26,6 +29,23 @@ export interface ParticleEmitterOptions {
   readonly gravity?: { readonly x: number; readonly y: number };
   /** How much of its speed a particle loses each second, as a rate: 0 none. Defaults to 0. */
   readonly drag?: number;
+  /**
+   * Units a second, every second, out along the way from a particle's centre to the particle; a negative value pulls it
+   * in. The centre of a particle is where the emitter was when it was born, and stays there when the emitter moves. At
+   * its centre a particle's way out is the way it moves; at rest there it has none. Defaults to none.
+   */
+  readonly radialAcceleration?: ParticleRange;
+  /**
+   * Units a second, every second, across the way out, toward a greater angle when positive: from right toward down,
+   * which with y down is clockwise on the screen, the way `angle` and `spin` count. Defaults to none.
+   */
+  readonly tangentialAcceleration?: ParticleRange;
+  /**
+   * Turns each particle about its centre, and its velocity with it, by `strength` degrees a second, toward a greater
+   * angle when positive. With a `radius` it turns by less the farther it is from its centre, in proportion, and not at
+   * all at the radius and beyond. Defaults to none.
+   */
+  readonly vortex?: { readonly strength: ParticleRange; readonly radius?: number };
   /** The width and height of a particle in units at the scale of 1. Defaults to 8. */
   readonly size?: number | { readonly width: number; readonly height: number };
   /** The scale a particle is born with and dies with. Default to 1. */
@@ -95,11 +115,16 @@ export interface ParticleView {
 export interface ParticleEmitter {
   readonly state: 'active' | 'closed';
   readonly display: DisplayObjectContainer;
-  /** The place particles are born around. */
+  /**
+   * The place particles are born around. An update lays what it emits along the straight way from where the emitter
+   * was at the previous update to where it is now; the first update after it is made, started or cleared has no way
+   * yet and lays them around where it is.
+   */
   x: number;
   y: number;
   readonly running: boolean;
   readonly alive: number;
+  /** Emits again from the next update; a stopped emitter that starts sets out from where it is then. */
   start(): void;
   /** Stops new particles; those alive live out their lives. */
   stop(): void;
@@ -111,8 +136,12 @@ export interface ParticleEmitter {
    * the last site, even if its count is zero; an empty batch does nothing.
    */
   burstAtMany(sites: readonly ParticleBurstSite[]): void;
-  /** Takes every particle away at once. */
+  /** Takes every particle away at once, and forgets where the emitter was at the last update. */
   clear(): void;
+  /**
+   * Ages and moves every particle by this many seconds, lets those at the end of their life go, emits what falls due
+   * while it runs, and builds the mesh again.
+   */
   update(seconds: number): void;
   /** Each particle alive, in the order they are drawn. For checks and tools. */
   particles(): readonly ParticleView[];

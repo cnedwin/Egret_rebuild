@@ -383,7 +383,12 @@ export function createParagraphCache(assets: AssetManager, options: ParagraphCac
               : undefined;
             const geometryBytes = geometry?.storageBytes ?? 0;
             const bytes = image.width * image.height * 4;
+            const density = prepared.density ?? request.density;
             evictFor(s, bytes, geometryBytes, slot);
+            // An image drawn at a lower density than requested is told; the check below observes any close an
+            // observer makes.
+            if (prepared.image !== undefined && density !== request.density)
+              owner.context.report({ code: 'PARAGRAPH_DENSITY_REDUCED', phase: 'assets', severity: 'warning' });
             live(s);
             if (context.signal.aborted || slot.key !== key) throw new EgretError('PARAGRAPH_CANCELLED');
             const texture = createTexture(image),
@@ -395,7 +400,7 @@ export function createParagraphCache(assets: AssetManager, options: ParagraphCac
                   metrics: prepared.metrics,
                   offsetX: prepared.offsetX,
                   offsetY: prepared.offsetY,
-                  density: request.density,
+                  density,
                   ...(geometry ? { geometry } : {})
                 })
               };
