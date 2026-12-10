@@ -375,7 +375,14 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
-    output.tangent = ${f.tangent ? 'vec4f(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz) * input.tangent.xyz, input.tangent.w)' : 'vec4f(1.0, 0.0, 0.0, 1.0)'};
+    ${
+      f.tangent
+        ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
+    // normal and the tangent: the handedness is turned too.
+    let tangentBasis = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
+    output.tangent = vec4f(tangentBasis * input.tangent.xyz, select(1.0, -1.0, input.tangent.w < 0.0) * select(1.0, -1.0, determinant(tangentBasis) < 0.0));`
+        : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0);'
+    }
     output.color = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
     output.uv1 = ${f.uv1 ? 'input.uv1' : 'vec2f(0.0)'};
     ${f.instanceColor ? 'output.color *= input.instanceColor;' : ''}
@@ -641,8 +648,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.tangent
         ? /* wgsl */ `
-    let t = normalize(input.tangent.xyz);
-    let b = cross(n, t) * input.tangent.w;`
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
+    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
+    // derived frame gives it.
+    let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, frontFacing)' : '1.0'};
+    let front = n * facing;
+    let t = normalize(input.tangent.xyz - front * dot(front, input.tangent.xyz));
+    let b = cross(front, t) * select(1.0, -1.0, input.tangent.w < 0.0);
+    n = normalize(mat3x3f(t, b, front) * mapped) * facing;`
         : /* wgsl */ `
     // Derive a cotangent frame from screen-space derivatives. Framebuffer Y
     // points down in WebGPU, so the Y derivatives are negated first.
@@ -652,9 +665,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     var b = dp2perp * duvx.y - dp1perp * duvy.y;
     let invmax = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
     t *= invmax;
-    b *= invmax;`
-    }
+    b *= invmax;
     n = normalize(mat3x3f(t, b, n) * mapped);`
+    }`
         : ''
     }
     ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? 'input.uv' : 'vec2f(0.0)') + '));' : ''}
