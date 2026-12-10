@@ -213,6 +213,13 @@ jobs:
             (cd "$RUNNER_TEMP" && sha256sum "$sample-android/build/outputs/apk/debug/EgretGame-debug.apk") >> "$GITHUB_STEP_SUMMARY"
           done
           (cd "$RUNNER_TEMP" && sha256sum player.aar) >> "$GITHUB_STEP_SUMMARY"
+      - name: Check 16 KB page alignment of the Android AAR and both game APKs
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/kit"
+          node runtime-sdk/android/player/check-page-alignment.mjs "$RUNNER_TEMP/player.aar" \
+            "$RUNNER_TEMP"/{preview-game,snowtemple}-android/build/outputs/apk/debug/EgretGame-debug.apk
       - name: Build the unsigned iOS simulator apps and verify their packaged games
         if: matrix.platform == 'ios'
         shell: bash
