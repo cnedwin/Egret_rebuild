@@ -29,7 +29,7 @@ node tools/egret.mjs help --json --project Wing/games/five-lanterns --target and
 node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square --target android
 ```
 
-第一条命令在 `text` 中保留原有帮助。`globalOptions` 给出 `--json` 和 `--detail`。`tools` 列出引擎仓库的五条命令，每项包含操作 `operation`、命令行参数 `parameters` 和 Wing 的 `tools/list` 所用的 `mcp` 定义（`serve` 和 `dev` 为 `null`）。位置参数从命令名之后的 0 开始计数。导出路径的 `options` 列出适用的参数名，可在 `parameters` 中查看用法。表中列的是候选路径，要判断具体工程能用哪条路径，请按 `discovery` 给出的参数查询。
+第一条命令在 `text` 中保留原有帮助。`globalOptions` 给出 `--json` 和 `--detail`。`tools` 列出引擎仓库的六条命令，每项包含操作 `operation`、命令行参数 `parameters` 和 Wing 的 `tools/list` 所用的 `mcp` 定义（`serve`、`dev` 和 `api` 为 `null`）。位置参数从命令名之后的 0 开始计数。导出路径的 `options` 列出适用的参数名，可在 `parameters` 中查看用法。表中列的是候选路径，要判断具体工程能用哪条路径，请按 `discovery` 给出的参数查询。
 
 工程查询无需指定输出路径，`exports.allowed` 和 `exports.routes` 返回全部目标或指定目标的结果。内置工程 `five-lanterns` 的可用列表为 `["web","wechat","douyin"]`。只查 Android 时列表为空，退出码为 3。Wing 通过工作区的工程 ID 查询，不接受客户端传来的文件路径。可向运行中的 MCP 服务发送以下请求，也可在装好 Wing 依赖后，将这一行发给 `node Wing/bin/egret-wing-mcp.mjs`。
 
@@ -48,6 +48,7 @@ node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square 
 
 | 命令 | 作用 | 委托对象 |
 | --- | --- | --- |
+| [`api [<module>] <symbol>`](egret-api.md) | 从当前构建或 `--project` 指定工程安装的包中读取公开签名。 | `tools/egret-api.mjs` |
 | [`dev [<folder>] [--playwright <index.mjs>]`](egret-dev.md) | 以暂停的时钟打开本地游戏，从标准输入接收 JSONL 请求。 | `tools/egret-dev.mjs` |
 | `serve [--port <n>]` | 在 `http://127.0.0.1:4173/examples/mobile/index.html` 提供本仓库的示例；`--port 0` 使用任一空闲端口。按 Ctrl+C 结束。 | `tools/serve-example.mjs` 的 `createExampleServer` |
 | `build` | 与 `pnpm build` 相同，构建五个引擎包。 | `tools/build.mjs` |
@@ -203,7 +204,7 @@ Wing 的 MCP 服务中有七个工具调用该命令自己的函数。与其他�
 
 四个工具都先检查命令组件，再校验参数、访问工作区，传入空对象时也一样。如果模块存在但无法加载，或没有提供所需接口，`error.data.code` 会返回 `EGRET_CLI_UNAVAILABLE`。请恢复模块及其依赖，然后重启 Wing。`wing_list_projects` 等独立工具仍可使用。
 
-查询和导出时，Wing 先检查工作区里的清单文件类型，再读取清单核对工程 ID。如果 `wing.project.json` 是目录、链接或特殊文件，`error.data.code` 会返回 `WING_INVALID_PROJECT_MARKER`。请换成包含正确工程 ID 的普通清单文件。该检查发生在选择导出路径之前。
+查询和导出时，Wing 先检查工作区里的清单文件类型，再读取清单核对工程 ID。如果 `wing.project.json` 是目录、链接或特殊文件，`error.data.code` 会返回 `WING_INVALID_PROJECT_MARKER`。未注册的工作区工程目录若指向其他位置（包括 Windows 目录联接），也会触发该错误。外部工程请显式注册。无效的清单请换成包含正确工程 ID 的普通文件。该检查发生在选择导出路径之前。
 
 另外三个是指南类命令，不需要引擎仓库：
 

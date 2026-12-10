@@ -18,6 +18,12 @@ The previous stable releases [7.0.8](https://github.com/cnedwin/Egret_rebuild/re
 
 On November 22, 2026, GitHub returned 404 for the tags and release downloads of two earlier versions. For historical builds, use the [7.0.1-rc.2 source](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c), [0.1.0-preview.1 source](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) or [7.0.1-rc.1 browser-build record](https://github.com/cnedwin/Egret_rebuild/pull/367).
 
+## What's new in 7.2.1
+
+- [Shared 2D effects](shared-ui-effects.md) size intermediate targets from visible coverage and filter reach. The submission and pending color limits stay at 64 and 128 MiB. [Structured errors](shared-render-profile-contract.md) expose measured requests and limits. The WebGL2 lifetime check covers state, depth, loss, restoration and close.
+- [World3D](world3d.md) can update changed WebGPU vertex streams and instance fields separately. [Prepare scene pipelines](world3d-webgpu-pipeline-warmup.md) before interaction. Inspect [per-pass timestamps](world3d-webgpu-timing.md) where supported and [logical allocation estimates](world3d-webgpu-memory.md) on the renderer. Equal timestamp ticks are inconclusive. Logical allocations exclude driver overhead.
+- In a checkout, [CLI and Wing MCP](engine-command-line.md) describe the same export routes. Query [public signatures](egret-api.md) from the build or an installed game package, run a [local browser session](egret-dev.md) and advance scripted time on demand. The CLI runs outside the game. These tools do not add a compiler or browser driver to the player.
+
 ## What's new in 7.2.0
 
 - **2D and the clock.** `engine.clock.setTimeScale(scale)` slows, holds and speeds up tweens, motions, timers and sequences together. Sequence controllers play a range and can stop while unseen. Particles can face their way, are spread over a long step and take radial and tangential accelerations and a vortex. 2D physics reports where bodies touch and ends every contact it began.

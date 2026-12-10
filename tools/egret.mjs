@@ -432,7 +432,8 @@ export async function main(args, cards = loadCards(), options = {}) {
         true
       );
     }
-    const commands = await import('./egret-commands.mjs');
+    const commands = await loadCheckoutCommands();
+    if (!commands) return unavailableCheckout('help', true);
     const result = commands.commandHelp(rest, commands.engineContext(options.engine));
     return printed(rest.length ? result : { ...result, text }, true);
   }
@@ -447,6 +448,32 @@ export async function main(args, cards = loadCards(), options = {}) {
       { kind: 'folder', path: done.folder, description: 'the new game, with its engine copy in vendor/' }
     ];
   return printed(textResult(name, done, fields), true);
+}
+
+// Keep module loading separate from execution so delegate failures retain their own diagnostics.
+async function loadCheckoutCommands() {
+  try {
+    const commands = await import('./egret-commands.mjs');
+    const required = ['commandHelp', 'engineContext', 'runEngineCommand', 'engineText'];
+    if (required.every(name => typeof commands[name] === 'function')) return commands;
+  } catch {
+    // Import errors can include private host paths. Never print them on the CLI or JSONL stream.
+  }
+  return null;
+}
+
+function unavailableCheckout(command, json) {
+  const result = commandResult(command, {
+    exitCode: EXIT.UNAVAILABLE,
+    diagnostics: [
+      diagnostic('error', CODES.UNAVAILABLE, 'Restore tools/egret-commands.mjs and its dependencies.', {
+        next: 'restore-checkout'
+      })
+    ],
+    ...(command === 'help' ? { text: usage(), tools: [], scope: 'checkout-route-only' } : {})
+  });
+  if (command === 'dev') return { code: result.exitCode, text: JSON.stringify(result) + '\n' };
+  return printed(result, json);
 }
 
 /** Checkout tools are loaded only after ruling out a game copy. */
@@ -466,7 +493,8 @@ async function checkoutCommand(command, rest, json, detail, engine = {}) {
       }),
       json
     );
-  const commands = await import('./egret-commands.mjs');
+  const commands = await loadCheckoutCommands();
+  if (!commands) return unavailableCheckout(command, json);
   const { result, server, session, apiOutput } = await commands.runEngineCommand(
     command,
     rest,

@@ -29,7 +29,7 @@ node tools/egret.mjs help --json --project Wing/games/five-lanterns --target and
 node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square --target android
 ```
 
-The first call keeps the old help in `text`. `globalOptions` lists `--json` and `--detail`. Its `tools` list describes the five checkout commands. Each entry gives its `operation`, CLI `parameters` and the `mcp` definition from Wing's `tools/list` (`null` for `serve` and `dev`). Positions start at zero after the command name. For export, read each route's `options` as keys into `parameters`. The route table lists candidates. To choose one for a game, use the inputs in `discovery`.
+The first call keeps the old help in `text`. `globalOptions` lists `--json` and `--detail`. Its `tools` list describes the six checkout commands. Each entry gives its `operation`, CLI `parameters` and the `mcp` definition from Wing's `tools/list` (`null` for `serve`, `dev` and `api`). Positions start at zero after the command name. For export, read each route's `options` as keys into `parameters`. The route table lists candidates. To choose one for a game, use the inputs in `discovery`.
 
 A project query returns `exports.allowed` and `exports.routes` for all targets or just the requested one. It needs no output path. For the bundled `five-lanterns` project the list is `["web","wechat","douyin"]`. Asking only for Android gives an empty list and exit 3. The same query through Wing uses the workspace ID, never a client-supplied path. Send this request to the running MCP server, or as one line to `node Wing/bin/egret-wing-mcp.mjs` with Wing's dependencies installed.
 
@@ -48,6 +48,7 @@ Read the JSON in `result.content[0].text` even when `result.isError` is true. In
 
 | Command | What it does | Delegate |
 | --- | --- | --- |
+| [`api [<module>] <symbol>`](egret-api.md) | Reads a public signature from the build or a package installed in `--project`. | `tools/egret-api.mjs` |
 | [`dev [<folder>] [--playwright <index.mjs>]`](egret-dev.md) | Opens a local game with a paused clock and accepts JSONL requests on stdin. | `tools/egret-dev.mjs` |
 | `serve [--port <n>]` | Serves this checkout's examples at `http://127.0.0.1:4173/examples/mobile/index.html`; `--port 0` takes any free port. It runs until Ctrl+C. | `tools/serve-example.mjs`, `createExampleServer` |
 | `build` | Builds the five engine packages, as `pnpm build` does. | `tools/build.mjs` |
@@ -203,7 +204,7 @@ Four of them use the checkout's result object. Only the CLI includes the usage t
 
 All four tools check the command component before arguments or workspace access, even for an empty object. If the module exists but fails to load or lacks the required exports, the tools report `EGRET_CLI_UNAVAILABLE` in `error.data.code`. Restore the module and its dependencies and restart Wing. Independent tools such as `wing_list_projects` remain available.
 
-For discovery and export, Wing checks the workspace entry before reading the manifest to match the project ID. A directory, link or special file at `wing.project.json` gives `WING_INVALID_PROJECT_MARKER` in `error.data.code`. Replace it with a regular manifest that names the correct project. This refusal happens before export route selection.
+For discovery and export, Wing checks the workspace entry before reading the manifest to match the project ID. A directory, link or special file at `wing.project.json` gives `WING_INVALID_PROJECT_MARKER` in `error.data.code`. An unregistered workspace directory that links to another location (including a Windows junction) also fails this check. Register an external project explicitly. Replace an invalid marker with a regular manifest that names the correct project. This refusal happens before export route selection.
 
 The other three are the guide's commands, and work without a checkout:
 

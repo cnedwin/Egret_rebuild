@@ -18,6 +18,12 @@
 
 GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发行下载返回 404。研究历史版本请使用 [7.0.1-rc.2 的源码](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c)、[0.1.0-preview.1 的源码](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) 和 [7.0.1-rc.1 浏览器构建记录](https://github.com/cnedwin/Egret_rebuild/pull/367)。
 
+## 7.2.1 更新内容
+
+- [共享 2D 特效](shared-ui-effects.md)按可见范围和滤镜影响区域分配中间目标，单次提交与待完成颜色额度分别保持 64 和 128 MiB。[结构化错误](shared-render-profile-contract.md)提供实际申请量和限制。WebGL2 生命周期检查覆盖状态、深度、丢失、恢复和关闭。
+- [World3D](world3d.md) 在 WebGPU 下分开更新变化的顶点流和实例字段。可在交互前[预热场景管线](world3d-webgpu-pipeline-warmup.md)，按设备能力读取[分阶段时间戳](world3d-webgpu-timing.md)，并查询[逻辑分配估算](world3d-webgpu-memory.md)。相同时间戳不足以判断耗时，估算不含驱动开销。
+- 在引擎仓库内，[CLI 与 Wing MCP](engine-command-line.md) 共用导出路径描述。可从当前构建或游戏安装包查询[公开签名](egret-api.md)，启动[本地浏览器会话](egret-dev.md)并按需推进脚本时钟。工具在游戏外运行，播放器无需附带编译器和浏览器驱动。
+
 ## 7.2.0 更新内容
 
 - **2D 与时钟。** `engine.clock.setTimeScale(scale)` 让缓动、运动、计时器和序列一起变慢、暂停或加速。序列控制器可以只播放一段，看不见时可以停下。粒子可以朝运动方向，长帧内的发射会均匀分布，并支持径向、切向加速度和涡旋。2D 物理会报告物体接触的位置，并结束它开始的每一次接触。

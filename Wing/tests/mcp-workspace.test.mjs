@@ -50,8 +50,7 @@ function stdioClient(root) {
   };
 }
 
-// The real workspace checks identity before handing a folder to the command. Non-files must fail before JSON I/O.
-test('workspace rejects non-file Wing manifests before discovery and export, preserving ID checks', async t => {
+function workspaceFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-marker-'));
   const prev = process.env.EGRET_WING_HOME;
   process.env.EGRET_WING_HOME = path.join(root, 'home');
@@ -61,6 +60,51 @@ test('workspace rejects non-file Wing manifests before discovery and export, pre
     fs.rmSync(root, { recursive: true, force: true });
   });
   const workspace = new WorkspaceManager({ templatesRoot: path.join(root, 'templates') });
+  return { root, workspace };
+}
+
+test('workspace refuses project directory links before MCP reads, export or template writes', async t => {
+  const { root, workspace } = workspaceFixture(t);
+  const id = 'five-lanterns';
+  const template = path.join(workspace.templatesRoot, id);
+  seedProject(template, id);
+  const before = tree(template);
+  assert.equal(workspace.requireProject(id).isTemplate, true);
+  const alias = path.join(workspace.getUserWorkspaceRoot(), id);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.symlinkSync(template, alias, linkType);
+  const dispatcher = createMcpDispatcher({ workspace });
+  const out = path.join(root, 'never');
+  const rejected = { code: 'WING_INVALID_PROJECT_MARKER' };
+  assert.throws(() => workspace.ensureWritableTarget(id), rejected);
+  assert.throws(() => workspace.resolveProjectDir(id), rejected);
+  assert.deepEqual(workspace.listCatalog().userProjects, []);
+  for (const name of ['wing_describe_commands', 'wing_export_project']) {
+    const args = { projectId: id, target: 'web', ...(name === 'wing_export_project' ? { out } : {}) };
+    const reply = await dispatcher.handleRpc({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    });
+    assert.equal(reply.error?.data?.code, rejected.code);
+  }
+  assert.equal(fs.existsSync(out), false);
+  assert.deepEqual(tree(template), before);
+  fs.unlinkSync(alias);
+  fs.symlinkSync(path.join(root, 'missing'), alias, linkType);
+  assert.throws(() => workspace.requireProject(id), rejected, 'a dangling link must not select the template');
+  const outside = path.join(root, 'outside');
+  seedProject(outside, 'mounted');
+  fs.symlinkSync(outside, path.join(workspace.templatesRoot, 'mounted'), linkType);
+  assert.throws(() => workspace.requireProject('mounted'), rejected);
+  workspace.saveConfig({ ...workspace.getConfig(), externalProjects: [{ id: 'mounted', path: outside }] });
+  assert.equal(workspace.requireProject('mounted').storageSource, 'external');
+});
+
+// The real workspace checks identity before handing a folder to the command. Non-files must fail before JSON I/O.
+test('workspace rejects non-file Wing manifests before discovery and export, preserving ID checks', async t => {
+  const { root, workspace } = workspaceFixture(t);
   const projectId = 'sample';
   const dir = path.join(workspace.getUserWorkspaceRoot(), projectId);
   seedProject(dir, projectId);

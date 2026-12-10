@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Compare read-only help with real command admission. An existing output stops every accepted route before export.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +29,46 @@ function folder(t, files = {}) {
 const call = (dispatcher, args, name = 'wing_describe_commands') =>
   dispatcher.handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
 const read = reply => JSON.parse(reply.result.content[0].text);
+
+// Fail only the checkout import in a child, keeping the real CLI entry, exit status and stdout protocol.
+test('broken checkout commands return structured errors for help, api and dev', () => {
+  const run = (source, ...args) => {
+    const hook = `import { registerHooks } from 'node:module';
+      registerHooks({ load(url, context, next) {
+        return url.endsWith('/egret-commands.mjs')
+          ? { format: 'module', shortCircuit: true, source: ${JSON.stringify(source)} }
+          : next(url, context);
+      }});`;
+    const preload = 'data:text/javascript,' + encodeURIComponent(hook);
+    return spawnSync(process.execPath, ['--import', preload, 'tools/egret.mjs', ...args], {
+      encoding: 'utf8',
+      timeout: 10000
+    });
+  };
+  for (const [source, ...args] of [
+    ['export const =', 'help', '--json'],
+    ['import "./missing-private-dependency.mjs"', 'help', '--json', '--project', 'Wing/games/five-lanterns'],
+    ['export const stale = true', 'api', '--json'],
+    ['throw Error("private-path")', 'dev', '--json'],
+    ['throw Error("private-path")', 'dev']
+  ]) {
+    const child = run(source, ...args);
+    assert.equal(child.status, 3, child.stderr || String(child.error));
+    assert.equal(child.stderr, '');
+    const result = JSON.parse(child.stdout);
+    assert.equal(result.command, args[0]);
+    assert.equal(result.ok, false);
+    assert.equal(result.exitCode, 3);
+    assert.equal(result.diagnostics[0].code, 'EGRET_CLI_UNAVAILABLE');
+    assert.doesNotMatch(child.stdout, /private-path|missing-private-dependency/);
+    if (result.command === 'help') {
+      assert.deepEqual(result.tools, []);
+      assert.match(result.text, /egret\.mjs api /);
+    }
+    if (result.command === 'dev') assert.equal(child.stdout.trim().split('\n').length, 1);
+  }
+  assert.equal(run('export const =', 'help').status, 0);
+});
 
 test('checkout help retains human usage and describes the same operations and inputs as tools/list', async () => {
   const global = await help();

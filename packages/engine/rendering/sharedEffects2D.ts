@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Matrix2D, Rectangle2D, SharedRenderFrame2D } from '@egret/contracts';
-import type { PreparedSharedEntry2D } from './prepareSharedDraws2D.js';
 import { decodeSRGBByte } from '@egret/contracts';
 /** Top-left coordinates in the backing surface. Siblings reuse a size but may have different origins. */
 interface EffectRect2D {
@@ -153,6 +152,15 @@ export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enab
   };
 }
 
+// Accept only the facts needed for coverage. The draw preparer owns all other payload and storage details.
+type EffectEntry2D =
+  | { readonly kind: 'barrier'; readonly ordinal: number }
+  | {
+      readonly kind: 'draw';
+      readonly pageIndex: number | undefined;
+      readonly polygons: readonly (readonly { readonly x: number; readonly y: number }[])[];
+    };
+
 interface Extent {
   left: number;
   top: number;
@@ -191,7 +199,7 @@ function footprint(group: PreparedEffect2D, b: Extent, surface: EffectRect2D): E
  */
 export function fitEffectTargets2D(
   effects: PreparedEffects2D,
-  entries: readonly PreparedSharedEntry2D[],
+  entries: readonly EffectEntry2D[],
   width: number,
   height: number
 ): PreparedEffects2D {
