@@ -768,11 +768,7 @@ test('PA21 a moving emitter lays what it emits along its path; the first update 
     placed.x = 1300;
     placed.start();
     placed.update(0.5);
-    assert.deepEqual(
-      [...new Set(placed.particles().map(p => p.x))],
-      [900, 1300],
-      'stopped, it laid none on its way'
-    );
+    assert.deepEqual([...new Set(placed.particles().map(p => p.x))], [900, 1300], 'stopped, it laid none on its way');
     // Moved while it runs, it lays particles all along the way.
     placed.x = 1400;
     placed.update(0.5);
@@ -809,10 +805,7 @@ test('PA22 a particle emitted inside a step is aged and moved for the rest of it
     // Ten are due in one second; those born more than a quarter of a second before its end have died by then.
     const brief = make({ rate: 10, lifetime: 0.25, speed: 0 });
     brief.update(1);
-    assert.deepEqual(
-      [brief.snapshot().alive, brief.snapshot().born, brief.snapshot().refused],
-      [3, 10, 0]
-    );
+    assert.deepEqual([brief.snapshot().alive, brief.snapshot().born, brief.snapshot().refused], [3, 10, 0]);
     assert.deepEqual(
       sortedBy(brief.particles(), 'age').map(p => Math.round(p.age * 1e6) / 1e6),
       [0, 0.4, 0.8]
@@ -865,7 +858,10 @@ function quadsOf(particles, width, height) {
 function assertClose(actual, expected, label, tolerance) {
   assert.equal(actual.length, expected.length, label + ' length');
   for (let i = 0; i < expected.length; i++)
-    assert.ok(Math.abs(actual[i] - expected[i]) <= tolerance, label + '[' + i + ']: ' + actual[i] + ' is not ' + expected[i]);
+    assert.ok(
+      Math.abs(actual[i] - expected[i]) <= tolerance,
+      label + '[' + i + ']: ' + actual[i] + ' is not ' + expected[i]
+    );
 }
 
 test('PA23 the mesh is made again at each update from the particles alive as their count rises and falls; one given earlier keeps its values', async () =>

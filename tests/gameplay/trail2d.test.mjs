@@ -331,7 +331,9 @@ test('TR10 the ribbon is made again at each update from its points as their coun
       },
       trail = make({ texture, ...o });
     const counts = [];
-    let kept, keptValues, turn = 0;
+    let kept,
+      keptValues,
+      turn = 0;
     for (let frame = 0; frame < 260; frame++) {
       // A head that circles at a speed that rises and falls, rests, stops laying points for a while, and is cleared once.
       turn += frame % 80 < 50 ? 0.045 * (1 + (frame % 7)) : 0;
