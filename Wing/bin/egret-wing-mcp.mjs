@@ -28,8 +28,7 @@ const mcp = createMcpDispatcher({
   workspace,
   ensureWritableTarget: projectId => workspace.ensureWritableTarget(projectId),
   memory,
-  orchestrator,
-  llmsTxtPath: path.join(ROOT_DIR, 'vendor', 'egret2d', 'llms.txt')
+  orchestrator
 });
 
 const rl = readline.createInterface({ input: process.stdin, terminal: false });

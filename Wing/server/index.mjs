@@ -245,7 +245,6 @@ function serveRangedFile(req, res, filePath) {
  */
 export async function createWingServer(options = {}) {
   const gamesRoot = options.gamesRoot || path.join(ROOT_DIR, 'games');
-  const vendorDir = path.join(ROOT_DIR, 'vendor');
   const publicDir = path.join(ROOT_DIR, 'public');
   const distDir = path.join(ROOT_DIR, 'dist');
   const port = options.port ?? Number(process.env.PORT || 4777);
@@ -448,7 +447,6 @@ export async function createWingServer(options = {}) {
     ensureWritableTarget,
     memory,
     orchestrator,
-    llmsTxtPath: path.join(vendorDir, 'egret2d', 'llms.txt'),
     onProjectMutated(projectId, reason, extra) {
       broadcast('project-updated', { projectId, reason, extra });
     }

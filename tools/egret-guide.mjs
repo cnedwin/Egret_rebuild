@@ -274,8 +274,17 @@ export function render(card) {
   return lines.join('\n');
 }
 
-/** The answer to a query: the best two or three cards that fit the budget, or a short refusal with the ids. */
-export function answer(cards, query, budget = DEFAULT_BUDGET, command = COMMAND) {
+/**
+ * The answer to a query: the best two or three cards that fit the budget, or a short refusal with the ids. `footer`
+ * says how many more cards matched less well, and where to look for them: Wing's MCP server words it for its tools.
+ */
+export function answer(
+  cards,
+  query,
+  budget = DEFAULT_BUDGET,
+  command = COMMAND,
+  footer = rest => `(${rest} more cards matched less well; ${command} --list shows the areas.)\n`
+) {
   const found = search(cards, query);
   if (found.length === 0)
     return {
@@ -297,8 +306,8 @@ export function answer(cards, query, budget = DEFAULT_BUDGET, command = COMMAND)
     spent += cost;
   }
   const rest = found.length - chosen.length;
-  const footer = rest > 0 ? `(${rest} more cards matched less well; ${command} --list shows the areas.)\n` : '';
-  return { ok: true, ids: chosen.map(item => item.id), text: chosen.map(item => item.printed).join('\n') + footer };
+  const more = rest > 0 ? footer(rest) : '';
+  return { ok: true, ids: chosen.map(item => item.id), text: chosen.map(item => item.printed).join('\n') + more };
 }
 
 /** Every area's list after the index. */

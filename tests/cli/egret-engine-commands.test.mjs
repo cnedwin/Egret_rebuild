@@ -24,7 +24,8 @@ import {
   parseEngineArgs,
   serve
 } from '../../tools/egret-commands.mjs';
-import { CODES, EXIT, RESULT_SCHEMA_VERSION } from '../../tools/egret-result.mjs';
+import { checkReport } from '../../tools/egret-check.mjs';
+import { CODES, EXIT, RESULT_SCHEMA_VERSION, compactResult } from '../../tools/egret-result.mjs';
 import { RELEASE_PACKAGES, releaseManifest } from '../../tools/pack-release.mjs';
 import { agentKitFiles, vendorGame } from '../../tools/vendor-game.mjs';
 
@@ -560,19 +561,243 @@ test('ECL11 the earlier commands give the same answers and, with --json, the sam
     fs.writeFileSync(path.join(root, 'src', 'main.mjs'), "import { plays } from '@egret/engine/play';\n");
     const checked = JSON.parse((await main(['check', root, '--json'], cards)).text);
     assertShape(checked, 'check', EXIT.FAILED);
-    // The fields `check --json` gave before stay where they were.
-    assert.equal(checked.findings[0].rule, 'unknown-name');
-    assert.equal(typeof checked.files, 'number');
-    assert.deepEqual(checked.diagnostics[0], {
-      severity: 'error',
-      code: 'unknown-name',
-      message: checked.findings[0].message,
-      file: checked.findings[0].file,
-      line: checked.findings[0].line,
-      card: checked.findings[0].card
-    });
+    // Each finding is one diagnostic, with its rule as the code, and is given once: schema 2 has no `findings`.
+    const report = JSON.parse(checkReport(root, ROOT, { json: true }).text);
+    assert.deepEqual(
+      checked.diagnostics,
+      report.findings.map(item => ({
+        severity: item.severity,
+        code: item.rule,
+        message: item.message,
+        file: item.file,
+        line: item.line,
+        card: item.card
+      }))
+    );
+    assert.equal(checked.diagnostics[0].code, 'unknown-name');
+    for (const field of ['findings', 'files', 'engineImports']) assert.equal(checked[field], undefined, field);
+    assert.deepEqual(checked.counts, { errors: 1, warnings: 0, files: report.files, engineImports: 1 });
+    // The counts are the numbers of the line the command prints last, and are said once.
+    assert.equal(checked.summary, undefined);
+    assert.equal(
+      (await main(['check', root], cards)).text.split('\n').at(-2),
+      `1 errors and 0 warnings in ${checked.counts.files} files, 1 imports of the engine.`
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** A doctor report with one failed check, as tools/doctor.mjs gives it. */
+const DOCTOR_REPORT = {
+  ok: false,
+  mode: 'local-compatible',
+  checks: [
+    { name: 'node', ok: true, actual: '26.7.0', repair: null },
+    { name: 'pnpm', ok: false, actual: 'missing', repair: 'Select pnpm 11.x.' }
+  ]
+};
+
+/**
+ * A game folder with a page, and a stand-in for the browser run that writes the report `report` makes for its output
+ * folder, as verify-game does, and exits with 0 for a pass and 1 otherwise.
+ */
+function verifyRun(report, { stderr = '' } = {}) {
+  const root = temporary();
+  fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html>');
+  fs.writeFileSync(path.join(root, 'playwright.mjs'), '');
+  const calls = [];
+  const spawnSync = (node, args, options) => {
+    calls.push({ args, options });
+    const out = args[3];
+    fs.mkdirSync(out);
+    const written = report?.(out);
+    if (written !== undefined) fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(written, null, 2));
+    return { status: written?.pass ? 0 : 1, stderr: options.stdio === 'inherit' ? null : stderr };
+  };
+  const page = path.join(root, 'index.html');
+  return { root, calls, spawnSync, args: [page, '--playwright', path.join(root, 'playwright.mjs')] };
+}
+
+/** A report of tools/verify-game.mjs in which reactsOrMoves and makesSound failed and the engine warned twice. */
+const FAILED_REPORT = out => ({
+  file: path.join(path.dirname(out), 'index.html'),
+  pass: false,
+  checks: {
+    noErrors: { pass: true, errors: [], failedRequests: [] },
+    drawsSomething: { pass: true, colors: 7, dominant: 0.8, note: 'colours are counted in steps of sixteen' },
+    reactsOrMoves: { pass: false, changedAfterFirstInputs: 0, changedAtEnd: 0.001, changedMostDuringInput: 0 },
+    makesSound: { pass: false, audioContexts: 1, soundsStarted: 0 }
+  },
+  consoleWarnings: [],
+  engineWarnings: [
+    { code: 'PLAY_MADE_EVERY_FRAME', message: 'game.text was called in update in each of the last 60 frames.' },
+    { code: 'PLAY_MADE_EVERY_FRAME', message: 'game.text was called in update in each of the last 60 frames.' }
+  ],
+  pictures: Object.fromEntries(['1-start', '2-playing', '3-later'].map(name => [name, path.join(out, name + '.png')]))
+});
+
+// Break caught: a delegate's whole report or captured output printed without --detail, a detail asked for and left
+// out, or a failed delegate's output, held nowhere else, dropped from the compact form.
+test('ECL14 --json leaves details out and names them in omitted; --detail keeps them; a failed delegate keeps its output', async () => {
+  const done = recording(ROOT, { load: () => ({ inspectEnvironment: () => DOCTOR_REPORT }) });
+  const compact = JSON.parse((await main(['doctor', '--json'], cards, { engine: done.context })).text);
+  assertShape(compact, 'doctor', EXIT.FAILED);
+  assert.equal(compact.details, undefined);
+  assert.deepEqual(compact.omitted, { fields: ['details'], flag: '--detail' });
+  assert.deepEqual(codes(compact), [CODES.DOCTOR_CHECK]);
+  const detailed = JSON.parse((await main(['doctor', '--json', '--detail'], cards, { engine: done.context })).text);
+  assert.deepEqual(detailed.details, DOCTOR_REPORT);
+  assert.equal(detailed.omitted, undefined);
+  const { details, ...rest } = detailed;
+  assert.deepEqual({ ...rest, omitted: compact.omitted }, compact);
+  // Without --json, --detail changes nothing.
+  assert.deepEqual(
+    await main(['doctor', '--detail'], cards, { engine: done.context }),
+    await main(['doctor'], cards, { engine: done.context })
+  );
+  const failed = recording(ROOT, { spawn: () => ({ status: 1, stderr: 'Error: TS2322 in packages/engine\n' }) });
+  const built = JSON.parse((await main(['build', '--json'], cards, { engine: failed.context })).text);
+  assertShape(built, 'build', EXIT.FAILED);
+  assert.deepEqual(codes(built), [CODES.DELEGATE_FAILED]);
+  assert.match(built.details.stderr, /TS2322/);
+  assert.equal(built.omitted, undefined);
+  assert.deepEqual(compactResult(built), built);
+  assert.equal(RESULT_SCHEMA_VERSION, 2);
+});
+
+// Break caught: verify --json printing the report as its text and again as details, a diagnostic that is the first
+// line of that JSON, failed checks without their reason, or the report and pictures missing from the outputs.
+test('ECL15 verify --json gives the pass, each failed check with its first reason, the files and the counts, once', async () => {
+  const run = verifyRun(FAILED_REPORT);
+  try {
+    const out = path.join(run.root, 'run');
+    const printed = await main(['verify', ...run.args, '--out', out, '--json'], cards, run);
+    assert.equal(printed.code, EXIT.FAILED);
+    assert.deepEqual(run.calls[0].options.stdio, ['ignore', 'ignore', 'pipe'], 'what the run prints stays off stdout');
+    const result = JSON.parse(printed.text);
+    assertShape(result, 'verify', EXIT.FAILED);
+    const report = FAILED_REPORT(out);
+    assert.equal(result.summary, undefined);
+    assert.deepEqual(result.diagnostics, [
+      {
+        severity: 'error',
+        code: CODES.VERIFY_CHECK,
+        message: 'reactsOrMoves: the picture changed by at most 0.1% under input; more than 0.4% counts',
+        check: 'reactsOrMoves'
+      },
+      {
+        severity: 'error',
+        code: CODES.VERIFY_CHECK,
+        message: 'makesSound: no sound started (1 audio contexts)',
+        check: 'makesSound'
+      }
+    ]);
+    assert.deepEqual(
+      result.outputs.map(item => [item.kind, item.path]),
+      [['file', path.join(out, 'report.json')], ...Object.values(report.pictures).map(file => ['file', file])]
+    );
+    assert.deepEqual(result.counts, { checks: 4, failed: 2, engineWarnings: 2 });
+    assert.deepEqual(result.omitted, { fields: ['details'], flag: '--detail' });
+    for (const field of ['details', 'text']) assert.equal(result[field], undefined, field);
+    // The report is printed nowhere in the compact form: no check's own figures, no warning's message.
+    assert.doesNotMatch(printed.text, /changedAtEnd|called in update/);
+
+    const again = verifyRun(FAILED_REPORT, { stderr: 'a warning of the browser\n' });
+    const detailedOut = path.join(again.root, 'run');
+    const detailed = JSON.parse(
+      (await main(['verify', ...again.args, '--out', detailedOut, '--json', '--detail'], cards, again)).text
+    );
+    assert.deepEqual(detailed.details, { report: FAILED_REPORT(detailedOut), stderr: 'a warning of the browser\n' });
+    assert.equal(detailed.omitted, undefined);
+    assert.equal(detailed.text, undefined);
+    fs.rmSync(again.root, { recursive: true, force: true });
+
+    // Without --json the browser run prints to the terminal as before, and the text ends with where the report is.
+    const plain = verifyRun(FAILED_REPORT);
+    const plainOut = path.join(plain.root, 'run');
+    const text = await main(['verify', ...plain.args, '--out', plainOut], cards, plain);
+    assert.equal(plain.calls[0].options.stdio, 'inherit');
+    assert.deepEqual(text, {
+      code: EXIT.FAILED,
+      text: `The report (report.json) and the pictures are in ${plainOut}. engineWarnings lists what the engine warned of.\n`
+    });
+    fs.rmSync(plain.root, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(run.root, { recursive: true, force: true });
+  }
+});
+
+// Break caught: a passing run told as a failure, a run that wrote no report passing or losing why it ended, or the
+// screens of --screens counted as checks.
+test('ECL16 verify --json for a pass, for a run without a report and for --screens', async () => {
+  const passed = verifyRun(out => ({
+    ...FAILED_REPORT(out),
+    pass: true,
+    checks: { noErrors: { pass: true, errors: [], failedRequests: [] } },
+    engineWarnings: []
+  }));
+  try {
+    const out = path.join(passed.root, 'run');
+    const result = JSON.parse((await main(['verify', ...passed.args, '--out', out, '--json'], cards, passed)).text);
+    assertShape(result, 'verify', EXIT.OK);
+    assert.equal(result.summary, undefined);
+    assert.deepEqual(result.diagnostics, []);
+    assert.deepEqual(result.counts, { checks: 1, failed: 0, engineWarnings: 0 });
+  } finally {
+    fs.rmSync(passed.root, { recursive: true, force: true });
+  }
+  const crashed = verifyRun(undefined, {
+    stderr: 'node:internal\nError: browserType.launch: Executable does not exist\n    at verifyGame\n'
+  });
+  try {
+    const out = path.join(crashed.root, 'run');
+    const result = JSON.parse((await main(['verify', ...crashed.args, '--out', out, '--json'], cards, crashed)).text);
+    assertShape(result, 'verify', EXIT.FAILED);
+    assert.deepEqual(codes(result), [CODES.DELEGATE_FAILED]);
+    assert.equal(
+      result.diagnostics[0].message,
+      'verify-game.mjs exited with 1 before it wrote report.json. Error: browserType.launch: Executable does not exist'
+    );
+    assert.match(result.details.stderr, /Executable does not exist/);
+    assert.equal(result.omitted, undefined);
+  } finally {
+    fs.rmSync(crashed.root, { recursive: true, force: true });
+  }
+  const screens = verifyRun(out => ({
+    profile: 'verify-screens/1',
+    page: path.join(path.dirname(out), 'index.html'),
+    pass: false,
+    screens: [
+      { name: 'phone-small', pass: true, findings: [], engineWarnings: [], picture: path.join(out, 'phone-small.png') },
+      {
+        name: 'phone-notch',
+        pass: false,
+        findings: [
+          { check: 'fills', severity: 'warning', shown: 0.5 },
+          { check: 'inSafeArea', severity: 'error', control: 'Jump' }
+        ],
+        engineWarnings: [{ code: 'PLAY_MADE_EVERY_FRAME', message: '' }],
+        picture: path.join(out, 'phone-notch.png')
+      }
+    ]
+  }));
+  try {
+    const out = path.join(screens.root, 'run');
+    const args = [...screens.args, '--screens=phone-small,phone-notch', '--out', out, '--json'];
+    const result = JSON.parse((await main(['verify', ...args], cards, screens)).text);
+    assertShape(result, 'verify', EXIT.FAILED);
+    assert.equal(result.summary, undefined);
+    assert.deepEqual(result.diagnostics, [
+      { severity: 'error', code: CODES.VERIFY_CHECK, message: 'phone-notch: inSafeArea Jump', screen: 'phone-notch' }
+    ]);
+    assert.deepEqual(result.counts, { screens: 2, failed: 1, engineWarnings: 1 });
+    assert.deepEqual(
+      result.outputs.map(item => path.basename(item.path)),
+      ['report.json', 'phone-small.png', 'phone-notch.png']
+    );
+  } finally {
+    fs.rmSync(screens.root, { recursive: true, force: true });
   }
 });
 

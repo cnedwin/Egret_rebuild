@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/compact-cli-results.json",
+      "originRole": "First-party changelog entry for schema version 2 of the egret result object, which gives each fact once with --detail for the delegate's report, and for the Wing MCP guide search, error explanation and game check tools that the desktop package carries; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/mcp-guide.test.mjs",
+      "originRole": "First-party Node validation of the Wing MCP guide search, error explanation and game check tools against egret guide, explain and check, from the checkout and from a packaged knowledge copy with no checkout or built engine, and of the English tool descriptions; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
