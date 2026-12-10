@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Fewer synchronous storage calls in WeChat mini games, and a tap is one press in Play",
+    "body": "game.save no longer writes a value the storage already holds under its name, as the game last saved or loaded it there, so a game that saves every frame writes only when its state changes. The WeChat adapter's localStorage asks wx.getStorageInfoSync for the list of keys once, and again only after it writes, removes or clears, and reads the safe area from wx.getWindowInfo where WeChat has it. In Play, the mouse events a browser sends after a finger's tap or a pen's press no longer set the mouse button bitmasks, so one tap is one press in game.pointer.pressed and not also a press of the primary button. Checked in Node with stand-in storage, wx and events; a phone has not been run."
+  },
+  "zh": {
+    "title": "微信小游戏中减少同步存储调用，Play 中一次轻点只算一次按下",
+    "body": "如果存储里这个名字下已经是游戏上次保存或读到的同一个值，game.save 不再重复写入，每帧都保存的游戏只在状态变化时写入。微信适配器的 localStorage 只向 wx.getStorageInfoSync 取一次键列表，在写入、删除或清空之后才再取；安全区在微信提供 wx.getWindowInfo 时从它读取。在 Play 中，手指轻点或笔按下之后浏览器补发的鼠标事件不再改变鼠标按键位掩码，一次轻点只是 game.pointer.pressed 里的一次按下，不再同时算作一次主键按下。已在 Node 中用替身存储、wx 和事件检查；尚未在手机上运行。"
+  }
+}
