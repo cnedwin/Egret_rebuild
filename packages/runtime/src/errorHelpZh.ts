@@ -374,6 +374,9 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   PARAGRAPH_FONT_NOT_REGISTERED: '段落使用的字体族没有在它的字体集中注册。',
   PARAGRAPH_GLYPH_UNRESOLVED: '已注册的字体中没有段落里某个字符的字形。请添加覆盖它的字体。',
   PARAGRAPH_ELLIPSIS_DOES_NOT_FIT: '段落太窄，连省略号都放不下。',
+  PARAGRAPH_DENSITY_REDUCED: '为了不超过图像上限，段落的图像按低于所要求的密度绘制。它的 density 给出实际密度。',
+  TEXT_RASTER_DENSITY_REDUCED:
+    '为了不超过栅格上限，文字的栅格按低于所要求的密度绘制。metrics.raster.density 给出实际密度。',
   COORDINATE_TRANSFORM_SINGULAR: '路径上某个显示对象的缩放为零，所以舞台上的点没有对应的本地点。',
   TEXTURE_VIEW_REGION_IMMUTABLE: '纹理视图的区域在创建时就固定了。请另建一个视图。',
   WEBGPU_UNCAPTURED_ERROR: 'WebGPU 设备在 Host 的操作之外报告了错误。报告的内容在 cause 中。',

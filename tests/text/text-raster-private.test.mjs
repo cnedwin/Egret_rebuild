@@ -103,13 +103,60 @@ test('UNIT T19 derived signed baseline sum and density product retain the coordi
     [{...requestInput,density:4},{baselineOffset:0,lines:[{advance:1,hasInk:true,inkLeft:300000,inkTop:0,inkRight:300001,inkBottom:1}]}],
   ]){const f=fixture(input);try{failure(()=>f.issuer.createPlan(planInput),'TEXT_PLAN_INVALID',f.invocation);}finally{f.close();}}
 });
-for(const [name,w,h,accepted,expectedWidth,expectedHeight,expectedBytes]of [
-  ['edge-exact',4092,1,true,4096,5,81920],['edge-over',4093,1,false],
-  ['pixel-exact',1020,1020,true,1024,1024,4194304],['pixel-over',1021,1020,false],
+// At the requested density a raster that fits keeps it. One that would pass 4096 on an edge or 1048576 pixels is drawn
+// at the largest whole number of 256ths below the request at which it fits, never one that leaves an em of fewer than
+// 12 raster pixels; past that floor the ceilings refuse it with their own message. Request density 1, font size 16
+// (floor 0.75) unless a row says otherwise.
+for(const [name,w,h,expected,fontSize=16]of [
+  ['edge-exact',4092,1,{width:4096,height:5,byteLength:81920,density:1}],
+  ['edge-over-lowered',4093,1,{width:4082,height:5,byteLength:81640,density:255/256}],
+  ['pixel-exact',1020,1020,{width:1024,height:1024,byteLength:4194304,density:1}],
+  ['pixel-over-lowered',1021,1020,{width:1022,height:1021,byteLength:4173848,density:255/256}],
+  ['edge-at-floor',5456,1,{width:4096,height:5,byteLength:81920,density:0.75}],
+  ['edge-past-floor',5457,1,'Raster edge limit'],
+  ['pixel-past-floor',1400,1400,'Raster pixel limit'],
+  ['em-already-at-floor',4093,1,'Raster edge limit',12],
+  ['em-below-floor',4093,1,'Raster edge limit',10],
 ])test(`UNIT T40 frozen reachable raster ${name}`,()=>{
-  const f=fixture();const input={baselineOffset:0,lines:[{advance:8,hasInk:true,inkLeft:0,inkTop:0,inkRight:w,inkBottom:h}]};
-  try{if(accepted){const raster=f.issuer.createPlan(input).metrics.raster;assert.equal(raster.width,expectedWidth);assert.equal(raster.height,expectedHeight);assert.equal(raster.byteLength,expectedBytes);}
-    else failure(()=>f.issuer.createPlan(input),'TEXT_REQUEST_LIMIT',f.invocation);}finally{f.close();}
+  const f=fixture({...requestInput,fontSize});const input={baselineOffset:0,lines:[{advance:8,hasInk:true,inkLeft:0,inkTop:0,inkRight:w,inkBottom:h}]};
+  try{if(typeof expected==='object'){const plan=f.issuer.createPlan(input),raster=plan.metrics.raster;
+      assert.deepEqual({width:raster.width,height:raster.height,byteLength:raster.byteLength,density:raster.density},expected);
+      assert.equal(plan.request.density,1,'the request keeps the density it asked for');}
+    else{const error=failure(()=>f.issuer.createPlan(input),'TEXT_REQUEST_LIMIT',f.invocation);
+      assert.equal(error.cause.message,expected);assert.equal(readIssuedTextRasterPlan(f.issuer),undefined);}}finally{f.close();}
+});
+// An independent restatement of the rule, swept over signed, fractional and pixel-bound inks at several densities.
+function rasterAt([left,top,right,bottom],density){
+  const pixelLeft=Math.floor(left*density)-2,pixelTop=Math.floor(top*density)-2;
+  return {pixelLeft,pixelTop,width:Math.ceil(right*density)+2-pixelLeft,height:Math.ceil(bottom*density)+2-pixelTop};
+}
+const fitsCeilings=raster=>raster.width<=4096&&raster.height<=4096&&raster.width*raster.height<=1048576;
+function loweredDensity(ink,density,fontSize){
+  if(fitsCeilings(rasterAt(ink,density)))return density;
+  for(let step=Math.ceil(density*256)-1;step>=Math.ceil(12*256/fontSize);step--)if(fitsCeilings(rasterAt(ink,step/256)))return step/256;
+  return undefined;
+}
+test('UNIT T40 a lowered density is the largest fitting 256th at or above the 12-pixel em floor',()=>{
+  const cases=[
+    [[0,0,4093,1],1,16],[[-1.5,-3.25,6000.5,7.75],1.5,20],[[-100,-50,3000,2000],2,64],[[0,0,20000,30],4,512],
+    [[10.3,0,9000.7,12],3,48],[[0,0,1021,1020],1,16],[[-7,-900,2047.5,900],2.5,24],[[0,0,700,700],4,30],
+  ];
+  for(const [ink,density,fontSize]of cases){
+    const expected=loweredDensity(ink,density,fontSize);
+    assert.ok(expected!==undefined&&expected<density,JSON.stringify([ink,density]));
+    const f=fixture({...requestInput,density,fontSize});
+    try{const [left,top,right,bottom]=ink;
+      const raster=f.issuer.createPlan({baselineOffset:0,lines:[{advance:1,hasInk:true,inkLeft:left,inkTop:top,inkRight:right,inkBottom:bottom}]}).metrics.raster;
+      const at=rasterAt(ink,expected);
+      assert.deepEqual(raster,{...at,byteLength:4*at.width*at.height,density:expected,x:at.pixelLeft/expected,y:at.pixelTop/expected,
+        logicalWidth:at.width/expected,logicalHeight:at.height/expected},JSON.stringify([ink,density]));
+      assert.ok(fontSize*raster.density>=12,'the em keeps at least 12 raster pixels');
+      assert.ok(Number.isInteger(raster.density*256),'a whole number of 256ths');}finally{f.close();}
+  }
+  // Past the floor nothing is lowered further: the ceilings refuse at the floor.
+  const f=fixture({...requestInput,density:4,fontSize:512});
+  try{const error=failure(()=>f.issuer.createPlan({baselineOffset:0,lines:[{advance:1,hasInk:true,inkLeft:0,inkTop:0,inkRight:200000,inkBottom:1}]}),'TEXT_REQUEST_LIMIT',f.invocation);
+    assert.equal(error.cause.message,'Raster edge limit');assert.equal(loweredDensity([0,0,200000,1],4,512),undefined);}finally{f.close();}
 });
 
 test('UNIT T37 frozen metadata proposal and delivery/retirement transfers count once',()=>{

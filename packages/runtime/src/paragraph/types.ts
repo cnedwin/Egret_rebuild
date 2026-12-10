@@ -133,6 +133,11 @@ export interface ParagraphRaster {
   /** Logical placement of the density-scaled image, including signed ink bearings. */
   readonly offsetX: number;
   readonly offsetY: number;
+  /**
+   * Image pixels per stage unit, when the provider drew the image at a lower density than the request's so that it
+   * fits its image limits. Omitted means the request's; more than the request's is refused.
+   */
+  readonly density?: number;
 }
 export interface ParagraphProvider {
   /** Immutable backend identity. Fixed providers also include their immutable fonts. */
@@ -159,6 +164,7 @@ export interface PreparedParagraph {
   readonly metrics: ParagraphMetrics;
   readonly offsetX: number;
   readonly offsetY: number;
+  /** Image pixels per stage unit: the request's, or lower when the provider lowered it to fit its image limits. */
   readonly density: number;
 }
 declare const cacheBrand: unique symbol;

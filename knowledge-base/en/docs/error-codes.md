@@ -710,6 +710,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `PARAGRAPH_BACKEND_UNAVAILABLE` | The backend of a paragraph is not available here. |
 | `PARAGRAPH_BUILD_REFUSED` | The build of a paragraph was refused. |
 | `PARAGRAPH_CANCELLED` | A paragraph was cancelled. |
+| `PARAGRAPH_DENSITY_REDUCED` | A paragraph's image was drawn at a lower density than asked, to fit the image limits. Its density says how low. |
 | `PARAGRAPH_DISPOSED` | A paragraph was disposed and takes nothing more. |
 | `PARAGRAPH_ELLIPSIS_DOES_NOT_FIT` | The paragraph is too narrow to hold even its ellipsis. |
 | `PARAGRAPH_FACTORY_REQUIRED` | A paragraph is made by its factory function, not with new. |
@@ -1058,6 +1059,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `TEXT_EDIT_VALUE` | The value given to a text edit is not valid. |
 | `TEXT_MEASURE_FAILED` | The measure of text failed. The cause is in cause. |
 | `TEXT_PROVIDER_INVALID` | The provider given to text is not valid. |
+| `TEXT_RASTER_DENSITY_REDUCED` | A text's raster was drawn at a lower density than asked, to fit the raster limits. metrics.raster.density says how low. |
 | `TEXT_RASTER_FAILED` | The raster of text failed. The cause is in cause. |
 | `TEXT_RASTER_RESULT_INVALID` | The raster result given to text is not valid. |
 | `TEXT_REQUEST_INVALID` | The request given to text is not valid. |
