@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/text-oversize-density-7-1-1.json",
+      "originRole": "First-party changelog entry for drawing text and canvas paragraphs too large for one raster at a lower, reported density instead of refusing them; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/text/text-oversize-density.test.mjs",
+      "originRole": "First-party Node validation, through the public text and paragraph entries, a genuine Engine and the Canvas text and paragraph providers over test-owned Canvas stand-ins, of the lowered density at which text too large for one raster is drawn, its placement, its diagnostics, the provider density a paragraph cache accepts, and the refusal past the 12-pixel em floor; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

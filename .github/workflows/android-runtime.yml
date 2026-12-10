@@ -148,6 +148,10 @@ jobs:
               cp "$aab" "$RUNNER_TEMP/local-release/game-trimmed-release.aab"
             fi
           done
+      - name: Check 16 KB page alignment of the Android products
+        run: |
+          node runtime-sdk/android/player/check-page-alignment.mjs "$RUNNER_TEMP"/apk/*.apk "$RUNNER_TEMP"/apk/*.aar \
+            "$RUNNER_TEMP"/local-release/*.apk "$RUNNER_TEMP"/local-release/*.aab
       - name: Record digests of the validated Android products
         run: |
           cd "$RUNNER_TEMP"

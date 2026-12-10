@@ -136,6 +136,7 @@ export function planVendor(entries) {
 export function agentKitFiles() {
   const files = [
     ['tools/egret.mjs', 'egret/tools/egret.mjs'],
+    ['tools/egret-result.mjs', 'egret/tools/egret-result.mjs'],
     ['tools/egret-guide.mjs', 'egret/tools/egret-guide.mjs'],
     ['tools/egret-notes.mjs', 'egret/tools/egret-notes.mjs'],
     ['tools/egret-check.mjs', 'egret/tools/egret-check.mjs'],

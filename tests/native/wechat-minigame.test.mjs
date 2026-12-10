@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PAGE_NAMES,
   assetFiles,
+  bundleGame,
   exportWechat,
   gameScript,
   readImportMap,
@@ -833,4 +834,35 @@ test('WX15 localStorage asks wx for its keys once, and again only after it write
   // Once for the first reads, and once after each of the write, the removal and the clear.
   assert.equal(world.calls.getStorageInfoSync, 4);
   assert.deepEqual([...world.storage.keys()], ['wx-own']);
+});
+
+// Break caught: every export failing on Windows with "The page has no import map entry for C:\...\src\main.mjs",
+// because esbuild hands the plugins the entry point as an absolute path, which there begins with a drive letter and so
+// looks like a bare module name.
+test('WX16 the entry point is never looked up in the import map, whatever its absolute path begins with', async () => {
+  const dir = gameFolder();
+  // A stand-in for esbuild that resolves as esbuild does on Windows: the entry point first, then the game's imports.
+  const esbuild = {
+    build: async options => {
+      const resolvers = [];
+      options.plugins[0].setup({ onResolve: (o, f) => resolvers.push([o.filter, f]), onLoad: () => {} });
+      const resolve = args => {
+        for (const [filter, f] of resolvers) if (filter.test(args.path)) return f(args) ?? { path: args.path };
+        return { path: args.path };
+      };
+      const entry = resolve({ path: 'C:\\game\\src\\main.mjs', kind: 'entry-point', importer: '' });
+      const engine = resolve({ path: '@egret/engine', kind: 'import-statement', importer: entry.path });
+      assert.throws(
+        () => resolve({ path: 'left-pad', kind: 'import-statement', importer: entry.path }),
+        /no import map entry for left-pad/
+      );
+      return { outputFiles: [{ text: JSON.stringify([entry.path, engine.path]) }], warnings: [] };
+    }
+  };
+  try {
+    const { code } = await bundleGame({ esbuild, gameDir: dir, entry: 'src/main.mjs' });
+    assert.deepEqual(JSON.parse(code), ['C:\\game\\src\\main.mjs', path.join(dir, 'vendor', 'engine.js')]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

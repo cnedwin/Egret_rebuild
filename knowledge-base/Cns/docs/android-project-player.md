@@ -47,6 +47,35 @@ bundletool install-apks --apks=out/herbarium-v1/game-v1.apks
 
 Android、iOS 与鸿蒙共用的有界 2D 入口见 [跨平台原生游戏](native-portable-project.md)。
 
+## 检查 16 KB 页面兼容性
+
+Google Play 要求以 Android 15（API 35）及以上版本为目标的应用能在使用 16 KB 内存页的 64 位设备上运行。截至 2026 年 12 月，Android 指南说明自 2027 年 2 月 1 日起，不支持 16 KB 页面的应用更新将无法发布。64 位库须满足两点：每个 `PT_LOAD` 段至少按 16 KB 对齐；`PT_GNU_RELRO` 段不得结束在仍含可写数据的 16 KB 页内。APK 中不压缩存储的库还须从 16 KB 偏移处开始，因为 Android 直接从 APK 映射该库。[Android 16 KB 页面大小](https://developer.android.com/guide/practices/page-sizes)
+
+`runtime-sdk/android/player/check-page-alignment.mjs` 只依赖 Node 检查上述条件，无需 NDK 或 Build Tools。它接受 APK、AAB、AAR 文件以及目录（例如解包后的 APK），读取全部 `arm64-v8a` 和 `x86_64` 库，解压压缩条目并校验 CRC-32，每个库输出一行结果。`--json` 输出供脚本使用的报告。全部库通过时退出码为 0；有库不合格，或输入中没有 64 位库时为 1；输入不是可读的 APK、AAB、AAR 或目录时为 2。
+
+```sh
+node runtime-sdk/android/player/check-page-alignment.mjs out/herbarium-v1/build/outputs/apk/release/EgretGame-release.apk out/herbarium-v1/build/outputs/bundle/release/EgretGame-release.aab
+node runtime-sdk/android/player/check-page-alignment.mjs --json out/egret-player.aar
+```
+
+Android Runtime SDK 工作流检查其构建的播放器 AAR、示例与游戏 APK 以及发行 AAB。RSDK 开发者预览工作流检查它用 Android 工具包构建的 AAR 和两个游戏 APK。
+
+当前构建配置如下：
+
+- AAR 与示例构建器使用 NDK r27c 的 clang 和 `-Wl,-z,max-page-size=16384` 链接 `libegret_player.so` 与 `libegret_sample.so`。Rust 运行时以静态库形式链接在其中，因此这一步链接决定库的布局。Android 指南针对 NDK r27 及更早版本还列出 `-Wl,-z,common-page-size=16384`。当前构建未传入该参数，该参数所针对的问题由检查器的 RELRO 条件覆盖。
+- V8 脚本宿主使用 Javet 库。它是来自 Maven Central 的预编译归档，SHA-256 固定在 `runtime-sdk/android/v8-provenance.json` 中，布局由上游构建决定。`llvm-strip --strip-unneeded` 只移除符号，保留程序头。
+- 应用模板使用 Android Gradle Plugin 8.9.1，AGP 8.5.1 及以上版本把不压缩的库存放在 16 KB 偏移处。发行 APK 默认不压缩库；指定 `-PegretApkPackaging=compact` 时库被压缩，安装时再解压。AAB 保持库不压缩；Android Runtime SDK 工作流确认发行 AAB 请求 `PAGE_ALIGNMENT_16K`，且发行 APK 通过 `zipalign -c -P 16 4`。
+- 第一方原生源码未使用 `PAGE_SIZE`、`getpagesize` 或 `mmap`。
+
+NDK r28 及以上版本默认生成 16 KB 对齐的库，并在 64 位 ABI 上不定义 `PAGE_SIZE`。当前链接步骤已传入对齐参数，源码也未使用 `PAGE_SIZE`，因此目前满足要求无需 r28。r28 的价值在于提供默认保障：今后新增的链接步骤即使遗漏该参数也能对齐。更换 NDK 还会改变 AAR 中打包的 NDK 声明，以及工作流和本文固定的版本，并需要重新进行设备验证。建议在下次计划升级 NDK 时采用 r28，届时由检查器确认库的布局仍然合规。
+
+以上检查只针对文件，在 16 KB 页面系统上的启动验证仍待完成。步骤如下：
+
+1. 在 Apple 芯片 Mac 等 ARM64 主机上，通过 Android Studio 的 SDK Manager 安装 Android 15 或更高版本的 **Google APIs Experimental 16 KB Page Size ARM 64 v8a System Image**，并用它创建虚拟设备。播放器只提供 `arm64-v8a` 库。部分 Pixel 8 和 Pixel 9 系列手机也可通过开发者选项 **Boot with 16KB page size** 以 16 KB 页面启动。
+2. 启动设备，确认 `adb shell getconf PAGE_SIZE` 输出 `16384`。
+3. 分别安装并打开用裁剪 V8、标准 V8 和系统 WebView AAR 构建的调试 APK，以及一个用 `-PegretApkPackaging=compact` 构建的发行 APK。逐一确认游戏能绘制并响应输入，`adb logcat` 中没有 `libegret_player.so` 或 Javet 库的链接器错误，且应用启动时 Android 未显示页面大小兼容模式提示。
+4. 将这次运行作为新的设备记录保存到 `verification/devices/`。
+
 ## 导出自己的游戏项目
 
 将游戏目录的完整路径传给 `--project`，项目可放在引擎仓库之外。游戏的 `project.json` 声明逻辑舞台尺寸、本地 HTML 入口、JS 或 TS 脚本、随包图片及其他文件。下面的清单可以运行一个只画矩形、无需额外资源的游戏。

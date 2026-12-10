@@ -48,10 +48,29 @@ const floor = Math.floor;
 const ceil = Math.ceil;
 const min = Math.min;
 const max = Math.max;
+const sqrt = Math.sqrt;
 const weakGet = WeakMap.prototype.get;
 const weakSet = WeakMap.prototype.set;
 const issuers = new WeakMap<object, IssuerState>();
 const plans = new WeakMap<object, IssuerState>();
+
+/** Ceilings on the raster actually allocated, at whatever density it is drawn. */
+const MAX_EDGE = 4096;
+const MAX_PIXELS = 1048576;
+const MAX_BYTES = 4194304;
+/** Raster pixels of antialiasing guard on each side of the ink. */
+const GUARD = 2;
+/** A lowered density is a whole number of these steps per stage unit. */
+const DENSITY_STEPS = 256;
+/** A lowered density still gives the em of the font at least this many raster pixels. */
+const MIN_EM_PIXELS = 12;
+
+interface RasterEdges {
+  readonly pixelLeft: number;
+  readonly pixelTop: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 function invalid(invocation: TextValueInvocation, message: string): never {
   throw createTextValueFailure(invocation, 'TEXT_PLAN_INVALID', new TypeFault(message));
@@ -75,6 +94,66 @@ function bounds(
   const width = coordinate(right - left, invocation, 'Bounds width');
   const height = coordinate(bottom - top, invocation, 'Bounds height');
   return freeze({ x: left, y: top, width, height });
+}
+/** Guarded pixel edges of an ink union at a density, each checked against the coordinate envelope. */
+function rasterEdges(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  density: number,
+  invocation: TextValueInvocation
+): RasterEdges {
+  // Keep the original union endpoints rather than reconstructing right/bottom from widths.
+  const scaledLeft = coordinate(left * density, invocation, 'Scaled ink left');
+  const scaledTop = coordinate(top * density, invocation, 'Scaled ink top');
+  const scaledRight = coordinate(right * density, invocation, 'Scaled ink right');
+  const scaledBottom = coordinate(bottom * density, invocation, 'Scaled ink bottom');
+  const pixelLeft = coordinate(floor(scaledLeft) - GUARD, invocation, 'Raster left');
+  const pixelTop = coordinate(floor(scaledTop) - GUARD, invocation, 'Raster top');
+  const pixelRight = coordinate(ceil(scaledRight) + GUARD, invocation, 'Raster right');
+  const pixelBottom = coordinate(ceil(scaledBottom) + GUARD, invocation, 'Raster bottom');
+  return { pixelLeft, pixelTop, width: pixelRight - pixelLeft, height: pixelBottom - pixelTop };
+}
+function withinCeilings(edges: RasterEdges): boolean {
+  const { width, height } = edges;
+  return (
+    safeInteger(width) &&
+    safeInteger(height) &&
+    width > 0 &&
+    height > 0 &&
+    width <= MAX_EDGE &&
+    height <= MAX_EDGE &&
+    width * height <= MAX_PIXELS
+  );
+}
+/**
+ * The density to draw an ink union at when the requested one passes a ceiling: the largest whole number of 256ths
+ * below the request at which the raster fits, but none that leaves the em fewer than 12 raster pixels. A request whose
+ * em is already that small is not lowered. When nothing fits, the floor is returned and the ceilings refuse it there.
+ */
+function lowerDensity(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  requested: number,
+  fontSize: number,
+  invocation: TextValueInvocation
+): number {
+  const lowest = ceil((MIN_EM_PIXELS * DENSITY_STEPS) / fontSize);
+  const highest = ceil(requested * DENSITY_STEPS) - 1;
+  if (lowest > highest) return requested;
+  // A raster spans at least the ink times the density plus both guards, so no density above this bound can fit.
+  const spanX = right - left,
+    spanY = bottom - top;
+  const bound = min((MAX_EDGE - 2 * GUARD) / spanX, (MAX_EDGE - 2 * GUARD) / spanY, sqrt(MAX_PIXELS / (spanX * spanY)));
+  // Edge widths are not monotonic in the density, so every step below the bound is tried in turn.
+  for (let step = min(highest, floor(bound * DENSITY_STEPS) + 1); step >= lowest; step--) {
+    const density = step / DENSITY_STEPS;
+    if (withinCeilings(rasterEdges(left, top, right, bottom, density, invocation))) return density;
+  }
+  return lowest / DENSITY_STEPS;
 }
 function issuerState(value: TextRasterPlanIssuer): IssuerState {
   const state = apply(weakGet, issuers, [value]) as IssuerState | undefined;
@@ -191,24 +270,28 @@ function createPlan(state: IssuerState, input: TextPlanInput): TextRasterPlan {
       : logicalBounds;
     let raster: TextRasterPlacement | undefined;
     if (hasAnyInk) {
-      const density = request.density;
-      // Keep the original union endpoints rather than reconstructing right/bottom from widths.
-      const scaledLeft = coordinate(unionLeft * density, invocation, 'Scaled ink left');
-      const scaledTop = coordinate(unionTop * density, invocation, 'Scaled ink top');
-      const scaledRight = coordinate(unionRight * density, invocation, 'Scaled ink right');
-      const scaledBottom = coordinate(unionBottom * density, invocation, 'Scaled ink bottom');
-      const pixelLeft = coordinate(floor(scaledLeft) - 2, invocation, 'Raster left');
-      const pixelTop = coordinate(floor(scaledTop) - 2, invocation, 'Raster top');
-      const pixelRight = coordinate(ceil(scaledRight) + 2, invocation, 'Raster right');
-      const pixelBottom = coordinate(ceil(scaledBottom) + 2, invocation, 'Raster bottom');
-      const width = pixelRight - pixelLeft;
-      const height = pixelBottom - pixelTop;
-      if (!safeInteger(width) || !safeInteger(height) || width <= 0 || height <= 0 || width > 4096 || height > 4096)
+      let density = request.density;
+      let edges = rasterEdges(unionLeft, unionTop, unionRight, unionBottom, density, invocation);
+      if (!withinCeilings(edges)) {
+        // Too large at the requested density: draw it at a lower one, which the placement reports.
+        density = lowerDensity(unionLeft, unionTop, unionRight, unionBottom, density, request.fontSize, invocation);
+        edges = rasterEdges(unionLeft, unionTop, unionRight, unionBottom, density, invocation);
+      }
+      const { pixelLeft, pixelTop, width, height } = edges;
+      // The ceilings stay hard limits on the allocation, at the density drawn.
+      if (
+        !safeInteger(width) ||
+        !safeInteger(height) ||
+        width <= 0 ||
+        height <= 0 ||
+        width > MAX_EDGE ||
+        height > MAX_EDGE
+      )
         limit(invocation, 'Raster edge limit');
       const pixels = width * height;
-      if (!safeInteger(pixels) || pixels > 1048576) limit(invocation, 'Raster pixel limit');
+      if (!safeInteger(pixels) || pixels > MAX_PIXELS) limit(invocation, 'Raster pixel limit');
       const byteLength = 4 * pixels;
-      if (!safeInteger(byteLength) || byteLength > 4194304) limit(invocation, 'Raster byte limit');
+      if (!safeInteger(byteLength) || byteLength > MAX_BYTES) limit(invocation, 'Raster byte limit');
       const x = coordinate(pixelLeft / density, invocation, 'Raster x');
       const y = coordinate(pixelTop / density, invocation, 'Raster y');
       const logicalWidth = coordinate(width / density, invocation, 'Raster logical width');

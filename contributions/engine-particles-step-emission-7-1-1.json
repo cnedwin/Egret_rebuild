@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-particles-step-emission-7-1-1.json",
+      "originRole": "First-party changelog entry for Engine 7.1.1 particles: emission spread over the step of an update with each particle aged, moved and placed along the emitter's way for the rest of the step, and mesh arrays kept between updates by emitters and trails; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

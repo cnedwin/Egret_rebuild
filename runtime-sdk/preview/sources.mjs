@@ -115,7 +115,7 @@ for (const file of ['v8-dependencies.mjs', 'v8-provenance.json', 'src/chunk_base
   'network/install.mjs', 'network/licenses/Java-WebSocket-1.6.0.LICENSE', 'network/licenses/slf4j-2.0.13.LICENSE',
   'network/src/org/egret/runtime/network/PlayerNetwork.java']) android.add('runtime-sdk/android/' + file);
 for (const file of ['AndroidManifest.xml', 'app-resources.mjs', 'build-aar.mjs', 'bundle-v8.mjs', 'channel-libraries.mjs',
-  'compare-release-apks.mjs', 'create-app.mjs', 'export-project.mjs', 'proguard.txt', 'stage-revision.mjs',
+  'check-page-alignment.mjs', 'compare-release-apks.mjs', 'create-app.mjs', 'export-project.mjs', 'proguard.txt', 'stage-revision.mjs',
   'sync-debug.mjs', 'v8-profile.mjs', 'pack-build-kit.mjs', 'build-kit-dependencies.mjs',
   'verify-build-kit.mjs', 'handoff.mjs', 'prepare-original5.mjs', 'original5-abi.mjs']) android.add('runtime-sdk/android/player/' + file);
 // The Android source kit can itself assemble a detached offline receiver kit.
