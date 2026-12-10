@@ -67,6 +67,14 @@ export function createGpuFixture({ enforceBudget = true } = {}) {
         getBindGroupLayout(index) { assert.equal(this, value); log('layout', kind, index); return layout; } };
       const p = { ...d, descriptor, value }; pipelines.push(p); log('pipeline', p); return p.promise;
     },
+    // A pipeline returned at once: a shared Host makes one that repeats a region in the frame that first draws it.
+    createRenderPipeline(descriptor) {
+      assert.equal(this, device); const stride = descriptor.vertex.buffers[0].arrayStride;
+      const kind = descriptor.depthStencil ? 'scene' : stride === 16 ? 'image' : stride === 32 ? 'textured' : 'rect';
+      const layout = { kind }, value = { kind, descriptor,
+        getBindGroupLayout(index) { assert.equal(this, value); log('layout', kind, index); return layout; } };
+      log('lazyPipeline', value); return value;
+    },
     createSampler(descriptor) { assert.equal(this, device); log('sampler', descriptor); return sampler; },
     createTexture(descriptor) {
       assert.equal(this, device); log('beforeTexture', descriptor);
