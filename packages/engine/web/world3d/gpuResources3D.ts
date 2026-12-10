@@ -44,6 +44,8 @@ export interface GeometryGpu3D {
 }
 interface BufferEntry {
   buffer: WebGLBuffer;
+  /** The attribute last uploaded. A replacement counts its own versions from the start, so a version alone cannot tell. */
+  source: Attribute3D | undefined;
   version: number;
   byteLength: number;
 }
@@ -302,13 +304,14 @@ export class GpuResources3D {
 
   // ---- geometry ----------------------------------------------------------------
   private upload(target: number, entry: BufferEntry, attribute: Attribute3D): void {
-    if (entry.version === attribute.version) return;
+    if (entry.source === attribute && entry.version === attribute.version) return;
     const gl = this.#gl,
       data = attribute.data;
     gl.bindBuffer(target, entry.buffer);
     if (entry.byteLength === data.byteLength) gl.bufferSubData(target, 0, data);
     else gl.bufferData(target, data, attribute.dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
     entry.byteLength = data.byteLength;
+    entry.source = attribute;
     entry.version = attribute.version;
   }
   private glType(data: ArrayBufferView): number {
@@ -356,12 +359,16 @@ export class GpuResources3D {
     if (entry && entry.version === geometry.version && entry.layoutVersion === geometry.layoutVersion) {
       // Attribute data may still have changed through Attribute3D.touch().
       let stale = false;
-      for (const [name, buffer] of entry.buffers)
-        if (geometry.getAttribute(name)?.version !== buffer.version) {
+      for (const [name, buffer] of entry.buffers) {
+        const attribute = geometry.getAttribute(name);
+        if (attribute !== buffer.source || attribute?.version !== buffer.version) {
           stale = true;
           break;
         }
-      if (!stale && (!entry.index || entry.index.version === geometry.index?.version)) return entry;
+      }
+      const index = geometry.index;
+      if (!stale && (!entry.index || (entry.index.source === index && entry.index.version === index?.version)))
+        return entry;
     }
     if (!entry) {
       const vao = gl.createVertexArray();
@@ -392,12 +399,13 @@ export class GpuResources3D {
         }
         continue;
       }
-      if (!buffer) entry.buffers.set(name, (buffer = { buffer: this.buffer(), version: -1, byteLength: -1 }));
+      if (!buffer)
+        entry.buffers.set(name, (buffer = { buffer: this.buffer(), source: undefined, version: -1, byteLength: -1 }));
       this.upload(gl.ARRAY_BUFFER, buffer, attribute);
     }
     const index = geometry.index;
     if (index) {
-      entry.index ??= { buffer: this.buffer(), version: -1, byteLength: -1 };
+      entry.index ??= { buffer: this.buffer(), source: undefined, version: -1, byteLength: -1 };
       // Element buffers are vertex-array state: upload with the array bound.
       gl.bindVertexArray(entry.vao);
       this.upload(gl.ELEMENT_ARRAY_BUFFER, entry.index, index);
@@ -488,6 +496,7 @@ export class GpuResources3D {
     const wire = {
       vao,
       buffer,
+      source: undefined,
       version: geometry.version,
       byteLength: lines.byteLength,
       count: lines.length,

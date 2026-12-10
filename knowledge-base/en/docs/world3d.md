@@ -237,6 +237,8 @@ Before a pipeline is made, its buffers and attributes are counted against the de
 
 Positions are written as they are. The surface and skin streams are packed from the attributes: when an attribute changes, through `touch()` or by being replaced, only that attribute is packed into the records again, and the stream is written whole. To do so the renderer keeps a copy of a stream's records once the stream has changed, or from the start when one of its attributes is `dynamic`. A geometry that never changes keeps no copy, and the first change of a stream without one packs all of it. Integer attributes are mapped to floats as before. An attribute with fewer components than its shader input reads 0 for the missing ones and 1 for a missing fourth, as WebGL2 reads it.
 
+Both renderers upload an attribute given by `setAttribute`, or an index given by `setIndex`, whatever its version. A new attribute counts its versions from the start, so it can carry the version of the one it replaces; WebGL2 compared the version alone before and kept the old data on the GPU when the two matched.
+
 Interleaving costs CPU time when a large mesh changes. `node tools/bench-world3d-uploads.mjs` draws, on a stand-in device in Node that copies every buffer write as a browser copies it to staging memory, one mesh of 1,048,576 vertices with every attribute and one instanced mesh of 262,144 instances with colors. The table gives the median `render()` time of 31 renders after each change, and the bytes written, on one computer with Node 26.7.0, before and after this layout:
 
 | Change | Before | After |

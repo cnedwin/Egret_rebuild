@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  Attribute3D,
   InstancedMesh3D,
   Mesh3D,
   Object3D,
@@ -293,6 +294,46 @@ test('WebGL2 uploads only the changed instance stream and preserves raw edits', 
   const uploads = observeWebGL2Uploads(gl, mesh);
   try {
     assertInstanceStreamUploads(mesh, () => renderer.render(scene, camera), uploads);
+  } finally {
+    fixture.dispose();
+  }
+});
+
+test('WebGL2 uploads a replaced attribute or index whose version equals the one it replaces', () => {
+  const fixture = shaderPreparationFixture({ parallel: false });
+  const { renderer, gl, mesh } = fixture;
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({ fov: 45, aspect: 1 });
+  camera.setPosition(0, 0, 6).lookAt(0, 0, 0);
+  scene.addChild(camera);
+  scene.addChild(mesh);
+  const uploaded = [];
+  gl.bufferData = (_target, data) => uploaded.push(data);
+  gl.bufferSubData = (_target, _offset, data) => uploaded.push(data);
+  try {
+    assert.equal(renderer.render(scene, camera), true);
+    const geometry = mesh.geometry,
+      uv = geometry.getAttribute('uv'),
+      index = geometry.index;
+    assert.ok(uploaded.includes(uv.data) && uploaded.includes(index.data));
+    // A new attribute counts its own versions from the start, so it can carry the version of the one it replaces.
+    const replacement = new Attribute3D(
+      uv.data.map(value => 1 - value),
+      uv.itemSize
+    );
+    assert.equal(replacement.version, uv.version);
+    geometry.setAttribute('uv', replacement);
+    geometry.setIndex(Uint16Array.from(index.data).reverse());
+    const replacedIndex = geometry.index;
+    assert.equal(replacedIndex.version, index.version);
+    uploaded.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.ok(uploaded.includes(replacement.data), 'the replaced uv reaches its buffer');
+    assert.ok(uploaded.includes(replacedIndex.data), 'the replaced index reaches its buffer');
+    uploaded.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.equal(uploaded.includes(replacement.data), false, 'an unchanged attribute is not uploaded again');
+    assert.equal(uploaded.includes(replacedIndex.data), false, 'an unchanged index is not uploaded again');
   } finally {
     fixture.dispose();
   }
