@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1661 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1665 exports; 42 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1722,8 +1722,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserTextDownloadOptions` | interface |  |
 | `BrowserTextFile` | interface | A text file explicitly chosen by the player. |
 | `BrowserTextFileOptions` | interface |  |
+| `BrowserWakeLock` | interface | The screen kept awake while asked: `keepAwake(true)` asks, `keepAwake(false)` lets it go, `dispose` ends it. |
+| `BrowserWakeLockOptions` | interface | The page whose screen is kept awake. |
+| `BrowserWakeLockStatus` | type | What keeping the screen awake has come to. |
 | `BundleCache` | interface | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
 | `createBrowserImageTextureProvider` | function | An asset provider that reads bytes with `readBytes` and decodes them with the browser. |
+| `createBrowserWakeLock` | function | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
 | `createTouchButton` | function | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | function | A stick that appears where a finger lands in its zone of `element` and follows it. |
 | `decodeBrowserImage` | function | Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. |

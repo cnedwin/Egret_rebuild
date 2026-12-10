@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/play-keep-awake.json",
+      "originRole": "First-party changelog entry for keeping the screen awake from Play, the browser kit and the WeChat mini game adapter; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/web/platform/BrowserWakeLock.ts",
+      "originRole": "First-party screen wake lock of a page for the browser kit: one request within the call, release while the page is hidden, a new request when it is shown, and a status read instead of a thrown refusal; independently authored with AI assistance; Apache-2.0. Uses the standard Screen Wake Lock API of the browser only; no third-party code or dependency.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/browser-wake-lock.test.mjs",
+      "originRole": "First-party Node tests of the browser kit wake lock against a document and a navigator the test owns and passes in, with the strict consumer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/native/wechat-keep-awake.test.mjs",
+      "originRole": "First-party Node tests of navigator.wakeLock in the WeChat mini game adapter, run in a context that holds a stand-in wx, and of the browser kit wake lock given the adapter's page; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/play-keep-awake-browser.mjs",
+      "originRole": "First-party browser fixture of Play's keepAwake, restart and dispose against a wake lock the fixture scripts in a real page; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/types/wake-lock.json",
+      "originRole": "First-party compiler configuration of the strict consumer of the wake lock; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/types/wake-lock.ts",
+      "originRole": "First-party strict TypeScript consumer of the browser kit wake lock and of Play's keepAwake, with six refused misuses; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -18,6 +18,7 @@
 | `localStorage` | `wx` 存储，每个键加前缀 `ls:`。某个键是否存在，从 `wx.getStorageInfoSync` 给出的键列表判断；这个列表只取一次，游戏写入、删除或清空之后才再取。 |
 | `AudioContext` | `wx.createWebAudioContext()`，`decodeAudioData` 同时返回 Promise。 |
 | `visibilitychange` | `wx.onShow` 和 `wx.onHide`。 |
+| `navigator.wakeLock`，保持屏幕常亮 | 微信有 `wx.setKeepScreenOn` 时用它：有锁被持有期间屏幕保持常亮。隐藏的游戏得不到锁，已持有的锁会被释放；游戏重新显示时，Play 的 `game.keepAwake` 会再次请求。没有 `wx.setKeepScreenOn` 时就没有 `navigator.wakeLock`，`game.wakeLock` 读作 `'unavailable'`。`tests/native/wechat-keep-awake.test.mjs` 检查对 `wx` 的调用。 |
 | 透明画布下面的网页 | 见下。 |
 
 **画布下面的场景。** 游戏可以把场景画成画布下面某个元素的 CSS 背景，再把画布清成透明。小游戏的画布下面什么都没有。适配器把舞台之前那些元素的背景画到一块自己的画布上。在每个画进屏幕的帧结束时，它把背景画到游戏所画内容的下面，只混合进透明的像素。然后它把改过的游戏 WebGL 状态全部绑回去。纯色、`linear-gradient`，以及带位置和尺寸（`cover`、`contain`、长度与百分比）的图片会画出来。其他渐变和 `repeat` 不画，适配器在控制台上各提示一次。
