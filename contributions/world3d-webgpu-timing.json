@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/webGPUFrameMetrics3D.ts",
+      "originRole": "First-party work. Bounded World3D WebGPU timestamp recording and asynchronous frame and pass results, based on the W3C WebGPU query mechanism and the existing WebGL2 measurement contract. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-timing.test.mjs",
+      "originRole": "First-party work. Controlled public renderer tests of timing, missing samples, slot limits, recovery and disposal. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgpu-timing-browser.mjs",
+      "originRole": "First-party work. Local Edge check using the existing World3D scenes and the alternating schedule of a first-party diagnostic probe, with public renderer measurements, pixel comparisons and device restoration. Playwright is a development tool. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-webgpu-timing.md",
+      "originRole": "First-party work. English guide to World3D WebGPU timing, interpretation, reproduction and bounded observations. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-webgpu-timing.md",
+      "originRole": "First-party work. Chinese guide to World3D WebGPU timing, interpretation, reproduction and bounded observations. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-webgpu-timing.json",
+      "originRole": "First-party work. Bilingual changelog entry for World3D WebGPU frame timing. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-webgpu-timing.md",
+      "zh": "knowledge-base/Cns/docs/world3d-webgpu-timing.md"
+    }
+  ]
+}

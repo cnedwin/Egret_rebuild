@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Look up public signatures with egret api",
+    "body": "Use `egret api` in a built checkout to find an exact engine export or member, see its overloads and check the version. With `--project`, the query uses the game’s installed `@egret/engine` declarations. Ambiguous names and version mismatches give a diagnostic. See [signature lookup](docs/egret-api.md)."
+  },
+  "zh": {
+    "title": "用 egret api 查询公开签名",
+    "body": "在已构建的引擎仓库中使用 `egret api` 精确查找导出或成员、查看重载并核对版本。指定 `--project` 时，查询使用游戏已安装的 `@egret/engine` 声明。名称有歧义或版本不匹配时会给出诊断。详见[签名查询](docs/egret-api.md)。"
+  }
+}

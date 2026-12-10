@@ -74,9 +74,9 @@ Directional and spot lights can cast shadows. Up to four shadow lights share one
 
 `Mesh3D` pairs a geometry with one material or one material per group. `InstancedMesh3D` draws one geometry many times with per-instance matrices and optional RGB or RGBA colors. `Sprite3D` is a camera-facing quad.
 
-For `InstancedMesh3D`, `count` selects the active prefix of the instance arrays. Changing `count` refreshes the aggregate culling bounds, even when no transforms have changed. Both renderers upload the active prefix of the matrix and color data, and of a crowd's animation data, when it extends past the range uploaded for this data revision. The buffer is sized for the whole capacity, so a larger `count` later writes into it rather than making it again; WebGL2 fills it from the whole array when it makes it, and WebGPU writes only the active prefix. Shrinking and growing within the uploaded range can reuse it. Increment `instanceVersion` after editing the arrays directly.
+For `InstancedMesh3D`, `count` selects the active prefix and changes to it refresh the aggregate culling bounds. Buffers are sized for the full capacity. WebGL2 fills them on creation and tracks the uploaded prefix per stream. WebGPU initially writes the active rows and can append newly visible rows without reallocating. Shrinking and growing within an unchanged, uploaded prefix reuses it.
 
-The built-in `setMatrixAt` and `setTransformAt` methods invalidate the matrix upload. `setColorAt` invalidates the color upload. Set constant colors when constructing the mesh to keep the color buffer resident as transforms change. Bulk writers can continue editing the arrays and incrementing `instanceVersion` to invalidate both streams. Each renderer tracks its uploaded active prefix per stream. Packed skinned crowds still update their compacted transforms, colors and animation as one revision. WebGPU keeps each instance's matrix, color and baked animation in one record (see WebGPU vertex buffers): a changed stream is packed into the records again alone, and the records of the active prefix are written whole, so on WebGPU a matrix change also writes the colors beside it. An instanced mesh without colors writes its `instanceMatrices` as they are.
+Use `setMatrixAt` or `setTransformAt` for transforms and `setColorAt` for colors. Once the layout is resident, WebGPU writes just the changed field of an ordinary instance, 64 bytes for a matrix, 12 for RGB or 16 for RGBA. Repeated setters for one field share a write. Edits outside `count` take effect when the row becomes visible. Each renderer independently follows the last 64 setter calls per mesh. Falling further behind, replacing the backing data or changing the layout can require a full active upload. **Increment `instanceVersion` after direct array edits**, even when also using setters. This invalidates both streams. Compacted skinned crowds still update transforms, colors and animation together.
 
 A Windows Edge 157/RTX 5090 Laptop GPU replay of SnowTemple `61c83e67` used the WebGL2 high preset, 960×600 output and alternating A/B/B/A runs with 480 measured foreground frames per run. Native draw and buffer-upload counts came from a separate diagnostic pass. With 1,100 snowflakes and colors initialized once in both variants, the matrix stream sent 70,400 bytes per frame. The color stream went from 17,600 bytes to zero. Total measured buffer writes went from 101,212 to 83,612 bytes per frame (−17.4%). Both paired comparisons kept about 99.6 draws and 5.89 million triangles per frame, 0.5 ms CPU submission p95, and 4.3 ms browser frame-interval p95. The mirror readbacks were exact. At each of four camera locations, at least one A/B main readback was exact. Every differing hash pair also occurred between repeats of the same variant.
 
@@ -227,19 +227,39 @@ A WebGPU pipeline may read at most `maxVertexBuffers` vertex buffers, 8 on the d
 | Buffer | Holds | Read by |
 | --- | --- | --- |
 | Positions | `position` alone, 12 bytes a vertex | every draw; a shadow or depth pass reads only this buffer unless its material needs more |
-| Surface | `normal`, `uv`, `tangent`, `color` and `uv1`, those the geometry has, interleaved in up to 60 bytes a vertex | draws that read one of them |
+| Surface (up to three buffers) | `normal`, `uv`, `tangent`, `color` and `uv1` when present, up to 60 bytes per vertex in total | draws that read the corresponding attributes |
 | Skin | `joints` and `weights`, 32 bytes a vertex | skinned meshes and baked crowds |
 | Instances | each instance's matrix, then its color and a crowd's baked animation, 64, 80 or 128 bytes an instance | instanced meshes |
 
 Each pipeline lists the attributes it reads at their place in the record, at the shader locations the vertex stage always had. The fullest draws, a skinned `InstancedMesh3D` with every surface attribute and instance colors or a baked crowd with instance colors, read 13 attributes. Such a skinned instanced draw used to read one buffer an attribute, 9 or 10 in all; Dawn refused its pipeline and the whole frame was lost. The [shader variant census](shader-variant-census.md) now compiles every one of those variants.
 
-Before a pipeline is made, its buffers and attributes are counted against the device's limits. A draw that would read more is refused with `WORLD3D_BUDGET`, and the message names the mesh, by its `name` or else by `#` and its `id`, and the attributes each buffer gives it. With the layout above this happens only on a device whose limits are below WebGPU's defaults.
+World3D reserves slots for positions and any required skin and instance data within the smaller of four and `maxVertexBuffers`. It splits off surface attributes marked `dynamic` first, then `color` and `normal` as space permits. The last slot packs the remainder. A skinned instance can therefore use one packed surface. The pipeline checks the actual buffer and attribute counts, shader locations and `maxVertexBufferArrayStride` before creation. A layout that still exceeds device limits raises `WORLD3D_BUDGET`.
 
-Positions are written as they are. The surface and skin streams are packed from the attributes: when an attribute changes, through `touch()` or by being replaced, only that attribute is packed into the records again, and the stream is written whole. To do so the renderer keeps a copy of a stream's records once the stream has changed, or from the start when one of its attributes is `dynamic`. A geometry that never changes keeps no copy, and the first change of a stream without one packs all of it. Integer attributes are mapped to floats as before. An attribute with fewer components than its shader input reads 0 for the missing ones and 1 for a missing fourth, as WebGL2 reads it.
+Call `touch()` after editing an attribute. With three surface slots and no competing hints, changing normals or vertex colors writes only that attribute. A matching standalone `Float32Array` view can be uploaded directly. Packed streams write the whole affected group and retain a CPU copy after a change or when marked dynamic. Integer conversion and missing components follow the previous rules, with 0 for missing components and 1 for a missing fourth. Sharing geometry across draws with different slot budgets can retain up to three surface layouts, increasing memory use. Disposal or device replacement releases the old buffers.
 
 Both renderers upload an attribute given by `setAttribute`, or an index given by `setIndex`, whatever its version. A new attribute counts its versions from the start, so it can carry the version of the one it replaces; WebGL2 compared the version alone before and kept the old data on the GPU when the two matched.
 
-Interleaving costs CPU time when a large mesh changes. `node tools/bench-world3d-uploads.mjs` draws, on a stand-in device in Node that copies every buffer write as a browser copies it to staging memory, one mesh of 1,048,576 vertices with every attribute and one instanced mesh of 262,144 instances with colors. The table gives the median `render()` time of 31 renders after each change, and the bytes written, on one computer with Node 26.7.0, before and after this layout:
+#### Incremental upload measurements
+
+Run `node tools/bench-world3d-uploads.mjs` with built packages. The same benchmark ran against `9fa96749` and this change under Node 26.7.0 with 1,048,576 vertices and 262,144 colored instances. A stand-in device copies each write. The table shows median CPU `render()` time over 31 runs and bytes written to vertex buffers (`vertexBytes`). Instance timing includes bounds updates. The first render wrote 124 MiB in total in both cases (seven runs). Timings vary and do not measure GPU frame time.
+
+| Change | Baseline | Incremental uploads |
+| --- | --- | --- |
+| Unchanged | 0.026 ms, 0 B | 0.022 ms, 0 B |
+| `position` | 0.345 ms, 12 MiB | 0.338 ms, 12 MiB |
+| `color` | 7.257 ms, 60 MiB | 0.476 ms, 16 MiB |
+| `normal` | 6.751 ms, 60 MiB | 0.347 ms, 12 MiB |
+| `uv` and `uv1` | 9.52 ms, 60 MiB | 4.811 ms, 32 MiB |
+| `weights` | 4.187 ms, 32 MiB | 4.417 ms, 32 MiB |
+| Every attribute | 33.232 ms, 104 MiB | 20.297 ms, 104 MiB |
+| One instance matrix | 6.857 ms, 20 MiB | 2.228 ms, 64 B |
+| One instance RGBA | 4.8 ms, 20 MiB | 2.207 ms, 16 B |
+
+After building, run `node tools/world3d/verify-incremental-uploads.mjs --playwright <installed-module>` with a local Playwright package. In a separate desktop Edge session the local scene checked lighting, vertex colors, instance motion and recoloring, and same-version attribute replacement. Destroying the test device suspended drawing. After `restoreDevice()` with a fresh device, all 32,768 bytes of the 128 × 64 RGBA image matched and further edits rendered correctly. This exercises controlled device loss on one desktop.
+
+#### Historical comparison before incremental uploads
+
+The earlier benchmark below compared separate attributes with the first four-buffer layout, on a stand-in device with the same scene sizes and Node version. It records the cost of packing all surface attributes together.
 
 | Change | Before | After |
 | --- | --- | --- |
@@ -253,7 +273,7 @@ Interleaving costs CPU time when a large mesh changes. `node tools/bench-world3d
 | One instance matrix | 2.3 ms, 16 MiB | 7.0 ms, 20 MiB |
 | One instance color | 2.1 ms, 4 MiB | 4.5 ms, 20 MiB |
 
-Packing one attribute visits every record of its stream, so its time follows the size of the stream, not of the attribute. Positions, the attribute that changes most often, cost what they did. The instance rows include about 2 ms in which the render list computes the bounds of the changed mesh again, on both layouts. GPU upload time, frame time and phones were not measured.
+The earlier instance measurements included about 2 ms for recomputing bounds. These CPU measurements exclude GPU upload time and mobile performance.
 
 
 ## Compressed resources

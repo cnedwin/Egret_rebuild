@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-dev.mjs",
+      "originRole": "First-party Local JSONL development session using the existing verification driver and operator-provided Playwright. Independently authored with AI assistance from repository code and behavior, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-dev.test.mjs",
+      "originRole": "First-party Behavioral tests and an original local canvas game for fixed time, input, confinement, reload and cleanup. Independently authored with AI assistance from repository code and behavior, Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/egret-dev.md",
+      "originRole": "First-party English guide to scripted page time and local game sessions. Independently authored with AI assistance from repository code and behavior, Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/egret-dev.md",
+      "originRole": "First-party Chinese companion guide to scripted page time and local game sessions. Independently authored with AI assistance from repository code and behavior, Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/egret-dev.md",
+      "zh": "knowledge-base/Cns/docs/egret-dev.md"
+    }
+  ]
+}

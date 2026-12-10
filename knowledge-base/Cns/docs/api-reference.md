@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1665 个导出，其中 42 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 50 个入口、1671 个导出，其中 45 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -67,7 +67,7 @@
 | `DragSource` | 接口 | Something that can be dragged: what it carries, and the picture that follows the finger. |
 | `DropTarget` | 接口 | A place something can be dropped, and what it does with what is dropped on it. |
 | `EgretError` | 类 | Stable machine-readable code, original cause, and associated cleanup failures. |
-| `EgretErrorOptions` | 接口 | What an EgretError can carry besides its code: the error or value that caused it. |
+| `EgretErrorOptions` | 接口 | Optional diagnostics are independent of the primary and cleanup failures. |
 | `Engine` | 类 | One headless run. |
 | `EngineOptions` | 接口 |  |
 | `ErrorLanguage` | 类型 | The languages an error's sentence can be in. |
@@ -993,8 +993,14 @@
 | `TextureLoadOptions3D` | 接口 | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `ToneMapping3D` | 类型 | How a renderer maps bright colors into the screen's range. |
 | `TransformControls3D` | 类 | Drags a transform gizmo with the mouse and touch to move, turn or scale an object. |
+| `WebGPUFrameMetrics3D` | 接口 |  |
+| `WebGPUFramePass3D` | 接口 |  |
+| `WebGPUMemory3D` | 接口 | Logical WebGPU allocation sizes in bytes. |
+| `WebGPUMemoryCategory3D` | 类型 | Each renderer-owned allocation has exactly one category, including while cached. |
 | `WebGPURenderer3D` | 类 | Draws 3D scenes with WebGPU: set its size, render a scene from a camera, and read what it drew. |
 | `WebGPURenderer3DOptions` | 接口 | A WebGPU renderer to make: its canvas and device, its tone mapping and exposure, its shadows, and what is called when the device is lost. |
+| `WebGPUStage3D` | 类型 |  |
+| `WebGPUTiming3D` | 类型 | Only a positive, ordered timestamp interval has a duration. |
 | `WORLD3D_QUALITY_PRESETS` | 值 | The three qualities. |
 | `World3DApp` | 接口 | A 3D app: its Engine, renderer and view, its quality and resolution, and calls that show a scene and start and stop it. |
 | `World3DAppOptions` | 接口 | A 3D app to make: its backend and quality, dynamic resolution, tone mapping and failure callbacks. |

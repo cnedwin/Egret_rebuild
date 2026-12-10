@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/world3d/verify-incremental-uploads.mjs",
+      "originRole": "First-party local World3D WebGPU pixel and device recovery test for dynamic attributes and instance edits, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-incremental-uploads.json",
+      "originRole": "First-party changelog entry for incremental World3D WebGPU uploads, AI-assisted under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

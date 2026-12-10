@@ -206,8 +206,7 @@ function assertInstanceStreamUploads(mesh, render, uploads) {
 /**
  * The same edits on WebGPU, which interleaves each instance's matrix and colour in one record of 20 floats. `writes`
  * holds each write of the instance stream: the matrices as they are while the mesh has no colours, else the records.
- * Which streams were packed again shows in the records: an edit in place without a new revision reaches them only
- * when its stream is packed for another reason, as WebGL2 uploads it only then.
+ * Sparse setters write only their own field. Direct array edits are published by bumping instanceVersion.
  */
 function assertWebGPUInstanceRecords(mesh, render, writes) {
   const take = () => writes.splice(0);
@@ -230,14 +229,13 @@ function assertWebGPUInstanceRecords(mesh, render, writes) {
   mesh.setTransformAt(1, [2, 0, 0]);
   assert.equal(render(), true);
   floats = records();
-  assert.equal(floats[20 + 12], 2);
-  assert.equal(floats[16], 1, 'the colours were not packed again');
+  assert.equal(floats.length, 16);
+  assert.equal(floats[12], 2);
 
   mesh.setColorAt(1, 0, 1, 0, 0.5);
   assert.equal(render(), true);
   floats = records();
-  assert.equal(floats[16], 0.5, 'the colours were packed again, with the edit in place');
-  assert.deepEqual([...floats.subarray(36, 40)], [0, 1, 0, 0.5]);
+  assert.deepEqual([...floats], [0, 1, 0, 0.5]);
 
   mesh.setColorAt(0, 1, 0, 0, 1);
   mesh.instanceMatrices[16 + 12] = 1.5;

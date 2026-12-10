@@ -7,12 +7,8 @@ import { MAX_MORPH_INFLUENCES_WGSL_3D } from './wgsl3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
 // ---- vertex streams ----------------------------------------------------------------------------------------------
-// A WebGPU pipeline reads at most `maxVertexBuffers` buffers, 8 unless the device asks for more, and
-// `maxVertexAttributes` attributes, 16. A World3D draw reads at most four buffers: the positions alone, which depth and
-// shadow passes read by themselves and which change most often; one surface stream that interleaves the normals,
-// coordinates, tangents, colors and second coordinates the geometry has; one skin stream of joints and weights; and one
-// instance stream that interleaves each instance's matrix with its color and baked animation. At most 16 attributes
-// read them. The shader locations are those of the vertex input in wgsl3D.ts.
+// Reserve positions, skin and instances first. The remaining slots of at most four buffers separate frequently
+// changed attributes. All passes keep the same shader locations, even on a device that needs one packed surface.
 
 /** One attribute in the records of an interleaved stream. */
 export interface StreamSlot3D {
@@ -42,7 +38,7 @@ export interface InstanceLayout3D {
   readonly key: string;
 }
 /** The buffers a draw binds, in slot order. */
-export type VertexStream3D = 'position' | 'surface' | 'skin' | 'instance';
+export type VertexStream3D = 'position' | number | 'skin' | 'instance';
 /** What a pipeline reads: its buffers in slot order, their layouts, its attribute count and a key naming all of it. */
 export interface VertexInputs3D {
   readonly streams: readonly VertexStream3D[];
@@ -70,19 +66,36 @@ function streamLayout(slots: readonly StreamSlot3D[], words: number): StreamLayo
     key: slots.map(slot => slot.name + slot.components + '@' + slot.offset).join(',') + '/' + words
   };
 }
-/** The surface stream of a geometry: the surface attributes it has, in record order, or undefined for none. */
-export function surfaceLayout3D(geometry: Geometry3D): StreamLayout3D | undefined {
-  const slots: StreamSlot3D[] = [];
-  let words = 0;
-  for (const [name, location, size] of SURFACE_SLOTS) {
-    const attribute = geometry.getAttribute(name);
-    if (!attribute) continue;
-    // A color of three components stays three, read as opaque; every other attribute has its shader's size.
-    const components = name === 'color' && attribute.itemSize === 3 ? 3 : size;
-    slots.push({ name, location, offset: words, components, integer: false });
-    words += components;
+/** A changed dynamic hint can regroup a surface even when the geometry still has the same attributes. */
+export function surfaceHints3D(geometry: Geometry3D): number {
+  let mask = 0;
+  for (const [name, location] of SURFACE_SLOTS) if (geometry.getAttribute(name)?.dynamic) mask |= 1 << location;
+  return mask;
+}
+
+/** Prefer dynamic slots, then color and normal. The last available stream always holds everything left. */
+export function surfaceLayouts3D(geometry: Geometry3D, available: number, hints: number): StreamLayout3D[] {
+  const remaining = SURFACE_SLOTS.filter(([name]) => geometry.getAttribute(name));
+  const layouts: StreamLayout3D[] = [];
+  const group = (items: typeof remaining): void => {
+    const slots: StreamSlot3D[] = [];
+    let words = 0;
+    for (const [name, location, size] of items) {
+      const components = name === 'color' && geometry.getAttribute(name)!.itemSize === 3 ? 3 : size;
+      slots.push({ name, location, offset: words, components, integer: false });
+      words += components;
+    }
+    layouts.push(streamLayout(slots, words));
+  };
+  while (remaining.length > 1 && layouts.length + 1 < available) {
+    let selected = remaining.findIndex(([, location]) => (hints & (1 << location)) !== 0);
+    if (selected < 0) selected = remaining.findIndex(([name]) => name === 'color');
+    if (selected < 0) selected = remaining.findIndex(([name]) => name === 'normal');
+    if (selected < 0) break;
+    group(remaining.splice(selected, 1));
   }
-  return slots.length > 0 ? streamLayout(slots, words) : undefined;
+  if (remaining.length) group(remaining);
+  return layouts;
 }
 const SKIN_LAYOUT = streamLayout(
   [
@@ -114,13 +127,13 @@ export function instanceLayout3D(colorSize: 0 | 3 | 4, animated: boolean): Insta
 
 /**
  * The vertex buffers a pipeline with these features reads from streams of these layouts: the positions, then the
- * surface stream when the features read one of its attributes, the skin stream for skinning and baked instances, and
+ * surface streams whose slots the features read, the skin stream for skinning and baked instances, and
  * the instance stream for instancing. Each buffer lists only the attributes the features read, at their place in the
  * record.
  */
 export function vertexInputs3D(
   features: ShaderFeatures3D,
-  surface: StreamLayout3D | undefined,
+  surfaces: readonly StreamLayout3D[],
   skin: StreamLayout3D | undefined,
   instance: InstanceLayout3D | undefined
 ): VertexInputs3D {
@@ -137,9 +150,11 @@ export function vertexInputs3D(
     color: features.vertexColor,
     uv1: features.uv1
   };
-  const surfaceSlots = surface?.slots.filter(slot => read[slot.name] === true) ?? [];
-  if (surface && surfaceSlots.length > 0) {
-    streams.push('surface');
+  for (let i = 0; i < surfaces.length; i++) {
+    const surface = surfaces[i]!;
+    const surfaceSlots = surface.slots.filter(slot => read[slot.name] === true);
+    if (!surfaceSlots.length) continue;
+    streams.push(i);
     buffers.push({
       arrayStride: surface.words * 4,
       attributes: surfaceSlots.map(slot => ({

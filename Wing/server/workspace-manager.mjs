@@ -59,6 +59,33 @@ export function templateGuide(dir) {
   return { zh: read('GUIDE.zh-CN.md'), en: read('GUIDE.md') };
 }
 
+// Only registered external projects may leave their root. Check the directory itself before
+// looking up the marker: lstat on a manifest alone follows a parent junction, even into a template.
+function hasLocalManifest(dir, hasManifest) {
+  const entry = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!entry) return false;
+  if (
+    entry.isSymbolicLink() ||
+    (entry.isDirectory() && path.dirname(fs.realpathSync.native(dir)) !== fs.realpathSync.native(path.dirname(dir)))
+  )
+    throw Object.assign(new Error('Use a local project directory or register an external project.'), {
+      code: 'WING_INVALID_PROJECT_MARKER'
+    });
+  return entry.isDirectory() && hasManifest(path.join(dir, 'wing.project.json'));
+}
+
+// Check the directory entry before any manifest read. Even a dangling link must not fall through to a template.
+function regularManifest(file) {
+  const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!entry) return false;
+  if (!entry.isFile())
+    throw Object.assign(
+      new Error('Use a regular wing.project.json file instead of a link, directory or special file.'),
+      { code: 'WING_INVALID_PROJECT_MARKER' }
+    );
+  return true;
+}
+
 function readJsonSafe(filePath, fallback) {
   try {
     if (fs.existsSync(filePath)) return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -203,20 +230,16 @@ export class WorkspaceManager {
 
   isOfficialTemplate(projectId) {
     if (!OFFICIAL_TEMPLATE_IDS.includes(projectId)) return false;
-    const cfg = this.getConfig();
-    if (cfg.externalProjects.some(e => e.id === projectId && fs.existsSync(e.path))) return false;
-    const inUserWs = path.join(cfg.userWorkspaceRoot, projectId, 'wing.project.json');
-    if (fs.existsSync(inUserWs)) return false;
-    return fs.existsSync(path.join(this.templatesRoot, projectId, 'wing.project.json'));
+    return this.resolveProject(projectId)?.storageSource === 'template';
   }
 
-  resolveProject(projectId) {
+  resolveProject(projectId, hasManifest = fs.existsSync) {
     if (typeof projectId !== 'string' || !projectId) return null;
     const cfg = this.getConfig();
 
     // 1. Registered external project anywhere on disk (e.g. D:\MyGames\StarHero)
     const ext = cfg.externalProjects.find(e => e.id === projectId);
-    if (ext && fs.existsSync(path.join(ext.path, 'wing.project.json'))) {
+    if (ext && hasManifest(path.join(ext.path, 'wing.project.json'))) {
       return {
         id: projectId,
         dir: path.resolve(ext.path),
@@ -237,7 +260,7 @@ export class WorkspaceManager {
 
     // 2. User workspace directory (~/.egret-wing/projects/<id> or custom root)
     const wsDir = path.join(cfg.userWorkspaceRoot, projectId);
-    if (fs.existsSync(path.join(wsDir, 'wing.project.json'))) {
+    if (hasLocalManifest(wsDir, hasManifest)) {
       return {
         id: projectId,
         dir: path.resolve(wsDir),
@@ -248,7 +271,7 @@ export class WorkspaceManager {
 
     // 3. Templates / legacy gamesRoot directory
     const tplDir = path.join(this.templatesRoot, projectId);
-    if (fs.existsSync(path.join(tplDir, 'wing.project.json'))) {
+    if (hasLocalManifest(tplDir, hasManifest)) {
       const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(projectId);
       return {
         id: projectId,
@@ -263,7 +286,7 @@ export class WorkspaceManager {
 
   requireProject(projectId) {
     // Match the manifest ID exactly even when the filesystem ignores case.
-    const info = this.resolveProject(projectId);
+    const info = this.resolveProject(projectId, regularManifest);
     if (!info || readJsonSafe(path.join(info.dir, 'wing.project.json'), null)?.id !== projectId) {
       throw new Error(`未找到工程: ${projectId}`);
     }
@@ -337,15 +360,15 @@ export class WorkspaceManager {
     if (fs.existsSync(cfg.userWorkspaceRoot)) {
       for (const name of fs.readdirSync(cfg.userWorkspaceRoot)) {
         const dir = path.join(cfg.userWorkspaceRoot, name);
-        if (fs.existsSync(path.join(dir, 'wing.project.json'))) {
-          try {
+        try {
+          if (hasLocalManifest(dir, regularManifest)) {
             const item = this.decorateMeta(path.resolve(dir), 'workspace', false);
             if (!seen.has(item.id)) {
               seen.add(item.id);
               userProjects.push(item);
             }
-          } catch {}
-        }
+          }
+        } catch {}
       }
     }
 
@@ -353,8 +376,8 @@ export class WorkspaceManager {
     if (fs.existsSync(this.templatesRoot)) {
       for (const name of fs.readdirSync(this.templatesRoot)) {
         const dir = path.join(this.templatesRoot, name);
-        if (fs.existsSync(path.join(dir, 'wing.project.json'))) {
-          try {
+        try {
+          if (hasLocalManifest(dir, regularManifest)) {
             const isOfficial = OFFICIAL_TEMPLATE_IDS.includes(name);
             const item = this.decorateMeta(
               path.resolve(dir),
@@ -366,8 +389,8 @@ export class WorkspaceManager {
               if (isOfficial) templates.push(item);
               else userProjects.push(item);
             }
-          } catch {}
-        }
+          }
+        } catch {}
       }
     }
 

@@ -16,6 +16,7 @@
 //
 //   export const stage = { width: 480, height: 270 };       // the width and height given to `play`
 //   export default async function (player) {
+//     // With export const fixedClock = true, hold a key across await player.advance(2) instead.
 //     await player.key('right', 2);                            // hold a key for two seconds; player.key('space') presses it
 //     await player.tap(240, 150);                              // in the stage's own units, as are move, press, release and drag
 //     await player.drag(100, 100, 300, 100);                   // press, move over 0.3 seconds, and let go
@@ -245,15 +246,31 @@ export function keyOf(name) {
 export function stagePlace(box, width, height, x, y) {
   return [box.x + (x * box.w) / width, box.y + (y * box.h) / height];
 }
+/** Pause before navigation so the game's first timers and frame requests already use the same clock.
+ * The host deadline, network, audio and device events remain real. Never skip intermediate callbacks with fastForward.
+ */
+export async function installGameClock(tab) {
+  const start = Date.UTC(2020, 0, 1);
+  await tab.clock.install({ time: new Date(start) });
+  await tab.clock.pauseAt(new Date(start + 1000));
+}
+
+export function advanceSeconds(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0.001 || seconds > 60)
+    throw new RangeError('advance takes 0.001 to 60 seconds.');
+  return seconds;
+}
+
 /** What a script is given to play a game with: input in the stage's own units, and the page read from its pictures. */
 export function driver(
   tab,
   PNG,
   out,
   size,
-  { uniquePictures = false, picturePrefix = 'played-', warnings, sounds } = {}
+  { uniquePictures = false, picturePrefix = 'played-', warnings, sounds, fixedClock = false, boundedInput = false } = {}
 ) {
   const usedPictures = new Set();
+  let fraction = 0;
   const box = async () => {
     const canvases = await tab.evaluate(() =>
       [...document.querySelectorAll('canvas')].map(canvas => {
@@ -267,12 +284,40 @@ export function driver(
   };
   const at = async (x, y) => {
     const canvas = await box();
-    return stagePlace(canvas, size?.width ?? canvas.w, size?.height ?? canvas.h, x, y);
+    const width = size?.width ?? canvas.w,
+      height = size?.height ?? canvas.h;
+    const point = stagePlace(canvas, width, height, x, y);
+    if (boundedInput) {
+      const viewport = tab.viewportSize();
+      if (
+        !(
+          x >= 0 &&
+          x < width &&
+          y >= 0 &&
+          y < height &&
+          point[0] >= 0 &&
+          point[0] < viewport.width &&
+          point[1] >= 0 &&
+          point[1] < viewport.height
+        )
+      )
+        throw new RangeError('Outside the visible canvas.');
+    }
+    return point;
   };
   const game = {
     page: tab,
     alike: coloursAlike,
     wait: seconds => tab.waitForTimeout(seconds * 1000),
+    async advance(seconds) {
+      if (!fixedClock) throw new Error('Export const fixedClock = true in the play script before using advance.');
+      // Carry sub-millisecond rounding so sixty 1/60 steps move exactly one second.
+      const exact = advanceSeconds(seconds) * 1000 + fraction;
+      const ms = Math.round(exact);
+      await tab.clock.runFor(ms);
+      fraction = exact - ms;
+      return ms;
+    },
     move: async (x, y) => tab.mouse.move(...(await at(x, y))),
     async press(x, y) {
       await tab.mouse.move(...(await at(x, y)));
@@ -503,12 +548,13 @@ async function withinStartupDeadline(deadline, operation) {
 
 // Each ordinary navigation gets its own deadline. Reuse the accepted screenshot and interval as the
 // original draw/idle checks, rather than sampling a second, possibly different loading state.
-async function observeStartup({ navigate, state, wait, capture, network, timeoutMs }) {
+async function observeStartup({ navigate, state, wait, capture, network, timeoutMs, fixedClock = false }) {
   const started = performance.now(),
     deadline = started + timeoutMs;
   let last,
     picture,
     fpsIdle = 0,
+    sampleMs = 0,
     framesObserved = 0,
     waitingFor = 'navigation';
   const receipt = (pass, reason, message) => ({
@@ -521,6 +567,7 @@ async function observeStartup({ navigate, state, wait, capture, network, timeout
     ...(pass ? {} : { waitingFor, ...(message ? { message } : {}) }),
     pendingRequests: network().pending,
     hasVisibleCanvas: visibleCanvas(last),
+    ...(fixedClock ? { clock: 'playwright-fixed', sampleMs } : {}),
     framesPerSecondIdle: fpsIdle,
     framesObserved,
     pictureObserved: picture !== undefined,
@@ -536,13 +583,16 @@ async function observeStartup({ navigate, state, wait, capture, network, timeout
       const blocker = startupGate(before, beforeNet);
       waitingFor = blocker ?? (picture && hasPicture(picture) ? 'frames' : 'frames-and-nonblank-picture');
       const begun = performance.now();
-      await withinStartupDeadline(deadline, remaining =>
-        wait(Math.min(blocker ? STARTUP_POLL_MS : STARTUP_SAMPLE_MS, remaining))
-      );
+      await withinStartupDeadline(deadline, remaining => {
+        const duration = Math.min(blocker ? STARTUP_POLL_MS : STARTUP_SAMPLE_MS, remaining);
+        sampleMs = fixedClock ? Math.floor(duration) : duration;
+        return wait(sampleMs);
+      });
       const after = await withinStartupDeadline(deadline, state),
         afterNet = network();
       last = after;
-      const elapsed = Math.max(1, performance.now() - begun);
+      // Virtual callback density is measured in page time. The timeout and total elapsed time stay on the host.
+      const elapsed = Math.max(1, fixedClock ? sampleMs : performance.now() - begun);
       framesObserved = Math.max(0, (after.frames ?? 0) - (before.frames ?? 0));
       fpsIdle = Math.round(((framesObserved * 1000) / elapsed) * 10) / 10;
       const afterBlocker = startupGate(after, afterNet);
@@ -675,45 +725,53 @@ export async function verifyGame({
     if (![WIDTH, HEIGHT].every(size => Number.isInteger(size) && size > 0 && size <= 8192)) {
       throw new TypeError('Script viewport dimensions must be positive integers up to 8192.');
     }
-    const tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+    const fixedClock = script?.fixedClock === true;
+    let tab, network;
     const seen = { consoleErrors: [], pageErrors: [], failedRequests: [], externalRequests: [] },
       consoleWarnings = [];
-    tab.on('console', message => {
-      const text = message.text();
-      if (/GPU stall due to ReadPixels|GL Driver Message/.test(text)) return;
-      if (message.type() === 'error') seen.consoleErrors.push(text.slice(0, 600));
-      else if (message.type() === 'warning') consoleWarnings.push(text.slice(0, 300));
-    });
-    tab.on('pageerror', error => seen.pageErrors.push(String(error.stack || error.message).slice(0, 900)));
-    // Only ordinary readiness consumes this local request witness; error observers keep their old authority.
-    const pendingRequests = new Set();
-    let requestRevision = 0;
-    tab.on('request', request => {
-      if (request.url().startsWith(origin)) {
-        pendingRequests.add(request);
-        requestRevision++;
-      }
-    });
-    const finishRequest = request => {
-      if (pendingRequests.delete(request)) requestRevision++;
-    };
-    tab.on('requestfinished', finishRequest);
-    tab.on('requestfailed', request => {
-      finishRequest(request);
-      seen.failedRequests.push(request.url() + ' ' + (request.failure()?.errorText ?? ''));
-    });
-    const network = () => ({ pending: pendingRequests.size, revision: requestRevision });
-    tab.on('response', response => {
-      if (response.status() >= 400) seen.failedRequests.push(response.url() + ' ' + response.status());
-    });
-    // Nothing is reached but this server: a made-up file or a CDN shows as an external request.
-    await tab.route('**/*', route => {
-      const url = route.request().url();
-      if (url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
-      seen.externalRequests.push(url);
-      return route.abort();
-    });
-    await tab.addInitScript(counters);
+    // The page clock must precede the counter wrapper. Keep real blind observations and virtual scripted
+    // observations in separate contexts so installing the clock cannot replace an active frame observer.
+    async function openPage(fixed) {
+      tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+      if (fixed) await installGameClock(tab);
+      tab.on('console', message => {
+        const text = message.text();
+        if (/GPU stall due to ReadPixels|GL Driver Message/.test(text)) return;
+        if (message.type() === 'error') seen.consoleErrors.push(text.slice(0, 600));
+        else if (message.type() === 'warning') consoleWarnings.push(text.slice(0, 300));
+      });
+      tab.on('pageerror', error => seen.pageErrors.push(String(error.stack || error.message).slice(0, 900)));
+      // Only ordinary readiness consumes this local request witness; error observers keep their old authority.
+      const pendingRequests = new Set();
+      let requestRevision = 0;
+      tab.on('request', request => {
+        if (request.url().startsWith(origin)) {
+          pendingRequests.add(request);
+          requestRevision++;
+        }
+      });
+      const finishRequest = request => {
+        if (pendingRequests.delete(request)) requestRevision++;
+      };
+      tab.on('requestfinished', finishRequest);
+      tab.on('requestfailed', request => {
+        finishRequest(request);
+        seen.failedRequests.push(request.url() + ' ' + (request.failure()?.errorText ?? ''));
+      });
+      network = () => ({ pending: pendingRequests.size, revision: requestRevision });
+      tab.on('response', response => {
+        if (response.status() >= 400) seen.failedRequests.push(response.url() + ' ' + response.status());
+      });
+      // Nothing is reached but this server: a made-up file or a CDN shows as an external request.
+      await tab.route('**/*', route => {
+        const url = route.request().url();
+        if (url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
+        seen.externalRequests.push(url);
+        return route.abort();
+      });
+      await tab.addInitScript(counters);
+    }
+    await openPage(scriptOnly && fixedClock);
     const pictures = {};
     const picture = async (name, timeout) => {
       const target = path.join(out, name + '.png'),
@@ -766,7 +824,8 @@ export async function verifyGame({
       observeStartup({
         navigate: timeout => tab.goto(address, { waitUntil: 'load', timeout }),
         state,
-        wait: ms => tab.waitForTimeout(ms),
+        fixedClock: !save && fixedClock,
+        wait: ms => (!save && fixedClock ? tab.clock.runFor(ms) : tab.waitForTimeout(ms)),
         capture: timeout =>
           save
             ? picture('1-start', timeout).then(pictureStats)
@@ -780,7 +839,8 @@ export async function verifyGame({
       if (scriptOnly) played.checkpoints = [];
       try {
         await prepare();
-        const game = driver(tab, PNG, out, script.stage),
+        if (fixedClock) played.clock = 'playwright-fixed';
+        const game = driver(tab, PNG, out, script.stage, { fixedClock }),
           keep = game.picture;
         game.picture = async name => {
           const target = await keep(name);
@@ -945,6 +1005,11 @@ export async function verifyGame({
               }
             })
             .catch(() => {});
+          // Blind play and its measurements above always run on the unmodified browser clock.
+          if (fixedClock) {
+            await tab.close();
+            await openPage(true);
+          }
           const fresh = await startPage(false);
           scriptedStartup = fresh.receipt;
           if (!fresh.receipt.pass) {

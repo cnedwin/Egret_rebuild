@@ -262,9 +262,27 @@ interface InstanceStreamRevisions {
   observed: number;
   matrices: number;
   colors: number;
+  /** A bounded, non-consuming log. Each renderer has its own last uploaded revision. */
+  edits: number[];
+  bulk: number;
 }
 
+const EDIT_LIMIT = 64;
 const readInstanceStreamRevisions = Symbol('instanceStreamRevisions3D');
+
+/** Changed fields since the two uploaded revisions, or undefined when a full refresh is needed. */
+export function instanceEdits3D(
+  revisions: Readonly<InstanceStreamRevisions>,
+  matrices: number,
+  colors: number
+): Set<number> | undefined {
+  const previous = matrices + colors,
+    current = revisions.matrices + revisions.colors;
+  if (previous < revisions.bulk || current - previous > EDIT_LIMIT) return;
+  const fields = new Set<number>();
+  for (let i = previous + 1; i <= current; i++) fields.add(revisions.edits[i % EDIT_LIMIT]!);
+  return fields;
+}
 
 /** Reconcile legacy bulk edits before a renderer checks either instance stream. */
 export function instanceStreamRevisions3D(mesh: InstancedMesh3D): Readonly<InstanceStreamRevisions> {
@@ -284,7 +302,7 @@ export class InstancedMesh3D extends Mesh3D {
   readonly instanceColorSize: 3 | 4;
   /** Bump after editing instance arrays directly. */
   instanceVersion = 1;
-  readonly #streamRevisions: InstanceStreamRevisions = { observed: 1, matrices: 1, colors: 1 };
+  readonly #streamRevisions: InstanceStreamRevisions = { observed: 1, matrices: 1, colors: 1, edits: [], bulk: 2 };
   /** Multiplies each instance's bounding radius, for instances that move beyond the geometry, such as animated ones. */
   boundsScale = 1;
   #boundsVersion = 0;
@@ -315,7 +333,7 @@ export class InstancedMesh3D extends Mesh3D {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.capacity)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'instance index');
     for (let i = 0; i < 16; i++) this.instanceMatrices[index * 16 + i] = matrix[i]!;
-    this.touchInstanceStream('matrices');
+    this.touchInstanceStream('matrices', index);
   }
   setTransformAt(
     index: number,
@@ -328,7 +346,7 @@ export class InstancedMesh3D extends Mesh3D {
     const s =
       typeof scale === 'number' ? ((scratchScale[0] = scratchScale[1] = scratchScale[2] = scale), scratchScale) : scale;
     mat4Compose(this.instanceMatrices.subarray(index * 16, index * 16 + 16), position, quaternion, s);
-    this.touchInstanceStream('matrices');
+    this.touchInstanceStream('matrices', index);
   }
   setColorAt(index: number, r: number, g: number, b: number, a = 1): void {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.capacity)
@@ -339,7 +357,7 @@ export class InstancedMesh3D extends Mesh3D {
     colors[index * size + 1] = g;
     colors[index * size + 2] = b;
     if (size === 4) colors[index * size + 3] = a;
-    this.touchInstanceStream('colors');
+    this.touchInstanceStream('colors', index);
   }
 
   [readInstanceStreamRevisions](): InstanceStreamRevisions {
@@ -348,15 +366,18 @@ export class InstancedMesh3D extends Mesh3D {
       revisions.observed = this.instanceVersion;
       revisions.matrices++;
       revisions.colors++;
+      revisions.bulk = revisions.matrices + revisions.colors;
     }
     return revisions;
   }
 
-  private touchInstanceStream(stream: 'matrices' | 'colors'): void {
+  private touchInstanceStream(stream: 'matrices' | 'colors', index: number): void {
     // A raw write can precede a narrow setter before either stream reaches a renderer.
     const revisions = this[readInstanceStreamRevisions]();
     revisions.observed = ++this.instanceVersion;
     revisions[stream]++;
+    // One revision per setter. A raw revision advances both streams and invalidates earlier sparse history.
+    revisions.edits[(revisions.matrices + revisions.colors) % EDIT_LIMIT] = index * 2 + (stream === 'colors' ? 1 : 0);
   }
   /** Sphere enclosing every instance, in world space. */
   override get worldBoundingSphere(): Float32Array {

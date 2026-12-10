@@ -2,8 +2,6 @@
 // Browser-only finite native lifetime fixture. Public SDK entries create Engines, assets and frames.
 import * as sdk from '@egret/engine';
 import * as webgl2 from '@egret/engine/webgl2';
-import * as scene3d from '@egret/engine/scene3d';
-import * as sceneWebgl2 from '@egret/engine/webgl2/scene3d';
 const PROFILE='egret.shared-frame2d/1', OPERATION_MS=60000, TOTAL_MS=90000, MAX_EVENTS=128;
 const requireValue=(value,reason)=>{if(!value)throw Error(reason);};
 const observed=p=>{p.catch(()=>{});return p;};
@@ -12,13 +10,23 @@ function fault(value,depth=0){return {name:value?.name??'Unknown',code:value?.co
 function status(host){const h=host.getStatus(),s=host.getSharedStatus();const f=x=>x===null?null:{...x,cause:fault(x.cause)};
   return {host:{...h,firstFailure:f(h.firstFailure),generationFailure:f(h.generationFailure),lastCallbackFailure:f(h.lastCallbackFailure)},
     shared:{pendingGeometryBytes:s.pendingGeometryBytes,pendingColorBytes:s.pendingColorBytes,pendingCanonicalBytes:s.pendingCanonicalBytes,retention:{...s.retention}},
-    scene:typeof host.getSceneStatus==='function'?{pendingSceneBytes:host.getSceneStatus().pendingSceneBytes,pendingUniformBytes:host.getSceneStatus().pendingUniformBytes,pendingDepthBytes:host.getSceneStatus().pendingDepthBytes}:null};}
+  };}
 function idle(s){return s.host.pendingFrames===0&&s.host.pendingUploadBytes===0&&s.host.pendingReadbackBytes===0
   &&s.shared.pendingGeometryBytes===0&&s.shared.pendingColorBytes===0&&s.shared.pendingCanonicalBytes===0
-  &&(!s.scene||Object.values(s.scene).every(x=>x===0))
   &&['reservedBytes','reservedEntries','unknownBytes','unknownEntries','unknownNativeBytes','unknownNativeObjects'].every(k=>s.shared.retention[k]===0);}
 const material=color=>sdk.createSharedMaterial2D({light:[...color,1],dark:[0,0,0],blend:'normal',samplingDomain:'region',filter:'nearest',addressU:'clamp-to-edge',addressV:'clamp-to-edge',regionIsolation:'bounded',mipLevel:0,minFilter:'nearest',magFilter:'nearest',maxAnisotropy:1});
 const options=scene=>({width:256,height:256,clearColor:0,clearAlpha:scene?1:0,outputAlpha:scene?'opaque':'premultiplied'});
+export function hardwareRenderer(name) {
+  return typeof name === 'string' && name.trim().length > 0
+    && !/SwiftShader|Basic Render Driver|llvmpipe|softpipe|WARP|software/i.test(name);
+}
+export function validEvents(loss, events) {
+  if (!loss) return events.length === 0;
+  const [lost, restored] = events;
+  return events.length === 2 && lost.type === 'webglcontextlost' && lost.trusted === true
+    && lost.defaultPrevented === true && lost.isContextLost === true
+    && restored.type === 'webglcontextrestored' && restored.trusted === true && restored.isContextLost === false;
+}
 function dirty(gl){
   // Assigned fixture-only contamination; this is not concurrent external work supported by the SDK lease.
   for(const cap of [gl.BLEND,gl.DEPTH_TEST,gl.STENCIL_TEST,gl.SCISSOR_TEST,gl.CULL_FACE,gl.DITHER,gl.RASTERIZER_DISCARD,gl.SAMPLE_ALPHA_TO_COVERAGE,gl.SAMPLE_COVERAGE,gl.POLYGON_OFFSET_FILL])gl.enable(cap);
@@ -30,14 +38,38 @@ function dirty(gl){
   requireValue(gl.getError()===gl.NO_ERROR,'DIRTY_SETUP_GL_ERROR');
   return {rasterizerDiscard:gl.isEnabled(gl.RASTERIZER_DISCARD),scissorTest:gl.isEnabled(gl.SCISSOR_TEST),colorMask:Array.from(gl.getParameter(gl.COLOR_WRITEMASK)),depthRange:Array.from(gl.getParameter(gl.DEPTH_RANGE)),viewport:Array.from(gl.getParameter(gl.VIEWPORT)),packAlignment:gl.getParameter(gl.PACK_ALIGNMENT),unpackAlignment:gl.getParameter(gl.UNPACK_ALIGNMENT)};
 }
-function depthScene(){
-  const draws=[],identity=scene3d.createMatrix4([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-  const patch=(x,y,z,color)=>{const l=x/128-1,r=(x+48)/128-1,t=1-y/128,b=1-(y+48)/128;
-    draws.push({geometry:scene3d.createMeshGeometry3D({positions:[l,t,z,r,t,z,l,b,z,r,b,z],colors:[...color,...color,...color,...color],indices:[0,1,2,2,1,3]}),modelView:identity});};
-  patch(32,32,-0.5,[1,0,0]);patch(112,32,-1.5,[0,1,0]);patch(192,32,-2.5,[0,0,1]);
-  patch(32,112,-3.5,[1,0,0]);patch(112,112,-1.5,[1,0,0]);patch(112,112,-2.5,[0,1,0]);
-  patch(192,112,-2.5,[0,1,0]);patch(192,112,-1.5,[1,0,0]);patch(32,192,-3,[0,0,1]);patch(112,192,-1,[0,1,0]);
-  return scene3d.createSceneFrame3D({projection:{kind:'orthographic',left:-1,right:1,bottom:-1,top:1,near:1,far:3},draws});
+// Both passes submit all ten patches, including the two outside the frustum. The GPU must clip them.
+export function depthScene(core, own) {
+  const scene = new core.Scene3D();
+  scene.background = [0, 0, 0];
+  const camera = core.createOrthographicCamera3D({height: 2, aspect: 1, near: 1, far: 3});
+  const material = own(core.createUnlitMaterial3D({vertexColors: true, side: 'double'}));
+  let order = 0;
+  function patch(x, y, z, color) {
+    const l = x / 128 - 1, r = (x + 48) / 128 - 1, t = 1 - y / 128, b = 1 - (y + 48) / 128;
+    const geometry = own(core.createGeometry3D({
+      positions: [l,t,z, r,t,z, l,b,z, r,b,z],
+      colors: [...color, ...color, ...color, ...color],
+      indices: [0,1,2, 2,1,3]
+    }));
+    const mesh = new core.Mesh3D(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = order++;
+    scene.addChild(mesh);
+  }
+  const red = [1, 0, 0], green = [0, 1, 0], blue = [0, 0, 1];
+  patch(32, 32, -0.5, red);
+  patch(112, 32, -1.5, green);
+  patch(192, 32, -2.5, blue);
+  patch(32, 112, -3.5, red);
+  patch(112, 112, -1.5, red);
+  patch(112, 112, -2.5, green);
+  patch(192, 112, -2.5, green);
+  patch(192, 112, -1.5, red);
+  patch(32, 192, -3, blue);
+  patch(112, 192, -1, green);
+  const target = own(new core.RenderTarget3D(256, 256, {format: 'rgba8', depth: true}));
+  return {scene, camera, target};
 }
 export async function runLifetimeCase(def){
   const began=performance.now(),deadline=began+OPERATION_MS,cleanupDeadline=began+TOTAL_MS;
@@ -60,7 +92,7 @@ export async function runLifetimeCase(def){
   async function rejected(label,promise,code){const result=await bounded(label,observed(Promise.resolve(promise).then(()=>({fulfilled:true}),reason=>({fulfilled:false,reason:fault(reason)}))));check(label,!result.fulfilled&&result.reason.code===code,result);return result;}
   async function retain(id,result,kind='sdk'){
     requireValue(result.bytes instanceof Uint8Array&&result.bytes.length===262144&&result.width===256&&result.height===256,'READBACK_BYTES');
-    requireValue(result.format==='rgba8unorm'&&result.sourceFormat==='rgba8unorm'&&result.colorSpace==='srgb','READBACK_REPRESENTATION');
+    requireValue(result.format==='rgba8unorm'&&result.sourceFormat===(kind==='world3d-target'?'srgb8-alpha8':'rgba8unorm')&&result.colorSpace==='srgb','READBACK_REPRESENTATION');
     const {bytes,...metadata}=result;record(report.observations,{id,kind,...metadata});
     await bounded('retain:'+id,globalThis.__retainLifetimeObservation({caseId:def.id,id,kind,readback:{...metadata,bytes:Array.from(bytes)}}));
   }
@@ -71,10 +103,15 @@ export async function runLifetimeCase(def){
     canvas=document.querySelector('#shared');check('REAL_CANVAS',canvas instanceof HTMLCanvasElement);
     const rect=canvas.getBoundingClientRect();check('FIXED_SURFACE',canvas.width===256&&canvas.height===256&&rect.width===256&&rect.height===256&&innerWidth===256&&innerHeight===256);
     requireValue(typeof globalThis.__retainLifetimeObservation==='function','COLLECTOR_BINDING');
-    host=(def.scene?sceneWebgl2.createSharedSceneWebGL2Host:webgl2.createSharedWebGL2Host)({canvas,pixelRatio:1,outputAlpha:def.scene?'opaque':'premultiplied',enableReadback:true,onDiagnostic:d=>record(report.hostDiagnostics,{...d,cause:fault(d.cause)})});
+    host=webgl2.createSharedWebGL2Host({canvas,pixelRatio:1,outputAlpha:def.scene?'opaque':'premultiplied',enableReadback:true,onDiagnostic:d=>record(report.hostDiagnostics,{...d,cause:fault(d.cause)})});
     const startup=sdk.createEngineForProfile({host,shutdownTimeoutMs:20000,onDiagnostic:d=>record(report.engineDiagnostics,{...d,cause:fault(d.cause)})},PROFILE).then(value=>{engine=value;if(closing)observed(closeEngine());return value;});
     await bounded('createEngineForProfile',startup);gl=canvas.getContext('webgl2');check('REAL_CONTEXT',gl&&!gl.isContextLost());report.contextAcquired=true;
     report.context={version:gl.getParameter(gl.VERSION),renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR),attributes:gl.getContextAttributes(),alignment:gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)};
+    const debug=gl.getExtension('WEBGL_debug_renderer_info');
+    const unmasked=report.context.unmasked=debug&&{
+      vendor:gl.getParameter(debug.UNMASKED_VENDOR_WEBGL),renderer:gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+    };
+    check('HARDWARE_WEBGL2',hardwareRenderer(unmasked?.renderer));
     check('CONTEXT_QUERY_NO_ERROR',gl.getError()===gl.NO_ERROR);canvas.addEventListener('webglcontextlost',events);canvas.addEventListener('webglcontextrestored',events);
     check('GENUINE_ENGINE_STAGE',engine instanceof sdk.Engine&&engine.stage instanceof sdk.Stage);scope=engine.createScope();
     const image=sdk.createImageData2D({width:1,height:1,pixels:new Uint8Array([255,255,255,255])});
@@ -101,10 +138,88 @@ export async function runLifetimeCase(def){
       check('FRESH_B_TICKET_METADATA',resultB.frameId===replayB.frameId&&resultB.serial===3&&resultB.generation===1);await retain('ticket-B',resultB);
       identityCheck('IDENTITIES_CLOCK_UNCHANGED_AFTER_DOUBLE');
     }else if(def.scene){
-      // Retain a genuine asset/node in Scope but exclude it from this fixed B1 overlay.
-      node.visible=false;const overlay=engine.captureSharedFrame(options(true)),scene=depthScene(),ticket=track('depth-ticket',host.requestReadback());
-      host.renderSceneSharedFrame(scene,overlay);const result=await bounded('depth readback',ticket);await bounded('depth idle',host.whenIdle());
-      check('GENUINE_B1_METADATA',result.frameId===overlay.frameId&&result.serial===1&&result.generation===1&&scene.draws.length===10&&overlay.commands.length===0);await retain('depth',result);
+      const [core,backend]=await bounded('World3D entries',Promise.all([
+        import('@egret/engine/world3d'),import('@egret/engine/webgl2/world3d')
+      ]));
+      // Retire the empty opaque overlay before handing this same context to World3D.
+      // Only this actual Host ticket has a frameId, serial and generation.
+      node.visible = false;
+      const overlay = engine.captureSharedFrame(options(true));
+      const ticket = track('overlay-ticket', host.requestReadback());
+      host.renderSharedFrame(overlay);
+      const {bytes: clear, ...metadata} = await bounded('overlay readback', ticket);
+      await bounded('overlay idle', host.whenIdle());
+      report.overlay = metadata;
+      check('OPAQUE_OVERLAY_METADATA', metadata.frameId === overlay.frameId && metadata.serial === 1
+        && metadata.generation === 1 && overlay.commands.length === 0 && metadata.alphaMode === 'opaque'
+        && metadata.width === 256 && metadata.height === 256 && metadata.format === 'rgba8unorm'
+        && metadata.sourceFormat === 'rgba8unorm' && metadata.colorSpace === 'srgb');
+      check('OPAQUE_OVERLAY_CLEAR', clear instanceof Uint8Array && clear.length === 262144
+        && clear.every((value, i) => value === (i % 4 === 3 ? 255 : 0)));
+      await bounded('retire overlay Host', closeHost());
+      const retired = status(host);
+      check('EXCLUSIVE_HANDOFF', retired.host.state === 'closed' && retired.host.cleanupOutcome === 'safe'
+        && idle(retired) && Object.values(retired.shared.retention).every(v => v === 0), retired);
+
+      const owned = [];
+      let renderer;
+      const originalClear = gl.getParameter(gl.DEPTH_CLEAR_VALUE);
+      const cleanup = report.cleanup.world3d = {disposed: 0, rendererDisposed: false};
+      try {
+        renderer = backend.createWebGL2Renderer3D({canvas, antialias: false, shadows: false,
+          toneMapping: 'none', exposure: 1});
+        check('WORLD3D_SAME_CONTEXT', renderer instanceof backend.WebGL2Renderer3D
+          && renderer.canvas === canvas && canvas.getContext('webgl2') === gl && !renderer.isContextLost);
+        const {scene, camera, target} = depthScene(core, value => { owned.push(value); return value; });
+        const passes = report.depthPasses = [];
+        async function draw(label, clearDepth) {
+          gl.clearDepth(clearDepth);
+          check(label + '_RENDER', renderer.render(scene, camera, target) === true);
+          const info = {...renderer.info, clearDepth: gl.getParameter(gl.DEPTH_CLEAR_VALUE),
+            depthFunc: gl.getParameter(gl.DEPTH_FUNC)};
+          passes.push(info);
+          check(label + '_SUBMISSION', info.drawCalls === 10 && info.triangles === 20 && info.culled === 0
+            && info.frame === passes.length && info.depthFunc === gl.LEQUAL && info.clearDepth === clearDepth, info);
+          const bytes = await bounded(label, renderer.readRenderTargetPixels(target));
+          check(label + '_READBACK', bytes instanceof Uint8Array && bytes.length === 262144
+            && !renderer.isContextLost && gl.getError() === gl.NO_ERROR);
+          return bytes;
+        }
+        // World3D uses forward depth and LEQUAL. Prove the far patch really draws at the inclusive
+        // boundary, then exclude exactly the last D24 code for the original strict far-plane witness.
+        const inclusive = await draw('INCLUSIVE', 1);
+        const witness = def.observations[0].points.find(point => point.id === 'exact-far-clear-greater');
+        const at = 4 * (witness.y * 256 + witness.x);
+        const far = [...inclusive.subarray(at, at + 4)];
+        check('EXACT_FAR_VISIBLE_AT_ONE', far.every((v, i) => v === (i < 2 ? 0 : 255)), far);
+        // The strict pass would also hide a fragment incorrectly clamped to the far plane.
+        // With LEQUAL and a clear depth of one, that fragment would show up red here.
+        const beyond = def.observations[0].points.find(point => point.id === 'beyond-far-clipped');
+        const offset = 4 * (beyond.y * 256 + beyond.x);
+        const clipped = [...inclusive.subarray(offset, offset + 4)];
+        check('BEYOND_FAR_CLIPPED_AT_ONE', beyond.x === 56 && beyond.y === 132
+          && clipped[0] === 0 && clipped[1] === 0 && clipped[2] === 0 && clipped[3] === 255, clipped);
+        const bytes = await draw('STRICT_FAR', 1 - 2 ** -24);
+        await retain('depth', {width: target.width, height: target.height, format: 'rgba8unorm',
+          sourceFormat: 'srgb8-alpha8', colorSpace: 'srgb', alphaMode: 'opaque',
+          renderFrame: renderer.info.frame, bytes}, 'world3d-target');
+      } finally {
+        const failed = (label, cause) => record(report.cleanup.failures, {label, ...fault(cause)});
+        for (const value of owned.reverse()) {
+          try {
+            value.dispose();
+            requireValue(value.isDisposed, 'WORLD3D_RESOURCE_LIVE');
+            cleanup.disposed++;
+          } catch (cause) { failed('World3D resource', cause); }
+        }
+        if (renderer) {
+          try { renderer.dispose(); cleanup.rendererDisposed = true; }
+          catch (cause) { failed('World3D renderer', cause); }
+        }
+        gl.clearDepth(originalClear);
+      }
+      check('WORLD3D_RETIRED', cleanup.disposed === 12 && cleanup.rendererDisposed
+        && !gl.isContextLost() && gl.getError() === gl.NO_ERROR);
       identityCheck('IDENTITIES_CLOCK_UNCHANGED_AFTER_DEPTH');
     }else{
       const extension=gl.getExtension('WEBGL_lose_context');check('REAL_LOSS_EXTENSION',!!extension);
@@ -165,11 +280,7 @@ export async function runLifetimeCase(def){
     // Diagnostics and native events can arrive while asynchronous close settles.
     // Recheck the retained lifetime evidence only after final owner cleanup and listener removal.
     const finalHost=report.cleanup.final?.host;
-    const finalEventsValid=def.loss
-      ? report.contextEvents.length===2&&report.contextEvents[0].type==='webglcontextlost'
-        &&report.contextEvents[0].trusted&&report.contextEvents[0].defaultPrevented&&report.contextEvents[0].isContextLost
-        &&report.contextEvents[1].type==='webglcontextrestored'&&report.contextEvents[1].trusted&&!report.contextEvents[1].isContextLost
-      : report.contextEvents.length===0;
+    const finalEventsValid=validEvents(def.loss,report.contextEvents);
     const finalDiagnosticsValid=report.engineDiagnostics.length===0&&finalHost?.callbackFailureCount===0&&finalHost.lastCallbackFailure===null
       &&(def.loss?report.hostDiagnostics.length===1&&report.hostDiagnostics[0].code==='WEBGL2_CONTEXT_LOST':report.hostDiagnostics.length===0);
     report.cleanup.finalLifetimeEvidence={eventsValid:finalEventsValid,diagnosticsValid:finalDiagnosticsValid};

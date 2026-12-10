@@ -481,3 +481,17 @@ declare const themeLeaf: UiLeafPrepareContext, themeRow: RowBindContext<string>;
 const contextTheme: UiTheme | undefined = themeLeaf.theme ?? themeRow.theme;
 const plannerCalls: number = ownedUi.snapshot().counters.layoutPasses;
 void themedNode; void contextTheme; void plannerCalls;
+
+import { EgretError, type EgretErrorOptions } from '@egret/engine';
+const budgetOptions: EgretErrorOptions = { details: {
+  reason: 'upload', width: 8, height: 8, depth: 0, requestedBytes: 1320, limitBytes: 1024, hint: 'Reduce draws.'
+} };
+const budgetError = new EgretError('WEBGPU_FRAME_BUDGET', budgetOptions);
+const legacyError: EgretError = { name: 'EgretError', code: 'OTHER', message: '', cleanupErrors: [] };
+const budgetDetails = budgetError.details;
+if (budgetDetails) {
+  const amount: number = budgetDetails.reason === 'pending-frames'
+    ? budgetDetails.requestedFrames : budgetDetails.requestedBytes;
+  const advice: string = budgetDetails.hint;
+  void [amount, advice, legacyError];
+}

@@ -10,6 +10,8 @@
 //   node tools/egret.mjs check [<game folder>] [--strict] [--json]
 //   node tools/egret.mjs verify [<page>] [--playwright <index.mjs>] [--out <new folder>] [--play <script>] [--screens[=<names>] [--prepare <script>]]
 //   node tools/egret.mjs new <folder> [--target web|mobile|wechat|steam] [--genre <kind>] [--title <name>]
+//   node tools/egret.mjs api [@egret/engine[/entry]] <Name[.member]> [--project <game>] [--version <version>] [--json]
+//   node tools/egret.mjs dev [<folder>] [--playwright <index.mjs>]   stdin/stdout JSONL
 //   node tools/egret.mjs serve [--port <n>]
 //   node tools/egret.mjs build
 //   node tools/egret.mjs export <web|wechat|douyin|android|ios|harmonyos> [<folder>] --out <new path> [...]
@@ -17,13 +19,13 @@
 //
 // Every command takes --json and then prints one result object (tools/egret-result.mjs) instead of its text, each fact
 // in it once; --detail adds `details`, such as the whole report of a verify run. The exit codes are 0 done, 1 failed,
-// 2 usage and 3 not available.
+// 2 usage and 3 not available. A checkout dev session follows the initial result with one JSON line per request.
 //
 // The same file runs in this repository and in a game's engine copy, where tools/vendor-game.mjs puts it under
 // vendor/egret/tools/ with the guide beside it and vendor/egret.mjs to start it, so an agent working in the game's
 // folder runs `node vendor/egret.mjs guide <question>`. It reads only the folder it is in: no network, no model, and
-// the same answers in both places. serve, build, export and doctor hand their work to scripts that only a checkout
-// holds (tools/egret-commands.mjs); in an engine copy they answer "not available". The repository's package.json names
+// the same guide answers in both places. api, dev, serve, build, export and doctor need a checkout. In an engine copy
+// they answer "not available". The repository's package.json names
 // this file as the `egret` bin, so a checkout linked or installed with npm or pnpm runs it as `egret`.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,7 +57,7 @@ const VENDORED = fs.existsSync(path.join(ROOT, 'error-codes.json'));
 export const COMMAND = VENDORED ? 'node vendor/egret.mjs' : 'node tools/egret.mjs';
 const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
 /** The commands that hand their work to scripts of an engine checkout (tools/egret-commands.mjs). */
-const CHECKOUT_COMMANDS = ['serve', 'build', 'export', 'doctor'];
+const CHECKOUT_COMMANDS = ['serve', 'build', 'export', 'doctor', 'dev', 'api'];
 
 function usage() {
   return [
@@ -70,15 +72,21 @@ function usage() {
     `  ${COMMAND} verify [<page>] --screens[=<name>,...] [--prepare <script>] [--play <script>] [--playwright <index.mjs>] [--out <dir>]   the game on phones, tablets and a desktop`,
     `  ${COMMAND} new <folder> [--target web|mobile|wechat|steam] [--genre <kind>] [--title <name>]   a game to start from`,
     ...(VENDORED
-      ? ['  serve, build, export and doctor run from an engine checkout: node tools/egret.mjs help there.']
+      ? [
+          '  serve, build, export and doctor run from an engine checkout: node tools/egret.mjs help there.',
+          '  api and dev also need the checkout. dev requires a local Playwright installation.'
+        ]
       : [
+          `  ${COMMAND} api [<module>] <Name[.member]> [--project <game>] [--version <version>] [--json]              built or installed signatures`,
           `  ${COMMAND} serve [--port <n>]                                                  this checkout's examples on 127.0.0.1 (tools/serve-example.mjs)`,
           `  ${COMMAND} build                                                               this checkout's engine packages (tools/build.mjs)`,
           `  ${COMMAND} export <web|wechat|douyin|android|ios|harmonyos> [<folder>] --out <new path> [--esbuild <module>]   a game for a platform, by the exporter its folder has`,
-          `  ${COMMAND} doctor [--preinstall] [--strict]                                    this checkout's toolchain and installation (tools/doctor.mjs)`
+          `  ${COMMAND} doctor [--preinstall] [--strict]                                    this checkout's toolchain and installation (tools/doctor.mjs)`,
+          `  ${COMMAND} dev [<folder>] [--playwright <index.mjs>]                            local game session over stdio JSONL`
         ]),
     '',
     'Every command takes --json and then prints one result object: command, ok, exitCode, outputs and diagnostics.',
+    ...(VENDORED ? [] : ['A dev session always uses JSONL and follows its initial result with one reply per request.']),
     `With ${DETAIL_FLAG} as well it adds details, such as the whole report of a verify run.`,
     'Exit codes: 0 done, 1 failed, 2 usage error, 3 not available here.',
     ''
@@ -405,6 +413,30 @@ export async function main(args, cards = loadCards(), options = {}) {
     detail = args.includes(DETAIL_FLAG);
   const [command, ...rest] = args.filter(arg => arg !== '--json' && arg !== DETAIL_FLAG);
   if (CHECKOUT_COMMANDS.includes(command)) return checkoutCommand(command, rest, json, detail, options.engine);
+  if (json && ['help', '--help', '-h'].includes(command)) {
+    const text = usage();
+    if (VENDORED || !fs.existsSync(path.join(ROOT, 'tools', 'egret-commands.mjs'))) {
+      const diagnosticItem = diagnostic(
+        'error',
+        CODES.CHECKOUT_REQUIRED,
+        'Inspect checkout commands with node tools/egret.mjs help --json in an engine checkout.',
+        { next: 'use-engine-checkout' }
+      );
+      return printed(
+        commandResult('help', {
+          text,
+          tools: [],
+          scope: 'checkout-route-only',
+          ...(rest.length ? { exitCode: EXIT.UNAVAILABLE, diagnostics: [diagnosticItem] } : { checkoutRequired: true })
+        }),
+        true
+      );
+    }
+    const commands = await loadCheckoutCommands();
+    if (!commands) return unavailableCheckout('help', true);
+    const result = commands.commandHelp(rest, commands.engineContext(options.engine));
+    return printed(rest.length ? result : { ...result, text }, true);
+  }
   const done = await runCommand(command, rest, cards, json, options);
   if (!json) return done;
   const name = command === undefined || command === '--help' || command === '-h' ? 'help' : command;
@@ -418,7 +450,33 @@ export async function main(args, cards = loadCards(), options = {}) {
   return printed(textResult(name, done, fields), true);
 }
 
-/** serve, build, export and doctor: tools/egret-commands.mjs in a checkout; "not available" in an engine copy. */
+// Keep module loading separate from execution so delegate failures retain their own diagnostics.
+async function loadCheckoutCommands() {
+  try {
+    const commands = await import('./egret-commands.mjs');
+    const required = ['commandHelp', 'engineContext', 'runEngineCommand', 'engineText'];
+    if (required.every(name => typeof commands[name] === 'function')) return commands;
+  } catch {
+    // Import errors can include private host paths. Never print them on the CLI or JSONL stream.
+  }
+  return null;
+}
+
+function unavailableCheckout(command, json) {
+  const result = commandResult(command, {
+    exitCode: EXIT.UNAVAILABLE,
+    diagnostics: [
+      diagnostic('error', CODES.UNAVAILABLE, 'Restore tools/egret-commands.mjs and its dependencies.', {
+        next: 'restore-checkout'
+      })
+    ],
+    ...(command === 'help' ? { text: usage(), tools: [], scope: 'checkout-route-only' } : {})
+  });
+  if (command === 'dev') return { code: result.exitCode, text: JSON.stringify(result) + '\n' };
+  return printed(result, json);
+}
+
+/** Checkout tools are loaded only after ruling out a game copy. */
 async function checkoutCommand(command, rest, json, detail, engine = {}) {
   if (VENDORED)
     return printed(
@@ -435,12 +493,15 @@ async function checkoutCommand(command, rest, json, detail, engine = {}) {
       }),
       json
     );
-  const commands = await import('./egret-commands.mjs');
-  const { result, server } = await commands.runEngineCommand(
+  const commands = await loadCheckoutCommands();
+  if (!commands) return unavailableCheckout(command, json);
+  const { result, server, session, apiOutput } = await commands.runEngineCommand(
     command,
     rest,
     commands.engineContext({ capture: json, ...engine })
   );
+  if (command === 'api' && apiOutput !== undefined) return printed(compactResult(result, detail), json, apiOutput);
+  if (command === 'dev') return { code: result.exitCode, text: JSON.stringify(result) + '\n', session };
   const text = commands.engineText(result) + (result.exitCode === EXIT.USAGE ? usage() : '');
   return { ...printed(json ? compactResult(result, detail) : result, json, text), ...(server ? { server } : {}) };
 }
@@ -534,7 +595,22 @@ function runAsProgram() {
 }
 
 if (runAsProgram()) {
-  const { code, text } = await main(process.argv.slice(2));
-  process.stdout.write(text);
-  process.exitCode = code;
+  const { code, text, session } = await main(process.argv.slice(2));
+  if (session) {
+    const lost = () => process.stdin.destroy();
+    process.stdout.on('error', lost);
+    try {
+      process.stdout.write(text);
+      await session.run(process.stdin, process.stdout);
+      process.exitCode = code;
+    } catch {
+      process.exitCode = 1;
+    } finally {
+      await session.close();
+      process.stdout.off('error', lost);
+    }
+  } else {
+    process.stdout.write(text);
+    process.exitCode = code;
+  }
 }

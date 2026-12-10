@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/cli/egret-command-discovery.test.mjs",
+      "originRole": "First-party behavioral tests for checkout command discovery, comparing the CLI and Wing MCP dispatcher with export admission. Independently authored with AI assistance from the repository command contracts and a first-party read-only route experiment. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

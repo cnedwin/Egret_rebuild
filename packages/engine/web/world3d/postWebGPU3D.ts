@@ -2,6 +2,8 @@
 // WebGPU side of the world3d post-processing chain; mirrors postWebGL23D.
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
+import type { WebGPUFrameRecorder3D, WebGPUStage3D } from './webGPUFrameMetrics3D.js';
+import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import {
   POST_DOF_WGSL_3D,
@@ -61,6 +63,7 @@ export class PostChainWebGPU3D {
     return material;
   })();
   readonly #device: GPUDevice;
+  readonly #memory: WebGPUMemoryTracker3D;
   readonly #layout: GPUBindGroupLayout;
   readonly #pipelineLayout: GPUPipelineLayout;
   readonly #sampler: GPUSampler;
@@ -87,7 +90,12 @@ export class PostChainWebGPU3D {
   #width = 1;
   #height = 1;
 
-  constructor(device: GPUDevice) {
+  constructor(
+    device: GPUDevice,
+    memory: WebGPUMemoryTracker3D,
+    private readonly metrics: WebGPUFrameRecorder3D
+  ) {
+    this.#memory = memory;
     this.#device = device;
     this.#layout = device.createBindGroupLayout({
       entries: [
@@ -107,11 +115,15 @@ export class PostChainWebGPU3D {
       addressModeU: 'clamp-to-edge',
       addressModeV: 'clamp-to-edge'
     });
-    this.#black = device.createTexture({ size: [1, 1], format: LDR, usage: TEXTURE_BINDING | TEXTURE_COPY_DST });
+    this.#black = this.#memory.texture(device, 'post', {
+      size: [1, 1],
+      format: LDR,
+      usage: TEXTURE_BINDING | TEXTURE_COPY_DST
+    });
     device.queue.writeTexture({ texture: this.#black }, new Uint8Array(4), {}, [1, 1]);
     this.#blackView = this.#black.createView();
     // Stands in when the scene target has no readable depth; it reads as the near plane and is never used for effects.
-    this.#noDepth = device.createTexture({
+    this.#noDepth = this.#memory.texture(device, 'post', {
       size: [1, 1],
       format: 'depth24plus',
       usage: TEXTURE_BINDING | RENDER_ATTACHMENT
@@ -120,13 +132,17 @@ export class PostChainWebGPU3D {
   }
   private surface(existing: Surface | undefined, width: number, height: number, format: GPUTextureFormat): Surface {
     if (existing && existing.width === width && existing.height === height) return existing;
-    existing?.texture.destroy();
-    const texture = this.#device.createTexture({
-      size: [width, height],
-      format,
-      usage: RENDER_ATTACHMENT | TEXTURE_BINDING
+    // A failed resize must leave the cached view usable at its original size.
+    const next = this.#memory.prepare(() => {
+      const texture = this.#memory.texture(this.#device, 'post', {
+        size: [width, height],
+        format,
+        usage: RENDER_ATTACHMENT | TEXTURE_BINDING
+      });
+      return { texture, view: texture.createView(), width, height };
     });
-    return { texture, view: texture.createView(), width, height };
+    this.#memory.destroy(existing?.texture);
+    return next;
   }
   private pipeline(
     name: keyof typeof SHADERS | 'composite',
@@ -170,14 +186,17 @@ export class PostChainWebGPU3D {
     output: GPUTextureView,
     load: boolean,
     a: readonly number[],
-    b: readonly number[]
+    b: readonly number[],
+    stage: WebGPUStage3D,
+    width = this.#width,
+    height = this.#height
   ): void {
     const device = this.#device;
     // Each pass in a frame owns one small uniform buffer, since all writes land before the encoder runs.
     let slot = this.#slots[this.#slot];
     if (!slot)
       slot = this.#slots[this.#slot] = {
-        buffer: device.createBuffer({ size: this.#params.byteLength, usage: UNIFORM | COPY_DST }),
+        buffer: this.#memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM | COPY_DST }),
         group: undefined,
         source: undefined,
         bloom: undefined,
@@ -230,13 +249,22 @@ export class PostChainWebGPU3D {
       slot.ao = aoInput;
       slot.mask = mask;
     }
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: output, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }]
-    });
+    const pass = this.metrics.begin(
+      encoder,
+      {
+        colorAttachments: [
+          { view: output, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }
+        ]
+      },
+      'postprocess',
+      width,
+      height,
+      stage
+    );
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, slot.group);
     pass.draw(3);
-    pass.end();
+    this.metrics.end(pass, true);
   }
   /**
    * Process `sceneView` into `output`. `outputEncodes` is true when the
@@ -276,7 +304,8 @@ export class PostChainWebGPU3D {
         ao.view,
         false,
         [Math.max(settings.ssaoRadius, 0.001), settings.ssaoIntensity, settings.ssaoBias, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'ssao'
       );
       this.#aoView = ao.view;
     }
@@ -291,7 +320,8 @@ export class PostChainWebGPU3D {
         dof.view,
         false,
         [settings.dofFocus, Math.max(settings.dofRange, 0.001), settings.dofRadius, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'dof'
       );
       sceneView = dof.view;
     }
@@ -316,14 +346,29 @@ export class PostChainWebGPU3D {
           level.view,
           false,
           [1 / sourceWidth, 1 / sourceHeight, settings.bloomThreshold, Math.min(Math.max(settings.bloomKnee, 0), 1)],
-          [i === 0 ? 1 : 0, 0, 0, 0]
+          [i === 0 ? 1 : 0, 0, 0, 0],
+          'bloom-down',
+          w,
+          h
         );
         source = level.view;
       }
       for (let i = levels - 1; i > 0; i--) {
         const from = this.#levels[i]!,
           to = this.#levels[i - 1]!;
-        this.pass(encoder, up, from.view, black, to.view, true, [1 / from.width, 1 / from.height, 0, 0], [0, 0, 0, 0]);
+        this.pass(
+          encoder,
+          up,
+          from.view,
+          black,
+          to.view,
+          true,
+          [1 / from.width, 1 / from.height, 0, 0],
+          [0, 0, 0, 0],
+          'bloom-up',
+          to.width,
+          to.height
+        );
       }
     }
     // The hook needs depth; without a depth texture it is left out rather than reading garbage.
@@ -341,7 +386,8 @@ export class PostChainWebGPU3D {
         ldr.view,
         false,
         [...p.subarray(0, 4)],
-        [...p.subarray(4, 8)]
+        [...p.subarray(4, 8)],
+        'composite'
       );
       this.pass(
         encoder,
@@ -351,7 +397,8 @@ export class PostChainWebGPU3D {
         output,
         false,
         [1 / width, 1 / height, outputEncodes ? 1 : 0, 0],
-        [0, 0, 0, 0]
+        [0, 0, 0, 0],
+        'fxaa'
       );
     } else {
       writeCompositeParams3D(p, settings, levels, toneMapping, !outputEncodes);
@@ -363,19 +410,20 @@ export class PostChainWebGPU3D {
         output,
         false,
         [...p.subarray(0, 4)],
-        [...p.subarray(4, 8)]
+        [...p.subarray(4, 8)],
+        'composite'
       );
     }
     return this.#slot;
   }
   dispose(): void {
-    for (const surface of this.#levels) surface.texture.destroy();
-    this.#ldr?.texture.destroy();
-    this.#ao?.texture.destroy();
-    this.#dof?.texture.destroy();
-    this.#noDepth.destroy();
-    for (const slot of this.#slots) slot.buffer.destroy();
-    this.#black.destroy();
+    for (const surface of this.#levels) this.#memory.destroy(surface.texture);
+    this.#memory.destroy(this.#ldr?.texture);
+    this.#memory.destroy(this.#ao?.texture);
+    this.#memory.destroy(this.#dof?.texture);
+    this.#memory.destroy(this.#noDepth);
+    for (const slot of this.#slots) this.#memory.destroy(slot.buffer);
+    this.#memory.destroy(this.#black);
     this.#levels.length = 0;
     this.#slots.length = 0;
     this.#ldr = undefined;

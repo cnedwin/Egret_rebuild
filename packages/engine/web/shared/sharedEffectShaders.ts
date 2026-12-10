@@ -29,13 +29,13 @@ export function sharedEffectSlots2D(group: { readonly depth: number }): {
 /** What a Host does at each step of a frame's effect groups, on its own targets. */
 export interface SharedEffectWalk2D<Group, Target> {
   /** A group begins: the draws that follow go to its source, cleared. */
-  enter(target: Target): void;
+  enter(target: Target, group: Group): void;
   /** A group ends, before its passes. */
   leave(): void;
   /** One pass of a group into a target, reading a source; the composite also reads the scratch as the glow. */
   pass(group: Group, mode: SharedEffectPass, target: Target, source: Target, glow?: Target): void;
   /** The draws that follow a group go to the target it composited onto. */
-  resume(target: Target): void;
+  resume(target: Target, group: Group): void;
   /** A command that neither begins nor ends a group. */
   draw(ordinal: number): void;
 }
@@ -55,7 +55,7 @@ export function walkSharedEffects2D<Group extends SharedEffectGroup2D, Target>(
   for (const command of commands) {
     const enter = enters.get(command.ordinal),
       exit = exits.get(command.ordinal);
-    if (enter) walk.enter(targets[sharedEffectSlots2D(enter).source]!);
+    if (enter) walk.enter(targets[sharedEffectSlots2D(enter).source]!, enter);
     else if (exit) {
       walk.leave();
       const slots = sharedEffectSlots2D(exit),
@@ -69,7 +69,7 @@ export function walkSharedEffects2D<Group extends SharedEffectGroup2D, Target>(
       if (exit.spread >= 0) walk.pass(exit, 'spread', scratch, source);
       const parent = slots.parent < 0 ? color : targets[slots.parent]!;
       walk.pass(exit, 'composite', parent, source, scratch);
-      walk.resume(parent);
+      walk.resume(parent, exit);
     } else walk.draw(command.ordinal);
   }
 }
@@ -113,7 +113,9 @@ void main(){
 ` +
     (mode === 'composite'
       ? `
-  vec2 point=vec2(gl_FragCoord.x,float(size.y)-gl_FragCoord.y);
+  vec2 pixel=vec2(gl_FragCoord.x,params[0].y-gl_FragCoord.y)-params[6].zw;
+  at=ivec2(pixel.x,float(size.y)-pixel.y);
+  vec2 point=pixel+params[3].zw;
   for(int i=0;i<8;i++){if(i>=int(params[0].z))break;if(!inside(point,4+i*3)){fragmentColor=vec4(0.0);return;}}
   float alpha=1.0;
   if(params[0].w>0.5){if(!inside(point,1)){fragmentColor=vec4(0.0);return;}
@@ -200,13 +202,15 @@ fn encodeColor(c:vec3<f32>)->vec3<f32>{return select(1.055*pow(c,vec3<f32>(1.0/2
 `
           : '') +
       `@fragment fn fragmentMain(@builtin(position) position:vec4<f32>)->@location(0) vec4<f32>{
- let at=vec2<i32>(position.xy);let size=vec2<i32>(textureDimensions(sourceTexture));
+ let size=vec2<i32>(textureDimensions(sourceTexture));
+ let at=vec2<i32>(position.xy${mode === 'composite' ? '-params.values[6].zw' : ''});
 ` +
       (mode === 'composite'
         ? `
- for(var i=0u;i<8u;i++){if(i>=u32(params.values[0].z)){break;}if(!inside(position.xy,4u+i*3u)){return vec4<f32>(0.0);}}
+ let point=vec2<f32>(at)+vec2<f32>(0.5)+params.values[3].zw;
+ for(var i=0u;i<8u;i++){if(i>=u32(params.values[0].z)){break;}if(!inside(point,4u+i*3u)){return vec4<f32>(0.0);}}
  var alpha=1.0;
- if(params.values[0].w>0.5){if(!inside(position.xy,1u)){return vec4<f32>(0.0);}let uv=(localPoint(position.xy,1u)-params.values[2].zw)/params.values[3].xy;alpha=textureLoad(maskTexture,vec2<i32>(floor(uv*vec2<f32>(textureDimensions(maskTexture)))),0).a;}
+ if(params.values[0].w>0.5){if(!inside(point,1u)){return vec4<f32>(0.0);}let uv=(localPoint(point,1u)-params.values[2].zw)/params.values[3].xy;alpha=textureLoad(maskTexture,vec2<i32>(floor(uv*vec2<f32>(textureDimensions(maskTexture)))),0).a;}
  var c=textureLoad(sourceTexture,at,0);
  if(params.values[28].x>0.5){
   var s=vec3<f32>(0.0);if(c.a>0.0){s=encodeColor(clamp(c.rgb/c.a,vec3<f32>(0.0),vec3<f32>(1.0)));}

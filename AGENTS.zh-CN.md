@@ -152,7 +152,7 @@ WebGL2 仅使用显式构建入口 `@egret/engine/webgl2`。该入口导出 `cre
 
 可选的 `tools/verify-shared-webgl2.mjs` 采集器，其普通夹具只使用构建后的公开 SDK 入口；当前入口为 `tools/browser-verify.mjs --suite shared-webgl2`。保持不变的三十例标量参考矩阵与十一个指定反例共使用 63 个全新 context。二维用例使用 `createSharedWebGL2Host`；四个 G 组用例通过公开 World3D 入口 `@egret/engine/world3d` 与 `@egret/engine/webgl2/world3d` 绘制，只有这些用例加载它们，并读回其 SRGB8_ALPHA8 渲染目标。采集器映射它们带入的公开入口，并只允许 `#egret-pointer-input` 与 `#egret-keyboard-input` 在其实际导入模块中使用。每个反例先验证唯一源码锚点、原始／变更原始字节身份及不变的字面量 import 图，再只修改采集器私有服务副本中的一个已记录引擎产物；要求全新健康基线、指定数值失败与健康还原。N09 在两个着色器阶段把 World3D WebGL2 顶点颜色声明为 flat。更新反例字节身份时，原始身份只能取当前编译产物，变更身份只能是 `original.replace(from, to)`，且锚点唯一；不得修改数值参考。保留共享用例目录与标量参考，以及原始 RGBA、黑白背景截图与清理记录。每个用例读取未遮蔽的渲染器名称并拒绝软件光栅器，与 WebGPU 采集器拒绝 fallback adapter 相同。该工具不增加产品导出、公开夹具的私有 helper 导入、原生拦截或通用 loader 权限。像素验收、原生恢复／深度／状态检查、计时及交付分别记录。
 
-单独的 `tools/verify-shared-webgl2-lifetime.mjs` 夹具使用真实公开 SDK 值与自有 canvas，设置固定脏状态并调用真实 `WEBGL_lose_context` 扩展。四 context／六读回／24 点／96 通道计划覆盖即时提交、固定深度／状态、一次恢复／重放及一次先关闭后恢复竞争。不增加私有产品导入、拦截或合成失效证明。保留精确零容差端点与清理观察；M1.5 持续恢复及计时分别验收。其深度／状态计划仍导入已移除的 scene3d 入口，因此在该计划移植之前无法运行。
+单独的 `tools/verify-shared-webgl2-lifetime.mjs` 夹具使用真实公开 SDK 值与自有 canvas，设置固定脏状态并调用真实 `WEBGL_lose_context` 扩展。四 context／六读回／24 点／96 通道计划覆盖即时提交、固定深度／状态、一次恢复／重放及一次先关闭后恢复竞争。不增加私有产品导入、拦截或合成失效证明。保留精确零容差端点与清理观察；M1.5 持续恢复及计时分别验收。只有 L02 在二维夹具启动后加载公开的 World3D 入口。共享 Host 安全关闭后，渲染器才可接管同一上下文。深度清为 1 时，远平面色块必须呈蓝色，远平面外必须保持不透明黑色。保留第二轮 D24 严格边界检查和全部九个固定深度采样点。详见[生命周期验证说明](knowledge-base/Cns/docs/shared-webgl2-lifetime.md)。
 <!-- M14-NATIVE-PUBLIC-END -->
 
 <!-- M15-MANIFEST-UNIT-BEGIN -->

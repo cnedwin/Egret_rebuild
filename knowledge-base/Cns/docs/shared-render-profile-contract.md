@@ -36,6 +36,25 @@ Mesh2D 的几何泛型默认 TexturedGeometry2D；clear/dispose 后 getter 保�
 
 纯 contracts 工厂采用规定文本的 TypeError/RangeError；读取包装保留 cause，真实 intrinsic/分配异常保留原身份，不依赖 runtime EgretError。runtime 只新增 TEXTURE_VIEW_REGION_INVALID、TEXTURE_VIEW_REGION_IMMUTABLE、FRAME_PROFILE_METADATA_UNSUPPORTED、SHARED_MATERIAL_UNSUPPORTED。最后一项表示资源资格检查后的有效材质/内容不匹配，不代表工厂选项不支持。旧源、租约、生命周期及首因顺序保持。Engine render 将直接 Host 失败包为 FRAME_RENDER_FAILED 并保留原 cause；直接 Host 调用得到 Host 错误。
 
+### 定位 SharedFrame2D 存储超限
+
+直接调用 `stageSharedFrame` 或 `renderSharedFrame` 时，先检查 `EgretError.code`。WebGL2 和 WebGPU 保留各自的 `WEBGL2_FRAME_BUDGET`、`WEBGPU_FRAME_BUDGET`、`WEBGL2_BACKPRESSURE` 和 `WEBGPU_BACKPRESSURE`。Engine 将 Host 错误包装为 `FRAME_RENDER_FAILED` 时，从 `cause` 查看原始 Host 错误。其他失败（包括更早的捕获、配置和设备检查）可能没有 `details`。
+
+可选只读字段 `EgretError.details` 记录首个未通过的存储检查。导入 `EgretError`（来自 `@egret/engine`），通过 `NonNullable<EgretError['details']>` 引用快照类型。冻结的快照包含以像素计的渲染目标宽高 `width`、`height`，效果最大嵌套深度 `depth`（无效果时为零），稳定原因 `reason` 和供人阅读的提示 `hint`。程序按原因分支，提示措辞可能变化。
+
+| 原因 | Host 比较的费用与上限 | 建议操作 |
+| --- | --- | --- |
+| `color` | 基础色彩目标加本帧实际计入的效果存储，上限为 67,108,864 字节 | 降低 `pixelRatio` 或减少效果嵌套。 |
+| `upload` | 合批前的逻辑上传量与 `maxUploadBytes` | 减少绘制或分帧处理。 |
+| `readback` | 暂存与输出之和与 `maxReadbackBytes`，含 WebGPU 行填充 | 缩小渲染目标或关闭不用的读回。 |
+| `canonical` | 转换后的纹理页加最大单页源副本 | 减少纹理页数量或缩小尺寸。 |
+| `pending-frames` | 含本次请求的帧数与 `maxPendingFrames` | 提交或释放保留的上传任务，等待在途工作完成。 |
+| `pending-upload`、`pending-readback`、`pending-pages`、`pending-geometry`、`pending-color`、`pending-canonical` | 对应资源的已有占用加本次申请量 | 释放保留的任务。若单帧就超限，先降低该帧开销再重试。 |
+
+字节检查提供 `requestedBytes` 和 `limitBytes`。只有 `pending-frames` 使用 `requestedFrames` 和 `limitFrames`。例如，已有上传占用 440 字节，再申请 440 字节，上限为 800 字节，结果为 `pending-upload`、880 和 800。以上均为逻辑计费。拒绝请求不会分配原生资源或消耗提交序号。
+
+`EgretErrorOptions.details` 接受相同结构。构造函数只复制已知的自有数据字段，忽略无效详情，保留原始 `cause` 与 `cleanupErrors`，也不会从外来异常中提取详情。快照不可替换。应用提供的提示应按纯文本处理。
+
 ## 源页、区域与常用显示内容
 
 当前源为真实的 straight-alpha、左上原点、sRGB RGBA8 ImageData2D，以对象身份区分。两个源即使字节相同也不合并所有者。Texture.imageData 仍返回真实源；Texture.width/height 与 sourceRect 保留 packed 含义。新增只读 viewRegion 包含 packed 矩形、logicalWidth/Height、trimX/Y 及顺时针 quarterTurn 0–3；奇数转向交换内容宽高。所有字段均为安全整数，内容同时落在图片页和未裁边逻辑范围内。
@@ -194,7 +213,7 @@ WebGPU hardware linear 先解码 sRGB texel 再过滤。bounded region 路径接
 | 复用留存 | 缓冲与自有颜色/深度目标共用32 MiB/4,096项的 idle 加返还预留权威 |
 | 其他既有限制 | 合批拼接≤8 MiB；回读 staging 加输出默认≤64 MiB；原 B1 几何/uniform/深度限制保留，其中深度每次≤16 MiB/在途≤32 MiB |
 
-顶点 stride 为52字节：position float32x2 位于0，UV float32x2 位于8，light float32x4 位于16，dark float32x3 位于32，44处是一个 float32x2，存放该绘制的区域在区域表窗口内的位置，以及该绘制的透明度。这两个值在一次绘制的所有顶点上相同，不经插值直接到达片元阶段。128字节 draw uniform 为八个对齐 vec4，只放整批相同的内容：viewport位于0，light/tint位于16，dark位于32，八个纹理单元各自的页位于48和64，采样域位于80处的最后一个值，采样策略位于96，执行数据位于112。48和64处的八个值按纹理单元给出该单元所持页在帧内的索引，不持页的单元为 0xffffffff；不带区域的绘制，这八个值为零。0处的后两个值、80处的前三个值、112处的前两个值为零；在不同区域、不同页可以合批之前，这些位置放的是透明度、区域和页的尺寸。未使用padding为零；opacity、顶点alpha和材质alpha各应用一次，顺序与原来相同。即使合批减少物理分配，每个逻辑draw仍收128字节uniform费用。
+顶点 stride 为52字节：position float32x2 位于0，UV float32x2 位于8，light float32x4 位于16，dark float32x3 位于32，44处是一个 float32x2，存放该绘制的区域在区域表窗口内的位置，以及该绘制的透明度。这两个值在一次绘制的所有顶点上相同，不经插值直接到达片元阶段。128字节 draw uniform 为八个对齐 vec4，只放整批相同的内容：viewport位于0，light/tint位于16，dark位于32，八个纹理单元各自的页位于48和64，采样域位于80处的最后一个值，采样策略位于96，执行数据位于112。48和64处的八个值按纹理单元给出该单元所持页在帧内的索引，不持页的单元为 0xffffffff；不带区域的绘制，这八个值为零。viewport 按实际像素存放宽、高及原点坐标。WebGPU 局部特效使用目标尺寸和原点。其余批次沿用完整画布尺寸和零原点，WebGL2 通过平移原生视口处理局部特效。80 处的前三个值和 112 处的前两个值为零。未使用padding为零；opacity、顶点alpha和材质alpha各应用一次，顺序与原来相同。即使合批减少物理分配，每个逻辑draw仍收128字节uniform费用。
 
 区域表按帧内顺序为每个区域存放十二个 uint32：逻辑宽高、trim 的 x 和 y；按逻辑方向的内容宽高、packed 的 x 和 y；四分之一转数、区域所在页在帧内的索引，以及该页的宽和高。帧内只要有带区域的绘制，区域表就随该帧上传一次，放在一个 uniform buffer 中，按帧内每个区域48字节收费。绘制在顶点阶段通过一个窗口读取它，一个窗口是连续的341个区域，共16,368字节，这是每个 WebGL2 上下文都保证的 uniform block 大小能容纳的最大数量。不超过341个区域的帧只有一个窗口。更大的帧有多个窗口，下一个绘制的区域落在另一个窗口时，当前这一批结束。不带区域的绘制不读区域表；没有带区域绘制的帧不上传区域表。
 

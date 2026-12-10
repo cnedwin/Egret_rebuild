@@ -25,7 +25,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CODES, EXIT, commandResult, diagnostic, failureReason, resultText } from './egret-result.mjs';
+import { CODES, DETAIL_FLAG, EXIT, commandResult, diagnostic, failureReason, resultText } from './egret-result.mjs';
 
 /** Why a script failed, and the result as --json prints it, for the Wing MCP server as for tools/egret.mjs. */
 export { compactResult, failureReason } from './egret-result.mjs';
@@ -33,9 +33,10 @@ export { compactResult, failureReason } from './egret-result.mjs';
 /** The checkout this file belongs to. */
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The commands of this file, in the order the usage lists them. */
-export const ENGINE_COMMANDS = Object.freeze(['serve', 'build', 'export', 'doctor']);
-/** The targets of `export`. */
-export const EXPORT_TARGETS = Object.freeze(['web', 'wechat', 'douyin', 'android', 'ios', 'harmonyos']);
+export const ENGINE_COMMANDS = Object.freeze(['serve', 'build', 'export', 'doctor', 'dev', 'api']);
+export const DEV_OPERATIONS = Object.freeze(['reload', 'inspect', 'screenshot', 'advance', 'input', 'stop']);
+export const DEV_INPUTS = Object.freeze(['key', 'hold', 'letGo', 'tap', 'move', 'press', 'release']);
+
 /** The port `serve` listens on unless named, as `pnpm example:browser` does. */
 export const DEFAULT_PORT = 4173;
 /** `serve` listens on the loopback address only: tools/serve-example.mjs is not meant for a network. */
@@ -76,6 +77,9 @@ export const EXPORT_ROUTES = Object.freeze({
   harmonyos: { native: { script: 'runtime-sdk/harmonyos/prepare.mjs', options: NATIVE_OPTIONS } }
 });
 
+/** The targets of `export`, in usage order. */
+export const EXPORT_TARGETS = Object.freeze(Object.keys(EXPORT_ROUTES));
+
 /** Why a target has no exporter for a kind of folder, where more than the general sentence helps. */
 const UNAVAILABLE_REASONS = {
   'web/browser':
@@ -110,49 +114,127 @@ const OUTPUT_DESCRIPTIONS = {
   'harmonyos/native': 'a HarmonyOS Stage project for DevEco Studio'
 };
 
-/** The option each key of an export comes from, for messages. */
-const FLAG_OF = {
-  esbuild: '--esbuild',
-  entry: '--entry',
-  appid: '--appid',
-  orientation: '--orientation',
-  name: '--name',
-  minify: '--no-minify',
-  subpackages: '--subpackage',
-  playwright: '--playwright',
-  sourcemap: '--sourcemap',
-  capabilityReport: '--capability-report'
+/** One set of CLI parameters drives parsing and help. Positions are zero-based after the command name. */
+const PARAMETERS = {
+  api: {
+    symbol: { type: 'string', position: 0, required: true, format: 'Name[.member]' },
+    module: { flag: '--module', type: 'string', optionalPrefix: true },
+    project: { flag: '--project', type: 'string' },
+    version: { flag: '--version', type: 'string', exact: true }
+  },
+  dev: { folder: { position: 0, type: 'string', default: '.' }, playwright: { flag: '--playwright', type: 'string' } },
+  serve: { port: { flag: '--port', type: 'integer', minimum: 0, maximum: 65535, default: DEFAULT_PORT } },
+  build: {},
+  doctor: { preinstall: { flag: '--preinstall', type: 'boolean' }, strict: { flag: '--strict', type: 'boolean' } },
+  export: {
+    target: { position: 0, type: 'string', required: true, enum: EXPORT_TARGETS },
+    project: { position: 1, type: 'string', default: '.' },
+    out: { flag: '--out', type: 'string', required: true, mustNotExist: true },
+    esbuild: { flag: '--esbuild', type: 'string' },
+    entry: { flag: '--entry', type: 'string' },
+    appid: { flag: '--appid', type: 'string' },
+    orientation: { flag: '--orientation', type: 'string', enum: ['portrait', 'landscape'] },
+    name: { flag: '--name', type: 'string' },
+    minify: { flag: '--no-minify', type: 'boolean', value: false },
+    subpackages: { flag: '--subpackage', type: 'string', repeatable: true, format: 'name=folder' },
+    playwright: { flag: '--playwright', type: 'string' },
+    sourcemap: { flag: '--sourcemap', type: 'boolean' },
+    capabilityReport: { flag: '--capability-report', type: 'boolean' }
+  }
+};
+const FLAGS = Object.fromEntries(
+  ENGINE_COMMANDS.map(command => [
+    command,
+    new Map(
+      Object.entries(PARAMETERS[command])
+        .filter(([, spec]) => spec.flag)
+        .map(([key, spec]) => [spec.flag, { key, ...spec }])
+    )
+  ])
+);
+const CHECKOUT_FILES = {
+  api: 'tools/egret-api.mjs',
+  dev: 'tools/egret-dev.mjs',
+  serve: 'tools/serve-example.mjs',
+  build: 'tools/build.mjs',
+  doctor: 'tools/doctor.mjs'
+};
+const ENGINE_ENTRY = 'packages/engine/dist/index.js';
+
+const detail = { type: 'boolean', description: "Keep the delegate's report (--detail). 保留执行详情。" };
+const projectId = { type: 'string', minLength: 1 };
+const target = { type: 'string', enum: EXPORT_TARGETS };
+
+/** Build the MCP definition once so help and tools/list publish the same description and input schema. */
+function operation(action, description, wing) {
+  const mcp = wing
+    ? {
+        name: wing.name,
+        description: description + ' ' + wing.zh,
+        inputSchema: {
+          type: 'object',
+          properties: wing.properties,
+          ...(wing.required ? { required: wing.required } : {})
+        }
+      }
+    : null;
+  return { operation: action, description, mcp };
+}
+const OPERATIONS = {
+  api: operation('read-signature', 'Find a public declaration in a built checkout or installed @egret/engine package.'),
+  dev: {
+    ...operation('local-session', 'Run a fixed local game over stdin/stdout JSONL with a paused browser clock.'),
+    operations: DEV_OPERATIONS,
+    inputs: DEV_INPUTS
+  },
+  serve: operation('listen', 'Serve checkout examples on the loopback address until stopped.'),
+  build: operation('build-engine', 'Build the engine packages of this checkout with tools/build.mjs.', {
+    name: 'wing_build_engine',
+    properties: { detail },
+    zh: '构建当前检出的引擎包。'
+  }),
+  export: operation(
+    'write-export',
+    'Export a game into a new folder. Inspect the target first with help --json or wing_describe_commands. Native targets require a portable RSDK project with project.json.',
+    {
+      name: 'wing_export_project',
+      properties: {
+        projectId,
+        target,
+        out: { type: 'string', description: 'New absolute output path. 新的绝对输出路径。' },
+        detail
+      },
+      required: ['projectId', 'target', 'out'],
+      zh: '导出游戏到新目录。先用 help --json 或 wing_describe_commands 查询目标。原生目标需要带 project.json 的可移植 RSDK 工程。'
+    }
+  ),
+  doctor: operation(
+    'inspect-toolchain',
+    'Check the toolchain and installation of this checkout with tools/doctor.mjs.',
+    {
+      name: 'wing_doctor',
+      properties: { strict: { type: 'boolean' }, preinstall: { type: 'boolean' }, detail },
+      zh: '检查当前检出的工具链与安装。'
+    }
+  )
 };
 
-/** The options of each command: those that stand alone, and those that take a value. */
-const FLAGS = {
-  serve: [],
-  build: [],
-  doctor: ['--preinstall', '--strict'],
-  export: ['--no-minify', '--sourcemap', '--capability-report']
+/** The Wing adapter names projects by workspace ID. Only the listed inputs are accepted by that adapter. */
+export const DISCOVERY_TOOL = {
+  name: 'wing_describe_commands',
+  description:
+    'List checkout commands and inspect export routes for a projectId and optional target without running them. 查询引擎命令和指定工程、目标的导出路径，不执行命令。',
+  inputSchema: {
+    type: 'object',
+    properties: { projectId, target },
+    additionalProperties: false,
+    dependencies: { target: ['projectId'] }
+  }
 };
-const VALUES = {
-  serve: ['--port'],
-  build: [],
-  doctor: [],
-  export: ['--out', '--esbuild', '--entry', '--appid', '--orientation', '--name', '--subpackage', '--playwright']
-};
-const KEY_OF = {
-  '--port': 'port',
-  '--preinstall': 'preinstall',
-  '--strict': 'strict',
-  '--no-minify': 'minify',
-  '--sourcemap': 'sourcemap',
-  '--capability-report': 'capabilityReport',
-  '--out': 'out',
-  '--esbuild': 'esbuild',
-  '--entry': 'entry',
-  '--appid': 'appid',
-  '--orientation': 'orientation',
-  '--name': 'name',
-  '--subpackage': 'subpackages',
-  '--playwright': 'playwright'
-};
+export const WING_COMMAND_TOOLS = [
+  DISCOVERY_TOOL,
+  ...ENGINE_COMMANDS.map(name => OPERATIONS[name].mcp).filter(Boolean)
+];
 
 /** Runs a Node script and resolves with its exit status and, when captured, the end of what it printed. */
 export function spawnNode(script, args, { cwd, capture }) {
@@ -211,6 +293,8 @@ export function engineContext(overrides = {}) {
  */
 export function parseEngineArgs(command, argv) {
   if (!ENGINE_COMMANDS.includes(command)) return { error: `Unknown command ${command}.` };
+  // The API delegate resolves positional module names and member overloads without loading a game.
+  if (command === 'api') return { options: { args: argv } };
   const options = {},
     positional = [];
   for (let i = 0; i < argv.length; i++) {
@@ -219,11 +303,12 @@ export function parseEngineArgs(command, argv) {
       positional.push(arg);
       continue;
     }
-    const key = KEY_OF[arg];
-    if (FLAGS[command].includes(arg)) {
-      if (key in options) return { error: `Give ${arg} only once.` };
-      options[key] = arg !== '--no-minify';
-    } else if (VALUES[command].includes(arg)) {
+    const spec = FLAGS[command].get(arg);
+    if (!spec) return { error: `Unknown option ${arg} for ${command}.` };
+    const { key } = spec;
+    if (key in options && !spec.repeatable) return { error: `Give ${arg} only once.` };
+    if (spec.type === 'boolean') options[key] = spec.value ?? true;
+    else {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) return { error: `${arg} takes a value.` };
       i++;
@@ -231,12 +316,12 @@ export function parseEngineArgs(command, argv) {
         const at = value.indexOf('=');
         if (at <= 0 || at === value.length - 1) return { error: '--subpackage takes name=folder.' };
         (options.subpackages ??= []).push({ name: value.slice(0, at), root: value.slice(at + 1) });
-      } else if (key in options) return { error: `Give ${arg} only once.` };
-      else if (arg === '--port') {
-        if (!/^\d{1,5}$/.test(value) || Number(value) > 65535) return { error: '--port takes a port from 0 to 65535.' };
+      } else if (key === 'port') {
+        if (!/^\d{1,5}$/.test(value) || Number(value) > spec.maximum)
+          return { error: '--port takes a port from 0 to 65535.' };
         options.port = Number(value);
       } else options[key] = value;
-    } else return { error: `Unknown option ${arg} for ${command}.` };
+    }
   }
   if (command === 'export') {
     if (positional.length > 2) return { error: 'Name the target and at most one project folder.' };
@@ -297,9 +382,35 @@ const moduleFailed = (command, delegate, error, fields = {}) =>
     }
   );
 
-/** "Not available" for a delegate this checkout does not hold. */
-const missingDelegate = (command, file, fields) =>
-  unavailable(command, `This checkout has no ${file}, which ${command} hands its work to.`, fields);
+/** Discovery and execution use the same file checks before loading a checkout command. */
+function checkoutStatus(name, root) {
+  const delegate = CHECKOUT_FILES[name];
+  if (!regularFile(path.join(root, delegate)))
+    return {
+      delegate,
+      available: false,
+      code: CODES.UNAVAILABLE,
+      reason: 'missing-delegate',
+      next: 'restore-checkout',
+      message: `This checkout has no ${delegate}, which ${name} hands its work to.`
+    };
+  if (name === 'serve' && !regularFile(path.join(root, ENGINE_ENTRY)))
+    return {
+      delegate,
+      available: false,
+      code: CODES.PREREQUISITE,
+      reason: 'missing-engine',
+      next: 'build-engine',
+      message: 'The engine of this checkout is not built: run pnpm setup:dev, or egret build, first.'
+    };
+  return { delegate, available: true };
+}
+
+function checkoutFailure(name, { code, message, reason, next }) {
+  return failure(name, code === CODES.UNAVAILABLE ? EXIT.UNAVAILABLE : EXIT.FAILED, code, message, {
+    diagnostics: [diagnostic('error', code, message, { reason, next })]
+  });
+}
 
 /**
  * `egret serve`: tools/serve-example.mjs's server of this checkout's examples, listening on 127.0.0.1 at `port` (0 for
@@ -316,16 +427,10 @@ export async function serve(options = {}, context = engineContext()) {
   const port = options.port ?? DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     return { result: usage('serve', '--port takes a port from 0 to 65535.') };
-  const module = 'tools/serve-example.mjs';
+  const status = checkoutStatus('serve', context.root);
+  if (!status.available) return { result: checkoutFailure('serve', status) };
+  const module = status.delegate;
   const file = path.join(context.root, module);
-  if (!fs.existsSync(file)) return { result: missingDelegate('serve', module) };
-  if (!fs.existsSync(path.join(context.root, 'packages', 'engine', 'dist', 'index.js')))
-    return {
-      result: prerequisite(
-        'serve',
-        'The engine of this checkout is not built: run pnpm setup:dev, or egret build, first.'
-      )
-    };
   const delegate = { module, function: 'createExampleServer' };
   let server;
   try {
@@ -369,9 +474,10 @@ export async function build(options = {}, context = engineContext()) {
       'build',
       `Building a game folder is not available: egret build builds this checkout's engine packages through tools/build.mjs. A game made with egret new loads its engine copy (vendor/) as it is, without a build step.`
     );
-  const script = 'tools/build.mjs';
+  const status = checkoutStatus('build', context.root);
+  if (!status.available) return checkoutFailure('build', status);
+  const script = status.delegate;
   const file = path.join(context.root, script);
-  if (!fs.existsSync(file)) return missingDelegate('build', script);
   const delegate = { script, args: [] };
   const ran = await context.spawnNode(file, [], { cwd: context.root, capture: context.capture });
   if (ran.status !== 0) return scriptFailed('build', delegate, ran);
@@ -397,9 +503,10 @@ export async function doctor(options = {}, context = engineContext()) {
       'doctor',
       `Checking a game folder is not available: egret doctor checks this checkout's toolchain through tools/doctor.mjs. egret check reads a game's files for common mistakes.`
     );
-  const module = 'tools/doctor.mjs';
+  const status = checkoutStatus('doctor', context.root);
+  if (!status.available) return checkoutFailure('doctor', status);
+  const module = status.delegate;
   const file = path.join(context.root, module);
-  if (!fs.existsSync(file)) return missingDelegate('doctor', module);
   const delegate = { module, function: 'inspectEnvironment' };
   let report;
   try {
@@ -427,11 +534,193 @@ export async function doctor(options = {}, context = engineContext()) {
   });
 }
 
-const isDirectory = dir => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+function isDirectory(dir) {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
-/** The kind of the first marker the folder holds, in the order PROJECT_KINDS lists them, or undefined. */
-function folderKind(project, kinds = Object.keys(PROJECT_KINDS)) {
-  return kinds.find(kind => fs.existsSync(path.join(project, PROJECT_KINDS[kind].marker)));
+function regularFile(file) {
+  try {
+    return fs.lstatSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** A marker is data. Never follow a link, open a device or load code from a game to decide its kind. */
+function readMarker(project, kind) {
+  const marker = PROJECT_KINDS[kind].marker;
+  const file = path.join(project, marker);
+  try {
+    // RSDK's inputFile requires authored case even on a case-insensitive filesystem.
+    if (kind === 'native' && !fs.readdirSync(project).includes(marker)) return undefined;
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) return undefined;
+    if (!stat.isFile()) return { invalid: true };
+    if (kind === 'browser') return {};
+    const meta = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file)));
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return { invalid: true };
+    return { meta };
+  } catch {
+    return { invalid: true };
+  }
+}
+
+/** Cache only for this request. A later export checks the files again. */
+function projectMarkers(project) {
+  const seen = new Map();
+  return kind => {
+    if (!seen.has(kind)) seen.set(kind, readMarker(project, kind));
+    return seen.get(kind);
+  };
+}
+
+function routeInfo(target, projectKind, root) {
+  const route = EXPORT_ROUTES[target][projectKind];
+  const delegate = route.script ?? route.module;
+  return {
+    projectKind,
+    marker: PROJECT_KINDS[projectKind].marker,
+    delegate,
+    delegatePresent: regularFile(path.join(root, delegate)),
+    ...(route.function ? { function: route.function } : {}),
+    options: route.options,
+    output: OUTPUT_DESCRIPTIONS[`${target}/${projectKind}`]
+  };
+}
+
+/** Select in target order. An invalid higher-priority marker must never redirect a request to another exporter. */
+function planExport(target, project, marker, root) {
+  const candidates = Object.keys(EXPORT_ROUTES[target]);
+  const requiredMarkers = candidates.map(kind => PROJECT_KINDS[kind].marker);
+  const refused = (reason, next, message, extra = {}) => ({
+    available: false,
+    exitCode: EXIT.UNAVAILABLE,
+    code: CODES.UNAVAILABLE,
+    reason,
+    requiredMarkers,
+    next,
+    message,
+    ...extra
+  });
+  const kind = candidates.find(marker);
+  if (!kind) {
+    const takes = candidates.map(name => PROJECT_KINDS[name].name).join(' or ');
+    const found = Object.keys(PROJECT_KINDS).find(name => marker(name) && !marker(name).invalid);
+    const message = found
+      ? (UNAVAILABLE_REASONS[`${target}/${found}`] ??
+        `${target} export takes ${takes}; ${project} is ${PROJECT_KINDS[found].name}, and this repository has no ${target} exporter for it.`)
+      : `${project} has no wing.project.json, project.json or index.html, so it is not a folder ${target} export takes (${takes}).`;
+    const next = candidates.includes('native')
+      ? 'use-portable-rsdk-project'
+      : target === 'web' && found === 'browser'
+        ? 'serve-existing-browser-files'
+        : 'use-matching-project';
+    return refused(found ? 'unsupported-project' : 'missing-marker', next, message, { detectedKind: found ?? null });
+  }
+  const info = routeInfo(target, kind, root);
+  if (marker(kind).invalid)
+    return refused(
+      'invalid-marker',
+      'repair-project-marker',
+      `${info.marker} must be a regular file, not a link.` +
+        (kind === 'browser' ? '' : ' Supply a readable UTF-8 JSON object.'),
+      info
+    );
+  if (!info.delegatePresent)
+    return refused(
+      'missing-delegate',
+      'restore-checkout',
+      `This checkout has no ${info.delegate}, which export hands its work to.`,
+      info
+    );
+  return { available: true, ...info };
+}
+
+function routeDiagnostic({ code, message, reason, requiredMarkers, next, marker, delegate, detectedKind }) {
+  return diagnostic('error', code, message, {
+    reason,
+    requiredMarkers,
+    next,
+    ...(marker ? { marker, delegate } : { detectedKind })
+  });
+}
+
+function checkoutTools(root) {
+  return ENGINE_COMMANDS.map(name => {
+    const tool = { name, ...OPERATIONS[name], parameters: PARAMETERS[name] };
+    if (name === 'export')
+      return {
+        ...tool,
+        routes: Object.fromEntries(
+          EXPORT_TARGETS.map(target => [
+            target,
+            Object.keys(EXPORT_ROUTES[target]).map(kind => routeInfo(target, kind, root))
+          ])
+        )
+      };
+    return { ...tool, ...checkoutStatus(name, root) };
+  });
+}
+
+function invalidTarget(target) {
+  if (target === undefined)
+    return `Name the target: ${EXPORT_TARGETS.slice(0, -1).join(', ')} or ${EXPORT_TARGETS.at(-1)}.`;
+  if (!EXPORT_TARGETS.includes(target))
+    return `${typeof target === 'string' ? target : 'The value'} is not a target; the targets are ${EXPORT_TARGETS.slice(0, -1).join(', ')} and ${EXPORT_TARGETS.at(-1)}.`;
+}
+
+/** Inspect checkout routes only. No output path, package lookup, toolchain check or exporter is required. */
+export function describeCommands({ project, target } = {}, context = engineContext()) {
+  const scope = 'checkout-route-only';
+  if (target !== undefined) {
+    const error = invalidTarget(target);
+    if (error) return usage('help', error);
+    if (project === undefined) return usage('help', 'Name a project to inspect a target.');
+  }
+  if (project === undefined)
+    return commandResult('help', {
+      scope,
+      globalOptions: [
+        { flag: '--json', type: 'boolean' },
+        { flag: DETAIL_FLAG, type: 'boolean', requires: '--json' }
+      ],
+      tools: checkoutTools(context.root),
+      discovery: { parameters: HELP_PARAMETERS, mcp: DISCOVERY_TOOL }
+    });
+  if (typeof project !== 'string' || !project) return usage('help', 'Name a project folder.');
+  const folder = path.resolve(context.cwd, project);
+  if (!isDirectory(folder)) return usage('help', `There is no folder ${folder}.`);
+  const marker = projectMarkers(folder);
+  const targets = target === undefined ? EXPORT_TARGETS : [target];
+  const routes = Object.fromEntries(targets.map(name => [name, planExport(name, folder, marker, context.root)]));
+  const allowed = targets.filter(name => routes[name].available);
+  return commandResult('help', {
+    scope,
+    exports: { allowed, routes },
+    exitCode: allowed.length ? EXIT.OK : EXIT.UNAVAILABLE,
+    diagnostics: allowed.length ? [] : targets.map(name => routeDiagnostic(routes[name]))
+  });
+}
+
+const HELP_PARAMETERS = {
+  project: { flag: '--project', type: 'string' },
+  target: { flag: '--target', type: 'string', enum: EXPORT_TARGETS, requires: 'project' }
+};
+export function commandHelp(argv, context = engineContext()) {
+  const options = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const flag = argv[i],
+      value = argv[i + 1];
+    const key = Object.keys(HELP_PARAMETERS).find(key => HELP_PARAMETERS[key].flag === flag);
+    if (!key || !value || value.startsWith('--') || Object.hasOwn(options, key))
+      return usage('help', 'Use help --json [--project <folder> [--target <target>]].');
+    options[key] = value;
+  }
+  return describeCommands(options, context);
 }
 
 /** The esbuild a bundling exporter is given: the one named, or the one the project or this checkout can import. */
@@ -462,51 +751,25 @@ function findEsbuild(options, project, context, fields) {
  */
 export async function exportProject(options = {}, context = engineContext()) {
   const { target } = options;
-  if (target === undefined)
-    return usage('export', `Name the target: ${EXPORT_TARGETS.slice(0, -1).join(', ')} or ${EXPORT_TARGETS.at(-1)}.`);
-  if (!EXPORT_TARGETS.includes(target))
-    return usage(
-      'export',
-      `${target} is not a target; the targets are ${EXPORT_TARGETS.slice(0, -1).join(', ')} and ${EXPORT_TARGETS.at(-1)}.`
-    );
+  const error = invalidTarget(target);
+  if (error) return usage('export', error);
   const fields = { target };
   if (typeof options.out !== 'string' || options.out === '')
     return usage('export', 'Name a new output path with --out.', fields);
+  if (options.project !== undefined && (typeof options.project !== 'string' || !options.project))
+    return usage('export', 'Name a project folder.', fields);
   const project = path.resolve(context.cwd, options.project ?? '.');
   if (!isDirectory(project)) return usage('export', `There is no folder ${project}.`, fields);
   const out = path.resolve(context.cwd, options.out);
-  const routes = EXPORT_ROUTES[target];
-  const kind = folderKind(project, Object.keys(routes));
-  if (kind === undefined) {
-    const takes = Object.keys(routes)
-      .map(name => PROJECT_KINDS[name].name)
-      .join(' or ');
-    const found = folderKind(project);
-    if (found === undefined)
-      return unavailable(
-        'export',
-        `${project} has no wing.project.json, project.json or index.html, so it is not a folder ${target} export takes (${takes}).`,
-        fields
-      );
-    const reason = UNAVAILABLE_REASONS[`${target}/${found}`];
-    return unavailable(
-      'export',
-      reason ??
-        `${target} export takes ${takes}; ${project} is ${PROJECT_KINDS[found].name}, and this repository has no ${target} exporter for it.`,
-      fields
-    );
-  }
-  const route = routes[kind];
-  for (const key of Object.keys(FLAG_OF))
-    if (options[key] !== undefined && !route.options.includes(key))
-      return usage(
-        'export',
-        `${FLAG_OF[key]} does not apply to ${target} export of ${PROJECT_KINDS[kind].name}.`,
-        fields
-      );
+  const marker = projectMarkers(project);
+  const plan = planExport(target, project, marker, context.root);
+  if (!plan.available) return unavailable('export', plan.message, { ...fields, diagnostics: [routeDiagnostic(plan)] });
+  const kind = plan.projectKind;
+  const route = EXPORT_ROUTES[target][kind];
+  for (const { key, flag } of FLAGS.export.values())
+    if (key !== 'out' && options[key] !== undefined && !route.options.includes(key))
+      return usage('export', `${flag} does not apply to ${target} export of ${PROJECT_KINDS[kind].name}.`, fields);
   if (fs.existsSync(out)) return usage('export', `The output path must not exist yet: ${out}`, fields);
-  const file = route.script ?? route.module;
-  if (!fs.existsSync(path.join(context.root, file))) return missingDelegate('export', file, fields);
   const step = `${target}/${kind}`;
   const finish = (outputPath, outputKind, delegate, details, diagnostics = [], exitCode = EXIT.OK) =>
     commandResult('export', {
@@ -631,15 +894,11 @@ export async function exportProject(options = {}, context = engineContext()) {
       );
     return moduleFailed('export', delegate, error, fields);
   }
-  let meta;
-  try {
-    meta = JSON.parse(fs.readFileSync(path.join(project, 'wing.project.json'), 'utf8'));
-  } catch (error) {
-    return failure('export', EXIT.FAILED, CODES.FAILED, `wing.project.json cannot be read: ${error.message}`, fields);
-  }
-  const name = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(String(meta?.id ?? ''))
-    ? meta.id
-    : path.basename(project).replace(/[^A-Za-z0-9._-]/g, '-') || 'game';
+  const { meta } = marker(kind);
+  const name =
+    typeof meta.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(meta.id)
+      ? meta.id
+      : path.basename(project).replace(/[^A-Za-z0-9._-]/g, '-') || 'game';
   const sdkPath = path.join(context.root, 'Wing', 'public', 'runtime', 'wing-sdk.mjs');
   let bytes, fileName;
   try {
@@ -665,10 +924,54 @@ export async function exportProject(options = {}, context = engineContext()) {
   return finish(written, 'file', delegate, { bytes: fs.statSync(written).size });
 }
 
-/** Parses the arguments of `command` and runs it: `{ result }`, and `server` for a listening `serve`. */
+/** Parses the arguments of `command` and runs it: `{ result }`, plus a `server` for serve or a `session` for dev. */
 export async function runEngineCommand(command, argv, context = engineContext()) {
   const parsed = parseEngineArgs(command, argv);
-  if (parsed.error) return { result: usage(command, parsed.error) };
+  if (parsed.error)
+    return {
+      result: usage(command, command === 'dev' ? 'Use dev [<folder>] [--playwright <index.mjs>].' : parsed.error)
+    };
+  if (command === 'api') {
+    const status = checkoutStatus(command, context.root);
+    if (!status.available) return { result: checkoutFailure(command, status) };
+    try {
+      const { queryApi, apiText } = await context.load(path.join(context.root, status.delegate));
+      const result = queryApi(parsed.options.args, context.root);
+      return { result, apiOutput: apiText(result) };
+    } catch {
+      return { result: prerequisite(command, 'Check the compiler installation and the built declarations.') };
+    }
+  }
+  if (command === 'dev') {
+    const status = checkoutStatus(command, context.root);
+    if (!status.available) return { result: checkoutFailure(command, status) };
+    try {
+      const { startDev } = await context.load(path.join(context.root, status.delegate));
+      const session = await startDev(parsed.options, context.cwd);
+      if (session.error === 'project')
+        return {
+          result: usage(command, 'Use a local project directory under the working folder with a regular index.html.')
+        };
+      if (!session.error)
+        return {
+          session,
+          result: commandResult(command, {
+            protocol: 'jsonl',
+            clock: 'playwright-fixed',
+            operations: DEV_OPERATIONS,
+            inputs: DEV_INPUTS
+          })
+        };
+    } catch {
+      // Do not send import errors, host paths or browser diagnostics to a protocol client.
+    }
+    return {
+      result: prerequisite(
+        command,
+        'Check the trusted Playwright installation, its Chromium executable and the local game entry.'
+      )
+    };
+  }
   if (command === 'serve') return serve(parsed.options, context);
   if (command === 'build') return { result: await build(parsed.options, context) };
   if (command === 'doctor') return { result: await doctor(parsed.options, context) };

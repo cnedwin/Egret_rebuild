@@ -162,15 +162,15 @@ for (const [name, allowed] of Object.entries(expected)) {
     )
       throw new Error(`${path.relative(root, file)}: host ambient dependency`);
     // WebGL resource kinds use the quoted spelling Buffer; it is not the Node
-    // global. Only these ten literals in five named files have this exception.
+    // global. Only these eight literals in five named files have this exception.
     const glKindLiterals =
       name === 'engine'
         ? {
             'web/webgl2/webgl2Native.ts': 2,
             'dist/web/webgl2/webgl2Native.js': 1,
             'dist/web/webgl2/webgl2Native.d.ts': 1,
-            'web/webgl2/WebGL2Host.ts': 3,
-            'dist/web/webgl2/WebGL2Host.js': 3
+            'web/webgl2/WebGL2Host.ts': 2,
+            'dist/web/webgl2/WebGL2Host.js': 2
           }[path.relative(dir, file).split(path.sep).join('/')]
         : undefined;
     let ambientCode = code;

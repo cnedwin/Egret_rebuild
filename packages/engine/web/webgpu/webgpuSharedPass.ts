@@ -9,7 +9,8 @@ export const SHARED_BLENDS = [
 ] as const;
 // The 128-byte block holds what is the same for every draw of a batch. `pageUnits0` and `pageUnits1` name the
 // pages of the eight texture units: the index of the page in the frame, or 0xffffffff for a unit without one.
-// The last two values of `viewport`, the first three of `domain` and the first two of `pageExecution` are zero:
+// The last two values of `viewport` hold the origin in backing pixels.
+// The first three of `domain` and the first two of `pageExecution` are zero:
 // the opacity is in each vertex, the region in the region table, and the page's size in the region's row.
 const BLOCK = `struct DrawUniform {
     viewport: vec4<f32>, materialLight: vec4<f32>, materialDark: vec4<f32>,
@@ -56,8 +57,8 @@ const SOLID =
 @vertex fn vertexMain(@location(0) position: vec2<f32>, @location(1) uv: vec2<f32>,
     @location(2) light: vec4<f32>, @location(3) dark: vec3<f32>, @location(4) slotOpacity: vec2<f32>) -> VertexOutput {
     var result: VertexOutput;
-    result.position = vec4<f32>(2.0 * position.x / draw.viewport.x - 1.0,
-        1.0 - 2.0 * position.y / draw.viewport.y, 0.0, 1.0);
+    result.position = vec4<f32>(2.0 * (position.x - draw.viewport.z) / draw.viewport.x - 1.0,
+        1.0 - 2.0 * (position.y - draw.viewport.w) / draw.viewport.y, 0.0, 1.0);
     result.uv = uv; result.light = light; result.dark = dark; result.opacity = slotOpacity.y; return result;
 }
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4<f32> {
@@ -82,8 +83,8 @@ struct VertexOutput {
 @vertex fn vertexMain(@location(0) position: vec2<f32>, @location(1) uv: vec2<f32>,
     @location(2) light: vec4<f32>, @location(3) dark: vec3<f32>, @location(4) slotOpacity: vec2<f32>) -> VertexOutput {
     var result: VertexOutput;
-    result.position = vec4<f32>(2.0 * position.x / draw.viewport.x - 1.0,
-        1.0 - 2.0 * position.y / draw.viewport.y, 0.0, 1.0);
+    result.position = vec4<f32>(2.0 * (position.x - draw.viewport.z) / draw.viewport.x - 1.0,
+        1.0 - 2.0 * (position.y - draw.viewport.w) / draw.viewport.y, 0.0, 1.0);
     result.uv = uv; result.light = light; result.dark = dark; result.opacity = slotOpacity.y;
     let row = 3u * u32(slotOpacity.x);
     result.logicalTrim = regionWindow.regions[row]; result.contentOrigin = regionWindow.regions[row + 1u];

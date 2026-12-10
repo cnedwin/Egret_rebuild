@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "World3D WebGPU uploads changed vertex attributes and instance fields",
+    "body": "Spare vertex slots isolate dynamic attributes, colors and normals within the device limit and four buffers per draw. A single matrix or RGB/RGBA setter on a resident ordinary instance now writes 64, 12 or 16 bytes. Direct array edits still require incrementing instanceVersion. Packed layouts and full refreshes cover smaller limits, bulk edits and device recovery."
+  },
+  "zh": {
+    "title": "World3D WebGPU 按变化上传顶点属性和实例字段",
+    "body": "在设备上限和每次绘制四个缓冲区的限制内，利用空余槽位分离动态属性、颜色和法线。普通实例数据驻留后，单独设置矩阵、RGB 或 RGBA 分别只写 64、12 或 16 字节。直接编辑数组仍需递增 instanceVersion。设备槽位不足时合并属性，批量修改和设备恢复时可完整刷新。"
+  }
+}
