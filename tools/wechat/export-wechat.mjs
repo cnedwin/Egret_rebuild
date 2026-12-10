@@ -296,6 +296,8 @@ export async function bundleGame({ esbuild, gameDir, entry, importMap }) {
         name: 'import-map',
         setup(build) {
           build.onResolve({ filter: /^[^./]/ }, args => {
+            // The entry point comes as an absolute path, which on Windows begins with a drive letter: not a bare name.
+            if (args.kind === 'entry-point') return undefined;
             if (map[args.path]) return { path: map[args.path] };
             throw refuse('The page has no import map entry for ' + args.path + ' (imported by ' + args.importer + ')');
           });

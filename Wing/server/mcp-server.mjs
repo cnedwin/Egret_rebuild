@@ -26,8 +26,10 @@ export function engineCommandsFile(here = fileURLToPath(import.meta.url)) {
   const checkout = path.resolve(path.dirname(here), '..', '..');
   const file = path.join(checkout, 'tools', 'egret-commands.mjs');
   try {
-    if (fs.realpathSync(path.join(checkout, 'Wing', 'server', 'mcp-server.mjs')) !== fs.realpathSync(here))
-      return undefined;
+    // The native realpath names each folder as the disk spells it, so Wing started through a path in other letter
+    // case (Windows, a Mac) is still this file; Node's own realpath keeps the letters it was given.
+    const own = fs.realpathSync.native(path.join(checkout, 'Wing', 'server', 'mcp-server.mjs'));
+    if (own !== fs.realpathSync.native(here)) return undefined;
     return fs.statSync(file).isFile() ? file : undefined;
   } catch {
     return undefined;

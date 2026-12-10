@@ -197,7 +197,10 @@ test('ECL04 android, ios and harmonyos export a portable native project through 
   try {
     const { native, esbuild } = folders(root);
     const expected = {
-      android: ['runtime-sdk/android/player/export-project.mjs', out => ['--project', native, '--esbuild', esbuild, '--out', out]],
+      android: [
+        'runtime-sdk/android/player/export-project.mjs',
+        out => ['--project', native, '--esbuild', esbuild, '--out', out]
+      ],
       ios: ['runtime-sdk/ios/prepare.mjs', out => ['--esbuild', esbuild, '--project', native, '--out', out]],
       harmonyos: ['runtime-sdk/harmonyos/prepare.mjs', out => ['--esbuild', esbuild, '--project', native, '--out', out]]
     };
@@ -215,9 +218,7 @@ test('ECL04 android, ios and harmonyos export a portable native project through 
       );
       assertShape(result, 'export', EXIT.OK);
       assert.equal(result.target, target);
-      assert.deepEqual(calls, [
-        { script, args: [...args(out), '--sourcemap'], cwd: ROOT, capture: true }
-      ]);
+      assert.deepEqual(calls, [{ script, args: [...args(out), '--sourcemap'], cwd: ROOT, capture: true }]);
       assert.deepEqual(result.delegate, { script, args: [...args(out), '--sourcemap'] });
       assert.deepEqual(
         result.outputs.map(item => [item.kind, item.path]),
@@ -334,7 +335,8 @@ test('ECL06 web, wechat and douyin export a Wing project through Wing/server/exp
     const asked = [];
     const { context } = recording(root, {
       load: file => {
-        if (file === 'Wing/server/engine-versions.mjs') return { projectEngineDir: dir => (asked.push(dir), engineDir) };
+        if (file === 'Wing/server/engine-versions.mjs')
+          return { projectEngineDir: dir => (asked.push(dir), engineDir) };
         assert.equal(file, 'Wing/server/exporter.mjs');
         return {
           exportPlayableHtml: async options => (asked.push(options), '<!doctype html><title>Lantern Run</title>'),
@@ -346,16 +348,20 @@ test('ECL06 web, wechat and douyin export a Wing project through Wing/server/exp
     const web = await exportProject({ target: 'web', project: wing, out: path.join(root, 'web') }, context);
     assertShape(web, 'export', EXIT.OK);
     assert.deepEqual(asked.splice(0), [wing, { projectDir: wing, vendorDir: engineDir, sdkPath }]);
-    assert.deepEqual(web.outputs.map(item => [item.kind, item.path]), [
-      ['file', path.join(root, 'web', 'lantern-run-playable.html')]
-    ]);
+    assert.deepEqual(
+      web.outputs.map(item => [item.kind, item.path]),
+      [['file', path.join(root, 'web', 'lantern-run-playable.html')]]
+    );
     assert.match(fs.readFileSync(web.outputs[0].path, 'utf8'), /Lantern Run/);
     for (const platform of ['wechat', 'douyin']) {
       const result = await exportProject({ target: platform, project: wing, out: path.join(root, platform) }, context);
       assertShape(result, 'export', EXIT.OK);
       assert.deepEqual(asked.splice(0), [wing, { projectDir: wing, vendorDir: engineDir, sdkPath, platform }]);
       const file = path.join(root, platform, `lantern-run-${platform}-minigame.zip`);
-      assert.deepEqual(result.outputs.map(item => item.path), [file]);
+      assert.deepEqual(
+        result.outputs.map(item => item.path),
+        [file]
+      );
       assert.equal(fs.readFileSync(file, 'utf8'), 'PK zip of ' + platform);
       assert.deepEqual(result.delegate, { module: 'Wing/server/exporter.mjs', function: 'exportWechatMiniGameZip' });
     }
@@ -613,15 +619,26 @@ test('ECL13 the private repository manifest installs `egret` as a bin; the publi
     assert.equal(source.bin, undefined, source.name);
     assert.equal(releaseManifest(source, '7.2.0', null, names).bin, undefined, source.name);
   }
-  // npm and pnpm link a bin as a symbolic link to the file; the command must still run through it.
+  // npm and pnpm link a bin as a symbolic link to the file. On Windows, where a symbolic link to a file needs a
+  // privilege, they link the package folder as a junction and write a .cmd shim that runs node on the file through it.
+  // The command must run through either.
   const dir = temporary();
+  const junction = path.join(dir, 'package');
   try {
-    const link = path.join(dir, 'egret');
-    fs.symlinkSync(path.join(ROOT, 'tools', 'egret.mjs'), link);
-    const ran = spawnSync(process.execPath, [link, 'export', '--json'], { cwd: dir, encoding: 'utf8' });
+    let entry;
+    if (process.platform === 'win32') {
+      fs.symlinkSync(path.resolve(ROOT), junction, 'junction');
+      entry = path.join(junction, 'tools', 'egret.mjs');
+    } else {
+      entry = path.join(dir, 'egret');
+      fs.symlinkSync(path.join(ROOT, 'tools', 'egret.mjs'), entry);
+    }
+    const ran = spawnSync(process.execPath, [entry, 'export', '--json'], { cwd: dir, encoding: 'utf8' });
     assert.equal(ran.status, EXIT.USAGE, ran.stderr);
     assertShape(JSON.parse(ran.stdout), 'export', EXIT.USAGE);
   } finally {
+    // The junction goes first, on its own, so that nothing under it, the checkout, is removed.
+    if (fs.lstatSync(junction, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(junction);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -303,7 +303,9 @@ export async function main(args, cards = loadCards(), options = {}) {
   }
   const fields = {};
   if (command === 'new' && done.code === EXIT.OK)
-    fields.outputs = [{ kind: 'folder', path: done.folder, description: 'the new game, with its engine copy in vendor/' }];
+    fields.outputs = [
+      { kind: 'folder', path: done.folder, description: 'the new game, with its engine copy in vendor/' }
+    ];
   if (command === 'verify' && done.out !== undefined) {
     fields.outputs = [{ kind: 'folder', path: done.out, description: 'report.json and the pictures of the run' }];
     fields.details = done.details;
@@ -366,7 +368,9 @@ async function runCommand(command, rest, cards, json) {
       const run = spawnSync(
         process.execPath,
         plan.args,
-        json ? { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' }
+        json
+          ? { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+          : { stdio: 'inherit' }
       );
       const ending = plan.screens
         ? `The red bands of the pictures are what a notch or a home bar covers. ${COMMAND} card mobile-viewport says how a game keeps clear of them.\n`

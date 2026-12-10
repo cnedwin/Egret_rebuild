@@ -257,7 +257,8 @@ const failure = (command, exitCode, code, message, fields = {}) =>
     ...fields
   });
 const usage = (command, message, fields) => failure(command, EXIT.USAGE, CODES.USAGE, message, fields);
-const unavailable = (command, message, fields) => failure(command, EXIT.UNAVAILABLE, CODES.UNAVAILABLE, message, fields);
+const unavailable = (command, message, fields) =>
+  failure(command, EXIT.UNAVAILABLE, CODES.UNAVAILABLE, message, fields);
 const prerequisite = (command, message, fields) => failure(command, EXIT.FAILED, CODES.PREREQUISITE, message, fields);
 
 /** The end of a captured run, for `details`; nothing when the output went to the terminal. */
@@ -294,10 +295,16 @@ function scriptFailed(command, delegate, ran, fields = {}) {
 
 /** The result of a module delegate that threw. */
 const moduleFailed = (command, delegate, error, fields = {}) =>
-  failure(command, EXIT.FAILED, CODES.DELEGATE_FAILED, `${delegate.module} ${delegate.function} failed: ${error.message}`, {
-    ...fields,
-    delegate
-  });
+  failure(
+    command,
+    EXIT.FAILED,
+    CODES.DELEGATE_FAILED,
+    `${delegate.module} ${delegate.function} failed: ${error.message}`,
+    {
+      ...fields,
+      delegate
+    }
+  );
 
 /** "Not available" for a delegate this checkout does not hold. */
 const missingDelegate = (command, file, fields) =>
@@ -323,7 +330,10 @@ export async function serve(options = {}, context = engineContext()) {
   if (!fs.existsSync(file)) return { result: missingDelegate('serve', module) };
   if (!fs.existsSync(path.join(context.root, 'packages', 'engine', 'dist', 'index.js')))
     return {
-      result: prerequisite('serve', 'The engine of this checkout is not built: run pnpm setup:dev, or egret build, first.')
+      result: prerequisite(
+        'serve',
+        'The engine of this checkout is not built: run pnpm setup:dev, or egret build, first.'
+      )
     };
   const delegate = { module, function: 'createExampleServer' };
   let server;
@@ -437,7 +447,9 @@ function folderKind(project, kinds = Object.keys(PROJECT_KINDS)) {
 function findEsbuild(options, project, context, fields) {
   if (options.esbuild !== undefined) {
     const named = path.resolve(context.cwd, options.esbuild);
-    return fs.existsSync(named) ? { path: named } : { error: usage('export', `There is no esbuild at ${named}.`, fields) };
+    return fs.existsSync(named)
+      ? { path: named }
+      : { error: usage('export', `There is no esbuild at ${named}.`, fields) };
   }
   const found = context.resolvePackage('esbuild', [project, context.root]);
   if (found) return { path: found };
@@ -488,14 +500,19 @@ export async function exportProject(options = {}, context = engineContext()) {
     const reason = UNAVAILABLE_REASONS[`${target}/${found}`];
     return unavailable(
       'export',
-      reason ?? `${target} export takes ${takes}; ${project} is ${PROJECT_KINDS[found].name}, and this repository has no ${target} exporter for it.`,
+      reason ??
+        `${target} export takes ${takes}; ${project} is ${PROJECT_KINDS[found].name}, and this repository has no ${target} exporter for it.`,
       fields
     );
   }
   const route = routes[kind];
   for (const key of Object.keys(FLAG_OF))
     if (options[key] !== undefined && !route.options.includes(key))
-      return usage('export', `${FLAG_OF[key]} does not apply to ${target} export of ${PROJECT_KINDS[kind].name}.`, fields);
+      return usage(
+        'export',
+        `${FLAG_OF[key]} does not apply to ${target} export of ${PROJECT_KINDS[kind].name}.`,
+        fields
+      );
   if (fs.existsSync(out)) return usage('export', `The output path must not exist yet: ${out}`, fields);
   const file = route.script ?? route.module;
   if (!fs.existsSync(path.join(context.root, file))) return missingDelegate('export', file, fields);
@@ -640,7 +657,12 @@ export async function exportProject(options = {}, context = engineContext()) {
       bytes = await exporter.exportPlayableHtml({ projectDir: project, vendorDir, sdkPath });
       fileName = `${name}-playable.html`;
     } else {
-      bytes = await exporter.exportWechatMiniGameZip({ projectDir: project, vendorDir, sdkPath, platform: route.platform });
+      bytes = await exporter.exportWechatMiniGameZip({
+        projectDir: project,
+        vendorDir,
+        sdkPath,
+        platform: route.platform
+      });
       fileName = `${name}-${route.platform}-minigame.zip`;
     }
   } catch (error) {

@@ -45,8 +45,19 @@ test('the MCP tools list build, export and doctor, and no description names an e
   for (const tool of WING_MCP_TOOLS) assert.doesNotMatch(tool.description, /7\.\d+\.\d+/, tool.name);
   const exporting = WING_MCP_TOOLS.find(tool => tool.name === 'wing_export_project');
   assert.deepEqual(exporting.inputSchema.required, ['projectId', 'target', 'out']);
-  assert.deepEqual(exporting.inputSchema.properties.target.enum, ['web', 'wechat', 'douyin', 'android', 'ios', 'harmonyos']);
-  const listed = await dispatcher(os.tmpdir(), async () => null).handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.deepEqual(exporting.inputSchema.properties.target.enum, [
+    'web',
+    'wechat',
+    'douyin',
+    'android',
+    'ios',
+    'harmonyos'
+  ]);
+  const listed = await dispatcher(os.tmpdir(), async () => null).handleRpc({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/list'
+  });
   assert.deepEqual(
     listed.result.tools.map(tool => tool.name),
     names
@@ -117,6 +128,17 @@ test('without the checkout Wing sits in, the tools say so with EGRET_CLI_CHECKOU
   } finally {
     fs.rmSync(elsewhere, { recursive: true, force: true });
   }
+});
+
+// Break caught: on Windows, and on a Mac's default disk, Wing started through its folder spelled in other letter case
+// (node c:\src\egret\wing\bin\egret-wing-mcp.mjs) telling the client that it runs from no checkout.
+test('the checkout is found when the path to Wing is spelled in other letter case', t => {
+  const spelled = path.join(CHECKOUT, 'wING', 'SERVER', 'mcp-server.mjs');
+  if (!fs.existsSync(spelled)) return t.skip('this file system tells letter case apart');
+  const found = engineCommandsFile(spelled);
+  assert.notEqual(found, undefined);
+  const file = path.join(CHECKOUT, 'tools', 'egret-commands.mjs');
+  assert.equal(fs.realpathSync.native(found), fs.realpathSync.native(file));
 });
 
 // Break caught: the server's export disagreeing with the command's, which it must not re-implement.
