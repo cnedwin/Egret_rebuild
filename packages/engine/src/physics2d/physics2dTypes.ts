@@ -38,7 +38,8 @@ export interface PhysicsBodyOptions {
   readonly sensor?: boolean;
   /**
    * A display object placed where the body is, and turned as it is, after each step: its `x`, `y` and `rotation` are
-   * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step.
+   * set to the body's, so the world's units are those of its parent. Disposing it removes the body at the next step. In a
+   * world that interpolates, it is placed between the body's place at the start of the last step and its place now.
    */
   readonly display?: DisplayObject;
   /** Whatever the game keeps with the body. */
@@ -54,6 +55,10 @@ export interface PhysicsBody {
   readonly mass: number;
   readonly sensor: boolean;
   readonly state: 'active' | 'removed';
+  /**
+   * Where the body is, as the last step left it. Setting `x`, `y` or `angle` places it there at once: in a world that
+   * interpolates, its display is shown there without being blended from where it was, as a teleport needs.
+   */
   x: number;
   y: number;
   angle: number;
@@ -158,6 +163,13 @@ export interface PhysicsWorldOptions {
   readonly cellSize?: number;
   /** The most bodies, 1 to 65536. Defaults to 4096. */
   readonly maxBodies?: number;
+  /**
+   * Shows each display between the place its body had at the start of the last step and the place it has now, by the
+   * share of a step that is left over, instead of at the last step: bodies stepped at a fixed rate then move smoothly at
+   * any refresh rate, one step behind. Bodies themselves, contacts and queries keep the places the steps gave them.
+   * Defaults to false.
+   */
+  readonly interpolate?: boolean;
 }
 /** A grid of solid tiles to collide with: its size in tiles, its tile size, which are solid and where it is. */
 export interface PhysicsTileColliders {
@@ -180,6 +192,10 @@ export interface PhysicsSnapshot {
   readonly steps: number;
   /** Seconds given but not yet stepped. */
   readonly pending: number;
+  /** Seconds let go, since the world was made, because an update could not take them in `maxSteps` steps. */
+  readonly dropped: number;
+  /** The whole fixed steps those seconds held: the steps the world would have taken without `maxSteps`. */
+  readonly droppedSteps: number;
 }
 /** A world of 2D bodies that collide, without turning: simple, steady physics for a 2D game. It keeps no clock. */
 export interface PhysicsWorld {
@@ -193,7 +209,8 @@ export interface PhysicsWorld {
   /**
    * Takes the time given in fixed steps, and leaves the rest for the next update. Returns the steps taken. Bodies whose
    * display was disposed are removed before each fixed step and before the displays are placed. A contact listener that
-   * throws stops nothing: every step is taken and every display placed, and then the failures are thrown.
+   * throws stops nothing: every step is taken and every display placed, and then the failures are thrown. Time beyond
+   * `maxSteps` steps is let go and counted in the snapshot's `dropped` and `droppedSteps`.
    */
   step(seconds: number): number;
   /** Joins two bodies, or a body and a point. A joint goes with either of its bodies when that is removed. */

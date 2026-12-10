@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/check-npm-next.mjs",
+      "originRole": "First-party release tool that reports npm next tags older than a new stable release, independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/repository/check-npm-next.test.mjs",
+      "originRole": "First-party test of the npm next-tag check, independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

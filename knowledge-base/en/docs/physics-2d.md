@@ -28,10 +28,11 @@ function frame(seconds) {
 | World option | Meaning | Default |
 | --- | --- | --- |
 | `gravity` | Units a second, every second, for dynamic bodies | `{ x: 0, y: 0 }` |
-| `fixedStep`, `maxSteps` | Seconds of one step, up to 1; the most steps one `step` takes, up to 120 — what is left beyond them is let go | 1/60, 8 |
+| `fixedStep`, `maxSteps` | Seconds of one step, up to 1; the most steps one `step` takes, up to 120 — what is left beyond them is let go, and counted | 1/60, 8 |
 | `iterations` | Rounds of the speeds of the contacts each step, 1 to 64: more lets a stack settle sooner | 8 |
 | `bounceThreshold` | Bodies that meet slower than this, in units a second, do not bounce, so that what rests stays at rest | twice what gravity gives in one step, at least 1 |
 | `cellSize`, `maxBodies` | The cell of the grid that finds the pairs that may meet; the most bodies, up to 65,536 | 64, 4,096 |
+| `interpolate` | Shows each display between where its body was at the start of the last step and where it is now, so that motion is smooth at any refresh rate, one step behind; see [Smooth motion on a fast screen](#smooth-motion-on-a-fast-screen) | false |
 
 | Body option | Meaning | Default |
 | --- | --- | --- |
@@ -79,6 +80,25 @@ Joints pull bodies along a line and do not turn them: a pendulum's bob swings, b
 
 **Displays and the world's units.** A body sets its display's `x`, `y` and `rotation` to its own place and angle, which are in the coordinates of the display's parent: the world's units are those of the parent. Keep the displays of one world in one container, or in containers placed alike. A container that is scaled, turned or moved — as a [2D camera](camera-2d.md) does with the container of its world — shows the whole world scaled, turned or moved, and the bodies still agree with one another. Displays under parents placed differently show bodies where the world does not have them. A parent scaled unequally across and down stretches what is drawn but not the shapes, and a display's own `scaleX` and `scaleY` do not change the shape of its body. Queries and rays take the world's units: bring a point on the stage into the container first, with `container.globalToLocal(x, y)`. The world neither refuses nor reports a scaled parent: a parent's transform can change after the body is added, and a parent scaled alike across and down, as a camera's zoom does, is what a game is expected to have.
 
+## Smooth motion on a fast screen
+
+The world steps at a fixed rate, 60 times a second by default. On a screen that refreshes 90, 120 or 144 times a second, some frames take no step and others take one, so a display placed at the last step stands still on one frame and jumps on the next.
+
+```js
+const world = scope.use(createPhysicsWorld({ gravity: { x: 0, y: 600 }, interpolate: true }));
+```
+
+With `interpolate: true`, every `step`, even one that takes no fixed step, places each display between where its body was at the start of the last step and where it is now, by the share of a step left over, `pending / fixedStep` of the snapshot. What is shown then moves on every frame, one step behind the simulation.
+
+- **Only the displays are blended.** A body's `x`, `y` and `angle`, contact listeners, queries, rays and `moveAndSlide` keep the places the steps gave, exactly as without it.
+- **A place that is set is shown at once.** Setting `x`, `y` or `angle` puts the body there, as a teleport needs: its display is shown at the new value from the next `step`, not blended from the old one, and goes on from there. The values not set are still blended. `moveAndSlide` puts the body where it ends in the same way, so a character moved on each frame is shown where it is on each frame.
+- **A body added is shown where it is,** whether it was added between updates or by a contact listener during a step, until a step moves it.
+- **The angle** is blended the shorter way round. Bodies do not turn in a step, so today a display always shows the angle as it was set.
+
+It is off by default, and a world without it places its displays as before.
+
+**Time that is let go.** One `step` takes at most `maxSteps` fixed steps and keeps at most one step of what is left for the next update; the rest is let go, so that a slow frame does not make the next one slower. `snapshot()` counts it: `dropped` is the seconds let go since the world was made, and `droppedSteps` the whole fixed steps they held, the steps the world would have taken without `maxSteps`, beyond the one it kept. `pending` is the seconds given and not yet stepped.
+
 ## Errors
 
 | Code | When |
@@ -100,7 +120,8 @@ Joints pull bodies along a line and do not turn them: a pendulum's bob swings, b
 | Engine 7.1.1: the ends `dispose` tells, their order, a closed world while they are told, nothing after, and a listener that throws at them; a coin removed as soon as it is touched, ended only for the listener told it began; a world disposed during a step and during `removeBody`, with the ends still owed; bodies whose display is disposed, alone, with their container and by a listener during an update of three steps, with their joints; a listener that throws in two of three steps, with every step taken, the display placed and both failures thrown; a display under a parent scaled twice, and a query from the stage | Node, `tests/gameplay/physics-2d.test.mjs` | 5 new cases and 2 changed (PH15 and PH29 now expect the ends at disposal); 34 cases pass; the 4 cases of the fixes and the 2 changed fail on the code before them |
 | Every comparison, boolean, logical and arithmetic operator of the two built modules changed one at a time, before joints and changes of kind were added | Node | 452 changes, 397 caught; the rest change nothing that can be seen — a bound one way or the other where the two sides are equal, one more round of a loop that settles, a check made twice |
 | The example: the hall made from its grid, the ray, a disciple moved by keys who stops at walls and slides along the ledge, a stone resting on the ledge, one sliding down the slope, one bouncing in the pond that lights it, stones dropped by a click and by the button that settle without passing into each other, the keyboard in real time, a tap on a phone profile | Headless Chromium 153, software WebGL2 | 7 scenarios |
-| A hardware GPU, a real phone, the cost of thousands of bodies a frame | — | Not run |
+| Interpolation and the time let go: a body moving across and falling, at 144 frames a second against steps of 60, shown one step behind on every frame after the first step, by the same distance across on each frame and by no less down, where a world without it stands still on 167 of 287 frames and moves a whole step on the others; worlds with and without it stepping bodies and telling contacts, queries and rays alike to the last bit; places set, characters moved by `moveAndSlide` and bodies added between updates and by a contact listener, shown where they are; the seconds and whole steps let go beyond `maxSteps`, kept, added up and counted though the sums leave them a rounding error short; refused options; the strict consumer extended | Node, `tests/gameplay/physics-2d.test.mjs` | 4 new cases; 38 cases pass. Each of the reset of a place that is set, the place kept at the start of a step, the reset by `moveAndSlide`, the share of a step and the count of whole steps, changed in the built module, fails at least one case |
+| A hardware GPU, a real phone, a real screen faster than 60 Hz, the cost of thousands of bodies a frame | — | Not run |
 
 ## Not in this slice
 

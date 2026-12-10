@@ -2,7 +2,7 @@
 // The one result object every `egret` command gives with --json, its exit codes and its diagnostic codes.
 //
 //   {
-//     "schemaVersion": 1,
+//     "schemaVersion": 2,
 //     "command": "export",            the command as it was named
 //     "target": "wechat",             export only
 //     "ok": true,                     exitCode is 0
@@ -10,16 +10,23 @@
 //     "summary": "...",               one sentence (serve, build, export and doctor)
 //     "outputs": [ { "kind": "file" | "folder" | "url", "path" | "url": "...", "description": "..." } ],
 //     "diagnostics": [ { "severity": "error" | "warning" | "info", "code": "EGRET_CLI_...", "message": "..." } ],
+//     "counts": { ... },              check and verify: the numbers of the run
 //     "delegate": { "script" | "module": "<repository path>", "function" | "args": ... },
-//     "details": { ... },             what the delegate itself reported
+//     "details": { ... },             with --detail: what the delegate itself reported, such as verify's whole report
+//     "omitted": { "fields": ["details"], "flag": "--detail" },   what --detail would add
 //     "text": "..."                   the human text of the commands that print one (guide, card, list, ...)
 //   }
 //
 // schemaVersion, command, ok, exitCode, outputs and diagnostics are always present. A field is added, never renamed or
-// given another meaning, without a new schemaVersion. The engine copy of a game carries this file with tools/egret.mjs.
+// given another meaning, without a new schemaVersion. Version 2 prints each fact once: `details` only with --detail
+// (`omitted` says so), check's findings only as diagnostics, and verify's report no longer as its text. The engine copy
+// of a game carries this file with tools/egret.mjs.
 
 /** The version of the result object's shape. */
-export const RESULT_SCHEMA_VERSION = 1;
+export const RESULT_SCHEMA_VERSION = 2;
+
+/** The option that keeps `details` in the result. */
+export const DETAIL_FLAG = '--detail';
 
 /** The exit codes of `egret`. */
 export const EXIT = Object.freeze({
@@ -44,6 +51,7 @@ export const CODES = Object.freeze({
   DELEGATE_WARNING: 'EGRET_CLI_DELEGATE_WARNING',
   NEXT_STEP: 'EGRET_CLI_NEXT_STEP',
   DOCTOR_CHECK: 'EGRET_CLI_DOCTOR_CHECK',
+  VERIFY_CHECK: 'EGRET_CLI_VERIFY_CHECK',
   WECHAT_MAIN_PACKAGE: 'EGRET_CLI_WECHAT_MAIN_PACKAGE_LIMIT',
   WECHAT_TOTAL: 'EGRET_CLI_WECHAT_TOTAL_LIMIT',
   WECHAT_WEBP: 'EGRET_CLI_WECHAT_WEBP',
@@ -75,8 +83,8 @@ export function commandResult(command, { exitCode = EXIT.OK, outputs = [], diagn
 }
 
 /**
- * The result object of a command that prints text (guide, card, list, explain, notes, new, verify): its text, and for
- * a failure one diagnostic with the code of its exit code and the first line of the text.
+ * The result object of a command that prints text (guide, card, list, explain, notes, new): its text, and for a
+ * failure one diagnostic with the code of its exit code and the first line of the text.
  */
 export function textResult(command, { code, text }, fields = {}) {
   const first = String(text ?? '')
@@ -87,6 +95,30 @@ export function textResult(command, { code, text }, fields = {}) {
       ? []
       : [diagnostic('error', EXIT_CODES[code], first ?? `${command} exited with ${code}.`)];
   return commandResult(command, { exitCode: code, diagnostics, ...fields, text });
+}
+
+/**
+ * The result as --json prints it: without --detail, `details` is left out and named in `omitted`, since the summary,
+ * the diagnostics and the outputs already say what it shows, and a run's report stays on disk. A failed delegate keeps
+ * the captured end of its output, which nothing else holds.
+ */
+export function compactResult(result, detail = false) {
+  if (detail || result.details === undefined) return result;
+  if (!result.ok && result.diagnostics.some(item => item.code === CODES.DELEGATE_FAILED)) return result;
+  const { details, ...rest } = result;
+  return { ...rest, omitted: { fields: ['details'], flag: DETAIL_FLAG } };
+}
+
+/**
+ * The line of a script's stderr that says why it failed: the first error line (a thrown error, or one of esbuild's),
+ * else the last line that is neither a stack frame nor Node's version.
+ */
+export function failureReason(stderr) {
+  const lines = String(stderr ?? '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line !== '' && !/^at /.test(line) && !/^Node\.js v\d/.test(line));
+  return lines.find(line => /^(?:[A-Za-z]*Error\b|✘ \[ERROR\])/.test(line)) ?? lines.at(-1);
 }
 
 /** The human text of a result object: its summary, its diagnostics and its outputs, one to a line. */

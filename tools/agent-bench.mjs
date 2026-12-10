@@ -25,6 +25,7 @@ import { checkGame } from './egret-check.mjs';
 import { GUIDE, ROOT, loadCards } from './egret-guide.mjs';
 import { parseNotes } from './egret-notes.mjs';
 import { newGame } from './egret.mjs';
+import { reportSummary } from './verify-game.mjs';
 
 export const BRIEFS = path.join(ROOT, 'tools', 'agent-bench', 'briefs');
 /** What the agent is told, the same for every brief and every agent, in the language of the run. */
@@ -232,12 +233,12 @@ function runVerify(folder, playwright) {
   if (!fs.existsSync(file))
     return { ran: false, why: `verify-game wrote no report: ${(run.stderr || run.stdout || '').trim().slice(-300)}` };
   const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+  // The checks that failed are those `egret verify --json` names; the warnings are kept by their codes.
+  const summary = reportSummary(report);
   return {
     ran: true,
-    pass: report.pass === true,
-    failed: Object.entries(report.checks ?? {})
-      .filter(([, check]) => !check.pass)
-      .map(([name]) => name),
+    pass: summary.pass,
+    failed: summary.failed.map(item => item.name),
     engineWarnings: (report.engineWarnings ?? []).map(warning => warning.code),
     report: path
       .relative(path.dirname(path.resolve(folder)), file)

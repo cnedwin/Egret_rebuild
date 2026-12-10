@@ -4,7 +4,7 @@
 
 `egret` 是围绕游戏开发工作的统一命令。在引擎仓库中，它启动示例服务、构建引擎包、把游戏导出到各平台，并检查工具链。在游戏的引擎副本中，它是面向智能体的指南：`guide`、`card`、`list`、`explain`、`notes`、`check`、`verify` 和 `new`，详见[面向智能体的指南](agent-guide.md)。
 
-每个命令都把工作交给本仓库中已经完成这项工作的脚本。命令行本身不新增任何导出器。没有脚本实现的请求，例如把普通浏览器游戏打包为抖音小游戏，会以“不可用”失败并说明原因，绝不会转交给其他导出器。加上 `--json` 后，每个命令都只输出一个结果对象，工具或智能体可以从中读到写出了什么、写在哪里，以及失败的原因。
+每个命令都把工作交给本仓库中已经完成这项工作的脚本。命令行本身不新增任何导出器。没有脚本实现的请求，例如把普通浏览器游戏打包为抖音小游戏，会以“不可用”失败并说明原因，绝不会转交给其他导出器。加上 `--json` 后，每个命令都只输出一个结果对象，工具或智能体可以从中读到写出了什么、写在哪里，以及失败的原因。智能体会反复读取每个工具结果，因此结果对象中的每项信息只出现一次；`--detail` 会附上委托对象自己的报告。
 
 ## 运行方式
 
@@ -29,7 +29,7 @@
 
 `serve` 只监听回环地址，并要求引擎已经构建。它提供的是仓库的示例，而不是游戏文件夹；给它指定文件夹会得到“不可用”。给 `build` 或 `doctor` 指定文件夹也一样：检查游戏文件请用 `egret check`。
 
-`--out` 指定一个新路径；该路径已存在时，`export` 拒绝执行。不加 `--json` 时，委托脚本边运行边输出。加上 `--json` 时，输出被收集起来，其中每个输出流最后至多 16 KiB 写入结果的 `details`。
+`--out` 指定一个新路径；该路径已存在时，`export` 拒绝执行。不加 `--json` 时，委托脚本边运行边输出。加上 `--json` 时，输出被收集起来，其中每个输出流最后至多 16 KiB 写入结果的 `details`。`--detail` 会输出这些内容；脚本失败时，不加它也会保留。
 
 ## `export` 把各目标交给谁
 
@@ -62,19 +62,68 @@
 
 | 字段 | 含义 |
 | --- | --- |
-| `schemaVersion` | `1`。同一版本内可以新增字段，但不删除字段，也不改变字段含义。 |
+| `schemaVersion` | `2`。同一版本内可以新增字段，但不删除字段，也不改变字段含义。 |
 | `command` | 运行的命令：`serve`、`export`、`guide` 等；用法说明为 `help`。 |
 | `target` | `export` 所指定的目标。 |
-| `ok` | `exitCode` 为 0 时为 `true`。 |
+| `ok` | `exitCode` 为 0 时为 `true`。对 `verify` 而言即是否通过。 |
 | `exitCode` | 进程退出码，见下文。 |
-| `summary` | 一句话说明结果。 |
+| `summary` | 用一句话说明 `serve`、`build`、`export` 和 `doctor` 的结果。 |
 | `outputs` | 写出或启动的内容：文件或文件夹为 `{ kind, path, description }`，`serve` 为 `{ kind: "url", url, description }`。路径均为绝对路径。 |
-| `diagnostics` | `{ severity, code, message }`，`severity` 为 `error`、`warning` 或 `info`。部分诊断带有更多字段，例如 doctor 的 `check`，或 check 的 `file` 与 `line`。 |
+| `diagnostics` | `{ severity, code, message }`，`severity` 为 `error`、`warning` 或 `info`。部分诊断带有更多字段，例如 doctor 和 verify 的 `check`，或 check 的 `file`、`line` 与 `card`。 |
+| `counts` | `check` 或 `verify` 运行的各项数字，见下文。 |
 | `delegate` | 运行的脚本及参数（`{ script, args }`），或调用的模块及函数（`{ module, function }`）。 |
-| `details` | 委托对象自己的报告：doctor 报告、微信导出报告，或收集到的脚本输出末尾。 |
-| `text` | 指南类命令不加 `--json` 时输出的文字。 |
+| `details` | 加上 `--detail` 时，委托对象自己的报告：doctor 报告、微信导出报告、收集到的脚本输出末尾，或一次 `verify` 运行的完整报告。 |
+| `omitted` | 结果省略了 `details` 时为 `{ fields: ["details"], flag: "--detail" }`。 |
+| `text` | `guide`、`card`、`list`、`explain`、`notes` 和 `new` 不加 `--json` 时输出的文字。 |
 
-`check --json` 在这些字段之外，保留它以前输出的字段（`findings`、`files` 等）。带 `--json` 的 `serve` 在服务器开始监听后输出结果对象，并继续提供服务。
+带 `--json` 的 `serve` 在服务器开始监听后输出结果对象，并继续提供服务。
+
+### `--detail` 增加什么
+
+不加 `--detail` 时，结果省略 `details`，并由 `omitted` 注明。摘要、诊断和输出已经说明了其中的内容，`verify` 的报告也保存在磁盘上。唯一的例外是失败的委托对象（`EGRET_CLI_DELEGATE_FAILED`）：收集到的输出末尾别处没有保存，因此保留它的 `details`。不加 `--json` 时，`--detail` 不改变任何输出。
+
+| 命令 | 不加 `--detail` | `--detail` 增加 |
+| --- | --- | --- |
+| `verify` | 每个未通过的检查一条诊断，附首要原因；报告和截图作为输出；以及 `counts` | 完整报告 `details.report`；浏览器运行写过 stderr 时还有 `details.stderr` |
+| `check` | 每条发现一条诊断，附文件、行号和卡片；以及 `counts` | 无：check 没有其他报告 |
+| `doctor` | 每项未通过的检查一条诊断，附修复方法 | 全部检查，无论是否通过 |
+| `build`、`export` | 输出和诊断 | 收集到的脚本输出、微信导出报告或 Wing 导出的大小 |
+
+### `check` 与 `verify`
+
+`check --json` 把每条发现只给出一次，作为一条诊断：`code` 是它的规则（`unknown-name`、`bare-storage` 等），`file`、`line` 和 `card` 指出位置与讲解卡片。`counts` 包含 `errors`、`warnings`、`files` 和 `engineImports`，即命令最后一行输出的那些数字。
+
+`verify --json` 读取这次运行的 `report.json`，输出：
+
+```json
+{
+  "schemaVersion": 2,
+  "command": "verify",
+  "ok": false,
+  "exitCode": 1,
+  "outputs": [
+    { "kind": "file", "path": "<out>/report.json", "description": "the whole report: every check, what decided it and engineWarnings" },
+    { "kind": "file", "path": "<out>/1-start.png", "description": "picture" }
+  ],
+  "diagnostics": [
+    { "severity": "error", "code": "EGRET_CLI_VERIFY_CHECK", "message": "makesSound: no sound started (1 audio contexts)", "check": "makesSound" }
+  ],
+  "counts": { "checks": 8, "failed": 1, "engineWarnings": 1 },
+  "omitted": { "fields": ["details"], "flag": "--detail" }
+}
+```
+
+输出列出报告和每张截图，包括盲测的三张和试玩脚本拍下的截图。使用 `--screens` 时，每条诊断用 `screen` 指出一个未通过的屏幕，附在其上发现的第一个错误，`counts` 中为 `screens`。`engineWarnings` 是报告所列引擎告警的条数，告警代码和消息在报告中。运行在写出报告之前就结束时，给出一条 `EGRET_CLI_DELEGATE_FAILED` 诊断，附 stderr 中说明原因的那一行，并在 `details` 中保留 stderr 的末尾。
+
+### 第 2 版
+
+第 1 版会把一些信息输出两次。`verify --json` 把报告作为 `text` 输出，又作为 `details.report` 输出一次，它唯一的诊断是那段 JSON 的第一行。`check --json` 把每条发现在 `findings` 下输出，又在 `diagnostics` 下输出一次。第 2 版每项信息只输出一次：
+
+- `details` 只在加上 `--detail` 或委托对象失败时出现，省略时由 `omitted` 说明；
+- `check` 不再有 `findings`、`files` 和 `engineImports`：发现就是诊断，数字在 `counts` 中；
+- `verify` 不再有 `text`：每个未通过的检查是一条诊断，报告和截图是输出，加上 `--detail` 时报告为 `details.report`。
+
+其余字段含义不变。
 
 ## 退出码
 
@@ -90,12 +139,13 @@
 | 代码 | 出现时机 |
 | --- | --- |
 | `EGRET_CLI_USAGE` | 命令行不完整或无法理解。 |
-| `EGRET_CLI_UNAVAILABLE` | 没有面向该目标和文件夹的导出器，给 `serve`、`build` 或 `doctor` 指定了文件夹，或仓库中缺少委托对象。 |
-| `EGRET_CLI_CHECKOUT_REQUIRED` | 在游戏的引擎副本中运行 `serve`、`build`、`export` 或 `doctor`，或在没有引擎仓库时调用 Wing 的 MCP 工具。 |
+| `EGRET_CLI_UNAVAILABLE` | 没有面向该目标和文件夹的导出器，给 `serve`、`build` 或 `doctor` 指定了文件夹，仓库中缺少委托对象，或 Wing 的指南类工具既没有指南也没有引擎仓库。 |
+| `EGRET_CLI_CHECKOUT_REQUIRED` | 在游戏的引擎副本中运行 `serve`、`build`、`export` 或 `doctor`，或在没有引擎仓库时调用 Wing 的构建、导出和 doctor 工具。 |
 | `EGRET_CLI_PREREQUISITE_MISSING` | 没有 esbuild、`serve` 所需的引擎尚未构建，或 Wing 的依赖尚未安装。 |
-| `EGRET_CLI_DELEGATE_FAILED` | 委托对象以错误退出或抛出异常。消息给出脚本及其第一行错误；`details` 保存输出。 |
+| `EGRET_CLI_DELEGATE_FAILED` | 委托对象以错误退出或抛出异常，或 `verify` 在写出报告之前结束。消息给出脚本及其第一行错误；`details` 保存输出，不加 `--detail` 也保留。 |
 | `EGRET_CLI_DELEGATE_WARNING` | 委托对象报告的警告。 |
 | `EGRET_CLI_DOCTOR_CHECK` | 一项未通过的 doctor 检查，附修复方法。 |
+| `EGRET_CLI_VERIFY_CHECK` | `verify` 中一项未通过的检查，由 `check` 指出，附未通过的首要原因；使用 `--screens` 时为一个未通过的屏幕，由 `screen` 指出。 |
 | `EGRET_CLI_WECHAT_TOTAL_LIMIT` | 微信包连同分包超过 30 MB，属于错误。 |
 | `EGRET_CLI_WECHAT_MAIN_PACKAGE_LIMIT` | 微信主包超过 4 MB，属于警告。 |
 | `EGRET_CLI_WECHAT_WEBP` | 部分手机上的微信无法解码的 WebP 图片。 |
@@ -111,19 +161,35 @@
 
 ## Wing 的 MCP 工具
 
-从引擎仓库运行时，Wing 的 MCP 服务提供三个工具。它们调用与命令行相同的函数，并返回相同的结果对象：
+Wing 的 MCP 服务中有六个工具调用该命令自己的函数。与其他工具一样，每个工具的说明都先写英文，再写中文。
+
+其中三个从引擎仓库运行，返回 `--json` 输出的结果对象：
 
 | 工具 | 参数 | 函数 |
 | --- | --- | --- |
-| `wing_build_engine` | 无 | `build` |
-| `wing_export_project` | `projectId`、`target`、`out`（新的绝对路径） | `exportProject`，传入 Wing 工程的文件夹 |
-| `wing_doctor` | `strict`、`preinstall`（均可省略） | `doctor` |
+| `wing_build_engine` | `detail`（可省略） | `build` |
+| `wing_export_project` | `projectId`、`target`、`out`（新的绝对路径）、`detail`（可省略） | `exportProject`，传入 Wing 工程的文件夹 |
+| `wing_doctor` | `strict`、`preinstall`、`detail`（均可省略） | `doctor` |
 
-`ok` 为 false 的结果作为工具错误（`isError`）返回，内容是同一个对象。Wing 工程可以导出为 `web`、`wechat` 和 `douyin`；原生目标返回“不可用”。用安装包安装的 Wing 只含 Wing 自身的文件夹，这三个工具会返回 JSON-RPC 错误，代码为 `EGRET_CLI_CHECKOUT_REQUIRED`。服务只会从包含该服务文件本身的仓库导入命令的函数。
+`detail: true` 与 `--detail` 一样保留 `details`。`ok` 为 false 的结果作为工具错误（`isError`）返回，内容是同一个对象。Wing 工程可以导出为 `web`、`wechat` 和 `douyin`；原生目标返回“不可用”。用安装包安装的 Wing 只含 Wing 自身的文件夹，这三个工具会返回 JSON-RPC 错误，代码为 `EGRET_CLI_CHECKOUT_REQUIRED`。服务只会从包含该服务文件本身的仓库导入命令的函数。
+
+另外三个是指南类命令，不需要引擎仓库：
+
+| 工具 | 参数 | 回答 |
+| --- | --- | --- |
+| `wing_search_egret_guide` | `query`：词语、API 名称、错误码、提示 id 或卡片 id | `egret guide` 输出的文字：`search` 排在最前的两三张卡片，在默认的 2,500 token 预算之内。没有卡片匹配时如实说明，并列出卡片 id，不附其他内容。 |
+| `wing_explain_error` | `code` | `egret explain` 输出的文字：运行时的英文和中文说明，然后是指名该错误码的卡片或最接近的卡片。不是大写形式的错误码返回 JSON-RPC 错误 `EGRET_CLI_USAGE`。 |
+| `wing_check_project` | `projectId`，或 `folder`（绝对路径）；`strict`（可省略） | `egret check --json` 输出的结果对象。`ok` 为 false 的结果作为工具错误返回。 |
+
+这三个工具导入 `tools/egret-guide.mjs` 和 `tools/egret.mjs`。从引擎仓库运行的 Wing 从包含该服务文件本身的仓库取得它们。桌面安装包自带一份：`Wing/scripts/build-desktop.mjs` 把引擎知识写入 `vendor/egret-knowledge/`，以前写入的是 AI 阅读的卡片，现在还加入指南的全部分区和卡片、`guide/resolved.json`、命令及其导入的模块、两份错误码参考和 API 参考。安装包中没有构建好的运行时，因此 `explain` 从两份参考读取错误码及其说明；参考由 `tools/error-codes.mjs` 根据运行时写出，测试保证两者一致。`check` 从 API 参考读取引擎导出的名称。两者都没有的 Wing 返回 `EGRET_CLI_UNAVAILABLE`。
+
+此前的检索把 Wing 的 `llms.txt` 按 `## ` 标题切开，返回至多三个含有检索词的段落；一个都没有时，返回与问题无关的前两个段落。
 
 ## 验证情况
 
-`tests/cli/egret-engine-commands.test.mjs` 用记录调用的替身委托对象运行命令行。它覆盖每个命令的参数解析、结果对象、每种用法错误、每条路线及其确切参数、每种“不可用”情形、缺失的前置条件和失败的委托对象。它还检查引擎副本、经符号链接运行的 bin，以及已发布的清单中没有 bin。`serve` 在空闲端口上真实运行。`Wing/tests/mcp-engine-commands.test.mjs` 对照相同的函数检查 MCP 工具。
+`tests/cli/egret-engine-commands.test.mjs` 用记录调用的替身委托对象运行命令行。它覆盖每个命令的参数解析、结果对象、每种用法错误、每条路线及其确切参数、每种“不可用”情形、缺失的前置条件和失败的委托对象。它还检查引擎副本、经符号链接运行的 bin，以及已发布的清单中没有 bin。`serve` 在空闲端口上真实运行。ECL14 到 ECL16 检查 `--json` 省略什么、`--detail` 增加什么，并用写出报告的替身代替浏览器运行 `verify`：未通过的运行、通过的运行、没写出报告就结束的运行，以及 `--screens`。`tests/cli/egret-command.test.mjs` 的 EG02A 保证两份错误码参考与运行时的错误码和说明一致。`Wing/tests/mcp-engine-commands.test.mjs` 对照相同的函数检查构建、导出和 doctor 工具，包括带与不带 `detail`。`Wing/tests/mcp-guide.test.mjs` 对照 `egret guide`、`egret explain` 和 `egret check` 检查指南、解释和检查工具，既从本仓库运行，也从 `packEngineKnowledge` 写入一个没有引擎仓库、也没有构建好的引擎的文件夹的桌面知识副本运行。
+
+2026 年 12 月 10 日，在 Windows 上使用 Node 26.7.0 和 Playwright 1.64.0，对 `examples/made-every-frame`（两项检查未通过，引擎告警一次）运行 `verify --json`，第 1 版输出 6,460 字节，第 2 版输出 1,720 字节；加上 `--detail` 时为 4,507 字节。`check --json` 对有四条发现的 `examples/play` 输出 2,705 和 1,479 字节，对有一条发现的 `examples/starter` 输出 773 和 512 字节。对没有发现的 `examples/agent-playtest`，因为多了错误和警告计数，从 170 字节增加到 210 字节。每组比较中输出文件夹路径的长度相同。
 
 2026 年 12 月 10 日，在 macOS 上使用 Node 26.7.0 和 esbuild 0.28.2，以下真实导出都写出了各自的文件夹：
 

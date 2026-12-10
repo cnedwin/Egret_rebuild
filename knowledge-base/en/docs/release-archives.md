@@ -89,14 +89,14 @@ The separately versioned [RSDK 1.0.1 build toolkit](https://github.com/cnedwin/E
 
 ## Install with npm
 
-Stable releases use the npm `latest` tag, and candidates use `next`. Check the current public npm version before installing.
+Stable releases use the npm `latest` tag. `next` points to the newest release, a candidate or a stable one: candidates are published under `next`, and after a stable release a maintainer moves `next` to it. Check the current public npm version before installing.
 
 ```sh
 npm view @egret/engine dist-tags.latest
 npm install @egret/engine
 ```
 
-`@egret/engine` brings `@egret/contracts` and `@egret/runtime` of the same version. Add `@egret/project` for the project format or `@egret/spine` for Spine. To select the candidate tag explicitly, run `npm install @egret/engine@next`. To pin a version listed on public npm, use `--save-exact` and specify the version in the install command.
+`@egret/engine` brings `@egret/contracts` and `@egret/runtime` of the same version. Add `@egret/project` for the project format or `@egret/spine` for Spine. `npm install @egret/engine@next` installs the newest release, which is a candidate when one is newer than the stable release. To pin a version listed on public npm, use `--save-exact` and specify the version in the install command.
 
 The same packages also install from GitHub Releases by archive address, without the registry for Egret's own packages:
 
@@ -143,6 +143,8 @@ Once the GitHub release is published, download `release.json` and the five `npm-
 A release can also reach npm without an npm login on any computer, through npm trusted publishing. Each of the seven `@egret` packages names this repository, the workflow file `npm-publish.yml` and the environment `npm` as its trusted publisher, with `npm publish` allowed (on npmjs.com: the package's Settings, then Trusted Publisher, then GitHub Actions). Then run the [npm workflow](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml) from `main` with the release `tag`, its 40-character `source_commit` and the 64-character `manifest_sha256` from the GitHub asset record for `release.json`. It verifies the tag, the commit and the manifest, refuses a stable tag that is not the latest GitHub release, and packs `@egret/2d` and `@egret/3d` with the packer of the tagged commit. A second job, the only one that may ask for an OIDC token, runs `node tools/publish-registry.mjs --trusted --release <directory> --browser <directory>`: the five modular and two browser packages are held to their records, published in order and read back, then installed by name in an empty project. npm attaches provenance to packages published this way. A trusted publisher that has not published within two days of being added lapses and must be added again.
 
 RSDK and Egret Migrate releases reach npm the same way, and only that way. `@egret/rsdk`, `@egret/rsdk-build-tools` and `@egret/migrate` each name the same repository, workflow file and environment as their trusted publisher. Run the npm workflow with the `rsdk-v<version>` or `migrate-v<version>` tag, its `source_commit`, and the `manifest_sha256` of `rsdk-release.json` or `migrate-release.json` from the GitHub asset record. A stable tag must be the newest stable release of that product, not of the repository. The workflow takes only the archives the release record lists for npm, runs `node tools/publish-registry.mjs --trusted --product rsdk|migrate --release <directory>`, which holds each archive to the record, publishes and reads it back, and then installs the packages by name and checks their version.
+
+Trusted publishing publishes packages but cannot move a dist-tag. After a stable release the npm workflow runs `node tools/check-npm-next.mjs` and warns for each package whose `next` is older than the new version. A maintainer with an npm login then runs `npm dist-tag add @egret/<name>@<version> next` for each of them; npm asks for a confirmation for every change.
 
 For npm staged publishing, first check the release manifest, then run `npm stage publish <archive> --tag latest --access public` for each verified `npm-*.tgz` in dependency order. After approval on npm, read back `dist.integrity` and `dist-tags` for every public package and install by name in an empty project. Use `--tag next` when staging a candidate.
 

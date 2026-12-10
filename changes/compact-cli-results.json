@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "egret --json gives each fact once, and Wing's MCP server searches the guide, explains error codes and checks games",
+    "body": "The result object of `egret <command> --json` is now schema version 2, and gives each fact once. `verify --json` no longer prints its report twice: it gives the pass, a diagnostic for each failed check with its first reason, the report and the pictures as outputs, and the counts, among them how many warnings the engine gave; `--detail` adds the whole report. `check --json` gives each finding once, as a diagnostic, with its counts. `details` appears only with `--detail` or for a failed delegate, and `omitted` says when it was left out. On `examples/made-every-frame`, `verify --json` printed 1,720 bytes in place of 6,460. Wing's MCP server searches the engine guide as `egret guide` does, within about 2,500 tokens, and says so when no card matches, where it returned unrelated sections of llms.txt. It adds `wing_explain_error` and `wing_check_project`, and describes every tool in English as well as Chinese. The desktop package carries the guide and its command, so these three tools work without an engine checkout. See [the engine command line](docs/engine-command-line.md)."
+  },
+  "zh": {
+    "title": "egret --json 中每项信息只出现一次；Wing 的 MCP 服务可检索指南、解释错误码并检查游戏",
+    "body": "`egret <command> --json` 的结果对象升级到第 2 版，每项信息只出现一次。`verify --json` 不再把报告输出两遍：它给出是否通过、每个未通过的检查一条诊断及其首要原因、作为输出的报告和截图，以及计数，其中包括引擎告警的条数；`--detail` 附上完整报告。`check --json` 把每条发现只作为一条诊断给出，并附计数。`details` 只在加上 `--detail` 或委托对象失败时出现，省略时由 `omitted` 说明。对 `examples/made-every-frame` 运行 `verify --json`，输出从 6,460 字节减为 1,720 字节。Wing 的 MCP 服务像 `egret guide` 一样检索引擎指南，结果在约 2,500 token 以内；没有卡片匹配时如实说明，而不再返回 llms.txt 中无关的段落。服务新增 `wing_explain_error` 和 `wing_check_project`，每个工具的说明都有英文和中文。桌面安装包自带指南及其命令，因此这三个工具不需要引擎仓库也能使用。详见[引擎命令行](docs/engine-command-line.md)。"
+  }
+}
