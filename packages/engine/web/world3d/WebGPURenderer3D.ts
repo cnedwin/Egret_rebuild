@@ -95,6 +95,11 @@ export interface WebGPURenderer3DOptions {
   readonly onDeviceLost?: (message: string) => void;
 }
 
+// Only strips include the index format in the pipeline. Other primitives select it at buffer binding.
+function stripIndexFormat(geometry: Geometry3D, gpu: PipelineInputs3D): GPUIndexFormat | undefined {
+  return geometry.topology === 'line-strip' ? gpu.index?.format : undefined;
+}
+
 interface PipelineInputs3D {
   skin: { layout: StreamLayout3D } | undefined;
   morph: { channels: number } | undefined;
@@ -510,8 +515,8 @@ export class WebGPURenderer3D implements Renderer3D {
       size: this.#tiledTable.byteLength,
       usage: BUFFER_USAGE.STORAGE | BUFFER_USAGE.COPY_DST
     });
-    this.#objectBuffer = this.createObjectBuffer();
-    this.#objectGroup = this.createObjectGroup();
+    this.#objectBuffer = this.createObjectBuffer(this.#objectCapacity);
+    this.#objectGroup = this.createObjectGroup(this.#objectBuffer);
     const white = (this.#whiteTexture = this.#memory.texture(device, 'internal', {
       size: [1, 1],
       format: 'rgba8unorm',
@@ -649,16 +654,16 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   // ---- small GPU helpers -----------------------------------------------------
-  private createObjectBuffer(): GPUBuffer {
+  private createObjectBuffer(capacity: number): GPUBuffer {
     return this.#memory.buffer(this.device, 'internal', {
-      size: this.#objectCapacity * OBJECT_BLOCK_BYTES_3D,
+      size: capacity * OBJECT_BLOCK_BYTES_3D,
       usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
     });
   }
-  private createObjectGroup(): GPUBindGroup {
+  private createObjectGroup(buffer: GPUBuffer): GPUBindGroup {
     return this.device.createBindGroup({
       layout: this.#objectLayout,
-      entries: [{ binding: 0, resource: { buffer: this.#objectBuffer, size: OBJECT_BLOCK_BYTES_3D } }]
+      entries: [{ binding: 0, resource: { buffer, size: OBJECT_BLOCK_BYTES_3D } }]
     });
   }
   private createSkinGroup(bones: GPUBuffer, morph: GPUBuffer): GPUBindGroup {
@@ -684,20 +689,29 @@ export class WebGPURenderer3D implements Renderer3D {
     start = 0
   ): BufferGpu {
     const bytes = Math.max(4, Math.ceil((Math.max(length, capacity) * data.BYTES_PER_ELEMENT) / 4) * 4);
-    let target = entry;
-    if (!target || target.bytes < bytes) {
-      this.#memory.destroy(target?.buffer);
-      start = 0;
-      target = {
-        buffer: this.#memory.buffer(this.device, category, { size: bytes, usage: usage | BUFFER_USAGE.COPY_DST }),
-        version: -1,
-        bytes
-      };
+    if (entry && entry.bytes >= bytes) {
+      this.uploadBuffer(entry.buffer, data, length, start);
+      return entry;
     }
+    // Subranges depend on the prior contents. A fresh allocation always needs the full active prefix.
+    const next = this.#memory.prepare(() => {
+      const buffer = this.#memory.buffer(this.device, category, { size: bytes, usage: usage | BUFFER_USAGE.COPY_DST });
+      this.uploadBuffer(buffer, data, length, 0);
+      return { buffer, version: -1, bytes };
+    });
+    this.#memory.destroy(entry?.buffer);
+    return next;
+  }
+  private uploadBuffer(
+    buffer: GPUBuffer,
+    data: Float32Array | Uint32Array | Uint16Array,
+    length: number,
+    start: number
+  ): void {
     // Uint16 index data may end on a 2-byte boundary; pad the final write to 4 bytes.
     if ((length * data.BYTES_PER_ELEMENT) % 4 === 0)
       this.device.queue.writeBuffer(
-        target.buffer,
+        buffer,
         start * data.BYTES_PER_ELEMENT,
         data.buffer as ArrayBuffer,
         data.byteOffset + start * data.BYTES_PER_ELEMENT,
@@ -706,9 +720,8 @@ export class WebGPURenderer3D implements Renderer3D {
     else {
       const padded = new Uint16Array(length + 1);
       padded.set((data as Uint16Array).subarray(0, length));
-      this.device.queue.writeBuffer(target.buffer, 0, padded);
+      this.device.queue.writeBuffer(buffer, 0, padded);
     }
-    return target;
   }
   private sampler(texture: Texture3D | CubeTexture3D): GPUSampler {
     const anisotropy =
@@ -1263,7 +1276,13 @@ export class WebGPURenderer3D implements Renderer3D {
       if (whole || attributes[i] !== attribute || versions[i] !== attribute.version)
         packStreamSlot3D(records.floats, records.integers, layout.words, slot, attribute, stream.vertexCount);
     }
-    stream.gpu = this.writeBuffer(stream.gpu, records.floats, BUFFER_USAGE.VERTEX);
+    try {
+      stream.gpu = this.writeBuffer(stream.gpu, records.floats, BUFFER_USAGE.VERTEX);
+    } catch (error) {
+      // Packed CPU data may have changed. Even a rollback to the previous input must rebuild it.
+      versions.fill(-1);
+      throw error;
+    }
     for (let i = 0; i < slots.length; i++) {
       const attribute = geometry.getAttribute(slots[i]!.name)!;
       attributes[i] = attribute;
@@ -1320,8 +1339,13 @@ export class WebGPURenderer3D implements Renderer3D {
     );
     const matrixRevision = revisions?.matrices ?? mesh.instanceVersion;
     const sameSources = entry.sources[0] === matrices && entry.sources[1] === colors;
-    const unchanged = revisions && entry.revisions[0] === matrixRevision && entry.revisions[1] === revisions.colors;
-    if (unchanged && sameSources && entry.gpu && drawn <= entry.packed) return entry;
+    // Temporary colors removed before drawing cannot invalidate a matrix-only buffer, even after the edit log wraps.
+    const unchanged =
+      revisions && entry.revisions[0] === matrixRevision && (words === 16 || entry.revisions[1] === revisions.colors);
+    if (unchanged && sameSources && entry.gpu && drawn <= entry.packed) {
+      entry.revisions[1] = revisions.colors;
+      return entry;
+    }
     if (revisions && !unchanged && sameSources && entry.gpu) {
       const edits = instanceEdits3D(revisions, entry.revisions[0]!, entry.revisions[1]!);
       if (edits) {
@@ -1859,7 +1883,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const blend = !depthOnly && material.alphaMode === 'blend' ? material.blending : 'off';
     const depthWrite = shadow || material.depthWrite,
       offset = shadow ? '1.5,2' : material.polygonOffset ? material.polygonOffset.join(',') : '';
-    const strip = topology === 'line-strip' && gpu.index ? gpu.index.format : '';
+    const strip = stripIndexFormat(geometry, gpu);
     const key = [
       featureKey,
       kind,
@@ -1965,7 +1989,7 @@ export class WebGPURenderer3D implements Renderer3D {
         topology,
         cullMode: cull,
         frontFace: mirrored ? 'cw' : 'ccw',
-        ...(strip ? { stripIndexFormat: strip as GPUIndexFormat } : {})
+        ...(strip ? { stripIndexFormat: strip } : {})
       },
       depthStencil: {
         format: depthOnly ? SHADOW_FORMAT : DEPTH_FORMAT,
@@ -2045,6 +2069,8 @@ export class WebGPURenderer3D implements Renderer3D {
           {
             pipeline: GPURenderPipeline;
             features: ShaderFeatures3D;
+            topology: Geometry3D['topology'];
+            strip: GPUIndexFormat | undefined;
             layoutVersion: number;
             /** The buffers the pipeline reads, in slot order. */
             streams: readonly VertexStream3D[];
@@ -2158,7 +2184,14 @@ export class WebGPURenderer3D implements Renderer3D {
     let byGeometry = cache.variants.get(geometry.id);
     if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
-    if (!variant || variant.layoutVersion !== gpu.inputVersion) {
+    // The selected primitive and strip index format can change independently of attribute layout.
+    const strip = stripIndexFormat(geometry, gpu);
+    if (
+      !variant ||
+      variant.layoutVersion !== gpu.inputVersion ||
+      variant.topology !== geometry.topology ||
+      variant.strip !== strip
+    ) {
       const built = this.features(item, gpu, kind, frameFlags),
         mirroredDraw = determinant < 0 && !built.skinning;
       const made = this.pipeline(built, item, gpu, surfaces, kind, mirroredDraw, wire);
@@ -2168,6 +2201,8 @@ export class WebGPURenderer3D implements Renderer3D {
         pipeline:
           made.pipeline ??
           this.pipeline(withoutDepthHook3D(built), item, gpu, surfaces, kind, mirroredDraw, wire).pipeline!,
+        topology: geometry.topology,
+        strip,
         layoutVersion: gpu.inputVersion,
         streams: made.streams,
         upgrade: made.pipeline ? undefined : made.key
@@ -2282,24 +2317,24 @@ export class WebGPURenderer3D implements Renderer3D {
   private canvasAttachments(texture: GPUTexture): { color: GPUTextureView | undefined; depth: GPUTextureView } {
     const key = texture.width + 'x' + texture.height;
     if (key !== this.#canvasKey || !this.#canvasDepth) {
+      // Retire the old canvas size first to avoid holding two full sets of MSAA attachments.
       this.#memory.destroy(this.#canvasDepth);
       this.#memory.destroy(this.#canvasColor);
-      const size = [texture.width, texture.height];
-      this.#canvasDepth = this.#memory.texture(this.device, 'canvas', {
-        size,
-        format: DEPTH_FORMAT,
-        sampleCount: this.#sampleCount,
-        usage: TEXTURE_USAGE.RENDER_ATTACHMENT
+      this.#canvasDepth = undefined;
+      this.#canvasColor = undefined;
+      this.#canvasKey = '';
+      const { depth, color } = this.#memory.prepare(() => {
+        const attachment = (format: GPUTextureFormat) =>
+          this.#memory.texture(this.device, 'canvas', {
+            size: [texture.width, texture.height],
+            format,
+            sampleCount: this.#sampleCount,
+            usage: TEXTURE_USAGE.RENDER_ATTACHMENT
+          });
+        return { depth: attachment(DEPTH_FORMAT), color: this.#sampleCount > 1 ? attachment(this.#format) : undefined };
       });
-      this.#canvasColor =
-        this.#sampleCount > 1
-          ? this.#memory.texture(this.device, 'canvas', {
-              size,
-              format: this.#format,
-              sampleCount: this.#sampleCount,
-              usage: TEXTURE_USAGE.RENDER_ATTACHMENT
-            })
-          : undefined;
+      this.#canvasDepth = depth;
+      this.#canvasColor = color;
       this.#canvasKey = key;
     }
     return { color: this.#canvasColor?.createView(), depth: this.#canvasDepth.createView() };
@@ -2624,26 +2659,29 @@ export class WebGPURenderer3D implements Renderer3D {
         this.#sceneDepth.texture.width !== softWidth ||
         this.#sceneDepth.texture.height !== softHeight)
     ) {
+      const next = this.#memory.prepare(() => {
+        const texture = this.#memory.texture(device, 'targets', {
+          size: [softWidth, softHeight],
+          format: SHADOW_FORMAT,
+          usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+        });
+        const buffer = this.#memory.buffer(device, 'internal', {
+          size: 128,
+          usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
+        });
+        return {
+          texture,
+          view: texture.createView(),
+          buffer,
+          group: device.createBindGroup({
+            layout: this.#depthFrameLayout,
+            entries: [{ binding: 0, resource: { buffer } }]
+          })
+        };
+      });
       this.#memory.destroy(this.#sceneDepth?.texture);
       this.#memory.destroy(this.#sceneDepth?.buffer);
-      const texture = this.#memory.texture(device, 'targets', {
-        size: [softWidth, softHeight],
-        format: SHADOW_FORMAT,
-        usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
-      });
-      const buffer = this.#memory.buffer(device, 'internal', {
-        size: 128,
-        usage: BUFFER_USAGE.UNIFORM | BUFFER_USAGE.COPY_DST
-      });
-      this.#sceneDepth = {
-        texture,
-        view: texture.createView(),
-        buffer,
-        group: device.createBindGroup({
-          layout: this.#depthFrameLayout,
-          entries: [{ binding: 0, resource: { buffer } }]
-        })
-      };
+      this.#sceneDepth = next;
       this.#sceneDepthSerial++;
     }
     this.#softDepth = soft;
@@ -2674,13 +2712,23 @@ export class WebGPURenderer3D implements Renderer3D {
       for (const mesh of plan.casters)
         needed += Array.isArray(mesh.material) ? Math.max(mesh.geometry.groups.length, 1) : 1;
     if (needed > this.#objectCapacity) {
-      while (this.#objectCapacity < needed) this.#objectCapacity *= 2;
+      // Publish capacity only when the CPU views and GPU binding can all address the new range.
+      let capacity = this.#objectCapacity;
+      while (capacity < needed) capacity *= 2;
+      const staging = new ArrayBuffer(capacity * OBJECT_BLOCK_BYTES_3D);
+      const floats = new Float32Array(staging);
+      const ints = new Int32Array(staging);
+      const { buffer, group } = this.#memory.prepare(() => {
+        const buffer = this.createObjectBuffer(capacity);
+        return { buffer, group: this.createObjectGroup(buffer) };
+      });
       this.#memory.destroy(this.#objectBuffer);
-      this.#objectBuffer = this.createObjectBuffer();
-      this.#objectGroup = this.createObjectGroup();
-      this.#objectStaging = new ArrayBuffer(this.#objectCapacity * OBJECT_BLOCK_BYTES_3D);
-      this.#objectFloats = new Float32Array(this.#objectStaging);
-      this.#objectInts = new Int32Array(this.#objectStaging);
+      this.#objectBuffer = buffer;
+      this.#objectGroup = group;
+      this.#objectStaging = staging;
+      this.#objectFloats = floats;
+      this.#objectInts = ints;
+      this.#objectCapacity = capacity;
     }
 
     const encoder = device.createCommandEncoder();

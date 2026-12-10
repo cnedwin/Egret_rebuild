@@ -131,13 +131,21 @@ export function* preparationDraws3D(
     const later = after !== undefined && drawsAfterPost3D(material);
     const kind = shadow ? 'depth' : later ? after : color;
     const grab = !shadow && !later && material.transmission > 0 && material.shading === 'standard';
+    const mayLoseShadows = !shadow && shadows && item.mesh.receiveShadow;
+    const opaqueWithDepth = !shadow && soft && !transparent(material);
     const variants = group && (sizes.get(group) ?? 0) >= threshold ? 2 : 1;
     for (let index = 0; index < variants; index++) {
       const draw = { item, mirrored, kind, shadows, soft, grab, batch: index === 1 };
       yield draw;
-      // A caster culled by distance can remove the last shadow tile.
-      if (!shadow && shadows && item.mesh.receiveShadow) yield { ...draw, shadows: false };
-      if (!shadow && soft && !transparent(material) && writesSceneDepth3D(item)) yield { ...draw, kind: 'scene-depth' };
+      // Culling can independently remove the last caster and the last transparent soft surface.
+      if (mayLoseShadows) yield { ...draw, shadows: false };
+      if (opaqueWithDepth) {
+        if (material.softness > 0) {
+          yield { ...draw, soft: false };
+          if (mayLoseShadows) yield { ...draw, soft: false, shadows: false };
+        }
+        if (writesSceneDepth3D(item)) yield { ...draw, kind: 'scene-depth' };
+      }
     }
   }
 }

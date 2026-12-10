@@ -31,17 +31,38 @@ function recorder() {
     limits: { maxTextureDimension2D: 4096, maxBufferSize: 1 << 27, maxUniformBufferBindingSize: 65536 },
     features: new Set(['texture-compression-bc']),
     queue: { writeBuffer: noop, writeTexture: noop, submit: noop },
-    createBuffer: ({ size }) =>
-      handle({ size, mapAsync: () => mapping, getMappedRange: () => new ArrayBuffer(size), unmap: noop }),
+    createBuffer: ({ size, usage }) =>
+      handle({ size, usage, mapAsync: () => mapping, getMappedRange: () => new ArrayBuffer(size), unmap: noop }),
     createTexture: ({ size: [width, height, layers = 1], format, mipLevelCount = 1, sampleCount = 1 }) =>
-      handle({ width, height, layers, format, mipLevelCount, sampleCount, createView: () => ({}) }),
+      handle({
+        width,
+        height,
+        layers,
+        format,
+        mipLevelCount,
+        sampleCount,
+        createView() {
+          assert.ok(live.has(this), 'cannot view a destroyed texture');
+          return { texture: this };
+        }
+      }),
     createBindGroup: () => ({}),
     createBindGroupLayout: () => ({}),
     createPipelineLayout: () => ({}),
     createSampler: () => ({}),
     createShaderModule: () => ({}),
     createRenderPipeline: () => ({ getBindGroupLayout: () => ({}) }),
-    createCommandEncoder: () => ({ beginRenderPass: () => pass, copyTextureToBuffer: noop, finish: () => ({}) })
+    createCommandEncoder: () => ({
+      beginRenderPass({ colorAttachments, depthStencilAttachment }) {
+        for (const attachment of [...colorAttachments, depthStencilAttachment]) {
+          const texture = attachment?.view.texture;
+          if (texture) assert.ok(live.has(texture), 'cannot render into a destroyed texture');
+        }
+        return pass;
+      },
+      copyTextureToBuffer: noop,
+      finish: () => ({})
+    })
   };
   return {
     live,
@@ -86,8 +107,14 @@ function verifyLive(renderer, gpu) {
   const memory = renderer.memory;
   assert.ok(memory);
   const categories = Object.values(memory.byCategory);
-  assert.equal(categories.reduce((sum, row) => sum + row.bytes, 0), memory.usedBytes);
-  assert.equal(categories.reduce((sum, row) => sum + row.count, 0), gpu.live.size);
+  assert.equal(
+    categories.reduce((sum, row) => sum + row.bytes, 0),
+    memory.usedBytes
+  );
+  assert.equal(
+    categories.reduce((sum, row) => sum + row.count, 0),
+    gpu.live.size
+  );
   let total = 0;
   for (const r of gpu.live) {
     if (r.size !== undefined) total += r.size;
@@ -185,9 +212,7 @@ test('mip levels, cube faces and padded BC blocks use allocation sizes, replacin
   const geometry = createBoxGeometry3D({});
   const map = new Texture3D({ width: 5, height: 3, data: new Uint8Array(60) });
   const material = createUnlitMaterial3D({ map });
-  const cube = new CubeTexture3D(
-    Array.from({ length: 6 }, () => ({ width: 4, height: 4, data: new Uint8Array(64) }))
-  );
+  const cube = new CubeTexture3D(Array.from({ length: 6 }, () => ({ width: 4, height: 4, data: new Uint8Array(64) })));
   scene.background = cube;
   scene.addChild(new Mesh3D(geometry, material));
   renderer.render(scene, camera);
@@ -385,3 +410,126 @@ test('a refused multisampled depth attachment releases the unpaired HDR color im
   renderer.dispose();
   assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
 });
+
+function addBoxes(scene, count = 1) {
+  const geometry = createBoxGeometry3D({});
+  const material = createUnlitMaterial3D({ alphaMode: 'blend' });
+  for (let i = 0; i < count; i++) scene.addChild(new Mesh3D(geometry, material));
+  return material;
+}
+
+for (const stream of ['position', 'surface']) {
+  test(`a failed ${stream} upload is released and retried on the next draw`, async t => {
+    const { renderer, gpu, scene, camera } = await setup(t);
+    addBoxes(scene);
+    const write = gpu.device.queue.writeBuffer;
+    let vertices = 0;
+    gpu.device.queue.writeBuffer = (buffer, ...args) => {
+      if (buffer.usage & 32 && ++vertices === (stream === 'position' ? 1 : 2)) throw Error('vertex upload refused');
+      write(buffer, ...args);
+    };
+    assert.throws(() => renderer.render(scene, camera), /vertex upload refused/);
+    // The box uploads 24 positions and 36 Uint16 indices before either of its two surface streams.
+    assert.deepEqual(
+      verifyLive(renderer, gpu).byCategory.geometry,
+      stream === 'position' ? { count: 0, bytes: 0 } : { count: 2, bytes: 24 * 12 + 36 * 2 }
+    );
+    gpu.device.queue.writeBuffer = write;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(verifyLive(renderer, gpu).byCategory.geometry, { count: 4, bytes: 24 * (12 + 12 + 8) + 36 * 2 });
+    renderer.dispose();
+    assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
+  });
+}
+
+test('soft depth keeps the old pair if its replacement parameter buffer fails', async t => {
+  const { renderer, gpu, scene, camera } = await setup(t);
+  addBoxes(scene).softness = 1;
+  renderer.render(scene, camera);
+  const initial = verifyLive(renderer, gpu);
+  assert.equal(initial.byCategory.targets.bytes, 32 * 16 * 4);
+  const create = gpu.device.createBuffer;
+  gpu.device.createBuffer = descriptor => {
+    if (descriptor.size === 128) throw Error('depth parameters refused');
+    return create(descriptor);
+  };
+  renderer.setSize(16, 8);
+  assert.throws(() => renderer.render(scene, camera), /depth parameters refused/);
+  assert.deepEqual(verifyLive(renderer, gpu).byCategory, initial.byCategory);
+  gpu.device.createBuffer = create;
+  assert.equal(renderer.render(scene, camera), true);
+  assert.equal(verifyLive(renderer, gpu).byCategory.targets.bytes, 16 * 8 * 4);
+  renderer.dispose();
+  assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
+});
+
+for (const fault of ['canvas color', 'FXAA texture', 'FXAA view']) {
+  test(`${fault} resize failure permits both the original size and a retry`, async t => {
+    const { renderer, gpu, scene, camera } = await setup(t);
+    const post = fault !== 'canvas color';
+    renderer.postProcess.enabled = post;
+    renderer.postProcess.fxaa = post;
+    const category = post ? 'post' : 'canvas';
+    const draw = width => {
+      renderer.setSize(width, width / 2);
+      assert.equal(renderer.render(scene, camera), true);
+      return verifyLive(renderer, gpu).byCategory[category];
+    };
+    const initial = draw(32);
+    const original = [...gpu.live].find(texture => texture.width === 32 && texture.format === 'rgba8unorm');
+    if (post) assert.ok(original);
+    const create = gpu.device.createTexture;
+    gpu.device.createTexture = descriptor => {
+      if (descriptor.size[0] !== 16 || descriptor.format !== (post ? 'rgba8unorm' : 'bgra8unorm'))
+        return create(descriptor);
+      if (fault !== 'FXAA view') throw Error('resize refused');
+      const texture = create(descriptor);
+      texture.createView = () => {
+        throw Error('resize refused');
+      };
+      return texture;
+    };
+    assert.throws(() => draw(16), /resize refused/);
+    const failed = verifyLive(renderer, gpu);
+    if (post) {
+      assert.ok(gpu.live.has(original));
+      assert.ok(![...gpu.live].some(texture => texture.width === 16 && texture.format === 'rgba8unorm'));
+    } else assert.deepEqual(failed.byCategory.canvas, { bytes: 0, count: 0 });
+    gpu.device.createTexture = create;
+    assert.deepEqual(draw(32), initial);
+    assert.ok(draw(16).bytes < initial.bytes);
+    renderer.dispose();
+    assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
+  });
+}
+
+for (const fault of ['buffer', 'bind group']) {
+  test(`object ${fault} growth failure keeps capacity and staging consistent for retry`, async t => {
+    const { renderer, gpu, scene, camera } = await setup(t);
+    // Transparent boxes stay separate and exceed the initial 256 object records.
+    addBoxes(scene, 270);
+    const before = renderer.memory.byCategory.internal;
+    const create = gpu.device.createBuffer;
+    const bind = gpu.device.createBindGroup;
+    let replacement;
+    gpu.device.createBuffer = descriptor => {
+      if (descriptor.size !== 512 * 256) return create(descriptor);
+      if (fault === 'buffer') throw Error('growth refused');
+      replacement = create(descriptor);
+      return replacement;
+    };
+    gpu.device.createBindGroup = descriptor => {
+      if (replacement && descriptor.entries[0].resource.buffer === replacement) throw Error('growth refused');
+      return bind(descriptor);
+    };
+    assert.throws(() => renderer.render(scene, camera), /growth refused/);
+    assert.deepEqual(verifyLive(renderer, gpu).byCategory.internal, before);
+    gpu.device.createBuffer = create;
+    gpu.device.createBindGroup = bind;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.equal(renderer.info.drawCalls, 270);
+    assert.equal(verifyLive(renderer, gpu).byCategory.internal.bytes, before.bytes + 256 * 256);
+    renderer.dispose();
+    assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
+  });
+}

@@ -132,13 +132,17 @@ export class PostChainWebGPU3D {
   }
   private surface(existing: Surface | undefined, width: number, height: number, format: GPUTextureFormat): Surface {
     if (existing && existing.width === width && existing.height === height) return existing;
-    this.#memory.destroy(existing?.texture);
-    const texture = this.#memory.texture(this.#device, 'post', {
-      size: [width, height],
-      format,
-      usage: RENDER_ATTACHMENT | TEXTURE_BINDING
+    // A failed resize must leave the cached view usable at its original size.
+    const next = this.#memory.prepare(() => {
+      const texture = this.#memory.texture(this.#device, 'post', {
+        size: [width, height],
+        format,
+        usage: RENDER_ATTACHMENT | TEXTURE_BINDING
+      });
+      return { texture, view: texture.createView(), width, height };
     });
-    return { texture, view: texture.createView(), width, height };
+    this.#memory.destroy(existing?.texture);
+    return next;
   }
   private pipeline(
     name: keyof typeof SHADERS | 'composite',

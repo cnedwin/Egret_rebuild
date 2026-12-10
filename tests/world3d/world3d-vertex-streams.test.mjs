@@ -95,6 +95,7 @@ function gpuStandIn(t, limits = DEFAULT_LIMITS) {
           const memory = ArrayBuffer.isView(data) ? data.buffer : data,
             start = (ArrayBuffer.isView(data) ? data.byteOffset : 0) + dataOffset * unit,
             length = (size ?? (ArrayBuffer.isView(data) ? data.length : data.byteLength) - dataOffset) * unit;
+          assert.ok(length >= 0, `Negative writeBuffer length: ${length} bytes`);
           writes.push({ buffer, offset, memory, bytes: memory.slice(start, start + length) });
         },
         writeTexture() {},
@@ -805,3 +806,37 @@ test('VS08 a sparse shader location or an oversized instance stride fails before
     }
   }
 });
+
+for (const edits of [64, 65]) {
+  test(`VS09 dropping temporary colors after ${edits} edits preserves the uploaded matrices across count changes`, async t => {
+    const { canvas, device, draws, writes } = gpuStandIn(t);
+    const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+    const geometry = createBoxGeometry3D({}),
+      material = createUnlitMaterial3D({}),
+      mesh = new InstancedMesh3D(geometry, material, 12);
+    const { scene, camera } = view(mesh);
+    try {
+      renderer.render(scene, camera);
+      const buffer = draws.at(-1).vertices.at(-1);
+      const render = () => {
+        writes.length = 0;
+        assert.equal(renderer.render(scene, camera), true);
+        assert.equal(draws.at(-1).vertices.at(-1), buffer);
+        return writes.filter(w => w.buffer === buffer).map(w => [w.offset, w.bytes.byteLength]);
+      };
+      for (let i = 0; i < edits; i++) mesh.setColorAt(i % 12, i % 2, 0, 1);
+      mesh.instanceColors = undefined;
+      mesh.count = 4;
+      assert.deepEqual(render(), []);
+      mesh.count = 12;
+      assert.deepEqual(render(), []);
+      // The discarded color edits must not force the next matrix setter into a full refresh.
+      mesh.setTransformAt(9, [1, 0, 0]);
+      assert.deepEqual(render(), [[576, 64]]);
+    } finally {
+      renderer.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+  });
+}

@@ -20,6 +20,7 @@ function recorder() {
   const asyncCalls = [],
     syncCalls = [],
     bound = [],
+    indexFormats = [],
     work = [];
   const loss = Promise.withResolvers();
   const texture = ({ size, format }) => ({
@@ -29,7 +30,10 @@ function recorder() {
     createView: () => ({}),
     destroy() {}
   });
-  const pass = new Proxy({ setPipeline: p => bound.push(p) }, { get: (obj, k) => obj[k] ?? (() => {}) });
+  const pass = new Proxy(
+    { setPipeline: p => bound.push(p), setIndexBuffer: (_, format) => indexFormats.push(format) },
+    { get: (obj, k) => obj[k] ?? (() => {}) }
+  );
   const device = {
     lost: loss.promise,
     limits: { maxTextureDimension2D: 4096, maxVertexBuffers: 8, maxVertexAttributes: 16 },
@@ -86,6 +90,7 @@ function recorder() {
     asyncCalls,
     syncCalls,
     bound,
+    indexFormats,
     work,
     canvas: { width: 64, height: 64, getContext: () => context },
     lose: () => loss.resolve({ message: 'lost' }),
@@ -353,6 +358,77 @@ test('WebGPU reads all LOD candidates without selecting one and honors shadow-on
   }
   assert.equal(gpu.syncCalls.length, 0);
 });
+
+test('WebGPU binds the warmed strip format when a fresh index has the same version', async t => {
+  const { gpu, renderer, scene, camera, geometry } = await setup(t);
+  recordCompiles(gpu);
+  geometry.topology = 'line-strip';
+  for (const [indices, format] of [
+    [new Uint16Array([0, 1, 2, 3]), 'uint16'],
+    [new Uint32Array([3, 2, 1, 0]), 'uint32'],
+    [new Uint16Array([2, 1, 0, 3]), 'uint16'],
+    [undefined, undefined]
+  ]) {
+    geometry.setIndex(indices);
+    gpu.indexFormats.length = 0;
+    await renderer.preparePipelines(scene, camera);
+    assert.equal(renderer.render(scene, camera), true);
+    const bound = gpu.bound.at(-1);
+    assert.equal(bound.d.primitive.stripIndexFormat, format);
+    assert.deepEqual(gpu.indexFormats, format ? [format] : []);
+    assert.ok(gpu.asyncCalls.includes(bound));
+  }
+  assert.equal(gpu.asyncCalls.length, 3);
+  assert.equal(gpu.syncCalls.length, 0);
+});
+
+test('WebGPU binds the warmed topology even when the geometry layout is unchanged', async t => {
+  const { gpu, renderer, scene, camera, geometry } = await setup(t);
+  recordCompiles(gpu);
+  for (const [topology, primitive] of [
+    ['triangles', 'triangle-list'],
+    ['lines', 'line-list'],
+    ['points', 'point-list'],
+    ['triangles', 'triangle-list']
+  ]) {
+    geometry.topology = topology;
+    await renderer.preparePipelines(scene, camera);
+    assert.equal(renderer.render(scene, camera), true);
+    const bound = gpu.bound.at(-1);
+    assert.equal(bound.d.primitive.topology, primitive);
+    assert.ok(gpu.asyncCalls.includes(bound));
+  }
+  assert.equal(gpu.asyncCalls.length, 3);
+  assert.equal(gpu.syncCalls.length, 0);
+});
+
+for (const batch of [false, true]) {
+  test(`WebGPU warms the color pass after soft particle culling (batch and shadows: ${batch})`, async t => {
+    const { gpu, renderer, scene, camera, geometry, material, mesh } = await setup(t);
+    recordCompiles(gpu);
+    material.alphaMode = 'mask';
+    material.softness = 0.2;
+    mesh.castShadow = batch;
+    if (batch) for (let i = 1; i < 8; i++) scene.addChild(new Mesh3D(geometry, material));
+    scene.addChild(createDirectionalLight3D({ castShadow: true }).setPosition(2, 5, 3).lookAt(0, 0, 0));
+    const glass = createStandardMaterial3D({ opacity: 0.4 });
+    t.after(() => glass.dispose());
+    glass.softness = 0.3;
+    // The only transparent mesh also supplies the only potential caster in the unbatched case.
+    const particle = new Mesh3D(geometry, glass);
+    particle.cullDistance = 1;
+    scene.addChild(particle);
+    await renderer.preparePipelines(scene, camera);
+    assert.equal(renderer.render(scene, camera), true);
+    const bound = gpu.bound.at(-1);
+    assert.match(bound.d.label, /\/canvas\//);
+    assert.equal(bound.d.label.includes('instancing'), batch);
+    assert.equal(bound.d.label.includes('receiveShadow'), batch);
+    assert.ok(!bound.d.label.includes('softDepth'));
+    assert.ok(gpu.asyncCalls.includes(bound));
+    assert.equal(gpu.syncCalls.length, 0);
+  });
+}
 
 test('WebGPU selects the prepared depth bias after replacing a polygon offset', async t => {
   const { gpu, renderer, scene, camera, material } = await setup(t);
