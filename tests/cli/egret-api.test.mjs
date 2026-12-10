@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Use the command boundary and real built declarations. Only the overload case needs a tiny second package.
+// Exercise the command boundary with built declarations and isolated, locally authored package fixtures.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -173,10 +173,13 @@ function installedGame(root) {
   const save = () => fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify(manifest));
   save();
   fs.writeFileSync(path.join(pkg, 'dist/index.d.ts'), "export { release } from './device.js';");
-  fs.writeFileSync(path.join(pkg, 'dist/device.d.ts'), [
-    'export declare function release(id: number): void;',
-    'export declare function release(id: string): Promise<void>;'
-  ].join('\n'));
+  fs.writeFileSync(
+    path.join(pkg, 'dist/device.d.ts'),
+    [
+      'export declare function release(id: number): void;',
+      'export declare function release(id: string): Promise<void>;'
+    ].join('\n')
+  );
   fs.writeFileSync(path.join(pkg, 'dist/gpu.d.ts'), 'export interface Device { whenReady(): Promise<boolean>; }');
   return { pkg, manifest, save };
 }
@@ -278,4 +281,135 @@ test('installed entry resolution follows the built WebGL2 entry and a package-lo
   assert.equal(mismatch.exitCode, 3);
   assert.equal(mismatch.source, 'installed');
   assert.equal(mismatch.version, '7.2.0');
+});
+
+test('api uses the receiving type for generic parameters and mapped optional properties', async () => {
+  const capture = await query('@egret/engine/input', 'PointerInput.capture', '--detail');
+  assert.deepEqual(capture.signatures, ['capture(session: PointerSession, target: DisplayObject): boolean;']);
+  assert.equal(capture.details.declarations[0].file, 'packages/runtime/dist/input/types.d.ts');
+  const flag = await query('@egret/engine/webgl2', 'SharedWebGL2HostOptions.enableEffects');
+  assert.deepEqual(flag.signatures, ['readonly enableEffects?: boolean;']);
+});
+
+function installedDeclarations(folder, lines) {
+  const { pkg } = installedGame(folder);
+  fs.writeFileSync(path.join(pkg, 'dist/index.d.ts'), lines.join('\n'));
+  return (...words) => query(...words, '--project', folder);
+}
+
+test('installed queries resolve standard utility types without opening game libraries', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-types-'));
+  const lookup = installedDeclarations(game.path, [
+    'interface Flags { readonly enabled: boolean; other: number; }',
+    'export interface Options extends Partial<Pick<Flags, "enabled">> {}',
+    'export interface RequiredOptions extends Required<Options> {}',
+    'export interface ReadOptions extends Readonly<Flags> {}',
+    'interface Route<T> { capture(target: T): T; capture(target: T, index: number): T[]; }',
+    'export interface Child extends Route<string> {}'
+  ]);
+  assert.deepEqual((await lookup('Options.enabled')).signatures, ['readonly enabled?: boolean;']);
+  assert.equal((await lookup('Options.other')).exitCode, 1);
+  assert.deepEqual((await lookup('RequiredOptions.enabled')).signatures, ['readonly enabled: boolean;']);
+  assert.deepEqual((await lookup('ReadOptions.other')).signatures, ['readonly other: number;']);
+  assert.deepEqual((await lookup('Child.capture')).signatures, [
+    'capture(target: string): string;',
+    'capture(target: string, index: number): string[];'
+  ]);
+});
+
+test('installed type-only re-exports cannot become public constructors through another alias', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-alias-'));
+  const lookup = installedDeclarations(game.path, ["export { Thing as Handle, Live } from './middle.js';"]);
+  const dist = path.join(game.path, 'node_modules/@egret/engine/dist');
+  fs.writeFileSync(
+    path.join(dist, 'middle.d.ts'),
+    "export type { Thing } from './thing.js';\nexport { Thing as Live } from './thing.js';"
+  );
+  fs.writeFileSync(path.join(dist, 'thing.d.ts'), 'export declare class Thing { constructor(); close(): void; }');
+  const row = await lookup('Handle');
+  assert.equal(row.typeOnly, true);
+  assert.equal(row.publicConstructor, false);
+  assert.equal((await lookup('Handle.constructor')).exitCode, 1);
+  assert.equal((await lookup('Handle.close')).typeOnly, true);
+  assert.equal((await lookup('Live')).publicConstructor, true);
+});
+
+test('installed queries refuse malformed declarations with a bounded diagnostic and no signature', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-syntax-'));
+  const lookup = installedDeclarations(game.path, ["export { broken } from './bad.js';"]);
+  const dist = path.join(game.path, 'node_modules/@egret/engine/dist');
+  fs.writeFileSync(path.join(dist, 'bad.d.ts'), '// first line\nexport declare function broken(value: ): number;');
+  const row = await lookup('broken');
+  assert.equal(row.exitCode, 1);
+  assert.equal(row.signatures, undefined);
+  assert.equal(row.diagnostics[0].code, 'EGRET_API_INVALID_DECLARATION');
+  assert.match(row.diagnostics[0].message, /bad\.d\.ts:2:\d+.*TS\d+/);
+  assert.ok(!row.diagnostics[0].message.includes(game.path));
+  assert.doesNotMatch(JSON.stringify(row), /value:/);
+});
+
+test('installed member lookup instantiates accessors, type predicates and method constraints', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-methods-'));
+  const lookup = installedDeclarations(game.path, [
+    'interface Base<T> {',
+    '  get item(): T;',
+    '  set item(next: T);',
+    '  test(value: unknown): value is T;',
+    '  take<X extends T = T>(value: X, ...rest: T[]): X;',
+    '}',
+    'export interface Child extends Base<string> {}'
+  ]);
+  assert.deepEqual((await lookup('Child.item')).signatures, ['get item(): string;', 'set item(next: string);']);
+  assert.deepEqual((await lookup('Child.test')).signatures, ['test(value: unknown): value is string;']);
+  assert.deepEqual((await lookup('Child.take')).signatures, [
+    'take<X extends string = string>(value: X, ...rest: string[]): X;'
+  ]);
+});
+
+test('installed export type star preserves the type boundary', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-star-'));
+  const lookup = installedDeclarations(game.path, ["export type * from './thing.js';"]);
+  const dist = path.join(game.path, 'node_modules/@egret/engine/dist');
+  fs.writeFileSync(path.join(dist, 'thing.d.ts'), 'export declare class Thing { constructor(); }');
+  assert.equal((await lookup('Thing')).typeOnly, true);
+  assert.equal((await lookup('Thing.constructor')).exitCode, 1);
+  fs.writeFileSync(path.join(dist, 'middle.d.ts'), "export type * from './thing.js';");
+  fs.writeFileSync(path.join(dist, 'index.d.ts'), "export { Thing as Other } from './middle.js';");
+  assert.equal((await lookup('Other')).typeOnly, true);
+  assert.equal((await lookup('Other.constructor')).exitCode, 1);
+});
+
+test('installed library resolution never substitutes project packages or follows game references', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-shadow-'));
+  const lookup = installedDeclarations(game.path, [
+    '/// <reference path="../../../../lib.es5.d.ts" />',
+    'export interface Options extends Partial<{ enabled: boolean }> {}',
+    "export { secret } from '@egret/runtime';"
+  ]);
+  const trap = 'export declare const secret: "foreign data";';
+  fs.writeFileSync(path.join(game.path, 'lib.es5.d.ts'), 'declare interface Object { foreign: ; }');
+  for (const name of ['@typescript/lib-es5', '@egret/runtime']) {
+    const dir = path.join(game.path, 'node_modules', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, types: 'index.d.ts' }));
+    fs.writeFileSync(path.join(dir, 'index.d.ts'), trap);
+  }
+  const row = await lookup('secret');
+  assert.equal(row.exitCode, 1);
+  assert.equal(row.signatures, undefined);
+  assert.doesNotMatch(JSON.stringify(row), /foreign data/);
+  assert.deepEqual((await lookup('Options.enabled')).signatures, ['enabled?: boolean;']);
+});
+
+test('installed diagnostics do not quote manifest data or expose the game directory', async () => {
+  using game = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'egret-api-diagnostic-'));
+  const { pkg } = installedGame(game.path);
+  fs.writeFileSync(path.join(pkg, 'package.json'), '{"secret":"sensitive-data",broken}');
+  const malformed = await query('Engine', '--project', game.path);
+  assert.equal(malformed.exitCode, 1);
+  assert.match(malformed.diagnostics[0].message, /package\.json/);
+  assert.doesNotMatch(malformed.diagnostics[0].message, /sensitive-data/);
+  const missing = await query('Engine', '--project', path.join(game.path, 'missing'));
+  assert.equal(missing.exitCode, 1);
+  assert.ok(!missing.diagnostics[0].message.includes(game.path));
 });

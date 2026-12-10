@@ -2,8 +2,9 @@
 // Look up a public export in built declarations. No entry point, game script or project configuration is loaded.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { API, SymbolFlags, TypeFlags } from 'typescript/unstable/sync';
+import { API, NodeBuilderFlags, SignatureKind, SymbolFlags, TypeFlags } from 'typescript/unstable/sync';
 import { SyntaxKind as K } from 'typescript/unstable/ast';
 import { readEntries } from './check-api-compatibility.mjs';
 import { CODES, EXIT, commandResult, diagnostic, resultText } from './egret-result.mjs';
@@ -38,6 +39,8 @@ function parse(args) {
   const [name, member] = words[0].split('.');
   return { entry, name, member, version, project };
 }
+
+class QueryError extends Error {}
 
 function failure(exitCode, code, message, suggestions = []) {
   const hint = suggestions.length ? ' Try ' + suggestions.join(' or ') + '.' : '';
@@ -92,6 +95,75 @@ function signature(node) {
   return [header, ...body, '}'].join('\n');
 }
 
+// TypeScript 7 exposes Symbol.checkFlags but does not export its CheckFlags enum.
+// A mapped property can gain or lose readonly independently of the source declaration.
+const MAPPED = 1 << 18;
+const READONLY = 1 << 3;
+
+// Let the compiler print the instantiated call types, including generic defaults and predicates.
+// Parse the result in memory so a nested callback's arrow or a hidden overload cannot split a signature.
+function methodTypes(api, virtual, text) {
+  const base = path.join(ROOT, '.egret-method-' + virtual.size);
+  const config = base + '.tsconfig.json';
+  const file = base + '.d.ts';
+  virtual.set(
+    config,
+    JSON.stringify({
+      compilerOptions: { noLib: true, noResolve: true, noEmit: true, types: [] },
+      files: [file]
+    })
+  );
+  virtual.set(file, 'type Member = ' + text + ';');
+  const snapshot = api.updateSnapshot({ openProjects: [config] });
+  try {
+    const { program } = snapshot.getProject(config);
+    const type = program.getSourceFile(file)?.statements[0]?.type;
+    if (program.getSyntacticDiagnostics().length) throw new QueryError('Invalid instantiated method type.');
+    if (type?.kind === K.TypeLiteral) return type.members.map(member => member.getText());
+    if (type?.kind !== K.FunctionType) throw new QueryError('Unresolved method type.');
+    const result = type.type.getText();
+    const head = type.getText().slice(0, -result.length).trimEnd();
+    if (!head.endsWith('=>')) throw new QueryError('Missing method return type.');
+    return [head.slice(0, -2).trimEnd() + ': ' + result + ';'];
+  } finally {
+    snapshot.dispose();
+  }
+}
+
+function memberSignature(checker, symbol, node, methods) {
+  // Plain declarations keep their original spelling, including aliases, predicates and JSDoc visibility.
+  if (!(symbol.flags & SymbolFlags.Transient)) return signature(node);
+  const type = checker.getTypeOfSymbol(symbol);
+  const optional = !!(symbol.flags & SymbolFlags.Optional);
+  const print = (value, omitUndefined = false) => {
+    if (!value || value.isErrorType()) throw new QueryError('Unresolved member type for ' + symbol.name + '.');
+    const text = checker.typeToString(value, undefined, NodeBuilderFlags.NoTruncation);
+    // A property's read type includes undefined for the question mark itself.
+    if (omitUndefined && value.isUnionType() && value.getTypes().some(t => t.flags & TypeFlags.Undefined))
+      return text.endsWith(' | undefined') ? text.slice(0, -' | undefined'.length) : text;
+    return text;
+  };
+  const name = symbol.name + (optional ? '?' : '');
+  if (node.kind === K.PropertySignature || node.kind === K.PropertyDeclaration) {
+    const readonly =
+      symbol.checkFlags & MAPPED
+        ? symbol.checkFlags & READONLY
+        : node.modifiers?.some(m => m.kind === K.ReadonlyKeyword);
+    return (readonly ? 'readonly ' : '') + name + ': ' + print(type, optional) + ';';
+  }
+  if (node.kind === K.GetAccessor) return 'get ' + name + '(): ' + print(type) + ';';
+  if (node.kind === K.SetAccessor)
+    return 'set ' + name + '(' + node.parameters[0].name.getText() + ': ' + print(type) + ');';
+  if (node.kind !== K.MethodSignature && node.kind !== K.MethodDeclaration) return signature(node);
+  // Match the original declaration, not the ordinal after hidden overloads have been filtered.
+  const callable = optional ? checker.getNonNullableType(type) : type;
+  const calls = checker.getSignaturesOfType(callable, SignatureKind.Call);
+  const index = calls.findIndex(candidate => candidate.declaration?.resolve() === node);
+  const printed = methods(print(callable));
+  if (index < 0 || calls.length !== printed.length) throw new QueryError('Unresolved overload for ' + name + '.');
+  return name + printed[index];
+}
+
 function membersOf(checker, target) {
   const sides = [];
   if (target.flags & (SymbolFlags.Class | SymbolFlags.Interface | SymbolFlags.TypeAlias))
@@ -110,17 +182,67 @@ function membersOf(checker, target) {
   return members;
 }
 
-function lookup(root, entries, request, { checker, program }) {
+// A value at the end of a chain does not undo an earlier 'export type' or 'import type'.
+function typeOnlyExport(checker, symbol, target) {
+  if (!(target.flags & SymbolFlags.Value)) return true;
+  const seen = new Set();
+  while (symbol?.flags & SymbolFlags.Alias) {
+    if (seen.has(symbol.id)) throw new QueryError('Circular export alias.');
+    seen.add(symbol.id);
+    const next = checker.getImmediateAliasedSymbol(symbol);
+    for (const node of declarations(symbol)) {
+      if (node.isTypeOnly || node.parent?.isTypeOnly || node.parent?.parent?.isTypeOnly) return true;
+      // An intermediate barrel can forward a type-only star without an alias symbol of its own.
+      const clause = node.parent?.parent;
+      const from = clause?.moduleSpecifier ?? clause?.parent?.moduleSpecifier;
+      if (!from || !next) continue;
+      const module = checker.getSymbolAtLocation(from);
+      const source = module && declarations(module).find(item => item.kind === K.SourceFile);
+      if (source && typeOnlyStar(checker, source, next)) return true;
+    }
+    symbol = next;
+  }
+  return false;
+}
+
+// Star re-exports forward the original symbol, without creating an alias at that boundary.
+function typeOnlyStar(checker, source, symbol, seen = new Set()) {
+  if (seen.has(source) || declarations(symbol).some(node => node.getSourceFile() === source)) return false;
+  seen.add(source);
+  for (const node of source.statements) {
+    if (node.kind !== K.ExportDeclaration || node.exportClause || !node.moduleSpecifier) continue;
+    const module = checker.getSymbolAtLocation(node.moduleSpecifier);
+    if (!module || !checker.getExportsOfModule(module).some(item => item.id === symbol.id)) continue;
+    if (node.isTypeOnly) return true;
+    const next = declarations(module).find(item => item.kind === K.SourceFile);
+    if (next && typeOnlyStar(checker, next, symbol, seen)) return true;
+  }
+  return false;
+}
+
+function lookup(root, entries, request, { checker, program }, methods) {
+  // Parse errors can leave recoverable symbols with incomplete signatures. Do not echo untrusted source text.
+  const error = program.getSyntacticDiagnostics().find(d => d.fileName);
+  if (error) {
+    const source = program.getSourceFile(error.fileName);
+    const { line, character } = source.getLineAndCharacterOfPosition(error.pos);
+    const file = path.relative(root, source.fileName).replaceAll('\\', '/');
+    return failure(
+      EXIT.FAILED,
+      'EGRET_API_INVALID_DECLARATION',
+      `Invalid declaration at ${file}:${line + 1}:${character + 1} (TS${error.code}). Check the engine build.`
+    );
+  }
   const { entry, name, member } = request;
   const matches = [];
   const names = new Map();
   for (const row of entries) {
     const source = program.getSourceFile(row.file);
     const module = source && checker.getSymbolAtLocation(source);
-    if (!module) throw Error('Cannot read ' + row.entry + '.');
+    if (!module) throw new QueryError('Cannot read ' + row.entry + '.');
     for (const symbol of checker.getExportsOfModule(module)) {
       if (!entry || row.entry === entry) names.set(symbol.name, symbol);
-      if (symbol.name === name) matches.push({ entry: row.entry, symbol });
+      if (symbol.name === name) matches.push({ entry: row.entry, symbol, source });
     }
   }
   const resolve = symbol => (symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
@@ -142,11 +264,9 @@ function lookup(root, entries, request, { checker, program }) {
   const target = resolve(symbol);
   if (checker.isUnknownSymbol(target)) {
     const hint = request.project ? ' Only declarations inside the installed engine package are visible.' : '';
-    throw Error('Unresolved declaration for ' + name + '.' + hint);
+    throw new QueryError('Unresolved declaration for ' + name + '.' + hint);
   }
-  const typeOnly =
-    !(target.flags & SymbolFlags.Value) ||
-    declarations(symbol).some(node => node.isTypeOnly || node.parent?.parent?.isTypeOnly);
+  const typeOnly = typeOnlyExport(checker, symbol, target) || typeOnlyStar(checker, match.source, symbol);
   const qualified = member ? name + '.' + member : name;
   const owned = node => {
     const file = path.relative(root, node.getSourceFile().fileName).replaceAll('\\', '/');
@@ -157,6 +277,7 @@ function lookup(root, entries, request, { checker, program }) {
   };
   let nodes = declarations(target).filter(owned);
   let selected = target;
+  let memberSignatures;
   const definition = nodes.find(node => node.kind === K.ClassDeclaration);
   const constructors = definition?.members.filter(node => node.kind === K.Constructor) ?? [];
   const constructible = !typeOnly && !definition?.modifiers?.some(m => m.kind === K.AbstractKeyword);
@@ -165,7 +286,12 @@ function lookup(root, entries, request, { checker, program }) {
   } else if (member && nodes.length) {
     const members = membersOf(checker, target);
     const found = members.get(member) ?? [];
-    nodes = found.flatMap(declarations).filter(owned);
+    const resolved = found.flatMap(symbol =>
+      declarations(symbol)
+        .filter(owned)
+        .map(node => ({ symbol, node }))
+    );
+    nodes = resolved.map(item => item.node);
     if (!nodes.length) {
       const publicNames = [...members].filter(([, group]) => group.some(s => declarations(s).some(owned)));
       const candidates = publicNames.map(([key]) => key);
@@ -176,10 +302,10 @@ function lookup(root, entries, request, { checker, program }) {
         nearby(member, candidates).map(key => name + '.' + key)
       );
     }
-    selected = found[0];
+    selected = resolved[0].symbol;
+    memberSignatures = resolved.map(item => memberSignature(checker, item.symbol, item.node, methods));
   }
-  if (!nodes.length)
-    return failure(EXIT.FAILED, 'EGRET_API_NOT_FOUND', 'No public declaration for ' + qualified + '.');
+  if (!nodes.length) return failure(EXIT.FAILED, 'EGRET_API_NOT_FOUND', 'No public declaration for ' + qualified + '.');
   const deprecated = checker.getJsDocTagsOfSymbol(selected).find(tag => tag.name === 'deprecated');
   return commandResult('api', {
     module: match.entry,
@@ -187,7 +313,7 @@ function lookup(root, entries, request, { checker, program }) {
     typeOnly,
     ...(name !== target.name ? { declaredAs: target.name } : {}),
     ...(!member && constructors.length ? { publicConstructor: constructible && constructors.some(visible) } : {}),
-    signatures: nodes.map(signature),
+    signatures: memberSignatures ?? nodes.map(signature),
     ...(deprecated ? { deprecated: deprecated.text || 'Deprecated' } : {}),
     details: {
       declarations: nodes.map(node => {
@@ -204,15 +330,15 @@ function lookup(root, entries, request, { checker, program }) {
 // An installed engine is data, never a working directory for the compiler. Its public types roots and
 // local declaration imports appear under a virtual package. A miss must not fall back to the host filesystem.
 function openInstallation(project) {
-  if (/^[\\/]{2}/.test(project)) throw Error('A local game folder is required.');
+  if (/^[\\/]{2}/.test(project)) throw new QueryError('A local game folder is required.');
   const game = fs.realpathSync.native(project);
   const modules = path.join(game, 'node_modules');
-  if (fs.realpathSync.native(modules) !== modules) throw Error('Expected local node_modules.');
+  if (fs.realpathSync.native(modules) !== modules) throw new QueryError('Expected local node_modules.');
   const owner = fs.realpathSync.native(path.join(modules, '@egret/engine'));
   // A pnpm link into this installation is valid. A link out to another checkout is not.
   const relative = path.relative(modules, owner);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative))
-    throw Error('Engine package leaves the installation.');
+    throw new QueryError('Engine package leaves the installation.');
 
   const files = new Map();
   let bytes = 0;
@@ -231,23 +357,46 @@ function openInstallation(project) {
     const stat = fs.statSync(file);
     if (!stat.isFile() || fs.realpathSync.native(file) !== file) return null;
     bytes += stat.size;
-    if (bytes > 32 * 1024 * 1024 || files.size >= 4096) throw Error('Installed declaration limit exceeded.');
+    if (bytes > 32 * 1024 * 1024 || files.size >= 4096) throw new QueryError('Installed declaration limit exceeded.');
     const text = fs.readFileSync(file, 'utf8');
     files.set(local, text);
     return text;
   }
 
-  return { manifest: JSON.parse(read('package.json') ?? 'null'), read };
+  const text = read('package.json');
+  if (text === null) throw new QueryError('Missing or unsafe engine package.json.');
+  try {
+    return { manifest: JSON.parse(text), read };
+  } catch {
+    throw new QueryError('Invalid JSON in the engine package.json.');
+  }
+}
+
+// Resolve the native compiler's own libraries from this toolchain, never from the game.
+// Keep all other misses closed, including package-based standard library replacements.
+function compilerLibraries() {
+  const require = createRequire(import.meta.resolve('typescript/package.json'));
+  const manifest = require.resolve(`@typescript/typescript-${process.platform}-${process.arch}/package.json`);
+  const directory = path.join(path.dirname(manifest), 'lib');
+  return file => {
+    const name = path.relative(directory, file);
+    if (!/^lib(?:\.[a-z0-9]+)*\.d\.ts$/.test(name)) return null;
+    const local = path.join(directory, name);
+    if (!fs.lstatSync(local, { throwIfNoEntry: false })?.isFile()) return null;
+    return fs.readFileSync(local, 'utf8');
+  };
 }
 
 function installedEngine({ manifest, read }) {
+  const library = compilerLibraries();
   const root = path.join(ROOT, '.egret-installed-api');
   const base = path.join(root, 'node_modules/@egret/engine');
   function declaration(value) {
     const target = typeof value === 'string' ? value : value?.types;
-    if (typeof target !== 'string' || !target.endsWith('.d.ts')) throw Error('Expected a declared .d.ts entry.');
+    if (typeof target !== 'string' || !target.endsWith('.d.ts'))
+      throw new QueryError('Expected a declared .d.ts entry.');
     const local = target.replace(/^\.\//, '');
-    if (read(local) === null) throw Error('Missing or unsafe declaration entry.');
+    if (read(local) === null) throw new QueryError('Missing or unsafe declaration entry.');
     return './' + local;
   }
   let map = manifest.exports;
@@ -257,12 +406,12 @@ function installedEngine({ manifest, read }) {
   const exports = Object.create(null);
   for (const [key, value] of Object.entries(map)) {
     if (key === './package.json') continue;
-    if (!/^\.(?:\/[\w-]+)*$/.test(key)) throw Error('Unsafe engine entry name.');
+    if (!/^\.(?:\/[\w-]+)*$/.test(key)) throw new QueryError('Unsafe engine entry name.');
     const types = declaration(value);
     exports[key] = { types };
     entries.push({ entry: '@egret/engine' + key.slice(1), file: path.join(base, types) });
   }
-  if (!entries.length) throw Error('No public declarations in @egret/engine.');
+  if (!entries.length) throw new QueryError('No public declarations in @egret/engine.');
   const imports = Object.create(null);
   for (const [key, value] of Object.entries(manifest.imports ?? {})) {
     if (/^#[\w-]+$/.test(key) && value?.types) imports[key] = { types: declaration(value) };
@@ -272,8 +421,9 @@ function installedEngine({ manifest, read }) {
   function content(file) {
     const local = path.relative(base, file).replaceAll('\\', '/');
     if (local === 'package.json') return metadata;
-    if (!local.endsWith('.d.ts') || path.isAbsolute(local) || local.startsWith('..')) return null;
+    if (!local.endsWith('.d.ts')) return null;
     try {
+      if (path.isAbsolute(local) || local.startsWith('..')) return library(file);
       return read(local);
     } catch (error) {
       // Finish the compiler request before surfacing an I/O failure so the snapshot can be disposed.
@@ -304,10 +454,11 @@ function inspect(root, entries, request, installed) {
     },
     files: entries.map(row => row.file)
   });
-  const virtual = file => path.resolve(root, file) === config;
+  const virtual = new Map([[config, text]]);
   const host = {
-    readFile: file => (virtual(file) ? text : installed ? installed.content(file) : undefined),
-    fileExists: file => (virtual(file) ? true : installed ? installed.content(file) !== null : undefined)
+    readFile: file => virtual.get(path.resolve(root, file)) ?? (installed ? installed.content(file) : undefined),
+    fileExists: file =>
+      virtual.has(path.resolve(root, file)) ? true : installed ? installed.content(file) !== null : undefined
   };
   if (installed) {
     host.directoryExists = file => file === root || file.startsWith(root.replaceAll('\\', '/') + '/');
@@ -318,7 +469,12 @@ function inspect(root, entries, request, installed) {
   let snapshot;
   try {
     snapshot = api.updateSnapshot({ openProjects: [config] });
-    const result = lookup(root, entries, request, snapshot.getProject(config));
+    const cache = new Map();
+    const methods = type => {
+      if (!cache.has(type)) cache.set(type, methodTypes(api, virtual, type));
+      return cache.get(type);
+    };
+    const result = lookup(root, entries, request, snapshot.getProject(config), methods);
     installed?.check();
     return result;
   } finally {
@@ -342,7 +498,7 @@ export function queryApi(args, root = ROOT) {
       : JSON.parse(fs.readFileSync(path.join(root, 'packages/engine/package.json'), 'utf8'));
     const version = manifest?.version;
     if (manifest?.name !== '@egret/engine' || typeof version !== 'string' || !RELEASE_VERSION.test(version))
-      throw Error('Expected an @egret/engine manifest with an exact version.');
+      throw new QueryError('Expected an @egret/engine manifest with an exact version.');
     // Release packing replaces 0.0.0 outside this tree. Never infer a published version from notes or the caller.
     if (request.version && request.version !== version) {
       const message = `Requested ${request.version}, but the ${source} engine declares ${version}. Use a matching build.`;
@@ -361,7 +517,9 @@ export function queryApi(args, root = ROOT) {
     return { ...inspect(installed?.root ?? root, entries, request, installed), source, version };
   } catch (error) {
     if (request.project) {
-      const message = 'Check the installed @egret/engine declarations. ' + error.message;
+      // Native I/O errors can include absolute game paths. JSON errors can quote package data.
+      const reason = error instanceof QueryError ? error.message : 'Cannot read the package or run the compiler.';
+      const message = 'Check the installed @egret/engine declarations. ' + reason;
       return failure(EXIT.FAILED, CODES.PREREQUISITE, message);
     }
     return failure(
