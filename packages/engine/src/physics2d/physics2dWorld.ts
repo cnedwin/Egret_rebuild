@@ -41,6 +41,10 @@ interface Body {
   x: number;
   y: number;
   angle: number;
+  /** Its place at the start of the last step, or where it was last put: what a world that interpolates blends from. */
+  px: number;
+  py: number;
+  pa: number;
   vx: number;
   vy: number;
   fx: number;
@@ -138,7 +142,8 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     iterations = 8,
     cellSize = 64,
     maxBodies = 4096,
-    bounceThreshold
+    bounceThreshold,
+    interpolate = false
   } = options;
   if (
     !vector(g0) ||
@@ -156,7 +161,8 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     !Number.isSafeInteger(maxBodies) ||
     maxBodies < 1 ||
     maxBodies > 65536 ||
-    (bounceThreshold !== undefined && (!finite(bounceThreshold) || bounceThreshold < 0))
+    (bounceThreshold !== undefined && (!finite(bounceThreshold) || bounceThreshold < 0)) ||
+    typeof interpolate !== 'boolean'
   )
     throw new EgretError('PHYSICS_OPTIONS_INVALID');
   let gravity: PhysicsVector = Object.freeze({ x: g0.x, y: g0.y });
@@ -167,6 +173,8 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
   let touching = new Map<string, Touch>(),
     pending = 0,
     steps = 0,
+    dropped = 0,
+    droppedSteps = 0,
     ids = 0,
     closed = false;
   // The begin being told and the listeners told it so far; how many tellings are under way; the ends a disposal owes.
@@ -204,11 +212,13 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
         body[key] = value;
       }
     });
-    const placeKey = (key: 'x' | 'y' | 'angle') => ({
+    // A place that is set is where the body is shown at once: the place it is blended from moves with it.
+    const placeKey = (key: 'x' | 'y' | 'angle', from: 'px' | 'py' | 'pa') => ({
       get: (): number => body[key],
       set: (value: number): void => {
         if (!finite(value)) throw new EgretError('PHYSICS_OPTIONS_INVALID');
         body[key] = value;
+        body[from] = value;
         moved(body);
       }
     });
@@ -278,8 +288,12 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
         return Object.freeze({ x: box.minX, y: box.minY, width: box.maxX - box.minX, height: box.maxY - box.minY });
       }
     };
-    for (const key of ['x', 'y', 'angle'] as const)
-      Object.defineProperty(face, key, { ...placeKey(key), enumerable: true });
+    for (const [key, from] of [
+      ['x', 'px'],
+      ['y', 'py'],
+      ['angle', 'pa']
+    ] as const)
+      Object.defineProperty(face, key, { ...placeKey(key, from), enumerable: true });
     for (const key of ['vx', 'vy'] as const) Object.defineProperty(face, key, { ...speedKey(key), enumerable: true });
     for (const key of ['layer', 'mask'] as const)
       Object.defineProperty(face, key, { ...bitKey(key), enumerable: true });
@@ -353,6 +367,10 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       x,
       y,
       angle,
+      // A body added, even by a contact listener during a step, is shown where it is.
+      px: x,
+      py: y,
+      pa: angle,
       vx: kind === 'static' ? 0 : vx,
       vy: kind === 'static' ? 0 : vy,
       fx: 0,
@@ -579,6 +597,13 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
   }
   function once(dt: number, failures: unknown[]): void {
     const threshold = bounceThreshold ?? Math.max(1, 2 * Math.hypot(gravity.x, gravity.y) * dt);
+    // A world that interpolates shows its bodies from where this step finds them to where the steps leave them.
+    if (interpolate)
+      for (const body of bodies) {
+        body.px = body.x;
+        body.py = body.y;
+        body.pa = body.angle;
+      }
     for (const body of bodies) {
       if (body.kind === 'static') continue;
       if (body.kind === 'dynamic') {
@@ -761,12 +786,35 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
     }
   }
   function sync(): void {
+    if (interpolate) {
+      blend();
+      return;
+    }
     for (const body of bodies)
       if (body.display !== undefined && !body.display.isDisposed) {
         body.display.x = body.x;
         body.display.y = body.y;
         body.display.rotation = body.angle;
       }
+  }
+  /**
+   * Places each display between where its body was at the start of the last step and where it is now, by the share of a
+   * step left over. A body that has not moved since, or was put where it is, is shown exactly where it is.
+   */
+  function blend(): void {
+    const share = Math.min(1, pending / fixedStep);
+    for (const body of bodies) {
+      const display = body.display;
+      if (display === undefined || display.isDisposed) continue;
+      display.x = body.px + (body.x - body.px) * share;
+      display.y = body.py + (body.y - body.py) * share;
+      // The angle is blended the shorter way round, in degrees. Bodies do not turn in a step and an angle that is set is
+      // shown at once, so for now the two angles are always the same.
+      let turn = (body.angle - body.pa) % 360;
+      if (turn > 180) turn -= 360;
+      else if (turn < -180) turn += 360;
+      display.rotation = body.pa + turn * share;
+    }
   }
   function remove(body: Body, failures: unknown[]): void {
     const index = bodies.indexOf(body);
@@ -936,8 +984,14 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       } finally {
         stepping = false;
       }
-      // What could not be caught up is let go, so that the next update is not behind before it starts.
-      if (taken === maxSteps) pending = Math.min(pending, fixedStep);
+      // What could not be caught up is let go, so that the next update is not behind before it starts; it is counted,
+      // with the steps it held beyond the one that is kept, by the rule that takes a step.
+      if (taken === maxSteps && pending > fixedStep) {
+        const lost = pending - fixedStep;
+        dropped += lost;
+        droppedSteps += Math.floor((lost + 1e-9) / fixedStep);
+        pending = fixedStep;
+      }
       sync();
       // A listener that throws changes nothing of the update: all were told, every step taken, every display placed.
       if (failures.length > 0) throw failed(failures);
@@ -1075,6 +1129,9 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
           }
         }
       }
+      // Moved at once, the body is shown where it is, not blended from where it was.
+      body.px = body.x;
+      body.py = body.y;
       if (body.display !== undefined && !body.display.isDisposed) {
         body.display.x = body.x;
         body.display.y = body.y;
@@ -1082,7 +1139,7 @@ export function createPhysicsWorld(options: PhysicsWorldOptions = {}): PhysicsWo
       return Object.freeze({ x: body.x, y: body.y, collided: normals.length > 0, normals: Object.freeze(normals) });
     },
     snapshot(): PhysicsSnapshot {
-      return Object.freeze({ bodies: bodies.length, contacts: touching.size, steps, pending });
+      return Object.freeze({ bodies: bodies.length, contacts: touching.size, steps, pending, dropped, droppedSteps });
     },
     dispose(): void {
       if (closed) return;
