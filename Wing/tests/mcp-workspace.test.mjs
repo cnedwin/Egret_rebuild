@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
+import { WorkspaceManager } from '../server/workspace-manager.mjs';
+import { createMcpDispatcher } from '../server/mcp-server.mjs';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
 function seedProject(dir, id) {
@@ -47,6 +49,65 @@ function stdioClient(root) {
     return JSON.parse(child.stdout);
   };
 }
+
+// The real workspace checks identity before handing a folder to the command. Non-files must fail before JSON I/O.
+test('workspace rejects non-file Wing manifests before discovery and export, preserving ID checks', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-marker-'));
+  const prev = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = path.join(root, 'home');
+  t.after(() => {
+    if (prev === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = prev;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const workspace = new WorkspaceManager({ templatesRoot: path.join(root, 'templates') });
+  const projectId = 'sample';
+  const dir = path.join(workspace.getUserWorkspaceRoot(), projectId);
+  seedProject(dir, projectId);
+  const marker = path.join(dir, 'wing.project.json');
+  fs.writeFileSync(path.join(dir, 'PROJECT.JSON'), '{}');
+  seedProject(path.join(workspace.templatesRoot, projectId), projectId);
+  const out = path.join(root, 'never');
+  const dispatcher = createMcpDispatcher({ workspace });
+  const invoke = name =>
+    dispatcher.handleRpc({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: { projectId, target: 'android', ...(name === 'wing_export_project' ? { out } : {}) } }
+    });
+  const names = ['wing_describe_commands', 'wing_export_project'];
+  for (const name of names) {
+    const reply = await invoke(name);
+    assert.equal(JSON.parse(reply.result.content[0].text).diagnostics[0].next, 'use-portable-rsdk-project');
+  }
+  fs.writeFileSync(marker, '{"id":"someone-else"}');
+  for (const name of names) assert.match((await invoke(name)).error.message, /sample/);
+  const refuse = async () => {
+    assert.throws(() => workspace.requireProject(projectId), { code: 'WING_INVALID_PROJECT_MARKER' });
+    for (const name of names) assert.equal((await invoke(name)).error?.data?.code, 'WING_INVALID_PROJECT_MARKER', name);
+  };
+  fs.unlinkSync(marker);
+  fs.mkdirSync(marker);
+  await refuse();
+  fs.rmdirSync(marker);
+  const outside = path.join(root, 'outside');
+  fs.mkdirSync(outside);
+  const target = path.join(outside, 'external.json');
+  fs.writeFileSync(target, JSON.stringify({ id: projectId }));
+  try {
+    fs.symlinkSync(target, marker, 'file');
+  } catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    fs.symlinkSync(outside, marker, 'junction');
+  }
+  await refuse();
+  // A broken personal marker cannot authorize the template with the same ID.
+  fs.renameSync(outside, path.join(root, 'moved'));
+  assert.equal(fs.existsSync(marker), false);
+  await refuse();
+  assert.equal(fs.existsSync(out), false);
+});
 
 for (const transport of ['HTTP', 'stdio']) {
   test(`MCP ${transport} uses workspace targets for reads, forked writes and registered projects`, async () => {

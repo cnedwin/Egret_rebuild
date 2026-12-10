@@ -158,6 +158,22 @@ test('the engine tools leave details out as the command does, unless the client 
   }
 });
 
+const checkoutNames = ['wing_describe_commands', 'wing_build_engine', 'wing_export_project', 'wing_doctor'];
+
+async function checkFallback(server, code) {
+  const loaded = await import(pathToFileURL(server).href);
+  const mcp = loaded.createMcpDispatcher({ workspace: { listCatalog: () => ({ allProjects: [{ id: 'local' }] }) } });
+  const listed = await mcp.handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.deepEqual(answer(await call(mcp, 'wing_list_projects')).projects, [{ id: 'local' }]);
+  for (const name of checkoutNames) {
+    const tool = listed.result.tools.find(item => item.name === name);
+    assert.ok(tool, name);
+    assert.match(tool.description, code === 'EGRET_CLI_UNAVAILABLE' ? /unavailable/i : /checkout/i);
+    const reply = await call(mcp, name, {});
+    assert.equal(reply.error?.data?.code, code, name);
+  }
+}
+
 // Break caught: the tools answering for a checkout that is not there, or importing a file that only looks like the
 // command's from beside a copy of Wing.
 test('without the checkout Wing sits in, the tools say so with EGRET_CLI_CHECKOUT_REQUIRED', async () => {
@@ -173,15 +189,34 @@ test('without the checkout Wing sits in, the tools say so with EGRET_CLI_CHECKOU
       fs.copyFileSync(SERVER, path.join(dir, 'mcp-server.mjs'));
     }
     assert.equal(engineCommandsFile(path.join(elsewhere, 'app', 'server', 'mcp-server.mjs')), undefined);
-    const mcp = dispatcher(elsewhere, async () => null);
-    for (const name of ['wing_build_engine', 'wing_doctor']) {
-      const reply = await call(mcp, name);
-      assert.equal(reply.error.data.code, 'EGRET_CLI_CHECKOUT_REQUIRED', name);
-    }
+    const detached = dispatcher(elsewhere, async () => null);
+    for (const name of checkoutNames)
+      assert.equal((await call(detached, name)).error.data.code, 'EGRET_CLI_CHECKOUT_REQUIRED', name);
+    await checkFallback(path.join(elsewhere, 'app', 'server', 'mcp-server.mjs'), 'EGRET_CLI_CHECKOUT_REQUIRED');
   } finally {
     fs.rmSync(elsewhere, { recursive: true, force: true });
   }
 });
+
+// Import the actual dispatcher in a partial checkout. A broken optional component cannot take down local tools.
+for (const broken of ['missing dependency', 'syntax error', 'incomplete exports']) {
+  test('MCP initializes without the checkout command component: ' + broken, async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mcp-broken-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const server = path.join(dir, 'Wing', 'server', 'mcp-server.mjs');
+    const commands = path.join(dir, 'tools', 'egret-commands.mjs');
+    fs.mkdirSync(path.dirname(server), { recursive: true });
+    fs.mkdirSync(path.dirname(commands));
+    fs.copyFileSync(SERVER, server);
+    if (broken === 'missing dependency') fs.copyFileSync(path.join(CHECKOUT, 'tools', 'egret-commands.mjs'), commands);
+    else
+      fs.writeFileSync(
+        commands,
+        broken === 'syntax error' ? 'export const = ;' : 'export const WING_COMMAND_TOOLS = {};'
+      );
+    await checkFallback(server, 'EGRET_CLI_UNAVAILABLE');
+  });
+}
 
 // Break caught: on Windows, and on a Mac's default disk, Wing started through its folder spelled in other letter case
 // (node c:\src\egret\wing\bin\egret-wing-mcp.mjs) telling the client that it runs from no checkout.

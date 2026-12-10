@@ -2,9 +2,11 @@
 
 [English](../../en/docs/engine-command-line.md) | 简体中文
 
-`egret` 是围绕游戏开发工作的统一命令。在引擎仓库中，它启动示例服务、构建引擎包、把游戏导出到各平台，并检查工具链。在游戏的引擎副本中，它是面向智能体的指南：`guide`、`card`、`list`、`explain`、`notes`、`check`、`verify` 和 `new`，详见[面向智能体的指南](agent-guide.md)。
+`egret` 是围绕游戏开发工作的统一命令。在引擎仓库中，它可打开[本地游戏会话](egret-dev.md)、启动示例服务、构建引擎包、把游戏导出到各平台，并检查工具链。[egret api](egret-api.md) 可查询公开声明。命令清单列出符号和可选的模块、项目、版本参数。仅本地 CLI 接受此次查询的工程路径。
 
-每个命令都把工作交给本仓库中已经完成这项工作的脚本。命令行本身不新增任何导出器。没有脚本实现的请求，例如把普通浏览器游戏打包为抖音小游戏，会以“不可用”失败并说明原因，绝不会转交给其他导出器。加上 `--json` 后，每个命令都只输出一个结果对象，工具或智能体可以从中读到写出了什么、写在哪里，以及失败的原因。智能体会反复读取每个工具结果，因此结果对象中的每项信息只出现一次；`--detail` 会附上委托对象自己的报告。
+在游戏的引擎副本中，它是面向智能体的指南：`guide`、`card`、`list`、`explain`、`notes`、`check`、`verify` 和 `new`，详见[面向智能体的指南](agent-guide.md)。
+
+每个命令都把工作交给本仓库中已经完成这项工作的脚本。命令行本身不新增任何导出器。没有脚本实现的请求，例如把普通浏览器游戏打包为抖音小游戏，会以“不可用”失败并说明原因，绝不会转交给其他导出器。加上 `--json` 后，每个命令都会先输出一个结果对象，工具或智能体可以从中读到写出了什么、写在哪里，以及失败的原因。智能体会反复读取每个工具结果，因此结果对象中的每项信息只出现一次；`--detail` 会附上委托对象自己的报告。
 
 ## 运行方式
 
@@ -16,12 +18,37 @@
 
 仓库自身的清单，即根目录的 `package.json`，把 `egret` 声明为 bin。在仓库中运行 `npm link` 或 `pnpm link --global`，即可把 `egret` 加入命令路径。之后命令通过链接从仓库运行，相对路径按运行时所在的文件夹解析。
 
-在游戏的引擎副本中，`serve`、`build`、`export` 和 `doctor` 以退出码 3 和 `EGRET_CLI_CHECKOUT_REQUIRED` 结束：它们所委托的脚本不在副本中。
+在游戏的引擎副本中，`api`、`dev`、`serve`、`build`、`export` 和 `doctor` 以退出码 3 和 `EGRET_CLI_CHECKOUT_REQUIRED` 结束：它们所委托的脚本不在副本中。
+
+## 导出前查询可用目标
+
+```sh
+node tools/egret.mjs help --json
+node tools/egret.mjs help --json --project Wing/games/five-lanterns
+node tools/egret.mjs help --json --project Wing/games/five-lanterns --target android
+node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square --target android
+```
+
+第一条命令在 `text` 中保留原有帮助。`globalOptions` 给出 `--json` 和 `--detail`。`tools` 列出引擎仓库的五条命令，每项包含操作 `operation`、命令行参数 `parameters` 和 Wing 的 `tools/list` 所用的 `mcp` 定义（`serve` 和 `dev` 为 `null`）。位置参数从命令名之后的 0 开始计数。导出路径的 `options` 列出适用的参数名，可在 `parameters` 中查看用法。表中列的是候选路径，要判断具体工程能用哪条路径，请按 `discovery` 给出的参数查询。
+
+工程查询无需指定输出路径，`exports.allowed` 和 `exports.routes` 返回全部目标或指定目标的结果。内置工程 `five-lanterns` 的可用列表为 `["web","wechat","douyin"]`。只查 Android 时列表为空，退出码为 3。Wing 通过工作区的工程 ID 查询，不接受客户端传来的文件路径。可向运行中的 MCP 服务发送以下请求，也可在装好 Wing 依赖后，将这一行发给 `node Wing/bin/egret-wing-mcp.mjs`。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wing_describe_commands","arguments":{"projectId":"five-lanterns","target":"android"}}}
+```
+
+即使 `result.isError` 为真，也应读取 `result.content[0].text` 中的 JSON。两种查询的 `exports.routes.android` 都包含 `available: false`、`code: "EGRET_CLI_UNAVAILABLE"`、`detectedKind: "wing"`、`reason: "unsupported-project"`、`requiredMarkers: ["project.json"]` 和 `next: "use-portable-rsdk-project"`。`ios` 和 `harmonyos` 同理。请使用[可移植 RSDK 工程](native-portable-project.md)，如最后一条命令中的 `portable-square`。补一个空清单无法完成工程转换。
+
+- 退出码 0 表示至少匹配一条路径，各目标仍需分别查看。退出码 3 表示全部不匹配。目标名或目录错误属于用法错误（2）。
+- 查询和执行按同一顺序选择目标接受的第一个标记。标记必须是普通文件，JSON 标记须为 UTF-8 编码的对象。Android、iOS 和 HarmonyOS 严格要求文件名为 `project.json`，在 Windows 上也不接受 `PROJECT.JSON`。选择导出路径时，链接、目录或格式错误的清单会返回 `invalid-marker` 和 `repair-project-marker`，不会改用其他导出器。缺少委托文件会返回 `missing-delegate` 和 `restore-checkout`。
+- `scope` 为 `checkout-route-only`。查询只检查相关文件，包括 `serve` 所需的引擎入口。它不运行游戏或委托，不写导出文件，也不验证完整清单、依赖、SDK、签名或设备支持。执行时会重新检查路径，实际产物以执行结果为准。
+- 在游戏的引擎副本中，文本帮助与 JSON 目录的退出码均为 0，目录给出 `tools: []` 和 `checkoutRequired: true`。查询工程时退出码为 3，返回 `EGRET_CLI_CHECKOUT_REQUIRED`。
 
 ## 命令
 
 | 命令 | 作用 | 委托对象 |
 | --- | --- | --- |
+| [`dev [<folder>] [--playwright <index.mjs>]`](egret-dev.md) | 以暂停的时钟打开本地游戏，从标准输入接收 JSONL 请求。 | `tools/egret-dev.mjs` |
 | `serve [--port <n>]` | 在 `http://127.0.0.1:4173/examples/mobile/index.html` 提供本仓库的示例；`--port 0` 使用任一空闲端口。按 Ctrl+C 结束。 | `tools/serve-example.mjs` 的 `createExampleServer` |
 | `build` | 与 `pnpm build` 相同，构建五个引擎包。 | `tools/build.mjs` |
 | `doctor [--strict] [--preinstall]` | 逐项检查工具链与安装，并为每个未通过的检查给出修复方法。 | `tools/doctor.mjs` 的 `inspectEnvironment` |
@@ -58,7 +85,7 @@
 
 ## 结果对象
 
-命令行任意位置带有 `--json` 时，标准输出只有一个 JSON 对象：
+引擎仓库中的 `dev` 始终使用 JSONL，先输出启动结果，随后逐条响应请求。其他命令在命令行任意位置带有 `--json` 时，标准输出只有一个 JSON 对象。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -139,8 +166,8 @@
 | 代码 | 出现时机 |
 | --- | --- |
 | `EGRET_CLI_USAGE` | 命令行不完整或无法理解。 |
-| `EGRET_CLI_UNAVAILABLE` | 没有面向该目标和文件夹的导出器，给 `serve`、`build` 或 `doctor` 指定了文件夹，仓库中缺少委托对象，或 Wing 的指南类工具既没有指南也没有引擎仓库。 |
-| `EGRET_CLI_CHECKOUT_REQUIRED` | 在游戏的引擎副本中运行 `serve`、`build`、`export` 或 `doctor`，或在没有引擎仓库时调用 Wing 的构建、导出和 doctor 工具。 |
+| `EGRET_CLI_UNAVAILABLE` | 没有面向该目标和文件夹的导出器，给 `serve`、`build` 或 `doctor` 指定了文件夹，仓库中缺少委托对象，Wing 命令组件无法加载，或 Wing 的指南类工具既没有指南也没有引擎仓库。 |
+| `EGRET_CLI_CHECKOUT_REQUIRED` | 在游戏的引擎副本中运行 `api`、`dev`、`serve`、`build`、`export` 或 `doctor`，或在没有引擎仓库时调用 Wing 的查询、构建、导出和 doctor 工具。 |
 | `EGRET_CLI_PREREQUISITE_MISSING` | 没有 esbuild、`serve` 所需的引擎尚未构建，或 Wing 的依赖尚未安装。 |
 | `EGRET_CLI_DELEGATE_FAILED` | 委托对象以错误退出或抛出异常，或 `verify` 在写出报告之前结束。消息给出脚本及其第一行错误；`details` 保存输出，不加 `--detail` 也保留。 |
 | `EGRET_CLI_DELEGATE_WARNING` | 委托对象报告的警告。 |
@@ -161,17 +188,22 @@
 
 ## Wing 的 MCP 工具
 
-Wing 的 MCP 服务中有六个工具调用该命令自己的函数。与其他工具一样，每个工具的说明都先写英文，再写中文。
+Wing 的 MCP 服务中有七个工具调用该命令自己的函数。与其他工具一样，每个工具的说明都先写英文，再写中文。
 
-其中三个从引擎仓库运行，返回 `--json` 输出的结果对象：
+其中四个使用引擎仓库的结果对象。仅命令行在目录中附带帮助文本。
 
 | 工具 | 参数 | 函数 |
 | --- | --- | --- |
+| `wing_describe_commands` | 可省略 `projectId`，指定工程时可加 `target` | `describeCommands` |
 | `wing_build_engine` | `detail`（可省略） | `build` |
 | `wing_export_project` | `projectId`、`target`、`out`（新的绝对路径）、`detail`（可省略） | `exportProject`，传入 Wing 工程的文件夹 |
 | `wing_doctor` | `strict`、`preinstall`、`detail`（均可省略） | `doctor` |
 
-`detail: true` 与 `--detail` 一样保留 `details`。`ok` 为 false 的结果作为工具错误（`isError`）返回，内容是同一个对象。Wing 工程可以导出为 `web`、`wechat` 和 `douyin`；原生目标返回“不可用”。用安装包安装的 Wing 只含 Wing 自身的文件夹，这三个工具会返回 JSON-RPC 错误，代码为 `EGRET_CLI_CHECKOUT_REQUIRED`。服务只会从包含该服务文件本身的仓库导入命令的函数。
+`detail: true` 与 `--detail` 一样保留 `details`。`ok` 为 false 的结果作为工具错误（`isError`）返回，内容是同一个对象。缺少 `project.json` 的 Wing 工程无法直接导出到原生目标。没有引擎仓库的 Wing 安装包对这四个工具返回 JSON-RPC 错误码 `EGRET_CLI_CHECKOUT_REQUIRED`。服务只会从包含该服务文件本身的仓库导入命令的函数。
+
+四个工具都先检查命令组件，再校验参数、访问工作区，传入空对象时也一样。如果模块存在但无法加载，或没有提供所需接口，`error.data.code` 会返回 `EGRET_CLI_UNAVAILABLE`。请恢复模块及其依赖，然后重启 Wing。`wing_list_projects` 等独立工具仍可使用。
+
+查询和导出时，Wing 先检查工作区里的清单文件类型，再读取清单核对工程 ID。如果 `wing.project.json` 是目录、链接或特殊文件，`error.data.code` 会返回 `WING_INVALID_PROJECT_MARKER`。请换成包含正确工程 ID 的普通清单文件。该检查发生在选择导出路径之前。
 
 另外三个是指南类命令，不需要引擎仓库：
 
@@ -186,6 +218,8 @@ Wing 的 MCP 服务中有六个工具调用该命令自己的函数。与其他�
 此前的检索把 Wing 的 `llms.txt` 按 `## ` 标题切开，返回至多三个含有检索词的段落；一个都没有时，返回与问题无关的前两个段落。
 
 ## 验证情况
+
+`tests/cli/egret-command-discovery.test.mjs` 对照六种目录组合在所有目标上的查询结果与导出判定，检查 MCP 工具目录、Wing 工程、异常标记、标记变化和不完整的仓库。匹配的请求会在遇到已存在的输出路径时停止，不运行导出器。原生目标用 RSDK 的 `inputFile` 对照文件名。`Wing/tests/mcp-workspace.test.mjs` 使用真实工作区。`Wing/tests/mcp-engine-commands.test.mjs` 在隔离目录中加载服务副本，覆盖无仓库、命令依赖缺失或损坏的情况。
 
 `tests/cli/egret-engine-commands.test.mjs` 用记录调用的替身委托对象运行命令行。它覆盖每个命令的参数解析、结果对象、每种用法错误、每条路线及其确切参数、每种“不可用”情形、缺失的前置条件和失败的委托对象。它还检查引擎副本、经符号链接运行的 bin，以及已发布的清单中没有 bin。`serve` 在空闲端口上真实运行。ECL14 到 ECL16 检查 `--json` 省略什么、`--detail` 增加什么，并用写出报告的替身代替浏览器运行 `verify`：未通过的运行、通过的运行、没写出报告就结束的运行，以及 `--screens`。`tests/cli/egret-command.test.mjs` 的 EG02A 保证两份错误码参考与运行时的错误码和说明一致。`Wing/tests/mcp-engine-commands.test.mjs` 对照相同的函数检查构建、导出和 doctor 工具，包括带与不带 `detail`。`Wing/tests/mcp-guide.test.mjs` 对照 `egret guide`、`egret explain` 和 `egret check` 检查指南、解释和检查工具，既从本仓库运行，也从 `packEngineKnowledge` 写入一个没有引擎仓库、也没有构建好的引擎的文件夹的桌面知识副本运行。
 
