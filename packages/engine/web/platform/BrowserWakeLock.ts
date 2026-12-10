@@ -7,10 +7,10 @@ import { EgretError } from '@egret/runtime';
 
 /**
  * What keeping the screen awake has come to. `'off'` while it is not asked for. `'pending'` while the platform has not
- * answered. `'held'` while the platform keeps the screen awake. `'hidden'` while the page is hidden, where no platform
- * keeps it; it is asked for again when the page is shown. `'denied'` when the platform refused it, or took it back
- * while the page was shown; it is asked for again when the page is shown again or the game asks again.
- * `'unavailable'` where the page has no way to keep the screen awake.
+ * answered, or, for a page just shown again, has yet to be asked again. `'held'` while the platform keeps the screen
+ * awake. `'hidden'` while the page is hidden, where no platform keeps it; it is asked for again when the page is shown.
+ * `'denied'` when the platform refused it, or took it back while the page was shown; it is asked for again when the
+ * page is shown again or the game asks again. `'unavailable'` where the page has no way to keep the screen awake.
  */
 export type BrowserWakeLockStatus = 'off' | 'pending' | 'held' | 'hidden' | 'denied' | 'unavailable';
 
@@ -93,6 +93,8 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
   let wanted = false,
     disposed = false,
     following = false,
+    // The platform refused the last request, or took the lock back, while the page was shown.
+    refused = false,
     held: { readonly sentinel: WakeSentinel; readonly stop: () => void } | undefined,
     asking: Promise<BrowserWakeLockStatus> | undefined;
   const hidden = (): boolean => page?.visibilityState === 'hidden';
@@ -100,9 +102,15 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
   const status = (): BrowserWakeLockStatus => {
     if (disposed || !wanted) return 'off';
     if (host === undefined) return 'unavailable';
+    // Read first: a listener of the page that runs before this lock's own, as the page is hidden, finds the page
+    // hidden while the lock it holds is not yet let go.
+    if (hidden()) return 'hidden';
     if (holding()) return 'held';
     if (asking !== undefined) return 'pending';
-    return hidden() ? 'hidden' : 'denied';
+    // A lock still kept here but released was taken back without telling. Otherwise, with nothing refused, the page
+    // was hidden and is shown again, and is asked for again by its own `visibilitychange` listener in this same event:
+    // a listener of the page that runs before it reads that it is about to be asked, not that it was refused.
+    return refused || held !== undefined ? 'denied' : 'pending';
   };
   // A lock forgotten is no longer watched: a release it tells after this is not this page's news.
   const forget = (): WakeSentinel | undefined => {
@@ -118,7 +126,9 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
   const keep = (sentinel: WakeSentinel): void => {
     // Taken back by the platform: by a browser when the page is hidden, or by the system while it is shown.
     const gone = (): void => {
-      if (held?.sentinel === sentinel) forget();
+      if (held?.sentinel !== sentinel) return;
+      refused = !hidden();
+      forget();
     };
     let watched = false;
     try {
@@ -143,6 +153,7 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
     if (asking !== undefined) return asking;
     const wake = host;
     if (wake === undefined) return Promise.resolve(status());
+    refused = false;
     let answer: Promise<WakeSentinel>;
     try {
       answer = Promise.resolve(wake.request('screen'));
@@ -152,8 +163,11 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
     const settled = answer.then(
       sentinel => {
         asking = undefined;
-        if (!isObject(sentinel) || typeof sentinel.release !== 'function') return status();
-        if (sentinel.released === true) return status();
+        if (!isObject(sentinel) || typeof sentinel.release !== 'function' || sentinel.released === true) {
+          // A refusal to a hidden page is not one: it is asked again when the page is shown.
+          refused = !hidden();
+          return status();
+        }
         // Let go at once when it is no longer wanted, or came to a page that is now hidden.
         if (disposed || !wanted || hidden() || holding()) letGo(sentinel);
         else keep(sentinel);
@@ -161,6 +175,7 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
       },
       () => {
         asking = undefined;
+        refused = !hidden();
         return status();
       }
     );
@@ -171,6 +186,7 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
     if (disposed || !wanted) return;
     if (hidden()) {
       // A hidden page holds no lock, whichever host it is on; it is asked for again when the page is shown.
+      refused = false;
       release();
       return;
     }
@@ -199,7 +215,10 @@ export function createBrowserWakeLock(options: BrowserWakeLockOptions = {}): Bro
       if (holding()) return Promise.resolve(status());
       if (asking !== undefined) return asking;
       forget();
-      return hidden() ? Promise.resolve(status()) : ask();
+      if (!hidden()) return ask();
+      // Asked for while hidden: asked of the platform when the page is shown.
+      refused = false;
+      return Promise.resolve(status());
     },
     get status() {
       return status();

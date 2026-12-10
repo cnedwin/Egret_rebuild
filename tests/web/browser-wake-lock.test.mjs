@@ -61,7 +61,10 @@ function page({ wakeLock = true, hidden = false } = {}) {
             if (world.answer === 'deny') return Promise.reject(new DOMException('refused', 'NotAllowedError'));
             if (world.answer === 'later')
               return new Promise((resolve, reject) =>
-                world.later.push({ grant: () => resolve(grant()), deny: () => reject(new DOMException('no', 'NotAllowedError')) })
+                world.later.push({
+                  grant: () => resolve(grant()),
+                  deny: () => reject(new DOMException('no', 'NotAllowedError'))
+                })
               );
             return Promise.resolve(grant());
           }
@@ -184,6 +187,21 @@ test('BW05 a hidden page holds no lock; shown again it asks once more', async ()
   await settled();
   assert.equal(lock.status, 'held');
   assert.deepEqual(p.world.asked, ['screen']);
+  // A listener of the page added before the lock's own runs first: shown again, the page is about to be asked for
+  // the lock, which is not a refusal (Chrome 158 on Android and ArkWeb 7.0 both run listeners in this order).
+  for (const releaseFirst of [false, true]) {
+    const q = page(),
+      seen = [];
+    q.document.addEventListener('visibilitychange', () => seen.push(early.status));
+    const early = createBrowserWakeLock({ document: q.document, navigator: q.navigator });
+    await early.keepAwake(true);
+    q.hide(releaseFirst);
+    q.show();
+    assert.deepEqual(seen, ['hidden', 'pending']);
+    await settled();
+    assert.equal(early.status, 'held');
+    early.dispose();
+  }
 });
 
 // Break caught: a refusal thrown into the game loop, or never asked again.
