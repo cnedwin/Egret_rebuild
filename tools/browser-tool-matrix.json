@@ -20,6 +20,11 @@
       "id": "resource-recovery",
       "script": "tools/verify-resource-recovery.mjs",
       "channel": true
+    },
+    {
+      "id": "shader-variants",
+      "script": "tools/verify-shader-variants.mjs",
+      "channel": true
     }
   ],
   "historical": [],

@@ -251,6 +251,26 @@ When keeping an authorized phone awake is part of the task, hold one bounded USB
 
 `tests/rendering/shared-capture-retention.test.mjs` is a CPU UNIT. It builds and changes scenes through the public Engine and captures every frame twice: with the built private `packages/runtime/dist/sharedFrameCapture.js` collector that reads and writes no kept record, and through `captureSharedFrame`. Only this test may import that module. The two captures must be equal, refusals included, for stated changes and for scenes changed at random; the test also states which command records are given again, that nothing kept stands for a check, and that a node at rest is still checked and charged.
 
+## Shader variant census units
+
+`tools/shader-variants/sources.mjs` is the only module that imports the built private shader generators, and it imports exactly these files:
+
+- `packages/engine/dist/web/world3d/wgsl3D.js`, `post3D.js`, `shaders3D.js` and `materialWebGL23D.js`;
+- `packages/engine/dist/web/webgpu/webgpuSharedPass.js` and `webgpuSharedResolvePass.js`;
+- `packages/engine/dist/web/shared/sharedEffectShaders.js`;
+- `packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js`.
+
+Materials, hooks and textures come from the public `@egret/engine/world3d` and `@egret/engine/webgpu/world3d` entries. Only the labelled UNIT `tests/rendering/shader-variant-lint.test.mjs` and the opt-in census `tools/verify-shader-variants.mjs` read the generators, through that module. They call the generators with flags and keep the sources and pipeline descriptors the generators return. They add no product export, loader hook or interception, and no other test or example gains a private import.
+
+The UNIT lints every enumerated WGSL module headlessly. It refuses reserved words, keywords used as names and the other mistakes that `tools/shader-variants/wgsl-lint.mjs` names, and it checks the covering designs; it compiles nothing.
+
+The census, `tools/browser-verify.mjs --suite shader-variants`, compiles every variant in headed Edge with the default flags. WGSL goes through `createShaderModule`, `getCompilationInfo`, a validation error scope and `createRenderPipelineAsync`; GLSL goes through compile, link and one draw. Its clauses state when the renderers set each flag:
+
+- If a variant fails because a clause admits a row the renderer never builds, correct the clause and cite the code or contract that shows it.
+- If a reachable variant fails, that is an engine bug. Never drop the variant to make the census pass.
+
+Neither the UNIT nor the census establishes pixels, performance, other GPUs or other browsers. See the [census guide](knowledge-base/en/docs/shader-variant-census.md).
+
 ## Evidence lane
 
 A check that compares a source or emitted file of a package with recorded bytes is evidence. It never decides whether a change may merge. `tools/lib/evidence-lane.mjs` lists these tools and test files; `tools/verify.mjs` and `tools/test.mjs` leave them out, and `node tools/evidence.mjs` runs them and reports which still hold. See the [evidence lane](knowledge-base/en/docs/evidence-lane.md).

@@ -95,7 +95,7 @@ node tools/contribution-metadata.mjs --merge
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>
 ```
 
-包装器提供 `tools/browser-tool-matrix.json` 中的 `shared-webgpu`、`shared-webgl2` 与 `resource-recovery`。`shared-webgl2` 在共享 WebGL2 Host 与 World3D WebGL2 渲染器上运行同样的三十个用例和十一个反例，见 [WebGL2 执行器契约](webgl2-executor-contract.md#复现有限像素矩阵)。固定前台计划见[恢复契约](resource-recovery-contract.md)。[证据通道](evidence-lane.md)说明精确字节历史记录的适用条件。变更涉及 World3D 或画布原生输入时，分别使用[3D 验证器](world3d.md#示例与检查)与[文字输入示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.zh-CN.md)。桌面浏览器结果仅覆盖记录的后端、场景与设备。
+包装器提供 `tools/browser-tool-matrix.json` 中的 `shared-webgpu`、`shared-webgl2`、`resource-recovery` 与 `shader-variants`。`shared-webgl2` 在共享 WebGL2 Host 与 World3D WebGL2 渲染器上运行同样的三十个用例和十一个反例，见 [WebGL2 执行器契约](webgl2-executor-contract.md#复现有限像素矩阵)。固定前台计划见[恢复契约](resource-recovery-contract.md)。[着色器变体普查](shader-variant-census.md)在 WebGPU 和 WebGL2 上编译引擎能够生成的每个着色器变体；改动着色器生成器后请运行它。[证据通道](evidence-lane.md)说明精确字节历史记录的适用条件。变更涉及 World3D 或画布原生输入时，分别使用[3D 验证器](world3d.md#示例与检查)与[文字输入示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.zh-CN.md)。桌面浏览器结果仅覆盖记录的后端、场景与设备。
 
 ## 按风险选择本地反馈
 

@@ -348,12 +348,36 @@ function resourceRecoveryCompletion(output,headless){
  return {status:'COMPLETE',browser:receipt.browser,playwright:receipt.playwright,...(headless?{headless:true}:{})};
 }
 
+// The shader census passes only when every variant it enumerated compiled, on a hardware adapter, in a headed default
+// launch, with its inputs unchanged, no lint finding and both covering designs holding every pair their clauses admit.
+function shaderVariantsCompletion(output){
+ const need=(value,label)=>{if(!value)throw Error('Incomplete shader variant receipt: '+label);};
+ const empty=value=>Array.isArray(value)&&value.length===0;
+ const read=name=>JSON.parse(fs.readFileSync(path.join(output,name),'utf8'));
+ const report=read('report.json'),variants=read('variants.json'),lint=read('lint.json');
+ need(report.schemaVersion===1&&report.status==='PASS'&&report.failure===null&&isAllowedNode(report.node)&&isAllowedPlaywright(report.playwright)&&typeof report.browser==='string'&&report.browser.length>0,'environment/status');
+ need(report.launch?.channel===matrix.channel&&report.launch.headless===false&&empty(report.launch.additionalFlags),'launch');
+ need(empty(report.failures)&&empty(report.uncaptured)&&report.deviceLost===null&&empty(report.pageErrors),'failures');
+ need(report.identitiesStable===true&&report.browserClosed===true&&report.serverClosed===true&&Array.isArray(report.inputs)&&report.inputs.length>0,'retirement/identity');
+ need(Array.isArray(report.requests)&&report.requests.length>0&&report.requests.every(row=>row.status===200),'requests');
+ need(report.environment?.webgpu?.adapter?.isFallbackAdapter===false&&typeof report.environment.webgl2?.renderer==='string','adapters');
+ for(const [backend,unit] of [['webgpu','modules'],['webgl2','programs']]){
+  const rows=variants[backend],counts=report.counts?.[backend];
+  need(Array.isArray(rows)&&rows.length>0&&new Set(rows.map(row=>row.id)).size===rows.length,backend+' variants');
+  need(counts?.[unit]===rows.length&&counts.passed===rows.length&&counts.failed===0&&counts.missing===0&&rows.every(row=>row.status==='pass'),backend+' results');
+ }
+ need(Array.isArray(lint)&&lint.length===variants.webgpu.length&&lint.every(row=>empty(row.findings))&&report.counts.lint?.modules===lint.length&&report.counts.lint.withFindings===0,'lint');
+ for(const space of ['wgsl','glsl']){const design=report.design?.[space];need(design&&JSON.stringify(design)===JSON.stringify(variants.design?.[space])&&design.admittedPairs>0&&design.heldAdmittedPairs===design.admittedPairs&&empty(design.unreachableValues),space+' design');}
+ return {status:report.status,browser:report.browser,playwright:report.playwright};
+}
+
 /** A zero exit is necessary, but never substitutes for a suite completion receipt. */
 export function readCompletion(suite,output,stdout,{headless=false}={}){
  if(typeof headless!=='boolean')throw Error('The requested launch mode must be a boolean');
  if(suite==='resource-recovery')return resourceRecoveryCompletion(output,headless);
  if(suite==='shared-webgpu')return sharedCompletion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
  if(suite==='shared-webgl2')return sharedWebGL2Completion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
+ if(suite==='shader-variants')return shaderVariantsCompletion(output);
  throw Error('Unknown completion suite');
 }
 

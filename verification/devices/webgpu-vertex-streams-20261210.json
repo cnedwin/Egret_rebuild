@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "sourceCommit": "ba8e840b with the uncommitted WebGPU vertex streams change",
+  "scope": "WebGPU World3D vertex buffers after the change that binds at most four a draw: compilation of every enumerated shader variant, the World3D backend comparison, the shared WebGPU suite and the public-API skinned instancing scene of the first census, in one Edge on one computer, and a Node bench of upload CPU time on a stand-in device. Not a phone, other-GPU, other-browser, GPU-time or complete-engine result.",
+  "environment": {
+    "os": "Windows 11 x64",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, headed default launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.65.2",
+    "webgpu": {
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "canvasFormat": "bgra8unorm",
+      "requiredFeatures": [
+        "texture-compression-bc"
+      ],
+      "limits": {
+        "maxVertexBuffers": 8,
+        "maxVertexAttributes": 16,
+        "maxBindGroups": 4,
+        "maxSampledTexturesPerShaderStage": 16
+      }
+    },
+    "webgl2": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+      "parallelCompile": true,
+      "limits": {
+        "maxTextureImageUnits": 16,
+        "maxCombinedTextureImageUnits": 32,
+        "maxVertexAttribs": 16,
+        "maxFragmentUniformVectors": 1024,
+        "maxVertexUniformVectors": 4095
+      }
+    },
+    "load": "Other agents shared the computer during the runs."
+  },
+  "census": {
+    "command": "node tools/browser-verify.mjs --suite shader-variants --playwright <installed-playwright-module> --output <new-directory>",
+    "gate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "stable": true
+    },
+    "status": "PASS",
+    "milliseconds": 18355,
+    "identitiesStable": true,
+    "counts": {
+      "webgpu": {
+        "modules": 163,
+        "pipelines": 254,
+        "passed": 163,
+        "failed": 0,
+        "missing": 0
+      },
+      "webgl2": {
+        "programs": 142,
+        "passed": 142,
+        "failed": 0,
+        "missing": 0
+      },
+      "lint": {
+        "modules": 163,
+        "withFindings": 0
+      }
+    },
+    "design": {
+      "wgsl": {
+        "rows": 178,
+        "admittedPairs": 4167,
+        "heldAdmittedPairs": 4167
+      },
+      "glsl": {
+        "rows": 155,
+        "admittedPairs": 4636,
+        "heldAdmittedPairs": 4636
+      }
+    },
+    "uncaptured": [],
+    "deviceLost": null,
+    "formerlyFailing": {
+      "record": "verification/devices/shader-variant-census-20261210.json",
+      "count": 30,
+      "passed": 30,
+      "ids": [
+        "material/094-pair",
+        "material/097-pair",
+        "material/100-pair",
+        "material/106-pair",
+        "material/112-pair",
+        "material/130-maximal",
+        "material/132-maximal",
+        "material/134-maximal",
+        "material/138-maximal",
+        "material/140-maximal",
+        "material/142-maximal",
+        "material/146-maximal",
+        "material/148-maximal",
+        "material/150-maximal",
+        "material/154-maximal",
+        "material/156-maximal",
+        "material/158-maximal",
+        "material/162-maximal",
+        "material/164-maximal",
+        "material/166-maximal",
+        "material/profile-water-maximal",
+        "material/profile-volumetric-fog-maximal",
+        "material/profile-surface-wood-maximal",
+        "material/profile-surface-stone-maximal",
+        "material/profile-surface-brick-maximal",
+        "material/profile-surface-plaster-maximal",
+        "material/profile-surface-metal-maximal",
+        "material/profile-surface-cloth-maximal",
+        "material/profile-surface-bark-maximal",
+        "material/profile-jelly-maximal"
+      ]
+    }
+  },
+  "world3dComparison": {
+    "command": "node tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> --channel msedge",
+    "pass": true,
+    "cases": 27,
+    "failures": 0,
+    "largestMaxDifference": 89,
+    "sameAsWithoutChange": "The same comparison on the renderer sources of ba8e840b, built and run in the same session, gave 54 images (27 cases on two backends) whose decoded pixels equal those of this run in every channel."
+  },
+  "sharedWebGPU": {
+    "command": "node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-playwright-module> --output <new-directory>",
+    "status": "PASS",
+    "exitCode": 0,
+    "counts": {
+      "cases": 30,
+      "points": 321,
+      "controls": 11
+    },
+    "runs": 63,
+    "controls": 11,
+    "errors": 0,
+    "cleanupFailures": 0,
+    "controlPins": "No control anchor changed; the World3D control N09 pins wgsl3D.js, which this change leaves as it was."
+  },
+  "reproduction": {
+    "through": "Public World3D entries in the same Edge, rendered into a 320 x 200 target on each backend: a skinned InstancedMesh3D of five cylinders with tangents, vertex colours, a second coordinate set, joints, weights and four-component instance colours, with a normal-mapped standard material with vertex colours and an occlusion map on set 1, a directional light that casts shadows, and a baked crowd of four with instance colours.",
+    "before": {
+      "webgpuErrors": [
+        "Vertex buffer count (10) exceeds the maximum number of vertex buffers (8).",
+        "[Invalid RenderPipeline \"standard instanceColor instancing linearOutput normal normalMap occlusionMap occlusionUv1 receiveShadow skinning tangent toneMapped uv uv1 vertexColor/target/triangle-list/back/ccw/off/true/true//4/4/\"] is invalid due to a previous error.",
+        "[Invalid CommandBuffer] is invalid due to a previous error."
+      ],
+      "comparison": {
+        "pixels": 64000,
+        "meanDifference": 125.63546875,
+        "maxDifference": 249,
+        "shareAbove16": 1,
+        "webgl2Varied": true
+      }
+    },
+    "after": {
+      "webgpuErrors": [],
+      "comparison": {
+        "pixels": 64000,
+        "meanDifference": 0.00003125,
+        "maxDifference": 1,
+        "shareAbove16": 0,
+        "webgl2Varied": true
+      }
+    }
+  },
+  "uploadBench": {
+    "command": "node tools/bench-world3d-uploads.mjs",
+    "node": "v26.7.0",
+    "vertices": 1048576,
+    "instances": 262144,
+    "repeats": 31,
+    "meaning": "Median render() CPU time and bytes written after each change, on a stand-in device that copies every buffer write. Before is the renderer of ba8e840b, after is this change, built and run in turn on the same computer.",
+    "before": {
+      "first render": {
+        "milliseconds": 41.585,
+        "mebibytes": 124
+      },
+      "nothing changed": {
+        "milliseconds": 0.027,
+        "mebibytes": 0
+      },
+      "position": {
+        "milliseconds": 0.333,
+        "mebibytes": 12
+      },
+      "color": {
+        "milliseconds": 0.454,
+        "mebibytes": 16
+      },
+      "normal": {
+        "milliseconds": 0.353,
+        "mebibytes": 12
+      },
+      "uv and uv1": {
+        "milliseconds": 0.445,
+        "mebibytes": 16
+      },
+      "weights": {
+        "milliseconds": 0.444,
+        "mebibytes": 16
+      },
+      "every attribute": {
+        "milliseconds": 9.462,
+        "mebibytes": 104
+      },
+      "one instance matrix": {
+        "milliseconds": 2.334,
+        "mebibytes": 16
+      },
+      "one instance colour": {
+        "milliseconds": 2.092,
+        "mebibytes": 4
+      }
+    },
+    "after": {
+      "first render": {
+        "milliseconds": 81.752,
+        "mebibytes": 124
+      },
+      "nothing changed": {
+        "milliseconds": 0.023,
+        "mebibytes": 0
+      },
+      "position": {
+        "milliseconds": 0.341,
+        "mebibytes": 12
+      },
+      "color": {
+        "milliseconds": 6.72,
+        "mebibytes": 60
+      },
+      "normal": {
+        "milliseconds": 6.177,
+        "mebibytes": 60
+      },
+      "uv and uv1": {
+        "milliseconds": 9.111,
+        "mebibytes": 60
+      },
+      "weights": {
+        "milliseconds": 3.746,
+        "mebibytes": 32
+      },
+      "every attribute": {
+        "milliseconds": 32.049,
+        "mebibytes": 104
+      },
+      "one instance matrix": {
+        "milliseconds": 6.958,
+        "mebibytes": 20
+      },
+      "one instance colour": {
+        "milliseconds": 4.545,
+        "mebibytes": 20
+      }
+    }
+  },
+  "findings": [
+    "Every one of the 30 WebGPU variants the first census refused now compiles; all 163 WGSL modules and 254 pipelines pass, all 142 GLSL programs pass and the lint finds nothing.",
+    "The public-API scene that lost its whole WebGPU frame now draws without an error and as WebGL2 draws it.",
+    "The backend comparison passes and its images are those of the renderer before the change; the shared WebGPU suite passes.",
+    "Packing a changed attribute costs CPU time in proportion to its stream: on a mesh of 1,048,576 vertices a colour change went from 0.45 ms and 16 MiB to 6.7 ms and 60 MiB; a position change stayed at about 0.34 ms and 12 MiB."
+  ]
+}

@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: Apache-2.0
+// The vertex buffers WebGPU World3D draws read, through the public entries: how many each kind of mesh binds, in its
+// colour and shadow passes, against the 8 buffers and 16 attributes a device allows by default; the error a draw meets
+// on a device that allows fewer; and which bytes are packed and written again when a geometry's attributes change. The
+// work runs on a stand-in device that records what it is asked; compilation and pixels need a real browser.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  Attribute3D,
+  Bone3D,
+  Geometry3D,
+  InstancedMesh3D,
+  Mesh3D,
+  Object3D,
+  Scene3D,
+  Skeleton3D,
+  World3DError,
+  bakeAnimationTexture3D,
+  createAnimationClip3D,
+  createBoxGeometry3D,
+  createCylinderGeometry3D,
+  createDirectionalLight3D,
+  createGeometry3D,
+  createPerspectiveCamera3D,
+  createSkinnedInstancedMesh3D,
+  createSolidTexture3D,
+  createStandardMaterial3D,
+  createUnlitMaterial3D,
+  quatFromAxisAngle
+} from '@egret/engine/world3d';
+import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
+
+/** WebGPU's default limits, which World3D asks its device for. */
+const DEFAULT_LIMITS = { maxVertexBuffers: 8, maxVertexAttributes: 16 };
+
+/**
+ * A WebGPU device that records its pipelines, every buffer write with a copy of the bytes written, and every draw with
+ * the pipeline and the vertex buffers bound for it. `limits` replaces the vertex limits it reports.
+ */
+function gpuStandIn(t, limits = DEFAULT_LIMITS) {
+  const property = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  Object.defineProperty(navigator, 'gpu', {
+    configurable: true,
+    value: { getPreferredCanvasFormat: () => 'rgba8unorm' }
+  });
+  t.after(() => {
+    if (property) Object.defineProperty(navigator, 'gpu', property);
+    else delete navigator.gpu;
+  });
+  const buffers = [],
+    writes = [],
+    draws = [];
+  let submits = 0;
+  const anything = () =>
+    new Proxy(function () {}, {
+      get: (_target, name) => (name === 'then' ? undefined : anything()),
+      apply: () => anything()
+    });
+  const texture = descriptor => {
+    const made = {
+      width: descriptor.size[0],
+      height: descriptor.size[1] ?? 1,
+      format: descriptor.format,
+      createView: () => ({ texture: made }),
+      destroy() {}
+    };
+    return made;
+  };
+  const pass = () => {
+    let pipeline,
+      vertices = [];
+    const draw = () => draws.push({ pipeline: pipeline.descriptor, vertices: vertices.slice() });
+    return new Proxy(
+      {
+        setPipeline(next) {
+          pipeline = next;
+        },
+        setVertexBuffer(slot, buffer) {
+          vertices[slot] = buffer;
+        },
+        draw,
+        drawIndexed: draw
+      },
+      { get: (target, name) => target[name] ?? (() => undefined) }
+    );
+  };
+  const device = new Proxy(
+    {
+      lost: new Promise(() => {}),
+      limits: new Proxy({ maxTextureDimension2D: 8192, ...limits }, { get: (target, name) => target[name] ?? 65536 }),
+      features: new Set(),
+      queue: {
+        writeBuffer(buffer, offset, data, dataOffset = 0, size) {
+          const unit = ArrayBuffer.isView(data) ? data.BYTES_PER_ELEMENT : 1;
+          const memory = ArrayBuffer.isView(data) ? data.buffer : data,
+            start = (ArrayBuffer.isView(data) ? data.byteOffset : 0) + dataOffset * unit,
+            length = (size ?? (ArrayBuffer.isView(data) ? data.length : data.byteLength) - dataOffset) * unit;
+          writes.push({ buffer, offset, memory, bytes: memory.slice(start, start + length) });
+        },
+        writeTexture() {},
+        submit() {
+          submits++;
+        },
+        copyExternalImageToTexture() {}
+      },
+      createTexture: texture,
+      createShaderModule: descriptor => ({ code: descriptor.code }),
+      createBindGroup: descriptor => ({ descriptor }),
+      createRenderPipeline: descriptor => ({ descriptor }),
+      createRenderPipelineAsync: descriptor => Promise.resolve({ descriptor }),
+      createBuffer(descriptor) {
+        const made = {
+          size: descriptor.size,
+          usage: descriptor.usage,
+          destroy() {},
+          mapAsync: async () => {},
+          getMappedRange: () => new ArrayBuffer(descriptor.size),
+          unmap() {}
+        };
+        buffers.push(made);
+        return made;
+      },
+      createCommandEncoder: () =>
+        new Proxy({ beginRenderPass: pass, finish: () => ({}) }, { get: (target, name) => target[name] ?? (() => {}) }),
+      destroy() {}
+    },
+    { get: (target, name) => (name in target ? target[name] : name === 'then' ? undefined : () => anything()) }
+  );
+  const current = texture({ size: [32, 16], format: 'rgba8unorm' });
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture: () => current };
+  return {
+    canvas: { width: 32, height: 16, getContext: () => context },
+    device,
+    buffers,
+    writes,
+    draws,
+    submits: () => submits
+  };
+}
+
+/** A camera at +Z and a light that casts shadows, in a scene holding `objects`. */
+function view(...objects) {
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 });
+  camera.setPosition(0, 1, 8).lookAt(0, 1, 0);
+  const light = createDirectionalLight3D({ castShadow: true });
+  light.setPosition(2, 6, 4);
+  scene.addChild(camera);
+  scene.addChild(light);
+  for (const object of objects) scene.addChild(object);
+  return { scene, camera };
+}
+
+/** A cylinder with normals, coordinates, tangents, vertex colours, a second coordinate set, joints and weights. */
+function fullGeometry() {
+  const height = 2;
+  const geometry = createCylinderGeometry3D({
+    radiusTop: 0.2,
+    radiusBottom: 0.3,
+    height,
+    radialSegments: 6,
+    heightSegments: 4
+  }).computeTangents();
+  const positions = geometry.getAttribute('position').data,
+    count = positions.length / 3;
+  const colors = new Float32Array(count * 4),
+    joints = new Uint16Array(count * 4),
+    weights = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const k = positions[i * 3 + 1] / height + 0.5;
+    colors.set([k, 1 - k, 0.5, 1], i * 4);
+    joints.set([0, 1, 0, 0], i * 4);
+    weights.set([1 - k, k, 0, 0], i * 4);
+  }
+  geometry.setAttribute('color', new Attribute3D(colors, 4));
+  geometry.setAttribute('uv1', new Attribute3D(geometry.getAttribute('uv').data.slice(), 2));
+  geometry.setAttribute('joints', new Attribute3D(joints, 4));
+  geometry.setAttribute('weights', new Attribute3D(weights, 4));
+  return geometry;
+}
+/** A lit material that reads every surface attribute: a normal map, vertex colours and an occlusion map on set 1. */
+function fullMaterial() {
+  return createStandardMaterial3D({
+    normalMap: createSolidTexture3D(128, 128, 255),
+    occlusionMap: createSolidTexture3D(255, 255, 255, 255, { channel: 1 }),
+    vertexColors: true
+  });
+}
+/** Two bones under `mesh`, bound to it. */
+function bindTwoBones(mesh) {
+  const bones = [new Bone3D(), new Bone3D()];
+  bones[0].name = 'bone0';
+  bones[1].name = 'bone1';
+  bones[1].setPosition(0, 1, 0);
+  mesh.addChild(bones[0]);
+  bones[0].addChild(bones[1]);
+  mesh.updateWorldMatrices();
+  mesh.bind(new Skeleton3D(bones));
+  return bones;
+}
+/** A crowd of four baked instances with instance colours, drawn from the full geometry. */
+function bakedCrowd(geometry, material) {
+  const root = new Object3D(),
+    source = new Mesh3D(geometry, material);
+  source.name = 'body';
+  root.addChild(source);
+  bindTwoBones(source);
+  const sway = createAnimationClip3D({
+    name: 'sway',
+    tracks: [
+      {
+        targetName: 'bone1',
+        path: 'quaternion',
+        times: [0, 1],
+        values: [
+          ...quatFromAxisAngle([0, 0, 0, 1], [0, 0, 1], -0.5),
+          ...quatFromAxisAngle([0, 0, 0, 1], [0, 0, 1], 0.5)
+        ]
+      }
+    ]
+  });
+  const crowd = createSkinnedInstancedMesh3D(geometry, material, bakeAnimationTexture3D(root, source, [sway]), 4);
+  for (let i = 0; i < 4; i++) {
+    crowd.setTransformAt(i, [i - 1.5, 0, 0]);
+    crowd.setColorAt(i, 1, i / 4, 0.5);
+    crowd.setClipAt(i, 'sway', { time: i * 0.2, loop: true });
+  }
+  crowd.update(0);
+  return crowd;
+}
+
+/** The locations a WGSL module's vertex stage reads. */
+const shaderInputs = code =>
+  [...(code.match(/struct VertexInput \{([^}]*)\}/)?.[1] ?? '').matchAll(/@location\((\d+)\)/g)]
+    .map(match => Number(match[1]))
+    .sort((a, b) => a - b);
+/** What a recorded draw reads: its buffers, each as its stride and attribute locations, and the attribute count. */
+function readOf(draw) {
+  const buffers = draw.pipeline.vertex.buffers.map(buffer => ({
+    stride: buffer.arrayStride,
+    instance: buffer.stepMode === 'instance',
+    locations: [...buffer.attributes].map(attribute => attribute.shaderLocation)
+  }));
+  return { buffers, attributes: buffers.reduce((sum, buffer) => sum + buffer.locations.length, 0) };
+}
+const shadowDraw = draw => draw.pipeline.depthStencil.format === 'depth32float';
+
+test('VS01 every kind of mesh binds at most four vertex buffers, which feed every input its shader reads', async t => {
+  const material = fullMaterial(),
+    unlit = createUnlitMaterial3D({});
+  const plainGeometry = createBoxGeometry3D({}),
+    pointGeometry = new Geometry3D()
+      .setAttribute('position', new Attribute3D(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3))
+      .setIndex([0, 1, 2]);
+  const cases = [];
+  const add = (name, mesh, expected) => {
+    mesh.name = name;
+    cases.push({ name, mesh, expected });
+  };
+  // Positions alone. A material with vertex colours reads them in its shadow pass too.
+  add('positions', new Mesh3D(pointGeometry, unlit), { color: [[0]], shadow: [[0]] });
+  // A box: positions, then normals and coordinates interleaved.
+  add('box', new Mesh3D(plainGeometry, unlit), { color: [[0], [1, 2]], shadow: [[0]] });
+  // Every surface attribute in one stream, and the joints and weights of a skinned mesh in another.
+  const skinned = new Mesh3D(fullGeometry(), material);
+  bindTwoBones(skinned);
+  add('skinned', skinned, { color: [[0], [1, 2, 3, 4, 7], [5, 6]], shadow: [[0], [4], [5, 6]] });
+  // Instances interleave their matrix and colour.
+  const instanced = new InstancedMesh3D(fullGeometry(), material, 3);
+  for (let i = 0; i < 3; i++) instanced.setColorAt(i, 1, 0.5, 0);
+  add('instanced', instanced, {
+    color: [[0], [1, 2, 3, 4, 7], [8, 9, 10, 11, 12]],
+    shadow: [[0], [4], [8, 9, 10, 11]]
+  });
+  // The census's failing kind: a skinned instanced mesh with tangents, vertex colours, a second coordinate set and
+  // instance colours, which read ten buffers before.
+  const skinnedInstances = new InstancedMesh3D(fullGeometry(), material, 3, 4);
+  for (let i = 0; i < 3; i++) {
+    skinnedInstances.setTransformAt(i, [i - 1, 0, 0]);
+    skinnedInstances.setColorAt(i, 1, 0.5, 0, 1);
+  }
+  bindTwoBones(skinnedInstances);
+  add('skinned instances', skinnedInstances, {
+    color: [[0], [1, 2, 3, 4, 7], [5, 6], [8, 9, 10, 11, 12]],
+    shadow: [[0], [4], [5, 6], [8, 9, 10, 11]]
+  });
+  // Baked crowds read their baked animation from the instance stream; they still do without tangents, vertex colours
+  // and second coordinates, as WebGL2 draws them.
+  add('baked crowd', bakedCrowd(fullGeometry(), material), {
+    color: [[0], [1, 2], [5, 6], [8, 9, 10, 11, 12, 13, 14, 15]],
+    shadow: [[0], [5, 6], [8, 9, 10, 11, 13, 14, 15]]
+  });
+  for (const { name, mesh, expected } of cases) {
+    const { canvas, device, draws } = gpuStandIn(t);
+    const renderer = await createWebGPURenderer3D({ canvas, device });
+    try {
+      const { scene, camera } = view(mesh);
+      assert.equal(renderer.render(scene, camera), true, name);
+      const color = draws.filter(draw => !shadowDraw(draw)),
+        shadow = draws.filter(shadowDraw);
+      assert.ok(color.length > 0 && shadow.length > 0, name + ' is drawn and casts a shadow');
+      for (const [pass, list, buffers] of [
+        ['colour', color, expected.color],
+        ['shadow', shadow, expected.shadow]
+      ])
+        for (const draw of list) {
+          const read = readOf(draw);
+          assert.deepEqual(
+            read.buffers.map(buffer => buffer.locations),
+            buffers,
+            name + ' ' + pass + ' pass reads these buffers'
+          );
+          assert.ok(read.buffers.length <= 4 && read.attributes <= DEFAULT_LIMITS.maxVertexAttributes, name);
+          // Every input the shader declares is fed, and each buffer the pipeline reads is bound in its slot.
+          assert.deepEqual(
+            read.buffers.flatMap(buffer => buffer.locations).sort((a, b) => a - b),
+            shaderInputs(draw.pipeline.vertex.module.code),
+            name + ' ' + pass + ' inputs'
+          );
+          assert.equal(draw.vertices.length, read.buffers.length, name + ' ' + pass + ' binds one buffer a slot');
+          assert.ok(
+            draw.vertices.every(buffer => buffer !== undefined),
+            name
+          );
+          assert.deepEqual(
+            read.buffers.map(buffer => buffer.instance),
+            buffers.map(locations => locations[0] === 8),
+            name + ' steps the last buffer by instance'
+          );
+        }
+    } finally {
+      renderer.dispose();
+    }
+  }
+  // The strides: 12 bytes of position, the surface attributes the geometry has, 32 bytes of joints and weights, and
+  // 64 bytes of matrix with 16 of colour and 48 of baked animation.
+  const strides = async mesh => {
+    const { canvas, device, draws } = gpuStandIn(t);
+    const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+    try {
+      const { scene, camera } = view(mesh);
+      renderer.render(scene, camera);
+      return readOf(draws[0]).buffers.map(buffer => buffer.stride);
+    } finally {
+      renderer.dispose();
+    }
+  };
+  assert.deepEqual(await strides(cases[1].mesh), [12, 20]);
+  assert.deepEqual(await strides(cases[4].mesh), [12, 60, 32, 80]);
+  assert.deepEqual(await strides(cases[5].mesh), [12, 60, 32, 128]);
+});
+
+test('VS02 a draw that reads more vertex buffers or attributes than the device allows is refused, naming the mesh and what it reads', async t => {
+  const material = fullMaterial();
+  const crowd = new InstancedMesh3D(fullGeometry(), material, 2, 4);
+  crowd.name = 'crowd';
+  crowd.setColorAt(0, 1, 0, 0, 1);
+  bindTwoBones(crowd);
+  const box = new Mesh3D(createBoxGeometry3D({}), createUnlitMaterial3D({}));
+  const { scene, camera } = view(crowd, box);
+  for (const [limits, message] of [
+    [{ maxVertexBuffers: 3, maxVertexAttributes: 16 }, /allows 3 buffers and 16 attributes/],
+    [{ maxVertexBuffers: 8, maxVertexAttributes: 12 }, /allows 8 buffers and 12 attributes/]
+  ]) {
+    const { canvas, device, submits } = gpuStandIn(t, limits);
+    const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+    try {
+      assert.throws(
+        () => renderer.render(scene, camera),
+        error =>
+          error instanceof World3DError &&
+          error.code === 'WORLD3D_BUDGET' &&
+          error.message.includes(
+            'mesh "crowd" reads 4 vertex buffers and 13 vertex attributes: position (position), surface (normal, uv, tangent, color, uv1), skin (joints, weights), instance (matrix, color)'
+          ) &&
+          message.test(error.message)
+      );
+      assert.equal(submits(), 0, 'nothing of the refused frame is submitted');
+      // The renderer goes on drawing what the device can draw.
+      scene.removeChild(crowd);
+      assert.equal(renderer.render(scene, camera), true);
+      assert.equal(submits(), 1);
+      scene.addChild(crowd);
+    } finally {
+      renderer.dispose();
+    }
+  }
+  // A mesh without a name is named by its id.
+  const unnamed = new Mesh3D(fullGeometry(), material);
+  bindTwoBones(unnamed);
+  const { canvas, device } = gpuStandIn(t, { maxVertexBuffers: 2, maxVertexAttributes: 16 });
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  try {
+    const lone = view(unnamed);
+    assert.throws(() => renderer.render(lone.scene, lone.camera), {
+      code: 'WORLD3D_BUDGET',
+      message: new RegExp('mesh #' + unnamed.id + ' reads 3 vertex buffers')
+    });
+  } finally {
+    renderer.dispose();
+  }
+});
+
+/** An attribute that counts how often its data is read. */
+class CountedAttribute extends Attribute3D {
+  reads = 0;
+  constructor(data, itemSize, normalized) {
+    super(data, itemSize, normalized);
+    const raw = this.data;
+    Object.defineProperty(this, 'data', {
+      get: () => {
+        this.reads++;
+        return raw;
+      }
+    });
+  }
+}
+
+test('VS03 a changed attribute is packed again alone, and positions are written without the surface', async t => {
+  const { canvas, device, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const count = 4;
+  const geometry = createGeometry3D({
+    positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0],
+    indices: [0, 1, 2, 0, 2, 3]
+  });
+  const normal = new CountedAttribute(new Float32Array(count * 3).fill(1), 3),
+    uv = new CountedAttribute(new Uint16Array([0, 0, 65535, 0, 65535, 65535, 0, 65535]), 2, true),
+    color = new CountedAttribute(new Float32Array(count * 3).fill(0.5), 3),
+    joints = new CountedAttribute(new Uint8Array(count * 4).fill(1), 4),
+    weights = new CountedAttribute(new Float32Array(count * 4).fill(0.25), 4);
+  // Weights that change often: the skin stream keeps its records from the first write.
+  weights.dynamic = true;
+  geometry.setAttribute('normal', normal).setAttribute('uv', uv).setAttribute('color', color);
+  geometry.setAttribute('joints', joints).setAttribute('weights', weights);
+  const material = createStandardMaterial3D({ vertexColors: true });
+  const mesh = new Mesh3D(geometry, material);
+  const { scene, camera } = view(mesh);
+  const position = geometry.getAttribute('position');
+  const reads = () => [normal, uv, color, joints, weights].map(attribute => attribute.reads);
+  /** The writes into vertex buffers since `from`. */
+  const since = from => writes.slice(from).filter(write => (write.buffer.usage & 32) !== 0);
+  try {
+    let mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const first = since(mark);
+    // Positions alone, 12 bytes a vertex; the surface record is a normal, a coordinate pair and an RGB colour, 32
+    // bytes; the skin record is four joints and four weights, 32 bytes.
+    const positionWrite = first.find(write => write.memory === position.data.buffer);
+    assert.ok(positionWrite, 'positions are written as they are');
+    const surfaceWrite = first.find(
+      write => write.bytes.byteLength === count * 32 && new Float32Array(write.bytes)[0] === 1
+    );
+    assert.ok(surfaceWrite, 'one surface record a vertex');
+    const surface = new Float32Array(surfaceWrite.bytes);
+    assert.deepEqual(
+      [...surface.subarray(8, 16)],
+      [1, 1, 1, 1, 0, 0.5, 0.5, 0.5],
+      'vertex 1: normal, normalized uv, colour'
+    );
+    const skinWrite = first.find(write => write !== surfaceWrite && write.bytes.byteLength === count * 32);
+    const skin = skinWrite.bytes;
+    assert.deepEqual([...new Uint32Array(skin, 0, 4)], [1, 1, 1, 1], 'joints stay integers');
+    assert.deepEqual([...new Float32Array(skin, 16, 4)], [0.25, 0.25, 0.25, 0.25]);
+    const surfaceBuffer = surfaceWrite.buffer,
+      skinBuffer = skinWrite.buffer,
+      positionBuffer = positionWrite.buffer;
+
+    // Nothing changed: nothing is packed or written.
+    let before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(since(mark), []);
+    assert.deepEqual(reads(), before);
+
+    // Moved positions are written alone; the surface and skin streams are not packed again.
+    position.data[3] = 2;
+    position.touch();
+    before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(
+      since(mark).map(write => write.buffer),
+      [positionBuffer]
+    );
+    assert.deepEqual(reads(), before);
+
+    // The first change of a geometry that never changed packs its stream whole, since its records were not kept.
+    color.data.fill(0.25);
+    color.touch();
+    before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(
+      since(mark).map(write => write.buffer),
+      [surfaceBuffer]
+    );
+    assert.deepEqual(
+      reads().map((value, i) => value - before[i]),
+      [1, 1, 1, 0, 0]
+    );
+    // From then on the records are kept, and a change packs only the attribute that changed.
+    color.data.fill(0.75);
+    color.touch();
+    before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const recolored = since(mark);
+    assert.deepEqual(
+      recolored.map(write => write.buffer),
+      [surfaceBuffer]
+    );
+    assert.deepEqual(
+      reads().map((value, i) => value - before[i]),
+      [0, 0, 1, 0, 0]
+    );
+    assert.deepEqual([...new Float32Array(recolored[0].bytes).subarray(8, 16)], [1, 1, 1, 1, 0, 0.75, 0.75, 0.75]);
+
+    // An attribute marked dynamic keeps its stream's records from the first write, so its first change packs it alone.
+    weights.data.fill(0.5);
+    weights.touch();
+    before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const reweighted = since(mark);
+    assert.deepEqual(
+      reweighted.map(write => write.buffer),
+      [skinBuffer]
+    );
+    assert.deepEqual(
+      reads().map((value, i) => value - before[i]),
+      [0, 0, 0, 0, 1]
+    );
+    assert.deepEqual([...new Uint32Array(reweighted[0].bytes, 0, 8)].slice(0, 4), [1, 1, 1, 1]);
+    assert.deepEqual([...new Float32Array(reweighted[0].bytes, 16, 4)], [0.5, 0.5, 0.5, 0.5]);
+
+    // A replaced attribute of the same layout is packed again by its identity, even at the same version.
+    const second = new CountedAttribute(new Uint16Array(count * 2), 2, true);
+    assert.equal(second.version, uv.version);
+    geometry.setAttribute('uv', second);
+    const secondReads = second.reads;
+    before = reads();
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const replaced = since(mark);
+    assert.deepEqual(
+      replaced.map(write => write.buffer),
+      [surfaceBuffer]
+    );
+    assert.deepEqual([...new Float32Array(replaced[0].bytes).subarray(8, 16)], [1, 1, 1, 0, 0, 0.75, 0.75, 0.75]);
+    assert.equal(second.reads - secondReads, 1);
+    assert.deepEqual(reads(), before, 'the other attributes are not read');
+
+    // Removing an attribute changes the record: the stream is packed whole into the new layout.
+    geometry.removeAttribute('color');
+    mark = writes.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const narrowed = writes.slice(mark).filter(write => write.buffer === surfaceBuffer);
+    assert.equal(narrowed.length, 1);
+    assert.equal(narrowed[0].bytes.byteLength, count * 20, 'a normal and a coordinate pair a vertex');
+  } finally {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
