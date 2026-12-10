@@ -4,17 +4,17 @@
     "caseId": "B00-black-white",
     "pointId": "wx0.5-wy0.5",
     "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
-    "from": "void main() {\n    // One fixed program: a solid draw takes this branch without fetching a page.\n    if (pageExecution.z == 0u) { fragmentColor = tinted(vec4(1.0)); }\n    else { fragmentColor = tinted(sampled(vertexUV)); }\n}",
-    "to": "vec3 wrongEncode(vec3 value) {\n    return mix(12.92 * value, 1.055 * pow(value, vec3(1.0 / 2.4)) - vec3(0.055),\n        greaterThan(value, vec3(0.0031308)));\n}\nvec4 encodedTap(ivec2 index) {\n    vec4 value = regionTap(index); return vec4(wrongEncode(value.rgb), value.a);\n}\nvoid main() {\n    if (pageExecution.z == 0u) { fragmentColor = tinted(vec4(1.0)); }\n    else if (packedTurnDomain.w == 1u || samplerPolicy.z == 0u) { fragmentColor = tinted(sampled(vertexUV)); }\n    else {\n        vec2 q = vertexUV * vec2(logicalTrim.xy) - vec2(0.5);\n        ivec2 base = ivec2(floor(q)); vec2 weight = fract(q);\n        vec4 encodedAverage = mix(mix(encodedTap(base), encodedTap(base + ivec2(1, 0)), weight.x),\n            mix(encodedTap(base + ivec2(0, 1)), encodedTap(base + ivec2(1, 1)), weight.x), weight.y);\n        fragmentColor = tinted(vec4(decoded(encodedAverage.rgb), encodedAverage.a));\n    }\n}",
-    "implementation": "For the opaque black/white witness, re-encode each decoded canonical tap, interpolate encoded RGB, then decode once. Retain the original alternate path so required sampler bindings remain live.",
+    "from": "void main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = sampled(vertexUV);",
+    "to": "vec3 wrongEncode(vec3 value) {\n    return mix(12.92 * value, 1.055 * pow(value, vec3(1.0 / 2.4)) - vec3(0.055),\n        greaterThan(value, vec3(0.0031308)));\n}\nvec4 encodedTap(ivec2 index) {\n    vec4 value = regionTap(index); return vec4(wrongEncode(value.rgb), value.a);\n}\nvec4 encodedAverage(vec2 coordinate) {\n    vec2 extent = vec2(logicalTrim.xy);\n    vec2 q = clamp(coordinate * extent, vec2(0.0), extent) - vec2(0.5);\n    ivec2 base = ivec2(floor(q)); vec2 weight = fract(q);\n    vec4 average = mix(mix(encodedTap(base), encodedTap(base + ivec2(1, 0)), weight.x),\n        mix(encodedTap(base + ivec2(0, 1)), encodedTap(base + ivec2(1, 1)), weight.x), weight.y);\n    return vec4(decoded(average.rgb), average.a);\n}\nvoid main() {\n    // Derivatives are taken here, where every fragment of the draw runs: the block is the same for all of them.\n    vec2 extent = domain.w == 1u ? vec2(pageOfRegion.yz) : vec2(logicalTrim.xy);\n    vec2 texels = vertexUV * extent;\n    float rho = max(length(dFdx(texels)), length(dFdy(texels)));\n    vec4 value = sampled(vertexUV);\n    if (domain.w == 0u && samplerPolicy.z != 0u) { value = encodedAverage(vertexUV); }",
+    "implementation": "For a linear region draw, re-encode each decoded canonical tap, interpolate the encoded RGB, then decode once. The original sampling still runs first, so every page sampler stays live and derivatives stay in uniform control flow.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 8384,
-      "sha256": "a39745b830ab87b305ebf44148e08d214a47e294f92e0847d4cf8f15e198a6b6"
+      "bytes": 31127,
+      "sha256": "371eb25eda839fec66417549bdea582de71f0a39a38420cc262d220bfe402e44"
     }
   },
   {
@@ -22,17 +22,17 @@
     "caseId": "A01-alpha-flat",
     "pointId": "nongray-a255",
     "file": "packages/engine/dist/rendering/sharedColor2D.js",
-    "from": "a * decodeSharedSRGB(source[offset + channel] / 255)",
-    "to": "a * (source[offset + channel] / 255)",
-    "implementation": "Omit source sRGB decode while retaining source alpha, encoding, cap and all other channel operations.",
+    "from": "Math.floor(255 * encodeSharedSRGB(a * decodeSharedSRGB(code / 255)) + 0.5)",
+    "to": "Math.floor(255 * encodeSharedSRGB(a * (code / 255)) + 0.5)",
+    "implementation": "Omit the source sRGB decode in the premultiplied page table while retaining source alpha, encoding, cap and all other channel operations.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 2455,
-      "sha256": "4e3c221cb075be46b90454719c04f3886bed2dd10fd048bdef5273ebda7962b0"
+      "bytes": 9764,
+      "sha256": "08151168dc00eb51a08fdfee8e4fee22806fe28be454d479d631df84b1e4332d"
     },
     "changed": {
-      "bytes": 2439,
-      "sha256": "fcf80efd53635df7f7fd776c95b8489bbf86b27b2788076b8733efb2b2b32077"
+      "bytes": 9748,
+      "sha256": "34c67f64a8f8a1d69c61031a84d8498c5bb07eec3d95a66f9baaba7645c2cb65"
     }
   },
   {
@@ -41,16 +41,16 @@
     "pointId": "dark-only-black",
     "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
     "from": "(vec3(a) - v) * materialDark.rgb",
-    "to": "(vec3(a) - v) * (viewportOpacity.z < 0.0 ? materialDark.rgb : vec3(0.0))",
-    "implementation": "Omit only material dark on admitted nonnegative opacity; the impossible negative-opacity branch keeps the uniform active so linked ABI qualification remains meaningful.",
+    "to": "(vec3(a) - v) * (viewport.z < 0.0 ? materialDark.rgb : vec3(0.0))",
+    "implementation": "Omit only material dark. The third value of viewport is always zero, so the impossible negative branch keeps the block member referenced and the linked block layout the Host qualifies unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7750,
-      "sha256": "ee235d299a0f21401211d6d7a7f143723dd0b95e8212b9fa2a81e33ec3a0334d"
+      "bytes": 30352,
+      "sha256": "8940e9edbbebb5a4d9e26200fdbab764bdef266f3001be3563ac0374e1f18128"
     }
   },
   {
@@ -63,12 +63,12 @@
     "implementation": "Apply sampled alpha to already premultiplied RGB a second time; keep output alpha unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7714,
-      "sha256": "ed784da43a5d2a7bf2a90ab45f05ac8d60a6508a57474bd315efdeea0c6f2c6f"
+      "bytes": 30323,
+      "sha256": "d9b250a609400c58c7a37348f4003c0d606ac14165d31dc4e12dbaedac5e9fa0"
     }
   },
   {
@@ -76,17 +76,17 @@
     "caseId": "C00-singleton-trim",
     "pointId": "single-bounded-left",
     "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
-    "from": "* (coverage.x * coverage.y);",
-    "to": "* 1.0;",
-    "implementation": "Omit bounded-region virtual trim coverage after the content sample.",
+    "from": ", true, uvec2(0u)) * (coverage.x * coverage.y);",
+    "to": ", true, uvec2(0u)) * 1.0;",
+    "implementation": "Omit bounded-region virtual trim coverage after the content sample of the exact sampling program; the hardware-sampled program is not used by the default Host and keeps its coverage.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7688,
-      "sha256": "9b6442337d4c618d1d6d7f78f796d9e56ce236b9561be6dfc1144e66870131df"
+      "bytes": 30297,
+      "sha256": "9fc460b676fd293c553e3e19b0e747ce7356f266b890d01883492ac32470d5b2"
     }
   },
   {
@@ -99,12 +99,12 @@
     "implementation": "Use logical edge coordinates as continuous content coordinates, exposing the blue page neighbor at the selected untrimmed red-region edge.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7660,
-      "sha256": "df46e27e2e07d3de64924d1c800a6ef79c04127ed4c4d6d507cb86987fc0c1b4"
+      "bytes": 30269,
+      "sha256": "e4c2e403d2ff05bb2fb01af203660e9d32284554e6071799bdb3901898200aa0"
     }
   },
   {
@@ -112,17 +112,17 @@
     "caseId": "F02-order-and-factor",
     "pointId": "factor-transparent-white",
     "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
-    "from": "case 'multiply-factor': return [774, 771, 1, 771];",
-    "to": "case 'multiply-factor': return [1, 771, 1, 771];",
+    "from": "case 'multiply-factor':\n            return [774, 771, 1, 771];",
+    "to": "case 'multiply-factor':\n            return [1, 771, 1, 771];",
     "implementation": "Replace the factor-multiply source factor with one, yielding source-over for the selected opaque-white layers over transparent black.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7708,
-      "sha256": "8d7ed5fb6f7a417282b8201f44fcfa7c9c8d24635b6fd7c294cb47d9f47115ac"
+      "bytes": 30317,
+      "sha256": "0eab262d58382c9f632ad21845b477fbe50f76a6e49db238ba11b16578082fd4"
     }
   },
   {
@@ -135,30 +135,30 @@
     "implementation": "Output encoded internal PMA RGB instead of the transparent canvas resolve; retain alpha.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 7710,
-      "sha256": "023fd410c2da53495c3ec8c960718e51aeb9ea5f222b5f81ac8bdad134b0fb71"
+      "bytes": 30319,
+      "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
     },
     "changed": {
-      "bytes": 7702,
-      "sha256": "b08e973715d0d3b6cd18a205d1b762a3567c1721ffc8181e77d96e3ca4a50186"
+      "bytes": 30311,
+      "sha256": "cecb4c37587de8405c0e232e555eb1334d8f06a303fd2db49bad363c225e55c4"
     }
   },
   {
-    "id": "N09-b1-decode-after-interpolation",
-    "caseId": "G00-linear-b1-ui0",
+    "id": "N09-world3d-flat-vertex-color",
+    "caseId": "G00-world3d-layers0",
     "pointId": "p0",
-    "file": "packages/engine/dist/web/sharedWebGL2Scene.js",
-    "from": "export const SHARED_GL_SCENE_VERTEX = `#version 300 es\nprecision highp float;\nprecision highp int;\nlayout(location = 0) in vec3 aPosition;\nlayout(location = 1) in vec3 aLinearColor;\nlayout(std140) uniform SceneDraw {\n    mat4 uMVP;\n};\nout highp vec3 vLinearColor;\nvoid main() {\n    vec4 clip = uMVP * vec4(aPosition, 1.0);\n    gl_Position = vec4(clip.xy, 2.0 * clip.z - clip.w, clip.w);\n    vLinearColor = aLinearColor;\n}\n`;\n// Linear opaque RGB is encoded by the SRGB8_ALPHA8 working attachment on each write.\n// Final canvas transfer is the Host's single shared resolve, never another scene resolve.\nexport const SHARED_GL_SCENE_FRAGMENT = `#version 300 es\nprecision highp float;\nprecision highp int;\nin highp vec3 vLinearColor;\nlayout(location = 0) out vec4 outColor;\nvoid main() {\n    outColor = vec4(vLinearColor, 1.0);\n}\n`;\n",
-    "to": "export const SHARED_GL_SCENE_VERTEX = `#version 300 es\nprecision highp float;\nprecision highp int;\nlayout(location = 0) in vec3 aPosition;\nlayout(location = 1) in vec3 aLinearColor;\nlayout(std140) uniform SceneDraw {\n    mat4 uMVP;\n};\nout highp vec3 vLinearColor;\nvoid main() {\n    vec4 clip = uMVP * vec4(aPosition, 1.0);\n    gl_Position = vec4(clip.xy, 2.0 * clip.z - clip.w, clip.w);\n    vLinearColor = mix(12.92 * aLinearColor,\n        1.055 * pow(aLinearColor, vec3(1.0 / 2.4)) - vec3(0.055),\n        greaterThan(aLinearColor, vec3(0.0031308)));\n}\n`;\n// Linear opaque RGB is encoded by the SRGB8_ALPHA8 working attachment on each write.\n// Final canvas transfer is the Host's single shared resolve, never another scene resolve.\nexport const SHARED_GL_SCENE_FRAGMENT = `#version 300 es\nprecision highp float;\nprecision highp int;\nin highp vec3 vLinearColor;\nlayout(location = 0) out vec4 outColor;\nvoid main() {\n    outColor = vec4(mix(vLinearColor / 12.92,\n        pow((vLinearColor + vec3(0.055)) / 1.055, vec3(2.4)),\n        greaterThan(vLinearColor, vec3(0.04045))), 1.0);\n}\n`;\n",
-    "implementation": "One contiguous scene vertex/fragment declaration span substitutes encoded interpolation: re-encode the decoded f32 vertices, then decode fragment RGB. Projection, depth mapping and linked block layout remain unchanged.",
+    "file": "packages/engine/dist/web/world3d/shaders3D.js",
+    "from": "        vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            FRAGMENT_SOURCE.replace('/*CUSTOM_FRAGMENT*/', () => customFragment)",
+    "to": "        vertex: header + VERTEX_SOURCE.replace('\\nout vec4 vColor;\\n', '\\nflat out vec4 vColor;\\n').replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            FRAGMENT_SOURCE.replace('\\nin vec4 vColor;\\n', '\\nflat in vec4 vColor;\\n').replace('/*CUSTOM_FRAGMENT*/', () => customFragment)",
+    "implementation": "Declare the vertex color varying of the World3D WebGL2 material shader flat in both stages, where the one builder assembles them, so every fragment of a triangle takes the provoking vertex color instead of the barycentric blend. GLSL ES 3.00 requires the two declarations to match. A WebGL2 context takes the last vertex as provoking, not the first as the WebGPU control does; vertices 0 and 2 of the near triangle share red code 32, so the assigned red witness and its margin of 91 hold either way.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 6335,
-      "sha256": "2b15e7eda79f6ec6f79d09fe5196a5454b3593d101781f32e59cc492e8e9279b"
+      "bytes": 39802,
+      "sha256": "84474be467b1f3c5d6a9d054a5415c401a7a64dae5536c8d9feb5553cd77ded0"
     },
     "changed": {
-      "bytes": 6591,
-      "sha256": "7867fa68b1b7b97ae3531338646775dd28fa63e4b8e2342b5e53f63ea19127d7"
+      "bytes": 39922,
+      "sha256": "ac486259199713e7ffc7126af97c8ea7f531541f334932f2dd16abe06627f40c"
     }
   },
   {
@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "sha256": "3f2489e7d215299a467e387ee1e66311722939c17c55f6abcb108f15a3e9624e",
-      "bytes": 91664
+      "bytes": 124796,
+      "sha256": "fb491f0d0a94ab77c6b22fd62c79d0440f64d5feef9f8d33decc968ee697cc88"
     },
     "changed": {
-      "sha256": "62c9d562cc8ab83ceadb6e66a3981adc517dc8742e3dda7e7ca06ba55649703c",
-      "bytes": 91643
+      "bytes": 124775,
+      "sha256": "3d957fcacf267f45873fffe082cf604dec046b9e179e5078f472f0b4a86ad61a"
     }
   },
   {
@@ -207,17 +207,17 @@
     "caseId": "F02-order-and-factor",
     "pointId": "A-B-A",
     "file": "packages/engine/dist/rendering/preparedSharedBatches2D.js",
-    "from": "const plan = { draws: [], logicalDraws: input, logicalSpans: [], bytes: 0, released: false, transferred: false };",
-    "to": "input = [...input].sort((a, b) => 'barrier' in a || 'barrier' in b ? 0 : (a.prepared.pageIndex ?? -1) - (b.prepared.pageIndex ?? -1));\n    const plan = { draws: [], logicalDraws: input, logicalSpans: [], bytes: 0, released: false, transferred: false };",
+    "from": "export function prepareSharedBatches2D(input, maxBufferSize, scratch, kept, pageLimit = SHARED_BATCH_PAGES_2D) {\n    const plan = {",
+    "to": "export function prepareSharedBatches2D(input, maxBufferSize, scratch, kept, pageLimit = SHARED_BATCH_PAGES_2D) {\n    input = [...input].sort((a, b) => 'barrier' in a || 'barrier' in b ? 0 : (a.prepared.pageIndex ?? -1) - (b.prepared.pageIndex ?? -1));\n    const plan = {",
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 3326,
-      "sha256": "6690664da548935ae8a9406436b5719ea6a8681b00c16d788914bba38c3eb036"
+      "bytes": 12185,
+      "sha256": "078eab3ac898b04ffa801fd8e2f71c3b5d4a5ee490e842a331e8fb8721907812"
     },
     "changed": {
-      "bytes": 3465,
-      "sha256": "e8e489ede59fb68800eeecf763df7a4ee3d0334c3d21e6bda1215cafe03a1a9c"
+      "bytes": 12324,
+      "sha256": "e3de72cbb1c5e4ba81cb10c2b53780046ad9d748ff2295a1c36ce289445a1677"
     }
   }
 ]

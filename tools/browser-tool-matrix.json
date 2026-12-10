@@ -12,6 +12,11 @@
       "channel": true
     },
     {
+      "id": "shared-webgl2",
+      "script": "tools/verify-shared-webgl2.mjs",
+      "channel": true
+    },
+    {
       "id": "resource-recovery",
       "script": "tools/verify-resource-recovery.mjs",
       "channel": true

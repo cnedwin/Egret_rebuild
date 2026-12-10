@@ -149,6 +149,118 @@ function sharedCompletion(receipt,output){
  return {status:receipt.status,browser:receipt.browser,playwright:receipt.playwright};
 }
 
+// The WebGL2 counterpart runs the same thirty cases. Its controls are anchored on WebGL2 emissions; N10 checks the
+// readback row order the GL Host normalizes, where the WebGPU control swaps the storage channels.
+const sharedGLControls=[...sharedControls.slice(0,9),['N10-GL-row-normalization-omitted','A00-endpoints','red',0],sharedControls[10]];
+// A software rasterizer is the GL counterpart of a WebGPU fallback adapter; the window refuses it, and so does this reader.
+const softwareGLRenderer=/SwiftShader|Basic Render Driver|llvmpipe|softpipe/i;
+function sharedWebGL2Completion(receipt,output){
+ const need=(value,label)=>{if(!value)throw Error('Incomplete shared WebGL2 receipt: '+label);};
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const empty=value=>Array.isArray(value)&&value.length===0;
+ const pin=value=>Number.isSafeInteger(value?.bytes)&&value.bytes>0&&/^[a-f0-9]{64}$/.test(value.sha256);
+ const artifact=(value,name)=>{
+  need(value?.name===name&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(name)&&pin(value),'artifact identity');
+  const actual=fingerprintFile(output,name);need(actual.bytes===value.bytes&&actual.sha256===value.sha256,'artifact changed: '+name);
+ };
+ const manifest=JSON.parse(fs.readFileSync(new URL('./shared-rendering/native-cases.json',import.meta.url),'utf8'));
+ const controls=JSON.parse(fs.readFileSync(new URL('./shared-rendering/gl-native-controls.json',import.meta.url),'utf8'));
+ need(same(manifest.cases.map(row=>row.id),sharedCaseIds)&&manifest.cases.reduce((n,row)=>n+row.points.length,0)===321,'fixed cases');
+ need(same(controls.map(row=>[row.id,row.caseId,row.pointId]),sharedGLControls.map(row=>row.slice(0,3))),'fixed controls');
+ const schedule=sharedCaseIds.map(id=>['positive',id]);
+ for(const [id,caseId] of sharedGLControls)schedule.push(['baseline-'+id,caseId],[id,caseId],['restored-'+id,caseId]);
+ need(receipt.schemaVersion===1&&receipt.status==='PASS'&&isAllowedNode(receipt.node)&&isAllowedPlaywright(receipt.playwright)&&typeof receipt.browser==='string'&&receipt.browser.length>0,'environment/status');
+ need(receipt.launch?.channel===matrix.channel&&receipt.launch.headless===true&&receipt.launch.deviceScaleFactor===1&&empty(receipt.launch.additionalFlags),'launch');
+ need(same(receipt.counts,{cases:30,points:321,channels:1236,bleeds:104,controls:11}),'counts');
+ need(empty(receipt.errors)&&empty(receipt.cleanupFailures)&&receipt.browserClosed===true&&receipt.serverClosed===true
+  &&receipt.identitiesStable===true&&receipt.artifactsStable===true&&!receipt.eventOverflow,'errors/retirement/identity');
+ need(Array.isArray(receipt.requests)&&receipt.requests.length>0&&receipt.requests.every(row=>row.status===200),'requests');
+ need(Array.isArray(receipt.runs)&&same(receipt.runs.map(row=>[row.mode,row.caseId]),schedule),'63-run schedule');
+ need(Array.isArray(receipt.controls)&&same(receipt.controls.map(row=>row.id),sharedGLControls.map(row=>row[0])),'11 assigned controls');
+ artifact(receipt.input,'input-closure.json');
+ // The GL Host reports its context generation as well; every case runs one generation and retires every pooled page.
+ function idle(value,closed){
+  const host=value?.hostStatus,shared=value?.sharedStatus;
+  need(host?.state===(closed?'closed':'active')&&host.generation===1&&host.generationFailure===null&&host.lastSerial===1
+   &&host.pendingFrames===0&&host.pendingUploadBytes===0&&host.pendingReadbackBytes===0&&host.firstFailure===null
+   &&host.callbackFailureCount===0&&host.lastCallbackFailure===null&&host.cleanupOutcome===(closed?'safe':'not-started'),'Host pending/cleanup');
+  const r=shared?.retention;
+  need(shared?.pendingGeometryBytes===0&&shared.pendingColorBytes===0&&shared.pendingCanonicalBytes===0&&same(shared.host,host)
+   &&r&&r.reservedBytes===0&&r.reservedEntries===0&&r.unknownBytes===0&&r.unknownEntries===0&&r.unknownNativeBytes===0&&r.unknownNativeObjects===0
+   &&(!closed||r.idleBytes===0&&r.idleEntries===0),'shared pending/retention');
+ }
+ // A G case draws through the World3D WebGL2 renderer on the case's own context: the two meshes and every screen layer
+ // are submitted, nothing is culled, no GL error is raised, and every resource and the renderer are retired.
+ function world3d(native,def){
+  const w=def.world3d,layers=w.layers.length,cleanup=native.cleanup;
+  need(native.kind==='world3d'&&empty(native.rendererContextLost)&&empty(native.glErrors)
+   &&same(native.beforeObservation,{rendererContextLost:0,contextEvents:0,glErrors:0}),'World3D native errors');
+  need(same(native.inputs?.meshes?.map(row=>[row.id,row.renderOrder]),w.meshes.map(row=>[row.id,row.renderOrder]))
+   &&same(native.inputs.layers?.map(row=>[row.id,row.rgba,row.opacity,row.renderOrder]),w.layers.map(row=>[row.id,row.rgba,row.opacity,row.renderOrder])),'World3D inputs');
+  const info=native.render?.targetInfo;
+  need(same(native.render?.target,w.renderer.target)&&info?.frame===1&&info.drawCalls===2+layers&&info.triangles===2+2*layers&&info.culled===0,'World3D target draw');
+  const labels=['material',...w.meshes.map(row=>'geometry:'+row.id),...w.layers.map(row=>'layer:'+row.id),'target'];
+  need(cleanup?.resourcesDisposed===true&&same(cleanup.resources?.map(row=>row.label),labels)&&cleanup.resources.every(row=>row.disposed===true)
+   &&cleanup.rendererDisposed===true&&empty(cleanup.pendingActors)&&empty(cleanup.failures),'World3D retirement');
+ }
+ for(const [index,row] of receipt.runs.entries()){
+  const def=manifest.cases.find(value=>value.id===row.caseId),native=row.native,cleanup=native?.cleanup;
+  const assigned=sharedGLControls.find(value=>value[0]===row.mode);
+  need(row.contextClosed===true&&row.failure===null&&empty(row.errors),'run/context failure');
+  need(native?.caseId===row.caseId&&native.status==='COMPLETE'&&native.failure===null&&native.contextAcquired===true
+   &&native.observationRetained===true&&native.overflow===false&&empty(native.contextEvents),'actual native completion');
+  const unmasked=native.context?.unmasked;
+  need(typeof unmasked?.renderer==='string'&&unmasked.renderer.length>0&&!softwareGLRenderer.test(unmasked.renderer),'hardware WebGL renderer');
+  if(def.world3d)world3d(native,def);
+  else{
+   need(empty(native.hostDiagnostics)&&empty(native.engineDiagnostics),'Host diagnostics');
+   need(cleanup?.scopeClosed===true&&cleanup.engineClosed===true&&cleanup.hostClosed===true
+    &&empty(cleanup.pendingActors)&&empty(cleanup.failures),'native retirement');
+   idle(native.beforeObservation,false);idle(cleanup,true);
+   const regions=[...new Set(def.draws.map(draw=>draw.regionId).filter(id=>id!==undefined))];
+   need(same(native.inputs?.regions?.map(value=>value.id),regions)&&same(cleanup.textures?.map(value=>value.id),regions)
+    &&cleanup.textures.every(value=>value.disposed===true&&value.providerDisposals===1),'resource retirement');
+   need(native.frame?.frameId===1&&native.frame.profile==='egret.shared-frame2d/1'&&native.frame.width===256
+    &&native.frame.height===256&&native.frame.outputAlpha===def.outputAlpha,'captured frame');
+  }
+  need(Array.isArray(row.observations)&&row.observations.length===1,'one raw observation');
+  const observation=row.observations[0],readback=observation.readback;
+  need(readback?.width===256&&readback.height===256&&readback.format==='rgba8unorm'&&readback.colorSpace==='srgb'
+   &&readback.alphaMode===def.outputAlpha&&(def.world3d?readback.sourceFormat==='srgb8-alpha8'&&readback.renderFrame===1
+    :readback.serial===1&&readback.frameId===native.frame.frameId&&readback.sourceFormat==='rgba8unorm'),'readback');
+  const prefix=String(index+1).padStart(3,'0')+'-'+row.mode+'-'+row.caseId;
+  need(observation.raw?.bytes===262144,'raw extent');artifact(observation.raw,prefix+'.rgba');
+  need(Array.isArray(observation.pngs)&&observation.pngs.length===2,'background screenshots');
+  for(const [i,color] of ['black','white'].entries())artifact(observation.pngs[i],prefix+'-'+color+'.png');
+  const raw=fs.readFileSync(path.join(output,observation.raw.name));
+  need(Array.isArray(observation.samples)&&same(observation.samples.map(value=>value.id),def.points.map(value=>value.id)),'named samples');
+  for(const [i,sample] of observation.samples.entries()){
+   const point=def.points[i],offset=4*(point.y*256+point.x),actual=[...raw.subarray(offset,offset+4)];
+   const differences=actual.map((value,channel)=>Math.abs(value-point.expectedRGBA[channel]));
+   const failed=point.channels.filter(channel=>differences[channel]>point.tolerance[channel]);
+   const bleed=point.bleed?actual[point.bleed.channel]>point.bleed.max:false;
+   need(same(sample.actual,actual)&&same(sample.expected,point.expectedRGBA)&&same(sample.tolerance,point.tolerance)
+    &&same(sample.channels,point.channels)&&same(sample.differences,differences)&&same(sample.failedChannels,failed)
+    &&sample.bleedFailure===bleed&&sample.coverageOnly===(point.coverageOnly===true)&&sample.pass===(!failed.length&&!bleed),'raw sample result');
+  }
+  need(Array.isArray(observation.representationFailures)&&observation.pass===(observation.samples.every(value=>value.pass)&&!observation.representationFailures.length),'observation result');
+  if(assigned){const sample=observation.samples.find(value=>value.id===assigned[2]);need(observation.pass===false&&sample?.failedChannels.includes(assigned[3]),'assigned numeric channel');}
+  else need(observation.pass===true&&empty(observation.representationFailures),'healthy baseline/restoration');
+ }
+ // The collector owns source-bound mutation: it served the changed module only after its reviewed pins held. The
+ // receipt names the reviewed control and original emission, and keeps the changed module it served.
+ for(const [index,row] of receipt.controls.entries()){
+  const [id,,point,channel]=sharedGLControls[index],control=controls[index];
+  const assigned=receipt.runs[30+3*index+1].observations[0].samples.find(value=>value.id===point);
+  need(row.witness===point&&row.channel===channel&&same(row.observed,assigned.actual)&&row.baseline===true&&row.restored===true
+   &&row.assignedFailure===true&&row.file===control.file&&row.from===control.from&&row.to===control.to
+   &&row.original?.bytes===control.original.bytes&&row.original.sha256===control.original.sha256&&row.original.sha256!==row.changed?.sha256
+   &&row.observedDifference===assigned.differences[channel]&&row.observedDifference>row.tolerance,'control evidence');
+  artifact(row.changed,id+'-module.js');
+ }
+ return {status:receipt.status,browser:receipt.browser,playwright:receipt.playwright};
+}
+
 const recoveryCases=[{id:'C01-gl-primary',backend:'gl',mode:'sustained'},{id:'C02-gpu-primary',backend:'gpu',mode:'sustained'},
  {id:'C03-gpu-borrowed',backend:'gpu',mode:'borrowed-retained'},{id:'C04-gl-loss-close',backend:'gl',mode:'loss-close'},
  {id:'C05-gl-restore-close',backend:'gl',mode:'restore-close'},{id:'C06-gpu-loss-close',backend:'gpu',mode:'loss-close'},
@@ -241,6 +353,7 @@ export function readCompletion(suite,output,stdout,{headless=false}={}){
  if(typeof headless!=='boolean')throw Error('The requested launch mode must be a boolean');
  if(suite==='resource-recovery')return resourceRecoveryCompletion(output,headless);
  if(suite==='shared-webgpu')return sharedCompletion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
+ if(suite==='shared-webgl2')return sharedWebGL2Completion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
  throw Error('Unknown completion suite');
 }
 
