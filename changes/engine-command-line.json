@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "One egret command serves, builds, exports and checks, with a JSON result",
+    "body": "`node tools/egret.mjs` adds `serve`, `build`, `export <web|wechat|douyin|android|ios|harmonyos>` and `doctor` to the guide commands. Each hands its work to the script that already does it: the example server, the package build, the Wing, WeChat and runtime SDK exporters, and the environment doctor. A target with no exporter for the folder fails as not available (exit code 3) with the reason. With `--json`, every command prints one result object with its outputs and coded diagnostics; exit codes are 0 done, 1 failed, 2 usage error and 3 not available. The repository's private manifest declares `egret` as a bin, so `npm link` puts it on the path; the published packages are unchanged. Wing's MCP server, run from a checkout, adds `wing_build_engine`, `wing_export_project` and `wing_doctor`, which call the same functions, and its tool descriptions no longer name engine 7.0.6. See [the engine command line](docs/engine-command-line.md)."
+  },
+  "zh": {
+    "title": "统一的 egret 命令可启动服务、构建、导出和检查，并输出 JSON 结果",
+    "body": "`node tools/egret.mjs` 在指南类命令之外新增 `serve`、`build`、`export <web|wechat|douyin|android|ios|harmonyos>` 和 `doctor`。每个命令都把工作交给已有的脚本：示例服务器、包构建、Wing、微信与运行时 SDK 导出器，以及环境检查工具。对于没有相应导出器的文件夹，目标以“不可用”失败（退出码 3）并说明原因。加上 `--json` 后，每个命令只输出一个结果对象，包含输出路径和带代码的诊断；退出码 0 为完成、1 为失败、2 为用法错误、3 为不可用。仓库的私有清单把 `egret` 声明为 bin，运行 `npm link` 即可加入命令路径；已发布的包保持不变。从仓库运行的 Wing MCP 服务新增 `wing_build_engine`、`wing_export_project` 和 `wing_doctor`，调用相同的函数；工具说明不再提及引擎 7.0.6。详见[引擎命令行](docs/engine-command-line.md)。"
+  }
+}
