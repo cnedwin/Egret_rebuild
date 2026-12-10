@@ -168,7 +168,8 @@ test('IQ05 levels are all chosen one way, take valid shares and need a camera fo
   const lod = new Lod3D().addScreenLevel(new Object3D(), 1);
   assert.throws(() => lod.addLevel(new Object3D(), 10), invalid);
   assert.throws(() => new Lod3D().addLevel(new Object3D()).addScreenLevel(new Object3D(), 0.5), invalid);
-  for (const share of [0, -0.5, Number.NaN, Infinity, '0.5']) assert.throws(() => lod.addScreenLevel(new Object3D(), share), invalid);
+  for (const share of [0, -0.5, Number.NaN, Infinity, '0.5'])
+    assert.throws(() => lod.addScreenLevel(new Object3D(), share), invalid);
   assert.equal(lod.levels.length, 1, 'a refused level is not added');
   lod.addScreenLevel(new Object3D(), 0.2);
   lod.updateWorldMatrix();
@@ -183,15 +184,14 @@ test('IQ06 clones and saved scenes keep the screen shares, the radius and the ba
     material = createUnlitMaterial3D({});
   try {
     const scene = new Scene3D();
-    const lod = new Lod3D().addScreenLevel(new Mesh3D(geometry, material), 1).addScreenLevel(new Mesh3D(geometry, material), 0.25);
+    const lod = new Lod3D()
+      .addScreenLevel(new Mesh3D(geometry, material), 1)
+      .addScreenLevel(new Mesh3D(geometry, material), 0.25);
     lod.radius = 2;
     lod.hysteresis = 0.2;
     scene.addChild(lod);
     const copy = lod.clone();
-    assert.deepEqual(
-      [copy.levels.map(level => level.screenSize), copy.radius, copy.hysteresis],
-      [[1, 0.25], 2, 0.2]
-    );
+    assert.deepEqual([copy.levels.map(level => level.screenSize), copy.radius, copy.hysteresis], [[1, 0.25], 2, 0.2]);
     const restored = deserializeScene3D(JSON.parse(JSON.stringify(serializeScene3D(scene))));
     try {
       const again = restored.root.children[0];
@@ -497,13 +497,17 @@ test('IQ08 WebGPU: a cut-out material spreads its edge over the samples of a mul
   const leaves = createStandardMaterial3D({ alphaMode: 'mask', alphaCutoff: 0.4 });
   const { scene, camera, dispose } = cutOutScene(leaves);
   const target = new RenderTarget3D(8, 8);
-  const masked = kind => pipelines.filter(pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/' + kind + '/'));
+  const masked = kind =>
+    pipelines.filter(pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/' + kind + '/'));
   try {
     assert.equal(renderer.render(scene, camera), true);
     const [color] = masked('canvas');
     assert.deepEqual(color.multisample, { count: 4, alphaToCoverageEnabled: true });
     const code = color.fragment.module.code;
-    assert.match(code, /let alphaCoverage = clamp\(\(base\.a - material\.params\.x\) \/ max\(fwidth\(base\.a\), 0\.0001\) \+ 0\.5, 0\.0, 1\.0\);/);
+    assert.match(
+      code,
+      /let alphaCoverage = clamp\(\(base\.a - material\.params\.x\) \/ max\(fwidth\(base\.a\), 0\.0001\) \+ 0\.5, 0\.0, 1\.0\);/
+    );
     assert.ok(code.includes('if (alphaCoverage <= 0.0) { discard; }'));
     assert.ok(code.includes('return vec4f(color, alphaCoverage);'), 'the coverage is the alpha the samples are cut by');
     assert.ok(!code.includes(WGSL_DISCARD));
@@ -514,7 +518,9 @@ test('IQ08 WebGPU: a cut-out material spreads its edge over the samples of a mul
     assert.ok(shadow.fragment.module.code.includes(WGSL_DISCARD));
     assert.ok(!shadow.fragment.module.code.includes('fwidth'));
     // Opaque materials of the same pass are drawn as before.
-    const plain = pipelines.filter(pipeline => pipeline.label.startsWith('unlit') && pipeline.label.includes('/canvas/'));
+    const plain = pipelines.filter(
+      pipeline => pipeline.label.startsWith('unlit') && pipeline.label.includes('/canvas/')
+    );
     assert.ok(plain.length > 0 && plain.every(pipeline => pipeline.multisample.alphaToCoverageEnabled === undefined));
     // A single-sampled render target cuts hard.
     assert.equal(renderer.render(scene, camera, target), true);
@@ -543,7 +549,9 @@ test('IQ09 WebGPU: without multisampling a cut-out material keeps its hard cut',
   const { scene, camera, dispose } = cutOutScene(leaves);
   try {
     assert.equal(renderer.render(scene, camera), true);
-    const color = pipelines.find(pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/canvas/'));
+    const color = pipelines.find(
+      pipeline => / alphaMask\b/.test(pipeline.label) && pipeline.label.includes('/canvas/')
+    );
     assert.deepEqual(color.multisample, { count: 1 });
     assert.ok(color.fragment.module.code.includes(WGSL_DISCARD));
     assert.ok(!color.fragment.module.code.includes('alphaCoverage'));
@@ -571,7 +579,11 @@ test('IQ10 WebGL2: a cut-out material covers samples only while drawing into a m
       assert.equal(draw.coverage, true, 'drawn with alpha to coverage');
       assert.ok(definesOf(draw.fragment).has('ALPHA_TO_COVERAGE'));
       const code = resolveGlsl(draw.fragment);
-      assert.ok(code.includes('float alphaCoverage = clamp((base.a - uAlphaCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);'));
+      assert.ok(
+        code.includes(
+          'float alphaCoverage = clamp((base.a - uAlphaCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);'
+        )
+      );
       assert.ok(code.includes('if (alphaCoverage <= 0.0) discard;'));
       assert.ok(code.includes('outColor = vec4(color, alphaCoverage);'));
       assert.ok(!code.includes(GLSL_DISCARD));
@@ -590,7 +602,10 @@ test('IQ10 WebGL2: a cut-out material covers samples only while drawing into a m
     draws.length = calls.length = 0;
     assert.equal(renderer.render(scene, camera, target), true);
     assert.ok(draws.every(draw => !draw.coverage && !definesOf(draw.fragment).has('ALPHA_TO_COVERAGE')));
-    assert.deepEqual(coverageCalls().filter(call => call === 'enable'), []);
+    assert.deepEqual(
+      coverageCalls().filter(call => call === 'enable'),
+      []
+    );
     // The multisampled post-processed scene covers samples again.
     Object.assign(renderer.postProcess, { enabled: true, msaa: true });
     draws.length = 0;
@@ -620,7 +635,10 @@ test('IQ11 WebGL2: a canvas without antialiasing keeps the hard cut', () => {
       assert.equal(draw.coverage, false);
       assert.ok(resolveGlsl(draw.fragment).includes(GLSL_DISCARD));
     }
-    assert.equal(calls.some(call => call[0] === 'enable' && call[1] === gl.SAMPLE_ALPHA_TO_COVERAGE), false);
+    assert.equal(
+      calls.some(call => call[0] === 'enable' && call[1] === gl.SAMPLE_ALPHA_TO_COVERAGE),
+      false
+    );
   } finally {
     renderer.dispose();
     leaves.dispose();
@@ -665,7 +683,10 @@ test('IQ12 WebGPU: without an environment map a standard material reflects the a
     assert.ok(!fallback.includes('environmentMap, environmentSampler'));
     pipelines.length = 0;
     assert.equal(renderer.render(lambert.scene, lambert.camera), true);
-    assert.ok(colorCode('lambert').every(code => !code.includes('prefiltered')), 'other shadings gain no reflection');
+    assert.ok(
+      colorCode('lambert').every(code => !code.includes('prefiltered')),
+      'other shadings gain no reflection'
+    );
     // With an environment map the reflection reads it as before.
     pipelines.length = 0;
     assert.equal(renderer.render(lit.scene, lit.camera), true);
