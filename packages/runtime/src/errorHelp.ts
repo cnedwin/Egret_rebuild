@@ -432,6 +432,10 @@ const WRITTEN: Readonly<Record<string, string>> = {
   PARAGRAPH_GLYPH_UNRESOLVED:
     'No registered font has a glyph for a character of the paragraph. Add a font that covers it.',
   PARAGRAPH_ELLIPSIS_DOES_NOT_FIT: 'The paragraph is too narrow to hold even its ellipsis.',
+  PARAGRAPH_DENSITY_REDUCED:
+    "A paragraph's image was drawn at a lower density than asked, to fit the image limits. Its density says how low.",
+  TEXT_RASTER_DENSITY_REDUCED:
+    "A text's raster was drawn at a lower density than asked, to fit the raster limits. metrics.raster.density says how low.",
   COORDINATE_TRANSFORM_SINGULAR:
     'A display object on the way has a scale of zero, so a stage point has no local point.',
   TEXTURE_VIEW_REGION_IMMUTABLE: 'The region of a texture view is fixed when it is made. Make another view.',

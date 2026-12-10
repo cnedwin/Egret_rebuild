@@ -826,25 +826,35 @@ test('T39: scratch reservations admit 960, refuse 959 and preserve exact concurr
   }
 });
 
-test('T40: reachable raster edge and pixel endpoints retain exact dimensions without rescaling', async (t) => {
-  for (const [width, height, allowed, rasterWidth, rasterHeight] of [
-    [4092, 1, true, 4096, 5], [4093, 1, false, 4097, 5],
-    [1020, 1020, true, 1024, 1024], [1021, 1020, false, 1025, 1024],
+test('T40: reachable raster edge and pixel endpoints keep the request density, and past them the density is lowered and told', async (t) => {
+  // Font size 16: a lowered density keeps an em of 12 raster pixels, so it goes no lower than 0.75.
+  for (const [width, height, outcome, rasterWidth, rasterHeight, density] of [
+    [4092, 1, 'kept', 4096, 5, 1], [4093, 1, 'lowered', 4082, 5, 255 / 256],
+    [1020, 1020, 'kept', 1024, 1024, 1], [1021, 1020, 'lowered', 1022, 1021, 255 / 256],
+    [5456, 1, 'lowered', 4096, 5, 0.75], [5457, 1, 'refused'], [1400, 1400, 'refused'],
   ]) {
     const f = await fixture(t, { async measure(value, context) {
       return issue(value, context, { advance: 0, hasInk: true,
         inkLeft: 0, inkTop: 0, inkRight: width, inkBottom: height }, 0);
     } }, { maxResidentEntries: 0 });
-    if (allowed) {
+    const told = () => f.diagnostics.filter(item => item.code === 'TEXT_RASTER_DENSITY_REDUCED');
+    if (outcome !== 'refused') {
       const result = await f.cache.acquire(request()); assertImage(result);
       assert.equal(result.metrics.raster.width, rasterWidth); assert.equal(result.metrics.raster.height, rasterHeight);
       assert.equal(result.metrics.raster.byteLength, 4 * rasterWidth * rasterHeight);
       assert.equal(f.state.rasterContexts[0].reservedImageBytes, 4 * rasterWidth * rasterHeight);
-      release(result);
+      // The result says what it was drawn at; the request keeps what it asked for.
+      assert.equal(result.metrics.raster.density, density); assert.equal(result.request.density, 1);
+      assert.equal(result.metrics.raster.logicalWidth, rasterWidth / density);
+      assert.deepEqual(told(), outcome === 'lowered' ? [{ code: 'TEXT_RASTER_DENSITY_REDUCED', phase: 'assets', severity: 'warning' }] : []);
+      // The same text again, while the first is held, comes from the cache and is not told twice.
+      const again = await f.cache.acquire(request()); assert.equal(again.metrics.raster.density, density);
+      assert.equal(f.state.measure, 1); assert.equal(told().length, outcome === 'lowered' ? 1 : 0);
+      release(again); release(result);
     } else {
       await rejected(f.cache.acquire(request()), 'TEXT_REQUEST_LIMIT'); assert.equal(f.state.raster, 0);
       // Invalid dimensions prevent issuance; there is no own plan to release.
-      assert.equal(f.state.release, 0);
+      assert.equal(f.state.release, 0); assert.deepEqual(told(), []);
     }
   }
 });

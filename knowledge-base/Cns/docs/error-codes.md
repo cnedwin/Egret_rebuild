@@ -710,6 +710,7 @@
 | `PARAGRAPH_BACKEND_UNAVAILABLE` | 段落的 `backend` 在这里不可用。 |
 | `PARAGRAPH_BUILD_REFUSED` | 段落的 `build` 被拒绝了。 |
 | `PARAGRAPH_CANCELLED` | 段落被取消了。 |
+| `PARAGRAPH_DENSITY_REDUCED` | 为了不超过图像上限，段落的图像按低于所要求的密度绘制。它的 density 给出实际密度。 |
 | `PARAGRAPH_DISPOSED` | 段落已销毁，不再接受任何操作。 |
 | `PARAGRAPH_ELLIPSIS_DOES_NOT_FIT` | 段落太窄，连省略号都放不下。 |
 | `PARAGRAPH_FACTORY_REQUIRED` | 段落要用它的工厂函数创建，不能用 new。 |
@@ -1058,6 +1059,7 @@
 | `TEXT_EDIT_VALUE` | 交给文本编辑的值无效。 |
 | `TEXT_MEASURE_FAILED` | 文本的 `measure` 失败了。原因在 cause 中。 |
 | `TEXT_PROVIDER_INVALID` | 交给文本的 `provider` 无效。 |
+| `TEXT_RASTER_DENSITY_REDUCED` | 为了不超过栅格上限，文字的栅格按低于所要求的密度绘制。metrics.raster.density 给出实际密度。 |
 | `TEXT_RASTER_FAILED` | 文本的 `raster` 失败了。原因在 cause 中。 |
 | `TEXT_RASTER_RESULT_INVALID` | 交给文本的 `raster result` 无效。 |
 | `TEXT_REQUEST_INVALID` | 交给文本的 `request` 无效。 |
