@@ -58,7 +58,9 @@ export async function verifyMigration(options) {
   const playwrightPath = discoverModulePath(options.playwright, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', root);
   if (!playwrightPath)
     refuse('MIGRATE_ARGUMENTS', 'Provide --playwright <module> or install playwright in node_modules.');
-  const { chromium } = await moduleAt(playwrightPath);
+  const playwright = await moduleAt(playwrightPath);
+  // Playwright's CommonJS entry, which a package folder or an installed name resolves to, has its API on default.
+  const chromium = playwright.chromium ?? playwright.default?.chromium;
   const driver = options.executable
     ? { launch: settings => chromium.launch({ ...settings, executablePath: options.executable }) }
     : chromium;

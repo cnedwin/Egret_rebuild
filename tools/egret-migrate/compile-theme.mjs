@@ -178,7 +178,8 @@ export async function compileTheme(options) {
     inputs.push({ file, text: sourceText(record.bytes) });
     digests.set(file, record.identity.sha256);
   }
-  const { chromium } = await import(pathToFileURL(path.resolve(options.playwright)).href);
+  const playwright = await import(pathToFileURL(path.resolve(options.playwright)).href);
+  const chromium = playwright.chromium ?? playwright.default?.chromium;
   const browser = await chromium.launch({
     headless: true,
     ...(options.executable ? { executablePath: options.executable } : {})
