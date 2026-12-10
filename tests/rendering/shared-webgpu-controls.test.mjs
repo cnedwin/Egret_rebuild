@@ -898,3 +898,67 @@ test('GPU G15 unregistered target cleanup failure retains its pending ownership 
     expectCode(()=>h.renderSharedFrame(saved),'CLOSED');
   });
 });
+
+// Break caught: make a pipeline that repeats a region when the Host starts or outside a frame's error scopes, draw a
+// repeating region with a pipeline that holds it at its edge, or make the same pipeline again for a later frame.
+test('GPU G19 a pipeline that repeats a region is made by the first frame that draws one, for its kind and blend', async () => {
+  await using(async (f, a) => {
+    const module = f.device.createShaderModule;
+    f.device.createShaderModule = function (descriptor) {
+      return Object.assign(module.call(this, descriptor), { code: descriptor.code });
+    };
+    const code = pipeline => pipeline.descriptor.fragment.module.code;
+    const repeats = pipeline => /fn regionIndex\(/.test(code(pipeline));
+    // A part of a page with a trimmed margin, and a part of another page.
+    const view = await a.resource(source(new Array(128).fill(90), 8, 4), { packed: { x: 2, y: 1, width: 4, height: 3 },
+      logicalWidth: 6, logicalHeight: 5, trimX: 1, trimY: 1, quarterTurn: 0 });
+    const crop = await a.resource(source(new Array(64).fill(160), 4, 4), { packed: { x: 1, y: 1, width: 3, height: 2 },
+      logicalWidth: 3, logicalHeight: 2, trimX: 0, trimY: 0, quarterTurn: 0 });
+    const held = a.sprite(); held.graphics.beginBitmapFill(view.lease, undefined, false).drawRect(0, 0, 6, 5).endFill();
+    const h = f.sharedHost(); await f.ready(h);
+    const started = f.pipelines.map(p => p.value);
+    assert.ok(started.length > 0);
+    assert.equal(started.filter(repeats).length, 0, 'startup makes no pipeline that repeats a region');
+    assert.equal(f.lazyPipelines.length, 0);
+    // A part held at its edge draws with a pipeline of startup.
+    let r = await submit(f, h, a.capture());
+    assert.equal(f.lazyPipelines.length, 0);
+    assert.ok(started.includes(uiPass(r).draws[0].pipeline));
+    // A part that repeats makes the pipeline of one page that repeats a region, inside the frame's error scopes, and
+    // its batch alone draws with it, through bind groups of its own layouts.
+    // Inside the 8 x 8 frame, apart from the part held at its edge.
+    const tiled = a.sprite(); tiled.graphics.beginBitmapFill(view.lease).drawRect(0, 5, 8, 3).endFill();
+    r = await submit(f, h, a.capture());
+    assert.equal(f.lazyPipelines.length, 1);
+    const [single] = f.lazyPipelines;
+    assert.ok(repeats(single)); assert.doesNotMatch(code(single), /var page7:/);
+    const names = r.events.map(event => event[0]), made = names.indexOf('lazyPipeline');
+    const before = names.slice(0, made), count = (list, name) => list.filter(value => value === name).length;
+    assert.equal(count(before, 'push') - count(before, 'pop'), 3, 'made while the frame holds its three scopes');
+    let draws = uiPass(r).draws;
+    assert.deepEqual(draws.map(draw => draw.pipeline === single), [false, true]);
+    assert.ok(started.includes(draws[0].pipeline));
+    assert.equal(draws[1].binding.descriptor.layout, single.getBindGroupLayout(0));
+    assert.equal(draws[1].region.descriptor.layout, single.getBindGroupLayout(1));
+    assert.equal(single.descriptor.fragment.targets[0].blend.color.dstFactor, 'one-minus-src-alpha');
+    // A later frame makes none.
+    await submit(f, h, a.capture());
+    assert.equal(f.lazyPipelines.length, 1);
+    // A part of another page repeating next to it joins its batch: the pipeline of several pages that repeats.
+    const other = a.sprite(); other.graphics.beginBitmapFill(crop.lease).drawRect(6, 0, 2, 5).endFill();
+    r = await submit(f, h, a.capture());
+    assert.equal(f.lazyPipelines.length, 2);
+    const several = f.lazyPipelines[1];
+    assert.ok(repeats(several)); assert.match(code(several), /var page7:/);
+    draws = uiPass(r).draws;
+    assert.deepEqual(draws.map(draw => draw.pipeline === several), [false, true]);
+    assert.equal(new Set(unitTextures(draws[1]).slice(0, 2)).size, 2);
+    // Another blend makes the pipeline of that blend that repeats.
+    other.visible = false; tiled.blendMode = 'add';
+    r = await submit(f, h, a.capture());
+    assert.equal(f.lazyPipelines.length, 3);
+    assert.ok(repeats(f.lazyPipelines[2]));
+    assert.equal(f.lazyPipelines[2].descriptor.fragment.targets[0].blend.color.dstFactor, 'one');
+    assert.equal(uiPass(r).draws[1].pipeline, f.lazyPipelines[2]);
+  });
+});
