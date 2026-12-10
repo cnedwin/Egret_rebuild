@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory>] [--trusted] [--dry-run]
+// Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate]
+//                                        [--trusted] [--dry-run]
 // Publishes the five registry archives of a release to the public npm registry, each after those it depends on. The
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
 // published every archive is held to the size and SHA-256 that release.json records, and its manifest to the release's
@@ -9,6 +10,9 @@
 // and compared, waiting up to five minutes for the registry to serve the new version. Publishing uses the npm login of
 // the person running it, or with --trusted the trusted publishing of a GitHub Actions job; with --dry-run npm only shows
 // what it would send.
+//
+// With --product, the directory holds an RSDK or Egret Migrate release instead: its rsdk-release.json or
+// migrate-release.json and the archives that record lists for the public registry, which are held to it in the same way.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -19,6 +23,18 @@ import { registryArchiveName, registryTag, RELEASE_PACKAGES, RELEASE_VERSION } f
 
 /** The browser packages tools/pack-browser-npm.mjs makes for npm, in the order they are published. */
 export const BROWSER_PACKAGES = Object.freeze(['@egret/2d', '@egret/3d']);
+
+/**
+ * The independently versioned products whose GitHub releases carry archives for the public registry: the record each
+ * release attaches and the packages it lists for npm, in the order they are published.
+ */
+export const PRODUCT_RELEASES = Object.freeze({
+  rsdk: Object.freeze({
+    manifest: 'rsdk-release.json',
+    packages: Object.freeze(['@egret/rsdk', '@egret/rsdk-build-tools'])
+  }),
+  migrate: Object.freeze({ manifest: 'migrate-release.json', packages: Object.freeze(['@egret/migrate']) })
+});
 
 const refuse = (code, message) => Object.assign(new Error(code + ': ' + message), { code });
 
@@ -108,6 +124,41 @@ export function checkBrowserRelease(release, directory) {
 }
 
 /**
+ * The public-registry archives of the RSDK or Egret Migrate release in `directory`. The release record must name a
+ * release version and list exactly the product's npm packages; each archive is held to the size, SHA-256 and integrity
+ * recorded there and to its manifest's name and version. Archives the record lists for another registry are not read.
+ */
+export function checkProductRelease(directory, product) {
+  const known = Object.hasOwn(PRODUCT_RELEASES, product) ? PRODUCT_RELEASES[product] : undefined;
+  if (known === undefined) throw refuse('PRODUCT_UNKNOWN', 'no product ' + product);
+  const record = JSON.parse(fs.readFileSync(path.join(directory, known.manifest), 'utf8'));
+  const { version } = record;
+  if (typeof version !== 'string' || !RELEASE_VERSION.test(version))
+    throw refuse('PRODUCT_VERSION', known.manifest + ' names no release version');
+  const rows = (Array.isArray(record.packages) ? record.packages : []).filter(row => row?.registry === 'npm');
+  if (JSON.stringify(rows.map(row => row.name)) !== JSON.stringify(known.packages))
+    throw refuse('PRODUCT_PACKAGES', known.manifest + ' does not list ' + known.packages.join(', ') + ' for npm');
+  return rows.map(row => {
+    if (typeof row.file !== 'string' || path.basename(row.file) !== row.file || !row.file.endsWith('.tgz'))
+      throw refuse('PRODUCT_RECORD', row.name + ' is recorded as ' + row.file);
+    const file = path.join(directory, row.file);
+    if (!fs.existsSync(file)) throw refuse('PRODUCT_MISSING', row.file + ' is not in ' + directory);
+    const bytes = fs.readFileSync(file);
+    const integrity = 'sha512-' + crypto.createHash('sha512').update(bytes).digest('base64');
+    if (
+      bytes.byteLength !== row.bytes ||
+      crypto.createHash('sha256').update(bytes).digest('hex') !== row.sha256 ||
+      integrity !== row.integrity
+    )
+      throw refuse('PRODUCT_DIGEST', row.file + ' is not the archive ' + known.manifest + ' records');
+    const manifest = archiveManifest(file);
+    if (manifest.name !== row.name || manifest.version !== version || 'private' in manifest)
+      throw refuse('PRODUCT_MANIFEST', row.file + ' holds ' + manifest.name + '@' + manifest.version);
+    return { name: row.name, version, file, tag: registryTag(version), integrity };
+  });
+}
+
+/**
  * Refuses unless npm can publish through trusted publishing here: a GitHub Actions job that may ask for an OIDC token
  * (`permissions: id-token: write`), and no NODE_AUTH_TOKEN, which npm would send in place of the token it exchanges.
  */
@@ -151,8 +202,10 @@ export function readBack(view, attempts = 30, waitMs = 10000) {
   }
 }
 
-export function publishRegistry({ release, browser, trusted = false, dryRun = false, npm = 'npm' }) {
-  const packages = checkRegistryRelease(release);
+export function publishRegistry({ release, browser, product, trusted = false, dryRun = false, npm = 'npm' }) {
+  if (product !== undefined && browser !== undefined)
+    throw refuse('REGISTRY_OPTIONS', 'a product release has no browser packages');
+  const packages = product !== undefined ? checkProductRelease(release, product) : checkRegistryRelease(release);
   if (browser !== undefined) packages.push(...checkBrowserRelease(release, browser));
   // A trusted publisher has no login to show: npm exchanges the job's OIDC token when it publishes.
   if (trusted) assertTrustedPublishing();
@@ -178,7 +231,8 @@ export function publishRegistry({ release, browser, trusted = false, dryRun = fa
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const usage =
-    'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory>] [--trusted] [--dry-run]';
+    'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate]' +
+    ' [--trusted] [--dry-run]';
   const args = process.argv.slice(2),
     options = {};
   for (let i = 0; i < args.length; i++) {
@@ -186,6 +240,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (args[i] === '--trusted' && !('trusted' in options)) options.trusted = true;
     else if (args[i] === '--browser' && args[i + 1] !== undefined && !('browser' in options))
       options.browser = path.resolve(args[++i]);
+    else if (args[i] === '--product' && Object.hasOwn(PRODUCT_RELEASES, args[i + 1] ?? '') && !('product' in options))
+      options.product = args[++i];
     else if (args[i] === '--release' && args[i + 1] !== undefined && !('release' in options))
       options.release = path.resolve(args[++i]);
     else throw new TypeError(usage);

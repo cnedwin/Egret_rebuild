@@ -1,12 +1,14 @@
 name: Publish the npm packages
 # npm trusted publishing: each @egret package on npmjs.com names this repository, this workflow file and the `npm`
 # environment as its trusted publisher, so no npm token is stored anywhere. The release's archives are verified against
-# the GitHub release first, and the job that publishes holds the OIDC permission alone.
+# the GitHub release first, and the job that publishes holds the OIDC permission alone. A tag vX.Y.Z publishes the
+# engine's seven packages; rsdk-vX.Y.Z publishes @egret/rsdk and @egret/rsdk-build-tools, and migrate-vX.Y.Z
+# @egret/migrate, each from the archives its own GitHub release attaches and records.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release tag (vX.Y.Z, or vX.Y.Z-suffix for the next tag)
+        description: Published release tag (vX.Y.Z, rsdk-vX.Y.Z or migrate-vX.Y.Z; with a -suffix for the next tag)
         required: true
         type: string
       source_commit:
@@ -14,7 +16,7 @@ on:
         required: true
         type: string
       manifest_sha256:
-        description: SHA-256 from the release.json GitHub asset record, without the prefix
+        description: SHA-256 of the release record asset (release.json, rsdk-release.json or migrate-release.json), without the prefix
         required: true
         type: string
 
@@ -35,6 +37,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      product: ${{ steps.release.outputs.product }}
+      record: ${{ steps.release.outputs.record }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -42,13 +47,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Read the immutable release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$TAG" =~ ^(v|rsdk-v|migrate-v)(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
           [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ && "$MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
-          VERSION="${TAG#v}"
+          case "$TAG" in
+            rsdk-v*) PRODUCT=rsdk PREFIX=rsdk-v RECORD=rsdk-release.json ;;
+            migrate-v*) PRODUCT=migrate PREFIX=migrate-v RECORD=migrate-release.json ;;
+            *) PRODUCT=engine PREFIX=v RECORD=release.json ;;
+          esac
+          VERSION="${TAG#"$PREFIX"}"
+          printf 'product=%s\nrecord=%s\n' "$PRODUCT" "$RECORD" >> "$GITHUB_OUTPUT"
           release="$RUNNER_TEMP/release"
           mkdir "$release"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_COMMIT"
@@ -56,15 +68,30 @@ jobs:
           prerelease=false
           if [[ "$VERSION" == *-* ]]; then prerelease=true; fi
           jq -e --arg tag "$TAG" --argjson pre "$prerelease" '.tag_name == $tag and .draft == false and .prerelease == $pre' "$RUNNER_TEMP/release-api.json"
-          digest=$(jq -er '[.assets[] | select(.name == "release.json")] | select(length == 1) | .[0].digest' "$RUNNER_TEMP/release-api.json")
+          digest=$(jq -er --arg record "$RECORD" '[.assets[] | select(.name == $record)] | select(length == 1) | .[0].digest' "$RUNNER_TEMP/release-api.json")
           test "$digest" = "sha256:$MANIFEST_SHA256"
           # A late run for an older stable tag must not move npm's latest tag backwards.
-          if [[ "$prerelease" == false ]]; then
+          if [[ "$prerelease" == false && "$PRODUCT" == engine ]]; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          elif [[ "$prerelease" == false ]]; then
+            # The repository's latest release is the engine's: a product is held to its own newest stable release.
+            newest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+              | sed -n "s/^$PREFIX\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p" | sort -V | tail -n 1)
+            test "$newest" = "$VERSION"
           fi
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$release" --pattern release.json --pattern 'npm-*.tgz' --pattern egret-browser.zip
-          (cd "$release" && echo "$MANIFEST_SHA256  release.json" | sha256sum -c -)
-          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version == $v and .sourceCommit == $c' "$release/release.json"
+          if [[ "$PRODUCT" == engine ]]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$release" --pattern release.json --pattern 'npm-*.tgz' --pattern egret-browser.zip
+          else
+            # The record lists each archive for its registry; only those for the public registry are taken.
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$release" --pattern "$RECORD"
+            (cd "$release" && echo "$MANIFEST_SHA256  $RECORD" | sha256sum -c -)
+            jq -r '.packages[] | select(.registry == "npm") | .file' "$release/$RECORD" | while IFS= read -r file; do
+              [[ "$file" =~ ^[A-Za-z0-9._-]+\.tgz$ ]]
+              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$release" --pattern "$file"
+            done
+          fi
+          (cd "$release" && echo "$MANIFEST_SHA256  $RECORD" | sha256sum -c -)
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version == $v and .sourceCommit == $c' "$release/$RECORD"
           # Use only release sources that passed through the main branch selected for this dispatch.
           git merge-base --is-ancestor "$SOURCE_COMMIT" "$GITHUB_SHA"
           git checkout --detach "$SOURCE_COMMIT"
@@ -73,6 +100,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Package the browser bundles with the tagged packer
+        if: steps.release.outputs.product == 'engine'
         run: |
           set -euo pipefail
           node tools/pack-browser-npm.mjs --release "$RUNNER_TEMP/release" --manifest-sha256 "$MANIFEST_SHA256" --out "$RUNNER_TEMP/browser"
@@ -80,8 +108,8 @@ jobs:
         with:
           name: npm-packages
           path: |
-            ${{ runner.temp }}/release/release.json
-            ${{ runner.temp }}/release/npm-*.tgz
+            ${{ runner.temp }}/release/*.json
+            ${{ runner.temp }}/release/*.tgz
             ${{ runner.temp }}/browser/browser-npm.json
             ${{ runner.temp }}/browser/*.tgz
           if-no-files-found: error
@@ -110,12 +138,38 @@ jobs:
           name: npm-packages
           path: ${{ runner.temp }}/packages
       - name: Publish each package and read it back
+        env:
+          PRODUCT: ${{ needs.pack.outputs.product }}
+          RECORD: ${{ needs.pack.outputs.record }}
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/packages/release" && echo "$MANIFEST_SHA256  release.json" | sha256sum -c -)
+          (cd "$RUNNER_TEMP/packages/release" && echo "$MANIFEST_SHA256  $RECORD" | sha256sum -c -)
           printf 'npm %s\n' "$(npm --version)"
-          node tools/publish-registry.mjs --trusted --release "$RUNNER_TEMP/packages/release" --browser "$RUNNER_TEMP/packages/browser" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$PRODUCT" == engine ]]; then
+            node tools/publish-registry.mjs --trusted --release "$RUNNER_TEMP/packages/release" --browser "$RUNNER_TEMP/packages/browser" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            node tools/publish-registry.mjs --trusted --product "$PRODUCT" --release "$RUNNER_TEMP/packages/release" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Install the product's packages by name in an empty project
+        if: needs.pack.outputs.product != 'engine'
+        env:
+          PRODUCT: ${{ needs.pack.outputs.product }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#*v}"
+          consumer=$(mktemp -d)
+          cd "$consumer"
+          printf '%s\n' '{"name":"egret-npm-consumer","private":true,"type":"module"}' > package.json
+          if [[ "$PRODUCT" == rsdk ]]; then names=("@egret/rsdk" "@egret/rsdk-build-tools"); else names=("@egret/migrate"); fi
+          npm install --save-exact --ignore-scripts --no-audit --no-fund "${names[@]/%/@$VERSION}"
+          for name in "${names[@]}"; do
+            # Read from the installed folder: a package's exports need not admit ./package.json.
+            test "$(jq -r .version "node_modules/$name/package.json")" = "$VERSION"
+          done
+          if [[ "$PRODUCT" == migrate ]]; then test "$(node node_modules/.bin/egret-migrate --version)" = "$VERSION"; fi
+          printf 'Installed %s %s by name from npm.\n' "${names[*]}" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install the packages by name in an empty project
+        if: needs.pack.outputs.product == 'engine'
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
