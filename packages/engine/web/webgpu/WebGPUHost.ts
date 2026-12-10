@@ -332,6 +332,7 @@ type NativeCapture = {
   sampler: GPUDevice['createSampler'];
   shader: GPUDevice['createShaderModule'];
   pipeline: GPUDevice['createRenderPipelineAsync'];
+  lazyPipeline: GPUDevice['createRenderPipeline'];
 };
 const DEVICE_LIMIT_KEYS = [
   'maxTextureDimension2D',
@@ -617,6 +618,12 @@ class WebGPUHostImplementation {
   private texture: GPUDevice['createTexture'] | undefined;
   private bindGroup: GPUDevice['createBindGroup'] | undefined;
   private encoder: GPUDevice['createCommandEncoder'] | undefined;
+  /**
+   * What makes a pipeline that repeats a region, inside the error scopes of the frame that first needs it. The
+   * pipeline is used in that frame's commands at once, so it is made by the method that returns it, not a promise.
+   */
+  private shaderModule: GPUDevice['createShaderModule'] | undefined;
+  private lazyPipeline: GPUDevice['createRenderPipeline'] | undefined;
   private removeListener: (() => void) | undefined;
   // Pending borrowed device.lost retains only this detachable cell after lease return.
   private lossCell: { notify?: (cause: unknown) => void; unknown?: (cause: unknown) => void } = {};
@@ -1163,7 +1170,8 @@ class WebGPUHostImplementation {
       bindGroup: capture('createBindGroup'),
       sampler: capture('createSampler'),
       shader: capture('createShaderModule'),
-      pipeline: capture('createRenderPipelineAsync')
+      pipeline: capture('createRenderPipelineAsync'),
+      lazyPipeline: capture('createRenderPipeline')
     };
   }
   private nativeLoss(owner: GenerationOwner, cause: unknown): void {
@@ -1413,6 +1421,8 @@ class WebGPUHostImplementation {
     this.texture = undefined;
     this.bindGroup = undefined;
     this.encoder = undefined;
+    this.shaderModule = undefined;
+    this.lazyPipeline = undefined;
     this.resolvePipeline = undefined;
     this.resolveLayout = undefined;
     this.effectPipelines.clear();
@@ -1504,6 +1514,8 @@ class WebGPUHostImplementation {
       const sampler = native?.sampler ?? this.method(device, 'createSampler', gate),
         shader = native?.shader ?? this.method(device, 'createShaderModule', gate),
         pipeline = native?.pipeline ?? this.method(device, 'createRenderPipelineAsync', gate);
+      this.shaderModule = shader;
+      this.lazyPipeline = native?.lazyPipeline ?? this.method(device, 'createRenderPipeline', gate);
       const captured: Record<string, number> = native?.limits ?? {};
       if (!native) {
         const limits = device.limits;
@@ -3247,16 +3259,55 @@ class WebGPUHostImplementation {
       storage.output
     );
   }
-  /** The pipeline of a draw: without a region, of one page, or of several pages. */
-  private sharedRole(draw: PackedSharedDraw2D): {
+  /**
+   * The pipeline of a draw: without a region, of one page, or of several pages. A batch's block holds its material's
+   * address modes, so a batch repeats a region or holds it at its edge; one that repeats takes the pipeline of its kind
+   * and blend that does, made the first time such a batch is drawn and kept for the generation.
+   */
+  private sharedRole(
+    draw: PackedSharedDraw2D,
+    gate: () => void
+  ): {
     pipeline: GPURenderPipeline;
     layout: GPUBindGroupLayout;
     regions: GPUBindGroupLayout | undefined;
   } {
-    return this.sharedPipelines.get(
-      (draw.pages.length === 0 ? 'solid:' : draw.pages.length > 1 ? 'paged:' : 'sampled:') +
-        draw.prepared.material.blend
-    )!;
+    const material = draw.prepared.material,
+      kind = draw.pages.length === 0 ? 'solid' : draw.pages.length > 1 ? 'paged' : 'sampled',
+      repeat =
+        kind !== 'solid' &&
+        material.samplingDomain === 'region' &&
+        (material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge'),
+      key = kind + (repeat ? ' repeat:' : ':') + material.blend;
+    const role = this.sharedPipelines.get(key);
+    if (role !== undefined || !repeat) return role!;
+    const shader = this.shaderModule!,
+      make = this.lazyPipeline!;
+    const pipeline = createSharedWebGPUPipeline(
+      descriptor => {
+        gate();
+        const module = shader(descriptor);
+        gate();
+        return module;
+      },
+      descriptor => {
+        gate();
+        const made = make(descriptor);
+        gate();
+        return made;
+      },
+      kind,
+      material.blend,
+      SHARED_OPTIONS.get(this)!.blendSpace === 'srgb',
+      true
+    );
+    const layout = this.method(pipeline, 'getBindGroupLayout', gate)(0);
+    gate();
+    const regions = this.method(pipeline, 'getBindGroupLayout', gate)(1);
+    gate();
+    const made = { pipeline, layout, regions };
+    this.sharedPipelines.set(key, made);
+    return made;
   }
   private prepareSharedGPU(record: Submission, p: SharedPlan, colorId: number, gate: () => void): SharedRecipe {
     const { batch } = p,
@@ -3324,7 +3375,7 @@ class WebGPUHostImplementation {
       const source = draw.prepared,
         index = source.pageIndex,
         sampled = index !== undefined,
-        role = this.sharedRole(draw);
+        role = this.sharedRole(draw, gate);
       const image = sampled ? (imageUse.hits.get(index) ?? imageUse.candidates.get(index)!.entry) : undefined;
       const view = sampled ? realized.get(index)!.view : undefined,
         sampler = sampled
@@ -3370,7 +3421,7 @@ class WebGPUHostImplementation {
       const made = new Map<GPUBindGroupLayout, Map<number, GPUBindGroup>>();
       for (const draw of batch.draws) {
         if (draw.regionWindow < 0) continue;
-        const layout = this.sharedRole(draw).regions!;
+        const layout = this.sharedRole(draw, gate).regions!;
         let byWindow = made.get(layout);
         if (!byWindow) {
           byWindow = new Map();
@@ -3618,7 +3669,7 @@ class WebGPUHostImplementation {
       this.frameDrawCalls++;
     }
     const drawOne = (draw: PackedSharedDraw2D): void => {
-      const role = this.sharedRole(draw);
+      const role = this.sharedRole(draw, gate);
       active.pass.setPipeline(role.pipeline);
       // These two states belong to the pass, including across pipeline changes.
       // Empty passes keep their old call sequence. Reopening an attachment starts fresh.

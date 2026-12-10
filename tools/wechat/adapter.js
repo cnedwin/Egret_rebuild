@@ -1146,7 +1146,8 @@ var installEgretWechatAdapter = function (G, page) {
     // Padding of the page's safe-area insets is what WeChat says of the screen's safe area.
     var padding = element && element.style ? String(element.style.padding || '') : '';
     if (padding.indexOf('safe-area-inset') >= 0) {
-      var now = wx.getSystemInfoSync(),
+      // wx.getWindowInfo, where WeChat has it; wx.getSystemInfoSync, which it replaces, on a WeChat without it.
+      var now = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync(),
         safe = now.safeArea,
         across = now.windowWidth,
         down = now.windowHeight;
@@ -1216,19 +1217,25 @@ var installEgretWechatAdapter = function (G, page) {
   };
 
   // ---- storage ------------------------------------------------------------------------------------------------------
-  // localStorage as wx storage, each key under a prefix so the game's keys cannot meet wx's own.
+  // localStorage as wx storage, each key under a prefix so the game's keys cannot meet wx's own. Whether a key is
+  // stored is read from the list of keys of wx.getStorageInfoSync, a synchronous call over the whole storage. The
+  // game's part of that list is kept until this storage writes, removes or clears, so that reads do not each ask.
   var PREFIX = 'ls:';
+  var gameKeys = null;
+  function storedKeys() {
+    if (gameKeys === null) gameKeys = wx.getStorageInfoSync().keys.filter(function (k) { return k.startsWith(PREFIX); });
+    return gameKeys;
+  }
   var localStorage = {
     getItem: function (key) {
-      var keys = wx.getStorageInfoSync().keys;
-      return keys.indexOf(PREFIX + key) < 0 ? null : String(wx.getStorageSync(PREFIX + key));
+      return storedKeys().indexOf(PREFIX + key) < 0 ? null : String(wx.getStorageSync(PREFIX + key));
     },
-    setItem: function (key, value) { wx.setStorageSync(PREFIX + key, String(value)); },
-    removeItem: function (key) { wx.removeStorageSync(PREFIX + key); },
-    clear: function () { for (var k of wx.getStorageInfoSync().keys) if (k.startsWith(PREFIX)) wx.removeStorageSync(k); },
-    key: function (i) { var keys = wx.getStorageInfoSync().keys.filter(function (k) { return k.startsWith(PREFIX); }); return keys[i] === undefined ? null : keys[i].slice(PREFIX.length); }
+    setItem: function (key, value) { gameKeys = null; wx.setStorageSync(PREFIX + key, String(value)); },
+    removeItem: function (key) { gameKeys = null; wx.removeStorageSync(PREFIX + key); },
+    clear: function () { var keys = storedKeys(); gameKeys = null; for (var k of keys) wx.removeStorageSync(k); },
+    key: function (i) { var keys = storedKeys(); return keys[i] === undefined ? null : keys[i].slice(PREFIX.length); }
   };
-  Object.defineProperty(localStorage, 'length', { get: function () { return wx.getStorageInfoSync().keys.filter(function (k) { return k.startsWith(PREFIX); }).length; } });
+  Object.defineProperty(localStorage, 'length', { get: function () { return storedKeys().length; } });
   var sessionData = Object.create(null);
   var sessionStorage = {
     getItem: function (k) { return k in sessionData ? sessionData[k] : null; },
