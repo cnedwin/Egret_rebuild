@@ -112,7 +112,10 @@ function gpuStandIn(t, limits = DEFAULT_LIMITS) {
         const made = {
           size: descriptor.size,
           usage: descriptor.usage,
-          destroy() {},
+          destroyed: 0,
+          destroy() {
+            this.destroyed++;
+          },
           mapAsync: async () => {},
           getMappedRange: () => new ArrayBuffer(descriptor.size),
           unmap() {}
@@ -259,17 +262,17 @@ test('VS01 every kind of mesh binds at most four vertex buffers, which feed ever
   };
   // Positions alone. A material with vertex colours reads them in its shadow pass too.
   add('positions', new Mesh3D(pointGeometry, unlit), { color: [[0]], shadow: [[0]] });
-  // A box: positions, then normals and coordinates interleaved.
-  add('box', new Mesh3D(plainGeometry, unlit), { color: [[0], [1, 2]], shadow: [[0]] });
-  // Every surface attribute in one stream, and the joints and weights of a skinned mesh in another.
+  // Positions, normals and coordinates each fit their own stream.
+  add('box', new Mesh3D(plainGeometry, unlit), { color: [[0], [1], [2]], shadow: [[0]] });
+  // With skin or instances one spare slot remains for color. With both the surface stays packed.
   const skinned = new Mesh3D(fullGeometry(), material);
   bindTwoBones(skinned);
-  add('skinned', skinned, { color: [[0], [1, 2, 3, 4, 7], [5, 6]], shadow: [[0], [4], [5, 6]] });
+  add('skinned', skinned, { color: [[0], [4], [1, 2, 3, 7], [5, 6]], shadow: [[0], [4], [5, 6]] });
   // Instances interleave their matrix and colour.
   const instanced = new InstancedMesh3D(fullGeometry(), material, 3);
   for (let i = 0; i < 3; i++) instanced.setColorAt(i, 1, 0.5, 0);
   add('instanced', instanced, {
-    color: [[0], [1, 2, 3, 4, 7], [8, 9, 10, 11, 12]],
+    color: [[0], [4], [1, 2, 3, 7], [8, 9, 10, 11, 12]],
     shadow: [[0], [4], [8, 9, 10, 11]]
   });
   // The census's failing kind: a skinned instanced mesh with tangents, vertex colours, a second coordinate set and
@@ -345,7 +348,7 @@ test('VS01 every kind of mesh binds at most four vertex buffers, which feed ever
       renderer.dispose();
     }
   };
-  assert.deepEqual(await strides(cases[1].mesh), [12, 20]);
+  assert.deepEqual(await strides(cases[1].mesh), [12, 12, 8]);
   assert.deepEqual(await strides(cases[4].mesh), [12, 60, 32, 80]);
   assert.deepEqual(await strides(cases[5].mesh), [12, 60, 32, 128]);
 });
@@ -417,7 +420,8 @@ class CountedAttribute extends Attribute3D {
 }
 
 test('VS03 a changed attribute is packed again alone, and positions are written without the surface', async t => {
-  const { canvas, device, writes } = gpuStandIn(t);
+  // Two slots force the interleaved fallback even for a plain mesh.
+  const { canvas, device, writes } = gpuStandIn(t, { ...DEFAULT_LIMITS, maxVertexBuffers: 2 });
   const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
   const count = 4;
   const geometry = createGeometry3D({
@@ -562,5 +566,242 @@ test('VS03 a changed attribute is packed again alone, and positions are written 
     renderer.dispose();
     geometry.dispose();
     material.dispose();
+  }
+});
+
+test('VS04 normal and color uploads are independent, including same-version replacements', async t => {
+  const { canvas, device, draws, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const geometry = fullGeometry(),
+    material = fullMaterial(),
+    mesh = new Mesh3D(geometry, material);
+  const { scene, camera } = view(mesh);
+  const upload = () => {
+    writes.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.ok(readOf(draws.at(-1)).buffers.length <= 4);
+    return writes.filter(w => w.buffer.usage & 32);
+  };
+  try {
+    upload();
+    const count = geometry.vertexCount;
+    for (const [name, width] of [
+      ['normal', 3],
+      ['color', 4]
+    ]) {
+      const old = geometry.getAttribute(name);
+      const data = new Float32Array(count * width + 8).subarray(4, count * width + 4).fill(0.25);
+      const replacement = new Attribute3D(data, width);
+      assert.equal(replacement.version, old.version);
+      geometry.setAttribute(name, replacement);
+      const changed = upload();
+      assert.deepEqual(
+        changed.map(w => w.bytes.byteLength),
+        [count * width * 4]
+      );
+      assert.deepEqual(new Float32Array(changed[0].bytes), data);
+      data[width] = 0.75;
+      replacement.touch();
+      const update = upload();
+      assert.deepEqual(
+        update.map(w => w.buffer),
+        [changed[0].buffer]
+      );
+      assert.deepEqual(new Float32Array(update[0].bytes), data);
+      assert.deepEqual(upload(), []);
+    }
+    const colors = new Attribute3D(new Uint8Array(count * 3).fill(255), 3, true);
+    geometry.setAttribute('color', colors);
+    upload();
+    colors.data[3] = 0;
+    colors.touch();
+    const [rgb] = upload();
+    assert.deepEqual([...new Float32Array(rgb.bytes).slice(0, 6)], [1, 1, 1, 0, 1, 1]);
+    assert.equal(rgb.bytes.byteLength, count * 12);
+  } finally {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('VS05 shared geometry respects each draw budget and gives a dynamic normal the spare slot', async t => {
+  for (const limit of [2, 3, 4]) {
+    const { canvas, device, draws, writes } = gpuStandIn(t, { ...DEFAULT_LIMITS, maxVertexBuffers: limit });
+    const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+    const geometry = fullGeometry(),
+      material = fullMaterial(),
+      normal = geometry.getAttribute('normal');
+    normal.dynamic = true;
+    const single = new Mesh3D(geometry, material);
+    const { scene, camera } = view(single);
+    try {
+      renderer.render(scene, camera);
+      const layout = readOf(draws.at(-1)).buffers;
+      assert.equal(layout.length, limit);
+      assert.ok(layout.length <= 4);
+      normal.touch();
+      writes.length = 0;
+      renderer.render(scene, camera);
+      assert.deepEqual(
+        writes.filter(w => w.buffer.usage & 32).map(w => w.bytes.byteLength),
+        [(limit === 2 ? 60 : 12) * geometry.vertexCount]
+      );
+      if (limit === 2) continue;
+      const instances = new InstancedMesh3D(geometry, material, 2);
+      scene.addChild(instances);
+      renderer.render(scene, camera);
+      for (const draw of draws.slice(-2)) {
+        const read = readOf(draw);
+        assert.ok(read.buffers.length <= limit);
+        assert.deepEqual(
+          read.buffers.flatMap(b => b.locations).sort((a, b) => a - b),
+          shaderInputs(draw.pipeline.vertex.module.code)
+        );
+      }
+      writes.length = 0;
+      renderer.render(scene, camera);
+      assert.deepEqual(
+        writes.filter(w => w.buffer.usage & 32),
+        []
+      );
+    } finally {
+      renderer.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+  }
+});
+
+test('VS06 each renderer sees sparse setters, hidden rows, bulk edits and bounded history overflow', async t => {
+  const geometry = createBoxGeometry3D({}),
+    material = createUnlitMaterial3D({});
+  const mesh = new InstancedMesh3D(geometry, material, 12, 4);
+  mesh.setColorAt(0, 1, 1, 1);
+  const { scene, camera } = view(mesh);
+  const peers = [];
+  try {
+    for (let i = 0; i < 2; i++) {
+      const { canvas, device, writes, draws } = gpuStandIn(t);
+      const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+      renderer.render(scene, camera);
+      const buffer = draws.at(-1).vertices.at(-1);
+      const render = () => {
+        writes.length = 0;
+        assert.equal(renderer.render(scene, camera), true);
+        return writes.filter(w => w.buffer === buffer).map(w => [w.offset, w.bytes.byteLength]);
+      };
+      peers.push({ renderer, render });
+    }
+    const [a, b] = peers;
+    mesh.setMatrixAt(5, mesh.instanceMatrices.slice(0, 16));
+    assert.deepEqual(a.render(), [[400, 64]]);
+    mesh.setColorAt(7, 1, 0, 1, 0.5);
+    mesh.setColorAt(7, 1, 0, 1, 1);
+    assert.deepEqual(a.render(), [[624, 16]]);
+    assert.deepEqual(b.render(), [
+      [400, 64],
+      [624, 16]
+    ]);
+    mesh.count = 3;
+    mesh.setTransformAt(9, [1, 2, 3]);
+    assert.deepEqual(a.render(), []);
+    mesh.count = 12;
+    assert.deepEqual(a.render(), [[240, 720]]);
+    mesh.count = 4;
+    mesh.setTransformAt(1, [0, 1, 0]);
+    assert.deepEqual(a.render(), [[80, 64]]);
+    mesh.count = 6;
+    mesh.setColorAt(3, 1, 0, 0);
+    mesh.setTransformAt(4, [1, 0, 0]);
+    assert.deepEqual(a.render(), [
+      [304, 16],
+      [320, 160]
+    ]);
+    mesh.count = 12;
+    mesh.instanceMatrices[12] = -1;
+    mesh.instanceVersion++;
+    mesh.setColorAt(2, 0, 1, 0);
+    assert.deepEqual(a.render(), [[0, 960]]);
+    for (let i = 0; i < 100; i++) mesh.setTransformAt(i % 12, [i % 3, 0, 0]);
+    for (const peer of peers) {
+      assert.deepEqual(peer.render(), [[0, 960]]);
+      assert.deepEqual(peer.render(), []);
+    }
+  } finally {
+    for (const peer of peers.reverse()) peer.renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('VS07 changing hints, replacing indices and dropping temporary colors release every owned buffer once', async t => {
+  const { canvas, device, buffers, draws, writes } = gpuStandIn(t, { ...DEFAULT_LIMITS, maxVertexBuffers: 4 });
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const geometry = fullGeometry(),
+    material = fullMaterial(),
+    mesh = new InstancedMesh3D(geometry, material, 4);
+  const { scene, camera } = view(mesh);
+  try {
+    const render = () => {
+      writes.length = 0;
+      assert.equal(renderer.render(scene, camera), true);
+      return readOf(draws.at(-1)).buffers.map(buffer => buffer.locations);
+    };
+    assert.deepEqual(render()[1], [4]);
+    geometry.getAttribute('normal').dynamic = true;
+    assert.deepEqual(render()[1], [1]);
+    geometry.getAttribute('normal').dynamic = false;
+    assert.deepEqual(render()[1], [4]);
+    const index = geometry.index,
+      replacement = index.data.slice().reverse();
+    geometry.setIndex(replacement);
+    assert.equal(geometry.index.version, index.version);
+    render();
+    assert.equal(writes.filter(w => w.buffer.usage & 16).length, 1);
+    assert.deepEqual(
+      writes.filter(w => w.buffer.usage & 32),
+      []
+    );
+    mesh.setColorAt(2, 1, 0, 0);
+    mesh.instanceColors = undefined;
+    render();
+    assert.deepEqual(
+      writes.filter(w => w.buffer.usage & 32),
+      []
+    );
+    const instance = draws.at(-1).vertices.at(-1);
+    geometry.removeAttribute('color');
+    render();
+    geometry.dispose();
+    for (const buffer of buffers.filter(b => b.usage & 32)) assert.equal(buffer.destroyed, buffer === instance ? 0 : 1);
+  } finally {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+  for (const buffer of buffers.filter(b => b.usage & 32)) assert.equal(buffer.destroyed, 1);
+});
+
+test('VS08 a sparse shader location or an oversized instance stride fails before submit', async t => {
+  for (const limits of [{ maxVertexAttributes: 12 }, { maxVertexBufferArrayStride: 64 }]) {
+    const { canvas, device, submits } = gpuStandIn(t, { ...DEFAULT_LIMITS, ...limits });
+    const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+    const geometry = createBoxGeometry3D({}),
+      material = createUnlitMaterial3D({});
+    const mesh = new InstancedMesh3D(geometry, material, 2);
+    mesh.setColorAt(0, 1, 1, 1);
+    const { scene, camera } = view(mesh);
+    try {
+      assert.throws(() => renderer.render(scene, camera), { code: 'WORLD3D_BUDGET' });
+      assert.equal(submits(), 0);
+      mesh.instanceColors = undefined;
+      assert.equal(renderer.render(scene, camera), true);
+      assert.equal(submits(), 1);
+    } finally {
+      renderer.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
   }
 });
