@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Package Egret Migrate 1.0.4",
+    "body": "Egret Migrate 1.0.4 tiles an EUI `Image`, or an `egret.Bitmap` given a width or height, with `fillMode=\"repeat\"` over its box as Egret 5 did, instead of stretching it: one tile is the picture's untrimmed size, from the box's corner. A whole picture repeats as its page, and a sheet frame as its region of the page, with its trimmed margins transparent in every tile. A sheet frame tiles on Egret Engine 7.2.0 or later; Egret Engine 7.0 repeats only whole pages, so there a sheet frame is stretched as before. `--engine-version` accepts any exact Egret 7 build. A nine-slice grid still wins over repeat, and a picture split over several pages, or a box more than 8,192 texels from a tile's start, is still stretched. The EXML compile no longer reports `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`; `inspect`, `gap-report`, `conversion.json` and `static-skins.json` list `findings` only when there are some."
+  },
+  "zh": {
+    "title": "打包 Egret Migrate 1.0.4",
+    "body": "Egret Migrate 1.0.4 把带 `fillMode=\"repeat\"` 的 EUI `Image`，以及设置了宽度或高度的 `egret.Bitmap`，像 Egret 5 一样在其范围内平铺，而不再拉伸：每一块是图片的未裁边尺寸，从范围的左上角开始。一整张图片按其页平铺，图集帧按它在页中的区域平铺，每一块中被裁掉的边都是透明的。图集帧要在白鹭引擎 7.2.0 或更高版本上才会平铺；白鹭引擎 7.0 只能平铺整页，所以在 7.0 上图集帧仍按拉伸绘制。`--engine-version` 接受任意确切的白鹭 7 版本号。九宫格仍优先于平铺；因大于一页而被拆到多页上的图片，以及距一块起点超过 8,192 个纹素的范围，仍按拉伸绘制。EXML 编译不再报告 `MIGRATE_EUI_REPEAT_FILL_AS_SCALE`；`inspect`、`gap-report`、`conversion.json` 和 `static-skins.json` 只在存在发现时列出 `findings`。"
+  }
+}

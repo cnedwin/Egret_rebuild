@@ -139,7 +139,7 @@ jobs:
           } finally {
             Pop-Location
           }
-      - name: Publish the verified Wing preview
+      - name: Publish the verified Wing release
         if: github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -156,7 +156,7 @@ jobs:
             $release = $existing | ConvertFrom-Json
             $asset = @($release.assets | Where-Object name -eq $setupName)
             $receipt = @($release.assets | Where-Object name -eq 'SHA256SUMS.txt')
-            if ($release.draft -or !$release.prerelease -or $release.assets.Count -ne 2 -or $asset.Count -ne 1 -or $receipt.Count -ne 1) {
+            if ($release.draft -or $release.prerelease -or $release.assets.Count -ne 2 -or $asset.Count -ne 1 -or $receipt.Count -ne 1) {
               throw 'Existing Wing release has a different status or asset list'
             }
             gh release download $tag --repo $repo --pattern "$setupName" --pattern 'SHA256SUMS.txt' --dir $env:RUNNER_TEMP
@@ -175,24 +175,30 @@ jobs:
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          Wing 0.9 Beta 2 includes Egret Engine 7.0.7.
+          Wing 0.9 includes Egret Engine 7.0.7, which works offline. Each game can also run on a published engine release from 7.0.7 on, chosen in the engine menu; Wing downloads and checks the release first.
 
-          - Standalone HTML and source ZIP previews now preserve the scope of each game module. Source ZIP previews load their packaged images, and both browser formats include local audio files named by asset slots.
-          - Five Lanterns and Inkfeather Seven were exported from a clean source build. Both formats for each game started and accepted gameplay input in macOS Edge. Five Lanterns played its packaged audio in both formats.
-          - Update Wing and re-export any games affected by the Beta 1 browser export issue.
+          New since Beta 2:
 
-          The Windows x64 installer includes Node.js. Verify it using the attached SHA-256 checksum. Windows may show a publisher warning for this unsigned preview.
+          - Spine characters. Wing rigs a game's hero in Spine 4.3 with MotionForge, with the clips the game plays, and checks every build with the official Spine runtime. Games play the hero, and Spine 4.3 characters imported from the Spine Editor, with the official Spine Core 4.3.13 through the engine's Mesh2D; only those games carry that runtime and its licence. The hero's attack strikes forward, its hit reaction leans back, its run bobs and its death lands on the ground.
+          - Model sheets. After each playtest, Wing draws the pose of each figure built with the modeling kit, so that its model sheet can be drawn in that pose. The picture of a game's models shows a figure painted from its sheet as the game draws it.
+          - The official template Echoes Beneath Ice paints its seven figures from model sheets, and its eave, winch and cup guardians are whole again.
+          - Run from an engine checkout, Wing's MCP server adds `wing_build_engine`, `wing_export_project` and `wing_doctor`, which call the engine's `egret` command.
+
+          The Windows x64 installer includes Node.js. Verify it using the attached SHA-256 checksum. The installer is not signed, so Windows may show a publisher warning.
 
           On macOS and other platforms, extract the complete tagged source. From the Wing directory, run `npm ci --ignore-scripts` and `npm start` with Node.js 26.7.0.
 
-          Wing 0.9 Beta 2 内置白鹭引擎 7.0.7。
+          Wing 0.9 内置白鹭引擎 7.0.7，可离线使用。每个游戏也可以在引擎菜单中改用 7.0.7 及以后的已发布版本，Wing 会先下载并校验该版本。
 
-          - 单文件 HTML 和源码 ZIP 试玩页会保留各游戏模块的作用域。源码 ZIP 从包内加载图片，两种导出都会收录素材槽指向的本地音频。
-          - 从干净源码构建并导出《五行照夜》和《墨羽七斩》。两款游戏的两种导出都在 macOS Edge 启动并接受游戏操作。《五行照夜》的两种导出都成功播放了配乐。
-          - 在 Beta 1 遇到浏览器导出故障的项目，更新 Wing 后请重新导出。
+          自 Beta 2 以来的更新：
 
-          Windows x64 安装包内置 Node.js，可使用附件中的 SHA-256 校验值核对下载。此预览版安装包未经过发布者签名，Windows 可能显示发布者警告。
+          - Spine 角色。Wing 用 MotionForge 以 Spine 4.3 为游戏主角绑定骨骼，动作就是游戏要播放的那些，并用官方 Spine 运行时检查每次构建。游戏通过引擎的 Mesh2D，用官方 Spine Core 4.3.13 播放主角，以及从 Spine Editor 导入的 Spine 4.3 角色；只有这样的游戏才带上该运行时及其许可证。主角攻击时向前出手，受击时向后仰，跑步有起伏，倒地时落在地面上。
+          - 模型设定图。每次试玩后，Wing 为每个用建模工具建的角色画出姿势，设定图可以按这个姿势画。游戏的模型总图把按设定图上色的角色画成游戏里的样子。
+          - 官方模板《冰下还声》按模型设定图给七个角色上色，檐羽、缆腹螯和盏使恢复完整。
+          - 从引擎仓库运行时，Wing 的 MCP 服务新增 `wing_build_engine`、`wing_export_project` 和 `wing_doctor`，调用引擎的 `egret` 命令。
+
+          Windows x64 安装包内置 Node.js，可使用附件中的 SHA-256 校验值核对下载。安装包未经过发布者签名，Windows 可能显示发布者警告。
 
           macOS 及其他平台可以解压完整的标签源码，用 Node.js 26.7.0 进入 Wing 目录运行 `npm ci --ignore-scripts` 和 `npm start`。
-          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --prerelease --latest=false --title 'Egret Wing 0.9 Beta 2' --notes-file -
+          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title 'Egret Wing 0.9' --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

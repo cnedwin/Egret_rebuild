@@ -95,10 +95,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Use the CLI archive from the release page, or install `@egret/migrate@1.0.3` from public npm or `@cnedwin/egret-migrate@1.0.3` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+Use the CLI archive from the release page, or install `@egret/migrate@1.0.4` from public npm or `@cnedwin/egret-migrate@1.0.4` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,14 +106,14 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.3.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
 ```
 
-Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7.0-series `egret2d.mjs`, an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
+Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
 
 ```text
 egret-migrate inspect --source <old-project>
-egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module>
+egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>
 egret-migrate verify --old <old-built-index.html> --converted <new-project> --scenario <shared-scenario.mjs> --playwright <playwright-index.mjs> --out <new-evidence-directory>
 egret-migrate preview --run <new-evidence-directory> --address <LAN-IPv4> --qr-module <qrcode.mjs>
 ```
@@ -146,7 +146,7 @@ Use `eraser-lobby` with the upstream repository root containing both `client/` a
 
 ```text
 egret-migrate inspect --profile eraser-lobby --source <EraserSanGuoSha-root>
-egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
+egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
 ```
 
 Start the original Node game server separately. Set its `PORT` to the port used above to enable the original multi-room flow. Serve the generated `web/` directory over HTTP. The Socket.IO origin defaults to the page origin when both services share an origin. Use an explicit loopback origin when running them on separate local ports.

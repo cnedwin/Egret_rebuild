@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Egret Runtime SDK 1.0.5",
+    "body": "The Android source kit carries the 16 KB memory-page checker, and the RSDK guide runs it on the player AAR and the game APK it builds. The three kits carry the engine source of the commit that Egret Engine 7.2.0 is released from; their native hosts, build commands and portable game contract carry forward from 1.0.4. The toolkit keeps its independent version and checksummed archives."
+  },
+  "zh": {
+    "title": "白鹭 Runtime SDK 1.0.5",
+    "body": "Android 源码套件收录 16 KB 内存页检查工具，RSDK 指南用它检查构建出的播放器 AAR 和游戏 APK。三个套件收录白鹭引擎 7.2.0 发行所用提交的引擎源码；原生宿主、构建命令和可移植游戏契约沿用 1.0.4。工具包继续使用独立版本和带校验清单的归档。"
+  }
+}

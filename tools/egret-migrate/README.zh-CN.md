@@ -95,10 +95,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.3`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.3`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.4`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.4`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,14 +106,14 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.3.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
 ```
 
-使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7.0 系列 `egret2d.mjs`、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
+使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
 
 ```text
 egret-migrate inspect --source <old-project>
-egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module>
+egret-migrate convert --source <old-project> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>
 egret-migrate verify --old <old-built-index.html> --converted <new-project> --scenario <shared-scenario.mjs> --playwright <playwright-index.mjs> --out <new-evidence-directory>
 egret-migrate preview --run <new-evidence-directory> --address <LAN-IPv4> --qr-module <qrcode.mjs>
 ```
@@ -148,7 +148,7 @@ egret-migrate rebuild --source <可编辑转换目录> --out <新构建目录> -
 
 ```text
 egret-migrate inspect --profile eraser-lobby --source <EraserSanGuoSha-root>
-egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
+egret-migrate convert --profile eraser-lobby --source <EraserSanGuoSha-root> --out <new-project> --engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module> --socket-url http://127.0.0.1:43676
 ```
 
 单独启动原版 Node 服务端，将其 `PORT` 设为示例使用的端口，以启用原作的多房间流程。通过 HTTP 托管生成的 `web/` 目录。两个服务同源时默认连接页面来源；在本机分端口运行时，用 `--socket-url` 指定回环地址。

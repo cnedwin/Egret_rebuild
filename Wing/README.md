@@ -42,9 +42,9 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ## Quick Start
 
-Wing 0.9 Beta (`0.9.0-beta.2`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
+Wing 0.9 (`0.9.0`) includes Egret Engine 7.0.7. The built-in engine works offline. Game projects can also select a verified published engine from the project menu.
 
-On Windows x64, download `EgretWing-Setup-0.9.0-beta.2-x64.exe` and `SHA256SUMS.txt` from the Beta release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.9 Beta downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0-beta.2)
+On Windows x64, download `EgretWing-Setup-0.9.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.9 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.9.0)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

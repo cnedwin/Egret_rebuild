@@ -6,16 +6,16 @@
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
-发行页提供 CLI 归档和便携技能 ZIP。对应版本在注册表上可用后，可按以下命令安装。[Migrate 1.0.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.3)
+发行页提供 CLI 归档和便携技能 ZIP。对应版本在注册表上可用后，可按以下命令安装。[Migrate 1.0.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.3
+npm install --save-exact @egret/migrate@1.0.4
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.3
+npm install --save-exact @cnedwin/egret-migrate@1.0.4
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -33,7 +33,7 @@ egret-migrate --version
 egret-migrate doctor
 egret-migrate gap-report --source <白鹭5旧工程> --merge-manifests --auto-bones
 egret-migrate inspect --source <白鹭5旧工程> --merge-manifests --auto-bones
-egret-migrate convert --source <白鹭5旧工程> --out <白鹭7新工程> [--engine <egret2d.mjs> --engine-version <7.0.x> --esbuild <esbuild模块>] --merge-manifests --auto-bones
+egret-migrate convert --source <白鹭5旧工程> --out <白鹭7新工程> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild模块>] --merge-manifests --auto-bones
 egret-migrate rebuild --source <可编辑转换工程> --out <新构建目录> [--esbuild <esbuild模块>]
 egret-migrate verify [--old <旧版HTML入口>] --converted <白鹭7新工程> --scenario <对照脚本.mjs> [--playwright <playwright模块>] --out <证据目录>
 egret-migrate upgrade --source <白鹭7新工程> --out <体验升级工程> --preset hd-smooth

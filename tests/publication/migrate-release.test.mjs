@@ -39,9 +39,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.0.3');
+    assert.equal(manifest.version, '1.0.4');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.0.3.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.0.4.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -82,7 +82,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
 
       const packageJson = JSON.parse(fs.readFileSync(path.join(extracted, 'package.json'), 'utf8'));
       assert.equal(packageJson.name, pkg.name);
-      assert.equal(packageJson.version, '1.0.3');
+      assert.equal(packageJson.version, '1.0.4');
       assert.equal(packageJson.dependencies, undefined);
       if (pkg.registry === 'github') {
         assert.equal(packageJson.publishConfig?.registry, 'https://npm.pkg.github.com');
@@ -94,7 +94,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       const bin = path.join(extracted, 'bin.mjs');
       const ver = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
       assert.equal(ver.status, 0, ver.stderr);
-      assert.equal(ver.stdout.trim(), '1.0.3');
+      assert.equal(ver.stdout.trim(), '1.0.4');
 
       const skillsOut = path.join(temp, 'skills-' + pkg.registry);
       const exportSkill = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });

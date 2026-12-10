@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing")]
 [assembly: AssemblyCompany("Egret Engine Team")]
 [assembly: AssemblyVersion("0.9.0.0")]
-[assembly: AssemblyFileVersion("0.9.0.2")]
-[assembly: AssemblyInformationalVersion("0.9.0-beta.2")]
+[assembly: AssemblyFileVersion("0.9.0.3")]
+[assembly: AssemblyInformationalVersion("0.9.0")]
 
 namespace EgretWingDesktop
 {

@@ -1,12 +1,18 @@
-# Android, iOS and HarmonyOS RSDK 1.0.4 build toolkit
+# Android, iOS and HarmonyOS RSDK 1.0.5 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.0.4** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.0.5** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
 
-## What is included in 1.0.4
+## What is included in 1.0.5
 
-The three source kits refresh their shared engine inputs, including the audio mixer and browser Play compatibility code. The Android kit also picks up the current migration compatibility adapters used by its browser-game exporter. The host build commands and portable game contract carry forward from 1.0.3. Each archive records its own source commit and file checksums.
+The Android kit adds `runtime-sdk/android/player/check-page-alignment.mjs`. It checks that the 64-bit native libraries of an APK, AAB or AAR load on devices with 16 KB memory pages, which Google Play requires of apps that target Android 15 or later. It reads the files with Node alone and fails when a library has a `PT_LOAD` alignment below 16 KB, ends its `PT_GNU_RELRO` segment in a 16 KB page that holds later writable data, or is stored uncompressed in an APK at an offset that is not a multiple of 16 KB. The RSDK preview workflow runs it on the player AAR and the game APKs it builds from the Android kit, and the Android steps below run it too. [16 KB page compatibility](android-project-player.md#check-16-kb-page-compatibility)
+
+The three source kits carry the engine source of the commit that Egret Engine 7.2.0 is released from. The native hosts, their build commands and the portable game contract carry forward from 1.0.4. Each archive records its own source commit and file checksums.
+
+### Earlier 1.0.4 additions
+
+The three source kits refreshed their shared engine inputs, including the audio mixer and browser Play compatibility code. The Android kit also picked up the current migration compatibility adapters used by its browser-game exporter. The host build commands and portable game contract carried forward from 1.0.3.
 
 ### Earlier 1.0.3 additions
 
@@ -29,11 +35,11 @@ The kits remain source distributions; they do not include a signed APK, IPA or H
 
 The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) provides its own three immutable platform ZIPs and checksums. The November 30 public readback verified `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.1`, both corresponding GitHub Packages, all three kit checks and Android extraction/source verification.
 
-[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) was published from [source commit `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) and verified on GitHub, public npm and GitHub Packages on 1 December 2026 (UTC). [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) is published from [source commit `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) on 2 December 2026 (UTC), with all 10 release attachments and both GitHub Packages (`@cnedwin/egret-rsdk@1.0.3` and `@cnedwin/egret-rsdk-build-tools@1.0.3`) verified by empty-consumer installation; public npm `@egret/rsdk@1.0.3` and `@egret/rsdk-build-tools@1.0.3` are available on public npm. Release artifact checks do not constitute new signed-app device or store acceptance.
+[RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) was published from [source commit `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) and verified on GitHub, public npm and GitHub Packages on 1 December 2026 (UTC). [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) is published from [source commit `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) on 2 December 2026 (UTC), with all 10 release attachments and both GitHub Packages (`@cnedwin/egret-rsdk@1.0.3` and `@cnedwin/egret-rsdk-build-tools@1.0.3`) verified by empty-consumer installation; public npm `@egret/rsdk@1.0.3` and `@egret/rsdk-build-tools@1.0.3` are available on public npm. [RSDK 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4) was published from [source commit `e300d91f`](https://github.com/cnedwin/Egret_rebuild/commit/e300d91f4523a156f65f11978a3c67c97a7be62f) on 8 December 2026 (UTC) with 10 release attachments, and a public npm readback on 10 December 2026 listed `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.4`. Release artifact checks do not constitute new signed-app device or store acceptance.
 
-- [GitHub Release rsdk-v1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4): download the three platform archives and SHA256SUMS.
-- When public npm lists 1.0.4, install the source archives with `npm install --save-exact @egret/rsdk@1.0.4`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.4`.
-- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.4` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.4` for the launcher.
+- [GitHub Release rsdk-v1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5): download the three platform archives and SHA256SUMS.
+- When public npm lists 1.0.5, install the source archives with `npm install --save-exact @egret/rsdk@1.0.5`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.5`.
+- GitHub Packages: add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.5` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.5` for the launcher.
 
 The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
 
@@ -63,7 +69,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.4.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.5.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts
@@ -121,7 +127,10 @@ node runtime-sdk/android/player/create-app.mjs --project "$GAME" --verify-delive
 gradle -p "$OUT/application" assembleDebug
 APK="$OUT/application/build/outputs/apk/debug/EgretGame-debug.apk"
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+node runtime-sdk/android/player/check-page-alignment.mjs "$OUT/player.aar" "$APK"
 ```
+
+The last command reads the 64-bit native libraries of the AAR and the APK, and fails if one would not load on a device with 16 KB memory pages.
 
 Keep the locally generated `$OUT/player.aar` for future exports with the same kit version and inputs. You can rerun `create-app.mjs` with that AAR and a new output directory after changing the game.
 
