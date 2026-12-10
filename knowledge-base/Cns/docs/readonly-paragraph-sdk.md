@@ -123,14 +123,16 @@ async function bind(context) {
 | 字体／locale | 请求／注册字体均为 1–16；字体名最多 256 code units；locale 最多 64 |
 | provider 字体／build 身份 | 各最多 512 code units；组合 provider 身份最多 8,192 |
 | 注册原始字体字节 | 每个 CanvasKit provider 最多 32 MiB |
-| 栅格 | 每边最多 4,096 像素，总量最多 1,048,576 像素 |
+| 栅格 | 按实际绘制的密度，每边最多 4,096 像素，总量最多 1,048,576 像素；canvas provider 会降低密度以容纳，见下文 |
 | 段落缓存条目／并发 provider 任务 | 默认 32/32；各可配置为 1–128 |
 | 逻辑缓存／活动图像字节 | 默认 16 MiB；可配置为 4 字节–64 MiB |
 | 调用者租约与 pending 调用者需求 | 合计最多 256 |
 
 富文本页面和弹窗同时持有 40 个不同段落时，可显式配置共享缓存，例如 `createParagraphCache(engine.assets, { provider, maxEntries: 96, maxPendingJobs: 96 })`。较小的游戏仍使用默认的 32。提高这两项上限不会增加独立的调用者总量、图像或几何字节预算。pending 任务数表示并发的 provider 准备任务，不是自动限速队列，也不保证全部请求都能容纳。富文本视图行仍会提前准备；增加预算不等于视口虚拟化。应先用 `getStatus()` 检查实际驻留条目、字节记账、准备任务和调用者租约，再选择适当的上限。
 
-超限会拒绝任务，不暗中截断文字、选择系统字体或降低密度。已借出图像在退役前持续记账，可能阻止淘汰。图像字节上限约束受管图像记账，不包含全部 CPU/Wasm scratch、provider 字体、pending 原生分配或物理内存。空段／无墨迹的缓存结果使用有界透明图像资源。
+超限会拒绝任务，不暗中截断文字或选择系统字体。从 7.1.1 起，`@egret/engine/web/paragraph` 的 canvas provider 不再拒绝在请求密度下图像会超过栅格上限的段落，而是按低于该密度、且图像放得下的最大的 1/256 整数倍绘制；但不会低于让所绘最小字号的 em 仍有 12 个图像像素的密度。provider 以 `ParagraphRaster.density` 返回这个密度，缓存以 `PreparedParagraph.density` 返回它。`Paragraph` 把图像缩放回同样的逻辑尺寸，指标与布局仍是请求的结果。缓存每准备一张这样的图像，就通过 Engine 的 `onDiagnostic` 报告一次 `PARAGRAPH_DENSITY_REDUCED` 诊断，phase 为 `assets`，severity 为 `warning`。在这个下限仍放不下的段落照旧以 `PARAGRAPH_IMAGE_LIMIT` 拒绝。任何 provider 都可以返回大于零且不高于请求密度的 `density`；更高、为零或非有限值的 density 视为 `PARAGRAPH_PROVIDER_RESULT_INVALID`，省略则取请求的密度。CanvasKit provider 不降低密度，仍以 `PARAGRAPH_IMAGE_LIMIT` 拒绝。选择降低密度而不是拆分图像、以及采用 12 像素下限的理由，与[文字栅格契约](文字栅格T1契约.md#一张栅格放不下的文字)相同；降低密度后的段落像素只在 `tests/text/text-oversize-density.test.mjs` 的 CPU 替身上检查过，尚未在浏览器中检查。
+
+已借出图像在退役前持续记账，可能阻止淘汰。图像字节上限约束受管图像记账，不包含全部 CPU/Wasm scratch、provider 字体、pending 原生分配或物理内存。空段／无墨迹的缓存结果使用有界透明图像资源。
 
 ## 可选资源、观察结果与剩余范围
 

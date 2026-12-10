@@ -737,3 +737,38 @@ test('IQ13 WebGL2: without an environment map a standard material reflects the a
     for (const fixture of [bare, lambert, lit]) fixture.dispose();
   }
 });
+
+// Break caught: with the chain on, a cut-out with toneMapped = false is drawn after the chain, onto the output, and must
+// spread its edge over the samples there as a draw without the chain does; a render target's output cuts hard.
+test('IQ14 WebGL2: an untoned cut-out drawn after the post chain covers samples only on a multisampled canvas', () => {
+  const colorCut = draw => definesOf(draw.fragment).has('ALPHA_MASK') && !definesOf(draw.fragment).has('DEPTH_ONLY');
+  for (const antialias of [true, false]) {
+    const { canvas, gl, draws, enabled } = glStandIn({ antialias });
+    const renderer = createWebGL2Renderer3D({ canvas, antialias });
+    const leaves = createStandardMaterial3D({ alphaMode: 'mask', toneMapped: false });
+    const { scene, camera, dispose } = cutOutScene(leaves);
+    const target = new RenderTarget3D(8, 8);
+    try {
+      Object.assign(renderer.postProcess, { enabled: true, msaa: true });
+      assert.equal(renderer.render(scene, camera), true);
+      const onCanvas = draws.filter(colorCut);
+      assert.ok(onCanvas.length > 0);
+      for (const draw of onCanvas) {
+        assert.equal(draw.framebuffer, null, 'drawn onto the canvas, after the chain');
+        assert.equal(draw.coverage, antialias, 'with alpha to coverage where the canvas is multisampled');
+        assert.equal(definesOf(draw.fragment).has('ALPHA_TO_COVERAGE'), antialias);
+      }
+      assert.equal(enabled.has(gl.SAMPLE_ALPHA_TO_COVERAGE), false, 'it is off once the frame is drawn');
+      draws.length = 0;
+      assert.equal(renderer.render(scene, camera, target), true);
+      const onTarget = draws.filter(colorCut);
+      assert.ok(onTarget.length > 0);
+      assert.ok(onTarget.every(draw => !draw.coverage && !definesOf(draw.fragment).has('ALPHA_TO_COVERAGE')));
+    } finally {
+      renderer.dispose();
+      target.dispose();
+      leaves.dispose();
+      dispose();
+    }
+  }
+});

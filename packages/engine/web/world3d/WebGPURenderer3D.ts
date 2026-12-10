@@ -30,10 +30,12 @@ import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
   TILED_LIGHTS_3D,
+  drawsAfterPost3D,
   hookDiscards3D,
   writeTiledLights3D,
   outputToneMapping3D,
   planShadows3D,
+  viewToneMapping3D,
   writeFrameBlock3D
 } from './frame3D.js';
 import { chainSettings3D, createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D } from './post3D.js';
@@ -80,7 +82,8 @@ export interface WebGPURenderer3DOptions {
 }
 
 // 'hdr-msaa' is a post-processed scene drawn multisampled, then resolved into the chain's half-float target.
-type PassKind = 'canvas' | 'target' | 'hdr' | 'hdr-msaa' | 'depth' | 'scene-depth';
+// 'canvas-single' draws over what the chain wrote to the canvas, single-sampled like that output.
+type PassKind = 'canvas' | 'canvas-single' | 'target' | 'hdr' | 'hdr-msaa' | 'depth' | 'scene-depth';
 interface BufferGpu {
   buffer: GPUBuffer;
   version: number;
@@ -232,6 +235,10 @@ export class WebGPURenderer3D implements Renderer3D {
     | undefined;
   /** True while the chain's scene is being drawn into `#multisample`. */
   #multisampling = false;
+  /** While the chain's scene is drawn, the draws that wait for the chain are gathered here instead. */
+  #afterPost: RenderItem3D[] | undefined;
+  readonly #afterPostItems: RenderItem3D[] = [];
+  #afterPostFlags = { fog: false, environment: false };
   // The settings the chain runs with when FXAA stands in for multisampling the device does not give.
   readonly #chainSettings = createPostProcessSettings3D();
   #depthResolve:
@@ -1666,7 +1673,9 @@ export class WebGPURenderer3D implements Renderer3D {
               ? 3
               : kind === 'hdr-msaa'
                 ? 65539
-                : 65536) |
+                : kind === 'canvas-single'
+                  ? 65537
+                  : 65536) |
       (wire ? 4 : 0) |
       (determinant < 0 ? 8 : 0) |
       (instanced ? 16 : 0) |
@@ -2060,9 +2069,15 @@ export class WebGPURenderer3D implements Renderer3D {
             : 'hdr'
         : 'canvas';
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
+    // Draws that wait for the post chain are gathered for it rather than drawn into its scene.
+    const after = this.#afterPost;
+    this.#afterPost = undefined;
     // Material bind groups are made once a frame, for its shadow, depth and color passes alike.
     this.#drawing = target;
-    this.#frameToneMapping = outputToneMapping3D(reflection?.toneMapping ?? this.toneMapping, target);
+    this.#frameToneMapping = outputToneMapping3D(
+      viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection),
+      target
+    );
     list.build(scene, camera, reflection);
     this.#serial++;
     this.#objectCount = 0;
@@ -2253,8 +2268,19 @@ export class WebGPURenderer3D implements Renderer3D {
       outputWidth: number,
       outputHeight: number,
       outputTexture: GPUTexture;
+    const drawn = (item: RenderItem3D): boolean => {
+      if (!after || !drawsAfterPost3D(item.material)) return true;
+      after.push(item);
+      return false;
+    };
+    if (after) this.#afterPostFlags = { fog: scene.fog !== undefined, environment: environment !== undefined };
     // See-through surfaces read a copy of everything drawn before them, which splits the pass in two.
-    const grab = list.transparent.some(item => item.material.transmission > 0 && item.material.shading === 'standard');
+    const grab = list.transparent.some(
+      item =>
+        item.material.transmission > 0 &&
+        item.material.shading === 'standard' &&
+        !(after && drawsAfterPost3D(item.material))
+    );
     const loadOp: GPULoadOp = this.autoClear ? 'clear' : 'load';
     if (target) {
       const entry = this.target(target),
@@ -2305,7 +2331,7 @@ export class WebGPURenderer3D implements Renderer3D {
     frame();
     const flags = { fog: scene.fog !== undefined, environment: environment !== undefined };
     pass.setBindGroup(0, this.#frameGroup);
-    for (const item of list.opaque) this.draw(pass, item, kind, flags);
+    for (const item of list.opaque) if (drawn(item)) this.draw(pass, item, kind, flags);
     if (background instanceof CubeTexture3D && !background.isDisposed) {
       this.drawSkybox(pass, background, scene.backgroundIntensity, camera, kind);
       this.resetPassState();
@@ -2360,7 +2386,7 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(0, entry.group);
       this.#grabbed = true;
     }
-    for (const item of list.transparent) this.draw(pass, item, kind, flags);
+    for (const item of list.transparent) if (drawn(item)) this.draw(pass, item, kind, flags);
     this.#grabbed = false;
     pass.end();
     if (this.#objectCount > 0)
@@ -2392,20 +2418,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
     if (!multisample) this.releaseMultisample();
     this.info.postSamples = multisample?.samples ?? 1;
-    this.#inPost = true;
-    this.#multisampling = multisample !== undefined;
-    try {
-      if (!this.render(scene, camera, post.scene)) return false;
-    } finally {
-      this.#inPost = false;
-      this.#multisampling = false;
-    }
-    const encoder = this.device.createCommandEncoder();
-    if (multisample) this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!);
-    const output = target ? this.target(target).colorView : current!.createView();
-    const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format;
-    // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
-    // Outlined objects are drawn once more, flat white, into a mask the composite traces.
+    // Outlined objects are drawn once more, flat white, into a mask the composite traces. The mask is drawn first,
+    // so the scene's frame data, shadows and lights stay in place for the draws that follow the chain.
     let maskView: GPUTextureView | undefined;
     if (outlineActive3D(this.postProcess)) {
       post.mask.setSize(Math.max(width, 1), Math.max(height, 1));
@@ -2434,6 +2448,26 @@ export class WebGPURenderer3D implements Renderer3D {
         Object.assign(this.info, counted);
       }
     }
+    const untoned = this.#afterPostItems;
+    untoned.length = 0;
+    this.#afterPost = untoned;
+    this.#inPost = true;
+    this.#multisampling = multisample !== undefined;
+    try {
+      if (!this.render(scene, camera, post.scene)) {
+        untoned.length = 0;
+        return false;
+      }
+    } finally {
+      this.#afterPost = undefined;
+      this.#inPost = false;
+      this.#multisampling = false;
+    }
+    const encoder = this.device.createCommandEncoder();
+    if (multisample) this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!);
+    // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
+    const output = target ? this.target(target).colorView : current!.createView();
+    const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format;
     const sceneEntry = this.target(post.scene);
     this.info.drawCalls += post.run(
       encoder,
@@ -2449,8 +2483,63 @@ export class WebGPURenderer3D implements Renderer3D {
       chainSettings3D(this.postProcess, multisample?.samples ?? 1, this.#chainSettings),
       target?.format === 'rgba16f' ? 'none' : this.toneMapping
     );
+    try {
+      if (untoned.length > 0) this.drawAfterPost(encoder, untoned, output, sceneEntry.depthView!, target);
+    } finally {
+      untoned.length = 0;
+    }
     this.device.queue.submit([encoder.finish()]);
     return true;
+  }
+  /**
+   * Draw what the chain must not reach over its finished picture: the scene's untoned draws, in list order, with the
+   * frame's lights, fog and shadows, depth tested against the scene the chain processed and encoded for the output.
+   */
+  private drawAfterPost(
+    encoder: GPUCommandEncoder,
+    items: readonly RenderItem3D[],
+    output: GPUTextureView,
+    depth: GPUTextureView,
+    target: RenderTarget3D | undefined
+  ): void {
+    const kind: PassKind = target ? (target.format === 'rgba16f' ? 'hdr' : 'target') : 'canvas-single';
+    // Material groups are made again so a material that reads the output reads transparent black.
+    this.#drawing = target;
+    this.#serial++;
+    this.#objectCount = 0;
+    this.resetPassState();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: output, loadOp: 'load', storeOp: 'store' }],
+      depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'discard' }
+    });
+    const view = this.viewport;
+    if (view) {
+      const width = target ? target.width : this.#context.getCurrentTexture().width,
+        height = target ? target.height : this.#context.getCurrentTexture().height;
+      const w = Math.max(Math.round(view[2] * width), 1),
+        h = Math.max(Math.round(view[3] * height), 1);
+      const x = Math.min(Math.max(Math.round(view[0] * width), 0), width - 1),
+        y = Math.min(Math.max(height - Math.round(view[1] * height) - h, 0), height - 1);
+      const cw = Math.min(w, width - x),
+        ch = Math.min(h, height - y);
+      pass.setViewport(x, y, cw, ch, 0, 1);
+      pass.setScissorRect(x, y, cw, ch);
+    }
+    pass.setBindGroup(0, this.#frameGroup!);
+    try {
+      for (const item of items) this.draw(pass, item, kind, this.#afterPostFlags);
+    } finally {
+      pass.end();
+      this.#drawing = undefined;
+    }
+    if (this.#objectCount > 0)
+      this.device.queue.writeBuffer(
+        this.#objectBuffer,
+        0,
+        this.#objectStaging,
+        0,
+        this.#objectCount * OBJECT_BLOCK_BYTES_3D
+      );
   }
   /** Retire per-mesh and per-skeleton buffers that have not been drawn recently. */
   private prune(frame: number): void {

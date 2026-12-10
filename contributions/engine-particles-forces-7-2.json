@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-particles-forces-7-2.json",
+      "originRole": "First-party changelog entry for Engine 7.2 particle forces: radial and tangential accelerations and a vortex about the place of the emitter at each particle's birth, picked from a random sequence of their own and applied in the emitter's single integration step; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

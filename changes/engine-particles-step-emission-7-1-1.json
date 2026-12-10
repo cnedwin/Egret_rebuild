@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Particles emitted inside a long step are spread over it, and emitters and trails keep their mesh arrays",
+    "body": "An update of a running particle emitter now births each particle that falls due during its step at its own moment, the k-th of the run k / `rate` seconds after it began. At the end of the step the particle is as old as the time left of the step and has moved under its speed, gravity and drag for that time; one whose life ends inside the step is counted as born and is never alive. At a low frame rate a long step therefore no longer leaves clumps of particles of one age at one place, and the same seed gives the same particles at 10 and at 60 updates a second. An emitter moved between updates lays the particles of a step along the straight way from its previous place to its new one; the first update after it is made, started from stopped or cleared lays them where it is. The emitter and `createTrail2D` keep the arrays they build their meshes from between updates instead of making new ones, and the published geometry is unchanged."
+  },
+  "zh": {
+    "title": "长步长内发射的粒子分散到整个步长，发射器和拖尾保留网格数组",
+    "body": "运行中的粒子发射器在一次更新中，让步长内到期的每个粒子都在自己的时刻出生：本次运行的第 k 个粒子在开始后 k / `rate` 秒出生。到步长结束时，粒子的年龄等于该步剩余的时间，并已在自身速度、重力和阻力作用下运动了这段时间；寿命在步长内结束的粒子计为已出生，但从不存活。因此在低帧率下，一个长步长不再在同一位置留下一团同龄的粒子，同样的种子在每秒 10 次和 60 次更新下产生同样的粒子。在两次更新之间移动的发射器，会把一步中的粒子沿着从上一个位置到新位置的直线排开；创建后、从停止状态启动后或清空后的第一次更新，粒子在发射器当前位置出生。发射器和 `createTrail2D` 在两次更新之间保留用来构建网格的数组，不再每次新建，发布的几何保持不变。"
+  }
+}
