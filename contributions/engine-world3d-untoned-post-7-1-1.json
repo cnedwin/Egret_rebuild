@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-world3d-untoned-post-7-1-1.json",
+      "originRole": "First-party changelog entry for World3D 7.1.1: untoned draws made after the post chain, planar reflections and captured cubes tone mapped once; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-untoned-post.test.mjs",
+      "originRole": "First-party Node validation, through the public World3D entries on stand-in GL and GPU devices that record their passes, shaders and frame uniforms, of untoned draws made after the post chain, of underlay screen layers kept in the processed scene, and of planar reflections and captured cubes drawn without the tone curve; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

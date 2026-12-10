@@ -234,6 +234,8 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 `renderer.postProcess` 保存各项设置；`enabled` 为 true 之前不会执行任何处理。开启后，场景先以场景线性光绘制到半浮点目标，再由全屏处理链生成最终图像：双重滤波的泛光金字塔（`bloomThreshold`、`bloomKnee`、`bloomIntensity`、`bloomLevels`），带 `brightness`、`saturation`、`contrast` 和 `vignette` 的色调映射，以及可选的 FXAA。两个后端执行相同的处理，比较工具中的差异不超过一个 8 位色阶。
 
+`toneMapped = false` 的材质不进入处理链。开启后处理时，这类绘制不写入半浮点场景，而是在处理链之后绘制到已完成的画面上，并按输出目标编码，与不开启后处理时一致：色调映射、泛光、调色、暗角、环境光遮蔽、景深和 FXAA 都不会作用于它。它仍使用这一帧的光照、雾和阴影，并与处理链所处理场景的深度比较，因此更近的实体几何仍会遮住它；位于它前方的半透明场景表面不会覆盖它。不做色调映射的绘制之间保持队列原有的顺序：先绘制不透明的，再按渲染顺序并从后向前绘制混合的。不做深度测试的不透明或透明裁剪绘制（例如 underlay 屏幕层）依靠绘制顺序位于后续内容之下，因此仍留在场景中，并经过处理链。WebGPU 直接用场景深度测试这些绘制；WebGL2 先用一个全屏通道把场景深度写入输出的深度缓冲，因此在 WebGL2 上，没有深度的渲染目标不会对它们做深度测试。画面中没有这类绘制时不会增加任何开销。
+
 `postProcess.ssao` 根据场景深度加入屏幕空间环境光遮蔽，由 `ssaoRadius`（世界单位）、`ssaoIntensity` 和 `ssaoBias` 调节。`postProcess.outlineLayers` 为 `layers` 中带有这些位的每个对象描边，颜色和宽度（像素）由 `outlineColor`、`outlineThickness` 指定；描边会透过前景物体，并采用材质透明裁剪和自定义顶点位移前的基础轮廓。
 
 `postProcess.dof` 模糊比 `dofFocus` 加减 `dofRange`（世界单位）更近或更远的部分，最大模糊半径为 `dofRadius` 像素。清晰的像素不向周围采样，因此对焦的物体在模糊背景前保持清晰的边缘。
@@ -244,7 +246,7 @@ Windows Edge 157 在 RTX 5090 Laptop GPU（ANGLE D3D11）上运行 `pointShadows
 
 ## 2D 与 3D 同屏
 
-`createScreenLayer3D(source, options)` 把一个纹理源铺满整个表面，作为场景的一部分绘制。覆盖层在场景之后混合；`order: 'underlay'` 的层最先绘制，被场景遮盖。开启 `autoUpdate` 时每帧重新上传源，因此 2D 舞台所绘制的画布可以成为 3D 内容上方的界面或下方的背景，最终只呈现一个表面。
+`createScreenLayer3D(source, options)` 把一个纹理源铺满整个表面，作为场景的一部分绘制。覆盖层在场景之后混合；`order: 'underlay'` 的层最先绘制，被场景遮盖。屏幕层不做色调映射：开启后处理时，覆盖层在处理链之后绘制到已完成的画面上，underlay 层则作为场景底层经过处理链。开启 `autoUpdate` 时每帧重新上传源，因此 2D 舞台所绘制的画布可以成为 3D 内容上方的界面或下方的背景，最终只呈现一个表面。
 
 ## 动画状态机
 
@@ -332,7 +334,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 可以有一个点光源投射阴影（`createPointLight3D({castShadow: true})`）。它通过四面体的四个面绘制四张阴影图，用普通透视阴影图覆盖所有方向，过滤方式与其他灯光相同。它占用整张图集，在没有平行光或聚光灯投射阴影时生效。
 
-`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。
+`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。
 
 `renderer.viewport = [x, y, width, height]`（0 到 1，原点在左下角）把绘制限制在输出的一部分，`renderer.autoClear = false` 保留之前的视图已绘制的内容。两者配合，在一帧内多次调用 `render()` 即可实现分屏、小地图和画中画。
 
@@ -380,7 +382,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 水面会读取其后方实体场景的深度：透过水看到的景物在 `depthFade` 的深度内逐渐变暗为 `deepColor`，岸边有一条深度为 `foamWidth` 的断续泡沫带，`caustics` 在浅水底部绘制流动的光纹。水面的背面也会绘制；相机位于波浪之下时，`water.updateUnderwater(scene, camera)` 给场景加上水色的浓雾。镜像是其中开销最大的部分：`reflection.interval` 每隔 N 次调用才绘制一次，`reflection.shadows = false` 让镜像不含阴影，`reflection.layerMask` 让部分物体不进入镜像，而且镜像始终不做后处理。WebGL2 为无阴影的通道单独保留一张 1×1 深度纹理。两种模式都绘制过以后，同一上下文内切换模式时会复用这张纹理和完整的阴影图集。
 
-使用内置渲染器时，可以通过 `reflection.toneMapping` 为镜像单独设置色调映射，默认继承渲染器设置。颜色编码由目标纹理决定。镜像绕过后处理，使用自身和观察相机图层掩码的交集，并在遍历时排除 `hidden` 指定的子树。场景可见性和主视图设置保持原值。图层掩码过滤颜色和场景深度绘制。镜像启用阴影时，掩码外的物体仍可投射阴影。离开有反射的区域而暂停绘制时，可以调用 `reflection.invalidate()`，镜头切换后也可以这样做。下一次调用会重新绘制到原目标，并重新开始计算更新间隔。
+使用内置渲染器时，可以通过 `reflection.toneMapping` 为镜像单独设置色调映射，默认继承渲染器设置。渲染器开启后处理时，继承设置的镜像不应用色调曲线，由主视图的处理链与整帧一起映射一次；为镜像单独设置的曲线在任何情况下都会在镜像中应用，开启后处理时处理链还会再映射一次。颜色编码由目标纹理决定。镜像绕过后处理，使用自身和观察相机图层掩码的交集，并在遍历时排除 `hidden` 指定的子树。场景可见性和主视图设置保持原值。图层掩码过滤颜色和场景深度绘制。镜像启用阴影时，掩码外的物体仍可投射阴影。离开有反射的区域而暂停绘制时，可以调用 `reflection.invalidate()`，镜头切换后也可以这样做。下一次调用会重新绘制到原目标，并重新开始计算更新间隔。
 
 WebGL2 上，将 `reflection.createPass(camera, hidden)` 作为 `preparePrograms` 描述符的 `reflection` 字段。准备和绘制共用镜像目标、色调映射、阴影策略和图层掩码。描述符仍需指定预期的材质和变体，按实际绘制传入雾、是否存在阴影贴图、软深度或透射等条件。切换到未准备的变体或恢复渲染上下文后，需要再次准备相关程序。
 
@@ -502,7 +504,7 @@ await play({
 
 无浏览器测试 `tests/world3d/world3d-core.test.mjs`、`tests/world3d/world3d-animation-picking.test.mjs`、`tests/world3d/world3d-gltf.test.mjs`、`tests/world3d/world3d-renderer-lifetime.test.mjs`、`tests/world3d/world3d-extended.test.mjs`、`tests/world3d/world3d-decoders.test.mjs`、`tests/world3d/world3d-navigation.test.mjs`、`tests/world3d/world3d-terrain.test.mjs`、`tests/world3d/world3d-crowd.test.mjs`、`tests/world3d/world3d-effects.test.mjs` 和 `tests/world3d/world3d-parity.test.mjs` 通过公共入口覆盖不依赖 DOM 的核心、资源提供者、状态机和物理。`tests/world3d/world3d-shadow-tiles-msaa.test.mjs` 在记录调用的替身设备上驱动两个渲染器，检查每个阴影图块的视口和多重采样后处理；`tests/world3d/world3d-culling-disposal.test.mjs` 覆盖绘制标记、混合器剔除、渲染列表释放已移除的网格、层级选择和子树销毁。两者都不检查像素。
 
-`tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> [--channel msedge]` 把二十七个固定场景分别用两个后端绘制到渲染目标并比较图像。较新的场景覆盖级联阴影、后处理、压缩纹理、屏幕层、从保存的文档还原的场景、风格化与自定义材质、点光源阴影、带描边与裁剪的屏幕空间遮蔽，顶点钩子及其阴影，光泽、玻璃、光照贴图、合批与宽线，景深，透过玻璃的折射，文字与变换操纵器，带反射水面、细节层级混合的地形，处于不同片段、带阴影的实例化蒙皮角色，带拖尾和软 GPU 粒子的贴花，带光束的高度雾，受光照的体积雾，以及被压扁、拉长和推歪的果冻形状，旁边是一张经物理模拟落稳、上面停着一个球的组合体桌子，以及一块搭在球上的布料、一条垂挂的绳索和一辆停在射线车轮上的载具。开发期间全部二十七个场景在使用软件渲染的无头 Chromium 中运行。首轮桌面复审在 NVIDIA RTX 5090 Laptop GPU 上执行了前十六个场景。整合复审在 Windows Edge 157 上通过了全部二十二个 WebGL2／WebGPU 图像对比，包括地形与水面、蒙皮人群，未使用强制渲染后端的启动参数。独立的正交反射回读确认，两个后端都保留镜面上方的几何体并裁掉镜面下方的几何体。两个后端的可见示例均开启抗锯齿并正常呈现，释放后停止推进帧。 #159 整合时通过 24 项 Windows Edge 离屏对比。#161 整合时通过 25 项 Windows Edge 固定 WebGL2／WebGPU 离屏对比，以及两个后端的软粒子深度像素检查。 正交反射和软粒子深度保留各自的固定像素检查。
+`tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> [--channel msedge]` 把二十七个固定场景分别用两个后端绘制到渲染目标并比较图像。较新的场景覆盖级联阴影、后处理、压缩纹理、屏幕层、从保存的文档还原的场景、风格化与自定义材质、点光源阴影、带描边与裁剪的屏幕空间遮蔽，顶点钩子及其阴影，光泽、玻璃、光照贴图、合批与宽线，景深，透过玻璃的折射，文字与变换操纵器，带反射水面、细节层级混合的地形，处于不同片段、带阴影的实例化蒙皮角色，带拖尾和软 GPU 粒子的贴花，带光束的高度雾，受光照的体积雾，以及被压扁、拉长和推歪的果冻形状，旁边是一张经物理模拟落稳、上面停着一个球的组合体桌子，以及一块搭在球上的布料、一条垂挂的绳索和一辆停在射线车轮上的载具。开发期间全部二十七个场景在使用软件渲染的无头 Chromium 中运行。首轮桌面复审在 NVIDIA RTX 5090 Laptop GPU 上执行了前十六个场景。整合复审在 Windows Edge 157 上通过了全部二十二个 WebGL2／WebGPU 图像对比，包括地形与水面、蒙皮人群，未使用强制渲染后端的启动参数。独立的正交反射回读确认，两个后端都保留镜面上方的几何体并裁掉镜面下方的几何体。两个后端的可见示例均开启抗锯齿并正常呈现，释放后停止推进帧。 #159 整合时通过 24 项 Windows Edge 离屏对比。#161 整合时通过 25 项 Windows Edge 固定 WebGL2／WebGPU 离屏对比，以及两个后端的软粒子深度像素检查。 正交反射和软粒子深度保留各自的固定像素检查。另有一项检查在每个后端上，把后处理下不做色调映射的绘制、继承色调映射的镜像和捕获的立方体与同一次运行中绘制的参照比较；这项检查尚未在浏览器中运行。
 
 `tools/bench-world3d.mjs --playwright <installed-playwright-module>` 在两个后端上测量固定负载下 `render()` 的 CPU 时间，用作发现性能回退的基线，而不是绝对评分。负载包括静止与运动的网格、阴影、实例化、多光源、每个网格一次绘制的蒙皮与一次绘制 2000 个烘焙实例的蒙皮、合批、覆盖在场景上的玻璃以及后处理链；另外还测量一次物理步进的耗时，场景为静止的箱子堆、三角网格上的球体和关节链。不测量 GPU 执行时间。启用自动实例化后，5000 个网格的负载从约 4900 次绘制降到 1 至 8 次，软件渲染下 `render()` 的 CPU 时间在无阴影时从 3.3 ms 降到 1.0 ms，有阴影时从 7.5 ms 降到 1.1 ms；对 26 万三角形的球体做一次拾取，从约 5 ms 降到 0.05 ms 以内，另有一次性约 0.1 秒的层级构建；更新 200 副各 60 根骨骼的骨架，从约 10 ms 降到 4 ms 以内。这些都是单台机器上的单次测量。
 

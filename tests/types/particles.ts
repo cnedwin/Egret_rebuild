@@ -6,7 +6,8 @@ import type {AssetLease,Scope,Texture} from '@egret/engine';
 declare const scope:Scope,texture:AssetLease<Texture>;
 const speed:ParticleRange=[40,120],shape:ParticleShape={kind:'circle',radius:12,edge:false};
 const options:ParticleEmitterOptions={texture,maxParticles:400,rate:60,lifetime:[0.5,1.5],speed,angle:[250,290],gravity:{x:0,y:200},drag:0.5,size:{width:6,height:6},
- startScale:1,endScale:[0,0.2],startAlpha:1,endAlpha:0,startColor:0xffcc33,endColor:0xff3300,rotation:[0,360],spin:[-90,90],shape,seed:7,running:true,duration:3};
+ startScale:1,endScale:[0,0.2],startAlpha:1,endAlpha:0,startColor:0xffcc33,endColor:0xff3300,rotation:[0,360],spin:[-90,90],shape,seed:7,running:true,duration:3,
+ radialAcceleration:[-20,20],tangentialAcceleration:40,vortex:{strength:[90,180],radius:120}};
 const emitter:ParticleEmitter=scope.use(createParticleEmitter(options));
 emitter.x=10;emitter.y=20;emitter.start();emitter.stop();emitter.burst(20);
 const sites:readonly ParticleBurstSite[]=[{x:10,y:20,count:3}]; emitter.burstAtMany(sites);emitter.update(1/60);emitter.clear();
@@ -25,3 +26,5 @@ emitter.burstAtMany([{x:1,y:2,count:'many'}]);
 emitter.running=true;
 // @ts-expect-error a snapshot is read, not written
 picture.alive=0;
+// @ts-expect-error a vortex needs its strength
+createParticleEmitter({texture,vortex:{radius:50}});

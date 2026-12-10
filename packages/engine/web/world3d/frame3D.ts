@@ -6,6 +6,7 @@ import type { Disposable } from '@egret/contracts';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { LIGHT3D_LIMITS } from '../../rendering/world3d/Light3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
+import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { planShadowAtlas3D } from '../../rendering/world3d/ShadowPlan3D.js';
 export { cascadeSplits3D } from '../../rendering/world3d/ShadowPlan3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
@@ -28,6 +29,29 @@ export function hookDiscards3D(source: string | undefined): boolean {
 /** Half-float targets keep scene-referred light until composition. */
 export function outputToneMapping3D(toneMapping: ToneMapping3D, target?: RenderTarget3D): ToneMapping3D {
   return target?.format === 'rgba16f' ? 'none' : toneMapping;
+}
+
+/**
+ * The curve a view is drawn with, before its target has a say. A planar reflection takes its own curve, or else the
+ * renderer's; while the renderer post-processes, the main view's chain maps the whole frame, the mirror included, so
+ * an inherited mirror keeps linear light and is mapped there once.
+ */
+export function viewToneMapping3D(
+  toneMapping: ToneMapping3D,
+  postProcessing: boolean,
+  reflection?: { readonly toneMapping: ToneMapping3D | undefined }
+): ToneMapping3D {
+  if (!reflection) return toneMapping;
+  return reflection.toneMapping ?? (postProcessing ? 'none' : toneMapping);
+}
+
+/**
+ * Whether a draw of a post-processed frame waits for the chain and is drawn over the finished picture, where neither
+ * the tone curve nor bloom reaches it: a material with `toneMapped` false. An opaque or cutout one without a depth
+ * test is placed by draw order beneath what follows it, as an underlay screen layer is, so it stays in the scene.
+ */
+export function drawsAfterPost3D(material: Material3D): boolean {
+  return !material.toneMapped && (material.depthTest || material.isTransparent || material.transmission > 0);
 }
 /** What a renderer drew in its last frame: draws, triangles, culled nodes, lights, shadow maps and resources. */
 export interface Renderer3DInfo {
