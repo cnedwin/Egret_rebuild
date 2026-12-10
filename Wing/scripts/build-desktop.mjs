@@ -22,11 +22,17 @@ const ROOT = path.resolve(__dirname, '..');
 
 // Mini-game exports bake extra files into assets. The desktop distribution includes the originals once.
 function isTemplateFile(name) {
-  return !name.split(path.sep).includes('.wing') && !/(?:^|[\\/])assets[\\/](?:atlas-0\.(?:json|png)|[^\\/]+\.baked\.png)$/.test(name);
+  return (
+    !name.split(path.sep).includes('.wing') &&
+    !/(?:^|[\\/])assets[\\/](?:atlas-0\.(?:json|png)|[^\\/]+\.baked\.png)$/.test(name)
+  );
 }
 
 function gameFiles(root) {
-  return fs.readdirSync(root, { recursive: true }).filter(name => fs.statSync(path.join(root, name)).isFile()).sort();
+  return fs
+    .readdirSync(root, { recursive: true })
+    .filter(name => fs.statSync(path.join(root, name)).isFile())
+    .sort();
 }
 
 // Check the extracted payload, including unexpected files, before the same installer can be published.
