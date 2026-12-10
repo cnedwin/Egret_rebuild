@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/repository/publish-products.test.mjs",
+      "originRole": "First-party test of publishing RSDK and Egret Migrate release archives to npm, independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

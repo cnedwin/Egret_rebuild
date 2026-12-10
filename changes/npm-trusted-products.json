@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "RSDK and Egret Migrate publish to npm through trusted publishing",
+    "body": "The npm workflow now publishes an RSDK release (`@egret/rsdk`, `@egret/rsdk-build-tools`) or an Egret Migrate release (`@egret/migrate`) from its `rsdk-v` or `migrate-v` tag, as it publishes the engine from a `v` tag. It takes only the archives the release record lists for npm and holds each to that record before publishing; npm attaches provenance, and the packages are installed by name afterwards. `node tools/publish-registry.mjs --product rsdk|migrate` does the checking and publishing. These packages are no longer published from a personal npm login."
+  },
+  "zh": {
+    "title": "RSDK 和 Egret Migrate 通过受信任发布发到 npm",
+    "body": "npm 工作流现在可以按 `rsdk-v` 或 `migrate-v` 标签发布 RSDK 发行版（`@egret/rsdk`、`@egret/rsdk-build-tools`）或 Egret Migrate 发行版（`@egret/migrate`），与按 `v` 标签发布引擎相同。它只取发行记录中列给 npm 的归档，发布前逐个按记录核对；npm 会附上来源证明，发布后再按包名安装检查。核对和发布由 `node tools/publish-registry.mjs --product rsdk|migrate` 完成。这些包不再从个人 npm 账号发布。"
+  }
+}

@@ -133,6 +133,8 @@ GitHub Release 发布后，把 `release.json` 和五个 `npm-*.tgz` 归档下载
 
 发行版也可以通过 npm 的受信任发布（trusted publishing）发到 npm，任何电脑上都不需要登录 npm。七个 `@egret` 包各自把本仓库、工作流文件 `npm-publish.yml` 和环境 `npm` 设为受信任的发布者，并允许 `npm publish`（在 npmjs.com 上依次进入包的 Settings、Trusted Publisher、GitHub Actions）。然后从 `main` 运行 [npm 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml)，填入发行版的 `tag`、该标签对应的 40 位 `source_commit`，以及 GitHub 资源记录中 `release.json` 的 64 位 `manifest_sha256`。它核对标签、提交和清单，拒绝不是 GitHub 最新发行版的正式版标签，并用该标签所在提交的打包工具生成 `@egret/2d` 和 `@egret/3d`。随后由第二个作业运行 `node tools/publish-registry.mjs --trusted --release <目录> --browser <目录>`，只有这个作业可以申请 OIDC 令牌：五个模块包和两个浏览器包逐个核对记录、按顺序发布并读回比对，最后在空项目中按包名安装。以这种方式发布的包会附带 npm 的来源证明（provenance）。受信任的发布者添加后两天内没有完成发布就会失效，需要重新添加。
 
+RSDK 和 Egret Migrate 的发行版也用同样的方式发到 npm，而且只用这种方式。`@egret/rsdk`、`@egret/rsdk-build-tools` 和 `@egret/migrate` 各自把同一个仓库、工作流文件和环境设为受信任的发布者。运行 npm 工作流时，填入 `rsdk-v<版本>` 或 `migrate-v<版本>` 标签、其 `source_commit`，以及 GitHub 资源记录中 `rsdk-release.json` 或 `migrate-release.json` 的 `manifest_sha256`。正式版标签必须是该产品（而不是整个仓库）最新的正式发行版。工作流只取发行记录中列给 npm 的归档，运行 `node tools/publish-registry.mjs --trusted --product rsdk|migrate --release <目录>`，逐个核对记录、发布并读回比对，最后按包名安装并核对版本。
+
 如果通过 npm 的暂存发布流程操作，先核对发行清单，再对每个已核验的 `npm-*.tgz` 依次运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
 
 本地演练五个 npm 归档的打包和安装时，使用公共 npm 尚未收录的版本号。
