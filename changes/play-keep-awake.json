@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Keep the screen awake from a game",
+    "body": "`game.keepAwake(true)` of Play keeps a phone's screen from dimming while the player watches without touching, as in an idle game or a replay, and `game.wakeLock` reads what came of it. It uses the page's screen wake lock, lets it go while the page is hidden and asks again when the page is shown; a refusal or a page without the lock is read, never thrown. `createBrowserWakeLock` of `@egret/engine/web/kit` does the same for a game made without Play, and the WeChat mini game adapter maps it to `wx.setKeepScreenOn`. Checked in Node with stand-in pages and a stand-in `wx`; real phones were not run."
+  },
+  "zh": {
+    "title": "游戏可以保持屏幕常亮",
+    "body": "Play 的 `game.keepAwake(true)` 在玩家只看不点时（例如放置游戏或回放）让手机屏幕不变暗，`game.wakeLock` 读出结果。它使用页面的屏幕唤醒锁，页面隐藏时释放，页面重新显示时再次请求；被拒绝或页面没有这把锁时只读出结果，不抛异常。`@egret/engine/web/kit` 的 `createBrowserWakeLock` 为不使用 Play 的游戏做同样的事，微信小游戏适配器把它对应到 `wx.setKeepScreenOn`。已在 Node 中用替身页面和替身 `wx` 检查；未在真机上运行。"
+  }
+}

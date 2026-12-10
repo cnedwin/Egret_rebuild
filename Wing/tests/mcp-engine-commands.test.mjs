@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+// The MCP server's build, export and doctor tools call the functions of the engine's `egret` command
+// (tools/egret-commands.mjs, in the checkout this Wing sits in) and answer with the same result object the command
+// prints with --json. These cases hold which function each tool reaches and with what, how a failed result and a
+// missing checkout reach the client, and that the tool descriptions no longer name an engine release. Only the
+// dispatcher is loaded: no Wing server, workspace or AI runs, and no delegate of the command is reached.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { WING_MCP_TOOLS, createMcpDispatcher, engineCommandsFile } from '../server/mcp-server.mjs';
+
+const SERVER = fileURLToPath(new URL('../server/mcp-server.mjs', import.meta.url));
+const CHECKOUT = path.resolve(path.dirname(SERVER), '..', '..');
+const call = (mcp, name, args = {}) =>
+  mcp.handleRpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } });
+const answer = reply => JSON.parse(reply.result.content[0].text);
+
+/** A dispatcher whose workspace knows each project by id, under `games`, with the engine command module given. */
+function dispatcher(games, loadEngineCommands) {
+  return createMcpDispatcher({
+    workspace: {
+      requireProject: id => {
+        const dir = path.join(games, id);
+        if (!fs.existsSync(dir)) throw Object.assign(new Error('no project ' + id), { code: 'PROJECT_NOT_FOUND' });
+        return { id, dir };
+      }
+    },
+    ensureWritableTarget: () => {
+      throw new Error('not written here');
+    },
+    memory: {},
+    orchestrator: {},
+    llmsTxtPath: path.join(games, 'llms.txt'),
+    loadEngineCommands
+  });
+}
+
+// Break caught: a tool missing from the list a client reads, or a description that still names an old engine release.
+test('the MCP tools list build, export and doctor, and no description names an engine release', async () => {
+  const names = WING_MCP_TOOLS.map(tool => tool.name);
+  for (const name of ['wing_build_engine', 'wing_export_project', 'wing_doctor']) assert.ok(names.includes(name), name);
+  for (const tool of WING_MCP_TOOLS) assert.doesNotMatch(tool.description, /7\.\d+\.\d+/, tool.name);
+  const exporting = WING_MCP_TOOLS.find(tool => tool.name === 'wing_export_project');
+  assert.deepEqual(exporting.inputSchema.required, ['projectId', 'target', 'out']);
+  assert.deepEqual(exporting.inputSchema.properties.target.enum, [
+    'web',
+    'wechat',
+    'douyin',
+    'android',
+    'ios',
+    'harmonyos'
+  ]);
+  const listed = await dispatcher(os.tmpdir(), async () => null).handleRpc({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/list'
+  });
+  assert.deepEqual(
+    listed.result.tools.map(tool => tool.name),
+    names
+  );
+});
+
+// Break caught: a tool reaching another function than the command's, with other arguments, or a failed result
+// reaching the client as a success.
+test('build, export and doctor call the functions of the egret command and return its result object', async () => {
+  const games = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mcp-engine-'));
+  try {
+    fs.mkdirSync(path.join(games, 'lantern'));
+    const seen = [];
+    let ok = true;
+    const result = command => ({ schemaVersion: 1, command, ok, exitCode: ok ? 0 : 1, outputs: [], diagnostics: [] });
+    const commands = {
+      build: async (options, ...rest) => (seen.push(['build', options, rest.length]), result('build')),
+      exportProject: async (options, ...rest) => (seen.push(['export', options, rest.length]), result('export')),
+      doctor: async (options, ...rest) => (seen.push(['doctor', options, rest.length]), result('doctor'))
+    };
+    const mcp = dispatcher(games, async () => commands);
+    const out = path.join(games, 'exports', 'lantern-wechat');
+    const exported = await call(mcp, 'wing_export_project', { projectId: 'lantern', target: 'wechat', out });
+    assert.deepEqual(answer(exported), result('export'));
+    assert.equal(exported.result.isError, undefined);
+    assert.deepEqual(answer(await call(mcp, 'wing_build_engine')), result('build'));
+    assert.deepEqual(answer(await call(mcp, 'wing_doctor', { strict: true })), result('doctor'));
+    assert.deepEqual(seen, [
+      ['export', { target: 'wechat', project: path.join(games, 'lantern'), out }, 0],
+      ['build', {}, 0],
+      ['doctor', { strict: true, preinstall: false }, 0]
+    ]);
+    ok = false;
+    const failed = await call(mcp, 'wing_build_engine');
+    assert.equal(failed.result.isError, true);
+    assert.equal(answer(failed).exitCode, 1);
+    // An output path the server would resolve against its own folder, or a project it does not know, is refused.
+    const relative = await call(mcp, 'wing_export_project', { projectId: 'lantern', target: 'web', out: 'exports' });
+    assert.match(relative.error.message, /absolute/);
+    const unknown = await call(mcp, 'wing_export_project', { projectId: 'nobody', target: 'web', out });
+    assert.equal(unknown.error.data.code, 'PROJECT_NOT_FOUND');
+    assert.equal(seen.length, 4, 'neither refusal reached the command');
+  } finally {
+    fs.rmSync(games, { recursive: true, force: true });
+  }
+});
+
+// Break caught: the tools answering for a checkout that is not there, or importing a file that only looks like the
+// command's from beside a copy of Wing.
+test('without the checkout Wing sits in, the tools say so with EGRET_CLI_CHECKOUT_REQUIRED', async () => {
+  assert.equal(engineCommandsFile(), path.join(CHECKOUT, 'tools', 'egret-commands.mjs'));
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mcp-copy-'));
+  try {
+    // A packaged Wing holds server/ directly in its own folder (scripts/build-desktop.mjs); beside it here are a file
+    // named like the command and another Wing in the layout of a checkout.
+    fs.mkdirSync(path.join(elsewhere, 'tools'));
+    fs.writeFileSync(path.join(elsewhere, 'tools', 'egret-commands.mjs'), 'throw new Error("never imported");\n');
+    for (const dir of [path.join(elsewhere, 'app', 'server'), path.join(elsewhere, 'Wing', 'server')]) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(SERVER, path.join(dir, 'mcp-server.mjs'));
+    }
+    assert.equal(engineCommandsFile(path.join(elsewhere, 'app', 'server', 'mcp-server.mjs')), undefined);
+    const mcp = dispatcher(elsewhere, async () => null);
+    for (const name of ['wing_build_engine', 'wing_doctor']) {
+      const reply = await call(mcp, name);
+      assert.equal(reply.error.data.code, 'EGRET_CLI_CHECKOUT_REQUIRED', name);
+    }
+  } finally {
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  }
+});
+
+// Break caught: on Windows, and on a Mac's default disk, Wing started through its folder spelled in other letter case
+// (node c:\src\egret\wing\bin\egret-wing-mcp.mjs) telling the client that it runs from no checkout.
+test('the checkout is found when the path to Wing is spelled in other letter case', t => {
+  const spelled = path.join(CHECKOUT, 'wING', 'SERVER', 'mcp-server.mjs');
+  if (!fs.existsSync(spelled)) return t.skip('this file system tells letter case apart');
+  const found = engineCommandsFile(spelled);
+  assert.notEqual(found, undefined);
+  const file = path.join(CHECKOUT, 'tools', 'egret-commands.mjs');
+  assert.equal(fs.realpathSync.native(found), fs.realpathSync.native(file));
+});
+
+// Break caught: the server's export disagreeing with the command's, which it must not re-implement.
+test('in this checkout the export tool gives the command own refusals for a Wing project', async () => {
+  const games = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mcp-real-'));
+  try {
+    fs.mkdirSync(path.join(games, 'lantern'));
+    fs.writeFileSync(path.join(games, 'lantern', 'wing.project.json'), JSON.stringify({ id: 'lantern' }));
+    const mcp = dispatcher(games, undefined);
+    const out = path.join(games, 'never');
+    const native = await call(mcp, 'wing_export_project', { projectId: 'lantern', target: 'android', out });
+    assert.equal(native.result.isError, true);
+    const result = answer(native);
+    assert.equal(result.command, 'export');
+    assert.equal(result.exitCode, 3);
+    assert.equal(result.diagnostics[0].code, 'EGRET_CLI_UNAVAILABLE');
+    assert.match(result.diagnostics[0].message, /android export takes a portable native \(RSDK\) project/);
+    const steam = answer(await call(mcp, 'wing_export_project', { projectId: 'lantern', target: 'steam', out }));
+    assert.equal(steam.exitCode, 2);
+    assert.equal(fs.existsSync(out), false);
+  } finally {
+    fs.rmSync(games, { recursive: true, force: true });
+  }
+});

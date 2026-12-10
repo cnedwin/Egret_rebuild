@@ -30,7 +30,8 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   transmission: 2097152,
   skinInstancing: 4194304,
   gpuParticles: 8388608,
-  softDepth: 16777216
+  softDepth: 16777216,
+  alphaToCoverage: 33554432
 } as const);
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -71,7 +72,11 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
     if (has(MATERIAL_VARIANT_WEBGL2_3D.mapFromTarget)) defines.push('MAP_FROM_TARGET');
   }
   if (uv && material.splat && !depthOnly) defines.push('USE_SPLAT');
-  if (material.alphaMode === 'mask') defines.push('ALPHA_MASK');
+  if (material.alphaMode === 'mask') {
+    defines.push('ALPHA_MASK');
+    // A multisampled color pass spreads the cut over the pixel's samples; depth passes keep the discard.
+    if (!depthOnly && has(MATERIAL_VARIANT_WEBGL2_3D.alphaToCoverage)) defines.push('ALPHA_TO_COVERAGE');
+  }
   if (material.alphaMode === 'blend') {
     defines.push('ALPHA_BLEND');
     if (!depthOnly && material.blending === 'premultiplied') defines.push('PREMULTIPLIED_ALPHA');

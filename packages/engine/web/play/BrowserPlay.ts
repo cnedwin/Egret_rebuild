@@ -20,6 +20,8 @@ import { createPlayWidgets } from './playWidgets.js';
 import { createPlayTexts, PlayText, playFontFamily } from './playText.js';
 import type { PlayTextOptions } from './playText.js';
 import { prefersReducedMotion, watchReducedMotion } from '../platform/BrowserPreferences.js';
+import { createBrowserWakeLock } from '../platform/BrowserWakeLock.js';
+import type { BrowserWakeLock, BrowserWakeLockStatus } from '../platform/BrowserWakeLock.js';
 import { createPlayTouch } from './playTouch.js';
 import type { PlayStickOptions, PlayTouchButtonOptions } from './playTouch.js';
 import { createPlayAudio } from './playAudio.js';
@@ -674,6 +676,20 @@ export interface PlayGame {
    * off, and `setup` runs again. Concurrent requests share one promise. Updates resume on success; a failed setup can be retried.
    */
   restart(): Promise<void>;
+  /**
+   * Keeps the screen from dimming and locking while `on` is true: for an idle game, a replay or a long scene that the
+   * player watches without touching. The page's screen wake lock is asked for within the call; while the page is
+   * hidden the browser lets it go, and it is asked for again when the page is shown. The promise gives `wakeLock` once
+   * the platform has answered and is never rejected: a refusal or a page without the lock is read there, not thrown.
+   * Asking again while the lock is held or asked for asks nothing. A restart leaves it as it is; `dispose` lets it go,
+   * and afterwards the promise gives `'off'`.
+   */
+  keepAwake(on: boolean): Promise<BrowserWakeLockStatus>;
+  /**
+   * What `keepAwake` has come to: `'off'`, `'pending'`, `'held'` while the screen is kept awake, `'hidden'` while the
+   * page is, `'denied'` when the platform refused or took it back, and `'unavailable'` without a wake lock to ask.
+   */
+  readonly wakeLock: BrowserWakeLockStatus;
   /**
    * A picture from an address (a PNG beside the page, say), its middle at `x`, `y`, scaled to `width` and `height`.
    * Given one of the two, it keeps its shape; given neither, its own size. It is smooth, and drawn from its smaller
@@ -2205,6 +2221,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     return request.promise;
   }
 
+  // The screen kept awake while the game asks: made when it first asks, and let go with the game.
+  let wake: BrowserWakeLock | undefined;
   const game: PlayGame = {
     invalidate,
     get width() {
@@ -2595,6 +2613,15 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     restart() {
       return disposed ? Promise.resolve() : runSetup(true);
     },
+    keepAwake(on) {
+      if (typeof on !== 'boolean') throw invalid('keepAwake takes true or false');
+      if (disposed || (wake === undefined && !on)) return Promise.resolve<BrowserWakeLockStatus>('off');
+      wake ??= createBrowserWakeLock({ document: page, navigator: win.navigator ?? {} });
+      return wake.keepAwake(on);
+    },
+    get wakeLock() {
+      return wake?.status ?? 'off';
+    },
     async image(url, o = {}) {
       if (typeof url !== 'string' || url === '') throw invalid('image takes the address of a picture');
       if (o === null || typeof o !== 'object') throw invalid('the options of an image are an object');
@@ -2702,6 +2729,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       cancelPointerLock();
       if (lockRequest === undefined) removeLockListeners();
       unwatchMotion();
+      wake?.dispose();
       // Caller-controlled loading can outlive the game. Release its waiters now;
       // late completion cannot re-enable updates or restart the closed loop.
       setupRequest?.reject(new EgretError('SCOPE_CLOSED'));

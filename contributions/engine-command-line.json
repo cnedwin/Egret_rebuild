@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-command-line.json",
+      "originRole": "First-party changelog entry for the unified egret command: serve, build, export and doctor delegating to the existing scripts, the --json result object and exit codes, the repository bin and the Wing MCP build, export and doctor tools; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/egret-result.mjs",
+      "originRole": "First-party result object of the egret command: schema version, exit codes, diagnostic codes and the text and JSON forms every command prints; carried in a game's engine copy; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-commands.mjs",
+      "originRole": "First-party checkout commands of egret: serve, build, export and doctor, each handing its work to the existing example server, package build, Wing, WeChat and runtime SDK exporters or environment doctor, with not-available results for targets no script implements; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-engine-commands.test.mjs",
+      "originRole": "First-party Node validation of the egret command with stand-in delegates that record their calls: argument parsing, the result object, usage errors, export routes and their arguments, not-available cases, missing prerequisites, the engine copy and the repository bin; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mcp-engine-commands.test.mjs",
+      "originRole": "First-party Node validation of the Wing MCP build, export and doctor tools: the functions of the egret command they call, tool errors for failed results and the refusal without an engine checkout; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/engine-command-line.md",
+      "originRole": "First-party English reading page for the egret command line: commands, export routes, options, the result object, exit codes, diagnostic codes, the bin and the Wing MCP tools; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/engine-command-line.md",
+      "originRole": "First-party Chinese reading page for the egret command line, paired with the English page; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/engine-command-line.md",
+      "zh": "knowledge-base/Cns/docs/engine-command-line.md"
+    }
+  ]
+}

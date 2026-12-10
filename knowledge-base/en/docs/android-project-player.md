@@ -47,6 +47,35 @@ The [November 29 native release verification](android-native-release-20261129.md
 
 For the same bounded native 2D entry across Android, iOS and HarmonyOS, see [portable native game](native-portable-project.md).
 
+## Check 16 KB page compatibility
+
+Google Play requires apps that target Android 15 (API 35) or later to run on 64-bit devices with 16 KB memory pages. As of December 2026, the Android guide states that updates without this support cannot be released from 1 February 2027. A 64-bit library complies when every `PT_LOAD` segment is aligned to at least 16 KB and its `PT_GNU_RELRO` segment does not end in a 16 KB page that also holds writable data. A library stored uncompressed in an APK must also start at a 16 KB offset, because Android maps it directly from the APK. [Android 16 KB page sizes](https://developer.android.com/guide/practices/page-sizes)
+
+`runtime-sdk/android/player/check-page-alignment.mjs` checks these conditions with Node alone, without the NDK or Build Tools. It accepts APK, AAB and AAR files and directories such as an unpacked APK. It reads every `arm64-v8a` and `x86_64` library, inflates compressed entries, verifies their CRC-32 and prints one line per library. `--json` prints a report for scripts. The exit status is 0 when every library passes, 1 when a library fails or an input holds no 64-bit library, and 2 when an input is not a readable APK, AAB, AAR or directory.
+
+```sh
+node runtime-sdk/android/player/check-page-alignment.mjs out/herbarium-v1/build/outputs/apk/release/EgretGame-release.apk out/herbarium-v1/build/outputs/bundle/release/EgretGame-release.aab
+node runtime-sdk/android/player/check-page-alignment.mjs --json out/egret-player.aar
+```
+
+The Android Runtime SDK workflow checks its player AARs, sample and game APKs and release AAB. The RSDK developer preview workflow checks the AAR and both game APKs that it builds from the Android kit.
+
+The current build is configured as follows:
+
+- The AAR and sample builders link `libegret_player.so` and `libegret_sample.so` with NDK r27c clang and `-Wl,-z,max-page-size=16384`. The Rust runtime is a static library inside them, so this link step sets their layout. The Android guide lists `-Wl,-z,common-page-size=16384` as well for NDK r27 and earlier. These builds do not pass it, and the RELRO condition of the checker covers what that flag addresses.
+- The V8 script hosts use the Javet library, a prebuilt archive from Maven Central pinned by SHA-256 in `runtime-sdk/android/v8-provenance.json`. Its layout comes from the upstream build. `llvm-strip --strip-unneeded` removes symbols and keeps the program headers.
+- The application template uses Android Gradle Plugin 8.9.1, and AGP 8.5.1 and later store uncompressed libraries at 16 KB offsets. Release APKs keep their libraries uncompressed unless `-PegretApkPackaging=compact` compresses them for extraction at installation. Bundles keep uncompressed libraries; the Android Runtime SDK workflow confirms that the release bundle requests `PAGE_ALIGNMENT_16K` and that the release APK passes `zipalign -c -P 16 4`.
+- The first-party native sources do not use `PAGE_SIZE`, `getpagesize` or `mmap`.
+
+NDK r28 and later produce 16 KB-aligned libraries by default and leave `PAGE_SIZE` undefined on 64-bit ABIs. The current link steps already pass the alignment flag and the sources do not use `PAGE_SIZE`, so r28 is not needed for compliance today. Its benefit is a default that also covers a future link step that omits the flag. Changing the NDK also changes the NDK notices packaged in the AAR and the versions pinned in the workflows and these instructions, and calls for a new device run. Adopt r28 with the next planned NDK update; the checker then shows whether the libraries keep a compliant layout.
+
+The checks above inspect files. A launch on a 16 KB page system remains pending. To perform it:
+
+1. On an ARM64 host such as an Apple silicon Mac, install the Android 15 or later **Google APIs Experimental 16 KB Page Size ARM 64 v8a System Image** with the Android Studio SDK Manager and create a virtual device from it. The player ships only `arm64-v8a` libraries. Some Pixel 8 and Pixel 9 series phones can instead boot with the **Boot with 16KB page size** developer option.
+2. Start the device and confirm that `adb shell getconf PAGE_SIZE` prints `16384`.
+3. Install and open debug APKs built with the trimmed V8, standard V8 and System WebView AARs, and one release APK built with `-PegretApkPackaging=compact`. For each, confirm that the game draws and accepts input, that `adb logcat` reports no linker error for `libegret_player.so` or the Javet library, and that Android shows no page size compatibility notice when the app starts.
+4. Record the run as a new device record under `verification/devices/`.
+
 ## Export an external game
 
 Pass the full path of your game directory to `--project`. The project can live outside the engine checkout. Its `project.json` declares logical stage dimensions, the local HTML entry, the JS or TS script, packaged images and additional files. Here is a complete descriptor for a game that draws rectangles and loads no external assets.

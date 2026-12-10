@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Check Android builds for 16 KB memory pages",
+    "body": "runtime-sdk/android/player/check-page-alignment.mjs reads APK, AAB and AAR files or directories with Node alone and fails when a 64-bit library has a PT_LOAD alignment below 16 KB, ends its PT_GNU_RELRO segment in a 16 KB page that holds later writable data, or is stored uncompressed in an APK at an offset that is not a multiple of 16 KB. Google Play requires 16 KB page support of apps that target Android 15 or later. The Android Runtime SDK and RSDK developer preview workflows now run the checker on the AARs, APKs and AAB they build. The Android project player guide records the current NDK r27c and Android Gradle Plugin 8.9.1 configuration, explains why NDK r28 can wait for the next planned NDK update, and lists the steps of the 16 KB emulator launch that has not been performed yet."
+  },
+  "zh": {
+    "title": "检查 Android 构建对 16 KB 内存页的兼容性",
+    "body": "runtime-sdk/android/player/check-page-alignment.mjs 只依赖 Node 读取 APK、AAB、AAR 文件或目录；当 64 位库的 PT_LOAD 对齐小于 16 KB、PT_GNU_RELRO 段结束在其后仍有可写数据的 16 KB 页内，或库以不压缩方式存放在 APK 中且偏移不是 16 KB 的整数倍时，检查失败。Google Play 要求以 Android 15 及以上版本为目标的应用支持 16 KB 页面。Android Runtime SDK 与 RSDK 开发者预览工作流现在对其构建的 AAR、APK 和 AAB 运行该检查器。Android 游戏项目播放器指南记录了当前 NDK r27c 与 Android Gradle Plugin 8.9.1 的配置，说明 NDK r28 可留待下次计划的 NDK 升级时采用，并列出尚未执行的 16 KB 模拟器启动验证步骤。"
+  }
+}

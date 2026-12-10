@@ -611,7 +611,11 @@ void main() {
     #ifdef POINTS
     if (length(gl_PointCoord - 0.5) > 0.5) discard;
     #endif
-    #ifdef ALPHA_MASK
+    #if defined(ALPHA_MASK) && defined(ALPHA_TO_COVERAGE)
+    // The cut is spread over about a pixel, and the multisampled pass covers that share of the pixel's samples.
+    float alphaCoverage = clamp((base.a - uAlphaCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);
+    if (alphaCoverage <= 0.0) discard;
+    #elif defined(ALPHA_MASK)
     if (base.a < uAlphaCutoff) discard;
     #endif
     #ifdef DEPTH_ONLY
@@ -713,11 +717,16 @@ void main() {
     #endif
     #endif
     color = diffuseAlbedo * irradiance * occlusion;
-    #if defined(USE_ENVIRONMENT) && defined(SHADING_STANDARD) && !defined(USE_REFLECTION_MAP)
+    #if defined(SHADING_STANDARD) && !defined(USE_REFLECTION_MAP)
     {
         vec3 reflected = reflect(-s.view, s.normal);
         float nv = max(dot(s.normal, s.view), 0.0);
+        #ifdef USE_ENVIRONMENT
         vec3 prefiltered = textureLod(uEnvironment, reflected, s.roughness * uOutput.y).rgb * uOutput.x * uEnvironmentScale;
+        #else
+        // The ambient and hemisphere light stand in for a missing environment map, so metals do not go black.
+        vec3 prefiltered = (uAmbient.rgb + mix(uHemisphereGround.rgb, uHemisphereSky.rgb, reflected.y * 0.5 + 0.5)) * uEnvironmentScale;
+        #endif
         // Analytic approximation of the split-sum environment BRDF.
         vec4 r = s.roughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
         float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
@@ -835,6 +844,8 @@ void main() {
     color *= base.a;
     #endif
     outColor = vec4(color, base.a);
+    #elif defined(ALPHA_TO_COVERAGE)
+    outColor = vec4(color, alphaCoverage);
     #else
     outColor = vec4(color, 1.0);
     #endif

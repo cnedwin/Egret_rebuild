@@ -1312,6 +1312,63 @@ var installEgretWechatAdapter = function (G, page) {
     });
   }
 
+  // ---- keeping the screen on ----------------------------------------------------------------------------------------
+  // navigator.wakeLock from wx.setKeepScreenOn, where WeChat has it: the screen is kept on while any lock is held. As
+  // in a browser, a hidden game is given no lock, and the locks it holds are let go when it is hidden (WeChat forgets
+  // the setting when the game leaves the screen); the engine asks again when the game is shown.
+  if (typeof wx.setKeepScreenOn === 'function') {
+    var awake = [];
+    var keepScreenOn = function (on, done, failed) {
+      try {
+        wx.setKeepScreenOn({
+          keepScreenOn: on,
+          success: function () { if (done) done(); },
+          fail: function (r) { if (failed) failed(r && r.errMsg); }
+        });
+      } catch (e) { if (failed) failed(e && e.message); }
+    };
+    class WakeLockSentinel extends EventTarget {
+      constructor() {
+        super();
+        Object.defineProperty(this, '_lock', { value: { released: false } });
+        this.onrelease = null;
+      }
+      get type() { return 'screen'; }
+      get released() { return this._lock.released; }
+      release() {
+        if (!this._lock.released) {
+          this._lock.released = true;
+          awake.splice(awake.indexOf(this), 1);
+          if (awake.length === 0) keepScreenOn(false);
+          this.dispatchEvent(new Event('release'));
+        }
+        return Promise.resolve();
+      }
+    }
+    var refused = function (why) { return new DOMException('The screen cannot be kept on' + (why ? ': ' + why : ''), 'NotAllowedError'); };
+    navigator.wakeLock = {
+      request: function (type) {
+        if (type !== undefined && type !== 'screen') return Promise.reject(new TypeError("A wake lock is of the type 'screen'"));
+        if (document.hidden) return Promise.reject(refused('the game is hidden'));
+        return new Promise(function (resolve, reject) {
+          keepScreenOn(true, function () {
+            if (document.hidden) {
+              if (awake.length === 0) keepScreenOn(false);
+              reject(refused('the game is hidden'));
+              return;
+            }
+            var sentinel = new WakeLockSentinel();
+            awake.push(sentinel);
+            resolve(sentinel);
+          }, function (why) { reject(refused(why)); });
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) for (var sentinel of awake.slice()) sentinel.release();
+    });
+  }
+
   // ---- network: WebSocket -------------------------------------------------------------------------------------------
   class WebSocket extends EventTarget {
     constructor(url, protocols) {
