@@ -19,7 +19,16 @@ const X86_64 = 62;
  * A minimal ELF64 shared library: one PT_DYNAMIC (never checked), the PT_LOAD rows
  * [offset, vaddr, align, memsz, flags] and the PT_GNU_RELRO rows [vaddr, memsz].
  */
-function elf({ elfClass = 2, data = 1, machine = AARCH64, loads = [[0, 0, PAGE], [PAGE, 2 * PAGE, PAGE]], relro = [] } = {}) {
+function elf({
+  elfClass = 2,
+  data = 1,
+  machine = AARCH64,
+  loads = [
+    [0, 0, PAGE],
+    [PAGE, 2 * PAGE, PAGE]
+  ],
+  relro = []
+} = {}) {
   const headers = [
     [2, 0x180, 0x180, 8, 0x40, 6],
     ...loads.map(([offset, vaddr, align, memsz = 0x40, flags = 5]) => [1, offset, vaddr, align, memsz, flags]),
@@ -172,13 +181,17 @@ const summary = library => ({
 
 test('a 16 KB-aligned APK passes with its stored libraries at 16 KB offsets', async t => {
   const root = await scratch(t);
-  const apk = await put(root, 'game.apk', zip([
-    { name: 'AndroidManifest.xml', data: Buffer.from('<manifest/>'), method: 8 },
-    { name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE },
-    { name: 'lib/x86_64/libgame.so', data: elf({ machine: X86_64, loads: [[0, 0, 0x10000]] }), align: PAGE },
-    // 32-bit ABIs are outside the requirement, so a 4 KB-aligned stored entry is not examined.
-    { name: 'lib/armeabi-v7a/libgame.so', data: Buffer.from('not examined'), align: 4, skew: 2 }
-  ]));
+  const apk = await put(
+    root,
+    'game.apk',
+    zip([
+      { name: 'AndroidManifest.xml', data: Buffer.from('<manifest/>'), method: 8 },
+      { name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE },
+      { name: 'lib/x86_64/libgame.so', data: elf({ machine: X86_64, loads: [[0, 0, 0x10000]] }), align: PAGE },
+      // 32-bit ABIs are outside the requirement, so a 4 KB-aligned stored entry is not examined.
+      { name: 'lib/armeabi-v7a/libgame.so', data: Buffer.from('not examined'), align: 4, skew: 2 }
+    ])
+  );
   const { status, report } = checkJson(apk);
   assert.equal(status, 0);
   assert.equal(report.ok, true);
@@ -187,7 +200,14 @@ test('a 16 KB-aligned APK passes with its stored libraries at 16 KB offsets', as
   assert.equal(report.inputs[0].kind, 'apk');
   assert.equal(report.inputs[0].status, 'pass');
   assert.deepEqual(report.inputs[0].libraries.map(summary), [
-    { path: 'lib/arm64-v8a/libgame.so', abi: 'arm64-v8a', storage: 'stored', aligned: true, align: [PAGE, PAGE], problems: [] },
+    {
+      path: 'lib/arm64-v8a/libgame.so',
+      abi: 'arm64-v8a',
+      storage: 'stored',
+      aligned: true,
+      align: [PAGE, PAGE],
+      problems: []
+    },
     { path: 'lib/x86_64/libgame.so', abi: 'x86_64', storage: 'stored', aligned: true, align: [0x10000], problems: [] }
   ]);
   const human = check(apk);
@@ -198,10 +218,23 @@ test('a 16 KB-aligned APK passes with its stored libraries at 16 KB offsets', as
 
 test('a library linked for 4 KB pages fails', async t => {
   const root = await scratch(t);
-  const apk = await put(root, 'game.apk', zip([
-    { name: 'lib/arm64-v8a/libaligned.so', data: elf(), align: PAGE },
-    { name: 'lib/arm64-v8a/libold.so', data: elf({ loads: [[0, 0, 0x1000], [0x1000, 0x2000, 0x1000]] }), align: PAGE }
-  ]));
+  const apk = await put(
+    root,
+    'game.apk',
+    zip([
+      { name: 'lib/arm64-v8a/libaligned.so', data: elf(), align: PAGE },
+      {
+        name: 'lib/arm64-v8a/libold.so',
+        data: elf({
+          loads: [
+            [0, 0, 0x1000],
+            [0x1000, 0x2000, 0x1000]
+          ]
+        }),
+        align: PAGE
+      }
+    ])
+  );
   const { status, report } = checkJson(apk);
   assert.equal(status, 1);
   assert.equal(report.ok, false);
@@ -221,53 +254,99 @@ test('a library linked for 4 KB pages fails', async t => {
 
 test('a stored library outside a 16 KB boundary of the APK fails, and a deflated one is extracted', async t => {
   const root = await scratch(t);
-  const misaligned = await put(root, 'misaligned.apk', zip([
-    { name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE, skew: 0x1000 }
-  ]));
+  const misaligned = await put(
+    root,
+    'misaligned.apk',
+    zip([{ name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE, skew: 0x1000 }])
+  );
   const { status, report } = checkJson(misaligned);
   assert.equal(status, 1);
   const [library] = report.inputs[0].libraries;
   assert.equal(library.dataOffset % PAGE, 0x1000);
-  assert.deepEqual(library.problems, [`stored data starts at 0x${library.dataOffset.toString(16)}, not a multiple of 0x4000`]);
+  assert.deepEqual(library.problems, [
+    `stored data starts at 0x${library.dataOffset.toString(16)}, not a multiple of 0x4000`
+  ]);
   // Legacy packaging compresses the library and Android extracts it on installation.
-  const compact = await put(root, 'compact.apk', zip([
-    { name: 'AndroidManifest.xml', data: Buffer.from('<manifest/>'), method: 8 },
-    { name: 'lib/arm64-v8a/libgame.so', data: elf(), method: 8 }
-  ]));
+  const compact = await put(
+    root,
+    'compact.apk',
+    zip([
+      { name: 'AndroidManifest.xml', data: Buffer.from('<manifest/>'), method: 8 },
+      { name: 'lib/arm64-v8a/libgame.so', data: elf(), method: 8 }
+    ])
+  );
   const extracted = checkJson(compact);
   assert.equal(extracted.status, 0);
   assert.deepEqual(extracted.report.inputs[0].libraries.map(summary), [
-    { path: 'lib/arm64-v8a/libgame.so', abi: 'arm64-v8a', storage: 'deflated', aligned: null, align: [PAGE, PAGE], problems: [] }
+    {
+      path: 'lib/arm64-v8a/libgame.so',
+      abi: 'arm64-v8a',
+      storage: 'deflated',
+      aligned: null,
+      align: [PAGE, PAGE],
+      problems: []
+    }
   ]);
 });
 
 test('deflated AAB libraries are inflated and checked in every module', async t => {
   const root = await scratch(t);
-  const bundle = await put(root, 'game.aab', zip([
-    { name: 'BundleConfig.pb', data: Buffer.from([0x0a, 0x00]), method: 8 },
-    { name: 'base/manifest/AndroidManifest.xml', data: Buffer.from('manifest'), method: 8 },
-    { name: 'base/lib/arm64-v8a/libgame.so', data: elf(), method: 8 },
-    { name: 'feature/lib/arm64-v8a/libextra.so', data: elf({ loads: [[0, 0, 0x1000]] }), method: 8 },
-    // Bundletool chooses the final APK offsets, so an AAB entry's own offset is not a finding.
-    { name: 'base/lib/x86_64/libgame.so', data: elf({ machine: X86_64 }), align: 4, skew: 2 }
-  ]));
+  const bundle = await put(
+    root,
+    'game.aab',
+    zip([
+      { name: 'BundleConfig.pb', data: Buffer.from([0x0a, 0x00]), method: 8 },
+      { name: 'base/manifest/AndroidManifest.xml', data: Buffer.from('manifest'), method: 8 },
+      { name: 'base/lib/arm64-v8a/libgame.so', data: elf(), method: 8 },
+      { name: 'feature/lib/arm64-v8a/libextra.so', data: elf({ loads: [[0, 0, 0x1000]] }), method: 8 },
+      // Bundletool chooses the final APK offsets, so an AAB entry's own offset is not a finding.
+      { name: 'base/lib/x86_64/libgame.so', data: elf({ machine: X86_64 }), align: 4, skew: 2 }
+    ])
+  );
   const { status, report } = checkJson(bundle);
   assert.equal(status, 1);
   assert.equal(report.inputs[0].kind, 'aab');
   assert.deepEqual(report.inputs[0].libraries.map(summary), [
-    { path: 'base/lib/arm64-v8a/libgame.so', abi: 'arm64-v8a', storage: 'deflated', aligned: null, align: [PAGE, PAGE], problems: [] },
-    { path: 'base/lib/x86_64/libgame.so', abi: 'x86_64', storage: 'stored', aligned: null, align: [PAGE, PAGE], problems: [] },
-    { path: 'feature/lib/arm64-v8a/libextra.so', abi: 'arm64-v8a', storage: 'deflated', aligned: null, align: [0x1000],
-      problems: ['PT_LOAD header 1 has p_align 0x1000, below 0x4000'] }
+    {
+      path: 'base/lib/arm64-v8a/libgame.so',
+      abi: 'arm64-v8a',
+      storage: 'deflated',
+      aligned: null,
+      align: [PAGE, PAGE],
+      problems: []
+    },
+    {
+      path: 'base/lib/x86_64/libgame.so',
+      abi: 'x86_64',
+      storage: 'stored',
+      aligned: null,
+      align: [PAGE, PAGE],
+      problems: []
+    },
+    {
+      path: 'feature/lib/arm64-v8a/libextra.so',
+      abi: 'arm64-v8a',
+      storage: 'deflated',
+      aligned: null,
+      align: [0x1000],
+      problems: ['PT_LOAD header 1 has p_align 0x1000, below 0x4000']
+    }
   ]);
 });
 
 test('ZIP64 directories and unpacked directories are read', async t => {
   const root = await scratch(t);
-  const wide = await put(root, 'wide.apk', zip([
-    { name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE },
-    { name: 'assets/game.js', data: Buffer.from('game'), method: 8 }
-  ], { zip64: true }));
+  const wide = await put(
+    root,
+    'wide.apk',
+    zip(
+      [
+        { name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE },
+        { name: 'assets/game.js', data: Buffer.from('game'), method: 8 }
+      ],
+      { zip64: true }
+    )
+  );
   const tree = path.join(root, 'unpacked');
   await put(tree, 'lib/arm64-v8a/libgame.so', elf());
   await put(tree, 'jni/x86_64/libold.so', elf({ machine: X86_64, loads: [[0, 0, 0x1000]] }));
@@ -275,11 +354,30 @@ test('ZIP64 directories and unpacked directories are read', async t => {
   await put(tree, 'lib/arm64-v8a/notes.txt', Buffer.from('not a library'));
   const { status, report } = checkJson(wide, tree);
   assert.equal(status, 1);
-  assert.deepEqual(report.inputs.map(input => [input.kind, input.status]), [['apk', 'pass'], ['directory', 'fail']]);
+  assert.deepEqual(
+    report.inputs.map(input => [input.kind, input.status]),
+    [
+      ['apk', 'pass'],
+      ['directory', 'fail']
+    ]
+  );
   assert.deepEqual(report.inputs[1].libraries.map(summary), [
-    { path: 'jni/x86_64/libold.so', abi: 'x86_64', storage: 'file', aligned: null, align: [0x1000],
-      problems: ['PT_LOAD header 1 has p_align 0x1000, below 0x4000'] },
-    { path: 'lib/arm64-v8a/libgame.so', abi: 'arm64-v8a', storage: 'file', aligned: null, align: [PAGE, PAGE], problems: [] }
+    {
+      path: 'jni/x86_64/libold.so',
+      abi: 'x86_64',
+      storage: 'file',
+      aligned: null,
+      align: [0x1000],
+      problems: ['PT_LOAD header 1 has p_align 0x1000, below 0x4000']
+    },
+    {
+      path: 'lib/arm64-v8a/libgame.so',
+      abi: 'arm64-v8a',
+      storage: 'file',
+      aligned: null,
+      align: [PAGE, PAGE],
+      problems: []
+    }
   ]);
   const empty = path.join(root, 'empty');
   await mkdir(empty);
@@ -292,10 +390,19 @@ test('malformed archives and unusable paths are refused without a stack trace', 
   const root = await scratch(t);
   const valid = zip([{ name: 'lib/arm64-v8a/libgame.so', data: elf(), align: PAGE }]);
   const inputs = [
-    [await put(root, 'random.apk', Buffer.from('this is not a zip archive at all')), /no ZIP end of central directory record/],
+    [
+      await put(root, 'random.apk', Buffer.from('this is not a zip archive at all')),
+      /no ZIP end of central directory record/
+    ],
     [await put(root, 'truncated.apk', valid.subarray(0, valid.length - 10)), /no ZIP end of central directory record/],
-    [await put(root, 'outside.apk', Buffer.concat([valid.subarray(0, valid.length - 6), Buffer.from([0xff, 0xff, 0xff, 0x7f, 0, 0])])),
-      /central directory lies outside the archive/],
+    [
+      await put(
+        root,
+        'outside.apk',
+        Buffer.concat([valid.subarray(0, valid.length - 6), Buffer.from([0xff, 0xff, 0xff, 0x7f, 0, 0])])
+      ),
+      /central directory lies outside the archive/
+    ],
     [await put(root, 'game.zip', valid), /expected an \.apk, \.aab or \.aar file or a directory/],
     [path.join(root, 'missing.apk'), /cannot read/]
   ];
@@ -317,44 +424,64 @@ test('malformed archives and unusable paths are refused without a stack trace', 
 test('malformed libraries inside an archive fail with a reason', async t => {
   const root = await scratch(t);
   const corrupt = elf();
-  const apk = await put(root, 'game.apk', zip([
-    { name: 'lib/arm64-v8a/libcorrupt.so', data: corrupt, align: PAGE, crc: crc32(corrupt) ^ 1 },
-    { name: 'lib/arm64-v8a/libtext.so', data: Buffer.from('plain text'), align: PAGE },
-    { name: 'lib/arm64-v8a/libwrong.so', data: elf({ machine: X86_64 }), align: PAGE }
-  ]));
+  const apk = await put(
+    root,
+    'game.apk',
+    zip([
+      { name: 'lib/arm64-v8a/libcorrupt.so', data: corrupt, align: PAGE, crc: crc32(corrupt) ^ 1 },
+      { name: 'lib/arm64-v8a/libtext.so', data: Buffer.from('plain text'), align: PAGE },
+      { name: 'lib/arm64-v8a/libwrong.so', data: elf({ machine: X86_64 }), align: PAGE }
+    ])
+  );
   const { status, report } = checkJson(apk);
   assert.equal(status, 1);
-  assert.deepEqual(report.inputs[0].libraries.map(library => [library.path, library.problems]), [
-    ['lib/arm64-v8a/libcorrupt.so', ['CRC-32 does not match the central directory']],
-    ['lib/arm64-v8a/libtext.so', ['not an ELF file']],
-    ['lib/arm64-v8a/libwrong.so', ['ELF machine 62 does not match arm64-v8a (183)']]
-  ]);
+  assert.deepEqual(
+    report.inputs[0].libraries.map(library => [library.path, library.problems]),
+    [
+      ['lib/arm64-v8a/libcorrupt.so', ['CRC-32 does not match the central directory']],
+      ['lib/arm64-v8a/libtext.so', ['not an ELF file']],
+      ['lib/arm64-v8a/libwrong.so', ['ELF machine 62 does not match arm64-v8a (183)']]
+    ]
+  );
 });
 
 test('the ELF reader checks class, byte order, header bounds, segment congruence and RELRO pages', () => {
   assert.deepEqual(inspectElf(elf(), 'arm64-v8a').problems, []);
   assert.deepEqual(inspectElf(elf({ elfClass: 1 }), 'arm64-v8a').problems, ['not a 64-bit ELF file (EI_CLASS 1)']);
   assert.deepEqual(inspectElf(elf({ data: 2 }), 'arm64-v8a').problems, ['not a little-endian ELF file (EI_DATA 2)']);
-  assert.deepEqual(inspectElf(elf().subarray(0, 120), 'arm64-v8a').problems, ['program headers extend past the end of the file']);
+  assert.deepEqual(inspectElf(elf().subarray(0, 120), 'arm64-v8a').problems, [
+    'program headers extend past the end of the file'
+  ]);
   assert.deepEqual(inspectElf(elf({ loads: [] }), 'arm64-v8a').problems, ['no PT_LOAD segment']);
-  assert.deepEqual(inspectElf(elf({ loads: [[0, 0, 0x6000]] }), 'arm64-v8a').problems,
-    ['PT_LOAD header 1 has p_align 0x6000, which is not a power of two']);
-  assert.deepEqual(inspectElf(elf({ loads: [[0x1000, 0x2000, PAGE]] }), 'arm64-v8a').problems,
-    ['PT_LOAD header 1 offset 0x1000 and address 0x2000 differ modulo p_align 0x4000']);
+  assert.deepEqual(inspectElf(elf({ loads: [[0, 0, 0x6000]] }), 'arm64-v8a').problems, [
+    'PT_LOAD header 1 has p_align 0x6000, which is not a power of two'
+  ]);
+  assert.deepEqual(inspectElf(elf({ loads: [[0x1000, 0x2000, PAGE]] }), 'arm64-v8a').problems, [
+    'PT_LOAD header 1 offset 0x1000 and address 0x2000 differ modulo p_align 0x4000'
+  ]);
   const relro = (rows, relroRow) => inspectElf(elf({ loads: rows, relro: [relroRow] }), 'arm64-v8a').problems;
   const code = [0, 0, PAGE, 0x1000, 5];
   // RELRO ends mid-page while its own writable segment continues in that page.
-  assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x3000, 6]], [0x5000, 0x1800]),
-    ['PT_GNU_RELRO header 3 ends at 0x6800, and writable PT_LOAD header 2 has data later in the same 16 KB page']);
+  assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x3000, 6]], [0x5000, 0x1800]), [
+    'PT_GNU_RELRO header 3 ends at 0x6800, and writable PT_LOAD header 2 has data later in the same 16 KB page'
+  ]);
   // RELRO ending on a 16 KB boundary leaves nothing writable in its last page.
   assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x3000, 6]], [0x5000, 0x3000]), []);
   // RELRO fills its own segment, and the next writable segment starts on a later 16 KB page.
-  assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0xa800, PAGE, 0x100, 6]], [0x5000, 0x1800]), []);
+  assert.deepEqual(
+    relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0xa800, PAGE, 0x100, 6]], [0x5000, 0x1800]),
+    []
+  );
   // The next writable segment begins in the same 16 KB page that RELRO ends in.
-  assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0x6800, PAGE, 0x100, 6]], [0x5000, 0x1800]),
-    ['PT_GNU_RELRO header 4 ends at 0x6800, and writable PT_LOAD header 3 has data later in the same 16 KB page']);
+  assert.deepEqual(
+    relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0x6800, PAGE, 0x100, 6]], [0x5000, 0x1800]),
+    ['PT_GNU_RELRO header 4 ends at 0x6800, and writable PT_LOAD header 3 has data later in the same 16 KB page']
+  );
   // A read-only segment after RELRO is not writable data.
-  assert.deepEqual(relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0x6800, PAGE, 0x100, 4]], [0x5000, 0x1800]), []);
+  assert.deepEqual(
+    relro([code, [0x1000, 0x5000, PAGE, 0x1800, 6], [0x2800, 0x6800, PAGE, 0x100, 4]], [0x5000, 0x1800]),
+    []
+  );
   const loads = inspectElf(elf({ loads: [[0, 0, 0x10000]] }), 'x86_64');
   assert.deepEqual(loads.problems, ['ELF machine 183 does not match x86_64 (62)']);
   assert.deepEqual(loads.loads, [{ index: 1, offset: 0, vaddr: 0, align: 0x10000 }]);
