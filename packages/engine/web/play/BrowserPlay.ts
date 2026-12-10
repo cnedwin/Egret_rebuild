@@ -336,6 +336,175 @@ export function tapListener(callback: () => unknown, fail: (cause: unknown) => v
   };
 }
 
+/** The part of a page's storage that `game.save` and `game.load` use. */
+export interface PlaySaveStorage {
+  getItem(name: string): string | null;
+  setItem(name: string, value: string): void;
+}
+
+/** `game.save` and `game.load`, and what the window tells of storage that another page of the origin changed. */
+export interface PlaySaves {
+  save(key: string, value: unknown): void;
+  load<T>(key: string, fallback: T): T;
+  /** Another page changed what `storage` holds under `name`, or, given `null`, cleared it. */
+  changed(name: string | null): void;
+}
+
+/**
+ * Saves of a game, as JSON, in `storage` under the name `name` gives each key. A value is also kept for the visit,
+ * so that a full or blocked storage, or a page without one, loses nothing until the page closes.
+ *
+ * A save of the value storage already holds under its name, as this game last wrote or read it there, is not written
+ * again. A WeChat mini game's storage writes synchronously, and a game that saves its state every frame would
+ * otherwise write every frame. Knowing what storage holds takes no read of it.
+ */
+export function playSaves(storage: PlaySaveStorage | undefined, name: (key: string) => string): PlaySaves {
+  const kept = new Map<string, string>();
+  // By the name in storage, not the game's key: the name changes with the page's path.
+  const stored = new Map<string, string>();
+  return {
+    save(key, value) {
+      let written: string;
+      try {
+        written = JSON.stringify(value);
+      } catch {
+        return;
+      }
+      if (written === undefined) return;
+      kept.set(key, written);
+      if (storage === undefined) return;
+      const at = name(key);
+      if (stored.get(at) === written) return;
+      try {
+        storage.setItem(at, written);
+        stored.set(at, written);
+      } catch {
+        // Full or blocked storage: the value is kept for this visit, and the next save tries again.
+        stored.delete(at);
+      }
+    },
+    load<T>(key: string, fallback: T): T {
+      let written = kept.get(key);
+      if (written === undefined && storage !== undefined) {
+        const at = name(key);
+        try {
+          written = storage.getItem(at) ?? undefined;
+        } catch {
+          written = undefined;
+        }
+        if (typeof written === 'string') stored.set(at, written);
+      }
+      if (written === undefined) return fallback;
+      try {
+        return JSON.parse(written) as T;
+      } catch {
+        return fallback;
+      }
+    },
+    changed(at) {
+      if (at === null) stored.clear();
+      else stored.delete(at);
+    }
+  };
+}
+
+/** The mouse buttons of `game.pointer`, from the pointer and mouse events of the game's surface. */
+export interface PlayMouseButtons {
+  /** The browser's bitmask, 1 primary, 2 secondary, 4 auxiliary, while the mouse that pressed on the surface holds. */
+  readonly buttons: number;
+  /** Bits that went down, or came up, since the last update. */
+  readonly pressed: number;
+  readonly released: number;
+  /** A `pointerdown` on the surface. */
+  down(event: PointerEvent): void;
+  /** A `pointermove`, `pointerup` or `pointercancel` of the window. */
+  move(event: PointerEvent): void;
+  up(event: PointerEvent): void;
+  cancel(event: PointerEvent): void;
+  /** A `mousedown` or `mouseup` of the window. */
+  mouse(event: MouseEvent): void;
+  /** Every button let go, as a change of the lock, a blur or a hidden page does. */
+  clear(): void;
+  /** The update has read the edges. */
+  endStep(): void;
+}
+
+/**
+ * The mouse buttons on `surface`: those of a mouse that pressed on it, or of any while the pointer is locked to it.
+ * The window's mouse events are read as well as the pointer events, as a second button pressed while the first is
+ * held is told by `mousedown` and `mouseup` alone.
+ *
+ * A browser also sends mouse events for a finger's tap, after the touch's own pointer events, and for a pen, for
+ * pages that know only the mouse. They are the same press again, which the pointer events have told as `pressed`,
+ * and are left out. A mouse event is the mouse's own when the last pointer event seen was a mouse's: the mouse sends
+ * one before each of its mouse events (a `pointerdown`, or a `pointermove` for a second button), and a browser sends
+ * none of the mouse kind for the events it makes for a finger or a pen. Chromium also marks those it makes for a touch.
+ */
+export function playMouseButtons(surface: EventTarget, ownsLock: () => boolean): PlayMouseButtons {
+  let buttons = 0,
+    pressed = 0,
+    released = 0,
+    owned = false,
+    lastKind: string | undefined;
+  const mouseOwn = (event: MouseEvent): boolean =>
+    lastKind === 'mouse' &&
+    (event as { readonly sourceCapabilities?: { readonly firesTouchEvents?: unknown } | null }).sourceCapabilities
+      ?.firesTouchEvents !== true;
+  const set = (value: number): void => {
+    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) return;
+    const next = value >>> 0;
+    pressed = (pressed | (next & ~buttons)) >>> 0;
+    released = (released | (buttons & ~next)) >>> 0;
+    buttons = next;
+  };
+  const clear = (): void => {
+    owned = false;
+    buttons = pressed = released = 0;
+  };
+  const take = (event: MouseEvent): void => {
+    if (event.type === 'mousedown' && (ownsLock() || event.target === surface)) owned = true;
+    if (!owned && !ownsLock()) return;
+    set(event.buttons);
+    if (event.buttons === 0) owned = false;
+  };
+  return {
+    get buttons() {
+      return buttons;
+    },
+    get pressed() {
+      return pressed;
+    },
+    get released() {
+      return released;
+    },
+    down(event) {
+      lastKind = event.pointerType;
+      if (event.pointerType !== 'mouse') return;
+      owned = true;
+      set(event.buttons);
+    },
+    move(event) {
+      lastKind = event.pointerType;
+      if (event.pointerType === 'mouse' && (owned || ownsLock())) set(event.buttons);
+    },
+    up(event) {
+      lastKind = event.pointerType;
+      if (event.pointerType === 'mouse' && (owned || ownsLock())) take(event);
+    },
+    cancel(event) {
+      lastKind = event.pointerType;
+      if (event.pointerType === 'mouse') clear();
+    },
+    mouse(event) {
+      if (mouseOwn(event)) take(event);
+    },
+    clear,
+    endStep() {
+      pressed = released = 0;
+    }
+  };
+}
+
 /** What a sprite does with gestures. Places are in the game's units; `localX` and `localY` are the sprite's own. */
 export interface PlayGestures {
   readonly doubleTap?: (at: GesturePoint) => void;
@@ -1032,7 +1201,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     padSampled = false;
     pointerOwner = undefined;
     pointerKind = undefined;
-    clearMouseButtons();
+    mouse.clear();
     cancelPointerLock();
   };
   const any = (set: Set<string>, keys: readonly string[]): boolean => keys.some(key => set.has(codeOf(String(key))));
@@ -1162,9 +1331,6 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     wheel: 0,
     pressed: false,
     released: false,
-    buttons: 0,
-    pressedButtons: 0,
-    releasedButtons: 0,
     swipe: undefined as PlayPointer['swipe'],
     fromX: 0,
     fromY: 0
@@ -1174,36 +1340,18 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   // This convenience view follows one drag; the shared UI router still receives every contact.
   let pointerOwner: number | undefined;
   let pointerKind: string | undefined;
-  let mouseOwned = false;
   const ownsLock = (): boolean => page.pointerLockElement === surface;
-  const setMouseButtons = (value: number): void => {
-    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) return;
-    const next = value >>> 0;
-    point.pressedButtons = (point.pressedButtons | (next & ~point.buttons)) >>> 0;
-    point.releasedButtons = (point.releasedButtons | (point.buttons & ~next)) >>> 0;
-    point.buttons = next;
-  };
-  const clearMouseButtons = (): void => {
-    mouseOwned = false;
-    point.buttons = point.pressedButtons = point.releasedButtons = 0;
-  };
-  const mouseButtons = (event: MouseEvent): void => {
-    if (event.type === 'mousedown' && (ownsLock() || event.target === surface)) mouseOwned = true;
-    if (!mouseOwned && !ownsLock()) return;
-    setMouseButtons(event.buttons);
-    if (event.buttons === 0) mouseOwned = false;
-  };
+  const mouse = playMouseButtons(surface, ownsLock);
   const moved = (event: PointerEvent): void => {
     touch.move(event);
+    mouse.move(event);
     if (event.pointerType === 'mouse' && ownsLock()) {
-      setMouseButtons(event.buttons);
       if (finite(event.movementX)) point.dx += event.movementX;
       if (finite(event.movementY)) point.dy += event.movementY;
       seenMove = true;
       place(event);
       return;
     }
-    if (event.pointerType === 'mouse' && mouseOwned) setMouseButtons(event.buttons);
     if (
       pointerOwner !== undefined
         ? event.pointerId !== pointerOwner
@@ -1376,10 +1524,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   let tapButtonCount = 0;
   const pointerDown = (event: PointerEvent): void => {
     device = event.pointerType === 'touch' ? 'touch' : 'mouse';
-    if (event.pointerType === 'mouse') {
-      mouseOwned = true;
-      setMouseButtons(event.buttons);
-    }
+    mouse.down(event);
     if (embedded) surface.focus({ preventScroll: true });
     // A finger on a stick or a button on the glass is that control's, and not the game's pointer.
     if (touch.claim(event)) {
@@ -1398,7 +1543,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     if (!embedded) win.focus?.();
   };
   const pointerUp = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' && (mouseOwned || ownsLock())) mouseButtons(event);
+    mouse.up(event);
     if (touch.end(event)) return;
     if (event.pointerId !== pointerOwner) return;
     pointerOwner = undefined;
@@ -1412,7 +1557,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   };
   const pointerCancel = (event: PointerEvent): void => {
     if (touch.end(event)) return;
-    if (event.pointerType === 'mouse') clearMouseButtons();
+    mouse.cancel(event);
     if (event.pointerId === pointerOwner) {
       pointerOwner = undefined;
       pointerKind = undefined;
@@ -1459,7 +1604,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     const locked = ownsLock();
     if (locked !== lastLock) {
       lastLock = locked;
-      clearMouseButtons();
+      mouse.clear();
       point.dx = point.dy = 0;
       seenMove = false;
       if (pointerKind === 'mouse') {
@@ -1480,7 +1625,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       if (request.abort !== undefined) request.signal?.removeEventListener('abort', request.abort);
       request.resolve({ status: 'canceled' });
     }
-    clearMouseButtons();
+    mouse.clear();
     exitLock();
   };
   page.addEventListener('pointerlockchange', lockChange);
@@ -1502,13 +1647,13 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       return point.released;
     },
     get buttons() {
-      return point.buttons;
+      return mouse.buttons;
     },
     get pressedButtons() {
-      return point.pressedButtons;
+      return mouse.pressed;
     },
     get releasedButtons() {
-      return point.releasedButtons;
+      return mouse.released;
     },
     get swipe() {
       return point.swipe;
@@ -1609,15 +1754,15 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     [surface, 'wheel', turned as EventListener],
     [win, 'pointerup', pointerUp as EventListener],
     [win, 'pointercancel', pointerCancel as EventListener],
-    [win, 'mousedown', mouseButtons as EventListener],
-    [win, 'mouseup', mouseButtons as EventListener],
+    [win, 'mousedown', mouse.mouse as EventListener],
+    [win, 'mouseup', mouse.mouse as EventListener],
     [
       page,
       'visibilitychange',
       () => {
         if (page.hidden) {
           retirePadSample();
-          clearMouseButtons();
+          mouse.clear();
           cancelPointerLock();
         }
       }
@@ -1649,6 +1794,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       resizeObserver.observe(surface);
     }
   }
+  // Another page of the origin changed the storage: what it holds is no longer what this game last saved there.
+  listening.push([win, 'storage', ((event: StorageEvent) => saves.changed(event.key)) as EventListener]);
   for (const [target, type, listener] of listening) target.addEventListener(type, listener, { passive: false });
 
   // Sound effects and music, from the game's own mixer.
@@ -1810,7 +1957,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     cameUp.clear();
     point.pressed = false;
     point.released = false;
-    point.pressedButtons = point.releasedButtons = 0;
+    mouse.endStep();
     point.swipe = undefined;
     point.dx = point.dy = point.wheel = 0;
   };
@@ -1981,13 +2128,14 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       return undefined;
     }
   })();
-  const kept = new Map<string, string>();
-  const saveKey = (key: string): string =>
-    'egret.play:' + (options.saveKey ?? win.location?.pathname ?? '') + ':' + key;
+  const saves = playSaves(
+    storage,
+    key => 'egret.play:' + (options.saveKey ?? win.location?.pathname ?? '') + ':' + key
+  );
 
   function resetRound(): void {
     keyClaims.clear();
-    clearMouseButtons();
+    mouse.clear();
     audio.endMusic(0.3);
     widgets.reset();
     views.reset();
@@ -2430,37 +2578,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
         piece.node.visible = true;
       }
     },
-    save(key, value) {
-      let written: string;
-      try {
-        written = JSON.stringify(value);
-      } catch {
-        return;
-      }
-      if (written === undefined) return;
-      kept.set(key, written);
-      try {
-        storage?.setItem(saveKey(key), written);
-      } catch {
-        // Full or blocked storage: the value is kept for this visit.
-      }
-    },
-    load(key, fallback) {
-      let written = kept.get(key);
-      if (written === undefined) {
-        try {
-          written = storage?.getItem(saveKey(key)) ?? undefined;
-        } catch {
-          written = undefined;
-        }
-      }
-      if (written === undefined) return fallback;
-      try {
-        return JSON.parse(written);
-      } catch {
-        return fallback;
-      }
-    },
+    save: saves.save,
+    load: saves.load,
     pause() {
       paused = true;
       touch.cancelFloating();
