@@ -520,11 +520,12 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
           jsonrpc: '2.0',
           id: 3,
           method: 'tools/call',
-          params: { name: 'wing_search_egret_guide', arguments: { query: 'hitStop' } }
+          params: { name: 'wing_search_egret_guide', arguments: { query: 'save data in a private window' } }
         })
       })
     ).json();
-    assert.ok(mcpGuide.result.content[0].text.includes('hitStop'));
+    // The guide's search answers with its cards, as `egret guide` ranks them.
+    assert.match(mcpGuide.result.content[0].text, /^=== save-data · /);
 
     // 5. Slot Asset Generation (2D SVG + 44.1kHz WAV Audio SFX + Dynamic Slot Add) & Exporters
     const genRes = await fetch(`${app.url}/api/projects/catch-the-moon/slots/seal-hero/generate`, {

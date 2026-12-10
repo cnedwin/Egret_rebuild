@@ -364,6 +364,93 @@ function playReport(file, checks, warnings = [], pictures = {}, engineWarnings =
   };
 }
 
+const percent = share => Math.round(share * 1000) / 10 + '%';
+
+/** The first reason a check of the report failed, in one sentence, from what it was decided from. */
+export function checkReason(name, check = {}) {
+  if (typeof check.diagnostic?.message === 'string' && check.diagnostic.message) return check.diagnostic.message;
+  if (typeof check.message === 'string' && check.message) return check.message;
+  switch (name) {
+    case 'noErrors':
+      if (check.errors?.length) return check.errors[0];
+      if (check.failedRequests?.length) return 'a request failed: ' + check.failedRequests[0];
+      break;
+    case 'noExternalRequests':
+      if (check.externalRequests?.length)
+        return 'a request left the page and was refused: ' + check.externalRequests[0];
+      break;
+    case 'hasCanvas':
+      return check.canvases?.length
+        ? `none of the ${check.canvases.length} canvases is visible with a size`
+        : 'the page has no canvas';
+    case 'startupReady':
+      if (check.reason) return `startup did not become ready (${check.reason})`;
+      break;
+    case 'drawsSomething':
+      return `the first picture looks blank: ${check.colors} colours, the commonest covering ${percent(check.dominant)}`;
+    case 'keepsRunning':
+      return `frames per second ${check.framesPerSecondIdle} while idle and ${check.framesPerSecondPlaying} while played; each must be at least 2`;
+    case 'reactsOrMoves':
+      return `the picture changed by at most ${percent(Math.max(check.changedAfterFirstInputs ?? 0, check.changedAtEnd ?? 0, check.changedMostDuringInput ?? 0))} under input; more than 0.4% counts`;
+    case 'makesSound':
+      return `no sound started (${check.audioContexts ?? 0} audio contexts)`;
+  }
+  return typeof check.error === 'string' && check.error ? check.error.split('\n')[0] : 'the check failed';
+}
+
+/** The first reason a screen of a --screens report failed: its play script, its preparation or its first error. */
+function screenReason(screen) {
+  if (screen.played && !screen.played.pass) return 'script: ' + (screen.played.diagnostic?.message ?? 'failed');
+  const failed = [
+    ...(screen.findings ?? []),
+    ...(screen.preparedState?.findings ?? []),
+    ...(screen.checkpoints ?? []).flatMap(checkpoint =>
+      (checkpoint.findings ?? []).map(finding => ({ ...finding, checkpoint: checkpoint.name }))
+    )
+  ].find(finding => finding.severity === 'error');
+  if (!failed) return 'the screen failed';
+  const what = failed.control ?? failed.controls?.join(' / ') ?? failed.error ?? failed.errors?.[0];
+  return (failed.checkpoint ? `at ${failed.checkpoint}: ` : '') + failed.check + (what ? ' ' + what : '');
+}
+
+/**
+ * What an agent reads first of a report of this tool or of tools/verify-screens.mjs: the pass, each failed check (each
+ * failed screen) with the first reason it failed, how many warnings the engine gave and the pictures. tools/egret.mjs
+ * prints it for `verify --json`, and tools/agent-bench.mjs scores with it.
+ */
+export function reportSummary(report) {
+  if (Array.isArray(report?.screens)) {
+    const screens = report.screens;
+    return {
+      pass: report.pass === true,
+      kind: 'screen',
+      total: screens.length,
+      failed: screens
+        .filter(screen => !screen.pass)
+        .map(screen => ({ name: screen.name, reason: screenReason(screen) })),
+      engineWarnings: screens.reduce((sum, screen) => sum + (screen.engineWarnings?.length ?? 0), 0),
+      pictures: screens
+        .filter(screen => typeof screen.picture === 'string')
+        .map(screen => ({ name: screen.name, path: screen.picture }))
+    };
+  }
+  const checks = Object.entries(report?.checks ?? {});
+  const played = report?.checks?.played?.pictures ?? [];
+  return {
+    pass: report?.pass === true,
+    kind: 'check',
+    total: checks.length,
+    failed: checks
+      .filter(([, check]) => !check?.pass)
+      .map(([name, check]) => ({ name, reason: checkReason(name, check) })),
+    engineWarnings: report?.engineWarnings?.length ?? 0,
+    pictures: [
+      ...Object.entries(report?.pictures ?? {}).map(([name, file]) => ({ name, path: file })),
+      ...played.map(file => ({ name: path.basename(file, '.png'), path: file }))
+    ]
+  };
+}
+
 const DEFAULT_STARTUP_TIMEOUT_MS = 60_000;
 const STARTUP_SAMPLE_MS = 1000;
 const STARTUP_POLL_MS = 250;

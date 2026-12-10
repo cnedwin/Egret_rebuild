@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/engine-command-line.md)
 
 `egret` is one command for the work around a game. In an engine checkout it serves the examples, builds the engine packages, exports a game for a platform and checks the toolchain. In a game's engine copy it is the agent guide: `guide`, `card`, `list`, `explain`, `notes`, `check`, `verify` and `new`, as [the agent guide](agent-guide.md) describes them.
 
-Each command hands its work to the script of this repository that already does it. The command line adds no exporter of its own. A request that no script implements, such as a Douyin package of a plain browser game, fails as "not available" with the reason. It is never passed to another exporter. With `--json`, every command prints one result object, so a tool or an agent can read what was written, where and why it failed.
+Each command hands its work to the script of this repository that already does it. The command line adds no exporter of its own. A request that no script implements, such as a Douyin package of a plain browser game, fails as "not available" with the reason. It is never passed to another exporter. With `--json`, every command prints one result object, so a tool or an agent can read what was written, where and why it failed. The object gives each fact once, because an agent reads every tool result again; `--detail` adds the delegate's own report.
 
 ## Running it
 
@@ -29,7 +29,7 @@ In a game's engine copy, `serve`, `build`, `export` and `doctor` exit with code 
 
 `serve` listens on the loopback address only, and needs a built engine. It serves the checkout's examples, not a game folder; a folder given to it is "not available". So is a folder given to `build` or `doctor`: `egret check` reads a game's files.
 
-`--out` names a new path; `export` refuses a path that exists. Without `--json` a delegate script prints as it runs. With `--json` its output is captured, and the end of it, up to 16 KiB of each stream, goes into the result's `details`.
+`--out` names a new path; `export` refuses a path that exists. Without `--json` a delegate script prints as it runs. With `--json` its output is captured, and the end of it, up to 16 KiB of each stream, goes into the result's `details`. `--detail` prints those details; a script that fails keeps them without it.
 
 ## What `export` hands each target to
 
@@ -62,19 +62,68 @@ With `--json` anywhere on the command line, stdout holds one JSON object and not
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | `1`. A field may be added within a version; none is removed or changes its meaning. |
+| `schemaVersion` | `2`. A field may be added within a version; none is removed or changes its meaning. |
 | `command` | The command that ran: `serve`, `export`, `guide` and so on; `help` for the usage. |
 | `target` | For `export`, the target named. |
-| `ok` | `true` when `exitCode` is 0. |
+| `ok` | `true` when `exitCode` is 0. For `verify` it is the pass. |
 | `exitCode` | The process exit code, below. |
-| `summary` | One sentence about the outcome. |
+| `summary` | One sentence about the outcome of `serve`, `build`, `export` and `doctor`. |
 | `outputs` | What was written or started: `{ kind, path, description }` for a `file` or `folder`, `{ kind: "url", url, description }` for `serve`. Paths are absolute. |
-| `diagnostics` | `{ severity, code, message }`, `severity` being `error`, `warning` or `info`. Some carry more fields, such as `check` for doctor or `file` and `line` for check. |
+| `diagnostics` | `{ severity, code, message }`, `severity` being `error`, `warning` or `info`. Some carry more fields, such as `check` for doctor and verify, or `file`, `line` and `card` for check. |
+| `counts` | The numbers of a `check` or `verify` run, below. |
 | `delegate` | The script and arguments run (`{ script, args }`), or the module and function called (`{ module, function }`). |
-| `details` | The delegate's own report: the doctor report, the WeChat export report, or the captured end of a script's output. |
-| `text` | For the guide commands, the text they print without `--json`. |
+| `details` | With `--detail`, the delegate's own report: the doctor report, the WeChat export report, the captured end of a script's output, or the whole report of a `verify` run. |
+| `omitted` | `{ fields: ["details"], flag: "--detail" }` when the result left `details` out. |
+| `text` | For `guide`, `card`, `list`, `explain`, `notes` and `new`, the text they print without `--json`. |
 
-`check --json` keeps the fields it printed before (`findings`, `files` and the others) beside these. A `serve` with `--json` prints its object once the server listens and keeps serving.
+A `serve` with `--json` prints its object once the server listens and keeps serving.
+
+### What `--detail` adds
+
+Without `--detail`, `details` is left out and `omitted` names it. The summary, the diagnostics and the outputs already say what it shows, and a `verify` report stays on disk. The one exception is a delegate that failed (`EGRET_CLI_DELEGATE_FAILED`): the captured end of its output is held nowhere else, so its `details` stay. Without `--json`, `--detail` changes nothing.
+
+| Command | Without `--detail` | `--detail` adds |
+| --- | --- | --- |
+| `verify` | A diagnostic for each failed check with its first reason, the report and the pictures as outputs, and `counts` | The whole report as `details.report`, and the browser run's stderr as `details.stderr` when it wrote any |
+| `check` | A diagnostic for each finding with its file, line and card, and `counts` | Nothing: a check has no other report |
+| `doctor` | A diagnostic for each failed check with its repair | Every check, passed or not |
+| `build`, `export` | The outputs and diagnostics | The captured output of a script, the WeChat export report or the size of a Wing export |
+
+### `check` and `verify`
+
+`check --json` gives each finding once, as a diagnostic whose `code` is its rule (`unknown-name`, `bare-storage` and so on) and whose `file`, `line` and `card` place it. `counts` holds `errors`, `warnings`, `files` and `engineImports`, the numbers of the line the command prints last.
+
+`verify --json` reads the run's `report.json` and prints:
+
+```json
+{
+  "schemaVersion": 2,
+  "command": "verify",
+  "ok": false,
+  "exitCode": 1,
+  "outputs": [
+    { "kind": "file", "path": "<out>/report.json", "description": "the whole report: every check, what decided it and engineWarnings" },
+    { "kind": "file", "path": "<out>/1-start.png", "description": "picture" }
+  ],
+  "diagnostics": [
+    { "severity": "error", "code": "EGRET_CLI_VERIFY_CHECK", "message": "makesSound: no sound started (1 audio contexts)", "check": "makesSound" }
+  ],
+  "counts": { "checks": 8, "failed": 1, "engineWarnings": 1 },
+  "omitted": { "fields": ["details"], "flag": "--detail" }
+}
+```
+
+The outputs list the report and each picture, the three of the blind run and those a play script took. With `--screens`, each diagnostic names a failed `screen` instead of a `check`, with the first error found on it, and `counts` holds `screens`. `engineWarnings` counts the warnings the report lists; their codes and messages are in the report. A run that ends before it writes its report gives one `EGRET_CLI_DELEGATE_FAILED` diagnostic with the line of stderr that says why, and keeps the end of stderr in `details`.
+
+### Version 2
+
+Version 1 printed some facts twice. `verify --json` printed its report as `text` and again as `details.report`, and its one diagnostic was the first line of that JSON. `check --json` printed each finding under `findings` and again under `diagnostics`. Version 2 prints each fact once:
+
+- `details` appears only with `--detail`, or for a failed delegate, and `omitted` says when it was left out;
+- `check` has no `findings`, `files` or `engineImports`: the findings are the diagnostics, and the numbers are `counts`;
+- `verify` has no `text`: each failed check is a diagnostic, the report and the pictures are outputs, and the report is `details.report` with `--detail`.
+
+The other fields keep their meaning.
 
 ## Exit codes
 
@@ -90,12 +139,13 @@ With `--json` anywhere on the command line, stdout holds one JSON object and not
 | Code | When |
 | --- | --- |
 | `EGRET_CLI_USAGE` | The command line is not complete or not understood. |
-| `EGRET_CLI_UNAVAILABLE` | No exporter for the target and folder, a folder given to `serve`, `build` or `doctor`, or a delegate missing from the checkout. |
-| `EGRET_CLI_CHECKOUT_REQUIRED` | `serve`, `build`, `export` or `doctor` in a game's engine copy, or the Wing MCP tools without a checkout. |
+| `EGRET_CLI_UNAVAILABLE` | No exporter for the target and folder, a folder given to `serve`, `build` or `doctor`, a delegate missing from the checkout, or the Wing guide tools with neither the guide nor a checkout. |
+| `EGRET_CLI_CHECKOUT_REQUIRED` | `serve`, `build`, `export` or `doctor` in a game's engine copy, or the Wing MCP build, export and doctor tools without a checkout. |
 | `EGRET_CLI_PREREQUISITE_MISSING` | No esbuild, a built engine missing for `serve`, or Wing's dependencies not installed. |
-| `EGRET_CLI_DELEGATE_FAILED` | The delegate exited with an error or threw. The message gives the script and its first error line; `details` holds the output. |
+| `EGRET_CLI_DELEGATE_FAILED` | The delegate exited with an error or threw, or `verify` ended before it wrote its report. The message gives the script and its first error line; `details` holds the output, also without `--detail`. |
 | `EGRET_CLI_DELEGATE_WARNING` | A warning the delegate reported. |
 | `EGRET_CLI_DOCTOR_CHECK` | One failed doctor check, with its repair. |
+| `EGRET_CLI_VERIFY_CHECK` | One failed check of `verify`, `check` naming it, with the first reason it failed; with `--screens`, one failed screen, `screen` naming it. |
 | `EGRET_CLI_WECHAT_TOTAL_LIMIT` | The WeChat package with its subpackages is over 30 MB, an error. |
 | `EGRET_CLI_WECHAT_MAIN_PACKAGE_LIMIT` | The WeChat main package is over 4 MB, a warning. |
 | `EGRET_CLI_WECHAT_WEBP` | WebP pictures that some phones' WeChat does not decode. |
@@ -111,19 +161,35 @@ So the bin is declared in the root `package.json`, which is private and never pu
 
 ## The Wing MCP tools
 
-Wing's MCP server, run from an engine checkout, offers three tools that call the same functions as the command line and answer with the same result object:
+Six of the tools of Wing's MCP server call the command's own functions. Like the others, each is described in English, then in Chinese.
+
+Three of them run from an engine checkout and answer with the result object `--json` prints:
 
 | Tool | Arguments | Function |
 | --- | --- | --- |
-| `wing_build_engine` | none | `build` |
-| `wing_export_project` | `projectId`, `target`, `out` (a new absolute path) | `exportProject`, with the Wing project's folder |
-| `wing_doctor` | `strict`, `preinstall` (both optional) | `doctor` |
+| `wing_build_engine` | `detail` (optional) | `build` |
+| `wing_export_project` | `projectId`, `target`, `out` (a new absolute path), `detail` (optional) | `exportProject`, with the Wing project's folder |
+| `wing_doctor` | `strict`, `preinstall`, `detail` (all optional) | `doctor` |
 
-A result with `ok` false is a tool error (`isError`) that carries the same object. A Wing project exports to `web`, `wechat` and `douyin`; the native targets answer "not available". A Wing installed from its package holds only Wing's own folders, and the three tools answer with the JSON-RPC error code `EGRET_CLI_CHECKOUT_REQUIRED`. The server imports the command's functions only from the checkout that holds this very server file.
+`detail: true` keeps `details`, as `--detail` does. A result with `ok` false is a tool error (`isError`) that carries the same object. A Wing project exports to `web`, `wechat` and `douyin`; the native targets answer "not available". A Wing installed from its package holds only Wing's own folders, and the three tools answer with the JSON-RPC error code `EGRET_CLI_CHECKOUT_REQUIRED`. The server imports the command's functions only from the checkout that holds this very server file.
+
+The other three are the guide's commands, and work without a checkout:
+
+| Tool | Arguments | Answer |
+| --- | --- | --- |
+| `wing_search_egret_guide` | `query`: words, an API name, an error code, a hint id or a card id | The text `egret guide` prints: the two or three cards `search` ranks first, within the default budget of 2,500 tokens. A query no card matches is answered so, with the card ids, and nothing else. |
+| `wing_explain_error` | `code` | The text `egret explain` prints: the runtime's sentence in English and in Chinese, then the cards that name the code or the nearest ones. A code that is not written in capitals is a JSON-RPC error, `EGRET_CLI_USAGE`. |
+| `wing_check_project` | `projectId`, or `folder` (an absolute path); `strict` (optional) | The result object `egret check --json` prints. A result with `ok` false is a tool error. |
+
+These tools import `tools/egret-guide.mjs` and `tools/egret.mjs`. A Wing run from a checkout takes them from the checkout that holds this very server file. The desktop package carries its own copy: `Wing/scripts/build-desktop.mjs` writes the engine knowledge into `vendor/egret-knowledge/`, as it did for the cards an AI reads, and now adds every area and card of the guide, `guide/resolved.json`, the command with the modules it imports, both error code references and the API reference. The package has no built runtime, so `explain` reads the codes and their sentences from the two references, which `tools/error-codes.mjs` writes from the runtime and a test holds equal to it. `check` reads the engine's names from the API reference. A Wing with neither answers `EGRET_CLI_UNAVAILABLE`.
+
+Before this change, the search split Wing's `llms.txt` at its `## ` headings and returned up to three sections that contained the query. When none did, it returned the first two, which had nothing to do with the question.
 
 ## What is checked
 
-`tests/cli/egret-engine-commands.test.mjs` runs the command line with stand-in delegates that record their calls. It covers the parsing of every command, the result object, each usage error, each route with its exact arguments, each "not available" case, missing prerequisites and failed delegates. It also checks the engine copy, the bin through a symbolic link and that the published manifests carry no bin. `serve` runs for real on a free port. `Wing/tests/mcp-engine-commands.test.mjs` checks the MCP tools against the same functions.
+`tests/cli/egret-engine-commands.test.mjs` runs the command line with stand-in delegates that record their calls. It covers the parsing of every command, the result object, each usage error, each route with its exact arguments, each "not available" case, missing prerequisites and failed delegates. It also checks the engine copy, the bin through a symbolic link and that the published manifests carry no bin. `serve` runs for real on a free port. ECL14 to ECL16 hold what `--json` leaves out and what `--detail` adds, and run `verify` with a stand-in for the browser run that writes a report: a failed run, a pass, a run that ends without a report and `--screens`. `tests/cli/egret-command.test.mjs` EG02A holds the two error code references equal to the runtime's codes and sentences. `Wing/tests/mcp-engine-commands.test.mjs` checks the build, export and doctor tools against the same functions, with and without `detail`. `Wing/tests/mcp-guide.test.mjs` checks the guide, explain and check tools against `egret guide`, `egret explain` and `egret check`, both from this checkout and from a desktop knowledge copy written by `packEngineKnowledge` into a folder with no checkout or built engine.
+
+On 10 December 2026, on Windows with Node 26.7.0 and Playwright 1.64.0, `verify --json` on `examples/made-every-frame`, which fails two checks and draws one engine warning, printed 6,460 bytes with schema 1 and 1,720 bytes with schema 2; with `--detail`, 4,507 bytes. `check --json` printed 2,705 and 1,479 bytes on `examples/play`, which has four findings, and 773 and 512 bytes on `examples/starter`, which has one. On `examples/agent-playtest`, which has none, it grew from 170 to 210 bytes, for its error and warning counts. The output folder's path was the same length in each pair.
 
 On 10 December 2026, on macOS with Node 26.7.0 and esbuild 0.28.2, these real exports wrote their folders:
 

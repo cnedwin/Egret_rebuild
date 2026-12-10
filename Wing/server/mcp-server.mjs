@@ -7,6 +7,10 @@
  * The build, export and doctor tools are the engine's `egret` command: they call the functions of
  * tools/egret-commands.mjs in the checkout this Wing sits in, and answer with the result object `egret <command> --json`
  * prints. A Wing that runs from no checkout, such as the desktop package, has no such file and its tools say so.
+ *
+ * The guide, explain and check tools are the command's `guide`, `explain` and `check`, from tools/egret-guide.mjs and
+ * tools/egret.mjs: those of the engine knowledge the desktop package carries (vendor/egret-knowledge, which
+ * scripts/build-desktop.mjs writes), or else those of the checkout. They answer as the command does, without a checkout.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,25 +19,36 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** The export targets of `egret export`, as tools/egret-commands.mjs names them. */
 const EXPORT_TARGETS = ['web', 'wechat', 'douyin', 'android', 'ios', 'harmonyos'];
 /** The tools whose answer is a result object of the egret command; one with ok false is a tool error. */
-const ENGINE_TOOLS = new Set(['wing_build_engine', 'wing_export_project', 'wing_doctor']);
+const RESULT_TOOLS = new Set(['wing_build_engine', 'wing_export_project', 'wing_doctor', 'wing_check_project']);
+/** What a client of the MCP server asks with to read a card of the guide by its id. */
+const READ_CARD = id => `wing_search_egret_guide "${id}"`;
+/** The input of the engine tools that keeps `details` in their result object, as the command's --detail does. */
+const DETAIL = {
+  type: 'boolean',
+  description: "Keep details, what the command's delegate reported (the egret --detail option). 保留 details。"
+};
 
 /**
- * tools/egret-commands.mjs of the checkout this Wing sits in, or undefined. Only that checkout counts: its
- * Wing/server/mcp-server.mjs must be this very file, so that a file of the same name beside a copy of Wing elsewhere
- * is never imported.
+ * The checkout this Wing sits in, or undefined. Only that checkout counts: its Wing/server/mcp-server.mjs must be this
+ * very file, so that a file of the same name beside a copy of Wing elsewhere is never imported.
  */
-export function engineCommandsFile(here = fileURLToPath(import.meta.url)) {
+function ownCheckout(here) {
   const checkout = path.resolve(path.dirname(here), '..', '..');
-  const file = path.join(checkout, 'tools', 'egret-commands.mjs');
   try {
     // The native realpath names each folder as the disk spells it, so Wing started through a path in other letter
     // case (Windows, a Mac) is still this file; Node's own realpath keeps the letters it was given.
     const own = fs.realpathSync.native(path.join(checkout, 'Wing', 'server', 'mcp-server.mjs'));
-    if (own !== fs.realpathSync.native(here)) return undefined;
-    return fs.statSync(file).isFile() ? file : undefined;
+    return own === fs.realpathSync.native(here) ? checkout : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** tools/egret-commands.mjs of the checkout this Wing sits in, or undefined. */
+export function engineCommandsFile(here = fileURLToPath(import.meta.url)) {
+  const checkout = ownCheckout(here);
+  const file = checkout && path.join(checkout, 'tools', 'egret-commands.mjs');
+  return file && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? file : undefined;
 }
 
 /** The egret command's functions, or null where this Wing runs from no checkout. */
@@ -41,15 +56,45 @@ export async function loadEngineCommands(file = engineCommandsFile()) {
   return file === undefined ? null : import(pathToFileURL(file).href);
 }
 
+/** Whether a folder holds the guide's tools and its cards, in the layout of the checkout. */
+const holdsGuide = dir =>
+  ['tools/egret-guide.mjs', 'tools/egret.mjs', 'guide/cards'].every(relative =>
+    fs.existsSync(path.join(dir, relative))
+  );
+
+/**
+ * The folder whose tools/ and guide/ hold the engine guide and its command: the engine knowledge a packaged Wing
+ * carries beside its server, or else the checkout this very Wing sits in. Undefined when neither holds them.
+ */
+export function engineGuideDir(here = fileURLToPath(import.meta.url)) {
+  const packaged = path.resolve(path.dirname(here), '..', 'vendor', 'egret-knowledge');
+  if (holdsGuide(packaged)) return packaged;
+  const checkout = ownCheckout(here);
+  return checkout && holdsGuide(checkout) ? checkout : undefined;
+}
+
+/**
+ * The guide's functions (tools/egret-guide.mjs) and the command's (tools/egret.mjs) of `dir`, or null without them.
+ * Each reads the guide and the references beside it, wherever `dir` is.
+ */
+export async function loadEngineGuide(dir = engineGuideDir()) {
+  if (dir === undefined) return null;
+  const load = name => import(pathToFileURL(path.join(dir, 'tools', name)).href);
+  const [guide, egret] = await Promise.all([load('egret-guide.mjs'), load('egret.mjs')]);
+  return { dir, guide, egret };
+}
+
 export const WING_MCP_TOOLS = [
   {
     name: 'wing_list_projects',
-    description: '列出当前 Egret Wing 工作区中的所有白鹭 7 游戏工程及其修订号、模式与简介。',
+    description:
+      'Lists the Egret Engine 7 game projects of the Egret Wing workspace, each with its revision, mode and summary. 列出当前 Egret Wing 工作区中的所有白鹭 7 游戏工程及其修订号、模式与简介。',
     inputSchema: { type: 'object', properties: {} }
   },
   {
     name: 'wing_get_project',
-    description: '读取指定白鹭 7 游戏工程的元信息、game.mjs 源码、tuning.json 手感参数与四层活体记忆摘要。',
+    description:
+      'Reads a game project: its metadata, the source of game.mjs, the feel parameters of tuning.json and a summary of its four layers of memory. 读取指定白鹭 7 游戏工程的元信息、game.mjs 源码、tuning.json 手感参数与四层活体记忆摘要。',
     inputSchema: {
       type: 'object',
       properties: { projectId: { type: 'string' } },
@@ -59,7 +104,7 @@ export const WING_MCP_TOOLS = [
   {
     name: 'wing_write_game',
     description:
-      '更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
+      'Writes game.mjs and, if given, tuning.json, keeping the @pinned parameters and recording a revision. Editing a built-in template makes a personal copy: use the projectId returned for later calls. 更新 game.mjs 与可选 tuning.json，保留 @pinned 参数并记录修订。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -73,7 +118,8 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_patch_tuning',
-    description: '更新 tuning.json 中未锁定的手感参数。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
+    description:
+      'Changes the feel parameters of tuning.json that are not pinned. Editing a built-in template makes a personal copy: use the projectId returned for later calls. 更新 tuning.json 中未锁定的手感参数。编辑内置模板会创建个人副本，后续操作请使用返回的 projectId。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -85,7 +131,8 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_capture_spark',
-    description: '向灵感胶囊盒写入一条随时迸发的创意点子，绝不打断正在执行的任务。',
+    description:
+      'Puts an idea in the spark box without interrupting the task in progress. 向灵感胶囊盒写入一条随时迸发的创意点子，绝不打断正在执行的任务。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -99,7 +146,7 @@ export const WING_MCP_TOOLS = [
   {
     name: 'wing_create_from_spark',
     description:
-      '按一句话描述创建白鹭引擎 7 可玩工程，由 Wing 连接的 AI 编写；新工程运行在 Wing 为未选引擎的游戏所用的引擎上：已就绪的最新兼容发布版，没有时为 Wing 自带的引擎。所选 AI 不可用时返回 AI_UNAVAILABLE 或 AI_GENERATION_FAILED；完全没有连接 AI 时套用内置玩法之一，并在 project.notice 里说明。',
+      'Creates a playable Egret Engine 7 project from a one-sentence description, written by the AI Wing is connected to. The project runs on the engine Wing gives a game that has chosen none: the newest compatible release that is ready, else the engine Wing ships. When the chosen AI is not available the answer is AI_UNAVAILABLE or AI_GENERATION_FAILED; with no AI connected at all, one of the built-in games is used and project.notice says so. 按一句话描述创建白鹭引擎 7 可玩工程，由 Wing 连接的 AI 编写；新工程运行在 Wing 为未选引擎的游戏所用的引擎上：已就绪的最新兼容发布版，没有时为 Wing 自带的引擎。所选 AI 不可用时返回 AI_UNAVAILABLE 或 AI_GENERATION_FAILED；完全没有连接 AI 时套用内置玩法之一，并在 project.notice 里说明。',
     inputSchema: {
       type: 'object',
       properties: { brief: { type: 'string' } },
@@ -108,18 +155,44 @@ export const WING_MCP_TOOLS = [
   },
   {
     name: 'wing_search_egret_guide',
-    description: '检索 Wing 自带白鹭引擎 7 的 llms.txt API 速查规范，消除引擎 API 幻觉。',
+    description:
+      "Searches the Egret Engine 7 guide, small cards each learnt from games built on the engine, as `egret guide` does. Ask with words, an engine API name, an ERROR_CODE, a devtools hint id or a card's id: the answer is the two or three cards that rank best, within about 2,500 tokens, or a sentence saying that no card matches. 像 egret guide 一样检索白鹭引擎 7 指南的知识卡片，按同样的排序返回约 2,500 token 以内最相关的两三张；没有匹配时如实说明。",
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string' } },
+      properties: {
+        query: { type: 'string', description: 'Words, an API name, an ERROR_CODE, a hint id or a card id. 检索词。' }
+      },
       required: ['query']
+    }
+  },
+  {
+    name: 'wing_explain_error',
+    description:
+      "Explains an engine error code, such as ASSET_LEASE_RELEASED, as `egret explain` does: the runtime's sentence in English and in Chinese, then the guide's cards that name the code, or the nearest ones. 像 egret explain 一样解释引擎错误码：运行时的中英文说明，以及指名该错误码的指南卡片或最接近的卡片。",
+    inputSchema: {
+      type: 'object',
+      properties: { code: { type: 'string', description: 'The error code, in capitals. 大写的错误码。' } },
+      required: ['code']
+    }
+  },
+  {
+    name: 'wing_check_project',
+    description:
+      "Reads a game's own files for the mistakes agents make most with this engine, as `egret check --json` does, and returns its result object: a diagnostic for each finding with its file, line and the card that explains it, and the counts. Name a Wing projectId, or folder, the absolute path of a game folder. ok is false when an error is found, or with strict a warning. 像 egret check --json 一样检查游戏自己的文件中的常见错误，返回同一结果对象：每条发现带文件、行号和讲解卡片，以及计数。",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string' },
+        folder: { type: 'string', description: 'The absolute path of a game folder. 游戏文件夹的绝对路径。' },
+        strict: { type: 'boolean', description: 'A warning fails the check too. 警告也算失败。' }
+      }
     }
   },
   {
     name: 'wing_build_engine',
     description:
       'Builds the engine packages of the Egret checkout this Wing runs from, through the same function as `egret build --json` (tools/build.mjs), and returns its result object: ok, exitCode, outputs and diagnostics. 用与 egret build 相同的函数构建 Wing 所在白鹭引擎检出的引擎包，返回同一结果对象。',
-    inputSchema: { type: 'object', properties: {} }
+    inputSchema: { type: 'object', properties: { detail: DETAIL } }
   },
   {
     name: 'wing_export_project',
@@ -130,7 +203,8 @@ export const WING_MCP_TOOLS = [
       properties: {
         projectId: { type: 'string' },
         target: { type: 'string', enum: EXPORT_TARGETS },
-        out: { type: 'string', description: 'A new absolute folder for the export. 导出用的新绝对路径。' }
+        out: { type: 'string', description: 'A new absolute folder for the export. 导出用的新绝对路径。' },
+        detail: DETAIL
       },
       required: ['projectId', 'target', 'out']
     }
@@ -141,7 +215,7 @@ export const WING_MCP_TOOLS = [
       'Checks the toolchain and installation of the Egret checkout this Wing runs from, check by check, through the same function as `egret doctor --json` (tools/doctor.mjs). 用与 egret doctor 相同的函数逐项检查白鹭引擎检出的工具链与安装。',
     inputSchema: {
       type: 'object',
-      properties: { strict: { type: 'boolean' }, preinstall: { type: 'boolean' } }
+      properties: { strict: { type: 'boolean' }, preinstall: { type: 'boolean' }, detail: DETAIL }
     }
   }
 ];
@@ -151,9 +225,9 @@ export function createMcpDispatcher({
   ensureWritableTarget,
   memory,
   orchestrator,
-  llmsTxtPath,
   onProjectMutated,
-  loadEngineCommands: loadCommands = loadEngineCommands
+  loadEngineCommands: loadCommands = loadEngineCommands,
+  loadEngineGuide: loadGuide = loadEngineGuide
 }) {
   /** The egret command's functions; a Wing without its checkout answers EGRET_CLI_CHECKOUT_REQUIRED. */
   async function engineCommands() {
@@ -168,19 +242,86 @@ export function createMcpDispatcher({
     return commands;
   }
 
+  /** A result of the command as `--json` prints it: `details` only when the client asks for detail. */
+  const printedResult = (commands, result, args) =>
+    typeof commands.compactResult === 'function' ? commands.compactResult(result, args.detail === true) : result;
+
+  /** The guide's and the command's functions; a Wing with neither the guide nor a checkout answers EGRET_CLI_UNAVAILABLE. */
+  async function engineGuide() {
+    const kit = await loadGuide();
+    if (!kit)
+      throw Object.assign(
+        new Error(
+          'The guide, explain and check tools run the egret command beside the engine guide, which this Wing carries neither in its package nor in a checkout.'
+        ),
+        { code: 'EGRET_CLI_UNAVAILABLE' }
+      );
+    return kit;
+  }
+
+  /** The folder `wing_check_project` reads: a Wing project's, or a game folder named by its absolute path. */
+  function gameFolder(args) {
+    const named = typeof args.projectId === 'string' && args.projectId !== '',
+      folder = typeof args.folder === 'string' && args.folder !== '';
+    if (named === folder) throw new Error('Name either projectId or folder, the absolute path of a game folder');
+    if (named) return workspace.requireProject(args.projectId).dir;
+    // The server's own folder means nothing to the client, so the folder is named in full.
+    if (!path.isAbsolute(args.folder)) throw new Error('folder must be the absolute path of a game folder');
+    return args.folder;
+  }
+
   async function callTool(name, args = {}) {
-    if (name === 'wing_build_engine') return (await engineCommands()).build({});
-    if (name === 'wing_doctor')
-      return (await engineCommands()).doctor({
+    if (name === 'wing_build_engine') {
+      const commands = await engineCommands();
+      return printedResult(commands, await commands.build({}), args);
+    }
+    if (name === 'wing_doctor') {
+      const commands = await engineCommands();
+      const result = await commands.doctor({
         ...(typeof args.strict === 'boolean' ? { strict: args.strict } : {}),
         preinstall: args.preinstall === true
       });
+      return printedResult(commands, result, args);
+    }
     if (name === 'wing_export_project') {
       // The server's own folder means nothing to the client, so the output is named in full.
       if (typeof args.out !== 'string' || !path.isAbsolute(args.out))
         throw new Error('out must be the absolute path of a new folder');
       const { dir } = workspace.requireProject(args.projectId);
-      return (await engineCommands()).exportProject({ target: args.target, project: dir, out: args.out });
+      const commands = await engineCommands();
+      return printedResult(
+        commands,
+        await commands.exportProject({ target: args.target, project: dir, out: args.out }),
+        args
+      );
+    }
+    if (name === 'wing_search_egret_guide') {
+      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      if (!query) throw new Error('query must name what to look for: words, an API name, an ERROR_CODE or a card id');
+      const { guide } = await engineGuide();
+      // The answer `egret guide` prints: the cards that rank best within its budget, or that no card matches.
+      return guide.answer(
+        guide.loadCards(),
+        query,
+        guide.DEFAULT_BUDGET,
+        undefined,
+        rest => `(${rest} more cards matched less well; ask again in other words, or with a card's id.)\n`
+      ).text;
+    }
+    if (name === 'wing_explain_error') {
+      const { guide, egret } = await engineGuide();
+      const explained = await egret.explain(String(args.code ?? ''), guide.loadCards(), { card: READ_CARD });
+      if (explained.code === 2) throw Object.assign(new Error(explained.text.trim()), { code: 'EGRET_CLI_USAGE' });
+      return explained.text;
+    }
+    if (name === 'wing_check_project') {
+      const folder = gameFolder(args);
+      const { guide, egret } = await engineGuide();
+      const checked = await egret.main(
+        ['check', folder, '--json', ...(args.strict === true ? ['--strict'] : [])],
+        guide.loadCards()
+      );
+      return JSON.parse(checked.text);
     }
     if (name === 'wing_list_projects') {
       return { projects: workspace.listCatalog().allProjects };
@@ -247,13 +388,6 @@ export function createMcpDispatcher({
       onProjectMutated?.(project.id, 'project-created', project);
       return { ok: true, projectId: project.id, project };
     }
-    if (name === 'wing_search_egret_guide') {
-      const text = fs.existsSync(llmsTxtPath) ? fs.readFileSync(llmsTxtPath, 'utf8') : '';
-      const q = String(args.query || '').toLowerCase();
-      const sections = text.split(/\n(?=## )/);
-      const hits = sections.filter(s => s.toLowerCase().includes(q)).slice(0, 3);
-      return { matches: hits.length ? hits : sections.slice(0, 2) };
-    }
     throw new Error(`Unknown MCP tool: ${name}`);
   }
 
@@ -281,12 +415,13 @@ export function createMcpDispatcher({
         if (method === 'tools/call') {
           const data = await callTool(params?.name, params?.arguments || {});
           // A result object of the egret command that did not succeed is a tool error the client should read.
-          const failed = ENGINE_TOOLS.has(params?.name) && data?.ok === false;
+          const failed = RESULT_TOOLS.has(params?.name) && data?.ok === false;
           return {
             jsonrpc: '2.0',
             id,
             result: {
-              content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+              // The guide's cards and an explanation are text, given as the command prints them.
+              content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
               ...(failed ? { isError: true } : {})
             }
           };
