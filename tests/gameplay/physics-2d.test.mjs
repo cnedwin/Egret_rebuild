@@ -1318,3 +1318,199 @@ test('PH34 a body places its display in the units of its parent: a scaled parent
   const local = layer.globalToLocal(20, 40);
   assert.equal(w.queryPoint(local.x, local.y).length, 1);
 });
+
+test('PH35 with interpolate, a display moves on every frame of a 144 Hz screen, a step behind its body; without, it stands still on some frames and jumps on others', () => {
+  const frames = 288,
+    run = options => {
+      const w = createPhysicsWorld({ gravity: { x: 0, y: 600 }, ...options }),
+        view = new DisplayObjectContainer(),
+        b = w.addBody({ shape: circle(4), vx: 60, display: view }),
+        rows = [];
+      for (let i = 0; i < frames; i++) {
+        const taken = w.step(1 / 144);
+        rows.push([view.x, view.y, b.x, b.y, b.vy, taken]);
+      }
+      return rows;
+    };
+  const smooth = run({ interpolate: true }),
+    plain = run({}),
+    off = run({ interpolate: false });
+  // The bodies are stepped alike, to the last bit, and in the same updates; only where they are shown differs.
+  assert.deepEqual(
+    smooth.map(row => row.slice(2)),
+    plain.map(row => row.slice(2))
+  );
+  assert.deepEqual(off, plain, 'interpolate: false is the world as it was');
+  assert.equal(
+    plain.reduce((sum, row) => sum + row[5], 0),
+    120,
+    'two seconds of steps of 1/60'
+  );
+  // Without it, a display is where its body is: still on a frame that takes no step, a whole step on the others.
+  let still = 0;
+  for (let i = 1; i < frames; i++) {
+    assert.deepEqual(plain[i].slice(0, 2), plain[i].slice(2, 4));
+    const moved = plain[i][0] - plain[i - 1][0];
+    if (plain[i][5] === 0) {
+      assert.equal(moved, 0);
+      still++;
+    } else near(moved, 1, 'a whole step across', 1e-9);
+  }
+  assert.equal(still, 167, 'the frames after the first that took no step');
+  // With it, from the first step on, the display is where the body was one step before: across, at 60 × (t - 1/60), so
+  // that every frame moves it by 60/144; down, by more on each frame as the body falls faster, never less.
+  const first = smooth.findIndex(row => row[5] > 0);
+  assert.equal(first, 2, 'the first step is taken on the third frame');
+  for (let i = first; i < frames; i++) {
+    near(smooth[i][0], 60 * ((i + 1) / 144 - 1 / 60), 'across at frame ' + i, 1e-9);
+    assert.ok(smooth[i][0] <= smooth[i][2] && smooth[i][1] <= smooth[i][3], 'never past the body');
+    if (i === first) continue;
+    near(smooth[i][0] - smooth[i - 1][0], 60 / 144, 'one frame across', 1e-9);
+    const down = smooth[i][1] - smooth[i - 1][1],
+      before = smooth[i - 1][1] - smooth[i - 2][1];
+    assert.ok(down > 0 && down >= before - 1e-9, 'frame ' + i + ' moves down by ' + down + ' after ' + before);
+  }
+});
+
+test('PH36 with interpolate, a place that is set is shown at once while the rest is still blended; moveAndSlide and bodies added are shown where they are', () => {
+  const w = createPhysicsWorld({ gravity: { x: 0, y: 600 }, interpolate: true }),
+    view = new DisplayObjectContainer(),
+    b = w.addBody({ shape: circle(4), vx: 60, display: view });
+  for (let i = 0; i < 10; i++) w.step(1 / 144);
+  // Four steps and a sixth of a step left over: the display trails the body.
+  assert.equal(w.snapshot().steps, 4);
+  near(view.x, 3 + 1 / 6, 'a sixth of the way from the third step to the fourth', 1e-9);
+  b.x = 500;
+  b.angle = 350;
+  assert.equal(w.step(1 / 144), 0);
+  assert.deepEqual([view.x, view.rotation], [500, 350], 'shown where it was put, at once');
+  const fourth = b.y;
+  assert.ok(view.y < fourth && view.y > 0, 'still blended down: ' + view.y);
+  b.angle = 10;
+  w.step(1 / 144);
+  assert.equal(view.rotation, 10, 'turned at once, not through the angles between');
+  // From where it was put, it moves on as from anywhere: one step behind, from the fifth step on.
+  for (let frame = 13; frame <= 18; frame++) {
+    w.step(1 / 144);
+    near(view.x, 500 + 60 * (frame / 144 - 5 / 60), 'frame ' + frame, 1e-9);
+  }
+  // A character moved by moveAndSlide on each frame is shown where it is on each frame.
+  const heroView = new DisplayObjectContainer(),
+    hero = w.addBody({ kind: 'kinematic', shape: box(8, 8), x: 0, y: -100, display: heroView });
+  for (let i = 0; i < 20; i++) {
+    w.moveAndSlide(hero, 140 / 144, 0);
+    w.step(1 / 144);
+    assert.deepEqual([heroView.x, heroView.y], [hero.x, hero.y], 'frame ' + i);
+  }
+  near(hero.x, (20 * 140) / 144, 'moved by the frames', 1e-9);
+  // A body added between updates is shown where it was added until a step moves it.
+  const lateView = new DisplayObjectContainer(),
+    late = w.addBody({ shape: circle(2), x: -50, y: -300, vx: 60, display: lateView });
+  w.step(0);
+  assert.deepEqual([lateView.x, lateView.y], [-50, -300]);
+  void late;
+  // A body added by a contact listener during a step is shown where it is, not blended from anywhere.
+  const v = createPhysicsWorld({ interpolate: true }),
+    made = [];
+  v.addBody({ kind: 'static', shape: box(10, 10), sensor: true });
+  v.addBody({ shape: box(10, 10), x: 5, vx: 60 });
+  v.onContact(contact => {
+    if (contact.type !== 'begin') return;
+    const display = new DisplayObjectContainer();
+    made.push([display, v.addBody({ shape: circle(2), x: 300, y: 40, vx: 60, display })]);
+  });
+  assert.equal(v.step(1.5 / 60), 1);
+  assert.equal(made.length, 1);
+  const [[display, body]] = made;
+  assert.deepEqual([display.x, display.y, body.x], [300, 40, 300]);
+  // Then it is blended as every other body: a quarter of a step on from where the next step found it.
+  assert.equal(v.step(0.75 / 60), 1);
+  near(display.x, 300.25, 'a quarter of its next step', 1e-9);
+  near(body.x, 301, 'and the body a whole step on', 1e-9);
+});
+
+test('PH37 with interpolate, contact listeners, queries, rays and the bodies themselves tell the places the steps gave, as without it', () => {
+  const run = interpolate => {
+    const w = createPhysicsWorld({ gravity: { x: 0, y: 600 }, interpolate }),
+      told = [],
+      seen = [],
+      views = [];
+    w.addBody({ kind: 'static', shape: box(400, 20), y: 100 });
+    const balls = [0, 1, 2].map(i => {
+      const display = new DisplayObjectContainer();
+      views.push(display);
+      return w.addBody({ shape: circle(6), x: -60 + 60 * i, y: -20 * i, vx: 30, restitution: 0.5, display });
+    });
+    w.onContact(c =>
+      told.push([
+        c.type,
+        c.a.id,
+        c.b.id,
+        c.a.x,
+        c.a.y,
+        c.b.x,
+        c.b.y,
+        c.normal.x,
+        c.normal.y,
+        ...c.points.flatMap(p => [p.x, p.y])
+      ])
+    );
+    let apart = 0;
+    for (let i = 0; i < 216; i++) {
+      w.step(1 / 144);
+      const hit = w.raycast({ x: -100, y: -200 }, { x: 200, y: 300 });
+      seen.push([
+        balls.map(ball => [ball.x, ball.y, ball.vx, ball.vy, ball.bounds()]),
+        w.queryRect({ x: -80, y: 60, width: 200, height: 30 }).map(found => found.id),
+        w.queryPoint(balls[1].x, balls[1].y).map(found => found.id),
+        hit === undefined ? undefined : [hit.body.id, hit.point.x, hit.point.y, hit.fraction]
+      ]);
+      balls.forEach((ball, k) => {
+        if (views[k].x !== ball.x || views[k].y !== ball.y) apart++;
+      });
+    }
+    return { told, seen, apart };
+  };
+  const smooth = run(true),
+    plain = run(false);
+  assert.ok(plain.told.length >= 3, 'the balls met the ground');
+  assert.deepEqual(smooth.told, plain.told);
+  assert.deepEqual(smooth.seen, plain.seen);
+  assert.equal(plain.apart, 0);
+  assert.ok(smooth.apart > 300, 'the displays were blended: ' + smooth.apart);
+});
+
+test('PH38 time let go beyond maxSteps is counted in seconds and in the steps it held, with or without interpolate', () => {
+  for (const interpolate of [false, true]) {
+    const w = createPhysicsWorld({ fixedStep: 0.25, maxSteps: 2, interpolate }),
+      counts = () => {
+        const { pending, dropped, droppedSteps } = w.snapshot();
+        return [pending, dropped, droppedSteps];
+      };
+    assert.deepEqual(w.snapshot(), { bodies: 0, contacts: 0, steps: 0, pending: 0, dropped: 0, droppedSteps: 0 });
+    assert.equal(w.step(0.75), 2);
+    assert.deepEqual(counts(), [0.25, 0, 0], 'a step owed is kept, and nothing let go');
+    assert.equal(w.step(1), 2);
+    assert.deepEqual(counts(), [0.25, 0.5, 2], 'of 1.25, two steps are taken, one kept, two let go');
+    assert.equal(w.step(0), 1, 'the step kept is taken');
+    assert.equal(w.step(0.625), 2);
+    assert.deepEqual(counts(), [0.125, 0.5, 2], 'an update within the budget lets nothing go');
+    assert.equal(w.step(2.125), 2);
+    assert.deepEqual(counts(), [0.25, 2, 8], 'and they add up');
+  }
+  const w = createPhysicsWorld({ interpolate: true }),
+    view = new DisplayObjectContainer(),
+    b = w.addBody({ shape: circle(4), vx: 60, display: view });
+  // Of 0.6 seconds, 36 steps: 8 are taken, 1 is kept and 27 are let go, though the sums leave the seconds let go a
+  // rounding error short of 27 steps.
+  assert.equal(w.step(0.6), 8);
+  const { pending, dropped, droppedSteps } = w.snapshot();
+  near(pending, 1 / 60, 'one step kept', 1e-12);
+  near(dropped, 0.45, 'the rest let go', 1e-12);
+  assert.ok(dropped < 0.45);
+  assert.equal(droppedSteps, 27);
+  // A whole step left over: the display is where its body is.
+  assert.deepEqual([view.x, view.y], [b.x, b.y]);
+  for (const interpolate of [1, 'yes', null])
+    assert.throws(() => createPhysicsWorld({ interpolate }), coded('PHYSICS_OPTIONS_INVALID'), String(interpolate));
+});

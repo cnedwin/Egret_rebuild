@@ -14,6 +14,7 @@ const walls:readonly PhysicsBody[]=world.addTileColliders(grid);void walls;
 const off:()=>void=world.onContact((contact:PhysicsContact)=>{const n:PhysicsVector=contact.normal;void n;});off();
 const steps:number=world.step(1/60),hit:PhysicsRayHit|undefined=world.raycast({x:0,y:0},{x:100,y:0}),moved:PhysicsMoveResult=world.moveAndSlide(body,1,1);void steps;void hit;void moved;
 const picture:PhysicsSnapshot=world.snapshot(),inside:readonly PhysicsBody[]=world.queryPoint(1,1),near:readonly PhysicsBody[]=world.queryRect({x:0,y:0,width:10,height:10},1);void picture;void inside;void near;
+const smooth:PhysicsWorld=scope.use(createPhysicsWorld({interpolate:true} satisfies PhysicsWorldOptions)),lost:number=picture.dropped+picture.droppedSteps+picture.pending;void smooth;void lost;
 world.removeBody(body);
 // @ts-expect-error a body needs a shape
 world.addBody({x:1});

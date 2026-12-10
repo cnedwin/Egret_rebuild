@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "2D and World3D physics can show bodies between steps, and count the time they drop",
+    "body": "`createPhysicsWorld` and `createPhysicsWorld3D` take an optional `interpolate: true`. Every `step`, even one that takes no fixed step, then places each display or node between where its body was at the start of the last step and where it is now, by the share of a step left over: positions in a line, a 2D angle the shorter way round and a 3D orientation by spherical interpolation. Bodies stepped 60 times a second then move on every frame of a 90, 120 or 144 Hz screen instead of standing still on some frames and jumping on others, one step behind the simulation. Only displays and nodes are blended; bodies, contact listeners, queries and rays keep the exact poses the steps gave. Setting a 2D body's `x`, `y` or `angle`, moving it by `moveAndSlide`, or calling `setPosition` or `setQuaternion` on a 3D body shows the new pose at once, as a teleport needs, and a body added, even during a step, is shown where it is. Both worlds now count the time a step budget lets go: the 2D snapshot gives `dropped` and `droppedSteps` beside `pending`, and the 3D world gives `pendingSeconds`, `droppedSeconds`, `droppedSteps` and `interpolate`. Interpolation is off by default, and a world without it steps and places everything exactly as before."
+  },
+  "zh": {
+    "title": "2D 与 World3D 物理可以在两步之间显示刚体，并统计丢弃的时间",
+    "body": "`createPhysicsWorld` 和 `createPhysicsWorld3D` 新增可选的 `interpolate: true`。开启后，每次 `step`（即使这次没有走任何固定步）都会把每个显示对象或节点放在其刚体在最近一步开始时的位置与当前位置之间，比例为剩余时间占一步的份额：位置按直线插值，2D 角度沿较短的方向插值，3D 朝向做球面插值。这样以每秒 60 步推进的刚体在 90、120 或 144 Hz 的屏幕上每一帧都会移动，而不是在一些帧停住、在另一些帧跳动，显示比模拟落后一步。只有显示对象和节点被插值；刚体、接触监听器、查询和射线仍给出各步算出的精确位姿。设置 2D 刚体的 `x`、`y` 或 `angle`、用 `moveAndSlide` 移动它，或对 3D 刚体调用 `setPosition` 或 `setQuaternion`，都会立即显示新位姿，符合瞬移的需要；新加入的刚体（即使是在一步当中加入）显示在它所在的位置。两个世界现在都会统计因步数上限而丢弃的时间：2D 快照在 `pending` 之外给出 `dropped` 和 `droppedSteps`，3D 世界给出 `pendingSeconds`、`droppedSeconds`、`droppedSteps` 和 `interpolate`。插值默认关闭；不开启时，世界的推进和放置与以前完全相同。"
+  }
+}

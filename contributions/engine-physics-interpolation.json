@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-physics-interpolation.json",
+      "originRole": "First-party changelog entry for opt-in presentation interpolation in the 2D and World3D physics worlds, displays and nodes placed between the last two steps with set poses shown at once, and counters of the time a step budget drops; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-physics-interpolation.test.mjs",
+      "originRole": "First-party test that a World3D physics world with interpolate places nodes between its last two steps on every frame of a 144 Hz pacing against 60 Hz steps, moving and turning them evenly by spherical interpolation, shows set poses and added bodies where they are, steps bodies and reports contacts, rays and overlaps exactly as a world without it, and counts the seconds and steps its budget drops; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
