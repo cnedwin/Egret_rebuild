@@ -29,6 +29,7 @@ export async function packMigrate(options) {
       'lobby-session.mjs',
       'table-session.mjs',
       'compat/android.mjs',
+      'compat/coverage.mjs',
       'compat/transport-android.mjs',
       'compat/transport.md',
       'compat/transport.zh-CN.md',

@@ -89,6 +89,12 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       } else {
         assert.equal(packageJson.publishConfig, undefined);
       }
+      // Every exported subpath names a file the archive carries.
+      for (const [subpath, target] of Object.entries(packageJson.exports))
+        for (const file of typeof target === 'string' ? [target] : Object.values(target))
+          assert.ok(fs.existsSync(path.join(extracted, file)), subpath + ' exports missing ' + file);
+      const coverage = await import(pathToFileURL(path.join(extracted, 'compat/coverage.mjs')).href);
+      assert.equal(typeof coverage.checkLegacyBindings, 'function');
 
       // Verify CLI --version and one-command Agent skill export in the isolated package.
       const bin = path.join(extracted, 'bin.mjs');
