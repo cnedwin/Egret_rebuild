@@ -3070,47 +3070,38 @@ class WebGPUHostImplementation {
     p.uploads = uploads;
     for (const segment of uploads.vertexSegments) buffer('vertex', 40, segment.size);
     for (const segment of uploads.uniformSegments) buffer('uniform', 72, segment.size);
-    const colorId = requests.length;
     // Working targets hold light, encoded by the format on store, or the codes of a space that mixes them.
     const target =
       SHARED_OPTIONS.get(this)!.blendSpace === 'srgb'
         ? ({ format: 'rgba8unorm', recipe: 'egret.encoded-srgb-pma8-target/1' } as const)
         : ({ format: 'rgba8unorm-srgb', recipe: 'egret.srgb-pma8-target/1' } as const);
-    // A bake draws into the layer's own target, made for it and kept by the layer, never a pooled one.
-    if (!p.layerWrite)
+    const rawTargets: RawTargetSlot[] = [];
+    const addTarget = (width: number, height: number): number => {
+      const id = requests.length;
       requests.push({
         kind: 'color',
-        id: colorId,
+        id,
         width,
         height,
         ...target,
         usage: 20,
-        byteLength: storage.colorBytes,
+        byteLength: 4 * width * height,
         sampleCount: 1,
         mipLevelCount: 1,
         depthOrArrayLayers: 1
       });
-    for (let i = 0; i < prepared.effects.targetCount; i++)
-      requests.push({
-        kind: 'color',
-        id: requests.length,
-        width,
-        height,
-        ...target,
-        usage: 20,
-        byteLength: storage.colorBytes,
-        sampleCount: 1,
-        mipLevelCount: 1,
-        depthOrArrayLayers: 1
-      });
+      rawTargets.push({ requestId: id, texture: undefined, destroy: undefined, cleanupAttempted: false });
+      return id;
+    };
+    // A bake draws into the layer's own target. Each effect depth shares one source and one scratch across siblings.
+    const colorId = p.layerWrite ? -1 : addTarget(width, height);
+    for (const { width, height } of prepared.effects.levels) {
+      addTarget(width, height);
+      addTarget(width, height);
+    }
     const bufferPlan = this.bufferPool.plan(requests),
       bufferLeases: (RetentionLease | undefined)[] = new Array(requests.length).fill(undefined);
     for (const lease of bufferPlan.leases) bufferLeases[lease.requestId] = lease;
-    const rawTargets: RawTargetSlot[] = p.layerWrite
-      ? []
-      : [{ requestId: colorId, texture: undefined, destroy: undefined, cleanupAttempted: false }];
-    for (let i = 0; i < prepared.effects.targetCount; i++)
-      rawTargets.push({ requestId: colorId + 1 + i, texture: undefined, destroy: undefined, cleanupAttempted: false });
     this.assertImagePlanCurrent(imagePlan);
     checkSharedCapacity2D(storage, this.sharedOwnerSnapshot(), p.canonicalBytes);
     const stageDeadline = stageInput ? this.now() + 10000 : 0;
@@ -3449,9 +3440,10 @@ class WebGPUHostImplementation {
         regionBindings.set(draw, binding);
       }
     }
+    // Raw slots follow request order even for pooled textures, in both direct and staged submissions.
     const effectTargets = [];
-    for (let i = 0; i < p.storage.prepared.effects.targetCount; i++)
-      effectTargets.push(this.submissionTarget(record, colorId + 1 + i, gate));
+    for (const slot of record.shared!.rawTargets)
+      if (slot.requestId !== colorId) effectTargets.push(this.submissionTarget(record, slot.requestId, gate));
     const effects = new Map<PreparedEffect2D, Map<SharedEffectPass, GPUBindGroup>>();
     for (let g = 0; g < groups.length; g++) {
       const group = groups[g]!,
@@ -3672,7 +3664,7 @@ class WebGPUHostImplementation {
       const role = this.sharedRole(draw, gate);
       active.pass.setPipeline(role.pipeline);
       // These two states belong to the pass, including across pipeline changes.
-      // Empty passes keep their old call sequence. Reopening an attachment starts fresh.
+      // The initial pass sets its viewport lazily. A reopened attachment already has its own full viewport.
       if (!active.hasFullViewport) {
         active.pass.setViewport(0, 0, width, height, 0, 1);
         active.pass.setScissorRect(0, 0, width, height);
@@ -3693,16 +3685,27 @@ class WebGPUHostImplementation {
       for (const draw of batch.draws) drawOne(draw);
     } else {
       const byOrdinal = new Map(batch.draws.map(draw => [draw.prepared.command.ordinal, draw]));
-      const effectPass = (
-        group: PreparedEffect2D,
-        mode: SharedEffectPass,
-        view: GPUTextureView,
-        clear: boolean
+      const setViewport = (
+        pass: GPURenderPassEncoder,
+        rect: PreparedEffect2D['rect'],
+        parent?: PreparedEffect2D['parent']
       ): void => {
-        const run = openPass(view, clear);
+        // WebGPU measures a composite from the parent's top left. All other passes fill their own attachment.
+        const x = parent ? rect.x - parent.x : 0,
+          y = parent ? rect.y - parent.y : 0;
+        pass.setViewport(x, y, rect.width, rect.height, 0, 1);
+        pass.setScissorRect(x, y, rect.width, rect.height);
+      };
+      const openDrawPass = (view: GPUTextureView, clear: boolean, rect: PreparedEffect2D['rect']): void => {
+        active = openPass(view, clear);
+        setViewport(active.pass, rect);
+        active.hasFullViewport = true;
+      };
+      const effectPass = (group: PreparedEffect2D, mode: SharedEffectPass, view: GPUTextureView): void => {
+        const composite = mode === 'composite';
+        const run = openPass(view, !composite);
         run.pass.setPipeline(this.effectPipelines.get(mode)!.pipeline);
-        run.pass.setViewport(0, 0, width, height, 0, 1);
-        run.pass.setScissorRect(0, 0, width, height);
+        setViewport(run.pass, group.rect, composite ? group.parent : undefined);
         run.pass.setBindGroup(0, recipe.effects.get(group)!.get(mode)!);
         run.pass.draw(3);
         this.frameDrawCalls++;
@@ -3710,19 +3713,17 @@ class WebGPUHostImplementation {
         gate();
       };
       walkSharedEffects2D(frame.commands, storage.prepared.effects.groups, recipe.effectTargets, color, {
-        enter: target => {
+        enter: (target, group) => {
           active.end();
           gate();
-          active = openPass(target.view, true);
+          openDrawPass(target.view, true, group.rect);
         },
         leave: () => {
           active.end();
           gate();
         },
-        pass: (group, mode, target) => effectPass(group, mode, target.view, mode !== 'composite'),
-        resume: target => {
-          active = openPass(target.view, false);
-        },
+        pass: (group, mode, target) => effectPass(group, mode, target.view),
+        resume: (target, group) => openDrawPass(target.view, false, group.parent),
         draw: ordinal => {
           const draw = byOrdinal.get(ordinal);
           if (draw) drawOne(draw);

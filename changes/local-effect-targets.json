@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Local offscreen targets for shared 2D effects",
+    "body": "Both shared backends now size each scratch pair from visible geometry and its filter reach. A small blur on a large surface leaves room for other effects under the existing 64 MiB submission and 128 MiB pending color limits. The public API stays the same."
+  },
+  "zh": {
+    "title": "共享 2D 特效按局部范围分配离屏目标",
+    "body": "共享双后端根据可见几何和滤镜影响范围分配临时目标。大画布上的小范围模糊为其他效果留出空间，单次提交 64 MiB、待完成颜色额度 128 MiB 和公开接口均保持不变。"
+  }
+}

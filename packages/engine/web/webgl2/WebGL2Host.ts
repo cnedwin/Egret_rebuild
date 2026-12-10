@@ -1233,7 +1233,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               throw glFailure('WEBGL2_CONTEXT_LIMIT');
             const storage: SharedSubmissionStorage2D = { ...layout, projectionPlan };
             checkSharedCapacity2D(storage, this.snapshot());
-            const packed = packSharedDraws2D(prepared);
+            const packed = packSharedDraws2D(prepared, false);
             this.active();
             const cold = new Set<number>(),
               hits = new Map<number, Page>();
@@ -1334,23 +1334,25 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     plan: LedgerPlan<Request, GLNativeOwner>;
     layout: RecordLayout;
   } {
-    const { width, height } = p.storage.prepared;
+    const { width, height, effects } = p.storage.prepared;
     const requests: KeyedRetentionRequest<Request>[] = [];
-    const add = (role: Request['role'], byteLength: number): number => {
+    const add = (role: Request['role'], byteLength: number, width = 0, height = 0): number => {
       const id = requests.length;
-      const target = role === 'color';
-      const request = Object.freeze({ id, role, byteLength, width: target ? width : 0, height: target ? height : 0 });
+      const request = Object.freeze({ id, role, byteLength, width, height });
       requests.push({ request, key: role + ':' + byteLength + ':' + request.width + ':' + request.height });
       return id;
     };
     const vertex = p.arena.vertexBytes ? add('vertex', p.arena.vertexBytes) : -1,
       uniform = p.arena.uniformBytes ? add('uniform', p.arena.uniformBytes) : -1,
-      color = p.layerWrite ? -1 : add('color', p.storage.colorBytes);
+      color = p.layerWrite ? -1 : add('color', p.storage.colorBytes, width, height);
     const regions = p.arena.regionTable ? add('uniform', p.arena.regionTable.bytes) : -1;
-    const effectTargets = Array.from({ length: p.storage.prepared.effects.targetCount }, () =>
-      add('color', p.storage.colorBytes)
-    );
-    const effectUniforms = p.storage.prepared.effects.groups.map(group => add('uniform', group.uniform.byteLength));
+    // Siblings share a source and scratch by extent. Their screen origins belong to the draws, not the pool key.
+    const effectTargets: number[] = [];
+    for (const { width, height } of effects.levels) {
+      const bytes = 4 * width * height;
+      effectTargets.push(add('color', bytes, width, height), add('color', bytes, width, height));
+    }
+    const effectUniforms = effects.groups.map(group => add('uniform', group.uniform.byteLength));
     const plan = this.pool.plan(requests);
     this.active();
     checkSharedCapacity2D(p.storage, this.snapshot(), p.canonicalBytes);
@@ -1635,27 +1637,32 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       throw error;
     }
   }
-  private allocateUpload(record: Record2D): void {
-    const work = record.upload!,
-      native = record.native,
-      gl = native.gl,
-      { width, height } = record.storage.prepared;
-    for (const victim of work.plan.victims) this.disposeHandle(victim, native, record.pool);
-    if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
-    for (const entry of work.requests) {
-      if (record.leases[entry.request.id]) continue;
-      const request = entry.request,
-        owner = native.create(request.role === 'color' ? 'Texture' : 'Buffer', request.byteLength);
+  /** Both direct and staged submissions allocate exactly the storage described by the lease key. */
+  private allocateRequests(record: Record2D, requests: readonly KeyedRetentionRequest<Request>[]): void {
+    const native = record.native,
+      gl = native.gl;
+    for (const entry of requests) {
+      const { request } = entry;
+      if (record.leases[request.id]) continue;
+      const owner = native.create(request.role === 'color' ? 'Texture' : 'Buffer', request.byteLength);
       const lease = record.pool.registerCreated(entry, owner);
       record.leases[request.id] = lease;
       owner.accounting = 'retention';
-      if (request.role === 'color') native.texture(owner, width, height, true);
+      if (request.role === 'color') native.texture(owner, request.width, request.height, true);
       else {
         const target = request.role === 'vertex' ? gl.ARRAY_BUFFER : gl.UNIFORM_BUFFER;
         gl.bindBuffer(target, owner.value as WebGLBuffer);
         gl.bufferData(target, request.byteLength, gl.DYNAMIC_DRAW);
       }
     }
+  }
+  private allocateUpload(record: Record2D): void {
+    const work = record.upload!,
+      native = record.native,
+      gl = native.gl;
+    for (const victim of work.plan.victims) this.disposeHandle(victim, native, record.pool);
+    if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
+    this.allocateRequests(record, work.requests);
     for (let index = 0; index < record.projections.length; index++) {
       const pixels = record.projections[index];
       if (!pixels) continue;
@@ -1961,19 +1968,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.pool.claim(plan);
       for (const victim of plan.victims) this.disposeHandle(victim, native, this.pool);
       if (this.unsafe) throw glFailure('WEBGL2_CLOSE_UNSAFE');
-      for (const entry of requests) {
-        if (record.leases[entry.request.id]) continue;
-        const owner = native.create(entry.request.role === 'color' ? 'Texture' : 'Buffer', entry.request.byteLength);
-        const lease = this.pool.registerCreated(entry, owner);
-        record.leases[entry.request.id] = lease;
-        owner.accounting = 'retention';
-        if (entry.request.role === 'color') native.texture(owner, width, height, true);
-        else {
-          const target = entry.request.role === 'vertex' ? gl.ARRAY_BUFFER : gl.UNIFORM_BUFFER;
-          gl.bindBuffer(target, owner.value as WebGLBuffer);
-          gl.bufferData(target, entry.request.byteLength, gl.DYNAMIC_DRAW);
-        }
-      }
+      this.allocateRequests(record, requests);
       if (record.layerWrite) {
         const owner = native.create('Texture', p.storage.colorBytes);
         const revision: LayerRevision = { native, owner, pins: 1, retained: false };
@@ -2113,7 +2108,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       throw glFailure('WEBGL2_BACKING_LIMIT');
     this.generationGate(this.token);
     if (this.options.presentationResize === 'stable') this.presentationSize = output;
-    // Intermediate effects, masks and cached layers always use the frame's logical pixel dimensions.
+    // The root target uses the frame backing size even when the presentation surface stays fixed.
     native.reset(width, height);
   }
 
@@ -2248,8 +2243,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         }
       }
       gl.uniform1i(this.uniformLocation(gl, this.program!, 'page'), 0);
-      // An effect pass in between has used the units for its own textures.
-      units.length = 0;
       gl.enable(gl.BLEND);
     };
     // A shape is triangles over one white pixel. Every sample of that pixel is 1, whatever the filter and the
@@ -2389,11 +2382,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       for (const range of arena.sharedRanges) drawOne(range);
     } else {
       const targets = layout.effectTargets.map(id => record.leases[id]!.handle.resource.value as WebGLTexture);
-      const setTarget = (target: WebGLTexture, clear: boolean): void => {
+      const setTarget = (
+        target: WebGLTexture,
+        clear: boolean,
+        rect: PreparedEffect2D['rect'],
+        parent?: PreparedEffect2D['parent']
+      ): void => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer!);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
         native.workingAttachment(target, null);
+        // Only a composite takes a subrectangle. GL measures its bottom edge from the bottom of the parent.
+        const x = parent ? rect.x - parent.x : 0,
+          y = parent ? parent.height - (rect.y - parent.y) - rect.height : 0;
+        gl.viewport(x, y, rect.width, rect.height);
+        gl.scissor(x, y, rect.width, rect.height);
         if (clear) {
           gl.clearColor(0, 0, 0, 0);
           gl.clear(gl.COLOR_BUFFER_BIT);
@@ -2408,14 +2411,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         source: WebGLTexture,
         glow?: WebGLTexture
       ): void => {
-        setTarget(target, mode !== 'composite');
+        const composite = mode === 'composite';
+        setTarget(target, !composite, group.rect, composite ? group.parent : undefined);
         const program = this.effectPrograms.get(mode)!;
         gl.useProgram(program);
         gl.bindVertexArray(this.resolveVAO!);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
         gl.uniform1i(this.uniformLocation(gl, program, 'sourceTexture'), 0);
-        if (mode === 'composite') {
+        if (composite) {
           gl.activeTexture(gl.TEXTURE1);
           gl.bindSampler(1, null);
           gl.bindTexture(
@@ -2442,26 +2446,40 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         );
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         this.frameDrawCalls++;
+        // Only the mask and glow displace cached pages. Keep the higher units tracked for reuse and final unbinding.
         gl.activeTexture(gl.TEXTURE0 + 2);
         gl.bindTexture(gl.TEXTURE_2D, null);
+        units[2] = undefined;
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, null);
+        units[1] = undefined;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, null);
       };
-      walkSharedEffects2D(frame.commands, groups, targets, colorTexture, {
-        enter: target => {
-          setTarget(target, true);
-          bindDraw();
-        },
-        leave: () => undefined,
-        pass: effectPass,
-        resume: bindDraw,
-        draw: ordinal => {
-          const range = ranges.get(ordinal);
-          if (range) drawOne(range);
-        }
-      });
+      gl.enable(gl.SCISSOR_TEST);
+      try {
+        walkSharedEffects2D(frame.commands, groups, targets, colorTexture, {
+          enter: (target, group) => {
+            setTarget(target, true, group.rect);
+            // Keep the original projection and sample locations, even for a fractional transform.
+            gl.viewport(-group.rect.x, group.rect.y + group.rect.height - height, width, height);
+            bindDraw();
+          },
+          leave: () => undefined,
+          pass: effectPass,
+          resume: (target, group) => {
+            setTarget(target, false, group.parent);
+            gl.viewport(-group.parent.x, group.parent.y + group.parent.height - height, width, height);
+            bindDraw();
+          },
+          draw: ordinal => {
+            const range = ranges.get(ordinal);
+            if (range) drawOne(range);
+          }
+        });
+      } finally {
+        if (!native.invalidated && this.state === 'active') gl.disable(gl.SCISSOR_TEST);
+      }
     }
     // No page stays bound to a unit only a batch of several pages uses.
     for (let unit = 1; unit < units.length; unit++)
@@ -2489,6 +2507,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (this.presentationSize !== undefined) {
       const output = this.presentationSize;
       gl.viewport(0, 0, output.width, output.height);
+      gl.scissor(0, 0, output.width, output.height);
       gl.uniform2f(this.uniformLocation(gl, this.resolveProgram!, 'outputSize'), output.width, output.height);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);

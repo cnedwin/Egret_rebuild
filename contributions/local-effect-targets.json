@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/local-effect-targets.json",
+      "originRole": "First-party bilingual changelog for shared 2D effect targets. AI-assisted. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

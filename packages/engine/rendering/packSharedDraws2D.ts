@@ -130,7 +130,7 @@ function writeBlock(
   frame: PreparedSharedFrame2D['frame']
 ): void {
   // Float and word indices of this draw's block: twelve floats, then twenty words from byte 48.
-  // The block holds what is the same for a whole batch. The third float, once the opacity, stays zero: the
+  // The block holds what is the same for a whole batch. The viewport origin starts at zero. The
   // opacity is in each vertex. Of the first eleven words, once the region, the first eight name the pages
   // of the texture units and the next three stay zero: the region is in the region table.
   const w = f + 12,
@@ -192,7 +192,7 @@ const BLOCKS = 32;
  * A kept draw that rested, whose record preparation gave again, is packed once and its packed record kept:
  * the next frame is given that record, while the draw goes on resting, for the charges alone.
  */
-export function packSharedDraws2D(prepared: PreparedSharedFrame2D): PackedSharedEntry2D[] {
+export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjection = true): PackedSharedEntry2D[] {
   // The vertex rows packed in one call share one allocation; each draw's `data` is a view of its own range,
   // with the same length and bytes as a separate array. A kept packed record has rows of its own.
   const result: PackedSharedEntry2D[] = [],
@@ -447,5 +447,35 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D): PackedShared
     };
     result.push(fresh);
   }
+  if (localProjection && prepared.effects.depth) projectEffectDraws(result, prepared.effects.groups);
   return result;
+}
+
+/** Project after retention lookup. Moving a sibling can change the local origin of an otherwise unchanged batch. */
+function projectEffectDraws(entries: PackedSharedEntry2D[], groups: PreparedSharedFrame2D['effects']['groups']): void {
+  const stack: (typeof groups)[number][] = [];
+  let next = 0;
+  let previous: Uint8Array<ArrayBuffer> | undefined;
+  let projected: Uint8Array<ArrayBuffer> | undefined;
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const group = stack[stack.length - 1];
+    if ('barrier' in entry) {
+      if (groups[next]?.enter === entry.ordinal) stack.push(groups[next++]!);
+      else if (group?.exit === entry.ordinal) stack.pop();
+      previous = undefined;
+    } else if (group) {
+      if (entry.uniform !== previous) {
+        previous = entry.uniform;
+        projected = previous.slice();
+        const view = new Float32Array(projected.buffer, 0, 4);
+        const { x, y, width, height } = group.rect;
+        view[0] = width;
+        view[1] = height;
+        view[2] = x;
+        view[3] = y;
+      }
+      entries[i] = { ...entry, uniform: projected! };
+    }
+  }
 }

@@ -61,7 +61,10 @@ export function planSharedStorageFees2D(
 ): SharedStorageFees2D {
   const { width, height } = prepared,
     colorBytes = 4 * width * height,
-    effectBytes = colorBytes * prepared.effects.targetCount,
+    effectBytes =
+      prepared.effects.depth === 0
+        ? 0
+        : prepared.effects.levels.reduce((bytes, level) => bytes + 2 * 4 * level.width * level.height, 0),
     upload = prepared.upload;
   if (
     !Number.isSafeInteger(colorBytes) ||
