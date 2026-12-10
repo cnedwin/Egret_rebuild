@@ -16,6 +16,7 @@ const SUPPORTED_EGRET_MEMBERS = new Set([
   'Sprite',
   'Shape',
   'Bitmap',
+  'BitmapFillMode',
   'TextField',
   'BitmapText',
   'BitmapFont',

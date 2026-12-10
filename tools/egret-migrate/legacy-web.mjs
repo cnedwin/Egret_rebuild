@@ -5,6 +5,7 @@ import { createClassicEditor, browserClassicEditor, TextFieldInputType, TextFiel
 import { bitmapFontResources, classicBitmapTextClass } from './compat/bitmap-label.mjs';
 import { captureTextFlow, HtmlTextParser, layoutTextFlow, richTextEvent } from './compat/rich-text.mjs';
 import {
+  BitmapFillMode,
   BlendMode,
   CapsStyle,
   EventPhase,
@@ -2237,6 +2238,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       EventPhase,
       HorizontalAlign,
       VerticalAlign,
+      BitmapFillMode,
       BlendMode,
       GradientType,
       CapsStyle,

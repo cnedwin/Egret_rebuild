@@ -992,6 +992,48 @@ test('legacy Bitmap repeat fill stretches a sheet frame where the engine repeats
   }
 });
 
+// Break caught: Egret 5 code sets a fill mode through egret.BitmapFillMode, which the bridge did not bind, so a game
+// reached the tiling of a repeat fill only through the bare string and otherwise threw reading REPEAT of undefined.
+test('egret.BitmapFillMode gives the fill modes a legacy Bitmap takes, as Egret 5 names them', async () => {
+  const { sdk, canvas } = host();
+  let modes, bitmap;
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 200,
+    height: 100,
+    projectId: 'p_fill_modes',
+    resources: {
+      ...resources,
+      resources: [{ name: 'page', type: 'image', url: 'resource/icons.png' }],
+      groups: [{ name: 'preload', keys: ['page'] }]
+    },
+    async createMain({ egret, RES }) {
+      await RES.loadConfig('resource/default.res.json', 'resource/');
+      await RES.loadGroup('preload');
+      modes = egret.BitmapFillMode;
+      bitmap = new egret.Bitmap(RES.getRes('page'));
+      bitmap.fillMode = egret.BitmapFillMode.REPEAT;
+      bitmap.width = 5;
+      bitmap.height = 3;
+      const root = new egret.Sprite();
+      root.addChild(bitmap);
+      return root;
+    }
+  });
+  try {
+    assert.deepEqual({ ...modes }, { CLIP: 'clip', REPEAT: 'repeat', SCALE: 'scale' });
+    assert.equal(Object.isFrozen(modes), true);
+    assert.equal(bitmap.fillMode, 'repeat');
+    // The whole picture tiles its box, as a fill mode written as a string does.
+    assert.equal(bitmap.getChildAt(0).visible, false);
+    assert.equal(bitmap.getChildAt(bitmap.numChildren - 1).visible, true);
+    bitmap.fillMode = modes.SCALE;
+    assert.equal(bitmap.getChildAt(0).visible, true);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('custom events retain payload, cancellation and target across a bubbling dispatch', async () => {
   const { sdk, canvas } = host();
   const calls = [];
