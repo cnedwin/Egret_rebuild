@@ -81,6 +81,22 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
     endColor = colour(o.endColor, 0xffffff);
   const gravity = o.gravity ?? { x: 0, y: 0 };
   if (!record(gravity) || !finite(gravity.x) || !finite(gravity.y)) throw new EgretError('PARTICLE_OPTIONS_INVALID');
+  const vortex = o.vortex;
+  if (
+    vortex !== undefined &&
+    (!record(vortex) ||
+      vortex.strength === undefined ||
+      (vortex.radius !== undefined && (!finite(vortex.radius) || vortex.radius <= 0)))
+  )
+    throw new EgretError('PARTICLE_OPTIONS_INVALID');
+  const radial = range(o.radialAcceleration, [0, 0]),
+    tangential = range(o.tangentialAcceleration, [0, 0]),
+    strength = range(vortex?.strength, [0, 0]),
+    reach = vortex?.radius;
+  // Whether any force acts about the centre of a particle. Without one a particle keeps no centre and moves, and draws
+  // random numbers, exactly as it did before there were such forces.
+  const none = (pair: Pair): boolean => pair[0] === 0 && pair[1] === 0,
+    fields = !(none(radial) && none(tangential) && none(strength));
   const size = o.size ?? 8,
     width = typeof size === 'number' ? size : record(size) ? size.width : NaN,
     height = typeof size === 'number' ? size : record(size) ? size.height : NaN;
@@ -104,8 +120,10 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
     throw new EgretError('PARTICLE_OPTIONS_INVALID');
   const lease = o.texture;
 
-  // A particle is a row of these columns: place, speed, age, life, and what it was born with.
-  const STRIDE = 12,
+  // A particle is a row of these columns: place, speed, age, life, and what it was born with. Under forces about its
+  // centre it also keeps that centre, the accelerations out and across it picked, and the vortex's turn in radians a
+  // second.
+  const STRIDE = fields ? 15 : 12,
     X = 0,
     Y = 1,
     VX = 2,
@@ -115,7 +133,12 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
     S0 = 6,
     S1 = 7,
     R0 = 8,
-    SPIN = 9;
+    SPIN = 9,
+    OX = 10,
+    OY = 11,
+    OUT = 12,
+    ACROSS = 13,
+    TURN = 14;
   const data = new Float64Array(maxParticles * STRIDE);
   let alive = 0,
     born = 0,
@@ -131,15 +154,21 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
   let fromX = 0,
     fromY = 0,
     traced = false;
-  let state = seed0 | 0 || 1;
   /** A seeded generator: the same seed, the same particles. */
-  const random = (): number => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  const generator = (start: number): (() => number) => {
+    let state = start;
+    return (): number => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   };
-  const pick = (pair: Pair): number => (pair[0] === pair[1] ? pair[0] : mix(pair[0], pair[1], random()));
+  const random = generator(seed0 | 0 || 1),
+    // The forces pick from a sequence of their own, started elsewhere by the same seed, so that adding them or changing
+    // their ranges leaves every other pick of every particle as it was.
+    forceRandom = generator(Math.imul(seed0 ^ 0x5f3759df, 0x2c1b3c6d) | 0 || 1);
+  const pick = (pair: Pair, from = random): number => (pair[0] === pair[1] ? pair[0] : mix(pair[0], pair[1], from()));
 
   const display = new DisplayObjectContainer();
   if (o.blendMode !== undefined) {
@@ -151,18 +180,65 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
   }
   let mesh: Mesh2D | undefined;
   /**
-   * Moves the particle in the row at `at` on by `seconds`: what accelerates it changes its speed first, drag takes its
-   * share, and it moves at the speed it then has. `damp` is `Math.exp(-drag * seconds)`, worked out once for a step
-   * that many particles share. Every motion goes through here, whether a whole update or the rest of one after a
-   * particle's birth, so a force added to the acceleration applies to both.
+   * Moves the particle in the row at `at` on by `seconds`: what accelerates it, gravity and the accelerations out from
+   * and across the way from its centre, changes its speed first, drag takes its share, it moves at the speed it then
+   * has, and its vortex turns it. `damp` is `Math.exp(-drag * seconds)`, worked out once for a step that many particles
+   * share. Every motion goes through here, whether a whole update or the rest of one after a particle's birth, so the
+   * forces apply to both.
    */
   function advance(at: number, seconds: number, damp: number): void {
-    const ax = gravity.x,
+    let ax = gravity.x,
       ay = gravity.y;
+    if (fields) {
+      const out = data[at + OUT]!,
+        across = data[at + ACROSS]!;
+      if (out !== 0 || across !== 0) {
+        // The way out from the centre where the particle is at the start of the step. At the centre itself it is the way
+        // the particle moves, the way it leaves the centre; at rest there it has none, and neither force acts.
+        let ux = data[at + X]! - data[at + OX]!,
+          uy = data[at + Y]! - data[at + OY]!,
+          length = Math.hypot(ux, uy);
+        if (length === 0) {
+          ux = data[at + VX]!;
+          uy = data[at + VY]!;
+          length = Math.hypot(ux, uy);
+        }
+        if (length > 0) {
+          ux /= length;
+          uy /= length;
+          // Out along (ux, uy), and across it toward a greater angle along (-uy, ux).
+          ax += out * ux - across * uy;
+          ay += out * uy + across * ux;
+        }
+      }
+    }
     data[at + VX] = (data[at + VX]! + ax * seconds) * damp;
     data[at + VY] = (data[at + VY]! + ay * seconds) * damp;
     data[at + X]! += data[at + VX]! * seconds;
     data[at + Y]! += data[at + VY]! * seconds;
+    if (fields) whirl(at, seconds);
+  }
+  /**
+   * Turns the particle's place about its centre, and its velocity with it, by its vortex for `seconds`, at the rate for
+   * its distance from the centre after its move. Turned by the same angle, the whole motion turns: without a radius, the
+   * place and velocity at any age are the same whatever the steps that led there.
+   */
+  function whirl(at: number, seconds: number): void {
+    let rate = data[at + TURN]!;
+    if (rate === 0 || seconds === 0) return;
+    const dx = data[at + X]! - data[at + OX]!,
+      dy = data[at + Y]! - data[at + OY]!;
+    if (reach !== undefined) rate *= Math.max(0, 1 - Math.hypot(dx, dy) / reach);
+    if (rate === 0) return;
+    const a = rate * seconds,
+      cos = Math.cos(a),
+      sin = Math.sin(a),
+      vx = data[at + VX]!,
+      vy = data[at + VY]!;
+    data[at + X] = data[at + OX]! + dx * cos - dy * sin;
+    data[at + Y] = data[at + OY]! + dx * sin + dy * cos;
+    data[at + VX] = vx * cos - vy * sin;
+    data[at + VY] = vx * sin + vy * cos;
   }
   /**
    * Makes one particle around (`bx`, `by`), already `age` seconds old: it is aged and moved for that time, and one
@@ -202,6 +278,14 @@ export function createParticleEmitter(options: ParticleEmitterOptions): Particle
     const offset = pick(rotation0);
     data[at + R0] = align ? degrees + (v < 0 ? 180 : 0) + offset : offset;
     data[at + SPIN] = pick(spin);
+    if (fields) {
+      // Its centre is where the emitter was at its moment, before the shape placed it; its forces are its own.
+      data[at + OX] = bx;
+      data[at + OY] = by;
+      data[at + OUT] = pick(radial, forceRandom);
+      data[at + ACROSS] = pick(tangential, forceRandom);
+      data[at + TURN] = (pick(strength, forceRandom) * Math.PI) / 180;
+    }
     born++;
     // Its row stays free when its life is over before the end of the step it was born in.
     if (age >= data[at + LIFE]!) return;
