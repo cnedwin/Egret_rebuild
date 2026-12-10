@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "World3D WebGPU: at most four vertex buffers a draw, so skinned instances with instance colours draw again",
+    "body": "A skinned InstancedMesh3D whose geometry has tangents, vertex colours or a second coordinate set, drawn with instance colours, needed 9 or 10 vertex buffers on WebGPU, which allows 8: the device refused its pipeline and the whole frame was lost. A WebGPU draw now reads at most four buffers: the positions alone, one interleaved stream of the normals, coordinates, tangents, colours and second coordinates the geometry has, one of joints and weights, and one per-instance stream of matrix, colour and baked animation. A draw that would still read more than the device allows is refused with WORLD3D_BUDGET, naming the mesh and its attributes, instead of losing the frame. A changed attribute is packed into its stream again alone and the stream is written whole, which costs more CPU time on a large mesh than separate buffers did; positions cost the same. The shader variant census now compiles all 163 WebGPU modules. WebGL2 is unchanged, and the backend comparison draws every case as before on both backends."
+  },
+  "zh": {
+    "title": "World3D WebGPU：每次绘制最多四个顶点缓冲区，带实例颜色的蒙皮实例恢复绘制",
+    "body": "绑定骨架的 InstancedMesh3D，如果几何体带切线、顶点颜色或第二套纹理坐标，并且设置了实例颜色，在 WebGPU 上需要 9 或 10 个顶点缓冲区，而 WebGPU 只允许 8 个：设备拒绝其管线，整帧随之丢失。现在 WebGPU 的每次绘制最多读取四个缓冲区：单独的位置、交错存放几何体所带法线、纹理坐标、切线、颜色和第二套纹理坐标的表面流、关节和权重流，以及每个实例的矩阵、颜色和烘焙动画流。仍超出设备限制的绘制会以 WORLD3D_BUDGET 拒绝，并给出网格及其属性，而不是丢失整帧。属性变化时只把它重新打包进所在的流，再整段写入该流；大网格上这比分开的缓冲区花费更多 CPU 时间，位置的开销不变。着色器变体普查现在能编译全部 163 个 WebGPU 模块。WebGL2 不变，后端对比中两个后端绘制的每个用例都与以前相同。"
+  }
+}

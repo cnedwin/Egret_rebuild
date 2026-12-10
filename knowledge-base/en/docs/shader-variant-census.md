@@ -25,7 +25,7 @@ Both read the same enumeration, made from the engine's own generators.
 
 The 26 keywords and 146 reserved words are copied into the tool from sections 16.1 and 16.2 of the [WGSL specification](https://www.w3.org/TR/WGSL/#reserved-words), W3C Candidate Recommendation Draft of 28 November 2026. The lint is not a compiler: a module it passes must still compile on a device.
 
-`tests/rendering/shader-variant-lint.test.mjs` lints every enumerated WGSL module. The test also restores the historical spread shader by renaming `sampleOrigin` back to `from`, and requires the lint to refuse it. It runs in about a second.
+`tests/rendering/shader-variant-lint.test.mjs` lints every enumerated WGSL module. The test also restores the historical spread shader by renaming `sampleOrigin` back to `from`, and requires the lint to refuse it. It also checks that every World3D material pipeline the census enumerates reads at most 8 vertex buffers and 16 attributes, WebGPU's default limits, and gives each input of its vertex stage once. It runs in about a second.
 
 ## Which variants are enumerated
 
@@ -95,6 +95,12 @@ The same scene built through the public API reproduces it. The scene is a skinne
 The fix needs a decision: which inputs such a draw gives up, or how they are packed. It is recorded here and not made in the census change. The census keeps these variants and stays failing until the renderer handles them.
 
 The first run also corrected two clauses that had admitted rows the engine does not build. One was a splat material with maps in the slots its layers take; it exceeded WebGL2's 16 fragment samplers. The other was GPU particles without instance colours, which the generated WGSL reads.
+
+## Vertex buffers, 2026-12-10
+
+The WebGPU renderer now binds at most four vertex buffers a draw: positions, an interleaved surface stream, a skin stream and an interleaved instance stream (see [WebGPU vertex buffers](world3d.md#webgpu-vertex-buffers)). The census's copy of the renderer's vertex layouts follows it, and its clauses are unchanged. Its rows give each variant the fullest records a draw can meet: a geometry with every surface attribute, and instance colors wherever the pass may meet them.
+
+On the computer, browser and tools of the first results, all 163 WGSL modules compiled with their 254 pipelines, among them the 30 that had failed. All 142 GLSL programs compiled, linked and drew, and the lint found nothing. [The run's record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/webgpu-vertex-streams-20261210.json) also holds the backend comparison and the shared WebGPU suite of the same build, and the public-API scene of the first results, which WebGPU now draws without an error and as WebGL2 draws it.
 
 ## What the census does not cover
 

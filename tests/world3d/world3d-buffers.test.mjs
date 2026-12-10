@@ -221,20 +221,51 @@ test('WB01 WebGPU writes the instances a mesh draws, into a buffer sized for eve
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
     assert.deepEqual(writesOf(mesh.instanceMatrices, mark), []);
-    // A changed matrix writes the instances drawn, and colours are written the same way.
+    // A changed matrix writes the instances drawn.
     mesh.setTransformAt(0, [0, 1, 0]);
-    mesh.setColorAt(1, 1, 0, 0);
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
     assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 2 * 64]]);
-    const colors = writesOf(mesh.instanceColors, mark);
-    assert.equal(colors.length, 1);
-    assert.deepEqual(colors[0].slice(1), [0, 2 * 3 * 4]);
-    assert.equal(colors[0][0].size, 64 * 3 * 4);
     assert.ok(
       buffers.slice(made).every(buffer => buffer !== matrices),
       'the matrix buffer is not made again while the mesh keeps its capacity'
     );
+    // Colours join the matrices in one record an instance, 64 bytes of matrix and 16 of colour, so that a draw reads
+    // one instance buffer. That buffer also holds every instance, and the instances drawn are packed and written.
+    mesh.setColorAt(1, 1, 0, 0);
+    /** The one write of the instance records since `from`, and the floats of the instances it wrote. */
+    const recordsSince = from => {
+      const records = bufferWrites.slice(from).filter(write => (write.buffer.usage & 32) !== 0);
+      assert.equal(records.length, 1, 'one write of the records');
+      const [record] = records;
+      assert.equal(written(record), 2 * 80);
+      assert.equal(record.offset, 0);
+      return { buffer: record.buffer, floats: new Float32Array(record.data, record.dataOffset, 2 * 20).slice() };
+    };
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const interleaved = recordsSince(mark);
+    assert.equal(interleaved.buffer.size, 64 * 80);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), []);
+    assert.deepEqual([...interleaved.floats.subarray(12, 15)], [0, 1, 0], 'instance 0 moved up');
+    assert.deepEqual([...interleaved.floats.subarray(16, 19)], [1, 1, 1], 'instance 0 keeps the colour it was given');
+    assert.deepEqual([...interleaved.floats.subarray(36, 39)], [1, 0, 0], 'instance 1 is red');
+    // A changed colour packs the colours alone: a matrix edited in place without a new revision is not read.
+    mesh.instanceMatrices[12] = 7;
+    mesh.setColorAt(0, 0, 0, 1);
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const recolored = recordsSince(mark);
+    assert.equal(recolored.buffer, interleaved.buffer);
+    assert.equal(recolored.floats[12], 0);
+    assert.deepEqual([...recolored.floats.subarray(16, 19)], [0, 0, 1]);
+    // A changed matrix packs the matrices, which brings the edit in place along with it.
+    mesh.setTransformAt(1, [3, 0, 0]);
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    const moved = recordsSince(mark);
+    assert.deepEqual([moved.floats[12], moved.floats[20 + 12]], [7, 3]);
+    assert.deepEqual([...moved.floats.subarray(36, 39)], [1, 0, 0]);
   } finally {
     renderer.dispose();
     geometry.dispose();

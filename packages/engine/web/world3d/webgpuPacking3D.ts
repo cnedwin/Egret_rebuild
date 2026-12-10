@@ -4,6 +4,313 @@ import type { Attribute3D, Geometry3D, MorphTarget3D } from '../../rendering/wor
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { MAX_MORPH_INFLUENCES_WGSL_3D } from './wgsl3D.js';
+import type { ShaderFeatures3D } from './wgsl3D.js';
+
+// ---- vertex streams ----------------------------------------------------------------------------------------------
+// A WebGPU pipeline reads at most `maxVertexBuffers` buffers, 8 unless the device asks for more, and
+// `maxVertexAttributes` attributes, 16. A World3D draw reads at most four buffers: the positions alone, which depth and
+// shadow passes read by themselves and which change most often; one surface stream that interleaves the normals,
+// coordinates, tangents, colors and second coordinates the geometry has; one skin stream of joints and weights; and one
+// instance stream that interleaves each instance's matrix with its color and baked animation. At most 16 attributes
+// read them. The shader locations are those of the vertex input in wgsl3D.ts.
+
+/** One attribute in the records of an interleaved stream. */
+export interface StreamSlot3D {
+  /** The geometry attribute it holds. */
+  readonly name: string;
+  readonly location: number;
+  /** Where it starts in a record, in 4-byte words. */
+  readonly offset: number;
+  readonly components: 2 | 3 | 4;
+  /** Unsigned integers rather than floats. */
+  readonly integer: boolean;
+}
+/** The records of an interleaved vertex stream: its slots, the 4-byte words of a record, and a key naming both. */
+export interface StreamLayout3D {
+  readonly slots: readonly StreamSlot3D[];
+  readonly words: number;
+  readonly key: string;
+}
+/** The records of an instance stream: a matrix, then the color and the baked animation when the mesh has them. */
+export interface InstanceLayout3D {
+  /** 4-byte words of a record. */
+  readonly words: number;
+  /** Where the color starts, in words, and its components; it takes four words either way. */
+  readonly color: { readonly offset: number; readonly components: 3 | 4 } | undefined;
+  /** Where the twelve words of baked animation start. */
+  readonly animation: number | undefined;
+  readonly key: string;
+}
+/** The buffers a draw binds, in slot order. */
+export type VertexStream3D = 'position' | 'surface' | 'skin' | 'instance';
+/** What a pipeline reads: its buffers in slot order, their layouts, its attribute count and a key naming all of it. */
+export interface VertexInputs3D {
+  readonly streams: readonly VertexStream3D[];
+  readonly buffers: GPUVertexBufferLayout[];
+  readonly attributes: number;
+  /** Each buffer and the attributes it gives, as "surface (normal, uv)". */
+  readonly description: string;
+  readonly key: string;
+}
+
+/** The surface attributes in record order, with their shader locations and components. */
+const SURFACE_SLOTS = [
+  ['normal', 1, 3],
+  ['uv', 2, 2],
+  ['tangent', 3, 4],
+  ['color', 4, 4],
+  ['uv1', 7, 2]
+] as const;
+const FLOAT_FORMATS = { 2: 'float32x2', 3: 'float32x3', 4: 'float32x4' } as const;
+
+function streamLayout(slots: readonly StreamSlot3D[], words: number): StreamLayout3D {
+  return {
+    slots,
+    words,
+    key: slots.map(slot => slot.name + slot.components + '@' + slot.offset).join(',') + '/' + words
+  };
+}
+/** The surface stream of a geometry: the surface attributes it has, in record order, or undefined for none. */
+export function surfaceLayout3D(geometry: Geometry3D): StreamLayout3D | undefined {
+  const slots: StreamSlot3D[] = [];
+  let words = 0;
+  for (const [name, location, size] of SURFACE_SLOTS) {
+    const attribute = geometry.getAttribute(name);
+    if (!attribute) continue;
+    // A color of three components stays three, read as opaque; every other attribute has its shader's size.
+    const components = name === 'color' && attribute.itemSize === 3 ? 3 : size;
+    slots.push({ name, location, offset: words, components, integer: false });
+    words += components;
+  }
+  return slots.length > 0 ? streamLayout(slots, words) : undefined;
+}
+const SKIN_LAYOUT = streamLayout(
+  [
+    { name: 'joints', location: 5, offset: 0, components: 4, integer: true },
+    { name: 'weights', location: 6, offset: 4, components: 4, integer: false }
+  ],
+  8
+);
+/** The skin stream of a geometry with both joints and weights, or undefined. */
+export function skinLayout3D(geometry: Geometry3D): StreamLayout3D | undefined {
+  return geometry.getAttribute('joints') && geometry.getAttribute('weights') ? SKIN_LAYOUT : undefined;
+}
+const INSTANCE_LAYOUTS = new Map<string, InstanceLayout3D>();
+for (const colorSize of [0, 3, 4] as const)
+  for (const animated of [false, true]) {
+    const key = colorSize + (animated ? 'a' : '');
+    const color = colorSize === 0 ? undefined : { offset: 16, components: colorSize };
+    INSTANCE_LAYOUTS.set(key, {
+      words: 16 + (color ? 4 : 0) + (animated ? 12 : 0),
+      color,
+      animation: animated ? 16 + (color ? 4 : 0) : undefined,
+      key
+    });
+  }
+/** The instance stream of a mesh whose instances have `colorSize` color components (0 for none) and maybe baked animation. */
+export function instanceLayout3D(colorSize: 0 | 3 | 4, animated: boolean): InstanceLayout3D {
+  return INSTANCE_LAYOUTS.get(colorSize + (animated ? 'a' : ''))!;
+}
+
+/**
+ * The vertex buffers a pipeline with these features reads from streams of these layouts: the positions, then the
+ * surface stream when the features read one of its attributes, the skin stream for skinning and baked instances, and
+ * the instance stream for instancing. Each buffer lists only the attributes the features read, at their place in the
+ * record.
+ */
+export function vertexInputs3D(
+  features: ShaderFeatures3D,
+  surface: StreamLayout3D | undefined,
+  skin: StreamLayout3D | undefined,
+  instance: InstanceLayout3D | undefined
+): VertexInputs3D {
+  const streams: VertexStream3D[] = ['position'],
+    buffers: GPUVertexBufferLayout[] = [
+      { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }
+    ],
+    described = ['position (position)'];
+  let attributes = 1;
+  const read: Readonly<Record<string, boolean>> = {
+    normal: features.normal,
+    uv: features.uv,
+    tangent: features.tangent,
+    color: features.vertexColor,
+    uv1: features.uv1
+  };
+  const surfaceSlots = surface?.slots.filter(slot => read[slot.name] === true) ?? [];
+  if (surface && surfaceSlots.length > 0) {
+    streams.push('surface');
+    buffers.push({
+      arrayStride: surface.words * 4,
+      attributes: surfaceSlots.map(slot => ({
+        shaderLocation: slot.location,
+        offset: slot.offset * 4,
+        format: FLOAT_FORMATS[slot.components]
+      }))
+    });
+    attributes += surfaceSlots.length;
+    described.push('surface (' + surfaceSlots.map(slot => slot.name).join(', ') + ')');
+  }
+  if (skin && (features.skinning || features.skinInstancing === true)) {
+    streams.push('skin');
+    buffers.push({
+      arrayStride: skin.words * 4,
+      attributes: skin.slots.map(slot => ({
+        shaderLocation: slot.location,
+        offset: slot.offset * 4,
+        format: slot.integer ? 'uint32x4' : FLOAT_FORMATS[slot.components]
+      }))
+    });
+    attributes += skin.slots.length;
+    described.push('skin (' + skin.slots.map(slot => slot.name).join(', ') + ')');
+  }
+  if (instance && features.instancing) {
+    const given: GPUVertexAttribute[] = [0, 1, 2, 3].map(column => ({
+        shaderLocation: 8 + column,
+        offset: column * 16,
+        format: 'float32x4'
+      })),
+      names = ['matrix'];
+    if (features.instanceColor && instance.color) {
+      given.push({
+        shaderLocation: 12,
+        offset: instance.color.offset * 4,
+        format: FLOAT_FORMATS[instance.color.components]
+      });
+      names.push('color');
+    }
+    if (features.skinInstancing === true && instance.animation !== undefined) {
+      for (let part = 0; part < 3; part++)
+        given.push({ shaderLocation: 13 + part, offset: (instance.animation + part * 4) * 4, format: 'float32x4' });
+      names.push('animation');
+    }
+    streams.push('instance');
+    buffers.push({ arrayStride: instance.words * 4, stepMode: 'instance', attributes: given });
+    attributes += given.length;
+    described.push('instance (' + names.join(', ') + ')');
+  }
+  const key = buffers
+    .map(
+      buffer =>
+        buffer.arrayStride +
+        (buffer.stepMode === 'instance' ? 'i' : '') +
+        ':' +
+        [...buffer.attributes].map(a => a.shaderLocation + '@' + a.offset + a.format).join(',')
+    )
+    .join('|');
+  return { streams, buffers, attributes, description: described.join(', '), key };
+}
+
+/**
+ * Copy `size` 4-byte words an item of `source`, `count` items, to word `offset` of records of `words` words. Floats
+ * are copied as their bits, so this one loop serves every stream and its element accesses stay of one kind.
+ */
+function copyWords(
+  target: Uint32Array,
+  words: number,
+  offset: number,
+  source: Uint32Array,
+  size: number,
+  count: number
+): void {
+  let record = offset,
+    read = 0;
+  if (size === 2)
+    for (let i = 0; i < count; i++, record += words, read += 2) {
+      target[record] = source[read]!;
+      target[record + 1] = source[read + 1]!;
+    }
+  else if (size === 3)
+    for (let i = 0; i < count; i++, record += words, read += 3) {
+      target[record] = source[read]!;
+      target[record + 1] = source[read + 1]!;
+      target[record + 2] = source[read + 2]!;
+    }
+  else if (size === 4)
+    for (let i = 0; i < count; i++, record += words, read += 4) {
+      target[record] = source[read]!;
+      target[record + 1] = source[read + 1]!;
+      target[record + 2] = source[read + 2]!;
+      target[record + 3] = source[read + 3]!;
+    }
+  else
+    for (let i = 0; i < count; i++, record += words, read += size)
+      for (let c = 0; c < size; c++) target[record + c] = source[read + c]!;
+}
+const wordsOf = (data: Float32Array | Uint32Array): Uint32Array =>
+  data instanceof Uint32Array ? data : new Uint32Array(data.buffer, data.byteOffset, data.length);
+
+/**
+ * Write `attribute` into its slot of `vertexCount` records of `words` 4-byte words, as floats or, for an integer slot,
+ * unsigned integers. Integer data in a float slot is mapped as convertVertexAttribute3D maps it. Components the
+ * attribute lacks, and records past its last vertex, read as WebGL2 reads a missing component: 0, and 1 for the fourth.
+ */
+export function packStreamSlot3D(
+  floats: Float32Array,
+  integers: Uint32Array,
+  words: number,
+  slot: StreamSlot3D,
+  attribute: Attribute3D,
+  vertexCount: number
+): void {
+  const data = attribute.data,
+    size = attribute.itemSize,
+    components = slot.components,
+    target = slot.integer ? integers : floats;
+  const count = Math.min(vertexCount, Math.floor(data.length / size)),
+    copied = Math.min(size, components);
+  if (copied === size && (slot.integer ? data instanceof Uint32Array : data instanceof Float32Array))
+    // The common case: whole items of the slot's own type, copied as they are.
+    copyWords(integers, words, slot.offset, wordsOf(data as Float32Array | Uint32Array), size, count);
+  else {
+    const max =
+      slot.integer || !attribute.normalized || data instanceof Float32Array
+        ? 0
+        : data instanceof Int8Array
+          ? 127
+          : data instanceof Int16Array
+            ? 32767
+            : data instanceof Uint8Array
+              ? 255
+              : data instanceof Uint16Array
+                ? 65535
+                : 4294967295;
+    const signed = data instanceof Int8Array || data instanceof Int16Array;
+    for (let v = 0, record = slot.offset, source = 0; v < count; v++, record += words, source += size)
+      for (let c = 0; c < copied; c++)
+        target[record + c] =
+          max === 0 ? data[source + c]! : signed ? Math.max(data[source + c]! / max, -1) : data[source + c]! / max;
+  }
+  if (copied < components)
+    for (let v = 0, at = slot.offset; v < count; v++, at += words)
+      for (let c = copied; c < components; c++) target[at + c] = c === 3 ? 1 : 0;
+  for (let v = count, at = slot.offset + count * words; v < vertexCount; v++, at += words)
+    for (let c = 0; c < components; c++) target[at + c] = c === 3 ? 1 : 0;
+}
+
+/**
+ * Copy `width` floats an instance of `source`, for instances `from` to `to`, to word `offset` of the records, whose
+ * words `records` views, of `words` words each.
+ */
+export function packInstanceStream3D(
+  records: Uint32Array,
+  words: number,
+  offset: number,
+  source: Float32Array,
+  width: number,
+  from: number,
+  to: number
+): void {
+  if (to <= from) return;
+  copyWords(
+    records,
+    words,
+    from * words + offset,
+    new Uint32Array(source.buffer, source.byteOffset + from * width * 4, (to - from) * width),
+    width,
+    to - from
+  );
+}
 
 export function convertVertexAttribute3D(name: string, attribute: Attribute3D): Float32Array | Uint32Array {
   const data = attribute.data;

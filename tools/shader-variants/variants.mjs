@@ -152,7 +152,7 @@ export const WGSL_CLAUSES = [
   ...needs('map', 'uv'),
   ...needsAll('mapFromTarget', 'map'),
   ...colorOnly('mapFromTarget'),
-  // Baked crowds use every vertex buffer: no tangents, vertex colors or second coordinates.
+  // Baked crowds do without tangents, vertex colors and second coordinates, as both renderers draw them.
   ...needsAll('tangent', 'normalMap', '!skinInstancing'),
   ...needs('vertexColor', '!skinInstancing'),
   ...needsAll('skinInstancing', 'instancing', '!skinning'),
@@ -265,40 +265,69 @@ export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefin
   return f;
 }
 
+/** The surface attributes in record order: the flag that reads each, its shader location and its components. */
+const SURFACE_SLOTS = [
+  ['normal', 1, 3],
+  ['uv', 2, 2],
+  ['tangent', 3, 4],
+  ['vertexColor', 4, 4],
+  ['uv1', 7, 2]
+];
+const FLOAT_FORMATS = { 2: 'float32x2', 3: 'float32x3', 4: 'float32x4' };
+
+/**
+ * The vertex buffers WebGPURenderer3D binds for these features, as vertexInputs3D in webgpuPacking3D.ts makes them:
+ * the positions alone; one surface stream that interleaves the normal, coordinates, tangent, colour and second
+ * coordinates of the geometry; one skin stream of joints and weights; and one instance stream that interleaves each
+ * instance's matrix, colour and baked animation. A buffer lists the attributes the features read, at their place in
+ * the record. The census draws the fullest records a draw can meet: a geometry with every surface attribute and a
+ * four-component colour, and instances with four-component colours wherever the pass may meet them, which is every
+ * depth pass and every colour pass that reads them.
+ */
+export function wgslVertexBuffers(features) {
+  const buffers = [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }];
+  const surface = [];
+  let words = 0;
+  for (const [flag, location, components] of SURFACE_SLOTS) {
+    if (features[flag])
+      surface.push({ shaderLocation: location, offset: words * 4, format: FLOAT_FORMATS[components] });
+    words += components;
+  }
+  if (surface.length > 0) buffers.push({ arrayStride: words * 4, attributes: surface });
+  if (features.skinning || features.skinInstancing === true)
+    buffers.push({
+      arrayStride: 32,
+      attributes: [
+        { shaderLocation: 5, offset: 0, format: 'uint32x4' },
+        { shaderLocation: 6, offset: 16, format: 'float32x4' }
+      ]
+    });
+  if (features.instancing) {
+    const colored = features.instanceColor || features.depthOnly,
+      animated = features.skinInstancing === true;
+    const attributes = [0, 1, 2, 3].map(column => ({
+      shaderLocation: 8 + column,
+      offset: column * 16,
+      format: 'float32x4'
+    }));
+    if (features.instanceColor) attributes.push({ shaderLocation: 12, offset: 64, format: 'float32x4' });
+    if (animated)
+      for (let part = 0; part < 3; part++)
+        attributes.push({ shaderLocation: 13 + part, offset: (colored ? 80 : 64) + part * 16, format: 'float32x4' });
+    buffers.push({
+      arrayStride: 64 + (colored ? 16 : 0) + (animated ? 48 : 0),
+      stepMode: 'instance',
+      attributes
+    });
+  }
+  return buffers;
+}
+
 /** The render pipeline WebGPURenderer3D.pipeline() makes for these features in this pass, as data. */
 export function wgslMaterialPipeline(features, pass) {
   const shadow = pass === 'depth',
     depthOnly = features.depthOnly;
-  const buffers = [];
-  const add = (enabled, location, format, stride) => {
-    if (enabled) buffers.push({ arrayStride: stride, attributes: [{ shaderLocation: location, offset: 0, format }] });
-  };
-  add(true, 0, 'float32x3', 12);
-  add(features.normal, 1, 'float32x3', 12);
-  add(features.uv, 2, 'float32x2', 8);
-  add(features.tangent, 3, 'float32x4', 16);
-  add(features.vertexColor, 4, 'float32x4', 16);
-  add(features.skinning || features.skinInstancing === true, 5, 'uint32x4', 16);
-  add(features.skinning || features.skinInstancing === true, 6, 'float32x4', 16);
-  add(features.uv1, 7, 'float32x2', 8);
-  if (features.instancing)
-    buffers.push({
-      arrayStride: 64,
-      stepMode: 'instance',
-      attributes: [0, 1, 2, 3].map(column => ({ shaderLocation: 8 + column, offset: column * 16, format: 'float32x4' }))
-    });
-  if (features.instanceColor)
-    buffers.push({
-      arrayStride: 16,
-      stepMode: 'instance',
-      attributes: [{ shaderLocation: 12, offset: 0, format: 'float32x4' }]
-    });
-  if (features.skinInstancing)
-    buffers.push({
-      arrayStride: 48,
-      stepMode: 'instance',
-      attributes: [0, 1, 2].map(part => ({ shaderLocation: 13 + part, offset: part * 16, format: 'float32x4' }))
-    });
+  const buffers = wgslVertexBuffers(features);
   const blend = !depthOnly && features.alphaBlend ? (features.premultipliedAlpha ? 'premultiplied' : 'normal') : 'off';
   const blendState =
     blend === 'off'
