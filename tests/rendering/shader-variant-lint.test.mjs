@@ -152,3 +152,38 @@ test('UNIT SV06 the enumeration is the same each time, so a census and this lint
     assert.ok(variant.fragment.startsWith('#version 300 es'), variant.id);
   }
 });
+
+test('UNIT SV07 every World3D material pipeline reads at most 8 vertex buffers and 16 attributes, which feed its inputs', () => {
+  // WebGPU's default limits, which World3D asks its device for. A skinned instanced draw with tangents, vertex colours
+  // and instance colours once read 10 buffers, and Dawn refused its pipeline.
+  const bytes = { float32x2: 8, float32x3: 12, float32x4: 16, uint32x4: 16 };
+  const materials = variants.webgpu.filter(variant => variant.group === 'world3d-material');
+  assert.ok(materials.length >= 100, String(materials.length));
+  let widest = 0;
+  for (const variant of materials) {
+    const declared = [
+      ...(variant.code.match(/struct VertexInput \{([^}]*)\}/)?.[1] ?? '').matchAll(/@location\((\d+)\)/g)
+    ].map(match => Number(match[1]));
+    for (const pipeline of variant.pipelines) {
+      const buffers = pipeline.vertex.buffers,
+        attributes = buffers.flatMap(buffer => buffer.attributes);
+      assert.ok(buffers.length <= 8 && attributes.length <= 16, variant.id);
+      widest = Math.max(widest, buffers.length);
+      assert.deepEqual(
+        attributes.map(attribute => attribute.shaderLocation).sort((a, b) => a - b),
+        declared.sort((a, b) => a - b),
+        variant.id + ' feeds every input it declares, once'
+      );
+      for (const buffer of buffers) {
+        assert.equal(buffer.arrayStride % 4, 0, variant.id);
+        for (const attribute of buffer.attributes)
+          assert.ok(
+            attribute.offset % 4 === 0 && attribute.offset + bytes[attribute.format] <= buffer.arrayStride,
+            variant.id
+          );
+      }
+    }
+  }
+  // Positions, surface, skin and instances: four at most.
+  assert.equal(widest, 4);
+});

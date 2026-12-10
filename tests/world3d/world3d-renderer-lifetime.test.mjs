@@ -202,6 +202,77 @@ function assertInstanceStreamUploads(mesh, render, uploads) {
   assert.deepEqual(takeStreams(), ['colors']);
 }
 
+/**
+ * The same edits on WebGPU, which interleaves each instance's matrix and colour in one record of 20 floats. `writes`
+ * holds each write of the instance stream: the matrices as they are while the mesh has no colours, else the records.
+ * Which streams were packed again shows in the records: an edit in place without a new revision reaches them only
+ * when its stream is packed for another reason, as WebGL2 uploads it only then.
+ */
+function assertWebGPUInstanceRecords(mesh, render, writes) {
+  const take = () => writes.splice(0);
+  const records = () => {
+    const taken = take();
+    assert.deepEqual(
+      taken.map(write => write.kind),
+      ['records']
+    );
+    return taken[0].floats;
+  };
+  assert.equal(render(), true);
+  let floats = records();
+  assert.equal(floats.length, 2 * 20);
+  assert.deepEqual([floats[20 + 12], ...floats.subarray(36, 40)], [1, 1, 0, 0, 1]);
+  assert.equal(render(), true);
+  assert.deepEqual(take(), []);
+
+  mesh.instanceColors[0] = 0.5;
+  mesh.setTransformAt(1, [2, 0, 0]);
+  assert.equal(render(), true);
+  floats = records();
+  assert.equal(floats[20 + 12], 2);
+  assert.equal(floats[16], 1, 'the colours were not packed again');
+
+  mesh.setColorAt(1, 0, 1, 0, 0.5);
+  assert.equal(render(), true);
+  floats = records();
+  assert.equal(floats[16], 0.5, 'the colours were packed again, with the edit in place');
+  assert.deepEqual([...floats.subarray(36, 40)], [0, 1, 0, 0.5]);
+
+  mesh.setColorAt(0, 1, 0, 0, 1);
+  mesh.instanceMatrices[16 + 12] = 1.5;
+  mesh.instanceColors[4 + 2] = 1;
+  mesh.instanceVersion++;
+  mesh.setTransformAt(0, [-1, 0, 0]);
+  assert.equal(render(), true);
+  floats = records();
+  assert.deepEqual(
+    [floats[12], floats[20 + 12], ...floats.subarray(16, 20), ...floats.subarray(36, 40)],
+    [-1, 1.5, 1, 0, 0, 1, 0, 1, 1, 0.5]
+  );
+
+  assert.equal(render(), true);
+  assert.deepEqual(take(), []);
+
+  const replaced = mesh.instanceColors.slice();
+  replaced[0] = 0.25;
+  mesh.instanceColors = replaced;
+  assert.equal(render(), true);
+  assert.equal(records()[16], 0.25);
+
+  // Without colours an instance's record is its matrix, written from the matrices themselves.
+  mesh.instanceColors = undefined;
+  assert.equal(render(), true);
+  assert.deepEqual(
+    take().map(write => write.kind),
+    ['matrices']
+  );
+
+  replaced[0] = 0.75;
+  mesh.instanceColors = replaced;
+  assert.equal(render(), true);
+  assert.equal(records()[16], 0.75);
+}
+
 function observeWebGL2Uploads(gl, mesh) {
   const uploads = [];
   const record = data => {
@@ -1492,17 +1563,19 @@ function webGPUFixture(t) {
   };
 }
 
-test('WebGPU uploads only the changed instance stream and preserves raw edits', async t => {
+test('WebGPU packs only the changed instance stream into its interleaved records and preserves raw edits', async t => {
   const { canvas, device } = webGPUFixture(t);
   const geometry = createBoxGeometry3D({});
   const material = createStandardMaterial3D({});
   const target = new RenderTarget3D(16, 16);
   const { scene, camera, mesh } = instanceStreamScene(geometry, material);
   const uploads = [];
-  device.queue.writeBuffer = (_buffer, _offset, data) => {
+  // The records are written from an array of 20 floats for each instance the mesh can hold.
+  device.queue.writeBuffer = (_buffer, _offset, data, dataOffset = 0, size) => {
     const source = ArrayBuffer.isView(data) ? data.buffer : data;
-    if (source === mesh.instanceMatrices.buffer) uploads.push('matrices');
-    if (source === mesh.instanceColors?.buffer) uploads.push('colors');
+    if (source === mesh.instanceMatrices.buffer) uploads.push({ kind: 'matrices' });
+    else if (source.byteLength === mesh.capacity * 20 * 4)
+      uploads.push({ kind: 'records', floats: new Float32Array(source.slice(dataOffset, dataOffset + size)) });
   };
   device.createShaderModule = () => ({});
   device.createRenderPipeline = () => ({});
@@ -1521,14 +1594,18 @@ test('WebGPU uploads only the changed instance stream and preserves raw edits', 
   const peer = shaderPreparationFixture({ parallel: false });
   const peerUploads = observeWebGL2Uploads(peer.gl, mesh);
   try {
-    assertInstanceStreamUploads(mesh, () => renderer.render(scene, camera, target), uploads);
+    assertWebGPUInstanceRecords(mesh, () => renderer.render(scene, camera, target), uploads);
 
     assert.equal(peer.renderer.render(scene, camera), true);
     peerUploads.length = 0;
     mesh.setTransformAt(0, [0, 0, 0]);
     assert.equal(renderer.render(scene, camera, target), true);
     assert.equal(peer.renderer.render(scene, camera), true);
-    assert.deepEqual(uploads, ['matrices']);
+    assert.deepEqual(
+      uploads.map(upload => upload.kind),
+      ['records']
+    );
+    assert.equal(uploads[0].floats[12], 0);
     assert.deepEqual(peerUploads, ['matrices']);
   } finally {
     peer.dispose();

@@ -54,10 +54,17 @@ import {
 import type { ShaderFeatures3D } from './wgsl3D.js';
 import {
   convertVertexAttribute3D,
+  instanceLayout3D,
+  packInstanceStream3D,
   packMorphStorage3D,
+  packStreamSlot3D,
   packWireIndices3D,
+  skinLayout3D,
+  surfaceLayout3D,
+  vertexInputs3D,
   writeObjectMorph3D
 } from './webgpuPacking3D.js';
+import type { InstanceLayout3D, StreamLayout3D, VertexStream3D } from './webgpuPacking3D.js';
 
 /** A WebGPU renderer to make: its canvas and device, its tone mapping and exposure, its shadows, and what is called when the device is lost. */
 export interface WebGPURenderer3DOptions {
@@ -89,8 +96,24 @@ interface BufferGpu {
   version: number;
   bytes: number;
 }
+/**
+ * An interleaved vertex stream of a geometry (see webgpuPacking3D.ts). Its records are kept on the CPU once one of its
+ * attributes has changed, or when one is marked dynamic, so that a later change packs only that attribute again.
+ */
+interface StreamGpu {
+  gpu: BufferGpu | undefined;
+  readonly layout: StreamLayout3D;
+  readonly vertexCount: number;
+  records: { readonly floats: Float32Array; readonly integers: Uint32Array } | undefined;
+  /** The attribute in each slot and its version, as the buffer holds them. */
+  readonly attributes: (Attribute3D | undefined)[];
+  readonly versions: number[];
+}
 interface GeometryGpu {
-  readonly buffers: Map<string, BufferGpu>;
+  /** The positions, alone: depth and shadow passes read only them, and they are what changes most often. */
+  position: (BufferGpu & { attribute: Attribute3D }) | undefined;
+  surface: StreamGpu | undefined;
+  skin: StreamGpu | undefined;
   index: (BufferGpu & { format: GPUIndexFormat }) | undefined;
   wire: { buffer: GPUBuffer; count: number; version: number } | undefined;
   morph: { buffer: GPUBuffer; channels: number; vertexCount: number } | undefined;
@@ -99,15 +122,20 @@ interface GeometryGpu {
   serial: number;
   readonly unsubscribe: () => void;
 }
-interface InstanceBufferGpu extends BufferGpu {
-  source: Float32Array | undefined;
-  /** Instances of this source and version that the buffer holds. */
-  uploaded: number;
-}
+/**
+ * The instance stream of a mesh: one record an instance holding its matrix, then its color and baked animation when
+ * it has them. A record of the matrix alone is the matrix array itself, written as it is.
+ */
 interface InstanceGpu {
-  matrices: InstanceBufferGpu;
-  colors: InstanceBufferGpu | undefined;
-  animation?: InstanceBufferGpu;
+  gpu: BufferGpu | undefined;
+  layout: InstanceLayout3D;
+  /** The interleaved records, while the layout holds more than the matrix. */
+  records: Uint32Array | undefined;
+  /** The source array and revision of the matrices, colors and animation as the records hold them. */
+  readonly sources: (Float32Array | undefined)[];
+  readonly revisions: number[];
+  /** Instances whose records are current, in the records and in the buffer. */
+  packed: number;
   lastFrame: number;
 }
 interface TextureGpu {
@@ -157,7 +185,6 @@ const BUFFER_USAGE = Object.freeze({
 } as const);
 const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 } as const);
 const MAP_MODE_READ = 1;
-const ATTRIBUTE_SLOTS = ['position', 'normal', 'uv', 'tangent', 'color', 'joints', 'weights', 'uv1'] as const;
 const TARGET_FORMAT: GPUTextureFormat = 'rgba8unorm-srgb',
   HDR_FORMAT: GPUTextureFormat = 'rgba16float';
 const SHADOW_FORMAT: GPUTextureFormat = 'depth32float';
@@ -215,6 +242,15 @@ function withoutDepthHook3D(features: ShaderFeatures3D): ShaderFeatures3D {
   return customKey !== undefined && (features.customVertexWgsl !== undefined || features.customNormalWgsl !== undefined)
     ? { ...rest, customKey }
     : rest;
+}
+
+/** Whether the surface stream of a geometry holds the attribute. */
+function holds(gpu: GeometryGpu, name: string): boolean {
+  return gpu.surface?.layout.slots.some(slot => slot.name === name) === true;
+}
+/** A mesh as an error names it: by its name, or by its id when it has none. */
+function meshName3D(mesh: Mesh3D): string {
+  return mesh.name ? 'mesh "' + mesh.name + '"' : 'mesh #' + mesh.id;
 }
 
 /** Draws 3D scenes with WebGPU: set its size, render a scene from a camera, and read what it drew. */
@@ -965,16 +1001,15 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   // ---- geometry ---------------------------------------------------------------
-  private convert(name: string, attribute: Attribute3D): Float32Array | Uint32Array {
-    return convertVertexAttribute3D(name, attribute);
-  }
   private geometry(geometry: Geometry3D): GeometryGpu {
     let entry = this.#geometries.get(geometry);
     // Buffers are checked against the CPU versions once per render call.
     if (entry && entry.serial === this.#serial) return entry;
     if (!entry) {
       const created: GeometryGpu = {
-        buffers: new Map(),
+        position: undefined,
+        surface: undefined,
+        skin: undefined,
         index: undefined,
         wire: undefined,
         morph: undefined,
@@ -984,21 +1019,25 @@ export class WebGPURenderer3D implements Renderer3D {
       };
       this.#geometries.set(geometry, (entry = created));
     }
-    for (const name of ATTRIBUTE_SLOTS) {
-      const attribute = geometry.getAttribute(name),
-        current = entry.buffers.get(name);
-      if (!attribute) {
-        if (current) {
-          current.buffer.destroy();
-          entry.buffers.delete(name);
-        }
-        continue;
-      }
-      if (current && current.version === attribute.version) continue;
-      const next = this.writeBuffer(current, this.convert(name, attribute), BUFFER_USAGE.VERTEX);
-      next.version = attribute.version;
-      entry.buffers.set(name, next);
+    const position = geometry.getAttribute('position');
+    if (!position) {
+      entry.position?.buffer.destroy();
+      entry.position = undefined;
+    } else if (entry.position?.attribute !== position || entry.position.version !== position.version) {
+      const next = this.writeBuffer(
+        entry.position,
+        convertVertexAttribute3D('position', position),
+        BUFFER_USAGE.VERTEX
+      );
+      entry.position = { buffer: next.buffer, bytes: next.bytes, version: position.version, attribute: position };
     }
+    // Adding, removing or replacing an attribute changes the layout version, and so does a new vertex count.
+    if (entry.layoutVersion !== geometry.layoutVersion) {
+      entry.surface = this.restream(entry.surface, surfaceLayout3D(geometry), geometry.vertexCount);
+      entry.skin = this.restream(entry.skin, skinLayout3D(geometry), geometry.vertexCount);
+    }
+    if (entry.surface) this.packStream(entry.surface, geometry);
+    if (entry.skin) this.packStream(entry.skin, geometry);
     const index = geometry.index;
     if (index) {
       if (!entry.index || entry.index.version !== index.version) {
@@ -1053,63 +1092,157 @@ export class WebGPURenderer3D implements Renderer3D {
     const entry = this.#geometries.get(geometry);
     if (!entry) return;
     this.#geometries.delete(geometry);
-    for (const buffer of entry.buffers.values()) buffer.buffer.destroy();
+    entry.position?.buffer.destroy();
+    entry.surface?.gpu?.buffer.destroy();
+    entry.skin?.gpu?.buffer.destroy();
     entry.index?.buffer.destroy();
     entry.wire?.buffer.destroy();
     entry.morph?.buffer.destroy();
   }
   /**
-   * Keep one instance stream of `width` floats an instance resident. The buffer is sized for every instance of the
-   * source, so drawing more of them later does not make it again, but only the `count` instances drawn are written, and
-   * only when the source, its version or a larger count asks for more than the buffer holds.
+   * The stream for a new layout or vertex count: `current` when both are the same, else a new one with nothing packed
+   * that keeps the device buffer of `current` while it is large enough.
    */
-  private uploadInstances(
-    entry: InstanceBufferGpu | undefined,
-    source: Float32Array,
-    width: number,
-    count: number,
-    version: number
-  ): InstanceBufferGpu {
-    const drawn = Math.min(count, Math.floor(source.length / width));
-    if (entry?.source === source && entry.version === version && drawn <= entry.uploaded) return entry;
-    const buffer = this.writeBuffer(
-      entry,
-      source,
-      BUFFER_USAGE.VERTEX,
-      drawn * width,
-      source.length
-    ) as InstanceBufferGpu;
-    buffer.source = source;
-    buffer.version = version;
-    buffer.uploaded = drawn;
-    return buffer;
+  private restream(
+    current: StreamGpu | undefined,
+    layout: StreamLayout3D | undefined,
+    vertexCount: number
+  ): StreamGpu | undefined {
+    if (!layout) {
+      current?.gpu?.buffer.destroy();
+      return undefined;
+    }
+    if (current && current.layout.key === layout.key && current.vertexCount === vertexCount) return current;
+    return {
+      gpu: current?.gpu,
+      layout,
+      vertexCount,
+      records: undefined,
+      attributes: layout.slots.map(() => undefined),
+      versions: layout.slots.map(() => -1)
+    };
+  }
+  /**
+   * Pack the attributes of a stream that changed since the buffer was written, and write the records. A stream whose
+   * records were not kept packs every attribute again; it keeps them from then on, as it does from the start when an
+   * attribute is marked dynamic, so a geometry that never changes holds no second copy of its vertices.
+   */
+  private packStream(stream: StreamGpu, geometry: Geometry3D): void {
+    const { layout, attributes, versions } = stream,
+      slots = layout.slots;
+    let changed = false,
+      dynamic = false;
+    for (let i = 0; i < slots.length; i++) {
+      const attribute = geometry.getAttribute(slots[i]!.name)!;
+      if (attributes[i] !== attribute || versions[i] !== attribute.version) changed = true;
+      if (attribute.dynamic) dynamic = true;
+    }
+    if (!changed) return;
+    const written = stream.gpu !== undefined && stream.versions.some(version => version >= 0);
+    let records = stream.records;
+    const whole = records === undefined;
+    if (!records) {
+      const bytes = new ArrayBuffer(stream.vertexCount * layout.words * 4);
+      records = { floats: new Float32Array(bytes), integers: new Uint32Array(bytes) };
+    }
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i]!,
+        attribute = geometry.getAttribute(slot.name)!;
+      if (whole || attributes[i] !== attribute || versions[i] !== attribute.version)
+        packStreamSlot3D(records.floats, records.integers, layout.words, slot, attribute, stream.vertexCount);
+      attributes[i] = attribute;
+      versions[i] = attribute.version;
+    }
+    stream.gpu = this.writeBuffer(stream.gpu, records.floats, BUFFER_USAGE.VERTEX);
+    stream.records = written || dynamic ? records : undefined;
   }
 
+  /** The instance stream layout of a mesh as it is now. */
+  private instanceLayout(mesh: InstancedMesh3D): InstanceLayout3D {
+    return instanceLayout3D(mesh.instanceColors ? mesh.instanceColorSize : 0, mesh instanceof SkinnedInstancedMesh3D);
+  }
+  /**
+   * Keep the instance stream of a mesh resident. The buffer is sized for every instance the mesh can hold, so drawing
+   * more of them later does not make it again, but only the instances drawn are written, and only when a source, its
+   * revision or a larger count asks for more than the buffer holds. A record of the matrix alone is written from the
+   * matrices as they are; a record that interleaves more packs only the sources that changed.
+   */
   private instances(mesh: InstancedMesh3D, frame: number): InstanceGpu {
     const crowd = mesh instanceof SkinnedInstancedMesh3D ? mesh : undefined;
     const revisions = crowd ? undefined : instanceStreamRevisions3D(mesh);
-    const matrices = crowd?.drawMatrices ?? mesh.instanceMatrices;
-    const matrixVersion = revisions?.matrices ?? mesh.instanceVersion;
-    const count = crowd ? crowd.drawCount : mesh.count;
+    const matrices = crowd?.drawMatrices ?? mesh.instanceMatrices,
+      colors = crowd ? crowd.drawColors : mesh.instanceColors,
+      animation = crowd?.drawAnimation;
+    const layout = this.instanceLayout(mesh),
+      words = layout.words,
+      colorSize = mesh.instanceColorSize;
     let entry = this.#instances.get(mesh);
-    const resident = this.uploadInstances(entry?.matrices, matrices, 16, count, matrixVersion);
     if (!entry) {
-      entry = { matrices: resident, colors: undefined, lastFrame: frame };
+      entry = {
+        gpu: undefined,
+        layout,
+        records: undefined,
+        sources: [undefined, undefined, undefined],
+        revisions: [-1, -1, -1],
+        packed: 0,
+        lastFrame: frame
+      };
       this.#instances.set(mesh, entry);
-    } else entry.matrices = resident;
+    }
     entry.lastFrame = frame;
-    const colors = crowd ? crowd.drawColors : mesh.instanceColors;
-    if (colors)
-      entry.colors = this.uploadInstances(
-        entry.colors,
-        colors,
-        mesh.instanceColorSize,
-        count,
-        revisions?.colors ?? mesh.instanceVersion
-      );
-    else if (entry.colors) entry.colors.source = undefined;
-    if (crowd)
-      entry.animation = this.uploadInstances(entry.animation, crowd.drawAnimation, 12, count, mesh.instanceVersion);
+    if (entry.layout !== layout) {
+      entry.layout = layout;
+      entry.records = undefined;
+      entry.sources.fill(undefined);
+      entry.packed = 0;
+    }
+    const capacity = Math.floor(matrices.length / 16);
+    const drawn = Math.min(
+      crowd ? crowd.drawCount : mesh.count,
+      capacity,
+      colors ? Math.floor(colors.length / colorSize) : capacity,
+      animation ? Math.floor(animation.length / 12) : capacity
+    );
+    const matrixRevision = revisions?.matrices ?? mesh.instanceVersion;
+    if (words === 16) {
+      if (entry.sources[0] === matrices && entry.revisions[0] === matrixRevision && drawn <= entry.packed) return entry;
+      entry.gpu = this.writeBuffer(entry.gpu, matrices, BUFFER_USAGE.VERTEX, drawn * 16, capacity * 16);
+      entry.sources[0] = matrices;
+      entry.revisions[0] = matrixRevision;
+      entry.packed = drawn;
+      return entry;
+    }
+    let records = entry.records;
+    if (!records || records.length < capacity * words) {
+      records = entry.records = new Uint32Array(capacity * words);
+      entry.sources.fill(undefined);
+      entry.packed = 0;
+    }
+    const sources = [matrices, colors, animation],
+      current = [matrixRevision, revisions?.colors ?? mesh.instanceVersion, mesh.instanceVersion],
+      widths = [16, colorSize, 12],
+      offsets = [0, layout.color?.offset ?? 0, layout.animation ?? 0];
+    let wrote = false,
+      changed = false;
+    for (let s = 0; s < 3; s++) {
+      const source = sources[s];
+      if (!source) continue;
+      const stale = entry.sources[s] !== source || entry.revisions[s] !== current[s];
+      const from = stale ? 0 : entry.packed;
+      if (from < drawn) {
+        packInstanceStream3D(records, words, offsets[s]!, source, widths[s]!, from, drawn);
+        wrote = true;
+      }
+      if (stale) {
+        entry.sources[s] = source;
+        entry.revisions[s] = current[s]!;
+        changed = true;
+      }
+    }
+    entry.packed = changed ? drawn : Math.max(entry.packed, drawn);
+    // A draw binds the buffer even when a short source leaves no instance to write.
+    if (wrote || !entry.gpu)
+      entry.gpu = this.writeBuffer(entry.gpu, records, BUFFER_USAGE.VERTEX, drawn * words, capacity * words);
     return entry;
   }
   /** Bind group holding the bone matrices and morph deltas for a mesh. */
@@ -1326,40 +1459,36 @@ export class WebGPURenderer3D implements Renderer3D {
     const { mesh, material } = item,
       depthOnly = kind === 'depth' || kind === 'scene-depth';
     const lit = material.shading !== 'unlit' && material.shading !== 'matcap' && !depthOnly;
-    const uv = gpu.buffers.has('uv'),
+    const uv = holds(gpu, 'uv'),
       instanced = mesh.isInstanced;
     // A map on the second coordinate set needs only that set; it falls back to the first when the geometry lacks it.
-    const second = gpu.buffers.has('uv1') && !depthOnly,
+    const second = holds(gpu, 'uv1') && !depthOnly,
       occlusionUv1 = second && lit && material.occlusionMap?.channel === 1;
     const emissiveUv1 = second && material.shading !== 'matcap' && material.emissiveMap?.channel === 1;
     const lightUv1 = second && lit && material.lightMap?.channel === 1,
       lightMap = lit && material.lightMap !== undefined && (uv || lightUv1);
-    const skinning = mesh.skeleton !== undefined && gpu.buffers.has('joints') && gpu.buffers.has('weights');
-    // A draw may bind eight vertex buffers. Baked instances use them up, so they do without tangents, vertex colors and second coordinates.
+    const skinning = mesh.skeleton !== undefined && gpu.skin !== undefined;
+    // Baked instances do without tangents, vertex colors and second coordinates, as WebGL2 draws them, though the four
+    // vertex buffers and sixteen attributes of a draw would now hold them.
     const baked = instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D;
     // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
     const depthHook = depthOnly && hookDiscards3D(material.shader?.wgsl);
     return {
       shading: material.shading,
       depthOnly,
-      normal: gpu.buffers.has('normal') && (!depthOnly || material.shader?.wgslVertex !== undefined || depthHook),
+      normal: holds(gpu, 'normal') && (!depthOnly || material.shader?.wgslVertex !== undefined || depthHook),
       uv:
         uv &&
         (!depthOnly ||
           (material.map !== undefined && material.alphaMode !== 'opaque') ||
           material.shader?.wgslVertex !== undefined ||
           depthHook),
-      tangent: lit && uv && material.normalMap !== undefined && gpu.buffers.has('tangent') && !baked,
-      vertexColor: material.vertexColors && gpu.buffers.has('color') && !baked,
+      tangent: lit && uv && material.normalMap !== undefined && holds(gpu, 'tangent') && !baked,
+      vertexColor: material.vertexColors && holds(gpu, 'color') && !baked,
       skinning,
       morph: gpu.morph !== undefined,
       morphNormals: gpu.morph?.channels === 2,
-      skinInstancing:
-        instanced &&
-        !skinning &&
-        mesh instanceof SkinnedInstancedMesh3D &&
-        gpu.buffers.has('joints') &&
-        gpu.buffers.has('weights'),
+      skinInstancing: instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D && gpu.skin !== undefined,
       splat: !depthOnly && uv && material.splat !== undefined,
       gpuParticles: instanced && !depthOnly && mesh instanceof GpuParticles3D,
       softDepth: !depthOnly && material.softness > 0 && this.#softDepth,
@@ -1417,11 +1546,22 @@ export class WebGPURenderer3D implements Renderer3D {
     kind: PassKind,
     mirrored: boolean,
     wire: boolean
-  ): { readonly key: string; readonly pipeline: GPURenderPipeline | undefined } {
+  ): {
+    readonly key: string;
+    readonly pipeline: GPURenderPipeline | undefined;
+    readonly streams: readonly VertexStream3D[];
+  } {
     const { geometry, material, mesh } = item,
       shadow = kind === 'depth',
       depthOnly = shadow || kind === 'scene-depth';
     const featureKey = shaderFeatureKey3D(features);
+    const inputs = vertexInputs3D(
+      features,
+      gpu.surface?.layout,
+      gpu.skin?.layout,
+      mesh.isInstanced ? this.instanceLayout(mesh as InstancedMesh3D) : undefined
+    );
+    const streams = inputs.streams;
     const topology: GPUPrimitiveTopology = wire
       ? 'line-list'
       : geometry.topology === 'triangles'
@@ -1437,8 +1577,6 @@ export class WebGPURenderer3D implements Renderer3D {
     const blend = !depthOnly && material.alphaMode === 'blend' ? material.blending : 'off';
     const depthWrite = shadow || material.depthWrite,
       offset = shadow ? '1.5,2' : material.polygonOffset ? material.polygonOffset.join(',') : '';
-    const colorSize = geometry.getAttribute('color')?.itemSize ?? 4,
-      instanceColorSize = mesh.isInstanced ? (mesh as InstancedMesh3D).instanceColorSize : 4;
     const strip = topology === 'line-strip' && gpu.index ? gpu.index.format : '';
     const key = [
       featureKey,
@@ -1450,15 +1588,36 @@ export class WebGPURenderer3D implements Renderer3D {
       depthWrite,
       material.depthTest,
       offset,
-      colorSize,
-      instanceColorSize,
+      inputs.key,
       strip
     ].join('/');
     let pipeline = this.#pipelines.get(key);
-    if (pipeline) return { key, pipeline };
+    if (pipeline) return { key, pipeline, streams };
     const device = this.device,
       background = features.depthHook === true && typeof device.createRenderPipelineAsync === 'function';
-    if (background && this.#pendingPipelines.has(key)) return { key, pipeline: undefined };
+    if (background && this.#pendingPipelines.has(key)) return { key, pipeline: undefined, streams };
+    // A pipeline that reads more buffers or attributes than the device allows would be refused, and with it the whole
+    // frame's commands; the draw is refused here instead, naming the mesh and what it reads.
+    const { maxVertexBuffers, maxVertexAttributes } = device.limits;
+    if (
+      (typeof maxVertexBuffers === 'number' && inputs.buffers.length > maxVertexBuffers) ||
+      (typeof maxVertexAttributes === 'number' && inputs.attributes > maxVertexAttributes)
+    )
+      throw new World3DError(
+        'WORLD3D_BUDGET',
+        meshName3D(mesh) +
+          ' reads ' +
+          inputs.buffers.length +
+          ' vertex buffers and ' +
+          inputs.attributes +
+          ' vertex attributes: ' +
+          inputs.description +
+          '; this device allows ' +
+          maxVertexBuffers +
+          ' buffers and ' +
+          maxVertexAttributes +
+          ' attributes'
+      );
     let module = this.#modules.get(featureKey);
     if (!module) {
       // A hook that does not compile in a depth pass is told here, not as an error of the device.
@@ -1468,46 +1627,6 @@ export class WebGPURenderer3D implements Renderer3D {
       if (scoped) Promise.resolve(device.popErrorScope()).catch(() => undefined);
       this.#modules.set(featureKey, module);
     }
-    const buffers: GPUVertexBufferLayout[] = [];
-    const add = (enabled: boolean, location: number, format: GPUVertexFormat, stride: number): void => {
-      if (enabled) buffers.push({ arrayStride: stride, attributes: [{ shaderLocation: location, offset: 0, format }] });
-    };
-    add(true, 0, 'float32x3', 12);
-    add(features.normal, 1, 'float32x3', 12);
-    add(features.uv, 2, 'float32x2', 8);
-    add(features.tangent, 3, 'float32x4', 16);
-    add(features.vertexColor, 4, colorSize === 3 ? 'float32x3' : 'float32x4', colorSize * 4);
-    add(features.skinning || features.skinInstancing === true, 5, 'uint32x4', 16);
-    add(features.skinning || features.skinInstancing === true, 6, 'float32x4', 16);
-    add(features.uv1, 7, 'float32x2', 8);
-    if (features.instancing) {
-      buffers.push({
-        arrayStride: 64,
-        stepMode: 'instance',
-        attributes: [0, 1, 2, 3].map(column => ({
-          shaderLocation: 8 + column,
-          offset: column * 16,
-          format: 'float32x4' as GPUVertexFormat
-        }))
-      });
-    }
-    if (features.instanceColor) {
-      buffers.push({
-        arrayStride: instanceColorSize * 4,
-        stepMode: 'instance',
-        attributes: [{ shaderLocation: 12, offset: 0, format: instanceColorSize === 3 ? 'float32x3' : 'float32x4' }]
-      });
-    }
-    if (features.skinInstancing)
-      buffers.push({
-        arrayStride: 48,
-        stepMode: 'instance',
-        attributes: [0, 1, 2].map(part => ({
-          shaderLocation: 13 + part,
-          offset: part * 16,
-          format: 'float32x4' as GPUVertexFormat
-        }))
-      });
     const blendState: GPUBlendState | undefined =
       blend === 'off'
         ? undefined
@@ -1529,7 +1648,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const descriptor: GPURenderPipelineDescriptor = {
       label: key,
       layout: depthOnly ? this.#depthPipelineLayout : this.#pipelineLayout,
-      vertex: { module, entryPoint: 'vertexMain', buffers },
+      vertex: { module, entryPoint: 'vertexMain', buffers: inputs.buffers },
       primitive: {
         topology,
         cullMode: cull,
@@ -1577,11 +1696,11 @@ export class WebGPURenderer3D implements Renderer3D {
       } catch {
         settle(undefined);
       }
-      return { key, pipeline: undefined };
+      return { key, pipeline: undefined, streams };
     }
     pipeline = device.createRenderPipeline(descriptor);
     this.#pipelines.set(key, pipeline);
-    return { key, pipeline };
+    return { key, pipeline, streams };
   }
 
   // ---- drawing -----------------------------------------------------------------
@@ -1625,6 +1744,8 @@ export class WebGPURenderer3D implements Renderer3D {
             pipeline: GPURenderPipeline;
             features: ShaderFeatures3D;
             layoutVersion: number;
+            /** The buffers the pipeline reads, in slot order. */
+            streams: readonly VertexStream3D[];
             /** Key of the pipeline that runs the fragment hook, made in the background; drawn until then without it. */
             upgrade?: string | undefined;
           }
@@ -1649,7 +1770,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const { mesh, geometry, material } = item,
       frame = this.#list.frame;
     const gpu = this.geometry(geometry);
-    if (!gpu.buffers.has('position')) return;
+    if (!gpu.position) return;
     const instanced = mesh.isInstanced;
     const instances =
       mesh instanceof SkinnedInstancedMesh3D ? mesh.drawCount : instanced ? (mesh as InstancedMesh3D).count : 1;
@@ -1740,6 +1861,7 @@ export class WebGPURenderer3D implements Renderer3D {
         pipeline:
           made.pipeline ?? this.pipeline(withoutDepthHook3D(built), item, gpu, kind, mirroredDraw, wire).pipeline!,
         layoutVersion: gpu.layoutVersion,
+        streams: made.streams,
         upgrade: made.pipeline ? undefined : made.key
       };
       byGeometry.set(variantKey, variant);
@@ -1766,25 +1888,21 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(3, skinGroup);
       this.#boundSkin = skinGroup;
     }
-    // Vertex bindings depend on the geometry and on which attributes this variant reads.
+    // Vertex bindings depend on the geometry and on which streams this variant reads.
     if (instanced || this.#boundVertices !== variant || this.#boundPipeline !== variant.pipeline) {
-      let slot = 0;
-      const bind = (enabled: boolean, name: string): void => {
-        if (enabled) pass.setVertexBuffer(slot++, gpu.buffers.get(name)!.buffer);
-      };
-      bind(true, 'position');
-      bind(features.normal, 'normal');
-      bind(features.uv, 'uv');
-      bind(features.tangent, 'tangent');
-      bind(features.vertexColor, 'color');
-      bind(features.skinning || features.skinInstancing === true, 'joints');
-      bind(features.skinning || features.skinInstancing === true, 'weights');
-      bind(features.uv1, 'uv1');
-      if (instanced) {
-        const instance = this.instances(mesh as InstancedMesh3D, frame);
-        pass.setVertexBuffer(slot++, instance.matrices.buffer);
-        if (features.instanceColor) pass.setVertexBuffer(slot++, instance.colors!.buffer);
-        if (features.skinInstancing) pass.setVertexBuffer(slot++, instance.animation!.buffer);
+      const streams = variant.streams;
+      for (let slot = 0; slot < streams.length; slot++) {
+        const stream = streams[slot];
+        pass.setVertexBuffer(
+          slot,
+          stream === 'position'
+            ? gpu.position.buffer
+            : stream === 'surface'
+              ? gpu.surface!.gpu!.buffer
+              : stream === 'skin'
+                ? gpu.skin!.gpu!.buffer
+                : this.instances(mesh as InstancedMesh3D, frame).gpu!.buffer
+        );
       }
       this.#boundVertices = instanced ? undefined : variant;
       this.#boundIndex = undefined;
@@ -2546,9 +2664,7 @@ export class WebGPURenderer3D implements Renderer3D {
     if (frame % PRUNE_INTERVAL !== 0) return;
     for (const [mesh, entry] of this.#instances) {
       if (frame - entry.lastFrame < PRUNE_INTERVAL) continue;
-      entry.matrices.buffer.destroy();
-      entry.colors?.buffer.destroy();
-      entry.animation?.buffer.destroy();
+      entry.gpu?.buffer.destroy();
       this.#instances.delete(mesh);
     }
     for (const [skeleton, entry] of this.#bones) {
@@ -2621,9 +2737,7 @@ export class WebGPURenderer3D implements Renderer3D {
       entry.buffer.destroy();
     }
     for (const entry of this.#instances.values()) {
-      entry.matrices.buffer.destroy();
-      entry.colors?.buffer.destroy();
-      entry.animation?.buffer.destroy();
+      entry.gpu?.buffer.destroy();
     }
     for (const entry of this.#bones.values()) entry.buffer.destroy();
     for (const table of this.#animations.values()) table.destroy();

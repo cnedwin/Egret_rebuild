@@ -25,7 +25,7 @@
 
 工具内的 26 个关键字和 146 个保留字抄自 [WGSL 规范](https://www.w3.org/TR/WGSL/#reserved-words)第 16.1 和 16.2 节（W3C 候选推荐草案，2026 年 11 月 28 日）。它不是编译器：通过检查的模块仍须在设备上编译通过。
 
-`tests/rendering/shader-variant-lint.test.mjs` 检查每个枚举出的 WGSL 模块。该测试还把 `sampleOrigin` 改回 `from`，复原历史上的扩散着色器，并要求检查拒绝它。整个测试约一秒。
+`tests/rendering/shader-variant-lint.test.mjs` 检查每个枚举出的 WGSL 模块。该测试还把 `sampleOrigin` 改回 `from`，复原历史上的扩散着色器，并要求检查拒绝它。它还检查普查枚举出的每条 World3D 材质管线最多读取 8 个顶点缓冲区和 16 个属性（WebGPU 的默认限制），并且顶点阶段的每个输入都恰好提供一次。整个测试约一秒。
 
 ## 枚举哪些变体
 
@@ -95,6 +95,12 @@ node tools/browser-verify.mjs --suite shader-variants --playwright <installed-pl
 修复需要先做设计决定：这种绘制放弃哪些输入，或者如何打包它们。因此这里只记录问题，不在普查改动中修复。普查保留这些变体，在渲染器处理好之前会一直失败。
 
 首次运行还修正了两条子句，它们纳入过引擎并不生成的行。一条是在混合层所占槽位上又设置了贴图的地表混合材质，它超出了 WebGL2 的 16 个片元采样器。另一条是不带实例颜色的 GPU 粒子，而生成的 WGSL 会读取实例颜色。
+
+## 顶点缓冲区，2026-12-10
+
+WebGPU 渲染器现在每次绘制最多绑定四个顶点缓冲区：位置、交错的表面流、蒙皮流和交错的实例流（见 [WebGPU 顶点缓冲区](world3d.md#webgpu-顶点缓冲区)）。普查中照搬渲染器顶点布局的部分随之更新，子句不变。普查为每个变体选用绘制可能遇到的最完整记录：几何体带全部表面属性；凡是通道可能遇到实例颜色，实例也带颜色。
+
+在首次结果所用的同一台计算机、浏览器和工具上，163 个 WGSL 模块及其 254 条管线全部编译通过，其中包括之前失败的 30 个。142 个 GLSL 程序全部编译、链接并完成绘制，检查也没有发现问题。[本次运行的记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/webgpu-vertex-streams-20261210.json)还包含同一构建的后端对比和共享 WebGPU 套件结果，以及首次结果中那个公开 API 场景：WebGPU 现在绘制它时不再报错，画面与 WebGL2 一致。
 
 ## 普查不覆盖的内容
 

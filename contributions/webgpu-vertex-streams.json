@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-vertex-streams.test.mjs",
+      "originRole": "First-party tests of the WebGPU World3D vertex streams through the public entries on a stand-in device: the buffers and attributes each kind of mesh binds in its colour and shadow passes, the WORLD3D_BUDGET refusal on a device that allows fewer, and which attributes are packed and written again when a geometry changes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/bench-world3d-uploads.mjs",
+      "originRole": "First-party opt-in Node bench of the CPU time and bytes of WebGPU World3D vertex uploads after each kind of change, on a stand-in device that copies every buffer write, through the public entries; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "verification/devices/webgpu-vertex-streams-20261210.json",
+      "originRole": "First-party sanitized projection of actual runs in installed Edge on one Windows computer of the shader variant census, the World3D backend comparison, the shared WebGPU suite and the public-API skinned instancing scene, before and after the WebGPU vertex streams change, with the Node upload bench; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "changes/webgpu-vertex-streams.json",
+      "originRole": "First-party changelog entry for the WebGPU World3D vertex streams; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
