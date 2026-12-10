@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/shared-webgl2-gate.json",
+      "originRole": "First-party changelog entry for the repaired shared WebGL2 pixel gate and its browser-verify suite, with the 3D cases on the World3D WebGL2 renderer; Apache-2.0."
+    },
+    {
+      "path": "verification/devices/shared-webgl2-gate-20261210.json",
+      "originRole": "First-party sanitized projection of actual Edge receipts of the shared WebGL2 pixel gate, with source identities and control values; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

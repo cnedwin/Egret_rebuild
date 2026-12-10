@@ -172,6 +172,10 @@ B1 使用 `zGL=2*zExisting-w`、clear depth 零/GREATER/depth writes、透视插
 
 入口以默认无界面模式启动 Edge，不添加图形参数。保留原有 30 个用例、321 个点位、1,236 个通道及 104 个渗色见证，再依次执行十一组全新基线／指定变异／健康还原，共 63 个全新浏览器 context。每个指定变异保留唯一源码锚点及已审查的原始／变更原始字节哈希，只能修改一个被服务的构建模块。仓库产品文件不被改写。现有共享 WebGPU 用例、反例、标量参考与阈值分别保留。
 
+当前贡献者入口为 `node tools/browser-verify.mjs --suite shared-webgl2 --playwright <absolute-installed-package> --output <fresh-absolute-private-directory>`，与 `shared-webgpu` 一同登记在 `tools/browser-tool-matrix.json` 中。入口只接受完整的 63 次运行收据：每个原始采样都按保留的 RGBA 重新计算，每个指定失败落在其指定通道上且前后各有一次健康运行，每个 Host 或渲染器均已退役，且未遮蔽的渲染器名称不是软件光栅器。
+
+四个 G 组用例沿用共享用例目录中的 World3D 场景。每个用例让 `@egret/engine/webgl2/world3d` 的 `createWebGL2Renderer3D` 创建 canvas context，把顶点着色三角形、其后被遮挡的三角形及零至三个屏幕层绘制到带深度的 256 × 256 `rgba8` `RenderTarget3D`（WebGL2 以 SRGB8_ALPHA8 存储），并通过 `readRenderTargetPixels` 读回。参考值沿用用例目录，未作修改。反例 N09 在两个 GLSL 阶段都把 World3D 顶点颜色插值量声明为 flat，因为 GLSL ES 3.00 要求两处声明一致。WebGL2 context 以三角形的最后一个顶点为 provoking vertex，而 WebGPU 反例取第一个顶点；近处三角形的顶点 0 与顶点 2 红色码值同为 32，因此指定的红色见证及其 91 的差距在两种约定下都成立。其余十个反例按当前 WebGL2 编译产物重新定位锚点，错误模型不变。
+
 采集器记录完整有限输入闭包、原始 RGBA、黑白背景 PNG、各 context 结果与清理记录。`result.json` 仅对该次运行记录的输入与验收范围有效；进程零退出不能独立证明验收。能力缺失、清理未完成或输入变化均不能通过。本像素入口不证明原生恢复／深度／状态验收、性能、手机或跨设备支持；这些义务须有各自记录。[证据记录](webgl2-executor-evidence.md)分别记录已观察的私有／公开结果、独立复核、完整门禁与交付。
 
 ## 有限验收与来源

@@ -55,7 +55,7 @@ test('current browser entry selects a fixed suite and refuses implicit configura
   ])
     assert.throws(() => parseBrowserOptions(args));
 });
-test('the browser matrix states the minimum Node and Playwright and only the two shared suites', () => {
+test('the browser matrix states the minimum Node and Playwright and only the three current suites', () => {
   const matrix = JSON.parse(fs.readFileSync(new URL('../../tools/browser-tool-matrix.json', import.meta.url)));
   assert.equal(matrix.schemaVersion, 2);
   assert.equal(matrix.nodeMinimum, '26.7.0');
@@ -66,7 +66,7 @@ test('the browser matrix states the minimum Node and Playwright and only the two
   assert.ok(isAllowedNode(fs.readFileSync(new URL('../../.node-version', import.meta.url), 'utf8').trim()));
   assert.deepEqual(
     matrix.current.map(row => row.id),
-    ['shared-webgpu', 'resource-recovery']
+    ['shared-webgpu', 'shared-webgl2', 'resource-recovery']
   );
   assert.ok(matrix.current.every(row => fs.existsSync(new URL('../../' + row.script, import.meta.url))));
 });
@@ -128,10 +128,11 @@ test('inherited Node loader configuration is refused before browser startup', ()
 test('zero child exit without the selected completion receipt cannot pass', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-browser-receipt-'));
   try {
-    for (const suite of ['shared-webgpu', 'canvas', 'text', 'unknown'])
+    for (const suite of ['shared-webgpu', 'shared-webgl2', 'canvas', 'text', 'unknown'])
       assert.throws(() => readCompletion(suite, dir, ''));
     fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ status: 'PASS' }));
-    for (const suite of ['shared-webgpu', 'canvas', 'text']) assert.throws(() => readCompletion(suite, dir, ''));
+    for (const suite of ['shared-webgpu', 'shared-webgl2', 'canvas', 'text'])
+      assert.throws(() => readCompletion(suite, dir, ''));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -457,6 +458,312 @@ test('shared completion refuses pending ledgers, unsafe retirement, hidden error
     refuse('server not closed', r => (r.serverClosed = false));
     refuse('identity failure', r => (r.identitiesStable = false));
     refuse('identity absent', r => delete r.identitiesStable);
+  }));
+
+// The WebGL2 receipt has the same schedule over the WebGL2 controls. Its 2D cases report the GL Host's generation and
+// pooled pages; its G cases draw through the World3D WebGL2 renderer on the case's own context.
+function sharedWebGL2CompletionFixture(dir) {
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL('../../tools/shared-rendering/native-cases.json', import.meta.url))
+  );
+  const controls = JSON.parse(
+    fs.readFileSync(new URL('../../tools/shared-rendering/gl-native-controls.json', import.meta.url))
+  );
+  const artifact = (name, bytes) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+    return { name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  };
+  const status = closed => ({
+    state: closed ? 'closed' : 'active',
+    generation: 1,
+    lastSerial: 1,
+    pendingFrames: 0,
+    pendingUploadBytes: 0,
+    pendingReadbackBytes: 0,
+    firstFailure: null,
+    generationFailure: null,
+    callbackFailureCount: 0,
+    lastCallbackFailure: null,
+    cleanupOutcome: closed ? 'safe' : 'not-started'
+  });
+  const idle = closed => {
+    const host = status(closed);
+    return {
+      hostStatus: host,
+      sharedStatus: {
+        host: { ...host },
+        pendingGeometryBytes: 0,
+        pendingColorBytes: 0,
+        pendingCanonicalBytes: 0,
+        retention: {
+          idleBytes: closed ? 0 : 4096,
+          idleEntries: closed ? 0 : 1,
+          reservedBytes: 0,
+          reservedEntries: 0,
+          unknownBytes: 0,
+          unknownEntries: 0,
+          unknownNativeBytes: 0,
+          unknownNativeObjects: 0
+        }
+      }
+    };
+  };
+  const world3d = def => {
+    const w = def.world3d,
+      layers = w.layers.length;
+    return {
+      kind: 'world3d',
+      rendererContextLost: [],
+      glErrors: [],
+      inputs: {
+        meshes: w.meshes.map(row => ({ id: row.id, vertices: 3, renderOrder: row.renderOrder })),
+        layers: w.layers.map(row => ({
+          id: row.id,
+          rgba: row.rgba,
+          opacity: row.opacity,
+          renderOrder: row.renderOrder
+        }))
+      },
+      render: {
+        target: { ...w.renderer.target },
+        targetInfo: { frame: 1, drawCalls: 2 + layers, triangles: 2 + 2 * layers, culled: 0 }
+      },
+      beforeObservation: { rendererContextLost: 0, contextEvents: 0, glErrors: 0 },
+      cleanup: {
+        resourcesDisposed: true,
+        rendererDisposed: true,
+        failures: [],
+        pendingActors: [],
+        resources: [
+          'material',
+          ...w.meshes.map(row => 'geometry:' + row.id),
+          ...w.layers.map(row => 'layer:' + row.id),
+          'target'
+        ].map(label => ({ label, disposed: true }))
+      }
+    };
+  };
+  const schedule = manifest.cases.map(def => ['positive', def.id]);
+  for (const control of controls)
+    schedule.push(
+      ['baseline-' + control.id, control.caseId],
+      [control.id, control.caseId],
+      ['restored-' + control.id, control.caseId]
+    );
+  const receipt = {
+    schemaVersion: 1,
+    status: 'PASS',
+    node: 'v26.7.0',
+    playwright: '1.62.1',
+    browser: 'structural-fixture',
+    launch: { channel: 'msedge', headless: true, additionalFlags: [], deviceScaleFactor: 1 },
+    counts: { cases: 30, points: 321, channels: 1236, bleeds: 104, controls: 11 },
+    input: artifact('input-closure.json', Buffer.from('{"structuralFixture":true}')),
+    runs: [],
+    controls: [],
+    requests: [{ path: '/', status: 200 }],
+    errors: [],
+    cleanupFailures: [],
+    browserClosed: true,
+    serverClosed: true,
+    identitiesStable: true,
+    artifactsStable: true
+  };
+  for (const [index, [mode, caseId]] of schedule.entries()) {
+    const def = manifest.cases.find(row => row.id === caseId),
+      control = controls.find(row => row.id === mode),
+      negative = control && (control.witness ?? manifest.negatives.find(row => row.id === mode));
+    const prefix = String(index + 1).padStart(3, '0') + '-' + mode + '-' + caseId,
+      raw = Buffer.alloc(262144);
+    for (const point of def.points) raw.set(point.expectedRGBA, 4 * (point.y * 256 + point.x));
+    if (negative) {
+      const point = def.points.find(row => row.id === negative.pointId);
+      raw.set(negative.expectedWrongRGBA, 4 * (point.y * 256 + point.x));
+    }
+    const samples = def.points.map(point => {
+      const offset = 4 * (point.y * 256 + point.x),
+        actual = [...raw.subarray(offset, offset + 4)];
+      const differences = actual.map((v, c) => Math.abs(v - point.expectedRGBA[c]));
+      const failedChannels = point.channels.filter(c => differences[c] > point.tolerance[c]);
+      const bleedFailure = point.bleed ? actual[point.bleed.channel] > point.bleed.max : false;
+      return {
+        id: point.id,
+        actual,
+        expected: point.expectedRGBA,
+        tolerance: point.tolerance,
+        channels: point.channels,
+        differences,
+        failedChannels,
+        bleed: point.bleed ?? null,
+        bleedFailure,
+        coverageOnly: point.coverageOnly === true,
+        pass: !failedChannels.length && !bleedFailure
+      };
+    });
+    const regions = [...new Set(def.draws.map(draw => draw.regionId).filter(id => id !== undefined))];
+    const common = {
+      caseId,
+      status: 'COMPLETE',
+      contextAcquired: true,
+      failure: null,
+      context: { unmasked: { vendor: 'Google Inc. (Fixture)', renderer: 'ANGLE (Fixture GPU, D3D11)' } },
+      contextEvents: [],
+      overflow: false,
+      observationRetained: true
+    };
+    const native = def.world3d
+      ? { ...common, ...world3d(def) }
+      : {
+          ...common,
+          hostDiagnostics: [],
+          engineDiagnostics: [],
+          inputs: { regions: regions.map(id => ({ id })) },
+          frame: {
+            frameId: 1,
+            profile: 'egret.shared-frame2d/1',
+            width: 256,
+            height: 256,
+            outputAlpha: def.outputAlpha
+          },
+          beforeObservation: idle(false),
+          cleanup: {
+            ...idle(true),
+            scopeClosed: true,
+            engineClosed: true,
+            hostClosed: true,
+            failures: [],
+            pendingActors: [],
+            textures: regions.map(id => ({ id, providerDisposals: 1, disposed: true }))
+          }
+        };
+    receipt.runs.push({
+      mode,
+      caseId,
+      native,
+      observations: [
+        {
+          samples,
+          representationFailures: [],
+          pass: !negative,
+          readback: {
+            width: 256,
+            height: 256,
+            format: 'rgba8unorm',
+            colorSpace: 'srgb',
+            alphaMode: def.outputAlpha,
+            ...(def.world3d
+              ? { sourceFormat: 'srgb8-alpha8', renderFrame: 1 }
+              : { sourceFormat: 'rgba8unorm', serial: 1, frameId: 1 })
+          },
+          raw: artifact(prefix + '.rgba', raw),
+          pngs: ['black', 'white'].map(color =>
+            artifact(prefix + '-' + color + '.png', Buffer.from('structural-image'))
+          )
+        }
+      ],
+      errors: [],
+      consoleMessages: [],
+      contextClosed: true,
+      failure: null
+    });
+  }
+  for (const control of controls) {
+    const row = receipt.runs.find(row => row.mode === control.id),
+      witness = control.witness ?? manifest.negatives.find(row => row.id === control.id),
+      sample = row.observations[0].samples.find(sample => sample.id === control.pointId);
+    receipt.controls.push({
+      id: control.id,
+      file: control.file,
+      original: { ...control.original },
+      changed: artifact(control.id + '-module.js', Buffer.from(control.to)),
+      from: control.from,
+      to: control.to,
+      witness: control.pointId,
+      channel: witness.channel,
+      observed: sample.actual,
+      baseline: true,
+      restored: true,
+      assignedFailure: true,
+      expectedWrongRGBA: witness.expectedWrongRGBA,
+      fixedModelMargin: witness.delta,
+      observedDifference: sample.differences[witness.channel],
+      tolerance: witness.T
+    });
+  }
+  return receipt;
+}
+function withSharedWebGL2Completion(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-shared-webgl2-completion-'));
+  try {
+    const fixture = sharedWebGL2CompletionFixture(dir);
+    const save = receipt => fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(receipt));
+    save(fixture);
+    assert.deepEqual(readCompletion('shared-webgl2', dir, ''), {
+      status: 'PASS',
+      browser: 'structural-fixture',
+      playwright: '1.62.1'
+    });
+    const refuse = (label, change) => {
+      const altered = structuredClone(fixture);
+      change(altered);
+      save(altered);
+      assert.throws(() => readCompletion('shared-webgl2', dir, ''), undefined, label);
+    };
+    run({ dir, fixture, save, refuse });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+test('the shared WebGL2 suite is a current entry with the ordinary timeout and no source snapshot', () => {
+  const args = ['--suite', 'shared-webgl2', '--playwright', 'C:/tools/playwright', '--output', 'C:/runs/fresh'];
+  assert.equal(parseBrowserOptions(args).suite, 'shared-webgl2');
+  assert.throws(() =>
+    parseBrowserOptions([...args, '--snapshot', 'C:/runs/input.json', '--snapshot-sha256', 'a'.repeat(64)])
+  );
+  const matrix = JSON.parse(fs.readFileSync(new URL('../../tools/browser-tool-matrix.json', import.meta.url)));
+  assert.deepEqual(
+    matrix.current.find(row => row.id === 'shared-webgl2'),
+    { id: 'shared-webgl2', script: 'tools/verify-shared-webgl2.mjs', channel: true }
+  );
+  assert.equal(browserTimeoutForSuite('shared-webgl2'), 300000);
+});
+test('shared WebGL2 completion requires the 63-run schedule over the WebGL2 controls', () =>
+  withSharedWebGL2Completion(({ refuse }) => {
+    refuse('PASS alone', r => {
+      for (const key of Object.keys(r)) if (key !== 'status') delete r[key];
+    });
+    refuse('WebGPU control list', r => (r.controls[9].id = 'N10-rgba-bgra-swap'));
+    refuse('missing positive', r => r.runs.splice(1, 1));
+    refuse('reordered restoration', r => {
+      [r.runs[30], r.runs[32]] = [r.runs[32], r.runs[30]];
+    });
+    refuse('altered channel count', r => r.counts.channels--);
+    refuse('artifacts not checked after the run', r => delete r.artifactsStable);
+  }));
+test('shared WebGL2 completion refuses software rendering, GL errors, unretired pages and unreviewed controls', () =>
+  withSharedWebGL2Completion(({ refuse }) => {
+    refuse('SwiftShader', r => (r.runs[0].native.context.unmasked.renderer = 'ANGLE (Google, SwiftShader Device)'));
+    refuse('WARP', r => (r.runs[5].native.context.unmasked.renderer = 'ANGLE (Microsoft Basic Render Driver)'));
+    refuse('renderer not named', r => (r.runs[24].native.context.unmasked = null));
+    refuse('second generation', r => (r.runs[0].native.beforeObservation.hostStatus.generation = 2));
+    refuse('pooled page after close', r => (r.runs[0].native.cleanup.sharedStatus.retention.idleBytes = 4096));
+    refuse(
+      'unknown native object',
+      r => (r.runs[0].native.beforeObservation.sharedStatus.retention.unknownNativeObjects = 1)
+    );
+    refuse('context lost', r => r.runs[0].native.contextEvents.push({ event: 'webglcontextlost' }));
+    refuse('World3D GL error', r => r.runs[23].native.glErrors.push({ label: 'render', code: 1282 }));
+    refuse('World3D renderer saw a loss', r => r.runs[24].native.rendererContextLost.push('lost'));
+    refuse('World3D layer not drawn', r => (r.runs[25].native.render.targetInfo.drawCalls = 3));
+    refuse('World3D renderer not disposed', r => (r.runs[26].native.cleanup.rendererDisposed = false));
+    refuse(
+      'World3D read from the WebGPU format',
+      r => (r.runs[23].observations[0].readback.sourceFormat = 'rgba8unorm-srgb')
+    );
+    refuse('2D read from another format', r => (r.runs[0].observations[0].readback.sourceFormat = 'bgra8unorm'));
+    refuse('unreviewed original', r => (r.controls[0].original.sha256 = 'f'.repeat(64)));
+    refuse('witness within tolerance', r => (r.controls[3].observedDifference = r.controls[3].tolerance));
+    refuse('unhealthy restoration', r => (r.runs[32].observations[0].pass = false));
   }));
 
 test('resource recovery is the sole fixed long-duration browser suite', () => {

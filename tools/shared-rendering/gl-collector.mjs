@@ -38,8 +38,10 @@ function options(args){
 function compareCase(definition,readback){
   assert.deepEqual([readback.width,readback.height,readback.format,readback.colorSpace,readback.alphaMode],
     [definition.width,definition.height,'rgba8unorm','srgb',definition.outputAlpha]);
-  assert.equal(readback.sourceFormat,'rgba8unorm');
-  assert.ok(Number.isSafeInteger(readback.serial)&&readback.serial>0&&Number.isSafeInteger(readback.frameId)&&readback.frameId>0);
+  // A World3D case reads its SRGB8_ALPHA8 render target, which stores the encoded bytes it is compared on.
+  if(definition.world3d){assert.equal(readback.sourceFormat,'srgb8-alpha8');assert.ok(Number.isSafeInteger(readback.renderFrame)&&readback.renderFrame>0);}
+  else{assert.equal(readback.sourceFormat,'rgba8unorm');
+    assert.ok(Number.isSafeInteger(readback.serial)&&readback.serial>0&&Number.isSafeInteger(readback.frameId)&&readback.frameId>0);}
   assert.ok(Array.isArray(readback.bytes)&&readback.bytes.length===4*definition.width*definition.height);
   assert.ok(readback.bytes.every(value=>Number.isInteger(value)&&value>=0&&value<=255));
   const bytes=Buffer.from(readback.bytes),samples=[],representationFailures=[];
@@ -93,7 +95,7 @@ function validateManifest(manifest,controls){
   assert.deepEqual([...negatives.keys()].sort(),controls.map(row=>row.id).sort());
   for(const control of controls){
     assert.ok(idPattern.test(control.id));assert.ok(ids.has(control.caseId));
-    assert.ok(typeof control.file==='string'&&/^packages\/engine\/dist\/(?:web|rendering)\/[A-Za-z0-9]+\.js$/.test(control.file),'control must alter a product emission');
+    assert.ok(typeof control.file==='string'&&/^packages\/engine\/dist\/(?:web|rendering)\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9]+\.js$/.test(control.file),'control must alter a product emission');
     assert.ok(typeof control.from==='string'&&control.from.length>0&&typeof control.to==='string'&&control.to!==control.from);
     const witness=negatives.get(control.id),def=manifest.cases.find(row=>row.id===control.caseId);
     assert.equal(witness.caseId,control.caseId);assert.equal(witness.pointId,control.pointId);
@@ -132,7 +134,7 @@ export async function main(args){
     const altered=Buffer.from(text.replace(control.from,control.to));
     assert.deepEqual({bytes:altered.length,sha256:hash(altered)},control.changed,'reviewed changed emitted identity');
     assert.deepEqual(altered,input.mutants.get(control.id),'exact reviewed mutant bytes');
-    assert.deepEqual(literalImports(altered.toString('utf8')),literalImports(text),'unchanged import graph');
+    assert.deepEqual(literalImports(altered.toString('utf8'),input.privateAliases),literalImports(text,input.privateAliases),'unchanged import graph');
     return {control,original,altered};
   });
   for(const owner of [core,input.owners.repository,input.owners['robust-predicates']]){
@@ -221,7 +223,10 @@ export async function main(args){
           {def,pages:input.manifest.pages,regions:input.manifest.regions}));
         assert.equal(observations.length,1,'one retained native observation');
         assert.equal(native.status,'COMPLETE');assert.equal(native.caseId,def.id);
-        assert.equal(native.cleanup.hostClosed,true);assert.equal(native.contextAcquired,true);
+        if(def.world3d){assert.equal(native.kind,'world3d');assert.equal(native.cleanup.resourcesDisposed,true);
+          assert.equal(native.cleanup.rendererDisposed,true);assert.deepEqual(native.rendererContextLost,[]);assert.deepEqual(native.glErrors,[]);}
+        else assert.equal(native.cleanup.hostClosed,true);
+        assert.equal(native.contextAcquired,true);
         assert.deepEqual(native.cleanup.failures,[]);assert.deepEqual(native.contextEvents,[]);
         assert.deepEqual(errors,[]);input.verifyStable();
       }catch(error){primary=error;}

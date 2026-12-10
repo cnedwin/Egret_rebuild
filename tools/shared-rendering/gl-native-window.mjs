@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser-only full30 GL adaptation of the preserved shared native fixture.
-// All rendering, capture, assets and readback use genuine public SDK entries.
+// All rendering, capture, assets and readback use genuine public SDK entries. The 2D cases use the shared
+// WebGL2 Host. The G cases use the World3D WebGL2 renderer through its two public entries, loaded only by those cases.
 import * as sdk from '@egret/engine';
 import * as webgl2 from '@egret/engine/webgl2';
-import * as scene3d from '@egret/engine/scene3d';
-import * as sceneWebgl2 from '@egret/engine/webgl2/scene3d';
 
 const PROFILE = 'egret.shared-frame2d/1';
 const OPERATION_MS = 60000, TOTAL_MS = 90000, MAX_EVENTS = 128;
@@ -29,11 +28,6 @@ function sharedStatus(host) {
   return {host: hostStatus(host), pendingGeometryBytes: value.pendingGeometryBytes,
     pendingColorBytes: value.pendingColorBytes, pendingCanonicalBytes: value.pendingCanonicalBytes,
     retention: {...value.retention}};
-}
-function sceneStatus(host) {
-  const value=host.getSceneStatus();
-  return {host:hostStatus(host),pendingSceneBytes:value.pendingSceneBytes,
-    pendingUniformBytes:value.pendingUniformBytes,pendingDepthBytes:value.pendingDepthBytes};
 }
 const byteTuple = value => Array.isArray(value) && value.length === 4
   && value.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255);
@@ -75,6 +69,22 @@ async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
 }
+// The unmasked renderer names the GPU and driver the pixels come from. A software rasterizer, or a browser that does
+// not say, is the GL counterpart of a WebGPU fallback adapter: the case is unsupported, never a pass.
+const SOFTWARE_RENDERER = /SwiftShader|Basic Render Driver|llvmpipe|softpipe/i;
+function nativeRenderer(gl) {
+  const extension = gl.getExtension('WEBGL_debug_renderer_info');
+  if (!extension) return null;
+  return {vendor: String(gl.getParameter(extension.UNMASKED_VENDOR_WEBGL)),
+    renderer: String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL))};
+}
+function softwareRenderer(report) {
+  const native = report.context?.unmasked;
+  if (native && !SOFTWARE_RENDERER.test(native.renderer)) return false;
+  report.status = 'UNSUPPORTED';
+  report.capability = native ? 'software WebGL renderer: ' + native.renderer : 'unmasked WebGL renderer unavailable';
+  return true;
+}
 function uniqueRows(rows, maximum, name) {
   requireValue(Array.isArray(rows) && rows.length <= maximum, name + '_COUNT');
   const result = new Map();
@@ -87,6 +97,7 @@ function uniqueRows(rows, maximum, name) {
 
 /** One fresh real canvas context, one genuine SDK frame, one retained observation. */
 export async function runSharedNativeCase(def, pages, regions) {
+  if (def?.world3d) return runWorld3DCase(def);
   const started = performance.now(), operationDeadline = started + OPERATION_MS, cleanupDeadline = started + TOTAL_MS;
   const report = {caseId: def?.id, status: 'INCOMPLETE', contextAcquired: false, failure: null,
     context: null, contextEvents: [],
@@ -145,7 +156,7 @@ export async function runSharedNativeCase(def, pages, regions) {
       cssWidth: rect.width, cssHeight: rect.height, innerWidth, innerHeight};
     requireValue(typeof globalThis.__retainSharedObservation === 'function', 'NATIVE_COLLECTOR_BINDING_MISSING');
     canvas.addEventListener('webglcontextlost', contextLost);
-    const factory = def.scene ? sceneWebgl2.createSharedSceneWebGL2Host : webgl2.createSharedWebGL2Host;
+    const factory = webgl2.createSharedWebGL2Host;
     requireValue(typeof factory === 'function', 'SHARED_HOST_FACTORY_MISSING');
     host = factory({canvas, pixelRatio: 1, outputAlpha: def.outputAlpha,
       enableReadback: true, onDiagnostic: value => record(report.hostDiagnostics, {code: value.code, serial: value.serial, phase: value.phase, severity: value.severity, cause: fault(value.cause)})});
@@ -161,8 +172,10 @@ export async function runSharedNativeCase(def, pages, regions) {
     report.contextAcquired = true;
     report.context = {version:gl.getParameter(gl.VERSION), shadingLanguage:gl.getParameter(gl.SHADING_LANGUAGE_VERSION),
       vendor:gl.getParameter(gl.VENDOR), renderer:gl.getParameter(gl.RENDERER), attributes:gl.getContextAttributes(),
-      drawingBufferColorSpace:gl.drawingBufferColorSpace ?? null, alignment:gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)};
+      drawingBufferColorSpace:gl.drawingBufferColorSpace ?? null, alignment:gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT),
+      unmasked:nativeRenderer(gl)};
     requireValue(gl.getError() === gl.NO_ERROR, 'ENVIRONMENT_QUERY_ERROR');
+    if (softwareRenderer(report)) return report;
     requireValue(engine instanceof sdk.Engine && engine.stage instanceof sdk.Stage, 'GENUINE_ENGINE_STAGE');
     scope = engine.createScope();
     const pageDefs = uniqueRows(pages, 256, 'PAGE'), regionDefs = uniqueRows(regions, 256, 'REGION');
@@ -242,17 +255,9 @@ export async function runSharedNativeCase(def, pages, regions) {
     }
     const frameOptions = {width: 256, height: 256, clearColor: def.clearColor,
       clearAlpha: def.clearAlpha, outputAlpha: def.outputAlpha};
-    let scene;
-    if (def.scene) {
-      requireValue(def.outputAlpha === 'opaque', 'SCENE_OUTPUT_ALPHA');
-      scene = scene3d.createSceneFrame3D({projection:{...def.scene.projection},draws:def.scene.draws.map(draw=>({
-        geometry:scene3d.createMeshGeometry3D({positions:draw.geometry.positions,colors:draw.geometry.colors,indices:draw.geometry.indices}),
-        modelView:scene3d.createMatrix4(draw.modelView),
-      }))});
-    }
+    // The public ticket targets the next accepted submission, so reserve before rendering.
     const ticket = observed(host.requestReadback());
-    const frame = scene ? engine.captureSharedFrame(frameOptions) : engine.renderSharedFrame(frameOptions);
-    if (scene) host.renderSceneSharedFrame(scene, frame);
+    const frame = engine.renderSharedFrame(frameOptions);
     report.frame = {frameId: frame.frameId, profile: frame.profile, width: frame.width, height: frame.height,
       outputAlpha: frame.outputAlpha, commands: frame.commands.length, pages: frame.pages.length,
       regions: frame.regions.length, materials: frame.materials.length, geometries: frame.geometries.length};
@@ -272,10 +277,7 @@ export async function runSharedNativeCase(def, pages, regions) {
       && shared.retention.unknownNativeBytes === 0 && shared.retention.unknownNativeObjects === 0
       && shared.retention.unknownBytes === 0 && shared.retention.unknownEntries === 0
       && shared.retention.reservedBytes === 0 && shared.retention.reservedEntries === 0, 'UNKNOWN_OR_PENDING_NATIVE_OWNERS');
-    const sceneIdle=scene?sceneStatus(host):undefined;
-    if(sceneIdle)requireValue(sceneIdle.pendingSceneBytes===0&&sceneIdle.pendingUniformBytes===0
-      &&sceneIdle.pendingDepthBytes===0,'SCENE_IDLE_UNPROVEN');
-    report.beforeObservation = {hostStatus:status,sharedStatus:shared,...(sceneIdle?{sceneStatus:sceneIdle}:{})};
+    report.beforeObservation = {hostStatus: status, sharedStatus: shared};
     const {width, height, format, sourceFormat, colorSpace, alphaMode, serial, frameId} = readback;
     await bounded('retain observation', globalThis.__retainSharedObservation({caseId: def.id,
       readback: {width, height, format, sourceFormat, colorSpace, alphaMode, serial, frameId,
@@ -307,11 +309,8 @@ export async function runSharedNativeCase(def, pages, regions) {
       try {
         report.cleanup.hostStatus = hostStatus(host);
         report.cleanup.sharedStatus = sharedStatus(host);
-        if(def.scene)report.cleanup.sceneStatus=sceneStatus(host);
-        const sceneClosed=report.cleanup.sceneStatus;
         const s = report.cleanup.hostStatus, shared = report.cleanup.sharedStatus;
-        report.cleanup.hostClosed = (!sceneClosed||sceneClosed.pendingSceneBytes===0&&sceneClosed.pendingUniformBytes===0&&sceneClosed.pendingDepthBytes===0)
-          && Object.values(shared.retention).every(value => value === 0)
+        report.cleanup.hostClosed = Object.values(shared.retention).every(value => value === 0)
           && s.state === 'closed' && s.cleanupOutcome === 'safe'
           && s.pendingFrames === 0 && s.pendingUploadBytes === 0 && s.pendingReadbackBytes === 0
           && shared.pendingGeometryBytes === 0 && shared.pendingColorBytes === 0 && shared.pendingCanonicalBytes === 0;
@@ -332,6 +331,179 @@ export async function runSharedNativeCase(def, pages, regions) {
       || report.cleanup.pendingActors.length || report.cleanup.failures.length
       || report.contextEvents.length || report.hostDiagnostics.length
       || report.engineDiagnostics.length || report.overflow)) report.status = 'INCOMPLETE';
+    report.elapsedMs = performance.now() - started;
+  }
+  return report;
+}
+
+const finiteList = (value, length) => Array.isArray(value) && value.length === length && value.every(Number.isFinite);
+function world3dDefinition(def) {
+  const w = def?.world3d;
+  requireValue(def && def.width === 256 && def.height === 256 && def.outputAlpha === 'opaque'
+    && Array.isArray(def.draws) && def.draws.length === 0, 'WORLD3D_CASE_SURFACE');
+  requireValue(w && w.renderer?.toneMapping === 'none' && w.renderer.exposure === 1 && w.renderer.antialias === false
+    && w.renderer.target?.width === 256 && w.renderer.target.height === 256 && w.renderer.target.format === 'rgba8'
+    && w.renderer.target.depth === true && finiteList(w.background, 3)
+    && w.camera?.kind === 'orthographic' && [w.camera.height, w.camera.aspect, w.camera.near, w.camera.far].every(Number.isFinite)
+    && w.material?.shading === 'unlit' && w.material.vertexColors === true && w.material.side === 'double', 'WORLD3D_CASE_SETTINGS');
+  requireValue(Array.isArray(w.meshes) && w.meshes.length === 2 && w.meshes.every(mesh => typeof mesh.id === 'string'
+    && finiteList(mesh.positions, 9) && finiteList(mesh.linearColors, 9) && Array.isArray(mesh.indices)
+    && mesh.indices.length === 3 && Number.isInteger(mesh.renderOrder)), 'WORLD3D_CASE_MESHES');
+  requireValue(Array.isArray(w.layers) && w.layers.length <= 3 && w.layers.every(layer => typeof layer.id === 'string'
+    && byteTuple(layer.rgba) && Number.isFinite(layer.opacity) && Number.isInteger(layer.renderOrder)), 'WORLD3D_CASE_LAYERS');
+  return w;
+}
+
+/**
+ * One fresh canvas whose WebGL2 context the World3D WebGL2 renderer creates, one render-target readback.
+ * The scene, camera, material, meshes and screen layers are those of the shared WebGPU G cases.
+ */
+async function runWorld3DCase(def) {
+  const started = performance.now(), operationDeadline = started + OPERATION_MS, cleanupDeadline = started + TOTAL_MS;
+  const report = {caseId: def?.id, kind: 'world3d', status: 'INCOMPLETE', contextAcquired: false, failure: null,
+    context: null, contextEvents: [], rendererContextLost: [], glErrors: [],
+    overflow: false, observationRetained: false, inputs: {meshes: [], layers: []}, render: null, beforeObservation: null,
+    environment: {userAgent: navigator.userAgent, platform: navigator.platform,
+      browserDPR: globalThis.devicePixelRatio, isSecureContext: globalThis.isSecureContext},
+    cleanup: {resourcesDisposed: false, rendererDisposed: false, failures: [], pendingActors: [], resources: []}};
+  let renderer, canvas, gl;
+  const pending = new Map(), owned = [];
+  let actorOrdinal = 0;
+  const record = (list, row) => {
+    if (list.length >= MAX_EVENTS) report.overflow = true;
+    else list.push(row);
+  };
+  const cleanupFailure = (label, cause) => record(report.cleanup.failures, {label, ...fault(cause)});
+  function track(label, promise) {
+    const id = ++actorOrdinal, value = Promise.resolve(promise);
+    pending.set(id, {label, value});
+    observed(value.then(() => pending.delete(id), () => pending.delete(id)));
+    return observed(value);
+  }
+  async function bounded(label, promise, deadline = operationDeadline) {
+    const value = track(label, promise);
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error('DEADLINE:' + label);
+    let timer;
+    try {
+      return await Promise.race([value, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DEADLINE:' + label)), remaining);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+  const own = (label, value, disposed = () => value.isDisposed) => { owned.push({label, value, disposed}); return value; };
+  const contextEvent = event => record(report.contextEvents, {event: event.type, at: performance.now()});
+  // A GL error flag left by any call is read once and cleared; a case passes only when none was raised.
+  function readErrors(label) {
+    if (!gl) return;
+    for (let count = 0; count < 8; count++) {
+      const code = gl.getError();
+      if (code === gl.NO_ERROR) return;
+      record(report.glErrors, {label, code});
+    }
+  }
+  function disposeRenderer() {
+    if (!renderer || report.cleanup.rendererDisposed) return;
+    try { renderer.dispose(); report.cleanup.rendererDisposed = true; }
+    catch (cause) { cleanupFailure('renderer.dispose', cause); }
+  }
+  try {
+    const w = world3dDefinition(def);
+    canvas = document.getElementById('shared');
+    requireValue(canvas instanceof HTMLCanvasElement && canvas.width === 256 && canvas.height === 256, 'CANVAS_BACKING');
+    const rect = canvas.getBoundingClientRect();
+    requireValue(rect.width === 256 && rect.height === 256 && innerWidth === 256 && innerHeight === 256
+      && Number.isFinite(devicePixelRatio) && devicePixelRatio > 0, 'CANVAS_CSS');
+    report.environment.surface = {width: canvas.width, height: canvas.height,
+      cssWidth: rect.width, cssHeight: rect.height, innerWidth, innerHeight};
+    requireValue(typeof globalThis.__retainSharedObservation === 'function', 'NATIVE_COLLECTOR_BINDING_MISSING');
+    canvas.addEventListener('webglcontextlost', contextEvent);
+    canvas.addEventListener('webglcontextrestored', contextEvent);
+    const [core, backend] = await bounded('world3d entries',
+      Promise.all([import('@egret/engine/world3d'), import('@egret/engine/webgl2/world3d')]));
+    requireValue(typeof backend.createWebGL2Renderer3D === 'function' && typeof core.createScreenLayer3D === 'function'
+      && typeof core.createOrthographicCamera3D === 'function', 'WORLD3D_ENTRY');
+    // The renderer creates the canvas context itself; the case reads the same context for its record and errors.
+    renderer = backend.createWebGL2Renderer3D({canvas, antialias: w.renderer.antialias,
+      toneMapping: w.renderer.toneMapping, exposure: w.renderer.exposure,
+      onContextLost: () => record(report.rendererContextLost, 'lost'),
+      onContextRestored: () => record(report.rendererContextLost, 'restored')});
+    requireValue(renderer instanceof backend.WebGL2Renderer3D && renderer.canvas === canvas && !renderer.isContextLost,
+      'WORLD3D_RENDERER');
+    gl = canvas.getContext('webgl2');
+    requireValue(gl && !gl.isContextLost(), 'REAL_CONTEXT_UNAVAILABLE');
+    report.contextAcquired = true;
+    report.context = {version: gl.getParameter(gl.VERSION), shadingLanguage: gl.getParameter(gl.SHADING_LANGUAGE_VERSION),
+      vendor: gl.getParameter(gl.VENDOR), renderer: gl.getParameter(gl.RENDERER), attributes: gl.getContextAttributes(),
+      drawingBufferColorSpace: gl.drawingBufferColorSpace ?? null, unmasked: nativeRenderer(gl)};
+    readErrors('environment');
+    if (softwareRenderer(report)) return report;
+    const scene = new core.Scene3D();
+    scene.background = [...w.background];
+    const camera = core.createOrthographicCamera3D({height: w.camera.height, aspect: w.camera.aspect,
+      near: w.camera.near, far: w.camera.far});
+    const material = own('material', core.createUnlitMaterial3D({vertexColors: w.material.vertexColors, side: w.material.side}));
+    for (const mesh of w.meshes) {
+      const geometry = own('geometry:' + mesh.id, core.createGeometry3D({positions: mesh.positions,
+        colors: mesh.linearColors, indices: mesh.indices}));
+      const node = new core.Mesh3D(geometry, material);
+      node.name = mesh.id;
+      node.renderOrder = mesh.renderOrder;
+      scene.addChild(node);
+      report.inputs.meshes.push({id: mesh.id, vertices: mesh.positions.length / 3, renderOrder: mesh.renderOrder});
+    }
+    for (const layer of w.layers) {
+      const value = core.createScreenLayer3D({width: 1, height: 1, data: new Uint8Array(layer.rgba)}, {opacity: layer.opacity});
+      own('layer:' + layer.id, value, () => value.texture.isDisposed && value.material.isDisposed);
+      value.renderOrder = layer.renderOrder;
+      scene.addChild(value);
+      report.inputs.layers.push({id: layer.id, rgba: [...layer.rgba], opacity: layer.opacity, renderOrder: layer.renderOrder});
+    }
+    const target = own('target', new core.RenderTarget3D(w.renderer.target.width, w.renderer.target.height,
+      {format: w.renderer.target.format, depth: w.renderer.target.depth}));
+    requireValue(renderer.render(scene, camera, target) === true, 'WORLD3D_TARGET_RENDER');
+    const targetInfo = {...renderer.info};
+    const bytes = await bounded('readRenderTargetPixels', renderer.readRenderTargetPixels(target));
+    requireValue(bytes instanceof Uint8Array && bytes.length === 262144, 'WORLD3D_READBACK');
+    // The same scene also goes to the canvas, so the retained screenshots show it. They are not a numeric reference.
+    requireValue(renderer.render(scene, camera) === true, 'WORLD3D_CANVAS_RENDER');
+    readErrors('render');
+    report.render = {target: {...w.renderer.target}, targetInfo, canvasInfo: {...renderer.info}};
+    report.beforeObservation = {rendererContextLost: report.rendererContextLost.length,
+      contextEvents: report.contextEvents.length, glErrors: report.glErrors.length};
+    requireValue(report.rendererContextLost.length === 0 && report.contextEvents.length === 0
+      && report.glErrors.length === 0 && !renderer.isContextLost, 'WORLD3D_NATIVE_ERROR');
+    // The rgba8 target stores SRGB8_ALPHA8: linear writes are encoded per write, read back as the stored codes.
+    await bounded('retain observation', globalThis.__retainSharedObservation({caseId: def.id,
+      readback: {width: 256, height: 256, format: 'rgba8unorm', sourceFormat: 'srgb8-alpha8', colorSpace: 'srgb',
+        alphaMode: 'opaque', renderFrame: targetInfo.frame, bytes: Array.from(bytes)}}));
+    report.observationRetained = true;
+    report.status = 'COMPLETE';
+  } catch (cause) { report.failure = fault(cause); report.status = 'INCOMPLETE'; }
+  finally {
+    for (const row of owned) {
+      try { row.value.dispose(); } catch (cause) { cleanupFailure('dispose:' + row.label, cause); }
+      let disposed = false;
+      try { disposed = row.disposed() === true; } catch (cause) { cleanupFailure('disposed:' + row.label, cause); }
+      report.cleanup.resources.push({label: row.label, disposed});
+    }
+    report.cleanup.resourcesDisposed = report.cleanup.resources.every(row => row.disposed);
+    disposeRenderer();
+    try {
+      while (pending.size && performance.now() < cleanupDeadline) {
+        await bounded('settle prior actors', Promise.allSettled([...pending.values()].map(row => row.value)), cleanupDeadline);
+      }
+    } catch (cause) { cleanupFailure('settle prior actors', cause); }
+    try { readErrors('cleanup'); } catch (cause) { cleanupFailure('gl.getError', cause); }
+    report.cleanup.pendingActors = [...pending.values()].map(row => row.label);
+    if (canvas) {
+      canvas.removeEventListener('webglcontextlost', contextEvent);
+      canvas.removeEventListener('webglcontextrestored', contextEvent);
+    }
+    if (report.status === 'COMPLETE' && (!report.observationRetained || !report.cleanup.resourcesDisposed
+      || !report.cleanup.rendererDisposed || !report.contextAcquired || report.cleanup.pendingActors.length
+      || report.cleanup.failures.length || report.contextEvents.length || report.rendererContextLost.length
+      || report.glErrors.length || report.overflow)) report.status = 'INCOMPLETE';
     report.elapsedMs = performance.now() - started;
   }
   return report;

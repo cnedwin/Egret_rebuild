@@ -1,0 +1,1243 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "baseCommit": "5a09bc9a",
+  "sourceCommit": null,
+  "source": "The change that registers the shared-webgl2 suite, run from its working tree on base 5a09bc9a before it was committed. The input closure pin and the tool pins below identify the files the runs read; a later commit with the same bytes is the same input.",
+  "scope": "The shared WebGL2 pixel gate after its repair: 30 cases (the four G cases on the World3D WebGL2 renderer) and 11 assigned controls, 63 fresh browser contexts, run through tools/browser-verify.mjs --suite shared-webgl2 on the build of base 5a09bc9a. Not a lifetime, recovery, phone, other-device, performance or complete-engine acceptance.",
+  "environment": {
+    "os": "Windows 11 x64",
+    "browser": "Installed Microsoft Edge 158.0.4370.61, default headless launch without extra flags",
+    "node": "v26.7.0",
+    "playwright": "1.65.2",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "toolPins": [
+    {
+      "path": "tools/shared-rendering/gl-native-window.mjs",
+      "bytes": 32159,
+      "sha256": "733b52af5345e4447fdf7fdf892f042f85ce44bf138ff7e441e4c72e4f4efb19"
+    },
+    {
+      "path": "tools/shared-rendering/gl-native-source.mjs",
+      "bytes": 11031,
+      "sha256": "d8df7914a2baf52d665d02607cf7bb0296ac14a8e6aebf726c8379a540c9d0a0"
+    },
+    {
+      "path": "tools/shared-rendering/gl-collector.mjs",
+      "bytes": 23136,
+      "sha256": "7c751ca2a583f81db97b5a7f844878507762752a317909c34d52b932799e8ed6"
+    },
+    {
+      "path": "tools/shared-rendering/gl-native-controls.json",
+      "bytes": 11536,
+      "sha256": "50617c9d4f83525b232febc5d1727cafc43d8aa48b7d981cae7fe71b78180799"
+    },
+    {
+      "path": "tools/shared-rendering/native-cases.json",
+      "bytes": 1268356,
+      "sha256": "9eba86efb6c2b80554c3498c7d60ae33ba2405f229a17f89c5039996289524ee"
+    },
+    {
+      "path": "tools/shared-rendering/oracle.mjs",
+      "bytes": 10067,
+      "sha256": "ce8b09c836f548a3be7524d32e2d75f50eda53615b9658cd0ce47f75c5a8de31"
+    }
+  ],
+  "runs": [
+    {
+      "label": "first",
+      "note": "First run through tools/browser-verify.mjs, with the same input closure as the final run.",
+      "suite": "shared-webgl2",
+      "status": "PASS",
+      "completion": {
+        "status": "PASS",
+        "browser": "158.0.4370.61",
+        "playwright": "1.65.2"
+      },
+      "completionError": null,
+      "node": "v26.7.0",
+      "playwright": "1.65.2",
+      "started": "2026-12-10T11:43:40.609Z",
+      "finished": "2026-12-10T11:45:37.352Z",
+      "exitCode": 0,
+      "stable": true,
+      "inputs": [
+        {
+          "path": "tools/browser-verify.mjs",
+          "bytes": 43962,
+          "sha256": "5702eb9250bff01d0fc18ff142c56d56b0d1af97354cb7d8525ad3aa913e1002"
+        },
+        {
+          "path": "tools/browser-tool-matrix.json",
+          "bytes": 591,
+          "sha256": "84bfa3675b2bc5cc81f36ad2fc65f5530d141a131c9d12f28a82cea1f79339e6"
+        },
+        {
+          "path": "tools/lib/tool-versions.mjs",
+          "bytes": 4983,
+          "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+        },
+        {
+          "path": "tools/verify-shared-webgl2.mjs",
+          "bytes": 219,
+          "sha256": "996b771195dd30bd20ef3f113f2845db16825b16f4b7fbb6d68e1f123cc9dca6"
+        }
+      ],
+      "browser": "158.0.4370.61",
+      "launch": {
+        "channel": "msedge",
+        "headless": true,
+        "additionalFlags": [],
+        "deviceScaleFactor": 1
+      },
+      "counts": {
+        "cases": 30,
+        "points": 321,
+        "channels": 1236,
+        "bleeds": 104,
+        "controls": 11
+      },
+      "runs": 63,
+      "requests": 9457,
+      "inputClosure": {
+        "name": "input-closure.json",
+        "bytes": 488316,
+        "sha256": "252cd945c3ce7727f325f9ab2107382714a12815c2cc8d3854688221e5b0dbec"
+      },
+      "renderer": {
+        "vendor": "Google Inc. (NVIDIA)",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      },
+      "cases": [
+        {
+          "id": "A00-endpoints",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "aae483b3bf3a413441a0bc3b8a2fdc9457de690c6214c6bf80a1df1ac8b4f08c"
+        },
+        {
+          "id": "A01-alpha-flat",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "8a129999c3c0e2cc5b6fdd8471b456f6d928639c30ce86ac164d9b82a27c1970"
+        },
+        {
+          "id": "A02-alpha-opaque",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "3dcb944fd923ed81cd03773d93a9f408bf401488ad33c462477d7fa1f4587870"
+        },
+        {
+          "id": "B00-black-white",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "4d630693e2f29ced06aa3d53b958687752af1e632a838ef96a1f9472df1e8181"
+        },
+        {
+          "id": "B01-nongray-equal-alpha",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "14307709d95e799de88106a919f140bfcfd81634c2ff603d4b90d7de6e6c4c2c"
+        },
+        {
+          "id": "B02-nongray-vary-alpha",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "acc6a772ff0428d4438dc5f8406e65b9333984198d4e3c19d0d31c7c22e1b901"
+        },
+        {
+          "id": "B03-two-color-alpha",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "cc66ef1f3cee7789e0364e5c9c5d255596c7978e09f06a4ed255cac9adaa238d"
+        },
+        {
+          "id": "C00-singleton-trim",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "0d56b609de03ce45282179a85aacc9d4ecd96d1593ef1e4506da4479a2f1100b"
+        },
+        {
+          "id": "C01-one-by-five",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7a9378bd6f20229e0f11c522bbf69717c1b4dcb798f21047c4308af4add17ccf"
+        },
+        {
+          "id": "C02-odd-all-rotations",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "4a48e74e5c43ed76bf3252e64a4aac13ecda9fb59fd9ef2780ccc996d27c38ea"
+        },
+        {
+          "id": "C03-opposite-contact",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "b3ec47f18d3b4aede6867be03e58e8690b7029423ad23564ccbe9bfddceae49c"
+        },
+        {
+          "id": "D00-domain-choice",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "85980b247cb9144eeff8e39dbe17cb3f74e947ed66b67db20b1241498a808478"
+        },
+        {
+          "id": "D01-address-seams",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "9f7f87ffa6ba4a2ca10ac1b0082e18d2580fcfe110ab4077048b73f19320b76b"
+        },
+        {
+          "id": "D02-nearest-floor",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7cb86b690c3fa39b6996efa623e26584cbe701c39aed55f84a0f603aaf0a03d3"
+        },
+        {
+          "id": "E00-region-interpolation",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "d259119975b597dc9306942d116ae021511d29e3e2a65a435d7810e4bf7c4187"
+        },
+        {
+          "id": "E01-page-seam-interpolation",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "f9423e2224ed6d65132b967847de8dd8b72fd9b56538459fd74510b54ab480ab"
+        },
+        {
+          "id": "E02-nine-slice-seams",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "2e394996548adb257c0ce31ac837153b23545a68dbc0099d8dd3f4231487bee2"
+        },
+        {
+          "id": "E03-nine-slice-zero-center",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "81d51b6101378ff7da42941679057c90085392696e4000d3b2a9987bd3236ff3"
+        },
+        {
+          "id": "E04-clip-coverage",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "d8e93a0be6bd0a1c5f33475cb5c3f727b7db8677d67a67a757f926955bfa1d2a"
+        },
+        {
+          "id": "F00-blends-transparent",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "dbab4f9d3d7b710db1076018549d9bb48feb36199376ec6c76f9ae57041eaf9c"
+        },
+        {
+          "id": "F01-blends-opaque",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "813bc70ffaa0d33e54ef4413dc5f5fe89ef0dea647a116a0a251d066e42cae7c"
+        },
+        {
+          "id": "F02-order-and-factor",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7b8f86b44d6ac62cc1519f2cad7590f4eb2b5881a5fd578cc1530d2a3e515834"
+        },
+        {
+          "id": "F03-mixed-opaque",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "3410c1393482c2302cb90e43bd2ff74c662aee37e0ebdace62ae969a461cce10"
+        },
+        {
+          "id": "G00-world3d-layers0",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "9402aaca288088610dc388142d9936e174c727f5e4d14d277e3b3efb231f7808"
+        },
+        {
+          "id": "G01-world3d-layers1",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "acccce245ebde95a6a36dd75457178a447e18b429c5941ac8eb8993a53c710d4"
+        },
+        {
+          "id": "G02-world3d-layers2",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "96339b935c1db38498e728c01dd05041e38055f3815081a9298e1d70d81c7b8f"
+        },
+        {
+          "id": "G03-world3d-layers3",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "ddcc7765f576a5489fba35eb0fe47e7c13b9c421abf93163ffceffac0a4e6966"
+        },
+        {
+          "id": "H00-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        },
+        {
+          "id": "H01-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        },
+        {
+          "id": "H02-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        }
+      ],
+      "controls": [
+        {
+          "id": "N01-encoded-average",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 31127,
+            "sha256": "371eb25eda839fec66417549bdea582de71f0a39a38420cc262d220bfe402e44"
+          },
+          "witness": "wx0.5-wy0.5",
+          "channel": 0,
+          "observed": [
+            128,
+            128,
+            128,
+            255
+          ],
+          "expectedWrongRGBA": [
+            128,
+            128,
+            128,
+            255
+          ],
+          "observedDifference": 60,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N02-missing-source-decode",
+          "file": "packages/engine/dist/rendering/sharedColor2D.js",
+          "original": {
+            "bytes": 9764,
+            "sha256": "08151168dc00eb51a08fdfee8e4fee22806fe28be454d479d631df84b1e4332d"
+          },
+          "changed": {
+            "bytes": 9748,
+            "sha256": "34c67f64a8f8a1d69c61031a84d8498c5bb07eec3d95a66f9baaba7645c2cb65"
+          },
+          "witness": "nongray-a255",
+          "channel": 1,
+          "observed": [
+            99,
+            188,
+            241,
+            255
+          ],
+          "expectedWrongRGBA": [
+            99,
+            188,
+            241,
+            255
+          ],
+          "observedDifference": 60,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N03-missing-dark",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30352,
+            "sha256": "8940e9edbbebb5a4d9e26200fdbab764bdef266f3001be3563ac0374e1f18128"
+          },
+          "witness": "dark-only-black",
+          "channel": 0,
+          "observed": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expectedWrongRGBA": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "observedDifference": 255,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N04-double-pma",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30323,
+            "sha256": "d9b250a609400c58c7a37348f4003c0d606ac14165d31dc4e12dbaedac5e9fa0"
+          },
+          "witness": "white-a128",
+          "channel": 0,
+          "observed": [
+            94,
+            94,
+            94,
+            128
+          ],
+          "expectedWrongRGBA": [
+            94,
+            94,
+            94,
+            128
+          ],
+          "observedDifference": 33,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N05-no-trim-coverage",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30297,
+            "sha256": "9fc460b676fd293c553e3e19b0e747ce7356f266b890d01883492ac32470d5b2"
+          },
+          "witness": "single-bounded-left",
+          "channel": 3,
+          "observed": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expectedWrongRGBA": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "observedDifference": 127,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N06-page-clamp-for-region",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30269,
+            "sha256": "e4c2e403d2ff05bb2fb01af203660e9d32284554e6071799bdb3901898200aa0"
+          },
+          "witness": "H-16x16-bounded-left",
+          "channel": 2,
+          "observed": [
+            188,
+            0,
+            188,
+            255
+          ],
+          "expectedWrongRGBA": [
+            188,
+            0,
+            188,
+            255
+          ],
+          "observedDifference": 188,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N07-css-multiply",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30317,
+            "sha256": "0eab262d58382c9f632ad21845b477fbe50f76a6e49db238ba11b16578082fd4"
+          },
+          "witness": "factor-transparent-white",
+          "channel": 0,
+          "observed": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "expectedWrongRGBA": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "observedDifference": 255,
+          "tolerance": 3,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N08-skip-transparent-resolve",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30311,
+            "sha256": "cecb4c37587de8405c0e232e555eb1334d8f06a303fd2db49bad363c225e55c4"
+          },
+          "witness": "white-a128",
+          "channel": 0,
+          "observed": [
+            187,
+            187,
+            187,
+            128
+          ],
+          "expectedWrongRGBA": [
+            187,
+            187,
+            187,
+            128
+          ],
+          "observedDifference": 60,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N09-world3d-flat-vertex-color",
+          "file": "packages/engine/dist/web/world3d/shaders3D.js",
+          "original": {
+            "bytes": 39802,
+            "sha256": "84474be467b1f3c5d6a9d054a5415c401a7a64dae5536c8d9feb5553cd77ded0"
+          },
+          "changed": {
+            "bytes": 39922,
+            "sha256": "ac486259199713e7ffc7126af97c8ea7f531541f334932f2dd16abe06627f40c"
+          },
+          "witness": "p0",
+          "channel": 0,
+          "observed": [
+            32,
+            32,
+            128,
+            255
+          ],
+          "expectedWrongRGBA": [
+            32,
+            223,
+            64,
+            255
+          ],
+          "observedDifference": 91,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N10-GL-row-normalization-omitted",
+          "file": "packages/engine/dist/web/webgl2/WebGL2Host.js",
+          "original": {
+            "bytes": 124796,
+            "sha256": "fb491f0d0a94ab77c6b22fd62c79d0440f64d5feef9f8d33decc968ee697cc88"
+          },
+          "changed": {
+            "bytes": 124775,
+            "sha256": "3d957fcacf267f45873fffe082cf604dec046b9e179e5078f472f0b4a86ad61a"
+          },
+          "witness": "red",
+          "channel": 0,
+          "observed": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "expectedWrongRGBA": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "observedDifference": 255,
+          "tolerance": 0,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N11-painter-reorder",
+          "file": "packages/engine/dist/rendering/preparedSharedBatches2D.js",
+          "original": {
+            "bytes": 12185,
+            "sha256": "078eab3ac898b04ffa801fd8e2f71c3b5d4a5ee490e842a331e8fb8721907812"
+          },
+          "changed": {
+            "bytes": 12324,
+            "sha256": "e3de72cbb1c5e4ba81cb10c2b53780046ad9d748ff2295a1c36ce289445a1677"
+          },
+          "witness": "A-B-A",
+          "channel": 0,
+          "observed": [
+            153,
+            0,
+            174,
+            224
+          ],
+          "expectedWrongRGBA": [
+            153,
+            0,
+            174,
+            224
+          ],
+          "observedDifference": 39,
+          "tolerance": 3,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        }
+      ]
+    },
+    {
+      "label": "final",
+      "note": "Final run, after the AGENTS and contract documents were written and the push checks passed; no tool or product input changed between the two runs.",
+      "suite": "shared-webgl2",
+      "status": "PASS",
+      "completion": {
+        "status": "PASS",
+        "browser": "158.0.4370.61",
+        "playwright": "1.65.2"
+      },
+      "completionError": null,
+      "node": "v26.7.0",
+      "playwright": "1.65.2",
+      "started": "2026-12-10T11:49:22.513Z",
+      "finished": "2026-12-10T11:51:35.518Z",
+      "exitCode": 0,
+      "stable": true,
+      "inputs": [
+        {
+          "path": "tools/browser-verify.mjs",
+          "bytes": 43962,
+          "sha256": "5702eb9250bff01d0fc18ff142c56d56b0d1af97354cb7d8525ad3aa913e1002"
+        },
+        {
+          "path": "tools/browser-tool-matrix.json",
+          "bytes": 591,
+          "sha256": "84bfa3675b2bc5cc81f36ad2fc65f5530d141a131c9d12f28a82cea1f79339e6"
+        },
+        {
+          "path": "tools/lib/tool-versions.mjs",
+          "bytes": 4983,
+          "sha256": "36afb98bd64f6315eefec0ff61f6b9cd49fd40ba8c589370ecf61e5cf40bb9a0"
+        },
+        {
+          "path": "tools/verify-shared-webgl2.mjs",
+          "bytes": 219,
+          "sha256": "996b771195dd30bd20ef3f113f2845db16825b16f4b7fbb6d68e1f123cc9dca6"
+        }
+      ],
+      "browser": "158.0.4370.61",
+      "launch": {
+        "channel": "msedge",
+        "headless": true,
+        "additionalFlags": [],
+        "deviceScaleFactor": 1
+      },
+      "counts": {
+        "cases": 30,
+        "points": 321,
+        "channels": 1236,
+        "bleeds": 104,
+        "controls": 11
+      },
+      "runs": 63,
+      "requests": 9457,
+      "inputClosure": {
+        "name": "input-closure.json",
+        "bytes": 488316,
+        "sha256": "252cd945c3ce7727f325f9ab2107382714a12815c2cc8d3854688221e5b0dbec"
+      },
+      "renderer": {
+        "vendor": "Google Inc. (NVIDIA)",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      },
+      "cases": [
+        {
+          "id": "A00-endpoints",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "aae483b3bf3a413441a0bc3b8a2fdc9457de690c6214c6bf80a1df1ac8b4f08c"
+        },
+        {
+          "id": "A01-alpha-flat",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "8a129999c3c0e2cc5b6fdd8471b456f6d928639c30ce86ac164d9b82a27c1970"
+        },
+        {
+          "id": "A02-alpha-opaque",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "3dcb944fd923ed81cd03773d93a9f408bf401488ad33c462477d7fa1f4587870"
+        },
+        {
+          "id": "B00-black-white",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "4d630693e2f29ced06aa3d53b958687752af1e632a838ef96a1f9472df1e8181"
+        },
+        {
+          "id": "B01-nongray-equal-alpha",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "14307709d95e799de88106a919f140bfcfd81634c2ff603d4b90d7de6e6c4c2c"
+        },
+        {
+          "id": "B02-nongray-vary-alpha",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "acc6a772ff0428d4438dc5f8406e65b9333984198d4e3c19d0d31c7c22e1b901"
+        },
+        {
+          "id": "B03-two-color-alpha",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "cc66ef1f3cee7789e0364e5c9c5d255596c7978e09f06a4ed255cac9adaa238d"
+        },
+        {
+          "id": "C00-singleton-trim",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "0d56b609de03ce45282179a85aacc9d4ecd96d1593ef1e4506da4479a2f1100b"
+        },
+        {
+          "id": "C01-one-by-five",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7a9378bd6f20229e0f11c522bbf69717c1b4dcb798f21047c4308af4add17ccf"
+        },
+        {
+          "id": "C02-odd-all-rotations",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "4a48e74e5c43ed76bf3252e64a4aac13ecda9fb59fd9ef2780ccc996d27c38ea"
+        },
+        {
+          "id": "C03-opposite-contact",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "b3ec47f18d3b4aede6867be03e58e8690b7029423ad23564ccbe9bfddceae49c"
+        },
+        {
+          "id": "D00-domain-choice",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "85980b247cb9144eeff8e39dbe17cb3f74e947ed66b67db20b1241498a808478"
+        },
+        {
+          "id": "D01-address-seams",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "9f7f87ffa6ba4a2ca10ac1b0082e18d2580fcfe110ab4077048b73f19320b76b"
+        },
+        {
+          "id": "D02-nearest-floor",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7cb86b690c3fa39b6996efa623e26584cbe701c39aed55f84a0f603aaf0a03d3"
+        },
+        {
+          "id": "E00-region-interpolation",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "d259119975b597dc9306942d116ae021511d29e3e2a65a435d7810e4bf7c4187"
+        },
+        {
+          "id": "E01-page-seam-interpolation",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "f9423e2224ed6d65132b967847de8dd8b72fd9b56538459fd74510b54ab480ab"
+        },
+        {
+          "id": "E02-nine-slice-seams",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "2e394996548adb257c0ce31ac837153b23545a68dbc0099d8dd3f4231487bee2"
+        },
+        {
+          "id": "E03-nine-slice-zero-center",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "81d51b6101378ff7da42941679057c90085392696e4000d3b2a9987bd3236ff3"
+        },
+        {
+          "id": "E04-clip-coverage",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "d8e93a0be6bd0a1c5f33475cb5c3f727b7db8677d67a67a757f926955bfa1d2a"
+        },
+        {
+          "id": "F00-blends-transparent",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "dbab4f9d3d7b710db1076018549d9bb48feb36199376ec6c76f9ae57041eaf9c"
+        },
+        {
+          "id": "F01-blends-opaque",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "813bc70ffaa0d33e54ef4413dc5f5fe89ef0dea647a116a0a251d066e42cae7c"
+        },
+        {
+          "id": "F02-order-and-factor",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "7b8f86b44d6ac62cc1519f2cad7590f4eb2b5881a5fd578cc1530d2a3e515834"
+        },
+        {
+          "id": "F03-mixed-opaque",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "3410c1393482c2302cb90e43bd2ff74c662aee37e0ebdace62ae969a461cce10"
+        },
+        {
+          "id": "G00-world3d-layers0",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "9402aaca288088610dc388142d9936e174c727f5e4d14d277e3b3efb231f7808"
+        },
+        {
+          "id": "G01-world3d-layers1",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "acccce245ebde95a6a36dd75457178a447e18b429c5941ac8eb8993a53c710d4"
+        },
+        {
+          "id": "G02-world3d-layers2",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "96339b935c1db38498e728c01dd05041e38055f3815081a9298e1d70d81c7b8f"
+        },
+        {
+          "id": "G03-world3d-layers3",
+          "pass": true,
+          "worstDifference": 1,
+          "raw": "ddcc7765f576a5489fba35eb0fe47e7c13b9c421abf93163ffceffac0a4e6966"
+        },
+        {
+          "id": "H00-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        },
+        {
+          "id": "H01-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        },
+        {
+          "id": "H02-size-pair",
+          "pass": true,
+          "worstDifference": 0,
+          "raw": "42e50d0582e462483094baf022d8441ad70cc0364a2670f823c018f5dd6d3267"
+        }
+      ],
+      "controls": [
+        {
+          "id": "N01-encoded-average",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 31127,
+            "sha256": "371eb25eda839fec66417549bdea582de71f0a39a38420cc262d220bfe402e44"
+          },
+          "witness": "wx0.5-wy0.5",
+          "channel": 0,
+          "observed": [
+            128,
+            128,
+            128,
+            255
+          ],
+          "expectedWrongRGBA": [
+            128,
+            128,
+            128,
+            255
+          ],
+          "observedDifference": 60,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N02-missing-source-decode",
+          "file": "packages/engine/dist/rendering/sharedColor2D.js",
+          "original": {
+            "bytes": 9764,
+            "sha256": "08151168dc00eb51a08fdfee8e4fee22806fe28be454d479d631df84b1e4332d"
+          },
+          "changed": {
+            "bytes": 9748,
+            "sha256": "34c67f64a8f8a1d69c61031a84d8498c5bb07eec3d95a66f9baaba7645c2cb65"
+          },
+          "witness": "nongray-a255",
+          "channel": 1,
+          "observed": [
+            99,
+            188,
+            241,
+            255
+          ],
+          "expectedWrongRGBA": [
+            99,
+            188,
+            241,
+            255
+          ],
+          "observedDifference": 60,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N03-missing-dark",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30352,
+            "sha256": "8940e9edbbebb5a4d9e26200fdbab764bdef266f3001be3563ac0374e1f18128"
+          },
+          "witness": "dark-only-black",
+          "channel": 0,
+          "observed": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "expectedWrongRGBA": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "observedDifference": 255,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N04-double-pma",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30323,
+            "sha256": "d9b250a609400c58c7a37348f4003c0d606ac14165d31dc4e12dbaedac5e9fa0"
+          },
+          "witness": "white-a128",
+          "channel": 0,
+          "observed": [
+            94,
+            94,
+            94,
+            128
+          ],
+          "expectedWrongRGBA": [
+            94,
+            94,
+            94,
+            128
+          ],
+          "observedDifference": 33,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N05-no-trim-coverage",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30297,
+            "sha256": "9fc460b676fd293c553e3e19b0e747ce7356f266b890d01883492ac32470d5b2"
+          },
+          "witness": "single-bounded-left",
+          "channel": 3,
+          "observed": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "expectedWrongRGBA": [
+            255,
+            0,
+            0,
+            255
+          ],
+          "observedDifference": 127,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N06-page-clamp-for-region",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30269,
+            "sha256": "e4c2e403d2ff05bb2fb01af203660e9d32284554e6071799bdb3901898200aa0"
+          },
+          "witness": "H-16x16-bounded-left",
+          "channel": 2,
+          "observed": [
+            188,
+            0,
+            188,
+            255
+          ],
+          "expectedWrongRGBA": [
+            188,
+            0,
+            188,
+            255
+          ],
+          "observedDifference": 188,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N07-css-multiply",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30317,
+            "sha256": "0eab262d58382c9f632ad21845b477fbe50f76a6e49db238ba11b16578082fd4"
+          },
+          "witness": "factor-transparent-white",
+          "channel": 0,
+          "observed": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "expectedWrongRGBA": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "observedDifference": 255,
+          "tolerance": 3,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N08-skip-transparent-resolve",
+          "file": "packages/engine/dist/web/webgl2/sharedWebGL2Shaders.js",
+          "original": {
+            "bytes": 30319,
+            "sha256": "7b55a8fb21e1ea5aadc759f8c2d26c09ff17960467f7dd07be63b088157a9aea"
+          },
+          "changed": {
+            "bytes": 30311,
+            "sha256": "cecb4c37587de8405c0e232e555eb1334d8f06a303fd2db49bad363c225e55c4"
+          },
+          "witness": "white-a128",
+          "channel": 0,
+          "observed": [
+            187,
+            187,
+            187,
+            128
+          ],
+          "expectedWrongRGBA": [
+            187,
+            187,
+            187,
+            128
+          ],
+          "observedDifference": 60,
+          "tolerance": 1,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N09-world3d-flat-vertex-color",
+          "file": "packages/engine/dist/web/world3d/shaders3D.js",
+          "original": {
+            "bytes": 39802,
+            "sha256": "84474be467b1f3c5d6a9d054a5415c401a7a64dae5536c8d9feb5553cd77ded0"
+          },
+          "changed": {
+            "bytes": 39922,
+            "sha256": "ac486259199713e7ffc7126af97c8ea7f531541f334932f2dd16abe06627f40c"
+          },
+          "witness": "p0",
+          "channel": 0,
+          "observed": [
+            32,
+            32,
+            128,
+            255
+          ],
+          "expectedWrongRGBA": [
+            32,
+            223,
+            64,
+            255
+          ],
+          "observedDifference": 91,
+          "tolerance": 2,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N10-GL-row-normalization-omitted",
+          "file": "packages/engine/dist/web/webgl2/WebGL2Host.js",
+          "original": {
+            "bytes": 124796,
+            "sha256": "fb491f0d0a94ab77c6b22fd62c79d0440f64d5feef9f8d33decc968ee697cc88"
+          },
+          "changed": {
+            "bytes": 124775,
+            "sha256": "3d957fcacf267f45873fffe082cf604dec046b9e179e5078f472f0b4a86ad61a"
+          },
+          "witness": "red",
+          "channel": 0,
+          "observed": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "expectedWrongRGBA": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "observedDifference": 255,
+          "tolerance": 0,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        },
+        {
+          "id": "N11-painter-reorder",
+          "file": "packages/engine/dist/rendering/preparedSharedBatches2D.js",
+          "original": {
+            "bytes": 12185,
+            "sha256": "078eab3ac898b04ffa801fd8e2f71c3b5d4a5ee490e842a331e8fb8721907812"
+          },
+          "changed": {
+            "bytes": 12324,
+            "sha256": "e3de72cbb1c5e4ba81cb10c2b53780046ad9d748ff2295a1c36ce289445a1677"
+          },
+          "witness": "A-B-A",
+          "channel": 0,
+          "observed": [
+            153,
+            0,
+            174,
+            224
+          ],
+          "expectedWrongRGBA": [
+            153,
+            0,
+            174,
+            224
+          ],
+          "observedDifference": 39,
+          "tolerance": 3,
+          "baseline": true,
+          "assignedFailure": true,
+          "restored": true
+        }
+      ]
+    }
+  ],
+  "earlierRuns": [
+    {
+      "label": "trial",
+      "status": "PASS",
+      "note": "The collector run directly with node tools/verify-shared-webgl2.mjs before the cases recorded the unmasked renderer and before the suite had a completion reader; 63 runs, every control failed as assigned. Its input closure differs from the runs above only in the window module and the browser tool matrix, which did not yet list the suite."
+    }
+  ],
+  "findings": [
+    "Both runs through tools/browser-verify.mjs passed: 30 healthy cases, and for each of the eleven controls a healthy baseline, the assigned numeric failure and a healthy restoration. All 63 raw readbacks of the two runs are byte-identical.",
+    "Ten controls read exactly the value of their wrong model on their assigned point. N09 read [32,32,128,255] where the catalog model reads [32,223,64,255]: a WebGL2 context takes the last vertex of a triangle as provoking, the WebGPU control the first. The assigned red witness fails by 91 against a tolerance of 2 either way.",
+    "Every case drew on ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11), the hardware GPU, not a software rasterizer.",
+    "28 of the 30 full 256 x 256 readbacks are byte-identical to the shared WebGPU gate run of 2026-12-08 on main (verification/devices/browser-gates-world3d-20261208.json), including the four World3D G cases. B01-nongray-equal-alpha and B02-nongray-vary-alpha differ from it and pass within their tolerances.",
+    "The separate WebGL2 lifetime collector, tools/verify-shared-webgl2-lifetime.mjs, still imports the removed scene3d entries and was not run."
+  ]
+}

@@ -95,7 +95,7 @@ For current browser checks, install `playwright` and `playwright-core` of the sa
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>
 ```
 
-The wrapper exposes `shared-webgpu` and `resource-recovery` in `tools/browser-tool-matrix.json`. Consult the [recovery contract](resource-recovery-contract.md) for the fixed foreground schedule. The [evidence lane](evidence-lane.md) explains when an exact-byte historical result still applies. For affected World3D and native canvas input, use their [3D verifier](world3d.md#example-and-checks) and [text input example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.md). Desktop browser runs establish only their recorded backend, scene and device coverage.
+The wrapper exposes `shared-webgpu`, `shared-webgl2` and `resource-recovery` in `tools/browser-tool-matrix.json`. `shared-webgl2` runs the same thirty cases and eleven controls on the shared WebGL2 Host and the World3D WebGL2 renderer, as the [WebGL2 executor contract](webgl2-executor-contract.md#reproducing-the-finite-pixel-matrix) describes. Consult the [recovery contract](resource-recovery-contract.md) for the fixed foreground schedule. The [evidence lane](evidence-lane.md) explains when an exact-byte historical result still applies. For affected World3D and native canvas input, use their [3D verifier](world3d.md#example-and-checks) and [text input example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.md). Desktop browser runs establish only their recorded backend, scene and device coverage.
 
 ## Risk-selected local feedback
 
