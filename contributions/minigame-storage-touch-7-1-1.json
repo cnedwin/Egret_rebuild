@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/minigame-storage-touch-7-1-1.json",
+      "originRole": "First-party changelog entry for Egret 7.1.1 minigame storage and touch fixes: Play saves that skip writing what storage already holds, the WeChat adapter's kept list of storage keys and its safe area from wx.getWindowInfo, and Play's mouse button bitmasks that leave out the mouse events browsers send after a touch or a pen; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

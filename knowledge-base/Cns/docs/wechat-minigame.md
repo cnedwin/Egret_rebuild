@@ -15,7 +15,7 @@
 | 指针、鼠标和键盘事件 | 触摸变成舞台上的 `PointerEvent`，轻点之后还有一个 `click`。`wx.onKeyDown` 变成 `KeyboardEvent`。 |
 | `fetch`、`Image`、`new URL(x, import.meta.url)` | 包里的文件从包里读，其他地址走 `wx.request`。每个模块的 `import.meta.url` 指向它在 `https://game.local/` 下的文件。 |
 | `Blob`、`createImageBitmap` | 引擎从字节解码 PNG。字节先写成游戏自己在 `wx.env.USER_DATA_PATH` 下的文件，再作为图片载入。 |
-| `localStorage` | `wx` 存储，每个键加前缀 `ls:`。 |
+| `localStorage` | `wx` 存储，每个键加前缀 `ls:`。某个键是否存在，从 `wx.getStorageInfoSync` 给出的键列表判断；这个列表只取一次，游戏写入、删除或清空之后才再取。 |
 | `AudioContext` | `wx.createWebAudioContext()`，`decodeAudioData` 同时返回 Promise。 |
 | `visibilitychange` | `wx.onShow` 和 `wx.onHide`。 |
 | `navigator.wakeLock`，保持屏幕常亮 | 微信有 `wx.setKeepScreenOn` 时用它：有锁被持有期间屏幕保持常亮。隐藏的游戏得不到锁，已持有的锁会被释放；游戏重新显示时，Play 的 `game.keepAwake` 会再次请求。没有 `wx.setKeepScreenOn` 时就没有 `navigator.wakeLock`，`game.wakeLock` 读作 `'unavailable'`。`tests/native/wechat-keep-awake.test.mjs` 检查对 `wx` 的调用。 |
@@ -93,6 +93,8 @@ node tools/wechat/check-minigame.mjs <已安装的 Playwright index.mjs> <小游
 - 屏幕画布与 2D 画布；
 - 触摸变成指针事件，轻点变成点击；
 - 存储、包内文件、改名的图片和从字节解码；
+- 在游戏写入、删除或清空之前，存储的键列表只取一次；
+- 安全区 insets 来自 `wx.getWindowInfo`，没有这个接口的微信上来自 `wx.getSystemInfoSync`；
 - 帧下面画出的背景，以及绑回去的游戏 WebGL 状态；
 - 一个小游戏目录的导出，并在这个上下文里运行。
 
@@ -105,7 +107,7 @@ node tools/wechat/check-minigame.mjs <已安装的 Playwright index.mjs> <小游
 **限制。**
 
 - 游戏显示在画布上面的 HTML（菜单、文本框、浮层）不会画出来。只画舞台下面的背景。
-- 屏幕画布铺满窗口。形状不同的舞台会被拉伸，除非游戏用 `fit: 'expand'` 适配（见[把舞台适配到屏幕](screen-fit.md)），它按设计尺寸的缩放比铺满窗口；适配器把微信的 `safeArea` 当作页面的 insets 报告。两种情况下触摸位置都与画面一致。用 `expand` 时，`game.width` 和 `game.height` 仍是设计尺寸；`game.screen` 是整个窗口，它变化时会调用 `arrange`。在替身里以 390 × 844 运行，720 × 1280 的设计得到 720 × 1558 的舞台，`game.screen` 从 y = −139 开始；在 `arrange` 里按 `game.screen` 画的背景铺到了最上一行和最下一行。`game.pointer` 用设计单位，`localToGlobal` 用舞台单位：`game.toStage` 和 `game.fromStage` 在两者之间换算。
+- 屏幕画布铺满窗口。形状不同的舞台会被拉伸，除非游戏用 `fit: 'expand'` 适配（见[把舞台适配到屏幕](screen-fit.md)），它按设计尺寸的缩放比铺满窗口；适配器把微信的 `safeArea` 当作页面的 insets 报告，它从 `wx.getWindowInfo` 读取，没有这个接口的微信上从被它取代的 `wx.getSystemInfoSync` 读取。适配器启动时仍调用一次 `wx.getSystemInfoSync`，取窗口尺寸、像素比、语言和平台。两种情况下触摸位置都与画面一致。用 `expand` 时，`game.width` 和 `game.height` 仍是设计尺寸；`game.screen` 是整个窗口，它变化时会调用 `arrange`。在替身里以 390 × 844 运行，720 × 1280 的设计得到 720 × 1558 的舞台，`game.screen` 从 y = −139 开始；在 `arrange` 里按 `game.screen` 画的背景铺到了最上一行和最下一行。`game.pointer` 用设计单位，`localToGlobal` 用舞台单位：`game.toStage` 和 `game.fromStage` 在两者之间换算。
 - 小游戏没有 WebGPU。必须用 WebGPU 的游戏启动不了。
 
 ## 11 月 27 日真机补验

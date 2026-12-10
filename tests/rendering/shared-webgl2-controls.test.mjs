@@ -2062,3 +2062,134 @@ test('GL hardware sampling allocates SRGB8_ALPHA8 pages, compiles textureLod sha
     assert.throws(() => createSharedWebGL2Host({ canvas: glPorts().canvas, sampling: bad }), code('OPTIONS_INVALID'));
   }
 });
+
+// Break caught: build a program that repeats a region when the Host starts, draw a repeating region with a program that
+// holds it at its edge, draw a held one with a program that repeats, or build the program again for a later frame.
+test('GL a program that repeats a region is built the first time a batch repeats one, in each sampling and page mode', async () => {
+  for (const sampling of ['exact', 'hardware'])
+    for (const pageBatching of ['multi-page', 'single-page']) {
+      const label = sampling + ' ' + pageBatching;
+      const f = glPorts();
+      const h = createSharedWebGL2Host({ canvas: f.canvas, sampling, pageBatching });
+      const engine = await egret.createEngineForProfile({ host: h }, egret.SHARED_FRAME_PROFILE_2D);
+      const scope = engine.createScope();
+      const linked = (events = f.events) => events.filter(row => row[0] === 'linkProgram').map(row => row[1]);
+      const repeats = program => /ivec2 regionIndex\(/.test(program.shaders[1].source);
+      const paged = program => /uniform highp sampler2D page7;/.test(program.shaders[1].source);
+      // The program current at each draw of the events, in order.
+      const drawnWith = events => {
+        let current;
+        const used = [];
+        for (const row of events)
+          if (row[0] === 'useProgram') current = row[1];
+          else if (row[0] === 'drawArrays') used.push(current);
+        return used;
+      };
+      const samplers = (events, program) =>
+        events.filter(row => row[0] === 'uniform1i' && row[1]?.program === program).map(row => [row[1].name, row[2]]);
+      const draw = async () => {
+        const before = f.events.length;
+        h.renderSharedFrame(engine.captureSharedFrame({ width: 32, height: 32 }));
+        await h.whenIdle();
+        return f.events.slice(before);
+      };
+      try {
+        const lease = async (id, texture) => {
+          const type = egret.createAssetType('gl-region-repeat-' + label + '-' + id, egret.isTexture);
+          engine.assets.register(type, {
+            async load() {
+              return texture;
+            },
+            dispose(value) {
+              value.dispose();
+            }
+          });
+          return scope.use(await engine.assets.acquire(egret.createAssetRef(type, id), { signal: scope.signal }));
+        };
+        // A part of a page with a trimmed margin, and a part of another page.
+        const first = egret.createImageData2D({ width: 16, height: 8, pixels: new Uint8Array(512).fill(90) });
+        const second = egret.createImageData2D({ width: 8, height: 8, pixels: new Uint8Array(256).fill(160) });
+        const view = await lease(
+          'view',
+          egret.createTextureView(first, {
+            packed: { x: 4, y: 2, width: 4, height: 3 },
+            logicalWidth: 6,
+            logicalHeight: 5,
+            trimX: 1,
+            trimY: 1,
+            quarterTurn: 0
+          })
+        );
+        const crop = await lease('crop', egret.createTexture(second, { x: 1, y: 1, width: 5, height: 4 }));
+        await h.whenReady();
+        const started = linked();
+        assert.ok(started.length >= 3, label);
+        assert.equal(started.filter(repeats).length, 0, label + ': startup builds no program that repeats a region');
+        // A part held at its edge draws with a program of startup.
+        const held = scope.use(new egret.Sprite());
+        held.graphics.beginBitmapFill(view, undefined, false).drawRect(0, 0, 6, 5).endFill();
+        engine.stage.addChild(held);
+        let events = await draw();
+        assert.equal(linked(events).length, 0, label);
+        assert.ok(started.includes(drawnWith(events)[0]), label);
+        // A part that repeats builds the program that repeats a region, of one page, and its batch alone draws with it.
+        const tiled = scope.use(new egret.Sprite());
+        tiled.graphics.beginBitmapFill(view).drawRect(0, 8, 24, 10).endFill();
+        engine.stage.addChild(tiled);
+        events = await draw();
+        const [single, ...more] = linked(events);
+        assert.equal(more.length, 0, label);
+        assert.ok(repeats(single) && !paged(single), label);
+        assert.match(
+          single.shaders[1].source,
+          sampling === 'hardware' ? /vec4 hardwareRepeatRegion\(/ : /vec4 regionTaps\(/,
+          label
+        );
+        const used = drawnWith(events);
+        assert.deepEqual([started.includes(used[0]), used[1]], [true, single], label);
+        // Its blocks are bound as those of the programs of startup, and its sampler reads unit 0.
+        const blocks = events.filter(row => row[0] === 'uniformBlockBinding' && row[1] === single).map(row => row[3]);
+        assert.deepEqual(blocks.sort(), [0, 1], label);
+        assert.deepEqual(samplers(events, single), [['page', 0]], label);
+        // A later frame builds nothing.
+        assert.equal(linked(await draw()).length, 0, label);
+        // A part of the other page repeats next to it: a batch of several pages takes the program of several pages
+        // that repeats, built once; one page at a time takes the one already built.
+        const other = scope.use(new egret.Sprite());
+        other.graphics.beginBitmapFill(crop).drawRect(0, 20, 10, 8).endFill();
+        engine.stage.addChild(other);
+        events = await draw();
+        if (pageBatching === 'multi-page') {
+          const [several, ...rest] = linked(events);
+          assert.equal(rest.length, 0, label);
+          assert.ok(repeats(several) && paged(several), label);
+          assert.equal(drawnWith(events)[1], several, label);
+          assert.deepEqual(
+            samplers(events, several),
+            [0, 1, 2, 3, 4, 5, 6, 7].map(unit => ['page' + unit, unit]),
+            label
+          );
+        } else {
+          assert.equal(linked(events).length, 0, label);
+          assert.deepEqual(drawnWith(events).slice(1, 3), [single, single], label);
+        }
+        // A restored context builds the programs of startup again, and one that repeats when a batch needs it.
+        const built = linked().length;
+        f.lose();
+        const ready = h.whenReady();
+        f.restore();
+        await ready;
+        const restarted = linked().slice(built);
+        assert.equal(restarted.length, started.length, label);
+        assert.equal(restarted.filter(repeats).length, 0, label);
+        events = await draw();
+        assert.equal(linked(events).length, 1, label);
+        assert.ok(repeats(linked(events)[0]), label);
+      } finally {
+        scope.dispose();
+        await engine.dispose();
+        await h.close();
+        assert.equal(f.live().length, 0, label);
+      }
+    }
+});
