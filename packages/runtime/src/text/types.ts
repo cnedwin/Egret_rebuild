@@ -84,6 +84,10 @@ export interface TextRasterPlacement {
   readonly width: number;
   readonly height: number;
   readonly byteLength: number;
+  /**
+   * Raster pixels per stage unit: the request's density, or a lower one when the text would pass 4096 pixels on an
+   * edge or 1048576 in all at the request's. Providers paint at this density; x, y and the logical size place it.
+   */
   readonly density: number;
   readonly x: number;
   readonly y: number;

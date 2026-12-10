@@ -678,6 +678,10 @@ async function runJob(state: State, generation: Generation): Promise<void> {
       generation.waiters.size !== 0 &&
       !state.closed
     ) {
+      // A plan drawn at a lower density than requested is told before its work goes on. The check below
+      // observes any close a diagnostic observer makes.
+      if (plan.metrics.raster !== undefined && plan.metrics.raster.density !== plan.request.density)
+        state.owner.context.report({ code: 'TEXT_RASTER_DENSITY_REDUCED', phase: 'assets', severity: 'warning' });
       // Engine closing can precede its automatic manager-close hook at a frame barrier.
       try {
         assertOpen(state);

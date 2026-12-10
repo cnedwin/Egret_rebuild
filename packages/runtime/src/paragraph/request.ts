@@ -254,11 +254,15 @@ export function snapshotParagraphRaster(value: ParagraphRaster, request: Paragra
     if (image !== undefined && !isImageData2D(image)) throw new Error('Invalid paragraph image');
     const offsetX = number(value.offsetX, -1048576, 1048576),
       offsetY = number(value.offsetY, -1048576, 1048576);
+    // A provider may draw lower than asked to fit its image limits, never higher.
+    const drawn = value.density;
+    const density = drawn === undefined ? request.density : number(drawn, Number.MIN_VALUE, request.density);
     return Object.freeze({
       metrics: owned,
       image,
       offsetX,
       offsetY,
+      density,
       ...(request.textGeometry ? { geometry: value.geometry } : {})
     });
   } catch (cause) {
