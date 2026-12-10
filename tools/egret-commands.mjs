@@ -25,7 +25,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CODES, EXIT, commandResult, diagnostic, resultText } from './egret-result.mjs';
+import { CODES, EXIT, commandResult, diagnostic, failureReason, resultText } from './egret-result.mjs';
+
+/** Why a script failed, and the result as --json prints it, for the Wing MCP server as for tools/egret.mjs. */
+export { compactResult, failureReason } from './egret-result.mjs';
 
 /** The checkout this file belongs to. */
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -264,18 +267,6 @@ const prerequisite = (command, message, fields) => failure(command, EXIT.FAILED,
 /** The end of a captured run, for `details`; nothing when the output went to the terminal. */
 function captured(ran) {
   return ran.stdout || ran.stderr ? { stdout: ran.stdout ?? '', stderr: ran.stderr ?? '' } : undefined;
-}
-
-/**
- * The line of a script's stderr that says why it failed: the first error line (a thrown error, or one of esbuild's),
- * else the last line that is neither a stack frame nor Node's version.
- */
-export function failureReason(stderr) {
-  const lines = String(stderr ?? '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line !== '' && !/^at /.test(line) && !/^Node\.js v\d/.test(line));
-  return lines.find(line => /^(?:[A-Za-z]*Error\b|✘ \[ERROR\])/.test(line)) ?? lines.at(-1);
 }
 
 /** The result of a script that did not exit with 0, with the reason it wrote to stderr. */
