@@ -46,13 +46,17 @@ export async function captureCubeTexture3D(
   camera.near = options.near ?? 0.1;
   camera.far = options.far ?? 1000;
   if (options.layerMask !== undefined) camera.layerMask = options.layerMask;
-  // The probe draws plain views: post-processing, viewports and partial clears belong to the main view.
+  // The probe draws plain views: post-processing, viewports and partial clears belong to the main view. Its faces
+  // hold linear light, clipped at 1, without the tone curve: the view that shows them, lit or as a background,
+  // applies the curve once.
   const post = renderer.postProcess.enabled,
     viewport = renderer.viewport,
-    autoClear = renderer.autoClear;
+    autoClear = renderer.autoClear,
+    toneMapping = renderer.toneMapping;
   renderer.postProcess.enabled = false;
   renderer.viewport = undefined;
   renderer.autoClear = true;
+  renderer.toneMapping = 'none';
   const faces: TexturePixels3D[] = [],
     px = position[0]!,
     py = position[1]!,
@@ -80,6 +84,7 @@ export async function captureCubeTexture3D(
     renderer.postProcess.enabled = post;
     renderer.viewport = viewport;
     renderer.autoClear = autoClear;
+    renderer.toneMapping = toneMapping;
     target.dispose();
   }
   return new CubeTexture3D(faces, { colorSpace: 'srgb', mipmaps: true, name: 'probe' });

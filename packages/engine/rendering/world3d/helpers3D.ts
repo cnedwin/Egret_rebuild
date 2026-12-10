@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Debug and authoring helpers: line geometries for grids, axes and bounds,
-// plus distance-based level-of-detail switching.
+// plus level-of-detail switching by distance or by size on screen.
+import { Camera3D } from './Camera3D.js';
 import { World3DError, requireCount3D, requirePositive3D, shareResource3D } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { Material3D } from './Material3D.js';
@@ -89,49 +90,149 @@ export function createAxesHelper3D(length = 1): Mesh3D {
 /**
  * Shows exactly one child depending on the distance to the camera. Levels are
  * kept sorted by distance; the render list calls select() once per frame.
+ * Levels added with addScreenLevel() are chosen instead by the share of the
+ * view's height the group covers, which follows the camera's field of view and
+ * zoom as well as its distance.
  */
 export class Lod3D extends Object3D {
-  readonly #levels: { object: Object3D; distance: number }[] = [];
+  readonly #levels: { object: Object3D; distance: number; screenSize?: number }[] = [];
   /** Index of the level shown by the last select(), or -1 before the first. */
   currentLevel = -1;
+  /**
+   * Radius, in the group's own units, of the sphere around its origin whose size on screen chooses levels added with
+   * addScreenLevel(). Undefined (the default) takes the smallest such sphere that holds the meshes of the first level.
+   */
+  radius: number | undefined;
+  /**
+   * The band around each threshold, as a share of it from 0 to 1, inside which select() keeps the level it showed
+   * last, so a group near a threshold does not switch back and forth: with 0.1, a level that starts at 20 units is
+   * taken beyond 21 and left again inside 19. Undefined (the default) is no band for distance levels, as before, and
+   * 0.1 for screen levels.
+   */
+  hysteresis: number | undefined;
   constructor() {
     super('object');
   }
-  get levels(): readonly { readonly object: Object3D; readonly distance: number }[] {
+  get levels(): readonly { readonly object: Object3D; readonly distance: number; readonly screenSize?: number }[] {
     return this.#levels;
   }
   /** Show `object` once the camera is at least `distance` world units away. */
   addLevel(object: Object3D, distance = 0): this {
     if (!(distance >= 0) || !Number.isFinite(distance)) throw new World3DError('WORLD3D_INPUT_INVALID', 'distance');
+    if (this.#levels[0]?.screenSize !== undefined)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'levels: all by distance or all by screen size');
     requireCount3D(this.#levels.length + 1, 'levels', 32);
     this.addChild(object);
     this.#levels.push({ object, distance });
     this.#levels.sort((a, b) => a.distance - b.distance);
     return this;
   }
-  /** The index of the level for a camera at world position (x, y, z), without showing it; -1 without levels. */
-  levelFor(x: number, y: number, z: number): number {
-    const levels = this.#levels;
-    if (levels.length === 0) return -1;
-    const m = this.matrixWorld,
-      distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
-    let chosen = 0;
-    for (let i = 1; i < levels.length; i++) if (distance >= levels[i]!.distance) chosen = i;
-    return chosen;
+  /**
+   * Show `object` once the group covers at most `screenSize` of the view's height: the height of the sphere of
+   * `radius` around its origin over the height the view shows at its distance. The first, most detailed level shows
+   * whenever the group is larger than the next level's share, so 1 suits it. A group's levels are all added by
+   * distance or all by screen size.
+   */
+  addScreenLevel(object: Object3D, screenSize = 1): this {
+    if (typeof screenSize !== 'number' || !(screenSize > 0) || !Number.isFinite(screenSize))
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'screenSize');
+    if (this.#levels.length > 0 && this.#levels[0]!.screenSize === undefined)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'levels: all by distance or all by screen size');
+    requireCount3D(this.#levels.length + 1, 'levels', 32);
+    this.addChild(object);
+    this.#levels.push({ object, distance: 0, screenSize });
+    this.#levels.sort((a, b) => b.screenSize! - a.screenSize!);
+    return this;
   }
-  /** Pick the level for a camera at world position (x, y, z): show it, hide the others and set `currentLevel`. */
-  select(x: number, y: number, z: number): void {
+  /**
+   * The share of the view's height the group covers for a camera at world position (x, y, z) that projects as
+   * `camera` does: the radius times the projection's vertical scale, divided by the distance in a perspective view.
+   * An orthographic view shows the group at one size from any distance.
+   */
+  screenSizeFor(x: number, y: number, z: number, camera: Camera3D): number {
+    if (!(camera instanceof Camera3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
+    const radius = this.radius;
+    if (radius !== undefined && (!(radius >= 0) || !Number.isFinite(radius)))
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'radius');
+    camera.updateProjectionMatrix();
+    const m = this.matrixWorld,
+      p = camera.projectionMatrix;
+    const scale = Math.max(
+      Math.hypot(m[0]!, m[1]!, m[2]!),
+      Math.hypot(m[4]!, m[5]!, m[6]!),
+      Math.hypot(m[8]!, m[9]!, m[10]!)
+    );
+    const extent = (radius === undefined ? this.#measuredRadius() : radius * scale) * Math.abs(p[5]!);
+    if (p[11] === 0) return extent;
+    const distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
+    return distance > 0 ? extent / distance : extent > 0 ? Infinity : 0;
+  }
+  /**
+   * The index of the level for a camera at world position (x, y, z), without showing it and without the band; -1
+   * without levels. Screen levels need the `camera` whose projection the view uses.
+   */
+  levelFor(x: number, y: number, z: number, camera?: Camera3D): number {
+    return this.#choose(x, y, z, camera, -1);
+  }
+  /**
+   * Pick the level for a camera at world position (x, y, z): show it, hide the others and set `currentLevel`. Near a
+   * threshold the band of `hysteresis` keeps the level shown last.
+   */
+  select(x: number, y: number, z: number, camera?: Camera3D): void {
     const levels = this.#levels,
-      chosen = this.levelFor(x, y, z);
+      chosen = this.#choose(x, y, z, camera, this.currentLevel);
     if (chosen < 0) return;
     for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === chosen;
     this.currentLevel = chosen;
+  }
+  /**
+   * The last level whose threshold the camera has passed. Thresholds that the level `from` lies beyond move back by
+   * half the band, and the others move on by half the band.
+   */
+  #choose(x: number, y: number, z: number, camera: Camera3D | undefined, from: number): number {
+    const levels = this.#levels;
+    if (levels.length === 0) return -1;
+    const screen = levels[0]!.screenSize !== undefined;
+    const band = this.hysteresis ?? (screen ? 0.1 : 0),
+      half = from >= 0 && from < levels.length && band > 0 ? Math.min(band, 1) / 2 : 0;
+    let chosen = 0;
+    if (screen) {
+      if (camera === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
+      const size = this.screenSizeFor(x, y, z, camera);
+      for (let i = 1; i < levels.length; i++)
+        if (size <= levels[i]!.screenSize! * (i <= from ? 1 + half : 1 - half)) chosen = i;
+      return chosen;
+    }
+    const m = this.matrixWorld,
+      distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
+    for (let i = 1; i < levels.length; i++)
+      if (distance >= levels[i]!.distance * (i <= from ? 1 - half : 1 + half)) chosen = i;
+    return chosen;
+  }
+  /** The smallest sphere about the group's origin that holds the meshes of the first level. */
+  #measuredRadius(): number {
+    const m = this.matrixWorld;
+    let radius = 0;
+    this.#levels[0]?.object.traverse(node => {
+      if (!(node instanceof Mesh3D)) return;
+      const sphere = node.worldBoundingSphere;
+      if (sphere[3]! >= 0)
+        radius = Math.max(
+          radius,
+          Math.hypot(sphere[0]! - m[12]!, sphere[1]! - m[13]!, sphere[2]! - m[14]!) + sphere[3]!
+        );
+    });
+    return radius;
   }
   override clone(): this {
     return cloneSubtree3D(() => {
       const copy = new Lod3D() as this;
       copy.copyFrom(this);
-      for (const level of this.#levels) copy.addLevel(level.object.clone(true), level.distance);
+      copy.radius = this.radius;
+      copy.hysteresis = this.hysteresis;
+      for (const level of this.#levels)
+        if (level.screenSize === undefined) copy.addLevel(level.object.clone(true), level.distance);
+        else copy.addScreenLevel(level.object.clone(true), level.screenSize);
       return copy;
     });
   }

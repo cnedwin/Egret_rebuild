@@ -369,8 +369,15 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
     } else if (object instanceof Bone3D) entry['type'] = 'bone';
     else if (object instanceof Lod3D) entry['type'] = 'lod';
     for (const child of object.children) visit(child, id);
-    if (object instanceof Lod3D)
-      entry['levels'] = object.levels.map(level => ({ node: nodeIds.get(level.object), distance: level.distance }));
+    if (object instanceof Lod3D) {
+      entry['levels'] = object.levels.map(level =>
+        level.screenSize === undefined
+          ? { node: nodeIds.get(level.object), distance: level.distance }
+          : { node: nodeIds.get(level.object), distance: level.distance, screenSize: level.screenSize }
+      );
+      if (object.radius !== undefined) entry['radius'] = object.radius;
+      if (object.hysteresis !== undefined) entry['hysteresis'] = object.hysteresis;
+    }
   };
   visit(root, undefined);
   for (const { node, skeleton } of pendingSkins) {
@@ -627,9 +634,14 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
     });
     (doc['nodes'] as Json[]).forEach((entry, index) => {
       const node = nodes[index]!;
-      if (node instanceof Lod3D)
+      if (node instanceof Lod3D) {
         for (const level of (entry['levels'] ?? []) as Json[])
-          node.addLevel(pick(nodes, level['node'], 'lod level'), level['distance']);
+          if (level['screenSize'] === undefined)
+            node.addLevel(pick(nodes, level['node'], 'lod level'), level['distance']);
+          else node.addScreenLevel(pick(nodes, level['node'], 'lod level'), level['screenSize']);
+        if (typeof entry['radius'] === 'number') node.radius = entry['radius'];
+        if (typeof entry['hysteresis'] === 'number') node.hysteresis = entry['hysteresis'];
+      }
     });
     const root = pick(nodes, doc['root'], 'root');
     root.updateWorldMatrices();

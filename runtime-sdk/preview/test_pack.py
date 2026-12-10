@@ -126,7 +126,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/android/player/v8/project-bootstrap.js", members)
                     self.assertEqual("runtime-sdk/android/player/build-aar.mjs" in members, target == "android")
                     for file in ("pack-build-kit.mjs", "build-kit-dependencies.mjs", "verify-build-kit.mjs",
-                                 "handoff.mjs", "prepare-original5.mjs", "original5-abi.mjs"):
+                                 "handoff.mjs", "prepare-original5.mjs", "original5-abi.mjs", "check-page-alignment.mjs"):
                         self.assertEqual("runtime-sdk/android/player/" + file in members, target == "android")
                     self.assertEqual("runtime-sdk/project/trimmed-unicode-regex.mjs" in members, target == "android")
                     self.assertEqual("tools/egret-migrate/package.json" in members, target == "android")

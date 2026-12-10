@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-10",
+  "en": {
+    "title": "Particle emitters take radial and tangential accelerations and a vortex",
+    "body": "`createParticleEmitter` takes three optional forces that act about the centre of each particle, the place of the emitter when the particle was born. `radialAcceleration` pushes a particle out from its centre, or pulls it in when negative; `tangentialAcceleration` pushes it across that way toward a greater angle, clockwise on the screen as `angle` and `spin` count; `vortex: { strength, radius }` turns the particle and its velocity about its centre by `strength` degrees a second, by less the farther out when it has a `radius` and not at all from the radius on. Each is a range picked once for each particle, from a random sequence of its own, so adding the forces leaves every other pick of every particle as it was. They act in the same step as gravity and drag, on a particle born inside a step for the rest of it, and a particle at its centre takes the way it moves as its way out. An emitter without them gives exactly what it gave before."
+  },
+  "zh": {
+    "title": "粒子发射器支持径向加速度、切向加速度和涡旋",
+    "body": "`createParticleEmitter` 新增三种可选的力，围绕每个粒子的中心起作用，中心是粒子出生时发射器所在的位置。`radialAcceleration` 把粒子从中心向外推，负值把粒子拉向中心；`tangentialAcceleration` 垂直于该方向朝角度增大的一侧推动粒子，与 `angle` 和 `spin` 的计数方向一致，在屏幕上为顺时针；`vortex: { strength, radius }` 让粒子及其速度绕中心每秒转动 `strength` 度，给出 `radius` 时离中心越远转得越慢，在半径处及以外不转动。三者都是每个粒子取一次值的范围，并从各自独立的随机序列中取值，因此加上这些力不会改变任何粒子的其他取值。它们与重力和阻力在同一步中起作用，对步长中途出生的粒子也作用于该步剩余的时间；位于中心的粒子以其运动方向作为向外方向。不使用这些力的发射器输出与之前完全相同。"
+  }
+}

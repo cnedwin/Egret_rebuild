@@ -445,11 +445,11 @@ export class RenderList3D {
     if (!shown || hidden?.includes(object)) return;
     if (object instanceof Lod3D) {
       const eye = camera.matrixWorld;
-      if (this.#choosesLevels) object.select(eye[12]!, eye[13]!, eye[14]!);
+      if (this.#choosesLevels) object.select(eye[12]!, eye[13]!, eye[14]!, camera);
       else {
         // Draw the level that suits this camera and leave the levels' visibility as the choosing camera set it.
         const levels = object.levels,
-          chosen = levels[object.levelFor(eye[12]!, eye[13]!, eye[14]!)]?.object;
+          chosen = levels[object.levelFor(eye[12]!, eye[13]!, eye[14]!, camera)]?.object;
         for (const child of object.children) {
           if (child === chosen) this.visit(child, camera, layerMask, hidden, true);
           else if (!levels.some(level => level.object === child)) this.visit(child, camera, layerMask, hidden);
