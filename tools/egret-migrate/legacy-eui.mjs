@@ -2298,7 +2298,7 @@ export function createLegacyEui({
       let cursorY =
         top +
         alignment(p.verticalAlign, innerHeight - totalHeight) -
-        (node instanceof DataGroup && node.scrollEnabled && (!vr || vr.kind !== 'horizontal') ? node.scrollV : 0);
+        (node instanceof DataGroup && node.scrollEnabled && vr && vr.kind !== 'horizontal' ? node.scrollV : 0);
 
       for (const child of children) {
         const properties = state(child).properties;
