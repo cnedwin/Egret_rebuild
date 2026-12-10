@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/rendering/shared-budget-errors.test.mjs",
+      "originRole": "First-party public behavior regressions for immutable EgretError snapshots and SharedFrame2D storage refusals on both Web Hosts, based on the shared rendering contract and test-owned ports. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Advance scripted game time and keep a local browser open",
+    "body": "Opt into `fixedClock` in a verification script to use `player.advance(seconds)`. `wait` keeps real time. The checkout's `egret dev` accepts local JSONL requests for inspection, bounded input, clock steps, screenshots, reload and stop in one headless browser."
+  },
+  "zh": {
+    "title": "按脚本推进游戏时间，复用本地浏览器会话",
+    "body": "在验证脚本中启用 `fixedClock` 后可使用 `player.advance(seconds)`，`wait` 保持真实时间。引擎仓库中的 `egret dev` 在同一无头浏览器中接受本地 JSONL 请求，支持检查、受限输入、推进时间、截图、重载和停止。"
+  }
+}

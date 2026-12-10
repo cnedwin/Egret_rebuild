@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Matrix2D, Rectangle2D, SharedRenderFrame2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
-/** A schedule contains no native handles and borrows only immutable captured data. */
+/** Top-left coordinates in the backing surface. Siblings reuse a size but may have different origins. */
+interface EffectRect2D {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 /** `spread` is the radius in backing pixels of a glow or outline, whose alpha a pass spreads into the group's scratch target, or -1 for neither. */
 export interface PreparedEffect2D {
+  readonly rect: EffectRect2D;
+  readonly parent: EffectRect2D;
   readonly enter: number;
   readonly exit: number;
   readonly depth: number;
@@ -17,6 +25,7 @@ export const EFFECT_UNIFORM_BYTES = 576;
 export interface PreparedEffects2D {
   readonly groups: readonly PreparedEffect2D[];
   readonly depth: number;
+  readonly levels: readonly { readonly width: number; readonly height: number }[];
   readonly targetCount: number;
   readonly uniformBytes: number;
 }
@@ -51,6 +60,7 @@ function inverse(m: Matrix2D, rect: Rectangle2D, ratio: number): number[] {
 }
 /** All admission precedes target/buffer allocation. Clips execute at group composition. */
 export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enabled: boolean): PreparedEffects2D {
+  const surface = { x: 0, y: 0, width: Math.ceil(frame.width * ratio), height: Math.ceil(frame.height * ratio) };
   const groups: PreparedEffect2D[] = [],
     stack: { id: number; index: number }[] = [];
   let depth = 0;
@@ -114,6 +124,8 @@ export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enab
       }
       const index = groups.length;
       groups.push({
+        rect: surface,
+        parent: surface,
         enter: command.ordinal,
         exit: -1,
         depth: stack.length + 1,
@@ -131,5 +143,123 @@ export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enab
     } else if (command.effect !== undefined) fail();
   }
   if (stack.length) fail();
-  return { groups, depth, targetCount: 2 * depth, uniformBytes: groups.length * EFFECT_UNIFORM_BYTES };
+  return {
+    groups,
+    depth,
+    levels: Array.from({ length: depth }, () => surface),
+    targetCount: 2 * depth,
+    uniformBytes: groups.length * EFFECT_UNIFORM_BYTES
+  };
+}
+
+// Accept only the facts needed for coverage. The draw preparer owns all other payload and storage details.
+type EffectEntry2D =
+  | { readonly kind: 'barrier'; readonly ordinal: number }
+  | {
+      readonly kind: 'draw';
+      readonly pageIndex: number | undefined;
+      readonly polygons: readonly (readonly { readonly x: number; readonly y: number }[])[];
+    };
+
+interface Extent {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+function include(bounds: Extent, x: number, y: number): void {
+  bounds.left = Math.min(bounds.left, x);
+  bounds.top = Math.min(bounds.top, y);
+  bounds.right = Math.max(bounds.right, x);
+  bounds.bottom = Math.max(bounds.bottom, y);
+}
+
+/** Keep all source taps, including the unshifted source for a glow. Clips and masks run only at composition. */
+function footprint(group: PreparedEffect2D, b: Extent, surface: EffectRect2D): EffectRect2D {
+  const { uniform, radius, spread } = group;
+  // A matrix may add alpha to transparent pixels, even on an otherwise empty surface.
+  if (uniform[143]! > 0) return surface;
+  if (b.left === Infinity) return { x: 0, y: 0, width: 1, height: 1 };
+  const dx = uniform[120]!,
+    dy = uniform[121]!;
+  // Allow a rasterization guard pixel for projected edges, then expand the blur before the offset spread.
+  const pad = radius + 1;
+  const x = Math.max(0, Math.floor(b.left) - pad + Math.min(0, dx - spread));
+  const y = Math.max(0, Math.floor(b.top) - pad + Math.min(0, dy - spread));
+  const right = Math.min(surface.width, Math.ceil(b.right) + pad + Math.max(0, dx + spread));
+  const bottom = Math.min(surface.height, Math.ceil(b.bottom) + pad + Math.max(0, dy + spread));
+  if (![x, y, right, bottom].every(Number.isSafeInteger) || x >= right || y >= bottom) return surface;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * Plan only from validated, clipped backing geometry. No retained vertex or draw block is changed.
+ * Grow bounds outwards from children, then place the shared pair at each depth inside its actual parent.
+ * A wide sibling can change the size of a pair without moving another group's content on screen.
+ */
+export function fitEffectTargets2D(
+  effects: PreparedEffects2D,
+  entries: readonly EffectEntry2D[],
+  width: number,
+  height: number
+): PreparedEffects2D {
+  if (!effects.depth) return effects;
+  const surface = { x: 0, y: 0, width, height };
+  const levels = Array.from({ length: effects.depth }, () => ({ width: 1, height: 1 }));
+  const bounds = effects.groups.map(() => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }));
+  const regions: EffectRect2D[] = [];
+  const stack: number[] = [];
+  let next = 0;
+  for (const entry of entries) {
+    const index = stack[stack.length - 1];
+    if (entry.kind === 'draw') {
+      if (index !== undefined) {
+        for (const polygon of entry.polygons)
+          for (const point of polygon) {
+            include(bounds[index]!, point.x, point.y);
+            // Preserve sample ties on scaled textures when changing a target's coordinate system.
+            if (entry.pageIndex !== undefined && (!Number.isInteger(point.x) || !Number.isInteger(point.y)))
+              include(bounds[index]!, 0, 0);
+          }
+      }
+    } else if (effects.groups[next]?.enter === entry.ordinal) {
+      stack.push(next++);
+    } else if (index !== undefined && effects.groups[index]!.exit === entry.ordinal) {
+      stack.pop();
+      const group = effects.groups[index]!;
+      const rect = footprint(group, bounds[index]!, surface);
+      regions[index] = rect;
+      const level = levels[group.depth - 1]!;
+      level.width = Math.max(level.width, rect.width);
+      level.height = Math.max(level.height, rect.height);
+      const parent = stack[stack.length - 1];
+      // An empty group still needs a valid pass target. Its 1x1 placeholder covers no pixels.
+      if (parent !== undefined && (bounds[index]!.left !== Infinity || group.uniform[143]! > 0)) {
+        include(bounds[parent]!, rect.x, rect.y);
+        include(bounds[parent]!, rect.x + rect.width, rect.y + rect.height);
+      }
+    }
+  }
+  const ancestors = [surface];
+  const groups = effects.groups.map((group, index) => {
+    const parent = ancestors[group.depth - 1]!;
+    const size = levels[group.depth - 1]!;
+    const region = bounds[index]!.left === Infinity && group.uniform[143]! <= 0 ? parent : regions[index]!;
+    const rect = {
+      x: Math.min(region.x, parent.x + parent.width - size.width),
+      y: Math.min(region.y, parent.y + parent.height - size.height),
+      ...size
+    };
+    ancestors[group.depth] = rect;
+    // Free lanes in the header and the padding after the mask/first clip extents.
+    // Draws use local pixels. Compositing needs both the parent position and the global mask position.
+    const uniform = group.uniform;
+    uniform[1] = parent.height;
+    uniform[14] = rect.x;
+    uniform[15] = rect.y;
+    uniform[26] = rect.x - parent.x;
+    uniform[27] = rect.y - parent.y;
+    return { ...group, rect, parent };
+  });
+  return { ...effects, groups, levels };
 }

@@ -124,10 +124,31 @@ test('effect clip references honor the configured common clip budget', () =>
     },
     { options: { enableEffects: true, maxClipRectangles: 1 } }
   ));
+test('small nested effects fit the same color ceiling on a large backing surface and return their charge', () =>
+  hosted(
+    async f => {
+      const parent = f.scope.use(new egret.Sprite());
+      f.engine.stage.addChild(parent);
+      parent.addChild(f.sprite);
+      f.sprite.graphics.clear();
+      f.sprite.graphics.beginFill(0x23cc99).drawRect(48, 48, 16, 16).endFill();
+      parent.renderEffect = f.sprite.renderEffect = { blurRadius: 1 };
+      for (const x of [0, 1024, 2496]) {
+        parent.x = x;
+        f.host.renderSharedFrame(f.frame(2560, 1600));
+        const bytes = f.host.getSharedStatus().pendingColorBytes;
+        assert.ok(bytes > 2560 * 1600 * 4 && bytes <= 2560 * 1600 * 4 + 4 * 4 * 24 * 24, String(bytes));
+        await f.host.whenIdle();
+        assert.equal(f.host.getSharedStatus().pendingColorBytes, 0);
+      }
+    },
+    { options: { enableEffects: true, enableReadback: false } }
+  ));
 test('aggregate color targets refuse over-budget frame before allocation', () =>
   hosted(
     async f => {
       f.sprite.renderEffect = { blurRadius: 1 };
+      f.sprite.graphics.beginFill(0x00ff00).drawRect(0, 0, 3000, 3000).endFill();
       const before = f.ports.events.length;
       assert.throws(
         () => f.stage(f.frame(3000, 3000)),
@@ -153,4 +174,40 @@ test('fifth nested group refuses before allocation', () =>
       assert.equal(f.ports.events.length, before);
     },
     { options: { enableEffects: true } }
+  ));
+
+test('a matrix adding alpha to empty pixels retains its full-surface charge', () =>
+  hosted(
+    async f => {
+      f.sprite.graphics.clear();
+      f.sprite.graphics.beginFill(0x23cc99).drawRect(48, 48, 16, 16).endFill();
+      const colorMatrix = Array(20).fill(0);
+      colorMatrix[19] = 100;
+      f.sprite.renderEffect = { colorMatrix };
+      f.host.renderSharedFrame(f.frame(1024, 768));
+      assert.equal(f.host.getSharedStatus().pendingColorBytes, 3 * 4 * 1024 * 768);
+      await f.host.whenIdle();
+      assert.equal(f.host.getSharedStatus().pendingColorBytes, 0);
+    },
+    { options: { enableEffects: true, enableReadback: false } }
+  ));
+test('distant siblings reuse one local pair and leave the gap unallocated', () =>
+  hosted(
+    async f => {
+      const right = f.scope.use(new egret.Sprite());
+      f.engine.stage.addChild(right);
+      for (const item of [f.sprite, right]) {
+        item.graphics.clear();
+        item.graphics.beginFill(0x23cc99).drawRect(0, 0, 16, 16).endFill();
+        item.renderEffect = { blurRadius: 1 };
+      }
+      right.x = 2500;
+      right.y = 1500;
+      f.host.renderSharedFrame(f.frame(2560, 1600));
+      const bytes = f.host.getSharedStatus().pendingColorBytes;
+      assert.equal(bytes, 4 * 2560 * 1600 + 2 * 4 * 20 * 20);
+      await f.host.whenIdle();
+      assert.equal(f.host.getSharedStatus().pendingColorBytes, 0);
+    },
+    { options: { enableEffects: true, enableReadback: false } }
   ));

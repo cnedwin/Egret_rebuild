@@ -54,7 +54,7 @@ Windows x64 用户可从发行页下载 `EgretWing-Setup-0.9.0-x64.exe` 和 `SHA
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
-剧场会记住本机和手机的试玩地址。重启后，使用同一浏览器配置和原地址即可继续该项目的存档。若地址被占用，请释放端口后重新打开；手机还需要保持原网络地址。通过 MCP 编辑内置模板时，后续操作应使用返回的个人副本项目 ID。MCP 按 `egret` 命令的方式提供引擎指南，Windows 安装包自带指南，同样可用：`wing_search_egret_guide` 返回最能回答问题的卡片，`wing_explain_error` 用中英文解释引擎错误码并附上相关卡片，`wing_check_project` 检查游戏文件中智能体最常犯的错误。从引擎仓库运行时，MCP 还提供 `wing_build_engine`、`wing_export_project` 和 `wing_doctor`。它们调用引擎 `egret` 命令的同一组函数，返回该命令在 `--json` 下输出的结果对象；除非用 `detail` 要求，结果不含委托对象的报告（[引擎命令行](../knowledge-base/Cns/docs/engine-command-line.md#wing-的-mcp-工具)）。用 Windows 安装包安装的 Wing 没有引擎仓库，这三个工具返回 `EGRET_CLI_CHECKOUT_REQUIRED`。每个工具的说明都先写英文，再写中文。
+剧场会记住本机和手机的试玩地址。重启后，使用同一浏览器配置和原地址即可继续该项目的存档。若地址被占用，请释放端口后重新打开；手机还需要保持原网络地址。通过 MCP 编辑内置模板时，后续操作应使用返回的个人副本项目 ID。MCP 按 `egret` 命令的方式提供引擎指南，Windows 安装包自带指南，同样可用：`wing_search_egret_guide` 返回最能回答问题的卡片，`wing_explain_error` 用中英文解释引擎错误码并附上相关卡片，`wing_check_project` 检查游戏文件中智能体最常犯的错误。从引擎仓库运行时，MCP 还提供 `wing_describe_commands`、`wing_build_engine`、`wing_export_project` 和 `wing_doctor`。导出前可用 `projectId` 和可选的 `target` 调用 `wing_describe_commands`。缺少可移植 RSDK 工程清单 `project.json` 的 Wing 工程无法直接导出到原生目标。这些工具调用引擎 `egret` 命令的同一组函数，返回该命令在 `--json` 下输出的结果对象；除非用 `detail` 要求，结果不含委托对象的报告（[引擎命令行](../knowledge-base/Cns/docs/engine-command-line.md#wing-的-mcp-工具)）。用 Windows 安装包安装的 Wing 没有引擎仓库，这四个工具返回 `EGRET_CLI_CHECKOUT_REQUIRED`。如果仓库中的命令组件加载失败，四个工具返回 `EGRET_CLI_UNAVAILABLE`，独立的工作区工具仍可使用。每个工具的说明都先写英文，再写中文。
 
 首次离线打开手机试玩时，将电脑和手机连到同一局域网，在二维码面板重试即可。在电脑和手机上试玩项目副本时，拖入舞台的图片都从副本自己的素材目录读取。
 

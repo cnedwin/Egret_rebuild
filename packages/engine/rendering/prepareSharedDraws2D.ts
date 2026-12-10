@@ -1,5 +1,5 @@
 import { isImageData2D, isSharedGeometry2D, isSharedMaterial2D, isTexturedGeometry2D } from '@egret/contracts';
-import { prepareEffects2D } from './sharedEffects2D.js';
+import { fitEffectTargets2D, prepareEffects2D } from './sharedEffects2D.js';
 import type { PreparedEffects2D } from './sharedEffects2D.js';
 import type {
   SharedRenderFrame2D,
@@ -1126,7 +1126,7 @@ function prepareSharedGeometry(
   retention?.commit();
   // The region table is uploaded with the frame: 48 bytes for each of its regions.
   return {
-    effects,
+    effects: fitEffectTargets2D(effects, entries, width, height),
     frame,
     width,
     height,

@@ -2,9 +2,9 @@
 
 English | [简体中文](../../Cns/docs/engine-command-line.md)
 
-`egret` is one command for the work around a game. In an engine checkout it serves the examples, builds the engine packages, exports a game for a platform and checks the toolchain. In a game's engine copy it is the agent guide: `guide`, `card`, `list`, `explain`, `notes`, `check`, `verify` and `new`, as [the agent guide](agent-guide.md) describes them.
+`egret` is one command for the work around a game. In an engine checkout it runs [local game sessions](egret-dev.md), serves the examples, builds the engine packages, exports a game for a platform and checks the toolchain. In a game's engine copy it is the agent guide: `guide`, `card`, `list`, `explain`, `notes`, `check`, `verify` and `new`, as [the agent guide](agent-guide.md) describes them.
 
-Each command hands its work to the script of this repository that already does it. The command line adds no exporter of its own. A request that no script implements, such as a Douyin package of a plain browser game, fails as "not available" with the reason. It is never passed to another exporter. With `--json`, every command prints one result object, so a tool or an agent can read what was written, where and why it failed. The object gives each fact once, because an agent reads every tool result again; `--detail` adds the delegate's own report.
+Each command hands its work to the script of this repository that already does it. The command line adds no exporter of its own. A request that no script implements, such as a Douyin package of a plain browser game, fails as "not available" with the reason. It is never passed to another exporter. With `--json`, each command prints an initial result object, so a tool or an agent can read what was written, where and why it failed. The object gives each fact once, because an agent reads every tool result again; `--detail` adds the delegate's own report.
 
 ## Running it
 
@@ -16,12 +16,40 @@ Each command hands its work to the script of this repository that already does i
 
 The repository's own manifest, the root `package.json`, declares `egret` as a bin. `npm link` or `pnpm link --global`, run in the checkout, puts `egret` on the path. The command then runs from the checkout through the link, and relative paths are read from the folder it is run in.
 
-In a game's engine copy, `serve`, `build`, `export` and `doctor` exit with code 3 and `EGRET_CLI_CHECKOUT_REQUIRED`: the scripts they hand work to are not part of the copy.
+Use [egret api](egret-api.md) to read public declarations. The command catalog describes the symbol and optional module, project and version inputs. Only the local CLI accepts a project path for this query.
+
+In a game's engine copy, `api`, `dev`, `serve`, `build`, `export` and `doctor` exit with code 3 and `EGRET_CLI_CHECKOUT_REQUIRED`: the scripts they hand work to are not part of the copy.
+
+## Check a route before exporting
+
+```sh
+node tools/egret.mjs help --json
+node tools/egret.mjs help --json --project Wing/games/five-lanterns
+node tools/egret.mjs help --json --project Wing/games/five-lanterns --target android
+node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square --target android
+```
+
+The first call keeps the old help in `text`. `globalOptions` lists `--json` and `--detail`. Its `tools` list describes the six checkout commands. Each entry gives its `operation`, CLI `parameters` and the `mcp` definition from Wing's `tools/list` (`null` for `serve`, `dev` and `api`). Positions start at zero after the command name. For export, read each route's `options` as keys into `parameters`. The route table lists candidates. To choose one for a game, use the inputs in `discovery`.
+
+A project query returns `exports.allowed` and `exports.routes` for all targets or just the requested one. It needs no output path. For the bundled `five-lanterns` project the list is `["web","wechat","douyin"]`. Asking only for Android gives an empty list and exit 3. The same query through Wing uses the workspace ID, never a client-supplied path. Send this request to the running MCP server, or as one line to `node Wing/bin/egret-wing-mcp.mjs` with Wing's dependencies installed.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wing_describe_commands","arguments":{"projectId":"five-lanterns","target":"android"}}}
+```
+
+Read the JSON in `result.content[0].text` even when `result.isError` is true. In both answers `exports.routes.android` has `available: false`, `code: "EGRET_CLI_UNAVAILABLE"`, `detectedKind: "wing"`, `reason: "unsupported-project"`, `requiredMarkers: ["project.json"]` and `next: "use-portable-rsdk-project"`. The same applies to `ios` and `harmonyos`. Use a [portable RSDK project](native-portable-project.md) such as `portable-square` in the last command. Adding an empty manifest cannot convert a game.
+
+- Exit 0 means at least one requested route matched. Inspect each target separately. Exit 3 means none matched. A bad target or folder is a usage error (2).
+- Discovery and execution select the first marker for the target in the same order. A marker must be a regular file. A JSON marker must contain a UTF-8 object. Android, iOS and HarmonyOS require the exact spelling `project.json`, even on Windows. `PROJECT.JSON` does not qualify. At route selection a link, directory or malformed manifest gives `invalid-marker` and `repair-project-marker` without falling through to another exporter. A missing delegate gives `missing-delegate` and `restore-checkout`.
+- `scope` is `checkout-route-only`. Discovery checks files, including the engine entry for `serve`. It runs no game or delegate, writes no export and checks neither the full manifest nor dependencies, SDKs, signing or device support. Execution checks the route again. Only the run can report what it wrote.
+- In a game's engine copy, text help and the JSON catalog exit with 0. The catalog has `tools: []` and `checkoutRequired: true`. A project query there exits with 3 and `EGRET_CLI_CHECKOUT_REQUIRED`.
 
 ## The commands
 
 | Command | What it does | Delegate |
 | --- | --- | --- |
+| [`api [<module>] <symbol>`](egret-api.md) | Reads a public signature from the build or a package installed in `--project`. | `tools/egret-api.mjs` |
+| [`dev [<folder>] [--playwright <index.mjs>]`](egret-dev.md) | Opens a local game with a paused clock and accepts JSONL requests on stdin. | `tools/egret-dev.mjs` |
 | `serve [--port <n>]` | Serves this checkout's examples at `http://127.0.0.1:4173/examples/mobile/index.html`; `--port 0` takes any free port. It runs until Ctrl+C. | `tools/serve-example.mjs`, `createExampleServer` |
 | `build` | Builds the five engine packages, as `pnpm build` does. | `tools/build.mjs` |
 | `doctor [--strict] [--preinstall]` | Checks the toolchain and installation, check by check, and names the repair of each failed check. | `tools/doctor.mjs`, `inspectEnvironment` |
@@ -58,7 +86,7 @@ The [portable native project](native-portable-project.md) and [Android project p
 
 ## The result object
 
-With `--json` anywhere on the command line, stdout holds one JSON object and nothing else:
+`dev` always uses JSONL in a checkout. It prints an initial result followed by one reply per request. For other commands, `--json` anywhere on the command line limits stdout to a single result object.
 
 | Field | Meaning |
 | --- | --- |
@@ -139,8 +167,8 @@ The other fields keep their meaning.
 | Code | When |
 | --- | --- |
 | `EGRET_CLI_USAGE` | The command line is not complete or not understood. |
-| `EGRET_CLI_UNAVAILABLE` | No exporter for the target and folder, a folder given to `serve`, `build` or `doctor`, a delegate missing from the checkout, or the Wing guide tools with neither the guide nor a checkout. |
-| `EGRET_CLI_CHECKOUT_REQUIRED` | `serve`, `build`, `export` or `doctor` in a game's engine copy, or the Wing MCP build, export and doctor tools without a checkout. |
+| `EGRET_CLI_UNAVAILABLE` | No exporter for the target and folder, a folder given to `serve`, `build` or `doctor`, a delegate missing from the checkout, an unloadable Wing command component, or the Wing guide tools with neither the guide nor a checkout. |
+| `EGRET_CLI_CHECKOUT_REQUIRED` | `api`, `dev`, `serve`, `build`, `export` or `doctor` in a game's engine copy, or the Wing MCP discovery, build, export and doctor tools without a checkout. |
 | `EGRET_CLI_PREREQUISITE_MISSING` | No esbuild, a built engine missing for `serve`, or Wing's dependencies not installed. |
 | `EGRET_CLI_DELEGATE_FAILED` | The delegate exited with an error or threw, or `verify` ended before it wrote its report. The message gives the script and its first error line; `details` holds the output, also without `--detail`. |
 | `EGRET_CLI_DELEGATE_WARNING` | A warning the delegate reported. |
@@ -161,17 +189,22 @@ So the bin is declared in the root `package.json`, which is private and never pu
 
 ## The Wing MCP tools
 
-Six of the tools of Wing's MCP server call the command's own functions. Like the others, each is described in English, then in Chinese.
+Seven of the tools of Wing's MCP server call the command's own functions. Like the others, each is described in English, then in Chinese.
 
-Three of them run from an engine checkout and answer with the result object `--json` prints:
+Four of them use the checkout's result object. Only the CLI includes the usage text in the catalog.
 
 | Tool | Arguments | Function |
 | --- | --- | --- |
+| `wing_describe_commands` | optional `projectId`, optional `target` with a project | `describeCommands` |
 | `wing_build_engine` | `detail` (optional) | `build` |
 | `wing_export_project` | `projectId`, `target`, `out` (a new absolute path), `detail` (optional) | `exportProject`, with the Wing project's folder |
 | `wing_doctor` | `strict`, `preinstall`, `detail` (all optional) | `doctor` |
 
-`detail: true` keeps `details`, as `--detail` does. A result with `ok` false is a tool error (`isError`) that carries the same object. A Wing project exports to `web`, `wechat` and `douyin`; the native targets answer "not available". A Wing installed from its package holds only Wing's own folders, and the three tools answer with the JSON-RPC error code `EGRET_CLI_CHECKOUT_REQUIRED`. The server imports the command's functions only from the checkout that holds this very server file.
+`detail: true` keeps `details`, as `--detail` does. A result with `ok` false is a tool error (`isError`) that carries the same object. A Wing project without `project.json` has no native route. A packaged Wing without its checkout returns the JSON-RPC error code `EGRET_CLI_CHECKOUT_REQUIRED` for these four tools. The server imports the command's functions only from the checkout that holds this very server file.
+
+All four tools check the command component before arguments or workspace access, even for an empty object. If the module exists but fails to load or lacks the required exports, the tools report `EGRET_CLI_UNAVAILABLE` in `error.data.code`. Restore the module and its dependencies and restart Wing. Independent tools such as `wing_list_projects` remain available.
+
+For discovery and export, Wing checks the workspace entry before reading the manifest to match the project ID. A directory, link or special file at `wing.project.json` gives `WING_INVALID_PROJECT_MARKER` in `error.data.code`. An unregistered workspace directory that links to another location (including a Windows junction) also fails this check. Register an external project explicitly. Replace an invalid marker with a regular manifest that names the correct project. This refusal happens before export route selection.
 
 The other three are the guide's commands, and work without a checkout:
 
@@ -186,6 +219,8 @@ These tools import `tools/egret-guide.mjs` and `tools/egret.mjs`. A Wing run fro
 Before this change, the search split Wing's `llms.txt` at its `## ` headings and returned up to three sections that contained the query. When none did, it returned the first two, which had nothing to do with the question.
 
 ## What is checked
+
+`tests/cli/egret-command-discovery.test.mjs` compares discovery with export admission for six folder layouts and all targets. It checks the MCP catalog, Wing projects, invalid markers, a changed marker and incomplete checkouts. An existing output stops accepted requests before any exporter runs. The native cases compare file names with RSDK's `inputFile`. `Wing/tests/mcp-workspace.test.mjs` uses a real workspace. `Wing/tests/mcp-engine-commands.test.mjs` imports isolated server copies without a checkout and with missing or broken command dependencies.
 
 `tests/cli/egret-engine-commands.test.mjs` runs the command line with stand-in delegates that record their calls. It covers the parsing of every command, the result object, each usage error, each route with its exact arguments, each "not available" case, missing prerequisites and failed delegates. It also checks the engine copy, the bin through a symbolic link and that the published manifests carry no bin. `serve` runs for real on a free port. ECL14 to ECL16 hold what `--json` leaves out and what `--detail` adds, and run `verify` with a stand-in for the browser run that writes a report: a failed run, a pass, a run that ends without a report and `--screens`. `tests/cli/egret-command.test.mjs` EG02A holds the two error code references equal to the runtime's codes and sentences. `Wing/tests/mcp-engine-commands.test.mjs` checks the build, export and doctor tools against the same functions, with and without `detail`. `Wing/tests/mcp-guide.test.mjs` checks the guide, explain and check tools against `egret guide`, `egret explain` and `egret check`, both from this checkout and from a desktop knowledge copy written by `packEngineKnowledge` into a folder with no checkout or built engine.
 

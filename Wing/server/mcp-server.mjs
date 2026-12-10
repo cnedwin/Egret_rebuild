@@ -4,7 +4,7 @@
  * Supports both Streamable HTTP (`POST /mcp`) and Stdio (`egret-wing-mcp`),
  * allowing Codex / Claude Code / WorkBuddy to operate invisibly on live Egret 7 projects.
  *
- * The build, export and doctor tools are the engine's `egret` command: they call the functions of
+ * The discovery, build, export and doctor tools are the engine's `egret` command: they call the functions of
  * tools/egret-commands.mjs in the checkout this Wing sits in, and answer with the result object `egret <command> --json`
  * prints. A Wing that runs from no checkout, such as the desktop package, has no such file and its tools say so.
  *
@@ -16,18 +16,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** The export targets of `egret export`, as tools/egret-commands.mjs names them. */
-const EXPORT_TARGETS = ['web', 'wechat', 'douyin', 'android', 'ios', 'harmonyos'];
-/** The tools whose answer is a result object of the egret command; one with ok false is a tool error. */
-const RESULT_TOOLS = new Set(['wing_build_engine', 'wing_export_project', 'wing_doctor', 'wing_check_project']);
+/** All four checkout tools remain discoverable when their shared command component is unavailable. */
+const CHECKOUT_TOOLS = ['wing_describe_commands', 'wing_build_engine', 'wing_export_project', 'wing_doctor'];
+/** A result with ok false is a tool error. */
+const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project']);
 /** What a client of the MCP server asks with to read a card of the guide by its id. */
 const READ_CARD = id => `wing_search_egret_guide "${id}"`;
-/** The input of the engine tools that keeps `details` in their result object, as the command's --detail does. */
-const DETAIL = {
-  type: 'boolean',
-  description: "Keep details, what the command's delegate reported (the egret --detail option). 保留 details。"
-};
-
 /**
  * The checkout this Wing sits in, or undefined. Only that checkout counts: its Wing/server/mcp-server.mjs must be this
  * very file, so that a file of the same name beside a copy of Wing elsewhere is never imported.
@@ -53,7 +47,21 @@ export function engineCommandsFile(here = fileURLToPath(import.meta.url)) {
 
 /** The egret command's functions, or null where this Wing runs from no checkout. */
 export async function loadEngineCommands(file = engineCommandsFile()) {
-  return file === undefined ? null : import(pathToFileURL(file).href);
+  if (file === undefined) return null;
+  const commands = await import(pathToFileURL(file).href);
+  const tools = commands.WING_COMMAND_TOOLS;
+  if (
+    !Array.isArray(tools) ||
+    tools.length !== CHECKOUT_TOOLS.length ||
+    !CHECKOUT_TOOLS.every(name =>
+      tools.some(
+        tool => tool?.name === name && typeof tool.description === 'string' && tool.inputSchema?.type === 'object'
+      )
+    ) ||
+    !['describeCommands', 'build', 'exportProject', 'doctor'].every(name => typeof commands[name] === 'function')
+  )
+    throw new Error('Incomplete checkout command component.');
+  return commands;
 }
 
 /** Whether a folder holds the guide's tools and its cards, in the layout of the checkout. */
@@ -82,6 +90,22 @@ export async function loadEngineGuide(dir = engineGuideDir()) {
   const load = name => import(pathToFileURL(path.join(dir, 'tools', name)).href);
   const [guide, egret] = await Promise.all([load('egret-guide.mjs'), load('egret.mjs')]);
   return { dir, guide, egret };
+}
+
+// A partial checkout must not disable workspace tools. Keep a missing checkout distinct from a broken component.
+const unavailableMessage =
+  'The checkout command component is unavailable. Restore tools/egret-commands.mjs and its dependencies, then restart Wing.';
+async function checkoutDefinitions() {
+  let description;
+  try {
+    const commands = await loadEngineCommands();
+    if (commands) return commands.WING_COMMAND_TOOLS;
+    description =
+      'Requires an Egret engine checkout. Open Wing from that checkout to use this command. 请在白鹭引擎检出目录中运行 Wing。';
+  } catch {
+    description = unavailableMessage + ' 引擎命令组件不可用，请恢复命令模块及其依赖后重启 Wing。';
+  }
+  return CHECKOUT_TOOLS.map(name => ({ name, description, inputSchema: { type: 'object', properties: {} } }));
 }
 
 export const WING_MCP_TOOLS = [
@@ -188,36 +212,7 @@ export const WING_MCP_TOOLS = [
       }
     }
   },
-  {
-    name: 'wing_build_engine',
-    description:
-      'Builds the engine packages of the Egret checkout this Wing runs from, through the same function as `egret build --json` (tools/build.mjs), and returns its result object: ok, exitCode, outputs and diagnostics. 用与 egret build 相同的函数构建 Wing 所在白鹭引擎检出的引擎包，返回同一结果对象。',
-    inputSchema: { type: 'object', properties: { detail: DETAIL } }
-  },
-  {
-    name: 'wing_export_project',
-    description:
-      'Exports a Wing project through the same function as `egret export <target> --json`, into out, a new absolute folder: web writes one playable HTML file, wechat and douyin a mini game zip. android, ios and harmonyos take a portable native project, so for a Wing project they answer not available (exitCode 3). 用与 egret export 相同的函数导出 Wing 工程到新的绝对路径 out：web 为单个可玩 HTML，wechat 与 douyin 为小游戏 zip；android、ios、harmonyos 需要可移植原生工程，对 Wing 工程返回不可用（exitCode 3）。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        projectId: { type: 'string' },
-        target: { type: 'string', enum: EXPORT_TARGETS },
-        out: { type: 'string', description: 'A new absolute folder for the export. 导出用的新绝对路径。' },
-        detail: DETAIL
-      },
-      required: ['projectId', 'target', 'out']
-    }
-  },
-  {
-    name: 'wing_doctor',
-    description:
-      'Checks the toolchain and installation of the Egret checkout this Wing runs from, check by check, through the same function as `egret doctor --json` (tools/doctor.mjs). 用与 egret doctor 相同的函数逐项检查白鹭引擎检出的工具链与安装。',
-    inputSchema: {
-      type: 'object',
-      properties: { strict: { type: 'boolean' }, preinstall: { type: 'boolean' }, detail: DETAIL }
-    }
-  }
+  ...(await checkoutDefinitions())
 ];
 
 export function createMcpDispatcher({
@@ -231,11 +226,16 @@ export function createMcpDispatcher({
 }) {
   /** The egret command's functions; a Wing without its checkout answers EGRET_CLI_CHECKOUT_REQUIRED. */
   async function engineCommands() {
-    const commands = await loadCommands();
+    let commands;
+    try {
+      commands = await loadCommands();
+    } catch {
+      throw Object.assign(new Error(unavailableMessage), { code: 'EGRET_CLI_UNAVAILABLE' });
+    }
     if (!commands)
       throw Object.assign(
         new Error(
-          'The build, export and doctor tools run the egret command of an Egret engine checkout, and this Wing runs from none.'
+          'The discovery, build, export and doctor tools run the egret command of an Egret engine checkout, and this Wing runs from none.'
         ),
         { code: 'EGRET_CLI_CHECKOUT_REQUIRED' }
       );
@@ -271,6 +271,22 @@ export function createMcpDispatcher({
   }
 
   async function callTool(name, args = {}) {
+    if (name === 'wing_describe_commands') {
+      const commands = await engineCommands();
+      const { projectId, target } = args;
+      if (
+        typeof args !== 'object' ||
+        Array.isArray(args) ||
+        Object.keys(args).some(key => !['projectId', 'target'].includes(key)) ||
+        (projectId !== undefined && (typeof projectId !== 'string' || !projectId.trim())) ||
+        (target !== undefined && projectId === undefined)
+      )
+        throw Object.assign(new Error('Use an optional projectId and, with it, an optional target.'), {
+          code: 'EGRET_CLI_USAGE'
+        });
+      const project = projectId === undefined ? undefined : workspace.requireProject(projectId).dir;
+      return commands.describeCommands({ project, target });
+    }
     if (name === 'wing_build_engine') {
       const commands = await engineCommands();
       return printedResult(commands, await commands.build({}), args);
@@ -284,11 +300,11 @@ export function createMcpDispatcher({
       return printedResult(commands, result, args);
     }
     if (name === 'wing_export_project') {
+      const commands = await engineCommands();
       // The server's own folder means nothing to the client, so the output is named in full.
       if (typeof args.out !== 'string' || !path.isAbsolute(args.out))
         throw new Error('out must be the absolute path of a new folder');
       const { dir } = workspace.requireProject(args.projectId);
-      const commands = await engineCommands();
       return printedResult(
         commands,
         await commands.exportProject({ target: args.target, project: dir, out: args.out }),

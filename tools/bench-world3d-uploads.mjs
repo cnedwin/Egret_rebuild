@@ -31,7 +31,8 @@ for (let i = 0; i < args.length; i += 2) {
   options[name] = value;
 }
 
-let written = 0;
+let written = 0,
+  vertexBytes = 0;
 /** A WebGPU device that keeps a store for each buffer and copies every write into it; everything else accepts any call. */
 function standIn() {
   const anything = () =>
@@ -66,6 +67,7 @@ function standIn() {
             : new Uint8Array(data, dataOffset, size ?? data.byteLength - dataOffset);
           new Uint8Array(buffer.store, offset, bytes.length).set(bytes);
           written += bytes.length;
+          if (buffer.usage & 32) vertexBytes += bytes.length;
         },
         writeTexture() {},
         submit() {},
@@ -78,6 +80,7 @@ function standIn() {
       createRenderPipelineAsync: descriptor => Promise.resolve({ descriptor }),
       createBuffer: descriptor => ({
         size: descriptor.size,
+        usage: descriptor.usage,
         store: new ArrayBuffer(descriptor.size),
         destroy() {},
         mapAsync: async () => {},
@@ -137,16 +140,23 @@ Object.defineProperty(navigator, 'gpu', {
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 const measure = (renderer, change) => {
   const times = [],
-    bytes = [];
+    bytes = [],
+    vertices = [];
   for (let r = 0; r < options.repeats; r++) {
-    change();
-    const before = written,
+    change(r);
+    const prior = vertexBytes,
+      before = written,
       start = performance.now();
     renderer.render(scene, camera);
     times.push(performance.now() - start);
     bytes.push(written - before);
+    vertices.push(vertexBytes - prior);
   }
-  return { milliseconds: Number(median(times).toFixed(3)), mebibytes: Number((median(bytes) / 1048576).toFixed(1)) };
+  return {
+    milliseconds: Number(median(times).toFixed(3)),
+    mebibytes: Number((median(bytes) / 1048576).toFixed(1)),
+    vertexBytes: median(vertices)
+  };
 };
 const results = {};
 try {
@@ -186,10 +196,13 @@ try {
     touch('position', 'normal', 'uv', 'tangent', 'color', 'uv1', 'joints', 'weights')
   );
   // A set instance also has the render list compute the mesh's bounds again, which costs the same on every backend.
-  results['one instance matrix'] = measure(renderer, () =>
-    crowd.setMatrixAt(5, crowd.instanceMatrices.subarray(0, 16))
-  );
-  results['one instance colour'] = measure(renderer, () => crowd.setColorAt(5, 0.25, 0.5, 0.75, 1));
+  const index = Math.min(5, crowd.capacity - 1),
+    matrix = crowd.instanceMatrices.slice(0, 16);
+  results['one instance matrix'] = measure(renderer, r => {
+    matrix[12] = (r % 2) + 1;
+    crowd.setMatrixAt(index, matrix);
+  });
+  results['one instance colour'] = measure(renderer, r => crowd.setColorAt(index, r % 2, 0.5, 0.75, 1));
   renderer.dispose();
 } finally {
   if (gpu) Object.defineProperty(navigator, 'gpu', gpu);

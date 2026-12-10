@@ -540,3 +540,19 @@ UiNegativePublic.UiTheme;
 // @ts-expect-error UI_THEME_CASE root-entry-remains-separate
 UiNegativeDefault.createUiTheme;
 void forgedTheme;
+
+import { EgretError, type EgretErrorOptions } from '@egret/engine';
+declare const budgetError: EgretError;
+if (budgetError.details) {
+  // @ts-expect-error The snapshot is read-only.
+  budgetError.details.depth = 2;
+  // @ts-expect-error A caller cannot replace the snapshot.
+  budgetError.details = budgetError.details;
+  if (budgetError.details.reason === 'pending-frames') {
+    // @ts-expect-error Frame slots are counted in frames.
+    void budgetError.details.limitBytes;
+  }
+}
+declare const budgetInput: NonNullable<EgretErrorOptions['details']>;
+// @ts-expect-error Only stable budget reasons are admitted.
+new EgretError('TEST', { details: { ...budgetInput, reason: 'foreign' } });

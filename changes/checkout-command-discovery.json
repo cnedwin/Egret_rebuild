@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Check export routes before running a command",
+    "body": "`egret help --json` describes six checkout commands and the Wing MCP tools for build, export and doctor. Add `--project <folder>` and optionally `--target <target>`, or call `wing_describe_commands` with a workspace project ID. Discovery and export now share marker checks and report how to resolve an unavailable route. Android, iOS and HarmonyOS require a portable RSDK project with `project.json` spelled exactly. Wing checks the manifest type before reading it and keeps workspace tools available if the command module fails to load. A matching route does not verify a build."
+  },
+  "zh": {
+    "title": "导出前查询工程可用的目标",
+    "body": "`egret help --json` 列出引擎仓库的六条命令，以及构建、导出和环境诊断对应的 Wing MCP 工具。可加 `--project <folder>` 和可选的 `--target <target>`，也可用工作区工程 ID 调用 `wing_describe_commands`。查询与执行共用标记检查，路径不可用时给出处理建议。Android、iOS 和 HarmonyOS 需要可移植 RSDK 工程，文件名须严格写成 `project.json`。Wing 在读取清单前检查文件类型，命令模块加载失败时仍可使用独立的工作区工具。匹配路径不代表构建成功。"
+  }
+}

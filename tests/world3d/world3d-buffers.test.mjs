@@ -215,17 +215,17 @@ test('WB01 WebGPU writes the instances a mesh draws, into a buffer sized for eve
     mark = bufferWrites.length;
     const made = buffers.length;
     assert.equal(renderer.render(scene, camera), true);
-    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 5 * 64]]);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 3 * 64, 2 * 64]]);
     // Fewer instances drawn from data already written: nothing is written.
     mesh.count = 2;
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
     assert.deepEqual(writesOf(mesh.instanceMatrices, mark), []);
-    // A changed matrix writes the instances drawn.
+    // A changed matrix writes its own row.
     mesh.setTransformAt(0, [0, 1, 0]);
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
-    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 2 * 64]]);
+    assert.deepEqual(writesOf(mesh.instanceMatrices, mark), [[matrices, 0, 64]]);
     assert.ok(
       buffers.slice(made).every(buffer => buffer !== matrices),
       'the matrix buffer is not made again while the mesh keeps its capacity'
@@ -234,13 +234,13 @@ test('WB01 WebGPU writes the instances a mesh draws, into a buffer sized for eve
     // one instance buffer. That buffer also holds every instance, and the instances drawn are packed and written.
     mesh.setColorAt(1, 1, 0, 0);
     /** The one write of the instance records since `from`, and the floats of the instances it wrote. */
-    const recordsSince = from => {
+    const recordsSince = (from, offset = 0, size = 160) => {
       const records = bufferWrites.slice(from).filter(write => (write.buffer.usage & 32) !== 0);
       assert.equal(records.length, 1, 'one write of the records');
       const [record] = records;
-      assert.equal(written(record), 2 * 80);
-      assert.equal(record.offset, 0);
-      return { buffer: record.buffer, floats: new Float32Array(record.data, record.dataOffset, 2 * 20).slice() };
+      assert.equal(written(record), size);
+      assert.equal(record.offset, offset);
+      return { buffer: record.buffer, floats: new Float32Array(record.data, record.dataOffset, size / 4).slice() };
     };
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
@@ -255,12 +255,15 @@ test('WB01 WebGPU writes the instances a mesh draws, into a buffer sized for eve
     mesh.setColorAt(0, 0, 0, 1);
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
-    const recolored = recordsSince(mark);
+    const recolored = recordsSince(mark, 64, 12);
     assert.equal(recolored.buffer, interleaved.buffer);
-    assert.equal(recolored.floats[12], 0);
-    assert.deepEqual([...recolored.floats.subarray(16, 19)], [0, 0, 1]);
-    // A changed matrix packs the matrices, which brings the edit in place along with it.
+    assert.deepEqual([...recolored.floats], [0, 0, 1]);
+    // A narrow setter changes only its field. Publish a direct array edit with instanceVersion.
     mesh.setTransformAt(1, [3, 0, 0]);
+    mark = bufferWrites.length;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.equal(recordsSince(mark, 80, 64).floats[12], 3);
+    mesh.instanceVersion++;
     mark = bufferWrites.length;
     assert.equal(renderer.render(scene, camera), true);
     const moved = recordsSince(mark);

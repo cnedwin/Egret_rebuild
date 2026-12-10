@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1665 exports; 42 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1671 exports; 45 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -67,7 +67,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DragSource` | interface | Something that can be dragged: what it carries, and the picture that follows the finger. |
 | `DropTarget` | interface | A place something can be dropped, and what it does with what is dropped on it. |
 | `EgretError` | class | Stable machine-readable code, original cause, and associated cleanup failures. |
-| `EgretErrorOptions` | interface | What an EgretError can carry besides its code: the error or value that caused it. |
+| `EgretErrorOptions` | interface | Optional diagnostics are independent of the primary and cleanup failures. |
 | `Engine` | class | One headless run. |
 | `EngineOptions` | interface |  |
 | `ErrorLanguage` | type | The languages an error's sentence can be in. |
@@ -993,8 +993,14 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |
 | `TransformControls3D` | class | Drags a transform gizmo with the mouse and touch to move, turn or scale an object. |
+| `WebGPUFrameMetrics3D` | interface |  |
+| `WebGPUFramePass3D` | interface |  |
+| `WebGPUMemory3D` | interface | Logical WebGPU allocation sizes in bytes. |
+| `WebGPUMemoryCategory3D` | type | Each renderer-owned allocation has exactly one category, including while cached. |
 | `WebGPURenderer3D` | class | Draws 3D scenes with WebGPU: set its size, render a scene from a camera, and read what it drew. |
 | `WebGPURenderer3DOptions` | interface | A WebGPU renderer to make: its canvas and device, its tone mapping and exposure, its shadows, and what is called when the device is lost. |
+| `WebGPUStage3D` | type |  |
+| `WebGPUTiming3D` | type | Only a positive, ordered timestamp interval has a duration. |
 | `WORLD3D_QUALITY_PRESETS` | value | The three qualities. |
 | `World3DApp` | interface | A 3D app: its Engine, renderer and view, its quality and resolution, and calls that show a scene and start and stop it. |
 | `World3DAppOptions` | interface | A 3D app to make: its backend and quality, dynamic resolution, tone mapping and failure callbacks. |

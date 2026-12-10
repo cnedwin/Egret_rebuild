@@ -820,7 +820,20 @@ test('ECL12 a game engine copy carries the result module and says serve, build, 
     const guide = egret('guide', 'save', 'data', '--json');
     assert.equal(guide.status, 0, guide.stderr);
     assertShape(JSON.parse(guide.stdout), 'guide', EXIT.OK);
-    assert.match(egret('help').stdout, /serve, build, export and doctor run from an engine checkout/);
+    const catalogRun = egret('help', '--json');
+    assert.equal(catalogRun.status, EXIT.OK, catalogRun.stderr);
+    const catalog = JSON.parse(catalogRun.stdout);
+    assertShape(catalog, 'help', EXIT.OK);
+    assert.deepEqual(catalog.tools, []);
+    assert.equal(catalog.checkoutRequired, true);
+    const routeRun = egret('help', '--project', '.', '--json');
+    assert.equal(routeRun.status, EXIT.UNAVAILABLE, routeRun.stderr);
+    const route = JSON.parse(routeRun.stdout);
+    assertShape(route, 'help', EXIT.UNAVAILABLE);
+    assert.deepEqual(codes(route), [CODES.CHECKOUT_REQUIRED]);
+    const textRun = egret('help');
+    assert.equal(textRun.status, EXIT.OK, textRun.stderr);
+    assert.match(textRun.stdout, /serve, build, export and doctor run from an engine checkout/);
   } finally {
     fs.rmSync(game, { recursive: true, force: true });
   }

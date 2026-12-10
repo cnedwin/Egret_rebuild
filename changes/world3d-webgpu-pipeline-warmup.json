@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Prepare WebGPU material pipelines before the first World3D interaction",
+    "body": "Call `await renderer.preparePipelines(scene, camera, target)` during loading to warm material pipelines for the chosen output without drawing. Omit `target` for the canvas. Drawing remains available while compilation runs. A device without async pipeline creation returns `false`. Prepare again after device restoration. Changing transmission or polygon offset now selects the corresponding draw pipeline."
+  },
+  "zh": {
+    "title": "首次交互前预热 World3D 的 WebGPU 材质管线",
+    "body": "加载期间调用 `await renderer.preparePipelines(scene, camera, target)`，可在不绘制的情况下预热指定输出的材质管线。直接绘制到画布时省略 `target`。编译期间仍可正常绘制。设备不支持异步创建管线时返回 `false`。设备恢复后需再次预热。修改透射或多边形偏移后，绘制会选用对应管线。"
+  }
+}

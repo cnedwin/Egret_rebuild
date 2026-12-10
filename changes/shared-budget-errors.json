@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "SharedFrame2D reports which storage limit stopped a frame",
+    "body": "WebGL2 and WebGPU now provide optional frozen `EgretError.details` for shared storage budget and backpressure failures. The stable reason, requested total, limit, backing size, effect depth and hint help distinguish work to reduce from work to finish. Frame slots use counts. Existing codes and causes remain available. See the [shared rendering contract](docs/shared-render-profile-contract.md)."
+  },
+  "zh": {
+    "title": "SharedFrame2D 标明阻止提交的存储限制",
+    "body": "WebGL2 与 WebGPU 在共享存储超限或背压时提供可选的冻结快照 `EgretError.details`。稳定原因、申请总量、上限、渲染目标尺寸、效果深度和提示帮助判断应降低本帧开销还是先完成在途工作。帧数限制单独计数。保留原错误码与原因。详见[共享渲染契约](docs/shared-render-profile-contract.md)。"
+  }
+}
