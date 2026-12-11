@@ -132,6 +132,14 @@ jobs:
                 assert.equal(fork.status, 200);
                 const { project } = await fork.json();
                 assert.notEqual(project.id, template);
+                // Check the installed server and template sources without calling a model or changing preferences.
+                const bundle = await fetch(app.url + '/api/projects/' + project.id);
+                assert.equal(bundle.status, 200);
+                const { geneLab } = await bundle.json();
+                assert.equal(geneLab.sourceId, project.id);
+                assert.ok(geneLab.suggestions.some(item => item.action && item.check && item.tradeoff), template);
+                assert.equal(geneLab.trial, null);
+                console.log(template, 'gameplay suggestions verified');
                 const exported = await fetch(app.url + '/api/projects/' + project.id + '/export/source.zip');
                 assert.equal(exported.status, 200);
                 const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
@@ -205,34 +213,36 @@ jobs:
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          ## Egret Wing 1.0.1
+          ## Egret Wing 1.0.2
 
-          Turn a saved game into a WeChat or Douyin Mini Game from the **发布与测试** panel. Wing includes Egret Engine 7.2.1 and 12 playable templates. Existing projects keep their engine selection.
+          **Try one new rule without losing your original.** Open a saved game, go to **对话 → 玩法基因** and pick the decision you want to improve. Each suggestion explains what the game needs, what the player gains or risks, and how to test the change.
 
-          - See what loads before the first interaction. Split later stages into packages and review a CDN plan with file sizes and hashes. Assets stay in the project until you deploy them.
-          - Check the WeChat CLI and sign-in, then request a preview. Uploading a test build is a separate action.
-          - Export a dedicated Douyin project and open it in the official tools. The native canvas now keeps title textures and aligns touch with the safe area after rotation.
-          - Try *Five Lanterns* and *Inkfeather Seven*. Both compiled and entered gameplay in Douyin DevTools 4.5.7. A tester opened both registered previews on a phone. Check controls, resume and performance on your target devices.
+          - Choose **在副本试做** to let your configured coding agent edit a separate copy. Switch between both games and try the same move. Saves and random seeds remain independent.
+          - Save a reusable interaction locally for another project. Wing checks the new project for missing requirements and rules it already implements.
+          - Only a confirmed comparison followed by a keep or reject changes your local genre preferences. Ties, unclear differences and runtime problems stay separate.
 
-          **Windows x64** — Download the installer and verify it against `SHA256SUMS.txt`. It includes Node.js and is unsigned, so Windows may show a publisher warning.
+          The Windows package includes Egret Engine 7.2.1, 12 templates and WeChat and Douyin Mini Game exports. Browsing and extracting patterns work offline. Editing a copy requires a configured coding agent.
 
-          **macOS** — Extract the tagged source. In `Wing`, run `npm ci --ignore-scripts` and `npm start` with Node.js 26.7.0.
+          **Windows x64** — Download `EgretWing-Setup-1.0.2-x64.exe` and check it against `SHA256SUMS.txt`. The installer includes Node.js and is unsigned. Windows may show a publisher warning.
 
-          [Mini game guide](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.1/Wing/README.md)
+          **macOS** — Extract the tagged source, enter `Wing` and run `npm ci --ignore-scripts` followed by `npm start` with Node.js 26.7.0.
 
-          ## 白鹭创作工具 Egret Wing 1.0.1
+          [Gameplay guide](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/docs/GAMEPLAY-GENES.md) · [Wing setup](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/README.md)
 
-          打开已保存的游戏，在「发布与测试」中选择微信小游戏或抖音小游戏。Wing 内置白鹭引擎 7.2.1 和 12 款可玩模板，已有工程保留原来的引擎选择。
+          ## 白鹭创作工具 Egret Wing 1.0.2
 
-          - 查看首次操作前加载了哪些资源，按关卡拆分后续资源包，核对 CDN 部署计划里的文件大小和哈希。资源仍随包交付，部署由开发者控制。
-          - 检查微信开发者工具命令行和登录状态，再申请预览。上传测试版本需要单独操作。
-          - 导出独立的抖音工程并在官方工具中打开。修复原生画布启动、封面贴图和旋转后的安全区触控定位。
-          - 《五行照夜》和《墨羽七斩》均在抖音开发者工具 4.5.7 中编译并进入玩法，测试者确认两款正式 AppID 预览码在手机上都能打开。请在目标设备上另行核对操作、后台恢复和性能。
+          **试一条新规则，保留原作。** 打开已保存的游戏，在「对话 → 玩法基因」里选择想改善的体验。每条建议都会说明需要哪些条件、玩家有什么取舍，以及怎样判断改动是否有用。
 
-          **Windows x64** — 下载安装包后请用 `SHA256SUMS.txt` 核对。安装包内置 Node.js，尚未签名，Windows 可能提示发布者未知。
+          - 选择「在副本试做」，让已配置的编程 Agent 在独立副本里修改。随时切回原作，试试同一个操作。两版不自动同步存档或随机种子。
+          - 将游戏中的玩法提炼到本机，在另一款作品里复用。Wing 会核对必要条件，也会检查新工程是否已有类似机制。
+          - 只有确认体验过两版，再选择「试玩后保留」或「不合适」，才会改变本机同类游戏的推荐偏好。两版差不多、没看出差异和运行异常单独记录。
+
+          Windows 安装包内置白鹭引擎 7.2.1 和 12 款模板，支持微信和抖音小游戏导出。离线时可浏览和提炼玩法，自动修改副本需配置编程 Agent。
+
+          **Windows x64** — 下载 `EgretWing-Setup-1.0.2-x64.exe`，用 `SHA256SUMS.txt` 核对。安装包内置 Node.js，尚未签名，Windows 可能提示发布者未知。
 
           **macOS** — 解压该标签的源码，使用 Node.js 26.7.0，在 `Wing` 目录依次执行 `npm ci --ignore-scripts` 和 `npm start`。
 
-          [小游戏使用指南](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.1/Wing/README.zh-CN.md)
+          [玩法基因指南](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [Wing 使用说明](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/README.zh-CN.md)
           '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title "Egret Wing $env:WING_VERSION" --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

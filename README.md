@@ -15,7 +15,7 @@ English · [简体中文](README.zh-CN.md)
 
 ## Get started
 
-**Start with a game.** [Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.1/EgretWing-Setup-1.0.1-x64.exe) or [run Wing from source](Wing/README.md). The installer is unsigned. Check its [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.1/SHA256SUMS.txt) before running it. Pick one of 12 templates, make your own copy and change a rule while you play. Explore [the games behind the showcase](https://github.com/cnedwin/PortedGamesEgret) for larger projects.
+**Start with a game.** [Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.2/EgretWing-Setup-1.0.2-x64.exe) or [run Wing from source](Wing/README.md). The installer is unsigned. Check its [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.2/SHA256SUMS.txt) before running it. Pick one of 12 templates, make your own copy and change a rule while you play. Explore [the games behind the showcase](https://github.com/cnedwin/PortedGamesEgret) for larger projects.
 
 **Start with code.** Download and extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.1/egret-first-game.zip). With Node.js 26.7.0, run these commands in the extracted directory.
 
@@ -49,7 +49,7 @@ Check [supported features and device results](knowledge-base/en/docs/rsdk-native
 | Product | Release highlights |
 | --- | --- |
 | [Egret Engine 7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1) | Sizes temporary textures for shared 2D effects using visible content and filter bounds. Adds rendering diagnostics. |
-| [Egret Wing 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1) | Export WeChat and Douyin Mini Games from 12 playable templates on Egret Engine 7.2.1. |
+| [Egret Wing 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.2) | Try a [gameplay change](Wing/docs/GAMEPLAY-GENES.md) on a copy and compare both versions. Includes 12 templates on Engine 7.2.1 and WeChat and Douyin Mini Game exports. |
 | [RSDK 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5) | Native build kits and Android 16 KB alignment checks. |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | Project inspection and migration reports for Egret 5 Web 2D games. |
 
