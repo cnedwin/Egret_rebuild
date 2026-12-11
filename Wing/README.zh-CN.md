@@ -50,6 +50,23 @@ node bin/wing-wechat.mjs five-lanterns --open
 
 默认只预检。`--build` 刷新目录，`--open` 还会请求打开开发者工具。预检失败或无法确认打开时，命令返回非零退出码。打开成功仅代表 CLI 接受请求，发布前仍需核对开发者工具和手机上的实际运行结果。
 
+**从网页或原生游戏出发。** 在 Wing 选择包含玩法、资源和入口的可信源码工程。导出器需要源码，无法直接把 APK、iOS 二进制文件或原生 SDK 转成小游戏。Agent 可调用 `wing_prepare_wechat`，先传 `{"projectId":"five-lanterns"}`，查看检查结果，再加 `"build":true` 生成本地工程。按文件和行号处理网页控件、原生调用和网络依赖。动态生成的网址与文件名、账号权限、隐私声明和服务器域名仍需逐项核对。
+
+- Wing 使用项目选定的引擎，在导出包中将引用的 SVG 和静态 WebP 转为 PNG，改写资源引用，合并内容相同的独立媒体文件。项目原稿保持不变。静态 WebP 转换需要本机 Chromium 浏览器。遇到动图需另选处理方式。
+- 相关文件优先放入同一普通分包，每组以未压缩的 10 MiB 为规划目标，单文件保持完整。最多同时加载两个分包，全部成功后启动游戏。拆包无法减少总量，也不会自动变成按关卡加载。
+- 文件类型和风险提示依据微信的[代码包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。Wing 按原始字节在主包 4 MiB、每个独立分包 4 MiB、总量 30 MiB 处提示，实际编译结果和账号额度请在开发者工具核对。调试与分组流程也参考了 Cocos Creator 的[微信构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html)和[分包加载](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/subpackage.html)公开文档。
+- 微信导出层按胶囊下方的可用区域等比显示，触点使用同一块区域。按宿主能力接入存档、前后台切换、触点取消、分享菜单与短振动。画面、声音、性能与生命周期仍需在手机上验收。没有激励广告单元时，备用逻辑会直接发奖，发行前请核对。
+
+**选择交付方式。** `--doctor` 可检测[官方命令行工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)和登录状态。请在 Wing 填写有权限的小游戏 AppID 或[测试号](https://developers.weixin.qq.com/minigame/dev/devtools/sandbox.html)，不要填写 AppSecret。游客占位符仅适合本地检查。只在可信电脑上开启服务端口。
+
+```sh
+node bin/wing-wechat.mjs --doctor
+node bin/wing-wechat.mjs five-lanterns --preview
+node bin/wing-wechat.mjs five-lanterns --upload --version=1.0.0 --desc="Playtest"
+```
+
+**申请预览码会把游戏发给微信**，可在工作台或命令行发起，请妥善保管预览码。首次运行上传命令仅返回本地计划。核对脱敏的目标、版本和说明后，在相同命令后追加 `--confirm=<approval>`，填入刚才返回的摘要，才会上传开发版。文件、AppID、版本或说明变化会使确认失效。请保留回执，超时时先查开发者工具和版本列表再决定是否重试。提审与正式发布仍需单独操作。
+
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 生成带版本号的 x64 安装包，内置 Node.js。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。

@@ -39,6 +39,9 @@ function temporaryGame(t) {
     import { wingPlay as start } from '@egret/wing/runtime';
     import { a } from './a.ts';
     const { b } = await import('./b.ts');
+    requestAnimationFrame(time => {
+      if (time !== performance.now()) throw Error('Unaligned simulation clock');
+    });
     if (a + b !== 3 || !new URL('../', import.meta.url).href) throw Error('module scope');
     await start({ width: 360, height: 640, async setup(game, wing) {
       await game.image(wing.asset('light'), { x: 100, y: 100, width: 60, height: 60 });
@@ -74,12 +77,27 @@ test('real modular export starts on canvas one, keeps nested assets and has no p
       return 42;
     }
   }
+  const realWindow = Object.freeze({ document: Object.freeze({}) });
   const context = { wx: { createCanvas: () => new Canvas() } };
+  Object.defineProperty(context, 'window', { get: () => realWindow });
   vm.runInNewContext(strFromU8(entries['egret7-weapp-adapter.js']), context);
-  const screen = context.__WING_WEAPP_MAIN_CANVAS__;
+  assert.equal(context.window, realWindow);
+  assert.equal(context.document, undefined);
+  const host = context.__WING_WECHAT_HOST__;
+  const screen = host.__WING_WEAPP_MAIN_CANVAS__;
   assert.equal(screen.getContext('2d'), screen);
+  const bytes = new Uint8ClampedArray([3, 4, 5, 255]);
+  const pixels = { data: bytes, width: 1, height: 1, colorSpace: 'srgb' };
+  context.wx.createCanvas = () => ({ getContext: () => ({ drawImage() {}, getImageData: () => pixels }) });
+  const pen = host.document.createElement('canvas').getContext('2d');
+  const result = pen.getImageData(0, 0, 1, 1);
+  assert.deepEqual([...result.data], [3, 4, 5, 255]);
+  assert.equal(result.data instanceof vm.runInNewContext('Uint8ClampedArray', context), true);
+  assert.equal(result.colorSpace, 'srgb');
+  pixels.data = new Uint8Array(bytes);
+  assert.equal(pen.getImageData(0, 0, 1, 1), pixels);
   assert.equal(
-    context.requestAnimationFrame(() => {}),
+    host.requestAnimationFrame(() => {}),
     42
   );
   assert.deepEqual(JSON.parse(strFromU8(entries['subpackages/assets/star.sheet.json'])).frames, [asset]);
@@ -219,7 +237,13 @@ test('preflight rejects incomplete exports, stalled games and errors after start
   await broken({ 'subpackages/assets/atlas-0.png': null });
   assert.ok((await broken({ [asset]: null })).missingAssets.includes(asset));
   await broken({ 'subpackages/assets/leftover.SVG': '<svg/>' });
-  const inject = code => broken({ 'wing-bundle.js': code });
+  const inject = code =>
+    broken({
+      'wing-bundle.js':
+        '(function(window,globalThis,requestAnimationFrame,Image){' +
+        code +
+        '\n})(GameGlobal.__WING_WECHAT_HOST__,GameGlobal.__WING_WECHAT_HOST__,GameGlobal.__WING_WECHAT_HOST__.requestAnimationFrame,GameGlobal.__WING_WECHAT_HOST__.Image);'
+    });
   const stopped = await inject('window.__wingController={runtime:{errors:["stopped"],frameCount:4}};');
   assert.deepEqual(stopped.gameErrors, ['stopped']);
   await inject('window.__wingController={runtime:{errors:[],frameCount:0}};');
@@ -248,7 +272,8 @@ for (const name of ['catch-the-moon', 'snow-shrine-3d']) {
     assert.deepEqual(script.match(/\brequire\(["'][^"']+\.mjs["']\)/g) ?? [], []);
     if (name === 'snow-shrine-3d') {
       // Updates and offscreen draws alone must not pass when presentation is disconnected.
-      const disconnect = 'globalThis.__WING_WEAPP_MAIN_CANVAS__.getContext("2d").drawImage = () => {};\n';
+      const disconnect =
+        'GameGlobal.__WING_WECHAT_HOST__.__WING_WEAPP_MAIN_CANVAS__.getContext("2d").drawImage = () => {};\n';
       files['wing-bundle.js'] = strToU8(disconnect + script);
       const hidden = await verify(zipSync(files, { level: 0 }));
       assert.equal(hidden.ok, false);
@@ -256,3 +281,75 @@ for (const name of ['catch-the-moon', 'snow-shrine-3d']) {
     }
   });
 }
+
+test('WeChat projects native image uploads and touch input into the same safe viewport', async t => {
+  const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir: temporaryGame(t) }));
+  let down, frame;
+  const draws = [],
+    uploads = [];
+  const wx = {
+    getWindowInfo: () => ({
+      windowWidth: 390,
+      windowHeight: 844,
+      pixelRatio: 2,
+      safeArea: { top: 47, left: 0, right: 390, bottom: 810 }
+    }),
+    getMenuButtonBoundingClientRect: () => ({ top: 50, bottom: 82 }),
+    onTouchStart: fn => {
+      down = fn;
+    },
+    createCanvas: () => ({
+      requestAnimationFrame(fn) {
+        frame = fn;
+        return 1;
+      },
+      getContext: type =>
+        type === '2d'
+          ? { drawImage: (...args) => draws.push(args) }
+          : { texImage2D: (...args) => uploads.push(args), texSubImage2D: (...args) => uploads.push(args) }
+    })
+  };
+  const context = { wx };
+  vm.runInNewContext(strFromU8(files['egret7-weapp-adapter.js']), context);
+  const host = context.__WING_WECHAT_HOST__;
+  const view = host.__WING_WEAPP_PLAY_CANVAS__;
+  view.width = 900;
+  view.height = 1600;
+  const gl = view.getContext('webgl2');
+  const nativeImage = { width: 2, height: 3 };
+  const bitmap = await host.createImageBitmap(nativeImage);
+  gl.texImage2D(1, 2, 3, 4, 5, bitmap);
+  gl.texSubImage2D(1, 2, 3, 4, 5, 6, bitmap);
+  const bytes = new Uint8Array(4);
+  gl.texImage2D(1, 2, 3, 1, 1, 0, 4, 5, bytes);
+  assert.deepEqual(
+    uploads.map(call => call.at(-1)),
+    [nativeImage, nativeImage, bytes]
+  );
+  bitmap.close();
+  assert.throws(() => gl.texImage2D(1, 2, 3, 4, 5, bitmap), /Closed/);
+  host.requestAnimationFrame(() => {});
+  frame(10);
+  const rect = host.Element.prototype.getBoundingClientRect.call(view);
+  assert.ok(rect.top >= 82 && rect.bottom <= 810);
+  assert.deepEqual(draws[0], [view, 2 * rect.x, 2 * rect.y, 2 * rect.width, 2 * rect.height]);
+  let pointer;
+  view.addEventListener('pointerdown', event => {
+    pointer = event;
+  });
+  down({ changedTouches: [{ clientX: 256, clientY: 696, identifier: 5 }] });
+  assert.deepEqual([pointer.clientX, pointer.clientY, pointer.pointerId], [256, 696, 6]);
+  const flat = {
+    wx: {
+      ...wx,
+      getWindowInfo: () => ({ windowWidth: 360, windowHeight: 640 }),
+      getMenuButtonBoundingClientRect: () => ({ bottom: 0 })
+    }
+  };
+  vm.runInNewContext(strFromU8(files['egret7-weapp-adapter.js']), flat);
+  const direct = flat.__WING_WECHAT_HOST__;
+  assert.equal(direct.__WING_WEAPP_PLAY_CANVAS__, undefined);
+  const directGL = direct.__WING_WEAPP_MAIN_CANVAS__.getContext('webgl2');
+  directGL.texImage2D(1, 2, 3, 4, 5, await direct.createImageBitmap(nativeImage));
+  assert.equal(uploads.at(-1).at(-1), nativeImage);
+});

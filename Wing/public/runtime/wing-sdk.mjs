@@ -6249,7 +6249,10 @@ export async function wingPlay(options) {
   };
 
   let lowEndOdd = false;
-  const weappCanvas = typeof globalThis !== 'undefined' ? globalThis.__WING_WEAPP_MAIN_CANVAS__ : undefined;
+  const weappCanvas =
+    typeof globalThis !== 'undefined'
+      ? (globalThis.__WING_WEAPP_PLAY_CANVAS__ ?? globalThis.__WING_WEAPP_MAIN_CANVAS__)
+      : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
   const rawGame = await egret2d.play({
     ...playOptions,

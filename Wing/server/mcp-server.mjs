@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** All four checkout tools remain discoverable when their shared command component is unavailable. */
 const CHECKOUT_TOOLS = ['wing_describe_commands', 'wing_build_engine', 'wing_export_project', 'wing_doctor'];
 /** A result with ok false is a tool error. */
-const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project']);
+const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project', 'wing_prepare_wechat']);
 /** What a client of the MCP server asks with to read a card of the guide by its id. */
 const READ_CARD = id => `wing_search_egret_guide "${id}"`;
 /**
@@ -212,10 +212,22 @@ export const WING_MCP_TOOLS = [
       }
     }
   },
+  {
+    name: 'wing_prepare_wechat',
+    description:
+      'Checks a trusted saved Wing game for WeChat Mini Games. Executes the local export with simulated host APIs and reports conversion, package limits and migration hints. Set build to true only to refresh the local IDE project. Never uploads or opens DevTools. 检查可信游戏的微信导出、资源转换、包体风险和平台改动建议。可选生成本地工程，不上传或发布。',
+    inputSchema: {
+      type: 'object',
+      properties: { projectId: { type: 'string' }, build: { type: 'boolean' } },
+      required: ['projectId'],
+      additionalProperties: false
+    }
+  },
   ...(await checkoutDefinitions())
 ];
 
 export function createMcpDispatcher({
+  prepareWechatProject,
   workspace,
   ensureWritableTarget,
   memory,
@@ -271,6 +283,17 @@ export function createMcpDispatcher({
   }
 
   async function callTool(name, args = {}) {
+    if (name === 'wing_prepare_wechat') {
+      if (
+        typeof args?.projectId !== 'string' ||
+        !args.projectId.trim() ||
+        Object.keys(args).some(key => !['projectId', 'build'].includes(key)) ||
+        (args.build !== undefined && typeof args.build !== 'boolean')
+      )
+        throw Error('Expected projectId and optional build flag.');
+      if (typeof prepareWechatProject !== 'function') throw Error('Start the Wing workbench to check a WeChat export.');
+      return prepareWechatProject(args.projectId, { build: args.build === true, launch: false });
+    }
     if (name === 'wing_describe_commands') {
       const commands = await engineCommands();
       const { projectId, target } = args;

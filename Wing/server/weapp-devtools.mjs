@@ -2,7 +2,9 @@
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { failure, wechatStatus, withWechatOutputs } from './weapp-official.mjs';
 import { readZip } from './motionforge/lib/zip.mjs';
 import { verifyWeappBundleInJsvmSandbox } from './weapp-adapter.mjs';
 
@@ -45,7 +47,31 @@ function installations() {
   return { wechat, douyin };
 }
 
+// Preview/upload use a disposable directory. A local project cannot become a
+// trusted CLI just because delivery now validates a different output root.
+function excludedRoots(workspace) {
+  const home = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const roots = new Set([workspace, path.join(home, 'projects')].filter(Boolean));
+  try {
+    const file = path.join(home, 'workspace.json');
+    if (fs.existsSync(file)) {
+      const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (config.userWorkspaceRoot) roots.add(config.userWorkspaceRoot);
+      for (const project of config.externalProjects ?? []) if (project?.path) roots.add(project.path);
+    }
+    for (const folder of [...roots]) {
+      if (typeof folder !== 'string') return null;
+      if (fs.existsSync(folder)) roots.add(fs.realpathSync.native(folder));
+    }
+    return roots;
+  } catch {
+    // An unreadable configuration cannot establish that an installation is safe.
+    return null;
+  }
+}
 function installedTool(candidates, requested, workspace) {
+  const denied = excludedRoots(workspace);
+  if (!denied) return { installed: false, cliPath: null };
   const paths = process.platform === 'win32' ? win : path.posix;
   const cliPath =
     candidates.find(file => {
@@ -54,8 +80,8 @@ function installedTool(candidates, requested, workspace) {
         (typeof requested !== 'string' || !paths.isAbsolute(requested) || paths.relative(file, requested) !== '')
       )
         return false;
-      if (workspace) {
-        const rel = paths.relative(workspace, file);
+      for (const blocked of denied) {
+        const rel = paths.relative(blocked, file);
         if (!paths.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + paths.sep)) return false;
       }
       try {
@@ -175,7 +201,8 @@ function publish(base, projectId, platform, files) {
   if (existing) old.push(manifest);
 
   const hashes = Object.fromEntries([...files].map(([name, bytes]) => [name, hash(bytes)]));
-  files.set(manifest, JSON.stringify({ projectId, platform, files: hashes }));
+  const inventory = JSON.stringify({ projectId, platform, files: hashes });
+  files.set(manifest, inventory);
   const staging = fs.mkdtempSync(path.join(root, '.wing-weapp-'));
   const next = path.join(staging, 'next');
   const saved = new Map();
@@ -221,32 +248,241 @@ function publish(base, projectId, platform, files) {
       }
     }
   }
+  if (platform === 'wechat') rememberBuild(dir, hash(inventory));
   return dir;
 }
 
-function launchTool(platform, cliPath, buildDir) {
-  const windows = process.platform === 'win32';
-  const options = { cwd: (windows ? win : path.posix).dirname(cliPath), windowsHide: true, shell: false };
-  let bin = cliPath;
-  let args = platform === 'wechat' ? ['open', '--project', buildDir] : [buildDir];
-  if (windows && platform === 'wechat') {
-    // cmd /s strips the outer quotes. Keep each inner path quoted, including spaces and "(x86)".
-    if (!windowsDrive.test(process.env.SystemRoot) || /["%&!^|<>\x00-\x1f]/.test(cliPath + buildDir)) {
-      return { launched: false, reason: '无法安全地通过 Windows 批处理打开此路径' };
+// Pin the manifest from the verified ZIP in this process. A new hash supplied by the caller
+// or read from the project itself would allow a file and its manifest to be changed together.
+const freshBuilds = new Map();
+const buildLifetime = 10 * 60 * 1000;
+
+function rememberBuild(dir, proof) {
+  const createdAt = Date.now();
+  for (const [folder, record] of freshBuilds) {
+    if (createdAt - record.createdAt > buildLifetime) freshBuilds.delete(folder);
+  }
+  freshBuilds.set(dir, { proof, createdAt });
+}
+
+function regularFile(file, limit) {
+  const info = fs.lstatSync(file);
+  if (!info.isFile() || info.nlink !== 1 || info.size > limit || fs.realpathSync.native(file) !== file) {
+    throw new Error('Unsafe file');
+  }
+  return fs.readFileSync(file);
+}
+
+function validateBuild(dir, workspace, build) {
+  try {
+    const age = build && Date.now() - build.createdAt;
+    if (!build || freshBuilds.get(dir) !== build || age < 0 || age > buildLifetime) throw new Error('Stale build');
+    if (
+      !path.isAbsolute(dir) ||
+      dir !== path.resolve(dir) ||
+      path.dirname(dir) !== workspace ||
+      !fs.lstatSync(workspace).isDirectory() ||
+      fs.realpathSync.native(workspace) !== workspace ||
+      !fs.lstatSync(dir).isDirectory() ||
+      fs.realpathSync.native(dir) !== dir
+    )
+      throw new Error('Invalid build root');
+    const bytes = regularFile(path.join(dir, manifest), 4 * 1024 * 1024);
+    if (hash(bytes) !== build.proof) throw new Error('Untrusted inventory');
+    const { projectId, platform, files } = JSON.parse(bytes);
+    if (
+      platform !== 'wechat' ||
+      !safeComponent(projectId) ||
+      path.basename(dir) !== projectId + '-wechat-build' ||
+      !files ||
+      typeof files !== 'object' ||
+      Array.isArray(files)
+    )
+      throw new Error('Invalid inventory');
+    const names = Object.keys(files);
+    checkNames(names);
+    const pending = new Set(names);
+    const folders = new Set();
+    for (const name of names) {
+      for (let parent = path.posix.dirname(name); parent !== '.'; parent = path.posix.dirname(parent)) {
+        folders.add(parent);
+      }
     }
+    let config;
+    function visit(folder, prefix) {
+      for (const name of fs.readdirSync(folder)) {
+        const rel = prefix + name;
+        if (rel === manifest) continue;
+        const file = path.join(folder, name);
+        if (folders.has(rel)) {
+          if (!fs.lstatSync(file).isDirectory() || fs.realpathSync.native(file) !== file)
+            throw new Error('Unsafe folder');
+          visit(file, rel + '/');
+        } else {
+          if (!pending.delete(rel)) throw new Error('Foreign file');
+          const content = regularFile(file, 256 * 1024 * 1024);
+          if (hash(content) !== files[rel]) throw new Error('Modified file');
+          if (rel === 'project.config.json') config = JSON.parse(content);
+        }
+      }
+    }
+    visit(dir, '');
+    if (pending.size || !files['game.js'] || !files['game.json'] || config?.compileType !== 'game') {
+      throw new Error('Incomplete build');
+    }
+    if (typeof config.appid !== 'string' || !/^wx[0-9a-f]{16}$/i.test(config.appid)) {
+      return failure('INVALID_APPID', '预览和上传需要有效的微信小游戏 AppID，请在 Wing 发布面板填写后重新生成工程。');
+    }
+    return null;
+  } catch {
+    return failure('INVALID_BUILD', '请在当前进程重新生成微信工程，并确认目录中没有外来文件、链接或本地修改。');
+  }
+}
+
+const unsafeBatch = /["%&!^|<>\x00-\x1f\x7f]/;
+const deadlines = { open: 6000, doctor: 15000, preview: 120000, upload: 180000 };
+
+// Flags and verbs are constants. Only the option values may come from a caller.
+// DevTools reads WECHAT_DEVTOOLS_CLI_TOKEN from its inherited environment. Never put it on argv.
+function invokeWechat(cliPath, action, pairs = []) {
+  const windows = process.platform === 'win32';
+  const options = {
+    cwd: (windows ? win : path.posix).dirname(cliPath),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    shell: false
+  };
+  const verb = action === 'doctor' ? 'islogin' : action;
+  let bin = cliPath;
+  let args = [verb, ...pairs.flat()];
+  if (windows) {
+    if (
+      !windowsDrive.test(process.env.SystemRoot) ||
+      unsafeBatch.test(cliPath) ||
+      pairs.some(([, value]) => unsafeBatch.test(value) || value.endsWith('\\'))
+    ) {
+      return failure('UNSAFE_ARGUMENT', '路径或参数包含 Windows 批处理不安全字符。');
+    }
+    const line =
+      '""' + cliPath + '" ' + verb + pairs.map(([flag, value]) => ' ' + flag + ' "' + value + '"').join('') + '"';
+    if (line.length > 8000) return failure('UNSAFE_ARGUMENT', 'Windows 命令行过长。');
     bin = win.join(process.env.SystemRoot, 'System32', 'cmd.exe');
-    args = ['/d', '/v:off', '/s', '/c', `""${cliPath}" open --project "${buildDir}""`];
+    args = ['/d', '/v:off', '/s', '/c', line];
     options.windowsVerbatimArguments = true;
   }
 
   return new Promise(resolve => {
-    const child = childProcess.spawn(bin, args, options);
-    let output = '';
-    function collect(bytes) {
-      output = (output + bytes.toString()).slice(-4096);
+    const failed = failure('SPAWN_FAILED', '启动微信开发者工具 CLI 失败。');
+    let child;
+    try {
+      child = childProcess.spawn(bin, args, options);
+    } catch {
+      resolve(failed);
+      return;
     }
-    child.stdout?.on('data', collect);
-    child.stderr?.on('data', collect);
+    const stdout = [];
+    const stderr = [];
+    let size = 0;
+    let finished = false;
+    function finish(result, stop = false) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      resolve(result);
+      if (stop) {
+        try {
+          child.kill();
+        } catch {
+          // An exit racing cancellation is still unconfirmed.
+        }
+      }
+    }
+    const timer = setTimeout(() => {
+      finish(failure('TIMEOUT', '微信开发者工具 CLI 响应超时，请在开发者工具中核实结果。'), true);
+    }, deadlines[action]);
+    function collect(target, bytes) {
+      if (finished) return;
+      size += bytes.length;
+      if (size > 128 * 1024) return finish(failure('CLI_ERROR', '微信 CLI 输出异常，操作结果未确认。'), true);
+      target.push(Buffer.from(bytes));
+    }
+    child.stdout?.on('data', bytes => collect(stdout, bytes));
+    child.stderr?.on('data', bytes => collect(stderr, bytes));
+    child.once('error', () => finish(failed));
+    child.once('close', status => {
+      if (!finished)
+        finish(wechatStatus(action, status, Buffer.concat(stdout).toString(), Buffer.concat(stderr).toString()));
+    });
+  });
+}
+
+export async function runWechatDevTools(options = {}) {
+  const { action, buildDir, workspace, customCliPath = '', version, description } = options ?? {};
+  if (
+    !['doctor', 'preview', 'upload'].includes(action) ||
+    typeof customCliPath !== 'string' ||
+    Object.hasOwn(options, 'token') ||
+    (workspace !== undefined && (typeof workspace !== 'string' || !path.isAbsolute(workspace)))
+  ) {
+    return failure('INVALID_ARGUMENT', '微信开发者工具参数无效。');
+  }
+  if (
+    action === 'upload' &&
+    (typeof version !== 'string' ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}$/.test(version) ||
+      typeof description !== 'string' ||
+      !description.trim() ||
+      description.trimStart().startsWith('-') ||
+      description.length > 1024 ||
+      /[\x00-\x1f\x7f]/.test(description) ||
+      (process.platform === 'win32' && (unsafeBatch.test(description) || description.endsWith('\\'))))
+  ) {
+    return failure('INVALID_ARGUMENT', '请填写有效的上传版本和单行版本说明。');
+  }
+  try {
+    const root = workspace ?? (typeof buildDir === 'string' ? path.dirname(buildDir) : undefined);
+    const build = freshBuilds.get(buildDir);
+    if (action !== 'doctor') {
+      const invalid = validateBuild(buildDir, root, build);
+      if (invalid) return invalid;
+      if (process.platform === 'win32' && unsafeBatch.test(buildDir)) {
+        return failure('UNSAFE_ARGUMENT', '工程路径包含 Windows 批处理不安全字符。');
+      }
+    }
+    const locate = () => detectMiniGameDevTools({ wechat: customCliPath }, root).wechat.cliPath;
+    const cli = locate();
+    if (!cli) return failure('CLI_NOT_FOUND', '未找到受信的微信开发者工具 CLI。');
+    const login = await invokeWechat(cli, 'doctor');
+    if (action === 'doctor' || !login.ok) return login;
+    return await withWechatOutputs(action, (qr, info) => {
+      // The directory or installation may have changed while the IDE answered islogin.
+      const invalid = validateBuild(buildDir, root, build);
+      if (invalid) return invalid;
+      if (locate() !== cli) return failure('CLI_NOT_FOUND', '微信开发者工具安装路径已变化。');
+      const pairs = [['--project', buildDir]];
+      if (action === 'preview') pairs.push(['--qr-format', 'image'], ['--qr-output', qr]);
+      else pairs.push(['--version', version], ['--desc', description]);
+      pairs.push(['--info-output', info]);
+      return invokeWechat(cli, action, pairs);
+    });
+  } catch {
+    return failure('CLI_ERROR', '无法安全执行微信开发者工具命令或清理临时文件，请核实操作结果。');
+  }
+}
+
+async function launchTool(platform, cliPath, buildDir) {
+  if (platform === 'wechat') {
+    const result = await invokeWechat(cliPath, 'open', [['--project', buildDir]]);
+    return { launched: result.ok, code: result.code, reason: result.message.replace(/。$/, '') };
+  }
+  const windows = process.platform === 'win32';
+  const options = { cwd: (windows ? win : path.posix).dirname(cliPath), windowsHide: true, shell: false };
+  const bin = cliPath;
+  const args = [buildDir];
+  return new Promise(resolve => {
+    const child = childProcess.spawn(bin, args, options);
+    child.stdout?.resume?.();
+    child.stderr?.resume?.();
     const timer = setTimeout(() => {
       resolve({ launched: false, reason: 'CLI 响应超时，未能确认启动' });
       try {
@@ -261,11 +497,7 @@ function launchTool(platform, cliPath, buildDir) {
     });
     child.once('close', code => {
       clearTimeout(timer);
-      const hint =
-        platform === 'wechat' && /service port|端口/i.test(output)
-          ? '，请在微信开发者工具「设置 → 安全设置」中开启服务端口'
-          : '';
-      resolve({ launched: code === 0, reason: `CLI 返回码 ${code}${hint}` });
+      resolve({ launched: code === 0, reason: `CLI 返回码 ${code}` });
     });
   });
 }
@@ -306,12 +538,14 @@ export async function buildAndLaunchMiniGameDevTools({
   }
   result.cliPath = cliPath;
   try {
-    const { launched, reason } = await launchTool(platform, cliPath, buildDir);
+    const { launched, reason, code } = await launchTool(platform, cliPath, buildDir);
     if (launched) {
       return { ...result, ok: true, launched, message: `${label}开发者工具 CLI 已接受打开工程的请求：${buildDir}` };
     }
+    if (code === 'INVALID_APPID') return { ...result, message: `${reason}。` };
     return { ...result, message: `${reason}。${manual}` };
   } catch (error) {
+    if (platform === 'wechat') return { ...result, message: `调用微信开发者工具 CLI 失败。${manual}` };
     return { ...result, message: `调用 CLI 失败（${error.message}）。${manual}` };
   }
 }

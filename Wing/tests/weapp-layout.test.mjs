@@ -65,6 +65,13 @@ test('WeChat layout test uses the selected game, separate saves, real stage mess
   assert.equal(await stage.locator('body').evaluate(() => localStorage.getItem('sample')), 'studio');
   await panel.getByTestId('wechat-play').click();
   assert.equal(await page.getByTestId('wechat-frame').count(), 0);
+  // The two live layouts have finished their checks. Release the background
+  // SwiftShader stage before starting the independent JSVM acceptance run.
+  await stage.locator('body').evaluate(() => window.__wingController.setPaused(true));
+  await page.getByTestId('main-stage-iframe').evaluate(frame => {
+    frame.src = 'about:blank';
+  });
+  await stage.locator('canvas').first().waitFor({ state: 'detached' });
   await panel.getByTestId('btn-verify-weapp').click();
   const report = panel.getByTestId('weapp-jsvm-report');
   // Allow both bounded worker stages and HTTP delivery on a software-rendering runner.

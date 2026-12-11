@@ -12,6 +12,14 @@ type Inspection = {
   largestMain?: { path: string; bytes: number };
   largestAsset?: { path: string; bytes: number };
   fingerprint: string;
+  target?: string;
+  parts?: { root: string; bytes: number; files: number }[];
+  limits?: { main: number; total: number };
+  totalBytes?: number;
+  conversion?: { svg: number; webp: number };
+  findings?: { severity: string; code: string; detail: string; fix: string }[];
+  contentSha256?: string;
+  canRequestPreview?: boolean;
 };
 type Report = {
   ok: boolean;
@@ -27,13 +35,20 @@ type Report = {
 type Result = {
   ok: boolean;
   launched?: boolean;
+  qrDataUrl?: string;
+  warnings?: { code: string; message: string }[];
+  platform?: {
+    version: string;
+    domains: string[];
+    review: { kind: string; path: string; line: number; fix: string }[];
+  };
   buildDir?: string;
   message?: string;
   report?: Report;
   sandboxReport?: Report;
   inspection?: Inspection;
 };
-type Action = 'verify' | 'build' | 'open';
+type Action = 'verify' | 'build' | 'open' | 'doctor' | 'preview';
 const phones = [
   [390, 844],
   [360, 640],
@@ -233,10 +248,76 @@ function PackageResult({ result }: { result: Result }) {
             )}
             <small>主包、分包按文件原始字节合计。实际上传体积以微信开发者工具为准。</small>
           </details>
-          {info.tourist && <small>如需微信扫码，请在下方填写并保存小游戏 AppID，再生成工程。</small>}
+          {info.limits && info.totalBytes !== undefined && (
+            <div className="wx-budgets">
+              {(
+                [
+                  ['主包', info.mainBytes, info.limits.main],
+                  ['总包', info.totalBytes, info.limits.total]
+                ] as const
+              ).map(([label, n, limit]) => (
+                <label key={label}>
+                  {label} · {size(n)} / {size(limit)}
+                  <progress value={Math.min(n, limit)} max={limit} />
+                </label>
+              ))}
+              <small>按原始文件估算，实际包体以微信编译为准。</small>
+            </div>
+          )}
+          {info.parts && (
+            <details>
+              <summary>
+                资源处理 · {info.parts.length} 个分包 · 转换{' '}
+                {(info.conversion?.webp ?? 0) + (info.conversion?.svg ?? 0)} 张图片
+              </summary>
+              {info.parts.map(part => (
+                <p key={part.root}>
+                  {part.root} · {part.files} 个文件 · {size(part.bytes)}
+                </p>
+              ))}
+              <small>
+                SVG {info.conversion?.svg} · WebP {info.conversion?.webp} · 导出为 PNG，不修改原图。
+              </small>
+            </details>
+          )}
+          {info.findings?.map((finding, i) => (
+            <p key={i} className={finding.severity === 'block' ? 'wx-warning' : ''}>
+              <strong>{finding.detail}</strong> · {finding.fix}
+            </p>
+          ))}
+          {result.platform && (result.platform.review.length > 0 || result.platform.domains.length > 0) && (
+            <details>
+              <summary>
+                跨平台适配建议 · {result.platform.review.length} 处调用 · {result.platform.domains.length} 个网络地址
+              </summary>
+              {result.platform.domains.map(origin => (
+                <p key={origin}>{origin} · 在微信后台核对合法域名与隐私配置。</p>
+              ))}
+              {result.platform.review.map((item, i) => (
+                <p key={i}>
+                  {item.path} 第 {item.line} 行 · {item.fix}
+                </p>
+              ))}
+            </details>
+          )}
+          {info.tourist && (
+            <a
+              href="https://developers.weixin.qq.com/minigame/dev/devtools/sandbox.html"
+              target="_blank"
+              rel="noreferrer"
+            >
+              如何申请小游戏测试号 ↗
+            </a>
+          )}
         </>
       )}
       {result.message && <p className={result.ok ? '' : 'wx-warning'}>{result.message}</p>}
+      {result.warnings?.map(w => (
+        <p className="wx-warning" key={w.code}>
+          {w.message}
+        </p>
+      ))}
+      {result.qrDataUrl && <img className="wx-qr" src={result.qrDataUrl} alt="微信开发者工具返回的小游戏预览码" />}
       {result.buildDir && (
         <div data-testid="devtools-launch-result" className="wx-row">
           <input
@@ -289,13 +370,19 @@ export function WechatTestPanel({ project, origin, portrait }: { project: string
     setBusy(action);
     setResult(null);
     const verify = action === 'verify';
+    const doctor = action === 'doctor';
+    const preview = action === 'preview';
+    const url = doctor
+      ? '/api/devtools/wechat/doctor'
+      : endpoint + (preview ? '/wechat-preview' : verify ? '/verify-weapp' : '/launch-devtools');
     try {
-      const response = await fetch(endpoint + (verify ? '/verify-weapp' : '/launch-devtools'), {
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: verify
           ? undefined
           : JSON.stringify({
+              ...(preview ? { sendToWechat: true, confirm: result?.inspection?.contentSha256 } : {}),
               platform: 'wechat',
               launch: action === 'open',
               customCliPath: cli.trim()
@@ -352,11 +439,23 @@ export function WechatTestPanel({ project, origin, portrait }: { project: string
         </a>
       </div>
       {result && <PackageResult result={result} />}
+      {result?.ok && result.inspection?.canRequestPreview && result.inspection.contentSha256 && !result.qrDataUrl && (
+        <details className="wx-tool">
+          <summary>在微信里扫码试玩 · {result.inspection.target}</summary>
+          <p>会通过已登录的微信开发者工具向微信发送此工程，获取预览码。不会上传开发版本或提审。</p>
+          <button type="button" disabled={!!busy} onClick={() => run('preview')}>
+            发送至微信，生成预览码
+          </button>
+        </details>
+      )}
       <details className="wx-tool">
         <summary>
           {detected === null ? '检查本机工具…' : detected ? '已找到微信开发者工具' : '未找到微信开发者工具'} ·
           设置与真机预览
         </summary>
+        <button type="button" disabled={!!busy} onClick={() => run('doctor')}>
+          {busy === 'doctor' ? '检查中…' : '检测工具连接与登录'}
+        </button>
         <p>
           安装
           <a
@@ -376,7 +475,9 @@ export function WechatTestPanel({ project, origin, portrait }: { project: string
           placeholder={detected || '可选，官方安装目录中的 cli.bat 或 cli'}
         />
         <p>
-          保存小游戏 AppID 后刷新目录，在开发者工具中编译并点「预览」，用有权限的微信账号扫码。Wing 不会自动上传或发布。
+          保存小游戏测试号或正式 AppID
+          后刷新目录。可在这里申请微信预览码，也可使用开发者工具的「预览」。上传开发版本需单独使用命令行确认，Wing
+          不会自动提审或上线。
         </p>
       </details>
     </section>

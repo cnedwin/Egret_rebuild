@@ -329,3 +329,23 @@ test('a timeout cannot turn into a confirmed launch, even on a late zero exit', 
   assert.match(result.message, /手动导入/);
   assert.equal(spawn.mock.calls[0].result.kill.mock.callCount(), 1);
 });
+
+test('temporary delivery folders never replace the original workspace exclusion', t => {
+  const root = path.resolve(os.tmpdir(), 'wing-exclusion-' + process.pid);
+  const tmp = fs.mkdtempSync(root + '-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const prior = process.env.EGRET_WING_HOME;
+  t.after(() => {
+    if (prior === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = prior;
+  });
+  process.env.EGRET_WING_HOME = tmp;
+  const spawn = tools(t, null, [wechat]);
+  const external = path.win32.dirname(wechat);
+  fs.writeFileSync(
+    path.join(tmp, 'workspace.json'),
+    JSON.stringify({ userWorkspaceRoot: tmp, externalProjects: [{ path: external }] })
+  );
+  assert.equal(detect({ wechat }, path.join(tmp, 'delivery')).wechat.installed, false);
+  assert.equal(spawn.mock.callCount(), 0);
+});

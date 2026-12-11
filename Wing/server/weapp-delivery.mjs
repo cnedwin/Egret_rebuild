@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+import fs from 'node:fs';
+import path from 'node:path';
+import { projectOnly, shippedAssets } from './art-weight.mjs';
+import { validSegment } from './play-preview.mjs';
+import { wechatDocument } from './weapp-assets.mjs';
+import { exportWechatMiniGameZip } from './exporter.mjs';
+import { readRelease, codeFacts } from './release-kit.mjs';
+import { convertWechatPictures } from './weapp-images.mjs';
+import { inspectWechatExport } from './weapp-inspection.mjs';
+import { verifyWeappBundleInJsvmSandbox } from './weapp-adapter.mjs';
+import { buildAndLaunchMiniGameDevTools } from './weapp-devtools.mjs';
+
+// Work only on pictures referenced by the saved game. Never edit an artist's master,
+// a shared template or a different target to make a WeChat-compatible file.
+export async function wechatArchive(options) {
+  const { projectDir } = options;
+  const images = Object.create(null);
+  const base = path.join(fs.realpathSync(projectDir), 'assets');
+  const shipped = shippedAssets(projectDir);
+  // Iterating the set also visits newly linked assets, once each.
+  for (const name of shipped) {
+    const picture = /\.webp$/i.test(name);
+    if ((!picture && !/\.(?:sheet|spine)\.json$/i.test(name)) || projectOnly(name)) continue;
+    if (!name.split('/').every(validSegment)) throw Error('Invalid WeChat asset reference');
+    const source = fs.realpathSync(path.join(base, name));
+    const relative = path.relative(base, source);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+      throw Error(picture ? '图片超出工程资源目录' : '资源清单超出工程资源目录');
+    }
+    const bytes = fs.readFileSync(source);
+    if (picture) images[name] = bytes;
+    else wechatDocument(name, bytes, shipped);
+  }
+  const convertedImages = Object.keys(images).length ? await convertWechatPictures(images) : new Map();
+  return exportWechatMiniGameZip({ ...options, platform: 'wechat', convertedImages });
+}
+
+function sourceHints(dir, inspection) {
+  const release = readRelease(dir);
+  const review = [];
+  const domains = new Set();
+  const register = url => {
+    try {
+      const value = new URL(url);
+      if (['http:', 'https:', 'wss:', 'ws:'].includes(value.protocol)) domains.add(value.origin);
+    } catch {}
+  };
+  if (release.analyticsUrl) register(release.analyticsUrl);
+  let ad = false;
+  // These are leads for an agent, not a proof of compatibility. Never send code,
+  // query strings, request bodies, keys or account identifiers in these findings.
+  function visit(relative) {
+    const file = path.join(dir, relative);
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) {
+      for (const child of fs.readdirSync(file).sort()) visit(relative + '/' + child);
+    } else if (stat?.isFile() && /\.(?:js|mjs|ts|tsx)$/.test(relative) && !relative.endsWith('.d.ts')) {
+      const code = fs.readFileSync(file, 'utf8');
+      ad ||= codeFacts(code).ads;
+      for (const hit of code.matchAll(
+        /(?:fetch|new\s+WebSocket|url\s*:|\.open)\s*\(?\s*['"\x60]((?:https?|wss?):\/\/[^'"\s\x60]+)/gi
+      ))
+        register(hit[1]);
+      for (const [kind, regex, fix] of [
+        [
+          'DOM',
+          /\b(?:document\.(?:querySelector|createElement\s*\(\s*['"](?:div|input|textarea)['"])|innerHTML\s*=|indexedDB\.|navigator\.serviceWorker)/,
+          '检查网页控件与存储，优先使用引擎 UI 和游戏存档。'
+        ],
+        [
+          'NATIVE',
+          /\b(?:Android|webkit\.messageHandlers|jsb|NativeBridge|egretNative|RSDK|rsdk)\s*\./,
+          '替换原生宿主调用，保留已有平台的实现。'
+        ],
+        [
+          'NETWORK',
+          /\b(?:new\s+WebSocket|XMLHttpRequest|wx\.(?:connectSocket|uploadFile|downloadFile))\s*\(/,
+          '核对小游戏网络接口、合法域名、隐私与断线重连。'
+        ]
+      ]) {
+        const at = code.search(regex);
+        if (at >= 0 && review.length < 24)
+          review.push({ kind, path: relative, line: code.slice(0, at).split('\n').length, fix });
+      }
+    }
+  }
+  visit(fs.existsSync(path.join(dir, 'src/main.ts')) ? 'src' : 'game.mjs');
+  if (ad && !release.wechat.rewardedAdUnit)
+    inspection.findings.push({
+      code: 'AD_UNIT',
+      severity: 'warning',
+      detail: '使用了激励视频，但未配置广告位',
+      fix: '当前会直接发奖。正式运营前填写广告单元并核对失败分支。'
+    });
+  return {
+    review,
+    domains: [...domains].sort(),
+    version: release.version,
+    bridges: ['safeArea', 'touch', 'storage', 'visibility', 'vibration', 'shareMenu'],
+    rewardedVideo: ad ? (release.wechat.rewardedAdUnit ? 'configured' : 'fallback') : 'unused'
+  };
+}
+
+export async function prepareWechat(
+  options,
+  { build = false, launch = false, customCliPath = '', outputBaseDir } = {}
+) {
+  const bytes = await wechatArchive(options);
+  const inspection = inspectWechatExport(bytes, { delivery: true });
+  const platform = sourceHints(options.projectDir, inspection);
+  const { id: projectId } = JSON.parse(fs.readFileSync(path.join(options.projectDir, 'wing.project.json'), 'utf8'));
+  const base = { projectId, inspection, platform, bytes: bytes.length };
+  if (build) {
+    const result = await buildAndLaunchMiniGameDevTools({
+      projectId: options.projectId ?? projectId,
+      zipBuffer: bytes,
+      outputBaseDir,
+      platform: 'wechat',
+      launch,
+      customCliPath
+    });
+    return { ...base, ...result };
+  }
+  const report = await verifyWeappBundleInJsvmSandbox(bytes);
+  return { ...base, ok: report.ok === true, report };
+}

@@ -1,17 +1,41 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Share Wing's running workspace, project engine selection and packaging checks. No second server or login.
+// Use Wing's selected engine and saved source. Only this local CLI can request a development upload.
+import { runWechatDevTools } from '../server/weapp-devtools.mjs';
+import { requestWechatOutput } from '../server/weapp-output.mjs';
 const args = process.argv.slice(2);
-const usage = 'node bin/wing-wechat.mjs (--list | PROJECT [--build | --open]) [--port=4777]';
+const usage = [
+  'node bin/wing-wechat.mjs --doctor | --list | PROJECT [--build | --open | --preview] [--port=4777]',
+  'node bin/wing-wechat.mjs PROJECT --upload --version=1.0.0 --desc="Release notes" [--confirm=SHA256]',
+  'A check, --build or --open never uploads. --preview sends the game to WeChat for a private QR code.',
+  '--upload prints a local plan first. Repeat with --confirm to upload a development build only.'
+].join('\n');
+function fail() {
+  console.error(usage);
+  process.exitCode = 2;
+}
+function print(data) {
+  console.log(JSON.stringify(data, null, 2));
+  if (data.ok === false) process.exitCode = 1;
+}
 async function main() {
   if (args.length === 1 && args[0] === '--help') return console.log(usage);
-  const ports = args.filter(arg => arg.startsWith('--port='));
-  const value = ports[0]?.slice(7) ?? '4777';
-  const rest = args.filter(arg => !arg.startsWith('--port='));
+  if (args.length === 1 && args[0] === '--doctor') return print(await runWechatDevTools({ action: 'doctor' }));
+  const flags = new Map();
+  const rest = [];
+  for (const arg of args) {
+    const match = /^--(port|version|desc|confirm)=(.+)$/.exec(arg);
+    if (!match) {
+      rest.push(arg);
+      continue;
+    }
+    if (flags.has(match[1])) return fail();
+    flags.set(match[1], match[2]);
+  }
+  const value = flags.get('port') ?? '4777';
   const [id, action] = rest;
   const list = id === '--list';
   if (
-    ports.length > 1 ||
     !/^\d{1,5}$/.test(value) ||
     Number(value) < 1 ||
     Number(value) > 65535 ||
@@ -23,50 +47,57 @@ async function main() {
         /[\\/?#\x00-\x1f]/.test(id) ||
         id === '.' ||
         id === '..' ||
-        (action !== undefined && !['--build', '--open'].includes(action)))
-  ) {
-    console.error(usage);
-    process.exitCode = 2;
-    return;
-  }
-  const base = `http://127.0.0.1:${Number(value)}/api`;
+        (action !== undefined && !['--build', '--open', '--preview', '--upload'].includes(action))) ||
+    (action !== '--upload' && [...flags.keys()].some(k => k !== 'port')) ||
+    (action === '--upload' &&
+      (!flags.get('version') ||
+        !flags.get('desc') ||
+        (flags.has('confirm') && !/^[a-f0-9]{64}$/.test(flags.get('confirm')))))
+  )
+    return fail();
+  const base = 'http://127.0.0.1:' + Number(value) + '/api';
+  const output = action === '--preview' || action === '--upload';
   const url = list
     ? '/bootstrap'
-    : '/projects/' + encodeURIComponent(id) + (action ? '/launch-devtools' : '/verify-weapp');
+    : '/projects/' +
+      encodeURIComponent(id) +
+      (output ? '/export/wechat-minigame.zip' : action ? '/launch-devtools' : '/verify-weapp');
   const response = await fetch(base + url, {
-    method: list ? 'GET' : 'POST',
+    method: list || output ? 'GET' : 'POST',
     redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
-    body: action ? JSON.stringify({ platform: 'wechat', launch: action === '--open' }) : undefined,
+    body: action && !output ? JSON.stringify({ platform: 'wechat', launch: action === '--open' }) : undefined,
     signal: AbortSignal.timeout(120000)
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
-  if (list) {
-    console.log(JSON.stringify({ projects: data.projects.map(({ id, title }) => ({ id, title })) }, null, 2));
-    return;
+  if (!response.ok) throw Error((await response.json().catch(() => ({}))).error || 'HTTP ' + response.status);
+  if (output) {
+    if (!response.headers.get('Content-Type')?.startsWith('application/zip')) throw Error('Expected a Wing ZIP');
+    return print(
+      await requestWechatOutput({
+        action: action.slice(2),
+        projectId: id,
+        bytes: new Uint8Array(await response.arrayBuffer()),
+        version: flags.get('version'),
+        description: flags.get('desc'),
+        confirm: flags.get('confirm')
+      })
+    );
   }
-  const ok = data.ok === true && (action !== '--open' || data.launched === true);
-  console.log(
-    JSON.stringify(
-      {
-        project: id,
-        ok,
-        report: data.report ?? data.sandboxReport,
-        inspection: data.inspection,
-        buildDir: data.buildDir,
-        launched: data.launched,
-        message: data.message
-      },
-      null,
-      2
-    )
-  );
-  if (!ok) process.exitCode = 1;
+  const data = await response.json();
+  if (list) return print({ projects: data.projects.map(({ id, title }) => ({ id, title })) });
+  return print({
+    project: id,
+    ok: data.ok === true && (action !== '--open' || data.launched === true),
+    report: data.report ?? data.sandboxReport,
+    inspection: data.inspection,
+    platform: data.platform,
+    buildDir: data.buildDir,
+    launched: data.launched,
+    message: data.message
+  });
 }
-
 main().catch(error => {
   const message = error.cause?.code === 'ECONNREFUSED' ? 'Start Egret Wing first and check --port.' : error.message;
-  console.error(JSON.stringify({ ok: false, error: message }));
+  console.error(JSON.stringify({ error: message }));
   process.exitCode = 1;
 });

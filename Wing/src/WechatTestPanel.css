@@ -54,3 +54,9 @@
 [data-egret-theme="light"] .wx-warning { color: #9e291b; }
 .wx-metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12px; }
 .wx-metrics strong { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--text-main); }
+
+.wx-budgets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 6px 18px; font-variant-numeric: tabular-nums; }
+.wx-budgets label { font-size: 12px; display: grid; gap: 4px; }
+.wx-budgets progress { width: 100%; height: 7px; accent-color: var(--accent-text); }
+.wx-budgets small { grid-column: 1 / -1; }
+.wx-qr { max-width: min(100%, 240px); background: white; padding: 10px; border-radius: 6px; }

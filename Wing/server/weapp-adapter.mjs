@@ -782,7 +782,7 @@ if (parentPort && workerData?.wingWeappZip) {
 async function runWeappSandbox(zipBuffer, platform) {
   const entries = unzipSync(zipBuffer);
   const root = 'subpackages/assets/';
-  const leakedSvgs = Object.keys(entries).filter(k => k.startsWith(root) && /\.svg$/i.test(k));
+  const leakedSvgs = Object.keys(entries).filter(k => k.startsWith('subpackages/') && /\.svg$/i.test(k));
   const missing = new Set();
   const runtimeErrors = [];
   const storageMap = new Map();
@@ -810,11 +810,31 @@ async function runWeappSandbox(zipBuffer, platform) {
       return null;
     }
   }
+  const game = readJson('game.json');
+  const packages = new Map();
+  const loaded = new Set();
+  for (const part of Array.isArray(game?.subpackages) ? game.subpackages : []) {
+    if (
+      typeof part?.name !== 'string' ||
+      !part.name ||
+      packages.has(part.name) ||
+      typeof part.root !== 'string' ||
+      !/^subpackages\/[^/\\]+\/$/.test(part.root) ||
+      path.posix.normalize(part.root) !== part.root ||
+      [...packages.values()].includes(part.root)
+    ) {
+      runtimeErrors.push('Invalid or duplicate subpackage declaration');
+      continue;
+    }
+    packages.set(part.name, part.root);
+  }
+  if (packages.get('assets_subpkg') !== root) runtimeErrors.push('Missing assets_subpkg declaration in game.json');
+  const owner = name => [...packages].find(([, prefix]) => name.startsWith(prefix))?.[0];
   const checkedAssets = new Set();
   function checkAsset(name) {
     if (
       typeof name !== 'string' ||
-      !name.startsWith(root) ||
+      !owner(name) ||
       path.posix.normalize(name) !== name ||
       name.includes('\\') ||
       !entries[name]?.length
@@ -842,25 +862,23 @@ async function runWeappSandbox(zipBuffer, platform) {
         }
     }
   }
-  const game = readJson('game.json');
   const config = readJson('project.config.json');
   if (config?.compileType !== 'game') runtimeErrors.push('Expected compileType game in project.config.json');
-  const declared =
-    Array.isArray(game?.subpackages) &&
-    game.subpackages.some(pkg => pkg?.name === 'assets_subpkg' && pkg.root === root);
-  if (!declared) runtimeErrors.push('Missing assets_subpkg declaration in game.json');
   const slots = readJson('slots.weapp.json');
   if (!slots?.slots || typeof slots.slots !== 'object' || Array.isArray(slots.slots)) {
     runtimeErrors.push('Invalid slots.weapp.json');
   } else for (const name of Object.values(slots.slots)) checkAsset(name);
   const manifest = readJson(root + 'manifest.json');
-  if (manifest?.subpackage !== 'assets_subpkg' || manifest?.atlas !== 'atlas-0.png') {
+  const direct = platform !== 'douyin' && manifest?.atlas === null && slots?.atlas === null;
+  if (manifest?.subpackage !== 'assets_subpkg' || (!direct && manifest?.atlas !== 'atlas-0.png')) {
     runtimeErrors.push('Invalid asset manifest');
   }
-  const atlas = readJson(root + 'atlas-0.json');
-  if (slots?.atlas !== root + 'atlas-0.json' || atlas?.file !== 'atlas-0.png')
-    runtimeErrors.push('Invalid atlas reference');
-  checkAsset(root + 'atlas-0.png');
+  if (!direct) {
+    const atlas = readJson(root + 'atlas-0.json');
+    if (slots?.atlas !== root + 'atlas-0.json' || atlas?.file !== 'atlas-0.png')
+      runtimeErrors.push('Invalid atlas reference');
+    checkAsset(root + 'atlas-0.png');
+  }
   const layout = readJson('layout.json');
   function checkProps(props) {
     if (!Array.isArray(props)) return;
@@ -874,7 +892,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     const clean = String(name)
       .replace(/^\.?\/+/, '')
       .split(/[?#]/)[0];
-    if (!entries[clean]?.length || (clean.startsWith(root) && !subpackageLoaded)) {
+    if (!entries[clean]?.length || (clean.startsWith('subpackages/') && !loaded.has(owner(clean)))) {
       missing.add(clean);
       return null;
     }
@@ -1180,6 +1198,19 @@ async function runWeappSandbox(zipBuffer, platform) {
   const height = landscape ? 390 : 844;
   const mockWx = {
     arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
+    // Check local clip resolution without decoding or playing audio.
+    createInnerAudioContext() {
+      return {
+        paused: true,
+        set src(value) {
+          if (value) assetBytes(value);
+        },
+        play() {},
+        pause() {},
+        seek() {},
+        destroy() {}
+      };
+    },
     // A suspended audio context exposes setup operations only. No audio is decoded or played.
     createWebAudioContext() {
       const gain = () => ({
@@ -1305,11 +1336,17 @@ async function runWeappSandbox(zipBuffer, platform) {
     },
     loadSubpackage({ name, complete, success, fail }) {
       queueMicrotask(() => {
-        if (name === 'assets_subpkg' && packageReady) {
+        const prefix = packages.get(name);
+        if (prefix && packageReady && !loaded.has(name)) {
           try {
             // Douyin's legacy export has no WeChat boot record and uses its own load callback.
-            if (platform !== 'douyin' || entries[root + 'game.js']) customRequire('', root + 'game.js');
-            subpackageLoaded = true;
+            const entry = prefix + 'game.js';
+            if (platform !== 'douyin' || entries[entry]) {
+              if (!entries[entry]?.length) throw Error('Missing ' + entry);
+              customRequire('', entry);
+            }
+            loaded.add(name);
+            subpackageLoaded = loaded.size === packages.size;
           } catch (error) {
             const errMsg = 'Subpackage entry failed: ' + error.message;
             runtimeErrors.push(errMsg);
@@ -1349,7 +1386,11 @@ async function runWeappSandbox(zipBuffer, platform) {
   };
 
   const moduleCache = new Map();
+  // Simulation time belongs to the verifier. A slow module load must not
+  // move performance.now() ahead of the first animation callback.
+  let simulationMs = 0;
   const sandbox = {
+    performance: { now: () => simulationMs },
     wx: mockWx,
     console: {
       log() {},
@@ -1407,7 +1448,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     let rel = path.posix.normalize(path.posix.join(fromDir, reqSpec)).replace(/^\/+/, '');
     if (!entries[rel] && entries[rel + '.js']) rel += '.js';
     if (!entries[rel]) throw new Error(`Cannot require '${reqSpec}' (resolved '${rel}') in WeChat bundle`);
-    if (rel === 'wing-bundle.js' && !subpackageLoaded) throw new Error('Game started before assets_subpkg');
+    if (rel === 'wing-bundle.js' && !subpackageLoaded) throw new Error('Game started before all subpackages loaded');
     if (moduleCache.has(rel)) return moduleCache.get(rel).exports;
 
     const mod = { exports: {} };
@@ -1418,18 +1459,21 @@ async function runWeappSandbox(zipBuffer, platform) {
     if (rel === 'wing-bundle.js' || rel === 'vendor/egret.js') parentPort.postMessage(rel);
     const fn = vm.runInContext(wrapped, ctx, { filename: rel });
     fn(mod, mod.exports, childSpec => customRequire(dir === '.' ? '' : dir, childSpec));
+    if (rel === 'wing-bundle.js') parentPort.postMessage('game initialization');
     return mod.exports;
   }
 
-  const runtime = () => (sandbox.__wingController ?? sandbox.window?.__wingController)?.runtime;
+  const gameHost = () => sandbox.__WING_WECHAT_HOST__ ?? sandbox;
+  const runtime = () => (gameHost().__wingController ?? gameHost().window?.__wingController)?.runtime;
   let advances = 0;
   let previous = 0;
   let tapped = false;
+  let firstCallback = false;
   try {
     parentPort.postMessage('game.js');
     customRequire('', './game.js');
     parentPort.postMessage('setup');
-    const start = Date.now();
+
     // Drive the actual scheduled callbacks through setup, a touch and a subsequent update.
     // Count changes, not a controller's claim that it once reached a particular frame.
     for (let tick = 1; tick <= 90; tick++) {
@@ -1440,8 +1484,13 @@ async function runWeappSandbox(zipBuffer, platform) {
       rendered.clear();
       presented.clear();
       cleared.clear();
+      simulationMs = tick * (1000 / 60);
+      if (!firstCallback && rafQueue.size) {
+        firstCallback = true;
+        parentPort.postMessage('first animation callback');
+      }
       for (const [id, callback] of [...rafQueue]) {
-        if (rafQueue.delete(id)) callback(start + tick * (1000 / 60));
+        if (rafQueue.delete(id)) callback(simulationMs);
       }
       await new Promise(resolve => setImmediate(resolve));
       const state = runtime();
@@ -1449,7 +1498,9 @@ async function runWeappSandbox(zipBuffer, platform) {
       if (
         state?.mode === '3d'
           ? presented.size === 2 && presented.has(hud) && rendered.has(hud)
-          : hud === screen && rendered.has(screen)
+          : hud === screen
+            ? rendered.has(screen)
+            : presented.size === 1 && presented.has(hud) && rendered.has(hud)
       )
         drawnFrames++;
       const current = state?.frameCount;
@@ -1483,8 +1534,8 @@ async function runWeappSandbox(zipBuffer, platform) {
   if (Array.isArray(state?.warnings)) {
     runtimeErrors.push(...messages(state.warnings.filter(message => /资产槽 .*加载失败/.test(message))));
   }
-  const adapterMounted = Boolean(sandbox.__EGRET7_WEAPP_ADAPTED__);
-  const mainCanvas = sandbox.__WING_WEAPP_MAIN_CANVAS__;
+  const adapterMounted = Boolean(gameHost().__EGRET7_WEAPP_ADAPTED__);
+  const mainCanvas = gameHost().__WING_WEAPP_MAIN_CANVAS__;
   const mainCanvasIndex = mainCanvas?._canvasIndex ?? 0;
   const controllerReady = Boolean(state?.rawGame && typeof state.stepOne === 'function');
   const bootPhase = sandbox.__WING_WEAPP_BOOT__?.phase ?? (controllerReady ? 'ready' : 'pending');
@@ -1492,6 +1543,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     runtimeErrors.push('Adapter did not reserve the first wx canvas');
   }
   if (leakedSvgs.length) runtimeErrors.push('Unbaked SVG: ' + leakedSvgs[0]);
+  for (const name of packages.keys()) if (!loaded.has(name)) runtimeErrors.push('Subpackage did not load: ' + name);
   if (!subpackageLoaded || !moduleCache.has('wing-bundle.js')) runtimeErrors.push('Game or assets_subpkg did not load');
   if (!controllerReady || bootPhase !== 'ready') runtimeErrors.push('Wing game did not finish startup');
   if (advances < 3 || !tapped) runtimeErrors.push('No sustained Wing updates across touch input');
@@ -1499,6 +1551,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     runtimeErrors.push('No complete draw on the first wx canvas');
   }
   for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.slots ?? {})) checkAsset(name);
+  for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.assetPaths ?? {})) checkAsset(name);
   checkProps(sandbox.__WING_INLINE_BOOT__?.layout?.props);
   if (missing.size) runtimeErrors.push('Missing assets: ' + [...missing].slice(0, 5).join(', '));
   runtimeErrors.push(...gameErrors);
@@ -1509,12 +1562,13 @@ async function runWeappSandbox(zipBuffer, platform) {
     adapterMounted,
     mainCanvasIndex,
     totalCanvasesCreated: createdCanvasCount,
-    capsuleSafeInset: sandbox.__WING_WEAPP_CAPSULE__ || null,
+    capsuleSafeInset: gameHost().__WING_WEAPP_CAPSULE__ || null,
     leakedSvgCount: leakedSvgs.length,
     zipBytes: zipBuffer.byteLength,
     errors: messages(runtimeErrors),
     missingAssets: [...missing],
     subpackageLoaded,
+    loadedSubpackages: [...loaded],
     controllerReady,
     bootPhase,
     frameCount: previous,
