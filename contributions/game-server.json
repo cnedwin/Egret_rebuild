@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/README.md",
+      "originRole": "First-party Egret Game Server project overview and reading guide. English edition based on the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server project overview and reading guide. Simplified Chinese edition based on the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/MILESTONES.md",
+      "originRole": "First-party Egret Game Server milestone checklist and evidence plan. English edition based on the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/MILESTONES.zh-CN.md",
+      "originRole": "First-party Egret Game Server milestone checklist and evidence plan. Simplified Chinese edition based on the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/design.md",
+      "originRole": "First-party Egret Game Server v1.0 product and architecture proposal with its reference links. English edition translated from the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/design.zh-CN.md",
+      "originRole": "First-party Egret Game Server v1.0 product and architecture proposal with its reference links. Simplified Chinese edition adapted from the project owner’s EGS v1.0 design draft with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/README.md",
+      "zh": "GameServer/README.zh-CN.md"
+    },
+    {
+      "en": "GameServer/MILESTONES.md",
+      "zh": "GameServer/MILESTONES.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/design.md",
+      "zh": "GameServer/docs/design.zh-CN.md"
+    }
+  ]
+}
