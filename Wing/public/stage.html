@@ -187,6 +187,13 @@
       pointer-events: none;
       display: none;
     }
+    html[data-wechat] .safe-frame-box {
+      inset: 44px 0 24px;
+    }
+    @media (orientation: landscape) {
+      html[data-wechat] .safe-frame-box { inset: 0 36px 16px; }
+      html[data-wechat] .safe-notch-pill { display: none; }
+    }
     #safe-area-guide.visible {
       display: block;
     }
@@ -217,7 +224,8 @@
       position: absolute;
       top: 10px;
       right: 12px;
-      width: 92px;
+      width: 87px;
+      box-sizing: border-box;
       height: 32px;
       border-radius: 999px;
       background: rgba(16, 24, 32, 0.94);
@@ -248,15 +256,28 @@
     // load. A worker the game starts is not covered.
     (() => {
       const params = new URLSearchParams(location.search);
-      const draft = params.get('draft') === '1';
+      // The phone layout test runs the Web game in its own save namespace, apart from agent drafts.
+      const phone = params.get('preview') === 'wechat';
+      if (phone) {
+        document.documentElement.dataset.wechat = 'true';
+        const portrait = innerHeight > innerWidth;
+        globalThis.__WING_SAFE_INSETS__ = portrait
+          ? { top: 44, bottom: 24, left: 0, right: 0 }
+          : { top: 0, bottom: 16, left: 36, right: 36 };
+        globalThis.__WING_WEAPP_CAPSULE__ = {
+          top: 10, right: innerWidth - 12, bottom: 42, left: innerWidth - 99, width: 87, height: 32
+        };
+      }
+      const draft = phone || params.get('draft') === '1';
       const DRAFTS = 'wing-draft:';
-      const prefix = `${DRAFTS}${params.get('project') || ''}:`;
-      const drafted = name => typeof name === 'string' && name.startsWith(DRAFTS);
+      const TESTS = 'wing-wechat:';
+      const prefix = `${phone ? TESTS : DRAFTS}${params.get('project') || ''}:`;
+      const drafted = name => typeof name === 'string' && (name.startsWith(DRAFTS) || name.startsWith(TESTS));
       // The names the page gives, as they are kept; whether a name kept is the page's own; the name the page gave it.
       const named = draft ? name => prefix + String(name) : name => name;
       const ours = draft ? name => typeof name === 'string' && name.startsWith(prefix) : name => !drafted(name);
       const given = draft ? name => name.slice(prefix.length) : name => name;
-      const earlier = name => drafted(name) && !name.startsWith(prefix);
+      const earlier = name => !phone && typeof name === 'string' && name.startsWith(DRAFTS) && !name.startsWith(prefix);
       // IndexedDB and the Cache API are shared by every page of the preview's origin, the game's own and the draft's
       // (`openIndexedDBSaveStorage`, `openBrowserBundleCache`). The draft's databases and caches go by names of its own,
       // and are told to it by the names it gave them; the game's page lists and searches only its own. Those an earlier

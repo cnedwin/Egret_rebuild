@@ -24,15 +24,31 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 ### 3. 🎨 本地资产拖拽直入 · Spine 4.x 骨骼 · 真机 PNG 图集预编译（P0-3）
 - **文件拖拽即刻上台**：直接将电脑里的 `.png` / `.webp` / `.jpg` / `.mp3` / `.wav` 以及 **Spine 4.x（`.json` + `.atlas` + `.png`）** 拖入舞台或副导演台的资产坞，立即零重启热挂载进 60FPS 舞台。
 - **MotionForge 生成 Spine 4.3 骨骼角色**：选择骨骼动画的主角由 MotionForge（`tools/motionforge`）绘制并绑定：加权网格、游戏要播放的动作（`idle`、`move`、`attack`、`hit` 以及游戏指定的其他动作）、几何验收和官方 Spine 运行时检查。游戏用官方 Spine Core 4.3.13 通过引擎的 Mesh2D 播放它，从 Spine Editor 导入的 Spine 4.3 角色也一样；只有这样的游戏才带上该运行时及其许可证。MotionForge 自己的播放器在工作台中预览主角。
-- **纯 Node PNG 合并图集预烘焙（Atlas Baker）**：针对微信/抖音小游戏真机 JS 虚拟机无 DOM、不支持 SVG 光栅化的痛点，导出时自动将所有 SVG 与散图预烘焙合并为标准 `atlas-0.png + atlas-0.json`（DrawCall 显著降低，小游戏分包 **0 `.svg` 残留**）。
+- **纹理导出。** 微信小游戏导出时将引用的 SVG 精灵转成 PNG，生成文件与游戏源码分开保存。
 
 ### 4. 🖼️ 轻量级 2D 游戏 UI 拼装与微信胶囊安全区（P1-4）
 - **暂停态渐进式 UI 拼装栏**：点击「⏸ 暂停并拖拽改画面 → 🖼️ 拼游戏 UI」，可直接往舞台放入 **顶部金币资源胶囊**、**九宫格护盾血条**、**九宫格红点按钮**（支持点击消红点）与 **2×3 福利/背包弹窗**。
 - **刘海灵动岛与微信右上角胶囊（`87×32`）安全区**：舞台内置安全区参考框与右上角 `••• | ⊙` 胶囊禁区指示，支持 `top-left-safe`、`top-right-capsule-safe`、`bottom-right-safe`、`center` 等 7 种安全区锚点及试玩交互绑定，自动持久化至 `layout.json`。
 
-### 5. 💬 微信 / 抖音小游戏真机零报错闭环与开发者工具联动（P1-5）
-- **`egret7-weapp-adapter.js` 真机适配层**：严格对齐 Egret Engine 7 底层宿主校验——锁定首次 `wx.createCanvas()` 为主屏 WebGL2 画布、补齐 WebGL2 帧缓冲与精度校验、实现完整原型链与多点触控 `wx.onTouch* -> PointerEvent` 桥接，并输出纯 CommonJS `game.js` 与 `<4MB` 自动分包（`subpackages/assets`）。
-- **无 DOM 隔离 JSVM 沙箱预检 + 一键拉起开发者工具**：发布面板内置隔离 `wx` JSVM 沙箱，挂载项目所选的引擎进行跑帧检查；自动识别本机微信/抖音开发者工具 `cli.bat`，一键解包并拉起预览。
+### 5. 调试微信小游戏
+
+从源码运行 Wing，打开 **发布与测试 → 微信小游戏**。请选用自己保存的工程或可信模板，预检会运行游戏代码。
+
+1. **看布局。** 点「试玩与安全区」，在手机或平板尺寸下操作网页版游戏。可以旋转、开关胶囊参考线、暂停或重新载入。切换尺寸会重新载入，预览页的存储与主舞台隔离。屏幕和安全区尺寸用于布局参考，局域网二维码打开的也是网页版。
+2. **查导出包。** 点「本地预检」，无需 AppID 或微信开发者工具。Wing 按工程选定的引擎打包，在模拟的 `wx` 环境中执行 `game.js`，报告启动、资源加载、触控和绘制情况。展开结果可找出最大文件。主包和分包按未压缩的文件字节统计，ZIP 大小单列。模拟通过仍需验证 GPU 画面、上传体积和真机兼容性。
+3. **上微信调试。** 点「生成 / 刷新目录」或「用微信开发者工具打开」，两者都会先预检。可将目录手动导入[微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)，或开启其服务端口供 CLI 调用。工具未检出或调用超时时可复制目录手动导入。要在微信里扫码，请在发布面板保存有权限的小游戏 AppID，刷新目录，再到开发者工具中编译并点「预览」。Wing 不会自动上传或发布。
+4. **继续改。** 回 Wing 修改源码，刷新同一目录即可。个人设置放在 `project.private.config.json`，公共配置 `project.config.json` 会重新生成。遇到没有生成标记的旧目录或本地改过的生成文件，请先移走备份。预检失败会保留上次可用的目录。
+
+Wing 运行时，可以在 `Wing/` 目录执行以下命令，读取同一套本地服务的 JSON 结果。第一条列出工程 ID，后续命令可替换为你的工程。自定义端口时，追加 `--port=4777` 并换成实际端口号。
+
+```sh
+node bin/wing-wechat.mjs --list
+node bin/wing-wechat.mjs five-lanterns
+node bin/wing-wechat.mjs five-lanterns --build
+node bin/wing-wechat.mjs five-lanterns --open
+```
+
+默认只预检。`--build` 刷新目录，`--open` 还会请求打开开发者工具。预检失败或无法确认打开时，命令返回非零退出码。打开成功仅代表 CLI 接受请求，发布前仍需核对开发者工具和手机上的实际运行结果。
 
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 生成带版本号的 x64 安装包，内置 Node.js。仓库也提供 Tauri 和 Electron 桌面构建配置。

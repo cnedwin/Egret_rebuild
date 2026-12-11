@@ -61,6 +61,7 @@ import {
   detectMiniGameDevTools,
   buildAndLaunchMiniGameDevTools
 } from './weapp-adapter.mjs';
+import { inspectWechatExport } from './weapp-inspection.mjs';
 import {
   createDesktopRuntimeManager,
   pickNativeFolder,
@@ -1816,7 +1817,7 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/devtools/status' && req.method === 'GET') {
-        sendJson(res, 200, detectMiniGameDevTools());
+        sendJson(res, 200, detectMiniGameDevTools({}, workspace.getUserWorkspaceRoot()));
         return;
       }
 
@@ -1915,19 +1916,27 @@ export async function createWingServer(options = {}) {
         }
       }
 
+      // Every WeChat entry uses the saved, registered project and its selected engine.
+      const miniGameZip = (id, platform = 'wechat') => {
+        const { dir: projectDir } = workspace.requireProject(id);
+        return exportWechatMiniGameZip({
+          projectDir,
+          vendorDir: engineDirOf(projectDir),
+          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
+          platform
+        });
+      };
+
       const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
       if (verifyWeappMatch && req.method === 'POST') {
         const projectId = verifyWeappMatch[1];
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
+        const zipBuf = miniGameZip(projectId);
         const report = await verifyWeappBundleInJsvmSandbox(zipBuf);
         sendJson(res, 200, {
           ok: Boolean(report?.ok),
           projectId,
           bytes: zipBuf.length,
+          inspection: inspectWechatExport(zipBuf),
           report: { ...report, zipBytes: zipBuf.length }
         });
         return;
@@ -1938,20 +1947,16 @@ export async function createWingServer(options = {}) {
         const projectId = launchDevtoolsMatch[1];
         const body = await readBodyJson(req);
         const platform = body.platform === 'douyin' ? 'douyin' : 'wechat';
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
-          platform
-        });
+        const zipBuf = miniGameZip(projectId, platform);
         const launchRes = await buildAndLaunchMiniGameDevTools({
           projectId,
           zipBuffer: zipBuf,
           outputBaseDir: workspace.getUserWorkspaceRoot(),
           platform,
+          launch: body.launch !== false,
           customCliPath: String(body.customCliPath || '').trim()
         });
-        sendJson(res, 200, launchRes);
+        sendJson(res, 200, { ...launchRes, inspection: inspectWechatExport(zipBuf) });
         return;
       }
 
@@ -1974,11 +1979,7 @@ export async function createWingServer(options = {}) {
       const exportWechatMatch = /^\/api\/projects\/([^/]+)\/export\/wechat-minigame\.zip$/.exec(pathname);
       if (exportWechatMatch && req.method === 'GET') {
         const projectId = exportWechatMatch[1];
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
+        const zipBuf = miniGameZip(projectId);
         res.writeHead(200, {
           'Content-Type': 'application/zip',
           'Content-Disposition': `attachment; filename="${projectId}-wechat-minigame.zip"`

@@ -1241,6 +1241,8 @@ function wingSemanticsTree(kit) {
  * has no page, or where the canvas cannot be projected. It follows the stage as the screen changes.
  */
 function projectSemantics(kit, game, semantics, label, runtime) {
+  // Keep the game semantics tree, but never project browser controls onto a mini-game's DOM shim.
+  if (typeof globalThis !== 'undefined' && globalThis.__WING_WEAPP_MAIN_CANVAS__) return null;
   if (!semantics || typeof kit?.createBrowserSemantics !== 'function' || typeof document === 'undefined') return null;
   try {
     const frame = game.browser?.frame;
