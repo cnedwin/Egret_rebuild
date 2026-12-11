@@ -4,6 +4,8 @@
  * Stdio MCP entrypoint for external Claude Code / Codex / WorkBuddy clients.
  */
 import readline from 'node:readline';
+import { engineVersions } from '../server/engine-versions.mjs';
+import { prepareWechat } from '../server/weapp-delivery.mjs';
 import path from 'node:path';
 import { ROOT_DIR } from '../server/index.mjs';
 import { WorkspaceManager } from '../server/workspace-manager.mjs';
@@ -24,7 +26,20 @@ const orchestrator = new AgentOrchestrator({
   resolveProjectDir,
   getCreateRootDir: () => workspace.getUserWorkspaceRoot()
 });
+const engines = engineVersions();
 const mcp = createMcpDispatcher({
+  prepareWechatProject(id, options) {
+    const { dir: projectDir } = workspace.requireProject(id);
+    return prepareWechat(
+      {
+        projectDir,
+        projectId: id,
+        vendorDir: engines.resolveProject(projectDir).dir,
+        sdkPath: path.join(ROOT_DIR, 'public', 'runtime', 'wing-sdk.mjs')
+      },
+      { build: options.build, launch: false, outputBaseDir: workspace.getUserWorkspaceRoot() }
+    );
+  },
   workspace,
   ensureWritableTarget: projectId => workspace.ensureWritableTarget(projectId),
   memory,

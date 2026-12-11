@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.wx-test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent-text) 4%, transparent);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.wx-test p { margin: 0; }
+.wx-test small { font-size: 12px; }
+.wx-test a, .wx-heading strong { color: var(--accent-text); }
+.wx-test summary { cursor: pointer; }
+.wx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wx-heading, .wx-simulator .wx-row[role="status"] { justify-content: space-between; }
+.wx-heading strong { font-size: 16px; }
+.wx-test button, .wx-test select { min-height: 32px; padding: 6px 10px; }
+.wx-test select {
+  background: var(--bg-modal);
+  color: var(--text-main);
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+}
+.wx-test [aria-pressed="true"], .wx-test [aria-expanded="true"] {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+.wx-simulator, .wx-result { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.wx-size-box {
+  position: relative;
+  height: clamp(210px, 42vh, 440px);
+  background: var(--egret-deep-night);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wx-size-box iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 0;
+  max-width: none;
+  max-height: none;
+}
+.wx-result, .wx-tool { border-top: 1px solid var(--border-subtle); padding-top: 10px; }
+.wx-test details p { padding-block: 6px; }
+.wx-test .field-input { font-size: 12px; min-width: 0; width: 100%; flex: 1 1 220px; }
+.wx-ok { color: var(--emerald-ok); }
+.wx-warning { color: #ffb9a4; }
+[data-egret-theme="light"] .wx-warning { color: #9e291b; }
+.wx-metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 12px; }
+.wx-metrics strong { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--text-main); }
+
+.wx-budgets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 6px 18px; font-variant-numeric: tabular-nums; }
+.wx-budgets label { font-size: 12px; display: grid; gap: 4px; }
+.wx-budgets progress { width: 100%; height: 7px; accent-color: var(--accent-text); }
+.wx-budgets small { grid-column: 1 / -1; }
+.wx-qr { max-width: min(100%, 240px); background: white; padding: 10px; border-radius: 6px; }

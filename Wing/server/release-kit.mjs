@@ -469,7 +469,10 @@ export function releaseProblems(release, icon, facts = {}) {
     if (!ids.appId) {
       problems.push({
         target: host,
-        text: `没填${label} AppID：包里用 touristappid，只能在开发者工具里预览，不能上传`
+        text:
+          host === 'wechat'
+            ? '没填微信 AppID：touristappid 仅用于本地预检。请填写小游戏测试号或正式 AppID 以使用开发者工具。'
+            : `没填${label} AppID：包里用 touristappid，只能在开发者工具里预览，不能上传`
       });
     } else if (host === 'wechat' && !/^wx[0-9a-f]{16}$/i.test(ids.appId)) {
       problems.push({ target: host, text: '微信 AppID 一般是 wx 开头的 18 位字母和数字，请核对' });

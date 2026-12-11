@@ -1241,6 +1241,8 @@ function wingSemanticsTree(kit) {
  * has no page, or where the canvas cannot be projected. It follows the stage as the screen changes.
  */
 function projectSemantics(kit, game, semantics, label, runtime) {
+  // Keep the game semantics tree, but never project browser controls onto a mini-game's DOM shim.
+  if (typeof globalThis !== 'undefined' && globalThis.__WING_WEAPP_MAIN_CANVAS__) return null;
   if (!semantics || typeof kit?.createBrowserSemantics !== 'function' || typeof document === 'undefined') return null;
   try {
     const frame = game.browser?.frame;
@@ -6247,7 +6249,10 @@ export async function wingPlay(options) {
   };
 
   let lowEndOdd = false;
-  const weappCanvas = typeof globalThis !== 'undefined' ? globalThis.__WING_WEAPP_MAIN_CANVAS__ : undefined;
+  const weappCanvas =
+    typeof globalThis !== 'undefined'
+      ? (globalThis.__WING_WEAPP_PLAY_CANVAS__ ?? globalThis.__WING_WEAPP_MAIN_CANVAS__)
+      : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
   const rawGame = await egret2d.play({
     ...playOptions,

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/weapp-assets.mjs",
+      "originRole": "First-party Egret Wing deterministic asset grouping, deduplication and subpackage remapping. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-delivery.mjs",
+      "originRole": "First-party Egret Wing local export preparation, source diagnostics and guarded delivery. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-images.mjs",
+      "originRole": "First-party Egret Wing local static WebP conversion with pixel and file size checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-official.mjs",
+      "originRole": "First-party Egret Wing official WeChat CLI diagnostics and receipt validation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-output.mjs",
+      "originRole": "First-party Egret Wing explicit preview and development upload with content-bound approval. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-platform.mjs",
+      "originRole": "First-party Egret Wing foreground, touch cancellation, vibration and sharing on WeChat. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-assets.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for deterministic asset grouping, deduplication and subpackage remapping. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-delivery.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for local export preparation, source diagnostics and guarded delivery. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-images.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for local static WebP conversion with pixel and file size checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-official.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for official WeChat CLI diagnostics and receipt validation. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

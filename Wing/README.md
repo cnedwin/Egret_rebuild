@@ -23,15 +23,48 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 ### 3. Local Drag-and-Drop Assets, Spine 4.x & Pre-Baked PNG Atlas (P0-3)
 - **Drag-and-Drop Asset Import**: Drop `.png`, `.webp`, `.jpg`, `.mp3`, `.wav`, or **Spine 4.x (`.json` + `.atlas` + `.png`)** bundles directly onto the stage or asset dock for instant zero-restart hot-mounting.
 - **MotionForge Spine 4.3 Rigs**: A hero picked for skeletal animation is drawn and rigged by MotionForge (`tools/motionforge`): weighted meshes, the clips the game plays (`idle`, `move`, `attack`, `hit` and any it names), geometry checks and a check with the official Spine runtime. The game plays it, as it plays a Spine 4.3 character from the Spine Editor, with the official Spine Core 4.3.13 through the engine's Mesh2D, and only such a game carries that runtime and its licence. MotionForge's own player previews the hero in the workbench.
-- **Pure-Node PNG Texture Atlas Baker**: Automatically rasterizes and packs all SVGs and loose sprites into `atlas-0.png` + `atlas-0.json` before WeChat/Douyin export, ensuring zero `.svg` files leak into DOM-less mini-game subpackages.
+- **Texture export.** The WeChat export converts referenced SVG sprites to PNG and keeps packaged files separate from game sources.
 
 ### 4. Lightweight 2D Game UI Prefabs & Mini-Game Safe-Area Anchors (P1-4)
 - **Visual UI Prefab Assembler**: Pause the stage and switch to **UI Prefab Mode** to place `currency-bar`, `hp-bar`, `scale9-btn` (with live red-dot notification badges), and `popup-panel` (2x3 inventory/reward modal).
 - **Notch & WeChat Capsule Safe-Area Guide**: Toggle the live overlay showing notch boundaries and WeChat's top-right `87x32` native capsule button, with 7 safe-area anchor presets (`top-left-safe`, `top-right-capsule-safe`, `bottom-right-safe`, `center`, etc.).
 
-### 5. WeChat / Douyin Mini-Game Zero-Error Loop & DevTools Integration (P1-5)
-- **`egret7-weapp-adapter.js`**: Engineered against Egret Engine 7's host checks—reserves the first `wx.createCanvas()` as the primary WebGL2 stage, normalizes WebGL2 framebuffer & precision queries, provides full prototype-descriptor shims, and bridges `wx.onTouch*` to `PointerEvent`.
-- **Isolated JSVM Sandbox Verifier & DevTools Launch**: Run an isolated DOM-less `wx` JSVM boot check directly inside the Publish Hub and unpack/launch WeChat or Douyin DevTools in one click.
+### 5. Test a WeChat Mini Game
+
+In the source build, open **发布与测试 → 微信小游戏**. Use your own saved project or a trusted template. The test runs game code locally.
+
+1. **Check the layout** with **试玩与安全区**. Play the Web game in a phone or tablet viewport. Rotate, test the capsule overlay and pause or restart. Switching size reloads the game. Page storage for this preview is separate from the main stage. Dimensions and safe areas are illustrative. The LAN QR code also opens the Web game.
+2. **Check the export** with **本地预检**. No AppID or WeChat installation is needed. Wing packages the selected engine and runs `game.js` with a simulated `wx` host. Inspect startup, asset loading, touch and drawing diagnostics. Expand the report to see the largest files. Main and subpackage counts reflect uncompressed files, separate from ZIP size. A passing simulation cannot establish GPU output, upload size or device compatibility.
+3. **Test in WeChat** with **生成 / 刷新目录** or **用微信开发者工具打开**. Both run the check first. Import the resulting folder into [WeChat DevTools](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html) or enable its service port for CLI access. If detection fails or the CLI times out, use the folder path. To scan a WeChat preview, save the game's authorized AppID in the release panel, refresh, compile and choose Preview in DevTools. Opening a folder does not upload a development version.
+4. **Iterate** by editing the Wing source and refreshing the same folder. Keep local settings in `project.private.config.json`. Wing regenerates `project.config.json`. Move aside older unmarked builds or modified generated files before retrying. A failed check leaves the last working folder intact.
+
+With Wing running, these commands from `Wing/` use the same local service and return JSON. Substitute a project ID from the first command. Add `--port=4777` with your port when necessary.
+
+```sh
+node bin/wing-wechat.mjs --list
+node bin/wing-wechat.mjs five-lanterns
+node bin/wing-wechat.mjs five-lanterns --build
+node bin/wing-wechat.mjs five-lanterns --open
+```
+
+The default only checks. `--build` refreshes the folder and `--open` also asks DevTools to open it. A failed check or unconfirmed open exits nonzero. A successful open confirms only that the CLI accepted the request. Review the actual package in DevTools and on a phone before release.
+
+**Start from a Web or native game.** In Wing, choose the trusted source project that contains the gameplay, assets and entry point. The exporter needs the source. It cannot translate an APK, an iOS binary or a native SDK into JavaScript. An agent can call `wing_prepare_wechat` with `{"projectId":"five-lanterns"}`, review the results and call it again with `"build":true`. This prepares a local folder only. Follow file and line hints for DOM controls, native calls and network dependencies. Check computed URLs, dynamic asset names, account permissions, privacy and server domains yourself.
+
+- Wing selects the game's engine, converts referenced SVG and static WebP pictures to PNG in the export, and rewrites resource references. Static WebP needs a local Chromium browser. Animated images require an explicit conversion decision. Identical standalone media can share a file. Originals stay in the project.
+- Related files travel together where possible. The planner targets 10 MiB per ordinary group before compression, keeps each file whole and loads at most two groups concurrently. The game starts after every group succeeds. Splitting alone does not reduce total size or implement level streaming.
+- The [WeChat package guide](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html) and [subpackage guide](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html) inform the extension check and warnings at 4 MiB for the main package, 4 MiB per independent package and 30 MiB overall. Wing reports raw sizes. Verify the compiled result and account limits in DevTools. The workflow also draws on the published [Cocos Creator WeChat workflow](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html) and [resource grouping](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/subpackage.html).
+- The WeChat target fits the screen below the capsule and maps touches to the same rectangle. It connects storage, hide/show, input cancellation, sharing and short vibration where available. Verify platform-specific rendering, sound, performance and lifecycle on a device. Without a rewarded ad unit, the local fallback grants the reward. Check this before distribution.
+
+**Choose the delivery step.** `--doctor` checks the [official CLI](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html) and login. Supply an authorized Mini Game AppID or [test ID](https://developers.weixin.qq.com/minigame/dev/devtools/sandbox.html) in Wing. Never enter an AppSecret. The tourist placeholder is for local checks. Only enable the service port on a trusted machine.
+
+```sh
+node bin/wing-wechat.mjs --doctor
+node bin/wing-wechat.mjs five-lanterns --preview
+node bin/wing-wechat.mjs five-lanterns --upload --version=1.0.0 --desc="Playtest"
+```
+
+**Preview sends the game to WeChat** and requests a QR code, from the workbench or CLI. Keep the code private. The first upload command only prints a local plan. Inspect the masked target, version and description. To send that development version, repeat the same command with `--confirm=<approval>` using the returned digest. A changed file, AppID, version or description invalidates it. Keep the receipt. If delivery times out, check DevTools and the version list before retrying. Submission for review and public release remain separate.
 
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
 - **Windows installer.** `npm run build:desktop` builds a versioned x64 installer with its own Node.js runtime. The repository also includes Tauri and Electron desktop build configurations.

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Prepare WeChat Mini Games from Wing projects",
+    "body": "Convert referenced pictures, group resources into ordinary subpackages and check host dependencies locally. Test the capsule-safe game in WeChat DevTools. Agents can check or build a local folder. Request a WeChat preview explicitly or confirm a development upload in the CLI."
+  },
+  "zh": {
+    "title": "从 Wing 工程准备微信小游戏",
+    "body": "导出时转换引用的图片、整理普通分包并检查宿主依赖，可在微信开发者工具核对胶囊安全区与游戏操作。Agent 可以预检或生成本地目录。需要扫码时可主动申请微信预览码，上传开发版须在命令行单独确认。"
+  }
+}

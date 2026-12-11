@@ -56,11 +56,11 @@ import {
 } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { generateAgentSpineCharacter, importLocalDroppedAssets } from './asset-pipeline.mjs';
-import {
-  verifyWeappBundleInJsvmSandbox,
-  detectMiniGameDevTools,
-  buildAndLaunchMiniGameDevTools
-} from './weapp-adapter.mjs';
+import { detectMiniGameDevTools, buildAndLaunchMiniGameDevTools } from './weapp-adapter.mjs';
+import { inspectWechatExport } from './weapp-inspection.mjs';
+import { wechatArchive, prepareWechat } from './weapp-delivery.mjs';
+import { runWechatDevTools } from './weapp-devtools.mjs';
+import { requestWechatOutput } from './weapp-output.mjs';
 import {
   createDesktopRuntimeManager,
   pickNativeFolder,
@@ -442,7 +442,20 @@ export async function createWingServer(options = {}) {
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
   const audits = new Map();
 
+  function wechatProject(id) {
+    const { dir: projectDir } = workspace.requireProject(id);
+    return {
+      projectId: id,
+      projectDir,
+      vendorDir: engineDirOf(projectDir),
+      sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+    };
+  }
+  function prepareWechatProject(id, options = {}) {
+    return prepareWechat(wechatProject(id), { ...options, outputBaseDir: workspace.getUserWorkspaceRoot() });
+  }
   const mcp = createMcpDispatcher({
+    prepareWechatProject,
     workspace,
     ensureWritableTarget,
     memory,
@@ -1816,7 +1829,7 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/devtools/status' && req.method === 'GET') {
-        sendJson(res, 200, detectMiniGameDevTools());
+        sendJson(res, 200, detectMiniGameDevTools({}, workspace.getUserWorkspaceRoot()));
         return;
       }
 
@@ -1915,43 +1928,66 @@ export async function createWingServer(options = {}) {
         }
       }
 
-      const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
-      if (verifyWeappMatch && req.method === 'POST') {
-        const projectId = verifyWeappMatch[1];
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
-        const report = await verifyWeappBundleInJsvmSandbox(zipBuf);
-        sendJson(res, 200, {
-          ok: Boolean(report?.ok),
-          projectId,
-          bytes: zipBuf.length,
-          report: { ...report, zipBytes: zipBuf.length }
-        });
+      // Keep official calls separate from local checks. No version upload route is exposed to browser games or MCP.
+      if (pathname === '/api/devtools/wechat/doctor' && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        sendJson(
+          res,
+          200,
+          await runWechatDevTools({
+            action: 'doctor',
+            customCliPath: body.customCliPath ?? '',
+            workspace: workspace.getUserWorkspaceRoot()
+          })
+        );
         return;
       }
-
+      const previewWechat = /^\/api\/projects\/([^/]+)\/wechat-preview$/.exec(pathname);
+      if (previewWechat && req.method === 'POST') {
+        const body = await readBodyJson(req);
+        if (body.sendToWechat !== true || !/^[0-9a-f]{64}$/.test(body.confirm ?? '')) {
+          sendJson(res, 400, { error: '请先确认要发送到微信的预览包。' });
+          return;
+        }
+        const projectId = previewWechat[1];
+        const bytes = await wechatArchive(wechatProject(projectId));
+        res.setHeader('Cache-Control', 'no-store');
+        sendJson(
+          res,
+          200,
+          await requestWechatOutput({
+            action: 'preview',
+            projectId,
+            bytes,
+            confirm: body.confirm,
+            customCliPath: body.customCliPath ?? ''
+          })
+        );
+        return;
+      }
+      const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
+      if (verifyWeappMatch && req.method === 'POST') {
+        sendJson(res, 200, await prepareWechatProject(verifyWeappMatch[1]));
+        return;
+      }
       const launchDevtoolsMatch = /^\/api\/projects\/([^/]+)\/launch-devtools$/.exec(pathname);
       if (launchDevtoolsMatch && req.method === 'POST') {
         const projectId = launchDevtoolsMatch[1];
         const body = await readBodyJson(req);
-        const platform = body.platform === 'douyin' ? 'douyin' : 'wechat';
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs'),
-          platform
-        });
-        const launchRes = await buildAndLaunchMiniGameDevTools({
+        const options = { launch: body.launch !== false, customCliPath: String(body.customCliPath || '').trim() };
+        if (body.platform !== 'douyin') {
+          sendJson(res, 200, await prepareWechatProject(projectId, { ...options, build: true }));
+          return;
+        }
+        const zipBuffer = exportWechatMiniGameZip({ ...wechatProject(projectId), platform: 'douyin' });
+        const result = await buildAndLaunchMiniGameDevTools({
+          ...options,
           projectId,
-          zipBuffer: zipBuf,
+          zipBuffer,
           outputBaseDir: workspace.getUserWorkspaceRoot(),
-          platform,
-          customCliPath: String(body.customCliPath || '').trim()
+          platform: 'douyin'
         });
-        sendJson(res, 200, launchRes);
+        sendJson(res, 200, { ...result, inspection: inspectWechatExport(zipBuffer) });
         return;
       }
 
@@ -1974,11 +2010,7 @@ export async function createWingServer(options = {}) {
       const exportWechatMatch = /^\/api\/projects\/([^/]+)\/export\/wechat-minigame\.zip$/.exec(pathname);
       if (exportWechatMatch && req.method === 'GET') {
         const projectId = exportWechatMatch[1];
-        const zipBuf = exportWechatMiniGameZip({
-          projectDir: resolveProjectDir(projectId),
-          vendorDir: engineDirOf(resolveProjectDir(projectId)),
-          sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
-        });
+        const zipBuf = await wechatArchive(wechatProject(projectId));
         res.writeHead(200, {
           'Content-Type': 'application/zip',
           'Content-Disposition': `attachment; filename="${projectId}-wechat-minigame.zip"`

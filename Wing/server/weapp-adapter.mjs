@@ -1,20 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Egret Wing WeChat / Douyin Mini-Game True JSVM Adapter, Sandbox Verifier & DevTools Launcher (P1-5)
- *
- * Engineered specifically against Egret Engine 7's exact host checks:
- *  - Reserves the VERY FIRST `wx.createCanvas()` as `__WING_WEAPP_MAIN_CANVAS__` (on-screen hardware canvas)
- *    so subsequent `document.createElement('canvas')` calls for font/paragraph measurement get offscreen canvases!
- *  - Computes notch + WeChat Top-Right Capsule (`wx.getMenuButtonBoundingClientRect()`) safe-area insets
- *  - Implements `document.fonts.check`, `ImageBitmap` + `createImageBitmap`, `ResizeObserver`, `PointerEvent`,
- *    `fetch` -> `wx.getFileSystemManager().readFile`, `localStorage` -> `wx.getStorageSync`, and Touch -> Pointer bridge
- *  - Includes a Node `vm` Isolated WeChat JSVM Sandbox Smoke Verifier that boots the REAL Egret 7 engine
- *    inside a DOM-less `wx` environment to guarantee 0 runtime crashes!
+ * Reserve the first wx canvas before creating offscreen surfaces. Map host input and
+ * safe areas to the game. The local verifier models host calls, not actual GPU pixels.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { spawn } from 'node:child_process';
+import { Worker, parentPort, workerData } from 'node:worker_threads';
+import { pictureSize } from './art-weight.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
 
 export function generateEgret7WeappAdapterJs() {
@@ -728,21 +720,184 @@ export function generateEgret7WeappAdapterJs() {
 `;
 }
 
-/**
- * Isolated Node `vm` WeChat JSVM Sandbox Smoke Verifier:
- * Boots an exported WeChat Mini-Game ZIP inside a strict DOM-less `wx` JSVM sandbox
- * (running the REAL Egret 7 engine + `egret7-weapp-adapter.js` + `game.js`)!
- */
-export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
-  const entries = unzipSync(new Uint8Array(zipBuffer));
-  const fileNames = Object.keys(entries);
-  const leakedSvgs = fileNames.filter(k => k.startsWith('subpackages/assets/') && k.endsWith('.svg'));
+// Run one export per worker. A stuck module, a rejected asynchronous setup or a live interval
+// must not hang or crash Wing. This models a trusted project's host, not a security boundary.
+export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wechat') {
+  const bytes = new Uint8Array(zipBuffer);
+  const worker = new Worker(new URL(import.meta.url), {
+    workerData: { wingWeappZip: bytes, platform },
+    execArgv: [],
+    env: {}
+  });
+  try {
+    return await new Promise(resolve => {
+      const fail = message =>
+        resolve({
+          ok: false,
+          errors: [message],
+          gameErrors: [],
+          warnings: [],
+          missingAssets: [],
+          adapterMounted: false,
+          mainCanvasIndex: 0,
+          totalCanvasesCreated: 0,
+          capsuleSafeInset: null,
+          leakedSvgCount: 0,
+          zipBytes: bytes.length,
+          subpackageLoaded: false,
+          controllerReady: false,
+          frameCount: 0,
+          drawnFrames: 0,
+          drawCalls: 0,
+          bootPhase: 'failed'
+        });
+      // A loaded software renderer may yield very little CPU to the verifier. Bound each
+      // silent phase and the complete job separately. Only the verifier can report progress.
+      let phase = 'worker';
+      const stalled = setTimeout(() => fail('WeChat sandbox stalled during ' + phase), 15000);
+      const deadline = setTimeout(() => fail('WeChat sandbox deadline during ' + phase), 60000);
+      worker.on('message', message => {
+        if (typeof message === 'string') {
+          phase = message;
+          stalled.refresh();
+        } else resolve(message);
+      });
+      worker.once('error', error => fail(error.message));
+      worker.once('exit', code => {
+        clearTimeout(stalled);
+        clearTimeout(deadline);
+        fail('WeChat sandbox stopped before reporting (exit ' + code + ')');
+      });
+    });
+  } finally {
+    await worker.terminate();
+  }
+}
 
-  let createdCanvasCount = 0;
-  const touchHandlers = {};
-  const rafQueue = [];
+if (parentPort && workerData?.wingWeappZip) {
+  parentPort.postMessage('unpacking');
+  runWeappSandbox(workerData.wingWeappZip, workerData.platform).then(report => parentPort.postMessage(report));
+}
+
+async function runWeappSandbox(zipBuffer, platform) {
+  const entries = unzipSync(zipBuffer);
+  const root = 'subpackages/assets/';
+  const leakedSvgs = Object.keys(entries).filter(k => k.startsWith('subpackages/') && /\.svg$/i.test(k));
+  const missing = new Set();
   const runtimeErrors = [];
   const storageMap = new Map();
+  const touchHandlers = {};
+  const rafQueue = new Map();
+  let nextFrame = 0;
+  let subpackageLoaded = false;
+  let createdCanvasCount = 0;
+  let drawCalls = 0;
+  const rendered = new Set();
+  const presented = new Set();
+  const cleared = new Set();
+  let drawnFrames = 0;
+  let screen;
+  function draw(canvas) {
+    rendered.add(canvas);
+    if (canvas === screen) drawCalls++;
+  }
+  function readJson(name) {
+    try {
+      if (!entries[name]?.length) missing.add(name);
+      return JSON.parse(strFromU8(entries[name]));
+    } catch {
+      runtimeErrors.push('Missing or invalid JSON: ' + name);
+      return null;
+    }
+  }
+  const game = readJson('game.json');
+  const packages = new Map();
+  const loaded = new Set();
+  for (const part of Array.isArray(game?.subpackages) ? game.subpackages : []) {
+    if (
+      typeof part?.name !== 'string' ||
+      !part.name ||
+      packages.has(part.name) ||
+      typeof part.root !== 'string' ||
+      !/^subpackages\/[^/\\]+\/$/.test(part.root) ||
+      path.posix.normalize(part.root) !== part.root ||
+      [...packages.values()].includes(part.root)
+    ) {
+      runtimeErrors.push('Invalid or duplicate subpackage declaration');
+      continue;
+    }
+    packages.set(part.name, part.root);
+  }
+  if (packages.get('assets_subpkg') !== root) runtimeErrors.push('Missing assets_subpkg declaration in game.json');
+  const owner = name => [...packages].find(([, prefix]) => name.startsWith(prefix))?.[0];
+  const checkedAssets = new Set();
+  function checkAsset(name) {
+    if (
+      typeof name !== 'string' ||
+      !owner(name) ||
+      path.posix.normalize(name) !== name ||
+      name.includes('\\') ||
+      !entries[name]?.length
+    ) {
+      missing.add(String(name));
+      return;
+    }
+    if (checkedAssets.has(name)) return;
+    checkedAssets.add(name);
+    if (/\.spine\.json$/i.test(name)) {
+      const meta = readJson(name)?._wingSpineMeta;
+      if (meta) {
+        for (const ref of [meta.atlasUrl, meta.textureUrl, meta.previewUrl, ...Object.values(meta.pageUrls ?? {})]) {
+          if (ref) checkAsset(ref);
+        }
+      }
+    }
+    if (/\.sheet\.json$/i.test(name)) {
+      const sheet = readJson(name);
+      if (!Array.isArray(sheet?.frames) || !sheet.frames.length) runtimeErrors.push('Invalid sprite sheet: ' + name);
+      else
+        for (const frame of sheet.frames) {
+          if (!/\.(?:png|jpg|jpeg|webp|gif)$/i.test(frame)) runtimeErrors.push('Invalid sprite frame: ' + frame);
+          else checkAsset(frame);
+        }
+    }
+  }
+  const config = readJson('project.config.json');
+  if (config?.compileType !== 'game') runtimeErrors.push('Expected compileType game in project.config.json');
+  const slots = readJson('slots.weapp.json');
+  if (!slots?.slots || typeof slots.slots !== 'object' || Array.isArray(slots.slots)) {
+    runtimeErrors.push('Invalid slots.weapp.json');
+  } else for (const name of Object.values(slots.slots)) checkAsset(name);
+  const manifest = readJson(root + 'manifest.json');
+  const direct = platform !== 'douyin' && manifest?.atlas === null && slots?.atlas === null;
+  if (manifest?.subpackage !== 'assets_subpkg' || (!direct && manifest?.atlas !== 'atlas-0.png')) {
+    runtimeErrors.push('Invalid asset manifest');
+  }
+  if (!direct) {
+    const atlas = readJson(root + 'atlas-0.json');
+    if (slots?.atlas !== root + 'atlas-0.json' || atlas?.file !== 'atlas-0.png')
+      runtimeErrors.push('Invalid atlas reference');
+    checkAsset(root + 'atlas-0.png');
+  }
+  const layout = readJson('layout.json');
+  function checkProps(props) {
+    if (!Array.isArray(props)) return;
+    for (const prop of props) {
+      if (prop?.kind === 'custom-sprite' && prop.imageUrl) checkAsset(prop.imageUrl);
+    }
+  }
+  checkProps(layout?.props);
+  const packageReady = !missing.size && !runtimeErrors.length && !leakedSvgs.length;
+  function assetBytes(name) {
+    const clean = String(name)
+      .replace(/^\.?\/+/, '')
+      .split(/[?#]/)[0];
+    if (!entries[clean]?.length || (clean.startsWith('subpackages/') && !loaded.has(owner(clean)))) {
+      missing.add(clean);
+      return null;
+    }
+    return entries[clean];
+  }
 
   function createMockWebGL2Context(canvasObj, requestedAttrs = {}) {
     let idCounter = 1;
@@ -761,8 +916,17 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     const gl = new Proxy(
       {
         canvas: canvasObj,
-        drawingBufferWidth: canvasObj.width || 750,
-        drawingBufferHeight: canvasObj.height || 1334,
+        get drawingBufferWidth() {
+          return canvasObj.width;
+        },
+        get drawingBufferHeight() {
+          return canvasObj.height;
+        },
+        ALREADY_SIGNALED: 0x911a,
+        fenceSync: makeHandle,
+        isSync: isAlive,
+        deleteSync: killHandle,
+        clientWaitSync: () => 0x911a,
         drawingBufferColorSpace: 'srgb',
         INVALID_INDEX: 0xffffffff,
         UNIFORM_OFFSET: 0x8a3b,
@@ -929,11 +1093,23 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
         clearColor() {},
         clearDepth() {},
         clearStencil() {},
-        clear() {},
-        drawArrays() {},
-        drawElements() {},
-        drawArraysInstanced() {},
-        drawElementsInstanced() {},
+        COLOR_BUFFER_BIT: 0x4000,
+        DEPTH_BUFFER_BIT: 0x0100,
+        clear(mask) {
+          if (mask & 0x4000) cleared.add(canvasObj);
+        },
+        drawArrays() {
+          draw(canvasObj);
+        },
+        drawElements() {
+          draw(canvasObj);
+        },
+        drawArraysInstanced() {
+          draw(canvasObj);
+        },
+        drawElementsInstanced() {
+          draw(canvasObj);
+        },
         flush() {},
         finish() {},
         readPixels() {},
@@ -958,6 +1134,18 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
   function createMock2DContext(canvasObj) {
     return {
       canvas: canvasObj,
+      getContextAttributes: () => ({ alpha: true, colorSpace: 'srgb' }),
+      direction: 'ltr',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+      shadowColor: 'rgba(0, 0, 0, 0)',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      setTransform() {},
+      resetTransform() {},
       font: '14px sans-serif',
       textBaseline: 'alphabetic',
       textAlign: 'left',
@@ -975,16 +1163,23 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
       closePath() {},
       moveTo() {},
       lineTo() {},
+      quadraticCurveTo() {},
       arc() {},
       fill() {},
       stroke() {},
       fillText() {},
       strokeText() {},
-      drawImage() {},
+      drawImage(source) {
+        if (canvasObj !== screen) return;
+        if (rendered.has(source) || cleared.has(source)) presented.add(source);
+        if (rendered.has(source)) drawCalls++;
+      },
       measureText(str) {
         const w = Math.max(8, String(str || '').length * 10);
         return {
           width: w,
+          actualBoundingBoxLeft: 0,
+          actualBoundingBoxRight: w,
           actualBoundingBoxAscent: 11,
           actualBoundingBoxDescent: 3,
           fontBoundingBoxAscent: 12,
@@ -998,60 +1193,123 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     };
   }
 
+  const landscape = game?.deviceOrientation === 'landscape';
+  const width = landscape ? 844 : 390;
+  const height = landscape ? 390 : 844;
   const mockWx = {
+    arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
+    // Check local clip resolution without decoding or playing audio.
+    createInnerAudioContext() {
+      return {
+        paused: true,
+        set src(value) {
+          if (value) assetBytes(value);
+        },
+        play() {},
+        pause() {},
+        seek() {},
+        destroy() {}
+      };
+    },
+    // A suspended audio context exposes setup operations only. No audio is decoded or played.
+    createWebAudioContext() {
+      const gain = () => ({
+        gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} },
+        connect() {},
+        disconnect() {}
+      });
+      return {
+        currentTime: 0,
+        state: 'suspended',
+        sampleRate: 44100,
+        destination: {},
+        listener: { setPosition() {}, setOrientation() {} },
+        createDynamicsCompressor: () => ({
+          ...gain(),
+          threshold: {},
+          knee: {},
+          ratio: {},
+          attack: {},
+          release: {}
+        }),
+        createGain: gain,
+        async resume() {},
+        async suspend() {},
+        async close() {}
+      };
+    },
     getSystemInfoSync: () => ({
-      windowWidth: 390,
-      windowHeight: 844,
+      windowWidth: width,
+      windowHeight: height,
       pixelRatio: 2,
       statusBarHeight: 47,
-      safeArea: { left: 0, top: 47, right: 390, bottom: 810 },
+      safeArea: { left: 0, top: 47, right: width, bottom: height - 34 },
       language: 'zh_CN'
     }),
     getWindowInfo: () => ({
-      windowWidth: 390,
-      windowHeight: 844,
+      windowWidth: width,
+      windowHeight: height,
       pixelRatio: 2,
       statusBarHeight: 47,
-      safeArea: { left: 0, top: 47, right: 390, bottom: 810 }
+      safeArea: { left: 0, top: 47, right: width, bottom: height - 34 }
     }),
     getMenuButtonBoundingClientRect: () => ({
       top: 51,
-      right: 380,
+      right: width - 10,
       bottom: 83,
-      left: 293,
+      left: width - 97,
       width: 87,
       height: 32
     }),
     createCanvas() {
       createdCanvasCount++;
+      let context;
+      let contextType;
       const c = {
         _canvasIndex: createdCanvasCount,
-        width: 390,
-        height: 844,
+        width,
+        height,
         style: {},
         getContext(type, attrs) {
-          if (type === 'webgl2' || type === 'webgl') return createMockWebGL2Context(c, attrs);
-          if (type === '2d') return createMock2DContext(c);
-          return null;
+          if (context) return type === contextType ? context : null;
+          contextType = type;
+          if (type === 'webgl2' || type === 'webgl') context = createMockWebGL2Context(c, attrs);
+          if (type === '2d') context = createMock2DContext(c);
+          return context ?? null;
         },
         requestAnimationFrame(cb) {
-          rafQueue.push(cb);
-          return rafQueue.length;
+          rafQueue.set(++nextFrame, cb);
+          return nextFrame;
         },
-        cancelAnimationFrame() {}
+        cancelAnimationFrame(id) {
+          rafQueue.delete(id);
+        }
       };
+      screen ??= c;
       return c;
     },
     createImage() {
       const img = {
-        width: 64,
-        height: 64,
+        width: 0,
+        height: 0,
         onload: null,
         onerror: null,
         set src(val) {
           this._src = val;
           queueMicrotask(() => {
-            if (typeof this.onload === 'function') this.onload();
+            const bytes = /^data:[^,]*;base64,/i.test(val)
+              ? Buffer.from(val.slice(val.indexOf(',') + 1), 'base64')
+              : assetBytes(val);
+            const size = bytes && pictureSize(Buffer.from(bytes));
+            if (!size?.width || !size.height) {
+              const error = new Error('Missing or unreadable image: ' + String(val).slice(0, 120));
+              runtimeErrors.push(error.message);
+              this.onerror?.(error);
+              return;
+            }
+            this.width = this.naturalWidth = size.width;
+            this.height = this.naturalHeight = size.height;
+            this.onload?.();
           });
         },
         get src() {
@@ -1076,9 +1334,34 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     onTouchCancel: fn => {
       touchHandlers.cancel = fn;
     },
-    loadSubpackage({ complete, success }) {
-      if (typeof success === 'function') success();
-      if (typeof complete === 'function') complete();
+    loadSubpackage({ name, complete, success, fail }) {
+      queueMicrotask(() => {
+        const prefix = packages.get(name);
+        if (prefix && packageReady && !loaded.has(name)) {
+          try {
+            // Douyin's legacy export has no WeChat boot record and uses its own load callback.
+            const entry = prefix + 'game.js';
+            if (platform !== 'douyin' || entries[entry]) {
+              if (!entries[entry]?.length) throw Error('Missing ' + entry);
+              customRequire('', entry);
+            }
+            loaded.add(name);
+            subpackageLoaded = loaded.size === packages.size;
+          } catch (error) {
+            const errMsg = 'Subpackage entry failed: ' + error.message;
+            runtimeErrors.push(errMsg);
+            fail?.({ errMsg });
+            complete?.();
+            return;
+          }
+          success?.();
+        } else {
+          const errMsg = 'Cannot load subpackage: ' + name;
+          runtimeErrors.push(errMsg);
+          fail?.({ errMsg });
+        }
+        complete?.();
+      });
     },
     createRewardedVideoAd() {
       return {
@@ -1091,12 +1374,11 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     getFileSystemManager() {
       return {
         readFile({ filePath, success, fail }) {
-          const clean = String(filePath || '').replace(/^\.?\/+/, '');
-          if (entries[clean]) {
-            const u8 = entries[clean];
+          const u8 = assetBytes(filePath);
+          if (u8) {
             success?.({ data: u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) });
           } else {
-            fail?.(new Error(`File not in WeChat zip: ${clean}`));
+            fail?.(new Error(`File not in WeChat zip: ${filePath}`));
           }
         }
       };
@@ -1104,7 +1386,11 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
   };
 
   const moduleCache = new Map();
+  // Simulation time belongs to the verifier. A slow module load must not
+  // move performance.now() ahead of the first animation callback.
+  let simulationMs = 0;
   const sandbox = {
+    performance: { now: () => simulationMs },
     wx: mockWx,
     console: {
       log() {},
@@ -1155,12 +1441,14 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     Boolean
   };
   sandbox.globalThis = sandbox;
+  sandbox.GameGlobal = sandbox;
   const ctx = vm.createContext(sandbox);
 
   function customRequire(fromDir, reqSpec) {
     let rel = path.posix.normalize(path.posix.join(fromDir, reqSpec)).replace(/^\/+/, '');
     if (!entries[rel] && entries[rel + '.js']) rel += '.js';
     if (!entries[rel]) throw new Error(`Cannot require '${reqSpec}' (resolved '${rel}') in WeChat bundle`);
+    if (rel === 'wing-bundle.js' && !subpackageLoaded) throw new Error('Game started before all subpackages loaded');
     if (moduleCache.has(rel)) return moduleCache.get(rel).exports;
 
     const mod = { exports: {} };
@@ -1168,197 +1456,125 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer) {
     const code = strFromU8(entries[rel]);
     const dir = path.posix.dirname(rel);
     const wrapped = `(function(module, exports, require) {\n${code}\n})`;
+    if (rel === 'wing-bundle.js' || rel === 'vendor/egret.js') parentPort.postMessage(rel);
     const fn = vm.runInContext(wrapped, ctx, { filename: rel });
     fn(mod, mod.exports, childSpec => customRequire(dir === '.' ? '' : dir, childSpec));
+    if (rel === 'wing-bundle.js') parentPort.postMessage('game initialization');
     return mod.exports;
   }
 
+  const gameHost = () => sandbox.__WING_WECHAT_HOST__ ?? sandbox;
+  const runtime = () => (gameHost().__wingController ?? gameHost().window?.__wingController)?.runtime;
+  let advances = 0;
+  let previous = 0;
+  let tapped = false;
+  let firstCallback = false;
   try {
+    parentPort.postMessage('game.js');
     customRequire('', './game.js');
-    // Drain microtasks & step 3 RAF ticks + synthetic touch tap!
-    await new Promise(r => setTimeout(r, 45));
-    for (let tick = 0; tick < 3; tick++) {
-      const batch = rafQueue.splice(0, rafQueue.length);
-      for (const fn of batch) {
-        try {
-          fn(16.67 * (tick + 1));
-        } catch (e) {
-          runtimeErrors.push(e?.message || String(e));
+    parentPort.postMessage('setup');
+
+    // Drive the actual scheduled callbacks through setup, a touch and a subsequent update.
+    // Count changes, not a controller's claim that it once reached a particular frame.
+    for (let tick = 1; tick <= 90; tick++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      if (runtimeErrors.length || runtime()?.errors?.length) break;
+      // A title scene may have an empty 3D world. Its color clear must reach the screen together
+      // with the actual HUD draw. Neither a bare clear nor a copy of stale layers counts as a frame.
+      rendered.clear();
+      presented.clear();
+      cleared.clear();
+      simulationMs = tick * (1000 / 60);
+      if (!firstCallback && rafQueue.size) {
+        firstCallback = true;
+        parentPort.postMessage('first animation callback');
+      }
+      for (const [id, callback] of [...rafQueue]) {
+        if (rafQueue.delete(id)) callback(simulationMs);
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      const state = runtime();
+      const hud = state?.rawGame?.canvas;
+      if (
+        state?.mode === '3d'
+          ? presented.size === 2 && presented.has(hud) && rendered.has(hud)
+          : hud === screen
+            ? rendered.has(screen)
+            : presented.size === 1 && presented.has(hud) && rendered.has(hud)
+      )
+        drawnFrames++;
+      const current = state?.frameCount;
+      if (Number.isSafeInteger(current) && current > previous) {
+        previous = current;
+        advances++;
+        if (advances <= 3) parentPort.postMessage('frame ' + advances);
+        if (tapped && advances >= 3 && drawnFrames >= 3) break;
+        if (!tapped && advances >= 2 && drawnFrames >= 2 && touchHandlers.start && touchHandlers.end) {
+          const event = { changedTouches: [{ clientX: width / 2, clientY: height / 2, identifier: 0 }] };
+          touchHandlers.start?.(event);
+          touchHandlers.end?.(event);
+          tapped = true;
         }
       }
-      await new Promise(r => setTimeout(r, 10));
+      if (!rafQueue.size && !runtime() && sandbox.__WING_WEAPP_BOOT__?.phase === 'ready') break;
     }
-    if (touchHandlers.start) {
-      touchHandlers.start({ changedTouches: [{ clientX: 195, clientY: 420, identifier: 0 }] });
-    }
-    if (touchHandlers.end) {
-      touchHandlers.end({ changedTouches: [{ clientX: 195, clientY: 420, identifier: 0 }] });
-    }
+    await new Promise(resolve => setTimeout(resolve, 10));
   } catch (err) {
     runtimeErrors.push(err?.message || String(err));
   }
 
-  // What the game itself recorded as stopping it, which its engine hands to the game rather than throwing: a forked
-  // game had stopped drawing in the sandbox while the check found no error. The sandbox imitates a phone's WebGL, so
-  // these are told beside the result rather than failing it.
-  const controller = sandbox.__wingController ?? sandbox.window?.__wingController;
-  const gameErrors = Array.isArray(controller?.runtime?.errors)
-    ? [...new Set(controller.runtime.errors.map(error => String(error).slice(0, 300)))].slice(0, 5)
-    : [];
+  const state = runtime();
+  const messages = values =>
+    Array.isArray(values)
+      ? [...new Set(values.map(value => String(value?.message ?? value).slice(0, 500)))].slice(0, 10)
+      : [];
+  const gameErrors = messages(state?.errors);
+  const warnings = messages(state?.warnings);
+  // Wing catches slot-loading failures to draw a placeholder. A working placeholder cannot certify the asset.
+  if (Array.isArray(state?.warnings)) {
+    runtimeErrors.push(...messages(state.warnings.filter(message => /资产槽 .*加载失败/.test(message))));
+  }
+  const adapterMounted = Boolean(gameHost().__EGRET7_WEAPP_ADAPTED__);
+  const mainCanvas = gameHost().__WING_WEAPP_MAIN_CANVAS__;
+  const mainCanvasIndex = mainCanvas?._canvasIndex ?? 0;
+  const controllerReady = Boolean(state?.rawGame && typeof state.stepOne === 'function');
+  const bootPhase = sandbox.__WING_WEAPP_BOOT__?.phase ?? (controllerReady ? 'ready' : 'pending');
+  if (!adapterMounted || !screen || screen !== mainCanvas || mainCanvasIndex !== 1) {
+    runtimeErrors.push('Adapter did not reserve the first wx canvas');
+  }
+  if (leakedSvgs.length) runtimeErrors.push('Unbaked SVG: ' + leakedSvgs[0]);
+  for (const name of packages.keys()) if (!loaded.has(name)) runtimeErrors.push('Subpackage did not load: ' + name);
+  if (!subpackageLoaded || !moduleCache.has('wing-bundle.js')) runtimeErrors.push('Game or assets_subpkg did not load');
+  if (!controllerReady || bootPhase !== 'ready') runtimeErrors.push('Wing game did not finish startup');
+  if (advances < 3 || !tapped) runtimeErrors.push('No sustained Wing updates across touch input');
+  if (drawnFrames < 3 || !drawCalls) {
+    runtimeErrors.push('No complete draw on the first wx canvas');
+  }
+  for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.slots ?? {})) checkAsset(name);
+  for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.assetPaths ?? {})) checkAsset(name);
+  checkProps(sandbox.__WING_INLINE_BOOT__?.layout?.props);
+  if (missing.size) runtimeErrors.push('Missing assets: ' + [...missing].slice(0, 5).join(', '));
+  runtimeErrors.push(...gameErrors);
   return {
-    ok: runtimeErrors.length === 0 && leakedSvgs.length === 0 && Boolean(sandbox.__WING_WEAPP_MAIN_CANVAS__),
+    ok: runtimeErrors.length === 0,
     gameErrors,
-    adapterMounted: Boolean(sandbox.__EGRET7_WEAPP_ADAPTED__),
-    mainCanvasIndex: sandbox.__WING_WEAPP_MAIN_CANVAS__?._canvasIndex || 0,
+    warnings,
+    adapterMounted,
+    mainCanvasIndex,
     totalCanvasesCreated: createdCanvasCount,
-    capsuleSafeInset: sandbox.__WING_WEAPP_CAPSULE__ || null,
+    capsuleSafeInset: gameHost().__WING_WEAPP_CAPSULE__ || null,
     leakedSvgCount: leakedSvgs.length,
-    zipBytes: zipBuffer.byteLength || zipBuffer.length || 0,
-    errors: runtimeErrors
+    zipBytes: zipBuffer.byteLength,
+    errors: messages(runtimeErrors),
+    missingAssets: [...missing],
+    subpackageLoaded,
+    loadedSubpackages: [...loaded],
+    controllerReady,
+    bootPhase,
+    frameCount: previous,
+    drawnFrames,
+    drawCalls
   };
 }
 
-/**
- * Scans standard Windows & macOS paths for WeChat DevTools (`微信开发者工具`) & Douyin DevTools (`字节开发者工具`).
- */
-export function detectMiniGameDevTools(customPaths = {}) {
-  const winWechatCandidates = [
-    customPaths.wechat,
-    'C:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat',
-    'C:\\Program Files\\Tencent\\微信web开发者工具\\cli.bat',
-    'D:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat',
-    'D:\\Program Files\\Tencent\\微信web开发者工具\\cli.bat',
-    path.join(process.env.LOCALAPPDATA || '', 'Programs', '微信web开发者工具', 'cli.bat')
-  ].filter(Boolean);
-
-  const macWechatCandidates = [customPaths.wechat, '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'].filter(
-    Boolean
-  );
-
-  const winDouyinCandidates = [
-    customPaths.douyin,
-    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'bytedanceide', 'bytedanceide.exe'),
-    'C:\\Program Files\\bytedanceide\\bytedanceide.exe'
-  ].filter(Boolean);
-
-  const macDouyinCandidates = [customPaths.douyin, '/Applications/bytedanceide.app/Contents/MacOS/bytedanceide'].filter(
-    Boolean
-  );
-
-  const wechatList = process.platform === 'win32' ? winWechatCandidates : macWechatCandidates;
-  const douyinList = process.platform === 'win32' ? winDouyinCandidates : macDouyinCandidates;
-
-  const wechatCli = wechatList.find(p => fs.existsSync(p)) || null;
-  const douyinCli = douyinList.find(p => fs.existsSync(p)) || null;
-
-  return {
-    wechat: { installed: Boolean(wechatCli), cliPath: wechatCli },
-    douyin: { installed: Boolean(douyinCli), cliPath: douyinCli }
-  };
-}
-
-/**
- * Unpacks the verified WeChat/Douyin Mini-Game ZIP onto disk (`<workspaceRoot>/<projectId>-wechat-build`),
- * runs the isolated JSVM Sandbox Pre-Flight Check, and invokes WeChat/Douyin DevTools CLI if installed!
- */
-export async function buildAndLaunchMiniGameDevTools({
-  projectId,
-  zipBuffer,
-  outputBaseDir,
-  platform = 'wechat',
-  customCliPath = ''
-}) {
-  const buildDir = path.join(outputBaseDir, `${projectId}-${platform}-build`);
-  fs.mkdirSync(buildDir, { recursive: true });
-
-  const entries = unzipSync(new Uint8Array(zipBuffer));
-  for (const [relPath, bytes] of Object.entries(entries)) {
-    const destFile = path.join(buildDir, relPath);
-    fs.mkdirSync(path.dirname(destFile), { recursive: true });
-    fs.writeFileSync(destFile, Buffer.from(bytes));
-  }
-
-  const sandboxReport = await verifyWeappBundleInJsvmSandbox(zipBuffer);
-  const detected = detectMiniGameDevTools({ [platform]: customCliPath });
-  const toolInfo = platform === 'douyin' ? detected.douyin : detected.wechat;
-
-  if (!toolInfo.installed || !toolInfo.cliPath) {
-    return {
-      ok: sandboxReport.ok,
-      launched: false,
-      buildDir,
-      sandboxReport,
-      detected,
-      message: `✅ 小游戏真机工程已编译并解压至 ${buildDir}（JSVM 沙箱预检 0 报错）！本机默认路径未检出${platform === 'douyin' ? '抖音' : '微信'}开发者工具 CLI，你可直接打开开发者工具导入该目录，或在下方指定 cli.bat 路径。`
-    };
-  }
-
-  // Launch WeChat / Douyin DevTools CLI (`cli.bat open --project <buildDir>`)
-  return new Promise(resolve => {
-    const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(toolInfo.cliPath);
-    const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : toolInfo.cliPath;
-    const baseArgs = platform === 'wechat' ? ['open', '--project', buildDir] : [buildDir];
-    const execArgs = useCmdShim ? ['/d', '/c', toolInfo.cliPath, ...baseArgs] : baseArgs;
-
-    let outText = '';
-    let settled = false;
-    const child = spawn(execBin, execArgs, { windowsHide: true });
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve({
-          ok: sandboxReport.ok,
-          launched: true,
-          buildDir,
-          cliPath: toolInfo.cliPath,
-          sandboxReport,
-          detected,
-          message: `📲 已拉起开发者工具打开 ${buildDir}（JSVM 沙箱预检通过）！`
-        });
-      }
-    }, 6000);
-
-    child.stdout?.on('data', d => {
-      outText += d.toString();
-    });
-    child.stderr?.on('data', d => {
-      outText += d.toString();
-    });
-    child.on('error', err => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        resolve({
-          ok: sandboxReport.ok,
-          launched: false,
-          buildDir,
-          cliPath: toolInfo.cliPath,
-          sandboxReport,
-          detected,
-          message: `✅ 工程已导出至 ${buildDir}，调用 CLI 失败 (${err.message})，请手动导入该目录。`
-        });
-      }
-    });
-    child.on('close', code => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        const portHint = /service port|端口/i.test(outText)
-          ? '（提示：请在微信开发者工具「设置 → 安全设置」中开启服务端口）'
-          : '';
-        resolve({
-          ok: sandboxReport.ok,
-          launched: code === 0,
-          buildDir,
-          cliPath: toolInfo.cliPath,
-          sandboxReport,
-          detected,
-          message:
-            code === 0
-              ? `📲 已成功拉起${platform === 'douyin' ? '抖音' : '微信'}开发者工具并加载 ${buildDir}！`
-              : `✅ 工程已生成至 ${buildDir}（CLI 返回码 ${code}${portHint}，也可直接手动导入该目录）。`
-        });
-      }
-    });
-  });
-}
+export { detectMiniGameDevTools, buildAndLaunchMiniGameDevTools } from './weapp-devtools.mjs';

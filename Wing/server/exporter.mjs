@@ -2,16 +2,20 @@
 /**
  * Egret Wing Multi-Target Commercial Exporter
  * 1. Standalone Single-File Playable HTML (embeds the game's Egret engine + full Wing SDK + tables + layout + MRAID/Playable CTA hooks)
- * 2. WeChat / Douyin Mini-Game Subpackaged Bundle (`project.config.json` + `<4MB` main pkg + `wx.createRewardedVideoAd` bridge)
+ * 2. WeChat / Douyin Mini-Game Subpackaged Bundle (`project.config.json` + asset subpackage + `wx.createRewardedVideoAd` bridge)
  * 3. Clean Standard Egret 7 Source ZIP (Web + Mini-Game + AGENTS.md + llms.txt)
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildSync, transformSync } from 'esbuild';
 import { zipSync, strToU8 } from 'fflate';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { projectOnly, shippedAssets } from './art-weight.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
+import { connectWechatPlatform } from './weapp-platform.mjs';
+import { wechatAssets } from './weapp-assets.mjs';
 import {
   bootMeta,
   gamePlaysMusic,
@@ -24,7 +28,7 @@ import {
 import { generateEgret7WeappAdapterJs } from './weapp-adapter.mjs';
 
 import { engineNotices } from './engine-notices.mjs';
-import { SPINE_LICENSE_FILE, projectUsesSpine, spineRuntimeFiles } from './spine-runtime.mjs';
+import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import {
   codeFacts,
@@ -194,18 +198,500 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
 </html>`;
 }
 
+// Keep the public ZIP API synchronous. The existing async esbuild plugin restricts module reads to
+// public project files, resolves SDK/engine imports and preserves module scope and top-level await.
+function wechatModules(projectDir, engineModulePath, sdkPath) {
+  const entry = new URL('./playable-bundle.mjs', import.meta.url);
+  const script = [
+    "import { readFileSync } from 'node:fs';",
+    'import { bundlePlayableProject } from ' + JSON.stringify(entry.href) + ';',
+    "process.stdout.write(await bundlePlayableProject(JSON.parse(readFileSync(0, 'utf8'))));"
+  ].join('\n');
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    input: JSON.stringify({ projectDir, engineModulePath, sdkPath }),
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60000,
+    maxBuffer: 32 * 1024 * 1024
+  });
+  if (child.error) throw child.error;
+  if (child.status !== 0) throw new Error(child.stderr || 'Wing mini-game module build failed');
+  return child.stdout;
+}
+
+// Serialized into the WeChat adapter. Keep these functions independent of Node and of the editor.
+// The shared adapter installs a DOM prototype. Preserve native methods inherited from the host canvas
+// before that happens, without changing wx or reserving an extra screen canvas.
+function assetPath(value) {
+  if (typeof value !== 'string') return value;
+  let local = value
+    .replace(/^https?:\/\/localhost(?::\d+)?\//, '')
+    .replace(/^\.?\//, '')
+    .split(/[?#]/)[0];
+  if (local.includes('%')) {
+    try {
+      const decoded = decodeURIComponent(local);
+      if (!decoded.includes('\\') && !decoded.split('/').includes('..')) local = decoded;
+    } catch {
+      // A literal percent sign in a file name is valid.
+    }
+  }
+  const name = /^(?:(?:games-live\/[^/]+|subpackages)\/)?assets\/(.+)$/.exec(local)?.[1];
+  if (!name) return local.startsWith('subpackages/') ? local : value;
+  const paths = globalThis.__WING_INLINE_BOOT__?.assetPaths;
+  return paths?.[name] ?? 'subpackages/assets/' + name;
+}
+
+// Preserve native image objects for WebGL and drawImage. Route the URL at assignment time.
+function mappedImage(api, resolve) {
+  const image = api.createImage();
+  let owner = image;
+  let src;
+  while (owner && !src) {
+    src = Object.getOwnPropertyDescriptor(owner, 'src');
+    owner = Object.getPrototypeOf(owner);
+  }
+  if (src?.set && (!Object.prototype.hasOwnProperty.call(image, 'src') || src.configurable)) {
+    Object.defineProperty(image, 'src', {
+      configurable: true,
+      get: src.get,
+      set(value) {
+        src.set.call(image, resolve(value));
+      }
+    });
+  }
+  return image;
+}
+
+// Wing templates use the browser Audio surface for their own packaged clips.
+function installAudio(api, resolve) {
+  if (typeof globalThis.Audio === 'function' || typeof api.createInnerAudioContext !== 'function') return;
+  globalThis.Audio = window.Audio = class Audio {
+    constructor(url) {
+      this.listeners = new Map();
+      this.volume = 1;
+      this.muted = false;
+      this.loop = false;
+      this.playbackRate = 1;
+      if (url) this.src = url;
+    }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      this.listeners.get(type)?.delete(fn);
+    }
+    set src(value) {
+      this.clip?.destroy();
+      this.clip = null;
+      this.url = resolve(value);
+      if (!this.url) return;
+      const clip = (this.clip = api.createInnerAudioContext());
+      for (const [method, type] of [
+        ['Play', 'playing'],
+        ['Pause', 'pause'],
+        ['Waiting', 'waiting'],
+        ['Ended', 'ended'],
+        ['Error', 'error'],
+        ['Canplay', 'canplay']
+      ]) {
+        clip['on' + method]?.(() => {
+          if (clip !== this.clip) return;
+          const event = { type, target: this };
+          this['on' + type]?.(event);
+          for (const fn of this.listeners.get(type) ?? []) fn.call(this, event);
+          if ((type === 'ended' || type === 'error') && clip === this.clip && clip.paused) {
+            clip.destroy();
+            this.clip = null;
+          }
+        });
+      }
+      clip.loop = this.loop;
+      clip.volume = this.muted ? 0 : this.volume;
+      clip.playbackRate = this.playbackRate;
+      clip.src = this.url;
+    }
+    get src() {
+      return this.url || '';
+    }
+    get paused() {
+      return this.clip?.paused ?? true;
+    }
+    get currentTime() {
+      return this.clip?.currentTime ?? 0;
+    }
+    set currentTime(time) {
+      this.clip?.seek(time);
+    }
+    get volume() {
+      return this.level;
+    }
+    set volume(level) {
+      this.level = level;
+      if (this.clip) this.clip.volume = this.muted ? 0 : level;
+    }
+    get muted() {
+      return this.silent;
+    }
+    set muted(value) {
+      this.silent = value;
+      this.volume = this.level;
+    }
+    get loop() {
+      return this.repeat;
+    }
+    set loop(value) {
+      this.repeat = value;
+      if (this.clip) this.clip.loop = value;
+    }
+    get playbackRate() {
+      return this.rate;
+    }
+    set playbackRate(value) {
+      this.rate = value;
+      if (this.clip) this.clip.playbackRate = value;
+    }
+    async play() {
+      if (!this.clip) this.src = this.src;
+      this.clip.play();
+    }
+    pause() {
+      this.clip?.pause();
+    }
+    removeAttribute(name) {
+      if (name === 'src') this.src = '';
+    }
+    load() {}
+  };
+}
+
+// The IDE has real, read-only Window accessors. Keep the emulated DOM inside the
+// exported game, without patching the simulator, the native wx object or other targets.
+function wechatRealm(root, api) {
+  const host = { wx: api };
+  for (const key of [
+    'TextEncoder',
+    'TextDecoder',
+    'WebAssembly',
+    'crypto',
+    'console',
+    'Promise',
+    'ArrayBuffer',
+    'Uint8Array',
+    'Date',
+    'Math',
+    'JSON',
+    'performance'
+  ]) {
+    if (root[key] !== undefined) host[key] = root[key];
+  }
+  for (const key of [
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'atob',
+    'btoa',
+    'queueMicrotask'
+  ]) {
+    if (typeof root[key] === 'function') host[key] = root[key].bind(root);
+  }
+  host.globalThis = host;
+  return host;
+}
+
+const wechatScope = "(typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis).__WING_WECHAT_HOST__";
+function scopedWechatScript(source) {
+  const names =
+    'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
+  return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${wechatScope} || globalThis);\n`;
+}
+
+function wechatCanvasHost(api, resolve, image) {
+  function createCanvas() {
+    const canvas = api.createCanvas();
+    for (const key of ['getContext', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+      if (!Object.prototype.hasOwnProperty.call(canvas, key) && typeof canvas[key] === 'function') {
+        Object.defineProperty(canvas, key, { value: canvas[key].bind(canvas), writable: true, configurable: true });
+      }
+    }
+    return canvas;
+  }
+  return new Proxy(
+    {},
+    {
+      get(_, key) {
+        if (key === 'createCanvas') return createCanvas;
+        if (key === 'createImage') return () => image(api, resolve);
+        const value = api[key];
+        return typeof value === 'function' ? value.bind(api) : value;
+      }
+    }
+  );
+}
+
+function installWechatHost(is3d, resolve) {
+  const host = globalThis;
+  // Game UI may distinguish a Wing stage from a packaged game by its path. Never impersonate the editor.
+  if (!window.location) window.location = { pathname: '/game.js', search: '', hash: '' };
+  host.queueMicrotask ??= callback => Promise.resolve().then(callback);
+  // The bundled modules use relative asset URLs. The 3D loader uses localhost as its page-less base.
+  if (typeof host.URLSearchParams !== 'function') {
+    host.URLSearchParams = class extends Map {
+      constructor(query = '') {
+        super();
+        for (const item of String(query).replace(/^\?/, '').split('&')) {
+          if (!item) continue;
+          const [key, value = ''] = item.split('=');
+          this.set(decodeURIComponent(key), decodeURIComponent(value));
+        }
+      }
+      get(key) {
+        return super.get(key) ?? null;
+      }
+    };
+  }
+  if (typeof host.URL !== 'function') {
+    host.URL = Object.assign(
+      class {
+        constructor(input, base = '') {
+          const text = String(input);
+          const absolute = /^[a-z][\w+.-]*:/i.test(text);
+          const root = absolute ? '' : String(base).replace(/[^/]*$/, '');
+          const url = root + text;
+          const origin = url.match(/^https?:\/\/[^/]+/i)?.[0] || '';
+          const parts = [];
+          for (const part of url.slice(origin.length).split('/')) {
+            if (part === '..') parts.pop();
+            else if (part !== '.') parts.push(part);
+          }
+          this.pathname = parts.join('/');
+          this.href = origin + this.pathname;
+        }
+        toString() {
+          return this.href;
+        }
+      },
+      host.URL
+    );
+  }
+
+  const read = host.fetch;
+  host.fetch = window.fetch = async (input, options) => {
+    const url = resolve(String(input?.url ?? input));
+    const res = await read(url, options);
+    if (!res.ok || res.body?.getReader) return res;
+    // Egret reads images through a bounded response stream even for a single local buffer.
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    res.blob ??= async () => new Blob([bytes.buffer]);
+    let consumed = false;
+    res.headers = { get: name => (name.toLowerCase() === 'content-length' ? String(bytes.length) : null) };
+    res.body = {
+      getReader: () => ({
+        async read() {
+          if (consumed) return { done: true };
+          consumed = true;
+          return { done: false, value: bytes };
+        },
+        async cancel() {
+          consumed = true;
+        },
+        releaseLock() {}
+      })
+    };
+    return res;
+  };
+
+  // Fresh raster surfaces are detached and the image provider retires them by setting both dimensions to zero.
+  const create = document.createElement.bind(document);
+  document.createElement = tag => {
+    const element = create(tag);
+    element.isConnected = false;
+    return element.tagName === 'CANVAS' ? adaptCanvas(element) : element;
+  };
+  function adaptCanvas(element) {
+    if (typeof element.getContext !== 'function') return element;
+    const getContext = element.getContext.bind(element);
+    let drawing;
+    element.getContext = (type, attrs) => {
+      const ctx = getContext(type, attrs);
+      if (ctx && (type === 'webgl2' || type === 'webgl') && ctx !== drawing) {
+        drawing = ctx;
+        // WebGL accepts the native image, never the adapter's ImageBitmap holder.
+        // Leave typed arrays, PBO offsets, null allocations and DOM images alone.
+        for (const [name, arity] of [
+          ['texImage2D', 6],
+          ['texSubImage2D', 7]
+        ]) {
+          if (typeof ctx[name] !== 'function') continue;
+          const upload = ctx[name].bind(ctx);
+          ctx[name] = (...args) => {
+            const last = args.length - 1;
+            if ((args.length === arity || args.length === 9) && args[last] instanceof host.ImageBitmap) {
+              if (!args[last]._img) throw Error('Closed WeChat ImageBitmap');
+              args[last] = args[last]._img;
+            }
+            return upload(...args);
+          };
+        }
+      }
+      if (type === '2d' && ctx && ctx !== drawing) {
+        drawing = ctx;
+        // DevTools can return ImageData from a different JS realm. Normalize only
+        // genuine clamped byte views. Leave size, format and color checks to Egret.
+        if (typeof ctx.getImageData === 'function') {
+          const readPixels = ctx.getImageData.bind(ctx);
+          ctx.getImageData = (...args) => {
+            const pixels = readPixels(...args);
+            const data = pixels.data;
+            if (
+              !ArrayBuffer.isView(data) ||
+              (data instanceof Uint8ClampedArray && data.buffer instanceof ArrayBuffer) ||
+              Object.prototype.toString.call(data) !== '[object Uint8ClampedArray]'
+            )
+              return pixels;
+            return {
+              width: pixels.width,
+              height: pixels.height,
+              colorSpace: pixels.colorSpace,
+              data: new Uint8ClampedArray(data)
+            };
+          };
+        }
+        if (typeof ctx.drawImage !== 'function') return ctx;
+        const draw = ctx.drawImage.bind(ctx);
+        ctx.drawImage = (image, ...args) => draw(image?._img ?? image, ...args);
+        ctx.getContextAttributes ??= () => ({});
+      }
+      return ctx;
+    };
+    return element;
+  }
+  for (const key of ['width', 'height']) {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, key);
+    Object.defineProperty(HTMLCanvasElement.prototype, key, {
+      ...descriptor,
+      set(value) {
+        if (value !== 0) return descriptor.set.call(this, value);
+        this[key === 'width' ? '_rawWidthSetter' : '_rawHeightSetter']?.(0);
+        this['_' + key] = 0;
+      }
+    });
+  }
+
+  const screen = adaptCanvas(host.__WING_WEAPP_MAIN_CANVAS__);
+  const safe = host.__WING_SAFE_INSETS__;
+  const capsule = host.__WING_WEAPP_CAPSULE__;
+  const width = screen.clientWidth,
+    height = screen.clientHeight;
+  const reserved = Math.max(safe.top, Number(capsule?.bottom) || 0);
+  const top = reserved + safe.bottom < height ? reserved : 0;
+  if (!is3d && !top && !safe.left && !safe.right && !safe.bottom) return;
+
+  // Only the first wx canvas is visible. Compose the 3D world and HUD there,
+  // or fit a fixed 2D game below the capsule without editing the creator's UI.
+  const composite = screen.getContext('2d');
+  if (!composite?.drawImage) {
+    if (!is3d) return;
+    throw Error('WeChat display canvas unavailable');
+  }
+  let layers;
+  function fit(hud) {
+    const scale = Math.min(
+      Math.max(1, width - safe.left - safe.right) / hud.width,
+      Math.max(1, height - top - safe.bottom) / hud.height
+    );
+    const w = hud.width * scale,
+      h = hud.height * scale;
+    return new host.DOMRectReadOnly(
+      safe.left + (width - safe.right - safe.left - w) / 2,
+      top + (height - top - safe.bottom - h) / 2,
+      w,
+      h
+    );
+  }
+  // Egret captures this intrinsic before installing pointer listeners. An
+  // instance-only override would leave hit testing on the full window.
+  const rectangle = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function () {
+    return layers?.includes(this) ? fit(layers[layers.length - 1]) : rectangle.call(this);
+  };
+  if (!is3d) {
+    const hud = document.createElement('canvas');
+    document.body.appendChild(hud);
+    host.__WING_WEAPP_PLAY_CANVAS__ = hud;
+    layers = [hud];
+  }
+  Object.defineProperty(Element.prototype, 'parentElement', {
+    get() {
+      return this.parentNode;
+    }
+  });
+  Element.prototype.scrollLeft = Element.prototype.scrollTop = 0;
+  Element.prototype.insertBefore = function (child, next) {
+    this.appendChild(child);
+    if (next) {
+      for (const list of [this.children, this.childNodes]) {
+        list.pop();
+        list.splice(list.indexOf(next), 0, child);
+      }
+      if (is3d && child.tagName === 'CANVAS' && next.tagName === 'CANVAS') {
+        layers = [child, next];
+      }
+    }
+    return child;
+  };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    screen.addEventListener(type, event => {
+      if (layers) {
+        // Pointer coordinates are prototype getters. Object spread alone
+        // would deliver (0,0) to the game while the window sees the real up.
+        const pointer = new PointerEvent(type, {
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          buttons: event.buttons,
+          pressure: event.pressure,
+          isPrimary: event.isPrimary,
+          timeStamp: event.timeStamp
+        });
+        const hud = layers[layers.length - 1];
+        pointer.target = hud;
+        hud.dispatchEvent(pointer);
+      }
+    });
+  }
+  const request = host.requestAnimationFrame;
+  host.requestAnimationFrame = window.requestAnimationFrame = callback =>
+    request(time => {
+      callback(time);
+      if (!layers || !layers.every(layer => layer.parentNode)) return;
+      const box = fit(layers[layers.length - 1]);
+      const sx = screen.width / width,
+        sy = screen.height / height;
+      for (const layer of layers) composite.drawImage(layer, box.x * sx, box.y * sy, box.width * sx, box.height * sy);
+    });
+}
+
 /**
  * The game as a WeChat or Douyin mini-game (`platform`), with the app id and rewarded-video unit the creator gave
  * for that platform in `release.json`; without an app id, the tourist id that only the platform's tools preview.
  */
-export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platform = 'wechat' }) {
+export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platform = 'wechat', convertedImages }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const release = readRelease(projectDir);
   const ids = release[platform === 'douyin' ? 'douyin' : 'wechat'];
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
-  const is3D = project.mode === '3d';
+  const wechat = platform !== 'douyin';
+  const modular = wechat && fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
+  const is3D = modular ? playableProjectIs3d(projectDir, project.mode) : project.mode === '3d';
   const files = engineNotices(vendorDir);
   const engineVersion = engineVersionOfDir(vendorDir);
 
@@ -215,7 +701,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
         description: release.summary.zh || release.name.zh || project.title,
         packOptions: { ignore: [] },
         setting: {
-          urlCheck: false,
+          urlCheck: wechat && Boolean(ids.appId && ids.appId !== 'touristappid'),
           es6: true,
           enhance: true,
           minified: true
@@ -230,13 +716,24 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     )
   );
 
+  const slotsDoc = readSlots(projectDir, project.mode);
+  const bakedAtlas = wechat
+    ? wechatAssets(
+        projectDir,
+        slotsDoc.slots,
+        files,
+        layoutDoc,
+        convertedImages,
+        new Set(filesBelow(projectDir, 'assets').filter(name => name.split('/').every(validSegment)))
+      )
+    : bakeProjectTextureAtlas(projectDir, project.id);
   files['game.json'] = strToU8(
     JSON.stringify(
       {
         deviceOrientation: project.aspect === '9:16' ? 'portrait' : 'landscape',
         showStatusBar: false,
         networkTimeout: { request: 10000, downloadFile: 10000 },
-        subpackages: [{ name: 'assets_subpkg', root: 'subpackages/assets/' }]
+        subpackages: bakedAtlas.subpackages ?? [{ name: 'assets_subpkg', root: 'subpackages/assets/' }]
       },
       null,
       2
@@ -245,7 +742,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
 
   files['weapp-commercial-bridge.js'] = strToU8(`// Egret Wing 微信/抖音小游戏商业化与存储自动桥接层
 (function() {
-  const g = typeof GameGlobal !== 'undefined' ? GameGlobal : window;
+  const g = ${wechat ? 'globalThis' : "typeof GameGlobal !== 'undefined' ? GameGlobal : window"};
   const hostApi = typeof wx !== 'undefined' ? wx : (typeof tt !== 'undefined' ? tt : null);
   if (!hostApi) return;
 
@@ -276,21 +773,22 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
 })();
 `);
 
-  // Pre-bake all `.svg` & loose sprites into standard `atlas-0.png` + `.baked.png` (100% WeChat/Douyin JSVM DOM-free!)
-  const bakedAtlas = bakeProjectTextureAtlas(projectDir, project.id);
-  const slotsDoc = readSlots(projectDir, project.mode);
-  const weappSlotMap = {};
-  for (const s of slotsDoc.slots || []) {
-    const url = slotStageUrl(s);
-    if (typeof url === 'string' && url.includes('/assets/')) {
-      let rel = url.split('/assets/')[1];
-      if (bakedAtlas.bakedSvgMap?.[rel]) rel = bakedAtlas.bakedSvgMap[rel];
-      weappSlotMap[s.id] = `subpackages/assets/${rel}`;
+  const weappSlotMap = bakedAtlas.slotMap ?? {};
+  if (!wechat) {
+    for (const s of slotsDoc.slots) {
+      const url = slotStageUrl(s);
+      if (typeof url === 'string' && url.includes('/assets/')) {
+        const rel = url.split('/assets/')[1];
+        weappSlotMap[s.id] = 'subpackages/assets/' + (bakedAtlas.bakedSvgMap?.[rel] ?? rel);
+      }
     }
   }
-
-  // 1. Official Egret 7 WeChat / Douyin JSVM Adapter (Primary Canvas Reservation + Fonts + ImageBitmap + Capsule Safe-Area + Touch->Pointer)
-  files['egret7-weapp-adapter.js'] = strToU8(generateEgret7WeappAdapterJs());
+  const adapter = generateEgret7WeappAdapterJs();
+  files['egret7-weapp-adapter.js'] = strToU8(
+    wechat
+      ? `(function(globalThis) {\n(function(resolve) {\n(function(wx) {\n${adapter}\n})((${wechatCanvasHost.toString()})(wx, resolve, ${mappedImage.toString()}));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve);\n(${installAudio.toString()})(wx, resolve);\n(${connectWechatPlatform.toString()})(wx,globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${wechatScope} = (${wechatRealm.toString()})(globalThis, wx));\n`
+      : adapter
+  );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
   const engineUmdRaw = fs.readFileSync(
@@ -302,27 +800,59 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   );
 
   // 3. Self-contained CommonJS-compatible Wing SDK + Modular Game Bundle (`wing-bundle.js`)
-  const rawSdk =
-    sdkPath && fs.existsSync(sdkPath)
+  let rawSdk =
+    !modular && sdkPath && fs.existsSync(sdkPath)
       ? fs
           .readFileSync(sdkPath, 'utf8')
           .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
           .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
       : '';
-  const bundledGameCode = bundleModularTsProject(projectDir).replace(
-    /import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g,
-    ''
-  );
+  const bundledGameCode = modular
+    ? wechatModules(projectDir, path.join(vendorDir, is3D ? 'egret3d/egret3d.mjs' : 'egret2d/egret2d.mjs'), sdkPath)
+    : bundleModularTsProject(projectDir).replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '');
 
-  files['wing-bundle.js'] = strToU8(
-    `// Auto-compiled CommonJS Mini-Game Runtime & Stage Bundle (Zero ESM Dynamic Import Required)\n` +
-      `globalThis.__WING_STANDALONE_EGRET__ = true;\n` +
-      `if (typeof window !== 'undefined') window.__WING_STANDALONE_EGRET__ = true;\n` +
-      `${rawSdk}\n` +
-      `(async () => {\n${bundledGameCode}\n})().catch(err => console.error('[Egret7 MiniGame Boot Error]', err));\n`
-  );
+  const standalone =
+    'globalThis.__WING_STANDALONE_EGRET__ = true;\n' +
+    "if (typeof window !== 'undefined') window.__WING_STANDALONE_EGRET__ = true;\n";
+  if (wechat) {
+    const spine = projectUsesSpine(projectDir);
+    if (spine) files[SPINE_LICENSE_FILE] = spineLicense();
+    if (!modular) {
+      // The single-file SDK still contains browser-only import fallbacks. Keep unavailable .mjs
+      // dependencies out of the DevTools CommonJS graph, including the optional Spine player.
+      rawSdk = rawSdk.replace(/import\('\/vendor\/egret\/egret[23]d\.mjs'\)/g, 'Promise.resolve(globalThis.Egret)');
+      if (spine) {
+        const player = buildSync({
+          entryPoints: [path.join(path.dirname(sdkPath), 'spine-player.mjs')],
+          bundle: true,
+          write: false,
+          format: 'iife',
+          globalName: 'wingSpinePlayer',
+          legalComments: 'inline'
+        }).outputFiles[0].text;
+        rawSdk = player + rawSdk.replace("import('./spine-player.mjs')", 'Promise.resolve(wingSpinePlayer)');
+      } else {
+        rawSdk = rawSdk.replace("import('./spine-player.mjs')", "Promise.reject(Error('Missing Spine player'))");
+      }
+    }
+    // Transform after wrapping the entry so async module initialization stays inside CommonJS.
+    const source = `${standalone}${rawSdk}\nmodule.exports = (async () => {\n${bundledGameCode}\n})();`;
+    files['wing-bundle.js'] = strToU8(
+      transformSync(source, {
+        target: 'es2020',
+        legalComments: 'inline',
+        supported: { 'dynamic-import': false },
+        define: { 'import.meta.url': '"subpackages/src/main.ts"' }
+      }).code
+    );
+  } else {
+    files['wing-bundle.js'] = strToU8(
+      standalone +
+        `${rawSdk}\n(async () => {\n${bundledGameCode}\n})().catch(err => console.error('[Egret7 MiniGame Boot Error]', err));\n`
+    );
+  }
 
-  // 4. Pure CommonJS `game.js` Entry Point (100% WeChat DevTools & Douyin IDE Compatible)
+  // 4. CommonJS entry. Only a successful asset load may start the WeChat bundle.
   const tuningMap = Object.fromEntries((tuningDoc.parameters || []).map(p => [p.key, p.value]));
   files['game.js'] = strToU8(`// 微信/抖音小游戏真机启动入口 (Egret Engine ${engineVersion} + egret7-weapp-adapter)
 require('./egret7-weapp-adapter.js');
@@ -333,6 +863,7 @@ const g = typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis;
 g.__WING_INLINE_BOOT__ = ${JSON.stringify(
     {
       projectId: project.id,
+      ...(wechat ? { assetBase: './', assetPaths: bakedAtlas.assetPaths } : {}),
       seed: `wing-${project.id}`,
       tuning: tuningMap,
       slots: weappSlotMap,
@@ -350,39 +881,109 @@ g.__WING_INLINE_BOOT__ = ${JSON.stringify(
 if (typeof window !== 'undefined') window.__WING_INLINE_BOOT__ = g.__WING_INLINE_BOOT__;
 
 const hostApi = typeof wx !== 'undefined' ? wx : (typeof tt !== 'undefined' ? tt : null);
-if (hostApi && typeof hostApi.loadSubpackage === 'function') {
+${
+  wechat
+    ? `globalThis.__WING_INLINE_BOOT__ = g.__WING_INLINE_BOOT__;
+const boot = globalThis.__WING_WEAPP_BOOT__ = g.__WING_WEAPP_BOOT__ = { phase: 'loading' };
+function fail(error) {
+  boot.phase = 'failed';
+  boot.error = error?.errMsg || error?.message || String(error);
+  console.error('[Egret7 MiniGame Boot Error]', boot.error);
+}
+try {
+  if (!hostApi || typeof hostApi.loadSubpackage !== 'function') throw Error('loadSubpackage unavailable');
+  const names = ${JSON.stringify(bakedAtlas.subpackages.map(part => part.name))};
+  let next = 0;
+  let remaining = names.length;
+  const timers = new Set();
+  function loadNext() {
+    if (boot.phase !== 'loading' || next === names.length) return;
+    const name = names[next++];
+    let settled = false;
+    let timer;
+    function reject(error) {
+      if (settled || boot.phase !== 'loading') return;
+      settled = true;
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      fail(Error(name + ': ' + (error?.errMsg || error?.message || String(error))));
+    }
+    try {
+      if (typeof setTimeout === 'function' && typeof clearTimeout === 'function') {
+        timer = setTimeout(() => reject(Error('loadSubpackage timed out')), 30000);
+        timers.add(timer);
+      }
+      hostApi.loadSubpackage({
+        name,
+        fail: reject,
+        complete(result) { if (!settled) reject(result || Error('No load result')); },
+        success() {
+          if (settled || boot.phase !== 'loading') return;
+          settled = true;
+          if (timers.delete(timer)) clearTimeout(timer);
+          if (--remaining) return loadNext();
+          boot.phase = 'starting';
+          try {
+            Promise.resolve(require('./wing-bundle.js')).then(() => { globalThis.__WING_WECHAT_READY__?.(); boot.phase = 'ready'; }, fail);
+          } catch (error) { fail(error); }
+        }
+      });
+    } catch (error) { reject(error); }
+  }
+  // At most two outstanding downloads. Each successful callback frees exactly one slot.
+  loadNext();
+  loadNext();
+} catch (error) { fail(error); }`
+    : `if (hostApi && typeof hostApi.loadSubpackage === 'function') {
   hostApi.loadSubpackage({
     name: 'assets_subpkg',
     complete: function() { require('./wing-bundle.js'); }
   });
 } else {
   require('./wing-bundle.js');
+}`
 }
 `);
+
+  if (wechat) {
+    for (const name of ['vendor/egret.js', 'weapp-commercial-bridge.js', 'wing-bundle.js']) {
+      const source = Buffer.from(files[name]).toString('utf8');
+      // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
+      const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
+      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length)));
+    }
+    const entry = Buffer.from(files['game.js']).toString('utf8');
+    const start = entry.indexOf("require('./weapp-commercial-bridge.js')");
+    files['game.js'] = strToU8(entry.slice(0, start) + scopedWechatScript(entry.slice(start)));
+  }
 
   files['tables.json'] = strToU8(JSON.stringify(tablesDoc, null, 2));
   files['layout.json'] = strToU8(JSON.stringify(layoutDoc, null, 2));
   files['tuning.json'] = strToU8(JSON.stringify(tuningDoc, null, 2));
   files['slots.weapp.json'] = strToU8(
-    JSON.stringify({ slots: weappSlotMap, atlas: 'subpackages/assets/atlas-0.json' }, null, 2)
+    JSON.stringify(
+      { slots: weappSlotMap, atlas: wechat && !bakedAtlas.atlas ? null : 'subpackages/assets/atlas-0.json' },
+      null,
+      2
+    )
   );
 
-  // Place pre-baked PNG atlas & audio assets into `subpackages/assets/` (<4MB main package + ZERO raw .svg files!)
+  // The asset manifest describes the files in the subpackage.
   const assetsDir = path.join(projectDir, 'assets');
   files['subpackages/assets/manifest.json'] = strToU8(
     JSON.stringify(
       {
         subpackage: 'assets_subpkg',
         engine: engineVersion,
-        atlas: 'atlas-0.png',
+        atlas: wechat ? bakedAtlas.atlas : 'atlas-0.png',
         spriteCount: bakedAtlas.spriteCount,
-        drawCallsAfter: 1
+        ...(!wechat || bakedAtlas.atlas ? { drawCallsAfter: 1 } : {})
       },
       null,
       2
     )
   );
-  if (fs.existsSync(assetsDir)) {
+  if (!wechat && fs.existsSync(assetsDir)) {
     // A player gets what the game uses: what its slots, code and tables name, and the atlas baked above. The style
     // picture and the art drawn to work from stay in the project.
     const shipped = shippedAssets(projectDir);
@@ -406,8 +1007,12 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
       `# 《${release.name.zh || project.title}》${label}小游戏发布包 ${release.version}`,
       '',
       `1. 打开${label}开发者工具，点击「导入项目」，选择本目录。`,
-      '2. 美术与音效在分包 `subpackages/assets/`，首包保持在 4MB 以内。',
-      `3. AppID：${ids.appId || 'touristappid（只能在开发者工具里预览；上传前请在 Wing 的发布面板填写）'}。`,
+      wechat
+        ? `2. 游戏启动前会加载全部资源分包（${bakedAtlas.subpackages.map(part => part.root).join('、')}），请在开发者工具中核对实际包体大小。`
+        : '2. 美术与音效在分包 `subpackages/assets/`，首包保持在 4MB 以内。',
+      wechat && (!ids.appId || ids.appId === 'touristappid')
+        ? '3. touristappid 仅为本地预检占位符。请先在 Wing 发布面板填写小游戏测试 AppID 或正式 AppID，再导入微信开发者工具。'
+        : `3. AppID：${ids.appId || 'touristappid（只能在开发者工具里预览；上传前请在 Wing 的发布面板填写）'}。`,
       `4. 激励视频广告单元：${ids.rewardedAdUnit || '未填写（不放广告，奖励直接发放）'}。`,
       '5. 商店介绍、隐私说明和截图在源码包的 `store/` 目录。',
       ...(release.analyticsUrl
@@ -419,10 +1024,18 @@ if (hostApi && typeof hostApi.loadSubpackage === 'function') {
     ].join('\n') + '\n'
   );
 
+  // Keep the original notice paths for import kits and carry them through WeChat's upload file filter as text.
+  if (wechat) {
+    const notices = Object.keys(files).filter(name => /^vendor\/(egret|spine)\/(NOTICE|(?:.*\.)?LICENSE)$/.test(name));
+    files['vendor/THIRD-PARTY-NOTICES.txt'] = strToU8(
+      notices.map(name => name + '\n' + Buffer.from(files[name]).toString('utf8')).join('\n\n')
+    );
+  }
   return Buffer.from(zipSync(files, { level: 6 }));
 }
 
 /** Every file under `dir/sub`, as paths from `dir` with forward slashes; links are not followed. */
+
 function filesBelow(dir, sub) {
   if (!fs.lstatSync(path.join(dir, sub), { throwIfNoEntry: false })?.isDirectory()) return [];
   const found = [];

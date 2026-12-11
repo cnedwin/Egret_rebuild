@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { WechatTestPanel } from './WechatTestPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
 import { ReplayCard } from './BuildFilm';
@@ -934,18 +935,7 @@ export default function App() {
   // P1-4 & P1-5: 2D Game UI Prefab Assembler, Safe-Area Overlay & WeApp JSVM / DevTools state
   const [stageEditCategory, setStageEditCategory] = useState<'props' | 'ui'>('props');
   const [safeGuideVisible, setSafeGuideVisible] = useState<boolean>(false);
-  const [devtoolsStatus, setDevtoolsStatus] = useState<any>(null);
-  const [weappVerifyState, setWeappVerifyState] = useState<{ loading?: boolean; report?: any; error?: string } | null>(
-    null
-  );
-  const [devtoolsLaunchState, setDevtoolsLaunchState] = useState<{
-    loading?: boolean;
-    ok?: boolean;
-    message?: string;
-    buildDir?: string;
-    launched?: boolean;
-  } | null>(null);
-  const [customDevtoolsCli, setCustomDevtoolsCli] = useState<string>('');
+  const [releaseSaved, setReleaseSaved] = useState(0);
   const pendingForkUiRestoreRef = useRef<{ paused: boolean; safeGuide: boolean } | null>(null);
   // What the stage shows besides the game, so that a stage the check reloads comes back paused or guided as it was.
   const stageViewRef = useRef({ paused: false, safeGuide: false });
@@ -1813,8 +1803,6 @@ export default function App() {
 
   useEffect(() => {
     activeIdRef.current = activeId;
-    setWeappVerifyState(null);
-    setDevtoolsLaunchState(null);
     if (activeId) {
       void loadProject(activeId, true);
       if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -1828,14 +1816,6 @@ export default function App() {
       }).catch(() => {});
     }
   }, [activeId]);
-
-  useEffect(() => {
-    if (!publishModal) return;
-    fetch('/api/devtools/status')
-      .then(r => r.json())
-      .then(data => setDevtoolsStatus(data))
-      .catch(() => {});
-  }, [publishModal]);
 
   useEffect(() => {
     if (!desktopModal) return;
@@ -2627,62 +2607,6 @@ export default function App() {
     notify('已清空自定义摆放机关与 UI 组件，还原初始布局');
   }
 
-  async function handleVerifyWeapp() {
-    if (weappVerifyState?.loading) return;
-    setWeappVerifyState({ loading: true });
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/verify-weapp`, {
-        method: 'POST'
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'JSVM 沙箱预检失败');
-      setWeappVerifyState({ loading: false, report: data.report });
-      if (data.report?.ok && data.report?.gameErrors?.length) {
-        notify(`沙箱里能启动，但游戏在模拟环境中停下了：${data.report.gameErrors[0]}`, 9000);
-      } else if (data.report?.ok) {
-        notify('微信真机 JSVM 沙箱预检零报错通过！主屏 WebGL2 画布与安全区挂载正常');
-      } else {
-        notify(`沙箱发现潜在兼容性问题：${(data.report?.errors || []).join('；')}`);
-      }
-    } catch (err: any) {
-      setWeappVerifyState({ loading: false, error: err?.message || '预检出错' });
-      notify(`${err?.message || '预检出错'}`);
-    }
-  }
-
-  async function handleLaunchDevtools(platform: 'wechat' | 'douyin' = 'wechat') {
-    if (devtoolsLaunchState?.loading) return;
-    setDevtoolsLaunchState({ loading: true });
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/launch-devtools`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          platform,
-          customCliPath: customDevtoolsCli.trim() || undefined
-        })
-      });
-      const data = await res.json();
-      if (!res.ok && !data.buildDir) throw new Error(data.error || '导出小游戏目录失败');
-      setDevtoolsLaunchState({
-        loading: false,
-        ok: Boolean(data.ok),
-        launched: Boolean(data.launched),
-        buildDir: data.buildDir || '',
-        message: data.message || ''
-      });
-      if (data.sandboxReport) {
-        setWeappVerifyState({ loading: false, report: data.sandboxReport });
-      }
-      notify(
-        data.launched ? '已完成构建并拉起微信/抖音开发者工具预览！' : '已生成可直接导入开发者工具的独立小游戏分包目录！'
-      );
-    } catch (err: any) {
-      setDevtoolsLaunchState({ loading: false, ok: false, message: err?.message || '操作失败' });
-      notify(`${err?.message || '拉起开发者工具失败'}`);
-    }
-  }
-
   async function togglePin(param: TuningParam, isPinned: boolean) {
     const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/pins`, {
       method: 'POST',
@@ -3296,9 +3220,9 @@ export default function App() {
             className="tb-button"
             data-testid="open-publish-modal"
             onClick={() => setPublishModal(true)}
-            title="上架信息、玩家数据和导出"
+            title="微信小游戏调试、上架信息、玩家数据和导出"
           >
-            发布
+            发布与测试
           </button>
 
           <div className="popover-wrap" onClick={e => e.stopPropagation()}>
@@ -5524,8 +5448,7 @@ export default function App() {
                     <span>商业打包与多端发布</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    支持直出<strong>微信/抖音小游戏真分包工程（严守首包 &lt;4MB + 激励广告自动桥接）</strong>
-                    、买量试玩单 HTML 或标准白鹭 7 源码包。
+                    预览微信小游戏布局、检查导出包并打开微信开发者工具，也可以导出试玩 HTML 和源码。
                   </div>
                   <button
                     type="button"
@@ -7113,7 +7036,7 @@ export default function App() {
         <div className="modal-backdrop" onClick={() => setPublishModal(false)}>
           <div className="modal-card" style={{ width: 'min(780px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>发布《{bundle?.project?.title}》</h2>
+              <h2>发布与测试 · {bundle?.project?.title}</h2>
               <button type="button" onClick={() => setPublishModal(false)}>
                 ✕
               </button>
@@ -7123,188 +7046,22 @@ export default function App() {
               ）和锁定的参数。
             </div>
 
-            <ReleasePanel projectId={activeId} notify={notify} onSaved={syncAutoFork} />
+            <WechatTestPanel
+              key={JSON.stringify([activeId, releaseSaved])}
+              project={activeId}
+              origin={previewOrigin}
+              portrait={bundle?.project?.aspect === '9:16'}
+            />
+            <ReleasePanel
+              projectId={activeId}
+              notify={notify}
+              onSaved={data => {
+                setReleaseSaved(value => value + 1);
+                syncAutoFork(data);
+              }}
+            />
 
             <div className="publish-cards">
-              <div
-                className="publish-card featured"
-                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    flexWrap: 'wrap'
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 360px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>
-                        微信 / 抖音小游戏商业分包工程
-                      </strong>
-                      <span
-                        className="cap-badge"
-                        style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}
-                      >
-                        推荐上线
-                      </span>
-                      <span className="cap-badge">内置 egret7-weapp-adapter.js</span>
-                    </div>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      内置白鹭 7 专属真机适配层（主画布锁定、WebGL2 帧缓冲与触控桥接、安全区与右上胶囊避让）、自动烘焙
-                      PNG 合并图集（0 SVG 残留）、首包 <code>&lt;4MB</code> 自动分包与激励视频广告桥接。
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      data-testid="btn-verify-weapp"
-                      disabled={Boolean(weappVerifyState?.loading)}
-                      onClick={() => void handleVerifyWeapp()}
-                      style={{ whiteSpace: 'nowrap', padding: '8px 12px' }}
-                    >
-                      {weappVerifyState?.loading ? '沙箱预检中…' : '真机 JSVM 沙箱预检'}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="btn-launch-wechat-devtools"
-                      className="btn-spark"
-                      disabled={Boolean(devtoolsLaunchState?.loading)}
-                      onClick={() => void handleLaunchDevtools('wechat')}
-                      style={{ whiteSpace: 'nowrap', padding: '8px 12px' }}
-                    >
-                      {devtoolsLaunchState?.loading ? '正在解包拉起…' : '一键导出并拉起微信工具'}
-                    </button>
-                    <a
-                      href={`/api/projects/${encodeURIComponent(activeId)}/export/wechat-minigame.zip`}
-                      download={`${activeId}-wechat-minigame.zip`}
-                      style={{ textDecoration: 'none', flexShrink: 0 }}
-                    >
-                      <button
-                        type="button"
-                        data-testid="btn-export-wechat"
-                        className="btn-primary"
-                        style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
-                      >
-                        导出小游戏包 (.zip)
-                      </button>
-                    </a>
-                  </div>
-                </div>
-
-                {/* DevTools Detection & Optional Custom CLI Input */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                    fontSize: 11.5,
-                    color: 'var(--text-secondary)'
-                  }}
-                >
-                  <span>
-                    本机开发者工具检测：
-                    {devtoolsStatus?.wechat?.installed ? (
-                      <strong style={{ color: 'var(--emerald-ok)' }}>
-                        {' '}
-                        已识别微信开发者工具 ({devtoolsStatus.wechat.cliPath})
-                      </strong>
-                    ) : (
-                      <span>
-                        {' '}
-                        未在默认路径检出微信 <code>cli.bat</code>（点击上方按钮仍会自动解包生成可直接导入的工程目录）
-                      </span>
-                    )}
-                  </span>
-                  {!devtoolsStatus?.wechat?.installed && (
-                    <input
-                      type="text"
-                      className="field-input"
-                      style={{ width: 260, padding: '4px 8px', fontSize: 11 }}
-                      placeholder="可选：填入微信微信web开发者工具 cli.bat 路径"
-                      value={customDevtoolsCli}
-                      onChange={e => setCustomDevtoolsCli(e.target.value)}
-                    />
-                  )}
-                </div>
-
-                {/* JSVM Sandbox Verification Report Banner */}
-                {weappVerifyState?.report && (
-                  <div
-                    data-testid="weapp-jsvm-report"
-                    style={{
-                      padding: '8px 11px',
-                      borderRadius: 8,
-                      fontSize: 11.5,
-                      lineHeight: 1.5,
-                      background: weappVerifyState.report.ok ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)',
-                      border: `1px solid ${weappVerifyState.report.ok ? 'rgba(52, 211, 153, 0.45)' : 'rgba(251, 113, 133, 0.45)'}`,
-                      color: 'var(--text-main)'
-                    }}
-                  >
-                    <div
-                      style={{ fontWeight: 600, color: weappVerifyState.report.ok ? 'var(--emerald-ok)' : '#fda4af' }}
-                    >
-                      {weappVerifyState.report.ok
-                        ? '无 DOM 纯微信 wx JSVM 隔离沙箱实机启动通过（0 报错）'
-                        : `JSVM 沙箱捕获 ${weappVerifyState.report.errors?.length || 1} 处异常`}
-                    </div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
-                      主屏 Canvas 顺位：<code>#{weappVerifyState.report.mainCanvasIndex}</code> · WebGL2
-                      帧缓冲与精度校验：<code>通过</code> · 合并图集 SVG 零残留：
-                      <code>
-                        {weappVerifyState.report.leakedSvgCount === 0
-                          ? '0 泄漏'
-                          : `${weappVerifyState.report.leakedSvgCount} 个`}
-                      </code>{' '}
-                      · 分包体积：<code>{Math.round((weappVerifyState.report.zipBytes || 0) / 1024)} KB</code>
-                    </div>
-                  </div>
-                )}
-
-                {/* Unpacked Mini-Game Build Folder / Launch Result */}
-                {devtoolsLaunchState?.buildDir && (
-                  <div
-                    data-testid="devtools-launch-result"
-                    style={{
-                      padding: '8px 11px',
-                      borderRadius: 8,
-                      fontSize: 11.5,
-                      lineHeight: 1.5,
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border-accent)',
-                      color: 'var(--text-main)'
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, color: 'var(--accent-text)' }}>
-                      {devtoolsLaunchState.launched
-                        ? '已自动拉起微信开发者工具打开工程！'
-                        : '已在个人工作区生成可直接导入的独立小游戏目录：'}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                      <code style={{ flex: 1, wordBreak: 'break-all', color: 'var(--text-secondary)' }}>
-                        {devtoolsLaunchState.buildDir}
-                      </code>
-                      <button
-                        type="button"
-                        style={{ padding: '3px 8px', fontSize: 11, whiteSpace: 'nowrap' }}
-                        onClick={() => {
-                          navigator.clipboard?.writeText(devtoolsLaunchState.buildDir || '').catch(() => {});
-                          notify('已复制小游戏分包目录路径，可在微信开发者工具中直接导入');
-                        }}
-                      >
-                        复制路径
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
               <div className="publish-card">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <strong style={{ fontSize: 14, color: 'var(--accent-text)' }}>
