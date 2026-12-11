@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
-import { transpileModuleForLiveStage } from './ts-modular.mjs';
+import { transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
 
 const stageFiles = new Set([
   'stage.html',
@@ -791,17 +791,54 @@ export async function startPreview({
             return;
           }
         }
-        const modulePath = dir && publicModule(dir, file);
-        const revision = modulePath && withHistory && readRevision(dir, url.searchParams.get('rev'));
+        const revision = withHistory && readRevision(dir, url.searchParams.get('rev'));
+        const revModularFiles =
+          revision?.sourceFiles && typeof revision.sourceFiles === 'object' ? revision.sourceFiles : null;
+        const modulePath =
+          dir &&
+          (publicModule(dir, file) ||
+            (revModularFiles && Object.hasOwn(revModularFiles, file) ? path.join(dir, file) : null));
         const gameModule =
-          modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(dir, file, revision?.code));
+          modulePath &&
+          (file === 'game.mjs' ||
+            parts[0] === 'src' ||
+            (revModularFiles && Object.hasOwn(revModularFiles, file)) ||
+            importsModule(dir, file, revision?.code));
         const asset =
           parts[0] === 'assets' &&
           /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
+          if (gameModule && revModularFiles) {
+            const revQuery = url.searchParams.get('rev') || '';
+            if (file === 'game.mjs') {
+              const entryImport = revQuery
+                ? `import './src/main.ts?rev=${encodeURIComponent(revQuery)}';\n`
+                : "import './src/main.ts';\n";
+              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+              res.end(entryImport);
+              return;
+            }
+            if (Object.hasOwn(revModularFiles, file)) {
+              const tmpText = String(revModularFiles[file]);
+              const code = transpileModuleTextForLiveStage(
+                tmpText,
+                path.join(dir, file),
+                dir,
+                revModularFiles,
+                revQuery
+              );
+              res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+              res.end(code);
+              return;
+            }
+          }
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {
-            const code = (file === 'game.mjs' && revision?.code) || transpileModuleForLiveStage(target, dir);
+            let code = (file === 'game.mjs' && revision?.code) || transpileModuleForLiveStage(target, dir);
+            if (file === 'game.mjs' && revision?.code && /\bglobalThis\.Egret\b/.test(code)) {
+              const bundleUrl = code.includes('wingPlay3d') ? '/vendor/egret/egret3d.mjs' : '/vendor/egret/egret2d.mjs';
+              code = `globalThis.Egret ??= await import('${bundleUrl}');\n` + code;
+            }
             res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
             res.end(code);
             return;

@@ -272,3 +272,27 @@ test('the twelve shipping games distinguish settlement from spending, motion and
     if (game === 'stitch-of-light') assert.ok(canUsePattern(dodge, files));
   }
 });
+
+test('gene-discovery AST traverses await callbacks and plain else blocks', () => {
+  const ev = patternEvidence([
+    {
+      path: 'src/main.ts',
+      content: `
+        import { wingPlay } from '@egret/wing/runtime';
+        await wingPlay({ width: 800, height: 600 }, async () => {
+          function stepCombat(pilot: { energy: number; perfectDodge: boolean }, stunned: boolean) {
+            if (stunned) {
+              return;
+            } else {
+              if (pilot.perfectDodge) {
+                pilot.energy = Math.min(12, pilot.energy + 3);
+              }
+            }
+          }
+          stepCombat({ energy: 0, perfectDodge: true }, false);
+        });
+      `
+    }
+  ]);
+  assert.equal(ev.cards.has(dodge), true);
+});

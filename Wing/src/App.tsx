@@ -1264,6 +1264,8 @@ export default function App() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string>(activeId);
+  const loadedStageProjectRef = useRef<string>('');
+  const hubAutoPausedRef = useRef<boolean>(false);
   const healAttemptsRef = useRef<Record<string, number>>({});
   const autoHealingRef = useRef<boolean>(false);
 
@@ -1820,9 +1822,30 @@ export default function App() {
       setScenes([]);
       setCurrentScene(null);
       setActiveScrubIdx(null);
-      setStageReloadToken(t => t + 1);
+      if (loadedStageProjectRef.current === id) {
+        setStageReloadToken(t => t + 1);
+      } else {
+        loadedStageProjectRef.current = id;
+      }
+    } else if (!loadedStageProjectRef.current) {
+      loadedStageProjectRef.current = id;
     }
   }
+
+  useEffect(() => {
+    if (!previewOrigin || stageDraft) return;
+    if (projectHubOpen) {
+      if (!paused) {
+        hubAutoPausedRef.current = true;
+        postToStage({ type: 'set-paused', paused: true, inspect: false });
+      }
+    } else if (hubAutoPausedRef.current) {
+      hubAutoPausedRef.current = false;
+      if (!paused) {
+        postToStage({ type: 'set-paused', paused: false, inspect: false });
+      }
+    }
+  }, [projectHubOpen, previewOrigin, stageDraft]);
 
   useEffect(() => {
     void loadBootstrap();
@@ -2123,6 +2146,16 @@ export default function App() {
         );
       } else if (d.type === 'marked-frame') {
         markFrameWaiters.current.get(String(d.requestId))?.(d);
+      } else if (d.type === 'forward-compare-replay') {
+        compareIframeRef.current?.contentWindow?.postMessage(
+          {
+            target: 'egret-wing-stage',
+            type: 'replay-recent',
+            seconds: d.seconds || 5,
+            inputs: d.inputs || null
+          },
+          previewOrigin
+        );
       } else if (d.type === 'edit-tool-changed') {
         setEditTool(typeof d.tool === 'string' ? d.tool : 'move');
       } else if (d.type === 'slot-reload') {
@@ -2210,6 +2243,8 @@ export default function App() {
         const curId = activeIdRef.current;
         if (msg.event === 'project-created') {
           void loadBootstrap();
+        } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
+          void loadBootstrap().then(() => setActiveId(msg.forked.id));
         } else if (msg.event === 'project-updated' && msg.projectId === curId) {
           void loadProject(curId, msg.reason !== 'tuning-updated');
         } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
@@ -2586,14 +2621,17 @@ export default function App() {
     // 3. Debounced disk persistence
     if (tuningSaveTimer.current) window.clearTimeout(tuningSaveTimer.current);
     tuningSaveTimer.current = window.setTimeout(() => {
-      fetch(`/api/projects/${encodeURIComponent(activeId)}/tuning`, {
+      const targetProjectId = activeIdRef.current || activeId;
+      fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tuning`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ values: { [key]: numVal }, authorDirect: true })
       })
         .then(r => r.json())
         .then(saved => {
-          if (saved.pins) setBundle((prev: any) => (prev ? { ...prev, pins: saved.pins } : prev));
+          if (!syncAutoFork(saved) && saved.pins) {
+            setBundle((prev: any) => (prev ? { ...prev, pins: saved.pins } : prev));
+          }
         })
         .catch(() => {});
     }, 260);
@@ -2608,11 +2646,17 @@ export default function App() {
       Object.prototype.hasOwnProperty.call(values, p.key) ? { ...p, value: values[p.key] } : p
     );
     setBundle({ ...bundle, tuning: { ...bundle.tuning, parameters: nextParams } });
-    fetch(`/api/projects/${encodeURIComponent(activeId)}/tuning`, {
+    const targetProjectId = activeIdRef.current || activeId;
+    fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tuning`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ values, authorDirect: true })
-    }).catch(() => {});
+    })
+      .then(r => r.json())
+      .then(saved => {
+        syncAutoFork(saved);
+      })
+      .catch(() => {});
     notify('已切换手感预设，电脑和手机上同时生效');
   }
 
@@ -2621,11 +2665,17 @@ export default function App() {
     postToStage({ type: 'tables-patch', tables: nextTables });
     if (tablesSaveTimer.current) window.clearTimeout(tablesSaveTimer.current);
     tablesSaveTimer.current = window.setTimeout(() => {
-      fetch(`/api/projects/${encodeURIComponent(activeId)}/tables`, {
+      const targetProjectId = activeIdRef.current || activeId;
+      fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tables`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tables: nextTables })
-      }).catch(() => {});
+      })
+        .then(r => r.json())
+        .then(saved => {
+          syncAutoFork(saved);
+        })
+        .catch(() => {});
     }, 240);
   }
 
@@ -2683,7 +2733,8 @@ export default function App() {
   }
 
   async function togglePin(param: TuningParam, isPinned: boolean) {
-    const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/pins`, {
+    const targetProjectId = activeIdRef.current || activeId;
+    const res = await fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/pins`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2695,7 +2746,9 @@ export default function App() {
       })
     });
     const data = await res.json();
-    setBundle((prev: any) => (prev ? { ...prev, pins: data.pins } : prev));
+    if (!syncAutoFork(data)) {
+      setBundle((prev: any) => (prev ? { ...prev, pins: data.pins } : prev));
+    }
     if (data.tasteProfile) setTasteProfile(data.tasteProfile);
     notify(
       isPinned
@@ -3236,7 +3289,9 @@ export default function App() {
               onClick={() => {
                 setUiMode('simple');
                 if (dockTab === 'memory') setDockTab('chat');
-                if (viewMode === 'split') setViewMode('landscape');
+                if (viewMode === 'split') {
+                  setViewMode(bundle?.project?.aspect === '9:16' ? 'portrait' : 'landscape');
+                }
               }}
               title="只显示做游戏常用的部分"
             >
@@ -3815,7 +3870,7 @@ export default function App() {
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  !previewOrigin
+                  !previewOrigin || (!activeId && !stageDraft)
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`
@@ -3851,10 +3906,14 @@ export default function App() {
                     const next = !paused;
                     setPaused(next);
                     setInspectMode(next);
-                    setEditTool('move');
+                    const defaultTool = bundle?.project?.mode === '3d' ? 'mark:pen' : 'move';
+                    setEditTool(defaultTool);
                     if (!next) setActiveScrubIdx(null);
                     if (!next && hasMarks) notify('继续玩后画面变了，这一帧上的圈画和批注已清除');
                     postToStage({ type: 'set-paused', paused: next, inspect: next });
+                    if (next && defaultTool !== 'move') {
+                      postToStage({ type: 'set-edit-tool', tool: defaultTool });
+                    }
                     if (!next) focusStage();
                   }}
                 >
@@ -3884,7 +3943,11 @@ export default function App() {
                           setActiveScrubIdx(null);
                           setPaused(false);
                           setInspectMode(false);
-                          postToStage({ type: 'replay-recent', seconds: 5 }, viewMode === 'split');
+                          postToStage({
+                            type: 'replay-recent',
+                            seconds: 5,
+                            broadcastToCompare: viewMode === 'split'
+                          });
                           notify('正在重放刚才 5 秒真实操作序列…');
                         }}
                       >
@@ -3907,14 +3970,16 @@ export default function App() {
                 ) : (
                   /* Direct Canvas Manipulation & Level Prop Spawner Toolbar (Only appears when paused!) */
                   <>
-                    <button
-                      type="button"
-                      data-testid="btn-point-inspect"
-                      className={editTool === 'move' ? 'btn-inspect-active' : ''}
-                      onClick={() => chooseEditTool('move')}
-                    >
-                      拖拽/缩放
-                    </button>
+                    {bundle?.project?.mode !== '3d' && (
+                      <button
+                        type="button"
+                        data-testid="btn-point-inspect"
+                        className={editTool === 'move' ? 'btn-inspect-active' : ''}
+                        onClick={() => chooseEditTool('move')}
+                      >
+                        拖拽/缩放
+                      </button>
+                    )}
                     <button
                       type="button"
                       data-testid="btn-mark-pen"
@@ -5028,11 +5093,13 @@ export default function App() {
                       type="button"
                       style={{ padding: '2px 8px', fontSize: 11 }}
                       onClick={async () => {
-                        await fetch('/api/memory/bible', {
+                        const res = await fetch('/api/memory/bible', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ projectId: activeId, content: bibleDraft })
+                          body: JSON.stringify({ projectId: activeIdRef.current || activeId, content: bibleDraft })
                         });
+                        const data = await res.json().catch(() => null);
+                        syncAutoFork(data);
                         notify('作品设定集已保存并实时注入智能体上下文');
                       }}
                     >
@@ -5359,16 +5426,21 @@ export default function App() {
                             onChange={e => setSlotProviderChoice(prev => ({ ...prev, [slot.id]: e.target.value }))}
                           >
                             <option value="auto">跟随全局路由</option>
-                            {!isAudio && !is3d && (
-                              <>
-                                <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
-                                <option value="gemini">Google Gemini (Nano Banana)</option>
-                                <option value="fal">FAL.ai (Recraft / FLUX)</option>
-                                <option value="doubao">字节即梦 Seedream 5.5</option>
-                                <option value="qwen">阿里通义万相 2.7</option>
-                                <option value="procedural-hd">内置高精矢量绘师</option>
-                              </>
-                            )}
+                            {!isAudio &&
+                              !is3d &&
+                              bundle?.project?.mode !== '3d' &&
+                              !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                String(slot.id || '')
+                              ) && (
+                                <>
+                                  <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
+                                  <option value="gemini">Google Gemini (Nano Banana)</option>
+                                  <option value="fal">FAL.ai (Recraft / FLUX)</option>
+                                  <option value="doubao">字节即梦 Seedream 5.5</option>
+                                  <option value="qwen">阿里通义万相 2.7</option>
+                                  <option value="procedural-hd">内置高精矢量绘师</option>
+                                </>
+                              )}
                             {is3d && (
                               <>
                                 <option value="tripo">Tripo 3D</option>
@@ -5403,36 +5475,41 @@ export default function App() {
                                   : '生成静态贴图'}
                           </button>
 
-                          {!isAudio && !is3d && (
-                            <>
-                              <button
-                                type="button"
-                                data-testid={`btn-anim-${slot.id}`}
-                                className="btn-spark"
-                                style={{ padding: '4px 9px', fontSize: 11.5 }}
-                                disabled={Boolean(slotGenerating)}
-                                onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
-                                title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
-                              >
-                                {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
-                              </button>
-                              <button
-                                type="button"
-                                data-testid={`btn-spine-${slot.id}`}
-                                style={{
-                                  padding: '4px 9px',
-                                  fontSize: 11.5,
-                                  borderColor: 'var(--border-bright)',
-                                  color: 'var(--accent-text)'
-                                }}
-                                disabled={Boolean(slotGenerating)}
-                                onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
-                              >
-                                {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
-                              </button>
-                            </>
-                          )}
+                          {!isAudio &&
+                            !is3d &&
+                            bundle?.project?.mode !== '3d' &&
+                            !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                              String(slot.id || '')
+                            ) && (
+                              <>
+                                <button
+                                  type="button"
+                                  data-testid={`btn-anim-${slot.id}`}
+                                  className="btn-spark"
+                                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                  disabled={Boolean(slotGenerating)}
+                                  onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
+                                  title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
+                                >
+                                  {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid={`btn-spine-${slot.id}`}
+                                  style={{
+                                    padding: '4px 9px',
+                                    fontSize: 11.5,
+                                    borderColor: 'var(--border-bright)',
+                                    color: 'var(--accent-text)'
+                                  }}
+                                  disabled={Boolean(slotGenerating)}
+                                  onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
+                                  title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
+                                >
+                                  {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
+                                </button>
+                              </>
+                            )}
 
                           <label
                             style={{

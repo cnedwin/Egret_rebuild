@@ -106,9 +106,26 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   };
   const inlineSlots = {};
   const assetFiles = new Set(filesBelow(projectDir, 'assets'));
+  const fileDataUrl = relFile => {
+    const ext = path.extname(relFile).toLowerCase();
+    const mime = inlineMime[ext] || (ext === '.json' ? 'application/json' : 'image/png');
+    return `data:${mime};base64,${fs.readFileSync(path.join(projectDir, relFile)).toString('base64')}`;
+  };
+  const inlineStageAssetRefs = jsonText =>
+    jsonText.replace(/(?:\/games-live\/[^/"]+\/|\.?\/)?(assets\/[^"'\s?#]+)/g, (full, rel) =>
+      assetFiles.has(rel) ? fileDataUrl(rel) : full
+    );
   for (const slot of slotsDoc.slots || []) {
     const file = browserSlotFile(slot, assetFiles);
-    if (!file || file.endsWith('.sheet.json')) continue;
+    if (!file) continue;
+    if (file.endsWith('.sheet.json') || file.endsWith('.spine.json')) {
+      try {
+        const rawJson = fs.readFileSync(path.join(projectDir, file), 'utf8');
+        const hydrated = inlineStageAssetRefs(rawJson);
+        inlineSlots[slot.id] = `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}`;
+      } catch {}
+      continue;
+    }
     const mime = inlineMime[path.extname(file).toLowerCase()] || 'image/png';
     inlineSlots[slot.id] = `data:${mime};base64,${fs.readFileSync(path.join(projectDir, file)).toString('base64')}`;
   }
@@ -848,19 +865,45 @@ function installWechatHost(is3d, resolve) {
     });
   }
   const request = host.requestAnimationFrame;
-  host.requestAnimationFrame = window.requestAnimationFrame = callback =>
-    request(time => {
-      callback(time);
-      if (!layers || !layers.every(layer => layer.parentNode)) return;
-      const box = fit(layers[layers.length - 1]);
-      const sx = screen.width / width,
-        sy = screen.height / height;
-      if (host.__WING_NATIVE_CANVASES__ && composite.fillRect) {
-        composite.fillStyle = '#101820';
-        composite.fillRect(0, 0, screen.width, screen.height);
-      }
-      for (const layer of layers) composite.drawImage(layer, box.x * sx, box.y * sy, box.width * sx, box.height * sy);
-    });
+  let frameQueue = [];
+  let frameRequested = false;
+  host.requestAnimationFrame = window.requestAnimationFrame = callback => {
+    const id = frameQueue.push(callback);
+    if (!frameRequested) {
+      frameRequested = true;
+      request(time => {
+        const pending = frameQueue;
+        frameQueue = [];
+        frameRequested = false;
+        let firstErr = null;
+        let hasErr = false;
+        for (const fn of pending) {
+          if (typeof fn !== 'function') continue;
+          try {
+            fn(time);
+          } catch (err) {
+            if (!hasErr) {
+              hasErr = true;
+              firstErr = err;
+            }
+          }
+        }
+        if (layers && layers.every(layer => layer.parentNode)) {
+          const box = fit(layers[layers.length - 1]);
+          const sx = screen.width / width,
+            sy = screen.height / height;
+          if (composite.fillRect) {
+            composite.fillStyle = '#101820';
+            composite.fillRect(0, 0, screen.width, screen.height);
+          }
+          for (const layer of layers)
+            composite.drawImage(layer, box.x * sx, box.y * sy, box.width * sx, box.height * sy);
+        }
+        if (hasErr) throw firstErr;
+      });
+    }
+    return id;
+  };
 }
 
 /**
@@ -960,7 +1003,10 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     };
     videoAd.onClose(handleClose);
     videoAd.show().catch(() => {
-      videoAd.load().then(() => videoAd.show()).catch(() => { if (onSkip) onSkip(); });
+      videoAd.load().then(() => videoAd.show()).catch(() => {
+        videoAd.offClose(handleClose);
+        if (onSkip) onSkip();
+      });
     });
   };
 })();
@@ -1238,9 +1284,10 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   const assetFiles = new Set(filesBelow(projectDir, 'assets'));
   for (const name of assetFiles) {
     const bytes = fs.readFileSync(path.join(projectDir, name));
-    files[name] = name.endsWith('.sheet.json')
-      ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
-      : bytes;
+    files[name] =
+      name.endsWith('.sheet.json') || name.endsWith('.spine.json')
+        ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
+        : bytes;
   }
   // A modular project's types read the engine's declarations, so they travel with its source.
   if (modular) {

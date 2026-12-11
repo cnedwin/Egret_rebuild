@@ -588,10 +588,10 @@ export function rasterizeSvgToRgba(svgText, targetWidth = 128, targetHeight = 12
   return { width: w, height: h, rgba };
 }
 
-function nextPow2(v) {
+function nextPow2(v, max = 2048) {
   let p = 64;
-  while (p < v && p < 2048) p *= 2;
-  return p;
+  while (p < v && p < max) p *= 2;
+  return Math.max(p, v);
 }
 
 /**
@@ -629,7 +629,7 @@ export function packRgbaSpritesToAtlas(sprites, padding = 2) {
   }
 
   const atlasW = targetWidth;
-  const atlasH = nextPow2(cursorY + shelfHeight + padding);
+  const atlasH = nextPow2(cursorY + shelfHeight + padding, 8192);
   const atlasRgba = new Uint8Array(atlasW * atlasH * 4);
   const frames = {};
 

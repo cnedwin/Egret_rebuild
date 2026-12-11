@@ -454,6 +454,43 @@ function transpileOrReport(sourceText, filePath, projectRootDir) {
  * Transpiles a `.ts` or `.mjs` module on-the-fly for live browser ES-module loading,
  * appending `?t=<mtimeMs>` to local relative imports so hot-reload never hits stale browser cache!
  */
+export function transpileModuleTextForLiveStage(rawSource, filePath, projectRootDir, virtualFiles = null, revTag = '') {
+  let jsCode = rawSource;
+  if (filePath.endsWith('.ts') || filePath.endsWith('.tsx')) {
+    jsCode = transpileOrReport(rawSource, filePath, projectRootDir);
+  }
+  const baseDir = path.dirname(filePath);
+  jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
+    let target = path.resolve(baseDir, relSpec);
+    let relFromRoot = path.relative(projectRootDir, target).replace(/\\/g, '/');
+    const hasFile = p =>
+      (virtualFiles && Object.hasOwn(virtualFiles, p)) || fs.existsSync(path.join(projectRootDir, p));
+    if (!hasFile(relFromRoot) && hasFile(relFromRoot + '.ts')) {
+      relSpec += '.ts';
+      target += '.ts';
+      relFromRoot += '.ts';
+    }
+    if (target.startsWith(projectRootDir) && hasFile(relFromRoot)) {
+      if (revTag) return `${pre}${relSpec}?rev=${encodeURIComponent(revTag)}${post}`;
+      if (fs.existsSync(target)) {
+        const mtime = Math.floor(fs.statSync(target).mtimeMs);
+        return `${pre}${relSpec}?t=${mtime}${post}`;
+      }
+      return `${pre}${relSpec}${post}`;
+    }
+    return full;
+  });
+  jsCode = jsCode.replace(
+    /((?:from|import)\s*['"])(@egret\/(?:wing\/runtime|2d|3d|engine(?:\/[\w./-]+)?))(['"])/g,
+    (full, pre, name, post) =>
+      pre +
+      (SERVED_MODULES[name] ??
+        (projectIs3d(projectRootDir) ? SERVED_MODULES['@egret/3d'] : SERVED_MODULES['@egret/2d'])) +
+      post
+  );
+  return jsCode;
+}
+
 export function transpileModuleForLiveStage(filePath, projectRootDir) {
   const stat = fs.statSync(filePath);
   const cacheKey = `${filePath}:${stat.mtimeMs}`;
@@ -772,26 +809,32 @@ export function applySurgicalPatches(projectDir, patches = []) {
 
     let updated = null;
     if (search && original.includes(search)) {
-      updated = original.replace(search, replace);
+      updated = original.replace(search, () => replace);
     } else if (search) {
-      // Fallback: line-trimmed fuzzy block match so minor indentation differences still hit cleanly
+      // Fallback: line-trimmed fuzzy block match (preserving internal blank lines across original spans)
       const origLines = original.split('\n');
-      const searchLines = search
-        .split('\n')
-        .map(l => l.trim())
-        .filter(Boolean);
-      if (searchLines.length > 0) {
-        for (let i = 0; i <= origLines.length - searchLines.length; i++) {
-          let match = true;
-          for (let j = 0; j < searchLines.length; j++) {
-            if (origLines[i + j].trim() !== searchLines[j]) {
-              match = false;
-              break;
+      const rawSearchLines = search.split('\n').map(l => l.trim());
+      while (rawSearchLines.length && !rawSearchLines[0]) rawSearchLines.shift();
+      while (rawSearchLines.length && !rawSearchLines[rawSearchLines.length - 1]) rawSearchLines.pop();
+      const nonEmptySearch = rawSearchLines.filter(Boolean);
+      if (nonEmptySearch.length > 0) {
+        for (let i = 0; i < origLines.length; i++) {
+          if (origLines[i].trim() !== nonEmptySearch[0]) continue;
+          let origIdx = i;
+          let sIdx = 0;
+          while (origIdx < origLines.length && sIdx < nonEmptySearch.length) {
+            const trimmedOrig = origLines[origIdx].trim();
+            if (!trimmedOrig) {
+              origIdx++;
+              continue;
             }
+            if (trimmedOrig !== nonEmptySearch[sIdx]) break;
+            origIdx++;
+            sIdx++;
           }
-          if (match) {
+          if (sIdx === nonEmptySearch.length) {
             const before = origLines.slice(0, i);
-            const after = origLines.slice(i + searchLines.length);
+            const after = origLines.slice(origIdx);
             updated = [...before, replace, ...after].join('\n');
             break;
           }

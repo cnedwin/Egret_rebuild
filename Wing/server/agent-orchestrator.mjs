@@ -1211,6 +1211,7 @@ export class AgentOrchestrator {
       }
       const engineUsed = writerName(cli);
       if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
+      throwIfStopped();
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
       const applied = applyStudioEdit({ dir: work, target: dir, previewId: studioId, projectId });
       // The slots come back as the copy named its pictures, and Wing writes them to slots.json after: those slimmed to
@@ -2411,6 +2412,7 @@ export class AgentOrchestrator {
       );
     }
     const { spec, studio, engineUsed } = made;
+    throwIfStopped();
     this.reportProgress(projectId, 'mount', '🚀 正在用新版本替换游戏的代码、美术与参数…');
 
     // The new game's modules replace the old ones; the old pictures stay in assets/ beside the new.

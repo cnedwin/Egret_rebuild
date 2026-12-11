@@ -2,19 +2,34 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+let cachedNotices: Record<string, Uint8Array> | null = null;
+let cachedSpineFile = '';
+let cachedSpineNotice: Uint8Array | null = null;
+
 export default defineConfig({
   plugins: [
     react(),
     {
       name: 'egret-distribution-notices',
-      async generateBundle() {
+      // Snapshot notices in `configResolved` BEFORE Vite's `emptyOutDir: true` wipes `dist/vendor/...`.
+      async configResolved() {
         const { engineNotices } = await import('./server/engine-notices.mjs');
-        for (const [fileName, source] of Object.entries(engineNotices())) {
+        cachedNotices = engineNotices();
+        const { SPINE_LICENSE_FILE, spineLicense } = await import('./server/spine-runtime.mjs');
+        cachedSpineFile = SPINE_LICENSE_FILE;
+        cachedSpineNotice = spineLicense();
+      },
+      async generateBundle() {
+        const notices = cachedNotices ?? (await import('./server/engine-notices.mjs')).engineNotices();
+        for (const [fileName, source] of Object.entries(notices)) {
           this.emitFile({ type: 'asset', fileName, source });
         }
-        // The licence of the official Spine runtime, which a game with a Spine character carries.
-        const { SPINE_LICENSE_FILE, spineLicense } = await import('./server/spine-runtime.mjs');
-        this.emitFile({ type: 'asset', fileName: SPINE_LICENSE_FILE, source: spineLicense() });
+        if (cachedSpineNotice && cachedSpineFile) {
+          this.emitFile({ type: 'asset', fileName: cachedSpineFile, source: cachedSpineNotice });
+        } else {
+          const { SPINE_LICENSE_FILE, spineLicense } = await import('./server/spine-runtime.mjs');
+          this.emitFile({ type: 'asset', fileName: SPINE_LICENSE_FILE, source: spineLicense() });
+        }
       }
     }
   ],

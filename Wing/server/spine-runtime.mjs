@@ -18,10 +18,13 @@ export const SPINE_PLAYER_FILE = 'runtime/spine-player.mjs';
 export function projectUsesSpine(projectDir) {
   const assets = path.join(projectDir, 'assets');
   if (!fs.existsSync(assets)) return false;
-  for (const name of fs.readdirSync(assets)) {
-    if (!name.endsWith('.spine.json')) continue;
+  for (const name of fs.readdirSync(assets, { recursive: true })) {
+    const rel = String(name);
+    if (!rel.endsWith('.spine.json')) continue;
     try {
-      const skeleton = JSON.parse(fs.readFileSync(path.join(assets, name), 'utf8'));
+      const full = path.join(assets, rel);
+      if (!fs.statSync(full).isFile()) continue;
+      const skeleton = JSON.parse(fs.readFileSync(full, 'utf8'));
       if (/^4\.3\./.test(String(skeleton?.skeleton?.spine ?? ''))) return true;
     } catch {}
   }
@@ -32,10 +35,32 @@ export function projectUsesSpine(projectDir) {
  * The Spine Runtimes License Agreement: in a source checkout the reviewed third-party/spine-core-4.3.13.LICENSE, and
  * in a packaged Wing the same bytes, which its frontend build puts beside the bundles.
  */
+function findWingRoot() {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    const pkg = path.join(dir, 'package.json');
+    if (fs.existsSync(pkg)) {
+      try {
+        if (JSON.parse(fs.readFileSync(pkg, 'utf8'))?.name === '@egret/wing') return dir;
+      } catch {}
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+}
+
 export function spineLicense() {
-  const checkout = new URL('../../third-party/spine-core-' + SPINE_RUNTIME_VERSION + '.LICENSE', import.meta.url);
-  const packaged = new URL('../dist/' + SPINE_LICENSE_FILE, import.meta.url);
-  return fs.readFileSync(fileURLToPath(fs.existsSync(checkout) ? checkout : packaged));
+  const wingRoot = findWingRoot();
+  const repoRoot = path.resolve(wingRoot, '..');
+  const candidates = [
+    path.join(repoRoot, 'third-party', 'spine-core-' + SPINE_RUNTIME_VERSION + '.LICENSE'),
+    path.join(wingRoot, 'dist', SPINE_LICENSE_FILE),
+    path.join(wingRoot, 'public', SPINE_LICENSE_FILE)
+  ];
+  const hit = candidates.find(p => fs.existsSync(p));
+  return fs.readFileSync(hit || candidates[1]);
 }
 
 /** The player, the runtime and its licence, by their place in a game. */

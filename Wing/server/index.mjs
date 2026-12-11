@@ -1093,6 +1093,26 @@ export async function createWingServer(options = {}) {
         }
         fs.mkdirSync(path.dirname(absFile), { recursive: true });
         fs.writeFileSync(absFile, content, 'utf8');
+        const metaPath = path.join(target.dir, 'wing.project.json');
+        if (fs.existsSync(metaPath)) {
+          try {
+            const projMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+            const nextRev = (Number(projMeta.revision) || 1) + 1;
+            projMeta.revision = nextRev;
+            projMeta.updatedAt = new Date().toISOString();
+            fs.writeFileSync(metaPath, JSON.stringify(projMeta, null, 2) + '\n', 'utf8');
+            const tuningFile = path.join(target.dir, 'tuning.json');
+            const tuningDoc = fs.existsSync(tuningFile)
+              ? JSON.parse(fs.readFileSync(tuningFile, 'utf8'))
+              : { parameters: [] };
+            memory.saveRevisionSnapshot(target.id, {
+              revision: nextRev,
+              summary: `编辑模块 ${relPath}`,
+              code: bundleModularTsProject(target.dir),
+              tuning: tuningDoc
+            });
+          } catch {}
+        }
         workspace.saveSnapshotBackup(target.id, `手动编辑模块 ${relPath}`);
         broadcast('project-updated', { projectId: target.id, reason: 'file-edited', filePath: relPath });
         sendJson(res, 200, {
@@ -1703,11 +1723,30 @@ export async function createWingServer(options = {}) {
         const metaPath = path.join(dir, 'wing.project.json');
         const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
         const { tuningDoc } = memory.enforcePinsOnTuning(projectId, snap.tuning);
-        if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) {
-          // Restore single-scene bundled snapshot cleanly if rolled back
-          fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
+        if (snap.sourceFiles && typeof snap.sourceFiles === 'object' && Object.keys(snap.sourceFiles).length > 0) {
+          // Losslessly restore multi-file modular TypeScript source tree
+          const srcDir = path.join(dir, 'src');
+          if (fs.existsSync(srcDir)) fs.rmSync(srcDir, { recursive: true, force: true });
+          for (const [relPath, content] of Object.entries(snap.sourceFiles)) {
+            const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
+            if (!cleanRel.startsWith('src/') || cleanRel.includes('..')) continue;
+            const dest = path.join(dir, cleanRel);
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.writeFileSync(dest, String(content), 'utf8');
+          }
+          // Ensure clean modular entry bridge `game.mjs` points to `./src/main.ts`
+          fs.writeFileSync(
+            path.join(dir, 'game.mjs'),
+            "// Auto-bridged to Modular TypeScript Architecture (edit modules under src/**/*.ts)\nimport './src/main.ts';\n",
+            'utf8'
+          );
+          ensureTsToolingFiles(dir);
+        } else {
+          if (fs.existsSync(path.join(dir, 'src', 'main.ts'))) {
+            fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
+          }
+          fs.writeFileSync(path.join(dir, 'game.mjs'), snap.code, 'utf8');
         }
-        fs.writeFileSync(path.join(dir, 'game.mjs'), snap.code, 'utf8');
         fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(tuningDoc, null, 2) + '\n', 'utf8');
         project.revision = targetRev;
         project.updatedAt = new Date().toISOString();
@@ -2185,7 +2224,21 @@ export async function createWingServer(options = {}) {
 
       if (pathname === '/api/memory/bible' && req.method === 'POST') {
         const body = await readBodyJson(req);
-        const saved = memory.saveBible(body.projectId, body.content);
+        const target = body.projectId ? ensureWritableTarget(body.projectId) : null;
+        const targetId = target ? target.id : body.projectId;
+        const saved = memory.saveBible(targetId, body.content);
+        if (target?.autoForked) {
+          const catalog = workspace.listCatalog();
+          sendJson(res, 200, {
+            bible: saved,
+            autoForked: true,
+            projectId: targetId,
+            workspace: catalog,
+            projects: catalog.allProjects,
+            bundle: loadProjectBundle(targetId)
+          });
+          return;
+        }
         sendJson(res, 200, { bible: saved });
         return;
       }

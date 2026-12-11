@@ -7,11 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  applySurgicalPatches,
   bundleModularTsProject,
   ensureTsToolingFiles,
   transpileModuleForLiveStage,
   validateTypeScriptSyntax
 } from '../server/ts-modular.mjs';
+import { createWingServer } from '../server/index.mjs';
+import { packRgbaSpritesToAtlas } from '../server/atlas-baker.mjs';
 import { importedSpecifiers } from '../server/play-preview.mjs';
 
 function project(files) {
@@ -197,4 +200,192 @@ test('the preview finds every literal import of a module, and none in one that d
     './f.cjs'
   ]);
   assert.deepEqual(importedSpecifiers("import a from './a.mjs';\nconst = ;\n"), []);
+});
+
+test('modular TypeScript rollback restores src/ losslessly and /api/memory/bible auto-forks read-only templates', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-rollback-bible-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const homeDir = path.join(root, 'home');
+  const gamesRoot = path.join(root, 'games');
+  fs.mkdirSync(gamesRoot, { recursive: true });
+  const tplId = 'five-lanterns';
+  fs.cpSync(path.join(import.meta.dirname, '..', 'games', tplId), path.join(gamesRoot, tplId), { recursive: true });
+  const tplBiblePath = path.join(gamesRoot, tplId, '.wing', 'bible.md');
+  const originalTplBible = fs.existsSync(tplBiblePath) ? fs.readFileSync(tplBiblePath, 'utf8') : null;
+
+  const app = await createWingServer({ gamesRoot, homeDir, port: 0, protectTemplates: true });
+  t.after(() => app.close());
+
+  const bibleRes = await fetch(`${app.url}/api/memory/bible`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId: tplId, content: '# 独立克隆设定集\n- 核心循环验证\n' })
+  });
+  assert.equal(bibleRes.status, 200);
+  const bibleData = await bibleRes.json();
+  assert.equal(bibleData.autoForked, true);
+  assert.ok(bibleData.projectId && bibleData.projectId !== tplId);
+  assert.equal(fs.existsSync(tplBiblePath) ? fs.readFileSync(tplBiblePath, 'utf8') : null, originalTplBible);
+
+  const forkedId = bibleData.projectId;
+  const forkedDir = bibleData.bundle.project.diskPath;
+  const helperRel = 'src/custom-helper.ts';
+  const v1Main = fs.readFileSync(path.join(forkedDir, 'src', 'main.ts'), 'utf8');
+
+  const saveFileRes = await fetch(`${app.url}/api/projects/${encodeURIComponent(forkedId)}/files`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filePath: helperRel, content: 'export const VERSION_TAG = "v1-modular";\n' })
+  });
+  assert.equal(saveFileRes.status, 200);
+  const rev1 = (await saveFileRes.json()).bundle.project.revision;
+
+  fs.writeFileSync(path.join(forkedDir, helperRel), 'export const VERSION_TAG = "v2-mutated";\n', 'utf8');
+  fs.writeFileSync(path.join(forkedDir, 'src', 'extra-temp.ts'), 'export const TEMP = 999;\n', 'utf8');
+  fs.writeFileSync(path.join(forkedDir, 'src', 'main.ts'), v1Main + '\n// v2 comment\n', 'utf8');
+
+  const rbRes = await fetch(`${app.url}/api/projects/${encodeURIComponent(forkedId)}/rollback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: rev1 })
+  });
+  assert.equal(rbRes.status, 200);
+  assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'main.ts')), true);
+  assert.equal(fs.readFileSync(path.join(forkedDir, 'src', 'main.ts'), 'utf8'), v1Main);
+  assert.equal(fs.readFileSync(path.join(forkedDir, helperRel), 'utf8'), 'export const VERSION_TAG = "v1-modular";\n');
+  assert.equal(fs.existsSync(path.join(forkedDir, 'src', 'extra-temp.ts')), false);
+  assert.match(fs.readFileSync(path.join(forkedDir, 'game.mjs'), 'utf8'), /import '\.\/src\/main\.ts'/);
+});
+
+test('applySurgicalPatches preserves dollar replacement macros and matches fuzzy blocks containing blank lines', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ts-patch-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'shop.ts'),
+    [
+      'export function formatPrice(cost: number) {',
+      '  const prefix = "PRICE";',
+      '',
+      '  const text = `${prefix}:${cost}`;',
+      '  return text;',
+      '}',
+      ''
+    ].join('\n'),
+    'utf8'
+  );
+  const res1 = applySurgicalPatches(dir, [
+    {
+      file: 'src/shop.ts',
+      search: '  const text = `${prefix}:${cost}`;',
+      replace: '  const text = `$${cost} ($& literal)`;'
+    }
+  ]);
+  assert.equal(res1.ok, true, res1.error);
+  assert.ok(fs.readFileSync(path.join(dir, 'src', 'shop.ts'), 'utf8').includes('`$${cost} ($& literal)`'));
+
+  const res2 = applySurgicalPatches(dir, [
+    {
+      file: 'src/shop.ts',
+      search: ['    const prefix = "PRICE";', '', '    const text = `$${cost} ($& literal)`;'].join('\n'),
+      replace: '  const prefix = "GOLD";\n  const text = `$$${cost}`;'
+    }
+  ]);
+  assert.equal(res2.ok, true, res2.error);
+  const after2 = fs.readFileSync(path.join(dir, 'src', 'shop.ts'), 'utf8');
+  assert.ok(after2.includes('const prefix = "GOLD";') && after2.includes('`$$${cost}`'));
+});
+
+test('live WebGL2 stage multi-instance slot2d hot-swap, nested parent moveEntity, and progress resetSave', async t => {
+  const edgeExe = [
+    process.env.WING_TEST_BROWSER_EXE,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
+  ].find(p => p && fs.existsSync(p));
+  if (!edgeExe) {
+    t.skip('No Edge/Chromium executable available');
+    return;
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-live-sdk-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const homeDir = path.join(root, 'home');
+  const gamesRoot = path.join(root, 'games');
+  const projDir = path.join(gamesRoot, 'multi-slot-check');
+  fs.mkdirSync(path.join(projDir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(projDir, 'wing.project.json'),
+    JSON.stringify({ id: 'multi-slot-check', title: 'Multi Slot Check', mode: '2d', width: 800, height: 600 })
+  );
+  fs.writeFileSync(path.join(projDir, 'tuning.json'), JSON.stringify({ parameters: [] }));
+  fs.writeFileSync(
+    path.join(projDir, 'slots.json'),
+    JSON.stringify({ slots: [{ id: 'reef', label: '礁石', kind: 'sprite2d' }] })
+  );
+  fs.writeFileSync(path.join(projDir, 'game.mjs'), "import './src/main.ts';\n", 'utf8');
+  fs.writeFileSync(
+    path.join(projDir, 'src', 'main.ts'),
+    `import { wingPlay } from '@egret/wing/runtime';
+await wingPlay({
+  width: 800,
+  height: 600,
+  async setup(game, wing) {
+    const board = game.sprite(() => {});
+    board.x = 200;
+    board.y = 150;
+    board.scaleX = 2;
+    board.scaleY = 2;
+    const a = wing.slot2d('reef', { id: 'reef_1', x: 10, y: 20, width: 40, height: 40, layer: board });
+    const b = wing.slot2d('reef', { id: 'reef_2', x: 60, y: 20, width: 40, height: 40, layer: board });
+    const c = wing.slot2d('reef', { id: 'reef_3', x: 110, y: 20, width: 40, height: 40, layer: board });
+    globalThis.__testReefs = [a, b, c];
+  }
+});\n`
+  );
+  const app = await createWingServer({ gamesRoot, homeDir, port: 0, protectTemplates: false });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({
+    executablePath: edgeExe,
+    headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist']
+  });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+  });
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  const previewUrl = (await (await fetch(`${app.url}/api/bootstrap`)).json()).previewOrigin;
+  await page.goto(`${previewUrl}/stage.html?project=multi-slot-check`);
+  await page.waitForFunction(
+    () => Boolean(window.__stageBootError || (window.__wingController && window.__testReefs?.length === 3)),
+    { timeout: 10000 }
+  );
+  assert.equal(await page.evaluate(() => window.__stageBootError || null), null);
+  const pngDataUrl =
+    'data:image/png;base64,' +
+    packRgbaSpritesToAtlas([
+      { key: 'dot', width: 4, height: 4, rgba: new Uint8Array(64).fill(255) }
+    ]).pngBuffer.toString('base64');
+  const check = await page.evaluate(async url => {
+    const ctrl = window.__wingController;
+    await ctrl.setSlot('reef', url);
+    const reefs = window.__testReefs;
+    const boxBefore = ctrl.getEntityScreenBoxes().find(b => b.id === 'reef_1');
+    ctrl.moveEntity('reef_1', 300, 250, false);
+    localStorage.setItem('wing-progress:multi-slot-check:extra', '{"coins":99}');
+    return {
+      childCounts: reefs.map(r => r.numChildren),
+      boxBeforeCx: Math.round(boxBefore.cx),
+      boxBeforeCy: Math.round(boxBefore.cy),
+      localAfter: { x: reefs[0].x, y: reefs[0].y }
+    };
+  }, pngDataUrl);
+  assert.deepEqual(check.childCounts, [2, 2, 2]);
+  assert.equal(check.boxBeforeCx, 220);
+  assert.equal(check.boxBeforeCy, 190);
+  assert.deepEqual(check.localAfter, { x: 50, y: 50 });
+  const navPromise = page.waitForNavigation({ waitUntil: 'load' }).catch(() => null);
+  await page.evaluate(() => window.__wingController.resetSave());
+  await navPromise;
+  await page.waitForFunction(() => Boolean(window.__wingController));
+  assert.equal(await page.evaluate(() => localStorage.getItem('wing-progress:multi-slot-check:extra')), null);
 });

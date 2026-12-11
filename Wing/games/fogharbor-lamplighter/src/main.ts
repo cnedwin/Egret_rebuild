@@ -16,6 +16,7 @@ let sizePauseButton=false;
 let pauseControl:import('@egret/2d').PlayButton | undefined;
 let coveredPhase=false;
 let loaded = false;
+let cachedCatalog: Awaited<ReturnType<typeof projectCatalog>> | null = null;
 let currentWing: WingContext;
 let sceneLanguage: 'zh' | 'en';
 function suspend(): void {
@@ -29,8 +30,22 @@ await wingPlay({
     sizePauseButton=true;pauseControl=undefined;coveredPhase=false;
     currentWing = wing;
     sceneLanguage = wing.language;
+    if (!cachedCatalog) cachedCatalog = await projectCatalog();
+    loadData(wing, cachedCatalog);
     if (!loaded) {
-      loadData(wing,await projectCatalog());
+      for (const key of ['hullMax', 'lampStart', 'fuelBurn', 'beamRange', 'boatSpeed', 'stormPush']) {
+        wing.onTune(key, () => {
+          if (cachedCatalog) {
+            loadData(wing, cachedCatalog);
+            configureInput(data.input.stickRadius, data.input.stickDeadZone);
+          }
+        });
+      }
+      for (const tbl of ['upgrades', 'hazards', 'stages', 'events', 'Hull', 'Lamp']) {
+        wing.onTable(tbl, () => {
+          if (cachedCatalog) loadData(wing, cachedCatalog);
+        });
+      }
       const emblem=wing.asset('icon');
       if(emblem && typeof document!=='undefined'){
         const icon=document.createElement('link');

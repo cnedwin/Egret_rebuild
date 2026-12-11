@@ -34,9 +34,15 @@ function fitShell(game: PlayGame, wing: WingContext) {
 await wingPlay({
   width: W, height: H, fit: 'contain', background: lanternTheme.palette.surface, pauseButton: { x: 418, y: 32 },
   async setup(game, wing) {
+    loadData(wing);
     if (!configured) {
-      loadData(wing);
       wing.progress.configure({version: 4, migrations: {1: migrateSave, 2: migrateSave, 3: migrateSave}});
+      for (const key of ['playerHp', 'energyCap', 'swapsPerTurn', 'castsPerTurn']) {
+        wing.onTune(key, () => loadData(wing));
+      }
+      for (const tbl of ['cards', 'elements', 'bonds', 'starter', 'actors', 'foes', 'stages', 'rewards']) {
+        wing.onTable(tbl, () => loadData(wing));
+      }
       configured = true;
     }
     wing.ui.theme(lanternTheme);

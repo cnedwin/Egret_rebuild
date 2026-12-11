@@ -214,8 +214,40 @@ namespace EgretWingInstaller
 
     internal static class InstallerCore
     {
+        private static void StopRunningTargetProcesses(string targetDir)
+        {
+            try
+            {
+                string fullTarget = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                foreach (string procName in new string[] { "EgretWing", "node" })
+                {
+                    foreach (Process proc in Process.GetProcessesByName(procName))
+                    {
+                        try
+                        {
+                            if (proc.Id == Process.GetCurrentProcess().Id) continue;
+                            string modPath = proc.MainModule != null ? proc.MainModule.FileName : "";
+                            if (!String.IsNullOrEmpty(modPath) &&
+                                Path.GetFullPath(modPath).StartsWith(fullTarget, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (proc.CloseMainWindow()) proc.WaitForExit(1500);
+                                if (!proc.HasExited)
+                                {
+                                    proc.Kill();
+                                    proc.WaitForExit(2000);
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
         public static void ExtractEmbeddedPayload(string targetDir, Action<int, string> onProgress)
         {
+            StopRunningTargetProcesses(targetDir);
             Directory.CreateDirectory(targetDir);
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream resStream = asm.GetManifestResourceStream("EgretWing.Payload.zip"))
