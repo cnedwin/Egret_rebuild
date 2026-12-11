@@ -32,7 +32,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 ### 5. 调试微信小游戏
 
-从源码运行 Wing，打开 **发布与测试 → 微信小游戏**。请选用自己保存的工程或可信模板，预检会运行游戏代码。
+在 Wing 1.0.1 中打开 **发布与测试 → 微信小游戏**。请选用自己保存的工程或可信模板，预检会运行游戏代码。
 
 1. **看布局。** 点「试玩与安全区」，在手机或平板尺寸下操作网页版游戏。可以旋转、开关胶囊参考线、暂停或重新载入。切换尺寸会重新载入，预览页的存储与主舞台隔离。屏幕和安全区尺寸用于布局参考，局域网二维码打开的也是网页版。
 2. **查导出包。** 点「本地预检」，无需 AppID 或微信开发者工具。Wing 按工程选定的引擎打包，在模拟的 `wx` 环境中执行 `game.js`，报告启动、资源加载、触控和绘制情况。展开结果可找出最大文件。主包和分包按未压缩的文件字节统计，ZIP 大小单列。模拟通过仍需验证 GPU 画面、上传体积和真机兼容性。
@@ -110,6 +110,8 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 使用[测试号](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument)时，在导入的小游戏窗口中点「预览」。Windows 4.5.7 实测，`douyinide -c Codex preview --window-id <id> --mode qrcode --file-name <file.png>` 可以用 `testappid` 分别生成两款游戏的预览码。按路径预览时，同一测试号被拒绝。出码后仍需扫码核对手机上的实际画面和操作。
 
+测试者已在手机上通过正式 AppID 的预览码分别打开两款游戏。这一步只确认扫码启动，触控、后台恢复和帧时仍需在目标设备上单独核对。
+
 使用已注册的小游戏 AppID 时，确认开发者工具和开放平台控制台显示的是同一开发者账号。若预览返回 `permission deny`，先比对工具里的应用列表和控制台身份，再决定是否需要调整权限。手机号登录与抖音扫码可能对应不同的账号。绑定手机前请核对[官方调试说明](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/game-debug/real-machine-adjust)。预览码、链接和账号信息均不入库。
 
 独立实现时参考了[抖音开发指南](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)、[分包加载](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic)、[网络规则](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network)、[Cocos Creator 的资源分组](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html)和 [LayaAir 的启动顺序](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html)。
@@ -130,7 +132,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 当前源码中的 12 款官方模板都使用 Wing 内置的白鹭引擎 7.2.1，可离线试玩。为模板选择其他引擎时，Wing 会先创建个人副本。已有工程保留原来的引擎选择。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-0.10.0-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 0.10.0 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.0.1-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.0.1 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
@@ -155,7 +157,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-0.10.0-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-1.0.1-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。

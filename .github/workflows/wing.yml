@@ -139,6 +139,19 @@ jobs:
                 const code = new TextDecoder().decode(files['vendor/egret/' + engine]);
                 assert.ok(code.startsWith('/*! Egret engine ' + engineVersion + ','), engine);
                 assert.ok(fs.readFileSync('vendor/' + engine.split('.')[0] + '/' + engine).equals(files['vendor/egret/' + engine]));
+                // Exercise both export adapters from the installed files without a platform login or upload.
+                for (const target of ['wechat', 'douyin']) {
+                  const response = await fetch(app.url + '/api/projects/' + project.id + '/export/' + target + '-minigame.zip');
+                  assert.equal(response.status, 200, template + ' ' + target);
+                  const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+                  const json = name => JSON.parse(new TextDecoder().decode(archive[name]));
+                  assert.equal(json('project.config.json').appid, target === 'wechat' ? 'touristappid' : 'testappid');
+                  assert.ok(archive['game.js']?.length && archive['vendor/egret.js']?.length);
+                  const groups = json('game.json')[target === 'wechat' ? 'subpackages' : 'subPackages'];
+                  assert.ok(groups.length > 0);
+                  for (const group of groups) assert.ok(archive[group.root.replace(/\/$/, '') + '/game.js']?.length);
+                  console.log(template, target, groups.length, 'subpackages verified');
+                }
               }
               console.log('Windows x64 installer, bundled Node and esbuild, project copies and source exports verified');
             } finally {
@@ -192,20 +205,34 @@ jobs:
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          Wing 0.10.0 ships 12 playable templates with Egret Engine 7.2.1. Open a game offline, copy it to edit, then export a standalone page or a source project. Existing projects keep their engine selection.
+          ## Egret Wing 1.0.1
 
-          - Fly with the new egret in Inkfeather Seven, defend the island in Cloudlight Watch, and explore the revised harbor and ice arenas. The 3D games include new characters, scenery and motion.
-          - The 2D games have updated artwork, sound and feedback. Find asset credits in each game's guide and the contribution ledger.
-          - In an engine checkout, use `wing_describe_commands` to inspect build and export options for a project before invoking them.
+          Turn a saved game into a WeChat or Douyin Mini Game from the **发布与测试** panel. Wing includes Egret Engine 7.2.1 and 12 playable templates. Existing projects keep their engine selection.
 
-          On Windows x64, check the installer against SHA256SUMS.txt. It includes Node.js and is unsigned, so Windows may show a publisher warning. On macOS, extract the tagged source and run `npm ci --ignore-scripts` and `npm start` in Wing with Node.js 26.7.0.
+          - See what loads before the first interaction. Split later stages into packages and review a CDN plan with file sizes and hashes. Assets stay in the project until you deploy them.
+          - Check the WeChat CLI and sign-in, then request a preview. Uploading a test build is a separate action.
+          - Export a dedicated Douyin project and open it in the official tools. The native canvas now keeps title textures and aligns touch with the safe area after rotation.
+          - Try *Five Lanterns* and *Inkfeather Seven*. Both compiled and entered gameplay in Douyin DevTools 4.5.7. A tester opened both registered previews on a phone. Check controls, resume and performance on your target devices.
 
-          Wing 0.10.0 内置白鹭引擎 7.2.1 和 12 款可玩模板。可以离线试玩，复制后编辑，再导出独立网页或源码工程。已有工程保留原来的引擎选择。
+          **Windows x64** — Download the installer and verify it against `SHA256SUMS.txt`. It includes Node.js and is unsigned, so Windows may show a publisher warning.
 
-          - 在《墨羽七斩》操控新白鹭，在《云灯守望》守卫浮岛，或进入重新打磨的雾港和冰湖。3D 游戏更新了角色、场景和动作。
-          - 2D 游戏更新了美术、音效和操作反馈。素材来源见各游戏指南和贡献记录。
-          - 从引擎仓库启动时，可用 `wing_describe_commands` 查询当前工程的构建和导出选项。
+          **macOS** — Extract the tagged source. In `Wing`, run `npm ci --ignore-scripts` and `npm start` with Node.js 26.7.0.
 
-          Windows x64 安装包内置 Node.js，下载后请用 SHA256SUMS.txt 核对。安装包未签名，Windows 可能显示发布者警告。macOS 用户可解压对应标签的完整源码，用 Node.js 26.7.0 在 Wing 目录运行 `npm ci --ignore-scripts` 和 `npm start`。
+          [Mini game guide](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.1/Wing/README.md)
+
+          ## 白鹭创作工具 Egret Wing 1.0.1
+
+          打开已保存的游戏，在「发布与测试」中选择微信小游戏或抖音小游戏。Wing 内置白鹭引擎 7.2.1 和 12 款可玩模板，已有工程保留原来的引擎选择。
+
+          - 查看首次操作前加载了哪些资源，按关卡拆分后续资源包，核对 CDN 部署计划里的文件大小和哈希。资源仍随包交付，部署由开发者控制。
+          - 检查微信开发者工具命令行和登录状态，再申请预览。上传测试版本需要单独操作。
+          - 导出独立的抖音工程并在官方工具中打开。修复原生画布启动、封面贴图和旋转后的安全区触控定位。
+          - 《五行照夜》和《墨羽七斩》均在抖音开发者工具 4.5.7 中编译并进入玩法，测试者确认两款正式 AppID 预览码在手机上都能打开。请在目标设备上另行核对操作、后台恢复和性能。
+
+          **Windows x64** — 下载安装包后请用 `SHA256SUMS.txt` 核对。安装包内置 Node.js，尚未签名，Windows 可能提示发布者未知。
+
+          **macOS** — 解压该标签的源码，使用 Node.js 26.7.0，在 `Wing` 目录依次执行 `npm ci --ignore-scripts` 和 `npm start`。
+
+          [小游戏使用指南](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.1/Wing/README.zh-CN.md)
           '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title "Egret Wing $env:WING_VERSION" --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }

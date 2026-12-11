@@ -31,7 +31,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ### 5. Test a WeChat Mini Game
 
-In the source build, open **发布与测试 → 微信小游戏**. Use your own saved project or a trusted template. The test runs game code locally.
+In Wing 1.0.1, open **发布与测试 → 微信小游戏**. Use your own saved project or a trusted template. The test runs game code locally.
 
 1. **Check the layout** with **试玩与安全区**. Play the Web game in a phone or tablet viewport. Rotate, test the capsule overlay and pause or restart. Switching size reloads the game. Page storage for this preview is separate from the main stage. Dimensions and safe areas are illustrative. The LAN QR code also opens the Web game.
 2. **Check the export** with **本地预检**. No AppID or WeChat installation is needed. Wing packages the selected engine and runs `game.js` with a simulated `wx` host. Inspect startup, asset loading, touch and drawing diagnostics. Expand the report to see the largest files. Main and subpackage counts reflect uncompressed files, separate from ZIP size. A passing simulation cannot establish GPU output, upload size or device compatibility.
@@ -109,6 +109,8 @@ On Windows, Douyin DevTools 4.5.7 compiled both projects. In the IDE simulator, 
 
 For a [test account](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument), use **Preview** in the imported game window. On Windows 4.5.7, `douyinide -c Codex preview --window-id <id> --mode qrcode --file-name <file.png>` produced a separate code for each template with `testappid`. The path-based command rejected that ID. A code alone does not confirm a successful phone launch.
 
+A tester opened both projects on a phone by scanning the registered app's preview codes. This confirms launch only. Check touch, resume and frame times separately on the target device.
+
 For a registered AppID, check that the IDE and the console show the same developer account. If Preview reports `permission deny`, compare the IDE app list and the console identity before changing roles. Phone-number and Douyin sign-in can reach different accounts. Follow the [official device instructions](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/game-debug/real-machine-adjust) before binding a phone. Keep codes, links and account information out of source control.
 
 References for the independently implemented exporter include the [Douyin guide](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game), [subpackage rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic), [network rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network), [Cocos Creator resource grouping](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html) and [LayaAir startup sequence](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html).
@@ -124,7 +126,7 @@ References for the independently implemented exporter include the [Douyin guide]
 
 All 12 official templates in this checkout use the bundled Egret Engine 7.2.1 and work offline. Choosing a different engine for a template creates a personal copy. Existing projects keep their engine selection.
 
-On Windows x64, download `EgretWing-Setup-0.10.0-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 0.10.0 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
+On Windows x64, download `EgretWing-Setup-1.0.1-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.0.1 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

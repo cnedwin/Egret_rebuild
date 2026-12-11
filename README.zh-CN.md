@@ -15,7 +15,7 @@
 
 ## 快速上手
 
-**从一款游戏开始。** [下载 Windows x64 版 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v0.10.0/EgretWing-Setup-0.10.0-x64.exe)，或[从源码运行](Wing/README.zh-CN.md)。安装包未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v0.10.0/SHA256SUMS.txt)。从 12 款模板里挑一款，复制成自己的工程，试着改一条玩法规则。想了解完整游戏的实现，可以看[展示站游戏源码](https://github.com/cnedwin/PortedGamesEgret)。
+**从一款游戏开始。** [下载 Windows x64 版 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.1/EgretWing-Setup-1.0.1-x64.exe)，或[从源码运行](Wing/README.zh-CN.md)。安装包未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.1/SHA256SUMS.txt)。从 12 款模板里挑一款，复制成自己的工程，试着改一条玩法规则。想了解完整游戏的实现，可以看[展示站游戏源码](https://github.com/cnedwin/PortedGamesEgret)。
 
 **从代码开始。** 下载并解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.1/egret-first-game.zip)。使用 Node.js 26.7.0，在解压目录中运行以下命令。
 
@@ -35,7 +35,7 @@ npm start
 | 制作 2D 游戏 | 用 [`play`](knowledge-base/Cns/docs/play.md) 处理精灵、绘图、文字、输入和动画，也可以直接看[示例](examples/README.zh-CN.md)。 |
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 在 World3D 中加载 glTF 模型，设置灯光、阴影并叠加 2D 界面。 |
 | 与 AI 编码助手协作 | 让助手从 [llms.txt](llms.txt) 查找 API、参考示例并验证玩法。 |
-| 导出微信小游戏 | 参考[小游戏指南](knowledge-base/Cns/docs/wechat-minigame.md)，了解宿主接口和打包限制。 |
+| 导出微信或抖音小游戏 | 按 [Wing 使用指南](Wing/README.zh-CN.md)检查首屏资源、按关卡分包并打开对应开发者工具。微信平台限制见[宿主指南](knowledge-base/Cns/docs/wechat-minigame.md)。 |
 | 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md) 检查 Web 2D 工程，先找出不支持的 API 再转换。 |
 
 ## 白鹭原生打包方案 RSDK
@@ -49,7 +49,7 @@ npm start
 | 产品 | 版本要点 |
 | --- | --- |
 | [白鹭引擎 7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1) | 共享 2D 特效按可见内容和滤镜范围分配临时纹理，增加渲染诊断能力。 |
-| [Egret Wing 0.10.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0) | 12 款可玩模板升级到 7.2.1，支持副本编辑和离线 HTML 导出。 |
+| [Egret Wing 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1) | 内置 12 款白鹭引擎 7.2.1 模板，支持导出微信和抖音小游戏。 |
 | [RSDK 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5) | 提供原生构建工具包和 Android 16 KB 对齐检查。 |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | 提供白鹭 5 Web 2D 工程检查和迁移报告。 |
 
