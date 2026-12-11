@@ -18,10 +18,11 @@ type Trial = {
   check: string;
   sourceId: string;
   sourceScope: string;
-  state: 'pending' | 'kept' | 'rejected' | 'stale';
+  state: 'pending' | 'kept' | 'rejected' | 'tie' | 'unclear' | 'problem' | 'stale';
 };
 
 export type GeneLabData = {
+  version: string;
   quiet: boolean;
   focus: string;
   suggestions: Suggestion[];
@@ -39,12 +40,24 @@ export type GeneLabProps = {
   lab: GeneLabData;
   busy: boolean;
   onTry: (id: string) => void;
-  onAction: (action: 'hide' | 'restore' | 'learn' | 'forget' | 'keep' | 'reject', id: string) => void;
+  onAction: (
+    action: 'hide' | 'restore' | 'learn' | 'forget' | 'keep' | 'reject' | 'tie' | 'unclear' | 'problem',
+    id: string,
+    compared?: boolean
+  ) => void;
   onOriginal: (id: string, scope: string) => void;
 };
 
 type Actions = Pick<GeneLabProps, 'busy' | 'onAction'>;
-const trialState = { pending: '待核对', kept: '已选保留', rejected: '不合适', stale: '试验已失效' };
+const trialState = {
+  pending: '待核对',
+  kept: '已选保留',
+  rejected: '不合适',
+  tie: '两版差不多',
+  unclear: '没看出差异',
+  problem: '运行异常',
+  stale: '试验已失效'
+};
 
 function CopyTask({ prompt }: { prompt: string }) {
   const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready');
@@ -141,6 +154,7 @@ function TrialView({
   onAction,
   onOriginal
 }: Actions & { trial: Trial; onOriginal: GeneLabProps['onOriginal'] }) {
+  const [compared, setCompared] = useState(false);
   return (
     <div className="gene-item">
       <div className="gene-row">
@@ -163,26 +177,50 @@ function TrialView({
         <p>这次试验已失效，可切回原作重新试做。</p>
       ) : (
         <p>
-          {trial.state === 'pending'
-            ? '请先在舞台试玩。'
-            : '已记录「' + (trial.state === 'kept' ? '保留' : '不合适') + '」。'}
-          选择只记录你的判断，不代表验收通过，也不会改动原作。
+          {trial.state === 'pending' ? '请先在舞台试玩。' : '已记录「' + trialState[trial.state] + '」。'}
+          保留或不合适会调整同类作品的推荐。其他选择只记录这次试做。
         </p>
       )}
       {trial.state === 'pending' && (
         <div className="gene-actions">
+          <label className="gene-compare-check">
+            <input
+              type="checkbox"
+              checked={compared}
+              disabled={busy}
+              data-testid="gene-compared"
+              onChange={e => setCompared(e.currentTarget.checked)}
+            />
+            我已对照两版，实际体验了这条规则
+          </label>
           <button
             type="button"
             className="btn-primary"
             data-testid="gene-keep"
-            disabled={busy}
-            onClick={() => onAction('keep', trial.id)}
+            disabled={busy || !compared}
+            onClick={() => onAction('keep', trial.id, compared)}
           >
             试玩后保留
           </button>
-          <button type="button" data-testid="gene-reject" disabled={busy} onClick={() => onAction('reject', trial.id)}>
+          <button
+            type="button"
+            data-testid="gene-reject"
+            disabled={busy || !compared}
+            onClick={() => onAction('reject', trial.id, compared)}
+          >
             不合适
           </button>
+          {(['tie', 'unclear', 'problem'] as const).map(outcome => (
+            <button
+              key={outcome}
+              type="button"
+              data-testid={'gene-' + outcome}
+              disabled={busy}
+              onClick={() => onAction(outcome, trial.id)}
+            >
+              {trialState[outcome]}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -254,7 +292,9 @@ function LabBody({ lab, busy, onAction, onTry, onOriginal }: GeneLabProps) {
         </div>
       )}
       <div key={current.id} className="gene-content">
-        {current.id === 'trial' && trial && <TrialView trial={trial} {...actions} onOriginal={onOriginal} />}
+        {current.id === 'trial' && trial && (
+          <TrialView key={lab.version} trial={trial} {...actions} onOriginal={onOriginal} />
+        )}
         {current.id === 'ideas' && (
           <>
             {goals.length > 1 && (

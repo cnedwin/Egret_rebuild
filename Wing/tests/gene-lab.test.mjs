@@ -57,12 +57,17 @@ test('a trial is evidence of a change only, later edits invalidate the verdict',
   assert.ok(!notebook.affinity?.driving?.[id]);
   const changed = buildGeneLab({ ...after, notebook, sourceFiles: files('car.stop()') });
   assert.equal(changed.trial.state, 'stale');
-  assert.throws(() => applyGeneFeedback(notebook, changed, 'keep', id, changed.version));
-  const kept = applyGeneFeedback(notebook, pending, 'keep', id, pending.version);
+  assert.throws(() => applyGeneFeedback(notebook, changed, 'keep', id, changed.version, true));
+  for (const action of ['keep', 'reject']) {
+    for (const compared of [false, undefined, 'true']) {
+      assert.throws(() => applyGeneFeedback(notebook, pending, action, id, pending.version, compared));
+    }
+  }
+  const kept = applyGeneFeedback(notebook, pending, 'keep', id, pending.version, true);
   assert.equal(kept.affinity.driving[id], 1);
   const done = buildGeneLab({ ...after, notebook: kept });
   assert.equal(done.trial.state, 'kept');
-  assert.throws(() => applyGeneFeedback(kept, done, 'keep', id, done.version));
+  assert.throws(() => applyGeneFeedback(kept, done, 'keep', id, done.version, true));
   assert.ok(!JSON.stringify(kept).includes('car.'));
   assert.equal(
     gameplayDigest(input),
@@ -162,4 +167,94 @@ test('an agent explicitly reporting no change cannot claim a concurrent external
   assert.equal(trialMadeEdit({ assistantMessage: { meta: { offline: true } } }, 'a', 'b'), false);
   assert.equal(trialMadeEdit({}, 'a', 'a'), false);
   assert.equal(trialMadeEdit({}, 'a', 'b'), true);
+});
+
+const findProposal = (lab, id) => [...lab.suggestions, ...lab.alternatives].find(item => item.id === id);
+
+test('adapt a recommendation to the actual resource and the player decision', () => {
+  const action = { id: 'bird', gameGenre: 'survivors', controls: '羽闪' };
+  const base = 'function fight(enemy, actor){ actor.damage++; actor.dashCharges--; actor.dashRechargeAt=2; }';
+  const dash = buildGeneLab({ project: action, sourceFiles: files(base) });
+  const ordinary = buildGeneLab({ project: action, sourceFiles: files(base + 'function resolveDodge() {}') });
+  assert.ok(findProposal(ordinary, 'narrow-escape'));
+  const idea = findProposal(dash, 'narrow-escape');
+  assert.match(idea.prompt, /充能/);
+  assert.doesNotMatch(idea.prompt, /消耗体力|回复体力|体力回复/);
+  assert.match(idea.prompt, /生命/);
+  const after = {
+    project: { ...action, id: 'next' },
+    sourceFiles: files(base + 'function resolveFeatherDodge(r){advanceDashRecharge(r)}')
+  };
+  const lab = buildGeneLab(after);
+  assert.ok(has(lab.present, 'narrow-escape'));
+  assert.ok(!findProposal(lab, 'narrow-escape'));
+  const notebook = startGeneTrial({}, dash, idea.id, after);
+  assert.equal(buildGeneLab({ ...after, notebook }).trial.check, idea.check);
+  const turn = { id: 'board', gameGenre: 'match-cards' };
+  const moves = 'function swap(actor){actor.swapsLeft--;actor.score++;actor.turn++;}';
+  const cards = buildGeneLab({ project: turn, sourceFiles: files(moves) });
+  const task = findProposal(cards, 'combo-fever');
+  assert.match(task.prompt, /主动/);
+  assert.match(task.prompt, /思考/);
+  assert.doesNotMatch(task.prompt, /主动停顿|失误清零/);
+  assert.ok(
+    has(
+      buildGeneLab({
+        project: turn,
+        sourceFiles: files(moves + 'function frenzyReady(actor){return actor.swapCombo>=2}')
+      }).present,
+      'combo-fever'
+    )
+  );
+  assert.ok(
+    findProposal(
+      buildGeneLab({ project: turn, sourceFiles: files(moves + 'function drawFrenzyTitle(ui){ui.comboLabel++}') }),
+      'combo-fever'
+    )
+  );
+});
+
+test('a daily sign-in is not an in-round weather clock', () => {
+  const project = { id: 'market', gameGenre: 'management', controls: '合成点心' };
+  const dated = 'function checkin(s){s.day++;s.signedDays++;}';
+  const calendar = buildGeneLab({ project, sourceFiles: files(dated) });
+  assert.ok(has(calendar.blocked, 'day-weather'));
+  const active = buildGeneLab({
+    project,
+    sourceFiles: files(dated + 'function prepare(s){s.streetMs++;s.energy--;s.orders++;}')
+  });
+  assert.match(findProposal(active, 'day-weather').prompt, /合成/);
+});
+
+test('indeterminate trials guide another attempt without teaching a genre preference', () => {
+  const lab = buildGeneLab(input),
+    id = 'drift-release';
+  const after = {
+    ...input,
+    project: { ...input.project, id: 'copy' },
+    sourceFiles: files('function turn(c){ c.steer+=2; }')
+  };
+  const initial = startGeneTrial({ affinity: { driving: { [id]: 1 } } }, lab, id, after);
+  for (const action of ['tie', 'unclear', 'problem']) {
+    const pending = buildGeneLab({ ...after, notebook: initial });
+    const notebook = applyGeneFeedback(initial, pending, action, id, pending.version);
+    assert.deepEqual(notebook.affinity, initial.affinity);
+    const done = buildGeneLab({ ...after, notebook });
+    assert.equal(done.trial.state, action);
+    assert.throws(() => applyGeneFeedback(notebook, done, 'keep', id, done.version, true));
+    const orig = buildGeneLab({ ...input, notebook });
+    assert.equal(orig.comparison.state, action);
+    if (action !== 'tie') {
+      const retry = findProposal(orig, id);
+      assert.match(retry.prompt, /上次/);
+      assert.doesNotMatch(
+        findProposal(buildGeneLab({ ...input, notebook, project: { ...input.project, revision: 3 } }), id).prompt,
+        /上次/
+      );
+      assert.doesNotMatch(
+        findProposal(buildGeneLab({ ...input, notebook, project: { ...input.project, id: 'neighbor' } }), id).prompt,
+        /上次/
+      );
+    }
+  }
 });

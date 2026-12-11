@@ -268,3 +268,17 @@
   background: var(--bg-panel);
   color: var(--text-main);
 }
+
+.gene-compare-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+  cursor: pointer;
+  font-size: 12px;
+}
+.gene-compare-check input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}

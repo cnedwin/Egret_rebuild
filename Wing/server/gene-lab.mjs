@@ -98,13 +98,47 @@ function goalOf(id) {
     : Object.entries(goals).find(([, ids]) => ids.includes(id))?.[0] || '长期目标';
 }
 
-function suggestion(card, reason) {
+// Resolve the task and its comparison together. A trial must test the same decision the agent was asked to implement.
+function forProject(card, context) {
+  if (card.id === 'combo-fever' && context.turnBoard)
+    return {
+      ...card,
+      action: '只数同一回合里玩家主动完成的连续交换。达到门槛后强化下一次可选行动，自动连消不重复计数。',
+      tradeoff: '让玩家可以停下思考。换错只中断连击，不扣除已经拿到的资源。',
+      check: '比较一次交换带来的自动连消和两次主动交换。中间暂停思考，核对预览和实际结算，再试一次中断。'
+    };
+  if (card.id === 'narrow-escape' && context.chargeDash)
+    return {
+      ...card,
+      action:
+        '按现有闪避充能或冷却结算。临近命中时成功闪开，缩短部分回充时间，每次闪避最多奖励一次。单人局可用短暂慢放反馈，尊重减少动态设置。',
+      tradeoff: '空闪和提前闪避维持原有消耗。不得改动生命值、无敌窗口或引入新资源。',
+      check: '从相同充能开始，分别空闪、提前闪避和临撞闪避。比较剩余回充时间，核对生命值与重复判定。'
+    };
+  if (card.id === 'day-weather' && context.mergeMarket)
+    return {
+      ...card,
+      action: '让局内时段改变一项合成或交单取舍，用已有资源显示两种收益。经营操作可以推进时段。',
+      tradeoff: '保留首单引导和原有收益。避免让玩家等时钟，天气不能挡住格位、订单或操作。',
+      check: '在不同时段完成同一笔合成或交单，比较两次收支。试试不等时段切换能否继续经营。'
+    };
+  return card;
+}
+
+const followUps = {
+  unclear: '上次试玩没感到差异。先核对触发路径，让玩家在第一局能看见选择的后果，不要直接提高奖励。',
+  problem: '上次试玩遇到故障。先复现并修复，核对原有操作和重开。不能确认正常时保留原样。'
+};
+
+function suggestion(card, reason, retry) {
   const prompt = [
     '在试做副本里只改变一条规则「' + card.name + '」。',
     '先定位已有的操作与结算点。沿用当前角色、操作、镜头、术语和素材，把示例中的对象换成本作已有对象。若条件缺失或已有同等玩法，说明原因并保持原样。',
     card.action,
+    ...(retry ? [retry] : []),
     '留意' + card.tradeoff,
     '保留原有目标、存档、已锁定参数以及其他玩法。不要导入外部作品的代码或素材。',
+    '说明首局里能触发变化的最短路线和一组不触发的操作。新增表现优先复用已有绘制，不提高帧预算。',
     '说明修改位置与可观察的变化。请用这组操作对照原版，未实际试玩请明确标注。' + card.check
   ].join('\n');
   return { ...card, goal: goalOf(card.id), reason, prompt };
@@ -117,7 +151,7 @@ const bounded = n => Math.max(-3, Math.min(3, Number(n) || 0));
 export function buildGeneLab(input) {
   const { project, sourceFiles = [], tasteProfile = {}, notebook = {} } = input;
   const files = playableFiles(sourceFiles);
-  const { kinds, kind, gates, present: seen, anchors, meters } = evidenceFor(project, files);
+  const { kinds, kind, gates, present: seen, anchors, meters, context } = evidenceFor(project, files);
   const genre = kinds[0] || 'unknown';
   const scope = geneScope(project);
   const notes = notebook.projects?.[scope] || {};
@@ -141,7 +175,7 @@ export function buildGeneLab(input) {
     ? {
         id: record.id,
         name: trialCard.name,
-        check: trialCard.check,
+        check: record.check || forProject(trialCard, context).check,
         sourceId: record.sourceId,
         sourceScope: record.sourceScope,
         state: record.digest !== digest ? 'stale' : record.state
@@ -150,11 +184,14 @@ export function buildGeneLab(input) {
 
   function consider(item, score, reason) {
     const weight = bounded(preferences[item.id]);
+    const latest = notes.lastVariant;
+    const retry = latest?.id === item.id && latest.digest === digest ? followUps[latest.state] : undefined;
     ranked.push({
       score: score + weight * 3,
       card: suggestion(
         item,
-        reason + (weight > 0 ? ' 同类作品里你保留过这个方向。' : weight < 0 ? ' 你曾在同类作品中放弃过这个方向。' : '')
+        reason + (weight > 0 ? ' 同类作品里你保留过这个方向。' : weight < 0 ? ' 你曾在同类作品中放弃过这个方向。' : ''),
+        retry
       )
     });
   }
@@ -180,7 +217,7 @@ export function buildGeneLab(input) {
       continue;
     }
     const score = index >= 0 ? 22 - index : examples.has(id) ? 17 : gate ? 12 : 7;
-    consider(describe(id), score, gate ? gate[1] + '。' : kind + '方向。' + gene.why);
+    consider(forProject(describe(id), context), score, gate ? gate[1] + '。' : kind + '方向。' + gene.why);
   }
   for (const card of learned) {
     if (hiddenIds.has(card.id)) {
@@ -264,13 +301,14 @@ export function offeredGene(lab, id, version) {
 
 // Only store fixed vocabulary and revision hashes. Never copy source, prompts or private paths to another game.
 export function startGeneTrial(notebook, lab, id, after) {
-  offeredGene(lab, id, lab.version);
+  const proposal = offeredGene(lab, id, lab.version);
   const scope = geneScope(after.project);
   const trial = {
     id,
     sourceId: lab.sourceId,
     sourceScope: lab.scope,
     genre: lab.genre,
+    check: proposal.check,
     digest: signature(after),
     state: 'pending'
   };
@@ -284,7 +322,7 @@ export function startGeneTrial(notebook, lab, id, after) {
     }
   };
 }
-export function applyGeneFeedback(notebook, lab, action, id, version) {
+export function applyGeneFeedback(notebook, lab, action, id, version, compared = false) {
   if (!lab || lab.version !== version) throw new GeneConflict();
   const book = structuredClone(notebook);
   const notes = ((book.projects ??= {})[lab.scope] ??= {});
@@ -307,15 +345,19 @@ export function applyGeneFeedback(notebook, lab, action, id, version) {
       if (local.restored) local.restored = remove(local.restored);
     }
   } else if (
-    (action === 'keep' || action === 'reject') &&
+    ['keep', 'reject', 'tie', 'unclear', 'problem'].includes(action) &&
     lab.trial?.id === id &&
     lab.trial.state === 'pending' &&
     notes.trial?.state === 'pending'
   ) {
+    // This is the creator’s explicit comparison, never a guess based on play time or a successful build.
     const keep = action === 'keep';
-    notes.trial.state = keep ? 'kept' : 'rejected';
+    if ((keep || action === 'reject') && compared !== true) throw new GeneConflict();
+    notes.trial.state = keep ? 'kept' : action === 'reject' ? 'rejected' : action;
     const recent = book.projects[notes.trial.sourceScope]?.lastVariant;
     if (recent?.scope === lab.scope) recent.state = notes.trial.state;
+    // Exposure problems and failed builds are not votes against the mechanic.
+    if (!keep && action !== 'reject') return book;
     const weights = ((book.affinity ??= {})[notes.trial.genre] ??= {});
     weights[id] = bounded((weights[id] || 0) + (keep ? 1 : -1));
   } else throw new GeneConflict();

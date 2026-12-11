@@ -1553,10 +1553,10 @@ export async function createWingServer(options = {}) {
 
       const geneMatch = /^\/api\/projects\/([^/]+)\/gene-feedback$/.exec(pathname);
       if (geneMatch && req.method === 'POST') {
-        const { action, geneId, geneVersion } = await readBodyJson(req);
+        const { action, geneId, geneVersion, compared } = await readBodyJson(req);
         const id = geneMatch[1];
         const lab = loadProjectBundle(id)?.geneLab;
-        const book = applyGeneFeedback(memory.getGeneNotebook(), lab, action, geneId, geneVersion);
+        const book = applyGeneFeedback(memory.getGeneNotebook(), lab, action, geneId, geneVersion, compared);
         memory.saveGeneNotebook(book);
         // Retain the older profile counter for clients displaying it. Ranking uses genre-scoped feedback only.
         if (action === 'keep' && geneById(geneId)) memory.voteGene(geneId, 1);

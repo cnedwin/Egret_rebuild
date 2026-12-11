@@ -95,6 +95,19 @@ export function evidenceFor(project, files) {
   const kinds = gameKinds(project);
   const kind = types.get(kinds[0]) || '当前游戏';
   // A genre can shortlist a rule. An input, state transition or resource has to make the rule possible.
+  // Bind the example to the game's own economy. A daily login flag alone does not advance a round.
+  const chargeDash = has(/\b(?:dash|dodge)(?:charges?|rechargeat|rechargeticks|cooldown)\b/);
+  const turnBoard =
+    project.gameGenre === 'match-cards' ||
+    (has(/\b(turns?|endturn|swapsleft)\b/) && has(/\b(?:swap|swaptiles|matchtiles)\b/));
+  const inRoundClock = has(
+    /\b(?:streetms|elapsedms|roundtime|timeofday|daytime|dayphase|daycycle|weather|weatherid|season|dawn|dusk|sunset)\b/
+  );
+  const mergeMarket =
+    merge &&
+    kinds.includes('management') &&
+    has(/\b(?:orders?|deliver|sales?|sell|revenue|production|stock|inventory)\b/);
+  const context = { chargeDash, turnBoard, mergeMarket };
   const gates = {
     'drift-release': [drift, '已有可持续的漂移操作', '需要玩家能决定何时松开漂移'],
     'merge-buffer': [
@@ -162,15 +175,22 @@ export function evidenceFor(project, files) {
     'score-rank': [has(/score|points/), '已有计分', '需要可比较的分数'],
     'combo-fever': [has(/hit|score|streak|combo/), '有连续操作的计分或命中事件', '需要计分或连续命中'],
     'day-weather': [
-      has(/weather|daytime|dayindex|daycount|season|dawn|dusk|sunset|\bday\b/),
-      '有时段或环境变化',
-      '尚未找到时间或天气循环'
+      inRoundClock || (!kinds.includes('management') && has(/dayindex|daycount|\bday\b/)),
+      '有局内时段或环境变化',
+      '需要能在游戏中改变决策的时段，单有签到日期还不够'
     ]
   };
   const present = {
     'drift-release': both(/drift/, /boost|nitro/) && has(/drifttier|driftcharge|charge|boosts|boosttime/),
     'jump-grace': has(/coyote/) && has(/jumpbuffer/),
-    'narrow-escape': has(/perfectdodge|nearmiss|justdodge/) && dodge,
+    'narrow-escape':
+      dodge &&
+      (has(/perfectdodge|nearmiss|justdodge/) ||
+        (chargeDash &&
+          both(
+            /\b(?:resolve\w*dodge|perfectdash|tryperfectdash)\b/,
+            /\b(?:advancedashrecharge|refunddash|dashrefund)\b/
+          ))),
     'merge-buffer': has(/mergequeue|mergebuffer|reservebucket/),
     'district-focus': has(/specialization|districtfocus/),
     'lane-delay': has(/gatecooldown|closegate|gatedelay/),
@@ -187,7 +207,9 @@ export function evidenceFor(project, files) {
         /opendraft|draftpick|pickart|draftinput|rewardchoices|rewardoptions|formchoices|offeredforms|draftoffers|pickreward|upgradechoices/
       ) ||
       (both(/\boffers\b/, /\brewards\b/) && has(/pick|choice/)),
-    'combo-fever': has(/fever|combotime/) && has(/combo/),
+    'combo-fever':
+      (has(/fever|combotime/) && has(/combo/)) ||
+      both(/\bfrenzy(?:ready|bonus|active)\b/, /\b(?:swapcombo|combo|combocount|streak)\b/),
     'ricochet-chain': has(/bouncecount|ricochet|bouncecombo/),
     telegraphs: has(
       /telegraph|foeintent|bossintent|begintell|telltimer|warningtime|tellwidth|pulsetell|bosstell|drawforecast/
@@ -220,5 +242,5 @@ export function evidenceFor(project, files) {
   }
   if (/羽闪|闪步|闪避|闪身|翻滚|dodge/i.test(controls)) anchors.add('narrow-escape');
   if (/交卷|提交答案|核对线索|submit answers/i.test(controls)) anchors.add('partial-verdict');
-  return { kinds, kind, gates, present, anchors, meters };
+  return { kinds, kind, gates, present, anchors, meters, context };
 }

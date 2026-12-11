@@ -2,10 +2,10 @@
   "date": "2026-12-11",
   "en": {
     "title": "Try a gameplay change on a separate Wing project",
-    "body": "Filter suggestions by the decision you want to improve. Inspect requirements, save reusable event and reward patterns locally, and compare a trial with the original before recording your preference."
+    "body": "Filter suggestions by the decision you want to improve. Inspect requirements, save reusable event and reward patterns locally, and compare a trial with the original. Only an explicit verdict after a comparison changes your preferences. Ties, unclear differences and runtime problems stay separate."
   },
   "zh": {
     "title": "Wing 玩法基因支持在独立副本里试做",
-    "body": "按想改善的体验筛选建议，核对前提和取舍，把操作与结果的组合提炼到本机。原作和副本可来回试玩，选择保留或不合适后再更新偏好。"
+    "body": "按想改善的体验筛选建议，核对前提和取舍，把操作与结果的组合提炼到本机。原作和副本可来回试玩，确认实际体验后，选择保留或不合适才更新偏好。平局、差异不明显和运行异常单独记录。"
   }
 }

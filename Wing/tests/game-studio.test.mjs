@@ -806,7 +806,10 @@ test('the gene lab tries a change on a separate copy and counts only the first k
   assert.equal((await wing.call(original + '/iterate', request)).status, 409);
   assert.equal(await votes(), 0);
 
-  const keep = geneVersion => wing.call(`${copy}/gene-feedback`, { action: 'keep', geneId, geneVersion });
+  const keep = (geneVersion, compared = true) =>
+    wing.call(`${copy}/gene-feedback`, { action: 'keep', geneId, geneVersion, compared });
+  assert.equal((await keep(pending.version, false)).status, 409);
+  assert.equal(await votes(), 0);
   assert.equal((await keep(`stale-${pending.version}`)).status, 409);
   assert.equal(await votes(), 0);
   const kept = await keep(pending.version);

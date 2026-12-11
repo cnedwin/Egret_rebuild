@@ -2339,14 +2339,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [editTool, previewOrigin]);
 
-  async function handleGeneFeedback(action: string, geneId: string) {
+  async function handleGeneFeedback(action: string, geneId: string, compared?: boolean) {
     if (!activeId || projectBusy || bundle?.project.id !== activeId) return;
     setGeneBusy(true);
     try {
       const res = await fetch('/api/projects/' + encodeURIComponent(activeId) + '/gene-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, geneId, geneVersion: bundle.geneLab.version })
+        body: JSON.stringify({ action, geneId, geneVersion: bundle.geneLab.version, compared })
       });
       const data = await res.json();
       if (activeIdRef.current !== activeId) return;
