@@ -202,7 +202,8 @@ test("the engine's declarations travel with a project's source but are not among
     })
   );
   for (const name of ['egret2d.d.ts', 'egret2d.ambient.d.ts', 'egret3d.d.ts', 'egret3d.ambient.d.ts']) {
-    assert.ok(zip['types/egret/' + name], name);
+    const original = fs.readFileSync(path.join(wingDir, 'vendor', name.slice(0, 7), name));
+    assert.ok(original.equals(zip['types/egret/' + name]), name);
   }
 });
 

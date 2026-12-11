@@ -1,6 +1,6 @@
 {
   "name": "@egret/wing",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Egret Wing — AI-Native All-in-One Game Creation Studio for Egret Engine 7",
   "license": "Apache-2.0",
   "type": "module",

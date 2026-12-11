@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // Keep the CLI on Wing's loopback API. Only an explicit --open may ask Wing to start the IDE.
 const usage = [

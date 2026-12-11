@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { PACKAGES_TSCONFIG } from './engine-packer.mjs';
 
 const WING_DIR = path.resolve(import.meta.dirname, '..');
@@ -857,7 +858,15 @@ export class EngineVersions {
     const dest = path.join(nodeModules, ...name.split('/'));
     if (!isRelease(wanted))
       throw new EngineError('ENGINE_DEPENDENCY', `引擎要的 ${name}@${wanted} 不是确定的版本，Wing 不会替它挑选`);
-    const own = path.join(this.wingDir, 'node_modules', ...name.split('/'));
+    let own = path.join(this.wingDir, 'node_modules', ...name.split('/'));
+    // robust-predicates exports its root index.js. npm may hoist our pinned copy to the consumer.
+    if (this.wingDir === WING_DIR && name === 'robust-predicates' && !fs.existsSync(own)) {
+      try {
+        own = path.dirname(fileURLToPath(import.meta.resolve('robust-predicates')));
+      } catch (error) {
+        if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+      }
+    }
     if (readJson(path.join(own, 'package.json'))?.version === wanted) {
       fs.cpSync(own, dest, { recursive: true });
       return { version: wanted, from: 'wing' };

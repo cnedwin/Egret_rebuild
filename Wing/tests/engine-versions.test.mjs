@@ -21,6 +21,7 @@ import {
   newestReleases,
   projectEngineVersion
 } from '../server/engine-versions.mjs';
+import { verifyDesktopEngine } from '../scripts/verify-desktop-engine.mjs';
 import { engineGuideSection } from '../server/agent-orchestrator.mjs';
 import { STUDIO_ENTRIES, WING_ENGINE_EXPORTS } from '../server/engine-packer.mjs';
 import { FEATURED_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
@@ -65,7 +66,8 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.2.1');
+  assert.equal(version, '7.2.2');
+  verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
     const dir = path.join(wingDir, 'vendor', base);
@@ -78,6 +80,8 @@ test('the official games, offline previews, exports and types use the same Studi
     }
     for (const suffix of ['.d.ts', '.ambient.d.ts']) assert.ok(fs.statSync(path.join(dir, base + suffix)).size > 0);
   }
+  assert.equal(FEATURED_TEMPLATE_IDS.length, 12);
+  assert.equal(new Set(FEATURED_TEMPLATE_IDS).size, 12);
   for (const id of FEATURED_TEMPLATE_IDS) {
     const meta = JSON.parse(fs.readFileSync(path.join(wingDir, 'games', id, 'wing.project.json'), 'utf8'));
     assert.equal(meta.engineVersion, version, id);

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Wing 1.0.3 updates the desktop studio to Egret Engine 7.2.2",
+    "body": "Wing 1.0.3 ships Egret Engine 7.2.2 with all 12 offline templates. Restoring a project snapshot recovers its TypeScript modules, and multiple actors using the same 2D art slot follow changes to that slot."
+  },
+  "zh": {
+    "title": "Wing 1.0.3 桌面版内置白鹭引擎 7.2.2",
+    "body": "Wing 1.0.3 为 12 款离线模板内置白鹭引擎 7.2.2。恢复工程快照时会还原其中的 TypeScript 模块，同一个 2D 素材槽位的多个角色也会一起响应换图。"
+  }
+}

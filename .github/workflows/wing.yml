@@ -72,18 +72,33 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Build the standalone installer
+      - name: Select the installer for acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "WING_VERSION=$version" >> $env:GITHUB_ENV
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             if ($env:GITHUB_REF_NAME -ne "wing-v$version") { throw "Wing tag does not match package version $version" }
             git merge-base --is-ancestor HEAD origin/main
             if ($LASTEXITCODE) { throw 'Wing release source must be on main' }
+            $env:WING_VERSION = $version
+            $setup = node --input-type=module -e "import { verifyEngineRelease, publishedInstaller } from './scripts/verify-desktop-engine.mjs'; await verifyEngineRelease(); const file = await publishedInstaller(process.env.WING_VERSION, process.env.GITHUB_SHA, process.env.RUNNER_TEMP); if (file) console.log(file)"
+            if ($LASTEXITCODE) { throw 'Could not verify the engine release or published Wing installer' }
+            if ($setup) {
+              "WING_SETUP=$setup" >> $env:GITHUB_ENV
+              "WING_EXISTING_RELEASE=true" >> $env:GITHUB_ENV
+            }
           }
+      - name: Build the standalone installer
+        if: env.WING_EXISTING_RELEASE != 'true'
+        run: |
+          $version = $env:WING_VERSION
+          npm run build
+          if ($LASTEXITCODE) { throw 'Wing frontend build failed' }
           npm run build:desktop
           if ($LASTEXITCODE) { throw 'Wing desktop build failed' }
           $setup = (Resolve-Path "release/EgretWing-Setup-$version-x64.exe").Path
-          "WING_VERSION=$version" >> $env:GITHUB_ENV
           "WING_SETUP=$setup" >> $env:GITHUB_ENV
       - name: Install into an empty folder and create and export a game
         run: |
@@ -93,12 +108,15 @@ jobs:
           $env:WING_INSTALLED = $install
           node --input-type=module -e "import { verifyInstalledTemplates } from './scripts/build-desktop.mjs'; console.log(verifyInstalledTemplates(process.env.WING_INSTALLED, process.env.WING_SETUP), 'installed files verified')"
           if ($LASTEXITCODE) { throw 'Installed Wing templates or installer size differ' }
+          node --input-type=module -e "import { verifyDesktopEngine } from './scripts/verify-desktop-engine.mjs'; console.log(verifyDesktopEngine(process.env.WING_INSTALLED, '7.2.2', true))"
+          if ($LASTEXITCODE) { throw 'Installed engine files differ from the Studio build' }
           $env:EGRET_WING_HOME = Join-Path $env:RUNNER_TEMP 'wing-acceptance-home'
           $check = @'
           import assert from 'node:assert/strict';
           import fs from 'node:fs';
           import { unzipSync } from 'fflate';
           import { createWingServer } from './server/index.mjs';
+          import { OFFICIAL_TEMPLATE_IDS } from './server/workspace-manager.mjs';
           import { builtinEngineVersion } from './server/engine-versions.mjs';
 
           try {
@@ -107,7 +125,7 @@ jobs:
             assert.equal(process.version, 'v' + manifest.engines.node);
             assert.equal(process.arch, 'x64');
             assert.ok(fs.statSync('EgretWing.exe').size > 0);
-            const engineVersion = '7.2.1';
+            const engineVersion = '7.2.2';
             assert.equal(builtinEngineVersion(), engineVersion);
             for (const mode of ['2d', '3d']) {
               const vendor = JSON.parse(fs.readFileSync('vendor/egret' + mode + '/package.json', 'utf8'));
@@ -115,6 +133,7 @@ jobs:
             }
             const games = fs.readdirSync('games', { withFileTypes: true }).filter(item => item.isDirectory());
             assert.equal(games.length, 12);
+            assert.deepEqual(games.map(game => game.name).sort(), [...OFFICIAL_TEMPLATE_IDS].sort());
             for (const { name } of games) {
               const game = JSON.parse(fs.readFileSync('games/' + name + '/wing.project.json', 'utf8'));
               assert.equal(game.engine, 'builtin', name);
@@ -128,6 +147,7 @@ jobs:
               assert.match(await page.text(), /<div id="root">/);
               // A 2D template, and the 3D template Wing opens on, each exported with the engine file it plays on.
               for (const [template, engine] of [['five-lanterns', 'egret2d.mjs'], ['inkfeather-seven', 'egret3d.mjs']]) {
+                const originalMeta = fs.readFileSync('games/' + template + '/wing.project.json');
                 const fork = await fetch(app.url + '/api/projects/' + template + '/fork', { method: 'POST' });
                 assert.equal(fork.status, 200);
                 const { project } = await fork.json();
@@ -143,10 +163,35 @@ jobs:
                 const exported = await fetch(app.url + '/api/projects/' + project.id + '/export/source.zip');
                 assert.equal(exported.status, 200);
                 const files = unzipSync(new Uint8Array(await exported.arrayBuffer()));
-                assert.ok(files['vendor/egret/NOTICE']);
+                const notices = ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE'];
+                const archiveFile = (zip, entry, source) => {
+                  assert.ok(zip[entry], entry);
+                  assert.ok(fs.readFileSync(source).equals(zip[entry]), entry);
+                };
+                for (const name of [...notices, 'llms.txt']) archiveFile(files, 'vendor/egret/' + name, 'vendor/egret2d/' + name);
+                archiveFile(files, 'types/egret7-wing.d.ts', 'server/project-types/egret7-wing.d.ts');
+                archiveFile(files, 'runtime/wing-sdk.mjs', 'public/runtime/wing-sdk.mjs');
+                for (const base of ['egret2d', 'egret3d']) {
+                  for (const suffix of ['.d.ts', '.ambient.d.ts']) {
+                    archiveFile(files, 'types/egret/' + base + suffix, 'vendor/' + base + '/' + base + suffix);
+                  }
+                }
+                for (const folder of ['src', 'tests']) {
+                  const original = 'games/' + template + '/' + folder;
+                  const names = fs.readdirSync(original, { recursive: true }).filter(name => fs.statSync(original + '/' + name).isFile());
+                  assert.ok(names.length > 0, original);
+                  for (const name of names) archiveFile(files, folder + '/' + name.replaceAll('\\', '/'), original + '/' + name);
+                }
                 const code = new TextDecoder().decode(files['vendor/egret/' + engine]);
                 assert.ok(code.startsWith('/*! Egret engine ' + engineVersion + ','), engine);
                 assert.ok(fs.readFileSync('vendor/' + engine.split('.')[0] + '/' + engine).equals(files['vendor/egret/' + engine]));
+                const copy = JSON.parse(Buffer.from(files['wing.project.json']));
+                assert.equal(copy.id, project.id);
+                assert.equal(copy.forkedFrom, template);
+                assert.equal(copy.isTemplate, false);
+                assert.equal(copy.engineVersion, engineVersion);
+                assert.ok(originalMeta.equals(fs.readFileSync('games/' + template + '/wing.project.json')));
+                archiveFile(files, 'design.md', 'games/' + template + '/design.zh-CN.md');
                 // Exercise both export adapters from the installed files without a platform login or upload.
                 for (const target of ['wechat', 'douyin']) {
                   const response = await fetch(app.url + '/api/projects/' + project.id + '/export/' + target + '-minigame.zip');
@@ -156,6 +201,9 @@ jobs:
                   assert.equal(json('project.config.json').appid, target === 'wechat' ? 'touristappid' : 'testappid');
                   assert.ok(archive['game.js']?.length && archive['vendor/egret.js']?.length);
                   const groups = json('game.json')[target === 'wechat' ? 'subpackages' : 'subPackages'];
+                  assert.equal(json('subpackages/assets/manifest.json').engine, engineVersion);
+                  assert.ok(Buffer.from(archive['vendor/egret.js']).toString('utf8', 0, 96).startsWith('/*! Egret engine ' + engineVersion + ','));
+                  for (const name of notices) archiveFile(archive, 'vendor/egret/' + name, 'vendor/egret2d/' + name);
                   assert.ok(groups.length > 0);
                   for (const group of groups) assert.ok(archive[group.root.replace(/\/$/, '') + '/game.js']?.length);
                   console.log(template, target, groups.length, 'subpackages verified');
@@ -189,60 +237,39 @@ jobs:
           if ($LASTEXITCODE -or $tagged -ne $commit) { throw 'Wing release tag identity differs from the installed source' }
           $setupName = Split-Path $env:WING_SETUP -Leaf
           $checksum = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
-          $existing = gh api "repos/$repo/releases/tags/$tag" 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $release = $existing | ConvertFrom-Json
-            $asset = @($release.assets | Where-Object name -eq $setupName)
-            $receipt = @($release.assets | Where-Object name -eq 'SHA256SUMS.txt')
-            if ($release.draft -or $release.prerelease -or $release.assets.Count -ne 2 -or $asset.Count -ne 1 -or $receipt.Count -ne 1) {
-              throw 'Existing Wing release has a different status or asset list'
-            }
-            gh release download $tag --repo $repo --pattern "$setupName" --pattern 'SHA256SUMS.txt' --dir $env:RUNNER_TEMP
-            if ($LASTEXITCODE) { throw 'Could not verify the existing Wing release assets' }
-            $savedHash = (Get-FileHash (Join-Path $env:RUNNER_TEMP $setupName) -Algorithm SHA256).Hash.ToLowerInvariant()
-            $receiptHash = (Get-FileHash $checksum -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($asset[0].digest -ne "sha256:$savedHash" -or $receipt[0].digest -ne "sha256:$receiptHash") {
-              throw 'Existing Wing release assets differ from GitHub digests'
-            }
-            if ((Get-Content $checksum -Raw).Trim() -ne "$savedHash  $setupName") {
-              throw 'Existing Wing release asset differs from its recorded checksum'
-            }
-            Write-Output "Wing release for $tag is already published with verified assets"
+          if ($env:WING_EXISTING_RELEASE -eq 'true') {
+            Write-Output "Published installer for $tag passed installation and export acceptance"
             exit 0
           }
           $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $setupName" | Set-Content -Encoding ascii $checksum
           @'
-          ## Egret Wing 1.0.2
+          ## Egret Wing 1.0.3
 
-          **Try one new rule without losing your original.** Open a saved game, go to **对话 → 玩法基因** and pick the decision you want to improve. Each suggestion explains what the game needs, what the player gains or risks, and how to test the change.
+          Wing 1.0.3 ships Egret Engine 7.2.2 with all 12 offline templates. Restoring a project snapshot recovers its TypeScript modules, and multiple actors using the same 2D art slot follow changes to that slot.
 
-          - Choose **在副本试做** to let your configured coding agent edit a separate copy. Switch between both games and try the same move. Saves and random seeds remain independent.
-          - Save a reusable interaction locally for another project. Wing checks the new project for missing requirements and rules it already implements.
-          - Only a confirmed comparison followed by a keep or reject changes your local genre preferences. Ties, unclear differences and runtime problems stay separate.
+          On Windows x64, download `EgretWing-Setup-1.0.3-x64.exe` and verify its SHA-256 against `SHA256SUMS.txt`. The installer includes Node.js and is unsigned. On macOS, open the tagged source with Node.js 26.7.0 and run `npm ci --ignore-scripts` and `npm start` in `Wing`.
 
-          The Windows package includes Egret Engine 7.2.1, 12 templates and WeChat and Douyin Mini Game exports. Browsing and extracting patterns work offline. Editing a copy requires a configured coding agent.
+          [Wing setup](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.3/Wing/README.md)
 
-          **Windows x64** — Download `EgretWing-Setup-1.0.2-x64.exe` and check it against `SHA256SUMS.txt`. The installer includes Node.js and is unsigned. Windows may show a publisher warning.
+          ## 白鹭创作工具 Egret Wing 1.0.3
 
-          **macOS** — Extract the tagged source, enter `Wing` and run `npm ci --ignore-scripts` followed by `npm start` with Node.js 26.7.0.
+          Wing 1.0.3 为 12 款离线模板内置白鹭引擎 7.2.2。恢复工程快照时会还原其中的 TypeScript 模块，同一个 2D 素材槽位的多个角色也会一起响应换图。
 
-          [Gameplay guide](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/docs/GAMEPLAY-GENES.md) · [Wing setup](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/README.md)
+          Windows x64 用户下载 `EgretWing-Setup-1.0.3-x64.exe`，用 `SHA256SUMS.txt` 核对 SHA-256。安装包内置 Node.js，尚未签名。macOS 用户使用 Node.js 26.7.0，在标签源码的 `Wing` 目录依次运行 `npm ci --ignore-scripts` 和 `npm start`。
 
-          ## 白鹭创作工具 Egret Wing 1.0.2
-
-          **试一条新规则，保留原作。** 打开已保存的游戏，在「对话 → 玩法基因」里选择想改善的体验。每条建议都会说明需要哪些条件、玩家有什么取舍，以及怎样判断改动是否有用。
-
-          - 选择「在副本试做」，让已配置的编程 Agent 在独立副本里修改。随时切回原作，试试同一个操作。两版不自动同步存档或随机种子。
-          - 将游戏中的玩法提炼到本机，在另一款作品里复用。Wing 会核对必要条件，也会检查新工程是否已有类似机制。
-          - 只有确认体验过两版，再选择「试玩后保留」或「不合适」，才会改变本机同类游戏的推荐偏好。两版差不多、没看出差异和运行异常单独记录。
-
-          Windows 安装包内置白鹭引擎 7.2.1 和 12 款模板，支持微信和抖音小游戏导出。离线时可浏览和提炼玩法，自动修改副本需配置编程 Agent。
-
-          **Windows x64** — 下载 `EgretWing-Setup-1.0.2-x64.exe`，用 `SHA256SUMS.txt` 核对。安装包内置 Node.js，尚未签名，Windows 可能提示发布者未知。
-
-          **macOS** — 解压该标签的源码，使用 Node.js 26.7.0，在 `Wing` 目录依次执行 `npm ci --ignore-scripts` 和 `npm start`。
-
-          [玩法基因指南](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [Wing 使用说明](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.2/Wing/README.zh-CN.md)
+          [Wing 使用说明](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.3/Wing/README.zh-CN.md)
           '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title "Egret Wing $env:WING_VERSION" --notes-file -
           if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }
+
+  github-package:
+    name: Wing registry packages
+    needs: windows-installer
+    if: github.repository == 'cnedwin/Egret_rebuild' && github.ref_type == 'tag' && startsWith(github.ref_name, 'wing-v')
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/wing-packages.yml
+    with:
+      tag: ${{ github.ref_name }}
+      source_commit: ${{ github.sha }}
