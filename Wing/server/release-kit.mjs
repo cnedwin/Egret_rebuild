@@ -474,7 +474,7 @@ export function releaseProblems(release, icon, facts = {}) {
         text:
           host === 'wechat'
             ? '没填微信 AppID：touristappid 仅用于本地预检。请填写小游戏测试号或正式 AppID 以使用开发者工具。'
-            : `没填${label} AppID：testappid 仅供本地调试。扫码前请在抖音开发者工具核对账号与 AppID。`
+            : `没填${label} AppID：testappid 可在抖音开发者工具的小游戏窗口预览或调试。上传版本需要有权限的小游戏 AppID。`
       });
     } else if (host === 'douyin' && !douyinGameId(ids.appId)) {
       problems.push({ target: host, text: '请核对抖音小游戏 AppID，通常为 tt 加 16 或 18 位小写十六进制字符。' });

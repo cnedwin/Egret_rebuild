@@ -99,12 +99,18 @@ node bin/wing-douyin.mjs inkfeather-seven --build
 node bin/wing-douyin.mjs five-lanterns --open
 ```
 
-- **宿主和工程。** 抖音产物只使用 `tt`。先保留首个画布用于上屏，再加载引擎，按宿主能力接入触控、音频、存档、前后台切换、分享与激励视频。抖音 AppID 和广告位在发布面板单独填写。未配置广告位时沿用本地直接发奖逻辑。`testappid` 只用于本地开发，客户端不得存放密钥。
+- **宿主和工程。** 抖音产物只使用 `tt`。先保留首个画布用于上屏，再加载引擎，按宿主能力接入触控、音频、存档、前后台切换、分享与激励视频。抖音 AppID 和广告位在发布面板单独填写。未配置广告位时沿用本地直接发奖逻辑。`testappid` 仅用于预览和调试，客户端不得存放密钥。
 - **加载。** 沿用上文的首屏识别规则。需要指定资源归属时，在 `wing.project.json` 旁添加同格式的 `douyin.loading.json`。抖音构建不读取微信分包配置。启动时用 `tt.loadSubpackage` 加载首屏组，关卡资源首次使用时再加载。《墨羽七斩》的抖音专用入口可调用 `await GameGlobal.WingDouyin.preloadStage('arena')`，切场前处理失败和重试。每个分包目录在 `game.json.subPackages` 中声明，各有独立的 `game.js`。
 - **包体与域名。** 按原始字节估算，主包 4 MiB、单个分包 20 MiB、总包 20 MiB。未分包时总包 20 MiB。实际编译体积和扩展额度以抖音开发者工具为准。可下载带哈希的 CDN 计划，资源仍保留在包内。下载白名单填写 HTTPS 域名，去掉端口和路径，另行核对请求域名。Wing 不会上传文件或改写加载地址。
 - **真机检查。** 安装[抖音开发者工具](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/developer-instrument-update-and-download)。Windows 的 `--open` 会检查工具路径和签名，`OPEN_REQUESTED` 只表示已发出请求，无法确认导入结果。其他系统或无法验证签名时，选择「小游戏」导入生成目录。核对 AppID、账号与域名白名单，在工具内点「预览」，用有权限的手机扫码，检查首次操作、切关、切后台恢复和断网重试。官方编译、真机画面和发布审核均需单独验证。
 
 2026-12-11 本地模拟中，12 款模板均完成启动。《五行照夜》和《墨羽七斩》在首次触控前各加载 1 个启动分包，随后预检器单独探测其余 4 个分包。含主包的预计首载分别为 7.86 和 4.62 MiB。估算未计入压缩、网络延迟和设备性能。
+
+Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟器中，《五行照夜》点「起行」进入炉桥棋盘，《墨羽七斩》点「入岛」进入 3D 实战。另用带日志的副本确认场景分别由 `title` 切换至 `battle` 和 `arena`。复跑时检查两款游戏的封面图、竖屏暂停按钮与胶囊的间距，以及横屏画面和操作区是否居中。
+
+使用[测试号](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/mini-app-developer-instrument)时，在导入的小游戏窗口中点「预览」。Windows 4.5.7 实测，`douyinide -c Codex preview --window-id <id> --mode qrcode --file-name <file.png>` 可以用 `testappid` 分别生成两款游戏的预览码。按路径预览时，同一测试号被拒绝。出码后仍需扫码核对手机上的实际画面和操作。
+
+使用已注册的小游戏 AppID 时，确认开发者工具和开放平台控制台显示的是同一开发者账号。若预览返回 `permission deny`，先比对工具里的应用列表和控制台身份，再决定是否需要调整权限。手机号登录与抖音扫码可能对应不同的账号。绑定手机前请核对[官方调试说明](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/game-debug/real-machine-adjust)。预览码、链接和账号信息均不入库。
 
 独立实现时参考了[抖音开发指南](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)、[分包加载](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic)、[网络规则](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network)、[Cocos Creator 的资源分组](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html)和 [LayaAir 的启动顺序](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html)。
 

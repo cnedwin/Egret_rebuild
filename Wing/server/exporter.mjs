@@ -479,19 +479,81 @@ function wechatRealm(root, api, key) {
   ]) {
     if (typeof root[key] === 'function') host[key] = root[key].bind(root);
   }
+  if (key === 'tt') {
+    // The simulator exposes a Window-only queueMicrotask through its game global.
+    host.queueMicrotask = callback => Promise.resolve().then(callback);
+    host.__WING_NATIVE_CANVASES__ = new WeakMap();
+  }
   host.globalThis = host;
   return host;
 }
 
-function scopedWechatScript(source, scope) {
+function scopedWechatScript(source, scope, platform) {
+  // The IDE's ambient OffscreenCanvas rejects host ImageBitmaps.
+  // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
+    (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
     'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
 }
 
-function wechatCanvasHost(api, resolve, image) {
+function wechatCanvasHost(api, resolve, image, host) {
+  // Douyin's native canvas keeps its context cache on its prototype. Its
+  // simulator also checks the original receiver and canvas identity on draw.
+  // Decorate a separate surface, leaving the host object and its GL context intact.
+  function douyinSurface(native) {
+    const surface = Object.create({
+      get width() {
+        return native.width;
+      },
+      set width(value) {
+        native.width = value;
+      },
+      get height() {
+        return native.height;
+      },
+      set height(value) {
+        native.height = value;
+      }
+    });
+    host.__WING_NATIVE_CANVASES__.set(surface, native);
+    for (const key of ['requestAnimationFrame', 'cancelAnimationFrame']) {
+      if (typeof native[key] === 'function') surface[key] = native[key].bind(native);
+    }
+    const contexts = new WeakMap();
+    surface.getContext = (type, attrs) => {
+      const context = native.getContext(type, attrs);
+      if (!context) return context;
+      if (contexts.has(context)) return contexts.get(context);
+      // Keep only adapter overrides and bound methods on the facade. Native
+      // accessors (e.g. drawingBufferWidth) still see the live host context.
+      const view = new Proxy(
+        { canvas: surface },
+        {
+          get(local, key) {
+            if (Object.prototype.hasOwnProperty.call(local, key)) return local[key];
+            const value = context[key];
+            if (typeof value !== 'function') return value;
+            return (local[key] = value.bind(context));
+          },
+          set(local, key, value) {
+            if (key === 'canvas' || typeof value === 'function') local[key] = value;
+            else context[key] = value;
+            return true;
+          },
+          has(local, key) {
+            return key in local || key in context;
+          }
+        }
+      );
+      contexts.set(context, view);
+      return view;
+    };
+    return surface;
+  }
   function createCanvas() {
     const canvas = api.createCanvas();
+    if (host.__WING_NATIVE_CANVASES__) return douyinSurface(canvas);
     for (const key of ['getContext', 'requestAnimationFrame', 'cancelAnimationFrame']) {
       if (!Object.prototype.hasOwnProperty.call(canvas, key) && typeof canvas[key] === 'function') {
         Object.defineProperty(canvas, key, { value: canvas[key].bind(canvas), writable: true, configurable: true });
@@ -637,6 +699,9 @@ function installWechatHost(is3d, resolve) {
               if (!args[last]._img) throw Error('Closed WeChat ImageBitmap');
               args[last] = args[last]._img;
             }
+            if (args.length === arity || args.length === 9) {
+              args[last] = host.__WING_NATIVE_CANVASES__?.get(args[last]) ?? args[last];
+            }
             return upload(...args);
           };
         }
@@ -666,7 +731,10 @@ function installWechatHost(is3d, resolve) {
         }
         if (typeof ctx.drawImage !== 'function') return ctx;
         const draw = ctx.drawImage.bind(ctx);
-        ctx.drawImage = (image, ...args) => draw(image?._img ?? image, ...args);
+        ctx.drawImage = (image, ...args) => {
+          const source = image instanceof host.ImageBitmap ? image._img : image;
+          return draw(host.__WING_NATIVE_CANVASES__?.get(source) ?? source, ...args);
+        };
         ctx.getContextAttributes ??= () => ({});
       }
       return ctx;
@@ -707,6 +775,17 @@ function installWechatHost(is3d, resolve) {
       Math.max(1, width - safe.left - safe.right) / hud.width,
       Math.max(1, height - top - safe.bottom) / hud.height
     );
+    // For a wide Douyin viewport, fitting beside the menu can preserve
+    // more game area than reserving the full band above the playfield.
+    if (host.__WING_NATIVE_CANVASES__ && width > height && Number.isFinite(capsule?.left)) {
+      const inset = Math.max(safe.left, safe.right, width - capsule.left);
+      const beside = Math.min((width - 2 * inset) / hud.width, (height - safe.top - safe.bottom) / hud.height);
+      if (beside > scale) {
+        const w = hud.width * beside,
+          h = hud.height * beside;
+        return new host.DOMRectReadOnly((width - w) / 2, safe.top + (height - safe.top - safe.bottom - h) / 2, w, h);
+      }
+    }
     const w = hud.width * scale,
       h = hud.height * scale;
     return new host.DOMRectReadOnly(
@@ -776,6 +855,10 @@ function installWechatHost(is3d, resolve) {
       const box = fit(layers[layers.length - 1]);
       const sx = screen.width / width,
         sy = screen.height / height;
+      if (host.__WING_NATIVE_CANVASES__ && composite.fillRect) {
+        composite.fillStyle = '#101820';
+        composite.fillRect(0, 0, screen.width, screen.height);
+      }
       for (const layer of layers) composite.drawImage(layer, box.x * sx, box.y * sy, box.width * sx, box.height * sy);
     });
 }
@@ -886,7 +969,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const weappSlotMap = bakedAtlas.slotMap ?? {};
   const adapter = generateEgret7WeappAdapterJs(platform);
   files['egret7-weapp-adapter.js'] = strToU8(
-    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve);\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
+    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve);\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
@@ -994,12 +1077,12 @@ try {
       const source = Buffer.from(files[name]).toString('utf8');
       // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
       const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
-      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope));
+      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope, platform));
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");
     // Preserve the explicit adapter require and version header before generated helpers.
-    files['game.js'] = strToU8(scopedWechatScript(entry.slice(start), scope));
+    files['game.js'] = strToU8(scopedWechatScript(entry.slice(start), scope, platform));
 
     // DevTools can compile an unmodified browser UMD yet the preview service
     // rejects its class fields. Lower the exported copies after all shims are in
@@ -1056,7 +1139,7 @@ try {
       `2. 首屏就绪后，后续分包按资源访问加载。全部资源目录（${bakedAtlas.subpackages.map(part => part.root).join('、')}），请在开发者工具中核对实际包体大小。`,
       wechat && (!ids.appId || ids.appId === 'touristappid')
         ? '3. touristappid 仅为本地预检占位符。请先在 Wing 发布面板填写小游戏测试 AppID 或正式 AppID，再导入微信开发者工具。'
-        : `3. AppID：${ids.appId || 'testappid（本地调试，真机预览前请在抖音开发者工具核对账号权限）'}。`,
+        : `3. AppID：${ids.appId || 'testappid（在抖音开发者工具的小游戏窗口预览或调试，不能上传版本）'}。`,
       `4. 激励视频广告单元：${ids.rewardedAdUnit || '未填写（不放广告，奖励直接发放）'}。`,
       '5. 商店介绍、隐私说明和截图在源码包的 `store/` 目录。',
       ...(release.analyticsUrl

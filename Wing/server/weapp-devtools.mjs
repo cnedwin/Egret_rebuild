@@ -40,6 +40,7 @@ function installations() {
   const wechat = [];
   function desktopFiles(root) {
     return [
+      win.join(root, '@bytedminiprogram-ide', '抖音开发者工具.exe'),
       win.join(root, '抖音开发者工具', '抖音开发者工具.exe'),
       win.join(root, 'DouyinIDE', '抖音开发者工具.exe'),
       win.join(root, 'DouyinIDE', 'DouyinIDE.exe'),

@@ -32,6 +32,7 @@ for (const id of ['five-lanterns', 'inkfeather-seven']) {
     };
     const files = unzipSync(exportWechatMiniGameZip(options));
     const config = json(files['project.config.json']);
+    if (id === 'five-lanterns') await checkHostCanvas(files);
     assert.equal(config.appid, 'testappid');
     assert.equal(config.libVersion, undefined);
     const game = json(files['game.json']);
@@ -92,5 +93,121 @@ test('Douyin reads capsule coordinates in logical units and large UTF-8 document
     assert.equal((await response.text()) === source, true);
     assert.equal((await response.json()).city, '港口');
     assert.equal((await response.arrayBuffer()).byteLength, payload.byteLength);
+  }
+});
+
+// The official host retains its own canvas prototype and exposes a different, read-only GL surface.
+function checkHostCanvas(files) {
+  const canvases = [];
+  const draws = [];
+  const uploads = [];
+  let frame;
+  class NativeCanvas {
+    constructor() {
+      this.surface = {};
+      canvases.push(this);
+    }
+    contextFor(type) {
+      if (type === '2d') return { drawImage: image => draws.push(image) };
+      const gl = (this.gl ??= {
+        texImage2D(...args) {
+          assert.equal(this, gl);
+          uploads.push(args.at(-1));
+        },
+        getContextAttributes() {
+          return { alpha: true };
+        }
+      });
+      if (!('canvas' in gl)) Object.defineProperty(gl, 'canvas', { get: () => this.surface });
+      return gl;
+    }
+    getContext(type) {
+      return this.contextFor(type);
+    }
+    set width(n) {
+      this.surface.width = n;
+    }
+    get width() {
+      return this.surface.width;
+    }
+    set height(n) {
+      this.surface.height = n;
+    }
+    get height() {
+      return this.surface.height;
+    }
+  }
+  const context = {
+    tt: {
+      createCanvas: () => new NativeCanvas(),
+      getSystemInfoSync: () => ({
+        windowWidth: 852,
+        windowHeight: 393,
+        pixelRatio: 3,
+        safeArea: { left: 16, top: 59, right: 377, bottom: 818 }
+      }),
+      getMenuButtonLayout: () => ({ left: 765, bottom: 101 })
+    },
+    queueMicrotask() {
+      throw new TypeError('Illegal invocation');
+    },
+    requestAnimationFrame(fn) {
+      frame = fn;
+      return 1;
+    }
+  };
+  vm.runInNewContext(strFromU8(files['egret7-weapp-adapter.js']), context);
+  const host = context.__WING_DOUYIN_HOST__;
+  const view = host.__WING_WEAPP_PLAY_CANVAS__;
+  assert.ok(canvases[0] instanceof NativeCanvas);
+  assert.equal(host.__WING_SAFE_INSETS__.right, 59);
+  assert.equal(host.__WING_SAFE_INSETS__.left, 59);
+  assert.equal(host.__WING_SAFE_INSETS__.top, 16);
+  assert.equal(host.__WING_SAFE_INSETS__.bottom, 16);
+  view.width = 800;
+  view.height = 450;
+  const box = view.getBoundingClientRect();
+  assert.ok(
+    box.width > 630 &&
+      box.top >= 16 &&
+      box.bottom <= 377 &&
+      box.right <= 765 &&
+      Math.abs(box.x + box.width / 2 - 426) < 0.01
+  );
+  assert.equal(canvases[1].width, 800);
+  const gl = view.getContext('webgl2', { alpha: true });
+  assert.equal(gl.canvas, view);
+  assert.equal(gl, view.getContext('webgl2'));
+  assert.equal(canvases[1].gl.canvas, canvases[1].surface);
+  const image = { _img: {}, width: 2, height: 2 };
+  gl.texImage2D(1, 2, 3, 4, 5, new host.ImageBitmap(image));
+  assert.equal(uploads[0], image);
+  const pen = host.document.createElement('canvas').getContext('2d');
+  pen.drawImage(image, 0, 0);
+  assert.equal(draws[0], image);
+  host.requestAnimationFrame(() => {});
+  frame(16);
+  assert.equal(draws.at(-1), canvases[1]);
+  return new Promise(resolve => host.queueMicrotask(resolve));
+}
+
+test('Douyin positions a portrait capsule below the status bar without adding the inset twice', () => {
+  for (const top of [10, 69]) {
+    const tt = {
+      getSystemInfoSync: () => ({
+        windowWidth: 393,
+        windowHeight: 852,
+        safeArea: { left: 0, top: 59, right: 393, bottom: 818 }
+      }),
+      getMenuButtonLayout: () => ({ left: 306, top, bottom: top + 32 }),
+      createCanvas: () => ({
+        getContext() {
+          return this;
+        }
+      })
+    };
+    const host = { tt };
+    vm.runInNewContext(generateEgret7WeappAdapterJs('douyin'), host);
+    assert.equal(host.__WING_WEAPP_CAPSULE__.bottom, 101);
   }
 });
