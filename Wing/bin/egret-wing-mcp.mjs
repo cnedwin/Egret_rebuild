@@ -5,7 +5,7 @@
  */
 import readline from 'node:readline';
 import { engineVersions } from '../server/engine-versions.mjs';
-import { prepareWechat } from '../server/weapp-delivery.mjs';
+import { prepareWechat, prepareDouyin } from '../server/weapp-delivery.mjs';
 import path from 'node:path';
 import { ROOT_DIR } from '../server/index.mjs';
 import { WorkspaceManager } from '../server/workspace-manager.mjs';
@@ -27,10 +27,10 @@ const orchestrator = new AgentOrchestrator({
   getCreateRootDir: () => workspace.getUserWorkspaceRoot()
 });
 const engines = engineVersions();
-const mcp = createMcpDispatcher({
-  prepareWechatProject(id, options) {
+function projectPreparer(prepare) {
+  return (id, options) => {
     const { dir: projectDir } = workspace.requireProject(id);
-    return prepareWechat(
+    return prepare(
       {
         projectDir,
         projectId: id,
@@ -39,7 +39,11 @@ const mcp = createMcpDispatcher({
       },
       { build: options.build, launch: false, outputBaseDir: workspace.getUserWorkspaceRoot() }
     );
-  },
+  };
+}
+const mcp = createMcpDispatcher({
+  prepareWechatProject: projectPreparer(prepareWechat),
+  prepareDouyinProject: projectPreparer(prepareDouyin),
   workspace,
   ensureWritableTarget: projectId => workspace.ensureWritableTarget(projectId),
   memory,

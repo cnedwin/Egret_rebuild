@@ -17,7 +17,11 @@ function installations() {
   if (process.platform === 'darwin') {
     return {
       wechat: ['/Applications/wechatwebdevtools.app/Contents/MacOS/cli'],
-      douyin: ['/Applications/bytedanceide.app/Contents/MacOS/bytedanceide']
+      douyin: [
+        '/Applications/抖音开发者工具.app/Contents/MacOS/抖音开发者工具',
+        '/Applications/抖音开发者工具.app/Contents/MacOS/bytedanceide',
+        '/Applications/bytedanceide.app/Contents/MacOS/bytedanceide'
+      ]
     };
   }
   if (process.platform !== 'win32') return { wechat: [], douyin: [] };
@@ -34,15 +38,24 @@ function installations() {
     ].filter(root => windowsDrive.test(root))
   );
   const wechat = [];
+  function desktopFiles(root) {
+    return [
+      win.join(root, '抖音开发者工具', '抖音开发者工具.exe'),
+      win.join(root, 'DouyinIDE', '抖音开发者工具.exe'),
+      win.join(root, 'DouyinIDE', 'DouyinIDE.exe'),
+      win.join(root, 'bytedanceide', '抖音开发者工具.exe'),
+      win.join(root, 'bytedanceide', 'bytedanceide.exe')
+    ];
+  }
   const douyin = [];
   for (const root of roots) {
     wechat.push(win.join(root, 'Tencent', '微信web开发者工具', 'cli.bat'));
-    douyin.push(win.join(root, 'bytedanceide', 'bytedanceide.exe'));
+    douyin.push(...desktopFiles(root));
   }
   if (windowsDrive.test(process.env.LOCALAPPDATA)) {
     const programs = win.join(process.env.LOCALAPPDATA, 'Programs');
     wechat.push(win.join(programs, '微信web开发者工具', 'cli.bat'));
-    douyin.unshift(win.join(programs, 'bytedanceide', 'bytedanceide.exe'));
+    douyin.unshift(...desktopFiles(programs));
   }
   return { wechat, douyin };
 }
@@ -94,11 +107,138 @@ function installedTool(candidates, requested, workspace) {
   return { installed: Boolean(cliPath), cliPath };
 }
 
+// Pinned SHA-256 of the Windows 4.5.7 installer's leaf certificate (Douyin Vision Co., Ltd.).
+// https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/developer-instrument-update-and-download
+// Certificate rotation requires review. A matching name or a successful process exit alone is insufficient.
+const douyinSigner = '3DD247E28F08F7E7EC03E81840E277CF110F805267632F89D773B076FF6122D5';
+const verifyDouyinImage = String.raw`
+$ErrorActionPreference = 'Stop'
+$env:PSModulePath = $PSHOME + '\Modules'
+$s = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:WING_DOUYIN_IMAGE
+if ($s.Status -ne 'Valid' -or !$s.SignerCertificate) { exit 1 }
+$product = [Diagnostics.FileVersionInfo]::GetVersionInfo($env:WING_DOUYIN_IMAGE).ProductName
+if ($product -notin @('抖音开发者工具','字节跳动开发者工具','DouyinIDE','bytedanceide')) { exit 2 }
+[Console]::WriteLine([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($s.SignerCertificate.RawData)).Replace('-',''))
+`;
+
+function verifiedDouyinDesktop(requested, workspace) {
+  const systemRoot = process.env.SystemRoot;
+  if (process.platform !== 'win32' || !/^[a-z]:\\Windows$/i.test(systemRoot)) return null;
+  const { cliPath: image } = installedTool(installations().douyin, requested, workspace);
+  if (!image) return null;
+  const system32 = win.join(systemRoot, 'System32');
+  const env = { SystemRoot: systemRoot, WINDIR: systemRoot, PATH: system32 };
+  try {
+    const before = fs.lstatSync(image, { bigint: true });
+    // Pass the candidate as data only. Never load profiles, project modules or commands from PATH.
+    const check = childProcess.spawnSync(
+      win.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', verifyDouyinImage],
+      {
+        cwd: system32,
+        env: { ...env, WING_DOUYIN_IMAGE: image },
+        shell: false,
+        windowsHide: true,
+        timeout: 5000,
+        maxBuffer: 4096,
+        encoding: 'utf8'
+      }
+    );
+    if (check.error || check.status !== 0 || check.stdout.trim() !== douyinSigner) return null;
+    if (!installedTool([image], image, workspace).installed) return null;
+    const after = fs.lstatSync(image, { bigint: true });
+    if (['dev', 'ino', 'size', 'ctimeNs', 'mtimeNs'].some(key => before[key] !== after[key])) return null;
+    return { image, env };
+  } catch {
+    return null;
+  }
+}
+
+// Passive discovery does not start the verifier or expose an executable to callers.
+function douyinInstallation(candidates, requested, workspace) {
+  const { installed } = installedTool(candidates, requested, workspace);
+  return { installed, cliPath: null };
+}
+
+export function runDouyinDoctor() {
+  const { installed } = douyinInstallation(installations().douyin);
+  if (!installed) {
+    return failure('CLI_NOT_FOUND', '未在受信位置检测到抖音开发者工具。安装后请在「小游戏」中手动导入工程目录。');
+  }
+  if (verifiedDouyinDesktop()) {
+    return {
+      ok: true,
+      code: 'OPEN_AVAILABLE',
+      message: '已验证抖音开发者工具签名和安装位置，可发起打开请求。未启动工具或检查登录状态。'
+    };
+  }
+  return {
+    ok: true,
+    code: 'MANUAL_IMPORT',
+    message: '检测到安装文件，未能验证抖音开发者工具身份。请在「小游戏」中手动导入工程目录。未检查登录状态。'
+  };
+}
+
+// tt-minigame-ide-cli@2.1.2 (dist/cli.js, tmg open) percent-encodes the entire query once.
+// Reject ambiguous fields before encoding and send one argument directly to the verified image.
+function douyinProjectUri(dir, files) {
+  if (!path.isAbsolute(dir) || /^[/\\]{2}|[&=%#?+\x00-\x1f\x7f]/.test(dir)) return null;
+  if (!files.has('game.js') || !files.has('game.json') || !files.has('project.config.json')) return null;
+  try {
+    const config = JSON.parse(Buffer.from(files.get('project.config.json')).toString('utf8'));
+    if (!config || typeof config !== 'object' || Array.isArray(config) || config.scripts) return null;
+    return 'bytedanceide:?' + encodeURIComponent('path=' + dir + '&project-type=microgame');
+  } catch {
+    return null;
+  }
+}
+
+// Signature verification can take a few seconds. Recheck the local entry points before dispatch.
+function currentDouyinProject(dir, files) {
+  try {
+    if (!stat(dir)?.isDirectory() || fs.realpathSync.native(dir) !== dir || stat(path.join(dir, 'app.json')))
+      return false;
+    return ['game.js', 'game.json', 'project.config.json'].every(name => {
+      const original = files.get(name);
+      return regularFile(path.join(dir, name), original.byteLength).equals(original);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function requestDouyinOpen({ image, env }, uri) {
+  // The GUI needs its own user directories, never Wing's credentials or Electron/Node injection flags.
+  for (const key of ['USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'ProgramFiles', 'TEMP', 'TMP']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  return new Promise(resolve => {
+    try {
+      const child = childProcess.spawn(image, [uri], {
+        cwd: win.dirname(image),
+        env,
+        shell: false,
+        stdio: 'ignore',
+        detached: true
+      });
+      child.once('error', () => resolve(false));
+      child.once('close', () => resolve(false));
+      child.once('spawn', () => {
+        child.unref();
+        // The IDE can hand off to an existing instance. Neither spawn nor exit confirms import.
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 export function detectMiniGameDevTools(customPaths = {}, workspace) {
   const candidates = installations();
   return {
     wechat: installedTool(candidates.wechat, customPaths.wechat, workspace),
-    douyin: installedTool(candidates.douyin, customPaths.douyin, workspace)
+    douyin: douyinInstallation(candidates.douyin, customPaths.douyin, workspace)
   };
 }
 
@@ -497,45 +637,13 @@ export async function runWechatDevTools(options = {}) {
   }
 }
 
-async function launchTool(platform, cliPath, buildDir) {
-  if (platform === 'wechat') {
-    const result = await invokeWechat(cliPath, 'open', [['--project', buildDir]]);
-    return { launched: result.ok, code: result.code, reason: result.message.replace(/。$/, '') };
-  }
-  const windows = process.platform === 'win32';
-  const options = { cwd: (windows ? win : path.posix).dirname(cliPath), windowsHide: true, shell: false };
-  const bin = cliPath;
-  const args = [buildDir];
-  return new Promise(resolve => {
-    const child = childProcess.spawn(bin, args, options);
-    child.stdout?.resume?.();
-    child.stderr?.resume?.();
-    const timer = setTimeout(() => {
-      resolve({ launched: false, reason: 'CLI 响应超时，未能确认启动' });
-      try {
-        child.kill();
-      } catch {
-        // A child that exited during cancellation is still an unconfirmed launch.
-      }
-    }, 6000);
-    child.once('error', error => {
-      clearTimeout(timer);
-      resolve({ launched: false, reason: `CLI 启动失败（${error.message}）` });
-    });
-    child.once('close', code => {
-      clearTimeout(timer);
-      resolve({ launched: code === 0, reason: `CLI 返回码 ${code}` });
-    });
-  });
-}
-
 export async function buildAndLaunchMiniGameDevTools({
   projectId,
   zipBuffer,
   outputBaseDir,
   platform = 'wechat',
   customCliPath = '',
-  launch = true
+  launch = platform === 'wechat'
 }) {
   if (!safeComponent(projectId) || !['wechat', 'douyin'].includes(platform)) {
     throw new Error('无效的小游戏工程标识或平台');
@@ -546,7 +654,7 @@ export async function buildAndLaunchMiniGameDevTools({
   const files = readZip(bytes);
   checkNames(files.keys());
   // The adapter re-exports these functions. Read its live binding only after both modules have initialized.
-  const sandboxReport = await verifyWeappBundleInJsvmSandbox(bytes, platform);
+  const sandboxReport = await verifyWeappBundleInJsvmSandbox(bytes, platform === 'douyin' ? { platform } : platform);
   const buildDir = sandboxReport.ok === true ? publish(base, projectId, platform, files) : null;
   const workspace = buildDir ? path.dirname(buildDir) : base;
   const detected = detectMiniGameDevTools({ [platform]: customCliPath }, workspace);
@@ -555,7 +663,40 @@ export async function buildAndLaunchMiniGameDevTools({
     return { ...result, message: '本地启动预检失败，未更新工程目录或启动开发者工具。请修复后重试。' };
   }
 
-  const label = platform === 'wechat' ? '微信' : '抖音';
+  if (platform === 'douyin') {
+    // The IDE prefers app.json over game.json. A refresh preserves foreign files, so check the final directory.
+    if (stat(path.join(buildDir, 'app.json'))) {
+      return {
+        ...result,
+        code: 'PROJECT_TYPE_CONFLICT',
+        message: '目录中存在 app.json，抖音开发者工具会识别为小程序。请保留原文件，改用独立的小游戏目录。'
+      };
+    }
+    const manual = `请在抖音开发者工具的「小游戏」中手动导入目录 ${buildDir}。`;
+    if (launch !== true) return { ...result, ok: true, code: 'MANUAL_IMPORT', message: `工程已生成。${manual}` };
+    if (typeof customCliPath !== 'string' || (customCliPath && !detected.douyin.installed)) {
+      return { ...result, code: 'CLI_NOT_FOUND', message: `指定路径不在受信安装位置。${manual}` };
+    }
+    const uri = douyinProjectUri(buildDir, files);
+    const desktop = uri && detected.douyin.installed && verifiedDouyinDesktop(customCliPath, workspace);
+    if (desktop && currentDouyinProject(buildDir, files) && (await requestDouyinOpen(desktop, uri))) {
+      return {
+        ...result,
+        ok: true,
+        launched: true,
+        importConfirmed: false,
+        code: 'OPEN_REQUESTED',
+        message: `已发起打开请求，导入结果待确认。如未打开，${manual}`
+      };
+    }
+    let reason = '未检测到受信的抖音开发者工具';
+    if (!uri) reason = '工程路径或配置不适合自动打开';
+    else if (desktop) reason = '未能发起打开请求';
+    else if (detected.douyin.installed) reason = '未能验证抖音开发者工具身份';
+    return { ...result, ok: true, code: 'MANUAL_IMPORT', message: `工程已生成，${reason}。${manual}` };
+  }
+
+  const label = '微信';
   const manual = `请在${label}开发者工具中手动导入目录 ${buildDir}。`;
   if (launch !== true) return { ...result, ok: true, message: `工程已生成，${manual}` };
   const { cliPath } = detected[platform];
@@ -565,14 +706,15 @@ export async function buildAndLaunchMiniGameDevTools({
   }
   result.cliPath = cliPath;
   try {
-    const { launched, reason, code } = await launchTool(platform, cliPath, buildDir);
+    const opened = await invokeWechat(cliPath, 'open', [['--project', buildDir]]);
+    const { ok: launched, code } = opened;
+    const reason = opened.message.replace(/。$/, '');
     if (launched) {
       return { ...result, ok: true, launched, message: `${label}开发者工具 CLI 已接受打开工程的请求：${buildDir}` };
     }
     if (code === 'INVALID_APPID') return { ...result, message: `${reason}。` };
     return { ...result, message: `${reason}。${manual}` };
-  } catch (error) {
-    if (platform === 'wechat') return { ...result, message: `调用微信开发者工具 CLI 失败。${manual}` };
-    return { ...result, message: `调用 CLI 失败（${error.message}）。${manual}` };
+  } catch {
+    return { ...result, message: `调用微信开发者工具 CLI 失败。${manual}` };
   }
 }

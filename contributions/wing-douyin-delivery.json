@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/bin/wing-douyin.mjs",
+      "originRole": "First-party Egret Wing local Douyin CLI for the project API. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/five-lanterns/douyin.loading.json",
+      "originRole": "First-party Egret Wing Douyin scene plan for Five Lanterns. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/douyin.loading.json",
+      "originRole": "First-party Egret Wing Douyin scene plan for Inkfeather Seven. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/douyin-cli.test.mjs",
+      "originRole": "First-party Egret Wing Douyin CLI and MCP checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/douyin-devtools.test.mjs",
+      "originRole": "First-party Egret Wing Douyin installation and folder checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/douyin-host.test.mjs",
+      "originRole": "First-party Egret Wing Douyin JSVM startup and isolation checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/douyin-inspection.test.mjs",
+      "originRole": "First-party Egret Wing Douyin archive and CDN plan checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/douyin-panel.test.mjs",
+      "originRole": "First-party Egret Wing Douyin workbench and browser checks. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

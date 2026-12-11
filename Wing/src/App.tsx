@@ -3220,7 +3220,7 @@ export default function App() {
             className="tb-button"
             data-testid="open-publish-modal"
             onClick={() => setPublishModal(true)}
-            title="微信小游戏调试、上架信息、玩家数据和导出"
+            title="微信与抖音小游戏调试、上架信息、玩家数据和导出"
           >
             发布与测试
           </button>
@@ -5448,7 +5448,7 @@ export default function App() {
                     <span>商业打包与多端发布</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    预览微信小游戏布局、检查导出包并打开微信开发者工具，也可以导出试玩 HTML 和源码。
+                    预览微信和抖音小游戏布局、检查导出包并生成开发者工具工程，也可以导出试玩 HTML 和源码。
                   </div>
                   <button
                     type="button"

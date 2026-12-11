@@ -13,7 +13,10 @@ import { buildAndLaunchMiniGameDevTools } from './weapp-devtools.mjs';
 
 // Work only on pictures referenced by the saved game. Never edit an artist's master,
 // a shared template or a different target to make a WeChat-compatible file.
-export async function wechatArchive(options) {
+export const wechatArchive = options => miniGameArchive(options, 'wechat');
+export const douyinArchive = options => miniGameArchive(options, 'douyin');
+
+async function miniGameArchive(options, platform) {
   const { projectDir } = options;
   const images = Object.create(null);
   const base = path.join(fs.realpathSync(projectDir), 'assets');
@@ -33,10 +36,10 @@ export async function wechatArchive(options) {
     else wechatDocument(name, bytes, shipped);
   }
   const convertedImages = Object.keys(images).length ? await convertWechatPictures(images) : new Map();
-  return exportWechatMiniGameZip({ ...options, platform: 'wechat', convertedImages });
+  return exportWechatMiniGameZip({ ...options, platform, convertedImages });
 }
 
-function sourceHints(dir, inspection) {
+function sourceHints(dir, inspection, target) {
   const release = readRelease(dir);
   const review = [];
   const domains = new Set();
@@ -63,6 +66,7 @@ function sourceHints(dir, inspection) {
       ))
         register(hit[1]);
       for (const [kind, regex, fix] of [
+        ['HOST', target === 'douyin' ? /\bwx\s*\./ : /\btt\s*\./, '发现其他平台接口，请核对平台分支和备用实现。'],
         [
           'DOM',
           /\b(?:document\.(?:querySelector|createElement\s*\(\s*['"](?:div|input|textarea)['"])|innerHTML\s*=|indexedDB\.|navigator\.serviceWorker)/,
@@ -75,7 +79,7 @@ function sourceHints(dir, inspection) {
         ],
         [
           'NETWORK',
-          /\b(?:new\s+WebSocket|XMLHttpRequest|wx\.(?:connectSocket|uploadFile|downloadFile))\s*\(/,
+          /\b(?:new\s+WebSocket|XMLHttpRequest|(?:wx|tt)\.(?:connectSocket|uploadFile|downloadFile))\s*\(/,
           '核对小游戏网络接口、合法域名、隐私与断线重连。'
         ]
       ]) {
@@ -86,7 +90,7 @@ function sourceHints(dir, inspection) {
     }
   }
   visit(fs.existsSync(path.join(dir, 'src/main.ts')) ? 'src' : 'game.mjs');
-  if (ad && !release.wechat.rewardedAdUnit)
+  if (ad && !release[target].rewardedAdUnit)
     inspection.findings.push({
       code: 'AD_UNIT',
       severity: 'warning',
@@ -98,7 +102,7 @@ function sourceHints(dir, inspection) {
     domains: [...domains].sort(),
     version: release.version,
     bridges: ['safeArea', 'touch', 'storage', 'visibility', 'vibration', 'shareMenu'],
-    rewardedVideo: ad ? (release.wechat.rewardedAdUnit ? 'configured' : 'fallback') : 'unused'
+    rewardedVideo: ad ? (release[target].rewardedAdUnit ? 'configured' : 'fallback') : 'unused'
   };
 }
 
@@ -114,13 +118,17 @@ export function accountWechatStartup(inspection, report) {
   plan.cdn.bytes = plan.cdn.files.reduce((n, f) => n + f.bytes, 0);
 }
 
-export async function prepareWechat(
+export const prepareWechat = (options, flags) => prepareMiniGame(options, 'wechat', flags);
+export const prepareDouyin = (options, flags) => prepareMiniGame(options, 'douyin', flags);
+
+async function prepareMiniGame(
   options,
+  target,
   { build = false, launch = false, customCliPath = '', outputBaseDir } = {}
 ) {
-  const bytes = await wechatArchive(options);
-  const inspection = inspectWechatExport(bytes, { delivery: true });
-  const platform = sourceHints(options.projectDir, inspection);
+  const bytes = await miniGameArchive(options, target);
+  const inspection = inspectWechatExport(bytes, { delivery: true, platform: target });
+  const platform = sourceHints(options.projectDir, inspection, target);
   const { id: projectId } = JSON.parse(fs.readFileSync(path.join(options.projectDir, 'wing.project.json'), 'utf8'));
   const base = { projectId, inspection, platform, bytes: bytes.length };
   if (build) {
@@ -128,14 +136,14 @@ export async function prepareWechat(
       projectId: options.projectId ?? projectId,
       zipBuffer: bytes,
       outputBaseDir,
-      platform: 'wechat',
+      platform: target,
       launch,
       customCliPath
     });
     accountWechatStartup(inspection, result.sandboxReport);
     return { ...base, ...result };
   }
-  const report = await verifyWeappBundleInJsvmSandbox(bytes);
+  const report = await verifyWeappBundleInJsvmSandbox(bytes, target);
   accountWechatStartup(inspection, report);
   return { ...base, ok: report.ok === true, report };
 }

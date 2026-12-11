@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Serialized only into the WeChat target. Use the game's existing events and controller.
+/** Serialized into the selected mini-game target. The argument is the native wx or tt API. Use the game's existing events and controller.
  * A foreground transition must never resume a pause owned by the game or a modal. */
 export function connectWechatPlatform(wx, host, title) {
   const view = host.window;
