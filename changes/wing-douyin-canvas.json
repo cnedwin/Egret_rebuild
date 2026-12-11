@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Run Wing exports in Douyin DevTools",
+    "body": "Keep Douyin canvas and texture sources intact when launching 2D and 3D games. Restore title images, align touch targets with the safe viewport and detect the signed Windows 4.5.7 installation."
+  },
+  "zh": {
+    "title": "修复 Wing 导出游戏在抖音开发者工具中的启动问题",
+    "body": "保留抖音原生画布和贴图来源，修复 2D、3D 游戏启动与封面图加载。横竖屏按安全区统一显示和触控坐标，并识别 Windows 下带官方签名的 4.5.7 安装目录。"
+  }
+}

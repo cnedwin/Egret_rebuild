@@ -33,8 +33,20 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   try { if (typeof menu === 'function') measured = menu.call(hostApi); } catch {}
   const capsule = measured && Number.isFinite(measured.bottom) ? measured : { top: 8, right: screenW - 10, bottom: 40, left: screenW - 97, width: 87, height: 32 };
 
-  globalThis.__WING_WEAPP_CAPSULE__ = capsule;
-  globalThis.__WING_SAFE_INSETS__ = {
+  // A capsule reported wholly inside the status strip uses an origin
+  // relative to the safe top in the portrait simulator.
+  const offset = ${platform === 'douyin'} && screenH > screenW && measured && capsule.bottom <= safe.top ? safe.top : 0;
+  globalThis.__WING_WEAPP_CAPSULE__ = offset ? { ...capsule, top: capsule.top + offset, bottom: capsule.bottom + offset } : capsule;
+  // Some Douyin simulators report portrait safe bounds in a landscape
+  // window. Only rotate when the old rectangle demonstrably does not fit.
+  const swapped = ${platform === 'douyin'} && screenW > screenH && safe.bottom > screenH + 1
+    && safe.bottom <= screenW + 1 && safe.right <= screenH + 1;
+  const side = swapped ? Math.max(0, safe.top || 0, screenW - safe.bottom) : 0;
+  // The direction of rotation is unknown. Protect the larger inset on both sides of each axis.
+  const edge = swapped ? Math.max(0, safe.left || 0, screenH - safe.right) : 0;
+  globalThis.__WING_SAFE_INSETS__ = swapped ? {
+    top: edge, bottom: edge, left: side, right: side
+  } : {
     top: Math.max(0, Number(safe.top || 0)),
     left: Math.max(0, Number(safe.left || 0)),
     right: Math.max(0, screenW - Number(safe.right || screenW)),
@@ -254,9 +266,11 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       el.clientHeight = screenH;
       const rawGetContext = typeof el.getContext === 'function' ? el.getContext.bind(el) : null;
       if (rawGetContext) {
+        let decorated;
         el.getContext = function(ctxType, requestedAttrs) {
           const ctx = rawGetContext(ctxType, requestedAttrs);
-          if (ctx && (ctxType === 'webgl2' || ctxType === 'webgl')) {
+          if (ctx && ctx !== decorated && (ctxType === 'webgl2' || ctxType === 'webgl')) {
+            decorated = ctx;
             try { ctx.canvas = el; } catch {}
             const origGetAttrs = typeof ctx.getContextAttributes === 'function' ? ctx.getContextAttributes.bind(ctx) : () => ({});
             ctx.getContextAttributes = function() {
@@ -1481,6 +1495,14 @@ async function runWeappSandbox(zipBuffer, platform) {
     String,
     Boolean
   };
+  // The IDE exposes the desktop browser's OffscreenCanvas outside the game.
+  // A packaged game must decode through the same host that created its bitmaps.
+  if (douyin)
+    sandbox.OffscreenCanvas = class {
+      constructor() {
+        throw new Error('Leaked browser OffscreenCanvas');
+      }
+    };
   sandbox.globalThis = sandbox;
   sandbox.GameGlobal = sandbox;
   const ctx = vm.createContext(sandbox);
@@ -1518,6 +1540,7 @@ async function runWeappSandbox(zipBuffer, platform) {
   }
 
   const gameHost = () => sandbox[douyin ? '__WING_DOUYIN_HOST__' : '__WING_WECHAT_HOST__'] ?? sandbox;
+  const nativeCanvas = surface => gameHost().__WING_NATIVE_CANVASES__?.get(surface) ?? surface;
   const runtime = () => (gameHost().__wingController ?? gameHost().window?.__wingController)?.runtime;
   let advances = 0;
   let previous = 0;
@@ -1550,7 +1573,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       }
       await new Promise(resolve => setImmediate(resolve));
       const state = runtime();
-      const hud = state?.rawGame?.canvas;
+      const hud = nativeCanvas(state?.rawGame?.canvas);
       if (
         state?.mode === '3d'
           ? presented.size === 2 && presented.has(hud) && rendered.has(hud)
@@ -1612,7 +1635,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     runtimeErrors.push(...messages(state.warnings.filter(message => /资产槽 .*加载失败/.test(message))));
   }
   const adapterMounted = Boolean(gameHost().__EGRET7_WEAPP_ADAPTED__);
-  const mainCanvas = gameHost().__WING_WEAPP_MAIN_CANVAS__;
+  const mainCanvas = nativeCanvas(gameHost().__WING_WEAPP_MAIN_CANVAS__);
   const mainCanvasIndex = mainCanvas?._canvasIndex ?? 0;
   const controllerReady = Boolean(state?.rawGame && typeof state.stepOne === 'function');
   const bootPhase = sandbox.__WING_WEAPP_BOOT__?.phase ?? (controllerReady ? 'ready' : 'pending');

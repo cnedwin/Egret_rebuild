@@ -57,7 +57,7 @@ function tools(t, respond, installed = [wechat, douyin], platform = 'win32') {
   const real = fs.realpathSync.native;
   t.mock.method(fs, 'lstatSync', (file, ...args) => {
     if (installed.includes(file)) return { isFile: () => true, nlink: 1 };
-    if (/[\\/](?:cli(?:\.bat)?|bytedanceide(?:\.exe)?)$/i.test(file)) return undefined;
+    if (/[\\/](?:cli(?:\.bat)?|bytedanceide(?:\.exe)?|抖音开发者工具(?:\.exe)?|DouyinIDE\.exe)$/i.test(file)) return undefined;
     return stat(file, ...args);
   });
   t.mock.method(fs.realpathSync, 'native', (file, ...args) => (installed.includes(file) ? file : real(file, ...args)));

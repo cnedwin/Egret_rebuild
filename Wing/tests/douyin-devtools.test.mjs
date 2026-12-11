@@ -27,6 +27,7 @@ const tools = await import(subject.href).finally(() => hook.deregister());
 
 const legacy = 'C:\\Program Files\\bytedanceide\\bytedanceide.exe';
 const desktop = 'C:\\fixture\\Local\\Programs\\抖音开发者工具\\抖音开发者工具.exe';
+const official = 'C:\\fixture\\Local\\Programs\\@bytedminiprogram-ide\\抖音开发者工具.exe';
 const mac = '/Applications/抖音开发者工具.app/Contents/MacOS/抖音开发者工具';
 
 function simulate(t, file, { platform = 'win32', links = 1, realFile = file, verify, open } = {}) {
@@ -62,11 +63,12 @@ function simulate(t, file, { platform = 'win32', links = 1, realFile = file, ver
 }
 
 for (const [platform, file] of [
+  ['win32', official],
   ['win32', desktop],
   ['win32', legacy],
   ['darwin', mac]
 ]) {
-  const label = file === legacy ? 'legacy Windows' : platform;
+  const label = file === legacy ? 'legacy Windows' : file === official ? 'Windows 4.5.7' : platform;
   test('Douyin doctor reports a desktop installation offline on ' + label, async t => {
     simulate(t, file, { platform });
     const result = await tools.runDouyinDoctor();
