@@ -2,6 +2,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './WechatTestPanel.css';
 
+type LoadingGroup = { packages: string[]; bytes: number };
+type LoadingPlan = {
+  strategy: string;
+  startup: LoadingGroup;
+  early?: LoadingGroup;
+  stages: (LoadingGroup & { id: string })[];
+  parts: { name: string; root: string; stage: string; bytes: number }[];
+  cdn: {
+    mode: 'plan-only';
+    origin: string | null;
+    bytes: number;
+    files: { path: string; bytes: number; sha256: string; stage: string; key: string; url: string | null }[];
+  };
+};
+
 type Inspection = {
   orientation: string;
   tourist: boolean;
@@ -9,6 +24,7 @@ type Inspection = {
   archiveBytes: number;
   mainBytes: number;
   assetBytes: number;
+  loading?: LoadingPlan;
   largestMain?: { path: string; bytes: number };
   largestAsset?: { path: string; bytes: number };
   fingerprint: string;
@@ -54,7 +70,10 @@ const phones = [
   [360, 640],
   [768, 1024]
 ];
-const size = (n: number) => (n < 1024 * 1024 ? `${Math.ceil(n / 1024)} KiB` : `${(n / 1048576).toFixed(2)} MiB`);
+function size(n: number) {
+  if (n < 1024) return `${n} B`;
+  return n < 1048576 ? `${Math.ceil(n / 1024)} KiB` : `${(n / 1048576).toFixed(2)} MiB`;
+}
 
 function PhoneStage({ origin, project, portrait }: { origin: string; project: string; portrait: boolean }) {
   const [profile, setProfile] = useState(0);
@@ -183,6 +202,83 @@ function PhoneFrame({
   );
 }
 
+function downloadCdnPlan(cdn: LoadingPlan['cdn']) {
+  // Keep every planned URL inside the JSON. Only the local blob is a download target.
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([JSON.stringify(cdn, null, 2)], { type: 'application/json' }));
+  try {
+    link.href = url;
+    link.download = 'wechat-cdn-plan.json';
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+}
+
+function LoadingDetails({ mainBytes, loading }: { mainBytes: number; loading: LoadingPlan }) {
+  const { startup, stages, parts, cdn } = loading;
+  // Startup counts subpackages only. The CDN plan describes the same assets and adds no transfer.
+  const early = loading.early?.bytes ?? 0;
+  const firstLoad = mainBytes + startup.bytes + early;
+  const deferred = stages.reduce((total, stage) => total + stage.bytes, 0) - early;
+  const byName = new Map(parts.map(part => [part.name, part]));
+
+  function group(label: string, { packages, bytes }: LoadingGroup) {
+    return (
+      <div className="wx-load-group" key={label}>
+        <strong>{label}</strong> · {size(bytes)} · {packages.length} 个分包
+        {packages.map(name => {
+          const part = byName.get(name);
+          return (
+            <div className="wx-load-part" key={name}>
+              <span>
+                {name} {part && <small>{part.root}</small>}
+              </span>
+              {part && <span>{size(part.bytes)}</span>}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <section className="wx-loading-plan" aria-label="加载计划" data-testid="wechat-loading-plan">
+      <div className="wx-metrics">
+        <span title={`${firstLoad} B`}>
+          预计首载<strong>{size(firstLoad)}</strong>
+        </span>
+        <span title={`${deferred} B`}>
+          延后加载<strong>{size(deferred)}</strong>
+        </span>
+      </div>
+      <small>
+        首载含主包 {size(mainBytes)} 和启动分包 {size(startup.bytes)}
+        {loading.early && `，另含预检提前加载的 ${size(loading.early.bytes)}`}，按原始文件大小估算。
+      </small>
+      <details>
+        <summary>
+          关卡与分包明细 · {stages.length} 个关卡 · {parts.length} 个分包
+        </summary>
+        <small>按关卡加载</small>
+        {group('启动分包', startup)}
+        {stages.map(stage => group(`关卡 ${stage.id}`, stage))}
+      </details>
+      <div className="wx-row wx-cdn-plan" data-testid="wechat-cdn-plan">
+        <div>
+          <strong>CDN 仅规划</strong> · {cdn.files.length} 个文件 · {size(cdn.bytes)}
+          <small>下载域名 {cdn.origin ?? '未配置'} · 不上传文件，不改变加载地址。</small>
+        </div>
+        <button type="button" data-testid="wechat-cdn-download" onClick={() => downloadCdnPlan(cdn)}>
+          下载 CDN 计划 JSON
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function PackageResult({ result }: { result: Result }) {
   const [copied, setCopied] = useState(false);
   const report = result.report ?? result.sandboxReport;
@@ -197,7 +293,7 @@ function PackageResult({ result }: { result: Result }) {
           </strong>
           {report.mainCanvasIndex === 1 && ' · 首个画布为主屏'}
           {report.leakedSvgCount !== undefined && ` · SVG 残留 ${report.leakedSvgCount}`}
-          {report.subpackageLoaded && ' · 资源分包已加载'}
+          {report.subpackageLoaded && info?.loading?.startup.packages.length !== 0 && ' · 启动分包已加载'}
           {report.ok && (
             <p>
               模拟绘制帧 {report.drawnFrames} · 模拟绘制 {report.drawCalls} 次
@@ -264,6 +360,7 @@ function PackageResult({ result }: { result: Result }) {
               <small>按原始文件估算，实际包体以微信编译为准。</small>
             </div>
           )}
+          {info.loading && <LoadingDetails mainBytes={info.mainBytes} loading={info.loading} />}
           {info.parts && (
             <details>
               <summary>

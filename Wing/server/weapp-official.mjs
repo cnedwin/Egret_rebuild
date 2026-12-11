@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { previewJpegToPng } from './weapp-images.mjs';
 import { decodePng, encodePng } from './motionforge/lib/png.mjs';
 
 export const failure = (code, message) => ({ ok: false, code, message });
@@ -102,8 +103,9 @@ function readSizes(file) {
   return info;
 }
 
-function readQr(file) {
-  const bytes = readOutput(file, 4 * 1024 * 1024);
+async function readQr(file) {
+  const source = readOutput(file, 4 * 1024 * 1024);
+  const bytes = source.readUInt16BE(0) === 0xffd8 ? await previewJpegToPng(source) : source;
   // Check dimensions before allocating pixels. Decode and re-encode to validate chunks, checksums
   // and the compressed stream and to drop any non-image metadata from the returned data URL.
   const width = bytes.readUInt32BE(16);
@@ -162,7 +164,7 @@ export async function withWechatOutputs(action, invoke) {
     }
     if (action === 'upload') return { ok: true, code: 'OK', message: '微信开发者工具已返回上传回执。', info };
     try {
-      return { ok: true, code: 'OK', message: '已取得微信预览二维码。', info, qrDataUrl: readQr(qr) };
+      return { ok: true, code: 'OK', message: '已取得微信预览二维码。', info, qrDataUrl: await readQr(qr) };
     } catch {
       return failure('INVALID_QR', '未取得有效的微信预览二维码。');
     }

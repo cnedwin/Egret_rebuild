@@ -57,7 +57,7 @@ function staticWebp(name, bytes) {
 }
 
 // Runs only in an offline about:blank page. No project path, markup or script crosses into the page.
-async function renderPng({ data, width, height }) {
+async function renderPng({ data, width, height, type = 'image/webp' }) {
   // Image.decode() can resolve for a broken WebP stream and silently draw transparent pixels.
   // Decoding the Blob into a bitmap requires Chromium to finish decoding the frame.
   const binary = atob(data);
@@ -66,7 +66,7 @@ async function renderPng({ data, width, height }) {
   const canvas = document.createElement('canvas');
   let image;
   try {
-    image = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    image = await createImageBitmap(new Blob([bytes], { type }));
     if (image.width !== width || image.height !== height) return null;
     canvas.width = width;
     canvas.height = height;
@@ -108,5 +108,57 @@ export async function convertWechatPictures(files) {
     return pictures;
   } finally {
     await browser?.close();
+  }
+}
+
+// DevTools 2.02 may write a baseline JPEG even when --qr-output ends
+// in .png. Accept one bounded frame and one scan only. Reject trailers,
+// malformed markers and hidden extra frames before starting a decoder.
+export async function previewJpegToPng(bytes) {
+  let side = 0;
+  const invalid = () => {
+    throw Error('Invalid preview JPEG');
+  };
+  if (bytes.length > 4 * 1024 * 1024 || bytes.readUInt16BE(0) !== 0xffd8) invalid();
+  let p = 2;
+  for (;;) {
+    if (bytes[p++] !== 255) invalid();
+    const marker = bytes[p++];
+    const n = bytes.readUInt16BE(p);
+    if (n < 2 || p + n > bytes.length) invalid();
+    if (marker === 0xc0) {
+      if (side || n < 11 || bytes[p + 2] !== 8 || n !== 8 + 3 * bytes[p + 7]) invalid();
+      side = bytes.readUInt16BE(p + 3);
+      if (side < 21 || side > 2048 || side !== bytes.readUInt16BE(p + 5)) invalid();
+    } else if (marker === 0xda) {
+      if (!side || n < 8 || n !== 6 + 2 * bytes[p + 2]) invalid();
+      p += n;
+      break;
+    } else if (![0xc4, 0xdb, 0xdd, 0xfe].includes(marker) && !(marker >= 0xe0 && marker <= 0xef)) invalid();
+    p += n;
+  }
+  const end = bytes.length - 2;
+  if (p >= end || bytes.readUInt16BE(end) !== 0xffd9) invalid();
+  while (p < end) {
+    if (bytes[p++] !== 255) continue;
+    const marker = bytes[p++];
+    if (marker !== 0 && !(marker >= 0xd0 && marker <= 0xd7)) invalid();
+  }
+  const executablePath = findBrowser();
+  if (!executablePath) throw Error('Missing preview decoder');
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    const page = await browser.newPage({ offline: true, serviceWorkers: 'block' });
+    const png = await page.evaluate(renderPng, {
+      data: bytes.toString('base64'),
+      width: side,
+      height: side,
+      type: 'image/jpeg'
+    });
+    if (!png) invalid();
+    return Buffer.from(png, 'base64');
+  } finally {
+    await browser.close();
   }
 }

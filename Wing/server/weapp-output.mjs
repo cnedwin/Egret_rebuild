@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { withWechatTempDir } from './weapp-official.mjs';
 import { buildAndLaunchMiniGameDevTools, runWechatDevTools } from './weapp-devtools.mjs';
+import { accountWechatStartup } from './weapp-delivery.mjs';
 import { inspectWechatExport } from './weapp-inspection.mjs';
 
 // Bind an upload approval to the exact bytes, target (including the AppID), version and description.
@@ -42,6 +43,7 @@ export async function requestWechatOutput(
       zipBuffer: bytes,
       launch: false
     });
+    accountWechatStartup(inspection, built.sandboxReport);
     if (!built.ok || !built.buildDir)
       return { ...result, ok: false, code: 'BOOT_FAILED', report: built.sandboxReport, message: built.message };
     if (action === 'upload' && !confirm)

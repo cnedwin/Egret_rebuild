@@ -829,6 +829,23 @@ async function runWeappSandbox(zipBuffer, platform) {
     packages.set(part.name, part.root);
   }
   if (packages.get('assets_subpkg') !== root) runtimeErrors.push('Missing assets_subpkg declaration in game.json');
+  const plan = platform !== 'douyin' && entries['wing-loading.json'] ? readJson('wing-loading.json') : null;
+  const declared = plan?.parts;
+  const startup = Array.isArray(declared)
+    ? declared.filter(p => p?.stage === 'startup').map(p => p.name)
+    : [...packages.keys()];
+  if (
+    plan &&
+    (!Array.isArray(declared) ||
+      plan.version !== 1 ||
+      !startup.includes('assets_subpkg') ||
+      declared.some(
+        p => typeof p?.stage !== 'string' || !p.stage || packages.get(p.name) !== p.root || !packages.has(p.name)
+      ) ||
+      new Set(declared.map(p => p.name)).size !== declared.length)
+  ) {
+    runtimeErrors.push('Invalid WeChat package ownership');
+  }
   const owner = name => [...packages].find(([, prefix]) => name.startsWith(prefix))?.[0];
   const checkedAssets = new Set();
   function checkAsset(name) {
@@ -888,6 +905,7 @@ async function runWeappSandbox(zipBuffer, platform) {
   }
   checkProps(layout?.props);
   const packageReady = !missing.size && !runtimeErrors.length && !leakedSvgs.length;
+  const startupAssets = new Set();
   function assetBytes(name) {
     const clean = String(name)
       .replace(/^\.?\/+/, '')
@@ -896,6 +914,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       missing.add(clean);
       return null;
     }
+    if (!tapped && clean.startsWith('subpackages/')) startupAssets.add(clean);
     return entries[clean];
   }
 
@@ -1448,7 +1467,20 @@ async function runWeappSandbox(zipBuffer, platform) {
     let rel = path.posix.normalize(path.posix.join(fromDir, reqSpec)).replace(/^\/+/, '');
     if (!entries[rel] && entries[rel + '.js']) rel += '.js';
     if (!entries[rel]) throw new Error(`Cannot require '${reqSpec}' (resolved '${rel}') in WeChat bundle`);
-    if (rel === 'wing-bundle.js' && !subpackageLoaded) throw new Error('Game started before all subpackages loaded');
+    if (rel === 'wing-bundle.js' && !moduleCache.has(rel) && platform !== 'douyin') {
+      const actual = sandbox.__WING_WEAPP_BOOT__?.parts;
+      if (
+        (actual || plan) &&
+        (!plan ||
+          !Array.isArray(actual) ||
+          actual.length !== declared?.length ||
+          actual.some((p, i) => ['name', 'stage', 'root'].some(k => p?.[k] !== declared[i]?.[k])))
+      )
+        throw Error('Inconsistent WeChat startup package routing');
+      if ([...loaded].some(name => !startup.includes(name))) throw Error('Deferred package loaded before startup');
+    }
+    if (rel === 'wing-bundle.js' && startup.some(name => !loaded.has(name)))
+      throw new Error('Game started before all startup subpackages loaded');
     if (moduleCache.has(rel)) return moduleCache.get(rel).exports;
 
     const mod = { exports: {} };
@@ -1468,6 +1500,8 @@ async function runWeappSandbox(zipBuffer, platform) {
   let advances = 0;
   let previous = 0;
   let tapped = false;
+  let startupPackages = [];
+  let gameplayPackages = [];
   let firstCallback = false;
   try {
     parentPort.postMessage('game.js');
@@ -1510,6 +1544,7 @@ async function runWeappSandbox(zipBuffer, platform) {
         if (advances <= 3) parentPort.postMessage('frame ' + advances);
         if (tapped && advances >= 3 && drawnFrames >= 3) break;
         if (!tapped && advances >= 2 && drawnFrames >= 2 && touchHandlers.start && touchHandlers.end) {
+          startupPackages = [...loaded];
           const event = { changedTouches: [{ clientX: width / 2, clientY: height / 2, identifier: 0 }] };
           touchHandlers.start?.(event);
           touchHandlers.end?.(event);
@@ -1519,6 +1554,21 @@ async function runWeappSandbox(zipBuffer, platform) {
       if (!rafQueue.size && !runtime() && sandbox.__WING_WEAPP_BOOT__?.phase === 'ready') break;
     }
     await new Promise(resolve => setTimeout(resolve, 10));
+    gameplayPackages = [...loaded];
+    // Verify dormant entries separately. They must neither block the first screen nor
+    // escape verification. A stray package absent from the plan still fails below.
+    if (platform !== 'douyin' && entries['wing-loading.json']) {
+      const probe = gameHost().WingWeChat;
+      if (plan?.version !== 1 || !Array.isArray(plan.parts) || !probe?.preloadStage)
+        throw Error('Missing WeChat stage loader');
+      for (const { stage, name } of plan.parts) {
+        if (stage === 'startup' && !startupPackages.includes(name))
+          runtimeErrors.push('Startup package not ready: ' + name);
+      }
+      for (const stage of new Set(plan.parts.map(p => p.stage))) {
+        if (stage !== 'startup') await probe.preloadStage(stage);
+      }
+    }
   } catch (err) {
     runtimeErrors.push(err?.message || String(err));
   }
@@ -1530,6 +1580,11 @@ async function runWeappSandbox(zipBuffer, platform) {
       : [];
   const gameErrors = messages(state?.errors);
   const warnings = messages(state?.warnings);
+  const earlyPackages = startupPackages.filter(name => !startup.includes(name));
+  for (const name of earlyPackages) {
+    const stage = declared?.find(p => p.name === name)?.stage;
+    warnings.push('首次触控前已加载 ' + name + ' (' + stage + ')，请核对启动资源或主动预取。');
+  }
   // Wing catches slot-loading failures to draw a placeholder. A working placeholder cannot certify the asset.
   if (Array.isArray(state?.warnings)) {
     runtimeErrors.push(...messages(state.warnings.filter(message => /资产槽 .*加载失败/.test(message))));
@@ -1569,6 +1624,10 @@ async function runWeappSandbox(zipBuffer, platform) {
     missingAssets: [...missing],
     subpackageLoaded,
     loadedSubpackages: [...loaded],
+    startupPackages,
+    earlyPackages,
+    gameplayPackages,
+    startupAssets: [...startupAssets].sort(),
     controllerReady,
     bootPhase,
     frameCount: previous,

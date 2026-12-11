@@ -102,6 +102,18 @@ function sourceHints(dir, inspection) {
   };
 }
 
+// Explicit prefetch and computed paths can start a download before the first
+// interaction. Keep declared routing intact and price the observed load separately.
+export function accountWechatStartup(inspection, report) {
+  const early = new Set(report?.earlyPackages ?? []);
+  const plan = inspection.loading;
+  if (!plan || early.size === 0) return;
+  const parts = plan.parts.filter(p => early.has(p.name));
+  plan.early = { packages: parts.map(p => p.name), bytes: parts.reduce((n, p) => n + p.bytes, 0) };
+  plan.cdn.files = plan.cdn.files.filter(f => !parts.some(p => f.path.startsWith(p.root)));
+  plan.cdn.bytes = plan.cdn.files.reduce((n, f) => n + f.bytes, 0);
+}
+
 export async function prepareWechat(
   options,
   { build = false, launch = false, customCliPath = '', outputBaseDir } = {}
@@ -120,8 +132,10 @@ export async function prepareWechat(
       launch,
       customCliPath
     });
+    accountWechatStartup(inspection, result.sandboxReport);
     return { ...base, ...result };
   }
   const report = await verifyWeappBundleInJsvmSandbox(bytes);
+  accountWechatStartup(inspection, report);
   return { ...base, ok: report.ok === true, report };
 }
