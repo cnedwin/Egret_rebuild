@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/docs/GAMEPLAY-GENES.md",
+      "originRole": "First-party Egret Wing. English guide to gameplay patterns, trials and comparison limits, with links to PortedGamesEgret examples. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/docs/GAMEPLAY-GENES.zh-CN.md",
+      "originRole": "First-party Egret Wing. Chinese guide to gameplay patterns, trials and comparison limits, with links to PortedGamesEgret examples. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/gene-discovery.mjs",
+      "originRole": "First-party Egret Wing. Local extraction of supported gameplay event and reward relationships. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/gene-examples.mjs",
+      "originRole": "First-party Egret Wing. Gameplay decisions and tradeoffs described from the linked PortedGamesEgret revision c278063a. References only, no imported game code or assets. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/gene-fit.mjs",
+      "originRole": "First-party Egret Wing. Project capability detection and executable gameplay fingerprints. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/gene-lab.mjs",
+      "originRole": "First-party Egret Wing. Contextual suggestions, isolated trials and versioned local preference rules. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/GeneLab.tsx",
+      "originRole": "First-party Egret Wing. Creator controls for gameplay suggestions, comparison and feedback. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/gene-lab.css",
+      "originRole": "First-party Egret Wing. Layout and visual styles for the gameplay comparison panel. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/gene-discovery.test.mjs",
+      "originRole": "First-party Egret Wing. Regression tests for local discovery and scope isolation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/gene-examples.test.mjs",
+      "originRole": "First-party Egret Wing. Tests of the reference catalog and suggestion requirements. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/gene-lab.test.mjs",
+      "originRole": "First-party Egret Wing. Regression tests for suitability, trial identity and preference feedback. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "Wing/docs/GAMEPLAY-GENES.md",
+      "zh": "Wing/docs/GAMEPLAY-GENES.zh-CN.md"
+    }
+  ]
+}

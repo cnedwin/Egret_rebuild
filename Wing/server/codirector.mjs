@@ -2,8 +2,8 @@
 /**
  * Proactive Co-Director: offers the next milestone of the game's plan, diagnoses depth of play and how clearly the four
  * player personas differ, recalls sparks, and offers the gameplay genes that suit the game (`gameplay-genes.mjs`):
- * first those the AI that wrote it picked, then genes of its kind, ranked by what the creator adopted and dismissed
- * before. No gene is offered to every game alike.
+ * the current workbench uses evidence from the game's modules and choices from similar games. Older callers
+ * can still rank a description and a taste profile without loading a project.
  */
 import { GENES, classifyGenres, rankGenes } from './gameplay-genes.mjs';
 import { liveCard } from './live-insights.mjs';
@@ -12,7 +12,17 @@ import { liveCard } from './live-insights.mjs';
 const GENE_CARDS = 2;
 
 /** The gene suggestions for a project, as cards the creator can try or dismiss. */
-export function geneCards({ project, tasteProfile }) {
+export function geneCards({ project, tasteProfile, geneLab }) {
+  if (geneLab)
+    return geneLab.suggestions.slice(0, GENE_CARDS).map(item => ({
+      id: 'gene-' + item.id,
+      kind: 'gene',
+      geneId: item.id,
+      title: '试试「' + item.name + '」',
+      badge: '玩法基因',
+      reason: item.reason,
+      actionPrompt: item.prompt
+    }));
   // A gene leaves this project's suggestions once dismissed here; it leaves every project's once the creator's votes
   // against it add up.
   const dismissed = project?.dismissedGenes || [];
@@ -73,6 +83,7 @@ export function evaluateCoDirectorCards({
   sparks,
   lastAudit,
   tasteProfile,
+  geneLab,
   live = null
 }) {
   const cards = [];
@@ -143,7 +154,7 @@ export function evaluateCoDirectorCards({
   }
 
   // 3. Gameplay genes that suit this game, as the AI that wrote it and the creator's own choices rank them.
-  for (const card of geneCards({ project, tasteProfile })) {
+  for (const card of geneCards({ project, tasteProfile, geneLab })) {
     if (cards.length < 4) pushCard(card);
   }
 

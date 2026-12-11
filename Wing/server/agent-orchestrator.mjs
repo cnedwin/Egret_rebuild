@@ -29,7 +29,7 @@ import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { engineKnowledgeSection } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
-import { classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
+import { GENES, classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
 import {
   JOURNAL_FILE,
   STUDIO_AGENTS,
@@ -237,7 +237,7 @@ WHAT DONE MEANS:
 4. Life: two or three kinds of other characters or objects with behaviours of their own that make the loop interesting.
 5. Art: draw every character, creature, item and the backdrop as a picture in one style. Write each as an SVG document in its slot's \`svg\` field (shapes only, no script, no outside link); Wing saves it, and the code shows it with \`await game.image(wing.asset('<slot id>'), { x, y, width })\` as often as needed. Plain shapes are for effects and the interface only.
 6. Sound effects for the main actions and fitting music. Words the player reads are in Chinese unless the description says otherwise.
-7. NOTHING LAID ON TOP: beyond the description and what its kind of game is made of, no boss, wave counter, pick-of-three cards, score rank or combo pop-ups unless the description names them. Instead list in \`genes\` the 2 to 4 of Wing's gameplay genes that fit this game, each as \`{ "id", "why": "一句中文" }\`, from: perfect-parry, graze, three-acts, boss-finale, pick-of-three, combo-fever, ricochet-chain, telegraphs, vision-lure, orbit-synergy, collection-book, rarity-tiers, achievements, upgrade-shop, day-weather, precision-timing, level-progression, score-rank, quests, branching-choices, economy-loop, companion, hazards, impact-feel, hints-undo. The creator decides which to add. \`wing.juice\` (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore) is there for the moments that need it.
+7. NOTHING LAID ON TOP: beyond the description and what its kind of game is made of, no boss, wave counter, pick-of-three cards, score rank or combo pop-ups unless the description names them. Instead list in \`genes\` up to 4 applicable mechanisms missing from the game, each with its existing interaction as evidence in \`{ "id", "why": "一句中文" }\`. Return an empty list when no mechanic fits. Available IDs are ${GENES.map(gene => gene.id).join(', ')}. The creator decides which to add. \`wing.juice\` (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore) is there for the moments that need it.
 
 CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
 1. Every game MUST be a complete ES module (\`game.mjs\`) importing ONLY \`{ wingPlay }\` or \`{ wingPlay3d }\` from \`'/runtime/wing-sdk.mjs'\`.
@@ -1765,10 +1765,10 @@ export class AgentOrchestrator {
    * nothing marked, picked or attached, makes the game anew (`regenerateProject`).
    */
   async iterateProject({ attachments = [], marks = null, ...request }) {
-    const again = regenerationOf({ ...request, marks, attachments });
+    const again = !request.geneTrial && regenerationOf({ ...request, marks, attachments });
     if (again) return this.regenerateProject({ projectId: request.projectId, prompt: request.prompt, ...again });
     // 「继续搭建」asks for the next milestone of the game's plan, as its roadmap card does.
-    if (!Number.isInteger(request.milestone) && !marks && nextStepRequest(request.prompt)) {
+    if (!request.geneTrial && !Number.isInteger(request.milestone) && !marks && nextStepRequest(request.prompt)) {
       let plan = null;
       try {
         plan = JSON.parse(
@@ -1791,6 +1791,7 @@ export class AgentOrchestrator {
    */
   async writeEdit({
     projectId,
+    geneTrial = false,
     prompt,
     selectedEntity = null,
     attachments = [],
@@ -1836,7 +1837,10 @@ export class AgentOrchestrator {
       .filter(Boolean)
       .join('\n\n');
     const notes = markNotes(marks);
-    const learnedTraits = this.memory.learnFromUserPrompt([prompt, ...notes].filter(Boolean).join('\n'));
+    // Generated suggestions do not describe the creator’s enduring preferences.
+    const learnedTraits = geneTrial
+      ? []
+      : this.memory.learnFromUserPrompt([prompt, ...notes].filter(Boolean).join('\n'));
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
 
     const existingRevs = this.memory.getRevisions(projectId);
@@ -2018,6 +2022,8 @@ export class AgentOrchestrator {
         // A change the creator stopped is not applied, not even the built-in one.
         throwIfStopped();
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        if (geneTrial)
+          throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         const modOut = applyBuiltinModularSurgicalEdit({
           projectDir: dir,
@@ -2076,6 +2082,8 @@ export class AgentOrchestrator {
         // A change the creator stopped is not applied, not even the built-in one.
         throwIfStopped();
         refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        if (geneTrial)
+          throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
         result = {
           ...applyBuiltinSurgicalEdit({
@@ -2188,6 +2196,7 @@ export class AgentOrchestrator {
     return {
       project: nextMeta,
       tuning: guardedTuning,
+      ...(geneTrial ? { unchanged: Boolean(result.unchanged) } : {}),
       assistantMessage: assistantMsg,
       protectedKeys,
       learnedTraits,

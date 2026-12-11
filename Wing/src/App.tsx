@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GeneLab } from './GeneLab';
 import { WechatTestPanel } from './WechatTestPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
@@ -1085,7 +1086,8 @@ export default function App() {
     id ? (builds.running.find(build => build.id === id) ?? builds.recent.find(build => build.id === id) ?? null) : null;
   // The build at work on the open project, whoever started it: this workbench, another window, or one before a reload.
   const activeBuild = builds.running.find(build => build.projectId === activeId) ?? null;
-  const projectBusy = iterating || autoHealing || Boolean(activeBuild);
+  const [geneBusy, setGeneBusy] = useState(false);
+  const projectBusy = geneBusy || iterating || autoHealing || Boolean(activeBuild);
   // The stage may play the version a build is still making instead of the current one. Switching changes only what the
   // creator sees: the agent, its browser, its copy and the build go on as they were.
   const [stageDraft, setStageDraft] = useState<StageDraft | null>(null);
@@ -1479,7 +1481,8 @@ export default function App() {
       }
       if (data.bundle) setBundle(data.bundle);
       setActiveId(data.projectId);
-      notify('已自动为你克隆独立副本到个人工作区，内置官方模板完好无损！');
+      if (data.bundle?.geneLab?.trial) notify('试做副本已打开。对照试玩后，在「玩法基因」里记录取舍。');
+      else notify('已自动为你克隆独立副本到个人工作区，内置官方模板完好无损！');
       return true;
     }
     return false;
@@ -1756,10 +1759,34 @@ export default function App() {
     }
   }
 
+  const geneSwitch = useRef<any>(null);
+  async function openGeneVersion(id: string, scope: string) {
+    if (!id || !scope || projectBusy) return;
+    setGeneBusy(true);
+    try {
+      const res = await fetch('/api/projects/' + encodeURIComponent(id) + '?geneScope=' + encodeURIComponent(scope));
+      if (!res.ok) throw new Error('原工程已移动或名称冲突，请从项目主页核对。');
+      const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
+      if (data?.geneLab?.scope !== scope || data?.project?.id !== id) throw new Error('工程身份有变化，已取消切换。');
+      geneSwitch.current = data;
+      setBundle(data);
+      setActiveId(id);
+    } catch (err: any) {
+      notify(requestFailure(err, '无法切换版本'));
+    } finally {
+      setGeneBusy(false);
+    }
+  }
   async function loadProject(id: string, reloadCanvas = false) {
-    const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
-    if (!res.ok) return;
-    const data = await res.json();
+    let data = geneSwitch.current;
+    geneSwitch.current = null;
+    if (data?.project?.id !== id) {
+      const res = await fetch('/api/projects/' + encodeURIComponent(id));
+      if (!res.ok) return;
+      data = await res.json();
+    }
+    if (activeIdRef.current !== id) return;
     setBundle(data);
     setBibleDraft(data.bible || '');
     const files: any[] = data.sourceFiles || [];
@@ -2312,6 +2339,52 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [editTool, previewOrigin]);
 
+  async function handleGeneFeedback(action: string, geneId: string, compared?: boolean) {
+    if (!activeId || projectBusy || bundle?.project.id !== activeId) return;
+    setGeneBusy(true);
+    try {
+      const res = await fetch('/api/projects/' + encodeURIComponent(activeId) + '/gene-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, geneId, geneVersion: bundle.geneLab.version, compared })
+      });
+      const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
+      if (!res.ok) {
+        if (res.status === 409) await refreshGeneLab(activeId);
+        throw new Error(data.error || '这条反馈没有保存。');
+      }
+      setBundle((prev: any) =>
+        prev?.project.id === activeId
+          ? { ...prev, geneLab: data.bundle.geneLab, coDirectorCards: data.bundle.coDirectorCards }
+          : prev
+      );
+      setTasteProfile(data.tasteProfile);
+      if (action === 'keep') notify('已保留试做副本。原作没有改动。');
+      if (action === 'reject') notify('已记下这个取舍。仍可返回原作。');
+      if (action === 'learn') notify('已收进本机玩法库，只记住操作和结果。');
+      if (action === 'forget') notify('已移出本机玩法库。');
+    } catch (err: any) {
+      notify(requestFailure(err, '反馈保存失败'));
+    } finally {
+      setGeneBusy(false);
+    }
+  }
+
+  // Refresh just the recommendations. Preserve unsaved code and chat drafts.
+  async function refreshGeneLab(id: string) {
+    const res = await fetch('/api/projects/' + encodeURIComponent(id));
+    if (!res.ok) return;
+    const fresh = await res.json();
+    setBundle((prev: any) =>
+      prev?.project.id === id ? { ...prev, geneLab: fresh.geneLab, coDirectorCards: fresh.coDirectorCards } : prev
+    );
+  }
+
+  const directorCards = (bundle?.coDirectorCards || []).filter(
+    (card: CoDirectorCard) => !bundle?.geneLab || card.kind !== 'gene'
+  );
+
   async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string, milestone?: number) {
     const prompt = (customPrompt ?? chatText).trim();
     // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
@@ -2329,8 +2402,9 @@ export default function App() {
         body: JSON.stringify({
           prompt,
           buildId,
-          selectedEntity,
-          attachments: chatAttachments,
+          selectedEntity: geneId ? null : selectedEntity,
+          attachments: geneId ? [] : chatAttachments,
+          geneVersion: geneId ? bundle?.geneLab?.version : undefined,
           sparkId: sparkId || null,
           geneId: geneId || null,
           ...(Number.isInteger(milestone) ? { milestone } : {}),
@@ -2357,9 +2431,10 @@ export default function App() {
         notify('已停止，游戏保持修改前的样子');
         return;
       }
+      if (res.status === 409 && geneId) await refreshGeneLab(activeId);
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
       if (data.notice) notify(data.notice, 12000);
-      setChatAttachments([]);
+      if (!geneId) setChatAttachments([]);
       if (frame) {
         postToStage({ type: 'marks-clear' });
         setMarkNotes({});
@@ -4267,10 +4342,25 @@ export default function App() {
           {dockTab === 'chat' && (
             <div className="dock-body">
               <div className="scroll-pane">
+                {bundle?.geneLab && bundle.project.id === activeId && (
+                  <GeneLab
+                    key={activeId}
+                    lab={bundle.geneLab}
+                    busy={projectBusy}
+                    onTry={id => {
+                      const idea = [...bundle.geneLab.suggestions, ...(bundle.geneLab.alternatives || [])].find(
+                        (item: { id: string }) => item.id === id
+                      );
+                      if (idea) void handleSendIterate(idea.prompt, undefined, id);
+                    }}
+                    onAction={handleGeneFeedback}
+                    onOriginal={openGeneVersion}
+                  />
+                )}
                 {/* Proactive Co-Director Feed */}
-                {(bundle?.coDirectorCards || []).length > 0 && (
+                {directorCards.length > 0 && (
                   <div className="codirector-box">
-                    {(bundle.coDirectorCards as CoDirectorCard[]).map(card => (
+                    {(directorCards as CoDirectorCard[]).map(card => (
                       <div key={card.id} className={`cd-card ${card.kind}`}>
                         <div className="cd-header">
                           <span className="cd-badge">{plainText(card.badge)}</span>

@@ -414,10 +414,24 @@ export class WorkspaceManager {
 
     const srcMeta = JSON.parse(fs.readFileSync(path.join(srcInfo.dir, 'wing.project.json'), 'utf8'));
     const parentRoot = targetParentDir ? path.resolve(String(targetParentDir).trim()) : this.getUserWorkspaceRoot();
+    // Resolve the nearest existing parent before creating a directory. A junction back into
+    // the source would make a recursive fork copy its own destination.
+    let ancestor = parentRoot;
+    while (!fs.existsSync(ancestor)) {
+      const upper = path.dirname(ancestor);
+      if (upper === ancestor) throw new Error('无法确认副本目录，请更换工作区。');
+      ancestor = upper;
+    }
+    const realParent = path.resolve(fs.realpathSync(ancestor), path.relative(ancestor, parentRoot));
+    const relative = path.relative(fs.realpathSync(srcInfo.dir), realParent);
+    if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+      throw new Error('副本目录不能位于原作内部，请选择独立的工作区。');
+    }
     fs.mkdirSync(parentRoot, { recursive: true });
 
     const newId = slugifyId(sourceId);
     const destDir = path.join(parentRoot, newId);
+    if (fs.existsSync(destDir)) throw new Error('目标工程目录已存在，请重试。');
     copyDirRecursiveSync(srcInfo.dir, destDir);
     // A template carries its design in English for the repository's readers and the original in Chinese; the copy
     // works on the original, which Wing's studio reads and keeps.
