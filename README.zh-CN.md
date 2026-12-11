@@ -15,9 +15,9 @@
 
 ## 快速上手
 
-**从一款游戏开始。** [下载 Windows x64 版 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.2/EgretWing-Setup-1.0.2-x64.exe)，或[从源码运行](Wing/README.zh-CN.md)。安装包未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.2/SHA256SUMS.txt)。从 12 款模板里挑一款，复制成自己的工程，试着改一条玩法规则。想了解完整游戏的实现，可以看[展示站游戏源码](https://github.com/cnedwin/PortedGamesEgret)。
+**从一款游戏开始。** [下载 Windows x64 版 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.3/EgretWing-Setup-1.0.3-x64.exe)，或[从源码运行](Wing/README.zh-CN.md)。安装包未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.3/SHA256SUMS.txt)。从 12 款模板里挑一款，复制成自己的工程，试着改一条玩法规则。想了解完整游戏的实现，可以看[展示站游戏源码](https://github.com/cnedwin/PortedGamesEgret)。 Wing 同时提供 [npm 包](https://www.npmjs.com/package/@egret/wing)和 [GitHub Packages 包](https://github.com/cnedwin/Egret_rebuild/pkgs/npm/egret-wing)。
 
-**从代码开始。** 下载并解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.1/egret-first-game.zip)。使用 Node.js 26.7.0，在解压目录中运行以下命令。
+**从代码开始。** 下载并解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.2/egret-first-game.zip)。使用 Node.js 26.7.0，在解压目录中运行以下命令。
 
 ```sh
 npm install
@@ -26,7 +26,7 @@ npm start
 
 打开 [localhost:8000](http://127.0.0.1:8000)，点击金色方块。把 `main.mjs` 中的 `STEP` 从 32 改为 64 并刷新，每次移动的距离就会翻倍。
 
-**已有项目。** 运行 `npm install @egret/engine` 安装引擎模块。需要[浏览器单文件包](knowledge-base/Cns/docs/release-archives.md)时，可选 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.1/egret-browser.zip)。
+**已有项目。** 运行 `npm install @egret/engine` 安装引擎模块。需要[浏览器单文件包](knowledge-base/Cns/docs/release-archives.md)时，可选 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.2/egret-browser.zip)。
 
 ## 用白鹭开发游戏
 
@@ -48,8 +48,8 @@ npm start
 
 | 产品 | 版本要点 |
 | --- | --- |
-| [白鹭引擎 7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1) | 共享 2D 特效按可见内容和滤镜范围分配临时纹理，增加渲染诊断能力。 |
-| [Egret Wing 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.2) | 用[玩法基因](Wing/docs/GAMEPLAY-GENES.zh-CN.md)在副本中试做新规则，对照原作试玩。内置 12 款白鹭引擎 7.2.1 模板，支持微信和抖音小游戏导出。 |
+| [白鹭引擎 7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2) | 修正两端对齐段落的选区，使其连续覆盖拉伸后的字词间距。销毁 World3D 子树时会释放该子树独占的动画纹理。 |
+| [Egret Wing 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.3) | 编辑内置模板时先创建工程副本。12 个可玩模板均使用白鹭引擎 7.2.2。 |
 | [RSDK 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5) | 提供原生构建工具包和 Android 16 KB 对齐检查。 |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | 提供白鹭 5 Web 2D 工程检查和迁移报告。 |
 

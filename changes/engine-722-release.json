@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Egret Engine 7.2.2 fixes justified paragraph selections and World3D animation disposal",
+    "body": "The Canvas paragraph provider now includes stretched word spaces and gaps between CJK characters in selection geometry on justified lines. A link spanning those gaps has one continuous selection rectangle on the same line. In World3D, `disposeSubtree3D` releases the `AnimationTexture3D` tables owned by skinned instanced meshes in the subtree and returns them in `animations`. A table used elsewhere in the same tree or listed in `keep` stays usable."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.2.2 修复两端对齐段落选区与 World3D 动画纹理释放",
+    "body": "Canvas 段落采用两端对齐时，选区现在覆盖拉伸后的英文词间空格和中日韩文字的字间距。同一行内跨过这些间隙的链接可得到连续的选区矩形。World3D 的 `disposeSubtree3D` 会释放子树内蒙皮实例网格独占的 `AnimationTexture3D` 动画表，并在返回值的 `animations` 中列出。由同一棵树中其他节点使用、或列在 `keep` 中的动画表会保留。"
+  }
+}

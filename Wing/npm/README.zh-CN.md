@@ -1,0 +1,36 @@
+# 白鹭创作工具 Egret Wing
+
+[English](README.md)
+
+使用 Node.js 26.7.0 和 npm，在工程目录任选一个渠道安装。两个包都包含工作台、离线引擎、12 款可编辑的游戏模板和玩法基因库。
+
+**公共 npm**
+
+```sh
+npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
+```
+
+**GitHub Packages**
+
+在消费工程的 `.npmrc` 中设置 `@cnedwin:registry=https://npm.pkg.github.com`，并使用对这个包有读取权限的账号或工作流。
+
+```sh
+npm install --save-exact @cnedwin/egret-wing@1.0.3
+```
+
+保留 npm 可选依赖，让 esbuild 和 TypeScript 安装适合当前系统的二进制。Wing 使用本机的 Node。运行下面的命令，然后在浏览器打开终端输出的本机地址。
+
+```sh
+npx --no-install egret-wing --no-open
+```
+
+工作台启动后，可从微信或抖音小游戏入口列出已保存游戏，或在本机检查某款游戏的导出结果。
+
+```sh
+npx --no-install wing-wechat --list
+npx --no-install wing-douyin --list
+npx --no-install wing-wechat five-lanterns
+npx --no-install wing-douyin five-lanterns
+```
+
+MCP 客户端可以连接工作台的 `http://127.0.0.1:4777/mcp`，也可以从工程的 npm 命令目录启动独立的标准输入输出命令 `egret-wing-mcp`。在工作台打开游戏即可查看玩法基因建议。让编程 Agent 修改工程需要先配置 Agent，浏览器试玩需要本机安装受支持的浏览器。Node 依赖各自保留原许可。包内附白鹭许可与声明、前端依赖许可，以及 `dist/vendor/spine/LICENSE` 中的 Spine 运行时许可。

@@ -11,8 +11,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { ensureTsToolingFiles, upgradeProjectToModularTs } from './ts-modular.mjs';
 
-const WING_ROOT = path.resolve(import.meta.dirname, '..');
-const TSC = path.join(WING_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+// npm can hoist the compiler above Wing. A source install without it can still open the workbench.
+function compilerPath() {
+  try {
+    return path.join(path.dirname(require.resolve('typescript/package.json')), 'bin', 'tsc');
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    return null;
+  }
+}
+const TSC = compilerPath();
 
 /** How long one check may take before Wing gives up on it. */
 const CHECK_TIMEOUT_MS = 60_000;
@@ -31,7 +41,7 @@ const CALL_CODES = new Set([2345, 2554, 2555, 2556]);
 
 /** Whether the TypeScript compiler Wing ships is here to check with. */
 export function engineCheckAvailable() {
-  return fs.existsSync(TSC);
+  return TSC !== null && fs.existsSync(TSC);
 }
 
 function runTsc(dir) {

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/verify-desktop-engine.mjs",
+      "originRole": "First-party Egret Wing desktop verifier, independently authored with AI assistance. Checks the editor, installed engine, SDK declarations and legal files against the Studio receipt. On release tags, verifies GitHub tag and asset digests and selects an existing published installer for acceptance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/vendor/studio-engine.json",
+      "originRole": "First-party Egret Wing build receipt assembled with AI assistance from the v7.2.2 GitHub release.json, egret-browser.zip and verified @egret/contracts, @egret/runtime and @egret/engine archives at a435f715473fed83d0d019b8b3e79f7bc1b3fb33. Records the Studio closure built with esbuild 0.25.12, its declarations, and the original browser guide and legal file digests."
+    }
+  ],
+  "documents": []
+}

@@ -349,7 +349,7 @@ export interface WingContext<Game = PlayGame> {
     options?: WingSubscriptionOptions
   ): () => void;
   tag<Node extends object>(node: Node, meta?: WingEntityMeta): Node;
-  /** A replaceable picture or skeleton actor. Write the slot's name in the call, as `asset` reads it. */
+  /** Each call creates a separate actor. Reusing a slot name updates every live actor when its artwork changes. */
   slot2d(slotId: string, options?: WingSlotOptions): Sprite;
   /**
    * A replaceable model: the stand-in the game moves and tests, which the slot's model follows. Call it for every

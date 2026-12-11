@@ -1,0 +1,36 @@
+# Egret Wing
+
+[简体中文](README.zh-CN.md)
+
+Use Node.js 26.7.0 with npm. From a project folder, install one distribution. Both carry the workbench, its offline engine, twelve editable game templates and the gameplay gene library.
+
+**Public npm**
+
+```sh
+npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
+```
+
+**GitHub Packages**
+
+Set `@cnedwin:registry=https://npm.pkg.github.com` in the consumer project's `.npmrc`. Use an account or workflow with read access to the package.
+
+```sh
+npm install --save-exact @cnedwin/egret-wing@1.0.3
+```
+
+Keep npm's optional dependencies enabled so esbuild and TypeScript install the binaries for your system. Wing uses the installed Node runtime. Start the studio and open the local URL it prints.
+
+```sh
+npx --no-install egret-wing --no-open
+```
+
+With the studio running, list the saved games through either mini-game host or check a project's export locally.
+
+```sh
+npx --no-install wing-wechat --list
+npx --no-install wing-douyin --list
+npx --no-install wing-wechat five-lanterns
+npx --no-install wing-douyin five-lanterns
+```
+
+For MCP, connect to the running workbench at `http://127.0.0.1:4777/mcp`, or start the separate stdio command `egret-wing-mcp` from the project's npm bin directory. Open a game in the workbench to inspect its gameplay suggestions. Editing through a coding agent requires configuring an agent. Browser playtests use a local supported browser. Node dependencies retain their own licenses. The package includes Egret's license and notice, licenses for the bundled UI libraries, and the Spine runtime license in `dist/vendor/spine/LICENSE`.

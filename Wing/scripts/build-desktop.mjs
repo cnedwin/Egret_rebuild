@@ -124,11 +124,14 @@ export async function buildWindowsDesktopPackages() {
   }
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(stageDir, 'package.json'));
 
-  for (const bundle of ['egret2d', 'egret3d']) {
-    for (const name of ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE']) {
-      fs.copyFileSync(path.join(stageDir, 'dist/vendor/egret', name), path.join(stageDir, 'vendor', bundle, name));
+  // The built theater carries the original notices. Mirror them beside each offline copy of the runtime.
+  for (const name of ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE']) {
+    const original = path.join(stageDir, 'dist/vendor/egret', name);
+    for (const dir of ['public/vendor/egret', 'vendor/egret2d', 'vendor/egret3d']) {
+      fs.copyFileSync(original, path.join(stageDir, dir, name));
     }
   }
+  fs.copyFileSync(path.join(stageDir, 'dist/vendor/spine/LICENSE'), path.join(stageDir, 'public/vendor/spine/LICENSE'));
   // What an AI writing a game reads of the engine beyond its llms.txt: documents, cards and example games, taken from
   // the checkout Wing is built in, since the packaged Wing has none beside it. The guide's tools go with them, for the
   // MCP server's guide search, error explanations and game checks.
