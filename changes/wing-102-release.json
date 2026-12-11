@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Egret Wing 1.0.2 brings gameplay comparisons to the desktop",
+    "body": "Open Gameplay Genes in a saved project, try a rule on a separate copy with your configured agent and switch between both versions. You can save patterns locally. Ties, unclear differences and errors leave genre preferences unchanged. The Windows x64 installer includes Engine 7.2.1 and 12 templates."
+  },
+  "zh": {
+    "title": "Egret Wing 1.0.2 正式版加入玩法基因对照试玩",
+    "body": "打开已保存工程的「玩法基因」，让已配置的 Agent 在副本里试做一条规则，随时切回原作对照。玩法可以提炼到本机。两版差不多、没看出差异和运行异常都不会改变同类游戏的推荐偏好。Windows x64 安装包内置引擎 7.2.1 和 12 款模板。"
+  }
+}

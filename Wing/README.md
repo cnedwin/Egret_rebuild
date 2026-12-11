@@ -33,7 +33,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ### 5. Test a WeChat Mini Game
 
-In Wing 1.0.1, open **发布与测试 → 微信小游戏**. Use your own saved project or a trusted template. The test runs game code locally.
+Open **发布与测试 → 微信小游戏**. Use your own saved project or a trusted template. The test runs game code locally.
 
 1. **Check the layout** with **试玩与安全区**. Play the Web game in a phone or tablet viewport. Rotate, test the capsule overlay and pause or restart. Switching size reloads the game. Page storage for this preview is separate from the main stage. Dimensions and safe areas are illustrative. The LAN QR code also opens the Web game.
 2. **Check the export** with **本地预检**. No AppID or WeChat installation is needed. Wing packages the selected engine and runs `game.js` with a simulated `wx` host. Inspect startup, asset loading, touch and drawing diagnostics. Expand the report to see the largest files. Main and subpackage counts reflect uncompressed files, separate from ZIP size. A passing simulation cannot establish GPU output, upload size or device compatibility.
@@ -128,7 +128,7 @@ References for the independently implemented exporter include the [Douyin guide]
 
 All 12 official templates in this checkout use the bundled Egret Engine 7.2.1 and work offline. Choosing a different engine for a template creates a personal copy. Existing projects keep their engine selection.
 
-On Windows x64, download `EgretWing-Setup-1.0.1-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.0.1 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v0.10.0)
+On Windows x64, download `EgretWing-Setup-1.0.2-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.0.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.2) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.1)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 
