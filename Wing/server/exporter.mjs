@@ -941,15 +941,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
         rawSdk = rawSdk.replace("import('./spine-player.mjs')", "Promise.reject(Error('Missing Spine player'))");
       }
     }
-    // Transform after wrapping the entry so async module initialization stays inside CommonJS.
-    const source = `${standalone}${rawSdk}\nmodule.exports = (async () => {\n${bundledGameCode}\n})();`;
     files['wing-bundle.js'] = strToU8(
-      transformSync(source, {
-        target: 'es2020',
-        legalComments: 'inline',
-        supported: { 'dynamic-import': false },
-        define: { 'import.meta.url': '"subpackages/src/main.ts"' }
-      }).code
+      `${standalone}${rawSdk}\nmodule.exports = (async () => {\n${bundledGameCode}\n})();`
     );
   } else {
     files['wing-bundle.js'] = strToU8(
@@ -1022,7 +1015,8 @@ try {
 `);
 
   if (wechat) {
-    for (const name of ['vendor/egret.js', 'weapp-commercial-bridge.js', 'wing-bundle.js']) {
+    const scripts = ['vendor/egret.js', 'weapp-commercial-bridge.js', 'wing-bundle.js'];
+    for (const name of scripts) {
       const source = Buffer.from(files[name]).toString('utf8');
       // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
       const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
@@ -1030,7 +1024,24 @@ try {
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");
-    files['game.js'] = strToU8(entry.slice(0, start) + scopedWechatScript(entry.slice(start)));
+    // Preserve the explicit adapter require and version header before generated helpers.
+    files['game.js'] = strToU8(scopedWechatScript(entry.slice(start)));
+
+    // DevTools can compile an unmodified browser UMD yet the preview service
+    // rejects its class fields. Lower the exported copies after all shims are in
+    // place, keeping the original version and license above esbuild helpers.
+    for (const name of [...scripts, 'game.js', 'egret7-weapp-adapter.js']) {
+      const source = Buffer.from(files[name]).toString('utf8');
+      const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
+      const result = transformSync(source.slice(banner.length), {
+        target: 'es2018',
+        legalComments: 'inline',
+        minifyWhitespace: name !== 'weapp-commercial-bridge.js',
+        supported: { 'dynamic-import': false },
+        define: { 'import.meta.url': '"subpackages/src/main.ts"' }
+      });
+      files[name] = strToU8((name === 'game.js' ? entry.slice(0, start) : banner) + result.code);
+    }
   }
 
   files['tables.json'] = strToU8(JSON.stringify(tablesDoc, null, 2));

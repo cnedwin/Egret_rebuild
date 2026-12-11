@@ -590,3 +590,35 @@ test('preview uses the canonical workspace when the temporary directory is an al
   assert.equal(result.ok, true);
   assert.deepEqual(fs.readdirSync(actual), []);
 });
+
+test('a JPEG preview from DevTools is validated and returned as a clean PNG', {
+  skip: !process.env.WING_TEST_BROWSER_EXE
+}, async () => {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  let image;
+  try {
+    const page = await browser.newPage({ viewport: { width: 64, height: 64 }, offline: true });
+    await page.setContent('<div style="height:32px;background:black"></div>');
+    image = await page.screenshot({ type: 'jpeg' });
+  } finally {
+    await browser.close();
+  }
+  const verify = bytes =>
+    withWechatOutputs('preview', async (qr, info) => {
+      fs.writeFileSync(qr, bytes);
+      fs.writeFileSync(info, JSON.stringify({ size: { total: 123 } }));
+      return { ok: true };
+    });
+  const out = await verify(image);
+  assert.equal(out.code, 'OK');
+  assert.match(out.qrDataUrl, /^data:image\/png;base64,iVBOR/);
+  const huge = Buffer.from(image);
+  const frame = huge.indexOf(Buffer.from([255, 192]));
+  assert.ok(frame > 0);
+  huge.writeUInt16BE(4096, frame + 5);
+  huge.writeUInt16BE(4096, frame + 7);
+  for (const invalid of [huge, image.subarray(0, image.length - 2), Buffer.concat([image, image])]) {
+    assert.equal((await verify(invalid)).code, 'INVALID_QR');
+  }
+});

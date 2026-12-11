@@ -295,6 +295,10 @@ test('Desktop and phone games restore SDK saves after restarting Wing', {
       ]) {
         const canvas = page.frameLocator(frame).locator('canvas').first();
         await canvas.waitFor({ state: 'visible' });
+        // The first canvas can be visible before the asynchronous SDK setup
+        // installs its save controller. Wait in the game frame on both visits.
+        const game = await (await page.locator(frame).elementHandle()).contentFrame();
+        await game.waitForFunction(() => typeof window.__wingController?.wing?.save?.get === 'function');
         const result = await canvas.evaluate(
           (_, { firstRun, value }) => {
             const save = window.__wingController.wing.save;

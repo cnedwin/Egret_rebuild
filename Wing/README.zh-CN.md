@@ -53,7 +53,7 @@ node bin/wing-wechat.mjs five-lanterns --open
 **从网页或原生游戏出发。** 在 Wing 选择包含玩法、资源和入口的可信源码工程。导出器需要源码，无法直接把 APK、iOS 二进制文件或原生 SDK 转成小游戏。Agent 可调用 `wing_prepare_wechat`，先传 `{"projectId":"five-lanterns"}`，查看检查结果，再加 `"build":true` 生成本地工程。按文件和行号处理网页控件、原生调用和网络依赖。动态生成的网址与文件名、账号权限、隐私声明和服务器域名仍需逐项核对。
 
 - Wing 使用项目选定的引擎，在导出包中将引用的 SVG 和静态 WebP 转为 PNG，改写资源引用，合并内容相同的独立媒体文件。项目原稿保持不变。静态 WebP 转换需要本机 Chromium 浏览器。遇到动图需另选处理方式。
-- 文件类型和风险提示依据微信的[代码包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。Wing 按原始字节在主包 4 MiB、每个独立分包 4 MiB、总量 30 MiB 处提示，实际编译结果和账号额度请在开发者工具核对。调试与分组流程也参考了 Cocos Creator 的[微信构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html)和[分包加载](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/subpackage.html)公开文档。
+- 文件类型和风险提示依据微信的[代码包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。Wing 仅在微信导出目录中将脚本转换为 ES2018 语法，保留引擎版本和许可声明。Wing 按原始字节在主包 4 MiB、每个独立分包 4 MiB、总量 30 MiB 处提示，实际编译结果和账号额度请在开发者工具核对。调试与分组流程也参考了 Cocos Creator 的[微信构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html)和[分包加载](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/subpackage.html)公开文档。
 - 微信导出层按胶囊下方的可用区域等比显示，触点使用同一块区域。按宿主能力接入存档、前后台切换、触点取消、分享菜单与短振动。画面、声音、性能与生命周期仍需在手机上验收。没有激励广告单元时，备用逻辑会直接发奖，发行前请核对。
 
 **安排首屏与后续关卡。** 先按默认设置导出，在加载计划面板或 CLI、MCP 返回的 `inspection.loading` 查看结果。Wing 读取代码里直接写明的场景注册与启动调用、levels 或 stages 表的首行及资源字段、布局图片，以及 `assets/levels/<id>/` 和 `assets/stages/<id>/` 两种目录。共享资源和无法归类的文件保留在启动组。静态分析无法推断所有动态拼接的路径，遇到这类场景可在项目根目录添加 `wechat.loading.json`，把示例里的槽位和路径替换成随包导出的资源。
@@ -71,7 +71,9 @@ node bin/wing-wechat.mjs five-lanterns --open
 
 CDN 计划列出延后加载的独立媒体、字节数、SHA-256 对象键及可选地址。不填 `cdnBaseUrl` 就只生成本地清单。部署时使用不含凭据的公开 HTTPS 前缀，在微信配置下载域名，校验哈希并保留旧版清单以便回滚。资源仍随包交付，下载计划不会上传文件或把游戏切换到远端加载。分组思路可参考 [Cocos Creator 资源分包指南](https://docs.cocos.com/creator/3.8/manual/zh/asset/bundle.html)。
 
-**复跑检查。** 在 Wing 目录运行 `node bin/wing-wechat.mjs five-lanterns`，再将项目名换成 `inkfeather-seven`。2026 年 12 月 11 日本地预检时，两款游戏在模拟触控前均只加载一个启动分包，另有四个延后分包。含主包的首载原始体积估算，《五行照夜》为 7.93 MiB，总计 16.88 MiB，《墨羽七斩》为 4.75 MiB，总计 11.90 MiB。若首次触控前已经加载计划外的分包，Wing 会在预检中提示相应关卡，把这些分包计入首载估算，并从 CDN 候选中排除对应文件。预检会另行检查其余分包，请先对比沙箱报告中的 `startupPackages` 和 `gameplayPackages`，再看最终加载清单。估算未计入微信压缩、缓存和网络耗时。手机验收还需分别扫码，进入首场玩法、切关、切后台恢复及断网重试。
+**复跑检查。** 在 Wing 目录运行 `node bin/wing-wechat.mjs five-lanterns`，再将项目名换成 `inkfeather-seven`。2026 年 12 月 11 日本地预检时，两款游戏在模拟触控前均只加载一个启动分包，另有四个延后分包。含主包的首载原始体积估算，《五行照夜》为 7.86 MiB，总计 16.81 MiB，《墨羽七斩》为 4.62 MiB，总计 11.77 MiB。若首次触控前已经加载计划外的分包，Wing 会在预检中提示相应关卡，把这些分包计入首载估算，并从 CDN 候选中排除对应文件。预检会另行检查其余分包，请先对比沙箱报告中的 `startupPackages` 和 `gameplayPackages`，再看最终加载清单。估算未计入微信压缩、缓存和网络耗时。手机验收还需分别扫码，进入首场玩法、切关、切后台恢复及断网重试。
+
+预览文件即使以 .png 结尾，开发者工具也可能返回 JPEG。Wing 根据内容检查格式和尺寸，通过本地 Chrome 或 Edge 离线转换为 PNG。预览码请仅在授权范围内使用。
 
 **选择交付方式。** `--doctor` 可检测[官方命令行工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)和登录状态。请在 Wing 填写有权限的小游戏 AppID 或[测试号](https://developers.weixin.qq.com/minigame/dev/devtools/sandbox.html)，不要填写 AppSecret。游客占位符仅适合本地检查。只在可信电脑上开启服务端口。
 

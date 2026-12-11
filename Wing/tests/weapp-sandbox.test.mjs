@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { parse } from 'acorn';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { exportWechatMiniGameZip } from '../server/exporter.mjs';
 import { verifyWeappBundleInJsvmSandbox as verify } from '../server/weapp-adapter.mjs';
@@ -275,6 +276,10 @@ for (const name of ['catch-the-moon', 'snow-shrine-3d']) {
     assert.match(notice, /^\/\*! Egret engine /);
     assert.ok(engine.startsWith(notice), 'Keep the selected engine version and license first');
     assert.equal(engine.lastIndexOf(notice), 0);
+    // Node accepts class fields that the preview service rejects after upload.
+    for (const [name, bytes] of Object.entries(files)) {
+      if (name.endsWith('.js')) assert.doesNotThrow(() => parse(strFromU8(bytes), { ecmaVersion: 2018 }), name);
+    }
     const script = strFromU8(files['wing-bundle.js']);
     assert.deepEqual(script.match(/\brequire\(["'][^"']+\.mjs["']\)/g) ?? [], []);
     if (name === 'snow-shrine-3d') {

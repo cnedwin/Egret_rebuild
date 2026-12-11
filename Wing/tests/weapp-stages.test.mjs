@@ -174,10 +174,7 @@ test('a mismatched level root or eager bundle cannot pass the startup gate', asy
   const swapped = await tamper({ 'game.json': strToU8(JSON.stringify(game)) });
   assert.equal(swapped.ok, false);
   const start = strFromU8(entries['game.js']);
-  const eager = start.replace(
-    'const packs = globalThis.__WING_WECHAT_PACKS__',
-    'for(const p of parts)p.stage="startup"; const packs = globalThis.__WING_WECHAT_PACKS__'
-  );
+  const eager = start.replace(/boot\.parts\s*=\s*parts;/, '$&for(const p of parts)p.stage="startup";');
   assert.notEqual(eager, start);
   assert.equal((await tamper({ 'game.js': strToU8(eager) })).ok, false);
 });
