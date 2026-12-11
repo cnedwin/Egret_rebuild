@@ -1102,7 +1102,9 @@ export async function createWingServer(options = {}) {
             projMeta.updatedAt = new Date().toISOString();
             fs.writeFileSync(metaPath, JSON.stringify(projMeta, null, 2) + '\n', 'utf8');
             const tuningFile = path.join(target.dir, 'tuning.json');
-            const tuningDoc = fs.existsSync(tuningFile) ? JSON.parse(fs.readFileSync(tuningFile, 'utf8')) : { parameters: [] };
+            const tuningDoc = fs.existsSync(tuningFile)
+              ? JSON.parse(fs.readFileSync(tuningFile, 'utf8'))
+              : { parameters: [] };
             memory.saveRevisionSnapshot(target.id, {
               revision: nextRev,
               summary: `编辑模块 ${relPath}`,

@@ -263,11 +263,23 @@ test('applySurgicalPatches preserves dollar replacement macros and matches fuzzy
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(
     path.join(dir, 'src', 'shop.ts'),
-    ['export function formatPrice(cost: number) {', '  const prefix = "PRICE";', '', '  const text = `${prefix}:${cost}`;', '  return text;', '}', ''].join('\n'),
+    [
+      'export function formatPrice(cost: number) {',
+      '  const prefix = "PRICE";',
+      '',
+      '  const text = `${prefix}:${cost}`;',
+      '  return text;',
+      '}',
+      ''
+    ].join('\n'),
     'utf8'
   );
   const res1 = applySurgicalPatches(dir, [
-    { file: 'src/shop.ts', search: '  const text = `${prefix}:${cost}`;', replace: '  const text = `$${cost} ($& literal)`;' }
+    {
+      file: 'src/shop.ts',
+      search: '  const text = `${prefix}:${cost}`;',
+      replace: '  const text = `$${cost} ($& literal)`;'
+    }
   ]);
   assert.equal(res1.ok, true, res1.error);
   assert.ok(fs.readFileSync(path.join(dir, 'src', 'shop.ts'), 'utf8').includes('`$${cost} ($& literal)`'));
@@ -300,9 +312,15 @@ test('live WebGL2 stage multi-instance slot2d hot-swap, nested parent moveEntity
   const gamesRoot = path.join(root, 'games');
   const projDir = path.join(gamesRoot, 'multi-slot-check');
   fs.mkdirSync(path.join(projDir, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(projDir, 'wing.project.json'), JSON.stringify({ id: 'multi-slot-check', title: 'Multi Slot Check', mode: '2d', width: 800, height: 600 }));
+  fs.writeFileSync(
+    path.join(projDir, 'wing.project.json'),
+    JSON.stringify({ id: 'multi-slot-check', title: 'Multi Slot Check', mode: '2d', width: 800, height: 600 })
+  );
   fs.writeFileSync(path.join(projDir, 'tuning.json'), JSON.stringify({ parameters: [] }));
-  fs.writeFileSync(path.join(projDir, 'slots.json'), JSON.stringify({ slots: [{ id: 'reef', label: '礁石', kind: 'sprite2d' }] }));
+  fs.writeFileSync(
+    path.join(projDir, 'slots.json'),
+    JSON.stringify({ slots: [{ id: 'reef', label: '礁石', kind: 'sprite2d' }] })
+  );
   fs.writeFileSync(path.join(projDir, 'game.mjs'), "import './src/main.ts';\n", 'utf8');
   fs.writeFileSync(
     path.join(projDir, 'src', 'main.ts'),
@@ -325,7 +343,11 @@ await wingPlay({
   );
   const app = await createWingServer({ gamesRoot, homeDir, port: 0, protectTemplates: false });
   const { chromium } = await import('playwright-core');
-  const browser = await chromium.launch({ executablePath: edgeExe, headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({
+    executablePath: edgeExe,
+    headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist']
+  });
   t.after(async () => {
     await browser.close();
     await app.close();
@@ -333,9 +355,16 @@ await wingPlay({
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   const previewUrl = (await (await fetch(`${app.url}/api/bootstrap`)).json()).previewOrigin;
   await page.goto(`${previewUrl}/stage.html?project=multi-slot-check`);
-  await page.waitForFunction(() => Boolean(window.__stageBootError || (window.__wingController && window.__testReefs?.length === 3)), { timeout: 10000 });
+  await page.waitForFunction(
+    () => Boolean(window.__stageBootError || (window.__wingController && window.__testReefs?.length === 3)),
+    { timeout: 10000 }
+  );
   assert.equal(await page.evaluate(() => window.__stageBootError || null), null);
-  const pngDataUrl = 'data:image/png;base64,' + packRgbaSpritesToAtlas([{ key: 'dot', width: 4, height: 4, rgba: new Uint8Array(64).fill(255) }]).pngBuffer.toString('base64');
+  const pngDataUrl =
+    'data:image/png;base64,' +
+    packRgbaSpritesToAtlas([
+      { key: 'dot', width: 4, height: 4, rgba: new Uint8Array(64).fill(255) }
+    ]).pngBuffer.toString('base64');
   const check = await page.evaluate(async url => {
     const ctrl = window.__wingController;
     await ctrl.setSlot('reef', url);
@@ -343,7 +372,12 @@ await wingPlay({
     const boxBefore = ctrl.getEntityScreenBoxes().find(b => b.id === 'reef_1');
     ctrl.moveEntity('reef_1', 300, 250, false);
     localStorage.setItem('wing-progress:multi-slot-check:extra', '{"coins":99}');
-    return { childCounts: reefs.map(r => r.numChildren), boxBeforeCx: Math.round(boxBefore.cx), boxBeforeCy: Math.round(boxBefore.cy), localAfter: { x: reefs[0].x, y: reefs[0].y } };
+    return {
+      childCounts: reefs.map(r => r.numChildren),
+      boxBeforeCx: Math.round(boxBefore.cx),
+      boxBeforeCy: Math.round(boxBefore.cy),
+      localAfter: { x: reefs[0].x, y: reefs[0].y }
+    };
   }, pngDataUrl);
   assert.deepEqual(check.childCounts, [2, 2, 2]);
   assert.equal(check.boxBeforeCx, 220);

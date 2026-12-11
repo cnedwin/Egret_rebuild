@@ -463,7 +463,8 @@ export function transpileModuleTextForLiveStage(rawSource, filePath, projectRoot
   jsCode = jsCode.replace(/((?:from|import)\s*['"])(\.\.?\/[^'"?]+)(['"])/g, (full, pre, relSpec, post) => {
     let target = path.resolve(baseDir, relSpec);
     let relFromRoot = path.relative(projectRootDir, target).replace(/\\/g, '/');
-    const hasFile = p => (virtualFiles && Object.hasOwn(virtualFiles, p)) || fs.existsSync(path.join(projectRootDir, p));
+    const hasFile = p =>
+      (virtualFiles && Object.hasOwn(virtualFiles, p)) || fs.existsSync(path.join(projectRootDir, p));
     if (!hasFile(relFromRoot) && hasFile(relFromRoot + '.ts')) {
       relSpec += '.ts';
       target += '.ts';

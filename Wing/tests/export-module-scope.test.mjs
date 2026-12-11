@@ -254,9 +254,22 @@ test('nested Spine discovery, playable HTML Spine JSON inlining, WeApp offClose/
   t.after(() => fs.rmSync(proj, { recursive: true, force: true }));
   fs.mkdirSync(path.join(proj, 'src'), { recursive: true });
   fs.mkdirSync(path.join(proj, 'assets', 'heroes', 'knight'), { recursive: true });
-  fs.writeFileSync(path.join(proj, 'wing.project.json'), JSON.stringify({ id: 'spine-check', title: 'Spine Check', mode: '2d', aspect: '16:9' }));
-  fs.writeFileSync(path.join(proj, 'release.json'), JSON.stringify({ name: { zh: '测试' }, summary: { zh: '测试' }, wechat: { appId: 'wx123456', rewardedAdUnit: 'adunit-test-1' } }));
-  fs.writeFileSync(path.join(proj, 'src', 'main.ts'), "import { wingPlay } from '@egret/wing/runtime';\nconsole.log(typeof wingPlay);\n");
+  fs.writeFileSync(
+    path.join(proj, 'wing.project.json'),
+    JSON.stringify({ id: 'spine-check', title: 'Spine Check', mode: '2d', aspect: '16:9' })
+  );
+  fs.writeFileSync(
+    path.join(proj, 'release.json'),
+    JSON.stringify({
+      name: { zh: '测试' },
+      summary: { zh: '测试' },
+      wechat: { appId: 'wx123456', rewardedAdUnit: 'adunit-test-1' }
+    })
+  );
+  fs.writeFileSync(
+    path.join(proj, 'src', 'main.ts'),
+    "import { wingPlay } from '@egret/wing/runtime';\nconsole.log(typeof wingPlay);\n"
+  );
   fs.writeFileSync(path.join(proj, 'assets', 'heroes', 'knight', 'knight.png'), packRgbaSpritesToAtlas([]).pngBuffer);
   fs.writeFileSync(
     path.join(proj, 'assets', 'heroes', 'knight', 'knight.spine.json'),
@@ -270,21 +283,42 @@ test('nested Spine discovery, playable HTML Spine JSON inlining, WeApp offClose/
   );
   fs.writeFileSync(
     path.join(proj, 'slots.json'),
-    JSON.stringify({ slots: [{ id: 'hero', label: '主角', kind: 'sprite2d', file: 'assets/heroes/knight/knight.spine.json', url: '/games-live/spine-check/assets/heroes/knight/knight.spine.json' }] })
+    JSON.stringify({
+      slots: [
+        {
+          id: 'hero',
+          label: '主角',
+          kind: 'sprite2d',
+          file: 'assets/heroes/knight/knight.spine.json',
+          url: '/games-live/spine-check/assets/heroes/knight/knight.spine.json'
+        }
+      ]
+    })
   );
   assert.equal(projectUsesSpine(proj), true);
 
-  const exportOpts = { projectDir: proj, vendorDir: path.join(wing, 'vendor'), sdkPath: path.join(wing, 'public', 'runtime', 'wing-sdk.mjs') };
+  const exportOpts = {
+    projectDir: proj,
+    vendorDir: path.join(wing, 'vendor'),
+    sdkPath: path.join(wing, 'public', 'runtime', 'wing-sdk.mjs')
+  };
   const html = await exportPlayableHtml(exportOpts);
   assert.ok(html.includes('data:application/json;base64,'));
   assert.ok(!html.includes('"/games-live/spine-check/'));
 
   const srcZip = unzipSync(await exportProjectSourceZip(exportOpts));
-  assert.ok(Buffer.from(srcZip['assets/heroes/knight/knight.spine.json']).toString('utf8').includes('./assets/heroes/knight/knight.png'));
+  assert.ok(
+    Buffer.from(srcZip['assets/heroes/knight/knight.spine.json'])
+      .toString('utf8')
+      .includes('./assets/heroes/knight/knight.png')
+  );
   assert.ok(srcZip['vendor/spine/LICENSE']);
 
   const weappZip = unzipSync(exportWechatMiniGameZip(exportOpts));
-  assert.match(Buffer.from(weappZip['weapp-commercial-bridge.js']).toString('utf8'), /load\(\)\.then\(\(\)\s*=>\s*videoAd\.show\(\)\)\.catch\(\(\)\s*=>\s*\{\s*videoAd\.offClose\(handleClose\)/);
+  assert.match(
+    Buffer.from(weappZip['weapp-commercial-bridge.js']).toString('utf8'),
+    /load\(\)\.then\(\(\)\s*=>\s*videoAd\.show\(\)\)\.catch\(\(\)\s*=>\s*\{\s*videoAd\.offClose\(handleClose\)/
+  );
   const adapterJs = Buffer.from(weappZip['egret7-weapp-adapter.js']).toString('utf8');
   assert.ok(adapterJs.includes('HTMLCanvasElement.prototype.toBlob'));
   assert.ok(!adapterJs.includes('host.__WING_NATIVE_CANVASES__ && composite.fillRect'));

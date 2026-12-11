@@ -5757,9 +5757,7 @@ function createWingController(mode, initialConfig, kit = null) {
     if (runtime.frameCount % 12 === 0) {
       const holderCount = countSlotHolders();
       const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + holderCount);
-      const vramMb = Number(
-        (6.4 + svgRasterCache.size * 0.28 + holderCount * 0.35 + entities.size * 0.04).toFixed(1)
-      );
+      const vramMb = Number((6.4 + svgRasterCache.size * 0.28 + holderCount * 0.35 + entities.size * 0.04).toFixed(1));
       postToWorkbench('telemetry', {
         frame: runtime.frameCount,
         fps: runtime.lowEndSim ? Math.min(30, runtime.fps) : runtime.fps,

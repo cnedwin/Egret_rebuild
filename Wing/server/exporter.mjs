@@ -1284,9 +1284,10 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   const assetFiles = new Set(filesBelow(projectDir, 'assets'));
   for (const name of assetFiles) {
     const bytes = fs.readFileSync(path.join(projectDir, name));
-    files[name] = name.endsWith('.sheet.json') || name.endsWith('.spine.json')
-      ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
-      : bytes;
+    files[name] =
+      name.endsWith('.sheet.json') || name.endsWith('.spine.json')
+        ? strToU8(bytes.toString('utf8').replace(stageAssets, './assets/'))
+        : bytes;
   }
   // A modular project's types read the engine's declarations, so they travel with its source.
   if (modular) {

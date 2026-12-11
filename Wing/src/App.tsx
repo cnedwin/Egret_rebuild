@@ -5427,20 +5427,20 @@ export default function App() {
                           >
                             <option value="auto">跟随全局路由</option>
                             {!isAudio &&
-                            !is3d &&
-                            bundle?.project?.mode !== '3d' &&
-                            !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
-                              String(slot.id || '')
-                            ) && (
-                              <>
-                                <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
-                                <option value="gemini">Google Gemini (Nano Banana)</option>
-                                <option value="fal">FAL.ai (Recraft / FLUX)</option>
-                                <option value="doubao">字节即梦 Seedream 5.5</option>
-                                <option value="qwen">阿里通义万相 2.7</option>
-                                <option value="procedural-hd">内置高精矢量绘师</option>
-                              </>
-                            )}
+                              !is3d &&
+                              bundle?.project?.mode !== '3d' &&
+                              !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                String(slot.id || '')
+                              ) && (
+                                <>
+                                  <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
+                                  <option value="gemini">Google Gemini (Nano Banana)</option>
+                                  <option value="fal">FAL.ai (Recraft / FLUX)</option>
+                                  <option value="doubao">字节即梦 Seedream 5.5</option>
+                                  <option value="qwen">阿里通义万相 2.7</option>
+                                  <option value="procedural-hd">内置高精矢量绘师</option>
+                                </>
+                              )}
                             {is3d && (
                               <>
                                 <option value="tripo">Tripo 3D</option>
@@ -5481,35 +5481,35 @@ export default function App() {
                             !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
                               String(slot.id || '')
                             ) && (
-                            <>
-                              <button
-                                type="button"
-                                data-testid={`btn-anim-${slot.id}`}
-                                className="btn-spark"
-                                style={{ padding: '4px 9px', fontSize: 11.5 }}
-                                disabled={Boolean(slotGenerating)}
-                                onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
-                                title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
-                              >
-                                {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
-                              </button>
-                              <button
-                                type="button"
-                                data-testid={`btn-spine-${slot.id}`}
-                                style={{
-                                  padding: '4px 9px',
-                                  fontSize: 11.5,
-                                  borderColor: 'var(--border-bright)',
-                                  color: 'var(--accent-text)'
-                                }}
-                                disabled={Boolean(slotGenerating)}
-                                onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
-                              >
-                                {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
-                              </button>
-                            </>
-                          )}
+                              <>
+                                <button
+                                  type="button"
+                                  data-testid={`btn-anim-${slot.id}`}
+                                  className="btn-spark"
+                                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                  disabled={Boolean(slotGenerating)}
+                                  onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
+                                  title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
+                                >
+                                  {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid={`btn-spine-${slot.id}`}
+                                  style={{
+                                    padding: '4px 9px',
+                                    fontSize: 11.5,
+                                    borderColor: 'var(--border-bright)',
+                                    color: 'var(--accent-text)'
+                                  }}
+                                  disabled={Boolean(slotGenerating)}
+                                  onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
+                                  title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
+                                >
+                                  {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
+                                </button>
+                              </>
+                            )}
 
                           <label
                             style={{

@@ -795,7 +795,9 @@ export async function startPreview({
         const revModularFiles =
           revision?.sourceFiles && typeof revision.sourceFiles === 'object' ? revision.sourceFiles : null;
         const modulePath =
-          dir && (publicModule(dir, file) || (revModularFiles && Object.hasOwn(revModularFiles, file) ? path.join(dir, file) : null));
+          dir &&
+          (publicModule(dir, file) ||
+            (revModularFiles && Object.hasOwn(revModularFiles, file) ? path.join(dir, file) : null));
         const gameModule =
           modulePath &&
           (file === 'game.mjs' ||
@@ -818,7 +820,13 @@ export async function startPreview({
             }
             if (Object.hasOwn(revModularFiles, file)) {
               const tmpText = String(revModularFiles[file]);
-              const code = transpileModuleTextForLiveStage(tmpText, path.join(dir, file), dir, revModularFiles, revQuery);
+              const code = transpileModuleTextForLiveStage(
+                tmpText,
+                path.join(dir, file),
+                dir,
+                revModularFiles,
+                revQuery
+              );
               res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
               res.end(code);
               return;
