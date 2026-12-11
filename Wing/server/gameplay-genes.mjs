@@ -4,9 +4,11 @@
  * offline genres of `gameplay-dna-library.mjs` (perfect parry, graze, ricochet chains, rhythm fever, the vision-cone
  * lure, orbiting weapons, three acts with a boss and a pick of three) and from what games of each kind commonly have.
  *
- * A gene is never put into a game unasked. The AI that writes a game picks the genes that fit it and says why; the
- * workbench offers them as suggestions, ranked by what the creator adopted and dismissed before.
+ * A gene is never put into a game unasked. The AI that writes a game picks the genes that fit it and explains why. The
+ * workbench checks the live project and ranks suggestions using the creator's choices in similar games.
  */
+
+import { GENE_EXAMPLES } from './gene-examples.mjs';
 
 /** Kinds of game, with the words a description uses for them. */
 export const GENRES = [
@@ -152,7 +154,7 @@ const ALL = GENRES.map(genre => genre.id);
  * The genes: `fits` the kinds of game it suits, `from` the offline genre of the DNA library it comes from, `about` what
  * it is for the AI that picks it, `why` why it deepens a game and `prompt` the change it asks for.
  */
-export const GENES = [
+const coreGenes = [
   {
     id: 'perfect-parry',
     name: '完美弹反',
@@ -409,6 +411,18 @@ export const GENES = [
   }
 ];
 
+// One stable ID per mechanic, including the original upgrade choice.
+export const GENES = [
+  ...coreGenes,
+  ...GENE_EXAMPLES.filter(example => !coreGenes.some(g => g.id === example.id)).map(example => ({
+    ...example,
+    badge: '🎮',
+    from: example.source,
+    why: example.action,
+    prompt: example.action + ' ' + example.check
+  }))
+];
+
 const GENE_BY_ID = new Map(GENES.map(gene => [gene.id, gene]));
 
 /** A gene by its id; undefined for one Wing does not know. */
@@ -488,7 +502,7 @@ export function geneCatalogMarkdown() {
   return `# Wing's gameplay genes
 
 Mechanics that deepen a game. Do NOT build them into the game you write unless the creator's description asks for one.
-Pick the 2 to 4 that fit this game best and list them in \`wing.game.json\` as \`"genes": [{ "id": "...", "why": "一句中文：为什么适合这款游戏" }]\`.
+Skip mechanics already in the game or missing an input or rule they depend on. Pick up to 4 that fit this game best and list them in \`wing.game.json\` as \`"genes": [{ "id": "...", "why": "一句中文：为什么适合这款游戏" }]\`.
 The workbench offers them to the creator, who decides which to add.
 
 | id | gene | fits | what it is |

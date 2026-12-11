@@ -837,8 +837,8 @@ ${HOOKS_SECTION}
 ${TESTS_SECTION}
 ## Genes
 
-\`.wing/studio/genes.md\` lists Wing's gameplay genes. Do not build them in unasked; pick the two to four that fit this
-game best for \`wing.game.json\`.
+\`.wing/studio/genes.md\` lists Wing's gameplay genes. Only add a mechanic when the creator asks. List up to four relevant
+ideas in \`wing.game.json\`. Leave the list empty if none fit. Skip existing rules and missing controls.
 
 ## Checks
 

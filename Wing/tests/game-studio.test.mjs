@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { WorkspaceManager } from '../server/workspace-manager.mjs';
 import test from 'node:test';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
@@ -675,6 +676,149 @@ test('genes are offered by how they fit the game and by what the creator adopted
     geneId: 'collection-book'
   });
   assert.match(geneCatalogMarkdown(), /Do NOT build them into the game/);
+});
+
+test('the gene panel remembers and forgets a rule without editing the Five Lanterns template', { skip }, async t => {
+  const { chromium } = await import('playwright-core');
+  const home = tempDir(t, 'gene-panel'),
+    prev = process.env.EGRET_WING_HOME;
+  process.env.EGRET_WING_HOME = home;
+  const gamesRoot = path.join(home, 'games'),
+    id = 'five-lanterns';
+  let app, browser;
+  t.after(async () => {
+    await browser?.close();
+    await app?.close();
+    if (prev === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = prev;
+  });
+  fs.cpSync(path.join(wingDir, 'games', id), path.join(gamesRoot, id), { recursive: true });
+  app = await createWingServer({ gamesRoot, port: 0, getLanHosts: () => [] });
+  const project = async () => (await fetch(app.url + '/api/projects/' + id)).json();
+  const before = await project();
+  browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const problems = [];
+  page.on('pageerror', error => problems.push(error.message));
+  const lab = page.getByTestId('gene-lab');
+  const toggle = page.getByTestId('gene-toggle');
+  const open = async () => {
+    await toggle.waitFor();
+    const hub = page.getByTestId('project-hub');
+    if (await hub.isVisible()) await hub.getByRole('button', { name: '试玩母版' }).first().click();
+    if (!(await lab.evaluate(node => node.open))) await toggle.click();
+  };
+  const library = () => lab.locator('.gene-nav button').filter({ hasText: '提炼' }).click();
+  const action = name => lab.getByRole('button', { name, exact: true });
+  await page.goto(app.url);
+  await open();
+  await lab.locator('.gene-nav button').filter({ hasText: '本作' }).click();
+  await lab
+    .getByText(/三选一/)
+    .first()
+    .waitFor();
+  await library();
+  await action('提炼').click();
+  await action('遗忘').waitFor();
+  const saved = JSON.parse(fs.readFileSync(path.join(home, 'gene-notebook.json'), 'utf8'));
+  assert.ok(saved.learned.includes('pattern-clear-energy'));
+  assert.ok(!JSON.stringify(saved).includes('src/'));
+  await page.reload();
+  await open();
+  await library();
+  await action('遗忘').click();
+  await action('提炼').waitFor();
+  const after = await project();
+  assert.equal(after.code, before.code);
+  assert.equal(after.geneLab.learned.length, 0);
+  assert.deepEqual(problems, []);
+});
+
+test('gene actions reject invalid projects and offline trials before copying', async t => {
+  const wing = await startWing(t, { preferredBrain: 'builtin-synth' });
+  const request = await wing.call('/api/memory/taste', {
+    action: 'dismiss-card',
+    projectId: '../outside',
+    geneId: 'drift-release'
+  });
+  assert.equal(request.status, 409);
+  const workspace = new WorkspaceManager({ templatesRoot: wing.gamesRoot });
+  const dest = path.join(wing.gamesRoot, 'catch-the-moon', 'inside');
+  assert.throws(() => workspace.forkProject({ sourceId: 'catch-the-moon', targetParentDir: dest }), /原作内部/);
+  assert.ok(!fs.existsSync(dest));
+  const game = '/api/projects/catch-the-moon';
+  const before = await wing.call(game);
+  const idea = before.geneLab.suggestions[0];
+  assert.ok(idea);
+  const result = await wing.call(game + '/iterate', {
+    prompt: idea.prompt,
+    geneId: idea.id,
+    geneVersion: before.geneLab.version
+  });
+  assert.equal(result.status, 503);
+  assert.equal((await wing.call('/api/bootstrap')).projects.length, 1);
+});
+
+test('the gene lab tries a change on a separate copy and counts only the first keep', async t => {
+  const agent = studioAgent(t, 'codex', { FAKE_AGENT_PLAN: '0' });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin },
+    studioReviewRounds: 0
+  });
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  assert.equal(created.status, 200, created.error);
+  const id = created.project.id;
+  const original = `/api/projects/${id}`;
+  const before = await wing.call(original);
+  assert.equal(before.status, 200, before.error);
+  const lab = before.geneLab;
+  assert.ok(lab?.suggestions?.length, 'an editable game has gene suggestions');
+  assert.equal(typeof lab.version, 'string');
+  assert.equal(lab.trial, null);
+  const [idea] = lab.suggestions;
+  const geneId = idea.id;
+  const votes = async () => (await wing.call('/api/bootstrap')).tasteProfile.geneVotes?.[geneId] ?? 0;
+  const request = { geneId, geneVersion: lab.version, prompt: idea.prompt };
+  const tried = await wing.call(`${original}/iterate`, request);
+  assert.equal(tried.status, 200, tried.error);
+  assert.equal(tried.autoForked, true);
+  assert.notEqual(tried.projectId, id);
+  const copy = `/api/projects/${tried.projectId}`;
+  const pending = tried.bundle.geneLab;
+  assert.equal(pending.trial.state, 'pending');
+  assert.equal(pending.trial.id, geneId);
+  assert.equal(pending.trial.sourceId, id);
+  // The fixture changes the entry on edit. A different project ID alone is not a change to the game.
+  const entry = bundle => bundle.sourceFiles.find(file => file.path === 'src/main.ts').content;
+  assert.notEqual(entry(tried.bundle), entry(before));
+  const after = await wing.call(original);
+  assert.equal(entry(after), entry(before));
+  assert.equal(after.project.revision, before.project.revision);
+  assert.equal(after.geneLab.trial, null);
+  assert.equal(after.geneLab.comparison.projectId, tried.projectId);
+  assert.equal(after.geneLab.comparison.state, 'pending');
+  assert.equal(pending.trial.sourceScope, lab.scope);
+  assert.equal(after.geneLab.comparison.scope, pending.scope);
+  assert.equal((await wing.call(copy + '?geneScope=' + lab.scope)).status, 409);
+  assert.equal((await wing.call(copy + '?geneScope=' + pending.scope)).status, 200);
+  assert.equal((await wing.call(original + '/iterate', request)).status, 409);
+  assert.equal(await votes(), 0);
+
+  const keep = geneVersion => wing.call(`${copy}/gene-feedback`, { action: 'keep', geneId, geneVersion });
+  assert.equal((await keep(`stale-${pending.version}`)).status, 409);
+  assert.equal(await votes(), 0);
+  const kept = await keep(pending.version);
+  assert.equal(kept.status, 200, kept.error);
+  assert.equal(kept.bundle.geneLab.trial.state, 'kept');
+  assert.equal((await wing.call(original)).geneLab.comparison.state, 'kept');
+  assert.equal(kept.tasteProfile.geneVotes[geneId], 1);
+  // Replay with the current version so a stale-version guard alone cannot prevent double counting.
+  const repeat = await keep(kept.bundle.geneLab.version);
+  assert.ok([200, 409].includes(repeat.status), repeat.error);
+  assert.equal((await wing.call(copy)).geneLab.trial.state, 'kept');
+  assert.equal(await votes(), 1);
 });
 
 test('a model without file tools reads the recipe of its kind of game and the cards it says to read first', () => {

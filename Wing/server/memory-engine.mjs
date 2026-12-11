@@ -77,6 +77,14 @@ export class MemoryEngine {
     return path.join(this.resolveBaseProjectDir(projectId), '.wing');
   }
 
+  getGeneNotebook() {
+    return readJsonSafe(path.join(this.homeDir, 'gene-notebook.json'), {});
+  }
+
+  saveGeneNotebook(book) {
+    writeJsonAtomic(path.join(this.homeDir, 'gene-notebook.json'), book);
+  }
+
   getTasteProfile() {
     return readJsonSafe(this.tasteFile, DEFAULT_TASTE);
   }

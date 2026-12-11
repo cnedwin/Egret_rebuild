@@ -4,6 +4,8 @@
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
+[Try a gameplay gene](docs/GAMEPLAY-GENES.md) to compare one rule change on a copy, or save a pattern from your game for another project.
+
 ---
 
 ## Theater capabilities

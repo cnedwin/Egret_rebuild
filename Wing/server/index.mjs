@@ -28,6 +28,16 @@ import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
 import { regenerationOf } from './studio-replies.mjs';
 import { geneById } from './gameplay-genes.mjs';
+import {
+  buildGeneLab,
+  applyGeneFeedback,
+  offeredGene,
+  startGeneTrial,
+  gameplayDigest,
+  geneScope,
+  trialMadeEdit,
+  GeneConflict
+} from './gene-lab.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
@@ -321,7 +331,19 @@ export async function createWingServer(options = {}) {
     broadcast('project-updated', { projectId, reason: 'engine-changed' });
   }
 
-  const resolveProjectDir = projectId => workspace.resolveProjectDir(projectId);
+  // A registered external game may shadow an existing ID. Bind a running edit and its comparison to the
+  // exact project location rather than letting the resolver silently retarget a job.
+  const geneEditDirs = new Map();
+  const resolveProjectDir = projectId => {
+    const dir = workspace.resolveProjectDir(projectId);
+    const expected = geneEditDirs.get(projectId);
+    if (expected && dir !== expected) throw new GeneConflict();
+    return dir;
+  };
+  function checkGeneTarget(id, scope) {
+    const info = workspace.resolveProject(id);
+    if (!info || geneScope({ id, diskPath: info.dir, isTemplate: info.isTemplate }) !== scope) throw new GeneConflict();
+  }
   const getCreateRootDir = () => (isDefaultGamesRoot ? workspace.getUserWorkspaceRoot() : gamesRoot);
 
   const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
@@ -514,8 +536,9 @@ export async function createWingServer(options = {}) {
       ? JSON.parse(fs.readFileSync(layoutFile, 'utf8'))
       : { overrides: {}, props: [] };
     const slots = projectSlots(dir, projectId).slots || [];
+    const includedFiles = new Set();
     const code = project.isModularTs
-      ? bundleModularTsProject(dir)
+      ? bundleModularTsProject(dir, includedFiles)
       : fs.readFileSync(path.join(dir, 'game.mjs'), 'utf8');
     const sourceFiles = listProjectSourceFiles(dir);
     const pins = memory.getPins(projectId);
@@ -528,7 +551,21 @@ export async function createWingServer(options = {}) {
     const lastAudit = audits.get(projectId) || null;
     const tasteProfile = memory.getTasteProfile();
     const genes = memory.getProjectGenes(projectId);
+    const activeSources = sourceFiles.filter(file =>
+      project.isModularTs ? includedFiles.has(file.path) : file.path === 'game.mjs'
+    );
+    const geneLab = buildGeneLab({
+      project: { ...project, id: projectId, dismissedGenes: genes.dismissed },
+      tuning,
+      tables,
+      layout,
+      code,
+      sourceFiles: activeSources,
+      tasteProfile,
+      notebook: memory.getGeneNotebook()
+    });
     const coDirectorCards = evaluateCoDirectorCards({
+      geneLab,
       project: { ...project, adoptedGenes: genes.adopted, dismissedGenes: genes.dismissed },
       code,
       tuning,
@@ -553,8 +590,60 @@ export async function createWingServer(options = {}) {
       chat,
       revisions,
       lastAudit,
+      geneLab,
       coDirectorCards
     };
+  }
+
+  const activeGeneTrials = new Set();
+
+  // Rebuild the offer from this revision. Never execute a prompt, file list or milestone supplied by a gene button.
+  async function tryGene(sourceId, body) {
+    const source = loadProjectBundle(sourceId);
+    const lab = source?.geneLab;
+    const idea = offeredGene(lab, body.geneId, body.geneVersion);
+    if (activeGeneTrials.has(sourceId)) throw new GeneConflict();
+    activeGeneTrials.add(sourceId);
+    let editId;
+    try {
+      if (byok.getPublicStatus().preferredBrain === 'builtin-synth')
+        throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
+      const variant = workspace.forkProject({ sourceId, newTitle: source.project.title + ' · 试做' + idea.name });
+      const id = variant.id;
+      const targetScope = geneScope(variant);
+      checkGeneTarget(id, targetScope);
+      editId = id;
+      geneEditDirs.set(id, variant.diskPath);
+      const before = gameplayDigest(loadProjectBundle(id));
+      const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: id, title: '试做' + idea.name });
+      const out = await jobs.run(job, () =>
+        orchestrator.iterateProject({ projectId: id, prompt: idea.prompt, geneTrial: true })
+      );
+      checkGeneTarget(sourceId, lab.scope);
+      checkGeneTarget(id, targetScope);
+      const after = loadProjectBundle(id);
+      const changed = gameplayDigest(after);
+      if (!trialMadeEdit(out, before, changed)) {
+        throw new WingAiError('GENE_UNCHANGED', '没有检测到玩法代码变化，未记录试做。原作保持不变。', []);
+      }
+      memory.saveGeneNotebook(startGeneTrial(memory.getGeneNotebook(), lab, idea.id, after));
+      workspace.saveSnapshotBackup(id, '试做' + idea.name);
+      broadcast('project-created', { project: after.project });
+      const catalog = workspace.listCatalog();
+      return {
+        ...out,
+        projectId: id,
+        autoForked: true,
+        bundle: loadProjectBundle(id),
+        workspace: catalog,
+        projects: catalog.allProjects,
+        tasteProfile: memory.getTasteProfile()
+      };
+    } finally {
+      // Another editor may have worked on the new copy. Leave it available even if the job failed.
+      if (editId) geneEditDirs.delete(editId);
+      activeGeneTrials.delete(sourceId);
+    }
   }
 
   function findRevision(projectId, rev) {
@@ -1451,12 +1540,27 @@ export async function createWingServer(options = {}) {
 
       const projDetailMatch = /^\/api\/projects\/([^/]+)$/.exec(pathname);
       if (projDetailMatch && req.method === 'GET') {
+        if (parsedUrl.searchParams.has('geneScope'))
+          checkGeneTarget(projDetailMatch[1], parsedUrl.searchParams.get('geneScope'));
         const bundle = loadProjectBundle(projDetailMatch[1]);
         if (!bundle) {
           sendJson(res, 404, { code: 'PROJECT_NOT_FOUND', error: '工程不存在' });
           return;
         }
         sendJson(res, 200, bundle);
+        return;
+      }
+
+      const geneMatch = /^\/api\/projects\/([^/]+)\/gene-feedback$/.exec(pathname);
+      if (geneMatch && req.method === 'POST') {
+        const { action, geneId, geneVersion } = await readBodyJson(req);
+        const id = geneMatch[1];
+        const lab = loadProjectBundle(id)?.geneLab;
+        const book = applyGeneFeedback(memory.getGeneNotebook(), lab, action, geneId, geneVersion);
+        memory.saveGeneNotebook(book);
+        // Retain the older profile counter for clients displaying it. Ranking uses genre-scoped feedback only.
+        if (action === 'keep' && geneById(geneId)) memory.voteGene(geneId, 1);
+        sendJson(res, 200, { bundle: loadProjectBundle(id), tasteProfile: memory.getTasteProfile() });
         return;
       }
 
@@ -1473,6 +1577,10 @@ export async function createWingServer(options = {}) {
         // One build at a time works on a game.
         const busy = jobs.runningFor(iterateMatch[1]);
         if (busy) throw new BuildBusy(jobs.get(busy.id));
+        if (body.geneId != null) {
+          sendJson(res, 200, await tryGene(iterateMatch[1], body));
+          return;
+        }
         const target = ensureWritableTarget(iterateMatch[1]);
         const request = {
           projectId: target.id,
@@ -1488,11 +1596,6 @@ export async function createWingServer(options = {}) {
         if (regenerationOf(request)) workspace.saveSnapshotBackup(target.id, '重新生成前');
         const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: target.id, title: prompt || '按批注修改' });
         const out = await jobs.run(job, () => orchestrator.iterateProject(request));
-        // A gene the creator tried is not offered to this game again, and counts for the gene in every game.
-        if (geneById(body.geneId)) {
-          memory.recordProjectGene(target.id, body.geneId, 'adopted');
-          memory.voteGene(body.geneId, 1);
-        }
         workspace.saveSnapshotBackup(target.id, `${out.regenerated ? '重新生成' : '迭代'} r${out.project.revision}`);
         broadcast('project-updated', { projectId: target.id, reason: 'iterated', revision: out.project.revision });
         const catalog = workspace.listCatalog();
@@ -2064,8 +2167,12 @@ export async function createWingServer(options = {}) {
         } else if (body.action === 'remove') {
           profile = memory.removeTasteTrait(body.id);
         } else if (body.action === 'dismiss-card' && geneById(body.geneId)) {
-          // A dismissed gene leaves this game's suggestions and counts against the gene in every game.
-          memory.recordProjectGene(body.projectId, body.geneId, 'dismissed');
+          // Legacy callers also go through the current offer. Never use an arbitrary request value as a path.
+          if (typeof body.projectId !== 'string' || !workspace.resolveProject(body.projectId)) throw new GeneConflict();
+          const lab = loadProjectBundle(body.projectId)?.geneLab;
+          if (!lab) throw new GeneConflict();
+          const book = applyGeneFeedback(memory.getGeneNotebook(), lab, 'hide', body.geneId, lab.version);
+          memory.saveGeneNotebook(book);
           profile = memory.voteGene(body.geneId, -1);
         } else if (body.action === 'dismiss-card') {
           profile = memory.recordRejectedSuggestion(body.projectId, body.title);
@@ -2221,6 +2328,10 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
+      if (err instanceof GeneConflict) {
+        sendJson(res, 409, { code: 'GENE_CONFLICT', error: err.message });
+        return;
+      }
       if (err instanceof GuidedError || err instanceof CanvasMarksError || err instanceof RoadmapError) {
         sendJson(res, err.status, { code: err.code, error: err.message });
         return;

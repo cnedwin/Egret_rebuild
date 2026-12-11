@@ -1,0 +1,270 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.gene-lab {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  container-type: inline-size;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.gene-goal {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ margin:8px 10px 2px;
+}
+.gene-goal select {
+ color:var(--text-main);
+ font-size:12px;
+ background:var(--bg-panel);
+ border:1px solid var(--border-subtle);
+ border-radius:var(--radius-sm);
+ padding:4px 6px;
+ max-width:65%;
+}
+.gene-lab[open] {
+  border-color: var(--border-bright);
+}
+
+.gene-lab summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.gene-lab summary::-webkit-details-marker {
+  display: none;
+}
+
+.gene-lab :is(summary, button, textarea):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.gene-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 37px;
+  padding: 6px 12px 6px 10px;
+  color: var(--accent-text);
+  border-radius: inherit;
+}
+
+.gene-toggle:hover {
+  background: var(--bg-hover);
+}
+
+.gene-toggle strong {
+  flex: none;
+  font-size: 12.5px;
+}
+
+.gene-toggle svg {
+  flex: none;
+}
+
+.gene-teaser,
+.gene-focus {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.gene-focus,
+.gene-lab[open] .gene-teaser:has(+ .gene-focus) {
+  display: none;
+}
+
+.gene-lab[open] .gene-focus {
+  display: block;
+}
+
+.gene-toggle::after,
+.gene-more summary::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.gene-lab[open] > .gene-toggle::after,
+.gene-more[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.gene-lab button {
+  padding: 4px 8px;
+  min-height: 29px;
+  font-size: 12px;
+  line-height: 1.4;
+  justify-content: center;
+}
+
+.gene-nav {
+  display: flex;
+  gap: 2px;
+  margin: 0 8px 2px;
+  padding: 2px;
+  background: var(--bg-panel);
+  border-radius: var(--radius-sm);
+}
+
+.gene-nav button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px;
+  gap: 4px;
+  background: transparent;
+  border-color: transparent;
+  min-height: 26px;
+}
+
+.gene-nav button[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: var(--cyan-glow);
+  font-weight: 650;
+}
+
+.gene-nav span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (width < 320px) {
+  .gene-nav:has(:nth-child(5)) span {
+    display: none;
+  }
+}
+
+/* Reserve space for the conversation and its composer even with every suggestion expanded. */
+.gene-content {
+  max-height: clamp(150px, 34vh, 330px);
+  overflow-y: auto;
+  padding: 0 11px;
+  scrollbar-width: thin;
+}
+
+.gene-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 9px 0 11px;
+}
+
+.gene-item + .gene-item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.gene-item h4,
+.gene-more summary {
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.gene-row,
+.gene-actions,
+.gene-more summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gene-row {
+  justify-content: space-between;
+}
+
+.gene-row strong {
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.gene-row > :first-child {
+  min-width: 0;
+}
+
+.gene-row button {
+  flex: none;
+}
+
+.gene-lab .gene-link {
+  color: var(--accent-text);
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 4px;
+}
+
+.gene-row .gene-link {
+  color: var(--text-secondary);
+}
+
+.gene-key {
+  font-weight: 600;
+  color: var(--text-main);
+  margin-right: 7px;
+}
+
+.gene-more summary {
+  width: fit-content;
+  min-height: 25px;
+}
+
+.gene-more p {
+  margin-top: 5px;
+}
+
+.gene-actions {
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.gene-actions .btn-primary {
+  padding-inline: 12px;
+}
+
+.gene-check {
+  background: var(--gold-glow);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  color: var(--text-main);
+}
+
+.gene-check .gene-key {
+  color: var(--gold-text);
+}
+
+.gene-empty {
+  padding: 0 11px 10px;
+}
+
+.gene-manual {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.gene-manual textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  resize: vertical;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text-main);
+}

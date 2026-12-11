@@ -562,7 +562,7 @@ function moduleStatements(code) {
  * Bundles a modular `src/main.ts` project into a single self-contained ES module JS string
  * for mini-game exports, static inspection, and revision snapshots.
  */
-export function bundleModularTsProject(projectDir) {
+export function bundleModularTsProject(projectDir, includedFiles = null) {
   const mainTsPath = path.join(projectDir, 'src', 'main.ts');
   if (!fs.existsSync(mainTsPath)) {
     const rawMjs = path.join(projectDir, 'game.mjs');
@@ -626,6 +626,7 @@ export function bundleModularTsProject(projectDir) {
 
     const relLabel = path.relative(projectDir, norm).replace(/\\/g, '/');
     if (cleaned) {
+      includedFiles?.add(relLabel);
       orderedChunks.push(`// --- Module: ${relLabel} ---\n${cleaned}`);
     }
   }
