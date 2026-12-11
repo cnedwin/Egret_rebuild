@@ -947,7 +947,10 @@ try {
 
   if (wechat) {
     for (const name of ['vendor/egret.js', 'weapp-commercial-bridge.js', 'wing-bundle.js']) {
-      files[name] = strToU8(scopedWechatScript(Buffer.from(files[name]).toString('utf8')));
+      const source = Buffer.from(files[name]).toString('utf8');
+      // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
+      const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
+      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length)));
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");

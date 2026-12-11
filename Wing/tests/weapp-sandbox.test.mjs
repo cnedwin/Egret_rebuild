@@ -268,6 +268,13 @@ for (const name of ['catch-the-moon', 'snow-shrine-3d']) {
     assert.equal(report.ok, true, JSON.stringify(report));
     assert.deepEqual(report.gameErrors, []);
     const files = unzipSync(zip);
+    const mode = name === 'snow-shrine-3d' ? 'egret3d' : 'egret2d';
+    const vendor = fs.readFileSync(path.join(options.vendorDir, mode, mode + '.js'), 'utf8');
+    const notice = vendor.split(/\r?\n/, 1)[0];
+    const engine = strFromU8(files['vendor/egret.js']);
+    assert.match(notice, /^\/\*! Egret engine /);
+    assert.ok(engine.startsWith(notice), 'Keep the selected engine version and license first');
+    assert.equal(engine.lastIndexOf(notice), 0);
     const script = strFromU8(files['wing-bundle.js']);
     assert.deepEqual(script.match(/\brequire\(["'][^"']+\.mjs["']\)/g) ?? [], []);
     if (name === 'snow-shrine-3d') {
