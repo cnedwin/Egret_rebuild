@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Egret Wing 1.0.1 brings WeChat and Douyin exports to the desktop",
+    "body": "Open a saved project in Publish & Test, check the startup assets and choose a mini game platform. Wing groups later stages into subpackages and prepares a CDN plan. Each platform uses its own host and developer tools. The Windows installer includes 12 templates on Egret Engine 7.2.1."
+  },
+  "zh": {
+    "title": "Egret Wing 1.0.1 支持导出微信和抖音小游戏",
+    "body": "在「发布与测试」里打开已保存的工程，查看首屏资源并选择目标平台。Wing 按关卡拆分后续资源包，生成 CDN 部署计划。微信和抖音使用各自的宿主与开发者工具。Windows 安装包内置 12 款白鹭引擎 7.2.1 模板。"
+  }
+}

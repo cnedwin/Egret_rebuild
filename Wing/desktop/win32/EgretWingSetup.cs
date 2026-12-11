@@ -15,9 +15,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Egret Wing Setup")]
 [assembly: AssemblyProduct("白鹭引擎 7 · Egret Wing 安装向导")]
 [assembly: AssemblyCompany("Egret Engine Team")]
-[assembly: AssemblyVersion("0.10.0.0")]
-[assembly: AssemblyFileVersion("0.10.0.0")]
-[assembly: AssemblyInformationalVersion("0.10.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace EgretWingInstaller
 {
@@ -33,7 +33,7 @@ namespace EgretWingInstaller
 
         public SetupWizardForm()
         {
-            this.Text = "白鹭引擎 7 · Egret Wing 0.10.0 安装向导";
+            this.Text = "白鹭引擎 7 · Egret Wing 1.0.1 安装向导";
             this.ClientSize = new Size(560, 340);
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
