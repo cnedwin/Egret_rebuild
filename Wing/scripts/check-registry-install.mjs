@@ -25,7 +25,7 @@ assert.equal(lock.version, version);
 if (registry) assert.equal(new URL(lock.resolved).origin, registry);
 assert.equal(manifest.name, name);
 assert.equal(manifest.version, version);
-assert.deepEqual(manifest.wingRelease, {tag:'wing-v' + version, payloadSha256});
+assert.deepEqual(manifest.wingRelease, { tag: 'wing-v' + version, payloadSha256 });
 assert.equal('v' + manifest.engines.node, process.version);
 const resolve = createRequire(path.join(installed, 'package.json'));
 const noticeNames = ['LICENSE', 'NOTICE', 'robust-predicates.LICENSE'];
@@ -48,25 +48,33 @@ assert.match(resolve('esbuild').transformSync('const n: number = 1', { loader: '
 const checker = await import(pathToFileURL(path.join(installed, 'server/engine-check.mjs')).href);
 assert.equal(checker.engineCheckAvailable(), true);
 const compiler = path.join(path.dirname(resolve.resolve('typescript/package.json')), 'bin/tsc');
-assert.match(execFileSync(process.execPath, [compiler, '--version'], {cwd, encoding:'utf8'}), /Version /);
+assert.match(execFileSync(process.execPath, [compiler, '--version'], { cwd, encoding: 'utf8' }), /Version /);
 
 const names = ['egret-wing', 'egret-wing-mcp', 'wing-wechat', 'wing-douyin'];
 const windows = process.platform === 'win32';
 const bin = path.join(cwd, 'node_modules/.bin');
 for (const command of names) assert.ok(fs.existsSync(path.join(bin, command + (windows ? '.cmd' : ''))), command);
 const profile = fs.mkdtempSync(path.join(cwd, 'wing-home-'));
-const env = { ...process.env, HOME: profile, USERPROFILE: profile, EGRET_WING_HOME: profile,
-  EGRET_WING_ENGINE_OFFLINE: '1', PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH };
+const env = {
+  ...process.env,
+  HOME: profile,
+  USERPROFILE: profile,
+  EGRET_WING_HOME: profile,
+  EGRET_WING_ENGINE_OFFLINE: '1',
+  PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH
+};
 for (const key of ['GH_TOKEN', 'GITHUB_TOKEN', 'NODE_AUTH_TOKEN', 'NPM_TOKEN', 'NODE_PATH']) delete env[key];
-const opts = {cwd, env, windowsHide: true};
+const opts = { cwd, env, windowsHide: true };
 function entry(command, args) {
   // Launch the Node child directly on Windows so the verifier always owns its lifetime.
-  return windows ? [process.execPath, [path.join(installed, manifest.bin[command]), ...args]] : [path.join(bin, command), args];
+  return windows
+    ? [process.execPath, [path.join(installed, manifest.bin[command]), ...args]]
+    : [path.join(bin, command), args];
 }
-const rpc = method => JSON.stringify({jsonrpc:'2.0', id: method, method, params: {}});
-const mcp = spawn(...entry('egret-wing-mcp', []), {...opts, stdio: ['pipe', 'pipe', 'inherit']});
+const rpc = method => JSON.stringify({ jsonrpc: '2.0', id: method, method, params: {} });
+const mcp = spawn(...entry('egret-wing-mcp', []), { ...opts, stdio: ['pipe', 'pipe', 'inherit'] });
 const answers = [];
-const lines = createInterface({input:mcp.stdout});
+const lines = createInterface({ input: mcp.stdout });
 lines.on('line', line => answers.push(JSON.parse(line)));
 const mcpClosed = once(mcp, 'close');
 const timer = setTimeout(() => mcp.kill(), 30000);
@@ -76,9 +84,14 @@ try {
   assert.equal(answers.find(row => row.id === 'initialize')?.result.serverInfo.name, 'egret-wing-mcp');
   const tools = answers.find(row => row.id === 'tools/list').result.tools.map(tool => tool.name);
   for (const tool of ['wing_prepare_wechat', 'wing_prepare_douyin']) assert.ok(tools.includes(tool));
-} finally { clearTimeout(timer); }
+} finally {
+  clearTimeout(timer);
+}
 
-const studio = spawn(...entry('egret-wing', ['--no-open','--port=0']), {...opts, stdio:['ignore','pipe','inherit']});
+const studio = spawn(...entry('egret-wing', ['--no-open', '--port=0']), {
+  ...opts,
+  stdio: ['ignore', 'pipe', 'inherit']
+});
 const closed = once(studio, 'close');
 try {
   const url = await new Promise((accept, reject) => {
@@ -87,9 +100,15 @@ try {
     studio.stdout.on('data', chunk => {
       banner += chunk;
       const found = banner.match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (found) { clearTimeout(timeout); accept(found[0]); }
+      if (found) {
+        clearTimeout(timeout);
+        accept(found[0]);
+      }
     });
-    closed.then(([code]) => { clearTimeout(timeout); reject(Error('Wing CLI exited: ' + code)); }, reject);
+    closed.then(([code]) => {
+      clearTimeout(timeout);
+      reject(Error('Wing CLI exited: ' + code));
+    }, reject);
   });
   async function get(route) {
     const response = await fetch(url + route, { signal: AbortSignal.timeout(90000) });
@@ -106,18 +125,30 @@ try {
   const ids = workspace.templates.map(project => project.id).sort();
   assert.equal(new Set(ids).size, 12);
   for (const id of ids) {
-    const {geneLab} = await (await get('/api/projects/' + id)).json();
+    const { geneLab } = await (await get('/api/projects/' + id)).json();
     assert.equal(geneLab.sourceId, id);
-    assert.ok(geneLab.suggestions.some(item => item.action && item.check && item.tradeoff), id);
+    assert.ok(
+      geneLab.suggestions.some(item => item.action && item.check && item.tradeoff),
+      id
+    );
   }
   const port = new URL(url).port;
   for (const host of ['wechat', 'douyin']) {
     const command = 'wing-' + host;
     const args = ['--list', '--port=' + port];
     // This also executes npm's generated Windows command file with ordinary fixed CLI arguments.
-    const run = windows ? ['cmd.exe', ['/d','/c', command + '.cmd', ...args]] : entry(command, args);
-    const result = await promisify(execFile)(...run, {...opts, env:{...env, PATH:bin + path.delimiter + env.PATH}, timeout:60000});
-    assert.deepEqual(JSON.parse(result.stdout).projects.map(p => p.id).sort(), ids);
+    const run = windows ? ['cmd.exe', ['/d', '/c', command + '.cmd', ...args]] : entry(command, args);
+    const result = await promisify(execFile)(...run, {
+      ...opts,
+      env: { ...env, PATH: bin + path.delimiter + env.PATH },
+      timeout: 60000
+    });
+    assert.deepEqual(
+      JSON.parse(result.stdout)
+        .projects.map(p => p.id)
+        .sort(),
+      ids
+    );
     const response = await get('/api/projects/five-lanterns/export/' + host + '-minigame.zip');
     const zip = resolve('fflate').unzipSync(new Uint8Array(await response.arrayBuffer()));
     assert.ok(zip['game.js']?.length && zip['vendor/egret.js']?.length);

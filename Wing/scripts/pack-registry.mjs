@@ -16,28 +16,46 @@ const targets = [
 ];
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const save = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
-const npmCli = [process.env.npm_execpath, ...['node_modules', '../lib/node_modules'].map(dir =>
-  path.resolve(path.dirname(process.execPath), dir, 'npm/bin/npm-cli.js'))].find(file => file && fs.existsSync(file));
+const npmCli = [
+  process.env.npm_execpath,
+  ...['node_modules', '../lib/node_modules'].map(dir =>
+    path.resolve(path.dirname(process.execPath), dir, 'npm/bin/npm-cli.js')
+  )
+].find(file => file && fs.existsSync(file));
 function npm(cwd, args, capture = false) {
   assert.ok(npmCli, 'Use a Node distribution with npm');
   return execFileSync(process.execPath, [npmCli, ...args], {
-    cwd, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', encoding: 'utf8', maxBuffer: 16 * 1024 ** 2
+    cwd,
+    stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 ** 2
   });
 }
 
 function files(dir, prefix = '') {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    const name = logicalPath(prefix + entry.name);
-    if (entry.isDirectory()) return files(path.join(dir, entry.name), name + '/');
-    assert.ok(entry.isFile(), 'Unexpected link or special file: ' + name);
-    return name;
-  }).sort();
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap(entry => {
+      const name = logicalPath(prefix + entry.name);
+      if (entry.isDirectory()) return files(path.join(dir, entry.name), name + '/');
+      assert.ok(entry.isFile(), 'Unexpected link or special file: ' + name);
+      return name;
+    })
+    .sort();
 }
 
 function admitted(name) {
-  return !name.split('/').some(piece => piece.startsWith('.') || ['node_modules', 'coverage', 'test-results', 'playwright-report', '__snapshots__'].includes(piece))
-    && !/\.(?:exe|dll|node|ps1|tgz|zip|log|map|pem|key|pfx)$/i.test(name)
-    && !/(?:^|\/)assets\/(?:atlas-0\.(?:png|json)|[^/]+\.baked\.png)$/.test(name);
+  return (
+    !name
+      .split('/')
+      .some(
+        piece =>
+          piece.startsWith('.') ||
+          ['node_modules', 'coverage', 'test-results', 'playwright-report', '__snapshots__'].includes(piece)
+      ) &&
+    !/\.(?:exe|dll|node|ps1|tgz|zip|log|map|pem|key|pfx)$/i.test(name) &&
+    !/(?:^|\/)assets\/(?:atlas-0\.(?:png|json)|[^/]+\.baked\.png)$/.test(name)
+  );
 }
 
 function copy(from, to) {
@@ -91,7 +109,8 @@ export async function packSnapshot(source, provenance, output, stage) {
   const legalFiles = {
     'vendor/egret/LICENSE': 'LICENSE',
     'vendor/egret/NOTICE': 'NOTICE',
-    'vendor/egret/robust-predicates.LICENSE': 'third-party/robust-predicates-' + manifest.dependencies['robust-predicates'] + '.LICENSE',
+    'vendor/egret/robust-predicates.LICENSE':
+      'third-party/robust-predicates-' + manifest.dependencies['robust-predicates'] + '.LICENSE',
     [SPINE_LICENSE_FILE]: 'third-party/spine-core-' + SPINE_RUNTIME_VERSION + '.LICENSE'
   };
   for (const [relative, original] of Object.entries(legalFiles)) {
@@ -108,8 +127,10 @@ export async function packSnapshot(source, provenance, output, stage) {
   }
   for (const id of OFFICIAL_TEMPLATE_IDS) {
     // Authored rule tests belong to editable games. Exclude playtest captures, caches and export output.
-    folder('games/' + id, file =>
-      /^(?:assets|src|tests|tools|scripts|checks|store)\//.test(file) || /^[^/]+\.(?:json|md|mjs)$/.test(file));
+    folder(
+      'games/' + id,
+      file => /^(?:assets|src|tests|tools|scripts|checks|store)\//.test(file) || /^[^/]+\.(?:json|md|mjs)$/.test(file)
+    );
   }
   packEngineKnowledge(path.join(stage, 'vendor/egret-knowledge'), source);
   verifyDesktopEngine(stage, engineVersion, true);
@@ -118,8 +139,13 @@ export async function packSnapshot(source, provenance, output, stage) {
   delete dependencies['react-dom'];
   for (const pin of Object.values(dependencies)) assert.match(pin, /^\d+\.\d+\.\d+$/);
   const common = {
-    version: manifest.version, description: manifest.description, type: 'module', license: manifest.license,
-    engines: manifest.engines, bin, dependencies,
+    version: manifest.version,
+    description: manifest.description,
+    type: 'module',
+    license: manifest.license,
+    engines: manifest.engines,
+    bin,
+    dependencies,
     repository: { type: 'git', url: 'git+https://github.com/cnedwin/Egret_rebuild.git', directory: 'Wing' },
     homepage: 'https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v' + manifest.version
   };
@@ -151,7 +177,14 @@ export async function packSnapshot(source, provenance, output, stage) {
     for (const file of [...payload, 'package.json']) {
       assert.ok(fs.readFileSync(path.join(extracted, file)).equals(fs.readFileSync(path.join(stage, file))), file);
     }
-    packages.push({ name, registry, file: packed.filename, integrity, bytes: bytes.length, files: packed.files.length });
+    packages.push({
+      name,
+      registry,
+      file: packed.filename,
+      integrity,
+      bytes: bytes.length,
+      files: packed.files.length
+    });
   }
   const receipt = { version: manifest.version, ...provenance, ...common.wingRelease, packages };
   save(path.join(output, 'wing-packages.json'), receipt);
@@ -169,8 +202,27 @@ if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLTo
   const work = fs.mkdtempSync(path.join(temporary, 'egret-wing-pack-'));
   try {
     const archive = path.join(work, 'source.tar');
-    execFileSync('git', ['archive', '--format=tar', '--output', archive, sha, '--', 'Wing', 'guide', 'examples',
-      'knowledge-base/en/docs', 'knowledge-base/Cns/docs/error-codes.md', 'tools', 'LICENSE', 'NOTICE', 'third-party'], { cwd: root });
+    execFileSync(
+      'git',
+      [
+        'archive',
+        '--format=tar',
+        '--output',
+        archive,
+        sha,
+        '--',
+        'Wing',
+        'guide',
+        'examples',
+        'knowledge-base/en/docs',
+        'knowledge-base/Cns/docs/error-codes.md',
+        'tools',
+        'LICENSE',
+        'NOTICE',
+        'third-party'
+      ],
+      { cwd: root }
+    );
     execFileSync('tar', ['-xf', archive, '-C', work]);
     npm(path.join(work, 'Wing'), ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
     await packSnapshot(work, { sourceCommit: sha }, output, path.join(work, 'stage'));

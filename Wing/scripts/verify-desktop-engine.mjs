@@ -71,7 +71,8 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 async function githubJson(relative, optional = false) {
   // Use the job's token only on the GitHub API origin. Release asset requests can redirect to storage.
   const headers = { Accept: 'application/vnd.github+json' };
-  if (process.env.GITHUB_ACTIONS === 'true' && process.env.GH_TOKEN) headers.Authorization = 'Bearer ' + process.env.GH_TOKEN;
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.GH_TOKEN)
+    headers.Authorization = 'Bearer ' + process.env.GH_TOKEN;
   const response = await fetch(api + relative, { headers });
   if (optional && response.status === 404) return null;
   assert.equal(response.status, 200, relative + ' HTTP ' + response.status);
@@ -100,7 +101,10 @@ function releaseAsset(release, name) {
   assert.equal(matches.length, 1, name);
   const [asset] = matches;
   assert.match(asset.digest, /^sha256:[0-9a-f]{64}$/, name);
-  assert.equal(asset.browser_download_url, 'https://github.com/' + repository + '/releases/download/' + release.tag_name + '/' + name);
+  assert.equal(
+    asset.browser_download_url,
+    'https://github.com/' + repository + '/releases/download/' + release.tag_name + '/' + name
+  );
   return asset;
 }
 
@@ -114,7 +118,9 @@ async function download(asset) {
 }
 
 /** Only the release job goes online to authenticate the Studio receipt against the public engine tag and assets. */
-export async function verifyEngineRelease(receipt = JSON.parse(fs.readFileSync(path.join(wing, 'vendor/studio-engine.json')))) {
+export async function verifyEngineRelease(
+  receipt = JSON.parse(fs.readFileSync(path.join(wing, 'vendor/studio-engine.json')))
+) {
   assert.match(receipt.version, /^\d+\.\d+\.\d+$/);
   const tag = 'v' + receipt.version;
   await verifyTag(tag, receipt.sourceCommit);
