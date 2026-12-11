@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Egret Game Server design and milestones",
+    "body": "The `GameServer/` directory introduces the proposed self-hosted multiplayer server. The design follows a four-player buzzer quiz from seat privacy and replay to room recovery. The M0–M4 checklist describes how to verify each stage. Implementation is pending."
+  },
+  "zh": {
+    "title": "Egret Game Server 设计与里程碑",
+    "body": "`GameServer/` 目录收录自托管多人游戏服务器方案。设计稿以四人抢答为例，说明席位隐私、对局回放和房间恢复机制。M0–M4 清单列出了各阶段的验收方法，代码实现尚未开始。"
+  }
+}
