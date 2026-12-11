@@ -340,7 +340,36 @@ function validateBuild(dir, workspace, build) {
 }
 
 const unsafeBatch = /["%&!^|<>\x00-\x1f\x7f]/;
-const deadlines = { open: 6000, doctor: 15000, preview: 120000, upload: 180000 };
+const deadlines = { open: 6000, doctor: 15000, preview: 480000, upload: 180000 };
+
+// A descendant can inherit both pipes and prevent 'close' even after the launcher exits.
+function stopWechatCli(child, treeTool) {
+  child.stdout?.destroy?.();
+  child.stderr?.destroy?.();
+  child.unref?.();
+  if (child.exitCode != null || child.signalCode != null || child.killed) return;
+
+  const { pid } = child;
+  if (treeTool && Number.isSafeInteger(pid) && pid > 0 && pid <= 0xffffffff && pid !== process.pid) {
+    try {
+      // Complete one bounded attempt before disposing the private receipt directory.
+      const result = childProcess.spawnSync(treeTool, ['/PID', String(pid), '/T', '/F'], {
+        shell: false,
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 1500
+      });
+      if (!result.error && result.status === 0) return;
+    } catch {
+      // Fall back to the original process handle, never an image name or a second PID lookup.
+    }
+  }
+  try {
+    child.kill();
+  } catch {
+    // An exit racing cancellation is still unconfirmed.
+  }
+}
 
 // Flags and verbs are constants. Only the option values may come from a caller.
 // DevTools reads WECHAT_DEVTOOLS_CLI_TOKEN from its inherited environment. Never put it on argv.
@@ -354,6 +383,7 @@ function invokeWechat(cliPath, action, pairs = []) {
   };
   const verb = action === 'doctor' ? 'islogin' : action;
   let bin = cliPath;
+  let treeTool;
   let args = [verb, ...pairs.flat()];
   if (windows) {
     if (
@@ -366,7 +396,10 @@ function invokeWechat(cliPath, action, pairs = []) {
     const line =
       '""' + cliPath + '" ' + verb + pairs.map(([flag, value]) => ' ' + flag + ' "' + value + '"').join('') + '"';
     if (line.length > 8000) return failure('UNSAFE_ARGUMENT', 'Windows 命令行过长。');
-    bin = win.join(process.env.SystemRoot, 'System32', 'cmd.exe');
+    const system32 = win.join(process.env.SystemRoot, 'System32');
+    bin = win.join(system32, 'cmd.exe');
+    // Only dedicated delivery commands own a tree. Opening the IDE may start a user session.
+    if (action === 'preview' || action === 'upload') treeTool = win.join(system32, 'taskkill.exe');
     args = ['/d', '/v:off', '/s', '/c', line];
     options.windowsVerbatimArguments = true;
   }
@@ -388,14 +421,8 @@ function invokeWechat(cliPath, action, pairs = []) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (stop) stopWechatCli(child, treeTool);
       resolve(result);
-      if (stop) {
-        try {
-          child.kill();
-        } catch {
-          // An exit racing cancellation is still unconfirmed.
-        }
-      }
     }
     const timer = setTimeout(() => {
       finish(failure('TIMEOUT', '微信开发者工具 CLI 响应超时，请在开发者工具中核实结果。'), true);

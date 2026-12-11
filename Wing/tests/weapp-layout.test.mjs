@@ -77,6 +77,12 @@ test('WeChat layout test uses the selected game, separate saves, real stage mess
   // Allow both bounded worker stages and HTTP delivery on a software-rendering runner.
   await report.waitFor({ timeout: 75000 });
   assert.match(await report.innerText(), /预检通过/);
+  assert.match(await panel.getByTestId('wechat-loading-plan').innerText(), /预计首载/);
+  const downloaded = page.waitForEvent('download');
+  await panel.getByTestId('wechat-cdn-download').click();
+  const plan = JSON.parse(fs.readFileSync(await (await downloaded).path(), 'utf8'));
+  assert.equal(plan.mode, 'plan-only');
+  assert.ok(Array.isArray(plan.files));
   await panel.getByTestId('wechat-build').click();
   const dir = panel.getByLabel('微信工程目录');
   const build = await dir.inputValue({ timeout: 75000 });

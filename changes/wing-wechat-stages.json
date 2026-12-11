@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Load WeChat game resources by stage in Wing",
+    "body": "Inspect the first screen and later levels, share package downloads on demand and export a CDN deployment plan. The WeChat preview command now allows longer transfers and cleans up its Windows launcher on timeout."
+  },
+  "zh": {
+    "title": "Wing 微信小游戏支持按关卡加载资源",
+    "body": "在导出前查看首屏与关卡分包，运行时按需下载并复用相同请求，可下载 CDN 部署计划。微信扫码预览支持更长的传输时间，超时后清理 Windows 命令行进程。"
+  }
+}

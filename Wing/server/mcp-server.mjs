@@ -215,7 +215,7 @@ export const WING_MCP_TOOLS = [
   {
     name: 'wing_prepare_wechat',
     description:
-      'Checks a trusted saved Wing game for WeChat Mini Games. Executes the local export with simulated host APIs and reports conversion, package limits and migration hints. Set build to true only to refresh the local IDE project. Never uploads or opens DevTools. 检查可信游戏的微信导出、资源转换、包体风险和平台改动建议。可选生成本地工程，不上传或发布。',
+      'Checks a trusted saved Wing game for WeChat Mini Games. Executes the local export with simulated host APIs and reports conversion, startup assets, level packages, a CDN plan, size limits and migration hints. Set build to true only to refresh the local IDE project. Never uploads or opens DevTools. 检查可信游戏的微信导出、资源转换、首屏与关卡分包、CDN 计划、包体风险和平台改动建议。可选生成本地工程，不上传或发布。',
     inputSchema: {
       type: 'object',
       properties: { projectId: { type: 'string' }, build: { type: 'boolean' } },

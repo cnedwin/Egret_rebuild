@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { planWechatCdn } from './weapp-cdn.mjs';
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -105,6 +106,42 @@ export function inspectWechatExport(bytes, { delivery = false } = {}) {
     if (p.independent && p.bytes > limits.independent)
       advisory('INDEPENDENT_SIZE', p.root, '独立分包原始文件超过 4 MiB，请核对官方编译体积。');
   if (delivery) {
+    if (paths.has('wing-loading.json')) {
+      const manifest = read('wing-loading.json');
+      const plan = manifest.parts;
+      if (
+        manifest.version !== 1 ||
+        !Array.isArray(plan) ||
+        plan.length !== parts.length ||
+        plan[0]?.stage !== 'startup' ||
+        plan.some(
+          (p, i) =>
+            !p ||
+            p.name !== game.subpackages[i].name ||
+            p.root !== parts[i].root ||
+            !p.stage ||
+            typeof p.stage !== 'string'
+        )
+      )
+        throw Error('Invalid WeChat loading plan');
+      const groups = new Map();
+      const records = parts.map((part, index) => {
+        const { stage, name } = plan[index];
+        const group = groups.get(stage) ?? { id: stage, packages: [], bytes: 0 };
+        group.bytes += part.bytes;
+        group.packages.push(name);
+        groups.set(stage, group);
+        return { ...part, name, stage };
+      });
+      const loading = {
+        strategy: 'stage',
+        startup: groups.get('startup'),
+        stages: [...groups.values()].filter(p => p.id !== 'startup'),
+        parts: records
+      };
+      loading.cdn = planWechatCdn(manifests, loading, manifest.cdnBaseUrl);
+      result.loading = loading;
+    }
     const digest = createHash('sha256');
     for (const name of [...paths].sort()) {
       digest.update(JSON.stringify([name, createHash('sha256').update(manifests[name]).digest('hex')]));

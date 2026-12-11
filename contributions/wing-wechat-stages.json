@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/five-lanterns/wechat.loading.json",
+      "originRole": "First-party Egret Wing WeChat startup and stage declarations for the five-lanterns template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/inkfeather-seven/wechat.loading.json",
+      "originRole": "First-party Egret Wing WeChat startup and stage declarations for the inkfeather-seven template. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-cdn.mjs",
+      "originRole": "First-party Egret Wing local CDN planning for independent media. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-loading.mjs",
+      "originRole": "First-party Egret Wing WeChat scene classification and shared on-demand package loading. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-cdn.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for WeChat CDN destinations and dependencies. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-stages.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for staged WeChat exports, startup and recovery. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

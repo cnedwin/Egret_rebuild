@@ -15,6 +15,7 @@ import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } f
 import { projectOnly, shippedAssets } from './art-weight.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { connectWechatPlatform } from './weapp-platform.mjs';
+import { createWechatPacks, readWechatLoading } from './weapp-loading.mjs';
 import { wechatAssets } from './weapp-assets.mjs';
 import {
   bootMeta,
@@ -253,11 +254,61 @@ function mappedImage(api, resolve) {
     owner = Object.getPrototypeOf(owner);
   }
   if (src?.set && (!Object.prototype.hasOwnProperty.call(image, 'src') || src.configurable)) {
+    let revision = 0;
+    // While a new source waits for its package, suppress events for the
+    // previous native request, including handlers registered after assignment.
+    let resume = () => {};
+    function deferEvents() {
+      const restore = [];
+      for (const key of ['onload', 'onerror']) {
+        const descriptor = Object.getOwnPropertyDescriptor(image, key);
+        let fn = image[key];
+        image[key] = null;
+        if (descriptor && !descriptor.configurable) {
+          restore.push(() => {
+            if (image[key] == null) image[key] = fn;
+          });
+          continue;
+        }
+        Object.defineProperty(image, key, {
+          configurable: true,
+          get: () => null,
+          set: value => {
+            fn = value;
+          }
+        });
+        restore.push(() => {
+          if (descriptor) Object.defineProperty(image, key, descriptor);
+          else delete image[key];
+          image[key] = fn;
+        });
+      }
+      resume = () => {
+        resume = () => {};
+        for (const release of restore) release();
+      };
+    }
     Object.defineProperty(image, 'src', {
       configurable: true,
       get: src.get,
       set(value) {
-        src.set.call(image, resolve(value));
+        const rev = ++revision;
+        const url = resolve(value);
+        const waiting = globalThis.__WING_WECHAT_PACKS__?.wait(url);
+        resume();
+        if (!waiting) return src.set.call(image, url);
+        deferEvents();
+        waiting
+          .then(() => {
+            if (revision !== rev) return;
+            resume();
+            src.set.call(image, url);
+          })
+          .catch(error => {
+            if (revision !== rev) return;
+            resume();
+            image.onerror?.(error);
+          });
       }
     });
   }
@@ -287,7 +338,31 @@ function installAudio(api, resolve) {
       this.clip?.destroy();
       this.clip = null;
       this.url = resolve(value);
+      this.pending = null;
+      this.playToken = null;
       if (!this.url) return;
+      const waiting = globalThis.__WING_WECHAT_PACKS__?.wait(this.url);
+      if (!waiting) return this.open();
+      const ready = waiting.then(() => {
+        if (this.pending === ready) this.open();
+      });
+      this.pending = ready;
+      ready.then(
+        () => {
+          if (this.pending === ready) this.pending = null;
+        },
+        error => {
+          if (this.pending !== ready) return;
+          this.pending = null;
+          this.clip?.destroy();
+          this.clip = null;
+          const event = { type: 'error', target: this, error };
+          this.onerror?.(event);
+          for (const fn of this.listeners.get('error') ?? []) fn.call(this, event);
+        }
+      );
+    }
+    open() {
       const clip = (this.clip = api.createInnerAudioContext());
       for (const [method, type] of [
         ['Play', 'playing'],
@@ -354,10 +429,16 @@ function installAudio(api, resolve) {
       if (this.clip) this.clip.playbackRate = value;
     }
     async play() {
-      if (!this.clip) this.src = this.src;
-      this.clip.play();
+      if (!this.clip && !this.pending) this.src = this.src;
+      if (this.pending) {
+        const token = (this.playToken = {});
+        await this.pending;
+        if (this.playToken !== token) return;
+      }
+      this.clip?.play();
     }
     pause() {
+      this.playToken = null;
       this.clip?.pause();
     }
     removeAttribute(name) {
@@ -483,16 +564,40 @@ function installWechatHost(is3d, resolve) {
   const read = host.fetch;
   host.fetch = window.fetch = async (input, options) => {
     const url = resolve(String(input?.url ?? input));
-    const res = await read(url, options);
+    const signal = options?.signal ?? input?.signal;
+    const stopped = () => signal.reason ?? Error('Aborted');
+    if (signal?.aborted) throw stopped();
+    const waiting = host.__WING_WECHAT_PACKS__?.wait(url);
+    // A reader can leave at any stage without cancelling the shared download.
+    async function abortable(task) {
+      if (!signal?.addEventListener) return task;
+      let abort;
+      try {
+        return await new Promise((resolve, reject) => {
+          abort = () => reject(stopped());
+          signal.addEventListener('abort', abort, { once: true });
+          if (signal.aborted) abort();
+          Promise.resolve(task).then(resolve, reject);
+        });
+      } finally {
+        signal.removeEventListener?.('abort', abort);
+      }
+    }
+    if (waiting) await abortable(waiting);
+    if (signal?.aborted) throw stopped();
+    const res = await abortable(read(url, options));
+    if (signal?.aborted) throw stopped();
     if (!res.ok || res.body?.getReader) return res;
     // Egret reads images through a bounded response stream even for a single local buffer.
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const bytes = new Uint8Array(await abortable(res.arrayBuffer()));
+    if (signal?.aborted) throw stopped();
     res.blob ??= async () => new Blob([bytes.buffer]);
     let consumed = false;
     res.headers = { get: name => (name.toLowerCase() === 'content-length' ? String(bytes.length) : null) };
     res.body = {
       getReader: () => ({
         async read() {
+          if (signal?.aborted) throw stopped();
           if (consumed) return { done: true };
           consumed = true;
           return { done: false, value: bytes };
@@ -717,6 +822,10 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   );
 
   const slotsDoc = readSlots(projectDir, project.mode);
+  const bundledGameCode = modular
+    ? wechatModules(projectDir, path.join(vendorDir, is3D ? 'egret3d/egret3d.mjs' : 'egret2d/egret2d.mjs'), sdkPath)
+    : bundleModularTsProject(projectDir).replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '');
+
   const bakedAtlas = wechat
     ? wechatAssets(
         projectDir,
@@ -724,7 +833,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
         files,
         layoutDoc,
         convertedImages,
-        new Set(filesBelow(projectDir, 'assets').filter(name => name.split('/').every(validSegment)))
+        new Set(filesBelow(projectDir, 'assets').filter(name => name.split('/').every(validSegment))),
+        { code: bundledGameCode, tables: tablesDoc, config: readWechatLoading(projectDir) }
       )
     : bakeProjectTextureAtlas(projectDir, project.id);
   files['game.json'] = strToU8(
@@ -807,10 +917,6 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
           .replace(/^export\s+async\s+function\s+wingPlay/m, 'async function wingPlay')
           .replace(/^export\s+async\s+function\s+wingPlay3d/m, 'async function wingPlay3d')
       : '';
-  const bundledGameCode = modular
-    ? wechatModules(projectDir, path.join(vendorDir, is3D ? 'egret3d/egret3d.mjs' : 'egret2d/egret2d.mjs'), sdkPath)
-    : bundleModularTsProject(projectDir).replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '');
-
   const standalone =
     'globalThis.__WING_STANDALONE_EGRET__ = true;\n' +
     "if (typeof window !== 'undefined') window.__WING_STANDALONE_EGRET__ = true;\n";
@@ -892,47 +998,17 @@ function fail(error) {
 }
 try {
   if (!hostApi || typeof hostApi.loadSubpackage !== 'function') throw Error('loadSubpackage unavailable');
-  const names = ${JSON.stringify(bakedAtlas.subpackages.map(part => part.name))};
-  let next = 0;
-  let remaining = names.length;
-  const timers = new Set();
-  function loadNext() {
-    if (boot.phase !== 'loading' || next === names.length) return;
-    const name = names[next++];
-    let settled = false;
-    let timer;
-    function reject(error) {
-      if (settled || boot.phase !== 'loading') return;
-      settled = true;
-      for (const id of timers) clearTimeout(id);
-      timers.clear();
-      fail(Error(name + ': ' + (error?.errMsg || error?.message || String(error))));
-    }
+  const parts = ${JSON.stringify(bakedAtlas.parts)};
+  boot.parts=parts;
+  const packs = globalThis.__WING_WECHAT_PACKS__ = (${createWechatPacks.toString()})(hostApi,parts);
+  g.WingWeChat = globalThis.WingWeChat = { preloadStage: id => packs.preload(id) };
+  packs.load('startup', error => {
+    if(error) return fail(error);
+    boot.phase='starting';
     try {
-      if (typeof setTimeout === 'function' && typeof clearTimeout === 'function') {
-        timer = setTimeout(() => reject(Error('loadSubpackage timed out')), 30000);
-        timers.add(timer);
-      }
-      hostApi.loadSubpackage({
-        name,
-        fail: reject,
-        complete(result) { if (!settled) reject(result || Error('No load result')); },
-        success() {
-          if (settled || boot.phase !== 'loading') return;
-          settled = true;
-          if (timers.delete(timer)) clearTimeout(timer);
-          if (--remaining) return loadNext();
-          boot.phase = 'starting';
-          try {
-            Promise.resolve(require('./wing-bundle.js')).then(() => { globalThis.__WING_WECHAT_READY__?.(); boot.phase = 'ready'; }, fail);
-          } catch (error) { fail(error); }
-        }
-      });
-    } catch (error) { reject(error); }
-  }
-  // At most two outstanding downloads. Each successful callback frees exactly one slot.
-  loadNext();
-  loadNext();
+      Promise.resolve(require('./wing-bundle.js')).then(() => { globalThis.__WING_WECHAT_READY__?.(); boot.phase='ready'; }, fail);
+    } catch (error) { fail(error); }
+  });
 } catch (error) { fail(error); }`
     : `if (hostApi && typeof hostApi.loadSubpackage === 'function') {
   hostApi.loadSubpackage({
@@ -1008,7 +1084,7 @@ try {
       '',
       `1. 打开${label}开发者工具，点击「导入项目」，选择本目录。`,
       wechat
-        ? `2. 游戏启动前会加载全部资源分包（${bakedAtlas.subpackages.map(part => part.root).join('、')}），请在开发者工具中核对实际包体大小。`
+        ? `2. 首屏就绪后，后续分包按资源访问加载。全部资源目录（${bakedAtlas.subpackages.map(part => part.root).join('、')}），请在开发者工具中核对实际包体大小。`
         : '2. 美术与音效在分包 `subpackages/assets/`，首包保持在 4MB 以内。',
       wechat && (!ids.appId || ids.appId === 'touristappid')
         ? '3. touristappid 仅为本地预检占位符。请先在 Wing 发布面板填写小游戏测试 AppID 或正式 AppID，再导入微信开发者工具。'
@@ -1096,6 +1172,9 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   }
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.
   for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
+  if (fs.lstatSync(path.join(projectDir, 'wechat.loading.json'), { throwIfNoEntry: false })?.isFile()) {
+    files['wechat.loading.json'] = strToU8(JSON.stringify(readWechatLoading(projectDir), null, 2));
+  }
   for (const name of ['design.md', 'plan.json', 'wing.game.json', 'slots.json', 'release.json']) {
     const file = path.join(projectDir, name);
     if (fs.existsSync(file)) files[name] = fs.readFileSync(file);

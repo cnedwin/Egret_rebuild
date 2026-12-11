@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { exportWechatMiniGameZip } from '../server/exporter.mjs';
@@ -81,10 +82,17 @@ function simulate(t, respond, platform = 'darwin') {
     file === cli ? { isFile: () => true, nlink: 1 } : stat(file, ...args)
   );
   t.mock.method(fs.realpathSync, 'native', (file, ...args) => (file === cli ? cli : real(file, ...args)));
+  // Intercept cleanup too. Synthetic process IDs must never reach the operating system.
+  t.mock.method(childProcess, 'spawnSync', () => ({ status: 0 }));
+  let pid = process.pid;
   return t.mock.method(childProcess, 'spawn', (file, args, settings) => {
     const child = new EventEmitter();
-    child.stdout = new EventEmitter();
-    child.stderr = new EventEmitter();
+    child.pid = ++pid;
+    child.exitCode = null;
+    child.signalCode = null;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.unref = t.mock.fn();
     child.kill = t.mock.fn();
     queueMicrotask(() => {
       assert.equal(settings.shell, false);
@@ -268,6 +276,8 @@ test('a cancelled, ambiguous or failed operation cannot leave private files or r
     }
     if (mode === 'timeout') {
       t.mock.timers.tick(600000);
+      assertReleased(child);
+      assert.equal(childProcess.spawnSync.mock.callCount(), 0);
       assert.equal(child.kill.mock.callCount(), 1);
       return { out: login };
     }
@@ -312,6 +322,145 @@ test('a cancelled, ambiguous or failed operation cannot leave private files or r
   for (const dir of dirs) assert.equal(fs.existsSync(dir), false);
   assert.equal(fs.lstatSync(source).nlink, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(source)), receipt);
+});
+
+test('Windows preview accepts a valid receipt after more than 210 seconds without retrying', async t => {
+  const options = await prepared(t);
+  const spawn = simulate(
+    t,
+    args => {
+      const line = args.at(-1);
+      if (line.includes(' islogin')) return { out: login };
+      assert.ok(line.includes(' preview '));
+      t.mock.timers.tick(211_000);
+      fs.writeFileSync(/--info-output "([^"]+)"/.exec(line)[1], JSON.stringify(receipt));
+      fs.writeFileSync(/--qr-output "([^"]+)"/.exec(line)[1], png);
+      return { out: 'ok' };
+    },
+    'win32'
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = await run(options);
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.info.totalBytes, 90);
+  assert.equal(result.qrDataUrl, 'data:image/png;base64,' + Buffer.from(png).toString('base64'));
+  assert.equal(spawn.mock.callCount(), 2);
+  assert.equal(childProcess.spawnSync.mock.callCount(), 0);
+});
+
+function assertReleased(child) {
+  assert.ok(child.stdout.destroyed && child.stdout.closed, 'stdout is still open');
+  assert.ok(child.stderr.destroyed && child.stderr.closed, 'stderr is still open');
+  assert.equal(child.unref.mock.callCount(), 1);
+}
+
+test('Windows preview timeout and upload overflow release inherited pipes without waiting for close', async t => {
+  const options = await prepared(t);
+  const spawn = simulate(
+    t,
+    (args, child) => {
+      const line = args.at(-1);
+      if (line.includes(' islogin')) return { out: login };
+      if (line.includes(' preview ')) {
+        t.mock.timers.tick(479_999);
+        assert.equal(child.stdout.destroyed, false);
+        t.mock.timers.tick(1);
+      } else {
+        assert.ok(line.includes(' upload '));
+        child.stdout.write(Buffer.alloc(128 * 1024));
+        assert.equal(child.stdout.destroyed, false);
+        child.stderr.write('x');
+      }
+      // The CLI descendant keeps both pipes open. No exit or close follows.
+    },
+    'win32'
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [action, code] of [
+    ['preview', 'TIMEOUT'],
+    ['upload', 'CLI_ERROR']
+  ]) {
+    const result = await run({ ...options, action, version: '1', description: 'test' });
+    assert.equal(result.code, code);
+    assert.equal(result.ok, false);
+    const child = spawn.mock.calls.at(-1).result;
+    assertReleased(child);
+    assert.equal(child.kill.mock.callCount(), 0);
+    const [exe, args, settings] = childProcess.spawnSync.mock.calls.at(-1).arguments;
+    assert.equal(exe, 'C:\\Windows\\System32\\taskkill.exe');
+    assert.deepEqual(args, ['/PID', String(child.pid), '/T', '/F']);
+    assert.equal(settings.shell, false);
+    assert.equal(settings.windowsHide, true);
+    assert.equal(settings.stdio, 'ignore');
+    assert.ok(settings.timeout > 0 && settings.timeout <= 3000);
+    child.emit('close', 0);
+    t.mock.timers.tick(500_000);
+  }
+  assert.equal(childProcess.spawnSync.mock.callCount(), 2);
+  assert.equal(spawn.mock.callCount(), 4);
+});
+
+test('Windows cancellation falls back to the child handle and never targets a stale or invalid PID', async t => {
+  const options = await prepared(t);
+  let state;
+  const spawn = simulate(
+    t,
+    (args, child) => {
+      if (args.at(-1).includes(' islogin')) return { out: login };
+      Object.assign(child, state);
+      t.mock.timers.tick(179_999);
+      assert.equal(child.stdout.destroyed, false);
+      t.mock.timers.tick(1);
+    },
+    'win32'
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  childProcess.spawnSync.mock.mockImplementation(() => ({ status: null, error: new Error(secret) }));
+  for (state of [
+    {},
+    { pid: 0 },
+    { pid: -1 },
+    { pid: 1.5 },
+    { pid: '123' },
+    { pid: 0x100000000 },
+    { pid: process.pid },
+    { killed: true },
+    { exitCode: 0 },
+    { signalCode: 'SIGTERM' }
+  ]) {
+    const result = await run({ ...options, action: 'upload', version: '1', description: 'test' });
+    assert.equal(result.code, 'TIMEOUT');
+    assert.ok(!JSON.stringify(result).includes(secret));
+    const child = spawn.mock.calls.at(-1).result;
+    assertReleased(child);
+    assert.equal(childProcess.spawnSync.mock.callCount(), 1);
+    assert.equal(child.kill.mock.callCount(), state.killed || 'exitCode' in state || 'signalCode' in state ? 0 : 1);
+  }
+});
+
+test('Windows doctor and open cancellation never terminate a process tree', async t => {
+  const options = build(t);
+  const spawn = simulate(
+    t,
+    (args, child) => {
+      const delay = args.at(-1).includes(' islogin') ? 15_000 : 6000;
+      t.mock.timers.tick(delay - 1);
+      assert.equal(child.stdout.destroyed, false);
+      t.mock.timers.tick(1);
+    },
+    'win32'
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal((await run({ action: 'doctor' })).code, 'TIMEOUT');
+  const result = await tools.buildAndLaunchMiniGameDevTools({ ...options, launch: true });
+  assert.equal(result.launched, false);
+  assert.match(result.message, /超时/);
+  assert.equal(spawn.mock.callCount(), 2);
+  for (const { result: child } of spawn.mock.calls) {
+    assertReleased(child);
+    assert.equal(child.kill.mock.callCount(), 1);
+  }
+  assert.equal(childProcess.spawnSync.mock.callCount(), 0);
 });
 
 test('Windows batch transport quotes each value and refuses option or command injection', async t => {

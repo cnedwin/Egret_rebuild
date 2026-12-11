@@ -5,6 +5,7 @@ import path from 'node:path';
 import { strToU8 } from 'fflate';
 import { pictureSize, projectOnly, shippedAssets } from './art-weight.mjs';
 import { decodePngToRgba, encodeRgbaToPng, packRgbaSpritesToAtlas, rasterizeSvgToRgba } from './atlas-baker.mjs';
+import { assignWechatStages } from './weapp-loading.mjs';
 import { slotStageUrl, validSegment } from './play-preview.mjs';
 
 // A raw-byte planning target, not a WeChat package limit. Keep each resource intact.
@@ -17,10 +18,10 @@ function affinity(name) {
   return path.posix.dirname(name) + '/' + type + '/' + prefix;
 }
 
-function partition(records) {
+function partition(records, stage, offset) {
   const groups = new Map();
   for (const item of records) {
-    const key = affinity(item.name);
+    const key = item.family ?? affinity(item.name);
     const group = groups.get(key) ?? { bytes: 0, items: [] };
     group.items.push(item);
     group.bytes += item.bytes.length;
@@ -31,15 +32,15 @@ function partition(records) {
   function place(items, bytes) {
     let part = parts.find(p => p.bytes + bytes <= target);
     if (!part) {
-      const suffix = parts.length ? '_' + (parts.length + 1) : '';
-      part = { name: 'assets_subpkg' + suffix, root: 'subpackages/assets' + suffix + '/', bytes: 0 };
+      const suffix = offset + parts.length ? '_' + (offset + parts.length + 1) : '';
+      part = { stage, name: 'assets_subpkg' + suffix, root: 'subpackages/assets' + suffix + '/', bytes: 0 };
       parts.push(part);
     }
     part.bytes += bytes;
     for (const item of items) item.path = part.root + item.name;
   }
   for (const { items, bytes } of [...groups.values()].sort((a, b) => b.bytes - a.bytes)) {
-    if (bytes <= target) place(items, bytes);
+    if (bytes <= target || items[0].family) place(items, bytes);
     else for (const item of items) place([item], item.bytes.length);
   }
   if (!parts.length) place([], 0);
@@ -74,11 +75,34 @@ export function wechatDocument(source, bytes, shipped, refs) {
   return doc;
 }
 
+// Native model loaders resolve URIs relative to the document. Keep those paths
+// intact and pack the whole connected set together, even above the soft target.
+function modelFiles(source, bytes) {
+  let data = bytes;
+  if (/\.glb$/i.test(source)) {
+    if (bytes.length < 20 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) return [];
+    data = bytes.subarray(20, 20 + bytes.readUInt32LE(12));
+  }
+  const doc = JSON.parse(data.toString('utf8'));
+  const names = [];
+  for (const { uri } of [...(doc.images ?? []), ...(doc.buffers ?? [])]) {
+    if (uri === undefined || /^data:/i.test(uri)) continue;
+    const file = decodeURIComponent(uri.split(/[?#]/)[0]);
+    const name = path.posix.join(path.posix.dirname(source), file);
+    if (!file || file.startsWith('/') || /[\\:\0]/.test(file) || !name.split('/').every(validSegment))
+      throw Error('Invalid local model dependency in ' + source);
+    names.push(name);
+  }
+  return names;
+}
+
 // Bake only the files that ship. No changes to the project, even when it is an installed template.
-export function wechatAssets(projectDir, slots, files, layout, convertedImages, available) {
+export function wechatAssets(projectDir, slots, files, layout, convertedImages, available, loading) {
   const shipped = shippedAssets(projectDir);
   const slotMap = Object.create(null);
   const refs = [];
+  const links = [];
+  const siblings = new Set();
   // Record exact reference sites, then patch them once every physical destination is known.
   function bind(object, key, name, owner) {
     if (!name) throw new Error('Invalid WeChat asset reference in ' + owner);
@@ -109,7 +133,16 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
       bytes = Buffer.from(convertedImages.get(source));
       if (pictureSize(bytes)?.format !== 'png') throw new Error('Invalid converted PNG: ' + source);
     } else if (/\.(?:sheet|spine)\.json$/i.test(source)) {
+      const start = refs.length;
       doc = wechatDocument(source, bytes, shipped, refs);
+      for (const ref of refs.slice(start)) links.push([source, ref.name]);
+    }
+    if (/\.(?:gltf|glb)$/i.test(source)) {
+      for (const dep of modelFiles(source, bytes)) {
+        shipped.add(dep);
+        siblings.add(dep);
+        links.push([source, dep, true]);
+      }
     }
     items.set(source, { name, bytes, doc });
   }
@@ -122,9 +155,10 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
       throw new Error('Conflicting WeChat asset path: ' + item.name);
     }
     // Only standalone media of the same format can share bytes. A document or model may resolve siblings.
-    if (source === item.name && /\.(?:png|jpe?g|gif|wav|mp3|ogg|m4a|aac)$/i.test(source)) {
+    if (!siblings.has(source) && source === item.name && /\.(?:png|jpe?g|gif|wav|mp3|ogg|m4a|aac)$/i.test(source)) {
       const key = path.posix.extname(source) + createHash('sha256').update(item.bytes).digest('hex');
       if (identical.has(key)) {
+        identical.get(key).alias = true;
         items.set(source, identical.get(key));
         continue;
       }
@@ -132,7 +166,45 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
     }
     physical.set(item.name, item);
   }
-  const parts = partition(physical.values());
+  const dependencies = new Map();
+  const edges = new Map();
+  function connect(graph, a, b) {
+    if (!graph.has(a)) graph.set(a, new Set());
+    graph.get(a).add(b);
+  }
+  for (const [source, name, model] of links) {
+    const parent = items.get(source),
+      child = items.get(name);
+    if (!child) throw Error('Missing WeChat dependency: ' + name);
+    child.child = true;
+    connect(dependencies, parent, child);
+    if (model) {
+      if (child.name !== name) throw Error('Model dependency requires its original format: ' + name);
+      connect(edges, parent, child);
+      connect(edges, child, parent);
+      connect(dependencies, child, parent);
+    }
+  }
+  for (const item of edges.keys()) {
+    if (item.family) continue;
+    const family = Symbol();
+    const group = new Set([item]);
+    for (const node of group) {
+      node.family = family;
+      for (const neighbor of edges.get(node)) group.add(neighbor);
+    }
+  }
+  const slotNames = new Map(refs.filter(r => r.object === slotMap).map(r => [r.key, r.name]));
+  const pinned = refs.filter(r => r.key === 'imageUrl').map(r => r.name);
+  assignWechatStages(loading, items, slotNames, pinned, dependencies);
+  const byStage = new Map([['startup', []]]);
+  for (const item of physical.values()) {
+    if (!byStage.has(item.stage)) byStage.set(item.stage, []);
+    byStage.get(item.stage).push(item);
+  }
+  const parts = [];
+  for (const [stage, records] of byStage) parts.push(...partition(records, stage, parts.length));
+
   const assetPaths = Object.create(null);
   for (const [source, item] of items) {
     if (item.path !== firstRoot + source) assetPaths[source] = item.path;
@@ -170,5 +242,18 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
       spriteCount = sprites.length;
     }
   }
-  return { slotMap, assetPaths, subpackages, atlas, spriteCount };
+  const delivery = {
+    version: 1,
+    parts: parts.map(({ name, stage, root }) => ({ name, stage, root })),
+    cdnBaseUrl: loading.config.cdnBaseUrl
+  };
+  files['wing-loading.json'] = strToU8(JSON.stringify(delivery));
+  return {
+    slotMap,
+    assetPaths,
+    subpackages,
+    atlas,
+    spriteCount,
+    parts: parts.map(({ name, stage, root }) => ({ name, stage, root }))
+  };
 }

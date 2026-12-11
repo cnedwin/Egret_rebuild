@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "startup": [
+    "front-wash"
+  ],
+  "stages": {
+    "arena": [
+      "hero-moyu",
+      "ink-headlands",
+      "ground-wash",
+      "hud-dash",
+      "hud-glide",
+      "hud-stick",
+      "hud-crystal",
+      "hud-lock",
+      "hud-feather",
+      "hud-node",
+      "hud-pause",
+      "hud-clean",
+      "ink-marks"
+    ],
+    "chart": [
+      "map-lake",
+      "map-temple",
+      "lake-panorama"
+    ],
+    "end": [
+      "report-paper"
+    ],
+    "case": [
+      "case-lining"
+    ],
+    "arts": [
+      "art-sweep",
+      "art-dart",
+      "art-vortex",
+      "art-chain",
+      "art-gust",
+      "art-seven",
+      "art-bone",
+      "art-return",
+      "art-well",
+      "art-listen",
+      "art-light",
+      "art-draw",
+      "art-guard",
+      "art-breeze",
+      "art-twinbank",
+      "art-needle",
+      "art-tideeye",
+      "art-cloudline",
+      "card-paper"
+    ]
+  }
+}
