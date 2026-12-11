@@ -751,11 +751,21 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
           drawCalls: 0,
           bootPhase: 'failed'
         });
-      const timer = setTimeout(() => fail('WeChat sandbox startup timed out'), 15000);
-      worker.once('message', resolve);
+      // A loaded software renderer may yield very little CPU to the verifier. Bound each
+      // silent phase and the complete job separately. Only the verifier can report progress.
+      let phase = 'worker';
+      const stalled = setTimeout(() => fail('WeChat sandbox stalled during ' + phase), 15000);
+      const deadline = setTimeout(() => fail('WeChat sandbox deadline during ' + phase), 60000);
+      worker.on('message', message => {
+        if (typeof message === 'string') {
+          phase = message;
+          stalled.refresh();
+        } else resolve(message);
+      });
       worker.once('error', error => fail(error.message));
       worker.once('exit', code => {
-        clearTimeout(timer);
+        clearTimeout(stalled);
+        clearTimeout(deadline);
         fail('WeChat sandbox stopped before reporting (exit ' + code + ')');
       });
     });
@@ -765,6 +775,7 @@ export async function verifyWeappBundleInJsvmSandbox(zipBuffer, platform = 'wech
 }
 
 if (parentPort && workerData?.wingWeappZip) {
+  parentPort.postMessage('unpacking');
   runWeappSandbox(workerData.wingWeappZip, workerData.platform).then(report => parentPort.postMessage(report));
 }
 
@@ -1404,6 +1415,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     const code = strFromU8(entries[rel]);
     const dir = path.posix.dirname(rel);
     const wrapped = `(function(module, exports, require) {\n${code}\n})`;
+    if (rel === 'wing-bundle.js' || rel === 'vendor/egret.js') parentPort.postMessage(rel);
     const fn = vm.runInContext(wrapped, ctx, { filename: rel });
     fn(mod, mod.exports, childSpec => customRequire(dir === '.' ? '' : dir, childSpec));
     return mod.exports;
@@ -1414,7 +1426,9 @@ async function runWeappSandbox(zipBuffer, platform) {
   let previous = 0;
   let tapped = false;
   try {
+    parentPort.postMessage('game.js');
     customRequire('', './game.js');
+    parentPort.postMessage('setup');
     const start = Date.now();
     // Drive the actual scheduled callbacks through setup, a touch and a subsequent update.
     // Count changes, not a controller's claim that it once reached a particular frame.
@@ -1442,6 +1456,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       if (Number.isSafeInteger(current) && current > previous) {
         previous = current;
         advances++;
+        if (advances <= 3) parentPort.postMessage('frame ' + advances);
         if (tapped && advances >= 3 && drawnFrames >= 3) break;
         if (!tapped && advances >= 2 && drawnFrames >= 2 && touchHandlers.start && touchHandlers.end) {
           const event = { changedTouches: [{ clientX: width / 2, clientY: height / 2, identifier: 0 }] };

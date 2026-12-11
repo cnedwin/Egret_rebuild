@@ -67,11 +67,12 @@ test('WeChat layout test uses the selected game, separate saves, real stage mess
   assert.equal(await page.getByTestId('wechat-frame').count(), 0);
   await panel.getByTestId('btn-verify-weapp').click();
   const report = panel.getByTestId('weapp-jsvm-report');
-  await report.waitFor();
+  // Allow both bounded worker stages and HTTP delivery on a software-rendering runner.
+  await report.waitFor({ timeout: 75000 });
   assert.match(await report.innerText(), /预检通过/);
   await panel.getByTestId('wechat-build').click();
   const dir = panel.getByLabel('微信工程目录');
-  const build = await dir.inputValue();
+  const build = await dir.inputValue({ timeout: 75000 });
   assert.ok(fs.existsSync(path.join(build, 'game.js')));
   assert.equal(JSON.parse(fs.readFileSync(path.join(build, 'project.config.json'))).compileType, 'game');
   assert.match(await panel.innerText(), /游客 AppID/);
