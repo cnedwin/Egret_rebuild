@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "startup": [
+    "keeper-night",
+    "actor-keeper",
+    "theme-hearth"
+  ],
+  "stages": {
+    "tilegate": [
+      "actor-mason",
+      "theme-stone"
+    ],
+    "ferry": [
+      "actor-boatman",
+      "theme-tide"
+    ],
+    "reward": [
+      "theme-choice"
+    ],
+    "end": [
+      "theme-home",
+      "theme-ash"
+    ]
+  }
+}

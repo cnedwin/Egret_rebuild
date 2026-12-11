@@ -30,7 +30,7 @@ import { regenerationOf } from './studio-replies.mjs';
 import { geneById } from './gameplay-genes.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
-import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from './exporter.mjs';
+import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
 import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
@@ -56,10 +56,9 @@ import {
 } from './ts-modular.mjs';
 import { bakeProjectTextureAtlas } from './atlas-baker.mjs';
 import { generateAgentSpineCharacter, importLocalDroppedAssets } from './asset-pipeline.mjs';
-import { detectMiniGameDevTools, buildAndLaunchMiniGameDevTools } from './weapp-adapter.mjs';
-import { inspectWechatExport } from './weapp-inspection.mjs';
-import { wechatArchive, prepareWechat } from './weapp-delivery.mjs';
-import { runWechatDevTools } from './weapp-devtools.mjs';
+import { detectMiniGameDevTools } from './weapp-adapter.mjs';
+import { wechatArchive, prepareWechat, douyinArchive, prepareDouyin } from './weapp-delivery.mjs';
+import { runWechatDevTools, runDouyinDoctor } from './weapp-devtools.mjs';
 import { requestWechatOutput } from './weapp-output.mjs';
 import {
   createDesktopRuntimeManager,
@@ -454,8 +453,12 @@ export async function createWingServer(options = {}) {
   function prepareWechatProject(id, options = {}) {
     return prepareWechat(wechatProject(id), { ...options, outputBaseDir: workspace.getUserWorkspaceRoot() });
   }
+  function prepareDouyinProject(id, options = {}) {
+    return prepareDouyin(wechatProject(id), { ...options, outputBaseDir: workspace.getUserWorkspaceRoot() });
+  }
   const mcp = createMcpDispatcher({
     prepareWechatProject,
+    prepareDouyinProject,
     workspace,
     ensureWritableTarget,
     memory,
@@ -1929,6 +1932,10 @@ export async function createWingServer(options = {}) {
       }
 
       // Keep official calls separate from local checks. No version upload route is exposed to browser games or MCP.
+      if (pathname === '/api/devtools/douyin/doctor' && req.method === 'POST') {
+        sendJson(res, 200, await runDouyinDoctor());
+        return;
+      }
       if (pathname === '/api/devtools/wechat/doctor' && req.method === 'POST') {
         const body = await readBodyJson(req);
         sendJson(
@@ -1965,29 +1972,26 @@ export async function createWingServer(options = {}) {
         );
         return;
       }
-      const verifyWeappMatch = /^\/api\/projects\/([^/]+)\/verify-weapp$/.exec(pathname);
-      if (verifyWeappMatch && req.method === 'POST') {
-        sendJson(res, 200, await prepareWechatProject(verifyWeappMatch[1]));
-        return;
-      }
-      const launchDevtoolsMatch = /^\/api\/projects\/([^/]+)\/launch-devtools$/.exec(pathname);
-      if (launchDevtoolsMatch && req.method === 'POST') {
-        const projectId = launchDevtoolsMatch[1];
+      // A Douyin client must not fall back to a WeChat-only server on an older Wing.
+      const gameTool = /^\/api\/projects\/([^/]+)\/(douyin\/)?(verify-weapp|launch-devtools)$/.exec(pathname);
+      if (gameTool && req.method === 'POST') {
+        const [, projectId, scope, operation] = gameTool;
         const body = await readBodyJson(req);
-        const options = { launch: body.launch !== false, customCliPath: String(body.customCliPath || '').trim() };
-        if (body.platform !== 'douyin') {
-          sendJson(res, 200, await prepareWechatProject(projectId, { ...options, build: true }));
+        const platform = body?.platform === undefined ? (scope ? 'douyin' : 'wechat') : body.platform;
+        if (!body || !['wechat', 'douyin'].includes(platform) || (scope && platform !== 'douyin')) {
+          sendJson(res, 400, { error: 'Unknown mini-game platform' });
           return;
         }
-        const zipBuffer = exportWechatMiniGameZip({ ...wechatProject(projectId), platform: 'douyin' });
-        const result = await buildAndLaunchMiniGameDevTools({
-          ...options,
-          projectId,
-          zipBuffer,
-          outputBaseDir: workspace.getUserWorkspaceRoot(),
-          platform: 'douyin'
-        });
-        sendJson(res, 200, { ...result, inspection: inspectWechatExport(zipBuffer) });
+        const prepare = platform === 'douyin' ? prepareDouyinProject : prepareWechatProject;
+        const options =
+          operation === 'verify-weapp'
+            ? {}
+            : {
+                build: true,
+                launch: platform === 'douyin' ? body.launch === true : body.launch !== false,
+                customCliPath: String(body.customCliPath || '').trim()
+              };
+        sendJson(res, 200, await prepare(projectId, options));
         return;
       }
 
@@ -2007,13 +2011,14 @@ export async function createWingServer(options = {}) {
         return;
       }
 
-      const exportWechatMatch = /^\/api\/projects\/([^/]+)\/export\/wechat-minigame\.zip$/.exec(pathname);
-      if (exportWechatMatch && req.method === 'GET') {
-        const projectId = exportWechatMatch[1];
-        const zipBuf = await wechatArchive(wechatProject(projectId));
+      const miniGameMatch = /^\/api\/projects\/([^/]+)\/export\/(wechat|douyin)-minigame\.zip$/.exec(pathname);
+      if (miniGameMatch && req.method === 'GET') {
+        const projectId = miniGameMatch[1];
+        const archive = miniGameMatch[2] === 'douyin' ? douyinArchive : wechatArchive;
+        const zipBuf = await archive(wechatProject(projectId));
         res.writeHead(200, {
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="${projectId}-wechat-minigame.zip"`
+          'Content-Disposition': `attachment; filename="${projectId}-${miniGameMatch[2]}-minigame.zip"`
         });
         res.end(zipBuf);
         return;

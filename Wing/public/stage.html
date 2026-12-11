@@ -187,12 +187,12 @@
       pointer-events: none;
       display: none;
     }
-    html[data-wechat] .safe-frame-box {
+    html[data-minigame] .safe-frame-box {
       inset: 44px 0 24px;
     }
     @media (orientation: landscape) {
-      html[data-wechat] .safe-frame-box { inset: 0 36px 16px; }
-      html[data-wechat] .safe-notch-pill { display: none; }
+      html[data-minigame] .safe-frame-box { inset: 0 36px 16px; }
+      html[data-minigame] .safe-notch-pill { display: none; }
     }
     #safe-area-guide.visible {
       display: block;
@@ -257,9 +257,10 @@
     (() => {
       const params = new URLSearchParams(location.search);
       // The phone layout test runs the Web game in its own save namespace, apart from agent drafts.
-      const phone = params.get('preview') === 'wechat';
+      const preview = params.get('preview');
+      const phone = preview === 'wechat' || preview === 'douyin';
       if (phone) {
-        document.documentElement.dataset.wechat = 'true';
+        document.documentElement.dataset.minigame = preview;
         const portrait = innerHeight > innerWidth;
         globalThis.__WING_SAFE_INSETS__ = portrait
           ? { top: 44, bottom: 24, left: 0, right: 0 }
@@ -270,9 +271,9 @@
       }
       const draft = phone || params.get('draft') === '1';
       const DRAFTS = 'wing-draft:';
-      const TESTS = 'wing-wechat:';
+      const TESTS = preview === 'douyin' ? 'wing-douyin:' : 'wing-wechat:';
       const prefix = `${phone ? TESTS : DRAFTS}${params.get('project') || ''}:`;
-      const drafted = name => typeof name === 'string' && (name.startsWith(DRAFTS) || name.startsWith(TESTS));
+      const drafted = name => typeof name === 'string' && (name.startsWith(DRAFTS) || name.startsWith('wing-wechat:') || name.startsWith('wing-douyin:'));
       // The names the page gives, as they are kept; whether a name kept is the page's own; the name the page gave it.
       const named = draft ? name => prefix + String(name) : name => name;
       const ours = draft ? name => typeof name === 'string' && name.startsWith(prefix) : name => !drafted(name);

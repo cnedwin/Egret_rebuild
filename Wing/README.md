@@ -84,6 +84,29 @@ node bin/wing-wechat.mjs five-lanterns --upload --version=1.0.0 --desc="Playtest
 
 **Preview sends the game to WeChat** and requests a QR code, from the workbench or CLI. Keep the code private. The first upload command only prints a local plan. Inspect the masked target, version and description. To send that development version, repeat the same command with `--confirm=<approval>` using the returned digest. A changed file, AppID, version or description invalidates it. Keep the receipt. If delivery times out, check DevTools and the version list before retrying. Submission for review and public release remain separate.
 
+### 5.1 Test a Douyin Mini Game
+
+Choose **发布与测试 → 抖音小游戏**. Open a trusted, saved project. The Web preview shows the phone layout and uses its own test saves. **导出预检** runs the exported entry locally with a simulated `tt` host. Inspect the first frame, touch, startup packages, largest files and compatibility hints. **生成 / 刷新目录** writes `<id>-douyin-build` after startup succeeds. Download the ZIP to move the project to another machine. Keep custom files outside the generated directory.
+
+With Wing running, use the following commands from the Wing directory. Add `--port=4777` with the actual port if necessary. The CLI reports a failed launch separately from a successful build. Agents can use `wing_prepare_douyin` with `{"projectId":"five-lanterns"}` and optionally `"build":true`. The MCP tool only checks or builds locally.
+
+```sh
+node bin/wing-douyin.mjs --doctor
+node bin/wing-douyin.mjs --list
+node bin/wing-douyin.mjs five-lanterns
+node bin/wing-douyin.mjs inkfeather-seven --build
+node bin/wing-douyin.mjs five-lanterns --open
+```
+
+- **Host and project.** Only the Douyin target selects `tt`. It reserves the first canvas for the screen, installs the adapter before the engine, and routes input, audio, saves, visibility, sharing and rewarded video through available host APIs. Set the Douyin AppID and ad unit separately in the release panel. Without an ad unit, rewards use the local fallback. The placeholder `testappid` is for local development. Never put a secret in a client project.
+- **Loading.** The first-screen rules above apply. Use `douyin.loading.json` next to `wing.project.json` for overrides. Wing never reads the WeChat plan for a Douyin build. The entry loads the startup group through `tt.loadSubpackage`. Stage resources load on first use. An optional Douyin hook can call `await GameGlobal.WingDouyin.preloadStage('arena')` in Inkfeather Seven. Handle failures before changing scenes. Each directory listed under `game.json.subPackages` gets a separate `game.js`.
+- **Size and domains.** Wing compares raw file bytes against estimates of 4 MiB for the main package, 20 MiB per subpackage and 20 MiB total. An unsplit game has a 20 MiB total. Check the compiled size and any higher entitlement in the IDE. The optional CDN plan keeps assets in the package and includes hashes. Register the HTTPS download host without its port or path. Check request domains separately. No file is uploaded or redirected.
+- **Device check.** Install [Douyin DevTools](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/developer-instrument-update-and-download). On Windows, `--open` checks the executable location and publisher signature. `OPEN_REQUESTED` means Wing sent a request and cannot confirm import. On other systems or when the signature cannot be verified, import the generated directory as a mini game. Check the AppID, account and network allowlist. Use Preview in the IDE and scan with an authorized phone. Check first input, a scene transition, background/resume and failed download recovery. IDE compilation, device rendering and release approval remain separate from local preflight.
+
+In local simulation on 2026-12-11 all 12 templates started. Five Lanterns and Inkfeather Seven each loaded one startup group before the first touch. The checker then loaded four deferred packages separately. Their raw first-load estimates including main were 7.86 and 4.62 MiB. These figures exclude compression, network latency and device performance.
+
+References for the independently implemented exporter include the [Douyin guide](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game), [subpackage rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic), [network rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network), [Cocos Creator resource grouping](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html) and [LayaAir startup sequence](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html).
+
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
 - **Windows installer.** `npm run build:desktop` builds a versioned x64 installer with its own Node.js runtime. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.

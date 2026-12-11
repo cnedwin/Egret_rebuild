@@ -85,6 +85,29 @@ node bin/wing-wechat.mjs five-lanterns --upload --version=1.0.0 --desc="Playtest
 
 **申请预览码会把游戏发给微信**，可在工作台或命令行发起，请妥善保管预览码。首次运行上传命令仅返回本地计划。核对脱敏的目标、版本和说明后，在相同命令后追加 `--confirm=<approval>`，填入刚才返回的摘要，才会上传开发版。文件、AppID、版本或说明变化会使确认失效。请保留回执，超时时先查开发者工具和版本列表再决定是否重试。提审与正式发布仍需单独操作。
 
+### 5.1 调试抖音小游戏
+
+在 **发布与测试 → 抖音小游戏** 中打开可信的已保存工程。「网页模拟试玩」用独立测试存档检查手机布局。「导出预检」在本地用模拟的 `tt` 接口执行导出入口，检查首帧、触控、启动分包、最大文件和适配提示。通过启动预检后，点「生成 / 刷新目录」得到 `<id>-douyin-build`。需要换电脑时可下载 ZIP。自定义文件请放在生成目录之外。
+
+启动 Wing 后，在 Wing 目录执行下列命令。端口有变时，用 `--port=4777` 指定实际端口。命令行会区分工程已生成与工具打开失败。Agent 可调用 `wing_prepare_douyin`，传入 `{"projectId":"five-lanterns"}`。需要生成目录时增加 `"build":true`。MCP 工具只在本地检查或构建。
+
+```sh
+node bin/wing-douyin.mjs --doctor
+node bin/wing-douyin.mjs --list
+node bin/wing-douyin.mjs five-lanterns
+node bin/wing-douyin.mjs inkfeather-seven --build
+node bin/wing-douyin.mjs five-lanterns --open
+```
+
+- **宿主和工程。** 抖音产物只使用 `tt`。先保留首个画布用于上屏，再加载引擎，按宿主能力接入触控、音频、存档、前后台切换、分享与激励视频。抖音 AppID 和广告位在发布面板单独填写。未配置广告位时沿用本地直接发奖逻辑。`testappid` 只用于本地开发，客户端不得存放密钥。
+- **加载。** 沿用上文的首屏识别规则。需要指定资源归属时，在 `wing.project.json` 旁添加同格式的 `douyin.loading.json`。抖音构建不读取微信分包配置。启动时用 `tt.loadSubpackage` 加载首屏组，关卡资源首次使用时再加载。《墨羽七斩》的抖音专用入口可调用 `await GameGlobal.WingDouyin.preloadStage('arena')`，切场前处理失败和重试。每个分包目录在 `game.json.subPackages` 中声明，各有独立的 `game.js`。
+- **包体与域名。** 按原始字节估算，主包 4 MiB、单个分包 20 MiB、总包 20 MiB。未分包时总包 20 MiB。实际编译体积和扩展额度以抖音开发者工具为准。可下载带哈希的 CDN 计划，资源仍保留在包内。下载白名单填写 HTTPS 域名，去掉端口和路径，另行核对请求域名。Wing 不会上传文件或改写加载地址。
+- **真机检查。** 安装[抖音开发者工具](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/dev-tools/developer-instrument-update-and-download)。Windows 的 `--open` 会检查工具路径和签名，`OPEN_REQUESTED` 只表示已发出请求，无法确认导入结果。其他系统或无法验证签名时，选择「小游戏」导入生成目录。核对 AppID、账号与域名白名单，在工具内点「预览」，用有权限的手机扫码，检查首次操作、切关、切后台恢复和断网重试。官方编译、真机画面和发布审核均需单独验证。
+
+2026-12-11 本地模拟中，12 款模板均完成启动。《五行照夜》和《墨羽七斩》在首次触控前各加载 1 个启动分包，随后预检器单独探测其余 4 个分包。含主包的预计首载分别为 7.86 和 4.62 MiB。估算未计入压缩、网络延迟和设备性能。
+
+独立实现时参考了[抖音开发指南](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)、[分包加载](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic)、[网络规则](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network)、[Cocos Creator 的资源分组](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html)和 [LayaAir 的启动顺序](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html)。
+
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 生成带版本号的 x64 安装包，内置 Node.js。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。

@@ -19,6 +19,8 @@ export const ICON_SLOT = /^(?:(?:app|game)[-_]?)?icon$/i;
 
 const LIMITS = { name: 40, summary: 120, description: 2400, keyword: 24, keywords: 12, contact: 160, id: 64 };
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+// The official tmg CLI (2.1.2) checks the identifier shape. Only the host can verify ownership.
+export const douyinGameId = id => typeof id === 'string' && /^tt[0-9a-f]{16}(?:[0-9a-f]{2})?$/.test(id);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ICON_TYPES = {
   '.png': 'image/png',
@@ -472,8 +474,10 @@ export function releaseProblems(release, icon, facts = {}) {
         text:
           host === 'wechat'
             ? '没填微信 AppID：touristappid 仅用于本地预检。请填写小游戏测试号或正式 AppID 以使用开发者工具。'
-            : `没填${label} AppID：包里用 touristappid，只能在开发者工具里预览，不能上传`
+            : `没填${label} AppID：testappid 仅供本地调试。扫码前请在抖音开发者工具核对账号与 AppID。`
       });
+    } else if (host === 'douyin' && !douyinGameId(ids.appId)) {
+      problems.push({ target: host, text: '请核对抖音小游戏 AppID，通常为 tt 加 16 或 18 位小写十六进制字符。' });
     } else if (host === 'wechat' && !/^wx[0-9a-f]{16}$/i.test(ids.appId)) {
       problems.push({ target: host, text: '微信 AppID 一般是 wx 开头的 18 位字母和数字，请核对' });
     }

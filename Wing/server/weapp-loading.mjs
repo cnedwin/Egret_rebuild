@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import path from 'node:path';
-import { wechatCdnDestination } from './weapp-cdn.mjs';
+import { wechatCdnDestination, douyinCdnDestination } from './weapp-cdn.mjs';
 import { parse } from 'acorn';
 
 const stageName = id =>
   typeof id === 'string' && /^[A-Za-z0-9_\p{L}][A-Za-z0-9_.\p{L}-]{0,63}$/u.test(id) && id !== 'startup';
-const configName = 'wechat.loading.json';
-const invalid = message => {
-  throw Error(configName + ': ' + message);
+const invalidFor = platform => message => {
+  throw Error(platform + '.loading.json: ' + message);
 };
 
-export function readWechatLoading(dir) {
+export function readWechatLoading(dir, platform = 'wechat') {
+  const configName = platform === 'douyin' ? 'douyin.loading.json' : 'wechat.loading.json';
+  const invalid = invalidFor(platform);
   const filename = path.join(dir, configName);
   const stat = fs.lstatSync(filename, { throwIfNoEntry: false });
   if (!stat) return { version: 1 };
@@ -24,7 +25,7 @@ export function readWechatLoading(dir) {
   if ('cdnBaseUrl' in doc) {
     if (typeof doc.cdnBaseUrl !== 'string' || !doc.cdnBaseUrl) invalid('expected an HTTPS base URL');
     try {
-      wechatCdnDestination(doc.cdnBaseUrl);
+      (platform === 'douyin' ? douyinCdnDestination : wechatCdnDestination)(doc.cdnBaseUrl);
     } catch {
       invalid('expected a public HTTPS base path without credentials, queries or fragments');
     }
@@ -70,7 +71,8 @@ function sceneReferences(code, mark) {
   for (const [ref, id] of references) mark(ref, starts.has(id) ? 'startup' : id);
 }
 
-export function assignWechatStages({ code, tables, config }, items, slots, layout, dependencies) {
+export function assignWechatStages({ code, tables, config, platform = 'wechat' }, items, slots, layout, dependencies) {
+  const invalid = invalidFor(platform);
   const uses = new Map();
   const lookup = value => {
     if (typeof value !== 'string') return;
@@ -190,7 +192,7 @@ export function createWechatPacks(api, parts) {
   function load(stage, done) {
     const group = parts.filter(p => p.stage === stage);
     let remaining = group.length;
-    if (!remaining) return done(Error('Unknown WeChat stage: ' + stage));
+    if (!remaining) return done(Error('Unknown mini-game stage: ' + stage));
     for (const part of group) {
       if (!remaining) break;
       request(part, error => {

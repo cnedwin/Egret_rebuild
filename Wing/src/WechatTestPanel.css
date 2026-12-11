@@ -86,3 +86,27 @@
 .wx-load-part small { margin-inline-start: 4px; }
 .wx-cdn-plan > div { flex: 1 1 240px; min-width: 0; }
 .wx-cdn-plan small { display: block; }
+
+.wx-platform-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg-modal);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+}
+.wx-platform-switch button {
+  flex: 1 1 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.wx-platform-switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent-text) 12%, var(--bg-modal));
+  font-weight: 600;
+}
+.wx-platform-switch button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.wx-platform-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wx-ide-note { border-inline-start: 2px solid var(--accent-text); padding-inline-start: 10px; }
+.wx-import { flex-basis: 100%; }

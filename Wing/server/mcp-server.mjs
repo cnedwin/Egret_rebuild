@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** All four checkout tools remain discoverable when their shared command component is unavailable. */
 const CHECKOUT_TOOLS = ['wing_describe_commands', 'wing_build_engine', 'wing_export_project', 'wing_doctor'];
 /** A result with ok false is a tool error. */
-const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project', 'wing_prepare_wechat']);
+const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project', 'wing_prepare_wechat', 'wing_prepare_douyin']);
 /** What a client of the MCP server asks with to read a card of the guide by its id. */
 const READ_CARD = id => `wing_search_egret_guide "${id}"`;
 /**
@@ -223,11 +223,23 @@ export const WING_MCP_TOOLS = [
       additionalProperties: false
     }
   },
+  {
+    name: 'wing_prepare_douyin',
+    description:
+      'Checks a trusted saved Wing game for Douyin Mini Games without writing a build directory. Set build to true to refresh the local project. Never opens DevTools, uploads or publishes. 检查可信的已保存游戏能否导出为抖音小游戏，默认不写入构建目录。仅在 build 为 true 时生成或更新本地工程，不打开开发者工具、不上传、不发布。',
+    inputSchema: {
+      type: 'object',
+      properties: { projectId: { type: 'string' }, build: { type: 'boolean' } },
+      required: ['projectId'],
+      additionalProperties: false
+    }
+  },
   ...(await checkoutDefinitions())
 ];
 
 export function createMcpDispatcher({
   prepareWechatProject,
+  prepareDouyinProject,
   workspace,
   ensureWritableTarget,
   memory,
@@ -293,6 +305,21 @@ export function createMcpDispatcher({
         throw Error('Expected projectId and optional build flag.');
       if (typeof prepareWechatProject !== 'function') throw Error('Start the Wing workbench to check a WeChat export.');
       return prepareWechatProject(args.projectId, { build: args.build === true, launch: false });
+    }
+    if (name === 'wing_prepare_douyin') {
+      if (
+        typeof args?.projectId !== 'string' ||
+        !args.projectId.trim() ||
+        Object.keys(args).some(key => !['projectId', 'build'].includes(key)) ||
+        (args.build !== undefined && typeof args.build !== 'boolean')
+      )
+        throw Error('Expected projectId and optional build flag.');
+      // Forward only local preparation options. Opening DevTools is an explicit CLI action.
+      const options = { build: args.build === true, launch: false };
+      if (typeof workspace?.prepareDouyinProject === 'function')
+        return workspace.prepareDouyinProject(args.projectId, options);
+      if (typeof prepareDouyinProject !== 'function') throw Error('Start the Wing workbench to check a Douyin export.');
+      return prepareDouyinProject(args.projectId, options);
     }
     if (name === 'wing_describe_commands') {
       const commands = await engineCommands();

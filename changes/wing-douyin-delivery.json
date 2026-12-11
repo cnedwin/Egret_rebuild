@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Prepare Douyin Mini Games from Wing",
+    "body": "Preview the phone layout, test the exported game with a simulated tt host and build a Douyin IDE project. Inspect startup packages, deferred levels, CDN candidates and platform limits from Wing, the CLI or MCP."
+  },
+  "zh": {
+    "title": "Wing 支持导出抖音小游戏",
+    "body": "在工作台模拟手机布局和抖音小游戏启动，生成抖音开发者工具工程。可从面板、命令行或 MCP 核对首屏与关卡分包、CDN 候选和平台限制。"
+  }
+}

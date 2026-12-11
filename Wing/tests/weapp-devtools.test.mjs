@@ -14,11 +14,17 @@ const wechat = String.raw`C:\Program Files (x86)\Tencent\微信web开发者工�
 const douyin = String.raw`C:\Program Files\bytedanceide\bytedanceide.exe`;
 
 // Exercise the same engine and boot sequence as the launch endpoint. Never export in the source fixture.
-let exported;
+let exported, douyinZip;
 test.before(() => {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-weapp-fixture-'));
   try {
     fs.cpSync(path.join(import.meta.dirname, 'fixtures/games/catch-the-moon'), projectDir, { recursive: true });
+    douyinZip = exportWechatMiniGameZip({
+      platform: 'douyin',
+      projectDir,
+      vendorDir: path.join(import.meta.dirname, '../vendor'),
+      sdkPath: path.join(import.meta.dirname, '../public/runtime/wing-sdk.mjs')
+    });
     exported = unzipSync(
       exportWechatMiniGameZip({
         projectDir,
@@ -261,12 +267,27 @@ test('default launch quotes Windows paths with spaces and keeps Douyin on direct
   assert.equal(settings.windowsVerbatimArguments, true);
   assert.equal(settings.cwd, path.win32.dirname(wechat));
   assert.ok(!settings.shell);
-  const dy = await build({ ...options, platform: 'douyin' });
+  const wrongHost = await build({ ...options, platform: 'douyin' });
+  assert.equal(wrongHost.ok, false);
+  assert.equal(wrongHost.buildDir, null);
+  assert.equal(spawn.mock.calls.length, 1);
+  t.mock.method(childProcess, 'spawnSync', () => ({
+    status: 0,
+    stdout: '3DD247E28F08F7E7EC03E81840E277CF110F805267632F89D773B076FF6122D5'
+  }));
+  spawn.mock.mockImplementationOnce(() => {
+    const child = new EventEmitter();
+    child.unref = () => {};
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  });
+  const dy = await build({ ...options, platform: 'douyin', zipBuffer: douyinZip, launch: true });
   assert.equal(dy.launched, true);
   assert.notEqual(wx.buildDir, dy.buildDir);
   const [exe, argv, direct] = spawn.mock.calls[1].arguments;
   assert.equal(exe, douyin);
-  assert.deepEqual(argv, [dy.buildDir]);
+  assert.deepEqual(argv, ['bytedanceide:?' + encodeURIComponent('path=' + dy.buildDir + '&project-type=microgame')]);
+  assert.equal(dy.importConfirmed, false);
   assert.equal(direct.cwd, path.win32.dirname(douyin));
   assert.ok(!direct.shell);
 });

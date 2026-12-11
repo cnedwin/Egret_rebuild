@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 
 // Only independent media can be addressed by a per-file hash.
-const media = /\.(?:png|jpe?g|gif|webp|mp3|ogg|wav|m4a|aac)$/i;
+const wechatMedia = /\.(?:png|jpe?g|gif|webp|mp3|ogg|wav|m4a|aac)$/i;
+const douyinMedia = /\.(?:png|jpe?g|gif|heic|mp3|ogg|wav|m4a|aac|flac|ape|wma|midi|mp4|ogv|webm|mkv)$/i;
 const descriptor = /\.(?:(?:sheet|spine|atlas)\.json|gltf|glb|atlas|atlas\.txt|fnt|mtl|plist|tmx)$/i;
 
 function safeSegment(value) {
@@ -19,13 +20,13 @@ function encodePath(path, escaped = false) {
     .split('/')
     .map(part => {
       const value = escaped ? decodeURIComponent(part) : part;
-      if (!safeSegment(value)) throw new TypeError('Unsafe WeChat CDN object path');
+      if (!safeSegment(value)) throw new TypeError('Unsafe CDN object path');
       return encodeURIComponent(value);
     })
     .join('/');
 }
 
-export function wechatCdnDestination(baseUrl) {
+function cdnDestination(baseUrl) {
   if (baseUrl == null || baseUrl === '') return { origin: null };
   // Inspect the authored path before URL parsing can collapse dots or convert backslashes.
   const match = typeof baseUrl === 'string' && /^https:\/\/([^/?#@%\\\s]+)(\/[^?#\\]*)?$/i.exec(baseUrl);
@@ -49,6 +50,21 @@ export function wechatCdnDestination(baseUrl) {
   throw new TypeError('Invalid cdnBaseUrl. Use HTTPS with a safe path and no credentials, query or fragment.');
 }
 
+export function wechatCdnDestination(baseUrl) {
+  return cdnDestination(baseUrl);
+}
+
+// Douyin allowlists the HTTPS host without a port. Keep the actual port in the download URL.
+export function douyinCdnDestination(baseUrl) {
+  const destination = cdnDestination(baseUrl);
+  if (!destination.origin) return { ...destination, whitelistOrigin: null };
+  const { hostname } = new URL(destination.origin);
+  if (!hostname.includes('.') || hostname.endsWith('.localhost') || /^\d+(?:\.\d+){3}$/.test(hostname)) {
+    throw new TypeError('Invalid Douyin cdnBaseUrl. Use a public HTTPS domain.');
+  }
+  return { ...destination, whitelistOrigin: 'https://' + hostname };
+}
+
 function packageRoots(loading) {
   const stages = new Map();
   for (const { id, packages } of loading.stages) {
@@ -62,7 +78,7 @@ function packageRoots(loading) {
       !folder.slice(0, -1).split('/').every(safeSegment) ||
       [...roots.keys()].some(other => other.startsWith(folder) || folder.startsWith(other))
     ) {
-      throw new TypeError('Invalid or overlapping WeChat CDN package root');
+      throw new TypeError('Invalid or overlapping CDN package root');
     }
     roots.set(folder, stage !== 'startup' && stages.get(name) === stage && safeSegment(stage) ? stage : null);
   }
@@ -71,7 +87,7 @@ function packageRoots(loading) {
 
 // Documents may refer to siblings or to another package by its full ZIP path.
 // Never rewrite their bytes or detach the pages they need.
-function dependencies(path, entries, linked, unresolved) {
+function dependencies(path, entries, linked, unresolved, media) {
   let bytes = entries[path];
   function reference(value) {
     if (typeof value !== 'string' || /^(?:data:|https?:)/i.test(value)) return;
@@ -120,7 +136,21 @@ function dependencies(path, entries, linked, unresolved) {
 
 /** Describe an optional deployment without fetching, uploading or changing the exported game. */
 export function planWechatCdn(entries, loading, baseUrl) {
-  const { origin, prefix } = wechatCdnDestination(baseUrl);
+  return planCdn(entries, loading, wechatCdnDestination(baseUrl), wechatMedia, {
+    whitelist: '部署前请将 HTTPS 源站加入微信小游戏 downloadFile 合法域名。'
+  });
+}
+
+export function planDouyinCdn(entries, loading, baseUrl) {
+  const destination = douyinCdnDestination(baseUrl);
+  const plan = planCdn(entries, loading, destination, douyinMedia, {
+    whitelist: '请在抖音小游戏后台配置 downloadFile 合法域名。使用 ICP 备案的 HTTPS 域名，白名单不含端口和路径。',
+    download: 'tt.downloadFile 每次下载一个文件，最多并发 5 个。下载后核对状态码和 SHA-256。'
+  });
+  return { ...plan, whitelistOrigin: destination.whitelistOrigin };
+}
+
+function planCdn(entries, loading, { origin, prefix }, media, hints) {
   const roots = packageRoots(loading);
   const folders = [...roots.keys()];
   const linked = new Set();
@@ -141,7 +171,7 @@ export function planWechatCdn(entries, loading, baseUrl) {
     if (!suffix) continue;
     paired.add(path.replace(suffix, ''));
     try {
-      dependencies(path, entries, linked, unresolved);
+      dependencies(path, entries, linked, unresolved, media);
     } catch {
       // An unreadable atlas or sheet may reference textures in any package.
       unreadableImages = true;
@@ -157,7 +187,7 @@ export function planWechatCdn(entries, loading, baseUrl) {
     if (!stage || linked.has(path) || paired.has(path.replace(media, '')) || /\/atlas-\d+\.png$/i.test(path)) continue;
     const leaf = posix.basename(path).toLowerCase();
     if (unresolved.has(leaf) || unresolved.has(posix.extname(leaf))) continue;
-    if (unreadableImages && /\.(?:png|jpe?g|gif|webp)$/.test(leaf)) continue;
+    if (unreadableImages && /\.(?:png|jpe?g|gif|webp|heic)$/.test(leaf)) continue;
     const encoded = encodePath(path);
     const data = entries[path];
     const sha256 = createHash('sha256').update(data).digest('hex');
@@ -178,7 +208,7 @@ export function planWechatCdn(entries, loading, baseUrl) {
     bytes,
     files,
     hints: {
-      whitelist: '部署前请将 HTTPS 源站加入微信小游戏 downloadFile 合法域名。',
+      ...hints,
       cache: '按 SHA-256 校验文件。版本化资源可使用 Cache-Control: public, max-age=31536000, immutable。',
       rollback: '保留旧版清单和对应文件，回滚时恢复上一版清单，不覆盖已发布的资源。'
     }
