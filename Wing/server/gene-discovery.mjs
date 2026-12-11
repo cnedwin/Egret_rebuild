@@ -378,9 +378,12 @@ function inspect(tree) {
       case 'WhileStatement': {
         const trigger = condition(node.test, context);
         if (trigger !== false) visit(node.consequent ?? node.body, { trigger, locals: context.locals });
-        if (node.alternate?.type === 'IfStatement') visit(node.alternate, { trigger: null, locals: context.locals });
+        if (node.alternate) visit(node.alternate, { trigger: null, locals: context.locals });
         break;
       }
+      case 'AwaitExpression':
+        visit(node.argument, context);
+        break;
       case 'SwitchStatement': {
         // Never attribute a shared fallthrough arm to a single event.
         let fallthrough = false;
@@ -401,6 +404,13 @@ function inspect(tree) {
           !nonGame.test(slot(node.callee))
         )
           points.add('card');
+        if (Array.isArray(node.arguments)) {
+          for (const arg of node.arguments) {
+            if (arg?.type === 'ArrowFunctionExpression' || arg?.type === 'FunctionExpression') {
+              handler(arg, field(node.callee));
+            }
+          }
+        }
         break;
       case 'ForStatement':
       case 'ForOfStatement':

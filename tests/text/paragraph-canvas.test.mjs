@@ -235,6 +235,18 @@ test('PC05 the geometry answers hits, carets and selections where the characters
   assert.equal(drawnAt.get('甲'), 12.5);
 });
 
+test('PC05b justified lines keep multi-word and CJK selection boxes contiguous without dead gaps', async t => {
+  const latin = await lay(t, { text: 'go click here now and read the long next line below', textAlign: 'justify' });
+  // 'click here' spans [3, 13] on line 0 across a stretched space: must merge into one contiguous box.
+  const latinRects = latin.geometry.getSelectionRects(3, 13);
+  assert.equal(latinRects.length, 1, 'stretched space bridges multi-word link selection');
+
+  const cjk = await lay(t, { text: '前往北门查看详情然后继续阅读下一行的长句说明', textAlign: 'justify' });
+  // '北门查看' spans [2, 6] on line 0 across stretched CJK gaps: must merge into one contiguous box.
+  const cjkRects = cjk.geometry.getSelectionRects(2, 6);
+  assert.equal(cjkRects.length, 1, 'stretched CJK clusters merge without dead gaps');
+});
+
 // Break caught: right-to-left text drawn in the wrong order instead of refused, or a context with no 2D drawing taken.
 test('PC06 what it cannot lay out is refused, not drawn wrong', async t => {
   await assert.rejects(

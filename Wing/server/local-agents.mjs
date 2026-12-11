@@ -518,14 +518,23 @@ export async function tryRunLocalAgentCli(
     };
     const nodeDir = path.dirname(process.execPath);
     const useCmdShim = process.platform === 'win32' && !/\.exe$/i.test(cliPath);
+    const quoteCmd = arg => {
+      const s = String(arg ?? '');
+      if (!s.length) return '""';
+      if (!/[\s"&|<>^()]/.test(s)) return s;
+      return '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+    };
     const execBin = useCmdShim ? process.env.ComSpec || 'cmd.exe' : cliPath;
-    const execArgs = useCmdShim ? ['/d', '/c', cliPath, ...args] : args;
+    const execArgs = useCmdShim
+      ? ['/d', '/s', '/c', `"${[quoteCmd(cliPath), ...args.map(quoteCmd)].join(' ')}"`]
+      : args;
     const child = spawnAgent(
       execBin,
       execArgs,
       {
         cwd,
         stdio: ['pipe', 'pipe', 'pipe'],
+        ...(useCmdShim ? { windowsVerbatimArguments: true } : {}),
         env: { ...process.env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH || ''}` }
       },
       helper

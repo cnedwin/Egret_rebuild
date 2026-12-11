@@ -51,6 +51,24 @@ const DEFAULT_TASTE = {
   rejectedPatterns: []
 };
 
+function collectModularSrcFiles(projectDir) {
+  const srcRoot = path.join(projectDir, 'src');
+  if (!fs.existsSync(path.join(srcRoot, 'main.ts'))) return null;
+  const out = {};
+  function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(abs);
+      else if (ent.isFile() && /\.(?:ts|tsx|mts|mjs|js|json)$/i.test(ent.name)) {
+        const rel = path.relative(projectDir, abs).replace(/\\/g, '/');
+        out[rel] = fs.readFileSync(abs, 'utf8');
+      }
+    }
+  }
+  walk(srcRoot);
+  return Object.keys(out).length ? out : null;
+}
+
 export class MemoryEngine {
   constructor(gamesRoot, resolveProjectDir = null) {
     this.gamesRoot = gamesRoot;
@@ -357,13 +375,21 @@ export class MemoryEngine {
     return readJsonSafe(file, { revisions: [] }).revisions || [];
   }
 
-  saveRevisionSnapshot(projectId, { revision, summary, code, tuning }) {
+  saveRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
     const file = path.join(this.projectWingDir(projectId), 'revisions.json');
     const doc = readJsonSafe(file, { revisions: [] });
+    let capturedFiles = sourceFiles && typeof sourceFiles === 'object' ? sourceFiles : null;
+    if (!capturedFiles && projectId) {
+      try {
+        const baseDir = this.resolveBaseProjectDir(projectId);
+        if (baseDir && fs.existsSync(baseDir)) capturedFiles = collectModularSrcFiles(baseDir);
+      } catch {}
+    }
     const snap = {
       revision,
       summary: summary || `修订 r${revision}`,
       code,
+      ...(capturedFiles ? { sourceFiles: capturedFiles } : {}),
       tuning,
       savedAt: new Date().toISOString()
     };

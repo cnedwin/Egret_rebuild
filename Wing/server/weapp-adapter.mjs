@@ -326,6 +326,37 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     return el?.style instanceof CSSStyleDeclaration ? el.style : new CSSStyleDeclaration();
   };
   HTMLCanvasElement.prototype.getContext = mainCanvas.getContext || function() { return null; };
+  if (typeof HTMLCanvasElement.prototype.toBlob !== 'function') {
+    HTMLCanvasElement.prototype.toBlob = function(callback, type = 'image/png', quality) {
+      if (typeof callback !== 'function') return;
+      try {
+        if (typeof this.toDataURL === 'function') {
+          const dataUrl = this.toDataURL(type, quality);
+          const comma = typeof dataUrl === 'string' ? dataUrl.indexOf(',') : -1;
+          if (comma > 0) {
+            const b64 = dataUrl.slice(comma + 1);
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+            const clean = b64.replace(/[^A-Za-z0-9+/]/g, '');
+            const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
+            let o = 0;
+            for (let i = 0; i < clean.length; i += 4) {
+              const c0 = chars.indexOf(clean[i]),
+                c1 = chars.indexOf(clean[i + 1] || 'A'),
+                c2 = i + 2 < clean.length ? chars.indexOf(clean[i + 2]) : -1,
+                c3 = i + 3 < clean.length ? chars.indexOf(clean[i + 3]) : -1;
+              bytes[o++] = (c0 << 2) | (c1 >> 4);
+              if (c2 >= 0 && o < bytes.length) bytes[o++] = ((c1 & 15) << 4) | (c2 >> 2);
+              if (c3 >= 0 && o < bytes.length) bytes[o++] = ((c2 & 3) << 6) | c3;
+            }
+            const blob = typeof Blob === 'function' ? new Blob([bytes], { type }) : { size: bytes.byteLength, type };
+            Promise.resolve().then(() => callback(blob));
+            return;
+          }
+        }
+      } catch {}
+      Promise.resolve().then(() => callback(null));
+    };
+  }
 
   const doc = new Document();
   doc._nodeType = 9;

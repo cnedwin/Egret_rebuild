@@ -1037,7 +1037,20 @@
         inspectLayer.classList.remove('active', 'placing', 'marking');
         editTool = 'move';
         clearMarks();
-        await ctrl.replayRecentInputs(msg.seconds || 5, msg.inputs || null);
+        const seconds = msg.seconds || 5;
+        const frames = Math.max(60, Math.min(900, Math.round(seconds * 60)));
+        const exportedInputs = Array.isArray(msg.inputs) && msg.inputs.length > 0
+          ? msg.inputs
+          : ctrl.runtime?.currentRunInputs?.slice(-frames) || [];
+        if (msg.broadcastToCompare && exportedInputs.length > 0) {
+          window.parent.postMessage({
+            source: 'egret-wing-stage',
+            type: 'forward-compare-replay',
+            seconds,
+            inputs: exportedInputs
+          }, '*');
+        }
+        await ctrl.replayRecentInputs(seconds, exportedInputs);
       } else if (msg.type === 'marks-undo') {
         drawing = null;
         marks.pop();

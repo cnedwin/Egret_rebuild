@@ -223,3 +223,20 @@ test("the error box of a program in the agent's job is answered, and the program
   // OK pressed (6); where Windows shows no box, as without a desktop, the call returns at once (0).
   assert.match(said, /response=(6|0)\b/);
 });
+
+test('Windows .cmd CLI shim inside a directory with spaces executes cleanly with spaced arguments', {
+  skip: !windows && 'Windows cmd.exe quoting check'
+}, async t => {
+  await agentJobHelper();
+  const root = tempDir(t, 'space-cli');
+  const spacedBinDir = path.join(root, 'Alice Smith Tools');
+  const spacedWorkDir = path.join(root, 'My Spaced Project');
+  fs.mkdirSync(spacedBinDir, { recursive: true });
+  fs.mkdirSync(spacedWorkDir, { recursive: true });
+  const fixtureScript = path.join(wingDir, 'tests', 'fixtures', 'lingering-agent.mjs');
+  const cmdShim = path.join(spacedBinDir, 'codex.cmd');
+  fs.writeFileSync(cmdShim, `@"${process.execPath}" "${fixtureScript}" %*\r\n`, 'utf8');
+  const out = await tryRunLocalAgentCli(cmdShim, 'codex', 'verify space path', spacedWorkDir, { write: true });
+  assert.equal(out.ok, true, out.error);
+  assert.equal(out.text, '写好了：verify space path');
+});

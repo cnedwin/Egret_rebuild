@@ -93,6 +93,13 @@
     fab.addEventListener('pointerup', (e) => { e.preventDefault(); fireSpace(false); });
     fab.addEventListener('pointercancel', () => fireSpace(false));
 
+    window.addEventListener('message', (ev) => {
+      const data = ev.data;
+      if (data && data.source === 'egret-wing-stage' && data.type === 'slot-reload') {
+        mountProject(currentProject);
+      }
+    });
+
     function connectWs() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(proto + '//' + location.host + '/ws?project=' + encodeURIComponent(currentProject));
@@ -108,7 +115,11 @@
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.event === 'tuning-live' && msg.projectId === currentProject) {
+          if (msg.event === 'project-forked' && msg.sourceId === currentProject && msg.forked?.id) {
+            currentProject = msg.forked.id;
+            mountProject(currentProject);
+            statusEl.textContent = '📱 已跟随切换至新副本 · ' + currentProject;
+          } else if (msg.event === 'tuning-live' && msg.projectId === currentProject) {
             // 0ms real-time slider sync from PC to mobile!
             postStage({ type: 'tuning-patch', patch: msg.patch });
             statusEl.textContent = '🎛️ 已同步电脑滑块微调';

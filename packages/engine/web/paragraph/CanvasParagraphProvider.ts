@@ -779,6 +779,8 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
       const room = Math.max(0, width - (line.reach ?? line.width));
       let left = physical === 'center' ? room / 2 : physical === 'right' ? room : 0;
       let stretch: number[] | undefined;
+      let justifiedShown = 0;
+      let justifiedBySpaces = false;
       if (physical === 'justify' && !line.last && !(truncated && lineIndex === lines.length - 1) && room > 0) {
         // The line's own characters: where its trailing spaces start, which take no share of the room.
         const shown = visibleEnd(line.clusters, 0, line.clusters.length);
@@ -788,12 +790,16 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
           .filter(k => k > 0);
         const gaps = spaces.length ? spaces : Array.from({ length: Math.max(0, shown - 1) }, (_, k) => k + 1);
         if (gaps.length) {
+          justifiedShown = shown;
+          justifiedBySpaces = spaces.length > 0;
+          const gapSet = new Set(gaps);
           const each = room / gaps.length;
           stretch = new Array(line.clusters.length).fill(0);
           let add = 0;
           for (let k = 0; k < line.clusters.length; k++) {
-            if (gaps.includes(k)) add += each;
+            if (!justifiedBySpaces && gapSet.has(k)) add += each;
             stretch[k] = add;
+            if (justifiedBySpaces && gapSet.has(k)) add += each;
           }
           line.width = width;
           left = 0;
@@ -805,10 +811,16 @@ export function createCanvasParagraphProvider(options: CanvasParagraphProviderOp
         const cluster = line.clusters[k]!;
         const x = left + line.x[k]! + (stretch?.[k] ?? 0);
         // The last character before an ellipsis answers for it as well, as CanvasKit gives the ellipsis to it.
+        const gapWidth =
+          stretch &&
+          ((justifiedBySpaces && cluster.kind === 'space' && k + 1 < line.clusters.length) ||
+            (!justifiedBySpaces && k + 1 < justifiedShown))
+            ? stretch[k + 1]! - stretch[k]!
+            : 0;
         const right =
           x +
           cluster.width +
-          (cluster.kind === 'space' && stretch && k + 1 < line.clusters.length ? stretch[k + 1]! - stretch[k]! : 0) +
+          gapWidth +
           (ellipsis !== undefined && lineIndex === lines.length - 1 && k === line.clusters.length - 1
             ? ellipsis.width
             : 0);

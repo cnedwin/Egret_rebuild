@@ -8,7 +8,10 @@ import * as v8 from 'node:v8';
 import * as vm from 'node:vm';
 import {
   AnimationMixer3D,
+  AnimationTexture3D,
+  Attribute3D,
   Skeleton3D,
+  SkinnedInstancedMesh3D,
   Lod3D,
   Mesh3D,
   Object3D,
@@ -348,4 +351,27 @@ test('disposing a subtree disposes what only it uses and leaves what the rest of
   assert.throws(() => disposeSubtree3D(new Object3D(), { keep: [{}] }), { code: 'WORLD3D_INPUT_INVALID' });
   for (const resource of [sharedGeometry, templateGeometry, shared, kept, sharedMap, keptMap, target])
     resource.dispose();
+
+  // SkinnedInstancedMesh3D animation tables owned by a subtree are disposed; shared/kept ones survive.
+  const makeAnim = () =>
+    new AnimationTexture3D(1, 30, new Float32Array(2 * 2 * 16), [{ name: 'idle', start: 1, frames: 1, duration: 0 }]);
+  const ownAnim = makeAnim(),
+    sharedAnim = makeAnim(),
+    keptAnim = makeAnim();
+  const crowdScene = new Scene3D();
+  const crowdSubtree = new Object3D();
+  const crowdGeo = createBoxGeometry3D({}),
+    crowdMat = createStandardMaterial3D({});
+  const vertCount = crowdGeo.getAttribute('position').count;
+  crowdGeo.setAttribute('joints', new Attribute3D(new Uint16Array(vertCount * 4), 4));
+  crowdGeo.setAttribute('weights', new Attribute3D(new Float32Array(vertCount * 4).fill(0.25), 4));
+  crowdSubtree.addChild(new SkinnedInstancedMesh3D(crowdGeo, crowdMat, ownAnim, 2));
+  crowdSubtree.addChild(new SkinnedInstancedMesh3D(crowdGeo, crowdMat, sharedAnim, 2));
+  crowdSubtree.addChild(new SkinnedInstancedMesh3D(crowdGeo, crowdMat, keptAnim, 2));
+  crowdScene.addChild(crowdSubtree);
+  crowdScene.addChild(new SkinnedInstancedMesh3D(crowdGeo, crowdMat, sharedAnim, 2));
+  const crowdDisposed = disposeSubtree3D(crowdSubtree, { keep: [keptAnim] });
+  assert.deepEqual(crowdDisposed.animations, [ownAnim]);
+  assert.deepEqual([ownAnim.isDisposed, sharedAnim.isDisposed, keptAnim.isDisposed], [true, false, false]);
+  for (const r of [sharedAnim, keptAnim, crowdGeo, crowdMat]) r.dispose();
 });

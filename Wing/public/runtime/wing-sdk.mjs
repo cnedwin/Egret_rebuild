@@ -1530,6 +1530,26 @@ function createWingController(mode, initialConfig, kit = null) {
   const tuneListeners = new Map();
   const tableListeners = new Map();
   const slotHolders = new Map();
+  function* eachSlotHolder() {
+    for (const group of slotHolders.values()) {
+      for (const h of group) yield h;
+    }
+  }
+  function countSlotHolders() {
+    let total = 0;
+    for (const group of slotHolders.values()) total += group.size;
+    return total;
+  }
+  function layoutOverrideFor(id) {
+    if (activeSceneId && layout.overrides[`${activeSceneId}:${id}`]) {
+      return layout.overrides[`${activeSceneId}:${id}`];
+    }
+    return layout.overrides[id];
+  }
+  function setLayoutOverride(id, patch) {
+    const key = activeSceneId ? `${activeSceneId}:${id}` : id;
+    layout.overrides[key] = { ...(layout.overrides[key] || layout.overrides[id] || {}), ...patch };
+  }
   const audioSlotUrls = new Map();
   /**
    * The line a character is saying (`wing.say`): one at a time, the next cuts it off. It belongs to the screen that said
@@ -2437,12 +2457,12 @@ function createWingController(mode, initialConfig, kit = null) {
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
       source: meta.source || prev?.source || parseCallerLine()
     };
-    if (runtime.mode === '2d' && layout.overrides[id]) {
-      const ov = layout.overrides[id];
-      if (typeof ov.x === 'number') node.x = ov.x;
-      if (typeof ov.y === 'number') node.y = ov.y;
-      if (typeof ov.scaleX === 'number') node.scaleX = ov.scaleX;
-      if (typeof ov.scaleY === 'number') node.scaleY = ov.scaleY;
+    const existingOv = runtime.mode === '2d' ? layoutOverrideFor(id) : null;
+    if (existingOv) {
+      if (typeof existingOv.x === 'number') node.x = existingOv.x;
+      if (typeof existingOv.y === 'number') node.y = existingOv.y;
+      if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
+      if (typeof existingOv.scaleY === 'number') node.scaleY = existingOv.scaleY;
     }
     node.__wingEntityId = id;
     entities.set(id, record);
@@ -2568,10 +2588,12 @@ function createWingController(mode, initialConfig, kit = null) {
   function getSlotArt() {
     const shown = new Set();
     const pictured = new Set();
-    for (const [slotId, holder] of slotHolders) {
-      if (!holder.container || !shownOnStage(holder.container)) continue;
-      shown.add(slotId);
-      if (holder.imageSprite || holder.animSprites?.length || holder.spineRig) pictured.add(slotId);
+    for (const [slotId, holders] of slotHolders) {
+      for (const holder of holders) {
+        if (!holder.container || !shownOnStage(holder.container)) continue;
+        shown.add(slotId);
+        if (holder.imageSprite || holder.animSprites?.length || holder.spineRig) pictured.add(slotId);
+      }
     }
     for (const [slotId, holders] of modelHolders) {
       for (const holder of holders) {
@@ -2661,14 +2683,29 @@ function createWingController(mode, initialConfig, kit = null) {
         continue;
       }
 
-      // 2D DisplayObject
+      // 2D DisplayObject (account for nested parent transforms via localToGlobal)
       const isUi = rec.layerKind === 'ui';
       const vx = isUi ? 0 : g.view?.x || 0;
       const vy = isUi ? 0 : g.view?.y || 0;
-      const rawW = Math.max(24, Number(n.width) || rec.approxW || 44) * Math.abs(n.scaleX ?? 1);
-      const rawH = Math.max(24, Number(n.height) || rec.approxH || 44) * Math.abs(n.scaleY ?? 1);
-      const stageX = (Number(n.x) || 0) - vx;
-      const stageY = (Number(n.y) || 0) - vy;
+      let accScaleX = 1;
+      let accScaleY = 1;
+      for (let cur = n; cur; cur = cur.parent) {
+        accScaleX *= Math.abs(cur.scaleX ?? 1);
+        accScaleY *= Math.abs(cur.scaleY ?? 1);
+      }
+      const rawW = Math.max(24, Number(n.width) || rec.approxW || 44) * accScaleX;
+      const rawH = Math.max(24, Number(n.height) || rec.approxH || 44) * accScaleY;
+      let stageX = (Number(n.x) || 0) - vx;
+      let stageY = (Number(n.y) || 0) - vy;
+      try {
+        if (n.parent?.localToGlobal) {
+          const gp = n.parent.localToGlobal(Number(n.x) || 0, Number(n.y) || 0);
+          if (Number.isFinite(gp?.x) && Number.isFinite(gp?.y)) {
+            stageX = gp.x;
+            stageY = gp.y;
+          }
+        }
+      } catch {}
       const cx = stageX * scaleX;
       const cy = stageY * scaleY;
       const w = rawW * scaleX;
@@ -2788,9 +2825,14 @@ function createWingController(mode, initialConfig, kit = null) {
    * whose file it is, its own or its kind's, which the workbench hears of.
    */
   async function showSlot2D(slotId, url, source = slotId) {
-    const holder = slotHolders.get(slotId);
+    const holders = slotHolders.get(slotId);
+    if (!holders || !holders.size || !runtime.rawGame) return;
+    await Promise.all([...holders].map(holder => showHolder2D(holder, slotId, url, source)));
+  }
+
+  async function showHolder2D(holder, slotId, url, source = slotId) {
     const g = runtime.rawGame;
-    if (!holder || !g) return;
+    if (!holder || !g || holder.container?.isDisposed || holder.container?.removed) return;
     const asked = runtime.round;
 
     const clearMountedVisuals = () => {
@@ -3487,7 +3529,12 @@ function createWingController(mode, initialConfig, kit = null) {
    */
   function forgetEnded() {
     for (const [id, rec] of entities) if (rec.node?.isDisposed) entities.delete(id);
-    for (const [slotId, holder] of slotHolders) if (holder.container?.isDisposed) slotHolders.delete(slotId);
+    for (const [slotId, holders] of slotHolders) {
+      for (const holder of holders) {
+        if (holder.container?.isDisposed || holder.container?.removed) holders.delete(holder);
+      }
+      if (!holders.size) slotHolders.delete(slotId);
+    }
   }
 
   /** Lets a stand-in go, with its model and any model still loading for it. */
@@ -4018,7 +4065,7 @@ function createWingController(mode, initialConfig, kit = null) {
         tunableKeys: opts.tunableKeys || [],
         source: parseCallerLine()
       });
-      slotHolders.set(slotId, {
+      const holder = {
         container,
         fallbackSprite,
         imageSprite: null,
@@ -4031,10 +4078,12 @@ function createWingController(mode, initialConfig, kit = null) {
         facing: 1,
         actionTimer: 0,
         hurtTimer: 0
-      });
+      };
+      if (!slotHolders.has(slotId)) slotHolders.set(slotId, new Set());
+      slotHolders.get(slotId).add(holder);
       // One of the things of a kind, with no file of its own, shows the picture of its kind.
       const source = slotSource(slotId, false);
-      if (source) void showSlot2D(slotId, slots[source], source);
+      if (source) void showHolder2D(holder, slotId, slots[source], source);
       return container;
     },
     /**
@@ -4126,7 +4175,7 @@ function createWingController(mode, initialConfig, kit = null) {
         actOn(standIn[1], name);
         return;
       }
-      for (const h of slotHolders.values()) {
+      for (const h of eachSlotHolder()) {
         if (h.container !== thing) continue;
         if (moveKind(name) === 'hit') h.hurtTimer = 0.3;
         else h.actionTimer = 0.28;
@@ -4135,11 +4184,11 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     emitEvent(kind, label, extra = {}) {
       if (['hit', 'bell', 'dash', 'win'].includes(kind)) {
-        for (const h of slotHolders.values()) {
+        for (const h of eachSlotHolder()) {
           if (h.role === 'hero' || h.role === 'actor') h.actionTimer = 0.28;
         }
       } else if (['miss', 'fail'].includes(kind)) {
-        for (const h of slotHolders.values()) {
+        for (const h of eachSlotHolder()) {
           if (h.role === 'hero' || h.role === 'actor') h.hurtTimer = 0.28;
         }
       }
@@ -5402,7 +5451,7 @@ function createWingController(mode, initialConfig, kit = null) {
     if (runtime.mode === '2d' && slotHolders.size > 0) {
       const stepDt = dt > 0 ? dt : 1 / 60;
       const nowT = runtime.rawGame?.time || runtime.frameCount / 60;
-      for (const h of slotHolders.values()) {
+      for (const h of eachSlotHolder()) {
         // A slot whose sprite a change of screen ended is not moved: its parts can no longer be changed.
         if (!h.container || h.container.removed || h.container.isDisposed) continue;
         const dx = (Number(h.container.x) || 0) - h.prevX;
@@ -5706,9 +5755,10 @@ function createWingController(mode, initialConfig, kit = null) {
     }
 
     if (runtime.frameCount % 12 === 0) {
-      const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + slotHolders.size);
+      const holderCount = countSlotHolders();
+      const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + holderCount);
       const vramMb = Number(
-        (6.4 + svgRasterCache.size * 0.28 + slotHolders.size * 0.35 + entities.size * 0.04).toFixed(1)
+        (6.4 + svgRasterCache.size * 0.28 + holderCount * 0.35 + entities.size * 0.04).toFixed(1)
       );
       postToWorkbench('telemetry', {
         frame: runtime.frameCount,
@@ -5851,6 +5901,21 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     async resetSave() {
       wing.save.reset();
+      try {
+        if (typeof localStorage !== 'undefined' && projectId) {
+          const prefix = `wing-progress:${projectId}`;
+          const toRemove = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k === prefix || k.startsWith(prefix + ':'))) toRemove.push(k);
+          }
+          for (const k of toRemove) localStorage.removeItem(k);
+        }
+      } catch {}
+      if (typeof location !== 'undefined' && typeof location.reload === 'function' && !AUTOPLAY) {
+        location.reload();
+        return;
+      }
       if (runtime.rawGame) await restartGame();
     },
     setLowEndSim(enabled) {
@@ -5863,10 +5928,25 @@ function createWingController(mode, initialConfig, kit = null) {
       const g = runtime.rawGame;
       const vx = rec.layerKind === 'ui' ? 0 : g?.view?.x || 0;
       const vy = rec.layerKind === 'ui' ? 0 : g?.view?.y || 0;
-      const nx =
-        Math.max(12, Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))) + vx;
-      const ny =
-        Math.max(12, Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))) + vy;
+      const targetStageX = Math.max(
+        12,
+        Math.min(runtime.designWidth - 12, snap ? Math.round(stageX / 4) * 4 : Math.round(stageX))
+      );
+      const targetStageY = Math.max(
+        12,
+        Math.min(runtime.designHeight - 12, snap ? Math.round(stageY / 4) * 4 : Math.round(stageY))
+      );
+      let nx = targetStageX + vx;
+      let ny = targetStageY + vy;
+      try {
+        if (rec.node.parent?.globalToLocal) {
+          const lp = rec.node.parent.globalToLocal(targetStageX, targetStageY);
+          if (Number.isFinite(lp?.x) && Number.isFinite(lp?.y)) {
+            nx = Math.round(lp.x * 100) / 100;
+            ny = Math.round(lp.y * 100) / 100;
+          }
+        }
+      } catch {}
       rec.node.x = nx;
       rec.node.y = ny;
 
@@ -5881,7 +5961,7 @@ function createWingController(mode, initialConfig, kit = null) {
         propEntry.x = nx;
         propEntry.y = ny;
       } else {
-        layout.overrides[entityId] = { ...(layout.overrides[entityId] || {}), x: nx, y: ny };
+        setLayoutOverride(entityId, { x: nx, y: ny });
       }
       return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
@@ -5900,7 +5980,7 @@ function createWingController(mode, initialConfig, kit = null) {
         propEntry.scaleX = clamped;
         propEntry.scaleY = clamped;
       } else {
-        layout.overrides[entityId] = { ...(layout.overrides[entityId] || {}), scaleX: clamped, scaleY: clamped };
+        setLayoutOverride(entityId, { scaleX: clamped, scaleY: clamped });
       }
       return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
@@ -6044,8 +6124,24 @@ function createWingController(mode, initialConfig, kit = null) {
       const wasStudioPaused = runtime.pausedByStudio;
       const savedScene = activeSceneId;
       const savedInputs = [...runtime.currentRunInputs];
-      if (sceneDefs.has('battle') && activeSceneId !== 'battle') {
-        activeSceneId = 'battle';
+      let targetPlayScene = null;
+      const preferredPlayScenes = [
+        'battle',
+        'arena',
+        'field',
+        'play',
+        'run',
+        'stage',
+        'voyage',
+        'game',
+        'market',
+        'combat'
+      ];
+      for (const candidate of preferredPlayScenes) {
+        if (sceneDefs.has(candidate)) {
+          targetPlayScene = candidate;
+          break;
+        }
       }
       const personas = [
         {
@@ -6120,7 +6216,14 @@ function createWingController(mode, initialConfig, kit = null) {
       followPause();
       try {
         for (const p of personas) {
-          await restartGame();
+          if (targetPlayScene) activeSceneId = targetPlayScene;
+          try {
+            await restartGame();
+          } catch {
+            targetPlayScene = null;
+            activeSceneId = savedScene;
+            await restartGame();
+          }
           runtime.events = [];
           const initialSnap = JSON.stringify(runtime.latestState);
           let stateChanges = 0;
@@ -6128,7 +6231,16 @@ function createWingController(mode, initialConfig, kit = null) {
           let lastJson = initialSnap;
           for (let f = 0; f < 150; f++) {
             runtime.inputInterceptor.injectSynthetic(p.makeInput(f));
-            stepCallback(1 / 60);
+            try {
+              stepCallback(1 / 60);
+            } catch {
+              if (targetPlayScene) {
+                targetPlayScene = null;
+                activeSceneId = savedScene;
+                await restartGame();
+              }
+              break;
+            }
             const cur = JSON.stringify(runtime.latestState);
             if (cur !== lastJson) {
               stateChanges++;

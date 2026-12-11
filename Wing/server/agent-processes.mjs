@@ -451,7 +451,8 @@ function guardGroups() {
 export function spawnAgent(file, args, options, helperPath = null) {
   if (process.platform === 'win32') {
     if (!helperPath) return spawn(file, args, { ...options, windowsHide: true });
-    const child = spawn(helperPath, [file, ...args], {
+    const head = options?.windowsVerbatimArguments && /\s/.test(file) && !file.startsWith('"') ? `"${file}"` : file;
+    const child = spawn(helperPath, [head, ...args], {
       ...options,
       env: { ...(options.env || process.env), [PARENT_VARIABLE]: String(process.pid) },
       windowsHide: true

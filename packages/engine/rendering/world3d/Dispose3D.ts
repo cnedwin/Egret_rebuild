@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Disposing what a scene or subtree owns: the geometries, materials and textures its nodes use that nothing outside
 // it uses as far as the engine can see, leaving shared ones to whoever else holds them.
+import { AnimationTexture3D, SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { World3DError, isSharedResource3D } from './core3D.js';
 import { Geometry3D } from './Geometry3D.js';
 import { Material3D } from './Material3D.js';
@@ -9,7 +10,7 @@ import { Object3D, Scene3D } from './Object3D.js';
 import { CubeTexture3D, RenderTarget3D, Texture3D } from './Texture3D.js';
 
 /** A resource that a subtree can own. */
-export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D;
+export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | AnimationTexture3D;
 /** How a subtree is disposed: what to leave alone, and whether it leaves its parent. */
 export interface DisposeSubtreeOptions3D {
   /**
@@ -25,14 +26,21 @@ export interface DisposedResources3D {
   readonly geometries: readonly Geometry3D[];
   readonly materials: readonly Material3D[];
   readonly textures: readonly (Texture3D | CubeTexture3D)[];
+  readonly animations: readonly AnimationTexture3D[];
 }
 
 interface Uses {
   readonly geometries: Set<Geometry3D>;
   readonly materials: Set<Material3D>;
   readonly textures: Set<Texture3D | CubeTexture3D>;
+  readonly animations: Set<AnimationTexture3D>;
 }
-const uses = (): Uses => ({ geometries: new Set(), materials: new Set(), textures: new Set() });
+const uses = (): Uses => ({
+  geometries: new Set(),
+  materials: new Set(),
+  textures: new Set(),
+  animations: new Set()
+});
 
 function addTexture(value: unknown, into: Uses): void {
   // A render target's texture is the target's own.
@@ -58,6 +66,7 @@ function addNode(node: Object3D, into: Uses): void {
   if (node instanceof Mesh3D) {
     into.geometries.add(node.geometry);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) addMaterial(material, into);
+    if (node instanceof SkinnedInstancedMesh3D) into.animations.add(node.animations);
   }
   if (node instanceof Scene3D) {
     addTexture(node.background, into);
@@ -97,6 +106,7 @@ export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3
     else if (kept instanceof Geometry3D) outside.geometries.add(kept);
     else if (kept instanceof Material3D) addMaterial(kept, outside);
     else if (kept instanceof Texture3D || kept instanceof CubeTexture3D) outside.textures.add(kept);
+    else if (kept instanceof AnimationTexture3D) outside.animations.add(kept);
     else throw new World3DError('WORLD3D_INPUT_INVALID', 'keep');
   }
   const owned = <T extends object>(mine: Set<T>, theirs: Set<T>): T[] =>
@@ -104,11 +114,13 @@ export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3
   const disposed: DisposedResources3D = {
     geometries: owned(inside.geometries, outside.geometries),
     materials: owned(inside.materials, outside.materials),
-    textures: owned(inside.textures, outside.textures)
+    textures: owned(inside.textures, outside.textures),
+    animations: owned(inside.animations, outside.animations)
   };
   for (const material of disposed.materials) material.dispose();
   for (const texture of disposed.textures) texture.dispose();
   for (const geometry of disposed.geometries) geometry.dispose();
+  for (const animation of disposed.animations) animation.dispose();
   if (options.detach ?? true) root.parent?.removeChild(root);
   return disposed;
 }
