@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/bin/wing-wechat.mjs",
+      "originRole": "First-party Egret Wing CLI for listing saved games, checking WeChat exports and opening a local project in DevTools. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-devtools.mjs",
+      "originRole": "First-party Egret Wing local DevTools integration for safe import directory refresh, configuration preservation and controlled CLI invocation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/server/weapp-inspection.mjs",
+      "originRole": "First-party Egret Wing export inspection and isolated worker for simulated WeChat startup, subpackage loading and frame checks. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/src/WechatTestPanel.css",
+      "originRole": "First-party Egret Wing styles for the mobile layout simulator, export results and DevTools controls. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/src/WechatTestPanel.tsx",
+      "originRole": "First-party Egret Wing workbench panel for testing screen layouts, inspecting a WeChat export and preparing an IDE project. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-cli.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for saved project selection and CLI results. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-devtools.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for import directory ownership, refresh and DevTools invocation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-inspection.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for export contents and diagnostic results. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-layout.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for layout preview and test isolation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-sandbox.test.mjs",
+      "originRole": "First-party Egret Wing regression tests for simulated startup, subpackage execution and runtime failures. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

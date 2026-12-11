@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "en": {
+    "title": "Test WeChat Mini Games from Egret Wing",
+    "body": "Try a saved game in portrait and landscape with safe area guides and separate preview saves. Run the exported game locally with simulated WeChat APIs to catch startup errors, missing assets and large files. Refresh a local project or open it in WeChat DevTools from the workbench or CLI. Check rendering and audio in DevTools and on a phone before publishing."
+  },
+  "zh": {
+    "title": "在 Egret Wing 里调试微信小游戏",
+    "body": "在横竖屏间切换，查看安全区，用独立存档试玩。导出后可在本地模拟微信运行环境，排查启动错误、缺失资源和大文件。工作台和命令行都能刷新本地工程目录，或直接用微信开发者工具打开。发布前仍需在开发者工具和手机上核对画面与声音。"
+  }
+}
