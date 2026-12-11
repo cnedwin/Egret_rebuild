@@ -1,12 +1,16 @@
 name: Publish the npm packages
 # npm trusted publishing: each @egret package on npmjs.com names this repository, this workflow file and the `npm`
 # environment as its trusted publisher, so no npm token is stored anywhere. The release's archives are verified against
-# the GitHub release first, and the job that publishes holds the OIDC permission alone. A tag vX.Y.Z publishes the
+# the GitHub release first, and only publish and sync have OIDC permission. A tag vX.Y.Z publishes the
 # engine's seven packages; rsdk-vX.Y.Z publishes @egret/rsdk and @egret/rsdk-build-tools, and migrate-vX.Y.Z
 # @egret/migrate, each from the archives its own GitHub release attaches and records.
 on:
   workflow_dispatch:
     inputs:
+      tags_only:
+        description: Verify existing package bytes and synchronize next without publishing any package
+        type: boolean
+        default: false
       tag:
         description: Published release tag (vX.Y.Z, rsdk-vX.Y.Z or migrate-vX.Y.Z; with a -suffix for the next tag)
         required: true
@@ -121,6 +125,8 @@ jobs:
     # Each package's trusted publisher names this environment.
     environment: npm
     timeout-minutes: 45
+    outputs:
+      node: ${{ steps.runtime.outputs.node-version }}
     permissions:
       contents: read
       id-token: write
@@ -129,27 +135,48 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      # No registry-url: setup-node would then set NODE_AUTH_TOKEN, which npm sends instead of trusted publishing.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      # Use the same Node version for installation without checking out the repository in the consumer job.
+      - id: runtime
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: npm-packages
           path: ${{ runner.temp }}/packages
-      - name: Publish each package and read it back
+      - name: Guard release order, verify archives and publish unless in tag-only mode
         env:
           PRODUCT: ${{ needs.pack.outputs.product }}
           RECORD: ${{ needs.pack.outputs.record }}
+          TAGS_ONLY: ${{ inputs.tags_only }}
         run: |
           set -euo pipefail
           (cd "$RUNNER_TEMP/packages/release" && echo "$MANIFEST_SHA256  $RECORD" | sha256sum -c -)
           printf 'npm %s\n' "$(npm --version)"
+          node tools/check-npm-next.mjs --preflight "$TAG"
+          args=(--trusted --release "$RUNNER_TEMP/packages/release")
+          case "$TAGS_ONLY" in
+            true) args+=(--verify-only) ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
           if [[ "$PRODUCT" == engine ]]; then
-            node tools/publish-registry.mjs --trusted --release "$RUNNER_TEMP/packages/release" --browser "$RUNNER_TEMP/packages/browser" | tee -a "$GITHUB_STEP_SUMMARY"
+            args+=(--browser "$RUNNER_TEMP/packages/browser")
           else
-            node tools/publish-registry.mjs --trusted --product "$PRODUCT" --release "$RUNNER_TEMP/packages/release" | tee -a "$GITHUB_STEP_SUMMARY"
+            args+=(--product "$PRODUCT")
           fi
+          node tools/publish-registry.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Imported packages and the installed CLI must never run in a job that can mint npm credentials.
+  consumer:
+    needs: [pack, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ needs.publish.outputs.node }}
       - name: Install the product's packages by name in an empty project
         if: needs.pack.outputs.product != 'engine'
         env:
@@ -186,17 +213,38 @@ jobs:
             if (typeof world.play3d !== 'function') throw new Error('@egret/3d has no play3d');
           "
           printf 'Installed @egret/engine, project, spine, 2d and 3d %s by name from npm.\n' "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
-      # Trusted publishing cannot move a dist-tag: a next older than the new stable release is reported for a maintainer.
-      - name: Check that next is not behind the new stable release
-        if: ${{ !contains(inputs.tag, '-') }}
-        env:
-          PRODUCT: ${{ needs.pack.outputs.product }}
+
+  sync:
+    needs: consumer
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # No registry-url: setup-node would then set NODE_AUTH_TOKEN, which npm sends instead of trusted publishing.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      # Only this runner needs npm's OIDC dist-tag support. Do not change the project toolchain or install scripts.
+      - name: Select npm with trusted dist-tag support
         run: |
           set -euo pipefail
-          VERSION="${TAG#*v}"
-          case "$PRODUCT" in
-            rsdk) names=(@egret/rsdk @egret/rsdk-build-tools) ;;
-            migrate) names=(@egret/migrate) ;;
-            *) names=(@egret/contracts @egret/runtime @egret/engine @egret/project @egret/spine @egret/2d @egret/3d) ;;
-          esac
-          node tools/check-npm-next.mjs "$VERSION" "${names[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          cli="$RUNNER_TEMP/npm-cli"
+          mkdir "$cli"
+          curl -fsSL --retry 3 https://registry.npmjs.org/npm/-/npm-11.21.0.tgz -o "$cli/npm.tgz"
+          test "$(openssl dgst -sha512 -binary "$cli/npm.tgz" | openssl base64 -A)" = 'Zov8KhamNneiLdELtj5YALtNmJW4L4fCLTzjfpzXG2w6MSHcf0UxgdlK5uloCuksWT+7mGUU7wi79cO6RqivPg=='
+          tar -xzf "$cli/npm.tgz" -C "$cli"
+          chmod +x "$cli/package/bin/npm-cli.js"
+          ln -s "$cli/package/bin/npm-cli.js" "$cli/npm"
+          echo "$cli" >> "$GITHUB_PATH"
+      - name: Synchronize next and confirm public tags for this product
+        run: |
+          set -euo pipefail
+          test "$(npm --version)" = 11.21.0
+          node tools/check-npm-next.mjs --sync "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"

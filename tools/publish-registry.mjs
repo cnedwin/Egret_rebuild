@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate]
-//                                        [--trusted] [--dry-run]
+//                                        [--trusted] [--dry-run | --verify-only]
 // Publishes the five registry archives of a release to the public npm registry, each after those it depends on. The
 // directory holds release.json and the npm-*.tgz archives as downloaded from the GitHub release. Before anything is
 // published every archive is held to the size and SHA-256 that release.json records, and its manifest to the release's
@@ -9,7 +9,7 @@
 // again: its integrity must equal the archive's. After publishing, the registry's integrity of each package is read back
 // and compared, waiting up to five minutes for the registry to serve the new version. Publishing uses the npm login of
 // the person running it, or with --trusted the trusted publishing of a GitHub Actions job; with --dry-run npm only shows
-// what it would send.
+// what it would send. --verify-only requires every version to be present with matching bytes and never runs publish.
 //
 // With --product, the directory holds an RSDK or Egret Migrate release instead: its rsdk-release.json or
 // migrate-release.json and the archives that record lists for the public registry, which are held to it in the same way.
@@ -202,23 +202,34 @@ export function readBack(view, attempts = 30, waitMs = 10000) {
   }
 }
 
-export function publishRegistry({ release, browser, product, trusted = false, dryRun = false, npm = 'npm' }) {
+export function publishRegistry({
+  release,
+  browser,
+  product,
+  trusted = false,
+  dryRun = false,
+  verifyOnly = false,
+  npm = 'npm',
+  inspect = publishedIntegrity
+}) {
+  if (verifyOnly && dryRun) throw refuse('REGISTRY_OPTIONS', 'choose either --verify-only or --dry-run');
   if (product !== undefined && browser !== undefined)
     throw refuse('REGISTRY_OPTIONS', 'a product release has no browser packages');
   const packages = product !== undefined ? checkProductRelease(release, product) : checkRegistryRelease(release);
   if (browser !== undefined) packages.push(...checkBrowserRelease(release, browser));
   // A trusted publisher has no login to show: npm exchanges the job's OIDC token when it publishes.
   if (trusted) assertTrustedPublishing();
-  else if (!dryRun && !runNpm(npm, ['whoami']).ok) throw refuse('REGISTRY_LOGIN', 'run npm login first');
+  else if (!verifyOnly && !dryRun && !runNpm(npm, ['whoami']).ok) throw refuse('REGISTRY_LOGIN', 'run npm login first');
   const done = [];
   for (const item of packages) {
-    const before = publishedIntegrity(npm, item.name, item.version);
+    const before = inspect(npm, item.name, item.version);
     if (before !== undefined) {
       if (before !== item.integrity)
         throw refuse('REGISTRY_TAKEN', item.name + '@' + item.version + ' is on the registry with other bytes');
       done.push({ ...item, state: 'already published' });
       continue;
     }
+    if (verifyOnly) throw refuse('REGISTRY_UNPUBLISHED', item.name + '@' + item.version + ' is absent from npm');
     const args = ['publish', item.file, '--tag', item.tag, '--access', 'public', '--ignore-scripts'];
     if (dryRun) args.push('--dry-run');
     if (!runNpm(npm, args, true).ok) throw refuse('REGISTRY_PUBLISH', 'npm publish of ' + item.name + ' failed');
@@ -232,11 +243,12 @@ export function publishRegistry({ release, browser, product, trusted = false, dr
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const usage =
     'Usage: node tools/publish-registry.mjs --release <directory> [--browser <directory> | --product rsdk|migrate]' +
-    ' [--trusted] [--dry-run]';
+    ' [--trusted] [--dry-run | --verify-only]';
   const args = process.argv.slice(2),
     options = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--dry-run' && !('dryRun' in options)) options.dryRun = true;
+    else if (args[i] === '--verify-only' && !('verifyOnly' in options)) options.verifyOnly = true;
     else if (args[i] === '--trusted' && !('trusted' in options)) options.trusted = true;
     else if (args[i] === '--browser' && args[i + 1] !== undefined && !('browser' in options))
       options.browser = path.resolve(args[++i]);

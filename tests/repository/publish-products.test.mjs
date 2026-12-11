@@ -113,3 +113,22 @@ test('PR04 a product release is published alone, without browser packages', t =>
     coded('REGISTRY_OPTIONS')
   );
 });
+
+test('PR05 tag-only verification refuses missing archives on npm without calling publish', t => {
+  const { directory } = release(t, 'migrate');
+  const calls = [];
+  const options = {
+    release: directory,
+    product: 'migrate',
+    verifyOnly: true,
+    inspect: (_npm, name, version) => {
+      calls.push([name, version]);
+      return undefined;
+    }
+  };
+  assert.throws(() => publishRegistry(options), coded('REGISTRY_UNPUBLISHED'));
+  assert.deepEqual(calls, [['@egret/migrate', '1.0.5']]);
+  const [pkg] = checkProductRelease(directory, 'migrate');
+  assert.throws(() => publishRegistry({ ...options, inspect: () => 'different' }), coded('REGISTRY_TAKEN'));
+  assert.equal(publishRegistry({ ...options, inspect: () => pkg.integrity })[0].state, 'already published');
+});

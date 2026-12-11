@@ -146,11 +146,15 @@ npm install --save-exact @cnedwin/egret-browser@7.2.1
 
 GitHub Release 发布后，把 `release.json` 和五个 `npm-*.tgz` 归档下载到一个新目录，用有权向 `@egret` 发布的 npm 账号运行 `node tools/publish-registry.mjs --release <目录>`。它逐个核对归档与 `release.json` 的记录，按依赖顺序发布：候选版用 `next` 标签，不带预发行标识的版本用 `latest`。发布后再从注册表读回每个包的完整性校验值并比对。注册表上已有且字节相同的包会跳过，所以中断后可以重新运行。加 `--dry-run` 只显示 npm 将要上传的内容。`7.0.1-rc.3` 发布后，维护者单独将 `latest` 标签移到了该版本。
 
-发行版也可以通过 npm 的受信任发布（trusted publishing）发到 npm，任何电脑上都不需要登录 npm。七个 `@egret` 包各自把本仓库、工作流文件 `npm-publish.yml` 和环境 `npm` 设为受信任的发布者，并允许 `npm publish`（在 npmjs.com 上依次进入包的 Settings、Trusted Publisher、GitHub Actions）。然后从 `main` 运行 [npm 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml)，填入发行版的 `tag`、该标签对应的 40 位 `source_commit`，以及 GitHub 资源记录中 `release.json` 的 64 位 `manifest_sha256`。它核对标签、提交和清单，拒绝不是 GitHub 最新发行版的正式版标签，并用该标签所在提交的打包工具生成 `@egret/2d` 和 `@egret/3d`。随后由第二个作业运行 `node tools/publish-registry.mjs --trusted --release <目录> --browser <目录>`，只有这个作业可以申请 OIDC 令牌：五个模块包和两个浏览器包逐个核对记录、按顺序发布并读回比对，最后在空项目中按包名安装。以这种方式发布的包会附带 npm 的来源证明（provenance）。受信任的发布者添加后两天内没有完成发布就会失效，需要重新添加。
+发行版也可以通过 npm 的受信任发布（trusted publishing）发到 npm，任何电脑上都不需要登录 npm。七个 `@egret` 包各自把本仓库、工作流文件 `npm-publish.yml` 和环境 `npm` 设为受信任的发布者，并允许 `npm publish`（在 npmjs.com 上依次进入包的 Settings、Trusted Publisher、GitHub Actions）。然后从 `main` 运行 [npm 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml)，填入发行版的 `tag`、该标签对应的 40 位 `source_commit`，以及 GitHub 资源记录中 `release.json` 的 64 位 `manifest_sha256`。它核对标签、提交和清单，拒绝不是 GitHub 最新发行版的正式版标签，并用该标签所在提交的打包工具生成 `@egret/2d` 和 `@egret/3d`。随后由发布作业运行 `node tools/publish-registry.mjs --trusted --release <目录> --browser <目录>`。五个模块包和两个浏览器包逐个核对记录、按顺序发布并读回比对。之后由没有 OIDC 权限的独立作业在空项目中按包名安装。以这种方式发布的包会附带 npm 的来源证明（provenance）。受信任的发布者添加后两天内没有完成发布就会失效，需要重新添加。
 
 RSDK 和 Egret Migrate 的发行版也用同样的方式发到 npm，而且只用这种方式。`@egret/rsdk`、`@egret/rsdk-build-tools` 和 `@egret/migrate` 各自把同一个仓库、工作流文件和环境设为受信任的发布者。运行 npm 工作流时，填入 `rsdk-v<版本>` 或 `migrate-v<版本>` 标签、其 `source_commit`，以及 GitHub 资源记录中 `rsdk-release.json` 或 `migrate-release.json` 的 `manifest_sha256`。正式版标签必须是该产品（而不是整个仓库）最新的正式发行版。工作流只取发行记录中列给 npm 的归档，运行 `node tools/publish-registry.mjs --trusted --product rsdk|migrate --release <目录>`，逐个核对记录、发布并读回比对，最后按包名安装并核对版本。
 
-受信任发布只能发布包，不能移动 dist-tag。稳定版发布后，npm 工作流会运行 `node tools/check-npm-next.mjs`，对 `next` 比新版本旧的每个包给出警告。随后由有 npm 账号的维护者对这些包逐个运行 `npm dist-tag add @egret/<名称>@<版本> next`；每次修改 npm 都会要求确认。
+十个包都要在 npm 已有的[受信任发布者](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)配置中同时开启 **Allow npm dist-tag** 和 **Allow npm publish**。仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`。标签同步作业校验并使用 npm CLI 11.21.0，通过 OIDC 写入标签，无需保存 npm 令牌或改动工程的 Node 版本。
+
+工作流在发布前检查标签。正式版发布到 `latest`，完整性和安装检查通过后，补齐缺失或落后的 `next`，保留更高版本的预览。例如发布 7.2.3 时，已指向 7.3.0-rc.1 的 `next` 保持不变。预发行版只发布到 `next`，版本必须高于 `latest`，且不能低于已有的预览版。三个产品独立比较版本。发行版本过旧、标签无法读取或读回校验失败时，作业会报错。
+
+只读检查可运行 `node tools/check-npm-next.mjs --plan v7.2.1`，也可传入以 `rsdk-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
 
 如果通过 npm 的暂存发布流程操作，先核对发行清单，再对每个已核验的 `npm-*.tgz` 依次运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
 
