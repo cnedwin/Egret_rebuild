@@ -6,6 +6,8 @@ const REPLY_BYTES = 65536;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
 const seatName = seat => ['p1', 'p2', 'spectator'].includes(seat);
+const deviceKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const deviceId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const expiry = value => Number.isSafeInteger(value) && value > 0;
 const revision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value)
   && BigInt(value) <= 9223372036854775807n;
@@ -155,7 +157,8 @@ export function createGameCloud(options) {
       const reply = await Promise.race([stopped, attempt()]);
       check(current);
       if (reply.error) {
-        if (reply.error === 'CLOUD_UNAUTHORIZED') {
+        // Claim authenticates a one-time code independently of the current session.
+        if (reply.error === 'CLOUD_UNAUTHORIZED' && action !== 'claimDevice') {
           pending.delete(cancel);
           retire();
         }
@@ -211,6 +214,47 @@ export function createGameCloud(options) {
         });
         session = result.session;
         return { playerId, expiresAt, rooms: summaries };
+      });
+    },
+    linkDevice() {
+      return call('linkDevice', session, {}, generation, result => {
+        if (Object.keys(result).length !== 2 || !deviceKey(result.linkCode) || !expiry(result.expiresAt)) {
+          throw new EgretError('INVALID_CLOUD_RESPONSE');
+        }
+        return result;
+      });
+    },
+    async claimDevice(linkCode) {
+      check();
+      if (!deviceKey(linkCode)) throw new EgretError('INVALID_LINK_CODE');
+      return call('claimDevice', linkCode, {}, generation, result => {
+        if (Object.keys(result).length !== 2 || !deviceKey(result.credential) || result.credential === linkCode
+            || !deviceId(result.deviceId) || result.deviceId === session) throw new EgretError('INVALID_CLOUD_RESPONSE');
+        return result;
+      });
+    },
+    listDevices() {
+      return call('devices', session, {}, generation, result => {
+        const devices = result.devices;
+        if (Object.keys(result).length !== 1 || !Array.isArray(devices) || devices.length > 7) {
+          throw new EgretError('INVALID_CLOUD_RESPONSE');
+        }
+        const seen = new Set();
+        for (const row of devices) {
+          if (!object(row) || Object.keys(row).length !== 2 || !deviceId(row.deviceId)
+              || row.deviceId === session || seen.has(row.deviceId) || !expiry(row.createdAt)) {
+            throw new EgretError('INVALID_CLOUD_RESPONSE');
+          }
+          seen.add(row.deviceId);
+        }
+        return devices;
+      });
+    },
+    async revokeDevice(id) {
+      check();
+      if (!deviceId(id)) throw new EgretError('INVALID_DEVICE_ID');
+      return call('revokeDevice', session, { deviceId: id }, generation, result => {
+        if (Object.keys(result).length !== 1 || result.ok !== true) throw new EgretError('INVALID_CLOUD_RESPONSE');
       });
     },
     async getRoomGrant(roomId) {

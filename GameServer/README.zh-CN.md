@@ -41,7 +41,7 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 接入游戏服务
 
-[双人大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、双人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。PostgreSQL 持久化存档，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
+[双人大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、双人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。PostgreSQL 持久化存档与设备登记，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
 
 ## 运行与恢复
 

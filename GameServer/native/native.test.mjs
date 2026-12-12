@@ -187,10 +187,12 @@ function networkHost(run, pull, deliver, stalled, ackNext) {
 async function exercise(t, platform, output, cancelOnOpen = false, account = null) {
   const stalled = cancelOnOpen ? Promise.withResolvers() : null;
   const { url, admin } = account?.egs ?? await startService(t);
-  let roomId = 'mobile', lobby;
+  let roomId = 'mobile', lobby, linkedCredential;
   if (account) {
     lobby = await account.start();
     const { session } = await lobby.post(account.a, 'login', {});
+    const { linkCode } = await lobby.post(session, 'linkDevice', {});
+    ({ credential: linkedCredential } = await lobby.post(linkCode, 'claimDevice', {}));
     ({ roomId } = await lobby.post(session, 'create', { requestId: 'native' }));
     await lobby.post(session, 'writeSave', { slot: 0, version: '0', data: { theme: '星光🌌' } });
   }
@@ -228,12 +230,12 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
   });
   const context = vm.createContext({
     EgretNativePlayer: bridge, ...(android ? {} : { EgretApple: bridge }),
-    takeGameLogin: () => ({ roomId, ...(account ? { credential: account.phone } : { grant: run.grant }), onLoginRequired: () => loginRequired++ }),
+    takeGameLogin: () => ({ roomId, ...(account ? { credential: linkedCredential } : { grant: run.grant }), onLoginRequired: () => loginRequired++ }),
   });
   const bootstrap = android ? join(sdk, 'android/player/v8/project-bootstrap.js') : join(output, 'bootstrap.js');
   const script = await readFile(join(output, android ? 'game.js' : 'scene.js'), 'utf8');
   assert.ok(!script.includes(run.grant) && !script.includes(admin));
-  if (account) assert.ok(!script.includes(account.phone));
+  if (account) assert.ok(!script.includes(linkedCredential));
   assert.doesNotMatch(script, /sourceMappingURL=|lastChoices|botReadyMs/);
   try {
     vm.runInContext(await readFile(bootstrap, 'utf8'), context, { timeout: 2000 });

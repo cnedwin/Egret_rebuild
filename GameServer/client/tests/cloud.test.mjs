@@ -243,3 +243,87 @@ test('write receipts bind the original snapshot despite adapter edits and accept
   ]) await assert.rejects(cloud.writeSave(1, '0', original), code('INVALID_CLOUD_RESPONSE'));
   assert.equal(original.cards[0].hp, 1);
 });
+
+const linkCode = 'c'.repeat(64);
+const device = { deviceId: '1'.repeat(32), createdAt: 30 };
+const linked = { credential: 'd'.repeat(64), deviceId: device.deviceId };
+
+test('device enrollment uses a one-time bearer, explicit login and an ID-only revocation', async t => {
+  const calls = [];
+  const link = { linkCode, expiresAt: 120 };
+  const replies = [login, link, linked, { devices: [device] }, { ok: true }, login];
+  function client() {
+    const cloud = createGameCloud({ url, async request(path, key, body) {
+      calls.push([path, key, body]);
+      return ok(replies[calls.length - 1]);
+    } });
+    t.after(() => cloud.dispose());
+    return cloud;
+  }
+  const primary = client(), phone = client();
+  await primary.login(credential);
+  assert.deepEqual(await primary.linkDevice(), link);
+  assert.deepEqual(await phone.claimDevice(linkCode), linked);
+  await assert.rejects(phone.listDevices(), code('CLOUD_UNAUTHORIZED'));
+  assert.deepEqual(await primary.listDevices(), [device]);
+  assert.equal(await primary.revokeDevice(device.deviceId), undefined);
+  await phone.login(linked.credential);
+  assert.deepEqual(calls, [
+    [url + '/login', credential, {}], [url + '/linkDevice', session, {}],
+    [url + '/claimDevice', linkCode, {}], [url + '/devices', session, {}],
+    [url + '/revokeDevice', session, { deviceId: device.deviceId }], [url + '/login', linked.credential, {}]
+  ]);
+});
+
+test('device credentials and IDs have distinct, closed shapes and bounded listings', async t => {
+  let reply;
+  const cloud = await setup(t, async () => ok(reply));
+  for (const invalid of [session, linkCode.toUpperCase(), [linkCode], '']) {
+    await assert.rejects(cloud.claimDevice(invalid), code('INVALID_LINK_CODE'));
+  }
+  for (const invalid of [credential, 'G'.repeat(32), '', null]) {
+    await assert.rejects(cloud.revokeDevice(invalid), code('INVALID_DEVICE_ID'));
+  }
+  for (reply of [{ linkCode, expiresAt: 0 }, { linkCode: session, expiresAt: 2 }, { linkCode, expiresAt: 2, session }]) {
+    await assert.rejects(cloud.linkDevice(), code('INVALID_CLOUD_RESPONSE'));
+  }
+  for (reply of [{ ...linked, credential: linkCode }, { ...linked, deviceId: session }, { ...linked, session },
+    { ...linked, credential: linked.credential.toUpperCase() }]) {
+    await assert.rejects(cloud.claimDevice(linkCode), code('INVALID_CLOUD_RESPONSE'));
+  }
+  const seven = Array.from({ length: 7 }, (_, i) => ({ deviceId: String(i).repeat(32), createdAt: 1 }));
+  reply = { devices: seven };
+  assert.deepEqual(await cloud.listDevices(), seven);
+  for (reply of [{ devices: [...seven, { deviceId: '7'.repeat(32), createdAt: 1 }] }, { devices: [device, device] },
+    { devices: [{ ...device, credential }] }, { devices: [{ ...device, createdAt: 0 }] }, { devices: [], session }]) {
+    await assert.rejects(cloud.listDevices(), code('INVALID_CLOUD_RESPONSE'));
+  }
+  for (reply of [{ ok: false }, { ok: true, session }]) {
+    await assert.rejects(cloud.revokeDevice(device.deviceId), code('INVALID_CLOUD_RESPONSE'));
+  }
+});
+
+test('failed claims cannot invalidate an active login, expose proof or bypass cancellation', async t => {
+  const held = Promise.withResolvers();
+  let signal, status = 401;
+  const cloud = await setup(t, async (path, key, body, cancellation) => {
+    if (path === url + '/devices') return ok({ devices: [] });
+    if (status === 401) return { status, data: linked };
+    if (status === 500) throw Error(linkCode + linked.credential);
+    signal = cancellation;
+    return held.promise;
+  });
+  for (const [value, expected] of [[401, 'CLOUD_UNAUTHORIZED'], [500, 'CLOUD_UNAVAILABLE']]) {
+    status = value;
+    await assert.rejects(cloud.claimDevice(linkCode), error => code(expected)(error)
+      && ![linkCode, linked.credential].some(secret => (String(error) + JSON.stringify(error)).includes(secret)));
+    assert.deepEqual(await cloud.listDevices(), []);
+  }
+  status = 200;
+  const delayed = assert.rejects(cloud.claimDevice(linkCode), code('CLOUD_CANCELLED'));
+  await cloud.login(credential);
+  await delayed;
+  assert.ok(signal.aborted);
+  held.resolve(ok(linked));
+  assert.deepEqual(await cloud.listDevices(), []);
+});

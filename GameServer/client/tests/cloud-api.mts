@@ -3,6 +3,24 @@ import type { Scope } from '@egret/engine';
 import { createGameTicketProvider } from '../index.mjs';
 import { createGameCloud, type GameCloudRequest, type GameSave } from '../cloud.mjs';
 
+export async function pair(scope: Scope, primary: string, request: GameCloudRequest) {
+  const url = 'https://game.example.invalid/lobby';
+  const owner = scope.use(createGameCloud({ url, request }));
+  const device = scope.use(createGameCloud({ url, request }));
+  await owner.login(primary);
+  const { linkCode } = await owner.linkDevice();
+  const { deviceId, credential } = await device.claimDevice(linkCode);
+  await device.login(credential);
+  await owner.login(primary);
+  const rows = await owner.listDevices();
+  // @ts-expect-error Lists never disclose reusable credentials.
+  rows[0].credential;
+  // @ts-expect-error Device identifiers are strings.
+  await owner.revokeDevice(42);
+  await owner.revokeDevice(deviceId);
+  await owner.logout();
+}
+
 export async function resume(scope: Scope, credential: string, request: GameCloudRequest) {
   const cloud = scope.use(createGameCloud({ url: 'https://game.example.invalid/lobby', request }));
   const player = await cloud.login(credential);

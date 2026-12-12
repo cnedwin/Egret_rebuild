@@ -78,6 +78,9 @@ async function start(t, upstream, otherProof) {
 test('a second device takes over one lobby identity without enabling storage', { timeout: 10000 }, async t => {
   const device = proof();
   const { post, sessions: [first, other] } = await start(t, undefined, device);
+  await post(first, 'linkDevice', {}, 404);
+  await post(first, 'devices', {}, 404);
+  await post(first, 'claimDevice', {}, 404);
   const { roomId } = await post(first, 'create', { requestId: 'continue' });
   const next = await post(device, 'login');
   assert.equal(next.playerId, 'alice');

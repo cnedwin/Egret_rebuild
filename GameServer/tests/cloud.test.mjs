@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as nodeTest } from 'node:test';
-import { binary } from './support.mjs';
 import { fixture, url } from './cloud-fixture.mjs';
 
 const test = process.env.EGS_TEST_LOBBY === '1' && process.env.EGS_TEST_DATABASE_URL ? nodeTest : nodeTest.skip;
@@ -94,15 +90,12 @@ test('save routes enforce session ownership, canonical versions and the UTF-8 re
 test('the browser imports the editable project, renews a seat and reads a save from another device',
   { skip: !process.env.EGS_BROWSER, timeout: 30000 }, async t => {
     const { chromium } = await import('../../Wing/node_modules/playwright-core/index.mjs');
-    const { start, a, phone } = await fixture(t);
+    const { start, a, phone, project } = await fixture(t);
     const { post, request } = await start();
     const { session } = await post(a, 'login', {});
     const { roomId } = await post(session, 'create', { requestId: 'first' });
     await post(session, 'writeSave', { slot: 3, version: '0', data: { label: '星光🌌' } });
-    const tmp = mkdtempSync(join(realpathSync(tmpdir()), 'egs-cloud-web-'));
-    t.after(() => rmSync(tmp, { recursive: true, force: true }));
-    const project = join(tmp, 'game');
-    execFileSync(binary, ['new', project, '--template', 'firefly'], { stdio: 'pipe' });
+    const { linkCode } = await post(session, 'linkDevice', {});
     const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
     try {
       const page = await browser.newPage();
@@ -127,22 +120,23 @@ test('the browser imports the editable project, renews a seat and reads a save f
         await route.fulfill({ status, json: data });
       });
       await page.goto(origin);
-      const result = await page.evaluate(async ({ url, phone }) => {
+      const result = await page.evaluate(async ({ url, linkCode }) => {
         document.cookie = 'unrelated=local; Secure';
         const { createGameCloud } = await import('/cloud.mjs');
         const cloud = createGameCloud({ url });
         try {
-          const { rooms } = await cloud.login(phone);
+          const { credential } = await cloud.claimDevice(linkCode);
+          const { rooms } = await cloud.login(credential);
           const { seat, game } = await cloud.getRoomGrant(rooms[0].roomId);
           const slot = await cloud.readSave(3);
           const saved = await cloud.writeSave(3, slot.version, { label: slot.data.label + '✓' });
           await cloud.logout();
           return { rooms, seat, game, saved };
         } finally { cloud.dispose(); }
-      }, { url, phone });
+      }, { url, linkCode });
       assert.deepEqual(result, { rooms: [{ roomId, seat: 'p1', status: 'waiting' }], seat: 'p1', game: 'buzzer',
         saved: { slot: 3, version: '2', data: { label: '星光🌌✓' } } });
-      assert.deepEqual(calls, ['login', 'grant', 'readSave', 'writeSave', 'logout']);
+      assert.deepEqual(calls, ['claimDevice', 'login', 'grant', 'readSave', 'writeSave', 'logout']);
       await post(session, 'readSave', { slot: 3 }, 401);
       const fresh = await post(a, 'login', {});
       assert.deepEqual(await post(fresh.session, 'readSave', { slot: 3 }), result.saved);

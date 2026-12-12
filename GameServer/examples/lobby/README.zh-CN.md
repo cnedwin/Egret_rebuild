@@ -24,16 +24,20 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
 | `EGS_LOBBY_IDENTITIES` | 包含 1 到 128 个对象的 JSON 数组，每项包含唯一的 `playerId` 和 `credential`。ID 使用 1 到 64 个 ASCII 字母、数字、下划线或连字符。凭据独立生成 32 个随机字节，用 64 个十六进制字符表示。可选的 `deviceCredentials` 可为同一稳定 ID 增加最多七份互不重复的设备凭据。 |
 | `EGS_LOBBY_PORT` | 可选回环端口，默认 0 表示自动选择 |
 
-管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放大厅、EGS 换票和对局连接所需的路由。
+管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID 和权限等级，并核对账号是否启用。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放大厅、EGS 换票和对局连接所需的路由。
 
 ## 请求
 
-用 POST 发送 JSON 对象，携带唯一的 `Authorization: Bearer …` 请求头。登录时使用玩家自己的凭据，后续请求改用返回的 `session`。响应设置 `Cache-Control: no-store`。服务拒绝查询串、多余字段、超过 512 字节的请求体（`writeSave` 放宽到 16 KiB）和由客户端指定的角色。
+用 POST 发送 JSON 对象，携带唯一的 `Authorization: Bearer …` 请求头。登录时使用玩家自己的凭据，`claimDevice` 使用一次性配对码，其余请求使用登录返回的 `session`。响应设置 `Cache-Control: no-store`。服务拒绝查询串、多余字段、超过 512 字节的请求体（`writeSave` 放宽到 16 KiB）和由客户端指定的角色。
 
 | 路径 | 请求体 | 结果 |
 | --- | --- | --- |
 | `/lobby/login` | `{}` | 返回 `playerId`、`session`、以 Unix 秒表示的 `expiresAt` 和当前房间列表 `rooms`。会话有效期十分钟，再次登录后旧会话失效。 |
 | `/lobby/logout` | `{}` | 结束当前会话，返回 `{ok:true}`。 |
+| `/lobby/linkDevice` | `{}` | 主凭据会话签发一个 `linkCode`，`expiresAt` 为 Unix 秒。 |
+| `/lobby/claimDevice` | `{}` | 用配对码作为持有者凭据，一次性获取新 `deviceId` 与 `credential`。 |
+| `/lobby/devices` | `{}` | 主凭据会话获取 `devices` 列表，每项仅含 `deviceId` 与以 Unix 秒表示的 `createdAt`。 |
+| `/lobby/revokeDevice` | `{deviceId}` | 主凭据会话撤销本账号下该设备的登记。重试返回 `{ok:true}`。 |
 | `/lobby/readSave` | `{slot}` | 返回私有槽位、版本与数据。 |
 | `/lobby/writeSave` | `{slot, version, data}` | 传入 JSON 对象覆盖存档，显式传入 null 删除。缺少字段会被拒绝。 |
 | `/lobby/create` | `{requestId}` | 房主获得 `p1`，并收到 `roomId`、`joinCode`、`watchCode` 和 `codeExpiresAt`。 |
@@ -44,7 +48,7 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
 | `/lobby/grant` | `{roomId}` | 只返回当前成员的 `game`、`roomId`、`seat`、`grant` 和 `expiresAt`。等待中或已取消的自动匹配不能领授权。 |
 | `/lobby/result` | `{roomId, matchId}` | 仅向成员返回 `roomId`、`matchId`、`phase`、`winner` 和十进制字符串 `seq`。对局 ID 取自入场后的房间快照。 |
 
-每次新操作使用新的请求 ID，例如 UUID。同一玩家用同一 ID 重试时获取当前成员状态，变更操作或邀请码会返回 409。邀请码由十位随机十六进制数字组成，建房五分钟后过期。每名玩家每 60 秒最多输错五次，两类邀请码共用额度，再次登录不会清空计数。自动匹配也会在五分钟后过期。认证失败返回 401，越权返回 403，请求冲突返回 409，超过限额返回 429。
+每次新操作使用新的请求 ID，例如 UUID。同一玩家用同一 ID 重试时获取当前成员状态，变更操作或邀请码会返回 409。加入码和观战码由十位随机十六进制数字组成，建房五分钟后过期。每名玩家每 60 秒最多输错五次，两类邀请码共用额度，再次登录不会清空计数。自动匹配也会在五分钟后过期。认证失败返回 401，越权返回 403，请求冲突返回 409，超过限额返回 429。
 
 ## 连接 SDK
 
@@ -70,7 +74,7 @@ const room = await client.joinRoom({
 
 | 变量 | 用途 |
 | --- | --- |
-| `EGS_LOBBY_DATABASE_URL` | 私有 PostgreSQL 连接串。数据库角色需要创建和访问 `public.egs_lobby_saves` 的权限。示例仅用本机回环连接，未启用数据库 TLS。 |
+| `EGS_LOBBY_DATABASE_URL` | 私有 PostgreSQL 连接串。数据库角色需要创建和访问 `public.egs_lobby_saves`、`public.egs_lobby_links` 和 `public.egs_lobby_devices` 的权限。示例仅用本机回环连接，未启用数据库 TLS。 |
 | `EGS_LOBBY_NAMESPACE` | 稳定的游戏标识，由 1 到 64 个 ASCII 字母、数字、下划线或连字符组成。测试与正式环境使用不同名称。玩家 ID 不得转让给他人。 |
 
 每个经验证的身份在每个命名空间中拥有编号 0 到 7 的存档槽。命名空间和玩家均由服务端确定。读档返回 `{slot, version, data}`。版本 `"0"` 表示从未写入。写入时传入读取到的十进制版本字符串。跨进程并发写入同一版本时，只有一次原子插入或条件更新能成功。`deleteSave(slot, version)` 保留新版本并将数据置空，旧设备无法重试版本零重建已删除的存档。
@@ -94,16 +98,30 @@ export async function saveCheckpoint(credential, nextLevel) {
 }
 ~~~
 
-收到 `SAVE_CONFLICT`（409）后重新读取，并按玩家意图处理冲突。超时或 503 时提交结果可能未知，再次写入前请读档核对。`login` 成功后仅返回 `playerId`、`expiresAt` 和房间摘要。用同一客户端的 `getRoomGrant(roomId)` 获取单席私有授权。`logout()` 清除本地会话并请求服务端撤销。`dispose()` 仅取消本地工作。会话轮换与撤销在单个大厅进程内生效，独立运行的大厅共享存档版本，各自管理会话。
+收到 `SAVE_CONFLICT`（409）后重新读取，并按玩家意图处理冲突。超时或 503 时提交结果可能未知，再次写入前请读档核对。`login` 成功后仅返回 `playerId`、`expiresAt` 和房间摘要。用同一客户端的 `getRoomGrant(roomId)` 获取单席私有授权。`logout()` 清除本地会话并请求服务端撤销。`dispose()` 仅取消本地工作。会话轮换与退出登录在单个大厅进程内生效，独立运行的大厅共享存档版本，各自管理会话。
 
 请使用临时测试数据运行 [PostgreSQL 检查](../../tests/cloud.test.mjs)。将 `EGS_TEST_DATABASE_URL` 设为回环数据库地址。在完整仓库中完成上方构建后运行。可选的 `EGS_BROWSER` 路径会启用 Wing 的 Playwright 浏览器测试，将测试来源转到本机大厅。
 
 ~~~sh
 cargo test --locked --features model-http --example lobby -- --include-ignored
-EGS_TEST_LOBBY=1 node --test tests/cloud.test.mjs client/tests/cloud.test.mjs
+EGS_TEST_LOBBY=1 node --test tests/devices.test.mjs tests/cloud.test.mjs client/tests/cloud.test.mjs
 ~~~
 
 [Rust 存储模块](saves.rs)最多使用四个活动连接。[原生适配器](../../client/cloud-native.mjs)沿用 RSDK 网络配置。完整写入请求体和保存的 JSON 数据各自不得超过 16 KiB。请使用可用 JSON 表达的对象，数字需为有限值。大整数请编码为字符串以保留 JavaScript 精度。
+
+## 绑定新设备
+
+与云存档共用上面的两项配置。两项都省略时，四个设备接口返回 404。[设备登记表](saves/devices.rs)仅保存随机 32 字节配对码和设备凭据各自的 SHA-256 摘要。同一游戏命名空间下的大厅应使用相同的账号配置。
+
+1. 在原设备上用主凭据调用 `login`，再调用 `linkDevice()`。通过私密渠道把 `linkCode` 交给新设备。配对码与兑换到的凭据各为 64 位小写十六进制字符串，`deviceId` 为 32 位。持有码的人在 120 秒内可以绑定一台设备，重新签发会替换旧码。
+2. 在新设备上调用 `claimDevice(linkCode)`，将返回的凭据放入应用的安全存储，再用 `login(credential)` 登录。切勿把配对码或凭据写入网址、日志、截图、源码或 localStorage。兑换响应失败或丢失时，设备可能已登记。检查列表，撤销不认识的设备，再申请新码。
+3. 管理设备时用主凭据重新登录。每次登录都会替换该大厅进程中的旧会话。使用 `listDevices()` 查看列表，使用 `revokeDevice(deviceId)` 撤销绑定。每个玩家在每款游戏中最多登记七台设备。配置中的 `deviceCredentials` 单独计数，不能管理设备，须在账号配置中轮换。
+
+无效、过期或已用的配对码返回 401。非主凭据会话管理设备时返回 403。登记名额用满后返回 429。成功撤销设备会使待兑换的配对码失效，共享数据库和命名空间的大厅都会拒绝该设备后续的登录与会话请求。已签发的 EGS 授权、入场票和已有连接仍遵循原有效期。从配置中移除账号会保留设备登记与存档，移除前应先撤销不再使用的设备。恢复原玩家 ID 时，保留的设备凭据将重新可用。示例依赖已有账号，未提供账号找回功能。
+
+使用[独立源码套件](../../release/README.zh-CN.md)时，以同一构建配置编译 CLI 和大厅。设置 `EGS_TEST_DATABASE_URL`，不设置 `EGS_BROWSER`，在 `GameServer/` 下运行 `EGS_TEST_LOBBY=1 node --test tests/cloud.test.mjs tests/devices.test.mjs`。这两组测试直接加载生成工程中的客户端，无需安装工作区依赖。若使用 release 构建，请让 `EGS_BIN` 指向对应的可执行文件。浏览器用例、大厅通用测试和 SDK 单元测试使用完整仓库。
+
+[设备集成测试](../../tests/devices.test.mjs)使用独立进程竞争同一个配对码，并在重启后验证跨进程撤销。
 
 ## 范围
 

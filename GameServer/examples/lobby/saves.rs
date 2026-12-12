@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Private, versioned save slots for the optional lobby. Only the server selects
 //! the namespace and authenticated owner. Room settlement uses separate tables.
+mod devices;
+
 use anyhow::{Result, ensure};
 use axum::http::StatusCode as Status;
 use serde_json::{Map, Value, json};
@@ -74,6 +76,10 @@ impl Saves {
             })
             .await
             .map_err(|_| anyhow::anyhow!("Save database unavailable"))?;
+        saves
+            .prepare_devices()
+            .await
+            .map_err(|_| anyhow::anyhow!("Device registry unavailable"))?;
         Ok(saves)
     }
 
@@ -112,22 +118,32 @@ impl Saves {
         .map_err(|_| UNAVAILABLE)?
     }
 
-    pub async fn read(&self, player: &str, slot: u8) -> Result<Value, Status> {
+    pub async fn read(
+        &self,
+        device: Option<&str>,
+        player: &str,
+        slot: u8,
+    ) -> Result<Value, Status> {
         if !valid_id(player) || slot > 7 {
             return Err(Status::BAD_REQUEST);
         }
         self.run(async |client| {
+            // Check membership in the same database snapshot as the save. A device
+            // removed by another lobby cannot read progress written after revocation.
             let row = client
                 .query_opt(
-                    "SELECT version, payload FROM public.egs_lobby_saves
-                 WHERE namespace=$1 AND player_id=$2 AND slot=$3",
-                    &[&self.namespace, &player, &i16::from(slot)],
+                    "SELECT s.version, s.payload FROM (SELECT 1) AS owner
+                 LEFT JOIN public.egs_lobby_saves s ON s.namespace=$1 AND s.player_id=$2 AND s.slot=$3
+                 WHERE $4::text IS NULL OR EXISTS (
+                    SELECT 1 FROM public.egs_lobby_devices
+                    WHERE namespace=$1 AND player_id=$2 AND device_id=$4)",
+                    &[&self.namespace, &player, &i16::from(slot), &device],
                 )
                 .await?;
-            let Some(row) = row else {
-                return Ok(response(slot, 0, None));
+            let Some(row) = row else { return Ok(None) };
+            let Some(version) = row.try_get::<_,Option<i64>>(0)? else {
+                return Ok(Some(response(slot, 0, None)));
             };
-            let version: i64 = row.try_get(0)?;
             ensure!(version > 0, "Invalid stored version");
             let payload: Option<&str> = row.try_get(1)?;
             let data = match payload {
@@ -137,13 +153,42 @@ impl Saves {
                 },
                 None => None,
             };
-            Ok(response(slot, version, data))
+            Ok(Some(response(slot, version, data)))
         })
-        .await
+        .await?
+        .ok_or(Status::UNAUTHORIZED)
     }
 
-    pub async fn write(
+    pub async fn check_device(&self, player: &str, id: &str) -> Result<(), Status> {
+        self.run(async |client| {
+            let active = client
+                .query_opt(
+                    "SELECT 1 FROM public.egs_lobby_devices
+                 WHERE namespace=$1 AND player_id=$2 AND device_id=$3",
+                    &[&self.namespace, &player, &id],
+                )
+                .await?;
+            Ok(active)
+        })
+        .await?
+        .map(|_| ())
+        .ok_or(Status::UNAUTHORIZED)
+    }
+
+    #[cfg(test)]
+    async fn write(
         &self,
+        player: &str,
+        slot: u8,
+        version: i64,
+        data: Option<Data>,
+    ) -> Result<Value, Status> {
+        self.write_save(None, player, slot, version, data).await
+    }
+
+    pub async fn write_save(
+        &self,
+        device: Option<&str>,
         player: &str,
         slot: u8,
         version: i64,
@@ -165,32 +210,71 @@ impl Saves {
         // after deletion the row retains its revision to fence stale devices.
         let changed = self
             .run(async |client| {
+                // Serialize a linked write with revocation, including requests already
+                // waiting for a database connection when another lobby deletes the device.
                 let index = i16::from(slot);
-                let count = if version == 0 {
-                    let insert = "INSERT INTO public.egs_lobby_saves
-                    (namespace, player_id, slot, version, payload) VALUES ($1, $2, $3, 1, $4)
-                    ON CONFLICT (namespace, player_id, slot) DO NOTHING";
-                    client
-                        .execute(insert, &[&self.namespace, &player, &index, &payload])
-                        .await?
-                } else {
-                    let update = "UPDATE public.egs_lobby_saves SET version=version+1, payload=$4
-                    WHERE namespace=$1 AND player_id=$2 AND slot=$3 AND version=$5";
-                    client
-                        .execute(
-                            update,
-                            &[&self.namespace, &player, &index, &payload, &version],
-                        )
-                        .await?
+                let Some(id) = device else {
+                    return Self::change(client, &self.namespace, player, index, version, &payload)
+                        .await
+                        .map(Some);
                 };
-                Ok(count)
+                let tx = client.transaction().await?;
+                if tx
+                    .query_opt(
+                        "SELECT 1 FROM public.egs_lobby_devices
+                     WHERE namespace=$1 AND player_id=$2 AND device_id=$3 FOR KEY SHARE",
+                        &[&self.namespace, &player, &id],
+                    )
+                    .await?
+                    .is_none()
+                {
+                    tx.rollback().await?;
+                    return Ok(None);
+                }
+                let count = Self::change(
+                    tx.client(),
+                    &self.namespace,
+                    player,
+                    index,
+                    version,
+                    &payload,
+                )
+                .await?;
+                tx.commit().await?;
+                Ok(Some(count))
             })
-            .await?;
+            .await?
+            .ok_or(Status::UNAUTHORIZED)?;
         match changed {
             1 => Ok(response(slot, next, data)),
             0 => Err(Status::CONFLICT),
             _ => Err(UNAVAILABLE),
         }
+    }
+
+    async fn change(
+        client: &Client,
+        namespace: &str,
+        player: &str,
+        index: i16,
+        version: i64,
+        payload: &Option<String>,
+    ) -> Result<u64> {
+        let count = if version == 0 {
+            let insert = "INSERT INTO public.egs_lobby_saves
+                    (namespace, player_id, slot, version, payload) VALUES ($1, $2, $3, 1, $4)
+                    ON CONFLICT (namespace, player_id, slot) DO NOTHING";
+            client
+                .execute(insert, &[&namespace, &player, &index, &payload])
+                .await?
+        } else {
+            let update = "UPDATE public.egs_lobby_saves SET version=version+1, payload=$4
+                    WHERE namespace=$1 AND player_id=$2 AND slot=$3 AND version=$5";
+            client
+                .execute(update, &[&namespace, &player, &index, &payload, &version])
+                .await?
+        };
+        Ok(count)
     }
 }
 
@@ -226,7 +310,7 @@ mod tests {
         )?;
         let separate = Saves::connect(&url, &other).await?;
         let blank = Ok(response(7, 0, None));
-        assert_eq!(a.read("user", 7).await, blank);
+        assert_eq!(a.read(None, "user", 7).await, blank);
         assert_eq!(a.write("user", 7, 1, None).await, Err(Status::CONFLICT));
         for version in [0, 1] {
             let first = Data::from_iter([("chapter".into(), json!("萤\0火"))]);
@@ -246,10 +330,10 @@ mod tests {
                 }
                 _ => panic!("Expected exactly one writer"),
             };
-            assert_eq!(b.read("user", 7).await, Ok(expected));
-            assert_eq!(a.read("User", 7).await, blank);
-            assert_eq!(separate.read("user", 7).await, blank);
-            assert_eq!(a.read("user", 0).await, Ok(response(0, 0, None)));
+            assert_eq!(b.read(None, "user", 7).await, Ok(expected));
+            assert_eq!(a.read(None, "User", 7).await, blank);
+            assert_eq!(separate.read(None, "user", 7).await, blank);
+            assert_eq!(a.read(None, "user", 0).await, Ok(response(0, 0, None)));
         }
         assert_eq!(a.write("user", 7, 2, None).await, Ok(response(7, 3, None)));
         for old in [0, 1, 2] {
@@ -258,7 +342,7 @@ mod tests {
                 Err(Status::CONFLICT)
             );
         }
-        assert_eq!(b.read("user", 7).await, Ok(response(7, 3, None)));
+        assert_eq!(b.read(None, "user", 7).await, Ok(response(7, 3, None)));
         a.run(async |client| {
             let rows = client
                 .execute(
@@ -275,7 +359,10 @@ mod tests {
             b.write("user", 7, i64::MAX, None).await,
             Err(Status::CONFLICT)
         );
-        assert_eq!(a.read("user", 7).await, Ok(response(7, i64::MAX, None)));
+        assert_eq!(
+            a.read(None, "user", 7).await,
+            Ok(response(7, i64::MAX, None))
+        );
         a.run(async |client| {
             client
                 .execute(
