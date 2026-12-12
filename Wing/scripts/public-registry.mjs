@@ -42,7 +42,9 @@ async function readArchive(directory, tag, source) {
   for await (const bytes of fs.createReadStream(file)) hash.update(bytes);
   const integrity = 'sha512-' + hash.digest('base64');
   assert.equal(entry.integrity, integrity, 'Tarball sha512 differs from receipt');
-  const manifest = JSON.parse(execFileSync('tar', ['-xOzf', file, 'package/package.json'], { encoding: 'utf8' }));
+  // GNU tar treats an archive argument containing a Windows drive colon as a remote host.
+  const member = execFileSync('tar', ['-xOzf', entry.file, 'package/package.json'], { cwd: dir, encoding: 'utf8' });
+  const manifest = JSON.parse(member);
   const wingRelease = { tag, payloadSha256 };
   assert.equal(manifest.name, name);
   assert.equal(manifest.version, version);
