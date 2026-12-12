@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "RSDK 1.0.7 native label updates",
+    "body": "The Android, iOS and HarmonyOS kits retire replaced label images without releasing a shared atlas page mid-update."
+  },
+  "zh": {
+    "title": "RSDK 1.0.7 原生标签更新",
+    "body": "Android、iOS 和 HarmonyOS 套件会释放被替换的文字图片，并保护批量更新期间仍在使用的图集页面。"
+  }
+}

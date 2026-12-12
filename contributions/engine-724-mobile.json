@@ -45,6 +45,10 @@
     {
       "path": "changes/shared-preparation-samples.json",
       "originRole": "First-party work. Bilingual changes for submitted HUD measurements on the WebGL2 and WebGPU backends. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/rsdk-107-release.json",
+      "originRole": "First-party work. Bilingual notes for Runtime SDK 1.0.7 and safe replacement of atlas labels. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []
