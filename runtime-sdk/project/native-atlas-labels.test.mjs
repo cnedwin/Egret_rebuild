@@ -160,3 +160,59 @@ test('replacing native damage text retires pictures without accumulating scope r
     assert.equal(atlas.snapshot().labels,0);
   } finally {owner.dispose();atlas.dispose();scope.dispose();await engine.dispose();}
 });
+
+test('native atlas replacement and scope shutdown finish after listener cleanup reports an error',async()=>{
+  const diagnostics=[];
+  const engine=await createEngine({host:captureHost(),onDiagnostic:d=>diagnostics.push(d)}),scope=engine.createScope();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:1,maxPages:1,firstSlot:240,lastSlot:241});
+  function watch(label) {
+    const picture=label.display.getChildAt(0),lease=picture.textureLease;
+    picture.on(createEventType('retire'),()=>{},{
+      signal:{aborted:false,addEventListener(){},removeEventListener(){throw Error('failed to detach');}}
+    });
+    return ()=>{assert.ok(picture.isDisposed);assert.throws(()=>lease.value,{code:'ASSET_LEASE_RELEASED'});};
+  }
+  try {
+    const first=await atlas.createAtlasLabel({text:'one'});
+    await first.ready;
+    const replaced=watch(first);
+    first.text='replace';
+    await first.ready;
+    replaced();
+    assert.equal(first.display.numChildren,1);
+    assert.equal(atlas.pages.length,1);
+    const last=await atlas.createAtlasLabel({text:'two'});
+    await last.ready;
+    const retired=watch(first);
+    first.text='pending';
+    const pending=first.ready;
+    scope.dispose();
+    await pending;
+    retired();
+    assert.ok(first.display.isDisposed&&last.display.isDisposed);
+    assert.equal(atlas.pages.length,0);
+    assert.equal(atlas.snapshot().labels,0);
+    assert.equal(atlas.snapshot().queued,0);
+    assert.equal(diagnostics.filter(d=>d.code==='EVENT_LISTENER_CLEANUP_FAILED').length,2);
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});
+
+test('clearing native text cannot resolve a newer request made by an old bitmap listener',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:1});
+  try {
+    const label=await atlas.createAtlasLabel({text:'old'});
+    await label.ready;
+    const old=label.display.getChildAt(0);
+    old.on(createEventType('retire'),()=>{},{
+      signal:{aborted:false,addEventListener(){},removeEventListener(){label.text='restored';}}
+    });
+    label.text='';
+    await label.ready;
+    assert.ok(old.isDisposed);
+    assert.equal(label.text,'restored');
+    assert.equal(label.display.numChildren,1);
+    assert.equal(atlas.pages.length,1);
+    assert.ok(label.bounds.width>0);
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});

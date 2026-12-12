@@ -255,7 +255,10 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
         if(changes.get(row)===record)settle(row);
       }
       for(const [row,record] of changes)if(!record.pixels&&current(row,record.revision)) {
-        releaseRow(row);row.bounds=Object.freeze({...record.metrics.contentBounds});settle(row);
+        releaseRow(row);
+        // Clearing the text can also trigger a fresh request from the retiring bitmap.
+        if(!current(row,record.revision))continue;
+        row.bounds=Object.freeze({...record.metrics.contentBounds});settle(row);
       }
     } finally {
       // Any cancelled or unreferenced staging page retires without native
