@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
+import { once } from 'node:events';
 import { binary, connect, request, server } from './support.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -37,6 +38,23 @@ test('a private view that exceeds the wire budget cannot pass simulation or comm
     assert.equal(c.current.seq,seq);
     assert.equal(c.current.view.phase,'waiting');
   }
+});
+
+test('observe returns a single public view without touching a player session', async t=>{
+  const game=await server(t);
+  const p=await connect(t,game,'p1');
+  const observation={type:'observe'};
+  assert.equal((await connect(t,game,'p1',observation)).current.error,'FORBIDDEN');
+  assert.equal((await connect(t,game,'spectator',{...observation,ticket:'bad'})).current.error,'INVALID_TICKET');
+  const read=await connect(t,game,'spectator',observation);
+  if(read.ws.readyState!==WebSocket.CLOSED) await once(read.ws,'close',{signal:AbortSignal.timeout(3000)});
+  assert.equal(read.frames.length,1);
+  assert.equal(read.current.seat,'spectator');
+  assert.deepEqual(read.current.view.actions,[]);
+  assert.equal(read.current.matchId,p.current.matchId);
+  assert.equal(read.current.seq,p.current.seq);
+  assert.equal(p.ws.readyState,WebSocket.OPEN);
+  assert.equal(p.frames.length,1);
 });
 
 test('movement has a bounded connection window and cannot revive an older direction', async t => {

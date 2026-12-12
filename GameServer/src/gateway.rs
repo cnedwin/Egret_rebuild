@@ -334,7 +334,7 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     let id = &join.room_id;
     if !valid_id(id)
         || join.version != 1
-        || join.r#type != "join"
+        || !matches!(join.r#type.as_str(), "join" | "observe")
         || join.game != app.hub.settings.game
     {
         return Err("INVALID_JOIN");
@@ -344,6 +344,10 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
         .credentials(layout)
         .admit(id, &join.ticket, now_seconds())
         .ok_or("INVALID_TICKET")?;
+    let observe = join.r#type == "observe";
+    if observe && seat != "spectator" {
+        return Err("FORBIDDEN");
+    }
     if !available {
         return Err("ROOM_UNAVAILABLE");
     }
@@ -376,6 +380,21 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             .map_err(|_| "ROOM_UNAVAILABLE")?,
         None => app.hub.settings.clone(),
     };
+    if observe {
+        // Keep the node socket limit, owner check and bounded room inbox.
+        // A single committed view never creates a live spectator session.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.hub
+            .enter(id, settings, Message::Observe(tx))
+            .await
+            .ok_or("ROOM_UNAVAILABLE")?;
+        let view = timeout(DEADLINE, rx)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or("ROOM_UNAVAILABLE")?;
+        return send(ws, view).await;
+    }
     let (output, mut rx) = room::output::channel();
     let connection = rand::random();
     let inbox = app

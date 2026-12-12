@@ -219,6 +219,9 @@ test('only a compatible build or a gateway with a live owner route issues multip
     assert.equal((await exchange(grant.grant+'x',small)).status,401);
     const relayed = await connect(t,{...original,url:small.url},'p12');
     assert.equal(relayed.current.matchId,owner.current.matchId);
+    const read = await connect(t, { ...original, url: small.url }, 'spectator', { type: 'observe' });
+    assert.equal(read.current.seat, 'spectator');
+    assert.equal(read.current.matchId, owner.current.matchId);
     await post(small,'rooms',{roomId},409);
     const guest = await connect(t, { ...routed, tickets: { p12: ticket }, url: canary.url }, 'p12');
     assert.equal(guest.current.seat, 'p12');

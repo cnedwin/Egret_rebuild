@@ -52,6 +52,7 @@ pub enum Message {
         seat: String,
         output: output::Output,
     },
+    Observe(tokio::sync::oneshot::Sender<Value>),
     Input(u128, Command),
     Leave(u128),
     Bot {
@@ -227,6 +228,10 @@ impl Room<'_> {
         message.seq = self.seq.to_string();
         serde_json::to_value(message).expect("JSON projection")
     }
+    fn view_fits(&self, seat: &str) -> Result<bool> {
+        let committed = &self.snapshot.frame.as_ref().unwrap().views[seat];
+        crate::wire::View::projection(&self.settings.game, seat, committed).fits()
+    }
     async fn join(
         &mut self,
         connection: u128,
@@ -254,8 +259,7 @@ impl Room<'_> {
         }
         // Pre-0.4 checkpoints may contain a projection that no SDK can
         // read. Never send it or evict a live session for a failed join.
-        let committed = &self.snapshot.frame.as_ref().unwrap().views[&seat];
-        if !crate::wire::View::projection(&self.settings.game, &seat, committed).fits()? {
+        if !self.view_fits(&seat)? {
             output.send(error("VIEW_TOO_LARGE"), false);
             return Ok(());
         }
@@ -585,6 +589,16 @@ impl Room<'_> {
                 seat,
                 output,
             } => self.join(connection, seat, output).await?,
+            Message::Observe(reply) => {
+                if !reply.is_closed() {
+                    let view = if self.view_fits("spectator")? {
+                        self.view("spectator", rand::random())
+                    } else {
+                        error("VIEW_TOO_LARGE")
+                    };
+                    let _ = reply.send(view);
+                }
+            }
             Message::Input(id, input) => self.command(id, input).await?,
             Message::Leave(id) => self.leave(id),
             Message::Bot {

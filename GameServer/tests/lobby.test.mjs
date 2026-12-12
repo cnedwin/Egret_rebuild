@@ -14,12 +14,17 @@ const test = process.env.EGS_TEST_LOBBY === '1' ? nodeTest : nodeTest.skip;
 const lobby = join(dirname(binary), 'examples', process.platform === 'win32' ? 'lobby.exe' : 'lobby');
 const proof = () => randomBytes(32).toString('hex');
 
-async function start(t, upstream, otherProof) {
-  const egs = upstream ?? await startService(t);
-  const identities = ['alice', 'bob', 'cam', 'dan'].map(playerId => ({ playerId, credential: proof() }));
+async function start(t, upstream, otherProof, { players, accounts = 4 } = {}) {
+  const flags = players ? ['--players', String(players)] : [];
+  const egs = upstream ?? await startService(t, 'buzzer', undefined, {}, flags);
+  const names = ['alice', 'bob', 'cam', 'dan'];
+  const identities = Array.from({ length: accounts }, (_, i) => ({
+    playerId: names[i] ?? 'user' + i, credential: proof()
+  }));
   if (otherProof) identities[0].deviceCredentials = [otherProof];
   const child = spawn(lobby, [], { stdio: ['ignore', 'pipe', 'inherit'], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: egs.admin,
+    ...(players ? { EGS_LOBBY_PLAYERS: String(players) } : {}),
     EGS_LOBBY_IDENTITIES: JSON.stringify(identities), EGS_PORT: new URL(egs.url).port,
   } });
   const exit = once(child, 'exit');
@@ -121,6 +126,56 @@ test('invalid account aliases and partial cloud configuration fail before listen
   }
 });
 
+async function win(player) {
+  for (let i = 0; i < 5; i++) {
+    assert.ok((await player.sendCommand('buzz')).accepted);
+    const view = player.snapshot.view;
+    const sum = view.question.match(/\d+/g).map(Number).reduce((x, y) => x + y);
+    assert.ok((await player.sendCommand('answer', { choice: view.choices.indexOf(sum) })).accepted);
+  }
+}
+
+test('a full 16-player room serves all first result reads without taking a spectator slot',
+  { timeout: 45000 }, async t => {
+    const { post, enter, sessions, egs } = await start(t, undefined, undefined, { players: 16, accounts: 61 });
+    const players = sessions.slice(0, 16), viewers = sessions.slice(16, 60), outsider = sessions[60];
+    const { roomId, joinCode, watchCode } = await post(players[0], 'create', { requestId: 'full' });
+    const watch = { requestId: 'watch', code: watchCode };
+    await Promise.all(viewers.map(token => post(token, 'watch', watch)));
+    await post(outsider, 'watch', watch, 403);
+    await post(outsider, 'grant', { roomId }, 403);
+    // One spectator opens four extra tabs. Fill all 48 public sockets before players arrive.
+    const tabs = [...viewers, ...Array(4).fill(viewers[0])];
+    const observers = [];
+    for (let i = 0; i < tabs.length; i += 8) {
+      observers.push(...await Promise.all(tabs.slice(i, i + 8).map(token => enter(token, roomId, 'spectator'))));
+    }
+    await assert.rejects(enter(viewers[0], roomId, 'spectator'), { code: 'ROOM_FULL' });
+    const competitors = await Promise.all(players.map(async (token, i) => {
+      const seat = i ? (await post(token, 'join', { requestId: 'play', code: joinCode })).seat : 'p1';
+      return enter(token, roomId, seat);
+    }));
+    const host = competitors[0];
+    const query = { roomId, matchId: host.snapshot.matchId };
+    await post(outsider, 'result', query, 403);
+    assert.ok((await host.sendCommand('start')).accepted);
+    await win(host);
+    const all = [...competitors, ...observers];
+    const result = { ...query, phase: 'finished', winner: 'p1', seq: host.snapshot.seq };
+    await t.waitFor(() => assert.ok(all.every(r => r.state === 'ready' && r.snapshot.seq === result.seq
+      && r.snapshot.view.phase === 'finished' && r.snapshot.view.winner === 'p1')), { timeout: 5000 });
+    assert.equal(new Set(all.map(r => r.snapshot.connectionId)).size, 64);
+    const replies = await Promise.all(players.map(token => post(token, 'result', query)));
+    for (const reply of replies) assert.deepEqual(reply, result);
+    // Stop the gateway so the next read must use the authenticated lobby cache.
+    for (const room of all) room.disconnect();
+    egs.child.kill();
+    await egs.exit;
+    assert.deepEqual(await post(viewers[0], 'result', query), result);
+    await post(outsider, 'result', query, 403);
+    await post(players[0], 'result', { ...query, matchId: '0'.repeat(32) }, 409);
+  });
+
 test('lobby keeps identity and authority separate and reads only committed spectator fields',
   { timeout: 20000 }, async t => {
     const { post, login, enter, sessions: [a, b, c, d], egs } = await start(t);
@@ -161,12 +216,7 @@ test('lobby keeps identity and authority separate and reads only committed spect
     await post(b, 'grant', { roomId }, 401);
     const again = await enter(refreshed, roomId, 'p2');
     assert.equal(again.snapshot.matchId, query.matchId);
-    for (let i = 0; i < 5; i++) {
-      assert.ok((await again.sendCommand('buzz')).accepted);
-      const view = again.snapshot.view;
-      const sum = view.question.match(/\d+/g).map(Number).reduce((x, y) => x + y);
-      assert.ok((await again.sendCommand('answer', { choice: view.choices.indexOf(sum) })).accepted);
-    }
+    await win(again);
     const result = await post(a, 'result', query);
     assert.deepEqual(result, { ...query, phase: 'finished', winner: 'p2', seq: again.snapshot.seq });
     assert.deepEqual(await post(c, 'result', query), result);

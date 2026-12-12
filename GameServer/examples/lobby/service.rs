@@ -497,10 +497,13 @@ async fn route(
             .calls
             .try_acquire()
             .map_err(|_| Status::TOO_MANY_REQUESTS)?;
-        let result = timeout(Duration::from_secs(4), lobby.egs.result(&id, layout))
-            .await
-            .map_err(|_| Status::GATEWAY_TIMEOUT)?
-            .map_err(|_| Status::BAD_GATEWAY)?;
+        let result = timeout(
+            Duration::from_secs(4),
+            lobby.egs.result(&id, &match_id, layout),
+        )
+        .await
+        .map_err(|_| Status::GATEWAY_TIMEOUT)?
+        .map_err(|_| Status::BAD_GATEWAY)?;
         if result["matchId"] != match_id {
             return Err(Status::CONFLICT);
         }
