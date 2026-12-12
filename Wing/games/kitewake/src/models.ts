@@ -1,208 +1,206 @@
 import { defineModel, type ModelBuilder } from './kit/model3d.ts';
 
 const wood = 0x773d30, bamboo = 0xd59857, brass = 0xffc46b, modelsPaper = 0xffe6ad, modelsInk = 0x222c36, lacquer = 0xc94635;
+type V3 = [number, number, number];
 
-/** Sculpted leather-wrapped three-spoke brass steering wheel, angled steering column and bamboo cockpit stays. */
-function bambooCockpit(m:ModelBuilder,deck:number){
-  const hubY=deck+.42, hubZ=.16;
+// ———————————————————————————————————————————— shared kart parts ————————————————————————————————————————————
+
+const bambooNode = 0xa86f3a, rope = 0x5b3b2a, leather = 0x4a2a24, leatherDark = 0x2e1c19, bronze = 0xd89b52;
+
+/** A bamboo pole with darker node rings and brass end caps, from one point to another. */
+function bambooPole(m:ModelBuilder,from:V3,to:V3,radius:number,name:string,nodes:readonly number[]=[.33,.67],caps=true){
+  const pole=m.limb(from,to,radius,bamboo,{sides:6}).name(name);
+  const at=(t:number):V3=>[from[0]+(to[0]-from[0])*t,from[1]+(to[1]-from[1])*t,from[2]+(to[2]-from[2])*t];
+  const d=Math.hypot(to[0]-from[0],to[1]-from[1],to[2]-from[2]);
+  const ring=(t:number,r:number,len:number,color:number,label:string,metal=false)=>{
+    const half=len/d/2,a=at(Math.max(0,t-half)),b=at(Math.min(1,t+half));
+    const piece=m.limb(a,b,r,color,{sides:6}).name(label);
+    if(metal)piece.material('metal');
+    return piece;
+  };
+  for(const t of nodes)ring(t,radius*1.15,.032,bambooNode,name+'-node');
+  if(caps){ring(.012,radius*1.13,.042,bronze,name+'-cap',true);ring(.988,radius*1.13,.042,bronze,name+'-cap',true);}
+  return pole;
+}
+
+/** A segmented leather steering rim, three brass spokes, steering column and bent bamboo cockpit stays. */
+function cockpit(m:ModelBuilder,deck:number){
+  const hubY=deck+.42,hubZ=.16;
+  const tiltDeg=-58, cosT=Math.cos(58*Math.PI/180), sinT=Math.sin(58*Math.PI/180);
   for(const side of [-1,1]){
-    m.tube([[side*.64,deck,.84],[side*.48,hubY+.05,.46],[side*.64,deck,-.34]],.048,bamboo,8).name('bent-cockpit-stay');
-    m.limb([side*.48,hubY+.05,.46],[0,hubY-.04,hubZ+.10],.034,wood,{sides:6}).name('steering-brace');
+    m.limb([side*.60,deck,.80],[side*.46,hubY+.04,.44],.038,bamboo,{sides:6}).name('bent-cockpit-stay');
+    m.limb([side*.46,hubY+.04,.44],[side*.60,deck,-.30],.038,bamboo,{sides:6}).name('bent-cockpit-stay');
+    m.limb([side*.46,hubY+.04,.44],[0,hubY-.05,hubZ+.10],.024,wood,{sides:5}).name('steering-brace');
   }
-  // Angled steering shaft from front bulkhead to wheel hub
-  m.limb([0,deck+.04,.58],[0,hubY,hubZ],.038,wood,{end:.032,sides:8}).name('steering-column');
-  m.prism(.062,.055,brass,10).turn(62,0,0).at(0,hubY,hubZ).material('metal').name('steering-boss');
-  // Three brass spokes at 9 o'clock, 3 o'clock and 6 o'clock
-  for(const a of [0, Math.PI, -Math.PI/2]){
-    const rx=.225*Math.cos(a), ry=.205*Math.sin(a), rz=.095*Math.sin(a);
-    m.limb([0,hubY,hubZ],[rx,hubY+ry,hubZ+rz],.022,brass,{end:.018,sides:6}).material('metal').name('wheel-spoke');
+  m.limb([0,deck+.06,.56],[0,hubY,hubZ],.032,leatherDark,{end:.026,sides:6}).name('steering-column');
+  m.prism(.056,.058,brass,8).turn(tiltDeg,0,0).at(0,hubY,hubZ).material('metal').name('steering-boss');
+  // 8-segment closed leather ring (individual limbs keep the centre truly hollow to checkModel).
+  const rimR=.232, segs=8;
+  const rimPt=(a:number):V3=>[Math.cos(a)*rimR,hubY+Math.sin(a)*rimR*sinT,hubZ+Math.sin(a)*rimR*cosT];
+  for(let i=0;i<segs;i++){
+    const a0=i*2*Math.PI/segs-.05, a1=(i+1)*2*Math.PI/segs+.05;
+    m.limb(rimPt(a0),rimPt(a1),.024,0x3c221c,{sides:6}).name('steering-rim');
   }
-  const loop:[number,number,number][]=[];
-  for(let i=0;i<=16;i++){
-    const a=i*Math.PI/8;
-    loop.push([.235*Math.cos(a),hubY+.215*Math.sin(a),hubZ+.10*Math.sin(a)]);
+  for(const [ax,az] of [[1,0],[-1,0],[0,-1]] as const){
+    const r=.224,tip:V3=[ax*r,hubY+az*r*sinT,hubZ+az*r*cosT];
+    m.limb([0,hubY,hubZ],tip,.017,brass,{end:.014,sides:5}).material('metal').name('wheel-spoke');
   }
-  m.tube(loop,.034,0x4a2922,8).name('steering-hoop');
-  // Vermilion top center marker on steering wheel rim
-  m.box(.048,.052,.052,lacquer,{bevel:.012}).at(0,hubY+.215,hubZ+.10).name('wheel-center-mark');
+  m.box(.046,.046,.046,lacquer,{bevel:.012}).at(0,hubY+rimR*sinT,hubZ+rimR*cosT).name('wheel-top-mark');
 }
 
-/** Exposed double-wishbone suspension A-arms and angled brass coilover shock struts. */
-function wishboneSuspension(m:ModelBuilder,z:number,trackHalf:number,hubY:number,chassisY:number,prefix:string){
+/** Lower wishbones, an upright and a brass coilover on each side of one axle. */
+function suspension(m:ModelBuilder,z:number,track:number,hubY:number,chassisY:number,prefix:string){
   for(const s of [-1,1]){
-    // Lower front & rear wishbone arms
-    m.limb([s*.46,chassisY-.03,z+.16],[s*trackHalf,hubY-.05,z],.028,0x34424a,{sides:6}).material('metal').name(prefix+'-lower-arm-a');
-    m.limb([s*.46,chassisY-.03,z-.16],[s*trackHalf,hubY-.05,z],.028,0x34424a,{sides:6}).material('metal').name(prefix+'-lower-arm-b');
-    // Upper wishbone arm
-    m.limb([s*.42,chassisY+.08,z+.11],[s*(trackHalf-.03),hubY+.06,z],.023,wood,{sides:6}).name(prefix+'-upper-arm');
-    // Upright steering/hub knuckle
-    m.prism(.058,.18,0x3b4952,8).at(s*trackHalf,hubY,z).material('metal').name(prefix+'-upright');
-    // Angled brass coilover shock spring
-    m.limb([s*.44,chassisY+.18,z],[s*(trackHalf-.09),hubY-.02,z],.042,brass,{end:.038,sides:8}).material('metal').name(prefix+'-coilover');
+    m.limb([s*.44,chassisY,z+.15],[s*track,hubY-.04,z],.024,0x34424a,{sides:5}).material('metal').name(prefix+'-arm-a');
+    m.limb([s*.44,chassisY,z-.15],[s*track,hubY-.04,z],.024,0x34424a,{sides:5}).material('metal').name(prefix+'-arm-b');
+    m.prism(.048,.17,0x3b4952,6).at(s*track,hubY,z).material('metal').name(prefix+'-upright');
+    m.limb([s*.42,chassisY+.20,z],[s*(track-.08),hubY,z],.034,brass,{end:.028,sides:6}).material('metal').name(prefix+'-coilover');
   }
 }
 
-/** Builds a rounded-shoulder vulcanized kart wheel with recessed brass dish and 8 radial spokes. */
-function buildSpokedWheel(m:ModelBuilder,radius:number,width:number,ferry:boolean,grounded:boolean){
-  const hw=width*.5, rimR=radius*.60, shoulderR=radius*.90;
-  // Smooth rounded-shoulder tire profile turned around axle
-  const profile:[number,number][]=[
-    [rimR*.78,-hw*.76],
-    [rimR,-hw*.92],
-    [shoulderR,-hw],
-    [radius,-hw*.74],
-    [radius,hw*.74],
-    [shoulderR,hw],
-    [rimR,hw*.92],
-    [rimR*.78,hw*.76]
-  ];
-  const tire=m.lathe(profile,modelsInk,14).turn(0,0,90);
-  if(grounded)tire.ground(); else tire.at(0,0,0);
-  tire.name('tread');
-  const cy=tire.middle[1];
-  // Inner brass hub barrel
-  m.prism(rimR*.82,width*.72,ferry?0xb97e4a:0x6d3e2e,12).turn(0,0,90).at(0,cy,0).name('wheel-barrel');
-  // Outer & inner bronze/brass rim beads
-  for(const s of [-1,1]){
-    m.prism(rimR*1.04,.026,brass,14).turn(0,0,90).at(s*(hw*.84),cy,0).material('metal').name('rim-lip');
-    m.prism(radius*.25,.052,brass,10).turn(0,0,90).at(s*(hw*.80),cy,0).material('metal').name('hub-boss');
-    m.prism(radius*.11,.046,lacquer,8).turn(0,0,90).at(s*(hw*.92),cy,0).name('axle-nut');
+/** A quilted leather bucket seat whose cushion sits at `top`, centred on z. */
+function bucketSeat(m:ModelBuilder,top:number,z:number,colour:number,quilt:number){
+  const base=m.box(.66,.11,.58,colour,{bevel:.04}).at(0,top-.055,z).name('seat-cushion');
+  const back=m.box(.66,.52,.12,colour,{bevel:.04}).turn(-12,0,0).at(0,top+.24,z-.31).name('seat-back');
+  for(const h of [-.13,-.01,.11]){
+    const y=top+.24+h,fz=z-.31+.059-.208*h;
+    m.limb([-.24,y,fz],[.24,y,fz],.028,quilt,{sides:5}).name('seat-quilt-roll');
   }
-  // 8 radial brass spokes (4 diametral bars at 0, 45, 90, 135 deg) so wheel spin is vividly readable!
-  for(let k=0;k<4;k++){
-    const deg=k*45;
-    for(const s of [-1,1]){
-      m.box(.036,rimR*1.84,.036,brass).turn(deg,0,0).at(s*(hw*.68),cy,0).material('metal').name('spoke-'+k);
-    }
-  }
-  // 6 subtle tread shoulder lugs so tire rotation reads clearly on asphalt and dirt
-  for(let k=0;k<6;k++){
-    const a=k*Math.PI/3;
-    m.box(width*.76,.024,.048,0x34434e).turn(a*180/Math.PI,0,0)
-      .at(0,cy+Math.cos(a)*(radius-.004),Math.sin(a)*(radius-.004)).name('tread-lug');
-  }
-}
-
-/** Modelling-kit mesh faces +Z, matching the route tangent from course.ts. */
-export const carModel = defineModel('kart-stave', m => {
-  const keel = m.box(1.16, .20, 2.58, wood, { bevel:.07 }).ground(.21).name('bamboo-keel');
-  const binding=m.box(.18,.038,1.42,modelsPaper).turn(0,-22,0).under(keel,{x:.29}).sink(.016).glow().name('under-keel-binding');
-  m.mirror('x',binding);
-  // Streamlined vermilion lacquer hull + tapered boat-prow nose cone + bronze front nose-wing
-  const shell = m.box(1.24,.23,2.24,lacquer,{bevel:.095}).on(keel).sink(.06).name('lacquer-hull');
-  const bonnet=m.wedge(1.14,.26,.92,0xb3362a,{ridge:'back'}).on(shell,{z:.66}).sink(.055).name('silk-bonnet');
-  const prowCone=m.hull([
-    [-.54,shell.bottom+.04,1.06],[.54,shell.bottom+.04,1.06],
-    [-.46,bonnet.bottom+.09,1.06],[.46,bonnet.bottom+.09,1.06],
-    [-.20,shell.bottom+.06,1.48],[.20,shell.bottom+.06,1.48],
-    [0,shell.bottom+.16,1.54]
-  ],lacquer).name('prow-nose');
-  // Bronze front aerodynamic nose-wing splitter
-  const wingMain=m.box(1.48,.048,.26,0xd89b52,{bevel:.018}).under(prowCone,{z:.02,y:.03}).sink(.02).material('metal').name('bronze-nose-wing');
-  const endplate=m.extrude([[0,0],[.28,.02],[.24,.15],[0,.11]],.04,lacquer).turn(0,90,0).on(wingMain,{x:.72}).sink(.02).name('wing-endplate');
-  m.mirror('x',endplate);
-
-  bambooCockpit(m,shell.top);
-  // Gilt auspicious cloud scroll on sloped bonnet
-  const scroll:[number,number][]=[[.04,.94],[.18,.80],[.34,.82],[.44,.74],[.46,.63],[.38,.56],[.30,.59],[.29,.66]];
-  const gilt=m.tube(scroll.map(([x,z])=>[x,bonnet.top-(z-(bonnet.middle[2]-.46))*.26/.92+.012,z]),.028,0xffd482,6).material('metal');
-  m.mirror('x',gilt.name('paired-cloud-scroll'));
-
-  // Twin-tier elongated green-gold bamboo side bumper pods & woven sidepods
-  for(const tier of [0,1]){
-    const rail=m.prism(.082-.01*tier,2.38-.18*tier,tier?0x9ab065:bamboo,10).turn(90,0,0)
-      .at(.72-.03*tier,shell.bottom+.10+tier*.14,-.04).name('split-bamboo-rail-'+tier);
-    m.mirror('x',rail);
-  }
-  const sidePod=m.box(.22,.19,1.38,0x9e6338,{bevel:.055}).beside(shell,'right',{z:-.06}).sink(.06).name('woven-sidepod');
-  m.mirror('x',sidePod);
-  for(const z of [-.98,-.52,.36,.76]){
-    const knot=m.box(.18,.27,.082,0x493129,{bevel:.02}).at(.70,shell.bottom+.16,z).name('rail-lashing');
-    m.mirror('x',knot);
-  }
-
-  // Bolstered dark-leather racing bucket seat
-  const seatBase=m.box(.78,.12,.74,modelsInk,{bevel:.045}).on(shell,{z:-.18}).sink(.03).name('seat');
-  const bolster=m.box(.13,.21,.68,0x332424,{bevel:.04}).on(seatBase,{x:.34}).sink(.04).name('seat-bolster');
+  const bolster=m.box(.10,.22,.50,leatherDark).on(base,{x:.30}).sink(.05).name('seat-bolster');
   m.mirror('x',bolster);
-  const seatBack=m.box(.74,.54,.15,0x6e2b26,{bevel:.05}).turn(-10,0,0).on(seatBase,{z:-.33}).sink(.06).name('seat-back');
-  m.box(.46,.16,.13,0x3a2422,{bevel:.04}).on(seatBack,{z:-.02}).sink(.03).name('headrest');
+  m.box(.40,.14,.11,leatherDark,{bevel:.035}).turn(-12,0,0).at(0,top+.56,z-.38).name('headrest');
+  void back;
+}
 
-  // Double-wishbone front and rear suspension arms & brass coilovers
-  wishboneSuspension(m,.81,.76,.32,keel.middle[1],'front');
-  wishboneSuspension(m,-1.03,.80,.365,keel.middle[1],'rear');
+/** A wheel: rounded-shoulder vulcanized tyre with chevron lugs, proud brass dish, 5 lacquer spokes, red hub cap and brass nut. */
+function buildWheel(m:ModelBuilder,radius:number,width:number,grounded:boolean){
+  const hw=width/2,tyreR=radius-.012,rimR=tyreR*.64;
+  const tire=m.lathe([[rimR,-hw*.86],[tyreR*.90,-hw],[tyreR,-hw*.70],[tyreR,hw*.70],[tyreR*.90,hw],[rimR,hw*.86],[rimR,-hw*.86]],0x262b31,14)
+    .turn(0,0,90).at(0,0,0).name('tyre');
+  void tire;
+  for(let k=0;k<12;k++){
+    const a=k*Math.PI/6,side=k%2?1:-1;
+    m.box(width*.50,.026,.070,0x3a4049,{bevel:.006}).turn(a*180/Math.PI,side*14,0)
+      .at(side*hw*.22,Math.cos(a)*(tyreR-.002),Math.sin(a)*(tyreR-.002)).name('tread-lug');
+  }
+  m.lathe([[0,-(hw+.014)],[rimR*.38,-(hw+.014)],[rimR*.60,-hw*.78],[rimR*1.02,-hw*.88],[rimR*1.02,hw*.88],[rimR*.60,hw*.78],[rimR*.38,hw+.014],[0,hw+.014]],0xc99a52,12)
+    .turn(0,0,90).at(0,0,0).material('metal').name('brass-dish');
+  for(const s of [-1,1]){
+    for(let k=0;k<5;k++){
+      const a=k*2*Math.PI/5+.3;
+      m.limb([s*(hw+.010),Math.cos(a)*rimR*.28,Math.sin(a)*rimR*.28],[s*(hw*.84),Math.cos(a)*rimR*.96,Math.sin(a)*rimR*.96],.017,lacquer,{sides:4}).name('lacquer-spoke');
+    }
+    m.prism(rimR*.30,.042,lacquer,10).turn(0,0,90).at(s*(hw+.03),0,0).name('hub-cap');
+    m.prism(rimR*.12,.032,brass,6).turn(0,0,90).at(s*(hw+.062),0,0).material('metal').name('axle-nut');
+  }
+  if(grounded)m.all().ground();
+}
 
-  // Glowing twin headlamps & rear ember lamps + bamboo kite-locker
-  const lamp=m.prism(.075,.09,0xffe094,10).turn(90,0,0).at(.42,shell.middle[1]+.03,1.10).glow().name('headlight');
-  m.mirror('x',lamp);
-  const lampRing=m.prism(.092,.05,brass,10).turn(90,0,0).at(.42,shell.middle[1]+.03,1.08).material('metal').name('headlight-bezel');
-  m.mirror('x',lampRing);
-  const tail=m.box(.24,.082,.05,0xff6e42,{bevel:.015}).beside(shell,'back',{x:.40}).sink(.02).glow().name('heat-light');
-  m.mirror('x',tail);
-  m.box(.82,.28,.38,bamboo,{bevel:.065}).on(shell,{z:-.88}).sink(.06).name('kite-locker');
+/** The bamboo-stave kart: glossy vermilion lacquer tub, black-lacquer gilt cowl, bamboo side rails and quilted seat. Faces +Z. */
+export const carModel = defineModel('kart-stave', m => {
+  const tubRed=0xc23a2c, tubBlack=0x1e1b22, gold=0xf0c06a;
+  m.box(1.08,.12,2.46,0x4a2c24,{bevel:.04}).ground(.21).move(0,0,-.02).name('floor-pan');
+  const ring=(y:number,s:number,nose:number):V3[]=>[[-.54*s,y,-1.22],[.54*s,y,-1.22],[-.60*s,y,-.40],[.60*s,y,-.40],[-.60*s,y,.30],[.60*s,y,.30],
+    [-.44*s,y,.85],[.44*s,y,.85],[-.16*s,nose,1.34],[.16*s,nose,1.34]];
+  m.hull([...ring(.30,1,.30),...ring(.56,.96,.48)],tubRed).material('gem').name('lacquer-tub');
+  const lip:V3[]=[[.52,.565,-1.18],[.58,.565,.30],[.43,.545,.84],[.16,.49,1.30]];
+  for(const s of [-1,1])for(let i=0;i+1<lip.length;i++){
+    const a=lip[i]!,b=lip[i+1]!;
+    m.limb([s*a[0]*1.018,a[1],a[2]],[s*b[0]*1.018,b[1],b[2]],.012,gold,{sides:4}).material('metal').name('gilt-pinstripe');
+  }
+  m.hull([[-.50,.55,.24],[.50,.55,.24],[-.40,.55,.95],[.40,.55,.95],[-.14,.53,1.27],[.14,.53,1.27],
+    [-.34,.84,.30],[.34,.84,.30],[-.30,.78,.55],[.30,.78,.55],[-.20,.66,.95],[.20,.66,.95],[-.08,.60,1.20],[.08,.60,1.20]],tubBlack).material('gem').name('black-lacquer-cowl');
+  // Cowl top slopes linearly from y=.84 at z=.30 down to y=.60 at z=1.20; keep gilt ornament proudly seated on it.
+  const cowlY=(z:number)=>.84-(z-.30)*.24/.90;
+  m.extrude([[0,.17],[.12,0],[0,-.21],[-.12,0]],.020,gold).turn(-75,0,0).at(0,cowlY(.70)+.014,.70).material('metal').name('kite-crest');
+  m.extrude([[0,.095],[.065,0],[0,-.115],[-.065,0]],.022,tubRed).turn(-75,0,0).at(0,cowlY(.70)+.021,.702).name('kite-crest-inlay');
+  const scrollPts:readonly [number,number][]=[[.07,.44],[.17,.52],[.22,.64],[.17,.74]];
+  for(const s of [-1,1])for(let i=0;i+1<scrollPts.length;i++){
+    const [x0,z0]=scrollPts[i]!, [x1,z1]=scrollPts[i+1]!;
+    m.limb([s*x0,cowlY(z0)+.018,z0],[s*x1,cowlY(z1)+.018,z1],.014,gold,{sides:4}).material('metal').name('gilt-cloud-scroll');
+  }
+  m.box(1.06,.04,.22,bronze,{bevel:.012}).at(0,.31,1.25).material('metal').name('bronze-splitter');
+  bambooPole(m,[-.56,.40,1.38],[.56,.40,1.38],.045,'nose-bumper',[.5]);
+  for(const s of [-1,1])m.limb([s*.16,.38,1.30],[s*.30,.40,1.38],.026,wood,{sides:5}).name('bumper-strut');
+  for(const s of [-1,1]){
+    m.limb([s*.24,.48,1.08],[s*.40,.55,1.13],.02,brass,{sides:5}).material('metal').name('lamp-bracket');
+    m.prism(.066,.11,brass,8).turn(90,0,0).at(s*.42,.58,1.14).material('metal').name('lamp-housing');
+    m.prism(.054,.02,0xffe08a,8).turn(90,0,0).at(s*.42,.58,1.20).glow().name('lamp-lens');
+  }
+  for(const s of [-1,1]){
+    for(const [y,r] of [[.40,.055],[.53,.046]] as const)bambooPole(m,[s*.75,y,-.62],[s*.75,y,.42],r,'side-rail');
+    for(const z of [-.44,.24]){
+      m.limb([s*.58,.44,z],[s*.75,.44,z],.03,wood,{sides:5}).name('rail-strut');
+      m.prism(.064,.07,rope,6).turn(90,0,0).at(s*.75,.465,z).name('rope-lashing');
+    }
+    m.box(.035,.10,.98,0xb07a44).at(s*.75,.465,-.10).name('woven-side-panel');
+    for(const z of [-.26,-.08,.10])m.box(.05,.11,.025,0x7d5230).at(s*.75,.465,z).name('weave-stripe');
+  }
+  bucketSeat(m,.63,-.22,leather,0x6e2b26);
+  // 3-piece bamboo roll hoop with node rings (no redundant joint balls).
+  m.limb([-.40,.55,-.72],[-.36,1.20,-.74],.040,bamboo,{sides:6}).name('roll-hoop');
+  m.limb([-.38,1.19,-.74],[.38,1.19,-.74],.040,bamboo,{sides:6}).name('roll-hoop');
+  m.limb([.36,1.20,-.74],[.40,.55,-.72],.040,bamboo,{sides:6}).name('roll-hoop');
+  for(const s of [-1,1])m.limb([s*.38,.86,-.732],[s*.38,.90,-.733],.047,bambooNode,{sides:6}).name('roll-hoop-node');
+  const chest=m.box(.84,.26,.40,0xb88a50,{bevel:.04}).at(0,.68,-1.00).name('wind-chest');
+  for(const x of [-.27,-.09,.09,.27])m.box(.10,.025,.36,0x7d5230).on(chest,{x}).sink(.012).name('chest-slat');
+  for(const s of [-1,1])m.box(.07,.27,.07,brass).at(s*.40,.68,-.80).material('metal').name('chest-corner');
+  for(const s of [-1,1]){
+    m.box(.20,.07,.05,0xff6a3d).at(s*.36,.46,-1.235).glow().name('tail-lamp');
+    m.box(.24,.10,.04,brass).at(s*.36,.46,-1.215).material('metal').name('tail-lamp-bezel');
+  }
+  bambooPole(m,[-.56,.40,-1.34],[.56,.40,-1.34],.045,'rear-bumper',[.5]);
+  for(const s of [-1,1])m.limb([s*.30,.38,-1.20],[s*.32,.40,-1.34],.026,wood,{sides:5}).name('bumper-strut');
+  cockpit(m,.58);
+  suspension(m,.81,.76,.32,.30,'front');
+  suspension(m,-1.03,.80,.365,.30,'rear');
 },{floats:true});
 
-/** A punt-inspired broad wood-joinery chassis with bronze front splitter, wood-lattice wind boxes and twin tail rudders. */
+/** The punt-built ferry kart: varnished planks, a bronze-shod bow, lattice wind boxes and twin tail rudders. Faces +Z. */
 export const ferryModel=defineModel('kart-ferry',m=>{
-  const keel=m.box(1.30,.20,2.60,0x5d3932,{bevel:.07}).ground(.21).name('punt-keel');
-  for(const z of [-.48,.48])
-    m.box(1.24,.038,.18,brass).under(keel,{z}).sink(.015).glow().name('punt-bamboo-band');
-  const hull=m.box(1.44,.23,2.34,0x94563d,{bevel:.085}).on(keel).sink(.06).name('planked-hull');
-  const prow=m.wedge(1.56,.20,.92,0xba754c,{ridge:'back'}).on(hull,{z:.72}).sink(.05).name('wide-bow');
-  // Bronze-shod battering front splitter with corner guards
-  const shovel=m.box(1.68,.075,.32,0xd59656,{bevel:.024}).beside(prow,'front',{y:-.06}).sink(.08).material('metal').name('bronze-prow-splitter');
-  const horn=m.box(.18,.16,.24,brass,{bevel:.035}).on(shovel,{x:.74,z:.02}).sink(.03).material('metal').name('bronze-corner-guard');
-  m.mirror('x',horn);
-
-  bambooCockpit(m,hull.top);
-  for(const x of [-.54,-.27,0,.27,.54])
-    m.box(.026,.034,.74,0x6b3e30).on(prow,{x}).sink(.018).name('plank-seam');
-
-  // Wooden lattice side wind-boxes & copper rubbing strakes
-  const windBox=m.box(.24,.24,1.62,0x784634,{bevel:.04}).beside(hull,'right',{z:-.08}).sink(.05).name('lattice-wind-box');
-  m.mirror('x',windBox);
-  for(let k=-2;k<=2;k++){
-    const slat=m.box(.26,.042,.12,bamboo).at(.82,windBox.middle[1],-.08+k*.30).name('lattice-slat');
-    m.mirror('x',slat);
+  const plank=0x9a5b3e,plankLight=0xb36e48,teal=0x2c5659;
+  m.box(1.22,.14,2.56,0x4d2f29,{bevel:.04}).ground(.21).name('punt-keel');
+  const hull=m.box(1.30,.22,2.30,plank,{bevel:.05}).at(0,.44,-.04).material('gem').name('varnished-hull');
+  for(let i=0;i<6;i++){
+    const x=-.55+i*.22;
+    m.box(.19,.02,2.10,i%2?plankLight:plank).on(hull,{x}).sink(.008).material('gem').name('deck-plank');
   }
-  const strake=m.box(.09,.085,2.24,0xe2a064,{bevel:.025}).on(windBox,{x:-.04}).sink(.03).material('metal').name('copper-strake');
-  m.mirror('x',strake);
-
-  // Reinforced bamboo gunwale beam
-  const spar=m.prism(.088,1.86,bamboo,10).turn(90,0,0).on(hull,{x:.68,z:-.22}).sink(.04).name('punt-bamboo-rail');
-  m.mirror('x',spar);
-  for(const z of [-.96,-.42,.38]){
-    const tie=m.prism(.108,.078,modelsInk,8).turn(90,0,0).on(hull,{x:.68,z}).sink(.055).name('punt-rope-binding');
-    m.mirror('x',tie);
+  for(const z of [-.70,.10,.80])for(const s of [-1,1])m.box(.032,.018,.032,brass).at(s*.60,.558,z).material('metal').name('plank-rivet');
+  const bow=m.hull([[-.65,.34,1.06],[.65,.34,1.06],[-.62,.56,1.04],[.62,.56,1.04],[-.50,.36,1.40],[.50,.36,1.40],[-.44,.50,1.36],[.44,.50,1.36]],plankLight).material('gem').name('wide-bow');
+  m.box(1.40,.07,.26,bronze,{bevel:.02}).beside(bow,'front',{y:-.04}).sink(.10).material('metal').name('bronze-prow-shoe');
+  for(const s of [-1,1])m.box(.16,.15,.22,brass,{bevel:.025}).at(s*.62,.44,1.38).material('metal').name('bronze-corner-guard');
+  for(const s of [-1,1]){
+    const box=m.box(.20,.22,1.00,0x784634,{bevel:.03}).at(s*.74,.44,-.10).name('lattice-wind-box');
+    for(let k=-2;k<=2;k++)m.box(.22,.035,.10,bamboo).at(s*.74,.44,-.10+k*.20).name('lattice-slat');
+    m.box(.07,.06,1.04,0xe2a064).on(box).sink(.02).material('metal').name('copper-strake');
+    bambooPole(m,[s*.70,.62,-.72],[s*.70,.62,.50],.048,'gunwale-rail');
+    for(const z of [-.50,.30])m.limb([s*.62,.56,z],[s*.70,.62,z],.03,wood,{sides:5}).name('gunwale-post');
   }
-
-  // Twin vertical tail wind-rudders
-  const rudder=m.extrude([[0,0],[.34,.04],[.42,.48],[.08,.42]],.055,0x2c5659).turn(0,90,0)
-    .on(hull,{x:.58,z:-1.02}).sink(.05).name('tail-wind-rudder');
-  m.mirror('x',rudder);
-  const rudderTrim=m.limb([.58,hull.top+.02,-.86],[.58,hull.top+.44,-1.18],.025,brass,{sides:6}).material('metal').name('rudder-rib');
-  m.mirror('x',rudderTrim);
-
-  // Double-wishbone suspension
-  wishboneSuspension(m,.81,.78,.32,keel.middle[1],'ferry-front');
-  wishboneSuspension(m,-1.03,.82,.365,keel.middle[1],'ferry-rear');
-
-  const lamp=m.box(.26,.095,.08,0xffd688,{bevel:.016}).beside(prow,'front',{x:.52}).sink(.04).glow().name('bow-lantern');
-  m.mirror('x',lamp);
-  const seat=m.box(.82,.13,.70,0x2f4648,{bevel:.04}).on(hull,{z:-.16}).sink(.04).name('woven-seat');
-  m.box(.82,.50,.15,0x375f5d,{bevel:.05}).turn(-8,0,0).on(seat,{z:-.30}).sink(.07).name('seat-back');
-  m.box(1.02,.25,.42,0x85503b,{bevel:.05}).on(hull,{z:-.90}).sink(.06).name('recessed-locker');
+  for(const s of [-1,1]){
+    m.extrude([[0,0],[.34,.04],[.42,.48],[.08,.42]],.05,teal).turn(0,90,0).at(s*.50,.78,-1.06).name('tail-wind-rudder');
+    m.limb([s*.50,.56,-.88],[s*.50,1.00,-1.20],.022,brass,{sides:5}).material('metal').name('rudder-rib');
+  }
+  m.box(.30,.10,.07,0xffd688).at(0,.42,1.44).glow().name('bow-lantern');
+  m.box(.36,.14,.05,brass).at(0,.42,1.415).material('metal').name('bow-lantern-frame');
+  bucketSeat(m,.62,-.20,0x2f4648,0x3f6a66);
+  m.box(1.00,.24,.40,0x85503b,{bevel:.04}).at(0,.66,-.98).name('recessed-locker');
+  for(const s of [-1,1])m.box(.18,.06,.05,0xff6a3d).at(s*.40,.46,-1.20).glow().name('tail-lamp');
+  bambooPole(m,[-.56,.40,-1.30],[.56,.40,-1.30],.045,'rear-bumper');
+  for(const s of [-1,1])m.limb([s*.30,.38,-1.16],[s*.32,.40,-1.30],.026,wood,{sides:5}).name('bumper-strut');
+  cockpit(m,.58);
+  suspension(m,.81,.78,.32,.30,'ferry-front');
+  suspension(m,-1.03,.82,.365,.30,'ferry-rear');
 },{floats:true});
 
-// 前轮立足 y=0 兼容槽位规范，车轮中心位于 y=0.32，带八辐黄铜轮毂与圆肩黑胎。
+// 前轮立足 y=0 兼容槽位规范，车轮中心位于 y=0.32：圆肩胶胎、人字胎纹、黄铜轮盘与朱漆辐条。
 export const steerWheelModel=defineModel('kart-front-wheel',m=>{
-  buildSpokedWheel(m,.32,.27,false,true);
+  buildWheel(m,.32,.27,true);
 });
 
 // 独立左右后轮模型，轮心置于局部原点 (0,0,0)，按真实轮速绕 X 轴自转。
 export function rearWheelModel(ferry:boolean){
   return defineModel(ferry?'kart-rear-wheel-ferry':'kart-rear-wheel-stave',m=>{
-    buildSpokedWheel(m,.365,.35,ferry,false);
+    buildWheel(m,.365,.35,false);
   },{floats:true});
 }
 
@@ -238,130 +236,309 @@ export const foldedModel=defineModel('kite-folded',m=>{
   m.taper(.095,.046,.61,modelsPaper,8).on(joint).sink(.08).name('spine');
 });
 
-const uniforms:Record<string,[number,number,number,number]> = {
-  sui:[0xe0822a,0x9e342b,0x252c36,0xefb58c],
-  yan:[0x24425c,0xd6a45c,0x1a2630,0xf2be97],
-  lin:[0x265442,0xefc062,0x1d2828,0xe8ab7c],
-  tong:[0xcf5f2c,0xf2a855,0xd8d5ce,0xd9915f],
-  xiu:[0x7e2c44,0xf0c58c,0x4c1f30,0xf0b992],
-  ge:[0xd47269,0xf4dfc4,0x271e24,0xf6c29d],
-  lu:[0x983d2c,0xd89b52,0x231d1b,0xdf9b6a],
-  cen:[0x366e6e,0xd6ae63,0x222a2c,0xe6ac7c]
+type DriverSpec = {
+  readonly tunic: number;
+  readonly sash: number;
+  readonly hair: number;
+  readonly skin: number;
+  readonly sleeve: number;
+  readonly forearm: number;
+  readonly bracer: number;
+  readonly lip: number;
+  readonly smile?: boolean;
+  readonly broad?: boolean;
 };
+
+// Palette and layering aligned directly with assets/portrait-{sui,yan,lin,tong,xiu,ge,lu,cen}.png.
+const driverSpecs: Record<string, DriverSpec> = {
+  sui:  { tunic: 0x2b4b5f, sash: 0xa63329, hair: 0x232026, skin: 0xf2be96, sleeve: 0xdd5828, forearm: 0x2b4b5f, bracer: 0xd89b52, lip: 0xc25546, smile: true },
+  yan:  { tunic: 0x274b66, sash: 0x1a3146, hair: 0x1b2028, skin: 0xf3c29c, sleeve: 0x274b66, forearm: 0x1d3950, bracer: 0xc85535, lip: 0xc25b4e },
+  lin:  { tunic: 0x2c565e, sash: 0x9b7240, hair: 0x222024, skin: 0xeab082, sleeve: 0xeae0c8, forearm: 0xeab082, bracer: 0x6b412c, lip: 0xfff0d8, smile: true },
+  tong: { tunic: 0xeae0cc, sash: 0x6e4730, hair: 0xe2e4e6, skin: 0xdc996e, sleeve: 0xeae0cc, forearm: 0xeae0cc, bracer: 0x8a5b3c, lip: 0xfff0d8, smile: true, broad: true },
+  xiu:  { tunic: 0xb03642, sash: 0x5c2232, hair: 0x4e2230, skin: 0xf3c09c, sleeve: 0x9c2e3a, forearm: 0x762432, bracer: 0xecdec4, lip: 0xc24c52 },
+  ge:   { tunic: 0xe68884, sash: 0x26445c, hair: 0x281e22, skin: 0xf5c4a2, sleeve: 0xe68884, forearm: 0xf0a6a0, bracer: 0xf0bc66, lip: 0xfff0dc, smile: true },
+  lu:   { tunic: 0x9c4228, sash: 0x4e2d20, hair: 0x251e1c, skin: 0xdf9c6d, sleeve: 0xeae0cc, forearm: 0xdf9c6d, bracer: 0x5c3626, lip: 0xb05842, broad: true },
+  cen:  { tunic: 0x38586e, sash: 0x463a30, hair: 0x242224, skin: 0xe4aa7c, sleeve: 0x38586e, forearm: 0x38586e, bracer: 0x5c3e2c, lip: 0xb66850 }
+};
+
+/** Full sculpted cranium-hugging back hair & cheek locks kept strictly behind the face, brows and ears. */
+function backHairVolume(m:ModelBuilder,hx:number,hy:number,hz:number,hair:number,length:number,flare=1.0){
+  // Rounded crown cap enveloping the upper & back skull (front stays behind hz+.105 so forehead/eyes/ears stay 100% open!)
+  m.ball(.198,hair,1).scale(1.02,.76,.80).at(hx,hy+.095,hz-.055).name('hair-crown');
+  // Sculpted rear hair drape falling to the nape so chase view sees lush hair rather than a bare skull
+  m.taper(.180*flare,.174,length,hair,10).scale(1.02,1,.54)
+    .at(hx,hy-.035-length*.36,hz-.128).name('hair-back-drape');
+  // Delicate temple side-locks framing the cheeks cleanly outside the ears
+  const lock=m.limb([hx+.158,hy+.075,hz+.038],[hx+.150,hy-.095,hz+.072],.030,hair,{end:.017,sides:5}).name('cheek-lock');
+  m.mirror('x',lock);
+}
+
+/** Expressive portrait-proportioned stylized head: tapered oval jawline, delicate nose, glossy eyes with catchlights, brows & mouth. */
+function driverHead(m:ModelBuilder,neckTop:number,spec:DriverSpec,id:string){
+  const skinShadow=spec.skin===0xf5c4a2?0xe2a888:spec.skin===0xf3c29c||spec.skin===0xf3c09c||spec.skin===0xf2be96?0xdba07a:0xc47e54;
+  const headProfile:[number,number][]=[
+    [0,-.205],[.078,-.196],[.136,-.148],[.174,-.072],[.190,.015],
+    [.192,.095],[.170,.165],[.114,.208],[0,.224]
+  ];
+  const head=m.lathe(headProfile,spec.skin,12).scale(.96,1.02,.92)
+    .at(0,neckTop+.195,.018).name('face');
+  const [hx,hy,hz]=head.middle;
+
+  const ear=m.ball(.044,spec.skin,1).scale(.48,.92,.72).at(hx+.182,hy-.012,hz-.008).name('ear');
+  m.mirror('x',ear);
+  m.limb([hx,hy+.018,hz+.166],[hx,hy-.036,hz+.188],.017,skinShadow,{end:.024,sides:5}).name('nose');
+
+  const browTilt=id==='lu'?-.014:id==='yan'?.008:.012;
+  const browR=spec.broad?.017:.012;
+  const brow=m.limb([hx+.036,hy+.068,hz+.166],[hx+.114,hy+.068+browTilt,hz+.140],browR,spec.hair,{end:browR*.75,sides:5}).name('brow');
+  m.mirror('x',brow);
+
+  const sclera=m.ball(.034,0xfffaf2,1).scale(1.16,.76,.48).at(hx+.074,hy+.018,hz+.164).name('eye-white');
+  m.mirror('x',sclera);
+  const iris=m.ball(.024,0x201a20,1).scale(.95,.98,.52).at(hx+.076,hy+.018,hz+.175).material('gem').name('eye-iris');
+  m.mirror('x',iris);
+  const glint=m.ball(.009,0xffffff,0).at(hx+.084,hy+.027,hz+.184).glow().name('eye-glint');
+  m.mirror('x',glint);
+  const lash=m.limb([hx+.044,hy+.036,hz+.170],[hx+.106,hy+.033,hz+.152],.009,0x1d171c,{end:.007,sides:4}).name('eyelash');
+  m.mirror('x',lash);
+
+  if(id==='sui'||id==='ge'||id==='xiu'){
+    const blush=m.ball(.028,0xea8b7a,0).scale(1.2,.55,.35).at(hx+.108,hy-.032,hz+.148).name('cheek-blush');
+    m.mirror('x',blush);
+  }
+
+  if(spec.smile){
+    m.box(.084,.026,.024,spec.lip,{bevel:.008}).at(hx,hy-.084,hz+.162).name('mouth');
+  }else{
+    m.box(.064,.018,.020,spec.lip,{bevel:.006}).at(hx,hy-.084,hz+.162).name('mouth');
+  }
+  return {head,hx,hy,hz};
+}
 
 export function driverModel(id:string){
   return defineModel('driver-'+id,m=>{
-    const [cloth,trim,hair,skin]=uniforms[id]??uniforms.sui!;
-    const hips=m.box(.48,.16,.42,modelsInk,{bevel:.05}).ground().name('lap');
-    const knee=m.ball(.12,modelsInk,1).scale(.88,.78,1.35).beside(hips,'front',{x:.155}).sink(.07).name('bent-knee');
-    m.mirror('x',knee);
-    const sash=m.taper(.28,.29,.12,id==='sui'?0xa63329:trim,10).scale(1,1,.82).on(hips).sink(.03).name('waist-sash');
-    const coat=m.taper(.28,.33,.38,cloth,10).scale(1,1,.82).on(sash).sink(.03).name('jacket');
-    // Cross-collar lapels & back kite harness strap
-    m.limb([-.18,.57,.12],[.08,.24,.19],.038,trim,{end:.024,sides:5}).name('crossed-collar-left');
-    m.limb([.18,.57,.12],[-.04,.34,.18],.034,modelsPaper,{end:.022,sides:5}).name('crossed-collar-right');
-    m.box(.15,.36,.07,trim,{bevel:.018}).turn(0,0,-28).beside(coat,'back',{y:.01}).sink(.05).name('cross-body-kite-strap');
-    const collar=m.taper(.26,.22,.095,id==='sui'?0x1d3949:trim,10).scale(1,1,.82).on(coat).sink(.035).name('collar');
-    const neck=m.prism(.095,.10,skin,10).on(collar,{z:.02}).sink(.04).name('neck');
+    const spec=driverSpecs[id]??driverSpecs.sui!;
+    const wScale=spec.broad?1.10:1.0;
 
-    // Smooth high-subdivision head with expressive brows, eyes, nose & smile
-    const head=m.ball(.238,skin,2).scale(.92,1.05,.93).on(neck,{z:.025}).sink(.045).name('face');
-    const [hx,hy,hz]=head.middle;
-    const ear=m.ball(.058,skin,1).scale(.55,1.0,.75).beside(head,'right',{y:-.01,z:-.02}).sink(.025).name('ear');
-    m.mirror('x',ear);
-    const nose=m.wedge(.066,.092,.075,0xcf895e,{ridge:'back'}).beside(head,'front',{y:-.018}).sink(.042).name('nose');
-    const brow=m.limb([hx+.036,hy+.068,hz+.205],[hx+.128,hy+.082,hz+.175],.018,id==='tong'?0xb5b2ac:hair,{end:.012,sides:6}).name('brow');
-    m.mirror('x',brow);
-    if(id!=='xiu'){
-      const sclera=m.ball(.038,0xfff8ee,1).scale(1.18,.78,.55).at(hx+.082,hy+.024,hz+.202).name('eye-white');
-      m.mirror('x',sclera);
-      const pupil=m.ball(.025,0x1d1718,1).scale(1,.95,.6).at(hx+.084,hy+.024,hz+.214).name('eye-iris');
-      m.mirror('x',pupil);
-    }
-    const mouth=m.box(.088,.024,.035,id==='lin'||id==='tong'||id==='ge'?0xfff2dc:0xb84a3c,{bevel:.008})
-      .at(hx,hy-.078,hz+.202).name('mouth');
-    void mouth;
+    // Seated hips, forward thighs & riding boots anchored on y = 0 inside the cockpit
+    const hips=m.box(.42*wScale,.14,.36,modelsInk,{bevel:.045}).ground().name('lap');
+    const thigh=m.limb([.135*wScale,.08,.08],[.155*wScale,.075,.34],.082,modelsInk,{end:.072,sides:8}).name('thigh');
+    m.mirror('x',thigh);
+    const boot=m.box(.125,.11,.19,0x362420,{bevel:.03}).ground().move(.155*wScale,0,.38).name('boot');
+    m.mirror('x',boot);
 
-    const cap=m.ball(.248,hair,2).scale(1.02,.76,1.0).on(head,{z:-.03}).sink(.19).name('hair');
-    m.prism(.236,.082,id==='lin'?0xc99c52:trim,12).scale(1,1,.94).on(cap).sink(.11).name('headband');
+    // Anatomically contoured waist-to-shoulder inner torso (slimmer waist, wider chest, sloped shoulders)
+    const torsoProfile:[number,number][]=[
+      [.165,0],[.158,.08],[.178,.17],[.212,.29],[.220,.37],[.186,.42],[.115,.445]
+    ];
+    const torso=m.lathe(torsoProfile,spec.tunic,12).scale(1.06*wScale,1,.70).at(0,.345,-.01).name('tunic');
+    void torso;
 
+    // Layered waist belt / sash sitting outside the waist
+    const sash=m.taper(.205*wScale,.195*wScale,.095,spec.sash,12).scale(1.06,1,.74).at(0,.175,-.01).name('waist-sash');
+    void sash;
+
+    // Neck
+    const neck=m.taper(.074,.068,.10,spec.skin,10).at(0,.585,.006).name('neck');
+    const {hx,hy,hz}=driverHead(m,neck.top-.035,spec,id);
+
+    // ———— Portrait-accurate character garments, hair & accessories ————
     switch(id){
       case 'yan': {
-        const bun=m.ball(.138,hair,2).on(cap,{x:-.02,z:-.09}).sink(.07).name('ink-bun');
-        m.box(.18,.11,.10,brass,{bevel:.02}).beside(bun,'right').sink(.07).material('metal').name('square-printing-clasp');
-        m.box(.34,.22,.075,0x2b4d66,{bevel:.02}).beside(coat,'front',{y:-.03}).sink(.05).name('printing-apron');
+        // Coral-vermilion inner V-collar + deep indigo artisan bib apron & shoulder straps
+        for(const s of [-1,1]){
+          m.limb([s*.115,.555,.065],[0,.425,.148],.028,0xc85535,{end:.024,sides:6}).name('coral-collar');
+          m.limb([s*.135,.555,.045],[s*.115,.435,.150],.026,0x1d3850,{end:.024,sides:6}).name('apron-strap');
+        }
+        m.box(.26,.25,.055,0x1d3850,{bevel:.018}).at(0,.315,.155).name('artisan-apron-bib');
+        m.box(.27,.038,.062,0x355f7e,{bevel:.01}).at(0,.225,.158).name('apron-wave-band');
+        // Sleek black hair + high bun + gold-rimmed square printing clasp + framing locks
+        backHairVolume(m,hx,hy,hz,spec.hair,.22,.96);
+        for(const s of [-1,1])m.limb([hx+s*.02,hy+.165,hz+.12],[hx+s*.155,hy+.075,hz+.095],.042,spec.hair,{end:.03,sides:6}).name('parted-bang');
+        const bun=m.ball(.115,spec.hair,1).scale(1.02,.88,1.02).at(hx,hy+.255,hz-.045).name('high-bun');
+        m.prism(.108,.044,0xc89a48,12).at(hx,hy+.198,hz-.045).material('metal').name('bun-gold-ring');
+        m.box(.095,.085,.055,brass,{bevel:.014}).beside(bun,'right',{y:.01}).sink(.035).material('metal').name('square-clasp');
         break;
       }
       case 'lin': {
-        const fan=m.prism(.145,.075,trim,10).turn(0,0,90).beside(head,'right',{y:.015}).sink(.05).name('bamboo-ear-fan');
-        m.mirror('x',fan);
-        for(const a of [-56,-28,0,28,56]){
-          const slat=m.box(.022,.22,.022,0x8d5826).turn(a,0,0).beside(fan,'right').sink(.012).name('fan-weave');
-          m.mirror('x',slat);
+        // Cream inner cross-collar + bamboo-teal sleeveless vest lapels
+        for(const s of [-1,1]){
+          m.limb([s*.105,.555,.075],[0,.415,.152],.028,0xeae0c8,{end:.024,sides:6}).name('cream-inner-collar');
+          m.limb([s*.155,.54,.075],[s*.045,.24,.155],.034,0x22464e,{end:.028,sides:6}).name('teal-vest-lapel');
+          m.limb([s*.158,.525,.105],[s*.055,.26,.176],.015,0xc8a454,{end:.012,sides:5}).name('bamboo-trim');
+        }
+        // Spiky tousled dark hair poking above a knotted golden forehead headband + woven circular ear guards
+        backHairVolume(m,hx,hy,hz,spec.hair,.18,1.02);
+        m.prism(.204,.062,0xe4a23a,14).scale(.98,1,.94).at(hx,hy+.115,hz+.002).name('gold-headband');
+        // Dynamic hair spikes fanning upward & outward above the headband
+        const spikes:[V3,V3][]=[
+          [[hx,hy+.14,hz+.12],[hx+.02,hy+.26,hz+.17]],
+          [[hx-.07,hy+.14,hz+.11],[hx-.14,hy+.25,hz+.15]],
+          [[hx+.07,hy+.14,hz+.11],[hx+.15,hy+.24,hz+.14]],
+          [[hx-.13,hy+.13,hz+.02],[hx-.24,hy+.22,hz-.02]],
+          [[hx+.13,hy+.13,hz+.02],[hx+.24,hy+.22,hz-.02]],
+          [[hx,hy+.16,hz-.02],[hx,hy+.30,hz-.06]],
+          [[hx-.08,hy+.14,hz-.10],[hx-.16,hy+.25,hz-.19]],
+          [[hx+.08,hy+.14,hz-.10],[hx+.16,hy+.25,hz-.19]]
+        ];
+        for(const [a,b] of spikes)m.limb(a,b,.044,spec.hair,{end:.010,sides:5}).name('hair-spike');
+        // Fluttering golden headband knot tails on the +X side
+        m.limb([hx+.18,hy+.10,hz-.04],[hx+.30,hy+.02,hz-.14],.030,0xe4a23a,{end:.012,sides:5}).name('band-tail-a');
+        m.limb([hx+.17,hy+.09,hz-.07],[hx+.27,hy-.04,hz-.18],.024,0xc98828,{end:.010,sides:5}).name('band-tail-b');
+        // Twin woven circular straw-gold ear guards
+        for(const s of [-1,1]){
+          const guard=m.prism(.085,.046,0xc89848,12).turn(0,0,90).at(hx+s*.195,hy+.005,hz-.015).name('ear-guard');
+          m.prism(.042,.056,0x8a5c28,8).turn(0,0,90).at(hx+s*.200,hy+.005,hz-.015).name('ear-guard-hub');
+          void guard;
         }
         break;
       }
       case 'tong': {
-        m.taper(.38,.24,.18,0xdf6a2e,10).scale(1,1,.85).on(coat).sink(.12).name('copper-shoulder-cape');
-        for(const [cx,cz] of [[-.14,-.05],[0,-.07],[.14,-.05],[-.18,.02],[.18,.02]])
-          m.ball(.098,hair,1).on(cap,{x:cx,z:cz}).sink(.075).name('silver-wave');
-        m.box(.14,.065,.06,hair,{bevel:.02}).at(hx,hy-.115,hz+.195).name('silver-beard');
+        // Horizontal traditional Tang frog closures visible below the vermilion shoulder cape
+        for(const fy of [.35,.26])m.box(.12,.018,.038,0x8a6e4c,{bevel:.005}).at(0,fy,.140).name('tang-frog');
+        // Vibrant vermilion-orange silk shoulder cape knotted at the front collarbone with two gold-tasseled cords
+        m.taper(.31,.215,.16,0xdc5822,12).scale(1.12,1,.78).at(0,.495,-.025).name('vermilion-cape');
+        m.box(.38,.26,.085,0xc94a1b,{bevel:.035}).turn(12,0,0).at(0,.345,-.165).name('cape-back-drape');
+        m.ball(.064,0xec6a2c,1).scale(1.25,.85,.80).at(0,.515,.155).name('cape-front-knot');
+        for(const s of [-1,1]){
+          m.limb([s*.03,.50,.165],[s*.095,.36,.175],.018,0xf2b858,{end:.014,sides:5}).name('cape-cord');
+          m.taper(.026,.014,.06,0xdc5822,6).at(s*.10,.33,.178).name('cape-tassel');
+        }
+        // Full swept silver-white hair + connected jawline beard & mustache
+        backHairVolume(m,hx,hy,hz,spec.hair,.24,1.08);
+        for(const [a,b] of [
+          [[hx,hy+.18,hz+.08],[hx-.04,hy+.23,hz-.06]],
+          [[hx-.08,hy+.16,hz+.09],[hx-.21,hy+.18,hz-.04]],
+          [[hx+.08,hy+.16,hz+.09],[hx+.21,hy+.18,hz-.04]],
+          [[hx-.15,hy+.08,hz+.06],[hx-.22,hy+.02,hz-.07]],
+          [[hx+.15,hy+.08,hz+.06],[hx+.22,hy+.02,hz-.07]]
+        ] as [V3,V3][])m.limb(a,b,.052,spec.hair,{end:.022,sides:6}).name('silver-lock');
+        // Sculpted full silver beard & mustache framing the joyful smile
+        m.taper(.145,.175,.115,0xdcded8,12).scale(.96,1,.76).at(hx,hy-.135,hz+.052).name('silver-beard');
+        for(const s of [-1,1])m.limb([hx,hy-.056,hz+.176],[hx+s*.085,hy-.072,hz+.158],.024,0xe8eae6,{end:.016,sides:5}).name('silver-mustache');
         break;
       }
       case 'xiu': {
-        const goggle=m.prism(.072,.055,brass,10).turn(90,0,0).at(hx+.080,hy+.088,hz+.176).material('metal').name('goggle-rim');
-        m.mirror('x',goggle);
-        const lens=m.prism(.056,.058,0x497380,10).turn(90,0,0).at(hx+.080,hy+.088,hz+.184).material('gem').name('crescent-lens');
-        m.mirror('x',lens);
-        const eye=m.ball(.026,0x23151c,1).at(hx+.082,hy+.024,hz+.206).name('eye');
-        m.mirror('x',eye);
-        for(let b=0;b<4;b++)
-          m.ball(.080-.01*b,hair,1).at(hx-.17-.018*b,hy-.03-.088*b,hz-.04+.02*b).name('braid-'+b);
+        // Standing burgundy Mandarin collar + crossed cream-white kite harness straps & brass chest buckle
+        m.prism(.11,.065,0x8a2432,12).at(0,.565,.006).name('mandarin-collar');
+        m.limb([-.155,.545,.075],[.145,.215,.152],.026,0xecdec4,{end:.026,sides:5}).name('harness-strap-a');
+        m.limb([.155,.545,.075],[-.145,.215,.152],.026,0xecdec4,{end:.026,sides:5}).name('harness-strap-b');
+        m.box(.065,.065,.038,brass,{bevel:.01}).at(0,.39,.168).material('metal').name('harness-buckle');
+        // Plum-auburn flowing hair + thick braided plait draped forward over her right (+X) shoulder with cream ribbon bow
+        backHairVolume(m,hx,hy,hz,spec.hair,.24,1.02);
+        for(const s of [-1,1])m.limb([hx+s*.02,hy+.16,hz+.11],[hx+s*.16,hy+.05,hz+.09],.042,spec.hair,{end:.026,sides:6}).name('swept-bang');
+        for(let b=0;b<5;b++){
+          m.ball(.064-.004*b,spec.hair,1).scale(1.0,.90,.95)
+            .at(hx+.175-.014*b,hy-.05-.066*b,hz+.04+.024*b).name('front-braid-'+b);
+        }
+        m.box(.065,.035,.045,0xecdec4,{bevel:.008}).at(hx+.122,hy-.33,hz+.138).name('braid-ribbon');
+        // Signature brass aviator goggles worn high on her forehead
+        m.prism(.202,.042,0x4a2a24,14).scale(.98,1,.94).at(hx,hy+.132,hz-.008).name('goggle-strap');
+        for(const s of [-1,1]){
+          m.prism(.062,.052,brass,10).turn(82,0,0).at(hx+s*.074,hy+.140,hz+.152).material('metal').name('goggle-rim');
+          m.prism(.046,.060,0x3d737e,10).turn(82,0,0).at(hx+s*.074,hy+.140,hz+.157).material('gem').name('goggle-lens');
+        }
+        m.box(.045,.022,.030,brass).at(hx,hy+.140,hz+.165).material('metal').name('goggle-bridge');
         break;
       }
       case 'ge': {
-        const knot=m.ball(.135,hair,2).on(cap,{x:.155,z:-.05}).sink(.07).name('twin-knot');
-        m.mirror('x',knot);
-        const ribbon=m.limb([.20,.88,-.02],[.31,.64,-.08],.032,0xe46d64,{end:.014,sides:5}).name('bun-ribbon');
-        m.mirror('x',ribbon);
+        // Gold-trimmed inner cross-collar + indigo-blue floral pinafore apron with straps & front bib
+        for(const s of [-1,1]){
+          m.limb([s*.105,.555,.075],[0,.430,.150],.025,0xf0bc66,{end:.022,sides:5}).name('gold-collar');
+          m.limb([s*.135,.55,.055],[s*.115,.435,.150],.025,0x2c4e68,{end:.024,sides:5}).name('pinafore-strap');
+        }
+        m.box(.26,.25,.055,0x2c4e68,{bevel:.018}).at(0,.315,.155).name('indigo-pinafore');
+        for(const [fx,fy] of [[-.065,.365],[.065,.345],[0,.275],[-.055,.235],[.065,.245]] as const){
+          m.ball(.016,0xf2e8d8,0).at(fx,fy,.185).name('floral-dot');
+        }
+        // Dark brown hair + straight soft bangs + high twin side buns tied with fluttering coral-pink ribbons
+        backHairVolume(m,hx,hy,hz,spec.hair,.20,.98);
+        m.box(.24,.065,.055,spec.hair,{bevel:.022}).at(hx,hy+.142,hz+.130).name('front-bangs');
+        for(const s of [-1,1]){
+          const bun=m.ball(.112,spec.hair,1).at(hx+s*.175,hy+.195,hz-.035).name('twin-bun');
+          m.prism(.092,.038,0xe87676,10).turn(0,0,s*-36).at(hx+s*.148,hy+.162,hz-.032).name('bun-ribbon-wrap');
+          m.limb([hx+s*.21,hy+.16,hz-.04],[hx+s*.31,hy-.02,hz-.11],.026,0xe87676,{end:.012,sides:5}).name('ribbon-tail');
+          void bun;
+        }
         break;
       }
       case 'lu': {
-        const crown=m.box(.24,.17,.16,0xa86838,{bevel:.025}).on(cap,{z:.01}).sink(.06).name('comb-crown');
-        for(const x of [-.08,-.04,0,.04,.08])
-          m.box(.018,.13,.17,brass).on(crown,{x}).sink(.11).material('metal').name('comb-tooth');
-        m.box(.15,.05,.055,hair,{bevel:.015}).at(hx,hy-.11,hz+.195).name('beard');
+        // Riveted reddish-brown leather cuirass with bronze trim & prominent 8-spoked golden wheel chest emblem
+        m.box(.32,.29,.065,0x8e3820,{bevel:.026}).at(0,.375,.142).name('cuirass-plate');
+        for(const s of [-1,1]){
+          m.box(.095,.055,.22,bronze,{bevel:.016}).at(s*.185,.545,-.005).material('metal').name('shoulder-pauldron');
+          for(const ry of [.46,.28])m.ball(.016,brass,0).at(s*.125,ry,.178).material('metal').name('cuirass-rivet');
+        }
+        // Iconic spoked wheel emblem on chest
+        m.prism(.082,.024,brass,12).turn(90,0,0).at(0,.385,.178).material('metal').name('wheel-emblem-ring');
+        m.prism(.030,.032,0x78321c,8).turn(90,0,0).at(0,.385,.180).name('wheel-emblem-hub');
+        for(let k=0;k<4;k++)m.box(.016,.15,.028,brass).turn(0,0,k*45).at(0,.385,.181).material('metal').name('wheel-emblem-spoke');
+        // Dark hair + tan-ochre forehead headband + carved toothed wood-and-brass comb crown + thick mustache & beard
+        backHairVolume(m,hx,hy,hz,spec.hair,.20,1.02);
+        m.prism(.202,.058,0xb8864c,14).scale(.98,1,.94).at(hx,hy+.115,hz+.002).name('tan-headband');
+        m.limb([hx+.18,hy+.09,hz-.05],[hx+.28,hy+.01,hz-.15],.028,0xb8864c,{end:.012,sides:5}).name('headband-tail');
+        const knot=m.ball(.105,spec.hair,1).at(hx,hy+.235,hz-.03).name('topknot');
+        const crown=m.box(.18,.13,.11,0x9e6338,{bevel:.022}).on(knot,{z:.01}).sink(.055).name('comb-crown');
+        for(const tx of [-.06,-.03,0,.03,.06])m.box(.014,.11,.125,brass).on(crown,{x:tx}).sink(.09).material('metal').name('comb-tooth');
+        m.taper(.140,.172,.11,spec.hair,12).scale(.95,1,.76).at(hx,hy-.135,hz+.052).name('full-beard');
+        for(const s of [-1,1])m.limb([hx,hy-.055,hz+.176],[hx+s*.090,hy-.072,hz+.156],.024,spec.hair,{end:.015,sides:5}).name('mustache');
         break;
       }
       case 'cen': {
-        const brim=m.cone(.44,.19,0xc79a5e,14).on(cap,{z:.01}).sink(.08).name('reed-hat');
-        m.prism(.44,.028,0x8f6639,14).under(brim).sink(.02).name('reed-brim');
-        m.ball(.082,hair,1).on(brim).sink(.04).name('topknot');
-        m.taper(.39,.23,.21,0x4e8983,10).scale(1,1,.82).on(coat,{z:-.03}).sink(.14).name('wind-cape');
+        // Sea-teal wave cloak draped asymmetrically across shoulders & back, knotted at right (+X) shoulder with golden reed stalks
+        m.taper(.31,.215,.16,0x4e8080,12).scale(1.10,1,.80).at(0,.495,-.02).name('teal-cloak');
+        m.box(.38,.27,.08,0x3f6d6e,{bevel:.035}).turn(12,0,0).at(0,.34,-.16).name('cloak-back-fold');
+        m.ball(.052,0xd8ae62,1).at(.13,.515,.125).name('cloak-knot');
+        for(const [dx,dz] of [[.14,.09],[.18,.07],[.11,.06]] as const){
+          m.limb([dx,.49,dz],[dx+.11,.66,dz-.04],.014,0xe4be62,{end:.006,sides:5}).name('shoulder-reed');
+        }
+        // Shaggy dark hair under a wide woven bamboo conical hat (douli) tilted slightly back so his face reads clearly
+        backHairVolume(m,hx,hy,hz,spec.hair,.22,1.02);
+        for(const s of [-1,1])m.limb([hx+s*.03,hy+.13,hz+.13],[hx+s*.13,hy+.06,hz+.14],.032,spec.hair,{end:.018,sides:5}).name('shaggy-bang');
+        const hat=m.cone(.42,.18,0xc99c5e,16).turn(-16,0,0).at(hx,hy+.235,hz-.042).name('bamboo-douli');
+        m.prism(.42,.024,0x8c6234,16).turn(-16,0,0).at(hx,hy+.152,hz-.020).name('douli-rim');
+        m.ball(.055,0x6e4b28,1).on(hat).sink(.028).name('douli-crown');
+        // Subtle mustache & chin goatee
+        m.box(.085,.020,.025,spec.hair,{bevel:.006}).at(hx,hy-.062,hz+.168).name('thin-mustache');
+        m.box(.052,.038,.032,spec.hair,{bevel:.010}).at(hx,hy-.138,hz+.148).name('chin-goatee');
         break;
       }
       default: {
-        // Suilan: folded amber kerchief + trailing ribbons + collar goggles
-        const kerchief=m.wedge(.44,.19,.40,0xf2aa3c,{ridge:'back'}).on(cap,{z:-.01}).sink(.08).name('folded-kerchief');
-        m.limb([-.14,.86,-.12],[-.32,.64,-.24],.052,0xf2aa3c,{end:.020,sides:5}).name('kerchief-tail-a');
-        m.limb([-.10,.84,-.14],[-.24,.60,-.28],.044,0xd28524,{end:.018,sides:5}).name('kerchief-tail-b');
-        m.wedge(.18,.09,.18,0xffe296,{ridge:'back'}).on(kerchief,{z:.07}).sink(.06).name('kerchief-fold');
-        const goggle=m.prism(.052,.048,brass,8).turn(90,0,0).beside(collar,'front',{x:.058,y:-.01}).sink(.024).material('metal').name('neck-goggle');
-        m.mirror('x',goggle);
+        // Suilan (sui): open burnt-orange vest over slate-blue tunic + cream front lapels + gold hem + neck goggles + tied amber kerchief!
+        for(const s of [-1,1]){
+          m.box(.125,.31,.11,0xdd5828,{bevel:.03}).at(s*.155,.365,.095).name('orange-vest-front');
+          m.box(.038,.30,.04,0xecd8b6,{bevel:.01}).at(s*.098,.365,.152).name('vest-cream-lapel');
+          m.box(.13,.042,.12,0xf0b848,{bevel:.01}).at(s*.155,.225,.098).name('vest-gold-hem');
+        }
+        m.box(.38,.31,.085,0xdd5828,{bevel:.035}).at(0,.37,-.148).name('orange-vest-back');
+        // Prominent brass wind goggles resting right around her neck/collar
+        m.prism(.142,.038,0x5a3224,12).at(0,.545,.01).name('neck-goggle-strap');
+        for(const s of [-1,1]){
+          m.prism(.054,.048,brass,10).turn(72,0,0).at(s*.060,.532,.142).material('metal').name('neck-goggle-rim');
+          m.prism(.040,.054,0x2e5864,10).turn(72,0,0).at(s*.060,.532,.148).material('gem').name('neck-goggle-lens');
+        }
+        // Dark espresso hair with parted bangs + golden-amber wrapped kerchief & twin fluttering tails on +X (viewer's left, matching portrait!)
+        backHairVolume(m,hx,hy,hz,spec.hair,.21,1.0);
+        for(const s of [-1,1])m.limb([hx+s*.02,hy+.145,hz+.125],[hx+s*.155,hy+.055,hz+.105],.034,spec.hair,{end:.022,sides:5}).name('parted-bang');
+        const wrap=m.ball(.214,0xefa636,1).scale(1.04,.78,.90).at(hx,hy+.112,hz-.040).name('amber-kerchief');
+        m.prism(.208,.048,0xd98a22,12).turn(-14,0,0).at(hx,hy+.135,hz-.004).name('kerchief-fold-band');
+        m.ball(.064,0xefa636,1).at(hx+.205,hy+.045,hz-.055).name('kerchief-knot');
+        m.limb([hx+.21,hy+.04,hz-.06],[hx+.36,hy-.11,hz-.16],.044,0xefa636,{end:.016,sides:5}).name('kerchief-tail-a');
+        m.limb([hx+.20,hy+.02,hz-.08],[hx+.32,hy-.18,hz-.20],.036,0xd48520,{end:.014,sides:5}).name('kerchief-tail-b');
+        void wrap;
       }
     }
 
-    // Articulated shoulders, elbows & forearms reaching forward to grip the steering wheel rim at (±0.225, 0.38, 0.33)!
-    const shoulder=m.ball(.088,cloth,1).at(.22,.48,.02).name('shoulder');
+    // Articulated shoulders, sleeves, bracers & hands positioned cleanly onto the steering wheel rim at (±0.225, 0.42, 0.34)
+    const shoulder=m.ball(.078,spec.sleeve,1).at(.21*wScale,.475,.01).name('shoulder');
     m.mirror('x',shoulder);
-    const upper=m.limb([.22,.48,.02],[.27,.36,.16],.078,cloth,{end:.066,sides:8}).name('upper-arm');
+    const upper=m.limb([.21*wScale,.475,.01],[.265*wScale,.385,.155],.068,spec.sleeve,{end:.056,sides:8}).name('upper-arm');
     m.mirror('x',upper);
-    const sleeveColor=id==='lin'||id==='lu'?modelsPaper:id==='ge'?0xe5988c:cloth;
-    const forearm=m.limb([.27,.36,.16],[.225,.38,.32],.068,sleeveColor,{end:.054,sides:8}).name('driving-cuff');
+    const forearm=m.limb([.265*wScale,.385,.155],[.228,.418,.325],.056,spec.forearm,{end:.046,sides:8}).name('forearm');
     m.mirror('x',forearm);
-    const bracer=m.limb([.245,.37,.23],[.228,.38,.30],.062,trim,{end:.056,sides:8}).name('wrist-bracer');
+    const bracer=m.limb([.248,.402,.235],[.232,.416,.305],.054,spec.bracer,{end:.050,sides:8}).name('wrist-bracer');
     m.mirror('x',bracer);
-    const hand=m.ball(.058,skin,1).at(.222,.38,.33).name('glove');
+    const hand=m.ball(.048,spec.skin,1).at(.225,.420,.340).name('hand');
     m.mirror('x',hand);
   });
 }
