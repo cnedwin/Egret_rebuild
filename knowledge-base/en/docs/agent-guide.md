@@ -49,6 +49,31 @@ The preview prints its verified build's SHA-256 and saves `preview-qr.png` in th
 
 On November 26, 2026, Windows Chromium ran the example on WebGL2. Revision 0 returned `PLAYTEST_SIGNAL_COLOR_INVALID` at the first tap. After a transaction changed only the beacon entity, the same scenario checked the lit beacon, an unlit second round and the lit beacon again at revision 1. On a Galaxy Z Fold7, Chrome 157 decoded the saved QR image, loaded the build over USB port forwarding and completed the three steps with automated touch. All four phone build files matched the desktop manifest `32f455a0537a043d40012f9a6658cd7889b8d345f6e815c9ea66e198d6b72c6f`. The Wi-Fi test decoded the QR but Chrome failed to open the page. For USB testing on an Android device authorized for debugging, start the preview on `127.0.0.1`, then use `adb -s <serial> reverse tcp:<port> tcp:<port>` with the printed port. Remove that forwarding rule when the test ends.
 
+### Check recovery, pictures and heap across chapters
+
+Use these opt-in checks in a trusted `verify --play` script or an `agent-playtest` scenario. In a staged scenario, keep the three required checkpoints first. The example assumes game-specific helpers to operate controls and wait for the named screen. Supply `reviewedPng` as approved PNG bytes, for example a `Buffer` decoded from an embedded base64 string. Choose thresholds from runs of your own game.
+
+```js
+export const heapBudget = { minSamples: 3, maxBytes: 128 * 2 ** 20, growthBytes: 16 * 2 ** 20 };
+
+export default async function (player) {
+  await player.checkpoint('chapter-1', { heap: true });
+  await player.withNetwork({ path: 'maps/2.glb', delayMs: 500 }, () => enterChapter(player, 2));
+  await player.checkpoint('chapter-2', { heap: true });
+  await player.withNetwork({ path: 'maps/3.glb', status: 503 }, async () => {
+    await openGate(player);
+    await expectRetryButton(player);
+  });
+  await retryAndEnter(player, 3);
+  await player.checkpoint('chapter-3', { heap: true, baseline: reviewedPng, maxChanged: 0.01 });
+}
+```
+
+- `withNetwork` affects local, non-navigation GETs during the awaited action. Match a page-relative path including its query, or omit `path` for all such requests. Add 1–30000 ms of real delay, return a 400–599 status, or use `offline: true` to abort requests. This simulates resource faults, leaving device connectivity and bandwidth unchanged. Await the game's response inside the action. Scenarios cannot overlap. The policy resets even on exceptions. Each scenario must match a request. After an injected failure, operate the game's retry and wait for a completed 2xx response at the same path and query. Genuine errors and external requests still fail verification.
+- `checkpoint(name)` alone remains synchronous. Await each checkpoint with options. Compare a stable viewport at the same dimensions. A pixel counts when its summed absolute RGB change exceeds 36. `maxChanged` permits a fraction from 0 (default) to 1. The verifier saves the actual PNG and leaves the reviewed image untouched.
+- For `heap: true`, use unique names in one document. After each chapter settles, Chromium collects garbage and reports retained JavaScript heap bytes. An optional `heapBudget` requires at least two samples. `maxBytes` limits the highest reading and `growthBytes` limits its increase over the first. Measure frame timing separately because collection and screenshots can stall a frame. Assess GPU and device memory on hardware.
+- Read `checks.played.network`, `comparisons` and `heap` in the verification report. In the staged playtest report they are under `verification.checks.played`.
+
 ## What a developer's agent reads
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) gives an agent four ways in: create a first 2D interaction, start a 3D scene, work on an existing game, or investigate an error. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:

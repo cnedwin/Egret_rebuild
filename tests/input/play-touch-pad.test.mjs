@@ -245,3 +245,25 @@ test('trace admission bounds playback and rejects an invalid contact sequence', 
     assert.throws(() => replayPlayTouchTrace({ ...trace, settings: { radius: 0 } }));
     assert.throws(() => replayPlayTouchTrace({ ...trace, steps: Array(65537).fill({ kind: 'read' }) }));
   }));
+
+test('a single suspended contact releases its button only, a global suspension retires the entire pad', () =>
+  fixture(({ input, pad, finger }) => {
+    const finish = pad.record();
+    const thumb = finger(-104, 190);
+    thumb.move(260);
+    finger(-103, 790);
+    const skill = input.contacts.find(c => c.session.pointerId === -103);
+    input.cancel(skill.session, 'suspended');
+    const held = pad.read();
+    assert.equal(held.x, 1);
+    assert.deepEqual(held.held, []);
+    assert.deepEqual(held.pressed, []);
+    finger(-103, 790);
+    input.setInteractive(false);
+    const stopped = pad.read();
+    assert.equal(stopped.x, 0);
+    assert.deepEqual(stopped.held, []);
+    assert.deepEqual(stopped.pressed, []);
+    input.setInteractive(true);
+    assert.deepEqual(replayPlayTouchTrace(finish()), [held, stopped]);
+  }));

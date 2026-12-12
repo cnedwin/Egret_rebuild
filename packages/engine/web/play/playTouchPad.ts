@@ -183,20 +183,28 @@ function reducer(settings: PadSettings) {
     }
   }
   function finish(s: TouchStep): void {
-    if (s.kind === 'cancel') {
-      // Batch cancellation can arrive after an unconsumed tap or zoom. Retire those edges too.
-      if (s.reason && cancelledTogether.has(s.reason)) {
-        clear(false);
-        return;
-      }
-      pressed.delete(s.id);
-    }
+    if (s.kind === 'cancel') pressed.delete(s.id);
     held.delete(s.id);
     if (candidate?.id === s.id) candidate = undefined;
     if (field?.id === s.id || pair?.id === s.id) rebase();
     if (owner?.id === s.id) {
       owner = candidate;
       candidate = undefined;
+    }
+    // A reason such as 'suspended' is valid for a single contact too. Only the final cancellation
+    // of a group can retire unrelated unconsumed edges and zoom.
+    if (
+      s.kind === 'cancel' &&
+      s.reason &&
+      cancelledTogether.has(s.reason) &&
+      !owner &&
+      !candidate &&
+      !field &&
+      !pair &&
+      !held.size
+    ) {
+      pressed.clear();
+      scale = 1;
     }
   }
   function read(): PlayTouchFrame {
