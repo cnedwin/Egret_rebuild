@@ -2,26 +2,47 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Egret Game Server is a proposed open-source multiplayer server for developers who want to host their own games. The goal is to write the rules in TypeScript, play from several perspectives in [Egret Wing](../Wing/README.md) and deploy the same game package to a cluster you control.
+**Source preview 0.1.0.** Run a four-player buzzer quiz or a two-player dribbling game with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
-**Design stage.** This directory contains the v1.0 proposal and acceptance plan. Implementation starts at M0. There is no EGS binary, client package or runnable CLI yet.
+[Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Nakama review](docs/nakama.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
-[Product and architecture](docs/design.md) · [Milestones and acceptance](MILESTONES.md)
+## Play the first match
 
-## The first match
+Use Node.js 26.7.0 and Rust 1.100.0 with Cargo and a native linker. Run the POSIX shell examples from the repository root. The first build fetches the [locked crates](Cargo.lock). The bundled [Egret 2D module](../Wing/vendor/egret2d/README.md) lets the CLI preview run without installing Wing or npm packages.
 
-Two people join a four-player buzzer quiz. Bots take the open seats. A spectator sees the question and the score. The server keeps the answer private. If two players buzz at once, the server grants one the right to answer. Replaying the same inputs must produce the same decision, even if a player reconnects and retries a command.
+~~~sh
+unset EGS_SECRET EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
+cargo build --locked --manifest-path GameServer/Cargo.toml
+export EGS_BIN="$PWD/work/cargo-target/debug/egs"
+lab="$(mktemp -d)"
+"$EGS_BIN" new "$lab/quiz" --template buzzer
+"$EGS_BIN" --project "$lab/quiz" dev --port 0 --record-dir "$lab/replays"
+~~~
 
-That example drives three design questions.
+Open the three URLs under `links` in separate tabs. Wait for both players, then start from `p1`. Buzz before selecting the sum. Two bots occupy the remaining seats. The spectator can watch the score. First to five wins. Use the connection button to try a disconnect and rejoin. Keep the full links private. Each fragment grants access to one seat for an hour and is removed from the address bar on load. Reopen the original invitation to reload a page. Close the tabs and stop the host with Ctrl+C.
 
-| Question | Where to look in the [design](docs/design.md) |
-| --- | --- |
-| What can a developer edit and export? | Sections 01–03 cover the client, rules, bots and tests, with a workflow for Wing and the CLI. |
-| Who can see and change the game state? | Sections 04–07 describe the Rust host, isolated TypeScript rules, per-seat views and AI decisions. |
-| What survives a node failure? | Sections 08–10 define turn-based receipts, real-time snapshots, settlement and release criteria. |
+For cooperative dribbling, run `"$EGS_BIN" dev --game dribble --port 0`. Hold the right arrow or the touch control in either player view. The server combines both directions every 50 ms. A bot takes over an absent player after a one-second grace period. A returning player regains control.
 
-## Start a review
+## Edit, reproduce and export
 
-For the first implementation, review the [M0 replay and privacy checks](MILESTONES.md#m0) alongside the quiz example in section 07. Section 11 records the reference versions and sources. The proposal uses [Egret Engine 7.2.2 and Wing 1.0.3](https://github.com/cnedwin/Egret_rebuild/tree/fd7c595da9c1174bf937f5034d2793e014cc0858) as its baseline. EGS integration is planned.
+~~~sh
+"$EGS_BIN" --project "$lab/quiz" test --seed 42 --record "$lab/quiz.egs"
+"$EGS_BIN" --project "$lab/quiz" replay "$lab/quiz.egs"
+node --test "$lab/quiz/rules/tests/rules.test.mjs"
+"$EGS_BIN" --project "$lab/quiz" build --output "$lab/package"
+"$EGS_BIN" --project "$lab/package" dev --port 0
+~~~
 
-[Contribution guide](../CONTRIBUTING.md) · [Documentation license](../LICENSE)
+Edit `game.json` and [the rules](rules/index.ts) in the copy. For example, deliberately give a wrong answer during a recorded match. Change `lockOnWrong` to `true`, then run `replay <recording> --compare` on that match. The comparison uses the original seed and times with the current rules and settings. It stops at the first changed seat view, domain event or rejected input. Ordinary replay requires the original rule bundle and checks the complete state and all seat hashes. It performs no live inference or payout. Recordings contain private inputs. Store them outside the public directory. A replay validates the recorded prefix and cannot attest to the origin or completeness of a file.
+
+The build writes only to a new directory. It copies seven explicit browser files under `public/`, keeps rules and configuration outside it and hashes the package files in `manifest.json`. The host checks these hashes on load. Retain the package and its digest separately for rollback. Check all public source changes before distributing them. A file allowlist cannot prevent an author from putting private data into a public script. Only run trusted games. The restricted Node worker and input limits do not provide isolation for hostile code.
+
+## Run and recover
+
+- `dev` binds to loopback. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.
+- `serve` requires distinct `EGS_SECRET` and `EGS_ADMIN_KEY` values of at least 32 bytes. Generate random keys and keep them outside the project. An authenticated `POST /v1/rooms` issues invitations. The first admitted client creates the room. Use a unique room ID per match and a new ID for a rematch. `GET /healthz` reports process and game identity. It does not probe the database. Here `buildHash` identifies the game, configuration, seed and rules. The manifest’s `buildHash` covers all listed package files. Verify both when rolling out a version.
+- With PostgreSQL, the owner commits a complete snapshot and event at every accepted transition, including real-time steps. A change of ownership increments the epoch. Original successful receipts and gameplay refusals survive takeover. The preview limits accepted player commands to 4,096 per match and stored refusals to 1,024 per player. A full refusal budget blocks new commands from that seat. Each room accepts two players and up to 62 spectators. The node admits up to 64 rooms and 512 sockets, including forwarded connections.
+- Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
+- The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.
+
+The preview covers two templates and local development. Independent onboarding, production hardening, high-availability database failover, live model evaluation and binary distribution review remain release work.

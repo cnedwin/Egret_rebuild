@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "game": "buzzer",
+  "config": {
+    "targetScore": 5,
+    "questionMs": 10000,
+    "lockOnWrong": false,
+    "botDelayMs": 4000
+  }
+}

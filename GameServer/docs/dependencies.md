@@ -1,0 +1,103 @@
+# Egret Game Server dependency and license inventory
+
+English | [简体中文](dependencies.zh-CN.md) · [Project](../README.md) · [Models and WebAssembly](compute-and-models.md)
+
+**Source review on 12 December 2026.** The two first-party crates are `egret-game-server` 0.1.0 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules have no npm dependencies. [Nakama v3.42.0](nakama.md) is an architecture reference, outside both dependency graphs.
+
+## Rust packages
+
+The inventory covers [the server manifest](../Cargo.toml) with [its lockfile](../Cargo.lock) and [the optional compute manifest](../compute/Cargo.toml) with [its lockfile](../compute/Cargo.lock). The server starts a Node.js worker. The separate compute host uses Wasmtime. The example [WebAssembly guest](../compute/guest.rs) builds directly with `rustc` using `core` and has no Cargo dependencies of its own.
+
+| Scope | Direct | Transitive | Total external package IDs | Lockfile SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Server | 14 | 208 | 222 | `b9d016255d26d20d038d94574cbd66a0252e6061d7ead37960ffa0e31e4e772c` |
+| Compute | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
+
+All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 15 distinct direct dependencies also had license files in the downloaded source.
+
+### Direct versions
+
+The package links identify the exact registry releases. The source column records the repository declared by the downloaded manifest. A repository link alone does not identify the archived bytes.
+
+| Registry package | Version | Used by | Declared license | Upstream source |
+| --- | --- | --- | --- | --- |
+| [anyhow](https://crates.io/crates/anyhow/1.0.105) | `1.0.105` | Server + Compute | `MIT OR Apache-2.0` | [dtolnay/anyhow](https://github.com/dtolnay/anyhow) |
+| [axum](https://crates.io/crates/axum/0.8.9) | `0.8.9` | Server | `MIT` | [tokio-rs/axum](https://github.com/tokio-rs/axum) |
+| [clap](https://crates.io/crates/clap/4.6.10) | `4.6.10` | Server | `MIT OR Apache-2.0` | [clap-rs/clap](https://github.com/clap-rs/clap) |
+| [futures-util](https://crates.io/crates/futures-util/0.3.34) | `0.3.34` | Server | `MIT OR Apache-2.0` | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
+| [hmac](https://crates.io/crates/hmac/0.12.1) | `0.12.1` | Server | `MIT OR Apache-2.0` | [RustCrypto/MACs](https://github.com/RustCrypto/MACs) |
+| [rand](https://crates.io/crates/rand/0.9.5) | `0.9.5` | Server | `MIT OR Apache-2.0` | [rust-random/rand](https://github.com/rust-random/rand) |
+| [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | Server | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
+| [serde](https://crates.io/crates/serde/1.0.230) | `1.0.230` | Server | `MIT OR Apache-2.0` | [serde-rs/serde](https://github.com/serde-rs/serde) |
+| [serde_json](https://crates.io/crates/serde_json/1.0.157) | `1.0.157` | Server + Compute | `MIT OR Apache-2.0` | [serde-rs/json](https://github.com/serde-rs/json) |
+| [sha2](https://crates.io/crates/sha2/0.10.9) | `0.10.9` | Server + Compute | `MIT OR Apache-2.0` | [RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
+| [tempfile](https://crates.io/crates/tempfile/3.27.0) | `3.27.0` | Server | `MIT OR Apache-2.0` | [Stebalien/tempfile](https://github.com/Stebalien/tempfile) |
+| [tokio](https://crates.io/crates/tokio/1.54.2) | `1.54.2` | Server | `MIT` | [tokio-rs/tokio](https://github.com/tokio-rs/tokio) |
+| [tokio-postgres](https://crates.io/crates/tokio-postgres/0.7.19) | `0.7.19` | Server | `MIT OR Apache-2.0` | [rust-postgres/rust-postgres](https://github.com/rust-postgres/rust-postgres) |
+| [tokio-tungstenite](https://crates.io/crates/tokio-tungstenite/0.29.0) | `0.29.0` | Server | `MIT` | [snapview/tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) |
+| [wasmtime](https://crates.io/crates/wasmtime/51.0.1) | `51.0.1` | Compute | `Apache-2.0 WITH LLVM-exception` | [bytecodealliance/wasmtime](https://github.com/bytecodealliance/wasmtime) |
+
+### Transitive license declarations
+
+Counts exclude the direct dependencies listed above. The table preserves each [Cargo license field](https://doc.rust-lang.org/cargo/reference/manifest.html#the-license-and-license-file-fields), including legacy slash spelling. Keep combinations, alternatives and exceptions distinct when reviewing actual files.
+
+| License expression | Server | Compute |
+| --- | ---: | ---: |
+| `MIT OR Apache-2.0` | 115 | 53 |
+| `MIT` | 28 | 4 |
+| `Apache-2.0 WITH LLVM-exception` | 0 | 26 |
+| `Apache-2.0 OR MIT` | 12 | 6 |
+| `Unicode-3.0` | 18 | 0 |
+| `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 6 | 5 |
+| `MIT/Apache-2.0` | 4 | 2 |
+| `Unlicense OR MIT` | 2 | 3 |
+| `(MIT OR Apache-2.0) AND Unicode-3.0` | 3 | 1 |
+| `Zlib OR Apache-2.0 OR MIT` | 3 | 0 |
+| `Apache-2.0 OR BSL-1.0 OR MIT` | 2 | 0 |
+| `Apache-2.0 OR ISC OR MIT` | 2 | 0 |
+| `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 | 0 |
+| `ISC` | 2 | 0 |
+| `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | 2 | 0 |
+| `Apache-2.0` | 1 | 0 |
+| `Apache-2.0 / MIT` | 0 | 1 |
+| `Apache-2.0 AND ISC` | 1 | 0 |
+| `Apache-2.0 OR BSL-1.0` | 1 | 0 |
+| `BSD-2-Clause OR MIT OR Apache-2.0` | 0 | 1 |
+| `BSD-3-Clause` | 1 | 0 |
+| `CDLA-Permissive-2.0` | 1 | 0 |
+| `MIT AND BSD-3-Clause` | 1 | 0 |
+| `MIT OR Apache-2.0 OR Zlib` | 1 | 0 |
+| `Zlib` | 0 | 1 |
+
+Pay particular attention to `matchit` 0.8.4 (`MIT AND BSD-3-Clause`), `ring` 0.17.14 (`Apache-2.0 AND ISC`), the Unicode data terms, `webpki-roots` 1.0.12 (`CDLA-Permissive-2.0`), and the [Wasmtime license and exception](https://github.com/bytecodealliance/wasmtime/blob/v51.0.1/LICENSE). Both `r-efi` versions include `LGPL-2.1-or-later` as one alternative. This inventory records the declarations without choosing a license option for a release.
+
+A recursive filename check for `LICENSE`, `LICENCE`, `COPYING`, `NOTICE`, `COPYRIGHT` or `UNLICENSE` prefixes found no matching file in 17 transitive archives. The following packages require source-level follow-up for the applicable notices before redistributing their contents. A missing filename alone does not establish missing permission.
+
+- Server — `objc2-core-foundation` and `objc2-system-configuration` 0.3.2, `r-efi` 5.3.0 and 7.2.0, and `wasite` 1.0.2.
+- Compute — `cranelift-assembler-x64`, `cranelift-assembler-x64-meta`, `cranelift-bitset`, `cranelift-isle` and `cranelift-srcgen` 0.138.1. Version 51.0.1 applies to `pulley-interpreter`, `pulley-macros`, `wasmtime-internal-component-util`, `wasmtime-internal-core`, `wasmtime-internal-jit-debug`, `wasmtime-internal-jit-icache-coherence` and `wasmtime-internal-versioned-export-macros`.
+
+## Client SDK and existing packages
+
+- The [client adapter](../client/engine.mjs) imports the public [`@egret/engine`](../../packages/engine/package.json) entry. This workspace uses private version `0.0.0` for that package, [`@egret/runtime`](../../packages/runtime/package.json) and [`@egret/contracts`](../../packages/contracts/package.json). The repository’s [Apache-2.0 license](../../LICENSE) covers the first-party code.
+- For the stock project, [the asset collector](../src/project.rs) serves the ES module from Wing’s [`@egret/2d` 7.2.2](../../Wing/vendor/egret2d/package.json), Apache-2.0, as `client/engine.mjs`. The [studio record](../../Wing/vendor/studio-engine.json) identifies source commit `a435f715473fed83d0d019b8b3e79f7bc1b3fb33` and [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md) (MIT) as its bundler. The actual module SHA-256 matched `5c8043434e4bba450c1fcfd0fcb33dc063d6a9bdb9ec0c19a3b8712cbf5fae6b`. This review checked the existing bundle without rebuilding the release.
+- The 2D module includes [robust-predicates 3.0.3](https://github.com/mourner/robust-predicates) under the [Unlicense](../../third-party/robust-predicates-3.0.3.LICENSE). The repository [NOTICE](../../NOTICE) also references [jsonc-parser 3.3.1](https://github.com/microsoft/node-jsonc-parser), [MIT](../../third-party/jsonc-parser-3.3.1.LICENSE), used by project tooling. The EGS client has no direct import of that parser. Both retained third-party license files matched the installed package bytes. The root LICENSE, NOTICE and robust-predicates license also matched the studio record.
+
+## Delivery boundaries
+
+| Delivery | What to retain or review |
+| --- | --- |
+| Repository and editable project | Keep the first-party license, notices, attribution and modification history. The repository references crates through manifests and lockfiles. It does not vendor their archives. `egs new` and `egs build` copy LICENSE, NOTICE and both third-party license files above to the package root and its `third-party/` directory. Keep those alongside a separately distributed client. |
+| Native server or compute executable | Identify the exact target, features, linked objects and included assets. Review the relevant dependency notices, toolchain runtime files and bundled data for that build. A source inventory alone cannot determine the final binary contents. No complete binary notice bundle was produced in this review. |
+| Container or runtime distribution | The [Dockerfile](../deploy/Dockerfile) uses [Rust 1.100.0](https://github.com/rust-lang/rust/blob/1.100.0/COPYRIGHT) (MIT OR Apache-2.0) as a build stage and [Node.js 26.7.0](https://github.com/nodejs/node/blob/v26.7.0/LICENSE) (MIT) as the runtime. Both have additional component notices. [Compose](../deploy/compose.yaml) uses a separate PostgreSQL 16.16 service under the [PostgreSQL License](https://www.postgresql.org/about/licence/). Base image packages, system libraries, compiler-provided code, database images and final image layers still need artifact-specific review. |
+| Models and development tools | Model services are opt-in HTTP endpoints. No SDK, weights or terms of service from a provider are included. Review the provider’s handling of submitted data separately. TypeScript 7.0.2 (Apache-2.0) is a workspace checking tool. |
+
+## Reproduce the package counts
+
+Run [Cargo metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html) from the repository root. The output can contain local absolute paths, so keep it private.
+
+```sh
+cargo metadata --locked --format-version 1 --manifest-path GameServer/Cargo.toml
+cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Cargo.toml
+```
+
+With Cargo 1.100.0, exclude `resolve.root`, use the root node’s `dependencies` for direct IDs and count the remaining external IDs as transitive. With `--filter-platform aarch64-apple-darwin` the graphs contained 184 and 102 external IDs. Both `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu` yielded 183 and 103. `x86_64-pc-windows-msvc` yielded 185 and 102. These are dependency resolutions for the stated targets. No cross-platform build, vulnerability audit or independent legal review is implied.

@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+import { EventDispatcher, type EgretError, type EventType } from '@egret/engine';
+
+// Native event slots may supply additional event fields, as on a browser WebSocket.
+type SocketListener<T = object> = { handle(event: T): void }['handle'];
+
+/** A fresh, unopened WebSocket-compatible transport. The client owns its event slots and lifetime. */
+export interface GameSocket {
+  readonly bufferedAmount: number;
+  onopen: SocketListener | null;
+  onmessage: SocketListener<{ readonly data: unknown }> | null;
+  onerror: SocketListener | null;
+  onclose: SocketListener | null;
+  send(data: string): void;
+  close(): void;
+}
+
+export interface GameClientOptions {
+  readonly url: string;
+  readonly createSocket?: (url: string) => GameSocket;
+  /** Receipt deadline per attempt. Defaults to 5000 ms. */
+  readonly commandTimeoutMs?: number;
+  /** Overall budget for joining or restoring a connection. Defaults to 10000 ms. */
+  readonly reconnectTimeoutMs?: number;
+}
+
+export interface JoinRoomOptions {
+  readonly roomId: string;
+  readonly game: string;
+  readonly ticket: string;
+}
+
+export type RoomState = 'connecting' | 'ready' | 'reconnecting' | 'disconnected' | 'disposed';
+
+export interface RoomSnapshot {
+  readonly version: 1;
+  readonly type: 'view';
+  readonly roomId: string;
+  readonly matchId: string;
+  readonly game: string;
+  readonly epoch: string;
+  readonly seq: string;
+  readonly seat: string;
+  /** Only the game-specific projection for this seat is available. */
+  /** Current room time on delivery. The replayed projection retains its original transition time. */
+  readonly serverNowMs?: number;
+  readonly view: Readonly<Record<string, unknown>>;
+}
+
+export interface RoomCommandOptions {
+  /** Defaults to a randomly generated identifier. Use a fresh ID for each intent. */
+  readonly commandId?: string;
+}
+
+export type RoomReceipt = {
+  readonly version: 1;
+  readonly type: 'receipt';
+  readonly commandId: string;
+  readonly seq: string;
+  readonly epoch: string;
+} & ({ readonly accepted: true } | { readonly accepted: false; readonly error: string });
+
+export declare const RoomEvent: {
+  readonly CHANGE: EventType<RoomSnapshot>;
+  readonly STATE_CHANGE: EventType<RoomState>;
+  readonly RECEIPT: EventType<RoomReceipt>;
+  readonly ERROR: EventType<EgretError>;
+};
+
+export declare function createGameClient(options: GameClientOptions): GameClient;
+
+export declare class GameClient {
+  constructor(options: GameClientOptions);
+  readonly isDisposed: boolean;
+  /** Resolves after the first authoritative view. Read room.snapshot before listening for subsequent views. */
+  joinRoom(options: JoinRoomOptions): Promise<GameRoom>;
+  dispose(): void;
+}
+
+export declare class GameRoom extends EventDispatcher {
+  private constructor();
+  readonly state: RoomState;
+  readonly snapshot: RoomSnapshot;
+  /** Returns an authoritative receipt even when the rules reject the command. */
+  sendCommand(type: string, payload?: object, options?: RoomCommandOptions): Promise<RoomReceipt>;
+  /** Replay the original envelope after an ambiguous failure carrying commandId. Retains the last 32. */
+  retryCommand(commandId: string): Promise<RoomReceipt>;
+  disconnect(): void;
+  reconnect(): Promise<void>;
+  dispose(): void;
+}

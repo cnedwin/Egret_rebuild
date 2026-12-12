@@ -34,6 +34,7 @@ Open [localhost:8000](http://127.0.0.1:8000) and click the gold square. Change `
 | --- | --- |
 | Build a 2D game | [`play`](knowledge-base/en/docs/play.md) for sprites, drawing, text, input and animation. Browse the [examples](examples/README.md). |
 | Combine 3D and UI | [`play3d`](knowledge-base/en/docs/play3d.md) for World3D scenes with glTF models, lights, shadows and a 2D overlay. |
+| Host a multiplayer game | [Egret Game Server](GameServer/README.md) combines a Rust host, TypeScript rules and a Wing multiplayer preview. |
 | Work with a coding agent | Start with [llms.txt](llms.txt) for API discovery, examples and playable checks. |
 | Export a WeChat or Douyin Mini Game | Follow the [Wing guide](Wing/README.md) to check startup assets, split stages and open the target tools. See the [WeChat host guide](knowledge-base/en/docs/wechat-minigame.md) for platform limits. |
 | Bring over an Egret 5 game | Run [Egret Migrate](tools/egret-migrate/README.md) on a Web 2D project to identify unsupported APIs before converting. |

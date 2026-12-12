@@ -34,6 +34,7 @@ npm start
 | --- | --- |
 | 制作 2D 游戏 | 用 [`play`](knowledge-base/Cns/docs/play.md) 处理精灵、绘图、文字、输入和动画，也可以直接看[示例](examples/README.zh-CN.md)。 |
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 在 World3D 中加载 glTF 模型，设置灯光、阴影并叠加 2D 界面。 |
+| 自托管多人游戏 | [Egret Game Server](GameServer/README.zh-CN.md) 提供 Rust 宿主、TypeScript 玩法和 Wing 联机预览。 |
 | 与 AI 编码助手协作 | 让助手从 [llms.txt](llms.txt) 查找 API、参考示例并验证玩法。 |
 | 导出微信或抖音小游戏 | 按 [Wing 使用指南](Wing/README.zh-CN.md)检查首屏资源、按关卡分包并打开对应开发者工具。微信平台限制见[宿主指南](knowledge-base/Cns/docs/wechat-minigame.md)。 |
 | 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md) 检查 Web 2D 工程，先找出不支持的 API 再转换。 |

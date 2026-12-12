@@ -1,0 +1,7 @@
+target/
+*.wasm
+*.egs
+.env
+.env.*
+/dist/
+/.wing/

@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { checkWingProject, runEgs, verifyPublicBuild } from './health.mjs';
+import { createWingPreview } from './preview.mjs';
+
+const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
+  new <copy> [--template buzzer|dribble | --description <text>]
+  preview [--record-dir <private-directory>] [--check] [--stdio]
+  check [--record <private.egs>]
+  compare <private.egs>
+  build --output <new-directory>
+
+The preview URL grants access to all three local seats. Keep it private.
+试玩地址包含三个本地席位的权限，请勿分享。`;
+
+async function preview(options, values) {
+  const stopped = Promise.withResolvers();
+  const stop = () => stopped.resolve();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  if (values.stdio) process.stdin.once('end', stop).resume();
+  let session;
+  try {
+    const health = values.check ? await checkWingProject(options) : undefined;
+    session = await createWingPreview({ ...options, recordDir: values['record-dir'], onlineChecks: health?.passed.length });
+    console.log(JSON.stringify({ url: session.url, health }));
+    const exit = await Promise.race([session.closed, stopped.promise]);
+    if (exit && exit.code !== 0) throw new Error('EGS preview stopped unexpectedly');
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    if (values.stdio) process.stdin.off('end', stop).pause();
+    await session?.dispose();
+  }
+}
+
+async function main() {
+  const string = { type: 'string' };
+  const flag = { type: 'boolean' };
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      egs: string, project: string, template: string, description: string, output: string,
+      record: string, 'record-dir': string, check: flag, stdio: flag, help: flag
+    }
+  });
+  if (values.help) return console.log(usage);
+  const options = {
+    binary: values.egs ?? process.env.EGS_BIN ?? 'egs',
+    project: values.project ?? fileURLToPath(new URL('../', import.meta.url))
+  };
+  const [command, path] = positionals;
+  const accepted = {
+    new: ['template', 'description'], preview: ['record-dir', 'check', 'stdio'],
+    check: ['record'], compare: [], build: ['output']
+  };
+  if (!Object.hasOwn(accepted, command)
+      || Object.keys(values).some(name => !['egs', 'project', ...accepted[command]].includes(name))
+      || positionals.length !== (['new', 'compare'].includes(command) ? 2 : 1)) throw new Error(usage);
+
+  if (command === 'preview') return preview(options, values);
+  let result;
+  if (command === 'new') {
+    if (values.template && values.description) throw new Error(usage);
+    const game = values.description ? ['--description', values.description] : ['--template', values.template ?? 'buzzer'];
+    result = await runEgs(options, ['new', path, ...game]);
+  } else if (command === 'check') result = await checkWingProject({ ...options, record: values.record });
+  else if (command === 'compare') result = await runEgs(options, ['replay', path, '--compare']);
+  else {
+    if (!values.output) throw new Error(usage);
+    result = await runEgs(options, ['build', '--output', values.output]);
+    verifyPublicBuild(values.output);
+  }
+  console.log(JSON.stringify(result));
+}
+
+try { await main(); }
+catch (error) {
+  console.error(JSON.stringify({ error: error.message }));
+  process.exitCode = 1;
+}

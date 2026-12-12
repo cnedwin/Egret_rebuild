@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+FROM rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS compiler
+WORKDIR /src/GameServer
+COPY GameServer/Cargo.lock GameServer/Cargo.toml ./
+COPY GameServer/src/ src/
+COPY GameServer/storage/schema.sql storage/schema.sql
+RUN cargo build --release --locked --bin egs
+
+FROM node:26.7.0-bookworm-slim@sha256:4db36457f406501e6f608802e5da617e5fbd0e80b75901b6a09de1ae5a667d32
+WORKDIR /app
+COPY --from=compiler /src/GameServer/target/release/egs /usr/local/bin/egs
+COPY LICENSE NOTICE ./
+COPY third-party/robust-predicates-3.0.3.LICENSE third-party/jsonc-parser-3.3.1.LICENSE third-party/
+COPY Wing/vendor/egret2d/egret2d.mjs Wing/vendor/egret2d/egret2d.mjs
+COPY GameServer/game.json GameServer/worker.mjs GameServer/
+COPY GameServer/rules/ GameServer/rules/
+COPY GameServer/client/ GameServer/client/
+COPY GameServer/play/ GameServer/play/
+USER node
+EXPOSE 8787
+ENTRYPOINT ["/usr/local/bin/egs", "--project", "/app/GameServer"]

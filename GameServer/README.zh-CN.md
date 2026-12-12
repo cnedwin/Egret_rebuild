@@ -2,26 +2,47 @@
 
 [English](README.md) | 简体中文
 
-Egret Game Server 是面向自托管游戏开发者的开源多人游戏服务器项目。开发者将能用 TypeScript 编写规则，在 [Egret Wing](../Wing/README.zh-CN.md) 里从多个视角试玩，再把同一份游戏包部署到自己管理的集群。
+**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行四人抢答或双人协作运球。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
-**当前处于设计阶段。** 本目录收录 v1.0 方案和验收计划。实现工作从 M0 开始，目前还没有可运行的 EGS 服务端、客户端 SDK 或命令行工具。
+[Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [Nakama 对照](docs/nakama.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
-[产品与架构方案](docs/design.zh-CN.md) · [里程碑与验收](MILESTONES.zh-CN.md)
+## 试玩第一局
 
-## 第一局游戏
+准备 Node.js 26.7.0、Rust 1.100.0、Cargo 和本机链接器。从仓库根目录执行下列 POSIX shell 命令。首次编译需要下载[锁定版本的依赖](Cargo.lock)。仓库已有[白鹭 2D 模块](../Wing/vendor/egret2d/README.zh-CN.md)，命令行试玩无需另装 Wing 或 npm 包。
 
-两名玩家进入四人抢答房间，机器人补齐空位。观众能看到题面和分数，答案只保存在服务端。两人同时抢答时，服务端只把答题权交给其中一人。即使玩家断线重连并重发命令，用同一组输入回放也应得出相同的判定。
+~~~sh
+unset EGS_SECRET EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
+cargo build --locked --manifest-path GameServer/Cargo.toml
+export EGS_BIN="$PWD/work/cargo-target/debug/egs"
+lab="$(mktemp -d)"
+"$EGS_BIN" new "$lab/quiz" --template buzzer
+"$EGS_BIN" --project "$lab/quiz" dev --port 0 --record-dir "$lab/replays"
+~~~
 
-可以带着这三个问题阅读[设计稿](docs/design.zh-CN.md)。
+把输出中 `links` 里的三个地址分别放进独立标签页。等两名玩家都连上后，由 `p1` 开局。先抢答，再选加法结果。两个机器人补齐空位，观众可以看比分，先到五分者获胜。点击连接按钮可以断线再加入。请妥善保管完整地址，链接片段授予一个席位一小时的入场权限，页面加载后会从地址栏移除。刷新时重新使用原邀请链接。试玩结束关闭标签页，按 Ctrl+C 停服。
 
-| 问题 | 阅读位置 |
-| --- | --- |
-| 开发者能编辑和导出哪些内容？ | 第 01–03 节介绍客户端、规则、机器人和测试，以及 Wing 与命令行的工作流程。 |
-| 谁能查看和改变游戏状态？ | 第 04–07 节介绍 Rust 宿主、隔离的 TypeScript 规则进程、席位视图和 AI 决策。 |
-| 节点故障后能保留哪些数据？ | 第 08–10 节说明回合制回执、实时快照、结算和发布条件。 |
+运行 `"$EGS_BIN" dev --game dribble --port 0` 体验协作运球。在任一玩家视角按住向右键或触摸方向键。服务器每 50 毫秒合并两个方向。玩家离线超过一秒后由机器人接手，回来后恢复控制权。
 
-## 从哪里开始评审
+## 修改、复现和导出
 
-准备首次实现时，建议对照第 07 节的抢答示例，检查 [M0 回放与视图隔离验收项](MILESTONES.zh-CN.md#m0)。第 11 节列出核对版本和参考资料。方案以 [Egret Engine 7.2.2 和 Wing 1.0.3](https://github.com/cnedwin/Egret_rebuild/tree/fd7c595da9c1174bf937f5034d2793e014cc0858) 为设计基线，EGS 集成仍在规划中。
+~~~sh
+"$EGS_BIN" --project "$lab/quiz" test --seed 42 --record "$lab/quiz.egs"
+"$EGS_BIN" --project "$lab/quiz" replay "$lab/quiz.egs"
+node --test "$lab/quiz/rules/tests/rules.test.mjs"
+"$EGS_BIN" --project "$lab/quiz" build --output "$lab/package"
+"$EGS_BIN" --project "$lab/package" dev --port 0
+~~~
 
-[贡献指南](../CONTRIBUTING.zh-CN.md) · [文档许可](../LICENSE)
+在副本中修改 `game.json` 和[玩法规则](rules/index.ts)。例如，先在录制的对局中故意答错一次，再把 `lockOnWrong` 改为 `true`，对该局执行 `replay <对局记录文件> --compare`。比较模式保留原随机种子和时间，改用当前规则和参数，在首个席位视图、领域事件发生变化或输入被拒时停止。普通回放要求原规则包，核对完整状态与各席位哈希，不发起实时推理或发奖。记录含私有输入，须放在公开目录之外。回放可以验证已有记录前缀，不能证明文件来源或完整性。
+
+构建只写入新目录。七个指定的浏览器文件复制到 `public/`，规则和配置留在外层，文件哈希写入 `manifest.json`，加载时由宿主校验。将版本包和摘要分开保存，供回退使用。分发前审查全部公开源码改动。文件白名单无法阻止作者把私有内容写入公开脚本。只运行可信玩法，受限 Node 进程和输入限制不能用来隔离恶意代码。
+
+## 运行与恢复
+
+- `dev` 只监听回环地址。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。
+- `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。经认证的 `POST /v1/rooms` 签发邀请，首位获准加入的客户端创建房间。每局使用唯一房间 ID，再来一局时更换 ID。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
+- 接入 PostgreSQL 后，房间拥有者在每次有效变更时提交完整快照和事件，包括实时步进。换主会提升代次，已成功的操作和玩法拒绝的回执均可在接管后查询。预览版每局最多接受 4,096 条玩家命令，每名玩家最多保存 1,024 条拒绝回执，达到拒绝上限后该席位无法再发新命令。每个房间支持两名玩家和最多 62 名观众。单节点最多 64 个房间、512 条连接，转发连接也占名额。
+- 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
+- [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
+
+本预览版聚焦两套模板与本地开发。外部开发者独立上手、生产加固、数据库高可用切换、真实模型评测和二进制分发审查仍待发布前完成。

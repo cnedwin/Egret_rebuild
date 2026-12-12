@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#eff6f7">
+  <title>白鹭联机试玩</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./play/style.css">
+  <script type="module" src="./play/main.mjs"></script>
+</head>
+<body data-state="connecting">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="egret" viewBox="0 0 64 64">
+      <path fill="#142e59" d="M4 4 32 19Q44 26 36 41L24 54 6 61 25 40 4 4Z"/>
+      <path fill="#00a692" d="M9 54 25 34l-9-14 21 12q1-16 13-14l12 6-14 1q-4 16-12 20L9 54Z"/>
+      <circle cx="49" cy="21" r="1.6" fill="#142e59"/>
+    </symbol>
+    <symbol id="player" viewBox="0 0 48 48">
+      <rect width="48" height="48" rx="16" fill="currentColor"/>
+      <path fill="#fff" d="M5 48c1-9 11-10 11-18V19a12 12 0 0 1 24 0v6q-14 0-14 12v11"/>
+      <path fill="#ef9328" d="m32 23 15 3-15 4Z"/>
+      <circle cx="30" cy="18" r="3" fill="#132d57"/>
+      <path fill="#cce2ee" d="M9 11q1 7 9 7l2-5Z"/>
+    </symbol>
+    <symbol id="bot" viewBox="0 0 48 48">
+      <rect width="48" height="48" rx="16" fill="currentColor"/>
+      <path stroke="#132d57" stroke-width="2" d="M24 8v11"/>
+      <circle cx="24" cy="8" r="3" fill="#fff"/>
+      <rect x="6" y="15" width="36" height="25" rx="9" fill="#fff"/>
+      <rect x="11" y="20" width="26" height="14" rx="6" fill="#132d57"/>
+      <path stroke="#60edcf" stroke-width="4" stroke-linecap="round" d="M18 25v4m12-4v4"/>
+    </symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <div class="brand"><svg aria-hidden="true"><use href="#egret"/></svg>白鹭联机试玩</div>
+      <div class="network">
+        <span id="status" role="status">连接中</span>
+        <button id="connection" hidden>断开连接</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="welcome" class="card">
+      <svg aria-hidden="true"><use href="#egret"/></svg>
+      <h1 id="welcomeTitle">正在加入房间</h1>
+      <p id="welcomeText">正在等待首个对局画面…</p>
+      <noscript>请开启 JavaScript 后重新打开试玩地址。</noscript>
+    </section>
+    <div id="match" hidden>
+      <div class="heading">
+        <div>
+          <h1 id="title"></h1>
+          <p id="intro"></p>
+        </div>
+        <strong id="role"></strong>
+      </div>
+      <div class="columns">
+        <section class="card game" aria-label="游戏区">
+          <div class="board">
+            <div class="hud">
+              <strong id="round"></strong>
+              <span id="clock"></span>
+            </div>
+            <div id="scene" class="scene">
+              <canvas width="720" height="360" aria-hidden="true"></canvas>
+              <strong id="question" aria-live="polite"></strong>
+              <div id="field" aria-hidden="true" hidden>
+                <span id="flag"></span>
+                <span id="ball"></span>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <div id="choices" hidden>
+              <button data-choice="0"><small>A</small><span></span></button>
+              <button data-choice="1"><small>B</small><span></span></button>
+              <button data-choice="2"><small>C</small><span></span></button>
+              <button data-choice="3"><small>D</small><span></span></button>
+            </div>
+            <div id="pad" hidden>
+              <button aria-label="向左" data-direction="left">←</button>
+              <button aria-label="向上" data-direction="up">↑</button>
+              <button aria-label="向下" data-direction="down">↓</button>
+              <button aria-label="向右" data-direction="right">→</button>
+            </div>
+            <button id="start" class="primary" hidden>开始游戏</button>
+            <button id="buzz" class="primary" hidden>抢答</button>
+            <p id="hint" role="status"></p>
+            <p id="error" role="alert" hidden></p>
+          </div>
+        </section>
+        <aside class="card">
+          <h2 id="sideTitle">本局得分</h2>
+          <ul id="players"></ul>
+          <template id="participant">
+            <li>
+              <svg aria-hidden="true"><use href="#player"/></svg>
+              <div><strong></strong><small></small></div>
+              <b></b>
+            </li>
+          </template>
+          <div class="room">
+            <span>房间 <b id="roomId"></b></span>
+            <span>版本 <b id="revision"></b></span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
