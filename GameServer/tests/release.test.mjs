@@ -103,7 +103,8 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
     assert.equal(manifest.license, 'Apache-2.0');
     assert.equal(manifest.scripts, undefined);
     assert.equal(manifest.publishConfig?.registry, row.registry === 'github' ? 'https://npm.pkg.github.com' : undefined);
-    for (const file of ['LICENSE', 'NOTICE']) assert.deepEqual(read(pkg, file), read(repo, file));
+    for (const file of ['LICENSE', 'NOTICE', 'third-party/robust-predicates-3.0.3.LICENSE',
+      'third-party/jsonc-parser-3.3.1.LICENSE']) assert.deepEqual(read(pkg, file), read(repo, file));
     for (const file of ['README.md', 'README.zh-CN.md']) {
       const guide = read(pkg, file).toString();
       assert.ok(guide.includes('https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/GameServer/'));

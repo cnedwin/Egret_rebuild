@@ -49,7 +49,7 @@ function inventory(dir) {
 function packRegistry(work, source, product, version, sourceCommit, registry, client) {
   const stage = mkdtempSync(join(work, 'package-'));
   const name = (registry === 'npm' ? '@egret/egs' : '@cnedwin/egret-egs') + (client ? '-client' : '');
-  const files = ['LICENSE', 'NOTICE', 'README.md', 'README.zh-CN.md'];
+  const files = ['LICENSE', 'NOTICE', 'third-party', 'README.md', 'README.zh-CN.md'];
   const manifest = {
     name, version, sourceCommit, license: 'Apache-2.0', type: 'module', engines: { node: '26.7.0' },
     description: client ? 'Egret Game Server client for Egret 7 and RSDK' : 'Egret Game Server CLI and Rust sources',
@@ -59,6 +59,11 @@ function packRegistry(work, source, product, version, sourceCommit, registry, cl
   };
   if (registry === 'github') manifest.publishConfig = { registry: 'https://npm.pkg.github.com' };
   for (const file of ['LICENSE', 'NOTICE']) copyFileSync(join(source, file), join(stage, file));
+  // Preserve the original bytes at both paths referenced by the root NOTICE.
+  mkdirSync(join(stage, 'third-party'));
+  for (const name of ['robust-predicates-3.0.3.LICENSE', 'jsonc-parser-3.3.1.LICENSE']) {
+    copyFileSync(join(source, 'third-party', name), join(stage, 'third-party', name));
+  }
   // Both registries render the installation guide outside its original directory.
   const base = 'https://github.com/cnedwin/Egret_rebuild/blob/' + sourceCommit + '/GameServer/release/';
   for (const file of ['README.md', 'README.zh-CN.md']) {
