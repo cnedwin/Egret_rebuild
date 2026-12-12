@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "See how much of the 2D interface a frame rebuilt",
+    "body": "With measureSharedFrames enabled, BrowserGame, Play and the World3D overlay report geometry cache hits, miss reasons, regenerated vertices and planned batches on submitted frames. Both WebGL2 and WebGPU expose the same counters. A frame trace can now keep them alongside matching 3D samples."
+  },
+  "zh": {
+    "title": "逐帧查看 2D 界面的重建量",
+    "body": "启用 measureSharedFrames 后，BrowserGame、Play 和 World3D 叠加层会在已提交的帧中报告几何缓存命中、未命中原因、重建顶点数和批次数。WebGL2 和 WebGPU 使用相同的统计口径，帧记录可将它们与对应的 3D 样本一同保存。"
+  }
+}

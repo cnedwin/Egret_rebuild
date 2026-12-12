@@ -125,6 +125,7 @@ export function addResourceTotal(
 
 /** The records a Host reads its status from, with its own current values and its own saturation. */
 export interface SharedResourceStatusInput2D {
+  readonly preparation?: SharedHostResourceStatus['preparation'];
   readonly pending: Readonly<SharedResourcePending2D>;
   readonly images: Readonly<SharedResourceImages2D>;
   readonly cpu: SharedPageCopyDiagnostics2D;
@@ -139,6 +140,7 @@ export interface SharedResourceStatusInput2D {
 export function sharedResourceStatus(input: SharedResourceStatusInput2D): SharedHostResourceStatus {
   const { cpu, reuse, unknown } = input;
   return Object.freeze({
+    ...(input.preparation === undefined ? {} : { preparation: input.preparation }),
     current: Object.freeze({
       pending: Object.freeze({ ...input.pending }),
       cpu: Object.freeze({

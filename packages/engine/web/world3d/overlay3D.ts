@@ -32,7 +32,7 @@ export interface World3DOverlayOptions {
   readonly hover?: boolean;
   /** Observe 2D CPU timings, RAF timestamps and admission outcomes without changing the loop. */
   readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
-  /** Opt in to the existing bounded 2D WebGL2 Host phase timings. */
+  /** Report 2D preparation counts on either backend and bounded WebGL2 Host phase timings. */
   readonly measureSharedFrames?: boolean;
   /** Effects are enabled by default. Set false only when the overlay uses no masks, filters or effects. */
   readonly effects?: boolean;

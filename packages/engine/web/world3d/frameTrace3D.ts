@@ -19,6 +19,14 @@ export interface FrameSample3D {
   readonly cacheHits?: number;
   readonly cacheMisses?: number;
   readonly batches?: number;
+  readonly cacheMissAbsent?: number;
+  readonly cacheMissTransform?: number;
+  readonly cacheMissClip?: number;
+  readonly cacheMissChanged?: number;
+  readonly cacheMissDynamic?: number;
+  readonly cacheMissBudget?: number;
+  readonly rebuiltVertices?: number;
+  readonly reusedBatches?: number;
 }
 export interface FrameTraceOptions3D {
   readonly capacity?: number;
@@ -72,7 +80,15 @@ const fields = [
   'resources',
   'cacheHits',
   'cacheMisses',
-  'batches'
+  'batches',
+  'cacheMissAbsent',
+  'cacheMissTransform',
+  'cacheMissClip',
+  'cacheMissChanged',
+  'cacheMissDynamic',
+  'cacheMissBudget',
+  'rebuiltVertices',
+  'reusedBatches'
 ] as const;
 const checks = ['p95Ms', 'p99Ms', 'maxMs', 'consecutiveSlow'] as const;
 function valid(value: number): number {

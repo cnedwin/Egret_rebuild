@@ -214,6 +214,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
   getSharedStatus(): SharedWebGL2HostStatus;
   /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
+  /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
+  observeSharedPreparation?(): () => SharedHostResourceStatus['preparation'];
   /** Bounded CPU elapsed timings, or null when measurement is disabled. */
   getSharedFrameTiming(): SharedWebGL2FrameTiming | null;
   getSessionStatus(): SharedDeviceSessionStatus<WebGL2HostFailure>;

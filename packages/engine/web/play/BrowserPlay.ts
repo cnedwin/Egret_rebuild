@@ -147,6 +147,8 @@ export interface PlayOptions {
   readonly renderRetry?: BrowserGameOptions['renderRetry'];
   /** Observes CPU phases and the outcome of each actual Play browser callback without changing the loop. */
   readonly onFrameTiming?: BrowserGameOptions['onFrameTiming'];
+  /** Include shared 2D preparation counts on submitted frames. */
+  readonly measureSharedFrames?: boolean;
   /**
    * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
    * or canvas size changes. The clock and update still run on each display frame.
@@ -857,6 +859,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   if (update !== undefined && typeof update !== 'function') throw invalid('update is a function');
   if (options.staticLayers !== undefined && typeof options.staticLayers !== 'boolean')
     throw invalid('staticLayers is true or false');
+  if (options.measureSharedFrames !== undefined && typeof options.measureSharedFrames !== 'boolean')
+    throw invalid('measureSharedFrames is true or false');
   const renderMode = options.renderMode ?? 'continuous';
   if (renderMode !== 'continuous' && renderMode !== 'on-demand')
     throw invalid("renderMode is 'continuous' or 'on-demand'");
@@ -978,6 +982,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     // Masks, glows, outlines, blurs and colour matrices are drawn, as Egret 5 code expects of them.
     effects: true,
     ...(options.staticLayers === undefined ? {} : { staticLayers: options.staticLayers }),
+    ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
     autoStart: false,
     renderMode,
     keyboard: false,
@@ -1014,6 +1019,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     playStep = 0,
     generation = 0;
   let lastDrawAccepted = false;
+  let lastPreparation: ReturnType<BrowserGame['getFrameUsage']>['preparation'];
   // Rendering keeps its wall-clock cadence; the real Engine clock advances only by gameplay time.
   const playLoop = createBrowserFrameLoop({
     engine: {
@@ -1056,7 +1062,10 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
           nextLayer = baseBrowser.staticLayers?.revision ?? 0;
         // Drawn as the game draws: a frame of too many images is left undrawn with a warning, not the game stopped.
         const submitted = baseBrowser.drawFrame(frame);
-        if (onFrameTiming !== undefined) lastDrawAccepted = submitted !== undefined;
+        if (onFrameTiming !== undefined) {
+          lastDrawAccepted = submitted !== undefined;
+          if (options.measureSharedFrames) lastPreparation = baseBrowser.getFrameUsage().preparation;
+        }
         if (submitted === undefined) return undefined;
         if (next !== undefined) {
           lastFrame = frame;
@@ -1088,7 +1097,13 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
           onFrameTiming: sample => {
             const outcome =
               sample.outcome === 'rendered' ? (lastDrawAccepted ? 'submitted' : 'refused') : sample.outcome;
-            onFrameTiming(Object.freeze({ ...sample, outcome }));
+            onFrameTiming(
+              Object.freeze({
+                ...sample,
+                outcome,
+                ...(outcome === 'submitted' && lastPreparation !== undefined ? { preparation: lastPreparation } : {})
+              })
+            );
           }
         }),
     update: () => {

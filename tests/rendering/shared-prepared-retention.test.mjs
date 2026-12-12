@@ -324,11 +324,17 @@ test('RETAIN R17 a flash before moving rain does not discard the fixed HUD after
       const start = rain.length + Number(flash.visible);
       return geometry.slice(start, start + 60);
     };
+    const read = retention.observe();
+    assert.equal(read(), undefined);
     const initial = draw();
+    assert.equal(read().cacheMissAbsent, 98);
     for (const visible of [false, false, true, false, false, true, false]) {
       flash.visible = visible;
       const current = draw();
       assert.equal(current.filter((geometry, i) => geometry === initial[i]).length, 60);
+      assert.equal(read().cacheHits, 60);
+      assert.equal(read().cacheMisses, 38 + Number(visible));
+      assert.equal(read().rebuiltVertices, 6 * read().cacheMisses);
     }
     // No net change of length. The periodic neighbour search must still find the rest of the panel.
     tail.visible = true;
@@ -337,6 +343,51 @@ test('RETAIN R17 a flash before moving rain does not discard the fixed HUD after
     flash.visible = true;
     const after = draw();
     assert(after.filter((geometry, i) => geometry === before[i]).length >= 60 - 16);
+  }));
+
+test('RETAIN R18 observed miss reasons and vertex counts follow geometry, row and batch reuse', () =>
+  stage(({ engine, rect, add }) => {
+    const holder = add(new egret.DisplayObjectContainer(), { clipRect: { x: 0, y: 0, width: 80, height: 80 } });
+    const mover = rect(0x335599, { x: 8, y: 8 }, holder);
+    // Two unclipped neighbours share a batch. The clipped draw keeps its own.
+    rect(0x119944, { x: 120, y: 120 });
+    rect(0x883388, { x: 155, y: 120 });
+    const retention = new SharedPreparationRetention2D();
+    const read = retention.observe();
+    const draw = () => {
+      const { kept } = both(engine.captureSharedFrame(SIZE), retention);
+      const sample = read();
+      assert.ok(Object.isFrozen(sample));
+      assert.equal(sample.batches, kept.plan.draws.length);
+      assert.equal(sample.cacheHits + sample.cacheMisses, 3);
+      assert.equal(
+        sample.cacheMisses,
+        Object.keys(sample)
+          .filter(k => k.startsWith('cacheMiss') && k !== 'cacheMisses')
+          .reduce((n, k) => n + sample[k], 0)
+      );
+      assert.equal(sample.rebuiltVertices, 6 * sample.cacheMisses);
+      return sample;
+    };
+    const cold = draw();
+    assert.equal(cold.cacheMissAbsent, 3);
+    assert.equal(cold.batches, 2);
+    assert.equal(cold.reusedBatches, 0);
+    assert.equal(draw().reusedBatches, 1);
+    mover.x++;
+    assert.equal(draw().cacheMissTransform, 1);
+    mover.x++;
+    assert.equal(draw().cacheMissTransform, 1);
+    assert.equal(draw().cacheMissDynamic, 1);
+    assert.equal(draw().cacheHits, 3);
+    holder.clipRect = { x: 0, y: 0, width: 90, height: 80 };
+    assert.equal(draw().cacheMissClip, 1);
+    mover.graphics.clear();
+    mover.graphics.beginFill(0x99).drawRect(0, 0, 10, 6).endFill();
+    assert.equal(draw().cacheMissChanged, 1);
+    assert.equal(cold.cacheHits, 0);
+    retention.clear();
+    assert.equal(read(), undefined);
   }));
 
 test('RETAIN R04 a draw that changes twice running is kept without its geometry until it has been the same once', () =>

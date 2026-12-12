@@ -297,6 +297,8 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   getSharedStatus(): SharedWebGPUHostStatus;
   /** Draw calls of the last frame encoded: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
+  /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
+  observeSharedPreparation?(): () => SharedHostResourceStatus['preparation'];
   /** A new kept layer, empty until its first update. The Host must be made with `enableLayers: true`. */
   createSharedLayer2D(): SharedWebGPULayer2D;
   /** Draw a frame over kept layers: the layers in painter order over the frame's clear, then the frame. */
@@ -694,6 +696,9 @@ class WebGPUHostImplementation {
           this.renderSharedOwnedFrame(frame, { options }),
         enumerable: true
       },
+      observeSharedPreparation: {
+        value: (): (() => SharedHostResourceStatus['preparation']) => this.retention.observe()
+      },
       getFrameDrawCalls: {
         value: (): number => this.frameDrawCalls,
         enumerable: true
@@ -914,6 +919,7 @@ class WebGPUHostImplementation {
   /** Read-only logical observations; no native call, callback or state transition. */
   private resourceStatus(): SharedHostResourceStatus {
     return sharedResourceStatus({
+      preparation: this.retention.completed,
       pending: this.resourcePending(),
       images: this.resourceImages(),
       cpu: this.resourceCpu,

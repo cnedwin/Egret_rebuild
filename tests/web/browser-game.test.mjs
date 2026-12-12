@@ -52,6 +52,7 @@ test('BG01 what is not a game is refused before a Host is made', async () => {
     { ...good, canvas: undefined },
     { ...good, canvas: {} },
     { ...good, staticLayers: 'true' },
+    { ...good, measureSharedFrames: 'true' },
     { ...good, width: 0 },
     { ...good, width: 1.5 },
     { ...good, height: -1 },
@@ -521,6 +522,7 @@ test('BrowserGame afterFrame follows submission and retained display turns exact
   const game = await createBrowserGame({
     ...options,
     renderMode: 'on-demand',
+    measureSharedFrames: true,
     update: () => calls.push('update'),
     beforeRender: () => calls.push('before'),
     afterFrame() {
@@ -541,6 +543,20 @@ test('BrowserGame afterFrame follows submission and retained display turns exact
     assert.equal(samples.length, 3);
     assert.equal(samples[0].outcome, 'submitted');
     assert.ok(samples.some(s => s.outcome === 'retained'));
+    const preparation = samples[0].preparation;
+    assert.equal(preparation, game.getFrameUsage().preparation);
+    assert.equal(preparation, game.host.getSharedStatus().resources.preparation);
+    assert.ok(Object.isFrozen(preparation));
+    assert.equal(preparation.cacheMissAbsent, 1);
+    assert.equal(preparation.rebuiltVertices, 6);
+    assert.equal(preparation.batches, 1);
+    assert.ok(samples.filter(s => s.outcome !== 'submitted').every(s => !('preparation' in s)));
+    const { createFrameTrace3D } = await import('@egret/engine/webgl2/world3d');
+    const trace = createFrameTrace3D();
+    for (const sample of samples) trace.record({ frameMs: sample.renderMs, ...sample.preparation });
+    const { frames } = trace.report();
+    for (const [key, count] of Object.entries(preparation)) assert.equal(frames[0][key], count);
+    assert.equal('cacheHits' in frames[1], false);
     assert.ok(samples.every(s => Number.isFinite(s.afterFrameMs) && s.afterFrameMs >= 0));
     assert.equal(calls.filter(x => x === 'after').length, 3);
     assert.deepEqual(calls.slice(0, 3), ['update', 'before', 'after']);
@@ -1155,7 +1171,14 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
     const warnings = [];
     const game = await pumped(
       f,
-      createBrowserGame({ ...quietGame, width: 8, height: 8, canvas: f.canvas, onWarning: w => warnings.push(w) })
+      createBrowserGame({
+        ...quietGame,
+        width: 8,
+        height: 8,
+        canvas: f.canvas,
+        measureSharedFrames: true,
+        onWarning: w => warnings.push(w)
+      })
     );
     try {
       assert.equal(game.backend, 'webgpu');
@@ -1163,6 +1186,23 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
       assert.equal(looked, 1);
       assert.deepEqual(warnings, []);
       assert.equal(game.host.getSessionStatus().state, 'ready');
+      assert.equal('preparation' in game.getFrameUsage(), false);
+      const panel = game.stage.addChild(game.scope.use(new egret.Sprite()));
+      panel.graphics.beginFill(0xffbb22).drawRect(0, 0, 2, 2).drawRect(4, 4, 2, 2).endFill();
+      assert.ok(game.drawFrame(game.frame));
+      await pumped(f, game.host.whenIdle());
+      const cold = game.getFrameUsage().preparation;
+      assert.equal(cold.cacheMissAbsent, 2);
+      assert.equal(cold.batches, 1);
+      assert.equal(cold.rebuiltVertices, 12);
+      assert.ok(game.drawFrame(game.frame));
+      const warm = game.getFrameUsage().preparation;
+      assert.notEqual(cold, warm);
+      assert.equal(warm, game.host.getSharedStatus().resources.preparation);
+      assert.equal(cold.cacheHits, 0);
+      assert.equal(warm.cacheHits, 2);
+      assert.equal(warm.reusedBatches, 1);
+      assert.equal(warm.rebuiltVertices, 0);
     } finally {
       await pumped(f, game.dispose());
     }
@@ -1171,7 +1211,7 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
 });
 
 /** A game on the GL ports whose loop the test steps, and what it is told. */
-async function steppedGame(t, ports) {
+async function steppedGame(t, ports, measured = false) {
   let requested;
   stand(t, {
     ...gamePage(),
@@ -1185,13 +1225,18 @@ async function steppedGame(t, ports) {
     }
   });
   const errors = [],
+    samples = [],
     outcomes = [];
   const game = await createBrowserGame({
     ...quietGame,
+    ...(measured ? { measureSharedFrames: true } : {}),
     canvas: ports.canvas,
     backend: 'webgl2',
     onError: error => errors.push(error),
-    onFrameTiming: sample => outcomes.push(sample.outcome)
+    onFrameTiming: sample => {
+      samples.push(sample);
+      outcomes.push(sample.outcome);
+    }
   });
   game.stage.addChild(game.scope.use(new egret.Sprite())).graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
   const step = time => {
@@ -1200,7 +1245,7 @@ async function steppedGame(t, ports) {
     requested = undefined;
     callback(time);
   };
-  return { game, errors, outcomes, step };
+  return { game, errors, outcomes, step, samples };
 }
 
 test('BG12 a game goes on through a lost WebGL2 context and draws again once the Host restores it', async t => {
@@ -1220,6 +1265,7 @@ test('BG12 a game goes on through a lost WebGL2 context and draws again once the
     await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
     step(48);
     assert.deepEqual(outcomes, ['submitted', 'retained', 'retained', 'submitted']);
+    assert.equal('preparation' in game.getFrameUsage(), false);
     assert.equal(game.host.getSessionStatus().generation, 2);
     assert.deepEqual(errors, []);
   } finally {
@@ -1229,7 +1275,7 @@ test('BG12 a game goes on through a lost WebGL2 context and draws again once the
 
 test('BG13 a context lost while a frame is drawn refuses that frame and tells no error', async t => {
   const ports = glCanvas(),
-    { game, errors, outcomes, step } = await steppedGame(t, ports);
+    { game, errors, outcomes, step, samples } = await steppedGame(t, ports, true);
   try {
     let armed = true;
     ports.onCall = name => {
@@ -1248,6 +1294,11 @@ test('BG13 a context lost while a frame is drawn refuses that frame and tells no
     await until(() => game.host.getSessionStatus().state === 'ready', 'the Host restores the context');
     step(32);
     assert.deepEqual(outcomes, ['refused', 'retained', 'submitted']);
+    assert.ok(samples.slice(0, 2).every(sample => !('preparation' in sample)));
+    const restored = samples[2].preparation;
+    assert.equal(restored, game.getFrameUsage().preparation);
+    assert.equal(restored.cacheHits + restored.cacheMisses, 1);
+    assert.equal(restored.batches, 1);
     assert.deepEqual(errors, []);
   } finally {
     await game.dispose();
