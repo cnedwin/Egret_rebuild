@@ -54,6 +54,7 @@ export {
   createLambertMaterial3D,
   createPhongMaterial3D,
   createStandardMaterial3D,
+  createMaterialPreset3D,
   createGlassMaterial3D,
   createCustomShader3D,
   createToonMaterial3D,
@@ -62,6 +63,8 @@ export {
 } from './Material3D.js';
 export type {
   Shading3D,
+  MaterialPreset3D,
+  MaterialPresetOptions3D,
   CustomShader3D,
   Side3D,
   AlphaMode3D,
@@ -363,6 +366,7 @@ export type { SdfLodOptions3D } from './SdfLod3D.js';
 export type { SdfBone3D, SdfPoseKey3D, SdfRig3D, SdfRigOptions3D } from './Rig3D.js';
 export type { GlbExportOptions3D } from './Export3D.js';
 export type { SimplifyOptions3D, SimplifyResult3D } from './Simplify3D.js';
+export { FootIK3D, createBoneSocket3D, type FootIKOptions3D } from './FootIK3D.js';
 export { retargetAnimationClip3D } from './Retarget3D.js';
 export type { RetargetOptions3D } from './Retarget3D.js';
 

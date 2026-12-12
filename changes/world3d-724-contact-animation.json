@@ -2,10 +2,10 @@
   "date": "2026-12-13",
   "en": {
     "title": "Soft ground shadows and layered character motion",
-    "body": "ContactShadows3D draws soft ground contacts in one batch and fades small details with render resolution. Animation actions can overlay named bone subtrees and count visits to a clip time across long steps, reverse playback and turns."
+    "body": "ContactShadows3D draws soft ground contacts in one batch and fades small details with render resolution. Animation actions can overlay named bone subtrees and count visits to a clip time across long steps, reverse playback and turns. Standard material presets cover skin, hair cards, cloth and wet ground. FootIK3D aligns the ankle to a sloped contact after animation blending. A named bone socket carries an object through the resulting pose."
   },
   "zh": {
     "title": "地面软阴影与角色分层动作",
-    "body": "ContactShadows3D 用一次实例绘制呈现地面接触软阴影，细节随渲染分辨率淡出。动画动作可覆盖指定骨骼子树，并能在长帧、倒放和往返播放时统计经过指定时间点的次数。"
+    "body": "ContactShadows3D 用一次实例绘制呈现地面接触软阴影，细节随渲染分辨率淡出。动画动作可覆盖指定骨骼子树，并能在长帧、倒放和往返播放时统计经过指定时间点的次数。 标准材质预设覆盖面部、发片、布料和湿润地表。FootIK3D 在动作混合后将脚踝对齐坡面，按骨骼名称创建的挂点能让物件跟随最终姿态。"
   }
 }

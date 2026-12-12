@@ -13,6 +13,8 @@ import {
   RenderList3D,
   RenderTarget3D,
   Scene3D,
+  Texture3D,
+  createMaterialPreset3D,
   createBoxGeometry3D,
   createDirectionalLight3D,
   createGradientCubeTexture3D,
@@ -845,4 +847,49 @@ test('IQ16 contact shadows follow actual render height, camera projection and ba
   b.clear();
   assert.equal(b.addContact(0, 0, -1e4, opts), true);
   b.dispose();
+});
+
+test('standard surface profiles keep source textures, stay out of the transparent pass and use no custom shader', () => {
+  const image = new Texture3D({ width: 1, height: 1, data: new Uint8Array([120, 100, 85, 255]) });
+  const options = { color: [0.8, 0.7, 0.6], map: image, normalMap: image };
+  const skin = createMaterialPreset3D('skin', options),
+    hair = createMaterialPreset3D('hair', options),
+    cloth = createMaterialPreset3D('cloth', options),
+    dry = createMaterialPreset3D('wetGround', { ...options, wetness: 0, reflectionMap: image }),
+    damp = createMaterialPreset3D('wetGround', { ...options, wetness: 0.5 }),
+    wet = createMaterialPreset3D('wetGround', { ...options, reflectionMap: image });
+  const override = createMaterialPreset3D('hair', { roughness: 0.9, alphaCutoff: 0.6 });
+  const all = [skin, hair, cloth, dry, damp, wet];
+  try {
+    for (const m of all) {
+      assert.equal(m.shading, 'standard');
+      assert.equal(m.shader, undefined);
+      assert.equal(m.metallic, 0);
+      assert.equal(m.transmission, 0);
+      assert.ok(m.toneMapped && m.depthWrite && !m.isTransparent);
+      assert.equal(m.map, image);
+      assert.equal(m.normalMap, image);
+    }
+    assert.deepEqual(options.color, [0.8, 0.7, 0.6]);
+    assert.deepEqual(skin.color, new Float32Array(options.color));
+    assert.ok(skin.roughness > hair.roughness && skin.normalScale < 1 && skin.clearcoat === 0);
+    assert.equal(hair.side, 'double');
+    assert.equal(hair.alphaMode, 'mask');
+    assert.equal(override.roughness, 0.9);
+    assert.equal(override.alphaCutoff, 0.6);
+    assert.ok(cloth.sheen > hair.sheen && hair.sheen > 0 && cloth.sheenRoughness > hair.sheenRoughness);
+    assert.equal(dry.reflectionMap, undefined);
+    assert.equal(damp.reflectionMap, undefined);
+    assert.equal(wet.reflectionMap, image);
+    assert.ok(dry.roughness > damp.roughness && damp.roughness > wet.roughness);
+    assert.ok(dry.color[0] > damp.color[0] && damp.color[0] > wet.color[0]);
+    assert.ok(dry.clearcoat === 0 && damp.clearcoat < wet.clearcoat);
+    assert.throws(() => createMaterialPreset3D('other'), invalid);
+    assert.throws(() => createMaterialPreset3D('skin', { wetness: 1 }), invalid);
+    for (const wetness of [-1, 2, NaN]) assert.throws(() => createMaterialPreset3D('wetGround', { wetness }), invalid);
+  } finally {
+    for (const m of all) m.dispose();
+    override.dispose();
+    image.dispose();
+  }
 });

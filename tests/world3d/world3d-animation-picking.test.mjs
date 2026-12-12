@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AnimationMixer3D,
+  FootIK3D,
+  Skeleton3D,
+  createAnimationStateMachine3D,
+  createBoneSocket3D,
   InstancedMesh3D,
   Mesh3D,
   Object3D,
@@ -461,4 +465,118 @@ test('a culled pose still counts each passed marker and resumes on the current p
   mixer.update(0);
   near(box.scale, [1.625, 1.625, 1.625]);
   assert.equal(a.markerCrossings(0.5), 0);
+});
+
+function leg() {
+  const root = named('Root'),
+    hip = root.addChild(named('Thigh')),
+    knee = hip.addChild(named('Knee')),
+    foot = knee.addChild(named('Foot'));
+  hip.setPosition(0, 2, 0);
+  knee.setPosition(0, -1, 0);
+  foot.setPosition(0, -1, 0);
+  const ik = new FootIK3D(foot);
+  return { root, hip, knee, foot, ik };
+}
+
+test('foot IK follows a sloped contact under a moving rig and preserves the input pose', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  root.setScale(2).setPosition(4, 1, 3).setRotation(0, 1.2, 0);
+  foot.setRotation(0, 0.5, 0);
+  const rotations = [hip, knee, foot].map(j => j.quaternion.slice());
+  const normal = [0, 4, 3];
+  assert.equal(ik.apply([4, 1.8, 3.6], { normal, soleHeight: 0.25, bend: [1, 0, 0] }), true);
+  near(foot.getWorldPosition(), [4, 2, 3.75]);
+  near(foot.matrixWorld.slice(4, 7), [0, 1.6, 1.2]);
+  assert.ok(knee.getWorldPosition()[0] > 4);
+  near(knee.position, [0, -1, 0]);
+  near(foot.position, [0, -1, 0]);
+  ik.restore();
+  ik.restore();
+  [hip, knee, foot].forEach((j, i) => near(j.quaternion, rotations[i]));
+  near(foot.getWorldPosition(), [4, 1, 3]);
+});
+
+test('foot IK handles partial weight, overreach, folded and reversed limbs without invalid transforms', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  assert.equal(ik.apply([0, 1, 0], { weight: 0 }), false);
+  near(foot.getWorldPosition(), [0, 0, 0]);
+  assert.equal(ik.apply([0, 1, 0], { weight: 0.5 }), true);
+  const y = foot.getWorldPosition()[1];
+  assert(y > 0 && y < 1);
+  ik.restore();
+  assert.equal(ik.apply([0, -8, 0]), false);
+  near(foot.getWorldPosition(), [0, 0, 0]);
+  ik.restore();
+  assert.equal(ik.apply([0, 4, 0]), true);
+  near(foot.getWorldPosition(), [0, 4, 0]);
+  ik.restore();
+  assert.equal(ik.apply([0, 2, 0]), true);
+  near(foot.getWorldPosition(), [0, 2, 0]);
+  ik.restore();
+  foot.setPosition(0, -0.5, 0);
+  assert.equal(ik.apply([0, 1.9, 0]), false);
+  near(foot.getWorldPosition(), [0, 1.5, 0]);
+  ik.restore();
+  for (const options of [{ weight: 2 }, { normal: [0, 0, 0] }, { bend: [NaN, 2, 3] }, { soleHeight: -1 }])
+    assert.throws(() => ik.apply([0, 1, 0], options), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => ik.apply(['0', 0, 0]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => ik.apply([0, NaN, 0]), code('WORLD3D_INPUT_INVALID'));
+  root.setScale(1, 2, 1);
+  assert.throws(() => ik.apply([0, 1, 0]), code('WORLD3D_INPUT_INVALID'));
+  near(hip.quaternion, [0, 0, 0, 1]);
+  root.setScale(1);
+  knee.removeFromParent();
+  assert.throws(() => ik.apply([0, 1, 0]), code('WORLD3D_INPUT_INVALID'));
+});
+
+test('a named socket follows state crossfades and foot correction without changing skeleton membership', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  const skeleton = new Skeleton3D([hip, knee, foot]);
+  const socket = createBoneSocket3D(skeleton, 'Foot').setPosition(0, 0, 0.2);
+  const charm = socket.addChild(named('Charm'));
+  const clip = (name, y) =>
+    createAnimationClip3D({
+      name,
+      tracks: [{ targetName: 'Thigh', path: 'position', times: [0, 1], values: [0, y, 0, 0, y, 0] }]
+    });
+  const states = createAnimationStateMachine3D(new AnimationMixer3D(root))
+    .addState('stand', { clip: clip('stand', 2) })
+    .addState('crouch', { clip: clip('crouch', 1.5) })
+    .addTransition({ from: 'stand', to: 'crouch', conditions: [{ parameter: 'low' }], duration: 0.2 })
+    .play('stand');
+  states.trigger('low');
+  states.update(0.1);
+  near(hip.position, [0, 1.75, 0]);
+  ik.apply([0, 0, 0]);
+  near(charm.getWorldPosition(), [0, 0, 0.2]);
+  ik.restore();
+  states.update(0.1);
+  near(hip.position, [0, 1.5, 0]);
+  near(charm.getWorldPosition(), [0, -0.5, 0.2]);
+  assert.equal(skeleton.bones.length, 3);
+  socket.removeFromParent();
+  assert.equal(foot.numChildren, 0);
+  assert.throws(() => createBoneSocket3D(skeleton, 'unknown'), code('WORLD3D_INPUT_INVALID'));
+  knee.name = 'Foot';
+  assert.throws(() => createBoneSocket3D(skeleton, 'Foot'), code('WORLD3D_INPUT_INVALID'));
+  assert.equal(foot.numChildren, 0);
+});
+
+test('foot IK respects the imported sole axis, arbitrary offsets and a near-pole knee over a stride', () => {
+  const { root, hip, knee, foot } = leg();
+  const ik = new FootIK3D(foot, [0, 0, 1]);
+  root.setPosition(5, 1, -3).setScale(1.5).setRotation(0.13, 0.72, -0.1);
+  hip.setRotation(0.38, 0.16, -0.25);
+  knee.setPosition(0.2, -0.95, 0.15).setScale(0.9).setRotation(-0.63, 0, 0.1);
+  foot.setPosition(-0.08, -1, -0.1).setRotation(0.3, 0.1, 0.4);
+  const [x, y, z] = hip.getWorldPosition();
+  for (let step = 0; step < 48; step++) {
+    const t = step / 47,
+      target = [x + 0.6 * t, y - 1.95 - t * 0.3, z + 0.4 * Math.sin(Math.PI * t)];
+    assert.equal(ik.apply(target, { normal: [0.6, 0.8, 0], bend: [0, -1, 0] }), true);
+    near(foot.getWorldPosition(), target);
+    near(foot.matrixWorld.slice(8, 11), [0.81, 1.08, 0]);
+    ik.restore();
+  }
 });

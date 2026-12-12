@@ -62,6 +62,27 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 `disposeSubtree3D(root, {keep, detach})` 销毁一个场景或子树拥有的资源，并把它从父节点移除；`detach: false` 时保留在原位。子树拥有其网格使用的几何体和材质、这些材质持有的纹理，以及（若它是场景）它的背景、环境和覆盖材质，除非子树之外也有东西使用同一资源：它所在场景图中子树以外的节点，或 `keep` 中列出的任何对象。共享资源保持不变。引擎看不到游戏在所有场景图之外持有的引用，例如用来克隆的模型或留作后用的材质；请把它们列入 `keep`。渲染目标的纹理仍归其目标所有，所有精灵共用的四边形保留，地形、水面等自行创建了资源的节点通过它们自己的 `dispose()` 释放。调用返回它销毁的几何体、材质和纹理。
 
+### 面部、发片、布料与湿润地表
+
+`createMaterialPreset3D` 创建标准物理材质。传入颜色贴图，有线性法线贴图时也可以一起使用。四套预设沿用 WebGL2 和 WebGPU 的光照路径，工厂本身不创建纹理或额外的渲染通道。
+
+```ts
+const face = createMaterialPreset3D('skin', { map: faceColor, normalMap: pores })
+const locks = createMaterialPreset3D('hair', { map: strandCards })
+const robe = createMaterialPreset3D('cloth', { map: dye, normalMap: weave })
+const path = createMaterialPreset3D('wetGround', {
+  map: stone, normalMap: cracks, wetness: 0.78
+})
+renderer.toneMapping = 'aces'
+```
+
+- `skin` 降低法线和遮蔽强度，保留原有肤色，用宽高光表现面部，不添加清漆层。
+- `hair` 给双面发片加上略冷的边缘光泽，并用写入深度的透明度蒙版处理交叠，默认裁剪阈值为 0.42。整块头发网格可传入 `alphaMode: 'opaque'` 和 `side: 'front'`。
+- `cloth` 在粗糙的底层上叠加偏暖的宽幅光泽。将织纹放在法线贴图里，让它随衣服运动。
+- `wetGround` 接受 0 到 1 的 `wetness`，默认为 1。水量越高，漫反射颜色越深，细小起伏越柔和，反射越清晰。可把已有的平面反射纹理传给 `reflectionMap`。干燥时跳过镜面纹理。
+
+标准材质参数可以覆盖默认值。这些预设利用现有光照模型近似高光效果，不模拟次表面散射或单根发丝。近景特写可以在帧预算允许时启用已有的后处理链。先校准曝光，再添加泛光，避免丢失面部层次。
+
 ## 灯光与阴影
 
 环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留能照到相机所见之处的灯，再按强度除以一加距离平方取最亮的。点光源在 `range` 覆盖相机时算作照得到；聚光灯在其光锥（截止于 `range`）与相机视锥相交时算作照得到，检测用包围光锥的最小球，因此位于相机后方、背向视野照射的聚光灯，会把位置让给从远处照亮视野的聚光灯。没有设置范围或投射阴影的灯总是算作照得到。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
@@ -137,6 +158,41 @@ function tick(dt: number) {
 ```
 
 `markerCrossings(seconds)` 统计最近一次更新中经过某个剪辑时间点的次数。混合器因剔除而跳过姿态更新时依然计数。不计本步起点，计入本步终点，正放和倒放均计数。循环播放时，零点和片尾对应同一道边界。往返播放时，折返点只计一次。推进混合器后读取，重复读取结果相同。跳转、停止或重置会清零。时间点必须在剪辑时长内，上例为 0.24 秒。
+
+### 足底贴地与骨骼挂点
+
+每条需要贴地的腿使用一个 `FootIK3D`。脚踝、膝、髋必须逐级直接相连，整条祖先链使用正值等比缩放。构造函数第二个可选参数是脚踝局部空间中的足底朝上轴，默认为 +Y。动作衔接沿用状态机，也可传入重定向后的片段。以下示例假设骨架以米为单位，已准备好物理世界、仅包含地面的掩码和角色当前在世界空间中的前向量。
+
+```ts
+const states = createAnimationStateMachine3D(mixer)
+  .addState('stride', { clip: stride })
+  .addState('land', { clip: landing, loop: false })
+  .addTransition({ from: 'stride', to: 'land', conditions: [{ parameter: 'landed' }], duration: 0.08 })
+  .addTransition({ from: 'land', to: 'stride', exitTime: 0.85, duration: 0.14 })
+  .play('stride')
+const socket = createBoneSocket3D(skeleton, 'Hand.R').setPosition(0, 0.04, 0)
+socket.addChild(lantern)
+const leg = new FootIK3D(ankle)
+const origin = new Float32Array(3)
+const down = [0, -1, 0]
+function updatePose(dt: number, landed: boolean, plantWeight: number) {
+  leg.restore()
+  if (landed) states.trigger('landed')
+  states.update(dt)
+  ankle.getWorldPosition(origin)
+  origin[1] = origin[1]! + 0.35
+  const hit = world.raycast(origin, down, 0.75, groundMask)
+  if (hit && hit.normal[1] > 0.65) {
+    leg.apply(hit.point, {
+      normal: hit.normal, soleHeight: 0.08, bend: forward, weight: plantWeight
+    })
+  }
+}
+```
+
+每次采样动画前先调用 `restore()`，包括射线落空或脚正在抬起的帧，避免没有关键帧的关节累积修正。采样后，`apply` 以世界接触点沿地面法线加上足底高度作为脚踝目标，转动两段腿骨，让脚掌贴合坡面。默认沿用动画的屈膝方向，也可显式传入世界空间的膝盖朝向。摆腿时权重为 0，着地时逐渐升至 1。站稳后在静止地面上保持同一接触点可以防止滑步。目标超出可达范围时限制在腿长以内，不拉伸骨骼。超出范围或权重为 0 均返回 `false`。
+
+`createBoneSocket3D` 按骨架中唯一的骨骼名称建立子节点，可以单独调节局部偏移。挂载物跟随最终姿态，不增加蒙皮关节。调用 `socket.removeFromParent()` 解下挂点，挂载物仍由调用方管理。
 
 ## 拾取
 

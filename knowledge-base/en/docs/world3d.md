@@ -62,6 +62,27 @@ Geometries, materials, textures and targets are resources with a `version` and a
 
 `disposeSubtree3D(root, {keep, detach})` disposes what a scene or subtree owns and takes it out of its parent; `detach: false` leaves it in place. The subtree owns the geometries and materials its meshes use, the textures those materials hold and, for a scene, its background, environment and override material, unless something outside the subtree uses the same resource: a node elsewhere in the scene graph it belongs to, or anything listed in `keep`. Shared resources stay as they are. The engine cannot see what a game holds outside every scene graph, such as a model it clones from or a material kept for later; list those in `keep`. A render target's texture stays with its target, the quad all sprites share stays, and nodes that made resources of their own, such as terrain or water, release them through their own `dispose()`. The call returns the geometries, materials and textures it disposed.
 
+### Skin, hair cards, cloth and wet ground
+
+`createMaterialPreset3D` builds an ordinary standard material. Use a colour texture and, when available, a linear normal map. The four presets share the existing WebGL2 and WebGPU lighting paths. The factory creates no textures or render passes.
+
+```ts
+const face = createMaterialPreset3D('skin', { map: faceColor, normalMap: pores })
+const locks = createMaterialPreset3D('hair', { map: strandCards })
+const robe = createMaterialPreset3D('cloth', { map: dye, normalMap: weave })
+const path = createMaterialPreset3D('wetGround', {
+  map: stone, normalMap: cracks, wetness: 0.78
+})
+renderer.toneMapping = 'aces'
+```
+
+- `skin` softens the normal map and occlusion, keeps the source tint and uses a broad highlight without a clear coat.
+- `hair` gives double-sided cards a cool sheen and a depth-writing alpha mask. The default cutoff is 0.42. For a solid hair mesh, pass `alphaMode: 'opaque'` and `side: 'front'`.
+- `cloth` uses a rough base and a wider, warm sheen. Keep the weave in the normal map so it follows the garment.
+- `wetGround` accepts `wetness` from 0 to 1 (default 1). More water darkens the diffuse colour, softens the bumps and sharpens the reflection. Optionally pass the texture of an existing planar reflection as `reflectionMap`. Dry ground skips the mirror texture.
+
+Standard options override the defaults. These profiles approximate highlights with the existing surface lobes. They do not simulate subsurface scattering or individual strands. For close-ups, enable the existing post-processing chain only where the frame budget allows. Adjust exposure before adding bloom so the face retains detail.
+
 ## Lights and shadows
 
 Ambient and hemisphere lights add indirect light. Directional, point and spot lights are punctual. A frame uses at most four directional, eight point and four spot lights. When more point or spot lights are lit, each frame keeps the ones that matter most to the camera: first those that reach what it sees, then the brightest by intensity over one plus the squared distance. A point light reaches when its `range` takes in the camera; a spot light when its cone, cut off at its range, meets the camera's frustum, tested with the smallest sphere around the cone, so a spot light behind the camera that shines away from the view gives its place to one that lights the view from afar. A light with no range, or one casting a shadow, always counts as reaching. Kept lights stay in scene order. Point lights past the eight, up to 256 more in the same order of importance, are lit by screen tile instead (tiled forward lighting): each frame lists, for every tile of the viewport, the lights whose range covers it, and a pixel adds only those. They light diffuse and specular as the eight do, but cast no shadows, so a tiled light needs a `range`. `renderer.info.lightsTiled` counts them; `renderer.tiledLights = false` drops them instead. `renderer.info.lightsDropped` counts the lights left out. A light that drops out or comes back switches at once, so scenes with many lamps fade their intensity by distance where that would show. Additional directional lights are still ignored in traversal order.
@@ -136,6 +157,41 @@ function tick(dt: number) {
 ```
 
 `markerCrossings(seconds)` counts arrivals at a time within the clip during the most recent update, even when the mixer skipped a culled pose. It excludes the starting point and includes the end of the step. Both playback directions count. Repeat counts a wrap at zero and at the duration as the same boundary. Ping-pong counts a turn once. Poll after advancing the mixer. Reading twice gives the same value. Seeking, stopping or resetting clears it. Use a marker within the clip duration, such as 0.24 seconds in this example.
+
+### Foot placement and bone sockets
+
+Use one `FootIK3D` per planted leg. Its ankle, knee and hip must form a direct parent chain, with positive uniform scales through the rig. The optional second constructor argument gives the sole's up axis in ankle coordinates (default +Y). Use the existing state machine for transitions, with retargeted clips if needed. This example assumes a metre-scale rig, a physics world, a ground-only mask, and the character's current world forward vector.
+
+```ts
+const states = createAnimationStateMachine3D(mixer)
+  .addState('stride', { clip: stride })
+  .addState('land', { clip: landing, loop: false })
+  .addTransition({ from: 'stride', to: 'land', conditions: [{ parameter: 'landed' }], duration: 0.08 })
+  .addTransition({ from: 'land', to: 'stride', exitTime: 0.85, duration: 0.14 })
+  .play('stride')
+const socket = createBoneSocket3D(skeleton, 'Hand.R').setPosition(0, 0.04, 0)
+socket.addChild(lantern)
+const leg = new FootIK3D(ankle)
+const origin = new Float32Array(3)
+const down = [0, -1, 0]
+function updatePose(dt: number, landed: boolean, plantWeight: number) {
+  leg.restore()
+  if (landed) states.trigger('landed')
+  states.update(dt)
+  ankle.getWorldPosition(origin)
+  origin[1] = origin[1]! + 0.35
+  const hit = world.raycast(origin, down, 0.75, groundMask)
+  if (hit && hit.normal[1] > 0.65) {
+    leg.apply(hit.point, {
+      normal: hit.normal, soleHeight: 0.08, bend: forward, weight: plantWeight
+    })
+  }
+}
+```
+
+Call `restore()` before the next animation sample, even if the ray missed or the foot is lifting. This prevents unkeyed joints from accumulating correction. After sampling, `apply` rotates the two links towards the world point plus the sole height along the surface normal. It aligns the foot to the slope and uses the animated bend unless you give a world-space knee direction. Ramp weight from 0 on a swing to 1 at contact. Hold the same contact point during stance to prevent sliding on fixed ground. An unreachable point clamps to the leg's reach without stretching. Both clamping and zero weight return `false`.
+
+`createBoneSocket3D` requires a unique bone name in the skeleton and returns a child transform for local adjustments. Its children follow the final pose without adding skin joints. Call `socket.removeFromParent()` to detach it. The caller keeps ownership of the attached objects.
 
 ## Picking
 
