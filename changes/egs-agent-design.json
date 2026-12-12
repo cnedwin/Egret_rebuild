@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Create branching games with EGS and Wing",
+    "body": "EGS 0.2.0-beta.1 creates playable turn-based projects from an offline scene graph or a brief sent to an optional author model. Test private choices, bot control and replays for 2–16 seats in Wing."
+  },
+  "zh": {
+    "title": "用 EGS 和 Wing 创作分支游戏",
+    "body": "EGS 0.2.0-beta.1 支持从离线玩法图或交给可选模型的创意简报生成回合制工程，可在 Wing 联调 2–16 个席位的私有选项、机器人接管和回放。"
+  }
+}

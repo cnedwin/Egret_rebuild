@@ -15,7 +15,7 @@ pub const LEGACY: Layout = Layout {
 
 #[derive(clap::Args, Default)]
 pub struct Options {
-    /// Buzzer player seats, including any vacant seats filled by bots.
+    /// Buzzer or quest player seats, including any vacant seats filled by bots.
     #[arg(long)]
     players: Option<u8>,
     /// Minimum connected players to start. Defaults to all player seats.
@@ -64,13 +64,20 @@ impl Layout {
             );
             return Ok(None);
         }
-        ensure!(game == "buzzer", "This template has fixed player seats");
+        ensure!(
+            matches!(game, "buzzer" | "quest"),
+            "This template has fixed player seats"
+        );
         let count = &config["playerCount"];
         let layout: Self = serde_json::from_value(json!({
             "playerCount":count,
             "minPlayers":config.get("minPlayers").unwrap_or(count),
             "teamCount":config.get("teamCount").unwrap_or(&json!(0))
         }))?;
+        ensure!(
+            game != "quest" || layout.team_count == 0,
+            "Quest uses individual scores"
+        );
         Ok(Some(layout.validate()?))
     }
 

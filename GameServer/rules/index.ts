@@ -6,6 +6,7 @@ import { dribbleRules, isDribbleState } from "./dribble.ts";
 import type { DribbleState, DribbleView } from "./dribble.ts";
 import { fireflyRules, isFireflyState } from "./firefly.ts";
 import type { FireflyState, FireflyView } from "./firefly.ts";
+import { evaluateQuest } from "./quest.ts";
 import { isContext, isRecord, parseInput } from "./input.ts";
 
 export type { BuzzerState, BuzzerView, DribbleState, DribbleView, FireflyState, FireflyView };
@@ -37,10 +38,11 @@ function project<State extends DribbleState | FireflyState, Input, View>(
 
 /** IPC adapter. Only a trusted host can supply the seat, state or clock. */
 export function evaluate(request: unknown):
-  Evaluation<BuzzerState, BuzzerView> | Evaluation<DribbleState, DribbleView> | Evaluation<FireflyState, FireflyView> {
+  ReturnType<typeof evaluateQuest> | Evaluation<BuzzerState, BuzzerView> | Evaluation<DribbleState, DribbleView> | Evaluation<FireflyState, FireflyView> {
   if (!isRecord(request)) return { error: "INVALID_INPUT" };
   const { game, state, ctx } = request;
   if (!isContext(ctx)) return { error: "INVALID_CONTEXT" };
+  if (game === "quest") return evaluateQuest(state, request.input, ctx);
   if (game === "buzzer") {
     if (state !== null && !isBuzzerState(state, ctx.config)) return { error: "INVALID_STATE" };
     const count = state?.options.playerCount;

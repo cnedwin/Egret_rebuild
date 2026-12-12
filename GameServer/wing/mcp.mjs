@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprintFile, logicalPath, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
-import { checkWingProject, PlanFailure, runEgs, verifyPublicBuild } from './health.mjs';
+import { checkWingProject, creationSource, PlanFailure, runEgs, verifyPublicBuild } from './health.mjs';
 import { createWingPreview } from './preview.mjs';
 
 const templateRoot = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
@@ -19,11 +19,29 @@ const room = {
   minPlayers: { type: 'integer', minimum: 2, maximum: 16 },
   teamCount: { type: 'integer', minimum: 0, maximum: 2, enum: [0, 2] }
 };
+const turnLimit = { type: 'integer', minimum: 2, maximum: 128 };
+const targetScore = { type: 'integer', minimum: 1, maximum: 100 };
+const label = { type: 'string', minLength: 1, maxLength: 24 };
+const closed = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const move = closed({
+  label, energy: { type: 'integer', minimum: -9, maximum: 9 },
+  points: { type: 'integer', minimum: 0, maximum: 9 }, next: { type: 'integer', minimum: 0, maximum: 7 }
+});
+const scene = closed({ name: label, moves: { type: 'array', minItems: 2, maxItems: 4, items: move } });
+const design = {
+  description: 'Quest JSON up to 4096 bytes. Reach every scene from index zero. Each scene needs distinct moves and a nonnegative energy option. 冒险设计最多 4096 字节。从第零幕可到达所有场景，每幕选项名称互异，至少一项不耗能。',
+  ...closed({
+    title: label, energy: { type: 'integer', minimum: 0, maximum: 9 }, targetScore, turnLimit,
+    palette: { type: 'string', enum: ['ocean', 'ember'] },
+    strategy: { type: 'string', enum: ['greedy', 'reserve'] },
+    scenes: { type: 'array', minItems: 1, maxItems: 8, items: scene }
+  })
+};
 const patch = {
   type: 'object', minProperties: 1, additionalProperties: false,
   properties: {
     ...room,
-    targetScore: { type: 'integer', minimum: 1, maximum: 100 },
+    targetScore, turnLimit,
     questionMs: { type: 'integer', minimum: 100, maximum: 120000 },
     botDelayMs: { type: 'integer', minimum: 0, maximum: 119999 },
     lockOnWrong: { type: 'boolean' },
@@ -44,14 +62,15 @@ function tool(action, description, properties, required = Object.keys(properties
 const project = { projectId: name };
 const tools = [
   tool('create',
-    'Creates an EGS project from a template or description. Firefly Relay returns its design and generated files. A configured author model receives the description. 从模板或描述创建 EGS 工程。萤火接力返回设计选项和生成文件清单。已配置的创作模型会接收描述。',
-    { ...project, ...room, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly'] }, description: { type: 'string', maxLength: 2048 } },
+    'Creates a project using at most one of template, description, design or brief. Quest accepts local design data or a brief requiring an author model. A configured model receives descriptions and briefs. 从模板、描述、设计或创意简报中选一项创建工程。冒险可直接使用本地设计，也可向创作模型发送简报。配置模型后，描述也会发送给模型。',
+    { ...project, ...room, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly', 'quest'] },
+      description: { type: 'string', maxLength: 2048 }, design, brief: { type: 'string', maxLength: 2048 } },
     ['projectId']),
   tool('inspect',
     'Reads the Egret API, seat contract, editable parameters and source identity of a registered EGS project. 读取已登记工程的白鹭接口、席位契约、可调参数和源码标识。',
     project),
   tool('plan',
-    'Simulates a quiz or Firefly Relay change and returns a diff and sourceId without writing files. 模拟抢答或萤火接力参数变更，返回差异与源码标识，不写入工程。',
+    'Simulates a quiz, quest or Firefly Relay change and returns a diff and sourceId without writing files. 模拟抢答、冒险或萤火接力参数变更，返回差异与源码标识，不写入工程。',
     { ...project, patch }),
   tool('fork',
     'Applies a checked patch to a new EGS copy. Use the plan sourceId to reject outdated edits. 使用方案的源码标识校验变更，在新工程副本中应用参数。',
@@ -89,6 +108,9 @@ function validate(schema, value) {
       requireThat(Object.hasOwn(schema.properties, key));
       validate(schema.properties[key], value[key]);
     }
+  } else if (schema.type === 'array') {
+    requireThat(Array.isArray(value) && value.length >= schema.minItems && value.length <= schema.maxItems);
+    for (const item of value) validate(schema.items, item);
   } else if (schema.type === 'integer') {
     if (schema.enum) requireThat(schema.enum.includes(value));
     requireThat(Number.isSafeInteger(value) && value >= schema.minimum && value <= schema.maximum);
@@ -96,7 +118,8 @@ function validate(schema, value) {
     requireThat(typeof value === schema.type);
     if (schema.enum) requireThat(schema.enum.includes(value));
     if (schema.pattern) requireThat(new RegExp(schema.pattern).test(value));
-    if (schema.maxLength) requireThat(Buffer.byteLength(value) <= schema.maxLength);
+    if (schema.minLength) requireThat([...value].length >= schema.minLength);
+    if (schema.maxLength) requireThat([...value].length <= schema.maxLength);
   }
 }
 
@@ -252,14 +275,9 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
     }
     requireThat(rootId === identity(workspace) && binaryId === identity(binary, false), 'EGS_INVALID_PATH');
     if (toolName === 'wing_egs_create') {
-      requireThat(!('description' in args && 'template' in args));
+      const template = creationSource(args);
+      requireThat(template);
       const target = fresh(projectId);
-      let template = ['--template', args.template ?? 'buzzer'];
-      if ('description' in args) {
-        const text = args.description.trim();
-        requireThat(text && !text.startsWith('-') && !/[\0\r\n]|ticket=|bearer\s|EGS_(?:SECRET|ADMIN_KEY)/i.test(text));
-        template = ['--description', text];
-      }
       for (const [key, flag] of [['playerCount', '--players'], ['minPlayers', '--min-players'], ['teamCount', '--teams']]) {
         if (Object.hasOwn(args, key)) template.push(flag, String(args[key]));
       }

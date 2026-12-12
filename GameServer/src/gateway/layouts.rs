@@ -69,13 +69,14 @@ impl Gateway {
         };
         let requested = request.map(|r| r.validate(host)).transpose()?;
         let desired = requested.unwrap_or(host);
+        // Validate game-specific limits before either storage mode reserves this ID.
+        let settings = self
+            .hub
+            .settings
+            .with_layout(desired)
+            .map_err(|_| StatusCode::BAD_REQUEST)?;
         let actual = if let Some(db) = &self.hub.database {
-            let build = self
-                .hub
-                .settings
-                .with_layout(desired)
-                .map_err(|_| StatusCode::BAD_REQUEST)?
-                .id();
+            let build = settings.id();
             let row = db
                 .allocation(id, Some((&build, desired)))
                 .await

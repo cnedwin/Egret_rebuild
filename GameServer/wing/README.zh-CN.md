@@ -60,6 +60,23 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并将每个玩家席位和一名观众接入新部署包，验证断线重连。`sessions` 摘要会核对新连接是否恢复原对局。体检还会拒绝嵌套投影中已知的私有字段名，核实观众没有可用动作。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
 
+## 创建回合制冒险
+
+停止上一次预览。可使用内置冒险模板，也可直接传入 JSON 场景图。冒险支持 2 到 16 人，默认两人，按个人计分（`teamCount: 0`）。
+
+~~~sh
+node "$adapter" new "$workdir/quest" --template quest --players 12 --min-players 2
+design='{"title":"Island","targetScore":7,"turnLimit":12,"energy":2,"palette":"ocean","strategy":"greedy","scenes":[{"name":"Port","moves":[{"label":"Sail","energy":-1,"points":2,"next":0},{"label":"Rest","energy":1,"points":1,"next":0}]}]}'
+node "$adapter" new "$workdir/island" --design "$design" --players 3
+node "$adapter" --project "$workdir/island" preview --check
+~~~
+
+由 1 号玩家开局，依次为各个玩家选择行动。轮到 3 号玩家时，在席位菜单中切换视角。只有当前玩家能收到可用选项。当 `view.actions` 包含 `choose` 时，从 `view.choices` 中选取一项，调用 `room.sendCommand('choose', { choice: option.choice })`。`label`、`points` 和 `energy` 分别表示行动名称、得分和体力变化。不可用的选项会被移除，余下选项保留原始编号。玩家只能看到自己的体力。观众收到的 `energy` 为 `null`，选项列表为空。
+
+`--template`、`--description`、`--design` 和 `--brief` 至多选一项。本地设计最多 4096 个 UTF-8 字节。场景共 1 到 8 个，名称各异，从第 0 幕沿 `next` 必须能到达每一幕。每幕提供 2 到 4 个名称不同的行动，其中至少一个不消耗体力。也可以改用 `--brief '设计一条海岸邮路'` 生成冒险。这需要前述创作模型配置，简报（最多 2048 个 UTF-8 字节）将发送给该服务。所有输入都应避免填写凭据。
+
+用 Wing MCP 时，将 `design` 作为 JSON 对象传给 `wing_egs_create`，嵌套字段约束可从 `tools/list` 查看。也可改用 `template: "quest"` 或 `brief`。用 `wing_egs_inspect` 查看工程，再通过 `wing_egs_plan` 模拟 `{"turnLimit":8,"targetScore":5}` 等变更。回合上限为 2 到 128，目标得分为 1 到 100。使用返回的 `sourceId` 创建副本，在副本中运行 `wing_egs_check`。用其返回的 `recordingId` 调用 `wing_egs_compare`，用新的 `outputId` 调用 `wing_egs_export`。录制和设计文件应保密。
+
 ## 试玩《萤火接力》
 
 停止抢答预览后，沿用前面的终端变量。每次试验都使用独立的工程目录。
@@ -180,4 +197,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证三个模板，检查三块白鹭画布、重连和视角切换。12 人抢答测试检查 12 号玩家在抢答后切走、返回作答，核对观众无法看到该玩家的选择。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。
+Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证四个模板，检查三块白鹭画布、重连和视角切换。12 人抢答测试检查 12 号玩家在抢答后切走、返回作答，核对观众无法看到该玩家的选择。三人冒险检查前面的选项不可用时，后续行动能否保留原始编号。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。

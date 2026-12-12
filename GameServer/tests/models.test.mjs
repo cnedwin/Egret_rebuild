@@ -273,3 +273,27 @@ test('a model timeout cannot score after the fallback timer takes over', { timeo
   assert.equal(end.view.winner, 'p4');
   assert.equal(mock.calls.length, 1);
 });
+
+test('brief retries only bounded validation failures and never passes rejected content back', async t => {
+  const dir = await directory(t);
+  const graph = {
+    title:'沙漠集市',energy:1,targetScore:6,turnLimit:16,strategy:'reserve',palette:'ember',
+    scenes:[{name:'绿洲',moves:[{label:'买入',points:0,energy:1,next:0},{label:'出售',points:3,energy:-1,next:0}]}]
+  };
+  const { env,calls } = await model(t,(body,res,n)=>{
+    assert.equal(body.messages[1].content,'Design a marketplace');
+    assert.doesNotMatch(JSON.stringify(body),/rejected-private/);
+    reply(res,n===1 ? {code:'rejected-private'} : n===2 ? {...graph,scenes:[]} : graph);
+  });
+  await assert.rejects(cli(['new',join(dir,'invalid'),'--brief','Design a marketplace','--teams','2'],env));
+  assert.equal(calls.length,0);
+  const made = await cli(['new',join(dir,'valid'),'--brief','Design a marketplace'],env);
+  assert.equal(calls.length,3);
+  assert.equal(made.game,'quest');
+  assert.deepEqual(made.design,{scenes:1,strategy:'reserve',palette:'ember'});
+  assert.match(await readFile(join(dir,'valid','rules','questDesign.ts'),'utf8'),/沙漠集市/);
+  const bad = await model(t,(_,res)=>reply(res,{...graph,turnLimit:0}));
+  await assert.rejects(cli(['new',join(dir,'bad'),'--brief','Try again'],bad.env),/Invalid quest/);
+  assert.equal(bad.calls.length,3);
+  assert.deepEqual(await readdir(dir),['valid']);
+});

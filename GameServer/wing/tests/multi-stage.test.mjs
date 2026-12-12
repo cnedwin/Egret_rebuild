@@ -20,6 +20,8 @@ const parse = entries => parseInvitations('#' + new URLSearchParams(entries));
 
 test('the stage accepts only one complete, numerically ordered roster from one local game', () => {
   for (const n of [3, 10, 12, 16]) {
+    const quest = invitations(n, 'quest');
+    assert.deepEqual(Object.entries(parse([...quest].reverse())), quest);
     const rows = invitations(n);
     assert.deepEqual(Object.entries(parse([...rows].sort())), rows);
     assert.deepEqual(Object.entries(parse([...rows].reverse())), rows);
@@ -36,32 +38,20 @@ test('the stage accepts only one complete, numerically ordered roster from one l
   ]) assert.throws(() => parse(entries), /Invalid local/);
 });
 
-async function preview(t) {
+async function preview(t, game = 'buzzer') {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'egs-multi-stage-'));
   let manager;
   t.after(async () => {
     try { await manager?.dispose(); } finally { rmSync(root, { recursive: true, force: true }); }
   });
   const copy = join(root, 'party');
-  await runEgs({ binary, project }, ['new', copy, '--template', 'buzzer', '--players', '12']);
+  await runEgs({ binary, project }, ['new', copy, '--template', game, '--players', '12']);
   manager = await createWingPreview({ binary, project: copy });
   return manager;
 }
 
 test('headless seats make a full Wing party startable and release control on selection', { timeout: 25000 }, async t => {
-  const manager = await preview(t);
-  const links = parseInvitations(new URL(manager.url).hash);
-  assert.equal(Object.keys(links).length, 13);
-  const origin = new URL(links.p1).origin;
-  const client = createGameClient({ url: origin.replace('http:', 'ws:') + '/v1/socket' });
-  t.after(() => client.dispose());
-  async function take(seat) {
-    const link = new URL(links[seat]);
-    return client.joinRoom({
-      roomId: link.searchParams.get('roomId'), game: link.searchParams.get('game'),
-      ticket: new URLSearchParams(link.hash.slice(1)).get('ticket')
-    });
-  }
+  const { manager, client, origin, take } = await seats(t, 'buzzer');
   const host = await take('p1');
   await take('p2');
   assert.equal((await host.sendCommand('start')).accepted, true);
@@ -74,3 +64,35 @@ test('headless seats make a full Wing party startable and release control on sel
   await manager.dispose();
   await assert.rejects(fetch(origin));
 });
+
+test('quest gives only the current player choices on a twelve-seat Wing stage', { timeout: 25000 }, async t => {
+  const { take } = await seats(t, 'quest');
+  const host = await take('p1');
+  await take('p2');
+  assert.equal((await host.sendCommand('start')).accepted, true);
+  const last = await take('p12');
+  const observer = await take('spectator');
+  assert.deepEqual(last.snapshot.view.choices, []);
+  assert.equal(observer.snapshot.view.energy, null);
+  assert.deepEqual(observer.snapshot.view.choices, []);
+  assert.equal((await host.sendCommand('choose', { choice: host.snapshot.view.choices[0].choice })).accepted, true);
+  assert.equal(host.snapshot.view.turn, 'p2');
+  assert.deepEqual(host.snapshot.view.choices, []);
+});
+
+async function seats(t, game) {
+  const manager = await preview(t, game);
+  const links = parseInvitations(new URL(manager.url).hash);
+  assert.equal(Object.keys(links).length, 13);
+  const origin = new URL(links.p1).origin;
+  const client = createGameClient({ url: origin.replace('http:', 'ws:') + '/v1/socket' });
+  t.after(() => client.dispose());
+  async function take(seat) {
+    const link = new URL(links[seat]);
+    return client.joinRoom({
+      roomId: link.searchParams.get('roomId'), game: link.searchParams.get('game'),
+      ticket: new URLSearchParams(link.hash.slice(1)).get('ticket')
+    });
+  }
+  return { manager, client, origin, take };
+}

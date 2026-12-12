@@ -175,6 +175,10 @@ pub async fn simulate(
     let profile = settings.profile()?;
     let (simulation_ms, limit) = match profile.kind {
         Kind::Buzzer => (10, 2000),
+        Kind::Quest => (
+            profile.tick_ms,
+            2 + settings.config["turnLimit"].as_u64().unwrap_or(12).min(128),
+        ),
         Kind::Dribble => (profile.tick_ms, 2000),
         // Two setup inputs, then at most one move per unlit cell.
         Kind::Firefly => (profile.tick_ms, 2 + 48),
@@ -193,6 +197,33 @@ pub async fn simulate(
             let input = match last.as_ref() {
                 None => Input::new("system", "init", json!({})),
                 Some(_) if seq == 2 => Input::new("p1", "start", json!({})),
+                Some(frame) if profile.kind == Kind::Quest => {
+                    let seat = frame.views["spectator"]["turn"]
+                        .as_str()
+                        .context("Missing turn")?;
+                    for (id, view) in frame.views.as_object().unwrap() {
+                        if id != seat {
+                            ensure!(
+                                view["choices"] == json!([]) && view["actions"] == json!([]),
+                                "Choices exposed outside turn"
+                            );
+                        }
+                    }
+                    ensure!(
+                        frame.views["spectator"]["energy"].is_null(),
+                        "Spectator cannot see energy"
+                    );
+                    let choices = frame.views[seat]["choices"]
+                        .as_array()
+                        .context("Missing choices")?;
+                    let action = if n % 2 == 0 {
+                        choices.first()
+                    } else {
+                        choices.last()
+                    }
+                    .context("Dead end")?;
+                    Input::new(seat, "choose", json!({"choice":action["choice"]}))
+                }
                 Some(frame) if profile.kind == Kind::Firefly => light(frame, player)?,
                 Some(frame) if profile.kind == Kind::Dribble => {
                     let v = &frame.views[player];

@@ -2,6 +2,8 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
+**0.2.0-beta.1** 新增[自定义玩法图](docs/quest.zh-CN.md)的创作、校验、多人预览和回放。0.1 开发者预览冻结于 `c1a91eb4`。生成游戏上线前仍需独立评审。
+
 **源码预览版 0.1.0。** 下列验收覆盖三套内置游戏。可查阅[浏览器与 Wing 测试](wing/README.zh-CN.md)、[模型与 WASM 对照](docs/compute-and-models.zh-CN.md)、[进程故障实测](deploy/verification.zh-CN.md)和 [CI 命令](../.github/workflows/game-server.yml)。首轮模拟从种子 42 开始，完成 10,000 局抢答、120,000 次变更，交替操作的两名脚本玩家各胜 5,000 局。数据库故障单独验证。后续的组合故障实测见 M3。按设计第 10 节，v1.0 前还需外部开发者独立上手和生成玩法的人工评审。
 
 | 阶段 | 要验证的问题 | 设计稿章节 |

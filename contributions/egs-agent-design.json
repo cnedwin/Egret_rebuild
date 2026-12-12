@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/docs/quest.md",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/quest.zh-CN.md",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/rules/agents/quest.ts",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/quest.ts",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/questDesign.ts",
+      "originRole": "First-party Egret Game Server branching game authoring (questDesign.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/tests/quest.test.mjs",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/src/quest.rs",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/quest.test.mjs",
+      "originRole": "First-party Egret Game Server branching game authoring (quest.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/quest.md",
+      "zh": "GameServer/docs/quest.zh-CN.md"
+    }
+  ]
+}

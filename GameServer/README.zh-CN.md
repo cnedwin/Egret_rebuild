@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
+**源码测试版 0.2.0-beta.1。** 可以离线或借助创作模型[设计分支玩法](docs/quest.zh-CN.md)，再用 Wing 联调 2–16 个席位。 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
 [源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [玩家服务](docs/player-services.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 

@@ -153,30 +153,77 @@ test('Wing keeps one match and private views through bot takeover and a player r
   t.diagnostic(`p2 bot takeover at seq ${bot}, human return at seq ${human}, score 1–1 at seq ${scores}`);
 });
 
+async function openParty(t, game) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'egs-party-browser-'));
+  let manager, browser;
+  t.after(async () => {
+    try { await browser?.close(); } finally {
+      try { await manager?.dispose(); } finally { rmSync(root, { recursive: true, force: true }); }
+    }
+  });
+  const project = join(root, 'party');
+  const template = fileURLToPath(new URL('../../', import.meta.url));
+  await runEgs({ binary, project: template }, ['new', project, ...game]);
+  manager = await createWingPreview({ binary, project });
+  browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 940 } });
+  page.setDefaultTimeout(9000);
+  const errors = [], sessions = observe(page);
+  page.on('pageerror', error => errors.push(error.name));
+  try { await page.goto(manager.url); } catch { throw new Error('Wing navigation failed'); }
+  const screen = id => page.frameLocator('iframe[data-seat="' + id + '"]');
+  const ready = id => screen(id).locator('body[data-state="ready"][data-seat="' + id + '"]').waitFor();
+  await Promise.all(['p1', 'p2', 'spectator'].map(ready));
+  assert.equal(await page.locator('iframe').count(), 3);
+  const choice = page.getByRole('combobox', { name: '切换其他玩家视角' });
+  return { browser, page, sessions, errors, screen, ready, choice };
+}
+
+test('Wing quest routes a sparse choice to three successive seats without showing it to spectators',
+  { timeout: 40000 }, async t => {
+    const design = {
+      title: 'Island', palette: 'ember', strategy: 'reserve', turnLimit: 3, energy: 0, targetScore: 5,
+      scenes: [{ name: 'Pier', moves: [
+        { label: 'Sail', energy: -1, points: 2, next: 0 }, { label: 'Rest', energy: 1, points: 1, next: 0 }
+      ] }]
+    };
+    const { page, sessions, errors, screen, ready, choice } = await openParty(t, [
+      '--design', JSON.stringify(design), '--players', '3'
+    ]);
+    await screen('p1').locator('#start').click();
+    for (const seat of ['p1', 'p2', 'p3']) {
+      if (seat === 'p3') {
+        await choice.selectOption(seat);
+        await ready(seat);
+      }
+      const frame = screen(seat);
+      const option = frame.locator('[data-choice="1"]:enabled');
+      await option.waitFor();
+      assert.equal(await option.locator('span').textContent(), 'Rest');
+      assert.ok(await frame.locator('[data-choice="0"]').isHidden());
+      await frame.locator('#scene.egret canvas').waitFor();
+      await option.click();
+    }
+    await page.locator('button[data-seat="all"]').click();
+    await screen('spectator').locator('body[data-phase="finished"]').waitFor();
+    assert.ok(await screen('spectator').locator('#choices').isHidden());
+    assert.deepEqual(sessions.map(session => session.views[0].seat).sort(), ['p1', 'p2', 'p3', 'spectator']);
+    for (const { views, sent } of sessions) {
+      const seat = views[0].seat;
+      assert.equal(sent.filter(type => type === 'choose').length, seat === 'spectator' ? 0 : 1);
+      for (const { view } of views) {
+        if (seat === 'spectator') assert.equal(view.energy, null);
+        if (seat !== view.turn) assert.deepEqual(view.choices, []);
+      }
+    }
+    assert.deepEqual(errors, []);
+  });
+
 test('Wing opens a late seat on demand and keeps that player in the same quiz after switching away',
   { timeout: 40000 }, async t => {
-    const root = mkdtempSync(join(realpathSync(tmpdir()), 'egs-party-browser-'));
-    let manager, browser;
-    t.after(async () => {
-      try { await browser?.close(); } finally {
-        try { await manager?.dispose(); } finally { rmSync(root, { recursive: true, force: true }); }
-      }
-    });
-    const project = join(root, 'party');
-    const template = fileURLToPath(new URL('../../', import.meta.url));
-    await runEgs({ binary, project: template }, ['new', project, '--template', 'buzzer', '--players', '12']);
-    manager = await createWingPreview({ binary, project });
-    browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
-    const page = await browser.newPage({ viewport: { width: 1400, height: 940 } });
-    page.setDefaultTimeout(9000);
-    const errors = [], sessions = observe(page);
-    page.on('pageerror', error => errors.push(error.name));
-    try { await page.goto(manager.url); } catch { throw new Error('Wing navigation failed'); }
-    const screen = id => page.frameLocator('iframe[data-seat="' + id + '"]');
-    const ready = id => screen(id).locator('body[data-state="ready"][data-seat="' + id + '"]').waitFor();
-    await Promise.all(['p1', 'p2', 'spectator'].map(ready));
-    assert.equal(await page.locator('iframe').count(), 3);
-    const choice = page.getByRole('combobox', { name: '切换其他玩家视角' });
+    const { browser, page, sessions, errors, screen, ready, choice } = await openParty(t, [
+      '--template', 'buzzer', '--players', '12'
+    ]);
     assert.deepEqual(await choice.locator('option').evaluateAll(rows => rows.map(row => row.value)),
       ['', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12']);
     await screen('p1').locator('#start').click();

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Source preview 0.1.0.** Run a configurable buzzer quiz, cooperative dribble or the turn-based Firefly Relay with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
+**Source beta 0.2.0-beta.1.** [Design a branching game](docs/quest.md) offline or with an author model, then try it with 2–16 seats in Wing. Run a configurable buzzer quiz, cooperative dribble or the turn-based Firefly Relay with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
 [Source kit and upgrades](release/README.md) · [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Multiplayer rooms](docs/multiplayer.md) · [Player services](docs/player-services.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 

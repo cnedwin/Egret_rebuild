@@ -161,6 +161,13 @@ li b { margin-left: auto; font-size: 27px; font-weight: 800; }
 .room { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; color: var(--muted); }
 .room b { overflow-wrap: anywhere; }
 
+[data-game="quest"] :is(#title, #question, #choices span) { overflow-wrap: anywhere; }
+[data-game="quest"] #choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-game="quest"] #choices button { display: flex; flex-direction: column-reverse; gap: 4px; padding: 12px 4px; font-size: 18px; }
+[data-game="quest"] #choices small { font-size: clamp(10px, 2.9vw, 13px); font-weight: 500; }
+[data-game="quest"][data-palette="ember"] #choices button { background: #ffe2ba; color: #672c29; }
+[data-game="quest"] #question { font-size: clamp(15px, 4vw, 36px); }
+
 /* Firefly Relay shares the seat and connection controls with the other boards. */
 [data-game="firefly"] {
   --night: #071a37;

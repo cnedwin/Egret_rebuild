@@ -60,6 +60,23 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and connect every playable seat and a spectator to the new deployment, including a reconnect. The `sessions` summary verifies a fresh connection to the same match. The check rejects known private field names even in nested projections and verifies that the spectator has no actions. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
 
+## Create a turn-based Quest
+
+Stop the previous preview. Use the built-in quest or supply a scene graph as JSON. Quest supports 2–16 players, defaults to two and uses individual scores (`teamCount: 0`).
+
+~~~sh
+node "$adapter" new "$workdir/quest" --template quest --players 12 --min-players 2
+design='{"title":"Island","targetScore":7,"turnLimit":12,"energy":2,"palette":"ocean","strategy":"greedy","scenes":[{"name":"Port","moves":[{"label":"Sail","energy":-1,"points":2,"next":0},{"label":"Rest","energy":1,"points":1,"next":0}]}]}'
+node "$adapter" new "$workdir/island" --design "$design" --players 3
+node "$adapter" --project "$workdir/island" preview --check
+~~~
+
+Start as player 1. Choose a move for each player in turn, switching to player 3 in the seat menu. Only the current player receives legal moves. When `view.actions` includes `choose`, use `room.sendCommand('choose', { choice: option.choice })` with an entry from `view.choices`. Its `label`, `points` and `energy` describe the move. Unavailable moves leave gaps in the original indices. Each player sees their own energy. Spectators receive `energy: null` and no choices.
+
+Select at most one of `--template`, `--description`, `--design` and `--brief`. The local design limit is 4096 UTF-8 bytes. Each of 1–8 uniquely named scenes must be reachable from scene zero via `next`. Give each scene 2–4 distinct moves, including one with a nonnegative energy change. To generate a quest with the configured authoring service, use `--brief 'Design a coastal mail route'` instead. This requires the model configuration above and sends the brief (up to 2048 UTF-8 bytes) to the service. Keep credentials out of all inputs.
+
+In Wing MCP, pass `design` as a JSON object to `wing_egs_create`. See `tools/list` for the nested schema. Alternatively provide `template: "quest"` or a `brief`. Use `wing_egs_inspect` and plan a patch such as `{"turnLimit":8,"targetScore":5}` with `wing_egs_plan`. The ranges are 2–128 turns and 1–100 points. Fork with the returned `sourceId`, then run `wing_egs_check` on the copy. Use its `recordingId` for `wing_egs_compare` and a fresh `outputId` for `wing_egs_export`. Keep recordings and design files private.
+
 ## Play Firefly Relay
 
 After stopping the quiz, reuse the shell variables above. Create a separate project for each experiment.
@@ -180,4 +197,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all three templates on local services, including the three Egret canvases, reconnection and focus switching. The 12-player quiz checks switching away from player 12 during a buzz, returning to answer and keeping the choice private from the spectator. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.
+The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all four templates on local services, including the three Egret canvases, reconnection and focus switching. The 12-player quiz checks switching away from player 12 during a buzz, returning to answer and keeping the choice private from the spectator. The three-player quest verifies that a move keeps its original index when an earlier choice is unavailable. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.

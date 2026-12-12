@@ -57,7 +57,7 @@ export type FireflyInput =
   | { readonly type: "light"; readonly seat: HumanSeat; readonly payload: { readonly count: number } };
 
 export interface MatchState<S extends string = PlayerSeat, W extends string = Winner> {
-  readonly game: "buzzer" | "dribble" | "firefly";
+  readonly game: "buzzer" | "dribble" | "firefly" | "quest";
   readonly phase: Phase;
   readonly nowMs: number;
   readonly bots: readonly S[];
