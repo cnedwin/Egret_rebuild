@@ -257,6 +257,8 @@ export class AnimationAction3D {
   #active: readonly BoundTrack[];
   #from = 0;
   #to = 0;
+  #fromRoundoff = 0;
+  #toRoundoff = 0;
   #path: AnimationLoop3D = 'once';
   /** @internal Created by AnimationMixer3D.clipAction(). */
   constructor(
@@ -308,20 +310,38 @@ export class AnimationAction3D {
     if (time < 0 || time > duration) throw new World3DError('WORLD3D_INPUT_INVALID', 'marker');
     if (from === to || duration <= 0) return 0;
     if (this.#path === 'once') return Number(to > from ? from < time && time <= to : to <= time && time < from);
-    const period = this.#path === 'repeat' ? duration : duration * 2;
-    const count = (offset: number): number =>
-      to > from
-        ? Math.floor((to - offset) / period) - Math.floor((from - offset) / period)
-        : Math.ceil((from - offset) / period) - Math.ceil((to - offset) / period);
-    // A ping-pong turn is one visit. Only interior points also have a reflected copy.
-    return count(time) + (this.#path === 'pingpong' && time > 0 && time < duration ? count(period - time) : 0);
+    // Count whole periods separately. Compare the same folded endpoint here and at the next
+    // update's start: (1.2 - 0.2) is exactly 1, but 1.2 % 1 is just below 0.2.
+    const pingpong = this.#path === 'pingpong',
+      forward = to > from,
+      period = pingpong ? 2 * duration : duration,
+      remainder = to % period,
+      periods = Math.round((to - remainder) / period) - Number(remainder < 0),
+      reflected = pingpong && (remainder < 0 ? remainder + period : remainder) > duration;
+    // At a repeat seam use the arriving endpoint. A ping-pong turn is one visit.
+    const interior = time > 0 && time < duration,
+      visits = pingpong && interior ? 2 : 1,
+      marker = !pingpong && !interior ? (forward ? duration : 0) : time;
+    // Roundoff is relative to the clip, never a fixed number of seconds. Do not merge close
+    // markers with either turn, even when the whole clip is shorter than machine epsilon.
+    const reached = (at: number, error: number, reverse = false) => {
+      const tolerance = interior
+        ? Math.min(Math.max(error, Number.EPSILON * period), marker / 2, (duration - marker) / 2)
+        : error;
+      const distance = reverse ? marker - at : at - marker;
+      return Number(forward ? distance >= -tolerance : distance > tolerance);
+    };
+    const end = reflected
+      ? Number(marker < duration) + reached(this.#time, this.#toRoundoff, true)
+      : reached(this.#time, this.#toRoundoff);
+    return Math.abs(periods * visits + end - reached(from, this.#fromRoundoff));
   }
   get time(): number {
     return this.#time;
   }
   set time(value: number) {
     this.#time = Math.max(0, Math.min(this.clip.duration, requireFinite3D(value, 'time')));
-    this.#from = this.#to = 0;
+    this.#from = this.#to = this.#fromRoundoff = this.#toRoundoff = 0;
   }
   get isRunning(): boolean {
     return this.#running;
@@ -346,7 +366,7 @@ export class AnimationAction3D {
   }
   reset(): this {
     this.#time = 0;
-    this.#from = this.#to = 0;
+    this.#from = this.#to = this.#fromRoundoff = this.#toRoundoff = 0;
     this.#direction = 1;
     this.paused = false;
     this.#fadeFrom = this.#fadeTo = 1;
@@ -399,6 +419,12 @@ export class AnimationAction3D {
       let time = requireFinite3D(this.#time + delta * this.timeScale * this.#direction, 'playback time');
       this.#path = this.loop;
       this.#to = time;
+      this.#fromRoundoff = this.#toRoundoff;
+      if (time !== this.#time)
+        this.#toRoundoff =
+          Number.EPSILON *
+          4 *
+          (time < 0 || time > duration ? Math.max(duration, Math.abs(time)) : Math.abs(time - this.#time));
       if (duration <= 0) time = 0;
       else if (this.loop === 'repeat') {
         time %= duration;

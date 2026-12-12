@@ -580,3 +580,43 @@ test('foot IK respects the imported sole axis, arbitrary offsets and a near-pole
     ik.restore();
   }
 });
+
+test('decimal animation markers fire at a wrap once in either direction and on short clips', () => {
+  for (const loop of ['repeat', 'pingpong'])
+    for (const duration of [1, 1e-12, 1e-20])
+      for (const sign of [1, -1]) {
+        const mixer = new AnimationMixer3D(named('root'));
+        const action = mixer.clipAction(createAnimationClip3D({ duration, tracks: [] })).play();
+        action.loop = loop;
+        action.time = (sign > 0 ? 0.99 : 0.01) * duration;
+        const increasing = sign > 0 === (loop === 'repeat');
+        const marker = (increasing ? 0.2 : 0.8) * duration;
+        const next = marker + (increasing ? 1 : -1) * duration * 1e-10;
+        mixer.update(sign * 0.21 * duration);
+        assert.equal(action.markerCrossings(marker), 1);
+        assert.equal(action.markerCrossings(next), 0);
+        assert.equal(action.markerCrossings(0), Number(loop === 'repeat' || sign < 0));
+        assert.equal(action.markerCrossings(duration), Number(loop === 'repeat' || sign > 0));
+        mixer.update(sign * 0.01 * duration);
+        assert.equal(action.markerCrossings(marker), 0, loop + ' duration ' + duration + ' sign ' + sign);
+        assert.equal(action.markerCrossings(next), 1);
+        assert.equal(action.markerCrossings(0), 0);
+        assert.equal(action.markerCrossings(duration), 0);
+      }
+});
+
+test('markers very near the start and end of a cycle are distinct from the turns', () => {
+  const duration = 1;
+  for (const loop of ['repeat', 'pingpong']) {
+    const mixer = new AnimationMixer3D(named('root'));
+    const action = mixer.clipAction(createAnimationClip3D({ duration, tracks: [] })).play();
+    action.loop = loop;
+    mixer.update(Number.EPSILON / 4);
+    assert.equal(action.markerCrossings(Number.EPSILON / 4), 1);
+    assert.equal(action.markerCrossings(0), 0);
+    action.time = 1 - Number.EPSILON;
+    mixer.update(Number.EPSILON / 2);
+    assert.equal(action.markerCrossings(1 - Number.EPSILON / 2), 1);
+    assert.equal(action.markerCrossings(duration), 0);
+  }
+});
