@@ -2,16 +2,43 @@
 import { createEngine, Sprite } from '@egret/engine';
 import { createPlayerNetwork } from '@egret/native-player-network';
 import { createGameClient, RoomEvent } from '../client/index.mjs';
+import { createNativeGameCloud } from '../client/cloud-native.mjs';
 import { createNativeGameTicketProvider, createNativeGameTransport } from '../client/native.mjs';
+
+// This quiz can restore a cosmetic preference using a device credential.
+// Awards, scores and room ownership still come from the authoritative service.
+async function restore(network, signal, roomId, credential) {
+  const cloud = createNativeGameCloud(network, { url: 'https://game.example.invalid/lobby' });
+  const cancel = () => cloud.dispose();
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    await cloud.login(credential);
+    const { data } = await cloud.readSave(0);
+    const reply = await cloud.getRoomGrant(roomId);
+    if (reply.game !== 'buzzer' || reply.seat !== 'p1') throw new Error('Expected a quiz host');
+    await cloud.logout();
+    return { grant: reply.grant, starlight: data?.theme === '星光🌌' };
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cloud.dispose();
+  }
+}
 
 // The business backend grants just p1 after login. Never package the grant
 // or an administrator key. Each connection obtains a fresh socket ticket.
 export async function openGame(services) {
   const { signal } = services;
   signal.throwIfAborted();
-  const { roomId, grant, onLoginRequired } = globalThis.takeGameLogin();
+  const login = globalThis.takeGameLogin();
+  const { roomId, onLoginRequired } = login;
   signal.throwIfAborted();
   const network = createPlayerNetwork(services.host);
+  const { grant, starlight } = login.credential === undefined
+    ? login : await restore(network, signal, roomId, login.credential);
+  signal.throwIfAborted();
   const getTicket = createNativeGameTicketProvider(network, {
     url: 'https://game.example.invalid/v1/session', roomId, grant, game: 'buzzer', seat: 'p1'
   });
@@ -77,7 +104,7 @@ export async function openGame(services) {
           bar.y = 98 - 84 * view.scores[seat] / view.targetScore;
           bar.alpha = room.state !== 'ready' ? 0.2 : view.holder && view.holder !== seat ? 0.4 : 1;
         }
-        return engine.captureSharedFrame({ width: 320, height: 120, clearColor: 0x111f31,
+        return engine.captureSharedFrame({ width: 320, height: 120, clearColor: starlight ? 0x192140 : 0x111f31,
           clearAlpha: 1, outputAlpha: 'opaque' });
       },
       close,

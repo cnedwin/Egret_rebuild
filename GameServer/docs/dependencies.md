@@ -6,6 +6,8 @@ English | [简体中文](dependencies.zh-CN.md) · [Project](../README.md) · [M
 
 ## Rust packages
 
+The optional `model-http` feature also enables `serde_json/float_roundtrip` for lobby saves. A regression with 9/37 exposed a one-unit rounding difference on reload. The feature preserves the JavaScript number through parsing without adding a crate or changing the default build.
+
 The inventory covers [the server manifest](../Cargo.toml) with [its lockfile](../Cargo.lock) and [the optional compute manifest](../compute/Cargo.toml) with [its lockfile](../compute/Cargo.lock). The server starts a Node.js worker. The separate compute host uses Wasmtime. The example [WebAssembly guest](../compute/guest.rs) builds directly with `rustc` using `core` and has no Cargo dependencies of its own.
 
 The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 13 direct and 146 transitive dependencies, or 159 external package IDs. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,200,352-byte executable by default and an 8,459,280-byte executable with `--features model-http`. The default executable was 38.52% smaller in this local build.

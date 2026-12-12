@@ -100,6 +100,8 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 下例假定已取得白鹭作用域 `scope` 和 RSDK 服务 `services`。启动期间的取消与收尾逻辑见完整示例。
 
+同一入口也可在启用[云存档](../examples/lobby/README.zh-CN.md#云存档)时提供 `{roomId, credential}`。原生抢答示例通过 `createNativeGameCloud` 和打包时配置的网络登录，从 0 号槽读取 `theme`，取得抢答房主授权，退出大厅会话后入房。`星光🌌` 主题会改变首帧背景色。不会从玩家数据恢复分数。可信凭据由应用保管。打包测试使用受控消息接口，不涉及物理设备。
+
 ~~~js
 import { createPlayerNetwork } from '@egret/native-player-network';
 import { createNativeGameTicketProvider, createNativeGameTransport } from './client/native.mjs';

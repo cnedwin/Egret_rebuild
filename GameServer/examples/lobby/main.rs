@@ -3,6 +3,8 @@
 #[cfg(feature = "model-http")]
 mod egs;
 #[cfg(feature = "model-http")]
+mod saves;
+#[cfg(feature = "model-http")]
 mod service;
 #[cfg(feature = "model-http")]
 mod state;

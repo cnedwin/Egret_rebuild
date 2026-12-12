@@ -22,6 +22,10 @@ test('independent editable game, reproducible private package and public allowli
   const guide=await readFile(join(project,'AGENTS.md'),'utf8');
   assert.match(guide,/egs inspect/);
   assert.match(guide,/joinGameRoom/);
+  assert.match(guide,/createGameCloud/);
+  for (const name of ['cloud.mjs','cloud.d.mts','cloud-native.mjs','cloud-native.d.mts']) {
+    assert.deepEqual(await readFile(join(project,'client',name)),await readFile(new URL('../client/'+name,import.meta.url)));
+  }
   assert.equal(await readFile(join(project,'CLAUDE.md'),'utf8'),guide);
   assert.match(await readFile(join(project,'AGENTS.zh-CN.md'),'utf8'),/egs inspect/);
   const trace=join(tmp,'old.egs');

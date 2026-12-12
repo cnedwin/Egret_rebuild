@@ -10,7 +10,7 @@ name = "egs"
 path = "src/main.rs"
 
 [features]
-model-http = ["dep:reqwest"]
+model-http = ["dep:reqwest", "serde_json/float_roundtrip"]
 
 [dependencies]
 anyhow = "1"

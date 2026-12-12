@@ -89,6 +89,22 @@ fn collect(root: &Path, rules: &Rules, authoring: bool) -> Result<Files> {
         if root.join(GENERATED).try_exists()? {
             files.insert(GENERATED.into(), read(root, GENERATED)?);
         }
+        // Preserve older projects when forking. A partial optional SDK is a broken copy.
+        let cloud = [
+            "client/cloud.mjs",
+            "client/cloud.d.mts",
+            "client/cloud-native.mjs",
+            "client/cloud-native.d.mts",
+        ];
+        let mut present = false;
+        for name in cloud {
+            present |= root.join(name).try_exists()?;
+        }
+        if present {
+            for name in cloud {
+                files.insert(name.into(), read(root, name)?);
+            }
+        }
         for name in [
             "client/index.d.mts",
             "client/scene.d.mts",

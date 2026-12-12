@@ -37,6 +37,18 @@ test('fork applies a validated plan to a fresh project and detects intervening e
   await assert.rejects(access(target),{code:'ENOENT'});
   await writeFile(config,original);
   const result=fork(proposal.sourceId);
+  const modules=['cloud.mjs','cloud.d.mts','cloud-native.mjs','cloud-native.d.mts'];
+  for (const file of modules) {
+    assert.deepEqual(await readFile(join(source,'client',file)),await readFile(join(target,'client',file)));
+  }
+  const legacy=join(lab,'legacy');
+  const copy=()=>run('fork','--patch',patch,'--source-id',proposal.sourceId,'--output',legacy);
+  for (const [index,file] of modules.entries()) {
+    await rm(join(source,'client',file));
+    if(index===0)assert.throws(copy,/cloud.mjs/);
+  }
+  copy();
+  await assert.rejects(access(join(legacy,'client','cloud.mjs')),{code:'ENOENT'});
   assert.deepEqual(result.after,proposal.after);
   assert.deepEqual(result.warnings,[]);
   assert.deepEqual(JSON.parse(await readFile(join(target,'game.json'),'utf8')),proposal.after);

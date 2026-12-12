@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Resume private game progress on a second device",
+    "body": "Use one lobby login for room access and eight private save slots. The optional PostgreSQL store rejects stale writes and keeps the version after deletion. New editable projects include browser and RSDK clients."
+  },
+  "zh": {
+    "title": "在第二台设备上恢复个人游戏进度",
+    "body": "同一次大厅登录可申请房间授权并访问八个私有存档槽。可选的 PostgreSQL 存储拒绝过期写入，删除后保留版本。新生成的可编辑工程包含浏览器和 RSDK 客户端。"
+  }
+}

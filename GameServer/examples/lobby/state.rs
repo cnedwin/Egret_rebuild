@@ -2,7 +2,8 @@
 //! Business membership is independent of socket ownership, tickets and connections.
 use axum::http::StatusCode as Status;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
+use tokio::sync::Mutex;
 
 type Reply = Result<Value, Status>;
 const SESSION: u64 = 600;
@@ -58,6 +59,7 @@ impl Room {
 
 #[derive(Default)]
 pub struct Store {
+    accounts: HashMap<String, Arc<Mutex<()>>>,
     sessions: HashMap<String, (String, u64)>,
     rooms: HashMap<String, Room>,
     receipts: HashMap<(String, String), (Action, String)>,
@@ -76,6 +78,15 @@ impl Store {
         });
         self.receipts
             .retain(|_, (_, room)| self.rooms.contains_key(room));
+    }
+
+    // Only configured, verified players can reserve a gate. The account table is bounded.
+    pub fn gate(&mut self, player: &str) -> Arc<Mutex<()>> {
+        self.accounts.entry(player.into()).or_default().clone()
+    }
+
+    pub fn logout(&mut self, token: &str) {
+        self.sessions.remove(token);
     }
 
     pub fn login(&mut self, player: &str, now: u64) -> Value {

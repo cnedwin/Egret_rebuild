@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
     egs::Egs,
+    saves::Saves,
     state::{Action, Store},
 };
 use anyhow::{Context, Result, ensure};
@@ -15,7 +16,7 @@ use axum::{
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -39,6 +40,8 @@ struct Accounts(HashMap<String, String>);
 struct Account {
     player_id: String,
     credential: String,
+    #[serde(default)]
+    device_credentials: Vec<String>,
 }
 
 impl Accounts {
@@ -50,9 +53,11 @@ impl Accounts {
             "Expected 1 to 128 accounts"
         );
         let mut ids = HashMap::new();
+        let mut players = HashSet::new();
         for Account {
             player_id,
             credential,
+            device_credentials,
         } in accounts
         {
             ensure!(
@@ -60,16 +65,22 @@ impl Accounts {
                     && player_id
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-                    && credential.len() == 64
-                    && credential.bytes().all(|b| b.is_ascii_hexdigit())
-                    && credential != admin
                     && player_id != admin
-                    && player_id != credential
+                    && device_credentials.len() <= 7
                     && !ids.contains_key(&player_id)
-                    && !ids.values().any(|id| id == &player_id || id == &credential)
-                    && ids.insert(credential, player_id).is_none(),
+                    && players.insert(player_id.clone()),
                 "Invalid or duplicate lobby account"
             );
+            for proof in std::iter::once(credential).chain(device_credentials) {
+                ensure!(
+                    proof.len() == 64
+                        && proof.bytes().all(|b| b.is_ascii_hexdigit())
+                        && proof != admin
+                        && !players.contains(&proof)
+                        && ids.insert(proof, player_id.clone()).is_none(),
+                    "Invalid or duplicate lobby credential"
+                );
+            }
         }
         Ok(Self(ids))
     }
@@ -84,6 +95,7 @@ impl IdentityProvider for Accounts {
 struct Lobby {
     accounts: Box<dyn IdentityProvider>,
     store: Mutex<Store>,
+    saves: Option<Saves>,
     egs: Egs,
     calls: Semaphore,
 }
@@ -118,6 +130,21 @@ struct Query {
     match_id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadSave {
+    slot: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriteSave {
+    slot: u8,
+    version: String,
+    // Required even on deletion. Omitting data must never erase a save.
+    data: Value,
+}
+
 fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Status> {
     if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
         return Err(Status::BAD_REQUEST);
@@ -147,6 +174,69 @@ async fn confirm<'a>(
     Ok(store)
 }
 
+// Session rotation and saves for one player are ordered without blocking other accounts
+// on PostgreSQL. Recheck the token after waiting, before starting any database operation.
+async fn account(
+    lobby: &Lobby,
+    action: &str,
+    proof: &str,
+    bytes: &[u8],
+) -> Result<Json<Value>, Status> {
+    let (player, gate) = {
+        let mut store = lobby.store.lock().await;
+        let player = if action == "login" {
+            parse::<Empty>(bytes)?;
+            lobby
+                .accounts
+                .verify(proof)
+                .ok_or(Status::UNAUTHORIZED)?
+                .to_owned()
+        } else {
+            store.player(proof, seconds()?)?
+        };
+        let gate = store.gate(&player);
+        (player, gate)
+    };
+    let _turn = timeout(Duration::from_secs(3), gate.lock())
+        .await
+        .map_err(|_| Status::TOO_MANY_REQUESTS)?;
+    let mut store = lobby.store.lock().await;
+    let now = seconds()?;
+    store.expire(now);
+    if action == "login" {
+        return Ok(Json(store.login(&player, now)));
+    }
+    if store.player(proof, now)? != player {
+        return Err(Status::UNAUTHORIZED);
+    }
+    if action == "logout" {
+        parse::<Empty>(bytes)?;
+        store.logout(proof);
+        return Ok(Json(json!({"ok":true})));
+    }
+    drop(store);
+    let saves = lobby.saves.as_ref().ok_or(Status::NOT_FOUND)?;
+    if action == "readSave" {
+        let ReadSave { slot } = parse(bytes)?;
+        return saves.read(&player, slot).await.map(Json);
+    }
+    let WriteSave {
+        slot,
+        version,
+        data,
+    } = parse(bytes)?;
+    let expected = version.parse::<i64>().map_err(|_| Status::BAD_REQUEST)?;
+    if expected < 0 || expected.to_string() != version {
+        return Err(Status::BAD_REQUEST);
+    }
+    let value = match data {
+        Value::Null => None,
+        Value::Object(map) => Some(map),
+        _ => return Err(Status::BAD_REQUEST),
+    };
+    saves.write(&player, slot, expected, value).await.map(Json)
+}
+
 async fn route(
     State(lobby): State<Arc<Lobby>>,
     Path(action): Path<String>,
@@ -167,18 +257,24 @@ async fn route(
                 && headers.next().is_none()
         })
         .ok_or(Status::UNAUTHORIZED)?;
-    let bytes = timeout(Duration::from_secs(3), to_bytes(body, 512))
+    let limit = if action == "writeSave" {
+        16 * 1024
+    } else {
+        512
+    };
+    let bytes = timeout(Duration::from_secs(3), to_bytes(body, limit))
         .await
         .map_err(|_| Status::REQUEST_TIMEOUT)?
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    if matches!(
+        action.as_str(),
+        "login" | "logout" | "readSave" | "writeSave"
+    ) {
+        return account(&lobby, &action, proof, &bytes).await;
+    }
     let mut store = lobby.store.lock().await;
     let now = seconds()?;
     store.expire(now);
-    if action == "login" {
-        parse::<Empty>(&bytes)?;
-        let player = lobby.accounts.verify(proof).ok_or(Status::UNAUTHORIZED)?;
-        return Ok(Json(store.login(player, now)));
-    }
     let player = store.player(proof, now)?;
     let value = match action.as_str() {
         "create" | "match" => {
@@ -255,6 +351,14 @@ pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
     let accounts = Box::new(Accounts::load(&admin)?);
     let egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin)?;
+    let saves = match (
+        env::var("EGS_LOBBY_DATABASE_URL"),
+        env::var("EGS_LOBBY_NAMESPACE"),
+    ) {
+        (Err(env::VarError::NotPresent), Err(env::VarError::NotPresent)) => None,
+        (Ok(url), Ok(namespace)) => Some(Saves::connect(&url, &namespace).await?),
+        _ => anyhow::bail!("Set both lobby database URL and namespace, or omit both"),
+    };
     let port = env::var("EGS_LOBBY_PORT")
         .unwrap_or_else(|_| "0".into())
         .parse::<u16>()?;
@@ -266,6 +370,7 @@ pub async fn run() -> Result<()> {
         .layer(axum::middleware::map_response(no_store))
         .with_state(Arc::new(Lobby {
             accounts,
+            saves,
             egs,
             store: Mutex::default(),
             calls: Semaphore::new(16),

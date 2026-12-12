@@ -70,6 +70,17 @@ function networkHost(run, pull, deliver, stalled, ackNext) {
     reply(id, { done: false, text, sequence, ...(ackNext && { ackNext }) });
   }
   async function login(id, request) {
+    if (run.lobby && request.url.startsWith(api + '/lobby/')) {
+      assert.equal(request.method, 'POST');
+      assert.equal(request.contentType, 'application/json');
+      const body = JSON.parse(Buffer.from(request.body, 'base64'));
+      const token = request.headers.authorization.slice(7);
+      const action = request.url.slice((api + '/lobby/').length);
+      const data = await run.lobby.post(token, action, body);
+      run.actions.push(action);
+      if (action === 'grant') run.grant = data.grant;
+      return reply(id, { status: 200, body: Buffer.from(JSON.stringify(data)).toString('base64') });
+    }
     assert.equal(request.url, api + '/v1/session');
     assert.equal(request.method, 'POST');
     assert.ok(request.headers.authorization === 'Bearer ' + run.grant);
@@ -173,16 +184,22 @@ function networkHost(run, pull, deliver, stalled, ackNext) {
   };
 }
 
-async function exercise(t, platform, output, cancelOnOpen = false) {
+async function exercise(t, platform, output, cancelOnOpen = false, account = null) {
   const stalled = cancelOnOpen ? Promise.withResolvers() : null;
-  const { url, admin } = await startService(t);
-  const roomId = 'mobile';
+  const { url, admin } = account?.egs ?? await startService(t);
+  let roomId = 'mobile', lobby;
+  if (account) {
+    lobby = await account.start();
+    const { session } = await lobby.post(account.a, 'login', {});
+    ({ roomId } = await lobby.post(session, 'create', { requestId: 'native' }));
+    await lobby.post(session, 'writeSave', { slot: 0, version: '0', data: { theme: '星光🌌' } });
+  }
   const post = async (path, body) => {
     const result = await fetch(url + path, { method: 'POST', headers: { authorization: 'Bearer ' + admin }, body: JSON.stringify(body) });
     assert.equal(result.status, 200);
     return result.json();
   };
-  const run = { url, ...await post('/v1/rooms', { roomId }), ...await post('/v1/grants', { roomId, seat: 'p1' }) };
+  const run = { url, lobby, actions: [], ...await post('/v1/rooms', { roomId }), ...await post('/v1/grants', { roomId, seat: 'p1' }) };
   const peer = stalled ? null : await connect(t, run, 'p2');
   const ready = Promise.withResolvers();
   const timers = new Map();
@@ -211,11 +228,12 @@ async function exercise(t, platform, output, cancelOnOpen = false) {
   });
   const context = vm.createContext({
     EgretNativePlayer: bridge, ...(android ? {} : { EgretApple: bridge }),
-    takeGameLogin: () => ({ roomId, grant: run.grant, onLoginRequired: () => loginRequired++ }),
+    takeGameLogin: () => ({ roomId, ...(account ? { credential: account.phone } : { grant: run.grant }), onLoginRequired: () => loginRequired++ }),
   });
   const bootstrap = android ? join(sdk, 'android/player/v8/project-bootstrap.js') : join(output, 'bootstrap.js');
   const script = await readFile(join(output, android ? 'game.js' : 'scene.js'), 'utf8');
   assert.ok(!script.includes(run.grant) && !script.includes(admin));
+  if (account) assert.ok(!script.includes(account.phone));
   assert.doesNotMatch(script, /sourceMappingURL=|lastChoices|botReadyMs/);
   try {
     vm.runInContext(await readFile(bootstrap, 'utf8'), context, { timeout: 2000 });
@@ -244,11 +262,13 @@ async function exercise(t, platform, output, cancelOnOpen = false) {
       assert.deepEqual(await opening, [320, 120]);
       assert.ok(scene.publish());
     }
+    if (account) assert.deepEqual(run.actions, ['login', 'readSave', 'grant', 'logout']);
     const packet = () => Buffer.from(scene.frame(0));
     const first = packet();
     assert.equal(first.toString('ascii', 0, 4), 'EGR2');
     assert.equal(first.readUInt32LE(8), 320);
     assert.equal(first.readUInt32LE(12), 120);
+    assert.equal(first.readUInt32LE(16), account ? 0x192140ff : 0x111f31ff);
     const connectionId = host.received[0].connectionId;
     assert.match(connectionId, /^[0-9a-f]{32}$/);
     async function tap(x, count) {
@@ -330,5 +350,11 @@ for (const platform of ['ios', 'android']) {
       await exercise(t, platform, output);
       await t.test('closing during the handshake cancels admission before sending a ticket',
         child => exercise(child, platform, output, true));
+      if (process.env.EGS_TEST_LOBBY === '1' && process.env.EGS_TEST_DATABASE_URL) {
+        await t.test('the second device restores a theme and obtains p1 with the same session', async child => {
+          const { fixture } = await import('../tests/cloud-fixture.mjs');
+          await exercise(child, platform, output, false, await fixture(child));
+        });
+      }
     });
 }
