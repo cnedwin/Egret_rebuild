@@ -143,6 +143,43 @@ export function gameChecks(seen) {
   };
 }
 
+/** Distinct RAF timestamps, including slow runs. They describe observed callbacks, not GPU presentations. */
+export function frameIntervals(times, budget = {}) {
+  const names = ['p95Ms', 'p99Ms', 'maxMs', 'consecutiveSlow'];
+  if (
+    !budget ||
+    typeof budget !== 'object' ||
+    Array.isArray(budget) ||
+    Object.keys(budget).some(
+      k =>
+        !names.includes(k) ||
+        !Number.isFinite(budget[k]) ||
+        budget[k] < 0 ||
+        (k === 'consecutiveSlow' && !Number.isInteger(budget[k]))
+    )
+  )
+    throw new TypeError('Invalid frameBudget');
+  const intervalsMs = [];
+  let previous,
+    run = 0,
+    consecutiveSlow = 0;
+  for (const t of times) {
+    if (!Number.isFinite(t) || t < previous) throw new TypeError('Invalid RAF timestamp');
+    if (previous !== undefined && t > previous) {
+      const dt = t - previous;
+      intervalsMs.push(dt);
+      run = dt > 1000 / 30 ? run + 1 : 0;
+      consecutiveSlow = Math.max(consecutiveSlow, run);
+    }
+    previous = t;
+  }
+  const sorted = intervalsMs.slice().sort((a, b) => a - b);
+  const at = p => sorted[Math.ceil(p * sorted.length) - 1] ?? null;
+  const stats = { p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1), consecutiveSlow };
+  const exceeded = names.filter(k => budget[k] !== undefined && (!sorted.length || stats[k] > budget[k]));
+  return { ...stats, intervalsMs, exceeded, pass: exceeded.length === 0 };
+}
+
 /** What a page is told to count before any of its scripts runs. */
 export function counters(insets) {
   const verify = (window.__verify = {
@@ -184,8 +221,27 @@ export function counters(insets) {
         })
   });
   const frame = window.requestAnimationFrame.bind(window);
+  const ticks = [];
+  let count = 0,
+    last;
+  Object.defineProperty(verify, 'frameTimes', {
+    value: reset => {
+      const pos = count % 4097;
+      const values = ticks.slice(pos).concat(ticks.slice(0, pos));
+      if (reset) {
+        ticks.length = 0;
+        count = 0;
+        last = undefined;
+      }
+      return { values, dropped: count - ticks.length };
+    }
+  });
   window.requestAnimationFrame = callback =>
     frame(time => {
+      if (time !== last) {
+        ticks[count++ % 4097] = time;
+        last = time;
+      }
       verify.frames++;
       callback(time);
     });
@@ -853,7 +909,19 @@ export async function verifyGame({
         };
         let rejections;
         try {
+          if (script.frameBudget !== undefined && fixedClock) throw new Error('frameBudget requires a real clock');
+          if (script.frameBudget !== undefined) await tab.evaluate(() => window.__verify.frameTimes(true));
           await script.default(game);
+          if (script.frameBudget !== undefined) {
+            const { values, dropped } = await tab.evaluate(() => window.__verify.frameTimes(false));
+            played.frameTiming = { ...frameIntervals(values, script.frameBudget), dropped };
+            if (!played.frameTiming.pass || dropped)
+              throw new Error(
+                dropped
+                  ? 'Frame trace exceeded 4096 intervals'
+                  : 'Frame budget exceeded for ' + played.frameTiming.exceeded.join(', ')
+              );
+          }
           rejections = await tab.evaluate(() => window.__verify?.rejections ?? []);
         } catch (error) {
           seen.rejections.push(...(await tab.evaluate(() => window.__verify?.rejections ?? []).catch(() => [])));
@@ -967,9 +1035,11 @@ export async function verifyGame({
     };
     await play();
     await picture('2-playing');
+    await tab.evaluate(() => window.__verify?.frameTimes?.(true));
     const playing = await state(),
       from = Date.now();
     await play();
+    const sampled = await tab.evaluate(() => window.__verify?.frameTimes?.(false));
     const played = await state(),
       seconds = (Date.now() - from) / 1000;
     await tab.waitForTimeout(500);
@@ -1027,6 +1097,7 @@ export async function verifyGame({
     }
     // Network and error observers stay active through scripted play; decide every flag from their final values.
     const checks = gameChecks(seen);
+    if (sampled?.values) checks.keepsRunning.timing = { ...frameIntervals(sampled.values), dropped: sampled.dropped };
     if (scripted !== undefined) checks.played = scripted;
     const engineWarnings =
       scriptedStartup?.pass === false

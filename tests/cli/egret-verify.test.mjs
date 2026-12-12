@@ -401,3 +401,19 @@ test('EV06 native clipped controls use exposed safe geometry and genuine contain
     )
   );
 });
+
+test('EV timeline reads distinct animation frame times, keeps ordered slow streaks and enforces optional budgets', async () => {
+  const { frameIntervals } = await import('../../tools/verify-game.mjs');
+  assert.equal(typeof frameIntervals, 'function');
+  const r = frameIntervals([5, 5, 20, 70, 120, 130, 130, 145], { p95Ms: 45, maxMs: 60, consecutiveSlow: 1 });
+  assert.deepEqual(r.intervalsMs, [15, 50, 50, 10, 15]);
+  assert.equal(r.p95Ms, 50);
+  assert.equal(r.p99Ms, 50);
+  assert.equal(r.consecutiveSlow, 2);
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.exceeded, ['p95Ms', 'consecutiveSlow']);
+  assert.equal(frameIntervals([100, 120], { maxMs: 20 }).pass, true);
+  assert.equal(frameIntervals([100], { maxMs: 20 }).pass, false);
+  assert.throws(() => frameIntervals([0, 1], { maxMs: -1 }));
+  assert.throws(() => frameIntervals([0, 1], { typo: 5 }));
+});

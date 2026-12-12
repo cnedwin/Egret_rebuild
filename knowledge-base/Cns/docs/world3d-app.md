@@ -323,3 +323,38 @@ const ui = await createWorld3DOverlay(sceneCanvas, {
 亦可直接给 view 设置 `onFrameTiming`，暂停的 view 不报告活动步。底层 `startWorld3DLoop(engine, onError, { onFrameTiming })` 报告实际 RAF 时间戳、CPU 时钟推进和重锚。用同一浏览器时间原点的 `rafTimestampMs` 对齐 2D 与 3D 循环，按 3D 回调的起止包络配对 view CPU 样本；各循环 id 不等于跨循环全局帧编号。3D view 分开更新和绘制调用，绘制返回 false 标为 refused。2D 样本区分保留、提交、拒绝、背压、重试、失败或中断。`measureSharedFrames` 另外启用已有 WebGL2 Host 的有界时序环（将 `ui.game.host` 缩窄到 WebGL2 后读取）。上述区间不是 GPU 栅栏或显示呈现；WebGL2 需要 GPU 时间时可用已有 renderer 的 `measureFrame(draw, { gpuTiming: true })`，随后 `pollFrameTimings()`，只有 ready 样本代表可用 GPU 计时结果。浏览器合成需独立浏览器追踪。
 
 `node tests/world3d/world3d-overlay-timing-browser.mjs <Playwright index.mjs 的绝对路径>` 对照固定 3D 场景、保留原生 UI 和变化的固定字形计数器，计时窗口内不截图。比较同屏幕、画质、后端及硬件；不能仅凭 CPU 样本认定长帧原因。
+
+### 分区加载与帧时间报告
+
+两种浏览器渲染后端共用加载队列和记录器。示例中的 `drawPass` 由应用提供，`metrics` 可传入渲染器的单帧测量结果。等待分区就绪而暂停模拟时，仍需逐帧推进队列。
+
+```js
+import { createRegionStream3D, loadGltfFromUrl3D, createFrameTrace3D } from '@egret/engine/webgl2/world3d';
+
+const trace = createFrameTrace3D({ capacity: 600, slowMs: 1000 / 30 });
+const stream = createRegionStream3D({
+  radius: 28, aheadSeconds: 0.75, maxRegions: 12, concurrency: 3,
+  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1,
+  load: (id, context) => loadGltfFromUrl3D(id, context),
+  dispose: asset => asset.dispose()
+});
+const cells = [{ id: 'pass.glb', x: 12, z: 0, radius: 5 }];
+function update(player, frameMs, metrics) {
+  stream.focus(cells, player);
+  stream.pump();
+  trace.record({ frameMs, resources: stream.size }, metrics);
+  if (stream.blocked) return;
+  const pass = stream.get('pass.glb');
+  if (pass) drawPass(pass.scene);
+}
+function finish() {
+  stream.dispose();
+  return trace.report({ p95Ms: 24, p99Ms: 40, consecutiveSlow: 2 });
+}
+```
+
+- 传入当前 XZ 位置，可选速度 `vx, vz`，单位为世界单位每秒。每个资源使用唯一标识，换资源时更换标识。优先加载玩家所在的圆形分区，再按离预测移动线段的距离排序。所在分区数超过上限时抛出错误，保留原选择。可在转向或跨区时重新计算选择范围。
+- 资源由队列持有，离开分区前应移除场景实例。即使同名分区重新入队，迟到的旧结果仍会释放。所在分区加载失败时继续等待。`status(id) === 'failed'` 时可以显示重试按钮，调用 `retry(id)`，用 `onError` 记录失败。
+- 将上下文交给 URL 加载器，支持取消及按帧调度解析和普通图片解码的启动时机。应用可在返回资源前等待 `context.schedule('upload', prepare)`，准备失败时应释放中间资源。时间预算限制各阶段启动的同步耗时，无法中断已运行的解码、KTX2 转码、异步后续工作或 GPU 操作。可通过 `onStep` 观察启动耗时。
+- 记录真实帧间隔。仅在有实测数据时传入更新、叠加层、内存和分阶段耗时。报告保留最近的样本、序号和丢弃数，按最近秩计算百分位数。超过阈值才算慢帧。空报告无法通过检查。导出 JSON 前先轮询渲染器，获取已完成的 GPU 查询。`gpuMs` 记录各绘制阶段的 GPU 耗时合计，任何阶段缺少结果时返回 null。提交耗时可能包含等待。
+- `egret verify` 在自动操作期间记录动画帧间隔。使用真实时钟的试玩脚本可导出 `const frameBudget = { p95Ms: 40, maxMs: 150, consecutiveSlow: 3 }`。超出预算、没有样本或记录超过 4096 个间隔会导致脚本检查失败。同一帧时间戳的多次回调只计一次。数据包含测试开销，应在目标硬件上选择阈值。固定时钟回放单独验证行为。

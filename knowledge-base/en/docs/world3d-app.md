@@ -323,3 +323,38 @@ const ui = await createWorld3DOverlay(sceneCanvas, {
 The view also accepts `onFrameTiming` directly; a paused view does not report an active tick. The lower-level `startWorld3DLoop(engine, onError, { onFrameTiming })` reports actual RAF timestamps, CPU advance and clock re-anchoring. Match the 2D and 3D loops using `rafTimestampMs` on the same browser time origin, and bracket the view CPU sample by its enclosing 3D callback's start/end. Local ids are per loop, not cross-loop global frame ids. The 3D view separates update and render calls and records false render returns as refused. The 2D sample distinguishes retained, submitted, refused, backpressure, retry and failed/interrupted outcomes. `measureSharedFrames` additionally enables the existing WebGL2 Host timing ring (read it after narrowing `ui.game.host`). None of these intervals is a GPU fence or display presentation. When needed on WebGL2, use the existing renderer `measureFrame(draw, { gpuTiming: true })` and later `pollFrameTimings()`; only ready samples represent available GPU timer results. Browser compositor observation requires a separate browser trace.
 
 `node tests/world3d/world3d-overlay-timing-browser.mjs <Playwright index.mjs>` compares a fixed 3D scene alone, with a retained native UI, and with a changing fixed-glyph counter, without screenshots during the timing windows. Compare identical viewport, quality, backend and hardware; do not infer the cause of a long frame solely from the CPU samples.
+
+### Region streaming and trace reports
+
+Both browser backends expose the same queue and recorder. The example uses an application callback `drawPass` and an optional result from the renderer's frame measurement. Advance the queue even when simulation is waiting for a region.
+
+```js
+import { createRegionStream3D, loadGltfFromUrl3D, createFrameTrace3D } from '@egret/engine/webgl2/world3d';
+
+const trace = createFrameTrace3D({ capacity: 600, slowMs: 1000 / 30 });
+const stream = createRegionStream3D({
+  radius: 28, aheadSeconds: 0.75, maxRegions: 12, concurrency: 3,
+  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1,
+  load: (id, context) => loadGltfFromUrl3D(id, context),
+  dispose: asset => asset.dispose()
+});
+const cells = [{ id: 'pass.glb', x: 12, z: 0, radius: 5 }];
+function update(player, frameMs, metrics) {
+  stream.focus(cells, player);
+  stream.pump();
+  trace.record({ frameMs, resources: stream.size }, metrics);
+  if (stream.blocked) return;
+  const pass = stream.get('pass.glb');
+  if (pass) drawPass(pass.scene);
+}
+function finish() {
+  stream.dispose();
+  return trace.report({ p95Ms: 24, p99Ms: 40, consecutiveSlow: 2 });
+}
+```
+
+- Pass the current XZ position and optional velocity `vx, vz` in world units per second. Use unique IDs and change the ID if the asset changes. Occupied circles take priority, followed by distance from the projected movement segment. Exceeding the occupied limit rejects the new selection and keeps the previous one. Recompute the selection when it matters, for example after a turn or a cell crossing.
+- Slots belong to the stream. Detach scene instances before leaving a region. A late result is disposed even if a region with the same ID has returned. A failed occupied region remains blocked. Show a retry control for `status(id) === 'failed'` and call `retry(id)`. Use `onError` for reporting failures.
+- Pass the context to the URL loader for cancellation and scheduled starts of parsing and normal image decoding. An application can also await `context.schedule('upload', prepare)` before returning an asset. Release partial assets if preparation rejects. The time budget covers synchronous stage launches. It cannot interrupt a running decoder, KTX2 transcoder, promise continuation or GPU work. Observe launch costs with `onStep`.
+- Record actual intervals between frames. Supply update, overlay, memory and stage measurements only when available. The report snapshots the newest samples, their sequence numbers and the count dropped. It uses nearest-rank percentiles. A slow frame exceeds the threshold. An empty trace cannot pass. Poll the renderer before exporting JSON to resolve available query results. `gpuMs` is the sum of measured passes, null if any timing is missing. Submission time includes possible waits.
+- `egret verify` includes observed animation intervals during blind play. A real-clock play script can export `const frameBudget = { p95Ms: 40, maxMs: 150, consecutiveSlow: 3 }`. A missed budget, missing sample or trace longer than 4096 intervals fails that scripted check. Duplicate callbacks for one animation timestamp count once. These observations include test overhead. Choose limits on the target hardware. Fixed-clock replay tests behavior independently.
