@@ -2,7 +2,7 @@
 
 English | [简体中文](stability.zh-CN.md) · [Game Server](../README.md) · [Multiplayer](multiplayer.md)
 
-This source beta changes admission, direction input and storage. Upgrade the server before relying on the new direction window. The browser, Wing and native RSDK can use the same Egret client. Package the matching native network implementation to get the Android and iOS receive fixes.
+The 0.4 series, including 0.4.1, changes admission, direction input and storage. Upgrade the server before relying on the new direction window. The browser, Wing and native RSDK can use the same Egret client. Package the matching native network implementation to get the Android and iOS receive fixes.
 
 ## Design a view that can be delivered
 

@@ -3,7 +3,7 @@ name: Publish the npm packages
 # environment as its trusted publisher, so no npm token is stored anywhere. The release's archives are verified against
 # the GitHub release first, and only publish and sync have OIDC permission. A tag vX.Y.Z publishes the
 # engine's seven packages; rsdk-vX.Y.Z publishes @egret/rsdk and @egret/rsdk-build-tools, and migrate-vX.Y.Z
-# @egret/migrate, each from the archives its own GitHub release attaches and records.
+# @egret/migrate. egs-vX.Y.Z publishes @egret/egs and @egret/egs-client from the EGS release.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       tag:
-        description: Published release tag (vX.Y.Z, rsdk-vX.Y.Z or migrate-vX.Y.Z; with a -suffix for the next tag)
+        description: Published release tag (vX.Y.Z, rsdk-vX.Y.Z, egs-vX.Y.Z or migrate-vX.Y.Z; with a -suffix for the next tag)
         required: true
         type: string
       source_commit:
@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       manifest_sha256:
-        description: SHA-256 of the release record asset (release.json, rsdk-release.json or migrate-release.json), without the prefix
+        description: SHA-256 of the release record asset (release.json, rsdk-release.json, egs-release.json or migrate-release.json), without the prefix
         required: true
         type: string
 
@@ -56,9 +56,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^(v|rsdk-v|migrate-v)(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$TAG" =~ ^(v|rsdk-v|migrate-v|egs-v)(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
           [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ && "$MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
           case "$TAG" in
+            egs-v*) PRODUCT=egs PREFIX=egs-v RECORD=egs-release.json ;;
             rsdk-v*) PRODUCT=rsdk PREFIX=rsdk-v RECORD=rsdk-release.json ;;
             migrate-v*) PRODUCT=migrate PREFIX=migrate-v RECORD=migrate-release.json ;;
             *) PRODUCT=engine PREFIX=v RECORD=release.json ;;
@@ -187,12 +188,25 @@ jobs:
           consumer=$(mktemp -d)
           cd "$consumer"
           printf '%s\n' '{"name":"egret-npm-consumer","private":true,"type":"module"}' > package.json
-          if [[ "$PRODUCT" == rsdk ]]; then names=("@egret/rsdk" "@egret/rsdk-build-tools"); else names=("@egret/migrate"); fi
+          case "$PRODUCT" in
+            egs) names=("@egret/egs" "@egret/egs-client") ;;
+            rsdk) names=("@egret/rsdk" "@egret/rsdk-build-tools") ;;
+            migrate) names=("@egret/migrate") ;;
+            *) exit 1 ;;
+          esac
           npm install --save-exact --ignore-scripts --no-audit --no-fund "${names[@]/%/@$VERSION}"
           for name in "${names[@]}"; do
             # Read from the installed folder: a package's exports need not admit ./package.json.
             test "$(jq -r .version "node_modules/$name/package.json")" = "$VERSION"
           done
+          if [[ "$PRODUCT" == egs ]]; then
+            rustup toolchain install 1.100.0 --profile minimal
+            export RUSTUP_TOOLCHAIN=1.100.0
+            test "$(node_modules/.bin/egs --version)" = "egret-game-server $VERSION"
+            node_modules/.bin/egs new sample --template dribble
+            node_modules/.bin/egs --project sample test --games 2 | jq -e '.wins.team == 2'
+            node --input-type=module -e 'for (const s of ["", "/scene", "/native", "/cloud", "/cloud-native"]) await import("@egret/egs-client" + s)'
+          fi
           if [[ "$PRODUCT" == migrate ]]; then test "$(node node_modules/.bin/egret-migrate --version)" = "$VERSION"; fi
           printf 'Installed %s %s by name from npm.\n' "${names[*]}" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install the packages by name in an empty project
