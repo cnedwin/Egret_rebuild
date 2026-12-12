@@ -93,9 +93,9 @@ function winch(m:ModelBuilder,p:Skeleton,b:Bind){
  b('spine','卷轴',m.limb([-.38,.88,-.10],[.38,.88,-.10],.035,guardianGold,{sides:10}).material('metal'));
  b('spine','铜盘毂',m.prism(.145,.47,guardianGold,12).turn(0,0,90).at(0,.88,-.10).material('metal'));
  // 缆绳一圈圈缠在铜盘毂外面，比毂粗一点才露得出来。
- for(let i=0;i<9;i++)b('spine','盘缆绳股'+i,m.prism(.162,.045,0xaf8b57,12).turn(0,0,90).at(-.20+i*.05,.88,-.10));
+ for(let i=0;i<9;i++)b('spine','盘缆绳股'+i,m.prism(.162,.045,0xaf8b57,10).turn(0,0,90).at(-.20+i*.05,.88,-.10));
  for(const d of [-1,1]){
-   b('spine','卷筒缘'+d,m.prism(.19,.04,guardianWood,12).turn(0,0,90).at(d*.25,.88,-.10));
+   b('spine','卷筒缘'+d,m.prism(.19,.04,guardianWood,10).turn(0,0,90).at(d*.25,.88,-.10));
    b('spine','轴架'+d,m.limb([d*.27,.64,-.10],[d*.27,1.06,-.10],.037,guardianGold,{sides:8}).material('metal'));
  }
  for(const side of sideNames){const d=side==='R'?-1:1,th='thigh'+side as Joint,sh='shin'+side as Joint,arm='arm'+side as Joint,el='elbow'+side as Joint,hand='hand'+side as Joint;

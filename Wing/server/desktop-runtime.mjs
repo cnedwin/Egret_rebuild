@@ -682,7 +682,8 @@ export function createDesktopRuntimeManager({
 
   function inspectDesktopArtifacts() {
     const releaseDir = path.join(baseDir, 'release');
-    const version = basePackagedVersion();
+    // The installer of the shipped package only: an invalid or missing version names no artifact.
+    const version = packagedVersion(baseDir);
     const setupExe = version && path.join(releaseDir, `EgretWing-Setup-${version}-x64.exe`);
     const otaZip = version && path.join(releaseDir, `EgretWing-OTA-${version}.zip`);
     const portableExe = path.join(releaseDir, 'EgretWing-win-x64', 'EgretWing.exe');
