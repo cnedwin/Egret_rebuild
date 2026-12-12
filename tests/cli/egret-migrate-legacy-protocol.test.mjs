@@ -51,7 +51,7 @@ test('readBytes preserves the target cursor, accepts slices, and handles overlap
   assert.deepEqual([...new Uint8Array(output.buffer)], [77, 0, 77, 0, 10]);
   output.clear();
   assert.equal(output.length, 0);
-  assert.equal(output.bytesAvailable, 4);
+  assert.equal(output.bytesAvailable, 0);
 });
 
 test('scalar ranges, offsets and UTF decoding retain wire behavior and bound failed reads', () => {

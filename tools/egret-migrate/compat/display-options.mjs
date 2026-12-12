@@ -25,10 +25,12 @@ export function legacyTouchEvent(Event) {
       this.touchDown = false;
     }
     get localX() {
-      return this.target?.globalToLocal?.(this.stageX, this.stageY).x ?? this.stageX;
+      const host = this.currentTarget ?? this.target;
+      return host?.globalToLocal?.(this.stageX, this.stageY).x ?? this.stageX;
     }
     get localY() {
-      return this.target?.globalToLocal?.(this.stageX, this.stageY).y ?? this.stageY;
+      const host = this.currentTarget ?? this.target;
+      return host?.globalToLocal?.(this.stageX, this.stageY).y ?? this.stageY;
     }
     static dispatchTouchEvent(target, type, bubbles = false, cancelable = false, x = 0, y = 0, id = 0, down = false) {
       const event = new TouchEvent(type, bubbles, cancelable, x, y, id);
@@ -41,6 +43,7 @@ export function legacyTouchEvent(Event) {
     TOUCH_BEGIN: 'touchBegin',
     TOUCH_MOVE: 'touchMove',
     TOUCH_END: 'touchEnd',
-    TOUCH_CANCEL: 'touchCancel'
+    TOUCH_CANCEL: 'touchCancel',
+    TOUCH_RELEASE_OUTSIDE: 'touchReleaseOutside'
   });
 }

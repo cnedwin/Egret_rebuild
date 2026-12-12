@@ -100,18 +100,18 @@ function guardianPose(state:GameState,walking:boolean,reeling:boolean,standing:b
 
 export function setupWorld(game:Play3DGame,wing:WingContext<Play3DGame>,bossId=state.bossId){
   const arena=arenaFor(bossId),spec=bossFor(bossId), calm=()=>!!(game.reducedMotion||wing.settings.values.calm);
-  // 先设 look，再写渲染器后处理。低角度暖日光的两级阴影涵盖近战步法和远处石阶。
+  // 先设 look，再写渲染器后处理。破晓低角度冷暖侧逆光与高精度级联阴影凸显人物高模衣褶与寒冰反射。
   const shadowPrevious={...game.sun.shadow},castPrevious=game.sun.castShadow,fovPrevious=game.camera.fov;
-  game.look({background:0x20333c,sky:0x9ebde1,ground:0x424563,light:.78,sun:0xffe6cd,sunIntensity:1.12,sunFrom:[4.8,4.6,-2.4],fog:.018});
+  game.look({background:0x182a34,sky:0x9ebde1,ground:0x364258,light:.52,sun:0xffe4c4,sunIntensity:1.70,sunFrom:[6.2,2.8,-3.6],fog:.020});
   const priorShadows=game.app.renderer.shadowsEnabled;
   const small=game.app.quality==='low';
   game.app.renderer.shadowsEnabled=true;
   game.sun.castShadow=true;
-  Object.assign(game.sun.shadow,{cascades:small?1:2,extent:10,mapSize:small?512:1024,cascadeDistance:25,cascadeLambda:.52,normalBias:.016,radius:1.45});
+  Object.assign(game.sun.shadow,{cascades:small?1:2,extent:10,mapSize:small?1024:2048,cascadeDistance:26,cascadeLambda:.52,normalBias:.014,radius:1.35});
   const post=game.app.renderer.postProcess;
-  const previous={enabled:post.enabled,bloom:post.bloom,bloomThreshold:post.bloomThreshold,bloomIntensity:post.bloomIntensity,dof:post.dof,dofRadius:post.dofRadius,dofRange:post.dofRange,dofFocus:post.dofFocus,saturation:post.saturation,contrast:post.contrast,vignette:post.vignette};
-  worldLook(game,{saturation:.96,contrast:1.06,vignette:.18});
-  Object.assign(post,{enabled:true,bloom:true,bloomThreshold:.92,bloomIntensity:tune(wing,'bladeGlow'),dof:false});
+  const previous={enabled:post.enabled,bloom:post.bloom,bloomThreshold:post.bloomThreshold,bloomIntensity:post.bloomIntensity,ssao:post.ssao,ssaoIntensity:post.ssaoIntensity,dof:post.dof,dofRadius:post.dofRadius,dofRange:post.dofRange,dofFocus:post.dofFocus,saturation:post.saturation,contrast:post.contrast,vignette:post.vignette};
+  worldLook(game,{occlusion:.42,saturation:.98,contrast:1.10,vignette:.22});
+  Object.assign(post,{enabled:true,bloom:true,bloomThreshold:.84,bloomIntensity:tune(wing,'bladeGlow'),ssao:!small,dof:false});
   landscapePigment(wing.asset('lake-chart')||new URL('../'+slotFile('lake-chart'),import.meta.url).href);
   const art=winterAir(game,catalog.bosses.indexOf(spec));
   // 湖面与浮冰分层。水有真实反射和波纹，低频重绘反射纹理，水形每一显示帧都动。

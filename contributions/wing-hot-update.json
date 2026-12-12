@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/pack-ota.mjs",
+      "originRole": "First-party work. Command-line packer that builds the Ed25519-signed Egret Wing application-layer hot-update archive and manifest from a built Wing directory. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/wing-hot-update-and-polish.json",
+      "originRole": "First-party work. Bilingual changelog entry for Wing signed hot updates, template visual polish and migration alignment. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

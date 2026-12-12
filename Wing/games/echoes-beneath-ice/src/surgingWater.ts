@@ -1,5 +1,6 @@
-import { Mesh3D, Object3D, ParticleEmitter3D, createGeometry3D, createUnlitMaterial3D, type Material3D, type Play3DGame } from '@egret/3d';
+import { Mesh3D, Object3D, ParticleEmitter3D, createGeometry3D, createStandardMaterial3D, type Material3D, type Play3DGame } from '@egret/3d';
 import { arenaFor, floodForBoss } from './data.ts';
+import { smoothNormals } from './kit/model3d.ts';
 import { floodGeometry, lakeFrame } from './phase.ts';
 import type { GameState } from './state.ts';
 import { dangerEdge, iceInk, type IcePoint, type IceStroke } from './lakeInk.ts';
@@ -9,22 +10,44 @@ const smoothWave=(n:number)=>{const t=clampWaveFraction(n);return t*t*(3-2*t);};
 type V=[number,number,number];
 const linearWaterColor=(hex:number)=>[hex>>16,(hex>>8)&255,hex&255].map(n=>{const x=n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
 
-/** 四道相连的网格带组成水坡、峰线、白沫与回水，沿实际的湖泊半径裁边。只在可见时更新位置缓冲。 */
+/** 四道相连的受光深水网格带组成水坡、峰线、飞沫白浪与回水，实时计算平滑曲面法线以承接破晓高光。 */
 function waveSkin(g:Play3DGame,name:string,segments:number){
-  const rows=5,verts=(segments+1)*rows,positions=new Float32Array(verts*3),colors=new Float32Array(verts*3),indices:number[]=[];
-  const paints=[0x235769,0x458e9d,0xcaeee1,0x77bac1,0x2e687d];
+  const rows=5,verts=(segments+1)*rows,positions=new Float32Array(verts*3),colors=new Float32Array(verts*3),normals=new Float32Array(verts*3),indices:number[]=[];
+  const paints=[0x11364a,0x2b7a8e,0xf0fdfb,0x52a8b5,0x1a4d63];
   for(let n=0;n<=segments;n++)for(let j=0;j<rows;j++){
     const index=n*rows+j,foam=j===2&&((n*7)%11<3);
-    colors.set(linearWaterColor(foam?0x74b2b6:paints[j]),index*3);
+    colors.set(linearWaterColor(foam?0x9ce3e0:paints[j]),index*3);
+    normals[index*3+1]=1;
     if(n<segments&&j<rows-1)indices.push(index,index+rows,index+1,index+1,index+rows,index+rows+1);
   }
-  const geometry=createGeometry3D({positions,colors,indices,normals:new Float32Array(verts*3)});
-  const mat=createUnlitMaterial3D({vertexColors:true,side:'double',alphaMode:'blend',depthWrite:true,fog:false,opacity:.92});
-  const mesh=new Mesh3D(geometry,mat);mesh.name=name;mesh.visible=false;mesh.frustumCulled=false;g.scene.addChild(mesh);
+  const geometry=createGeometry3D({positions,colors,indices,normals});
+  const mat=createStandardMaterial3D({
+    vertexColors:true,side:'double',alphaMode:'blend',depthWrite:true,fog:true,
+    opacity:.93,roughness:.16,metallic:.08
+  });
+  const mesh=new Mesh3D(geometry,mat);mesh.name=name;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;g.scene.addChild(mesh);
   const attr=geometry.getAttribute('position')!;attr.dynamic=true;
+  const normAttr=geometry.getAttribute('normal')!;normAttr.dynamic=true;
   return {mesh,mat,update(shape:(u:number,row:number)=>V){
-    mesh.visible=true;for(let n=0;n<=segments;n++)for(let j=0;j<rows;j++)attr.data.set(shape(n/segments,j),(n*rows+j)*3);
-    attr.touch();
+    mesh.visible=true;
+    const pos=attr.data,nrm=normAttr.data;
+    for(let n=0;n<=segments;n++)for(let j=0;j<rows;j++)pos.set(shape(n/segments,j),(n*rows+j)*3);
+    for(let n=0;n<=segments;n++){
+      const nPrev=Math.max(0,n-1),nNext=Math.min(segments,n+1);
+      for(let j=0;j<rows;j++){
+        const jPrev=Math.max(0,j-1),jNext=Math.min(rows-1,j+1);
+        const u0=(nPrev*rows+j)*3,u1=(nNext*rows+j)*3;
+        const v0=(n*rows+jPrev)*3,v1=(n*rows+jNext)*3;
+        const ux=pos[u1]-pos[u0],uy=pos[u1+1]-pos[u0+1],uz=pos[u1+2]-pos[u0+2];
+        const vx=pos[v1]-pos[v0],vy=pos[v1+1]-pos[v0+1],vz=pos[v1+2]-pos[v0+2];
+        let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+        if(ny<0){nx=-nx;ny=-ny;nz=-nz;}
+        const inv=1/(Math.hypot(nx,ny,nz)||1);
+        const o=(n*rows+j)*3;
+        nrm[o]=nx*inv;nrm[o+1]=ny*inv;nrm[o+2]=nz*inv;
+      }
+    }
+    attr.touch();normAttr.touch();
   },dispose(){mesh.removeFromParent();mat.dispose();geometry.dispose();}};
 }
 
@@ -72,8 +95,8 @@ function footprint(g:Play3DGame,a:Area,f:Tide){
  const mark=iceInk('水势 · 水边界',lines,.071);g.scene.addChild(mark.mesh);mark.mesh.visible=false;return mark;
 }function iceSplinters(g:Play3DGame){
   const verts=[-.12,0,0,.09,.015,-.035,.06,.28,.01, -.12,0,0,.06,.28,.01,-.02,.04,.07, .09,.015,-.035,-.02,.04,.07,.06,.28,.01];
-  const colors:number[]=[];for(let i=0;i<9;i++)colors.push(...linearWaterColor([0xa2e0e1,0x5fa4b0,0xc6e5dc][Math.floor(i/3)]));
-  const geom=createGeometry3D({positions:verts,colors}),mat=createUnlitMaterial3D({vertexColors:true,side:'double'});
+  const colors:number[]=[];for(let i=0;i<9;i++)colors.push(...linearWaterColor([0xb9eef5,0x64acc0,0xddf6f8][Math.floor(i/3)]));
+  const geom=createGeometry3D({positions:verts,colors,normals:smoothNormals(verts,0.5)}),mat=createStandardMaterial3D({vertexColors:true,side:'double',roughness:.15,metallic:.08});
   const root=new Object3D();root.name='崩冰 · 翻起碎片';root.visible=false;g.scene.addChild(root);
   const fragments=Array.from({length:26},(_,i)=>{
     const mesh=new Mesh3D(geom,mat);root.addChild(mesh);

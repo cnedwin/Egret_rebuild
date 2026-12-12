@@ -38,40 +38,42 @@ export function registerScreens(w:Wing) {
     // Keep the real shore visible behind the title. None of the ornaments own a hit area.
     const lacquer=0x09182c, gilt=0xffda91;
     const dusk=g.sprite(p=>{
-      for(let i=0;i<44;i++)p.beginFill(lacquer,.84*Math.pow(1-i/44,1.35))
-        .drawRect(i*14,0,14,540).endFill();
-      for(let i=0;i<12;i++)p.beginFill(lacquer,(i+1)*.049)
-        .drawRect(0,360+i*15,960,15).endFill();
+      for(let i=0;i<28;i++)p.beginFill(lacquer,.48*Math.pow(1-i/28,1.5))
+        .drawRect(i*13,0,13,540).endFill();
+      for(let i=0;i<10;i++)p.beginFill(lacquer,(i+1)*.038)
+        .drawRect(0,410+i*13,960,13).endFill();
     },g.ui);
     dusk.touchEnabled=false;
-    const silk=installArt(g,g.ui,w.asset('front-wash'),'front-wash',205,134,390,244);
-    silk.alpha=.28;
+    const silk=installArt(g,g.ui,w.asset('front-wash'),'front-wash',190,126,293,183);
+    silk.alpha=.035;
     const book=g.sprite(p=>{
-      p.beginFill(lacquer,.50).moveTo(12,18).lineTo(386,18).lineTo(386,226)
-        .lineTo(357,255).lineTo(12,255).endFill();
-      p.lineStyle(1,gilt,.86).moveTo(21,238).lineTo(21,28).lineTo(68,28)
-        .moveTo(203,28).lineTo(373,28).lineTo(373,56)
-        .moveTo(373,214).lineTo(373,225).lineTo(351,247).lineTo(316,247);
-      p.lineStyle(2,gilt,.91).moveTo(17,53).lineTo(17,24).lineTo(45,24);
-      p.lineStyle(1,gilt,.52).moveTo(40,122).lineTo(334,122);
-      for(let j=0;j<3;j++)p.lineStyle(1,0xa2e2ef,.4-j*.09).moveTo(40,182+j*3)
-        .curveTo(106,172+j*3,155,181+j*3).curveTo(213,190+j*3,310,179+j*3);
+      p.beginFill(lacquer,.38).moveTo(18,20).lineTo(362,20).lineTo(362,212)
+        .lineTo(338,236).lineTo(18,236).endFill();
+      p.lineStyle(1,gilt,.76).moveTo(26,222).lineTo(26,28).lineTo(68,28)
+        .moveTo(196,28).lineTo(351,28).lineTo(351,54)
+        .moveTo(351,198).lineTo(351,209).lineTo(333,228).lineTo(302,228);
+      p.lineStyle(2,gilt,.88).moveTo(22,50).lineTo(22,24).lineTo(48,24);
+      p.lineStyle(1,gilt,.42).moveTo(38,118).lineTo(318,118);
+      for(let j=0;j<2;j++)p.lineStyle(1,0xa2e2ef,.32-j*.10).moveTo(38,176+j*4)
+        .curveTo(104,168+j*4,154,175+j*4).curveTo(212,183+j*4,296,174+j*4);
       if(w.language==='zh'){
-        p.lineStyle(1,0xffc8a5,.69).beginFill(0xac342a,.96).drawRect(312,60,35,50).endFill();
-        p.lineStyle(1,0xffc99a,.67).drawRect(315,63,29,44);
+        p.lineStyle(1,0xffc8a5,.72).beginFill(0xa83228,.92).drawRect(300,56,33,48).endFill();
+        p.lineStyle(1,0xffc99a,.65).drawRect(303,59,27,42);
       }
     },g.ui);
     book.touchEnabled=false;
-    const chapter=words(g,existing?name(shore):w.text('chapter'),42,27,18,gilt,true);
-    chapter.size=w.language==='zh'?18:16;
-    const title=g.text(w.text('title'),{x:37,y:w.language==='zh'?51:65,size:w.language==='zh'?62:29,
+    const chapter=words(g,existing?name(shore):w.text('chapter'),40,28,18,gilt,true);
+    chapter.size=w.language==='zh'?16:15;
+    const title=g.text(w.text('title'),{x:36,y:w.language==='zh'?50:63,size:w.language==='zh'?56:28,
       fontFamily:'KaiTi, STKaiti, "Songti SC", "Noto Serif CJK SC", serif',bold:true,color:0xfff6e2,layer:g.ui});
     title.touchEnabled=false;
     if(w.language==='zh'){
-      const seal=words(g,'归\n声',330,66,18,0xffeed1,true,'center');seal.size=17;
+      const seal=words(g,'归\n声',317,62,18,0xffeed1,true,'center');seal.size=16;
     }
-    words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),41,127,18);
-    const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',41,193,18,0xb1e4f2);
+    const subtitle=words(g,existing?w.text('echoes',{n:state.defeatedBossIds.length}):w.text('opening'),40,124,18);
+    subtitle.size=17;
+    const stepHint=words(g,existing?name(bossFor(shore.bossId)):'',40,185,18,0xb1e4f2);
+    stepHint.size=16;
     // Two sheets of snow at different speeds, each tiled vertically at a fixed cost.
     const snow=[0,1].map(depth=>{
       const sheet=g.sprite(p=>{
@@ -94,24 +96,25 @@ export function registerScreens(w:Wing) {
     }
     showFirstStep();
     const start=()=>existing?resume(g,w):begin(g,w);
-    command(g,w,existing?'continueJourney':'startIce',782,460,296,start,'primary');
+    command(g,w,existing?'continueJourney':'startIce',788,460,292,start,'primary');
     const trim=g.sprite(p=>{
       for(const side of [-1,1]){
-        const x=782+side*139;
-        p.lineStyle(2,gilt,.93).moveTo(x-side*27,422).lineTo(x,422).lineTo(x,445)
-        .moveTo(x,475).lineTo(x,498).lineTo(x-side*27,498)
-        .lineStyle(1,gilt,.98).moveTo(x,453).lineTo(x+side*5,460)
+        const x=788+side*137;
+        p.lineStyle(1.6,gilt,.88).moveTo(x-side*24,422).lineTo(x,422).lineTo(x,445)
+        .moveTo(x,475).lineTo(x,498).lineTo(x-side*24,498)
+        .lineStyle(1,gilt,.94).moveTo(x,453).lineTo(x+side*5,460)
         .lineTo(x,467).lineTo(x-side*5,460).lineTo(x,453);
       }
     },g.ui);
     trim.touchEnabled=false;
-    command(g,w,'chart',107,308,170,()=>readPage(w,'chart','title'));
-    command(g,w,'folio',291,308,170,()=>readPage(w,'folio','title'));
-    shade(g,174,419,327,83,.72,lacquer);
-    shade(g,174,419,327,1,.58,gilt);
-    command(g,w,'lakeSettings',251,460,148,()=>w.settings.open(),'text');
-    command(g,w,'lakeCredits',421,460,148,()=>w.credits(),'text');
-    if(existing) command(g,w,'newTrip',480,308,174,async()=>{
+    command(g,w,'chart',102,306,164,()=>readPage(w,'chart','title'));
+    command(g,w,'folio',280,306,164,()=>readPage(w,'folio','title'));
+    const barWidth=existing?498:316;
+    shade(g,18,423,barWidth,78,.44,lacquer);
+    shade(g,18,423,barWidth,1,.48,gilt);
+    command(g,w,'lakeSettings',96,462,148,()=>w.settings.open(),'text');
+    command(g,w,'lakeCredits',254,462,144,()=>w.credits(),'text');
+    if(existing) command(g,w,'newTrip',426,462,172,async()=>{
       if(await g.confirm(w.text('overwrite'),{title:w.text('newTrip'),yes:w.text('newTrip'),no:w.text('keepTrip')})) begin(g,w);
     },'danger');
     let nativeStart=g.ui.numChildren;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Native region-skeleton playback with EventObject, Bezier/easing curves, fadeIn blending, RGB tinting, rotated regions, and slot/bone access.
+import { createChunkedSpriteSheet } from './compat/legacy-textures.mjs';
 const identity = [1, 0, 0, 1, 0, 0];
 const neutral = [0, 0, 0, 0, 1, 1];
 const neutralTint = [1, 1, 1, 0, 0, 0];
@@ -46,7 +47,7 @@ function validateDescriptor(source) {
     !named(atlas) ||
     !whole(atlas.width, 1, 8192) ||
     !whole(atlas.height, 1, 8192) ||
-    !array(atlas.regions, 2048) ||
+    !array(atlas.regions, 8192) ||
     !unique(atlas.regions) ||
     !array(data.armatures, 32) ||
     data.armatures.length === 0 ||
@@ -369,9 +370,37 @@ const materialBlendMap = {
 
 export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Container = sdk.DisplayObjectContainer }) {
   const leaseFor = getTexture;
+  const activeArmatures = new Set();
+  let sharedClockSub;
+
+  function ensureSharedClock() {
+    if (sharedClockSub || activeArmatures.size === 0 || game.scope?.signal?.aborted) return;
+    sharedClockSub = game.engine.clock.onTick(game.scope, tick => {
+      for (const instance of [...activeArmatures]) {
+        if (instance.isDisposed) {
+          activeArmatures.delete(instance);
+          continue;
+        }
+        instance._advanceBoneTick(tick);
+      }
+      if (activeArmatures.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
+    });
+  }
+  game.scope?.signal?.addEventListener?.(
+    'abort',
+    () => {
+      activeArmatures.clear();
+      sharedClockSub?.dispose();
+      sharedClockSub = undefined;
+    },
+    { once: true }
+  );
 
   class ArmatureDisplay extends Container {
-    #clockScope;
+    #armature;
     #bitmaps = [];
     #rotatedSheet;
     #clip;
@@ -389,34 +418,36 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
     #slotOverrides = new Map();
     #slotHandles = new Map();
     #boneHandles = new Map();
+    #autoHitArea;
+    #emitBoneEvent;
+    #fireFrameEventsBetween;
 
     constructor(armature, lease, atlas) {
       super();
+      this.#armature = armature;
       this.name = armature.name;
       this.touchChildren = false;
-      this.#clockScope = game.engine.createScope();
       try {
         const rotatedRegions = (atlas?.regions ?? []).filter(r => r.rotated);
         if (rotatedRegions.length && sdk.createSpriteSheet) {
-          this.#rotatedSheet = this.#clockScope.use(
-            sdk.createSpriteSheet(
-              lease,
-              rotatedRegions.map(r => ({
-                name: r.name,
-                x: r.rect.x,
-                y: r.rect.y,
-                width: r.rect.height,
-                height: r.rect.width,
-                layout: {
-                  sourceWidth: r.rect.width,
-                  sourceHeight: r.rect.height,
-                  trimX: 0,
-                  trimY: 0,
-                  packedRotation: 90
-                }
-              })),
-              'trim-rotation-v1'
-            )
+          this.#rotatedSheet = createChunkedSpriteSheet(
+            sdk,
+            lease,
+            rotatedRegions.map(r => ({
+              name: r.name,
+              x: r.rect.x,
+              y: r.rect.y,
+              width: r.rect.height,
+              height: r.rect.width,
+              layout: {
+                sourceWidth: r.rect.width,
+                sourceHeight: r.rect.height,
+                trimX: 0,
+                trimY: 0,
+                packedRotation: 90
+              }
+            })),
+            'trim-rotation-v1'
           );
         }
         for (const [idx, slot] of armature.slots.entries()) {
@@ -568,6 +599,12 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
           display.#plays = playTimes < 0 ? clip.playTimes : playTimes;
           display.#playing = playing;
           display.#completed = false;
+          if (playing) {
+            activeArmatures.add(display);
+            ensureSharedClock();
+          } else {
+            activeArmatures.delete(display);
+          }
           display.#publish(armature);
           if (playing) {
             if (effectiveFade > 0) emitBoneEvent(EventObject.FADE_IN, clip.name);
@@ -607,7 +644,10 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
             return startClip(clipName, 1, Math.max(0, Math.min(1, Number(progress) || 0)) * dur, 0, false);
           },
           stop(clipName) {
-            if (!clipName || clipName === display.#clip?.name) display.#playing = false;
+            if (!clipName || clipName === display.#clip?.name) {
+              display.#playing = false;
+              activeArmatures.delete(display);
+            }
           },
           reset() {
             if (display.isDisposed) refuse('Armature display is disposed.');
@@ -615,6 +655,7 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
             display.#elapsed = 0;
             display.#fadeFrom = null;
             display.#playing = display.#completed = false;
+            activeArmatures.delete(display);
             display.#publish(armature);
           },
           hasAnimation: name => armature.clips.some(clip => clip.name === name),
@@ -658,55 +699,65 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
           getBones: () => [...this.#boneHandles.values()],
           invalidUpdate: () => this.#publish(armature)
         });
+        this.#emitBoneEvent = emitBoneEvent;
+        this.#fireFrameEventsBetween = fireFrameEventsBetween;
         Object.defineProperty(this, 'animation', { value: animation, enumerable: true });
         Object.defineProperty(this, 'armature', { value: armatureFacade });
         this.#publish(armature);
         if (armature.defaultClip) animation.play(armature.defaultClip);
-        game.engine.clock.onTick(this.#clockScope, tick => {
-          if (!this.#playing || !onStage(this, game.stage) || this.#speed === 0 || tick.deltaSeconds === 0) return;
-          const activeClip = this.#clip;
-          if (!activeClip) return;
-          const prevElapsed = this.#elapsed;
-          const dtSeconds = tick.deltaSeconds * this.#speed;
-          let fadeJustCompleted = false;
-          if (this.#fadeFrom) {
-            this.#fadeElapsed += dtSeconds;
-            if (this.#fadeElapsed >= this.#fadeTotal) {
-              this.#fadeFrom = null;
-              fadeJustCompleted = true;
-            }
-          }
-          const next = prevElapsed + dtSeconds * clockFrameRate;
-          const duration = activeClip.duration;
-          const prevLoops = Math.floor(prevElapsed / duration);
-          let completedNow = false;
-          if (this.#plays > 0 && next >= duration * this.#plays - 1e-9) {
-            this.#completed = true;
-            this.#playing = false;
-            this.#elapsed = duration * this.#plays;
-            completedNow = true;
-          } else {
-            this.#elapsed = next;
-          }
-          this.#publish(armature);
-          if (fadeJustCompleted) emitBoneEvent(EventObject.FADE_IN_COMPLETE, activeClip.name);
-          const endLoops = completedNow ? this.#plays : Math.floor(this.#elapsed / duration);
-          if (endLoops === prevLoops) {
-            fireFrameEventsBetween(activeClip, prevElapsed % duration, this.#elapsed % duration, prevElapsed === 0);
-          } else {
-            fireFrameEventsBetween(activeClip, prevElapsed % duration, duration, prevElapsed === 0);
-            for (let loop = prevLoops + 1; loop <= endLoops; loop++) {
-              emitBoneEvent(EventObject.LOOP_COMPLETE, activeClip.name);
-              if (loop < endLoops) fireFrameEventsBetween(activeClip, 0, duration, true);
-              else if (!completedNow) fireFrameEventsBetween(activeClip, 0, this.#elapsed % duration, true);
-            }
-          }
-          if (completedNow) emitBoneEvent(EventObject.COMPLETE, activeClip.name);
-        });
       } catch (cause) {
         this.dispose();
         throw cause;
       }
+    }
+
+    _advanceBoneTick(tick) {
+      if (!this.#playing) {
+        activeArmatures.delete(this);
+        return;
+      }
+      if (!onStage(this, game.stage) || this.#speed === 0 || tick.deltaSeconds === 0) return;
+      const armature = this.#armature;
+      const activeClip = this.#clip;
+      if (!activeClip) return;
+      const clockFrameRate = armature.frameRate;
+      const prevElapsed = this.#elapsed;
+      const dtSeconds = tick.deltaSeconds * this.#speed;
+      let fadeJustCompleted = false;
+      if (this.#fadeFrom) {
+        this.#fadeElapsed += dtSeconds;
+        if (this.#fadeElapsed >= this.#fadeTotal) {
+          this.#fadeFrom = null;
+          fadeJustCompleted = true;
+        }
+      }
+      const next = prevElapsed + dtSeconds * clockFrameRate;
+      const duration = activeClip.duration;
+      const prevLoops = Math.floor(prevElapsed / duration);
+      let completedNow = false;
+      if (this.#plays > 0 && next >= duration * this.#plays - 1e-9) {
+        this.#completed = true;
+        this.#playing = false;
+        activeArmatures.delete(this);
+        this.#elapsed = duration * this.#plays;
+        completedNow = true;
+      } else {
+        this.#elapsed = next;
+      }
+      this.#publish(armature);
+      if (fadeJustCompleted) this.#emitBoneEvent(EventObject.FADE_IN_COMPLETE, activeClip.name);
+      const endLoops = completedNow ? this.#plays : Math.floor(this.#elapsed / duration);
+      if (endLoops === prevLoops) {
+        this.#fireFrameEventsBetween(activeClip, prevElapsed % duration, this.#elapsed % duration, prevElapsed === 0);
+      } else {
+        this.#fireFrameEventsBetween(activeClip, prevElapsed % duration, duration, prevElapsed === 0);
+        for (let loop = prevLoops + 1; loop <= endLoops; loop++) {
+          this.#emitBoneEvent(EventObject.LOOP_COMPLETE, activeClip.name);
+          if (loop < endLoops) this.#fireFrameEventsBetween(activeClip, 0, duration, true);
+          else if (!completedNow) this.#fireFrameEventsBetween(activeClip, 0, this.#elapsed % duration, true);
+        }
+      }
+      if (completedNow) this.#emitBoneEvent(EventObject.COMPLETE, activeClip.name);
     }
 
     #publish(armature) {
@@ -798,6 +849,59 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
         }
         targetNode.visible = true;
       }
+      if (!this.isDisposed && (this.hitArea === undefined || this.hitArea === this.#autoHitArea)) {
+        let minX = Infinity,
+          minY = Infinity,
+          maxX = -Infinity,
+          maxY = -Infinity;
+        for (const value of slotPoses) {
+          if (!value) continue;
+          let w = 0,
+            h = 0,
+            ax = 0,
+            ay = 0;
+          if (value.attachment) {
+            w = value.attachment.rect.width;
+            h = value.attachment.rect.height;
+            [ax, ay] = value.attachment.anchor;
+          } else if (value.customDisplay) {
+            w = value.customDisplay.width ?? 0;
+            h = value.customDisplay.height ?? 0;
+            ax = value.customDisplay.anchorOffsetX ?? 0;
+            ay = value.customDisplay.anchorOffsetY ?? 0;
+          }
+          if (!(w > 0 && h > 0)) continue;
+          const [tx, ty, rot, skX, sx, sy] = value.transform;
+          const r = rot * radians;
+          const q = (rot + skX) * radians;
+          const a = Math.cos(r) * sx;
+          const b = Math.sin(r) * sx;
+          const c = -Math.sin(q) * sy;
+          const d = Math.cos(q) * sy;
+          const ox = tx - a * ax - c * ay;
+          const oy = ty - b * ax - d * ay;
+          for (const [cx, cy] of [
+            [0, 0],
+            [w, 0],
+            [w, h],
+            [0, h]
+          ]) {
+            const px = a * cx + c * cy + ox;
+            const py = b * cx + d * cy + oy;
+            if (px < minX) minX = px;
+            if (py < minY) minY = py;
+            if (px > maxX) maxX = px;
+            if (py > maxY) maxY = py;
+          }
+        }
+        const bw = maxX - minX;
+        const bh = maxY - minY;
+        this.hitArea =
+          Number.isFinite(bw) && Number.isFinite(bh) && bw > 0 && bh > 0
+            ? { x: minX, y: minY, width: bw, height: bh }
+            : undefined;
+        this.#autoHitArea = this.hitArea;
+      }
     }
 
     getArmature() {
@@ -807,7 +911,13 @@ export function createLegacyBones({ sdk, game, getTexture, LegacyEvent, Containe
     dispose() {
       if (this.isDisposed) return;
       this.#playing = false;
-      this.#clockScope?.dispose();
+      activeArmatures.delete(this);
+      if (activeArmatures.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
+      this.#rotatedSheet?.dispose();
+      this.#rotatedSheet = undefined;
       super.dispose();
     }
   }

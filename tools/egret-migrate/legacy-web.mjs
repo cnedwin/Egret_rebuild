@@ -18,7 +18,7 @@ import {
 import { createLegacyMovieClips, createPagedBitmap } from './compat/movieclip.mjs';
 import { browserAtlasRaster } from './compat/text-atlas.mjs';
 import { classicImageLoader } from './compat/image-loader.mjs';
-import { createLegacyTextures } from './compat/legacy-textures.mjs';
+import { createChunkedSpriteSheet, createLegacyTextures } from './compat/legacy-textures.mjs';
 import { createFrameEvents } from './compat/frame-events.mjs';
 import { installProjectMethods, readProjectMethod } from './compat/project-methods.mjs';
 import { extendProjectBindings } from './compat/project-bindings.mjs';
@@ -197,7 +197,7 @@ function resourcesFor(
           }
         };
       });
-      const sheet = game.scope.use(sdk.createSpriteSheet(lease, frames, 'trim-rotation-v1'));
+      const sheet = game.scope.use(createChunkedSpriteSheet(sdk, lease, frames, 'trim-rotation-v1'));
       const values = new Map(
         sheetPlan.frames.map(frame => {
           const value = textureTypes.adopt(
@@ -291,7 +291,10 @@ function resourcesFor(
         pageUrls = item.pages;
       } else if (typeof data === 'string') {
         if (!sdk.parseBitmapFont)
-          refuse('LEGACY_BITMAP_FONT_PROFILE_REQUIRED', 'Build the browser engine with --with bitmapfont.');
+          refuse(
+            'LEGACY_BITMAP_FONT_PROFILE_REQUIRED',
+            'Build the browser engine with pack-single-file.mjs --with migrate-full (or --with bitmapfont).'
+          );
         const parsed = sdk.parseBitmapFont(data);
         const rawPages = parsed.pages.map(p => (typeof p === 'string' ? p : p?.file));
         if (!rawPages.length || rawPages.some(p => !localPath(p) || !p.toLowerCase().endsWith('.png')))
@@ -707,7 +710,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     ['propertyChange', propertyChange],
     [tap, game.pointer.events.tap]
   ]);
-  const pointerTypes = new Set([tap]);
+  const pointerTypes = new Set([tap, 'touchReleaseOutside']);
   for (const [legacy, kind] of [
     ['touchBegin', 'begin'],
     ['touchMove', 'move'],
@@ -873,6 +876,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
           labels.get(child)?.leave();
           if (!child.isDisposed && stageOf(child) === null) child.dispatchEvent(new sdk.Event(unstaged, undefined));
         } else {
+          child.syncLegacyMask?.();
           ui?.enter(child);
           labels.get(child)?.enter();
           if (!child.isDisposed && stageOf(child) === current) child.dispatchEvent(new sdk.Event(staged, undefined));
@@ -1027,11 +1031,182 @@ export function createLegacyBindings(sdk, game, options, ports) {
   const degToRad = Math.PI / 180;
   const radToDeg = 180 / Math.PI;
 
+  const BasePoint =
+    sdk.Point ??
+    class {
+      constructor(x = 0, y = 0) {
+        this.x = x;
+        this.y = y;
+      }
+    };
+  const BaseRectangle =
+    sdk.Rectangle ??
+    class {
+      constructor(x = 0, y = 0, width = 0, height = 0) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+      }
+    };
+  const BaseMatrix =
+    sdk.Matrix ??
+    class {
+      constructor(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) {
+        this.a = a;
+        this.b = b;
+        this.c = c;
+        this.d = d;
+        this.tx = tx;
+        this.ty = ty;
+      }
+    };
+
+  const pointPool = [];
+  class Point extends BasePoint {
+    static create(x = 0, y = 0) {
+      const pt = pointPool.pop();
+      if (pt) {
+        pt.x = x;
+        pt.y = y;
+        return pt;
+      }
+      return new Point(x, y);
+    }
+    static release(pt) {
+      if (pt instanceof Point && pointPool.length < 256) {
+        pt.x = 0;
+        pt.y = 0;
+        pointPool.push(pt);
+      }
+    }
+  }
+
+  const rectPool = [];
+  class Rectangle extends BaseRectangle {
+    static create(x = 0, y = 0, width = 0, height = 0) {
+      const rect = rectPool.pop();
+      if (rect) {
+        rect.x = x;
+        rect.y = y;
+        rect.width = width;
+        rect.height = height;
+        return rect;
+      }
+      return new Rectangle(x, y, width, height);
+    }
+    static release(rect) {
+      if (rect instanceof Rectangle && rectPool.length < 256) {
+        rect.x = 0;
+        rect.y = 0;
+        rect.width = 0;
+        rect.height = 0;
+        rectPool.push(rect);
+      }
+    }
+  }
+
+  const matrixPool = [];
+  class Matrix extends BaseMatrix {
+    static create(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) {
+      const mat = matrixPool.pop();
+      if (mat) {
+        mat.a = a;
+        mat.b = b;
+        mat.c = c;
+        mat.d = d;
+        mat.tx = tx;
+        mat.ty = ty;
+        return mat;
+      }
+      return new Matrix(a, b, c, d, tx, ty);
+    }
+    static release(mat) {
+      if (mat instanceof Matrix && matrixPool.length < 256) {
+        mat.a = 1;
+        mat.b = 0;
+        mat.c = 0;
+        mat.d = 1;
+        mat.tx = 0;
+        mat.ty = 0;
+        matrixPool.push(mat);
+      }
+    }
+  }
+
+  const maskedNodes = new Set();
+  let maskTickSub;
+  function ensureMaskSyncTick() {
+    if (maskTickSub || maskedNodes.size === 0 || game.scope.signal.aborted || !game.engine?.clock?.onTick) return;
+    maskTickSub = game.engine.clock.onTick(game.scope, () => {
+      for (const node of [...maskedNodes]) {
+        if (node.isDisposed) {
+          maskedNodes.delete(node);
+          continue;
+        }
+        node.syncLegacyMask?.();
+      }
+      if (maskedNodes.size === 0 && maskTickSub) {
+        maskTickSub.dispose();
+        maskTickSub = undefined;
+      }
+    });
+  }
+
+  function computeBitmapMaskRect(host, maskValue) {
+    const w = maskValue.width;
+    const h = maskValue.height;
+    if (!(w > 0 && h > 0)) return { x: 0, y: 0, width: 0, height: 0 };
+    const corners = [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h]
+    ];
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    let r1 = host,
+      r2 = maskValue;
+    while (r1.parent) r1 = r1.parent;
+    while (r2.parent) r2 = r2.parent;
+    if (r1 === r2) {
+      for (const [cx, cy] of corners) {
+        const g = maskValue.localToGlobal(cx, cy);
+        const l = host.globalToLocal(g.x, g.y);
+        if (l.x < minX) minX = l.x;
+        if (l.y < minY) minY = l.y;
+        if (l.x > maxX) maxX = l.x;
+        if (l.y > maxY) maxY = l.y;
+      }
+    } else {
+      const m = maskValue.matrix;
+      for (const [cx, cy] of corners) {
+        const px = m.a * cx + m.c * cy + m.tx;
+        const py = m.b * cx + m.d * cy + m.ty;
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+    }
+    return {
+      x: Number.isFinite(minX) ? minX : 0,
+      y: Number.isFinite(minY) ? minY : 0,
+      width: Math.max(0, Number.isFinite(maxX - minX) ? maxX - minX : 0),
+      height: Math.max(0, Number.isFinite(maxY - minY) ? maxY - minY : 0)
+    };
+  }
+
   const withChildren = Base =>
     class extends withEvents(Base) {
       #scrollRect = null;
       #bitmapMask = null;
       #maskHidden = false;
+      #ownMaskBitmap = null;
+      #maskFallbackClip = false;
+      #maskSerial = 0;
 
       get filters() {
         return classicFilters.read(this);
@@ -1051,75 +1226,296 @@ export function createLegacyBindings(sdk, game, options, ports) {
       set scrollRect(rect) {
         if (rect == null) {
           this.#scrollRect = null;
-          this.clipRect = undefined;
+          if (!this.#maskFallbackClip) this.clipRect = undefined;
           return;
         }
-        this.#scrollRect = new sdk.Rectangle(rect.x, rect.y, rect.width, rect.height);
+        this.#scrollRect = new Rectangle(rect.x, rect.y, rect.width, rect.height);
         this.clipRect = { x: rect.x, y: rect.y, width: Math.max(0, rect.width), height: Math.max(0, rect.height) };
       }
       get matrix() {
-        const r = this.rotation * degToRad;
-        const q = (this.rotation + this.skewX) * degToRad;
-        const cosR = Math.cos(r),
-          sinR = Math.sin(r),
-          cosQ = Math.cos(q),
-          sinQ = Math.sin(q);
-        const a = cosR * this.scaleX,
-          b = sinR * this.scaleX,
-          c = -sinQ * this.scaleY,
-          d = cosQ * this.scaleY;
+        const xAxis = (this.rotation + this.skewY) * degToRad;
+        const yAxis = (this.rotation + this.skewX) * degToRad;
+        const cosX = Math.cos(xAxis),
+          sinX = Math.sin(xAxis),
+          cosY = Math.cos(yAxis),
+          sinY = Math.sin(yAxis);
+        const a = cosX * this.scaleX,
+          b = sinX * this.scaleX,
+          c = -sinY * this.scaleY,
+          d = cosY * this.scaleY;
         const tx = this.x - a * this.anchorOffsetX - c * this.anchorOffsetY;
         const ty = this.y - b * this.anchorOffsetX - d * this.anchorOffsetY;
-        return new sdk.Matrix(a, b, c, d, tx, ty);
+        return new Matrix(a, b, c, d, tx, ty);
       }
       set matrix(m) {
         if (!m || typeof m !== 'object') throw new TypeError('Expected an egret.Matrix.');
-        const rotation = Math.atan2(m.b, m.a) * radToDeg;
-        const skewX = Math.atan2(-m.c, m.d) * radToDeg - rotation;
+        const det = m.a * m.d - m.b * m.c;
+        const signY = det < 0 ? -1 : 1;
         const scaleX = Math.hypot(m.a, m.b);
-        const scaleY = (m.a * m.d - m.b * m.c < 0 ? -1 : 1) * Math.hypot(m.c, m.d);
-        this.rotation = rotation;
-        this.skewX = skewX;
+        const scaleY = signY * Math.hypot(m.c, m.d);
+        const xAxis = scaleX === 0 ? 0 : Math.atan2(m.b, m.a) * radToDeg;
+        const yAxis = scaleY === 0 ? 0 : Math.atan2(-m.c * signY, m.d * signY) * radToDeg;
+        if (Math.abs(xAxis - yAxis) <= 1e-9) {
+          this.rotation = xAxis;
+          this.skewX = 0;
+          this.skewY = 0;
+        } else {
+          this.rotation = 0;
+          this.skewY = xAxis;
+          this.skewX = yAxis;
+        }
         this.scaleX = scaleX;
         this.scaleY = scaleY;
         this.x = m.tx + m.a * this.anchorOffsetX + m.c * this.anchorOffsetY;
         this.y = m.ty + m.b * this.anchorOffsetX + m.d * this.anchorOffsetY;
       }
+      localToGlobal(localX = 0, localY = 0, resultPoint) {
+        const raw = super.localToGlobal(localX, localY);
+        if (resultPoint && typeof resultPoint === 'object') {
+          resultPoint.x = raw.x;
+          resultPoint.y = raw.y;
+          return resultPoint;
+        }
+        return new Point(raw.x, raw.y);
+      }
+      globalToLocal(globalX = 0, globalY = 0, resultPoint) {
+        const raw = super.globalToLocal(globalX, globalY);
+        if (resultPoint && typeof resultPoint === 'object') {
+          resultPoint.x = raw.x;
+          resultPoint.y = raw.y;
+          return resultPoint;
+        }
+        return new Point(raw.x, raw.y);
+      }
+      measureLegacyBounds(options) {
+        return super.getBounds(options);
+      }
+      getBounds(resultRect, calculateAnchor = true) {
+        const isQueryOptions =
+          arguments.length === 1 &&
+          resultRect !== null &&
+          typeof resultRect === 'object' &&
+          !('width' in resultRect) &&
+          ('maxNodes' in resultRect || 'maxPrimitives' in resultRect);
+        const raw = this.measureLegacyBounds(isQueryOptions ? resultRect : undefined);
+        const useAnchor = isQueryOptions ? false : Boolean(calculateAnchor);
+        const x = raw.x - (useAnchor ? this.anchorOffsetX : 0);
+        const y = raw.y - (useAnchor ? this.anchorOffsetY : 0);
+        if (!isQueryOptions && resultRect && typeof resultRect === 'object') {
+          resultRect.x = x;
+          resultRect.y = y;
+          resultRect.width = raw.width;
+          resultRect.height = raw.height;
+          return resultRect;
+        }
+        return new Rectangle(x, y, raw.width, raw.height);
+      }
+      getTransformedBounds(targetCoordinateSpace, resultRect) {
+        const raw = this.measureLegacyBounds();
+        let x = raw.x,
+          y = raw.y,
+          w = raw.width,
+          h = raw.height;
+        if (targetCoordinateSpace && targetCoordinateSpace !== this) {
+          const corners =
+            w === 0 && h === 0
+              ? [[x, y]]
+              : [
+                  [x, y],
+                  [x + w, y],
+                  [x + w, y + h],
+                  [x, y + h]
+                ];
+          let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity;
+          for (const [cx, cy] of corners) {
+            const g = super.localToGlobal(cx, cy);
+            const l =
+              typeof targetCoordinateSpace.globalToLocal === 'function'
+                ? targetCoordinateSpace.globalToLocal(g.x, g.y)
+                : g;
+            if (l.x < minX) minX = l.x;
+            if (l.y < minY) minY = l.y;
+            if (l.x > maxX) maxX = l.x;
+            if (l.y > maxY) maxY = l.y;
+          }
+          x = Number.isFinite(minX) ? minX : 0;
+          y = Number.isFinite(minY) ? minY : 0;
+          w = Number.isFinite(maxX - minX) ? maxX - minX : 0;
+          h = Number.isFinite(maxY - minY) ? maxY - minY : 0;
+        }
+        if (resultRect && typeof resultRect === 'object') {
+          resultRect.x = x;
+          resultRect.y = y;
+          resultRect.width = w;
+          resultRect.height = h;
+          return resultRect;
+        }
+        return new Rectangle(x, y, w, h);
+      }
+      #clearBitmapMask(disposing = false) {
+        this.#maskSerial++;
+        maskedNodes.delete(this);
+        if (this.#ownMaskBitmap) {
+          try {
+            this.#ownMaskBitmap.dispose();
+          } catch {
+            // Engine may already be closing.
+          }
+          this.#ownMaskBitmap = null;
+        }
+        if (this.#maskFallbackClip) {
+          this.#maskFallbackClip = false;
+          if (!disposing && !game.scope.signal.aborted && !this.isDisposed) {
+            this.clipRect = this.#scrollRect
+              ? {
+                  x: this.#scrollRect.x,
+                  y: this.#scrollRect.y,
+                  width: Math.max(0, this.#scrollRect.width),
+                  height: Math.max(0, this.#scrollRect.height)
+                }
+              : undefined;
+          }
+        }
+        if (
+          !disposing &&
+          !game.scope.signal.aborted &&
+          this.#bitmapMask &&
+          this.#maskHidden &&
+          !this.#bitmapMask.isDisposed
+        ) {
+          try {
+            this.#bitmapMask.visible = true;
+          } catch {
+            // Engine may already be closing.
+          }
+        }
+        this.#bitmapMask = null;
+        this.#maskHidden = false;
+      }
+      syncLegacyMask() {
+        const maskValue = this.#bitmapMask;
+        if (!maskValue || this.isDisposed) return;
+        if (maskValue.isDisposed || maskValue.width <= 0 || maskValue.height <= 0) return;
+        const rect = computeBitmapMaskRect(this, maskValue);
+        if (this.#maskFallbackClip && !this.#ownMaskBitmap) {
+          if (!this.#scrollRect) {
+            const cur = this.clipRect;
+            if (
+              !cur ||
+              cur.x !== rect.x ||
+              cur.y !== rect.y ||
+              cur.width !== rect.width ||
+              cur.height !== rect.height
+            ) {
+              this.clipRect = rect;
+            }
+          }
+          return;
+        }
+        const alphaMask = this.#ownMaskBitmap ?? maskValue.legacyMaskBitmap;
+        if (!alphaMask || alphaMask.isDisposed) return;
+        const curEffect = this.renderEffect;
+        const curRect = curEffect?.maskRect;
+        if (
+          curEffect?.alphaMask === alphaMask &&
+          curRect &&
+          curRect.x === rect.x &&
+          curRect.y === rect.y &&
+          curRect.width === rect.width &&
+          curRect.height === rect.height
+        ) {
+          return;
+        }
+        const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = curEffect ?? {};
+        this.renderEffect = {
+          ...others,
+          alphaMask,
+          maskRect: rect
+        };
+      }
       get mask() {
         return this.#bitmapMask ?? super.mask;
       }
       set mask(value) {
-        if (this.#bitmapMask && this.#maskHidden && !this.#bitmapMask.isDisposed) {
-          this.#bitmapMask.visible = true;
-        }
-        this.#bitmapMask = null;
-        this.#maskHidden = false;
+        this.#clearBitmapMask();
         if (value instanceof Bitmap) {
           const inner = value.legacyMaskBitmap;
-          if (!inner || value.width <= 0 || value.height <= 0) {
+          const tex = value.texture;
+          const entry = tex ? textures.get(tex) : undefined;
+          if ((!inner && !entry) || value.width <= 0 || value.height <= 0) {
+            if (this.renderEffect?.alphaMask) {
+              const { alphaMask: _a, maskRect: _r, ...others } = this.renderEffect;
+              const kept = Object.entries(others).some(([k, v]) => k !== 'blurRadius' || v !== 0);
+              this.renderEffect = kept ? others : undefined;
+            }
             super.mask = null;
             return;
           }
           this.#bitmapMask = value;
-          let mx = value.x - value.anchorOffsetX;
-          let my = value.y - value.anchorOffsetY;
-          if (stageOf(this) && stageOf(value)) {
-            const g = value.localToGlobal(0, 0);
-            const l = this.globalToLocal(g.x, g.y);
-            mx = l.x;
-            my = l.y;
-          }
           if (value.visible) {
             value.visible = false;
             this.#maskHidden = true;
           }
-          const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = this.renderEffect ?? {};
-          this.renderEffect = {
-            ...others,
-            alphaMask: inner,
-            maskRect: { x: mx, y: my, width: value.width, height: value.height }
-          };
-          this.clipRect = undefined;
+          const rect = computeBitmapMaskRect(this, value);
+          const needsStandalone = Boolean(entry?.sheet || entry?.tiles);
+          if (!needsStandalone && inner) {
+            const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = this.renderEffect ?? {};
+            this.renderEffect = {
+              ...others,
+              alphaMask: inner,
+              maskRect: rect
+            };
+            this.clipRect = undefined;
+          } else {
+            const resolved = textureTypes.standaloneLease(entry);
+            if (resolved.lease) {
+              this.#ownMaskBitmap = new sdk.Bitmap(resolved.lease);
+              const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = this.renderEffect ?? {};
+              this.renderEffect = {
+                ...others,
+                alphaMask: this.#ownMaskBitmap,
+                maskRect: rect
+              };
+              this.clipRect = undefined;
+            } else {
+              if (this.renderEffect?.alphaMask || this.renderEffect?.shapeMask) {
+                const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = this.renderEffect;
+                const kept = Object.entries(others).some(([k, v]) => k !== 'blurRadius' || v !== 0);
+                this.renderEffect = kept ? others : undefined;
+              }
+              this.#maskFallbackClip = true;
+              this.clipRect = rect;
+              if (resolved.pending) {
+                const serial = this.#maskSerial;
+                observe(
+                  resolved.pending.then(lease => {
+                    if (!lease || this.isDisposed || this.#bitmapMask !== value || this.#maskSerial !== serial) return;
+                    this.#ownMaskBitmap = new sdk.Bitmap(lease);
+                    this.#maskFallbackClip = false;
+                    this.clipRect = this.#scrollRect
+                      ? {
+                          x: this.#scrollRect.x,
+                          y: this.#scrollRect.y,
+                          width: Math.max(0, this.#scrollRect.width),
+                          height: Math.max(0, this.#scrollRect.height)
+                        }
+                      : undefined;
+                    const { alphaMask: _a, maskRect: _r, shapeMask: _s, ...others } = this.renderEffect ?? {};
+                    this.renderEffect = {
+                      ...others,
+                      alphaMask: this.#ownMaskBitmap,
+                      maskRect: computeBitmapMaskRect(this, value)
+                    };
+                  })
+                );
+              }
+            }
+          }
+          maskedNodes.add(this);
+          ensureMaskSyncTick();
           return;
         }
         if (this.renderEffect?.alphaMask) {
@@ -1136,7 +1532,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
           const c = this.clipRect;
           if (local.x < c.x || local.y < c.y || local.x >= c.x + c.width || local.y >= c.y + c.height) return false;
         }
-        const area = this.hitArea ?? this.getBounds();
+        const area = this.hitArea ?? this.getBounds(null, false);
         return (
           area.width > 0 &&
           area.height > 0 &&
@@ -1171,10 +1567,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         this.swapChildren(c1, c2);
       }
       dispose() {
-        if (this.#bitmapMask && this.#maskHidden && !this.#bitmapMask.isDisposed) {
-          this.#bitmapMask.visible = true;
-        }
-        this.#bitmapMask = null;
+        this.#clearBitmapMask(true);
         classicFilters.release(this);
         super.dispose();
       }
@@ -1580,7 +1973,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     static default_fontFamily = 'Arial';
     #editing = false;
     #type = 'dynamic';
-    #inputArea;
+    #autoHitArea;
     #password = false;
     #rawText = '';
     inputType = TextFieldInputType.TEXT;
@@ -1619,10 +2012,62 @@ export function createLegacyBindings(sdk, game, options, ports) {
       this.updateLegacyInputArea();
     }
     updateLegacyInputArea() {
-      if (this.hitArea !== undefined && this.hitArea !== this.#inputArea) return;
-      this.hitArea =
-        this.#type === 'input' ? { x: 0, y: 0, width: this.width || 100, height: this.height || 30 } : undefined;
-      this.#inputArea = this.hitArea;
+      if (this.isDisposed || game.scope.signal.aborted) return;
+      if (this.hitArea !== undefined && this.hitArea !== this.#autoHitArea) return;
+      if (this.#type === 'input') {
+        this.hitArea = { x: 0, y: 0, width: this.width || 100, height: this.height || 30 };
+        this.#autoHitArea = this.hitArea;
+        return;
+      }
+      if (this.#drawnFlow) {
+        const w = Math.max(this.#width ?? 0, this.#drawnFlow.width);
+        const h = Math.max(this.#height ?? 0, this.#drawnFlow.height);
+        this.hitArea = w > 0 && h > 0 ? { x: 0, y: 0, width: w, height: h } : undefined;
+        this.#autoHitArea = this.hitArea;
+        return;
+      }
+      if (this.#label) {
+        const display = this.#label.display;
+        const b = display.getBounds();
+        const lx = display.x + b.x;
+        const ly = display.y + b.y;
+        const minX = this.#width !== undefined ? Math.min(0, lx) : lx;
+        const minY = this.#height !== undefined ? Math.min(0, ly) : ly;
+        const maxX = Math.max(this.#width ?? 0, lx + b.width);
+        const maxY = Math.max(this.#height ?? 0, ly + b.height);
+        const w = maxX - minX;
+        const h = maxY - minY;
+        this.hitArea = w > 0 && h > 0 ? { x: minX, y: minY, width: w, height: h } : undefined;
+        this.#autoHitArea = this.hitArea;
+        return;
+      }
+      if (this.#width > 0 && this.#height > 0) {
+        this.hitArea = { x: 0, y: 0, width: this.#width, height: this.#height };
+        this.#autoHitArea = this.hitArea;
+        return;
+      }
+      if (this.#rawText) {
+        let w = 0,
+          h = 0;
+        if (typeof ports.measureLine === 'function' && !this.background && !this.border && !this.#password) {
+          try {
+            const plan = this.#atlasLayout();
+            w = plan.width;
+            h = plan.height;
+          } catch {
+            // Fall through to approximate bounds prior to async label creation.
+          }
+        }
+        if (!(w > 0 && h > 0)) {
+          w = Math.max(this.#width ?? 0, Math.ceil([...this.#rawText].length * this.#style.fontSize * 0.6));
+          h = Math.max(this.#height ?? 0, this.#style.fontSize);
+        }
+        this.hitArea = w > 0 && h > 0 ? { x: 0, y: 0, width: w, height: h } : undefined;
+        this.#autoHitArea = this.hitArea;
+        return;
+      }
+      this.hitArea = undefined;
+      this.#autoHitArea = undefined;
     }
     setFocus() {
       editor.focus(this);
@@ -1638,7 +2083,6 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #flow;
     #listensForLinks = false;
     #drawnFlow;
-    #flowHitArea;
     #flowOptions;
     #flowOwner;
     #revision = 0;
@@ -1653,7 +2097,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const next = this.#dimension(value);
       if (this.#width === next) return;
       this.#width = next;
-      if (this.#type === 'input') this.updateLegacyInputArea();
+      this.updateLegacyInputArea();
       if (this.#flow) this.#refreshFlow();
       else this.#positionLabel();
     }
@@ -1673,7 +2117,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const next = this.#dimension(value);
       if (this.#height === next) return;
       this.#height = next;
-      if (this.#type === 'input') this.updateLegacyInputArea();
+      this.updateLegacyInputArea();
       if (this.#flow) this.#refreshFlow();
     }
     #dimension(value) {
@@ -1699,6 +2143,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const remaining = this.#width === undefined ? 0 : this.#width - bounds.width;
       display.x =
         (this.#textAlign === 'center' ? remaining / 2 : this.#textAlign === 'right' ? remaining : 0) - bounds.x;
+      this.updateLegacyInputArea();
     }
     onLegacyTextReady() {
       this.#positionLabel();
@@ -1746,7 +2191,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         ports
       );
     }
-    getBounds(options) {
+    measureLegacyBounds(options) {
       if (
         options === undefined &&
         this.#type !== 'input' &&
@@ -1760,7 +2205,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         const plan = this.#atlasLayout();
         return { x: 0, y: 0, width: plan.width, height: plan.height };
       }
-      return super.getBounds(options);
+      return super.measureLegacyBounds(options);
     }
     #listenForLinks(enabled) {
       if (enabled === this.#listensForLinks) return;
@@ -1847,10 +2292,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
             if (this.#flowOwner === scope) {
               this.addChildAt(display, 0);
               this.#drawnFlow = plan;
-              if (this.hitArea === undefined || this.hitArea === this.#flowHitArea) {
-                this.hitArea = { x: 0, y: 0, width: plan.width, height: plan.height };
-                this.#flowHitArea = this.hitArea;
-              }
+              this.updateLegacyInputArea();
             }
           } catch (error) {
             if (this.#flowOwner !== scope) return;
@@ -1873,6 +2315,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       this.#listenForLinks(captured.some(row => row.style?.href !== undefined));
       this.#rawText = captured.map(row => row.text).join('');
       this.#style.text = this.#rawText;
+      this.updateLegacyInputArea();
       if (stageOf(this)) this.#enter();
     }
 
@@ -1893,6 +2336,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
               label.dispose();
               return;
             }
+            label.display.touchEnabled = false;
             this.#label = label;
             this.addChildAt(label.display, 0);
             label.set(this.#style);
@@ -1911,14 +2355,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const owner = this.#owner;
       this.#owner = undefined;
       this.#revision++;
-      if (clearHitArea && this.#flowHitArea && !this.isDisposed && this.hitArea === this.#flowHitArea)
-        this.hitArea = undefined;
-      this.#flowHitArea = undefined;
       this.#drawnFlow = undefined;
       this.#flowOwner?.dispose();
       this.#flowOwner = undefined;
       this.#label = undefined;
       owner?.dispose();
+      if (clearHitArea && !this.isDisposed) this.updateLegacyInputArea();
     }
 
     setLegacyRasterActive(active) {
@@ -1977,8 +2419,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
         this.#listenForLinks(false);
         this.#style.text =
           this.#password || this.inputType === 'password' ? '\u2022'.repeat([...this.#rawText].length) : this.#rawText;
+        this.updateLegacyInputArea();
         if (stageOf(this)) this.#enter();
-      } else this.#syncDisplayedText();
+      } else {
+        this.#syncDisplayedText();
+        this.updateLegacyInputArea();
+      }
     }
 
     get size() {
@@ -2078,8 +2524,89 @@ export function createLegacyBindings(sdk, game, options, ports) {
   stage.touchEnabled = true;
   stage.hitArea = { x: 0, y: 0, width: stageWidth(), height: stageHeight() };
   game.stage.addChild(stage);
+  const pointerBegins = new Map();
+  const handlePointerRelease = (pointerId, finalTarget, globalX, globalY, isCancel) => {
+    const initial = pointerBegins.get(pointerId);
+    if (!initial) return;
+    pointerBegins.delete(pointerId);
+    if (isCancel || initial.isDisposed || stageOf(initial) === null) return;
+    const inside = finalTarget === initial || (initial instanceof Container && initial.contains(finalTarget));
+    if (!inside && typeof initial.dispatchEvent === 'function') {
+      try {
+        TouchEvent.dispatchTouchEvent(
+          initial,
+          TouchEvent.TOUCH_RELEASE_OUTSIDE,
+          true,
+          false,
+          globalX,
+          globalY,
+          pointerId,
+          false
+        );
+      } catch (error) {
+        if (booting) observe(Promise.reject(error));
+        else report(error);
+      }
+    }
+  };
   if (game.pointer.events.begin) {
-    stage.on(game.pointer.events.begin, event => game.pointer.releaseCapture(event.payload.session), { capture: true });
+    stage.on(
+      game.pointer.events.begin,
+      event => {
+        game.pointer.releaseCapture(event.payload.session);
+        pointerBegins.set(event.payload.session?.pointerId ?? 0, event.target);
+      },
+      { capture: true }
+    );
+  }
+  const stopObservePointer =
+    typeof game.pointer.observe === 'function'
+      ? game.pointer.observe(notification => {
+          const id = notification.contact?.session?.pointerId ?? 0;
+          if (notification.kind === 'begin' && notification.target) {
+            pointerBegins.set(id, notification.target);
+          } else if (notification.kind === 'cancel') {
+            handlePointerRelease(
+              id,
+              notification.target,
+              notification.contact?.globalX ?? 0,
+              notification.contact?.globalY ?? 0,
+              true
+            );
+          } else if (notification.kind === 'end') {
+            handlePointerRelease(
+              id,
+              notification.target,
+              notification.contact?.globalX ?? 0,
+              notification.contact?.globalY ?? 0,
+              false
+            );
+          }
+        })
+      : undefined;
+  if (!stopObservePointer) {
+    if (game.pointer.events.end) {
+      stage.on(game.pointer.events.end, event => {
+        handlePointerRelease(
+          event.payload.session?.pointerId ?? 0,
+          event.target,
+          event.payload.globalX ?? 0,
+          event.payload.globalY ?? 0,
+          false
+        );
+      });
+    }
+    if (game.pointer.events.cancel) {
+      stage.on(game.pointer.events.cancel, event => {
+        handlePointerRelease(
+          event.payload.session?.pointerId ?? 0,
+          event.target,
+          event.payload.globalX ?? 0,
+          event.payload.globalY ?? 0,
+          true
+        );
+      });
+    }
   }
 
   const RES = resourcesFor(
@@ -2155,28 +2682,54 @@ export function createLegacyBindings(sdk, game, options, ports) {
         sdk,
         game,
         Container,
-        resolveLease: value => textureTypes.leaseOf(value) ?? textures.get(value)?.page ?? textures.get(value)
+        observe,
+        resolveLease: value => textureTypes.leaseOf(value) ?? textures.get(value)?.page ?? textures.get(value),
+        resolveParticleTexture(value) {
+          if (value == null) return { lease: undefined, pending: null, entry: undefined };
+          const direct = textureTypes.leaseOf(value);
+          if (direct) return { lease: direct, pending: null, entry: direct };
+          const entry = textures.get(value);
+          if (!entry) return { lease: undefined, pending: null, entry: undefined };
+          const resolved = textureTypes.standaloneLease(entry);
+          return { lease: resolved.lease, pending: resolved.pending, entry };
+        }
       })
     : undefined;
 
-  const ticks = new Map();
+  const tickEntries = [];
+  let sharedTickSub;
+  const ensureSharedTick = () => {
+    if (sharedTickSub || tickEntries.length === 0 || game.scope.signal.aborted) return;
+    sharedTickSub = game.engine.clock.onTick(game.scope, tick => {
+      const timeStamp = tick.elapsedSeconds * 1000;
+      for (const entry of [...tickEntries]) {
+        if (!entry.active) continue;
+        entry.callback.call(entry.receiver, timeStamp);
+      }
+      if (tickEntries.length === 0 && sharedTickSub) {
+        sharedTickSub.dispose();
+        sharedTickSub = undefined;
+      }
+    });
+  };
   const startTick = (callback, receiver) => {
     if (typeof callback !== 'function') throw new TypeError('Expected a tick callback');
-    let byReceiver = ticks.get(callback);
-    if (byReceiver?.has(receiver)) return;
-    if (!byReceiver) ticks.set(callback, (byReceiver = new Map()));
-    byReceiver.set(
-      receiver,
-      game.engine.clock.onTick(game.scope, tick => {
-        callback.call(receiver, tick.elapsedSeconds * 1000);
-      })
-    );
+    if (tickEntries.some(entry => entry.active && entry.callback === callback && entry.receiver === receiver)) return;
+    tickEntries.push({ callback, receiver, active: true });
+    ensureSharedTick();
   };
   const stopTick = (callback, receiver) => {
-    const byReceiver = ticks.get(callback);
-    byReceiver?.get(receiver)?.dispose();
-    byReceiver?.delete(receiver);
-    if (!byReceiver?.size) ticks.delete(callback);
+    const index = tickEntries.findIndex(
+      entry => entry.active && entry.callback === callback && entry.receiver === receiver
+    );
+    if (index >= 0) {
+      tickEntries[index].active = false;
+      tickEntries.splice(index, 1);
+    }
+    if (tickEntries.length === 0 && sharedTickSub) {
+      sharedTickSub.dispose();
+      sharedTickSub = undefined;
+    }
   };
   const ticker = Object.freeze({ pause: () => game.engine.clock.pause(), resume: () => game.engine.clock.resume() });
   const { lifecycle } = frameEvents;
@@ -2185,7 +2738,15 @@ export function createLegacyBindings(sdk, game, options, ports) {
     'abort',
     () => {
       unsubscribeVisibility?.();
-      ticks.clear();
+      stopObservePointer?.();
+      pointerBegins.clear();
+      for (const entry of tickEntries) entry.active = false;
+      tickEntries.length = 0;
+      sharedTickSub?.dispose();
+      sharedTickSub = undefined;
+      maskTickSub?.dispose();
+      maskTickSub = undefined;
+      maskedNodes.clear();
     },
     { once: true }
   );
@@ -2249,9 +2810,9 @@ export function createLegacyBindings(sdk, game, options, ports) {
       ...createLegacyMovieClips({ sdk, game, Container, LegacyEvent, textures }),
       ByteArray,
       Endian,
-      Point: sdk.Point,
-      Rectangle: sdk.Rectangle,
-      Matrix: sdk.Matrix,
+      Point,
+      Rectangle,
+      Matrix,
       Event: LegacyEvent,
       EventDispatcher,
       startTick,
@@ -2298,7 +2859,7 @@ function browserSurfaceRasterizer(doc, game, graphicsLogs) {
   return (display, clip, scale = 1) => {
     if (!doc?.createElement || typeof game.textureFromCanvas !== 'function') return null;
     if (!Number.isFinite(scale) || scale <= 0 || scale > 8) return null;
-    const bounds = clip ?? display?.getBounds?.() ?? { x: 0, y: 0, width: 0, height: 0 };
+    const bounds = clip ?? display?.getBounds?.(null, false) ?? { x: 0, y: 0, width: 0, height: 0 };
     const w = Math.ceil((bounds.width || 0) * scale);
     const h = Math.ceil((bounds.height || 0) * scale);
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || w * h > 4194304) return null;

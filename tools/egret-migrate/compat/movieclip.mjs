@@ -95,6 +95,34 @@ export function createPagedBitmap(sdk, page) {
 /** Map classic single-page RES animations onto Egret 7 texture leases, sequence crops and the game clock. */
 export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, textures }) {
   const records = new WeakMap();
+  const activeClips = new Set();
+  let sharedClockSub;
+
+  function ensureSharedClock() {
+    if (sharedClockSub || activeClips.size === 0 || game.scope?.signal?.aborted) return;
+    sharedClockSub = game.engine.clock.onTick(game.scope, tick => {
+      for (const clip of [...activeClips]) {
+        if (clip.isDisposed || !clip.stage || !clip.isPlaying) {
+          activeClips.delete(clip);
+          continue;
+        }
+        clip._advanceClip(tick.deltaSeconds);
+      }
+      if (activeClips.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
+    });
+  }
+  game.scope?.signal?.addEventListener?.(
+    'abort',
+    () => {
+      activeClips.clear();
+      sharedClockSub?.dispose();
+      sharedClockSub = undefined;
+    },
+    { once: true }
+  );
 
   class MovieClipDataFactory {
     #source;
@@ -145,7 +173,6 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
     #bitmap;
     #player;
     #paged;
-    #tick;
     #active = false;
     #frame = 0;
     #rate = 24;
@@ -154,20 +181,26 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
     #to = 0;
     #repeats = 1;
     #hold;
+    #autoHitArea;
 
     constructor(data) {
       super();
+      this.touchChildren = false;
       this.addEventListener('addedToStage', this.#subscribe, this);
       this.addEventListener('removedFromStage', this.#unsubscribe, this);
       if (data) this.movieClipData = data;
     }
     #subscribe() {
-      if (this.#tick || !this.#active || !this.stage) return;
-      this.#tick = game.engine.clock.onTick(game.scope, tick => this.#advance(tick.deltaSeconds));
+      if (!this.#active || !this.stage || this.isDisposed) return;
+      activeClips.add(this);
+      ensureSharedClock();
     }
     #unsubscribe() {
-      this.#tick?.dispose();
-      this.#tick = undefined;
+      activeClips.delete(this);
+      if (activeClips.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
     }
     #render(frame) {
       this.#frame = frame;
@@ -186,6 +219,13 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
         this.#bitmap.x = hold.x;
         this.#bitmap.y = hold.y;
         this.#hold = hold;
+        if (this.hitArea === undefined || this.hitArea === this.#autoHitArea) {
+          this.hitArea =
+            hold.crop.width > 0 && hold.crop.height > 0
+              ? { x: hold.x, y: hold.y, width: hold.crop.width, height: hold.crop.height }
+              : undefined;
+          this.#autoHitArea = this.hitArea;
+        }
       }
     }
     #emitFrame() {
@@ -195,7 +235,7 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
         this.dispatchEvent(event);
       }
     }
-    #advance(seconds) {
+    _advanceClip(seconds) {
       this.#fraction += seconds * this.#rate;
       const steps = Math.floor(this.#fraction);
       this.#fraction -= steps;
@@ -268,6 +308,9 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
         this.#rate = record.rate;
         this.#render(1);
         this.#emitFrame();
+      } else if (this.hitArea === this.#autoHitArea) {
+        this.hitArea = undefined;
+        this.#autoHitArea = undefined;
       }
     }
     get currentFrame() {

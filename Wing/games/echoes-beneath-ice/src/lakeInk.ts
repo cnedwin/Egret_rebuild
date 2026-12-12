@@ -25,7 +25,7 @@ export function bow(r:number,from:number,to:number,steps=36):IcePoint[] {
 const channel=(x:number)=>{const c=x/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;};
 
 /** 冰面用世界米作单位。每根线只更新一个共享位置缓冲；未到笔锋的三角形收拢，无需逐帧创建 Mesh。 */
-export function iceInk(name:string,strokes:readonly IceStroke[],height=.045,additive=false){
+export function iceInk(name:string,strokes:readonly IceStroke[],height=.045,additive=false,fog=false){
   const strips=strokes.map(s=>{
     const lengths=[0];
     const normals:IcePoint[]=[];
@@ -50,7 +50,7 @@ export function iceInk(name:string,strokes:readonly IceStroke[],height=.045,addi
     for(let i=1;i<s.path.length;i++){for(let k=0;k<6;k++){colors.set(color,index);index+=3;}}
   }
   const geometry=createGeometry3D({positions,colors,normals:new Float32Array(positions.length)});
-  const material=createUnlitMaterial3D({vertexColors:true,fog:false,side:'double',alphaMode:'blend',blending:additive?'additive':'normal',depthWrite:false,toneMapped:false});
+  const material=createUnlitMaterial3D({vertexColors:true,fog,side:'double',alphaMode:'blend',blending:additive?'additive':'normal',depthWrite:false,toneMapped:fog});
   const mesh=new Mesh3D(geometry,material);
   mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=false;mesh.frustumCulled=false;
   const attr=geometry.getAttribute('position')!;attr.dynamic=true;

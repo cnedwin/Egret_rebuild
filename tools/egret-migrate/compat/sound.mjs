@@ -188,9 +188,52 @@ export function createClassicSoundClass(EventDispatcher, LegacyEvent, IOErrorEve
   return Sound;
 }
 
+function isAutoplayBlocked(error) {
+  if (!error) return false;
+  if (error.name === 'NotAllowedError') return true;
+  const msg = typeof error.message === 'string' ? error.message : '';
+  return /NotAllowedError|user didn't interact|play\(\) failed because the user/i.test(msg);
+}
+
 /** A browser media element preserves streaming, native positions, user activation, and concurrent SFX cloning. */
 export function browserClassicMusic(view, signal) {
   let currentMusic;
+  const pendingAutoplay = new Set();
+  let unlockInstalled = false;
+  const unlockTarget = view?.document ?? view;
+  const unlockEvents = ['pointerdown', 'touchstart', 'mousedown', 'keydown'];
+
+  function removeUnlockListeners() {
+    if (!unlockInstalled || !unlockTarget?.removeEventListener) return;
+    unlockInstalled = false;
+    for (const ev of unlockEvents) unlockTarget.removeEventListener(ev, onFirstUserGesture, true);
+  }
+  function onFirstUserGesture() {
+    const items = [...pendingAutoplay];
+    pendingAutoplay.clear();
+    removeUnlockListeners();
+    for (const resume of items) resume();
+  }
+  function enqueueAutoplayResume(resume) {
+    pendingAutoplay.add(resume);
+    if (!unlockInstalled && unlockTarget?.addEventListener && !signal.aborted) {
+      unlockInstalled = true;
+      for (const ev of unlockEvents) unlockTarget.addEventListener(ev, onFirstUserGesture, true);
+    }
+    return () => {
+      pendingAutoplay.delete(resume);
+      if (pendingAutoplay.size === 0) removeUnlockListeners();
+    };
+  }
+  signal.addEventListener(
+    'abort',
+    () => {
+      pendingAutoplay.clear();
+      removeUnlockListeners();
+    },
+    { once: true }
+  );
+
   return async url => {
     if (signal.aborted) throw signal.reason;
     const baseAudio = new view.Audio();
@@ -234,9 +277,12 @@ export function browserClassicMusic(view, signal) {
         const audio = isEffect ? new view.Audio(url) : baseAudio;
         const { promise, resolve, reject } = Promise.withResolvers();
         let active = true,
-          finalPosition = 0;
+          finalPosition = 0,
+          cancelAutoplayRetry;
         function finish(reason, error) {
           if (!active) return;
+          cancelAutoplayRetry?.();
+          cancelAutoplayRetry = undefined;
           finalPosition = reason === 'finished' ? audio.currentTime : 0;
           active = false;
           audio.removeEventListener('ended', ended);
@@ -274,10 +320,37 @@ export function browserClassicMusic(view, signal) {
         else currentMusic = ownMusic = voice;
         audio.addEventListener('ended', ended);
         audio.addEventListener('error', failed);
+        const tryPlay = () => {
+          try {
+            const played = audio.play();
+            if (played && typeof played.catch === 'function') {
+              played.catch(error => {
+                if (!active) return;
+                if (isAutoplayBlocked(error)) {
+                  cancelAutoplayRetry ??= enqueueAutoplayResume(() => {
+                    cancelAutoplayRetry = undefined;
+                    if (active && !signal.aborted) tryPlay();
+                  });
+                  return;
+                }
+                finish(undefined, error);
+              });
+            }
+          } catch (error) {
+            if (isAutoplayBlocked(error)) {
+              cancelAutoplayRetry ??= enqueueAutoplayResume(() => {
+                cancelAutoplayRetry = undefined;
+                if (active && !signal.aborted) tryPlay();
+              });
+            } else {
+              finish(undefined, error);
+            }
+          }
+        };
         try {
           audio.currentTime = offset;
           audio.volume = 1;
-          audio.play().catch(error => finish(undefined, error));
+          tryPlay();
         } catch (error) {
           finish(undefined, error);
         }

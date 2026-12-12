@@ -1,6 +1,6 @@
 import { loadGltfFromUrl3D, AnimationMixer3D, Bone3D, Mesh3D, Object3D, createAnimationClip3D, createAnimationStateMachine3D, createGeometry3D, createStandardMaterial3D, createUnlitMaterial3D, type Geometry3D, type Material3D, type Play3DGame } from '@egret/3d';
 import { carving, heroModel, parentBone, pivots, poleModel, type Joint } from './models.ts';
-import type { Painting, Vec3 } from './kit/model3d.ts';
+import { smoothNormals, type Painting, type Vec3 } from './kit/model3d.ts';
 
 import { guardianModels,backBellCenter,hinges,skeletons,type FigureJoint } from './guardians.ts';
 import { printPlate } from './woodcut.ts';
@@ -229,7 +229,7 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
   for(const [joint,{at:origin}] of layout){
     const batch:BankEntry[]=[];
     const jointParts=parts.filter(p=>p.name.startsWith(joint+'/'));
-    const surfaceOf=(p:typeof parts[number])=>p.glow?1:p.material==='metal'?2:
+    const surfaceOf=(p:typeof parts[number])=>p.glow?1:p.material==='metal'?2:p.material==='gem'?6:
       kind==='hero'&&['head/脸','head/鼻梁','handL/掌','handR/掌'].includes(p.name)?3:
       kind==='pole'&&(p.name.startsWith('head/面')||p.name.startsWith('handR/')&&p.name!=='handR/掌')?5:
       kind==='pole'&&/蓑|箬|帽|篾|草梢|芦/.test(p.name)?4:0;
@@ -237,19 +237,21 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
     const keyOf=(p:typeof parts[number])=>surfaceOf(p)+(p.held?':held':'');
     for(const key of new Set(jointParts.map(keyOf))){
       const surface=Number(key.split(':')[0]),held=key.endsWith(':held');
-      const pos:number[]=[],color:number[]=[],uvs:number[]=[],normals:number[]=[];
+      const pos:number[]=[],color:number[]=[],uvs:number[]=[];
       for(const part of jointParts.filter(p=>keyOf(p)===key)){
         const rgb=[rigColorChannel(part.color>>16),rigColorChannel((part.color>>8)&255),rigColorChannel(part.color&255)];
         for(let i=0;i<part.points.length;i++){pos.push(part.points[i]-origin[i%3]);color.push(rgb[i%3]);}
         for(let i=0;i<part.points.length;i+=9){
           const p=part.points,ax=p[i+3]-p[i],ay=p[i+4]-p[i+1],az=p[i+5]-p[i+2],bx=p[i+6]-p[i],by=p[i+7]-p[i+1],bz=p[i+8]-p[i+2];
-          const dx=ay*bz-az*by,dy=az*bx-ax*bz,dz=ax*by-ay*bx,inverse=1/(Math.hypot(dx,dy,dz)||1);
+          const dx=ay*bz-az*by,dy=az*bx-ax*bz,dz=ax*by-ay*bx;
           const nx=Math.abs(dx),ny=Math.abs(dy),nz=Math.abs(dz);
-          for(let j=0;j<3;j++)normals.push(dx*inverse,dy*inverse,dz*inverse);
           for(let j=i;j<i+9;j+=3)uvs.push((nx>nz?p[j+2]:p[j])*2.8,(ny>nx&&ny>nz?p[j+2]:p[j+1])*2.8);
         }
       }
-      if(pos.length)batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
+      if(pos.length){
+        const normals=Array.from(smoothNormals(pos));
+        batch.push({g:createGeometry3D({positions:pos,colors:color,normals,uvs}),surface,held,origin:[origin[0],origin[1],origin[2]],positions:pos,normals});
+      }
     }
     bank.set(joint,batch);
   }
@@ -260,6 +262,30 @@ function meshBank(kind:Fighter,layout:ReturnType<typeof figureBones>){
 function paintedGeometry(entry:BankEntry,painting:Painting){
   entry.painted??=createGeometry3D({positions:entry.positions,normals:entry.normals,colors:new Array(entry.positions.length).fill(1),uvs:painting.uvs(entry.positions,entry.origin)});
   return entry.painted;
+}
+type CostumeAsset=Awaited<ReturnType<typeof loadGltfFromUrl3D>>;
+const gltfTemplateCache=new Map<string,Promise<CostumeAsset>>();
+const resolvedGltfCache=new Map<string,CostumeAsset>();
+function loadCostumeAsset(url:string):Promise<CostumeAsset>{
+  const resolved=resolvedGltfCache.get(url);
+  if(resolved)return Promise.resolve(resolved);
+  const pending=gltfTemplateCache.get(url);
+  if(pending)return pending;
+  const loading=loadGltfFromUrl3D(url).then(asset=>{
+    resolvedGltfCache.set(url,asset);
+    return asset;
+  }).catch(error=>{
+    gltfTemplateCache.delete(url);
+    throw error;
+  });
+  gltfTemplateCache.set(url,loading);
+  return loading;
+}
+/** 舞台首幕前预热主角与守关高模，命中静态缓存后首帧与跨场景切入均为同步零闪变直出。 */
+export async function preloadCostumes(urls:readonly (string|null|undefined)[]):Promise<void>{
+  const unique=[...new Set(urls.filter((u):u is string=>typeof u==='string'&&u.length>0))];
+  if(!unique.length)return;
+  await Promise.allSettled(unique.map(url=>loadCostumeAsset(url)));
 }
 function quat([a,b,c]:Turn){
  const k=Math.PI/360, x=Math.sin(a*k),y=Math.sin(b*k),z=Math.sin(c*k), w=Math.cos(a*k),v=Math.cos(b*k),u=Math.cos(c*k);
@@ -272,12 +298,13 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
  const layout=figureBones(kind),bank=meshBank(kind,layout);
  const solid=createStandardMaterial3D({vertexColors:true,map:printPlate('cloth'),roughness:.69});
  const glow=createUnlitMaterial3D({vertexColors:true});
- const metal=createStandardMaterial3D({vertexColors:true,metallic:.34,roughness:.30});
+ const metal=createStandardMaterial3D({vertexColors:true,metallic:.82,roughness:.22});
  const skin=kind==='hero'?createStandardMaterial3D({vertexColors:true,roughness:.82}):solid;
  const reed=kind==='pole'?createStandardMaterial3D({vertexColors:true,map:printPlate('reed'),roughness:.89}):solid;
- const wood=kind==='pole'?createStandardMaterial3D({vertexColors:true,roughness:.52}):solid;
- const palette:Material3D[]=[solid,glow,metal,skin,reed,wood];
- const litSurfaces=[{mat:solid,bounce:0},{mat:metal,bounce:.028}];
+ const wood=kind==='pole'?createStandardMaterial3D({vertexColors:true,roughness:.44,metallic:.05}):solid;
+ const gem=createStandardMaterial3D({vertexColors:true,roughness:.14,metallic:.08});
+ const palette:Material3D[]=[solid,glow,metal,skin,reed,wood,gem];
+ const litSurfaces:{mat:Material3D;bounce:number;costume?:boolean}[]=[{mat:solid,bounce:0},{mat:metal,bounce:.018},{mat:gem,bounce:.026}];
  if(kind==='hero')litSurfaces.push({mat:skin,bounce:.074});
  if(kind==='pole')litSurfaces.push({mat:reed,bounce:0},{mat:wood,bounce:0});
  const meshes:{mesh:Mesh3D;entry:BankEntry}[]=[];
@@ -363,11 +390,11 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
       {targetName:'root',path:'position' as const,times,values:def.frames.flatMap((_,i)=>[anchors.root[0],anchors.root[1]+dropScale*(def.drop?.[i]??0),anchors.root[2]+(def.advance?.[i]??0)])}];
    machine.addState(key,{loop:!!def.loop,clip:createAnimationClip3D({name:key,tracks,duration:def.time})});
  }
- machine.play('idle'); const thing=g.add(root);
+ machine.play('idle'); machine.update(0); const thing=g.add(root);
  // A costume follows the combat skeleton, including its hand and foot anchors.
- // Keep the carved figure visible until the entire skin has been validated.
- const loading=new AbortController();
- let costume:Awaited<ReturnType<typeof loadGltfFromUrl3D>>|undefined;
+ // Preloaded skins attach synchronously on frame zero so the low-poly stand-in never flashes.
+ let disposed=false;
+ let costume:CostumeAsset|undefined;
  const links:{from:Bone3D,to:Object3D}[]=[];
  function dress(){
    for(const {from,to} of links){
@@ -376,28 +403,48 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      if(from===bones.get('root'))to.setPosition(from.position[0],from.position[1],from.position[2]);
    }
  }
+ function attachCostume(asset:CostumeAsset,prefix:string):boolean{
+   const nodes=new Map<string,Object3D>();
+   asset.scene.traverse(node=>{
+     if(node.name.startsWith(prefix))nodes.set(node.name.slice(prefix.length),node);
+     if(node instanceof Mesh3D){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=false;}
+   });
+   if(!bodyJoints.every(id=>nodes.has(id)))return false;
+   links.length=0;
+   for(const id of bodyJoints) links.push({from:bones.get(id)!,to:nodes.get(id)!});
+   dress();
+   for(const mat of asset.materials){
+     mat.emissive.set([0,0,0]);
+     mat.emissiveIntensity=1;
+     litSurfaces.push({mat,bounce:0,costume:true});
+   }
+   root.addChild(asset.scene);
+   costume=asset;
+   for(const {mesh,entry} of meshes)mesh.visible=entry.held;
+   waitingPaint.get(kind)?.delete(paint);
+   return true;
+ }
  if(costumeUrl){
    const prefix=kind==='hero'?'traveller-skin-':'keeper-skin-';
-   void loadGltfFromUrl3D(costumeUrl,{signal:loading.signal}).then(asset=>{
-     if(loading.signal.aborted){asset.dispose();return;}
-     const nodes=new Map<string,Object3D>();
-     asset.scene.traverse(node=>{
-       if(node.name.startsWith(prefix))nodes.set(node.name.slice(prefix.length),node);
-       if(node instanceof Mesh3D){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=false;}
-     });
-     if(!bodyJoints.every(id=>nodes.has(id))){
-       asset.dispose();throw new Error('Costume has an incompatible bind pose');
-     }
-     for(const id of bodyJoints) links.push({from:bones.get(id)!,to:nodes.get(id)!});
-     dress();
-     for(const mat of asset.materials)litSurfaces.push({mat,bounce:.078});
-     root.addChild(asset.scene);
-     costume=asset;
+   const cached=resolvedGltfCache.get(costumeUrl);
+   if(cached){
+     if(!attachCostume(cached,prefix))console.warn('Keeping the carved fallback for '+kind+': incompatible bind pose');
+   }else{
+     // Hide non-held low-poly body parts while awaiting decode so no low-to-high model swap ever flashes on screen.
      for(const {mesh,entry} of meshes)mesh.visible=entry.held;
-     waitingPaint.get(kind)?.delete(paint);
-   }).catch(error=>{
-     if(!loading.signal.aborted)console.warn('Keeping the carved fallback for '+kind,error);
-   });
+     void loadCostumeAsset(costumeUrl).then(asset=>{
+       if(disposed)return;
+       if(!attachCostume(asset,prefix)){
+         for(const {mesh} of meshes)mesh.visible=true;
+         console.warn('Keeping the carved fallback for '+kind+': incompatible bind pose');
+       }
+     }).catch(error=>{
+       if(!disposed){
+         for(const {mesh} of meshes)mesh.visible=true;
+         console.warn('Keeping the carved fallback for '+kind,error);
+       }
+     });
+   }
  }
  const foot=new Object3D();foot.name='plantedSole';foot.setPosition(.013,-anchors.shinL[1]+.018,.052);bones.get('shinL')!.addChild(foot);
  return {thing,tip,sleeveTip,grip,shell,elbow:bones.get('elbowR')!,chest:bones.get('head')!,foot,apply(pose:Pose,dt:number,white:number,wet=0,cue:MotionCue={}){
@@ -422,21 +469,31 @@ export function makeFighter(g:Play3DGame,kind:Fighter,costumeUrl?:string|null){
      leanBack('armL',-16*cue.recoil);
    }
    if(biped&&cue.focus)meetTarget(grip,tip,cue.focus);
-   if(costume)dress();
-   solid.roughness=.91-.24*wet;metal.roughness=.32-.09*wet;
+   const ownsCostume=Boolean(costume && costume.scene.parent===root);
+   if(ownsCostume)dress();
+   solid.roughness=.91-.24*wet;metal.roughness=.22-.07*wet;
    if(kind==='pole')reed.roughness=.90-.20*wet;
    for(const [base,painted] of paintedMaterials)painted.roughness=base.roughness;
-   for(const {mat,bounce} of litSurfaces){
-     // Keep cloth and facial detail readable. The contact burst carries the bright accent.
-     const glint=white*white*(mat===metal?.39:.073);
-     mat.emissive.set([bounce+glint,bounce*.65+glint*.61,bounce*.36+glint*.29]);
-     mat.emissiveIntensity=1.1;
+   for(const {mat,bounce,costume:isCostume} of litSurfaces){
+     if(isCostume && !ownsCostume)continue;
+     if(isCostume){
+       // Preserve full PBR normal & AO shading at rest; add a brief frost-white flash only on impact.
+       const glint=white>0?white*white*.20:0;
+       mat.emissive.set([glint*.86,glint*.95,glint]);
+       mat.emissiveIntensity=1;
+     }else{
+       const glint=white*white*(mat===metal?.42:.073);
+       mat.emissive.set([bounce+glint,bounce*.65+glint*.68,bounce*.36+glint*.42]);
+       mat.emissiveIntensity=1.1;
+     }
    }
  },dispose(){
-   loading.abort();
+   disposed=true;
    links.length=0;
-   costume?.scene.removeFromParent();
-   costume?.dispose();
+   if(costume && costume.scene.parent===root){
+     for(const mat of costume.materials)mat.emissive.set([0,0,0]);
+     costume.scene.removeFromParent();
+   }
    costume=undefined;
    waitingPaint.get(kind)?.delete(paint);new Set([...palette,...paintedMaterials.values()]).forEach(m=>m.dispose());}};
 }

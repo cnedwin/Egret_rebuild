@@ -135,7 +135,11 @@ export function createClassicEditor(signal, open, dispatch, report) {
       active = session;
       try {
         const top = field.localToGlobal(0, 0),
-          endPoint = field.localToGlobal(field.width || 100, field.height || 30);
+          endPoint = field.localToGlobal(field.width || 100, field.height || 30),
+          unitY = field.localToGlobal(0, 1);
+        const rawScaleY = Math.hypot(unitY.x - top.x, unitY.y - top.y);
+        const worldScale = Number.isFinite(rawScaleY) && rawScaleY > 0 ? rawScaleY : 1;
+        const baseFontSize = Number.isFinite(field.size) && field.size > 0 ? field.size : 20;
         const port = open(
           {
             value: field.text,
@@ -147,11 +151,11 @@ export function createClassicEditor(signal, open, dispatch, report) {
             ...(password ? { password: true } : {}),
             ...(field.maxChars > 0 && { maxLength: field.maxChars }),
             digitsOnly: field.restrict === '0-9',
-            multiline: field.multiline === true,
+            multiline: password ? false : field.multiline === true,
             placeholder: field.prompt || '',
             color: field.textColor,
             fontFamily: field.fontFamily,
-            fontSize: field.size,
+            fontSize: Math.max(1, baseFontSize * worldScale),
             fontWeight: field.bold ? 700 : 400,
             textAlign: field.textAlign
           },
@@ -170,12 +174,15 @@ export function createClassicEditor(signal, open, dispatch, report) {
 export function browserClassicEditor(sdk, canvas, game) {
   return (request, events) => {
     if (typeof sdk.createBrowserTextInput !== 'function')
-      throw unsupported('Rebuild the browser bundle with the text input port.');
+      throw unsupported(
+        'Rebuild the browser bundle with pack-single-file.mjs --with migrate-full (or the text input port).'
+      );
     const view = sdk.createBrowserTextInput({
       canvas,
       logicalWidth: game.screen.width,
       logicalHeight: game.screen.height
     });
+    let stopResize;
     try {
       view.open({
         ...request,
@@ -191,10 +198,26 @@ export function browserClassicEditor(sdk, canvas, game) {
         onCancel: events.finish
       });
       const field = canvas.ownerDocument.activeElement;
-      if (field?.hasAttribute('data-egret-text-input')) events.focus();
-      else events.finish();
-      return { close: () => view.dispose(), write: value => view.setValue(value) };
+      if (field?.hasAttribute('data-egret-text-input')) {
+        stopResize = game.onScreenChange?.(() => {
+          if (typeof view.resize === 'function') {
+            view.resize(game.screen.width, game.screen.height);
+          }
+        });
+        events.focus();
+      } else {
+        events.finish();
+      }
+      return {
+        close: () => {
+          stopResize?.();
+          stopResize = undefined;
+          view.dispose();
+        },
+        write: value => view.setValue(value)
+      };
     } catch (error) {
+      stopResize?.();
       view.dispose();
       throw error;
     }

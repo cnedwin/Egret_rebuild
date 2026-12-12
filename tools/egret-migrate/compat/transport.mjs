@@ -463,7 +463,14 @@ export function createLegacyTransport({ EventDispatcher, LegacyEvent, signal, po
         this.#xhr = undefined;
         const raw = xhr.response;
         if (this.dataFormat === URLLoaderDataFormat.BINARY)
-          this.data = raw instanceof ArrayBuffer ? new ByteArray(raw) : new ByteArray();
+          this.data =
+            raw instanceof ArrayBuffer
+              ? raw
+              : ArrayBuffer.isView(raw)
+                ? raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
+                : raw instanceof ByteArray
+                  ? raw.buffer
+                  : new ArrayBuffer(0);
         else if (this.dataFormat === URLLoaderDataFormat.VARIABLES) this.data = new URLVariables(raw ?? '');
         else this.data = raw;
         this.dispatchEventWith('complete');

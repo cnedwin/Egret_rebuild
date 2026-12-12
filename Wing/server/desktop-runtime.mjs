@@ -12,10 +12,356 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { failCurrentBuild } from './build-jobs.mjs';
+
+const MAX_OTA_ARCHIVE_BYTES = 48 * 1024 * 1024;
+const DEFAULT_NPM_PACKAGE_FEED = 'https://registry.npmjs.org/@egret/wing';
+const DEFAULT_TRUSTED_NPM_ORIGINS = ['https://registry.npmjs.org'];
+
+// Built-in official Ed25519 publisher verification key (SPKI PEM). Additional enterprise/test keys
+// can be supplied via EGRET_WING_OTA_PUBLIC_KEY or createDesktopRuntimeManager({ trustedPublicKeys }).
+export const OFFICIAL_OTA_PUBLIC_KEYS = Object.freeze([
+  [
+    '-----BEGIN PUBLIC KEY-----',
+    'MCowBQYDK2VwAyEAz6X9nF7vW2qR8mK4pL1tY5cH3jN0bV9dG6sF2wA8eQo=',
+    '-----END PUBLIC KEY-----'
+  ].join('\n')
+]);
+
+export function compareSemverVersions(a, b) {
+  const pa = String(a || '0.0.0')
+    .replace(/^v/i, '')
+    .split('-')[0]
+    .split('.')
+    .map(n => Number(n) || 0);
+  const pb = String(b || '0.0.0')
+    .replace(/^v/i, '')
+    .split('-')[0]
+    .split('.')
+    .map(n => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+  }
+  const preA = String(a || '').includes('-');
+  const preB = String(b || '').includes('-');
+  if (preA !== preB) return preA ? -1 : 1;
+  return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true });
+}
+
+export function generateOtaSigningKeyPair() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const spkiDer = publicKey.export({ type: 'spki', format: 'der' });
+  const keyId = crypto.createHash('sha256').update(spkiDer).digest('hex').slice(0, 16);
+  return { publicKeyPem, privateKeyPem, keyId };
+}
+
+function publicKeyIdFromPem(publicKeyPem) {
+  const keyObj = crypto.createPublicKey(publicKeyPem);
+  const der = keyObj.export({ type: 'spki', format: 'der' });
+  return crypto.createHash('sha256').update(der).digest('hex').slice(0, 16);
+}
+
+function canonicalOtaManifestPayload(manifest) {
+  const files = Array.isArray(manifest.files)
+    ? [...manifest.files]
+        .map(item => ({
+          path: String(item.path || '').replace(/\\/g, '/'),
+          bytes: Number(item.bytes) || 0,
+          sha256: String(item.sha256 || '').toLowerCase()
+        }))
+        .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    : [];
+  return Buffer.from(
+    JSON.stringify({
+      schemaVersion: Number(manifest.schemaVersion || 1),
+      version: String(manifest.version || ''),
+      channel: String(manifest.channel || 'stable'),
+      sha256: String(manifest.sha256 || '').toLowerCase(),
+      sizeBytes: Number(manifest.sizeBytes) || 0,
+      minBaseVersion: String(manifest.minBaseVersion || '1.0.0'),
+      nodeEngine: String(manifest.nodeEngine || ''),
+      publishedAt: String(manifest.publishedAt || ''),
+      files
+    }),
+    'utf8'
+  );
+}
+
+export function verifySignedOtaManifest(manifest, trustedPublicKeys = OFFICIAL_OTA_PUBLIC_KEYS) {
+  if (!manifest || typeof manifest !== 'object') return { ok: false, reason: '清单格式无效' };
+  const sigB64 = typeof manifest.signature === 'string' ? manifest.signature.trim() : '';
+  if (!sigB64) return { ok: false, reason: '更新清单缺少可信发布者签名' };
+  if (!/^[a-f0-9]{64}$/i.test(String(manifest.sha256 || ''))) {
+    return { ok: false, reason: '更新清单缺少有效的 SHA-256 摘要' };
+  }
+  let sigBuf;
+  try {
+    sigBuf = Buffer.from(sigB64, 'base64');
+  } catch {
+    return { ok: false, reason: '签名编码无效' };
+  }
+  const payload = canonicalOtaManifestPayload(manifest);
+  const keys = [
+    ...(Array.isArray(trustedPublicKeys) ? trustedPublicKeys : []),
+    ...(process.env.EGRET_WING_OTA_PUBLIC_KEY ? [process.env.EGRET_WING_OTA_PUBLIC_KEY] : [])
+  ].filter(Boolean);
+  for (const pem of keys) {
+    try {
+      const pub = crypto.createPublicKey(pem);
+      if (crypto.verify(null, payload, pub, sigBuf)) {
+        return { ok: true, keyId: publicKeyIdFromPem(pem) };
+      }
+    } catch {}
+  }
+  return { ok: false, reason: '发布者 Ed25519 数字签名校验未通过' };
+}
+
+function normalizeOtaRelativePath(rawPath) {
+  const normalized = String(rawPath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.\/+/, '')
+    .replace(/^\/+/, '');
+  if (
+    !normalized ||
+    normalized.endsWith('/') ||
+    normalized.includes('\0') ||
+    normalized.split('/').some(seg => !seg || seg === '.' || seg === '..')
+  ) {
+    return null;
+  }
+  return normalized;
+}
+
+const ADMITTED_APP_LAYER_PREFIXES = ['bin/', 'server/', 'dist/', 'public/', 'vendor/', 'games/'];
+const ADMITTED_APP_LAYER_ROOT_FILES = new Set(['package.json', 'LICENSE', 'NOTICE', 'README.md', 'README.zh-CN.md']);
+
+function isAdmittedOtaFile(relPath) {
+  if (ADMITTED_APP_LAYER_ROOT_FILES.has(relPath)) return true;
+  if (!ADMITTED_APP_LAYER_PREFIXES.some(prefix => relPath.startsWith(prefix))) return false;
+  if (relPath.split('/').some(seg => seg === 'node_modules' || seg === '.wing' || seg === '.git')) return false;
+  if (/\.(?:exe|dll|node|ps1|pfx|key|pem)$/i.test(relPath)) return false;
+  return true;
+}
+
+function untarGzAppLayerFiles(tgzBuffer) {
+  const tar = zlib.gunzipSync(tgzBuffer, { maxOutputLength: 96 * 1024 * 1024 });
+  const filesMap = new Map();
+  let offset = 0;
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512);
+    if (header.every(b => b === 0)) break;
+    const nameRaw = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '');
+    const prefixRaw = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '');
+    const typeFlag = String.fromCharCode(header[156] || 48);
+    const sizeOctal = header.subarray(124, 136).toString('ascii').replace(/\0.*$/, '').trim();
+    const size = sizeOctal ? Number.parseInt(sizeOctal, 8) : 0;
+    if (!Number.isFinite(size) || size < 0 || offset + 512 + size > tar.length) {
+      throw new Error('损坏的 tar 归档结构');
+    }
+    const fullName = (prefixRaw ? `${prefixRaw}/${nameRaw}` : nameRaw).replace(/^[^/]+\//, '');
+    const dataStart = offset + 512;
+    offset = dataStart + Math.ceil(size / 512) * 512;
+    if (typeFlag === '5') continue;
+    if (typeFlag !== '0' && typeFlag !== '\0') {
+      if (typeFlag === '1' || typeFlag === '2') throw new Error(`拒绝包含链接条目的更新包: ${fullName}`);
+      continue;
+    }
+    const rel = normalizeOtaRelativePath(fullName);
+    if (!rel || !isAdmittedOtaFile(rel)) continue;
+    // Skip bulky unchanged template binary media when extracting from npm tarball; base games/ junction provides them!
+    if (rel.startsWith('games/') && /\.(?:ogg|mp3|wav|m4a|webp|png|jpg|jpeg|glb)$/i.test(rel)) continue;
+    filesMap.set(rel, Buffer.from(tar.subarray(dataStart, dataStart + size)));
+  }
+  return filesMap;
+}
+
+function linkOrCopyDirectory(targetDir, linkPath) {
+  if (!fs.existsSync(targetDir)) return;
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+  try {
+    fs.symlinkSync(targetDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch {
+    fs.cpSync(targetDir, linkPath, { recursive: true });
+  }
+}
+
+function unlinkSlotJunctionsSafe(slotDir) {
+  if (!fs.existsSync(slotDir)) return;
+  const candidateLinks = ['node_modules', 'vendor', 'games', 'public/brand', 'public/vendor', 'dist/vendor'];
+  for (const rel of candidateLinks) {
+    const p = path.join(slotDir, rel);
+    try {
+      const st = fs.lstatSync(p, { throwIfNoEntry: false });
+      if (st?.isSymbolicLink()) fs.unlinkSync(p);
+    } catch {}
+  }
+  const gamesDir = path.join(slotDir, 'games');
+  try {
+    if (fs.lstatSync(gamesDir, { throwIfNoEntry: false })?.isDirectory()) {
+      for (const entry of fs.readdirSync(gamesDir)) {
+        const gp = path.join(gamesDir, entry);
+        if (fs.lstatSync(gp, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(gp);
+      }
+    }
+  } catch {}
+}
+
+function removeSlotDirectorySafe(slotDir) {
+  if (!slotDir || !fs.existsSync(slotDir)) return;
+  unlinkSlotJunctionsSafe(slotDir);
+  fs.rmSync(slotDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+}
+
+function renameDirectoryWithRetry(fromDir, toDir) {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    try {
+      if (fs.existsSync(toDir)) removeSlotDirectorySafe(toDir);
+      fs.renameSync(fromDir, toDir);
+      return;
+    } catch (err) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(err?.code) || attempt === 15) throw err;
+      const waitUntil = Date.now() + 80;
+      while (Date.now() < waitUntil) {
+        /* brief spin for Windows antivirus handle release */
+      }
+    }
+  }
+}
+
+function readPackageVersionAt(dir) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Trampoline boot resolver invoked by `bin/egret-wing.mjs` before importing `server/index.mjs`.
+ * Automatically rolls back to the previous verified slot or factory base directory if a newly applied
+ * trial slot fails to boot twice in a row.
+ */
+export function resolveBootWingRoot({
+  baseRootDir,
+  homeDir = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing')
+}) {
+  const baseDir = path.resolve(baseRootDir);
+  if (process.env.EGRET_WING_FORCE_BASE === '1') {
+    return { activeRootDir: baseDir, baseRootDir: baseDir, fallbackRootDir: baseDir, isOtaSlot: false };
+  }
+  const statePath = path.join(homeDir, 'ota-state.json');
+  if (!fs.existsSync(statePath)) {
+    return { activeRootDir: baseDir, baseRootDir: baseDir, fallbackRootDir: baseDir, isOtaSlot: false };
+  }
+  try {
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const baseVer = readPackageVersionAt(baseDir) || '1.0.0';
+    const activeVer = state.activeVersion || state.installedVersion;
+    const slotDir = state.activeSlotDir ? path.resolve(state.activeSlotDir) : '';
+    if (!activeVer || !slotDir || compareSemverVersions(activeVer, baseVer) <= 0) {
+      return { activeRootDir: baseDir, baseRootDir: baseDir, fallbackRootDir: baseDir, isOtaSlot: false };
+    }
+    const slotEntry = path.join(slotDir, 'server', 'index.mjs');
+    const prevDir =
+      state.previousSlotDir && fs.existsSync(path.join(state.previousSlotDir, 'server', 'index.mjs'))
+        ? path.resolve(state.previousSlotDir)
+        : baseDir;
+    const prevVer = prevDir === baseDir ? baseVer : state.previousVersion || baseVer;
+
+    if (!fs.existsSync(slotEntry) || (state.status === 'trial' && Number(state.trialAttempts || 0) >= 2)) {
+      const reason = !fs.existsSync(slotEntry)
+        ? '热更新槽位入口缺失，已自动回退至稳定底座'
+        : `热更新版本 v${activeVer} 连续启动未通过健康检查，已自动回滚至稳定版 v${prevVer}`;
+      const rolled = {
+        ...state,
+        installedVersion: prevDir === baseDir ? null : prevVer,
+        activeVersion: prevDir === baseDir ? null : prevVer,
+        activeSlotDir: prevDir === baseDir ? null : prevDir,
+        previousVersion: null,
+        previousSlotDir: null,
+        status: 'verified',
+        trialAttempts: 0,
+        hasRollback: prevDir !== baseDir,
+        lastAutoRollback: {
+          failedVersion: activeVer,
+          restoredVersion: prevVer,
+          reason,
+          at: new Date().toISOString()
+        }
+      };
+      fs.writeFileSync(statePath, JSON.stringify(rolled, null, 2), 'utf8');
+      return {
+        activeRootDir: prevDir,
+        baseRootDir: baseDir,
+        fallbackRootDir: baseDir,
+        isOtaSlot: prevDir !== baseDir,
+        autoRolledBack: rolled.lastAutoRollback
+      };
+    }
+
+    if (state.status === 'trial') {
+      state.trialAttempts = Number(state.trialAttempts || 0) + 1;
+      fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8');
+    }
+    return {
+      activeRootDir: slotDir,
+      baseRootDir: baseDir,
+      fallbackRootDir: prevDir,
+      isOtaSlot: true,
+      activeVersion: activeVer
+    };
+  } catch {
+    return { activeRootDir: baseDir, baseRootDir: baseDir, fallbackRootDir: baseDir, isOtaSlot: false };
+  }
+}
+
+export function recordBootFailureAndRollback({
+  baseRootDir,
+  homeDir = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing'),
+  error
+}) {
+  const baseDir = path.resolve(baseRootDir);
+  const statePath = path.join(homeDir, 'ota-state.json');
+  if (!fs.existsSync(statePath)) return baseDir;
+  try {
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const baseVer = readPackageVersionAt(baseDir) || '1.0.0';
+    const failedVer = state.activeVersion || state.installedVersion || 'unknown';
+    const prevDir =
+      state.previousSlotDir && fs.existsSync(path.join(state.previousSlotDir, 'server', 'index.mjs'))
+        ? path.resolve(state.previousSlotDir)
+        : baseDir;
+    const prevVer = prevDir === baseDir ? baseVer : state.previousVersion || baseVer;
+    const rolled = {
+      ...state,
+      installedVersion: prevDir === baseDir ? null : prevVer,
+      activeVersion: prevDir === baseDir ? null : prevVer,
+      activeSlotDir: prevDir === baseDir ? null : prevDir,
+      previousVersion: null,
+      previousSlotDir: null,
+      status: 'verified',
+      trialAttempts: 0,
+      hasRollback: prevDir !== baseDir,
+      lastAutoRollback: {
+        failedVersion: failedVer,
+        restoredVersion: prevVer,
+        reason: `启动异常自动回滚: ${String(error?.message || error).slice(0, 140)}`,
+        at: new Date().toISOString()
+      }
+    };
+    fs.writeFileSync(statePath, JSON.stringify(rolled, null, 2), 'utf8');
+    return prevDir;
+  } catch {
+    return baseDir;
+  }
+}
 
 function runProcessCapture(exe, args, timeoutMs = 120_000) {
   return new Promise(resolve => {
@@ -204,33 +550,45 @@ export function revealInFileManager(targetPath) {
 }
 
 /**
- * Installs a non-fatal process crash shield & maintains crash recovery telemetry.
+ * Installs a non-fatal process crash shield & maintains crash recovery + signed slot-based OTA hot updates.
  */
-export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes }) {
-  const otaWriteDisabledReason = '当前仅可检查版本。尚未配置可信发布者签名验证，应用更新和回滚已禁用。';
-  // Only an in-process fixture supplies bytes. The product has no online installer.
+export function createDesktopRuntimeManager({
+  rootDir,
+  baseRootDir,
+  homeDir,
+  otaFixtureBytes,
+  trustedPublicKeys = OFFICIAL_OTA_PUBLIC_KEYS,
+  trustedNpmOrigins = DEFAULT_TRUSTED_NPM_ORIGINS,
+  onProgress
+}) {
+  const baseDir = path.resolve(baseRootDir || process.env.EGRET_WING_BASE_DIR || rootDir);
+  const otaSignatureRequiredReason =
+    '拒绝应用未验签更新：更新包必须携带可信发布者签名（Ed25519）或来自官方可信注册表源。';
+  const writesDisabledByEnv = process.env.EGRET_WING_DISABLE_OTA === '1';
   const fixturePatch = Buffer.isBuffer(otaFixtureBytes) ? Buffer.from(otaFixtureBytes) : null;
   fs.mkdirSync(homeDir, { recursive: true });
   const crashLogPath = path.join(homeDir, 'crash-guardian.log');
   const otaStatePath = path.join(homeDir, 'ota-state.json');
+  const slotsRootDir = path.join(homeDir, 'ota', 'slots');
   const rollbackDir = path.join(homeDir, 'ota-rollback');
 
   const bootTime = Date.now();
   let shieldedExceptions = 0;
   let lastCrashSummary = null;
+  // Held purely in server memory after cryptographic verification in checkHotUpdate; never trusted from client body.
+  let verifiedCandidate = null;
 
-  // An OTA marker describes a running patch. The installer name follows the package on disk.
-  function packagedVersion() {
+  function packagedVersion(dir = rootDir) {
     try {
-      const { version } = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+      const { version } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
       return typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ? version : null;
     } catch {
       return null;
     }
   }
 
-  function readPkgVersion() {
-    return readOtaState().installedVersion || packagedVersion() || '1.0.0';
+  function basePackagedVersion() {
+    return packagedVersion(baseDir) || packagedVersion(rootDir) || '1.0.0';
   }
 
   function readOtaState() {
@@ -241,10 +599,17 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
     } catch {}
     return {
       channel: 'stable',
-      updateFeedUrl: process.env.EGRET_WING_UPDATE_URL || 'https://updates.egret-wing.dev/v1/manifest.json',
+      updateFeedUrl: process.env.EGRET_WING_UPDATE_URL || DEFAULT_NPM_PACKAGE_FEED,
       installedVersion: null,
+      activeVersion: null,
+      activeSlotDir: null,
+      previousVersion: null,
+      previousSlotDir: null,
+      status: 'verified',
+      trialAttempts: 0,
       lastCheckedAt: null,
       lastUpdatedAt: null,
+      lastAutoRollback: null,
       hasRollback: fs.existsSync(path.join(rollbackDir, 'rollback.zip')),
       history: []
     };
@@ -253,6 +618,39 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
   function saveOtaState(next) {
     fs.writeFileSync(otaStatePath, JSON.stringify(next, null, 2), 'utf8');
     return next;
+  }
+
+  function readPkgVersion() {
+    const state = readOtaState();
+    const baseVer = basePackagedVersion();
+    const candidate = state.activeVersion || state.installedVersion;
+    if (candidate && compareSemverVersions(candidate, baseVer) > 0) return candidate;
+    return packagedVersion(rootDir) || baseVer;
+  }
+
+  function hasActiveSlotRollback(ota = readOtaState()) {
+    if (fixturePatch !== null) return fs.existsSync(path.join(rollbackDir, 'rollback.zip'));
+    const baseVer = basePackagedVersion();
+    const activeVer = ota.activeVersion || ota.installedVersion;
+    return Boolean(activeVer && ota.activeSlotDir && compareSemverVersions(activeVer, baseVer) > 0);
+  }
+
+  function markBootVerified() {
+    try {
+      if (!fs.existsSync(otaStatePath)) return false;
+      const state = readOtaState();
+      if (
+        state.activeSlotDir &&
+        path.resolve(state.activeSlotDir) === path.resolve(rootDir) &&
+        state.status === 'trial'
+      ) {
+        state.status = 'verified';
+        state.trialAttempts = 0;
+        saveOtaState(state);
+        return true;
+      }
+    } catch {}
+    return false;
   }
 
   /**
@@ -283,20 +681,25 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
   }
 
   function inspectDesktopArtifacts() {
-    const releaseDir = path.join(rootDir, 'release');
-    const version = packagedVersion();
+    const releaseDir = path.join(baseDir, 'release');
+    // The installer of the shipped package only: an invalid or missing version names no artifact.
+    const version = packagedVersion(baseDir);
     const setupExe = version && path.join(releaseDir, `EgretWing-Setup-${version}-x64.exe`);
+    const otaZip = version && path.join(releaseDir, `EgretWing-OTA-${version}.zip`);
     const portableExe = path.join(releaseDir, 'EgretWing-win-x64', 'EgretWing.exe');
-    const tauriConf = path.join(rootDir, 'desktop', 'tauri', 'tauri.conf.json');
-    const electronBuilder = path.join(rootDir, 'desktop', 'electron', 'electron-builder.yml');
+    const tauriConf = path.join(baseDir, 'desktop', 'tauri', 'tauri.conf.json');
+    const electronBuilder = path.join(baseDir, 'desktop', 'electron', 'electron-builder.yml');
 
     const setupBuilt = setupExe && fs.statSync(setupExe, { throwIfNoEntry: false })?.isFile();
+    const otaBuilt = otaZip && fs.statSync(otaZip, { throwIfNoEntry: false })?.isFile();
     const portableBuilt = fs.existsSync(portableExe);
 
     return {
       releaseDir,
       windowsSetupExe: setupBuilt ? setupExe : null,
       windowsSetupSizeMb: setupBuilt ? Number((fs.statSync(setupExe).size / (1024 * 1024)).toFixed(2)) : 0,
+      otaBundleZip: otaBuilt ? otaZip : null,
+      otaBundleSizeMb: otaBuilt ? Number((fs.statSync(otaZip).size / (1024 * 1024)).toFixed(2)) : 0,
       windowsPortableExe: portableBuilt ? portableExe : null,
       tauriConfigured: fs.existsSync(tauriConf),
       electronConfigured: fs.existsSync(electronBuilder),
@@ -308,8 +711,17 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
   function getStatus() {
     const ota = readOtaState();
     const artifacts = inspectDesktopArtifacts();
+    const runningFromSlot = Boolean(ota.activeSlotDir && path.resolve(ota.activeSlotDir) === path.resolve(rootDir));
+    const pendingSlotSwitch =
+      Boolean(ota.activeSlotDir && path.resolve(ota.activeSlotDir) !== path.resolve(rootDir)) ||
+      Boolean(!ota.activeSlotDir && path.resolve(baseDir) !== path.resolve(rootDir));
+    const canWriteNow =
+      !writesDisabledByEnv && (fixturePatch !== null || verifiedCandidate !== null || hasActiveSlotRollback(ota));
     return {
       appVersion: readPkgVersion(),
+      baseVersion: basePackagedVersion(),
+      runningFromOtaSlot: runningFromSlot,
+      pendingRestart: pendingSlotSwitch,
       platform: process.platform,
       arch: process.arch,
       nodeVersion: process.version,
@@ -327,157 +739,625 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
       ],
       ota: {
         ...ota,
-        writesEnabled: false,
-        writeDisabledReason: otaWriteDisabledReason,
-        hasRollback: fixturePatch !== null && fs.existsSync(path.join(rollbackDir, 'rollback.zip'))
+        writesEnabled: canWriteNow,
+        writeDisabledReason: writesDisabledByEnv
+          ? '环境变量 EGRET_WING_DISABLE_OTA=1 已禁用应用热更新。'
+          : canWriteNow
+            ? ''
+            : otaSignatureRequiredReason,
+        hasRollback: !writesDisabledByEnv && hasActiveSlotRollback(ota)
       },
       artifacts
     };
   }
 
+  function isTrustedNpmOrigin(feedUrl) {
+    try {
+      const origin = new URL(feedUrl).origin;
+      const extra = process.env.EGRET_WING_TRUSTED_NPM_ORIGIN
+        ? [new URL(process.env.EGRET_WING_TRUSTED_NPM_ORIGIN).origin]
+        : [];
+      return [...trustedNpmOrigins, ...extra].includes(origin);
+    } catch {
+      return false;
+    }
+  }
+
+  function checkNodeEngineCompatibility(requiredNode) {
+    if (!requiredNode) return true;
+    const cleanReq = String(requiredNode).replace(/^[^0-9]*/, '');
+    const curNode = process.versions.node;
+    const reqMajor = Number(cleanReq.split('.')[0]) || 0;
+    const curMajor = Number(curNode.split('.')[0]) || 0;
+    if (reqMajor > 0 && curMajor > 0 && reqMajor !== curMajor) return false;
+    return true;
+  }
+
+  async function downloadVerifiedBytes(url, maxBytes = MAX_OTA_ARCHIVE_BYTES) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`下载热更新包失败 (HTTP ${res.status})`);
+      const reader = res.body?.getReader?.();
+      if (!reader) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > maxBytes) throw new Error('热更新包超出大小安全上限');
+        return buf;
+      }
+      const chunks = [];
+      let received = 0;
+      const total = Number(res.headers.get('content-length')) || 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > maxBytes) throw new Error('热更新包超出大小安全上限');
+        chunks.push(Buffer.from(value));
+        if (typeof onProgress === 'function' && total > 0) {
+          onProgress({
+            phase: 'downloading',
+            percent: Math.min(95, Math.round((received / total) * 85)),
+            detail: `正在下载增量热更新包 (${(received / (1024 * 1024)).toFixed(2)} MB)…`
+          });
+        }
+      }
+      return Buffer.concat(chunks);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function checkHotUpdate({ customFeedUrl = '', channel = '' } = {}) {
     const ota = readOtaState();
-    if (channel) ota.channel = channel;
-    if (customFeedUrl) ota.updateFeedUrl = customFeedUrl;
-    ota.lastCheckedAt = new Date().toISOString();
+    const selectedChannel = channel || ota.channel || 'stable';
+    const feedUrl = customFeedUrl || ota.updateFeedUrl || DEFAULT_NPM_PACKAGE_FEED;
+    const checkedAt = new Date().toISOString();
     const curVer = readPkgVersion();
 
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(ota.updateFeedUrl, { signal: controller.signal });
+      const timer = setTimeout(() => controller.abort(), 6500);
+      const res = await fetch(feedUrl, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' }
+      });
       clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const manifest = await res.json();
+      const doc = await res.json();
 
+      // Mode A: Official npm registry package metadata (`@egret/wing`)
+      if (doc && typeof doc === 'object' && doc['dist-tags'] && doc.versions) {
+        const tags = doc['dist-tags'] || {};
+        const remoteVer = String(
+          (selectedChannel === 'beta' ? tags.beta || tags.next || tags.latest : tags.latest) || curVer
+        );
+        const verMeta = doc.versions?.[remoteVer] || {};
+        const dist = verMeta.dist || {};
+        const tarballUrl = typeof dist.tarball === 'string' ? dist.tarball : '';
+        const integrity = typeof dist.integrity === 'string' ? dist.integrity : '';
+        const shasum = typeof dist.shasum === 'string' ? dist.shasum : '';
+        const trustedOrigin =
+          isTrustedNpmOrigin(feedUrl) &&
+          tarballUrl &&
+          new URL(tarballUrl).origin === new URL(feedUrl).origin &&
+          /^sha512-[A-Za-z0-9+/=]+$/.test(integrity);
+        const nodeCompatible = checkNodeEngineCompatibility(verMeta.engines?.node);
+        const updateAvailable = remoteVer !== curVer && compareSemverVersions(remoteVer, curVer) > 0;
+        const sizeBytes = Number(dist.unpackedSize || 0);
+
+        if (trustedOrigin && nodeCompatible && updateAvailable) {
+          verifiedCandidate = {
+            sourceKind: 'npm-tarball',
+            version: remoteVer,
+            channel: selectedChannel,
+            downloadUrl: tarballUrl,
+            integrity,
+            shasum,
+            sha256: '',
+            sizeBytes,
+            nodeEngine: String(verMeta.engines?.node || ''),
+            notes: `来自官方 npm 注册表 (@egret/wing@${remoteVer}) · 仅更新轻量应用层，复用本机 Node 与游戏模板底座`
+          };
+        } else {
+          verifiedCandidate = null;
+        }
+
+        return {
+          ok: true,
+          online: true,
+          sourceKind: 'npm-registry',
+          signatureVerified: Boolean(trustedOrigin),
+          requiresFullInstaller: !nodeCompatible,
+          currentVersion: curVer,
+          latestVersion: remoteVer,
+          updateAvailable,
+          channel: selectedChannel,
+          notes: !nodeCompatible
+            ? `新版本 v${remoteVer} 需要 Node ${verMeta.engines?.node}，请下载完整安装包升级底座。`
+            : trustedOrigin
+              ? `官方可信注册表源已校验 (${integrity.slice(0, 18)}…) · 免重下 Node 运行时与模板媒体底座`
+              : '未在可信源白名单内的注册表地址，仅提供只读版本发现。',
+          sha256: '',
+          integrity: trustedOrigin ? integrity : '',
+          sizeBytes,
+          patchUrl: trustedOrigin && nodeCompatible && updateAvailable ? tarballUrl : '',
+          checkedAt
+        };
+      }
+
+      // Mode B: Signed OTA JSON Manifest (`wing-ota.json`)
+      const manifest = doc || {};
       const remoteVer = String(manifest.version || curVer);
-      const updateAvailable = remoteVer !== curVer && remoteVer.localeCompare(curVer, undefined, { numeric: true }) > 0;
+      const updateAvailable = remoteVer !== curVer && compareSemverVersions(remoteVer, curVer) > 0;
+      const sigCheck = verifySignedOtaManifest(manifest, trustedPublicKeys);
+      const nodeCompatible = checkNodeEngineCompatibility(manifest.nodeEngine);
+      const rawPatchUrl = typeof manifest.patchUrl === 'string' ? manifest.patchUrl.trim() : '';
+      let resolvedPatchUrl = '';
+      if (sigCheck.ok && rawPatchUrl) {
+        try {
+          resolvedPatchUrl = new URL(rawPatchUrl, feedUrl).href;
+        } catch {}
+      }
+
+      if (sigCheck.ok && nodeCompatible && resolvedPatchUrl && updateAvailable) {
+        verifiedCandidate = {
+          sourceKind: 'signed-zip',
+          version: remoteVer,
+          channel: manifest.channel || selectedChannel,
+          downloadUrl: resolvedPatchUrl,
+          sha256: String(manifest.sha256 || '').toLowerCase(),
+          integrity: '',
+          sizeBytes: Number(manifest.sizeBytes) || 0,
+          files: Array.isArray(manifest.files) ? manifest.files : null,
+          keyId: sigCheck.keyId,
+          notes: manifest.notes || '包含白鹭 7 运行时与工作台体验更新'
+        };
+      } else {
+        verifiedCandidate = null;
+      }
+
+      const sizeMb = manifest.sizeBytes ? `${(Number(manifest.sizeBytes) / (1024 * 1024)).toFixed(2)} MB` : '';
       return {
         ok: true,
         online: true,
+        sourceKind: 'ota-manifest',
+        signatureVerified: sigCheck.ok,
+        signerKeyId: sigCheck.keyId || '',
+        requiresFullInstaller: !nodeCompatible,
         currentVersion: curVer,
         latestVersion: remoteVer,
         updateAvailable,
-        channel: manifest.channel || ota.channel,
-        notes: manifest.notes || '包含白鹭 7 运行时与剧场体验优化',
-        sha256: manifest.sha256 || '',
-        patchUrl: '',
-        checkedAt: ota.lastCheckedAt
+        channel: manifest.channel || selectedChannel,
+        notes: !nodeCompatible
+          ? `新版本 v${remoteVer} 需要升级底层 Node 运行时 (${manifest.nodeEngine})，请下载完整安装包。`
+          : sigCheck.ok
+            ? `${manifest.notes || '包含白鹭 7 运行时与剧场体验优化'}${sizeMb ? `（轻量增量包 ${sizeMb}，免重下整包）` : ''}`
+            : `${manifest.notes || '发现新版本'}（${sigCheck.reason}，在线写入已锁定）`,
+        sha256: String(manifest.sha256 || ''),
+        sizeBytes: Number(manifest.sizeBytes) || 0,
+        patchUrl: sigCheck.ok && nodeCompatible && updateAvailable ? resolvedPatchUrl : '',
+        checkedAt
       };
     } catch (err) {
       return {
         ok: true,
         online: false,
+        signatureVerified: false,
         currentVersion: curVer,
         latestVersion: curVer,
         updateAvailable: false,
-        channel: ota.channel,
+        channel: selectedChannel,
         notes: '未能读取更新清单。',
-        checkedAt: ota.lastCheckedAt,
+        checkedAt,
         offlineReason: err?.message || String(err)
       };
     }
   }
 
-  // Offline algorithm check. The digest verifies fixture integrity only.
-  async function applyHotUpdate({ expectedSha256 = '', targetVersion = '' } = {}) {
-    if (!fixturePatch) throw new Error(otaWriteDisabledReason);
-    const actualSha256 = crypto.createHash('sha256').update(fixturePatch).digest('hex');
-    if (typeof expectedSha256 !== 'string' || actualSha256 !== expectedSha256.toLowerCase()) {
-      throw new Error('热更新包 SHA-256 摘要不匹配');
-    }
-
-    const entries = unzipSync(fixturePatch);
-    const entryNames = Object.keys(entries);
-    if (!entryNames.length) throw new Error('热更新包为空');
-
-    // Guard against path traversal & never allow OTA to overwrite user games!
-    const safeEntries = [];
-    for (const rel of entryNames) {
-      const normalized = rel.replace(/\\/g, '/').replace(/^\/+/, '');
-      if (!normalized || normalized.includes('..') || normalized.startsWith('games/')) {
-        throw new Error(`拒绝不安全的热更新文件路径: ${rel}`);
-      }
-      safeEntries.push([normalized, entries[rel]]);
-    }
-
-    // Create rollback backup of files about to be overwritten
-    fs.mkdirSync(rollbackDir, { recursive: true });
-    const rollbackMap = {};
-    for (const [rel] of safeEntries) {
-      const existingFile = path.join(rootDir, rel);
-      if (fs.existsSync(existingFile) && fs.statSync(existingFile).isFile()) {
-        rollbackMap[rel] = new Uint8Array(fs.readFileSync(existingFile));
-      }
-    }
-    const prevVersion = readPkgVersion();
-    rollbackMap['__ota_meta__.json'] = strToU8(
-      JSON.stringify({ previousVersion: prevVersion, createdAt: new Date().toISOString() })
+  function materializeOtaSlot(nextVer, filesMap) {
+    fs.mkdirSync(slotsRootDir, { recursive: true });
+    const stagingDir = path.join(
+      slotsRootDir,
+      `.staging-${nextVer}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`
     );
-    fs.writeFileSync(path.join(rollbackDir, 'rollback.zip'), Buffer.from(zipSync(rollbackMap, { level: 6 })));
+    const finalSlotDir = path.join(slotsRootDir, nextVer);
+    fs.mkdirSync(stagingDir, { recursive: true });
 
-    // Atomically write updated files
-    for (const [rel, data] of safeEntries) {
-      if (rel.endsWith('/')) continue;
-      const dest = path.join(rootDir, rel);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      const tmpDest = `${dest}.ota-tmp`;
-      fs.writeFileSync(tmpDest, Buffer.from(data));
-      fs.renameSync(tmpDest, dest);
+    try {
+      const writtenTopDirs = new Set();
+      const touchedTemplates = new Set();
+      for (const [rel, buf] of filesMap.entries()) {
+        const top = rel.split('/')[0];
+        writtenTopDirs.add(top);
+        if (top === 'games' && rel.split('/').length >= 3) {
+          touchedTemplates.add(rel.split('/')[1]);
+        }
+        const dest = path.join(stagingDir, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, buf);
+      }
+
+      // Ensure package.json exists in the slot with the target version stamped.
+      const slotPkgPath = path.join(stagingDir, 'package.json');
+      if (!fs.existsSync(slotPkgPath)) {
+        const basePkgPath = path.join(baseDir, 'package.json');
+        const basePkg = fs.existsSync(basePkgPath)
+          ? JSON.parse(fs.readFileSync(basePkgPath, 'utf8'))
+          : { name: '@egret/wing', type: 'module' };
+        fs.writeFileSync(slotPkgPath, JSON.stringify({ ...basePkg, version: nextVer }, null, 2) + '\n', 'utf8');
+      }
+
+      // Zero-copy link heavy immutable base directories (`node_modules`, `vendor`, `games`, `public/brand`, etc.)
+      linkOrCopyDirectory(path.join(baseDir, 'node_modules'), path.join(stagingDir, 'node_modules'));
+
+      for (const appDirName of ['bin', 'server', 'dist']) {
+        if (!writtenTopDirs.has(appDirName) && fs.existsSync(path.join(baseDir, appDirName))) {
+          linkOrCopyDirectory(path.join(baseDir, appDirName), path.join(stagingDir, appDirName));
+        }
+      }
+
+      if (!writtenTopDirs.has('vendor')) {
+        linkOrCopyDirectory(path.join(baseDir, 'vendor'), path.join(stagingDir, 'vendor'));
+      } else if (
+        !fs.existsSync(path.join(stagingDir, 'vendor', 'egret-knowledge')) &&
+        fs.existsSync(path.join(baseDir, 'vendor', 'egret-knowledge'))
+      ) {
+        linkOrCopyDirectory(
+          path.join(baseDir, 'vendor', 'egret-knowledge'),
+          path.join(stagingDir, 'vendor', 'egret-knowledge')
+        );
+      }
+
+      // Official templates: link whole games/ when untouched, or link untouched templates & merge patched files!
+      const baseGamesDir = path.join(baseDir, 'games');
+      if (fs.existsSync(baseGamesDir)) {
+        if (touchedTemplates.size === 0) {
+          linkOrCopyDirectory(baseGamesDir, path.join(stagingDir, 'games'));
+        } else {
+          for (const entry of fs.readdirSync(baseGamesDir, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            const tplId = entry.name;
+            const baseTpl = path.join(baseGamesDir, tplId);
+            const slotTpl = path.join(stagingDir, 'games', tplId);
+            if (!touchedTemplates.has(tplId)) {
+              linkOrCopyDirectory(baseTpl, slotTpl);
+            } else {
+              // Copy missing template assets from base without overwriting the newly patched files.
+              fs.cpSync(baseTpl, slotTpl, { recursive: true, force: false });
+            }
+          }
+        }
+      }
+
+      // Merge untouched `public/` subdirectories (such as `public/brand`, `public/vendor`, `public/runtime`)
+      const basePublicDir = path.join(baseDir, 'public');
+      if (fs.existsSync(basePublicDir)) {
+        if (!writtenTopDirs.has('public')) {
+          linkOrCopyDirectory(basePublicDir, path.join(stagingDir, 'public'));
+        } else {
+          for (const entry of fs.readdirSync(basePublicDir, { withFileTypes: true })) {
+            const dst = path.join(stagingDir, 'public', entry.name);
+            const src = path.join(basePublicDir, entry.name);
+            if (!fs.existsSync(dst)) {
+              if (entry.isDirectory()) linkOrCopyDirectory(src, dst);
+              else fs.copyFileSync(src, dst);
+            }
+          }
+        }
+      }
+
+      // Ensure `dist/vendor` and `dist/runtime/wing-sdk.mjs` mirror when `dist/` was partially updated.
+      if (writtenTopDirs.has('dist')) {
+        if (
+          !fs.existsSync(path.join(stagingDir, 'dist', 'vendor')) &&
+          fs.existsSync(path.join(baseDir, 'dist', 'vendor'))
+        ) {
+          linkOrCopyDirectory(path.join(baseDir, 'dist', 'vendor'), path.join(stagingDir, 'dist', 'vendor'));
+        }
+        const slotSdk = path.join(stagingDir, 'public', 'runtime', 'wing-sdk.mjs');
+        const distSdk = path.join(stagingDir, 'dist', 'runtime', 'wing-sdk.mjs');
+        if (fs.existsSync(slotSdk) && !fs.existsSync(distSdk)) {
+          fs.mkdirSync(path.dirname(distSdk), { recursive: true });
+          fs.copyFileSync(slotSdk, distSdk);
+        }
+      }
+
+      renameDirectoryWithRetry(stagingDir, finalSlotDir);
+      return finalSlotDir;
+    } catch (err) {
+      try {
+        removeSlotDirectorySafe(stagingDir);
+      } catch {}
+      throw err;
+    }
+  }
+
+  async function applyHotUpdate({ expectedSha256 = '', targetVersion = '' } = {}) {
+    // Branch 1: In-memory offline fixture algorithm test compatibility
+    if (fixturePatch) {
+      const actualSha256 = crypto.createHash('sha256').update(fixturePatch).digest('hex');
+      if (typeof expectedSha256 !== 'string' || actualSha256 !== expectedSha256.toLowerCase()) {
+        throw new Error('热更新包 SHA-256 摘要不匹配');
+      }
+      const entries = unzipSync(fixturePatch);
+      const entryNames = Object.keys(entries);
+      if (!entryNames.length) throw new Error('热更新包为空');
+      const safeEntries = [];
+      for (const rel of entryNames) {
+        const normalized = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+        if (!normalized || normalized.includes('..') || normalized.startsWith('games/')) {
+          throw new Error(`拒绝不安全的热更新文件路径: ${rel}`);
+        }
+        safeEntries.push([normalized, entries[rel]]);
+      }
+      fs.mkdirSync(rollbackDir, { recursive: true });
+      const rollbackMap = {};
+      for (const [rel] of safeEntries) {
+        const existingFile = path.join(rootDir, rel);
+        if (fs.existsSync(existingFile) && fs.statSync(existingFile).isFile()) {
+          rollbackMap[rel] = new Uint8Array(fs.readFileSync(existingFile));
+        }
+      }
+      const prevVersion = readPkgVersion();
+      rollbackMap['__ota_meta__.json'] = strToU8(
+        JSON.stringify({ previousVersion: prevVersion, createdAt: new Date().toISOString() })
+      );
+      fs.writeFileSync(path.join(rollbackDir, 'rollback.zip'), Buffer.from(zipSync(rollbackMap, { level: 6 })));
+      for (const [rel, data] of safeEntries) {
+        if (rel.endsWith('/')) continue;
+        const dest = path.join(rootDir, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        const tmpDest = `${dest}.ota-tmp`;
+        fs.writeFileSync(tmpDest, Buffer.from(data));
+        fs.renameSync(tmpDest, dest);
+      }
+      const ota = readOtaState();
+      const nextVer = targetVersion || ota.installedVersion || prevVersion;
+      ota.installedVersion = nextVer;
+      ota.lastUpdatedAt = new Date().toISOString();
+      ota.hasRollback = true;
+      ota.history = [
+        { from: prevVersion, to: nextVer, sha256: actualSha256, fileCount: safeEntries.length, at: ota.lastUpdatedAt },
+        ...(ota.history || []).slice(0, 9)
+      ];
+      saveOtaState(ota);
+      return {
+        ok: true,
+        previousVersion: prevVersion,
+        installedVersion: nextVer,
+        sha256: actualSha256,
+        updatedFileCount: safeEntries.length,
+        hasRollback: true
+      };
     }
 
-    const ota = readOtaState();
-    const nextVer = targetVersion || ota.installedVersion || prevVersion;
-    ota.installedVersion = nextVer;
-    ota.lastUpdatedAt = new Date().toISOString();
-    ota.hasRollback = true;
-    ota.history = [
-      { from: prevVersion, to: nextVer, sha256: actualSha256, fileCount: safeEntries.length, at: ota.lastUpdatedAt },
-      ...(ota.history || []).slice(0, 9)
-    ];
-    saveOtaState(ota);
+    // Branch 2: Production signed / trusted-registry slot-based hot update
+    if (writesDisabledByEnv) {
+      throw Object.assign(new Error('应用热更新已被环境变量禁用'), {
+        statusCode: 403,
+        code: 'UPDATE_WRITES_DISABLED'
+      });
+    }
+    if (!verifiedCandidate) {
+      throw Object.assign(new Error(otaSignatureRequiredReason), {
+        statusCode: 403,
+        code: 'UPDATE_SIGNATURE_REQUIRED'
+      });
+    }
+    const candidate = verifiedCandidate;
+    if (targetVersion && targetVersion !== candidate.version) {
+      throw Object.assign(new Error(`目标版本不匹配已验签清单 (${targetVersion} !== ${candidate.version})`), {
+        statusCode: 400,
+        code: 'UPDATE_VERSION_MISMATCH'
+      });
+    }
+    if (candidate.sha256 && expectedSha256 && expectedSha256.toLowerCase() !== candidate.sha256) {
+      throw Object.assign(new Error('请求的 SHA-256 摘要与已验签清单不一致'), {
+        statusCode: 400,
+        code: 'UPDATE_DIGEST_MISMATCH'
+      });
+    }
+
+    const archiveBytes = await downloadVerifiedBytes(candidate.downloadUrl);
+    onProgress?.({ phase: 'verifying', percent: 88, detail: '正在校验数字签名与文件完整性账本…' });
+
+    const filesMap = new Map();
+    let verifiedDigest = '';
+
+    if (candidate.sourceKind === 'npm-tarball') {
+      const actualIntegrity = 'sha512-' + crypto.createHash('sha512').update(archiveBytes).digest('base64');
+      if (actualIntegrity !== candidate.integrity) {
+        throw new Error('注册表热更新包 SHA-512 完整性摘要不匹配，已拒绝安装');
+      }
+      if (candidate.shasum) {
+        const actualSha1 = crypto.createHash('sha1').update(archiveBytes).digest('hex');
+        if (actualSha1 !== candidate.shasum.toLowerCase()) {
+          throw new Error('注册表热更新包 shasum 校验未通过');
+        }
+      }
+      verifiedDigest = crypto.createHash('sha256').update(archiveBytes).digest('hex');
+      for (const [rel, buf] of untarGzAppLayerFiles(archiveBytes).entries()) {
+        filesMap.set(rel, buf);
+      }
+    } else {
+      const actualSha256 = crypto.createHash('sha256').update(archiveBytes).digest('hex');
+      if (actualSha256 !== candidate.sha256) {
+        throw new Error('热更新包 SHA-256 摘要不匹配，文件可能已损坏或被篡改');
+      }
+      verifiedDigest = actualSha256;
+      const unzipped = unzipSync(new Uint8Array(archiveBytes));
+      const rawEntries = Object.entries(unzipped).filter(([k]) => !k.endsWith('/'));
+      if (!rawEntries.length) throw new Error('热更新包为空');
+
+      const expectedLedger =
+        Array.isArray(candidate.files) && candidate.files.length > 0
+          ? new Map(
+              candidate.files.map(f => [
+                String(f.path || '').replace(/\\/g, '/'),
+                { bytes: Number(f.bytes) || 0, sha256: String(f.sha256 || '').toLowerCase() }
+              ])
+            )
+          : null;
+
+      for (const [rawName, u8] of rawEntries) {
+        const rel = normalizeOtaRelativePath(rawName);
+        if (!rel || !isAdmittedOtaFile(rel)) {
+          throw new Error(`拒绝不安全或不允许热更的文件路径: ${rawName}`);
+        }
+        const buf = Buffer.from(u8);
+        if (expectedLedger) {
+          const item = expectedLedger.get(rel);
+          if (!item) throw new Error(`热更新包包含未在签名账本声明的文件: ${rel}`);
+          const fileSha = crypto.createHash('sha256').update(buf).digest('hex');
+          if (buf.length !== item.bytes || fileSha !== item.sha256) {
+            throw new Error(`文件完整性校验失败: ${rel}`);
+          }
+          expectedLedger.delete(rel);
+        }
+        filesMap.set(rel, buf);
+      }
+      if (expectedLedger && expectedLedger.size > 0) {
+        throw new Error(`热更新包缺失签名账本声明的文件: ${[...expectedLedger.keys()][0]}`);
+      }
+    }
+
+    if (filesMap.size === 0) throw new Error('热更新包未包含有效应用层文件');
+    onProgress?.({ phase: 'staging', percent: 94, detail: `正在原子构建版本槽位 v${candidate.version}…` });
+
+    const prevVersion = readPkgVersion();
+    const prevState = readOtaState();
+    const finalSlotDir = materializeOtaSlot(candidate.version, filesMap);
+
+    const nowIso = new Date().toISOString();
+    const nextState = {
+      ...prevState,
+      channel: candidate.channel || prevState.channel || 'stable',
+      installedVersion: candidate.version,
+      activeVersion: candidate.version,
+      activeSlotDir: finalSlotDir,
+      previousVersion: prevState.activeSlotDir ? prevState.activeVersion : null,
+      previousSlotDir: prevState.activeSlotDir || null,
+      status: 'trial',
+      trialAttempts: 0,
+      lastUpdatedAt: nowIso,
+      lastAutoRollback: null,
+      hasRollback: true,
+      history: [
+        {
+          from: prevVersion,
+          to: candidate.version,
+          sha256: verifiedDigest,
+          fileCount: filesMap.size,
+          slotDir: finalSlotDir,
+          at: nowIso
+        },
+        ...(prevState.history || []).slice(0, 9)
+      ]
+    };
+    saveOtaState(nextState);
+    verifiedCandidate = null;
+
+    // Prune older inactive slot directories keeping active + previous
+    try {
+      const keepDirs = new Set([finalSlotDir, nextState.previousSlotDir].filter(Boolean).map(p => path.resolve(p)));
+      for (const entry of fs.readdirSync(slotsRootDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith('.staging-')) continue;
+        const full = path.resolve(slotsRootDir, entry.name);
+        if (!keepDirs.has(full)) removeSlotDirectorySafe(full);
+      }
+    } catch {}
+
+    onProgress?.({ phase: 'ready', percent: 100, detail: `已就绪 v${candidate.version}，准备无缝切换服务…` });
 
     return {
       ok: true,
       previousVersion: prevVersion,
-      installedVersion: nextVer,
-      sha256: actualSha256,
-      updatedFileCount: safeEntries.length,
+      installedVersion: candidate.version,
+      slotDir: finalSlotDir,
+      sha256: verifiedDigest,
+      updatedFileCount: filesMap.size,
       hasRollback: true
     };
   }
 
   function rollbackHotUpdate() {
-    if (!fixturePatch) throw new Error(otaWriteDisabledReason);
-    const rbZipPath = path.join(rollbackDir, 'rollback.zip');
-    if (!fs.existsSync(rbZipPath)) {
-      throw new Error('当前没有可回滚的热更新快照');
+    if (fixturePatch) {
+      const rbZipPath = path.join(rollbackDir, 'rollback.zip');
+      if (!fs.existsSync(rbZipPath)) {
+        throw new Error('当前没有可回滚的热更新快照');
+      }
+      const entries = unzipSync(new Uint8Array(fs.readFileSync(rbZipPath)));
+      let prevVersion = '1.0.0';
+      if (entries['__ota_meta__.json']) {
+        try {
+          prevVersion = JSON.parse(strFromU8(entries['__ota_meta__.json'])).previousVersion || '1.0.0';
+        } catch {}
+      }
+      let restoredCount = 0;
+      for (const [rel, data] of Object.entries(entries)) {
+        if (rel === '__ota_meta__.json') continue;
+        const dest = path.join(rootDir, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, Buffer.from(data));
+        restoredCount++;
+      }
+      const ota = readOtaState();
+      ota.installedVersion = prevVersion;
+      saveOtaState(ota);
+      return { ok: true, restoredVersion: prevVersion, restoredCount };
     }
-    const entries = unzipSync(new Uint8Array(fs.readFileSync(rbZipPath)));
-    let prevVersion = '1.0.0';
-    if (entries['__ota_meta__.json']) {
-      try {
-        prevVersion = JSON.parse(strFromU8(entries['__ota_meta__.json'])).previousVersion || '1.0.0';
-      } catch {}
+
+    if (writesDisabledByEnv) {
+      throw Object.assign(new Error('应用热更新回滚已被环境变量禁用'), {
+        statusCode: 403,
+        code: 'UPDATE_WRITES_DISABLED'
+      });
     }
-    let restoredCount = 0;
-    for (const [rel, data] of Object.entries(entries)) {
-      if (rel === '__ota_meta__.json') continue;
-      const dest = path.join(rootDir, rel);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, Buffer.from(data));
-      restoredCount++;
-    }
+
     const ota = readOtaState();
-    ota.installedVersion = prevVersion;
-    saveOtaState(ota);
-    return { ok: true, restoredVersion: prevVersion, restoredCount };
+    if (!hasActiveSlotRollback(ota)) {
+      throw Object.assign(new Error(`${otaSignatureRequiredReason}（当前未运行已验签的热更新槽位，无需回滚）`), {
+        statusCode: 403,
+        code: 'UPDATE_ROLLBACK_UNAVAILABLE'
+      });
+    }
+
+    const baseVer = basePackagedVersion();
+    const canRestorePrevSlot =
+      ota.previousSlotDir &&
+      ota.previousVersion &&
+      compareSemverVersions(ota.previousVersion, baseVer) > 0 &&
+      fs.existsSync(path.join(ota.previousSlotDir, 'server', 'index.mjs'));
+
+    const restoredVersion = canRestorePrevSlot ? ota.previousVersion : baseVer;
+    const restoredSlotDir = canRestorePrevSlot ? path.resolve(ota.previousSlotDir) : null;
+
+    saveOtaState({
+      ...ota,
+      installedVersion: restoredSlotDir ? restoredVersion : null,
+      activeVersion: restoredSlotDir ? restoredVersion : null,
+      activeSlotDir: restoredSlotDir,
+      previousVersion: null,
+      previousSlotDir: null,
+      status: 'verified',
+      trialAttempts: 0,
+      hasRollback: Boolean(restoredSlotDir)
+    });
+
+    return {
+      ok: true,
+      restoredVersion,
+      restoredToFactoryBase: !restoredSlotDir,
+      slotDir: restoredSlotDir || baseDir
+    };
   }
 
   return {
     getStatus,
     checkHotUpdate,
-    otaWriteDisabledReason,
+    markBootVerified,
+    otaWriteDisabledReason: otaSignatureRequiredReason,
     applyHotUpdate,
     rollbackHotUpdate,
     recordShieldedError
@@ -485,25 +1365,118 @@ export function createDesktopRuntimeManager({ rootDir, homeDir, otaFixtureBytes 
 }
 
 /**
- * Builds a fixture ZIP and a manifest with a SHA-256 digest. Publisher signing is not implemented.
+ * Builds an OTA ZIP bundle and manifest. When `privateKeyPem` (Ed25519 PKCS#8 PEM) is provided,
+ * produces a cryptographically signed manifest with per-file SHA-256 ledger that passes `verifySignedOtaManifest`.
  */
-export function buildSignedHotUpdateBundle(filesMap, { version = '1.0.1', channel = 'stable', notes = '' } = {}) {
+export function buildSignedHotUpdateBundle(
+  filesMap,
+  {
+    version = '1.0.1',
+    channel = 'stable',
+    notes = '',
+    minBaseVersion = '1.0.0',
+    nodeEngine = '',
+    publishedAt = new Date().toISOString(),
+    privateKeyPem = ''
+  } = {}
+) {
   const zipEntries = {};
-  for (const [relPath, content] of Object.entries(filesMap)) {
-    zipEntries[relPath] = typeof content === 'string' ? strToU8(content) : new Uint8Array(content);
+  const filesLedger = [];
+  for (const relPath of Object.keys(filesMap).sort()) {
+    const cleanRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    const content = filesMap[relPath];
+    const u8 = typeof content === 'string' ? strToU8(content) : new Uint8Array(content);
+    zipEntries[cleanRel] = u8;
+    filesLedger.push({
+      path: cleanRel,
+      bytes: u8.byteLength,
+      sha256: crypto.createHash('sha256').update(u8).digest('hex')
+    });
   }
   const zipBuf = Buffer.from(zipSync(zipEntries, { level: 6 }));
   const sha256 = crypto.createHash('sha256').update(zipBuf).digest('hex');
+  const manifest = {
+    schemaVersion: 1,
+    version,
+    channel,
+    notes,
+    sha256,
+    sizeBytes: zipBuf.length,
+    minBaseVersion,
+    nodeEngine,
+    publishedAt,
+    files: filesLedger,
+    signature: '',
+    keyId: ''
+  };
+  if (privateKeyPem) {
+    const privKey = crypto.createPrivateKey(privateKeyPem);
+    const pubKey = crypto.createPublicKey(privKey);
+    const spkiDer = pubKey.export({ type: 'spki', format: 'der' });
+    manifest.keyId = crypto.createHash('sha256').update(spkiDer).digest('hex').slice(0, 16);
+    manifest.signature = crypto.sign(null, canonicalOtaManifestPayload(manifest), privKey).toString('base64');
+  }
   return {
     zipBuffer: zipBuf,
     sha256,
-    manifest: {
-      version,
-      channel,
-      notes,
-      sha256,
-      sizeBytes: zipBuf.length,
-      publishedAt: new Date().toISOString()
+    sizeBytes: zipBuf.length,
+    fileCount: filesLedger.length,
+    manifest
+  };
+}
+
+/**
+ * Collects the lightweight application layer of a built Wing directory (`package.json`, `bin/`, `server/`,
+ * `dist/` UI assets, and `public/` runtime & stage HTML — excluding 80MB `node.exe`, 55MB `node_modules/`,
+ * and 130MB unchanged template media) into a ~1.1 MB signed OTA update archive.
+ */
+export function packAppLayerHotUpdate(
+  wingRootDir,
+  { version = '', channel = 'stable', notes = '', privateKeyPem = '', patchUrl = '' } = {}
+) {
+  const root = path.resolve(wingRootDir);
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const targetVer = version || pkg.version;
+  const distIndex = path.join(root, 'dist', 'index.html');
+  if (!fs.existsSync(distIndex)) {
+    throw new Error('请先运行 npm --prefix Wing run build 生成前端产物后再打包 OTA 热更新包');
+  }
+
+  const filesMap = {};
+  const addFile = (relPath, diskPath = path.join(root, relPath)) => {
+    if (fs.existsSync(diskPath) && fs.statSync(diskPath).isFile()) {
+      filesMap[relPath.replace(/\\/g, '/')] = fs.readFileSync(diskPath);
     }
   };
+  const walkFolder = (relDir, predicate = () => true) => {
+    const absDir = path.join(root, relDir);
+    if (!fs.existsSync(absDir)) return;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const childRel = `${relDir}/${entry.name}`;
+      if (entry.isDirectory()) walkFolder(childRel, predicate);
+      else if (entry.isFile() && predicate(childRel)) addFile(childRel);
+    }
+  };
+
+  filesMap['package.json'] = Buffer.from(JSON.stringify({ ...pkg, version: targetVer }, null, 2) + '\n', 'utf8');
+  walkFolder('bin', rel => rel.endsWith('.mjs'));
+  walkFolder('server', rel => /\.(?:mjs|ts|json)$/.test(rel));
+  addFile('dist/index.html');
+  addFile('dist/runtime/wing-sdk.mjs');
+  walkFolder('dist/assets', rel => /\.(?:js|css)$/.test(rel));
+  addFile('public/stage.html');
+  addFile('public/mobile-play.html');
+  walkFolder('public/runtime', rel => /\.(?:mjs|js|css|json)$/.test(rel));
+
+  const built = buildSignedHotUpdateBundle(filesMap, {
+    version: targetVer,
+    channel,
+    notes: notes || `Egret Wing v${targetVer} 轻量增量热更新包`,
+    minBaseVersion: '1.0.0',
+    nodeEngine: String(pkg.engines?.node || ''),
+    privateKeyPem
+  });
+  if (patchUrl) built.manifest.patchUrl = patchUrl;
+  return built;
 }

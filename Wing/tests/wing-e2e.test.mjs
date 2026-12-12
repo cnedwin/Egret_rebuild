@@ -1407,3 +1407,319 @@ test('OTA fixture checks the digest and restores a snapshot while the product re
   assert.equal(restored.restoredVersion, '1.0.0');
   assert.equal(fs.readFileSync(marker, 'utf8'), 'original');
 });
+
+test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots, verifies boot, and auto-rolls back broken trials', async t => {
+  const zlib = await import('node:zlib');
+  const crypto = await import('node:crypto');
+  const {
+    generateOtaSigningKeyPair,
+    buildSignedHotUpdateBundle,
+    verifySignedOtaManifest,
+    resolveBootWingRoot,
+    recordBootFailureAndRollback,
+    packAppLayerHotUpdate
+  } = await import('../server/desktop-runtime.mjs');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-signed-ota-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  const baseInstallDir = path.join(tmp, 'base-install');
+  const homeDir = path.join(tmp, 'user-home');
+  fs.mkdirSync(path.join(baseInstallDir, 'public', 'runtime'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'games', 'starforge-td'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'node_modules', 'dummy-pkg'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'server'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'dist', 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'bin'), { recursive: true });
+  fs.writeFileSync(
+    path.join(baseInstallDir, 'package.json'),
+    JSON.stringify({ name: '@egret/wing', version: '1.0.3', type: 'module', engines: { node: process.versions.node } }),
+    'utf8'
+  );
+  fs.writeFileSync(path.join(baseInstallDir, 'public', 'stage.html'), '<html>base-1.0.3</html>', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'public', 'mobile-play.html'), '<html>mobile</html>', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'public', 'runtime', 'wing-sdk.mjs'), 'export const v = 1;\n', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'dist', 'index.html'), '<html>ui-1.0.3</html>', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'dist', 'assets', 'app.js'), 'console.log("1.0.3");\n', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'bin', 'egret-wing.mjs'), '// entry\n', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'server', 'index.mjs'), 'export const slotVer = "1.0.3";\n', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'games', 'starforge-td', 'heavy.glb'), 'GLB-HEAVY-MEDIA', 'utf8');
+  fs.writeFileSync(path.join(baseInstallDir, 'node_modules', 'dummy-pkg', 'index.js'), 'export default 42;\n', 'utf8');
+
+  const publisherKey = generateOtaSigningKeyPair();
+  const wrongKey = generateOtaSigningKeyPair();
+
+  // Verify `packAppLayerHotUpdate` packs lightweight app-layer (<5MB) and excludes heavy games/node_modules!
+  const packed = packAppLayerHotUpdate(baseInstallDir, {
+    version: '1.1.0',
+    privateKeyPem: publisherKey.privateKeyPem,
+    notes: '轻量应用层热更新验证'
+  });
+  assert.equal(verifySignedOtaManifest(packed.manifest, [publisherKey.publicKeyPem]).ok, true);
+  assert.equal(verifySignedOtaManifest(packed.manifest, [wrongKey.publicKeyPem]).ok, false);
+  assert.equal(
+    packed.manifest.files.some(f => f.path.startsWith('games/') || f.path.startsWith('node_modules/')),
+    false
+  );
+
+  // Build signed v1.1.0 update bundle and tampered ZIP
+  const signed110 = buildSignedHotUpdateBundle(
+    {
+      'package.json': JSON.stringify({ name: '@egret/wing', version: '1.1.0', type: 'module' }, null, 2) + '\n',
+      'server/index.mjs': 'export const slotVer = "1.1.0";\n',
+      'dist/index.html': '<html>ui-1.1.0-hotpatched</html>'
+    },
+    {
+      version: '1.1.0',
+      channel: 'stable',
+      notes: '增量修复与视觉升级',
+      nodeEngine: process.versions.node,
+      privateKeyPem: publisherKey.privateKeyPem
+    }
+  );
+
+  let corruptZipMode = false;
+  const feedServer = http.createServer((req, res) => {
+    const addr = feedServer.address();
+    if (req.url === '/wing-ota.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          ...signed110.manifest,
+          patchUrl: `http://127.0.0.1:${addr.port}/EgretWing-OTA-1.1.0.zip`
+        })
+      );
+      return;
+    }
+    if (req.url === '/tampered-sig.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          ...signed110.manifest,
+          notes: '攻击者篡改了未签名覆盖外的版本或哈希',
+          version: '9.9.9',
+          patchUrl: `http://127.0.0.1:${addr.port}/EgretWing-OTA-1.1.0.zip`
+        })
+      );
+      return;
+    }
+    if (req.url === '/EgretWing-OTA-1.1.0.zip') {
+      res.writeHead(200, { 'Content-Type': 'application/zip' });
+      if (corruptZipMode) {
+        const bad = Buffer.from(signed110.zipBuffer);
+        bad[bad.length - 1] ^= 0xff;
+        res.end(bad);
+      } else {
+        res.end(signed110.zipBuffer);
+      }
+      return;
+    }
+    if (req.url === '/@egret/wing') {
+      // Build a minimal USTAR tar.gz representing an official npm registry tarball for v1.2.0
+      const makeTarBlock = (fileName, contentStr) => {
+        const body = Buffer.from(contentStr, 'utf8');
+        const hdr = Buffer.alloc(512, 0);
+        hdr.write(`package/${fileName}`, 0, 'utf8');
+        hdr.write('0000644\0', 100, 'ascii');
+        hdr.write('0000000\0', 108, 'ascii');
+        hdr.write('0000000\0', 116, 'ascii');
+        hdr.write(body.length.toString(8).padStart(11, '0') + '\0', 124, 'ascii');
+        hdr.write(
+          Math.floor(Date.now() / 1000)
+            .toString(8)
+            .padStart(11, '0') + '\0',
+          136,
+          'ascii'
+        );
+        hdr.fill(0x20, 148, 156);
+        hdr[156] = 48; // '0' normal file
+        hdr.write('ustar\0', 257, 'ascii');
+        hdr.write('00', 263, 'ascii');
+        let sum = 0;
+        for (let i = 0; i < 512; i++) sum += hdr[i];
+        hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'ascii');
+        const pad = Buffer.alloc((512 - (body.length % 512)) % 512, 0);
+        return Buffer.concat([hdr, body, pad]);
+      };
+      const tarBuf = Buffer.concat([
+        makeTarBlock('package.json', JSON.stringify({ name: '@egret/wing', version: '1.2.0', type: 'module' })),
+        makeTarBlock('server/index.mjs', 'export const slotVer = "1.2.0";\n'),
+        makeTarBlock('games/starforge-td/ignored.glb', 'SHOULD-BE-SKIPPED-BY-APP-EXTRACTOR'),
+        Buffer.alloc(1024, 0)
+      ]);
+      const tgz = zlib.gzipSync(tarBuf);
+      feedServer._tgz = tgz;
+      const integrity = 'sha512-' + crypto.createHash('sha512').update(tgz).digest('base64');
+      const shasum = crypto.createHash('sha1').update(tgz).digest('hex');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          'dist-tags': { latest: '1.2.0' },
+          versions: {
+            '1.2.0': {
+              version: '1.2.0',
+              engines: { node: process.versions.node },
+              dist: {
+                tarball: `http://127.0.0.1:${addr.port}/wing-1.2.0.tgz`,
+                integrity,
+                shasum,
+                unpackedSize: tarBuf.length
+              }
+            }
+          }
+        })
+      );
+      return;
+    }
+    if (req.url === '/wing-1.2.0.tgz') {
+      res.writeHead(200, { 'Content-Type': 'application/gzip' });
+      res.end(feedServer._tgz);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(r => feedServer.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise(r => feedServer.close(r)));
+  const feedOrigin = `http://127.0.0.1:${feedServer.address().port}`;
+
+  const app = await createWingServer({
+    port: 0,
+    gamesRoot: path.join(ROOT_DIR, 'games'),
+    homeDir,
+    baseRootDir: baseInstallDir,
+    trustedPublicKeys: [publisherKey.publicKeyPem],
+    trustedNpmOrigins: [feedOrigin]
+  });
+  t.after(() => app.close());
+
+  // 1. Tampered manifest signature must be rejected and keep write capability locked
+  const tamperedCheck = await (
+    await fetch(`${app.url}/api/desktop/check-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customFeedUrl: `${feedOrigin}/tampered-sig.json` })
+    })
+  ).json();
+  assert.equal(tamperedCheck.signatureVerified, false);
+  assert.equal(tamperedCheck.patchUrl, '');
+  const tamperedApply = await fetch(`${app.url}/api/desktop/apply-update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetVersion: '9.9.9' })
+  });
+  assert.equal(tamperedApply.status, 403);
+
+  // 2. Valid Ed25519 signature unlocks apply, and corrupted ZIP bytes are rejected before touching slots
+  const validCheck = await (
+    await fetch(`${app.url}/api/desktop/check-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customFeedUrl: `${feedOrigin}/wing-ota.json` })
+    })
+  ).json();
+  assert.equal(validCheck.signatureVerified, true);
+  assert.equal(validCheck.latestVersion, '1.1.0');
+  assert.ok(validCheck.patchUrl.endsWith('/EgretWing-OTA-1.1.0.zip'));
+
+  corruptZipMode = true;
+  const corruptApply = await fetch(`${app.url}/api/desktop/apply-update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedSha256: signed110.sha256, targetVersion: '1.1.0' })
+  });
+  assert.equal(corruptApply.status, 400);
+  assert.match((await corruptApply.json()).error, /SHA-256/);
+  corruptZipMode = false;
+
+  // 3. Apply clean signed v1.1.0 OTA slot -> immutable base stays untouched, junctions share heavy assets!
+  const cleanApply = await (
+    await fetch(`${app.url}/api/desktop/apply-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedSha256: signed110.sha256, targetVersion: '1.1.0' })
+    })
+  ).json();
+  assert.equal(cleanApply.ok, true);
+  assert.equal(cleanApply.installedVersion, '1.1.0');
+  assert.equal(cleanApply.restartRequired, true);
+  assert.equal(fs.readFileSync(path.join(baseInstallDir, 'dist', 'index.html'), 'utf8'), '<html>ui-1.0.3</html>');
+
+  const slot110Dir = path.join(homeDir, 'ota', 'slots', '1.1.0');
+  assert.equal(
+    fs.readFileSync(path.join(slot110Dir, 'dist', 'index.html'), 'utf8'),
+    '<html>ui-1.1.0-hotpatched</html>'
+  );
+  assert.equal(fs.readFileSync(path.join(slot110Dir, 'games', 'starforge-td', 'heavy.glb'), 'utf8'), 'GLB-HEAVY-MEDIA');
+  assert.equal(
+    fs.readFileSync(path.join(slot110Dir, 'node_modules', 'dummy-pkg', 'index.js'), 'utf8'),
+    'export default 42;\n'
+  );
+
+  // 4. Trampoline boot resolver picks slot 1.1.0 (trial attempt 1 -> 2 -> auto-rollback on 3rd unverified boot!)
+  const boot1 = resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir });
+  assert.equal(boot1.isOtaSlot, true);
+  assert.equal(path.resolve(boot1.activeRootDir), path.resolve(slot110Dir));
+
+  const boot2 = resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir });
+  assert.equal(boot2.isOtaSlot, true);
+
+  // Third boot without `markBootVerified()` triggers automatic health-gate rollback to factory base!
+  const boot3 = resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir });
+  assert.equal(boot3.isOtaSlot, false);
+  assert.equal(path.resolve(boot3.activeRootDir), path.resolve(baseInstallDir));
+  assert.match(boot3.autoRolledBack.reason, /自动回滚/);
+
+  // 5.Trusted npm registry SHA-512 tarball hot-update (v1.2.0) + manual rollback
+  const npmCheck = await (
+    await fetch(`${app.url}/api/desktop/check-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customFeedUrl: `${feedOrigin}/@egret/wing` })
+    })
+  ).json();
+  assert.equal(npmCheck.signatureVerified, true);
+  assert.equal(npmCheck.latestVersion, '1.2.0');
+
+  const npmApply = await (
+    await fetch(`${app.url}/api/desktop/apply-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetVersion: '1.2.0' })
+    })
+  ).json();
+  assert.equal(npmApply.ok, true);
+  assert.equal(npmApply.installedVersion, '1.2.0');
+  const slot120Dir = path.join(homeDir, 'ota', 'slots', '1.2.0');
+  assert.equal(fs.existsSync(path.join(slot120Dir, 'games', 'starforge-td', 'ignored.glb')), false);
+  assert.equal(fs.readFileSync(path.join(slot120Dir, 'games', 'starforge-td', 'heavy.glb'), 'utf8'), 'GLB-HEAVY-MEDIA');
+
+  // Direct boot failure rollback helper immediately restores factory base
+  const fallbackDir = recordBootFailureAndRollback({
+    baseRootDir: baseInstallDir,
+    homeDir,
+    error: new Error('Simulated syntax crash')
+  });
+  assert.equal(path.resolve(fallbackDir), path.resolve(baseInstallDir));
+
+  // Re-apply v1.2.0 and test explicit `/api/desktop/rollback-update` route
+  await fetch(`${app.url}/api/desktop/check-update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customFeedUrl: `${feedOrigin}/@egret/wing` })
+  });
+  await fetch(`${app.url}/api/desktop/apply-update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetVersion: '1.2.0' })
+  });
+  const manualRb = await (
+    await fetch(`${app.url}/api/desktop/rollback-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    })
+  ).json();
+  assert.equal(manualRb.ok, true);
+  assert.equal(manualRb.restoredVersion, '1.0.3');
+  assert.equal(manualRb.restoredToFactoryBase, true);
+});

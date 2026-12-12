@@ -9,15 +9,28 @@ const TAU=Math.PI*2;
 // Geometry batches use linear vertex colours. Play's lamp and look colours use sRGB.
 function rgb(n:number):V {return [16,8,0].map(s=>{const c=(n>>s&255)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;}) as V;}
 class PaintMesh {
-  vertices:number[]=[];colors:number[]=[];
-  vertex(v:V,c:number){this.vertices.push(...v);this.colors.push(...rgb(c));}
-  triangle(a:V,b:V,c:V,color:number){this.vertex(a,color);this.vertex(b,color);this.vertex(c,color);}
+  vertices:number[]=[];normals:number[]=[];colors:number[]=[];
+  private pushTri(a:V,b:V,c:V,ca:number,cb:number,cc:number){
+    let ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+    let vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    if(ny<-1e-5 && Math.abs(ny)>=Math.hypot(nx,nz)*.35){
+      const tb=b;b=c;c=tb;const tcb=cb;cb=cc;cc=tcb;
+      nx=-nx;ny=-ny;nz=-nz;
+    }
+    const l=Math.hypot(nx,ny,nz)||1;
+    nx/=l;ny/=l;nz/=l;
+    for(const [v,col] of [[a,ca],[b,cb],[c,cc]] as const){
+      this.vertices.push(...v);this.normals.push(nx,ny,nz);this.colors.push(...rgb(col));
+    }
+  }
+  triangle(a:V,b:V,c:V,color:number){this.pushTri(a,b,c,color,color,color);}
   quad(a:V,b:V,c:V,d:V,color:number,end=color){
-    this.vertex(a,color);this.vertex(b,color);this.vertex(c,end);this.vertex(a,color);this.vertex(c,end);this.vertex(d,end);
+    this.pushTri(a,b,c,color,color,end);this.pushTri(a,c,d,color,end,end);
   }
   object(lit=false){
-    const geo=createGeometry3D({positions:this.vertices,colors:this.colors});
-    const material=lit?createStandardMaterial3D({vertexColors:true,roughness:.88,side:'double'}):
+    const geo=createGeometry3D(lit?{positions:this.vertices,normals:this.normals,colors:this.colors}:{positions:this.vertices,colors:this.colors});
+    const material=lit?createStandardMaterial3D({vertexColors:true,roughness:.86,metallic:.02,side:'double'}):
       createUnlitMaterial3D({vertexColors:true,side:'double',fog:false,toneMapped:false});
     const mesh=new Mesh3D(geo,material);mesh.receiveShadow=lit;mesh.castShadow=false;
     return {mesh,dispose(){geo.dispose();material.dispose();}};
@@ -28,7 +41,7 @@ function sunsetBearing(course:Course){
   const f=featuresFor(course),lip=sampleLake(course,f.ramp),nose=sampleLake(course,f.landingStart);
   return Math.atan2(lip.x-nose.x,nose.z-lip.z)+.73;
 }
-function paintSky(course:Course){
+export function paintSky(course:Course){
   const paint=new PaintMesh(), n=104;
   const gradient:[number,number][]=[[-45,0xffda91],[0,0xffcf70],[28,0xffb34c],[64,0xfc913b],[115,0xf88937],[185,0xd36a38],[355,0x514b50]];
   for(let i=0;i<n;i++){
@@ -335,7 +348,7 @@ function roadMesh(course:Course){
   // Full submersion before the first racer enters the final lap, including on high courses.
   let highest=lakeLevelY;
   for(let i=1;i<lift.vertices.length;i+=3)highest=Math.max(highest,lift.vertices[i]);
-  return {road:road.object(),lift:lift.object(),travel:highest-lakeLevelY+2.3};
+  return {road:road.object(true),lift:lift.object(true),travel:highest-lakeLevelY+2.3};
 }
 /** 道面、坡岸和物理接触面共用同一条重采样中心线，铺石转折与实际过弯位置一致。 */
 export function createLandscape(game:Play3DGame,course:Course){
@@ -381,19 +394,20 @@ export function createLandscape(game:Play3DGame,course:Course){
   mirrorMaterial.reflectionStrength=.76;
   water.setPosition(0,lakeLevelY,0);game.scene.addChild(water);
   // A low irregular island follows the outside edge of the main route. The infield remains open lake.
-  const field=new HeightField3D({columns:49,rows:49,width:330,depth:330,sample:shoreHeightSampler(course)});
+  const field=new HeightField3D({columns:129,rows:129,width:330,depth:330,sample:shoreHeightSampler(course)});
   // Sandy shingle around the waterline grades into the deep reed colours of the terraces.
-  const terrainMaterial=createStandardMaterial3D({vertexColors:true,roughness:1});
-  const shingle=rgb(0xb37e52),reed=rgb(0x295461),heath=rgb(0x173942),sunlitRock=rgb(0xbe8355);
-  const land=createTerrain3D(field,terrainMaterial,{levels:2,chunkCells:16,skirtDepth:.6,
+  const terrainMaterial=createStandardMaterial3D({vertexColors:true,roughness:.94});
+  const shingle=rgb(0xba8558),reed=rgb(0x2d5b66),heath=rgb(0x1b3f49),sunlitRock=rgb(0xc88d5d);
+  const land=createTerrain3D(field,terrainMaterial,{levels:2,chunkCells:32,lodDistance:175,skirtDepth:1.8,
     colorAt(h,slope,x,z,out){
-      const shore=Math.max(0,Math.min(1,(h+1.8)/2.8)), band=.5+.5*Math.sin(x*.085+z*.104+.6*Math.sin(z*.064));
-      const ledge=shore*Math.min(.75,Math.max(0,slope-.12)*2)*Math.max(0,band*2-1);
+      const shore=Math.max(0,Math.min(1,(h+1.6)/3.2)), band=.5+.5*Math.sin(x*.075+z*.092+.6*Math.sin(z*.058));
+      const ledge=shore*Math.min(.68,Math.max(0,slope-.16)*1.8)*Math.max(0,band*1.8-.8);
       for(let i=0;i<3;i++){
         const bank=shingle[i]!*(1-shore)+(reed[i]!*band+heath[i]!*(1-band))*shore;
         out[i]=bank*(1-ledge)+sunlitRock[i]!*ledge;
       }
     }});
+  land.receiveShadow=true;
   game.scene.addChild(land);
   let reflectionFrame=0;
   return {

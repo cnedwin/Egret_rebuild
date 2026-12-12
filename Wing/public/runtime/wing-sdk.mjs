@@ -3143,17 +3143,19 @@ function createWingController(mode, initialConfig, kit = null) {
     const ph = holder.placeholder;
     if (!ph || ph.removed) return;
     const model = holder.model && !holder.model.removed ? holder.model : null;
+    const hideStandIn = Boolean(model || holder.loadingModel);
     if (!holder.ownsVisibility) {
-      ph.visible = !model;
+      ph.visible = !hideStandIn;
       return;
     }
-    ph.node.visible = holder.shown && !model;
+    ph.node.visible = holder.shown && !hideStandIn;
     if (model) model.visible = holder.shown;
   }
 
   /** Takes a slot's model out of the world and releases what it loaded; the stand-in shows again. */
   function clearSlotModel(holder) {
     const g = runtime.rawGame;
+    holder.loadingModel = false;
     if (holder.model) {
       try {
         g?.remove(holder.model);
@@ -3397,21 +3399,33 @@ function createWingController(mode, initialConfig, kit = null) {
   function holdModel(url) {
     let entry = loadedModels.get(url);
     if (!entry) {
-      entry = { url, users: 0, loading: runtime.loadGltf(url) };
+      const loading = runtime.loadGltf(url);
+      entry = { url, users: 0, resolved: null, loading };
       loadedModels.set(url, entry);
       const made = entry;
-      entry.loading.catch(() => {
-        if (loadedModels.get(url) === made) loadedModels.delete(url);
-      });
+      loading.then(
+        asset => {
+          if (loadedModels.get(url) === made) made.resolved = asset;
+        },
+        () => {
+          if (loadedModels.get(url) === made) loadedModels.delete(url);
+        }
+      );
     }
     entry.users++;
     return entry;
   }
 
-  /** Lets go of a hold on a loaded model; the last to let go releases its geometries, materials and textures. */
-  function releaseModel(entry) {
-    if (--entry.users > 0) return;
+  function isSlotStillReferencingUrl(url) {
+    for (const val of Object.values(slots)) {
+      if (val === url) return true;
+    }
+    return false;
+  }
+
+  function disposeModelEntry(entry) {
     if (loadedModels.get(entry.url) === entry) loadedModels.delete(entry.url);
+    entry.resolved = null;
     entry.loading.then(
       asset => {
         try {
@@ -3420,6 +3434,22 @@ function createWingController(mode, initialConfig, kit = null) {
       },
       () => {}
     );
+  }
+
+  /** Lets go of a hold on a loaded model; active slot models stay warm across scene switches until replaced or torn down. */
+  function releaseModel(entry, force = false) {
+    if (--entry.users > 0 && !force) return;
+    entry.users = Math.max(0, entry.users);
+    if (!force && isSlotStillReferencingUrl(entry.url)) return;
+    disposeModelEntry(entry);
+  }
+
+  function pruneUnreferencedLoadedModels(forceAll = false) {
+    for (const entry of [...loadedModels.values()]) {
+      if (forceAll || (entry.users <= 0 && !isSlotStillReferencingUrl(entry.url))) {
+        disposeModelEntry(entry);
+      }
+    }
   }
 
   /** A thing's scale along one axis: its own, or the one it has along all three. */
@@ -3482,8 +3512,13 @@ function createWingController(mode, initialConfig, kit = null) {
     try {
       // The stand-in holds the load from now on: a newer file or its leaving lets it go.
       holder.asset = holdModel(url);
-      const asset = await holder.asset.loading;
+      if (!holder.asset.resolved) {
+        holder.loadingModel = true;
+        drawStandIn(holder);
+      }
+      const asset = holder.asset.resolved || (await holder.asset.loading);
       if (ticket !== holder.ticket) return false;
+      holder.loadingModel = false;
       if (holder.placeholder.removed) {
         clearSlotModel(holder);
         return false;
@@ -3576,6 +3611,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const shown = standIns();
     const before = new Map(shown.map(([id]) => [id, slotFile(id, true)]));
     slots[slotId] = url;
+    pruneUnreferencedLoadedModels(false);
     const changed = shown.filter(([id]) => id === slotId || slotFile(id, true) !== before.get(id));
     if (!changed.length || !runtime.rawGame) return;
     const placed = await Promise.all(
@@ -4123,6 +4159,7 @@ function createWingController(mode, initialConfig, kit = null) {
         placeholder,
         // The game's own model, built in code, rather than Wing's plain box of the slot's size.
         built: Boolean(opts.fallback),
+        loadingModel: false,
         model: null,
         asset: null,
         fit: 1,
@@ -5117,7 +5154,12 @@ function createWingController(mode, initialConfig, kit = null) {
     // The game torn down ends the line being said, as a restart does; its scope lasts as long as the whole game.
     if (!linesEndWith.has(rawGame) && typeof rawGame.scope?.use === 'function') {
       try {
-        rawGame.scope.use({ dispose: endLine });
+        rawGame.scope.use({
+          dispose: () => {
+            endLine();
+            pruneUnreferencedLoadedModels(true);
+          }
+        });
         linesEndWith.add(rawGame);
       } catch {}
     }

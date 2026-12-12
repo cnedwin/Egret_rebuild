@@ -53,7 +53,7 @@ export function browserEnvironment(view, backend, fit) {
     isMobile,
     os,
     language: typeof nav?.language === 'string' && nav.language ? nav.language : 'zh-CN',
-    engineVersion: '7.0.6',
+    engineVersion: '7.2.2',
     supportVersion: 'Unknown',
     boundingClientWidth: view?.innerWidth ?? 0,
     boundingClientHeight: view?.innerHeight ?? 0,
@@ -70,7 +70,7 @@ export function androidEnvironment(logger) {
     isMobile: true,
     os: 'Android',
     language: 'zh-CN',
-    engineVersion: '7.0.6',
+    engineVersion: '7.2.2',
     supportVersion: 'Unknown',
     boundingClientWidth: 0,
     boundingClientHeight: 0,
@@ -79,17 +79,31 @@ export function androidEnvironment(logger) {
   };
 }
 
+const validScaleModes = new Set(Object.values(StageScaleMode));
+
 export function stagePolicy(scope, environment, property, value) {
   if (scope.signal.aborted)
     throw Object.assign(new Error('Legacy binding is closed.'), { code: 'LEGACY_BINDINGS_CLOSED' });
-  const current = property === 'orientation' ? 'auto' : environment?.scaleMode;
-  if (arguments.length === 4 && current !== value)
-    throw Object.assign(
-      new Error(
-        'The mounted game owns its screen policy. Recreate the view with the new fit or use the native Activity.'
-      ),
-      { code: 'LEGACY_SCREEN_POLICY_FIXED' }
-    );
+  const current = property === 'orientation' ? (environment?.orientation ?? 'auto') : environment?.scaleMode;
+  if (arguments.length === 4) {
+    if (property === 'scaleMode') {
+      const normalized = Object.hasOwn(classicFit, value) ? classicFit[value] : value;
+      if (normalized === current) return current;
+      if (validScaleModes.has(normalized)) {
+        if (environment && typeof environment === 'object') {
+          environment.scaleMode = normalized;
+        }
+        return normalized;
+      }
+    }
+    if (current !== value)
+      throw Object.assign(
+        new Error(
+          'The mounted game owns its screen policy. Recreate the view with the new fit or use the native Activity.'
+        ),
+        { code: 'LEGACY_SCREEN_POLICY_FIXED' }
+      );
+  }
   return current;
 }
 

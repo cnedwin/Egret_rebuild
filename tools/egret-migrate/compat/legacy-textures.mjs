@@ -62,6 +62,112 @@ function copyGrid(grid) {
   return Object.freeze({ x: grid.x, y: grid.y, width: grid.width, height: grid.height });
 }
 
+const MAX_SHEET_CHUNK_FRAMES = 1024;
+const MAX_SHEET_CHUNK_NAME_CHARS = 30000;
+
+/**
+ * Splits large sprite sheets (> 1024 frames or > 30,000 UTF-16 name characters) across multiple
+ * underlying engine SpriteSheets while exposing a single unified SpriteSheet facade.
+ */
+export function createChunkedSpriteSheet(sdk, lease, frames, profile) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return sdk.createSpriteSheet(lease, frames, profile);
+  }
+  let totalChars = 0;
+  let allStringNames = true;
+  for (let i = 0; i < frames.length; i++) {
+    const item = frames[i];
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string') {
+      allStringNames = false;
+      break;
+    }
+    totalChars += item.name.length;
+  }
+  if (allStringNames && frames.length <= MAX_SHEET_CHUNK_FRAMES && totalChars <= MAX_SHEET_CHUNK_NAME_CHARS) {
+    return sdk.createSpriteSheet(lease, frames, profile);
+  }
+  if (!allStringNames) {
+    return sdk.createSpriteSheet(lease, frames.slice(0, MAX_SHEET_CHUNK_FRAMES), profile);
+  }
+  const firstByName = new Map();
+  for (const frame of frames) {
+    if (firstByName.has(frame.name)) {
+      return sdk.createSpriteSheet(lease, [firstByName.get(frame.name), frame], profile);
+    }
+    firstByName.set(frame.name, frame);
+  }
+  const chunks = [];
+  let current = [];
+  let currentChars = 0;
+  for (const frame of frames) {
+    const len = frame.name.length;
+    if (
+      current.length > 0 &&
+      (current.length >= MAX_SHEET_CHUNK_FRAMES || currentChars + len > MAX_SHEET_CHUNK_NAME_CHARS)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentChars = 0;
+    }
+    current.push(frame);
+    currentChars += len;
+  }
+  if (current.length > 0) chunks.push(current);
+  if (chunks.length === 1) {
+    return sdk.createSpriteSheet(lease, chunks[0], profile);
+  }
+  const sheets = [];
+  const ownerByName = new Map();
+  try {
+    for (const chunk of chunks) {
+      const sheet = sdk.createSpriteSheet(lease, chunk, profile);
+      sheets.push(sheet);
+      for (const frame of chunk) ownerByName.set(frame.name, sheet);
+    }
+  } catch (error) {
+    for (const sheet of sheets) {
+      try {
+        sheet.dispose();
+      } catch {
+        // Preserve primary creation failure.
+      }
+    }
+    throw error;
+  }
+  const allNames = Object.freeze(sheets.flatMap(s => s.names));
+  let disposed = false;
+  return Object.freeze({
+    get frameCount() {
+      return allNames.length;
+    },
+    get names() {
+      return allNames;
+    },
+    get atlasWidth() {
+      return sheets[0].atlasWidth;
+    },
+    get atlasHeight() {
+      return sheets[0].atlasHeight;
+    },
+    get isDisposed() {
+      return disposed;
+    },
+    getRegion(name) {
+      const target = typeof name === 'string' ? ownerByName.get(name) : undefined;
+      return (target ?? sheets[0]).getRegion(name);
+    },
+    createBitmap(name) {
+      const target = typeof name === 'string' ? ownerByName.get(name) : undefined;
+      return (target ?? sheets[0]).createBitmap(name);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const sheet of sheets) sheet.dispose();
+    }
+  });
+}
+
 // Every drawable record points into the same lease map used by RES and Bitmap.
 // A cropped Texture holds geometry metadata only. The page owner retires its storage.
 export function createLegacyTextures(sdk, game, entries, HashObject, ports, observe, readField, isContainer) {
@@ -265,6 +371,8 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       return row.frame?.sourceHeight ?? row.data?.height ?? 0;
     }
     dispose() {
+      const entry = entries.get(this);
+      if (entry?.sheet || entry?.tiles) releaseStandalone(entry);
       const row = textureRows.get(this),
         data = row.data;
       row.virtual?.stop();
@@ -479,7 +587,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       const base = textureRows.get(this.#base);
       if (!base?.data || (!base.atlas?.page && !base.surfaceSnapshot && !entries.has(this.#base)))
         throw problem('The source texture is not ready.');
-      if (typeof name !== 'string' || !name || name.length > 256 || this.#owned.size >= 2048)
+      if (typeof name !== 'string' || !name || name.length > 256 || this.#owned.size >= 8192)
         throw problem('Invalid frame name or frame table limit.');
       const original = base.frame;
       const frame = {
@@ -535,6 +643,238 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     if (dataRows.has(value)) return dataRows.get(value)?.lease;
     return undefined;
   }
+  const pagePixelCache = new WeakMap();
+  const standaloneEntries = new WeakMap();
+  const activeStandaloneLeases = new Set();
+  let standaloneAsset;
+  signal.addEventListener(
+    'abort',
+    () => {
+      for (const lease of [...activeStandaloneLeases]) {
+        try {
+          lease.release();
+        } catch {
+          // Scope teardown cleans remaining leases.
+        }
+      }
+      activeStandaloneLeases.clear();
+    },
+    { once: true }
+  );
+  function readPagePixels(imageData) {
+    let pixels = pagePixelCache.get(imageData);
+    if (!pixels) {
+      pixels = sdk.copyImageData2DPixels(imageData);
+      pagePixelCache.set(imageData, pixels);
+    }
+    return pixels;
+  }
+  function buildStandaloneTexture(entry) {
+    if (
+      typeof sdk.copyImageData2DPixels !== 'function' ||
+      typeof sdk.createImageData2D !== 'function' ||
+      typeof sdk.createTexture !== 'function'
+    ) {
+      return null;
+    }
+    if (entry.sheet && entry.page?.value?.imageData && entry.frame) {
+      const frame = entry.frame;
+      const imageData = entry.page.value.imageData;
+      const srcW = imageData.width;
+      const srcH = imageData.height;
+      const w = frame.width;
+      const h = frame.height;
+      const outW = frame.sourceWidth ?? w;
+      const outH = frame.sourceHeight ?? h;
+      const trimX = frame.offsetX ?? 0;
+      const trimY = frame.offsetY ?? 0;
+      const rotated = frame.rotated === true;
+      if (outW <= 0 || outH <= 0 || outW > 4096 || outH > 4096 || outW * outH > 4194304) return null;
+      const src = readPagePixels(imageData);
+      const dst = new Uint8Array(outW * outH * 4);
+      for (let dy = 0; dy < h; dy++) {
+        const dstY = trimY + dy;
+        if (dstY < 0 || dstY >= outH) continue;
+        for (let dx = 0; dx < w; dx++) {
+          const dstX = trimX + dx;
+          if (dstX < 0 || dstX >= outW) continue;
+          const sx = rotated ? frame.x + (h - 1 - dy) : frame.x + dx;
+          const sy = rotated ? frame.y + dx : frame.y + dy;
+          if (sx < 0 || sx >= srcW || sy < 0 || sy >= srcH) continue;
+          const si = (sy * srcW + sx) * 4;
+          const di = (dstY * outW + dstX) * 4;
+          dst[di] = src[si];
+          dst[di + 1] = src[si + 1];
+          dst[di + 2] = src[si + 2];
+          dst[di + 3] = src[si + 3];
+        }
+      }
+      return sdk.createTexture(sdk.createImageData2D({ width: outW, height: outH, pixels: dst }));
+    }
+    if (entry.tiles && entry.width > 0 && entry.height > 0) {
+      const outW = entry.width;
+      const outH = entry.height;
+      if (outW > 4096 || outH > 4096 || outW * outH > 4194304) return null;
+      if (!entry.tiles.every(t => t.lease?.value?.imageData)) return null;
+      const dst = new Uint8Array(outW * outH * 4);
+      for (const tile of entry.tiles) {
+        const img = tile.lease.value.imageData;
+        const src = readPagePixels(img);
+        const srcW = img.width;
+        for (let dy = 0; dy < tile.height; dy++) {
+          const sy = tile.top + dy;
+          const dstY = tile.y + dy;
+          if (sy < 0 || sy >= img.height || dstY < 0 || dstY >= outH) continue;
+          for (let dx = 0; dx < tile.width; dx++) {
+            const sx = tile.left + dx;
+            const dstX = tile.x + dx;
+            if (sx < 0 || sx >= srcW || dstX < 0 || dstX >= outW) continue;
+            const si = (sy * srcW + sx) * 4;
+            const di = (dstY * outW + dstX) * 4;
+            dst[di] = src[si];
+            dst[di + 1] = src[si + 1];
+            dst[di + 2] = src[si + 2];
+            dst[di + 3] = src[si + 3];
+          }
+        }
+      }
+      return sdk.createTexture(sdk.createImageData2D({ width: outW, height: outH, pixels: dst }));
+    }
+    return null;
+  }
+  function standaloneLease(entry) {
+    if (!entry) return { lease: undefined, pending: null };
+    if (!entry.sheet && !entry.tiles) return { lease: entry, pending: null };
+    if (entry.sheet && entry.frame && entry.page?.value) {
+      const f = entry.frame;
+      const pw = entry.page.value.width;
+      const ph = entry.page.value.height;
+      if (
+        !f.rotated &&
+        f.x === 0 &&
+        f.y === 0 &&
+        f.width === pw &&
+        f.height === ph &&
+        (f.offsetX ?? 0) === 0 &&
+        (f.offsetY ?? 0) === 0 &&
+        (f.sourceWidth ?? f.width) === pw &&
+        (f.sourceHeight ?? f.height) === ph
+      ) {
+        return { lease: entry.page, pending: null };
+      }
+    }
+    let record = standaloneEntries.get(entry);
+    if (record) {
+      return { lease: record.lease, pending: record.pending };
+    }
+    if (
+      typeof sdk.createAssetType !== 'function' ||
+      typeof sdk.createAssetRef !== 'function' ||
+      !game.engine?.assets?.register ||
+      !game.engine?.assets?.acquire
+    ) {
+      if (typeof ports.extractSubTexture === 'function') {
+        const task = Promise.resolve()
+          .then(() => ports.extractSubTexture(entry))
+          .then(lease => {
+            if (!lease) {
+              record.pending = null;
+              return null;
+            }
+            if (signal.aborted || record.disposed) {
+              lease.release?.();
+              return null;
+            }
+            record.lease = lease;
+            record.pending = null;
+            activeStandaloneLeases.add(lease);
+            return lease;
+          });
+        record = { lease: undefined, pending: task, disposed: false };
+        standaloneEntries.set(entry, record);
+        return { lease: undefined, pending: task };
+      }
+      return { lease: undefined, pending: null };
+    }
+    const built = buildStandaloneTexture(entry);
+    if (!built) {
+      if (typeof ports.extractSubTexture === 'function') {
+        const task = Promise.resolve()
+          .then(() => ports.extractSubTexture(entry))
+          .then(lease => {
+            if (!lease) {
+              record.pending = null;
+              return null;
+            }
+            if (signal.aborted || record.disposed) {
+              lease.release?.();
+              return null;
+            }
+            record.lease = lease;
+            record.pending = null;
+            activeStandaloneLeases.add(lease);
+            return lease;
+          });
+        record = { lease: undefined, pending: task, disposed: false };
+        standaloneEntries.set(entry, record);
+        return { lease: undefined, pending: task };
+      }
+      return { lease: undefined, pending: null };
+    }
+    if (!standaloneAsset) {
+      const sources = new Map();
+      standaloneAsset = {
+        type: sdk.createAssetType('legacy-standalone-subtexture', sdk.isTexture),
+        sources,
+        serial: 0
+      };
+      game.engine.assets.register(standaloneAsset.type, {
+        async load(ref) {
+          const tex = sources.get(ref.id);
+          sources.delete(ref.id);
+          return tex;
+        },
+        dispose(value) {
+          value.dispose();
+        }
+      });
+    }
+    const id = 'subtex-' + ++standaloneAsset.serial;
+    standaloneAsset.sources.set(id, built);
+    record = { lease: undefined, pending: null, disposed: false };
+    const task = game.engine.assets
+      .acquire(sdk.createAssetRef(standaloneAsset.type, id), { signal })
+      .then(lease => {
+        if (signal.aborted || record.disposed) {
+          lease.release();
+          return null;
+        }
+        record.lease = lease;
+        record.pending = null;
+        activeStandaloneLeases.add(lease);
+        return lease;
+      })
+      .catch(err => {
+        record.pending = null;
+        if (!signal.aborted && !record.disposed) throw err;
+        return null;
+      });
+    record.pending = task;
+    standaloneEntries.set(entry, record);
+    return { lease: undefined, pending: task };
+  }
+  function releaseStandalone(entry) {
+    if (!entry || typeof entry !== 'object') return;
+    const record = standaloneEntries.get(entry);
+    if (!record || record.disposed) return;
+    record.disposed = true;
+    standaloneEntries.delete(entry);
+    if (record.lease) {
+      activeStandaloneLeases.delete(record.lease);
+      record.lease.release?.();
+      record.lease = undefined;
+    }
+  }
   return {
     types: { Texture, BitmapData, SpriteSheet, RenderTexture },
     ownImage(lease) {
@@ -544,7 +884,11 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     },
     adopt,
     leaseOf,
+    standaloneLease,
+    releaseStandalone,
     retire(texture, ownsPage) {
+      const entry = entries.get(texture);
+      if (entry?.sheet || entry?.tiles) releaseStandalone(entry);
       const data = adoptedData.get(texture);
       adoptedData.delete(texture);
       texture.dispose();

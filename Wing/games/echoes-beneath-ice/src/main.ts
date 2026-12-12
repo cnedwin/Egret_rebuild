@@ -4,6 +4,7 @@ import { prepareAudio } from './audio.ts';
 import { loadData } from './data.ts';
 import { phoneTheme,stageScale } from './presentation.ts';
 import { fitWingMenus } from './shellLayout.ts';
+import { preloadCostumes } from './rig.ts';
 import { registerArena } from './scenes/arena.ts';
 import { registerScreens } from './scenes/screens.ts';
 import { report,reset,SAVE_VERSION } from './state.ts';
@@ -12,7 +13,7 @@ import { H,W } from './stage.ts';
 let initialized=false;
 let language='';
 await wingPlay3d({
-  width:W,height:H,background:0x152d3b,pauseButton:{x:910,y:48},
+  width:W,height:H,background:0x182a34,pauseButton:{x:910,y:48},
   async setup(game,wing) {
     if(!initialized){
       loadData(wing);
@@ -24,6 +25,7 @@ await wingPlay3d({
     wing.ui.theme(phoneTheme(stageScale(game)));
     fitWingMenus(game,wing);
     prepareAudio(game,wing,createBrowserAudio);
+    await preloadCostumes([wing.asset('traveller-skin'),wing.asset('keeper-skin')]);
     registerScreens(wing);
     registerArena(wing);
     await wing.scenes.start('title',game);
