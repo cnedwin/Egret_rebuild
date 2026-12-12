@@ -98,6 +98,8 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 The [native quiz](../native/game.mjs) draws four score bars with four touch regions. Complete application login before scene startup. The embedding application supplies the synchronous `globalThis.takeGameLogin()` hook, which returns `{roomId, grant}` for `p1` from memory. The sample assumes the application has already authorized that seat. Package network support and replace both example origins in the code and the [version 2 network profile](../native/network-profile.json). The provider must support HTTPS POST with an authorization header and WSS with redirects rejected.
 
+The optional [cloud save path](../examples/lobby/README.md#cloud-saves) also accepts `{roomId, credential}` from the same hook. The native quiz uses `createNativeGameCloud` with the packaged network to authenticate, restore the `theme` from slot 0, request a quiz host grant and sign out before joining. The theme `星光🌌` changes the first frame's background. No score is restored from player data. The application controls trusted credential storage. The packaging test uses controlled mailboxes, without a physical device.
+
 The following excerpt assumes an Egret `scope` and RSDK `services`. Use the full sample for startup cancellation and cleanup.
 
 ~~~js

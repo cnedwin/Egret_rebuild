@@ -52,16 +52,16 @@ jobs:
           cargo test --locked --features model-http -- --include-ignored
           cargo build --locked --features model-http
           cargo build --locked --features model-http --example lobby
-          cargo test --locked --features model-http --example lobby
+          cargo test --locked --features model-http --example lobby -- --include-ignored
       - name: Check client contracts, game behavior and recovery
         working-directory: GameServer
         run: |
           psql --version
-          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 --allowImportingTsExtensions rules/index.ts client/tests/public-api.mts extensions/*.ts
+          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 --allowImportingTsExtensions rules/index.ts client/tests/public-api.mts client/tests/cloud-api.mts extensions/*.ts
           node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM client/tests/browser-types.mts client/tests/scene-api.mts client/tests/native-api.mts
           EGS_PG_AUDIT=1 EGS_TEST_LOBBY=1 EGS_TEST_MODEL_HTTP=1 node --test client/tests/*.test.mjs rules/tests/*.test.mjs play/tests/*.test.mjs wing/tests/*.test.mjs tests/*.test.mjs
           node --test --test-concurrency=1 tests/browser.mjs wing/tests/browser.mjs client/tests/scene-browser.mjs
-          EGRET_PLAYER_ESBUILD="$PWD/../integrations/node_modules/esbuild" node --test native/native.test.mjs
+          EGS_TEST_LOBBY=1 EGRET_PLAYER_ESBUILD="$PWD/../integrations/node_modules/esbuild" node --test native/native.test.mjs
       - name: Compare TypeScript and Rust WASM
         working-directory: GameServer/compute
         run: |

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -14,9 +14,10 @@ const test = process.env.EGS_TEST_LOBBY === '1' ? nodeTest : nodeTest.skip;
 const lobby = join(dirname(binary), 'examples', process.platform === 'win32' ? 'lobby.exe' : 'lobby');
 const proof = () => randomBytes(32).toString('hex');
 
-async function start(t, upstream) {
+async function start(t, upstream, otherProof) {
   const egs = upstream ?? await startService(t);
   const identities = ['alice', 'bob', 'cam', 'dan'].map(playerId => ({ playerId, credential: proof() }));
+  if (otherProof) identities[0].deviceCredentials = [otherProof];
   const child = spawn(lobby, [], { stdio: ['ignore', 'pipe', 'inherit'], env: {
     PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: egs.admin,
     EGS_LOBBY_IDENTITIES: JSON.stringify(identities), EGS_PORT: new URL(egs.url).port,
@@ -39,6 +40,7 @@ async function start(t, upstream) {
     assert.equal(res.headers.get('cache-control'), 'no-store');
     const body = await res.text();
     assert.ok(!body.includes(egs.admin) && !identities.some(id => body.includes(id.credential)));
+    if (otherProof) assert.ok(!body.includes(otherProof));
     if (res.status !== 200) return assert.equal(body, '');
     const parsed = JSON.parse(body);
     if (route !== 'grant') assert.ok(!body.includes('"grant"'));
@@ -72,6 +74,49 @@ async function start(t, upstream) {
   const sessions = await Promise.all(identities.map((_, i) => login(i)));
   return { post, login, enter, sessions, egs };
 }
+
+test('a second device takes over one lobby identity without enabling storage', { timeout: 10000 }, async t => {
+  const device = proof();
+  const { post, sessions: [first, other] } = await start(t, undefined, device);
+  const { roomId } = await post(first, 'create', { requestId: 'continue' });
+  const next = await post(device, 'login');
+  assert.equal(next.playerId, 'alice');
+  assert.equal(next.rooms[0].roomId, roomId);
+  await post(first, 'grant', { roomId }, 401);
+  await post(other, 'grant', { roomId }, 403);
+  assert.equal((await post(next.session, 'grant', { roomId })).seat, 'p1');
+  await post(next.session, 'readSave', { slot: 0 }, 404);
+  await post(next.session, 'writeSave', { slot: 0, version: '0', data: {} }, 404);
+  await post(next.session, 'logout', { playerId: 'bob' }, 400);
+  assert.deepEqual(await post(next.session, 'logout'), { ok: true });
+  await post(next.session, 'grant', { roomId }, 401);
+  await post(next.session, 'logout', {}, 401);
+  assert.ok((await post(other, 'create', { requestId: 'unrelated' })).roomId);
+});
+
+test('invalid account aliases and partial cloud configuration fail before listening', () => {
+  const admin = proof(), credential = proof(), alias = proof();
+  const alice = { playerId: 'alice', credential, deviceCredentials: [alias] };
+  const basic = { playerId: 'alice', credential };
+  const db = 'postgresql://127.0.0.1:1/unused';
+  for (const [accounts, config] of [
+    [[alice, { playerId: 'bob', credential: alias }]],
+    [[alice, { playerId: alias, credential: proof() }]],
+    [[{ ...alice, deviceCredentials: [credential] }]],
+    [[{ ...alice, deviceCredentials: [admin] }]],
+    [[{ ...alice, deviceCredentials: Array.from({ length: 8 }, proof) }]],
+    [[basic], { EGS_LOBBY_NAMESPACE: 'demo' }],
+    [[basic], { EGS_LOBBY_DATABASE_URL: db }]
+  ]) {
+    const result = spawnSync(lobby, [], { timeout: 2500, encoding: 'utf8', env: {
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: admin,
+      EGS_PORT: '1', EGS_LOBBY_IDENTITIES: JSON.stringify(accounts), ...config
+    } });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    for (const value of [admin, alias, credential, db]) assert.ok(!result.stderr.includes(value));
+  }
+});
 
 test('lobby keeps identity and authority separate and reads only committed spectator fields',
   { timeout: 20000 }, async t => {

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/cloud-native.d.mts",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud-native.d.mts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/cloud-native.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud-native.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/cloud.d.mts",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud.d.mts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/cloud.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/tests/cloud-api.mts",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud-api.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/cloud-native.test.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud-native.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/cloud.test.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/saves.rs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (saves.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/cloud-fixture.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud-fixture.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/cloud.test.mjs",
+      "originRole": "First-party Egret Game Server optional lobby and cloud save support (cloud.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
