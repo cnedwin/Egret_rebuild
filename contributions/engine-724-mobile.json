@@ -36,6 +36,10 @@
     {
       "path": "changes/world3d-724-contact-animation.json",
       "originRole": "First-party work. Bilingual changes for ground contact rendering and layered actions. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0."
+    },
+    {
+      "path": ".github/workflows/browser-pixels.yml",
+      "originRole": "First-party work. On-demand Windows pixel acceptance using the standard browser gate and isolated test dependencies. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": []
