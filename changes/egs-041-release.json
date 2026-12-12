@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Game Server 0.4.1",
+    "body": "Build the source kit, CLI and Egret 7 client from one commit. The CLI compiles the Rust server on demand. Both package pairs support clean installs and two-game checks. Back up PostgreSQL before moving 0.3 rooms to 0.4."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.4.1",
+    "body": "从同一提交生成源码套件、CLI 和白鹭 7 客户端。CLI 按需编译 Rust 服务端。两套分发包均支持空目录安装和两局对战验证。将 0.3 房间迁移至 0.4 前请先备份 PostgreSQL。"
+  }
+}

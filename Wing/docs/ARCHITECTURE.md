@@ -92,7 +92,7 @@ Wing/
 │   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
 ├── games/                        # 5 read-only protected official showcase projects
-├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.2): files, declarations, llms.txt
+├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.3): files, declarations, llms.txt
 ├── desktop/
 │   ├── win32/                    # Native Win64 launcher (EgretWingLauncher.cs) & Setup (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)
@@ -118,7 +118,7 @@ Wing/
    - `atlas-baker.mjs` pre-bakes all SVGs into `atlas-0.png` + `atlas-0.json` so zero `.svg` files remain in `subpackages/assets/`.
 3. **Zero-Environment Desktop Packaging & Safe OTA Updates**:
    - `desktop/win32/EgretWingLauncher.cs` supervises the bundled `runtime/node.exe` sidecar and restarts it within `<0.6s` on unexpected termination.
-   - Update discovery is read-only. The local service refuses online apply and rollback writes while trusted publisher signing is unavailable. Offline fixtures exercise digest verification and rollback.
+   - Wing checks the trusted npm registry origin, `@egret/wing` identity, version and SHA-512 before extracting the package. The full archive includes template media and must be smaller than 256,000,000 bytes, with at most 320 MiB after decompression. Incremental ZIPs retain their 48 MiB download cap and require a trusted Ed25519 manifest signature and SHA-256 verification. Each version runs in its own user-space slot, preserving the base installation and personal projects. After two unconfirmed trial boots, the next launch rolls back. Set `EGRET_WING_DISABLE_OTA=1` to disable application and rollback of updates.
 
 ---
 
@@ -138,7 +138,7 @@ Wing/
 | Modular TS | `GET/POST /api/projects/:id/files`, `POST /api/projects/:id/upgrade-modular` | Edit TypeScript modules with syntax guard & live transpilation |
 | Assets & Atlas | `POST /api/projects/:id/assets/import`, `POST /api/projects/:id/bake-atlas` | Import PNG/MP3/Spine 4.x assets & bake PNG texture atlases |
 | Mini-Game QA | `POST /api/projects/:id/verify-weapp`, `GET /api/devtools/status`, `launch-devtools` | Run isolated JSVM boot verification & launch local DevTools |
-| Desktop & OTA | `GET /api/desktop/status`, `POST /api/desktop/pick-folder`, `check-update` | Native dialogs, watchdog status and read-only update discovery |
+| Desktop & OTA | `GET /api/desktop/status`, `POST /api/desktop/pick-folder`, `check-update`, `apply-update`, `rollback-update` | Native dialogs, watchdog status, discovery, verified updates and rollback |
 | MCP | `POST /mcp` | Streamable HTTP JSON-RPC MCP endpoint |
 
 ---

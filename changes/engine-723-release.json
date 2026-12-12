@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Engine 7.2.3",
+    "body": "Scroll thumbs follow transformed tracks. Orbit controls ignore extra touches and restore touch handling on disposal. World3D views advance visible GPU emitters, with Play weather stepping on gameplay time."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.2.3",
+    "body": "滚动条滑块按变换后的轨道拖动。轨道控制器忽略多余触点，销毁时恢复触摸设置。World3D 视图自动推进可见 GPU 粒子，Play 天气跟随游戏时钟。"
+  }
+}

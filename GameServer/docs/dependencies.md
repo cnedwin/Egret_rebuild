@@ -2,7 +2,7 @@
 
 English | [简体中文](dependencies.zh-CN.md) · [Project](../README.md) · [Models and WebAssembly](compute-and-models.md)
 
-**Source review on 12 December 2026.** The two first-party crates are `egret-game-server` 0.4.0-beta.1 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules have no npm dependencies.
+**Source review on 13 December 2026.** The two first-party crates are `egret-game-server` 0.4.1 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules and the CLI launcher have no npm dependencies. The separate EGS client package uses `@egret/engine` 7.2.3.
 
 ## Rust packages
 
@@ -10,11 +10,11 @@ The optional `model-http` feature also enables `serde_json/float_roundtrip` for 
 
 The inventory covers [the server manifest](../Cargo.toml) with [its lockfile](../Cargo.lock) and [the optional compute manifest](../compute/Cargo.toml) with [its lockfile](../compute/Cargo.lock). The server starts a Node.js worker. The separate compute host uses Wasmtime. The example [WebAssembly guest](../compute/guest.rs) builds directly with `rustc` using `core` and has no Cargo dependencies of its own.
 
-The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 13 direct and 146 transitive dependencies, or 159 external package IDs. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,725,536-byte executable by default and an 8,977,456-byte executable with `--features model-http`. The default executable was 36.22% smaller in this local build.
+The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 13 direct and 146 transitive dependencies, or 159 external package IDs. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,745,552-byte executable by default and an 9,020,672-byte executable with `--features model-http`. The default executable was 36.31% smaller in this local build.
 
 | Scope | Direct | Transitive | Total external package IDs | Lockfile SHA-256 |
 | --- | ---: | ---: | ---: | --- |
-| Server | 14 | 208 | 222 | `cf6dbd05cd9b4e6d987bf14cc5e724ff486910577102cf074239fbfa5383e171` |
+| Server | 14 | 208 | 222 | `bed257782febb6c67d07be81a54622606e7abc9d67b446b28c0212db070603f7` |
 | Compute | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
 
 All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 15 distinct direct dependencies also had license files in the downloaded source.
@@ -83,7 +83,7 @@ A recursive filename check for `LICENSE`, `LICENCE`, `COPYING`, `NOTICE`, `COPYR
 ## Client SDK and existing packages
 
 - The [client adapter](../client/engine.mjs) imports the public [`@egret/engine`](../../packages/engine/package.json) entry. This workspace uses private version `0.0.0` for that package, [`@egret/runtime`](../../packages/runtime/package.json) and [`@egret/contracts`](../../packages/contracts/package.json). The repository’s [Apache-2.0 license](../../LICENSE) covers the first-party code.
-- For the stock project, [the asset collector](../src/project.rs) serves the ES module from Wing’s [`@egret/2d` 7.2.2](../../Wing/vendor/egret2d/package.json), Apache-2.0, as `client/engine.mjs`. The [studio record](../../Wing/vendor/studio-engine.json) identifies source commit `a435f715473fed83d0d019b8b3e79f7bc1b3fb33` and [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md) (MIT) as its bundler. The actual module SHA-256 matched `5c8043434e4bba450c1fcfd0fcb33dc063d6a9bdb9ec0c19a3b8712cbf5fae6b`. This review checked the existing bundle without rebuilding the release.
+- For the stock project, [the asset collector](../src/project.rs) serves the ES module from Wing’s [`@egret/2d` 7.2.3](../../Wing/vendor/egret2d/package.json), Apache-2.0, as `client/engine.mjs`. The [studio record](../../Wing/vendor/studio-engine.json) identifies source commit `93a54abf3f71eff4d2aaa33be1959139d93105f6` and [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md) (MIT) as its bundler. The actual module SHA-256 matched `b8763915118fd58394c8848106867c3d3da5c1270734bdf9b9fab61a8fcba8be`. The review compared the bundled module with the [7.2.3 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3).
 - The 2D module includes [robust-predicates 3.0.3](https://github.com/mourner/robust-predicates) under the [Unlicense](../../third-party/robust-predicates-3.0.3.LICENSE). The repository [NOTICE](../../NOTICE) also references [jsonc-parser 3.3.1](https://github.com/microsoft/node-jsonc-parser), [MIT](../../third-party/jsonc-parser-3.3.1.LICENSE), used by project tooling. The EGS client has no direct import of that parser. Both retained third-party license files matched the installed package bytes. The root LICENSE, NOTICE and robust-predicates license also matched the studio record.
 
 ## Delivery boundaries

@@ -2,7 +2,42 @@
 
 [English](README.md) | 简体中文 · [EGS](../README.zh-CN.md) · [外部验收](study.zh-CN.md) · [0.4 存储迁移](../docs/stability.zh-CN.md)
 
-源码预览套件包含 Rust CLI、可编辑游戏、锁定版本的白鹭 2D 浏览器模块、运行时源码、许可文件和部署示例。Wing、RSDK、生成工程编译检查和可选浏览器测试使用完整仓库。请勿将本地压缩包、构建产物、邀请、试用数据和录制文件放入 Git 或 CI 附件。
+0.4.1 源码套件包含 Rust CLI、可编辑游戏、锁定版本的白鹭 2D 浏览器模块、运行时源码、许可文件和部署示例。Wing、RSDK、生成工程编译检查和可选浏览器测试使用完整仓库。请勿将本地压缩包、构建产物、邀请、试用数据和录制文件放入 Git 或 CI 附件。
+
+## 安装 0.4.1
+
+从 [0.4.1 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1)选择一套安装方式。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
+
+- **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.4.1.tgz` 和 `egret-egs-client-0.4.1.tgz` 的路径替换下方安装命令里的两个包名。客户端从 npm 获取引擎 7.2.3。若需要直接用源码构建，可将 `egret-egs-0.4.1-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
+- **npm。** 两个包都可用后，在空目录中执行以下命令。预期版本为 0.4.1，团队获胜两局，导出值为函数。
+- **GitHub Packages。** 使用有权读取包的账户，只将 `@cnedwin` 映射到 `https://npm.pkg.github.com`。改用 `@cnedwin/egret-egs@0.4.1` 和 `@cnedwin/egret-egs-client@0.4.1`，同步调整导入路径。凭据放在工程外。
+
+~~~sh
+npm init -y
+npm install --ignore-scripts --save-exact @egret/egs@0.4.1 @egret/egs-client@0.4.1
+./node_modules/.bin/egs --version
+./node_modules/.bin/egs new sample --template dribble
+./node_modules/.bin/egs --project sample test --games 2
+node --input-type=module -e 'import { createGameClient } from "@egret/egs-client"; console.log(typeof createGameClient)'
+~~~
+
+房间接口从客户端根入口导入，白鹭场景使用 `/scene`，玩家服务使用 `/cloud`，RSDK 网络适配使用 `/native` 或 `/cloud-native`。Wing 和原生工程接入见[客户端指南](../docs/agent-workflow.zh-CN.md)。
+
+## 预演、发布与恢复
+
+在干净的仓库中核对两个 Cargo 文件的版本，运行[服务端测试](../../.github/workflows/game-server.yml)，按正式流程预演。
+
+~~~sh
+out="$(mktemp -d)/release"
+node GameServer/release/pack.mjs --version 0.4.1 --out "$out"
+(cd "$out" && shasum -a 256 -c SHA256SUMS)
+node tools/publish-registry.mjs --product egs --release "$out" --dry-run
+~~~
+
+1. PR 和主线检查通过后，给审查过的主线提交打上 `egs-v0.4.1` 标签。[发布工作流](../../.github/workflows/egs-release.yml)从已提交的文件构建，在新目录分别测试两套包并验证源码构建。只有标签能触发 GitHub 附件和 GitHub Packages 发布。后者会核对包名、版本、所属仓库和完整性，另需确认可见性。
+2. 下载发行版并校验全部七个附件。首次创建 npm 包时，具有发布权限的维护者登录并确认账号与注册表后，可对**下载的正式归档**执行上面的注册表命令，去掉 `--dry-run`。在 npm 官方客户端完成身份验证。为两个包分别配置可信发布者，仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`，允许发布与管理 dist-tag。
+3. 从 main 运行 [npm 工作流](../../.github/workflows/npm-publish.yml)，传入 `tag`、完整的 `source_commit` 和 GitHub 附件 `egs-release.json` 摘要的 64 个十六进制字符 `manifest_sha256`。两包已发布时选择 `tags_only`。工作流核验归档，按包名安装并运行示例，再同步 `next`。运行 `node tools/check-npm-next.mjs --plan egs-v0.4.1` 核对两个包。
+4. 中断后逐项对比已发布的摘要，按原标签重跑失败任务，保留内容一致的包。若字节不同、发行附件不全或已有更新的正式版，请停止并调查，再决定是否递增补丁版本。已发布的标签不得移动。私下归档提交、附件摘要、注册表完整性和测试结果。
 
 ## 从指定提交构建
 
@@ -41,7 +76,7 @@ lab="$STUDY"
 | 工程与部署包 | 保留第 1 版游戏配置与完整私有清单。每个版本使用新输出目录。原始源码、可执行文件、规则、种子和摘要一同保留。 |
 | 会话 | 使用第 1 版协议和随版本提供的 SDK。密钥更换后放弃旧凭据并重新认证。保留现有房间所用的旧版本。 |
 | 持久化 | 本地演练使用 PostgreSQL 16.16。比对[数据库结构](../storage/schema.sql)，在可丢弃副本上演练备份和恢复。当前版本不会自动降级不兼容的数据库结构。 |
-| 运行时 | 默认 TypeScript 规则需要 Node。模型 HTTP、WASM、大厅和扩展均为可选项。大厅状态保存在单个进程中，单独运行配套测试。 |
+| 运行时 | 默认 TypeScript 规则需要 Node。模型 HTTP、WASM、大厅和扩展均为可选项。入场状态默认保存在单个进程中，请另测[共享大厅](../docs/live-lobby.zh-CN.md)。 |
 
 1. 在目标工程中执行 `egs inspect`、`egs test --games 2` 和 `egs build --output <new-directory>`。录制文件私下保存。先用原版本回放，再对比改动副本。
 2. 按[部署说明](../deploy/README.zh-CN.md)在单独端点运行候选版本。检查 `/healthz` 后，用临时房间验证操作、重连和结算。仅将新房间 ID 路由到候选版本。
