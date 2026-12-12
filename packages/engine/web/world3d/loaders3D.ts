@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser loaders: fetch and decode images into textures, and load glTF
 // assets with their external buffers and images resolved against the file URL.
+import type { RegionLoad3D } from './regionStream3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { loadGltf3D } from '../../rendering/world3d/Gltf3D.js';
 import type { GltfAsset3D, GltfImageRequest3D, GltfLoadOptions3D } from '../../rendering/world3d/Gltf3D.js';
@@ -23,7 +24,10 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
   extends LoadOptions3D,
-    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'decodeMeshopt' | 'decodeDraco'> {}
+    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'decodeMeshopt' | 'decodeDraco'> {
+  /** A region context budgets the start of glTF parsing and ordinary ImageBitmap decodes. Extension work may run inline. */
+  readonly schedule?: RegionLoad3D['schedule'];
+}
 
 const DEFAULT_MAX_BYTES = 268435456;
 
@@ -112,15 +116,24 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
   const base = new URL(url, typeof location === 'undefined' ? 'http://localhost/' : location.href);
   const resolve = (uri: string): string => new URL(uri, base).href;
   const bitmaps: ImageBitmap[] = [];
+  const deferred = <T>(start: () => Promise<T>): Promise<T> => {
+    const run = () => {
+      if (abandoned || options.signal?.aborted) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'glTF cancelled');
+      return start();
+    };
+    return options.schedule ? options.schedule('decode', run) : run();
+  };
   let abandoned = false;
   const closeBitmaps = (): void => {
     for (const bitmap of bitmaps.splice(0)) bitmap.close();
   };
   const decodeImage = async (request: GltfImageRequest3D): Promise<TextureSource3D> => {
     const bytes = request.bytes ?? (await fetchBytes(resolve(request.uri ?? ''), options));
-    const bitmap = await decode(
-      new Blob([bytes as BlobPart], request.mimeType ? { type: request.mimeType } : {}),
-      request.uri ?? 'embedded image ' + request.index
+    const bitmap = await deferred(() =>
+      decode(
+        new Blob([bytes as BlobPart], request.mimeType ? { type: request.mimeType } : {}),
+        request.uri ?? 'embedded image ' + request.index
+      )
     );
     // A sibling decode can reject before this ImageBitmap becomes available.
     if (abandoned) {
@@ -131,13 +144,20 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
     return bitmap;
   };
   try {
-    const asset = await loadGltf3D(await fetchBytes(base.href, options), {
-      decodeImage,
-      loadBuffer: uri => fetchBytes(resolve(uri), options),
-      ...(options.transcodeKtx2 ? { transcodeKtx2: options.transcodeKtx2 } : {}),
-      ...(options.decodeMeshopt ? { decodeMeshopt: options.decodeMeshopt } : {}),
-      ...(options.decodeDraco ? { decodeDraco: options.decodeDraco } : {})
-    });
+    const bytes = await fetchBytes(base.href, options);
+    const asset = await deferred(() =>
+      loadGltf3D(bytes, {
+        decodeImage,
+        loadBuffer: uri => fetchBytes(resolve(uri), options),
+        ...(options.transcodeKtx2 ? { transcodeKtx2: options.transcodeKtx2 } : {}),
+        ...(options.decodeMeshopt ? { decodeMeshopt: options.decodeMeshopt } : {}),
+        ...(options.decodeDraco ? { decodeDraco: options.decodeDraco } : {})
+      })
+    );
+    if (options.signal?.aborted) {
+      asset.dispose();
+      throw new World3DError('WORLD3D_RESOURCE_FAILED', 'glTF cancelled');
+    }
     const dispose = asset.dispose.bind(asset);
     // Close decoded bitmaps together with the rest of the asset.
     return {

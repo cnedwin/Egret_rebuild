@@ -361,3 +361,47 @@ test('World3D view uses the scene render size, not the stable presented backing,
     view.dispose();
   }
 });
+
+test('WDT bounded timeline distinguishes pending GPU results, clips history and flags consecutive slow frames', async () => {
+  const gl = await import('@egret/engine/webgl2/world3d');
+  const gpu = await import('@egret/engine/webgpu/world3d');
+  assert.equal(typeof gl.createFrameTrace3D, 'function');
+  assert.equal(gl.createFrameTrace3D, gpu.createFrameTrace3D);
+  const t = gl.createFrameTrace3D({ capacity: 4, slowMs: 33 });
+  t.record({ frameMs: 200 });
+  t.record({ frameMs: 16, updateMs: 2, overlayMs: 1 });
+  t.record({ frameMs: 44, overlayMs: 28, resources: 2 });
+  t.record({ frameMs: 52, decodeMs: 30, uploadMs: 6, heapBytes: 1024 });
+  let timer = { status: 'pending' };
+  const pass = {
+    get gpuTime() {
+      return timer;
+    }
+  };
+  t.record({ frameMs: 18 }, { drawCalls: 13, triangles: 420, cpuSubmissionMs: 6, passes: [pass] });
+  const a = t.report({ p95Ms: 40, consecutiveSlow: 1 });
+  assert.deepEqual(
+    a.frames.map(s => s.frameMs),
+    [16, 44, 52, 18]
+  );
+  assert.equal(a.dropped, 1);
+  assert.equal(a.frames[3].gpuMs, null);
+  assert.equal(a.p95Ms, 52);
+  assert.equal(a.p99Ms, 52);
+  assert.equal(a.consecutiveSlow, 2);
+  assert.equal(a.slowFrames, 2);
+  assert.equal(a.pass, false);
+  timer = { status: 'ready', milliseconds: 4 };
+  const b = t.report({ maxMs: 52 });
+  assert.equal(b.frames[3].gpuMs, 4);
+  assert.equal(b.frames[3].drawCalls, 13);
+  assert.equal(a.frames[3].gpuMs, null);
+  assert.equal(b.pass, true);
+  assert.equal(JSON.parse(JSON.stringify(b)).frames[2].decodeMs, 30);
+  t.reset();
+  assert.equal(t.report().frames.length, 0);
+  assert.equal(t.report({ maxMs: 100 }).pass, false);
+  assert.throws(() => t.record({ frameMs: NaN }));
+  assert.throws(() => t.report({ p95Ms: -1 }));
+  assert.throws(() => t.report({ p95: 10 }));
+});

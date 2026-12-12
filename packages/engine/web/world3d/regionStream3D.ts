@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+import { World3DError } from '../../rendering/world3d/core3D.js';
+
+/** One immutable resource identity and its footprint on the XZ plane. */
+export interface StreamRegion3D {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius?: number;
+}
+export interface StreamFocus3D {
+  readonly x: number;
+  readonly z: number;
+  readonly vx?: number;
+  readonly vz?: number;
+}
+export type RegionStage3D = 'load' | 'decode' | 'upload';
+export type RegionStatus3D = 'queued' | 'loading' | 'ready' | 'failed' | 'absent';
+export interface RegionLoad3D {
+  readonly signal: AbortSignal;
+  /** Run a decode or renderer preparation within the pump's remaining stage and time budget. */
+  schedule<U>(stage: 'decode' | 'upload', start: () => U | Promise<U>): Promise<U>;
+}
+export interface RegionStreamOptions3D<T> {
+  /** Return a single owned result. Clean up any partial work on rejection. */
+  readonly load: (id: string, context: RegionLoad3D) => Promise<T>;
+  readonly dispose: (value: T) => void;
+  /** Distance beyond a region's edge. The look-ahead segment includes the current position. */
+  readonly radius?: number;
+  readonly aheadSeconds?: number;
+  readonly maxRegions?: number;
+  readonly concurrency?: number;
+  /** Number of additional loads after rejection, one attempt per pump at most. */
+  readonly retries?: number;
+  readonly stepsPerFrame?: number;
+  /** Soft limit on synchronous launch time. A running task is never interrupted. */
+  readonly frameBudgetMs?: number;
+  readonly now?: () => number;
+  readonly onStep?: (sample: { readonly id: string; readonly stage: RegionStage3D; readonly launchMs: number }) => void;
+  readonly onError?: (id: string, cause: unknown) => void;
+}
+export interface RegionStream3D<T> {
+  /** True if at least one region intersecting the player is missing, including after failure. */
+  readonly blocked: boolean;
+  readonly size: number;
+  focus(regions: readonly StreamRegion3D[], player: StreamFocus3D): void;
+  /** Call once per frame. Returns the number of stages started. */
+  pump(): number;
+  status(id: string): RegionStatus3D;
+  /** The result is borrowed until the region leaves the stream. */
+  get(id: string): T | undefined;
+  retry(id: string): void;
+  dispose(): void;
+}
+interface Step {
+  stage: 'decode' | 'upload';
+  start(): void;
+  cancel(): void;
+}
+interface Region<T> {
+  id: string;
+  active: boolean;
+  state: Exclude<RegionStatus3D, 'absent'>;
+  result?: T;
+  controller?: AbortController;
+  attempts: number;
+  lastStart?: number;
+  steps: Step[];
+}
+function limit(value: number, min: number, max: number, integer = false): number {
+  if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value)))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'region stream limits');
+  return value;
+}
+
+/** Prioritize occupied regions, then prefetch along velocity. Only the current request may publish. */
+export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T> {
+  if (typeof options?.load !== 'function' || typeof options.dispose !== 'function')
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'region callbacks');
+  const radius = limit(options.radius ?? 32, 0, 1e9);
+  const ahead = limit(options.aheadSeconds ?? 0.5, 0, 60);
+  const maximum = limit(options.maxRegions ?? 32, 1, 4096, true);
+  const concurrency = limit(options.concurrency ?? 3, 1, 64, true);
+  const retries = limit(options.retries ?? 0, 0, 16, true);
+  const steps = limit(options.stepsPerFrame ?? 4, 1, 1024, true);
+  const budget = limit(options.frameBudgetMs ?? 3, 0.001, 60000);
+  const now = options.now ?? (() => performance.now());
+  let current = new Map<string, Region<T>>(),
+    running = 0,
+    frame = 0,
+    closed = false,
+    pumping = false;
+  const open = () => {
+    if (closed) throw new World3DError('WORLD3D_DISPOSED', 'region stream');
+  };
+  const report = (id: string, cause: unknown) => {
+    try {
+      options.onError?.(id, cause);
+    } catch {
+      /* Diagnostics must not change cleanup or retry. */
+    }
+  };
+  const free = (id: string, value: T) => {
+    try {
+      options.dispose(value);
+    } catch (error) {
+      report(id, error);
+    }
+  };
+  function clear(r: Region<T>): void {
+    r.controller?.abort();
+    for (const step of r.steps.splice(0)) step.cancel();
+    if (r.state === 'ready') free(r.id, r.result!);
+  }
+  function focus(regions: readonly StreamRegion3D[], p: StreamFocus3D): void {
+    open();
+    const vx = (p.vx ?? 0) * ahead,
+      vz = (p.vz ?? 0) * ahead;
+    if (![p.x, p.z, vx, vz].every(Number.isFinite)) throw new World3DError('WORLD3D_INPUT_INVALID', 'stream focus');
+    const length = vx * vx + vz * vz;
+    const ids = new Set<string>();
+    const wanted: { id: string; active: boolean; distance: number; along: number }[] = [];
+    let required = 0;
+    for (const region of regions) {
+      const { id, radius: extent = 0 } = region,
+        dx = region.x - p.x,
+        dz = region.z - p.z;
+      if (typeof id !== 'string' || !id || ids.has(id) || ![dx, dz, extent].every(Number.isFinite) || extent < 0)
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'stream region');
+      ids.add(id);
+      const along = length ? Math.max(0, Math.min(1, (dx * vx + dz * vz) / length)) : 0;
+      const distance = Math.hypot(dx - vx * along, dz - vz * along) - extent;
+      if (distance > radius) continue;
+      const active = Math.hypot(dx, dz) <= extent;
+      if (active && ++required > maximum) throw new World3DError('WORLD3D_BUDGET', 'occupied regions');
+      wanted.push({ id, active, distance, along });
+    }
+    wanted.sort((a, b) => Number(b.active) - Number(a.active) || a.distance - b.distance || a.along - b.along);
+    const previous = current;
+    current = new Map();
+    for (const { id, active } of wanted.slice(0, maximum)) {
+      const r = previous.get(id) ?? { id, active, state: 'queued', attempts: 0, steps: [] };
+      r.active = active;
+      current.set(id, r);
+    }
+    // Cancellation and disposal may reenter focus with new owners of the same ids.
+    const accepted = current;
+    for (const [id, r] of previous) if (!accepted.has(id)) clear(r);
+  }
+  async function load(r: Region<T>): Promise<void> {
+    const controller = new AbortController();
+    r.controller = controller;
+    const { signal } = controller;
+    const live = () => !closed && current.get(r.id) === r && !signal.aborted;
+    r.state = 'loading';
+    r.lastStart = frame;
+    let failure: { cause: unknown } | undefined;
+    r.attempts++;
+    running++;
+    try {
+      const value = await options.load(r.id, {
+        signal,
+        schedule<U>(stage: 'decode' | 'upload', start: () => U | Promise<U>): Promise<U> {
+          return new Promise((resolve, reject) => {
+            if (!live() || r.state !== 'loading' || r.controller !== controller)
+              return reject(new World3DError('WORLD3D_DISPOSED', 'stream stage'));
+            if (r.steps.length >= 1024) return reject(new World3DError('WORLD3D_BUDGET', 'stream stages'));
+            r.steps.push({
+              stage,
+              start: () => {
+                try {
+                  resolve(start());
+                } catch (error) {
+                  reject(error);
+                }
+              },
+              cancel: () => reject(new World3DError('WORLD3D_DISPOSED', 'stream stage'))
+            });
+          });
+        }
+      });
+      if (live()) {
+        r.result = value;
+        r.state = 'ready';
+      } else free(r.id, value);
+    } catch (error) {
+      if (live()) {
+        r.state = r.attempts <= retries ? 'queued' : 'failed';
+        failure = { cause: error };
+      }
+    } finally {
+      running--;
+      for (const step of r.steps.splice(0)) step.cancel();
+      delete r.controller;
+    }
+    // A retry from onError must see an empty old queue and a free slot.
+    if (failure) report(r.id, failure.cause);
+  }
+  function pump(): number {
+    open();
+    if (pumping) throw new World3DError('WORLD3D_INPUT_INVALID', 'nested pump');
+    pumping = true;
+    frame++;
+    try {
+      const since = now();
+      let count = 0;
+      while (!closed && count < steps && (count === 0 || now() - since < budget)) {
+        let selected: Region<T> | undefined;
+        for (const r of current.values()) {
+          if (r.steps.length || (r.state === 'queued' && running < concurrency && r.lastStart !== frame)) {
+            selected = r;
+            break;
+          }
+        }
+        if (!selected) break;
+        const step = selected.steps.shift();
+        const before = now();
+        if (step) step.start();
+        else void load(selected);
+        count++;
+        try {
+          options.onStep?.({ id: selected.id, stage: step?.stage ?? 'load', launchMs: Math.max(0, now() - before) });
+        } catch (error) {
+          report(selected.id, error);
+        }
+      }
+      return count;
+    } finally {
+      pumping = false;
+    }
+  }
+  return {
+    focus,
+    pump,
+    get size() {
+      return current.size;
+    },
+    get blocked() {
+      for (const r of current.values()) if (r.active && r.state !== 'ready') return true;
+      return false;
+    },
+    get: id => current.get(id)?.result,
+    status: id => current.get(id)?.state ?? 'absent',
+    retry(id) {
+      open();
+      const r = current.get(id);
+      if (r?.state === 'failed') {
+        r.attempts = 0;
+        r.state = 'queued';
+      }
+    },
+    dispose() {
+      if (closed) return;
+      closed = true;
+      const retired = current;
+      current = new Map();
+      for (const r of retired.values()) clear(r);
+    }
+  };
+}

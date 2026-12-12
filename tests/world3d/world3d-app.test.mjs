@@ -318,3 +318,194 @@ test('WA12 restarting the display loop anchors the same Engine clock on its firs
     await engine.dispose();
   }
 });
+
+const flushRegion = () => new Promise(resolve => setImmediate(resolve));
+
+test('WA stream prioritizes inhabited cells, looks ahead, gates gameplay through upload and releases on departure', async () => {
+  assert.equal(typeof webgl2.createRegionStream3D, 'function');
+  assert.equal(webgl2.createRegionStream3D, webgpu.createRegionStream3D);
+  const events = [],
+    freed = [],
+    started = [];
+  const stream = webgl2.createRegionStream3D({
+    concurrency: 1,
+    aheadSeconds: 1,
+    radius: 10,
+    maxRegions: 2,
+    stepsPerFrame: 1,
+    load: async (id, context) => {
+      started.push(id);
+      const v = await context.schedule('decode', () => id.toUpperCase());
+      return context.schedule('upload', () => v);
+    },
+    dispose: v => freed.push(v),
+    onStep: e => events.push(e.stage)
+  });
+  const cells = [
+    { id: 'west', x: -7, z: 0 },
+    { id: 'east', x: 11, z: 0 },
+    { id: 'near', x: 1, z: 0, radius: 2 }
+  ];
+  stream.focus(cells, { x: 0, z: 0, vx: 10 });
+  assert.ok(stream.blocked);
+  stream.pump();
+  await flushRegion();
+  assert.deepEqual(started, ['near']);
+  stream.pump();
+  await flushRegion();
+  assert.equal(stream.get('near'), undefined);
+  stream.pump();
+  await flushRegion();
+  assert.equal(stream.get('near'), 'NEAR');
+  assert.equal(stream.blocked, false);
+  stream.pump();
+  await flushRegion();
+  assert.deepEqual(started, ['near', 'east']);
+  assert.ok(events.includes('decode') && events.includes('upload'));
+  stream.focus([], { x: 0, z: 0 });
+  await flushRegion();
+  assert.deepEqual(freed, ['NEAR']);
+  assert.equal(stream.get('east'), undefined);
+  stream.dispose();
+  stream.dispose();
+  assert.throws(() => stream.pump());
+});
+test('WA stream discards stale completions, retries bounded failures and fails closed at the active cap', async () => {
+  const freed = [],
+    pending = [];
+  let attempts = 0;
+  const stream = webgl2.createRegionStream3D({
+    maxRegions: 1,
+    concurrency: 2,
+    retries: 1,
+    radius: 1,
+    load: (id, context) => {
+      if (id === 'b') {
+        attempts++;
+        return Promise.reject(new Error('offline'));
+      }
+      return new Promise(resolve => pending.push({ signal: context.signal, resolve }));
+    },
+    dispose: v => freed.push(v)
+  });
+  const a = { id: 'a', x: 0, z: 0 },
+    b = { id: 'b', x: 0, z: 0 };
+  stream.focus([a], a);
+  stream.pump();
+  await flushRegion();
+  assert.throws(() => stream.focus([a, b], a));
+  assert.equal(pending[0].signal.aborted, false);
+  stream.focus([b], a);
+  assert.equal(pending[0].signal.aborted, true);
+  pending[0].resolve('stale');
+  for (let i = 0; i < 4; i++) {
+    stream.pump();
+    await flushRegion();
+  }
+  assert.deepEqual(freed, ['stale']);
+  assert.equal(attempts, 2);
+  assert.ok(stream.blocked);
+  assert.equal(stream.status('b'), 'failed');
+  stream.retry('b');
+  stream.pump();
+  await flushRegion();
+  assert.equal(attempts, 3);
+  stream.dispose();
+});
+test('WA region frame time budget stops new starts and closing rejects queued decode work', async () => {
+  let now = 0,
+    decoded = 0;
+  const errors = [];
+  const stream = webgl2.createRegionStream3D({
+    concurrency: 3,
+    stepsPerFrame: 9,
+    frameBudgetMs: 2,
+    now: () => now,
+    load: async (id, c) => {
+      now += 3;
+      try {
+        return await c.schedule('decode', () => ++decoded);
+      } catch (e) {
+        errors.push(id);
+        throw e;
+      }
+    },
+    dispose: () => {}
+  });
+  stream.focus(
+    [
+      { id: 'a', x: 0, z: 0 },
+      { id: 'b', x: 0, z: 0 }
+    ],
+    { x: 0, z: 0 }
+  );
+  assert.equal(stream.pump(), 1);
+  stream.dispose();
+  await flushRegion();
+  assert.equal(decoded, 0);
+  assert.deepEqual(errors, ['a']);
+  assert.throws(() => webgl2.createRegionStream3D({ concurrency: 0, load: async () => 1, dispose: () => {} }));
+});
+
+test('WA a synchronous failure cannot exhaust retries in a single frame', () => {
+  const stream = webgl2.createRegionStream3D({
+    load() {
+      throw new Error('offline');
+    },
+    dispose() {},
+    retries: 2
+  });
+  stream.focus([{ id: 'a', x: 0, z: 0 }], { x: 0, z: 0 });
+  assert.equal(stream.pump(), 1);
+  assert.equal(stream.status('a'), 'queued');
+  assert.equal(stream.pump(), 1);
+  assert.equal(stream.pump(), 1);
+  assert.equal(stream.status('a'), 'failed');
+  stream.dispose();
+});
+
+test('WA retry from a failure callback cannot lose the new request to old cleanup', async () => {
+  let attempts = 0;
+  const stream = webgl2.createRegionStream3D({
+    concurrency: 2,
+    stepsPerFrame: 1,
+    async load(id, c) {
+      if (++attempts === 1) throw new Error('offline');
+      return c.schedule('decode', () => 42);
+    },
+    onError(id) {
+      if (attempts === 1) {
+        stream.retry(id);
+        stream.pump();
+      }
+    },
+    dispose() {}
+  });
+  stream.focus([{ id: 'a', x: 0, z: 0 }], { x: 0, z: 0 });
+  stream.pump();
+  await flushRegion();
+  stream.pump();
+  await flushRegion();
+  assert.equal(stream.get('a'), 42);
+  stream.dispose();
+});
+
+test('WA reentering focus while retiring a region cannot keep other stale regions alive', async () => {
+  const freed = [];
+  const a = { id: 'a', x: 0, z: 0 },
+    b = { id: 'b', x: 1, z: 0 };
+  const stream = webgl2.createRegionStream3D({
+    load: async id => id,
+    dispose: id => {
+      freed.push(id);
+      if (id === 'a') stream.focus([b], a);
+    }
+  });
+  stream.focus([a, b], a);
+  stream.pump();
+  await flushRegion();
+  stream.focus([], a);
+  assert.deepEqual(freed, ['a', 'b']);
+  assert.equal(stream.status('b'), 'queued');
+  stream.dispose();
+});

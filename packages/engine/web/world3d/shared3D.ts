@@ -77,3 +77,22 @@ export { createWorld3DStats } from './stats3D.js';
 export type { World3DStats, World3DStatsOptions } from './stats3D.js';
 export { createWorld3DOverlay } from './overlay3D.js';
 export type { World3DOverlay, World3DOverlayOptions, World3DOverlayStartupTiming } from './overlay3D.js';
+export { createRegionStream3D } from './regionStream3D.js';
+export type {
+  StreamRegion3D,
+  StreamFocus3D,
+  RegionStage3D,
+  RegionStatus3D,
+  RegionLoad3D,
+  RegionStreamOptions3D,
+  RegionStream3D
+} from './regionStream3D.js';
+export { createFrameTrace3D } from './frameTrace3D.js';
+export type {
+  FrameSample3D,
+  FrameTraceOptions3D,
+  FrameBudget3D,
+  FrameRecord3D,
+  FrameReport3D,
+  FrameTrace3D
+} from './frameTrace3D.js';

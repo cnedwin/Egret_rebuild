@@ -682,3 +682,52 @@ test('W3G13 a decoder-provided aligned view uses its logical range, and non-fini
   assert.deepEqual(arrayBytes(nonFinite.geometries[0].getAttribute('position').data), arrayBytes(reference));
   nonFinite.dispose();
 });
+
+test('W3G region stream defers glTF parsing and image decode to separate stages and closes images on exit', async t => {
+  const { createRegionStream3D } = await import('@egret/engine/webgl2/world3d');
+  const glb = createAsset();
+  t.mock.method(globalThis, 'fetch', async () => new Response(glb));
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  let decoded = 0,
+    closed = 0;
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async () => {
+      decoded++;
+      return {
+        width: 1,
+        height: 1,
+        close() {
+          closed++;
+        }
+      };
+    }
+  });
+  const stages = [];
+  const stream = createRegionStream3D({
+    load: (id, ctx) => loadGltfFromUrl3D(id, ctx),
+    stepsPerFrame: 1,
+    onStep: e => stages.push(e.stage),
+    dispose: a => a.dispose()
+  });
+  try {
+    const id = 'https://fixture.invalid/hero.glb';
+    stream.focus([{ x: 1, z: 1, id }], { x: 1, z: 1 });
+    stream.pump();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(decoded, 0);
+    for (let i = 0; i < 5 && stream.blocked; i++) {
+      stream.pump();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(stages, ['load', 'decode', 'decode']);
+    assert.equal(decoded, 1);
+    assert.equal(stream.status(id), 'ready');
+    stream.dispose();
+    assert.equal(closed, 1);
+  } finally {
+    stream.dispose();
+    if (was) Object.defineProperty(globalThis, 'createImageBitmap', was);
+    else delete globalThis.createImageBitmap;
+  }
+});
