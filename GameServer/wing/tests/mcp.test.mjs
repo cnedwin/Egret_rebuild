@@ -164,10 +164,13 @@ test('quest creation keeps designs private through inspect, fork, live checks, r
   assert.equal(schema.brief.maxLength, 2048);
   for (const args of [
     { design, template: 'quest' }, { design, brief: 'trip' }, { brief: 'trip', description: 'quiz' },
-    { brief: 'Bearer private' }, { brief: 'x'.repeat(2049) }, { brief: 'EGS_AUTHOR_KEY=value' },
+    { brief: 'Bearer private' }, { brief: '航'.repeat(683) }, { brief: 'EGS_AUTHOR_KEY=value' },
+    { brief: 'p12.12.' + 'a'.repeat(32) + '.' + 'f'.repeat(64) },
     { design: { ...design, title: 'token=private' } }, { design: { ...design, scenes: [] } },
     { design: { ...design, scenes: [{ ...design.scenes[0], script: 'run' }] } }
   ]) assert.equal((await session.call('create', { ...game, ...args }, false)).error, 'EGS_INVALID_ARGUMENT');
+  const unconfigured = await session.call('create', { ...game, brief: 'Create an island mail route' }, false);
+  assert.equal(unconfigured.error, 'EGS_OPERATION_FAILED');
   assert.ok(!existsSync(join(root, game.projectId)));
   const result = await session.call('create', { ...game, design, playerCount: 12, minPlayers: 2 });
   assert.equal(result.game, 'quest');

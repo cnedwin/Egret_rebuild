@@ -34,7 +34,7 @@ const planFailures = new Map([
 ]);
 
 // Both entry points reject common credential markers before creating a file or contacting an author.
-const sensitive = /[\0\r\n]|(?:ticket|grant|loginCode|token|secret|password|api[_-]?key)\s*[:=]|bearer\s|EGS_(?:SECRET|ADMIN_KEY|AUTHOR_KEY|DATABASE_URL|LOBBY_[A-Z_]+)|(?:gh[pousr]_|github_pat_|sk-)\w{10,}/i;
+const sensitive = /[\0\r\n]|(?:ticket|grant|loginCode|token|secret|password|api[_-]?key)\s*[:=]|bearer\s|EGS_(?:SECRET|ADMIN_KEY|AUTHOR_[A-Z_]+|DATABASE_URL|LOBBY_[A-Z_]+)|(?:p(?:1[0-6]|[1-9])|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}|(?:gh[pousr]_|github_pat_|sk-)\w{10,}/i;
 
 export function creationSource(values) {
   const keys = ['template', 'description', 'design', 'brief'].filter(key => Object.hasOwn(values, key));
@@ -126,7 +126,8 @@ function hasPrivateField({ seat, view }) {
     const object = stack.pop();
     for (const [key, value] of Object.entries(object)) {
       if (['seed', 'answer', 'lastChoices', 'botReadyMs', 'state', 'ticket', 'grant'].includes(key)
-          || (view.game === 'quest' && ['scenes', 'next', 'strategy'].includes(key))
+          || (view.game === 'quest' && (['scenes', 'next', 'strategy'].includes(key)
+            || (object !== view && (key === 'choices' || (seat === 'spectator' && key === 'energy')))))
           || (key === 'lastChoice' && seat === 'spectator')) return true;
       if (value && typeof value === 'object') stack.push(value);
     }

@@ -60,6 +60,17 @@ for (const key of ['lastChoice', 'grant', 'state', 'ticket']) test('Wing rejects
   assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
 });
 
+test('Wing rejects energy nested in a quest spectator view', { timeout: 30000 }, async t => {
+  const copy = await fork(t, 'quest');
+  const path = join(copy.project, 'rules/quest.ts');
+  const source = readFileSync(path, 'utf8');
+  const broken = source.replace('game: "quest", seat, nowMs,', 'game: "quest", seat, nowMs, extra: { energy: state.energy.p1 },');
+  assert.notEqual(broken, source);
+  writeFileSync(path, canonicalTextBytes(broken));
+  await assert.rejects(checkWingProject(copy), /private field/);
+  assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
+});
+
 test('replay compares the same wrong answer with the edited lock rule in a project copy', { timeout: 30000 }, async t => {
   const copy = await fork(t, 'buzzer');
   const recordDir = join(copy.dir, 'private');
