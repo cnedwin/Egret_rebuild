@@ -13,18 +13,19 @@ import vm from 'node:vm';
 import { exportProject } from '../../runtime-sdk/android/player/export-project.mjs';
 import { readNetworkProfile } from '../../runtime-sdk/project/network-profile.mjs';
 import { createNativeNetworkMailbox } from '../../runtime-sdk/project/network-mailbox.mjs';
-import { connect, server } from '../tests/support.mjs';
+import { connect, request as command, startService } from '../tests/support.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
 const sdk = fileURLToPath(new URL('../../runtime-sdk/', import.meta.url));
 const profile = join(project, 'network-profile.json');
 const esbuild = process.env.EGRET_PLAYER_ESBUILD;
 const origin = 'wss://game.example.invalid';
+const api = 'https://game.example.invalid';
 
 async function prepare(platform, output) {
   assert.ok(esbuild, 'Set EGRET_PLAYER_ESBUILD to the esbuild 0.28.2 module directory');
   const policy = await readNetworkProfile(profile);
-  assert.deepEqual(policy, { origins: [origin], webSocketRedirects: 'reject' });
+  assert.deepEqual(policy, { origins: [api, origin], webSocketRedirects: 'reject' });
   if (platform === 'ios') {
     const pack = (...args) => promisify(execFile)(process.execPath, [
       join(sdk, 'ios/prepare.mjs'), '--project', project, '--esbuild', esbuild, '--out', output, ...args,
@@ -52,8 +53,9 @@ async function prepare(platform, output) {
 
 // Controlled native provider. The packaged game never receives a WebSocket,
 // URL parser, DOM, crypto API or Node module. Only this host can use loopback.
-function networkHost(run, pull, deliver, stalled) {
-  const received = [], commands = [], buffered = [];
+function networkHost(run, pull, deliver, stalled, ackNext) {
+  const received = [], commands = [], buffered = [], issued = [];
+  let expired = false;
   let socket, read, sequence = 0, outstanding, stopped = false, acknowledged = 0;
   function reply(id, value = null) {
     if (!stopped) deliver(id, true, JSON.stringify(value));
@@ -65,7 +67,20 @@ function networkHost(run, pull, deliver, stalled) {
     read = undefined;
     const text = buffered.shift();
     outstanding = ++sequence;
-    reply(id, { done: false, text, sequence });
+    reply(id, { done: false, text, sequence, ...(ackNext && { ackNext }) });
+  }
+  async function login(id, request) {
+    assert.equal(request.url, api + '/v1/session');
+    assert.equal(request.method, 'POST');
+    assert.ok(request.headers.authorization === 'Bearer ' + run.grant);
+    if (expired) return reply(id, { status: 401, body: '' });
+    const response = await fetch(run.url + '/v1/session', { method: 'POST', headers: request.headers });
+    assert.equal(response.status, 200);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const ticket = JSON.parse(bytes).ticket;
+    assert.ok(!issued.includes(ticket));
+    issued.push(ticket);
+    reply(id, { status: response.status, body: bytes.toString('base64') });
   }
   function wake() {
     queueMicrotask(() => {
@@ -78,17 +93,22 @@ function networkHost(run, pull, deliver, stalled) {
         const request = JSON.parse(job.json);
         switch (request.op) {
           case 'capabilities':
-            reply(job.id, { webSocket: true, webSocketRedirects: 'reject' });
+            reply(job.id, { webSocket: true, webSocketRedirects: 'reject', httpMethods: ['POST'], httpHeaders: true });
+            break;
+          case 'http':
+            void login(job.id, request);
             break;
           case 'open':
             assert.equal(request.url, origin + '/v1/socket');
             assert.equal(request.allowText, true);
-            assert.equal(socket, undefined);
+            assert.ok(!socket || socket.readyState >= WebSocket.CLOSING);
             if (stalled) { stalled.resolve(); break; }
             assert.match(run.url, /^http:\/\/127\.0\.0\.1:\d+$/);
             socket = new WebSocket(run.url.replace('http:', 'ws:') + '/v1/socket');
             socket.onopen = () => reply(job.id);
+            const active = socket;
             socket.onmessage = ({ data }) => {
+              if (active !== socket || active.readyState !== WebSocket.OPEN) return;
               const row = JSON.parse(data);
               received.push(row);
               buffered.push(data);
@@ -97,10 +117,17 @@ function networkHost(run, pull, deliver, stalled) {
             break;
           case 'receive':
             assert.equal(read, undefined);
+            assert.equal(request.ackSequence, outstanding);
+            if (outstanding !== undefined) {
+              assert.ok(ackNext);
+              outstanding = undefined;
+              acknowledged++;
+            }
             read = job.id;
             dispatch();
             break;
           case 'ack':
+            assert.equal(ackNext, false);
             assert.equal(request.sequence, outstanding);
             outstanding = undefined;
             acknowledged++;
@@ -108,14 +135,16 @@ function networkHost(run, pull, deliver, stalled) {
             break;
           case 'sendText': {
             const row = JSON.parse(request.text);
-            if (row.type === 'join') assert.ok(row.ticket === run.tickets.p1);
+            if (row.type === 'join') assert.ok(row.ticket === issued.at(-1));
             commands.push({ type: row.type, commandId: row.commandId });
             socket.send(request.text);
             reply(job.id);
             break;
           }
           case 'close':
-            socket.close();
+            read = outstanding = undefined;
+            buffered.length = 0;
+            socket?.close();
             reply(job.id);
             break;
           default: assert.fail('Unexpected native operation');
@@ -125,6 +154,13 @@ function networkHost(run, pull, deliver, stalled) {
   }
   return {
     wake, received, commands,
+    expire() {
+      expired = true;
+      assert.notEqual(read, undefined);
+      reply(read, { done: true, code: 1000 });
+      read = undefined;
+    },
+    get loginCount() { return issued.length; },
     get acknowledgements() { return acknowledged; },
     stop() {
       stopped = true;
@@ -139,7 +175,14 @@ function networkHost(run, pull, deliver, stalled) {
 
 async function exercise(t, platform, output, cancelOnOpen = false) {
   const stalled = cancelOnOpen ? Promise.withResolvers() : null;
-  const run = stalled ? { roomId: 'test', tickets: { p1: 'ephemeral' } } : await server(t);
+  const { url, admin } = await startService(t);
+  const roomId = 'mobile';
+  const post = async (path, body) => {
+    const result = await fetch(url + path, { method: 'POST', headers: { authorization: 'Bearer ' + admin }, body: JSON.stringify(body) });
+    assert.equal(result.status, 200);
+    return result.json();
+  };
+  const run = { url, ...await post('/v1/rooms', { roomId }), ...await post('/v1/grants', { roomId, seat: 'p1' }) };
   const peer = stalled ? null : await connect(t, run, 'p2');
   const ready = Promise.withResolvers();
   const timers = new Map();
@@ -147,7 +190,8 @@ async function exercise(t, platform, output, cancelOnOpen = false) {
   const android = platform === 'android';
   const mailbox = android ? createNativeNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
   const host = networkHost(run, () => android ? mailbox.pull() : scene.networkRequests(),
-    (...args) => android ? mailbox.deliver(...args) : scene.networkResult(...args), stalled);
+    (...args) => android ? mailbox.deliver(...args) : scene.networkResult(...args), stalled, !android);
+  let loginRequired = 0;
   const bridge = {
     now: () => performance.now(),
     schedule(id, delay) {
@@ -167,11 +211,11 @@ async function exercise(t, platform, output, cancelOnOpen = false) {
   });
   const context = vm.createContext({
     EgretNativePlayer: bridge, ...(android ? {} : { EgretApple: bridge }),
-    takeGameInvitation: () => ({ roomId: run.roomId, ticket: run.tickets.p1 }),
+    takeGameLogin: () => ({ roomId, grant: run.grant, onLoginRequired: () => loginRequired++ }),
   });
   const bootstrap = android ? join(sdk, 'android/player/v8/project-bootstrap.js') : join(output, 'bootstrap.js');
   const script = await readFile(join(output, android ? 'game.js' : 'scene.js'), 'utf8');
-  assert.ok(!script.includes(run.tickets.p1));
+  assert.ok(!script.includes(run.grant) && !script.includes(admin));
   assert.doesNotMatch(script, /sourceMappingURL=|lastChoices|botReadyMs/);
   try {
     vm.runInContext(await readFile(bootstrap, 'utf8'), context, { timeout: 2000 });
@@ -232,6 +276,34 @@ async function exercise(t, platform, output, cancelOnOpen = false) {
     assert.deepEqual(host.commands.map(row => row.type), ['join', 'start', 'buzz', 'answer']);
     assert.deepEqual(host.commands.slice(1).map(row => row.commandId), [1, 2, 3].map(n => connectionId + '-' + n));
     assert.notDeepEqual(packet().subarray(24), first.subarray(24));
+    assert.equal(host.loginCount, 1);
+    scene.pause();
+    await host.closed();
+    const oldCount = host.received.length;
+    assert.ok((await peer.send(command(peer, 'buzz'))).accepted);
+    const held = await peer.until(row => row.view.holder === 'p2');
+    const sum = held.view.question.match(/\d+/g).map(Number).reduce((a, b) => a + b);
+    assert.ok((await peer.send(command(peer, 'answer', { choice: held.view.choices.indexOf(sum) }))).accepted);
+    await peer.until(row => row.view.scores.p2 === 1);
+    assert.equal(host.received.length, oldCount);
+    scene.resume();
+    for (let i = 0; i < 250 && host.received.length === oldCount; i++) await wait(10);
+    assert.equal(host.loginCount, 2);
+    const restored = host.received[oldCount];
+    assert.notEqual(restored.connectionId, connectionId);
+    assert.equal(restored.matchId, host.received[0].matchId);
+    assert.equal(restored.view.scores.p2, 1);
+    assert.equal(host.commands.filter(row => row.type === 'answer').length, 1);
+    // Expiry during an automatic reconnect also hands control back to business login.
+    for (let i = 0; i < 150 && host.acknowledgements < host.received.length; i++) await wait(10);
+    host.expire();
+    for (let i = 0; i < 200 && !loginRequired; i++) await wait(10);
+    assert.equal(loginRequired, 1);
+    scene.pause();
+    scene.resume();
+    await nextTurn();
+    assert.equal(host.loginCount, 2);
+    assert.equal(loginRequired, 1);
   } finally {
     try {
       if (!stalled) {

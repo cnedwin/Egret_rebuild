@@ -48,6 +48,10 @@ public final class PlayerNetworkTest {
         answer.cancel = network.begin(value.toString(), answer);
         return answer;
     }
+    private static Answer nextText(PlayerNetwork network, Object sequence) {
+        return begin(network, new JSONObject().put("op","receive").put("id",1).put("ackSequence",sequence));
+    }
+
     private static void check(boolean condition, String name) {
         if (!condition) throw new AssertionError(name);
     }
@@ -101,7 +105,7 @@ public final class PlayerNetworkTest {
             @Override public void onClose(WebSocket connection, int code, String reason, boolean remote) {
                 if (code == 1000 && remote) normalClose.countDown();
             }
-            @Override public void onMessage(WebSocket connection, String text) { throw new AssertionError("Expected binary"); }
+            @Override public void onMessage(WebSocket connection, String text) { connection.send(text); }
             @Override public void onMessage(WebSocket connection, ByteBuffer data) {
                 byte[] bytes = new byte[data.remaining()];
                 data.get(bytes);
@@ -178,6 +182,27 @@ public final class PlayerNetworkTest {
             Answer duplicateClose = begin(net,"close",2);
             check(closing.get().equals("null") && duplicateClose.get().equals("null"), "explicit close settles both callers");
             check(normalClose.await(2, TimeUnit.SECONDS), "peer observed normal WSS close handshake");
+            try (PlayerNetwork stream = new PlayerNetwork(List.of(gateway))) {
+                check(begin(stream,new JSONObject().put("op","open").put("id",1).put("url",gateway).put("allowText",true)).get().equals("null"),
+                    "open text stream");
+                check(begin(stream,"sendText",1,"text","白鹭🪶").get().equals("null"), "text sent");
+                JSONObject text = new JSONObject(begin(stream,"receive",1).get());
+                check(text.getBoolean("ackNext") && text.getLong("sequence") == 1 && text.getString("text").equals("白鹭🪶"),
+                    "text packet offers combined ACK");
+                Answer read = nextText(stream,1);
+                check(nextText(stream,1).get().equals("!NETWORK_READ_PENDING"), "single combined reader");
+                read.cancel.run();
+                check(begin(stream,"sendText",1,"text","second").get().equals("null"), "second text sent");
+                check(nextText(stream,2).get().equals("!NETWORK_STALE_PACKET"), "cannot skip an unoffered text packet");
+                check(nextText(stream,3).get().equals("!NETWORK_STALE_PACKET") &&
+                      nextText(stream,true).get().equals("!NETWORK_STALE_PACKET"), "invalid ACK refused");
+                JSONObject again = new JSONObject(nextText(stream,1).get());
+                check(!read.value.isDone() && again.getString("text").equals("second") && again.getLong("sequence")==2,
+                    "canceled next read retains unacknowledged head");
+                check(begin(stream,"ack",1,"sequence","2").get().equals("null"), "can switch to ordinary ACK");
+                check(nextText(stream,1).get().equals("!NETWORK_STALE_PACKET"), "older ACK is stale");
+                check(begin(stream,"close",1).get().equals("null"), "close text stream");
+            }
             try (PlayerNetwork timeoutCase = new PlayerNetwork(List.of(gateway))) {
                 check(begin(timeoutCase, "open", 1, "url", gateway).get().equals("null"), "deadline test socket");
                 check(begin(timeoutCase, "send", 1, "body", "TQ==").get().equals("null"), "hold close at local peer");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { GameSocket } from './index.mjs';
+import type { GameSocket, GameTicketOptions, GameTicketProvider } from './index.mjs';
 
 /** The strict WSS subset of the public RSDK player network. */
 export interface NativeGameNetwork {
@@ -7,9 +7,15 @@ export interface NativeGameNetwork {
   connect(url: string, options: { allowText: true; signal: AbortSignal }): Promise<{
     sendText(data: string, signal: AbortSignal): Promise<unknown>;
     receive(signal: AbortSignal): Promise<{ readonly done: true } | { readonly done: false; readonly text?: string }>;
+    receiveText?(signal: AbortSignal): Promise<{ readonly done: true } | { readonly done: false; readonly text: string }>;
     close(): Promise<unknown>;
   }>;
 }
+
+export declare function createNativeGameTicketProvider(network: {
+  request(url: string, options: { method: 'POST'; headers: { authorization: string }; signal: AbortSignal }):
+    Promise<{ readonly status: number; readonly bytes: Uint8Array }>;
+}, options: GameTicketOptions): GameTicketProvider;
 
 export declare function createNativeGameTransport(network: NativeGameNetwork, url: string):
   Promise<{ readonly url: string; readonly createSocket: () => GameSocket }>;

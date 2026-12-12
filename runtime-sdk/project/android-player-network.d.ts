@@ -33,6 +33,10 @@ declare module '@egret/android-player-network' {
     receive(signal?: AbortSignal): Promise<
       { readonly done: true; readonly code: number } | { readonly done: false; readonly bytes: Uint8Array; readonly text?: string }
     >;
+    /** Requires allowText. A binary head stays available to receive(). Compatible hosts acknowledge text on the following read. */
+    receiveText(signal?: AbortSignal): Promise<
+      { readonly done: true; readonly code: number } | { readonly done: false; readonly text: string }
+    >;
     close(): Promise<null>;
   }
 

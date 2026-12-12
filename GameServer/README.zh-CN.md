@@ -11,7 +11,7 @@
 准备 Node.js 26.7.0、Rust 1.100.0、Cargo 和本机链接器。从仓库根目录执行下列 POSIX shell 命令。首次编译需要下载[锁定版本的依赖](Cargo.lock)。仓库已有[白鹭 2D 模块](../Wing/vendor/egret2d/README.zh-CN.md)，命令行试玩无需另装 Wing 或 npm 包。
 
 ~~~sh
-unset EGS_SECRET EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
+unset EGS_SECRET EGS_ADMIN_KEY EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
 cargo build --locked --manifest-path GameServer/Cargo.toml
 export EGS_BIN="$PWD/work/cargo-target/debug/egs"
 lab="$(mktemp -d)"
@@ -41,8 +41,9 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 运行与恢复
 
-- `dev` 只监听回环地址。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。
-- `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。经认证的 `POST /v1/rooms` 签发邀请，首位获准加入的客户端创建房间。每局使用唯一房间 ID，再来一局时更换 ID。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
+- `dev` 只监听回环地址，签发固定邀请。授权与换票接口仅在 `serve` 模式下可用。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。
+- `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。业务登录后，受信业务后端调用 `POST /v1/grants` 授权一个席位。每次尝试建立 WSS 连接时，客户端先通过 HTTPS 调用 `POST /v1/session`，用该授权换取新票据。独立管理接口 `POST /v1/rooms` 一次返回三张邀请，完整响应应保密。参见[会话协议](wing/README.zh-CN.md)和[白鹭与 RSDK 示例](docs/agent-workflow.zh-CN.md)。
+- 首位获准加入的客户端创建房间。每局使用唯一房间 ID，再来一局时更换 ID。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
 - 接入 PostgreSQL 后，房间拥有者在每次有效变更时提交完整快照和事件，包括实时步进。换主会提升代次，已成功的操作和玩法拒绝的回执均可在接管后查询。预览版每局最多接受 4,096 条玩家命令，每名玩家最多保存 1,024 条拒绝回执，达到拒绝上限后该席位无法再发新命令。每个房间支持两名玩家和最多 62 名观众。单节点最多 64 个房间、512 条连接，转发连接也占名额。
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。

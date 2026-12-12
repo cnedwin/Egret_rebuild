@@ -1,5 +1,5 @@
 {
   "schemaVersion": 2,
-  "origins": ["wss://game.example.invalid"],
+  "origins": ["https://game.example.invalid", "wss://game.example.invalid"],
   "webSocketRedirects": "reject"
 }

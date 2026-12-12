@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { chromium } from '../../../Wing/node_modules/playwright-core/index.mjs';
-import { server } from '../../tests/support.mjs';
+import { server, startService } from '../../tests/support.mjs';
 
 test('Play scenes render two seats on demand and release their own connections', { timeout: 45000 }, async t => {
   const run = await server(t, ['--game', 'buzzer']);
@@ -101,4 +101,54 @@ test('Play scenes render two seats on demand and release their own connections',
       await browser.close();
     }
   }
+});
+
+test('browser fetch renews a single seat after a foreground transition', { timeout: 30000 }, async t => {
+  const run = await startService(t);
+  const roomId = 'foreground';
+  const login = await fetch(run.url + '/v1/grants', {
+    method: 'POST', headers: { authorization: 'Bearer ' + run.admin },
+    body: JSON.stringify({ roomId, seat: 'p1' })
+  });
+  assert.equal(login.status, 200);
+  const { grant } = await login.json();
+  const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+  try {
+    const url = 'https://game.example.invalid/v1/session';
+    const page = await browser.newPage();
+    const seen = new Set();
+    const sockets = [];
+    page.on('websocket', socket => sockets.push(socket));
+    // The controlled HTTPS route forwards just this exchange to the real local host.
+    await page.route(url, async route => {
+      const request = route.request();
+      const headers = { 'access-control-allow-origin': run.url, 'access-control-allow-headers': 'authorization' };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const auth = request.headers().authorization;
+      if (request.method() !== 'POST' || request.postData() || auth !== 'Bearer ' + grant
+          || request.headers().cookie || request.headers().referer) return route.abort();
+      const response = await fetch(run.url + '/v1/session', { method: 'POST', headers: { authorization: auth } });
+      const data = await response.json();
+      seen.add(data.ticket);
+      await route.fulfill({ status: response.status, headers, json: data });
+    });
+    await page.goto(run.url + '/healthz');
+    const result = await page.evaluate(async ({ url, game, roomId, grant }) => {
+      const { createGameClient, createGameTicketProvider } = await import('/client/index.mjs');
+      const client = createGameClient({ url: 'ws://' + location.host + '/v1/socket' });
+      try {
+        const getTicket = createGameTicketProvider({ url, game, roomId, seat: 'p1', grant });
+        const room = await client.joinRoom({ roomId, game, getTicket });
+        const first = room.snapshot;
+        room.pause();
+        await room.resume();
+        return [room.state, room.snapshot.seat, first.matchId === room.snapshot.matchId,
+          first.connectionId !== room.snapshot.connectionId];
+      } finally { client.dispose(); }
+    }, { url, game: run.game, roomId, grant });
+    assert.deepEqual(result, ['ready', 'p1', true, true]);
+    assert.equal(seen.size, 2);
+    assert.equal(sockets.length, 2);
+    await Promise.all(sockets.filter(socket => !socket.isClosed()).map(socket => socket.waitForEvent('close')));
+  } finally { await browser.close(); }
 });

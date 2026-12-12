@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { EventDispatcher, type EgretError, type EventType } from '@egret/engine';
+import { EventDispatcher, type CancellationSignal, type EgretError, type EventType } from '@egret/engine';
 
 // Native event slots may supply additional event fields, as on a browser WebSocket.
 type SocketListener<T = object> = { handle(event: T): void }['handle'];
@@ -24,13 +24,40 @@ export interface GameClientOptions {
   readonly reconnectTimeoutMs?: number;
 }
 
-export interface JoinRoomOptions {
+type TicketSignal = typeof globalThis extends { AbortController: new () => { readonly signal: infer S } }
+  ? S : CancellationSignal;
+
+/** Called once per connection attempt, within the overall reconnect deadline. */
+export type GameTicketProvider = (signal: TicketSignal) => Promise<string>;
+
+interface RoomIdentity {
   readonly roomId: string;
   readonly game: string;
-  readonly ticket: string;
 }
 
-export type RoomState = 'connecting' | 'ready' | 'reconnecting' | 'disconnected' | 'disposed';
+export interface GameTicketOptions extends RoomIdentity {
+  /** Trusted HTTPS endpoint ending in /v1/session. */
+  readonly url: string;
+  readonly seat: 'p1' | 'p2' | 'spectator';
+  /** Single-seat credential supplied by the authenticated business backend. */
+  readonly grant: string;
+}
+
+export declare function createGameTicketProvider(options: GameTicketOptions & {
+  readonly request?: (url: string, grant: string, signal: TicketSignal) => Promise<{ status: number; data?: unknown }>;
+}): GameTicketProvider;
+
+export interface JoinRoomOptions extends RoomIdentity {
+  readonly ticket: string;
+  readonly getTicket?: never;
+}
+
+export interface JoinRoomWithProviderOptions extends RoomIdentity {
+  readonly getTicket: GameTicketProvider;
+  readonly ticket?: never;
+}
+
+export type RoomState = 'connecting' | 'ready' | 'reconnecting' | 'disconnected' | 'paused' | 'disposed';
 
 export interface RoomSnapshot {
   readonly version: 1;
@@ -74,7 +101,7 @@ export declare class GameClient {
   constructor(options: GameClientOptions);
   readonly isDisposed: boolean;
   /** Resolves after the first authoritative view. Read room.snapshot before listening for subsequent views. */
-  joinRoom(options: JoinRoomOptions): Promise<GameRoom>;
+  joinRoom(options: JoinRoomOptions | JoinRoomWithProviderOptions): Promise<GameRoom>;
   dispose(): void;
 }
 
@@ -86,6 +113,10 @@ export declare class GameRoom extends EventDispatcher {
   sendCommand(type: string, payload?: object, options?: RoomCommandOptions): Promise<RoomReceipt>;
   /** Replay the original envelope after an ambiguous failure carrying commandId. Retains the last 32. */
   retryCommand(commandId: string): Promise<RoomReceipt>;
+  /** Suspend automatic retries and close the current connection on backgrounding. */
+  pause(): void;
+  /** Wait for an authoritative view after returning to the foreground. */
+  resume(): Promise<void>;
   disconnect(): void;
   reconnect(): Promise<void>;
   dispose(): void;

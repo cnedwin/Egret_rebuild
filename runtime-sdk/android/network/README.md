@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Games can fetch a server directory over HTTPS and exchange their original binary packets over WSS. Each enabled player view owns its connections and in-flight requests. The offline player needs no network permission or network JARs.
+Games can fetch a server directory over HTTPS and exchange binary or UTF-8 text messages over WSS. Each enabled player view owns its connections and in-flight requests. The offline player needs no network permission or network JARs.
 
 ## Export
 
@@ -56,7 +56,9 @@ try {
 }
 ```
 
-`request` accepts GET, HEAD, POST, PUT, DELETE and OPTIONS. POST and PUT can supply `bytes: Uint8Array` and a MIME type such as `application/json`. The reply contains the HTTP status and raw bytes, including HTTP error bodies, plus selected response headers. See [native HTTP and WSS policy](../../../knowledge-base/en/docs/native-network-production.md) for the explicit strict profile, header allowlist and capabilities. Each body or message is bounded to 32 KiB. Four concurrent HTTPS requests, one live WSS connection, eight queued incoming frames and one waiting reader fit in each session. The sender gets a backpressure error if an earlier frame is still buffered. Incoming overflow closes that connection to avoid silent loss or reordering.
+`request` accepts GET, HEAD, POST, PUT, DELETE and OPTIONS. POST and PUT can supply `bytes: Uint8Array` and a MIME type such as `application/json`. The reply contains the HTTP status and raw bytes, including HTTP error bodies, plus selected response headers. See [native HTTP and WSS policy](../../../knowledge-base/en/docs/native-network-production.md) for the strict profile, header allowlist and capabilities. Each HTTP request or response body is limited to 4 MiB. Each player view admits four concurrent HTTPS requests and four active WSS connections. Each socket allows 64 queued messages and one waiting reader. A binary message can carry up to 1 MiB and a UTF-8 text message up to 256 KiB. A pending send can cause backpressure. Incoming overflow closes the affected connection to preserve ordering.
+
+For UTF-8 text, pass `{allowText:true, signal}` to `network.connect`. Use `sendText(text, signal)` and `receiveText(signal)` for an ordered text stream without a second byte array. On compatible hosts the next read also acknowledges the previous message. Older hosts use a separate ACK. A binary message remains available to `receive()` if `receiveText()` rejects it. Always close the socket after use. A bridge ACK releases queue space. Only an application receipt confirms a game action.
 
 Canceling a pending read withdraws the waiter. The host keeps the oldest message until JavaScript receives and acknowledges its sequence. If cancellation races with a delivery, the next receive can recover the same packet. Reconnecting uses a fresh handle. A stale handle cannot send through the new connection. Closing the view retires all pending work. Explicit close of an established Android WSS socket initiates a normal code 1000 protocol close off the UI thread, waits for the matching close callback, and rejects if the two-second deadline expires (then forcibly retires the transport). Connecting, canceled or shutdown sockets can still be forcibly retired. A successful send reports local queue admission. Games should use their original server acknowledgements for operations such as inventory or payments.
 

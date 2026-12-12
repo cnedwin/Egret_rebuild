@@ -133,7 +133,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
 @interface EgretSocketJob : NSObject
 @property(nonatomic) uint32_t identifier,opening,reader,sender,sequence;
 @property(nonatomic) NSInteger closeCode;
-@property(nonatomic) BOOL allowText,connected,ended,receiving,closing,explicitlyClosed;
+@property(nonatomic) BOOL allowText,textOffered,connected,ended,receiving,closing,explicitlyClosed;
 @property(nonatomic,copy) NSString *failure;
 @property(nonatomic,strong) NSURLSessionWebSocketTask *task;
 @property(nonatomic,strong) NSURL *url;
@@ -207,6 +207,24 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
         [self start:request call:object(item[@"json"])];
     }
 }
+// ACK and reader registration share the same owner turn. A canceled waiter
+// may retry the immediately preceding ACK without consuming a second head.
+- (BOOL)acknowledge:(id)value socket:(EgretSocketJob *)socket request:(uint32_t)request combined:(BOOL)combined {
+    uint32_t sequence=0;
+    if(combined && socket.failure){[self reject:request reason:socket.failure];return NO;}
+    if(!number(value,&sequence) || (combined && !socket.allowText)){
+        [self reject:request reason:@"NETWORK_STALE_PACKET"];return NO;
+    }
+    if(sequence==socket.sequence-1)return YES;
+    if(sequence!=socket.sequence || !socket.messages.count || (combined && !socket.textOffered)){
+        [self reject:request reason:@"NETWORK_STALE_PACKET"];return NO;
+    }
+    if(socket.sequence==INT32_MAX){
+        [self releaseSocket:socket reason:@"NETWORK_BACKPRESSURE"];[self reject:request reason:@"NETWORK_BACKPRESSURE"];return NO;
+    }
+    [socket.messages removeObjectAtIndex:0];socket.textOffered=NO;socket.sequence++;
+    return YES;
+}
 - (void)start:(uint32_t)request call:(NSDictionary *)call {
     NSString *op=call[@"op"];
     if([op isEqual:@"capabilities"]){
@@ -240,18 +258,15 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     if(!socket || socket.explicitlyClosed){[self reject:request reason:@"NETWORK_STALE_SOCKET"];return;}
     if([op isEqual:@"receive"]){
         if(socket.reader){[self reject:request reason:@"NETWORK_READ_PENDING"];return;}
+        if(call[@"ackSequence"] && ![self acknowledge:call[@"ackSequence"] socket:socket request:request combined:YES])return;
         socket.reader=request;
         __weak EgretSocketJob *weakSocket=socket;
         _pending[@(request)]=[^{EgretSocketJob *owner=weakSocket;if(owner.reader==request)owner.reader=0;} copy];
         [self offer:socket];return;
     }
     if([op isEqual:@"ack"]){
-        uint32_t sequence=0;
-        if(number(call[@"sequence"],&sequence) && sequence==socket.sequence && socket.messages.count){
-            if(socket.sequence==INT32_MAX){[self releaseSocket:socket reason:@"NETWORK_BACKPRESSURE"];[self reject:request reason:@"NETWORK_BACKPRESSURE"];return;}
-            [socket.messages removeObjectAtIndex:0];socket.sequence++;
-        } else if(!sequence || sequence!=socket.sequence-1){[self reject:request reason:@"NETWORK_STALE_PACKET"];return;}
-        [self finish:request ok:YES text:@"null"];return;
+        if([self acknowledge:call[@"sequence"] socket:socket request:request combined:NO])[self finish:request ok:YES text:@"null"];
+        return;
     }
     if([op isEqual:@"send"]){
         NSData *body=decode(call[@"body"] ?: @"", SocketLimit);
@@ -360,7 +375,8 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
         // A canceled JS receive never consumes the head: only an explicit ACK does.
         id head=socket.messages[0];
         if([head isKindOfClass:NSString.class]) {
-            [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),@"text":head})];
+            socket.textOffered=YES;
+            [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),@"text":head,@"ackNext":@YES})];
         } else {
             [self finish:request ok:YES text:json(@{@"done":@NO,@"sequence":@(socket.sequence),
                 @"body":[(NSData *)head base64EncodedStringWithOptions:0]})];

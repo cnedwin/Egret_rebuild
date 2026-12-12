@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/tests/session.test.mjs",
+      "originRole": "Egret Game Server client tests of ticket renewal, lifecycle and command recovery. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/credentials.rs",
+      "originRole": "Egret Game Server seat grants and admission tickets in Rust, using the existing HMAC and SHA-256 dependencies. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/session.test.mjs",
+      "originRole": "Egret Game Server HTTP and WebSocket tests of grant isolation and renewed admission. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

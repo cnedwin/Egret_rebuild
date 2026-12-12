@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createEngine, Sprite } from '@egret/engine';
 import { createPlayerNetwork } from '@egret/native-player-network';
-import { createGameClient } from '../client/index.mjs';
-import { createNativeGameTransport } from '../client/native.mjs';
+import { createGameClient, RoomEvent } from '../client/index.mjs';
+import { createNativeGameTicketProvider, createNativeGameTransport } from '../client/native.mjs';
 
-// The embedding app supplies a short-lived invitation after login. Keep it out
-// of the bundle, saved game and network profile. This sample expects seat p1.
+// The business backend grants just p1 after login. Never package the grant
+// or an administrator key. Each connection obtains a fresh socket ticket.
 export async function openGame(services) {
   const { signal } = services;
   signal.throwIfAborted();
-  const invitation = globalThis.takeGameInvitation();
-  if (typeof invitation?.then === 'function') {
-    void Promise.resolve(invitation).catch(() => {});
-    throw new Error('Supply the game invitation synchronously after login');
-  }
-  const { roomId, ticket } = invitation;
+  const { roomId, grant, onLoginRequired } = globalThis.takeGameLogin();
   signal.throwIfAborted();
   const network = createPlayerNetwork(services.host);
+  const getTicket = createNativeGameTicketProvider(network, {
+    url: 'https://game.example.invalid/v1/session', roomId, grant, game: 'buzzer', seat: 'p1'
+  });
   const transport = await createNativeGameTransport(network, 'wss://game.example.invalid/v1/socket');
   signal.throwIfAborted();
   const engine = await createEngine({ host: services });
@@ -33,7 +31,7 @@ export async function openGame(services) {
     signal.addEventListener('abort', cancel, { once: true });
     let room;
     try {
-      room = await client.joinRoom({ roomId, ticket, game: 'buzzer' });
+      room = await client.joinRoom({ roomId, getTicket, game: 'buzzer' });
     } finally {
       signal.removeEventListener('abort', cancel);
     }
@@ -47,10 +45,24 @@ export async function openGame(services) {
       return { bar, seat };
     });
     let pending = false;
+    let needsLogin = false;
+    // An automatic reconnect can lose its grant without any foreground event.
+    room.on(RoomEvent.ERROR, ({ payload }) => {
+      if (signal.aborted || needsLogin || payload.code !== 'INVALID_TICKET') return;
+      needsLogin = true;
+      onLoginRequired?.();
+    });
+    function resume() {
+      if (!needsLogin) void room.resume().catch(() => {});
+    }
     return {
       width: 320, height: 120, pages: [],
+      pause() { if (!needsLogin) room.pause(); },
+      resume,
       input(event) {
-        if (event.type !== 'down' || pending || room.state !== 'ready') return;
+        if (event.type !== 'down' || pending) return;
+        if (room.state === 'disconnected') return resume();
+        if (room.state !== 'ready') return;
         const action = room.snapshot.view.actions[0];
         if (!action) return;
         const choice = Math.max(0, Math.min(3, Math.floor(event.x / 80)));
@@ -63,7 +75,7 @@ export async function openGame(services) {
         const view = room.snapshot.view;
         for (const { bar, seat } of bars) {
           bar.y = 98 - 84 * view.scores[seat] / view.targetScore;
-          bar.alpha = view.holder && view.holder !== seat ? 0.4 : 1;
+          bar.alpha = room.state !== 'ready' ? 0.2 : view.holder && view.holder !== seat ? 0.4 : 1;
         }
         return engine.captureSharedFrame({ width: 320, height: 120, clearColor: 0x111f31,
           clearAlpha: 1, outputAlpha: 'opaque' });

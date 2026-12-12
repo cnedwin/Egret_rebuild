@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Scope } from '@egret/engine';
-import type { GameClientOptions, GameRoom, JoinRoomOptions, RoomSnapshot } from './index.mjs';
+import type { GameClientOptions, GameRoom, JoinRoomOptions, JoinRoomWithProviderOptions, RoomSnapshot } from './index.mjs';
 
 /** A Play game or a scene with its own Egret scope. */
 export interface GameRoomScene {
@@ -9,13 +9,18 @@ export interface GameRoomScene {
   invalidate?(): void | undefined;
 }
 
-export interface JoinGameRoomOptions extends GameClientOptions, JoinRoomOptions {
+interface SceneOptions extends GameClientOptions {
   /** Paint synchronously on join and each room change. Return false to skip invalidation. */
   readonly draw: (view: RoomSnapshot['view'], room: GameRoom) => void | boolean;
 }
+
+export interface JoinGameRoomOptions extends SceneOptions, JoinRoomOptions {}
+export interface JoinGameRoomWithProviderOptions extends SceneOptions, JoinRoomWithProviderOptions {}
 
 /**
  * Resolves after the first draw. Later drawing failures emit RoomEvent.ERROR and dispose the room.
  * Disposing the scope closes this connection, including while joining or reconnecting.
  */
-export declare function joinGameRoom(scene: GameRoomScene, options: JoinGameRoomOptions): Promise<GameRoom>;
+export declare function joinGameRoom(
+  scene: GameRoomScene, options: JoinGameRoomOptions | JoinGameRoomWithProviderOptions
+): Promise<GameRoom>;

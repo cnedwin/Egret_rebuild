@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createGameClient } from '../index.mjs';
+import { createGameClient, type GameTicketProvider } from '../index.mjs';
+
+export const ticket: GameTicketProvider = async signal => {
+  const requestSignal: AbortSignal = signal;
+  requestSignal.throwIfAborted();
+  return 'fixture';
+};
 
 export function useSecureTransport(host: string) {
   return createGameClient({
