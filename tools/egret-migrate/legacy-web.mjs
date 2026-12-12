@@ -1974,6 +1974,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #editing = false;
     #type = 'dynamic';
     #autoHitArea;
+    #labelShift = 0;
     #password = false;
     #rawText = '';
     inputType = TextFieldInputType.TEXT;
@@ -2009,6 +2010,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         this.removeEventListener(tap, this.setFocus, this);
         editor.detach(this);
       }
+      if (this.#label && ports.measureBaselineShift) this.onLegacyTextReady?.();
       this.updateLegacyInputArea();
     }
     updateLegacyInputArea() {
@@ -2030,7 +2032,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
         const display = this.#label.display;
         const b = display.getBounds();
         const lx = display.x + b.x;
-        const ly = display.y + b.y;
+        // Moving the painted glyphs must not move the field's interactive box.
+        const ly = display.y - this.#labelShift + b.y;
         const minX = this.#width !== undefined ? Math.min(0, lx) : lx;
         const minY = this.#height !== undefined ? Math.min(0, ly) : ly;
         const maxX = Math.max(this.#width ?? 0, lx + b.width);
@@ -2143,6 +2146,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const remaining = this.#width === undefined ? 0 : this.#width - bounds.width;
       display.x =
         (this.#textAlign === 'center' ? remaining / 2 : this.#textAlign === 'right' ? remaining : 0) - bounds.x;
+      if (ports.measureBaselineShift) {
+        this.#labelShift = ports.measureBaselineShift(this) ?? 0;
+        display.y = this.#labelShift;
+      }
       this.updateLegacyInputArea();
     }
     onLegacyTextReady() {
@@ -2359,6 +2366,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       this.#flowOwner?.dispose();
       this.#flowOwner = undefined;
       this.#label = undefined;
+      this.#labelShift = 0;
       owner?.dispose();
       if (clearHitArea && !this.isDisposed) this.updateLegacyInputArea();
     }
@@ -2490,6 +2498,13 @@ export function createLegacyBindings(sdk, game, options, ports) {
   const stageHeight = () => game.screen?.height ?? options.height;
   let frameRateValue = options.frameRate ?? 60;
   class Stage extends Container {
+    // Early templates register adapters on the stage. Both spellings share the game's own registry.
+    registerImplementation(name, instance) {
+      gameServices.registerImplementation(name, instance);
+    }
+    getImplementation(name) {
+      return gameServices.getImplementation(name);
+    }
     get scaleMode() {
       return stagePolicy(game.scope, ports.environment, 'scaleMode');
     }
@@ -2639,6 +2654,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       game,
       callLater: callback => gameServices.callLater(callback, undefined),
       measureLine: ports.measureLine,
+      measureBaselineShift: ports.measureBaselineShift,
       graphemes: ports.graphemes,
       theme: options.theme,
       stageOf,
@@ -2731,7 +2747,14 @@ export function createLegacyBindings(sdk, game, options, ports) {
       sharedTickSub = undefined;
     }
   };
-  const ticker = Object.freeze({ pause: () => game.engine.clock.pause(), resume: () => game.engine.clock.resume() });
+  const ticker = Object.freeze({
+    pause() {
+      if (!game.scope.signal.aborted) game.engine.clock.pause();
+    },
+    resume() {
+      if (!game.scope.signal.aborted) game.engine.clock.resume();
+    }
+  });
   const { lifecycle } = frameEvents;
   const unsubscribeVisibility = ports.onVisibility?.(hidden => frameEvents.setActive(!hidden));
   game.scope.signal.addEventListener(
@@ -2997,7 +3020,7 @@ export async function launchLegacyWeb(sdk, options) {
         return { drawingLabels: labels.drawing, queuedLabels: labels.queued, atlasPages: labels.atlasPages };
       },
       openEditor: browserClassicEditor(sdk, options.canvas, game),
-      environment: browserEnvironment(view, game.backend, options.fit ?? 'contain'),
+      environment: browserEnvironment(view, game.backend, options.fit ?? 'contain', options.engineVersion),
       checkImageOrigin(url, mode) {
         const destination = new URL(url, doc.baseURI);
         if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password)
@@ -3051,6 +3074,35 @@ export async function launchLegacyWeb(sdk, options) {
         }
         return response.json();
       },
+      // Egret 5 puts the middle baseline halfway down a font-size line. The
+      // browser label draws on the alphabetic baseline one font size down.
+      measureBaselineShift(field) {
+        if (field.type !== 'dynamic' || !field.text || /[\r\n]/.test(field.text)) return undefined;
+        measureContext ??= doc.createElement?.('canvas')?.getContext?.('2d');
+        if (typeof measureContext?.measureText !== 'function') return undefined;
+        const ctx = measureContext;
+        ctx.font =
+          (field.italic ? 'italic ' : '') + (field.bold ? 'bold ' : '') + field.size + 'px ' + field.fontFamily;
+        const previous = ctx.textBaseline;
+        try {
+          ctx.textBaseline = 'middle';
+          const middle = ctx.measureText('Hg');
+          let distance;
+          if (Number.isFinite(middle.alphabeticBaseline)) distance = -middle.alphabeticBaseline;
+          else {
+            ctx.textBaseline = 'alphabetic';
+            distance = ctx.measureText('Hg').actualBoundingBoxAscent - middle.actualBoundingBoxAscent;
+          }
+          if (!Number.isFinite(distance)) return undefined;
+          // Keep the already rasterized glyphs on their density's pixel grid.
+          const metrics = field.legacyTextDisplay?.getStatus?.()?.metrics;
+          const density = metrics?.raster?.density ?? 1;
+          const baseline = metrics?.lines?.[0]?.baselineY ?? field.size;
+          return Math.round((distance + field.size / 2 - baseline) * density) / density;
+        } finally {
+          ctx.textBaseline = previous;
+        }
+      },
       measureLine(words, font) {
         measureContext ??= doc.createElement?.('canvas').getContext('2d');
         if (!measureContext) return undefined;
@@ -3062,9 +3114,34 @@ export async function launchLegacyWeb(sdk, options) {
         for (const part of segmenter.segment(text)) yield part.segment;
       },
       onVisibility(listener) {
-        const visibility = () => listener(doc.hidden);
-        doc.addEventListener?.('visibilitychange', visibility);
-        return () => doc.removeEventListener?.('visibilitychange', visibility);
+        // A page can enter the back/forward cache before its document reports that it is hidden.
+        let pageHidden = false;
+        const sync = () => listener(pageHidden || Boolean(doc.hidden));
+        const events = [
+          [doc, 'visibilitychange', sync],
+          [view, 'blur', () => listener(true)],
+          [view, 'focus', sync],
+          [
+            view,
+            'pagehide',
+            () => {
+              pageHidden = true;
+              sync();
+            }
+          ],
+          [
+            view,
+            'pageshow',
+            () => {
+              pageHidden = false;
+              sync();
+            }
+          ]
+        ];
+        for (const [target, name, callback] of events) target.addEventListener?.(name, callback);
+        return () => {
+          for (const [target, name, callback] of events) target.removeEventListener?.(name, callback);
+        };
       }
     });
     boundGraphicsLogs = graphicsLogs;

@@ -5,14 +5,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
-import { verifyGame } from '../verify-game.mjs';
+import { samePhysicalPath } from '../lib/file-identity.mjs';
+import { pictureChange, verifyGame } from '../verify-game.mjs';
 import { rebuildProject } from './rebuild.mjs';
 import { compileTheme } from './compile-theme.mjs';
 import { compileClassic } from './compile-classic.mjs';
 import { convertProject } from './convert.mjs';
-import { hash, json, refuse } from './inspect.mjs';
+import { hash, json, readProjectFile, refuse } from './inspect.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
-import { discoverEngineBundle, discoverModulePath, inspectEngineBundle, runDoctor } from './doctor.mjs';
+import {
+  discoverEngineBundle,
+  discoverModulePath,
+  engineBannerVersion,
+  inspectEngineBundle,
+  runDoctor
+} from './doctor.mjs';
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
@@ -20,14 +27,14 @@ export const MIGRATE_CLI_VERSION = '1.0.4';
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
-egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>]
+egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>]
 egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>]
-egret-migrate convert --source <Egret 5 project> --out <new directory> [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic]
-egret-migrate upgrade --source <converted project> --out <new directory> [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats]
+egret-migrate convert --source <Egret 5 project> --out <new directory> [--strict-api] [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic]
+egret-migrate upgrade --source <converted project> --out <new directory> [--engine <egret2d.mjs> [--engine-version <7.x.y>]] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats]
 egret-migrate compile-theme --source <trusted legacy project> --classic <compiled scripts> --theme <relative theme> --playwright <module> --out <new directory> [--entry index.html] [--ready <project.ready>] [--namespaces <namespace,...>] [--executable <browser>]
 egret-migrate compile-classic --source <Egret 5.3 project> --compiler <trusted typescript.js> --out <new directory> [--compiler-sha256 <hash>] [--baseline <receipt>] [--groups <json>] [--theme <relative-path>] [--theme-factories <project profile> | --compiled-theme <compile-theme output>] [--mode debug|release] [--target config|es2015]
 egret-migrate rebuild --source <editable conversion> --out <new directory> [--esbuild <module>] [--transaction <json>]
-egret-migrate verify [--old <working old HTML>] --converted <conversion directory> --scenario <trusted mjs> [--playwright <module>] --out <new directory>
+egret-migrate verify [--old <working old HTML> [--max-changed <0..1>]] --converted <conversion directory> --scenario <trusted mjs> [--playwright <module>] --out <new directory>
 egret-migrate preview --run <verified comparison directory> --address <private IPv4> [--qr-module <qrcode.mjs>]
 egret-migrate skill [--out <agent skills directory>]
 egret-migrate --version
@@ -50,11 +57,64 @@ function hasRequired(report) {
   return report.pass && requiredChecks.every((name, i) => report.checks.played?.checkpoints?.[i] === name);
 }
 
+// Compare only named, actually recorded shots from these runs. Checkpoint calls alone do not take pictures.
+export function compareMigrationPictures(out, original, converted, maxChanged) {
+  function read(directory, files, name) {
+    const file = 'played-' + name + '.png';
+    const owner = path.join(out, directory);
+    const expected = path.join(owner, file);
+    if (files.filter(item => samePhysicalPath(item, expected)).length !== 1) return null;
+    const { bytes, identity } = readProjectFile(owner, file, 64 * 1024 * 1024);
+    // Refuse an oversized raster before allocating a full RGBA pair.
+    if (bytes.length < 24 || bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 16777216) return null;
+    const png = PNG.sync.read(bytes);
+    return { png, record: { width: png.width, height: png.height, sha256: identity.sha256 } };
+  }
+  const checkpoints = requiredChecks.map(name => {
+    const before = read('old', original, name);
+    const after = read('new/browser', converted, name);
+    const sameSize = before && after && before.png.width === after.png.width && before.png.height === after.png.height;
+    return {
+      name,
+      old: before?.record ?? null,
+      new: after?.record ?? null,
+      status: !before || !after ? 'unavailable' : sameSize ? 'compared' : 'size-mismatch',
+      changed: sameSize ? pictureChange(before.png, after.png) : null
+    };
+  });
+  return {
+    mode: maxChanged === undefined ? 'report' : 'enforce',
+    maxChanged: maxChanged ?? null,
+    passed:
+      maxChanged === undefined ? null : checkpoints.every(item => item.changed !== null && item.changed <= maxChanged),
+    checkpoints
+  };
+}
+
 export async function verifyMigration(options) {
+  const threshold = options['max-changed'];
+  if (threshold !== undefined && (!options.old || !/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(threshold))) {
+    refuse('MIGRATE_ARGUMENTS', '--max-changed requires --old and a decimal share from 0 to 1.');
+  }
   const root = path.resolve(options.converted);
   const scenarioPath = path.resolve(options.scenario);
   const scenarioBytes = fs.readFileSync(scenarioPath);
   const proof = readJSON(path.join(root, 'conversion.json'));
+  const project = readJSON(path.join(root, 'web', 'project.json'));
+  const engine = readProjectFile(root, 'web/egret2d.mjs');
+  const declared = engineBannerVersion(engine.bytes);
+  if (
+    proof.status !== 'converted' ||
+    project.versions?.engineVersion !== proof.target?.version ||
+    !/^7\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(proof.target?.version ?? '') ||
+    (declared && declared !== proof.target.version) ||
+    project.projectId !== proof.projectId ||
+    !Array.isArray(proof.browserFiles) ||
+    !proof.browserFiles.includes('egret2d.mjs') ||
+    engine.identity.sha256 !== proof.target.sha256
+  ) {
+    refuse('MIGRATE_VERIFY_TARGET', 'Restore the converted project and its pinned engine before verification.');
+  }
   const playwrightPath = discoverModulePath(options.playwright, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', root);
   if (!playwrightPath)
     refuse('MIGRATE_ARGUMENTS', 'Provide --playwright <module> or install playwright in node_modules.');
@@ -100,10 +160,23 @@ export async function verifyMigration(options) {
     scenario,
     checkpoints: requiredChecks
   });
+  const visual = options.old
+    ? compareMigrationPictures(
+        out,
+        oldSummary.checks.played?.pictures ?? [],
+        next.verification?.checks.played?.pictures ?? [],
+        threshold === undefined ? undefined : Number(threshold)
+      )
+    : undefined;
+  const matchingEngine = next.artifact.files.some(
+    file => file.path === 'egret2d.mjs' && file.sha256 === proof.target.sha256
+  );
   const verdict = {
     schemaVersion: 1,
+    target: proof.target,
+    ...(visual ? { visual } : {}),
     mode: options.old ? 'side-by-side' : 'converted-only',
-    status: oldPassed && next.status === 'passed' ? 'passed' : 'failed',
+    status: oldPassed && matchingEngine && next.status === 'passed' && visual?.passed !== false ? 'passed' : 'failed',
     scenarioSha256: hash(scenarioBytes),
     requiredChecks,
     old: oldSummary,
@@ -120,6 +193,7 @@ async function inspectOrConvert(command, values) {
       source: values.source,
       sources: values['source-order'] && readJSON(values['source-order']),
       resources: values.resources,
+      extraAssets: values['extra-assets'] && readJSON(values['extra-assets']),
       theme: values.theme,
       bones: values.bones && readJSON(values.bones),
       maxSources: values['max-sources'] !== undefined ? Number(values['max-sources']) : undefined,
@@ -134,6 +208,8 @@ async function inspectOrConvert(command, values) {
       source: values.source,
       out: values.out,
       esbuild: await moduleAt(esbuildPath),
+      engine: values.engine,
+      engineVersion: values['engine-version'],
       preset: values.preset,
       backend: values.backend,
       pixelRatio: values['pixel-ratio'],
@@ -202,13 +278,9 @@ async function inspectOrConvert(command, values) {
       compiler: values.compiler,
       compilerSha256: values['compiler-sha256']
     });
-  let enginePath = values.engine;
-  let engineVersion = values['engine-version'];
-  if (!enginePath || !engineVersion) {
-    const bundle = enginePath ? inspectEngineBundle(enginePath) : discoverEngineBundle(undefined, config.source);
-    enginePath ??= bundle?.path;
-    engineVersion ??= bundle?.version;
-  }
+  const bundle = values.engine ? inspectEngineBundle(values.engine) : discoverEngineBundle(undefined, config.source);
+  const enginePath = bundle?.path;
+  const engineVersion = values['engine-version'] ?? bundle?.version;
   if (!enginePath || !engineVersion) {
     refuse(
       'MIGRATE_ARGUMENTS',
@@ -222,6 +294,8 @@ async function inspectOrConvert(command, values) {
     out: values.out,
     engine: enginePath,
     engineVersion,
+    expectedEngineSha256: bundle.sha256,
+    strictApi: Boolean(values['strict-api']),
     projectId: values['project-id'],
     socketUrl: values['socket-url'],
     movieAtlases: values['movie-atlases'] && readJSON(values['movie-atlases']),
@@ -238,7 +312,7 @@ const commands = {
   },
   'gap-report': {
     need: ['source'],
-    extra: ['source-order', 'resources', 'theme', 'bones', 'max-sources'],
+    extra: ['source-order', 'resources', 'extra-assets', 'theme', 'bones', 'max-sources'],
     booleans: ['merge-manifests', 'auto-bones']
   },
   'compile-theme': {
@@ -286,15 +360,15 @@ const commands = {
       'transaction',
       'project-id'
     ],
-    booleans: ['merge-manifests', 'auto-bones']
+    booleans: ['merge-manifests', 'auto-bones', 'strict-api']
   },
   upgrade: {
     need: ['source', 'out'],
-    extra: ['preset', 'esbuild', 'backend', 'pixel-ratio', 'sampling', 'pad-hit-area'],
+    extra: ['engine', 'engine-version', 'preset', 'esbuild', 'backend', 'pixel-ratio', 'sampling', 'pad-hit-area'],
     booleans: ['whole-scale', 'semantics', 'no-semantics', 'stats']
   },
   rebuild: { need: ['source', 'out'], extra: ['esbuild', 'transaction'] },
-  verify: { need: ['converted', 'scenario', 'out'], extra: ['old', 'playwright', 'executable'] },
+  verify: { need: ['converted', 'scenario', 'out'], extra: ['old', 'max-changed', 'playwright', 'executable'] },
   preview: { need: ['run', 'address'], extra: ['qr-module'] },
   skill: { need: [], extra: ['out'] }
 };

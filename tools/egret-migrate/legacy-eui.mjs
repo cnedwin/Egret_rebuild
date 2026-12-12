@@ -29,6 +29,7 @@ export function createLegacyEui({
   LegacyEvent,
   game,
   measureLine,
+  measureBaselineShift,
   callLater,
   graphemes,
   stageSize,
@@ -1103,13 +1104,17 @@ export function createLegacyEui({
       }
       const visual = this.legacyTextDisplay;
       if (!visual) return;
+      const shift = this.#totalLines === 1 ? measureBaselineShift?.(this) : undefined;
+      // Classic single-line alignment uses the font size, independent of raster padding.
       const blockHeight =
-        this.#totalLines === 1 ? visual.getBounds().height : this.size + (this.#totalLines - 1) * step;
+        this.#totalLines === 1 && shift === undefined
+          ? visual.getBounds().height
+          : this.size + (this.#totalLines - 1) * step;
       const top = height === undefined ? 0 : alignment(this.#verticalAlign, Math.max(0, height - blockHeight));
       for (const [i, line] of [visual, ...this.#rows].entries()) {
         const b = line.getBounds();
         line.x = width === undefined ? 0 : alignment(this.#textAlign, width - b.width) - b.x;
-        line.y = top + i * step - (height === undefined ? 0 : b.y);
+        line.y = shift === undefined ? top + i * step - (height === undefined ? 0 : b.y) : Math.round(top) + shift;
       }
     }
     onLegacyTextReady() {

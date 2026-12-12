@@ -176,6 +176,73 @@ test('a nested static theme creates named parts before childrenCreated and suppo
   }
 });
 
+test('classic browser text keeps its middle baseline inside the original line and touch boxes', async () => {
+  const menu = skin(
+    'MenuSkin',
+    '<e:Label id="title" size="20" width="90" height="31" text="Run"/>' +
+      '<e:Button id="action" width="100" height="31" label="Run" skinName="ButtonSkin"/>'
+  );
+  const { sdk, options } = setup(menu);
+  // These canvas readings model two fonts and an older browser with only ink extents.
+  const context = {
+    textBaseline: 'alphabetic',
+    measureText(words) {
+      const middle = this.textBaseline === 'middle';
+      const width = words.length * 10;
+      if (this.font.includes('Other')) return { width, actualBoundingBoxAscent: middle ? 10 : 13 };
+      if (this.font.includes('Unknown')) return { width };
+      const distance = this.font.includes('16px') ? 4.125 : 5.25;
+      return { width, alphabeticBaseline: middle ? -distance : 0 };
+    }
+  };
+  options.canvas.ownerDocument.createElement = () => ({ getContext: () => context });
+  let panel, field;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ egret, eui }) {
+      const root = new egret.DisplayObjectContainer();
+      panel = new eui.Component();
+      panel.skinName = 'MenuSkin';
+      root.addChild(panel);
+      field = new egret.TextField();
+      field.width = 60;
+      field.height = 31;
+      field.size = 20;
+      field.text = 'Run';
+      root.addChild(field);
+      return root;
+    }
+  });
+  try {
+    const title = panel.title;
+    assert.equal(field.legacyTextDisplay.y, -5);
+    assert.deepEqual(field.hitArea, { x: 0, y: 0, width: 60, height: 31 });
+    assert.equal(title.legacyTextDisplay.y, -5);
+    title.verticalAlign = 'middle';
+    assert.equal(title.legacyTextDisplay.y, 1);
+    title.verticalAlign = 'bottom';
+    assert.equal(title.legacyTextDisplay.y, 6);
+    assert.equal(panel.action.labelDisplay.legacyTextDisplay.y, 4);
+    assert.deepEqual(panel.action.hitArea, { x: 0, y: 0, width: 100, height: 31 });
+    field.type = 'input';
+    assert.equal(field.legacyTextDisplay.y, 0);
+    field.type = 'dynamic';
+    assert.equal(field.legacyTextDisplay.y, -5);
+    field.text = 'two\nlines';
+    title.fontFamily = 'Other';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(field.legacyTextDisplay.y, 0);
+    assert.equal(title.legacyTextDisplay.y, 4);
+    title.verticalAlign = 'top';
+    title.fontFamily = 'Unknown';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(title.legacyTextDisplay.y, 0);
+    assert.equal(context.textBaseline, 'alphabetic');
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('horizontal and basic layout position children against box edges, center and programmatic size changes', async () => {
   const menuSkin = skin(
     'MenuSkin',

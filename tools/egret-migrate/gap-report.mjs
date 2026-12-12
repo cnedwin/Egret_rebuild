@@ -8,7 +8,7 @@ import { logicalPath } from '../lib/file-identity.mjs';
 import { compileExml } from './exml.mjs';
 import { planMigratedResources, mergeResourceManifestTexts } from './legacy-assets.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
-import { readProjectFile, supportedModules } from './inspect.mjs';
+import { inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
 
 const SUPPORTED_EGRET_MEMBERS = new Set([
   'DisplayObject',
@@ -25,9 +25,8 @@ const SUPPORTED_EGRET_MEMBERS = new Set([
   'SpriteSheet',
   'RenderTexture',
   'MovieClip',
-  'MovieClipData',
   'MovieClipDataFactory',
-  'Graphics',
+  'MovieClipEvent',
   'Point',
   'Rectangle',
   'Matrix',
@@ -44,7 +43,6 @@ const SUPPORTED_EGRET_MEMBERS = new Set([
   'Tween',
   'Ease',
   'Sound',
-  'SoundChannel',
   'HttpRequest',
   'HttpMethod',
   'HttpResponseType',
@@ -78,7 +76,6 @@ const SUPPORTED_EGRET_MEMBERS = new Set([
   'Capabilities',
   'MainContext',
   'HashObject',
-  'IHashObject',
   'ExternalInterface',
   'localStorage',
   'callLater',
@@ -161,6 +158,7 @@ const SUPPORTED_RES_MEMBERS = new Set([
   'isGroupLoaded',
   'createGroup',
   'getGroupByName',
+  'getResourceInfo',
   'hasRes',
   'getRes',
   'getResAsync',
@@ -174,7 +172,7 @@ const SUPPORTED_RES_MEMBERS = new Set([
   'profile'
 ]);
 
-const SUPPORTED_DB_MEMBERS = new Set(['EgretFactory', 'EventObject', 'ArmatureDisplay', 'EgretArmatureDisplay']);
+const SUPPORTED_DB_MEMBERS = new Set(['EgretFactory', 'EventObject']);
 const SUPPORTED_PARTICLE_MEMBERS = new Set(['ParticleSystem', 'GravityParticleSystem']);
 
 const API_SUGGESTIONS = Object.freeze({
@@ -193,6 +191,26 @@ const API_SUGGESTIONS = Object.freeze({
   'egret.Video': {
     action: 'Migrate full-screen/inline video playback to `@egret/engine/web/video` (`createBrowserVideo`).',
     egret7Equivalent: '@egret/engine/web/video'
+  },
+  'egret.Graphics': {
+    action: 'Create an `egret.Sprite` or `egret.Shape` and draw through its `graphics` property.',
+    egret7Equivalent: 'egret.Sprite.graphics'
+  },
+  'egret.Stage': {
+    action: 'Read `this.stage` after `egret.Event.ADDED_TO_STAGE` or use the stage owned by the game.',
+    egret7Equivalent: 'egret.MainContext.instance.stage'
+  },
+  'egret.MovieClipData': {
+    action: 'Load the movie data and atlas, then call `generateMovieClipData(name)` on a MovieClipDataFactory.',
+    egret7Equivalent: 'egret.MovieClipDataFactory'
+  },
+  'egret.SoundChannel': {
+    action: 'Use the playback channel returned by `sound.play()`.',
+    egret7Equivalent: 'egret.Sound.play'
+  },
+  'egret.tween': {
+    action: 'Rewrite classic timeline groups as explicit chains with `egret.Tween.get(target)`.',
+    egret7Equivalent: 'egret.Tween / egret.Ease'
   },
   'egret.CustomFilter': {
     action:
@@ -222,87 +240,209 @@ function walkDirFiles(owner, subDir) {
   return found.sort();
 }
 
-function lineColAt(text, index) {
-  let line = 1,
-    lineStart = 0;
-  for (let i = 0; i < index && i < text.length; i++) {
-    if (text[i] === '\n') {
-      line++;
-      lineStart = i + 1;
+// Only direct API values count as runtime support. Classic projects also name these
+// types in declarations, including interfaces with no JavaScript representation.
+const typeNames = new Set([
+  'egret.MovieClipData',
+  'egret.SoundChannel',
+  'egret.Graphics',
+  'egret.IHashObject',
+  'egret.IEventDispatcher',
+  'egret.Stage',
+  'eui.IAssetAdapter',
+  'eui.IThemeAdapter',
+  'RES.PromiseTaskReporter',
+  'dragonBones.ArmatureDisplay',
+  'dragonBones.EgretArmatureDisplay'
+]);
+const namespaces = new Set(['egret', 'eui', 'RES', 'dragonBones', 'particle', 'wx', 'egret3d']);
+const expressionStarts = new Set([
+  'return',
+  'throw',
+  'case',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+  'in',
+  'of',
+  'yield',
+  'await',
+  'instanceof',
+  'else',
+  'do'
+]);
+const controlHeads = new Set(['if', 'while', 'with', 'for', 'switch', 'catch']);
+
+// Keep UTF-16 offsets into the unmodified source. Template text and regexp bodies are data.
+// Interpolation expressions are scanned in the same pass, including nested templates.
+function* sourceTokens(source) {
+  const substitutions = [];
+  const parentheses = [];
+  const word = /[$_\p{ID_Start}][$_\u200c\u200d\p{ID_Continue}]*/uy;
+  const regexp =
+    /\/(?:\\[^\r\n\u2028\u2029]|\[(?:\\[^\r\n\u2028\u2029]|[^\]\\\r\n\u2028\u2029])*\]|[^/\\[\r\n\u2028\u2029])+\/[a-z]*/iy;
+  const trivia = /(?:\s+|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?(?:\*\/|$))/y;
+  let depth = 0;
+  let operand = true;
+  let previous;
+  for (let i = 0; i < source.length; ) {
+    trivia.lastIndex = i;
+    if (trivia.test(source)) {
+      i = trivia.lastIndex;
+      continue;
     }
+    const start = i;
+    const ch = source[i++];
+    const resume = ch === '}' && depth === substitutions.at(-1);
+    const grouping = ch === '(' && operand;
+    word.lastIndex = regexp.lastIndex = start;
+    if (ch === '"' || ch === "'" || ch === '`' || resume) {
+      if (resume) substitutions.pop();
+      const delimiter = resume ? '`' : ch;
+      operand = false;
+      while (i < source.length) {
+        const c = source[i++];
+        if (c === delimiter) break;
+        if (c === '\\') i++;
+        if (delimiter === '`' && c === '$' && source[i] === '{') {
+          substitutions.push(depth);
+          i++;
+          operand = true;
+          break;
+        }
+      }
+    } else if (ch === '/' && operand && regexp.test(source)) {
+      i = regexp.lastIndex;
+      operand = false;
+    } else if (word.test(source)) {
+      i = word.lastIndex;
+      operand = expressionStarts.has(source.slice(start, i));
+    } else {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      if (ch === '(') parentheses.push(controlHeads.has(previous));
+      if ((ch === '?' && source[i] === '.') || ((ch === '+' || ch === '-') && source[i] === ch)) i++;
+      operand = ch === ')' ? parentheses.pop() : i === start + 1 && !/[\d.\]}]/.test(ch);
+    }
+    previous = source.slice(start, i);
+    yield { text: previous, start, grouping };
   }
-  return { line, column: index - lineStart + 1 };
 }
 
-function stripCommentsKeepNewlines(source) {
-  // Replace comments and string contents with spaces (preserving \n) so line:column offsets stay 100% exact!
-  const chars = [...source];
-  const len = chars.length;
-  let i = 0;
-  while (i < len) {
-    const ch = chars[i];
-    if (ch === '/' && chars[i + 1] === '/') {
-      chars[i] = ' ';
-      chars[i + 1] = ' ';
-      i += 2;
-      while (i < len && chars[i] !== '\n') {
-        if (chars[i] !== '\r') chars[i] = ' ';
-        i++;
-      }
-      continue;
+const globals = new Set(['window', 'globalThis']);
+const declarationHeads = new Set(['let', 'const', 'var', 'private', 'protected', 'public', 'static', 'readonly', '(']);
+const literalKey = value =>
+  /^(["'`])[$_\p{ID_Start}][$_\p{ID_Continue}]*\1$/u.test(value) ? value.slice(1, -1) : undefined;
+
+function* namespaceUses(source) {
+  // Buffer just the tokens ahead of a candidate. Revisit nested accesses, e.g. egret[RES.getRes(key)].
+  const tokens = sourceTokens(source);
+  const ahead = [];
+  function peek(i) {
+    while (ahead.length <= i) {
+      const token = tokens.next().value;
+      if (!token) return;
+      ahead.push(token);
     }
-    if (ch === '/' && chars[i + 1] === '*') {
-      chars[i] = ' ';
-      chars[i + 1] = ' ';
-      i += 2;
-      while (i < len && !(chars[i] === '*' && chars[i + 1] === '/')) {
-        if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' ';
-        i++;
-      }
-      if (i + 1 < len) {
-        chars[i] = ' ';
-        chars[i + 1] = ' ';
-        i += 2;
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const q = ch;
-      i++;
-      while (i < len && chars[i] !== q) {
-        if (chars[i] === '\\' && i + 1 < len) {
-          if (chars[i] !== '\n') chars[i] = ' ';
-          if (chars[i + 1] !== '\n') chars[i + 1] = ' ';
-          i += 2;
-          continue;
-        }
-        if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' ';
-        i++;
-      }
-      if (i < len) i++;
-      continue;
-    }
-    i++;
+    return ahead[i].text;
   }
-  return chars.join('');
+
+  let line = 1;
+  let lineStart = 0;
+  let offset = 0;
+  let previous, receiver;
+  let groups = 0,
+    typeDepth = 0,
+    classHead = false;
+  const scopes = [];
+  const conditionals = [];
+  for (let token = tokens.next().value; token; token = ahead.shift() ?? tokens.next().value) {
+    let { text: ns, start } = token;
+    const before = previous;
+    const owner = receiver;
+    receiver = before;
+    previous = ns;
+
+    // A colon introduces a type only in a declaration. An object value or the second
+    // arm of a conditional can refer to a missing constructor at runtime.
+    if (ns === 'class' || ns === 'interface') classHead = true;
+    if (ns === '{') {
+      scopes.push(classHead ? 'class' : '{');
+      classHead = false;
+    } else if (ns === '(') scopes.push(ns);
+    else if (ns === ')' || ns === '}') scopes.pop();
+    if (ns === '?' && before !== '?' && !['?', ':'].includes(peek(0))) conditionals.push(scopes.length);
+    if (ns === ':' && conditionals.at(-1) === scopes.length) {
+      conditionals.pop();
+      typeDepth = 0;
+    } else if (ns === ':') {
+      const slot = scopes.at(-1);
+      const parameter = slot === '(' && (owner === ',' || before === '?');
+      const field = slot === 'class' && (owner === '{' || owner === ';' || before === '!' || before === '?');
+      typeDepth = declarationHeads.has(owner) || parameter || field || before === ')' ? 1 : 0;
+    } else if (ns === 'as' || ns === 'implements' || ns === 'satisfies' || (ns === '=' && owner === 'type')) {
+      typeDepth = 1;
+    } else if (typeDepth && ns === '<') typeDepth++;
+    else if (typeDepth > 1 && ns === '>') typeDepth--;
+    else if (['=', ';', '{', '}', ')', '?'].includes(ns) || (ns === ',' && typeDepth === 1)) typeDepth = 0;
+
+    // getApi(egret).Video accesses the return value, whereas (egret).Video accesses the namespace.
+    const wrapped = groups;
+    groups = token.grouping ? groups + 1 : 0;
+    let right = 0;
+    if (globals.has(ns) && !['.', '?.'].includes(before)) {
+      if (peek(0) === '?.') right++;
+      if (peek(right) !== '[' || peek(right + 2) !== ']') continue;
+      ns = literalKey(peek(right + 1));
+      start = ahead[right + 1].start + 1;
+      right += 3;
+    }
+    if (!namespaces.has(ns)) continue;
+    if (['.', '?.'].includes(before) && !globals.has(owner)) continue;
+    if (peek(right) === '!') right++;
+    if (wrapped && peek(right) === 'as' && peek(right + 1) === 'any') right += 2;
+    for (let i = 0; i < wrapped && peek(right) === ')'; i++) right++;
+    if (peek(right) === '?.' && peek(right + 1) === '[') right++;
+    let member;
+    if (peek(right) === '[') {
+      if (peek(right + 2) === ']') member = literalKey(peek(right + 1));
+    } else if (['.', '?.'].includes(peek(right)) && /^[$_\p{ID_Start}]/u.test(peek(right + 1) ?? '')) {
+      member = peek(right + 1);
+    } else continue;
+    if (typeDepth && typeNames.has(ns + '.' + member)) continue;
+
+    // Advance only once through the file, even when many symbols occur on one line.
+    while (offset < start) {
+      const ch = source[offset++];
+      if (ch === '\r' && source[offset] === '\n') offset++;
+      if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') {
+        line++;
+        lineStart = offset;
+      }
+    }
+    yield { ns, member, line, column: start - lineStart + 1 };
+  }
 }
 
 function scanTypeScriptApiGaps(filePath, rawSource) {
-  const masked = stripCommentsKeepNewlines(rawSource);
   const gaps = [];
   const supportedHits = new Set();
-  const pattern = /\b(egret|eui|RES|dragonBones|particle|wx|egret3d)\.([A-Za-z_$][\w$]*)/g;
-  for (const match of masked.matchAll(pattern)) {
-    const ns = match[1];
-    const member = match[2];
-    const full = `${ns}.${member}`;
-    const pos = lineColAt(rawSource, match.index);
-
+  for (const { ns, member, ...pos } of namespaceUses(rawSource)) {
+    if (member === undefined) {
+      gaps.push({
+        severity: 'adapter-needed',
+        category: 'dynamic-api',
+        symbol: ns + '[*]',
+        file: filePath,
+        ...pos,
+        suggestedAction: 'List the possible keys at this lookup and verify each binding on the target host.',
+        egret7Equivalent: 'checkLegacyBindings from @egret/migrate/coverage'
+      });
+      continue;
+    }
+    const full = ns + '.' + member;
     if (ns === 'egret') {
-      if (member === 'tween') {
-        supportedHits.add('egret.Tween');
-        continue;
-      }
       if (SUPPORTED_EGRET_MEMBERS.has(member)) {
         if (member === 'ExternalInterface') {
           gaps.push({
@@ -388,8 +528,8 @@ function scanTypeScriptApiGaps(filePath, rawSource) {
         file: filePath,
         ...pos,
         suggestedAction:
-          'Guard `wx.*` WeChat mini-game calls behind `typeof wx !== "undefined"` for web builds or target WeChat via `@egret/engine/web/wechat-text-input`.',
-        egret7Equivalent: 'egret new --target wechat / web platform guard'
+          'Guard `wx.*` calls behind `typeof wx !== "undefined"` and provide a browser fallback for each platform service.',
+        egret7Equivalent: 'Project-specific platform adapter'
       });
     } else if (ns === 'egret3d') {
       gaps.push({
@@ -404,6 +544,37 @@ function scanTypeScriptApiGaps(filePath, rawSource) {
     }
   }
   return { gaps, supportedHits: [...supportedHits] };
+}
+
+/** Limit runtime warnings to scripts selected by the project, in execution order. */
+export function reviewSelectedApis(sources, read) {
+  const issues = [];
+  const supported = new Set();
+  for (const item of sources) {
+    const { gaps, supportedHits } = scanTypeScriptApiGaps(item.path, read(item).toString('utf8'));
+    for (const name of supportedHits) supported.add(name);
+    for (const gap of gaps) issues.push(gap);
+  }
+  return {
+    status: issues.length ? 'review-required' : 'no-known-gaps',
+    supportedApisUsed: [...supported].sort(),
+    unsupported: issues.filter(item => item.severity === 'unsupported').length,
+    adapterNeeded: issues.filter(item => item.severity === 'adapter-needed').length,
+    issues
+  };
+}
+
+// Scanning the source tree cannot establish the entry, script order or required resources.
+// Consult the same admission code as convert, without compiling or running game code.
+function checkAdmission(owner, options) {
+  try {
+    const selected = inspectLegacyProject(owner, options);
+    return selected.conversion ?? { status: 'eligible', reasons: [] };
+  } catch (error) {
+    if (!error.code?.startsWith('MIGRATE_')) throw error;
+    const { code, message, details } = error;
+    return { status: 'review-required', reasons: [code], diagnostics: [{ code, message, details }] };
+  }
 }
 
 /** Generate a comprehensive, collect-all JSON gap report for an Egret 5 project. */
@@ -457,7 +628,7 @@ export function generateGapReport(folder, options = {}) {
     const raw = read(tsFile).bytes.toString('utf8');
     const { gaps, supportedHits } = scanTypeScriptApiGaps(tsFile, raw);
     for (const h of supportedHits) supportedApis.add(h);
-    apiIssues.push(...gaps);
+    for (const gap of gaps) apiIssues.push(gap);
   }
 
   const resourceFiles = walkDirFiles(owner, 'resource');
@@ -589,13 +760,16 @@ export function generateGapReport(folder, options = {}) {
     }
   }
 
+  const admission = checkAdmission(owner, options);
   const blockingApiCount = apiIssues.filter(i => i.severity === 'unsupported').length;
-  const totalBlockers = projectIssues.length + exmlIssues.length + assetIssues.length + blockingApiCount;
+  const totalBlockers =
+    projectIssues.length + exmlIssues.length + assetIssues.length + blockingApiCount + admission.reasons.length;
 
   return {
     schemaVersion: 1,
     status: totalBlockers === 0 ? 'ready-to-convert' : 'action-required',
     readyToConvert: totalBlockers === 0,
+    admission,
     summary: {
       engineVersion: properties.engineVersion ?? properties.egret_version ?? null,
       modules: modules.map(m => m?.name).filter(Boolean),

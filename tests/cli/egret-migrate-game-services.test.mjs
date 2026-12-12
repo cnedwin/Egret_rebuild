@@ -61,6 +61,79 @@ function sequence(api, tick) {
   return rows;
 }
 
+test('a loop restores properties introduced by a later set before replaying the move', () => {
+  const h = host();
+  // Nine observations shared by the 5.2.7 and 5.3.10 browser runtimes.
+  assert.deepEqual(sequence(h.api, h.tick), [
+    [1.25, 1, '[]'],
+    [8.75, 1, '[]'],
+    [10, 1, '[]'],
+    [9.7552826, 0.5, '[[10,7]]'],
+    [0.954915, 0.5, '[[10,7]]'],
+    [0, 0.5, '[[10,7],["done",0]]'],
+    [0.8, 1, '[[10,7],["done",0]]'],
+    [7.55, 1, '[[10,7],["done",0]]'],
+    [7.55, 1, '[[10,7],["done",0]]']
+  ]);
+  assert.equal(h.count(), 0);
+  h.close();
+});
+
+test('a leading wait holds queued values unless passive, including its exact end', () => {
+  for (const passive of [false, true]) {
+    const h = host();
+    const target = { x: 0, visible: true };
+    h.api.Tween.get(target, { loop: true }).wait(10, passive).to({ x: 10 }, 10).set({ visible: false });
+    target.x = 100;
+    h.tick(15);
+    assert.deepEqual(target, { x: 5, visible: true });
+    h.tick(5);
+    assert.deepEqual(target, { x: 10, visible: false });
+    for (let i = 0; i < 2; i++) {
+      h.tick(5);
+      assert.deepEqual(target, passive ? { x: 10, visible: false } : { x: 0, visible: true });
+    }
+    h.tick(5);
+    assert.deepEqual(target, { x: 5, visible: true });
+    h.close();
+  }
+});
+
+test('a wrap samples the new step before later callbacks and a repeated position does not fire again', () => {
+  const h = host();
+  const target = { x: 0, alpha: 1 };
+  const seen = [];
+  h.api.Tween.get(target, { loop: true })
+    .to({ x: 10 }, 10)
+    .set({ alpha: 0.3 })
+    .wait(10)
+    .call(() => seen.push([target.x, target.alpha]));
+  h.tick(15);
+  h.tick(10);
+  h.tick(40);
+  assert.deepEqual(seen, [[5, 1]]);
+  h.tick(15);
+  assert.deepEqual(seen, [
+    [5, 1],
+    [10, 0.3]
+  ]);
+  h.close();
+});
+
+test('tick-based loops call only the actions at the sampled tick', () => {
+  const h = host();
+  const target = { x: 0 };
+  const seen = [];
+  h.api.Tween.get(target, { loop: true, useTicks: true })
+    .call(() => seen.push('zero'))
+    .to({ x: 10 }, 2)
+    .call(() => seen.push(target.x))
+    .wait(1);
+  for (const ms of [10, 20, 30, 40, 50, 60]) h.tick(ms);
+  assert.deepEqual(seen, [10, 10]);
+  h.close();
+});
+
 test('legacy timelines share one game clock and release callbacks on pause, override and close', () => {
   const h = host(),
     other = {},

@@ -119,11 +119,14 @@ function properties(input) {
 }
 
 function timeline(target, options, activate, deactivate, closed, notifyChange) {
-  const entries = [];
+  const entries = [],
+    initial = new Map();
   let length = 0,
     position = 0,
     started = false,
-    paused = true;
+    paused = true,
+    sampled,
+    startValues;
 
   function write(fields, receiver) {
     for (const [name, value] of fields) {
@@ -131,28 +134,33 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
       receiver[name] = value;
     }
   }
-  function action(callback) {
-    entries.push({ kind: 'action', at: length, callback });
+  function action(callback, fields) {
+    entries.push({ kind: 'action', at: length, callback, fields });
   }
-  function interpolateSegment(seg, pos) {
-    if (paused || closed() || seg.passive || seg.fields.length === 0) return false;
-    if (!seg.from) {
-      seg.from = new Map();
-      for (const [key] of seg.fields) {
-        seg.from.set(key, target[key] ?? null);
+  function assignment(fields, receiver) {
+    for (const [name] of fields) if (!initial.has(name)) initial.set(name, target[name] ?? null);
+    action(() => write(fields, receiver), fields);
+  }
+
+  // A step holds every property in the chain, even one first set later.
+  // Keep sparse assignments and materialize only the sampled step's starting values.
+  function interpolateSegment(seg, snapshot) {
+    if (seg.passive || !initial.size) return false;
+    if (sampled !== seg || startValues.size !== initial.size) {
+      sampled = seg;
+      startValues = new Map(initial);
+      for (const entry of snapshot) {
+        if (entry === seg) break;
+        if (entry.fields) for (const [name, value] of entry.fields) startValues.set(name, value);
       }
     }
-    const span = seg.until - seg.at;
-    const fraction = span > 0 ? Math.max(0, Math.min(1, (pos - seg.at) / span)) : 1;
-    const ratio = seg.curve(fraction, 0, 1, 1);
-    let wrote = false;
-    for (const [key, b] of seg.fields) {
-      if (paused || closed()) return wrote;
-      const a = seg.from.get(key);
-      target[key] = ratio === 1 ? b : typeof a === 'number' && typeof b === 'number' ? a + (b - a) * ratio : a;
-      wrote = true;
+    const ratio = seg.curve((position - seg.at) / (seg.until - seg.at), 0, 1, 1);
+    for (const [name, a] of startValues) {
+      if (paused || closed()) return false;
+      const b = seg.ends?.has(name) ? seg.ends.get(name) : a;
+      target[name] = ratio === 1 ? b : typeof a === 'number' && typeof b === 'number' ? a + (b - a) * ratio : a;
     }
-    return wrote;
+    return true;
   }
 
   const handle = {
@@ -189,27 +197,16 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
       const ms = Number(duration) || 0;
       if (!Number.isFinite(ms)) unsupported('Expected a finite tween duration.');
       if (ms > 0) {
-        const seg = {
+        entries.push({
           kind: 'segment',
           at: length,
           until: length + ms,
-          fields,
-          from: null,
-          curve: curve || unchanged,
-          passive: false
-        };
-        entries.push(seg);
-        length += ms;
-        action(() => {
-          if (!seg.from) {
-            seg.from = new Map();
-            for (const [key] of seg.fields) seg.from.set(key, target[key] ?? null);
-          }
-          write(fields, target);
+          ends: new Map(fields),
+          curve: curve || unchanged
         });
-      } else {
-        action(() => write(fields, target));
+        length += ms;
       }
+      assignment(fields, target);
       return this;
     },
     wait(duration, passive = false) {
@@ -220,8 +217,6 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
           kind: 'segment',
           at: length,
           until: length + duration,
-          fields: [],
-          from: null,
           curve: unchanged,
           passive: Boolean(passive)
         });
@@ -236,107 +231,48 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
       return this;
     },
     set(values, receiver = target) {
-      const fields = properties(values);
-      action(() => write(fields, receiver || target));
+      assignment(properties(values), receiver || target);
       return this;
     }
   };
-
-  function runCrossedActions(fromExclusive, toInclusive, snapshot) {
-    let mutated = false;
-    for (const entry of snapshot) {
-      if (paused || closed()) return mutated;
-      if (entry.kind === 'action' && entry.at > fromExclusive && entry.at <= toInclusive) {
-        entry.callback();
-        mutated = true;
-        if (paused || closed()) return mutated;
-      }
-    }
-    return mutated;
-  }
 
   const record = {
     target,
     handle,
     useTicks: options.useTicks === true,
     advance(step) {
-      if (paused || closed() || !(step >= 0)) return;
-      const snapshot = entries.slice();
-      const repeat = options.loop === true && length > 0;
-      let mutated = false;
-
-      if (length === 0) {
-        if (!started) {
-          started = true;
-          position = 0;
-          if (runCrossedActions(-1, 0, snapshot)) mutated = true;
-          if (paused || closed()) return;
-        }
-        if (options.loop !== true) handle.setPaused(true);
-        if (mutated && !closed()) notifyChange?.(handle);
-        return;
-      }
-
-      if (step === 0 && started) return;
-
-      if (!repeat) {
-        const prev = started ? position : -1;
-        started = true;
-        const nextPos = Math.min(length, position + step);
-        if (nextPos === prev) return;
-        position = nextPos;
-        if (runCrossedActions(prev, nextPos, snapshot)) mutated = true;
-        if (paused || closed()) return;
-        if (nextPos < length) {
-          const current = snapshot.find(
-            entry => entry.kind === 'segment' && entry.at <= nextPos && nextPos < entry.until
-          );
-          if (current && interpolateSegment(current, nextPos)) mutated = true;
-          if (paused || closed()) return;
-        } else {
-          handle.setPaused(true);
-        }
-        if (mutated && !closed()) notifyChange?.(handle);
-        return;
-      }
-
-      let remaining = step;
-      let prev = started ? position : -1;
+      if (paused || closed() || !Number.isFinite(step) || step < 0) return;
+      const previous = started ? position : -1;
       started = true;
-      let maxCycles = 1024;
-      if (remaining / length > maxCycles) {
-        const skipCycles = Math.floor(remaining / length) - maxCycles;
-        remaining -= skipCycles * length;
-      }
-      while (remaining > 0 && !paused && !closed()) {
-        if (position >= length) {
-          position = 0;
-          prev = -1;
-        }
-        const toEnd = length - position;
-        if (remaining >= toEnd) {
-          position = length;
-          if (runCrossedActions(prev, length, snapshot)) mutated = true;
-          if (paused || closed()) return;
-          remaining -= toEnd;
-          if (remaining > 0) {
-            position = 0;
-            prev = -1;
+      const next = position + step;
+      const repeat = options.loop === true && length > 0;
+      // Sample once per clock tick. An exact cycle boundary belongs to the ending step.
+      position = repeat && next > length ? next % length || length : Math.min(length, next);
+      if (position === previous) return;
+      const snapshot = entries.slice();
+      const current = snapshot.find(
+        entry => entry.kind === 'segment' && entry.at <= position && position <= entry.until
+      );
+      let mutated = false;
+      for (const entry of snapshot) {
+        if (paused || closed()) return;
+        if (entry === current) {
+          if (interpolateSegment(entry, snapshot)) mutated = true;
+        } else if (entry.kind === 'action') {
+          const crossed = this.useTicks
+            ? entry.at === position
+            : position < previous
+              ? entry.at > previous || entry.at <= position
+              : entry.at > previous && entry.at <= position;
+          if (crossed) {
+            entry.callback();
+            mutated = true;
           }
-        } else {
-          const nextPos = position + remaining;
-          position = nextPos;
-          remaining = 0;
-          if (runCrossedActions(prev, nextPos, snapshot)) mutated = true;
-          if (paused || closed()) return;
-          const current = snapshot.find(
-            entry => entry.kind === 'segment' && entry.at <= nextPos && nextPos < entry.until
-          );
-          if (current && interpolateSegment(current, nextPos)) mutated = true;
-          if (paused || closed()) return;
         }
       }
-      if (mutated && !closed()) notifyChange?.(handle);
+      if (closed() || paused) return;
+      if (options.loop !== true && position >= length) handle.setPaused(true);
+      if (mutated) notifyChange?.(handle);
     }
   };
   if (!options.paused) handle.setPaused(false);

@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
 import { convertProject } from '../../../tools/egret-migrate/convert.mjs';
+import { inspectEngineBundle } from '../../../tools/egret-migrate/doctor.mjs';
+import { checkNodeVersion, isAllowedPlaywright, PLAYWRIGHT_RULE } from '../../../tools/lib/tool-versions.mjs';
 
 const { values } = parseArgs({
   options: Object.fromEntries(
@@ -16,14 +18,25 @@ const { values } = parseArgs({
 for (const key of ['legacy-libs', 'engine', 'esbuild', 'playwright', 'browser', 'out']) {
   if (!values[key]) throw new Error('Missing --' + key + ' for the inventory comparison.');
 }
+checkNodeVersion();
+const engine = inspectEngineBundle(values.engine);
+if (!engine?.version?.startsWith('7.')) {
+  throw new TypeError('Expected --engine to name an egret2d.mjs bundle with an Egret 7 version banner.');
+}
 const fixture = import.meta.dirname;
 const template = path.resolve(fixture, '../egret-migrate-eui/project');
 const originalLibs = fs.realpathSync(values['legacy-libs']);
 const esbuild = (await import(pathToFileURL(fs.realpathSync(values.esbuild)).href)).default;
 assert.equal(esbuild.version, '0.27.4');
-const { chromium } = await import(pathToFileURL(fs.realpathSync(values.playwright)).href);
+const playwright = fs.realpathSync(values.playwright);
+const driver = JSON.parse(fs.readFileSync(path.join(path.dirname(playwright), 'package.json'), 'utf8'));
+if (!['playwright', 'playwright-core'].includes(driver.name) || !isAllowedPlaywright(driver.version)) {
+  throw new TypeError('Supply the entry module of Playwright ' + PLAYWRIGHT_RULE + '.');
+}
+const module = await import(pathToFileURL(playwright).href);
+const chromium = module.chromium ?? module.default?.chromium;
+if (typeof chromium?.launch !== 'function') throw new TypeError('Expected the Chromium Playwright entry.');
 const browserPath = fs.realpathSync(values.browser);
-const engine = fs.realpathSync(values.engine);
 const dir = path.resolve(values.out),
   legacy = path.join(dir, 'legacy'),
   target = path.join(dir, 'target');
@@ -93,7 +106,18 @@ fs.writeFileSync(
   path.join(legacy, 'NOTICE'),
   'Original Egret Migrate dynamic inventory fixture. Apache-2.0. Official Egret libraries remain under their original license.\n'
 );
-await convertProject({ source: legacy, out: target, engine, engineVersion: '7.0.2', esbuild });
+await convertProject({
+  source: legacy,
+  out: target,
+  engine: engine.path,
+  engineVersion: engine.version,
+  expectedEngineSha256: engine.sha256,
+  esbuild
+});
+const conversion = JSON.parse(fs.readFileSync(path.join(target, 'conversion.json'), 'utf8'));
+assert.deepEqual(conversion.target, { version: engine.version, sha256: engine.sha256 });
+const delivered = fs.readFileSync(path.join(target, 'web/egret2d.mjs'));
+assert.equal(createHash('sha256').update(delivered).digest('hex'), engine.sha256);
 const mime = {
   '.mjs': 'application/javascript',
   '.js': 'application/javascript',
@@ -118,17 +142,19 @@ const server = createServer((req, res) => {
   }
 });
 await new Promise(ok => server.listen(0, '127.0.0.1', ok));
-const browser = await chromium.launch({
-  executablePath: browserPath,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-});
 const report = {
-  mode: 'Headless Chromium, SwiftShader WebGL2, automated pointer input',
-  engineSha256: createHash('sha256').update(fs.readFileSync(engine)).digest('hex'),
-  browser: browser.version(),
+  mode: 'Headless Chromium, automated pointer input',
+  engineVersion: engine.version,
+  engineSha256: engine.sha256,
+  node: process.version,
+  playwright: driver.version,
+  esbuild: esbuild.version,
   runs: {}
 };
+let browser;
 try {
+  browser = await chromium.launch({ executablePath: browserPath });
+  report.browser = browser.version();
   for (const [host, url] of [
     ['legacy', 'legacy/index.html'],
     ['converted', 'target/web/index.html']
@@ -209,8 +235,11 @@ try {
   report.pass = false;
   throw error;
 } finally {
+  try {
+    await browser?.close();
+  } finally {
+    await new Promise(ok => server.close(ok));
+  }
   fs.writeFileSync(path.join(dir, 'comparison.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(dir);
-  await browser.close();
-  await new Promise(ok => server.close(ok));
 }

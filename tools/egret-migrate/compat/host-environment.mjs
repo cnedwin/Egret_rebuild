@@ -27,7 +27,9 @@ const classicFit = {
   fixedWide: 'fixedWide'
 };
 
-export function browserEnvironment(view, backend, fit) {
+const defaultEngineVersion = '7.2.4';
+
+export function browserEnvironment(view, backend, fit, engineVersion = defaultEngineVersion) {
   const nav = view?.navigator,
     ua = nav?.userAgent ?? '',
     platform = nav?.userAgentData?.platform ?? nav?.platform ?? '';
@@ -53,7 +55,7 @@ export function browserEnvironment(view, backend, fit) {
     isMobile,
     os,
     language: typeof nav?.language === 'string' && nav.language ? nav.language : 'zh-CN',
-    engineVersion: '7.2.2',
+    engineVersion,
     supportVersion: 'Unknown',
     boundingClientWidth: view?.innerWidth ?? 0,
     boundingClientHeight: view?.innerHeight ?? 0,
@@ -62,7 +64,7 @@ export function browserEnvironment(view, backend, fit) {
   };
 }
 
-export function androidEnvironment(logger) {
+export function androidEnvironment(logger, engineVersion = defaultEngineVersion) {
   // EgretPlayerView measures the surface with the smaller axis scale. Its GLES3 player draws a fixed design.
   return {
     runtimeType: 'native',
@@ -70,7 +72,7 @@ export function androidEnvironment(logger) {
     isMobile: true,
     os: 'Android',
     language: 'zh-CN',
-    engineVersion: '7.2.2',
+    engineVersion,
     supportVersion: 'Unknown',
     boundingClientWidth: 0,
     boundingClientHeight: 0,

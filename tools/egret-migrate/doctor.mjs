@@ -14,7 +14,21 @@ function tryResolveFrom(baseDir, pkgName) {
     const anchor = fs.existsSync(path.join(baseDir, 'package.json'))
       ? path.join(baseDir, 'package.json')
       : path.join(baseDir, '__probe__.cjs');
-    return createRequire(anchor).resolve(pkgName);
+    const require = createRequire(anchor);
+    // @egret/2d exposes its ESM entries only under the import condition. Its manifest
+    // is public under both conditions. Resolve the shipped entry without executing it.
+    if (pkgName === '@egret/2d') {
+      try {
+        const manifest = require.resolve('@egret/2d/package.json');
+        const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        if (pkg.name === pkgName && pkg.exports?.['.']?.import === './egret2d.mjs') {
+          return path.join(path.dirname(manifest), 'egret2d.mjs');
+        }
+      } catch {
+        // Also support older packages with a CommonJS-resolvable main.
+      }
+    }
+    return require.resolve(pkgName);
   } catch {
     return undefined;
   }
@@ -39,7 +53,9 @@ function globalNodeModules() {
 export function discoverModulePath(explicitValue, pkgName, envName, cwd = process.cwd()) {
   const candidate = explicitValue || (envName ? process.env[envName] : undefined);
   if (candidate) {
-    const resolved = path.resolve(cwd, candidate);
+    // Explicit file arguments, like --engine and --source, are relative to the shell.
+    const resolved =
+      explicitValue && fs.existsSync(path.resolve(candidate)) ? path.resolve(candidate) : path.resolve(cwd, candidate);
     if (fs.existsSync(resolved)) {
       if (fs.statSync(resolved).isDirectory()) {
         const pkgJson = path.join(resolved, 'package.json');
@@ -94,26 +110,37 @@ export async function importDiscoveredModule(explicitValue, pkgName, envName, cw
   };
 }
 
+export function engineBannerVersion(bytes) {
+  return (
+    /^\uFEFF?\/\*!\s*Egret engine\s+(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)(?=[,\s*])/.exec(
+      bytes.toString('utf8', 0, 512)
+    )?.[1] ?? null
+  );
+}
+
 /** Inspect an `egret2d.mjs` bundle file for version, SHA-256, and bundled optional capabilities. */
 export function inspectEngineBundle(enginePath) {
   const resolved = path.resolve(enginePath);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) return null;
   const bytes = fs.readFileSync(resolved);
+  return {
+    path: resolved,
+    version: engineBannerVersion(bytes),
+    bytes: bytes.length,
+    sha256: hash(bytes),
+    features: engineFeatures(bytes)
+  };
+}
+
+// Static export hints only. Do not import a game's browser bundle in the CLI.
+export function engineFeatures(bytes) {
   const text = bytes.toString('utf8');
-  const bannerVersion = /^\/\*!\s*Egret engine\s+([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?)/m.exec(text)?.[1] ?? null;
-  const features = {
+  return {
     bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),
     gestures: /\bcreateGestures\b/.test(text),
     semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text)
-  };
-  return {
-    path: resolved,
-    version: bannerVersion,
-    bytes: bytes.length,
-    sha256: hash(bytes),
-    features
   };
 }
 
@@ -148,20 +175,25 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
   if (esbuildPath && fs.existsSync(esbuildPath)) {
     try {
       const mod = await import(pathToFileURL(esbuildPath).href);
-      esbuildVersion = mod.version ?? mod.default?.version ?? 'installed';
+      if (typeof (mod.transform ?? mod.default?.transform) === 'function')
+        esbuildVersion = mod.version ?? mod.default?.version ?? 'installed';
     } catch {
       esbuildVersion = null;
     }
   }
 
   const recommendations = [];
-  if (!esbuildPath)
+  if (!esbuildVersion)
     recommendations.push(
       'Install esbuild (`npm i -D esbuild`) or pass `--esbuild <path>` for `convert` and `rebuild`.'
     );
   if (!engineInfo)
     recommendations.push(
       'Install `@egret/2d` (`npm i -D @egret/2d`), download `egret2d.mjs` from GitHub Releases, or build with `node tools/pack-single-file.mjs --with migrate-full ...`.'
+    );
+  else if (!engineInfo.version || !engineInfo.version.startsWith('7.'))
+    recommendations.push(
+      'Choose a versioned Egret 7 bundle. For an unmarked custom build, supply --engine-version explicitly.'
     );
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
@@ -174,7 +206,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
 
   return {
     schemaVersion: 1,
-    status: esbuildPath && engineInfo ? 'ready' : 'incomplete',
+    status: esbuildVersion && engineInfo?.version?.startsWith('7.') ? 'ready' : 'incomplete',
     node: process.version,
     platform: process.platform,
     cwd: base,

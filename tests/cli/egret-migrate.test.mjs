@@ -78,6 +78,169 @@ test('normalizing a tagged source atlas preserves its sRGB intent and produces a
   assert.deepEqual(PNG.sync.read(result).data, PNG.sync.read(source).data);
 });
 
+test('gap-report checks the actual source order and does not admit a project with no entry', t => {
+  const { folder, write } = oldProject(t);
+  assert.equal(runGapReport({ source: folder }).admission?.status, 'eligible');
+  write('manifest.json', { game: ['bin-debug/Absent.js'] });
+  const missing = runGapReport({ source: folder });
+  assert.equal(missing.readyToConvert, false);
+  assert.ok(missing.admission.reasons.includes('MIGRATE_INPUT_FILE'));
+  const order = ['src/State.ts', 'src/Main.ts'];
+  assert.equal(runGapReport({ source: folder, sources: order }).readyToConvert, true);
+  write('index.html', '<title>missing bootstrap</title>');
+  const noEntry = runGapReport({ source: folder, sources: order });
+  assert.equal(noEntry.readyToConvert, false);
+  assert.ok(noEntry.admission.reasons.includes('MIGRATE_ENTRY'));
+});
+
+test('API review follows selected scripts and can stop conversion before compilation', async t => {
+  const { folder, write } = oldProject(t);
+  write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
+  write('src/Main.ts', 'class Main extends egret.Sprite { start() { new egret["Video"](); wx.login(); } }');
+  write('src/Unused.ts', 'new egret.CustomFilter();');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-strict-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const out = path.join(target, 'new');
+  let compiled = false;
+  const args = {
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild: {
+      async transform(code) {
+        compiled = true;
+        return { code };
+      }
+    }
+  };
+  await assert.rejects(convertProject({ ...args, strictApi: true }), { code: 'MIGRATE_API_REVIEW' });
+  assert.equal(compiled, false);
+  assert.equal(fs.existsSync(out), false);
+  const { inspectRoutes } = await import('../../tools/egret-migrate/inspect-routes.mjs');
+  const review = inspectRoutes(folder).routes.web.apiReview;
+  assert.deepEqual(
+    review.issues.map(issue => issue.symbol),
+    ['egret.Video', 'wx.login']
+  );
+  assert.equal(review.status, 'review-required');
+  assert.equal(review.unsupported, 1);
+  assert.equal(review.adapterNeeded, 1);
+  const receipt = await convertProject(args);
+  assert.deepEqual(receipt.apiReview, review);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'conversion.json'))).apiReview, review);
+});
+
+test('verify rejects a mislabeled historical build even when its stored digest and both declared versions agree', async t => {
+  const { folder, write } = oldProject(t);
+  const engine = '/*! Egret engine 7.2.2 */\nexport {};';
+  write('web/egret2d.mjs', engine);
+  write('web/project.json', { projectId: 'p_sample', versions: { engineVersion: '7.2.4' } });
+  const { hash } = await import('../../tools/egret-migrate/inspect.mjs');
+  write('conversion.json', {
+    status: 'converted',
+    projectId: 'p_sample',
+    browserFiles: ['egret2d.mjs'],
+    target: { version: '7.2.4', sha256: hash(engine) }
+  });
+  write('scenario.mjs', 'throw new Error("do not run")');
+  await assert.rejects(
+    runCli([
+      'verify',
+      '--converted',
+      folder,
+      '--scenario',
+      path.join(folder, 'scenario.mjs'),
+      '--out',
+      path.join(folder, 'unused'),
+      '--playwright',
+      path.join(folder, 'missing.mjs')
+    ]),
+    { code: 'MIGRATE_VERIFY_TARGET' }
+  );
+  assert.equal(fs.existsSync(path.join(folder, 'unused')), false);
+});
+
+test('engine checks distinguish two bundles of the same version before a missing text port reaches gameplay', async t => {
+  const { folder, write } = oldProject(t);
+  write('src/Main.ts', 'class Main extends egret.Sprite { field = new eui.TextInput(); }');
+  const minimal = '/*! Egret engine 7.2.4 */\nexport function createBrowserGame() {}';
+  write('engine.mjs', minimal);
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-modules-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const args = {
+    source: folder,
+    out: path.join(target, 'review'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild: { transform: async code => ({ code }) }
+  };
+  const report = await convertProject(args);
+  assert.deepEqual(report.engineReview.missing, ['textInput']);
+  assert.deepEqual(report.engineReview.required, ['textInput']);
+  const out = path.join(target, 'strict');
+  await assert.rejects(convertProject({ ...args, out, strictApi: true }), { code: 'MIGRATE_ENGINE_FEATURES' });
+  assert.equal(fs.existsSync(out), false);
+  write('engine.mjs', minimal + '\nexport function createBrowserTextInput() {}');
+  const full = await convertProject({ ...args, out, strictApi: true });
+  assert.deepEqual(full.engineReview.missing, []);
+  assert.notEqual(full.target.sha256, report.target.sha256);
+});
+
+test('migration compares only matching checkpoint pictures and only enforces an explicit threshold', async t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'migration-checkpoints-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const names = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
+  const records = ['old', 'new/browser'].map((folder, index) => {
+    const root = path.join(dir, folder);
+    fs.mkdirSync(root, { recursive: true });
+    return names.map(name => {
+      const picture = path.join(root, 'played-' + name + '.png');
+      const png = new PNG({ width: 2, height: 1 });
+      png.data.fill(255);
+      if (index && name === 'restart') png.data[0] = 0;
+      fs.writeFileSync(picture, PNG.sync.write(png));
+      return picture;
+    });
+  });
+  const { compareMigrationPictures } = await import('../../tools/egret-migrate/cli.mjs');
+  const [original, current] = records;
+  const report = compareMigrationPictures(dir, original, current);
+  assert.equal(report.mode, 'report');
+  assert.equal(report.passed, null);
+  assert.deepEqual(
+    report.checkpoints.map(item => item.changed),
+    [0, 0, 0.5, 0, 0]
+  );
+  assert.equal(compareMigrationPictures(dir, original, current, 0).passed, false);
+  assert.equal(compareMigrationPictures(dir, original, current, 0.5).passed, true);
+  assert.equal(compareMigrationPictures(dir, original, [...current, current[1]], 1).passed, false);
+  assert.equal(compareMigrationPictures(dir, original, [original[0], ...current.slice(1)], 1).passed, false);
+  fs.writeFileSync(current[1], PNG.sync.write(new PNG({ width: 3, height: 1 })));
+  assert.equal(compareMigrationPictures(dir, original, current, 1).passed, false);
+  for (const value of ['-1', '1.5', '0.2no', '']) {
+    await assert.rejects(
+      runCli([
+        'verify',
+        '--old',
+        'old',
+        '--converted',
+        'missing',
+        '--scenario',
+        's',
+        '--out',
+        'unused',
+        '--max-changed=' + value
+      ]),
+      { code: 'MIGRATE_ARGUMENTS' }
+    );
+  }
+  await assert.rejects(
+    runCli(['verify', '--converted', 'missing', '--scenario', 's', '--out', 'unused', '--max-changed', '0.01']),
+    { code: 'MIGRATE_ARGUMENTS' }
+  );
+});
+
 function oldProject(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

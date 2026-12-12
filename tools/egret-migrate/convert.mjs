@@ -6,6 +6,8 @@ import { createProjectStore, parseProjectTransaction, serializeProjectSnapshot }
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
+import { reviewSelectedApis } from './gap-report.mjs';
+import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
 import { normalizeLegacyPng } from './legacy-assets.mjs';
@@ -245,7 +247,7 @@ if (!response.ok) throw new Error('Could not open the migrated project');
 const project = await response.json();
 const { stage, manifest, admittedConfigs, resources, theme, sheets, bones, particles, moviePages, upgrade } = project.entities.find(item => item.id === 'e_client').data;
 ${socketSetup}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
-  canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId,
+  canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId, engineVersion: project.versions.engineVersion,
   theme, sheets, moviePages, nativeBones: bones !== undefined, particles: particles === true, upgrade,
   resources: {
     configUrl: manifest,
@@ -285,6 +287,35 @@ function changedInputs(before, after) {
   };
 }
 
+// A version alone does not identify which optional browser ports the builder included.
+function reviewEngine(selection, apiReview, bytes) {
+  const uses = new Set(apiReview.supportedApisUsed);
+  function visit(node) {
+    uses.add('eui.' + node.type);
+    if (node.inlineSkin) visit(node.inlineSkin);
+    if (node.itemRendererSkin) visit(node.itemRendererSkin);
+    node.children.forEach(visit);
+  }
+  for (const skin of selection.theme?.exmls ?? []) visit(skin.root);
+  const required = [];
+  if (
+    uses.has('egret.BitmapText') ||
+    uses.has('egret.BitmapFont') ||
+    uses.has('eui.BitmapLabel') ||
+    selection.resources.resources.some(item => item.type === 'font')
+  )
+    required.push('bitmapfont');
+  if (uses.has('eui.TextInput') || uses.has('eui.EditableText')) required.push('textInput');
+  const features = engineFeatures(bytes);
+  const missing = required.filter(key => !features[key]);
+  return {
+    required,
+    missing,
+    features,
+    ...(missing.length ? { suggestedAction: 'Choose a matching Egret 7 bundle built with --with migrate-full.' } : {})
+  };
+}
+
 export async function convertProject(options) {
   const owner = path.resolve(options.source);
   const selection = inspectLegacyProject(owner, options);
@@ -311,6 +342,13 @@ export async function convertProject(options) {
   if (options.expectedEngineSha256 !== undefined && engineDigest !== options.expectedEngineSha256) {
     refuse('MIGRATE_REBUILD_ENGINE', 'The pinned Egret browser bundle changed during the rebuild.');
   }
+  const declaredVersion = engineBannerVersion(engine);
+  if (declaredVersion && declaredVersion !== options.engineVersion) {
+    refuse('MIGRATE_TARGET_VERSION', 'The requested version does not match the Egret browser bundle.', {
+      requested: options.engineVersion,
+      detected: declaredVersion
+    });
+  }
   const browserModules = browserAdapterFiles();
   const inputBytes = new Map(
     selection.inputs.map(item => {
@@ -322,6 +360,12 @@ export async function convertProject(options) {
     })
   );
   const read = key => inputBytes.get(key);
+  const apiReview = reviewSelectedApis(selection.sources, item => read(item.path));
+  if (options.strictApi && apiReview.issues.length)
+    refuse('MIGRATE_API_REVIEW', 'Resolve the selected API warnings before strict conversion.', apiReview);
+  const engineReview = reviewEngine(selection, apiReview, engine);
+  if (options.strictApi && engineReview.missing.length)
+    refuse('MIGRATE_ENGINE_FEATURES', 'The chosen browser bundle lacks required features.', engineReview);
   const sources = selection.sources.map(file => ({ key: file.path, bytes: read(file.path) }));
   const replacements = new Map();
   for (const conversion of selection.bones ?? []) {
@@ -424,7 +468,10 @@ export async function convertProject(options) {
     schemaVersion: 1,
     status: 'converted',
     original: selection,
+    apiReview,
+    engineReview,
     target: { version: options.engineVersion, sha256: engineDigest },
+    ...(options.previousTarget ? { previousTarget: options.previousTarget } : {}),
     rebuildInputs: {
       sourceOrder: options.sources !== undefined,
       bonesMap: selection.bones !== undefined,

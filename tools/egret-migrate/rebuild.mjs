@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import path from 'node:path';
+import { engineBannerVersion } from './doctor.mjs';
 import { convertProject } from './convert.mjs';
 import { hash, readProjectFile, refuse } from './inspect.mjs';
 import { isEraserProfile } from './lobby-profile.mjs';
@@ -15,7 +16,7 @@ function localJson(owner, key) {
 }
 
 /** Rebuild the edited source beside its previous conversion, retaining the save namespace and pinned SDK. */
-export async function rebuildProject({ source, out, esbuild, transaction, upgrade }) {
+export async function rebuildProject({ source, out, esbuild, transaction, upgrade, replacement }) {
   const owner = path.resolve(source);
   const previous = localJson(owner, 'conversion.json');
   if (
@@ -47,15 +48,21 @@ export async function rebuildProject({ source, out, esbuild, transaction, upgrad
   }
   // Refuse a moved or replaced engine before compiling. Conversion checks the exact bytes it consumes again.
   const engineKey = 'web/egret2d.mjs';
-  if (readProjectFile(owner, engineKey).identity.sha256 !== previous.target.sha256) {
+  const originalBundle = readProjectFile(owner, engineKey);
+  const detected = engineBannerVersion(originalBundle.bytes);
+  if (originalBundle.identity.sha256 !== previous.target.sha256) {
     refuse('MIGRATE_REBUILD_ENGINE', 'Restore the pinned Egret browser bundle or choose an explicit new conversion.');
   }
+  // Older conversions could carry a user-supplied version that disagreed with the actual bytes.
+  const previousTarget = { version: previous.target.version, sha256: previous.target.sha256 };
+  if (detected && detected !== previousTarget.version) previousTarget.detectedVersion = detected;
   return convertProject({
     source: owner,
     out,
-    engine: path.join(owner, engineKey),
-    engineVersion: previous.target.version,
-    expectedEngineSha256: previous.target.sha256,
+    engine: replacement?.engine ?? path.join(owner, engineKey),
+    engineVersion: replacement?.engineVersion ?? previous.target.version,
+    expectedEngineSha256: replacement?.expectedEngineSha256 ?? previous.target.sha256,
+    ...(replacement ? { previousTarget } : {}),
     projectId: previous.projectId,
     esbuild,
     transaction: edit,
