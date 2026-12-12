@@ -372,11 +372,33 @@ function shaderVariantsCompletion(output){
 }
 
 /** A zero exit is necessary, but never substitutes for a suite completion receipt. */
-export function readCompletion(suite,output,stdout,{headless=false}={}){
+// Both desktop targets run the same collectors and source-bound negative controls.
+// Record the physical target separately. Only the two shared suites have a Metal witness.
+export function browserTarget(suite,platform,arch){
+ if(!matrix.current.some(row=>row.id===suite))return undefined;
+ if(platform===matrix.platform&&arch===matrix.architecture)return 'windows-x64';
+ if(platform==='darwin'&&arch==='arm64'&&matrix.appleMetalSuites.includes(suite))return 'apple-metal';
+ return undefined;
+}
+export function verifyMetalObservations(suite,runs){
+ if(!matrix.appleMetalSuites.includes(suite)||!Array.isArray(runs)||runs.length!==63)throw Error('Expected 63 Apple GPU observations');
+ for(const row of runs){
+  const adapter=row.native?.adapter,renderer=row.native?.context?.unmasked?.renderer;
+  const ok=suite==='shared-webgpu'
+   ?adapter?.isFallbackAdapter!==true&&adapter?.info?.vendor==='apple'&&/^metal-\d+$/i.test(adapter.info.architecture)
+   :typeof renderer==='string'&&!softwareGLRenderer.test(renderer)&&/Metal Renderer: Apple M[0-9]+/i.test(renderer);
+  if(!ok)throw Error('Apple Metal hardware identity missing from '+suite);
+ }
+}
+export function readCompletion(suite,output,stdout,{headless=false,metal=false}={}){
  if(typeof headless!=='boolean')throw Error('The requested launch mode must be a boolean');
  if(suite==='resource-recovery')return resourceRecoveryCompletion(output,headless);
- if(suite==='shared-webgpu')return sharedCompletion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
- if(suite==='shared-webgl2')return sharedWebGL2Completion(JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8')),output);
+ if(suite==='shared-webgpu'||suite==='shared-webgl2'){
+  const receipt=JSON.parse(fs.readFileSync(path.join(output,'result.json'),'utf8'));
+  const completion=(suite==='shared-webgpu'?sharedCompletion:sharedWebGL2Completion)(receipt,output);
+  if(metal)verifyMetalObservations(suite,receipt.runs);
+  return completion;
+ }
  if(suite==='shader-variants')return shaderVariantsCompletion(output);
  throw Error('Unknown completion suite');
 }
@@ -386,7 +408,8 @@ export function runBrowser(args){
  const options=parseBrowserOptions(args);
  // The resource-recovery collector inherits and checks the same environment.
  const headless=options.suite==='resource-recovery'&&recoveryHeadless(process.env);
- if(!isAllowedNode(process.version)||process.execArgv.length||process.platform!==matrix.platform||process.arch!==matrix.architecture)throw Error('Selected Windows x64 / Node '+NODE_RULE+' without extra flags required; this is '+process.version);
+ const target=browserTarget(options.suite,process.platform,process.arch);
+ if(!isAllowedNode(process.version)||process.execArgv.length||!target)throw Error('Selected Windows x64 (or Apple silicon for shared pixel suites) / Node '+NODE_RULE+' without extra flags required; this is '+process.version);
  // .node-version stays the repository's default Node; the gate runs on any Node the minimum admits, and only
  // requires that default to be admitted too.
  if(!isAllowedNode(fs.readFileSync(path.join(root,'.node-version'),'utf8').trim()))throw Error('The repository default Node in .node-version must be '+NODE_RULE);
@@ -413,10 +436,10 @@ export function runBrowser(args){
  const result=spawnSync(process.execPath,childArgs,{cwd:root,windowsHide:true,encoding:'utf8',timeout:browserTimeoutForSuite(options.suite),maxBuffer:64*1024*1024});
  fs.writeFileSync(path.join(output,'stdout.log'),result.stdout??'');fs.writeFileSync(path.join(output,'stderr.log'),result.stderr??'');
  const stable=(!snapshotPin||JSON.stringify(fingerprintFile(path.dirname(options.snapshot),path.basename(options.snapshot)))===JSON.stringify(snapshotPin))&&pins.every(pin=>JSON.stringify(fingerprintFile(root,pin.path))===JSON.stringify(pin))&&JSON.stringify(fingerprintFile(installed,'package.json'))===JSON.stringify(packagePin)&&JSON.stringify(fingerprintFile(core,'package.json'))===JSON.stringify(corePin);
- let completion=null,completionError=null;try{completion=readCompletion(options.suite,childOutput,result.stdout??'',{headless});}catch(error){completionError=error.message;}
+ let completion=null,completionError=null;try{completion=readCompletion(options.suite,childOutput,result.stdout??'',{headless,metal:target==='apple-metal'});}catch(error){completionError=error.message;}
  if(completion&&completion.playwright!==playwrightVersion){completionError='The suite recorded Playwright '+completion.playwright+', not the checked '+playwrightVersion;completion=null;}
  // Record the versions that ran, and the minimums they were admitted under.
- const report={snapshot:snapshotPin,completion,completionError,schemaVersion:1,suite:options.suite,node:process.version,playwright:playwrightVersion,minimums:MINIMUMS,channel:matrix.channel,started,finished:new Date().toISOString(),exitCode:result.status,signal:result.signal,error:result.error?.message??null,inputs:pins,stable,status:!result.error&&result.status===0&&stable&&completion?'PASS':'INCOMPLETE',limits:['Only the selected suite and its recorded domain.','No phone, performance, complete engine or independent OS process-retirement acceptance.','Advanced and historical collectors retain separate obligations.']};
+ const report={platform:process.platform,architecture:process.arch,target,snapshot:snapshotPin,completion,completionError,schemaVersion:1,suite:options.suite,node:process.version,playwright:playwrightVersion,minimums:MINIMUMS,channel:matrix.channel,started,finished:new Date().toISOString(),exitCode:result.status,signal:result.signal,error:result.error?.message??null,inputs:pins,stable,status:!result.error&&result.status===0&&stable&&completion?'PASS':'INCOMPLETE',limits:['Only the selected suite and its recorded domain.','No phone, performance, complete engine or independent OS process-retirement acceptance.','Advanced and historical collectors retain separate obligations.']};
  fs.writeFileSync(path.join(output,'result.json'),canonicalTextBytes(JSON.stringify(report,null,2)));
  console.log(JSON.stringify(report));if(report.status!=='PASS')throw Error('Browser suite did not pass; inspect retained stdout/stderr and child artifacts');return report;
 }

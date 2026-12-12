@@ -97,7 +97,7 @@ node tools/contribution-metadata.mjs --merge
 node tools/browser-verify.mjs --suite shared-webgpu --playwright <absolute-installed-playwright-package> --output <absolute-fresh-directory-outside-repository>
 ```
 
-在 GitHub Actions 里手动运行 **Browser pixel acceptance**，选择待验收的分支或标签，即可在 Windows x64 上分别运行两套共享渲染检查。修改工作流本身的 PR 也会触发检查。每套检查的原始证据保留三天。请核对被测提交和两项结果。缺少硬件适配器时验收仍未完成。
+`shared-webgpu` 和 `shared-webgl2` 还可在配有 Apple GPU 和 Edge 的 macOS arm64 上使用同一命令。两种平台均须完成 30 个场景、11 组基线、故障注入和恢复检查，采用相同的产物指纹校验。Mac 上还要逐次确认 Apple Metal 适配器或渲染器身份。结果单独记录运行环境，Mac 的证据只覆盖实测的 Mac。其他套件仍要求 Windows x64。没有硬件适配器的托管虚拟机无法通过像素验收。
 
 包装器提供 `tools/browser-tool-matrix.json` 中的 `shared-webgpu`、`shared-webgl2`、`resource-recovery` 与 `shader-variants`。`shared-webgl2` 在共享 WebGL2 Host 与 World3D WebGL2 渲染器上运行同样的三十个用例和十一个反例，见 [WebGL2 执行器契约](webgl2-executor-contract.md#复现有限像素矩阵)。固定前台计划见[恢复契约](resource-recovery-contract.md)。[着色器变体普查](shader-variant-census.md)在 WebGPU 和 WebGL2 上编译引擎能够生成的每个着色器变体；改动着色器生成器后请运行它。[证据通道](evidence-lane.md)说明精确字节历史记录的适用条件。变更涉及 World3D 或画布原生输入时，分别使用[3D 验证器](world3d.md#示例与检查)与[文字输入示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/text-input/README.zh-CN.md)。桌面浏览器结果仅覆盖记录的后端、场景与设备。
 

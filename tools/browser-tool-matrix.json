@@ -5,6 +5,7 @@
   "platform": "win32",
   "architecture": "x64",
   "channel": "msedge",
+  "appleMetalSuites": ["shared-webgpu", "shared-webgl2"],
   "current": [
     {
       "id": "shared-webgpu",
