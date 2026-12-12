@@ -343,3 +343,122 @@ test('W3E01 particle emitters are deterministic, bounded and recycle dead partic
   assert.throws(() => createParticleEmitter3D({ lifetime: 0 }), code('WORLD3D_INPUT_INVALID'));
   assert.throws(() => a.clone(), code('WORLD3D_INPUT_INVALID'));
 });
+
+test('a masked upper-body action fades against the live stride regardless of action order', () => {
+  for (const upperFirst of [true, false]) {
+    const root = named('root'),
+      foot = root.addChild(named('foot')),
+      spine = root.addChild(named('spine')),
+      hand = spine.addChild(named('hand'));
+    const clip = (x, y) =>
+      createAnimationClip3D({
+        tracks: [
+          { targetName: 'foot', path: 'position', times: [0, 1], values: [0, 0, 0, x, 0, 0] },
+          { targetName: 'hand', path: 'position', times: [0, 1], values: [0, 0, 0, 0, y, 0] }
+        ]
+      });
+    const mixer = new AnimationMixer3D(root),
+      walk = clip(8, 4),
+      swing = clip(42, 16);
+    for (const c of upperFirst ? [swing, walk] : [walk, swing]) mixer.clipAction(c).play();
+    const mask = ['spine'],
+      upper = mixer.clipAction(swing).setOverlay(mask);
+    mask.length = 0;
+    mixer.update(0.25);
+    near(foot.position, [2, 0, 0]);
+    near(hand.position, [0, 4, 0]);
+    upper.fadeOut(0.5);
+    mixer.update(0.25);
+    near(foot.position, [4, 0, 0]);
+    near(hand.position, [0, 5, 0]);
+    mixer.update(0.25);
+    near(hand.position, [0, 3, 0]);
+    assert.throws(() => upper.setOverlay([null]), code('WORLD3D_INPUT_INVALID'));
+    upper.setOverlay().reset().play();
+    upper.time = 0.75;
+    mixer.update(0);
+    near(foot.position, [((8 + 42) * 0.75) / 2, 0, 0]);
+    near(hand.position, [0, 7.5, 0]);
+  }
+});
+
+test('action markers count passes on dropped frames, in reverse and at ping-pong turns without repeating a seek', () => {
+  const mixer = new AnimationMixer3D(named('root'));
+  const a = mixer.clipAction(createAnimationClip3D({ duration: 1, tracks: [] })).play();
+  mixer.update(2.25);
+  assert.equal(a.markerCrossings(0.25), 3);
+  assert.equal(a.markerCrossings(1), 2);
+  mixer.update(-0.75);
+  assert.equal(a.markerCrossings(0.25), 0);
+  assert.equal(a.markerCrossings(0.5), 1);
+  a.time = 0;
+  assert.equal(a.markerCrossings(0.5), 0);
+  a.loop = 'pingpong';
+  mixer.update(3.5);
+  assert.equal(a.markerCrossings(0.5), 4);
+  assert.equal(a.markerCrossings(1), 2);
+  assert.equal(a.markerCrossings(0), 1);
+  mixer.update(0.5);
+  assert.equal(a.markerCrossings(0), 1);
+  assert.equal(a.markerCrossings(0.5), 0);
+  a.reset();
+  a.loop = 'once';
+  mixer.update(2);
+  assert.equal(a.markerCrossings(1), 1);
+  mixer.update(2);
+  assert.equal(a.markerCrossings(1), 0);
+  assert.throws(() => a.markerCrossings(1.01), code('WORLD3D_INPUT_INVALID'));
+});
+
+test('overlays blend opposing representations of the same rotation and release their mask cleanly', () => {
+  const root = named('root'),
+    hand = root.addChild(named('hand'));
+  const mixer = new AnimationMixer3D(root);
+  const rotate = sign =>
+    createAnimationClip3D({
+      duration: 1,
+      tracks: [{ targetName: 'hand', path: 'quaternion', times: [0], values: [sign, 0, 0, 0] }]
+    });
+  const a = mixer.clipAction(rotate(1)).setOverlay(['hand']).play();
+  const b = mixer.clipAction(rotate(-1)).setOverlay(['root']).play();
+  a.weight = b.weight = 0.5;
+  mixer.update(0.2);
+  near([Math.abs(hand.quaternion[0]), hand.quaternion[3]], [1, 0]);
+  b.stop();
+  mixer.update(0.2);
+  near(hand.quaternion, [Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+  a.setOverlay([]);
+  mixer.update(0.2);
+  near(hand.quaternion, [0, 0, 0, 1]);
+  a.paused = true;
+  mixer.update(1);
+  assert.equal(a.markerCrossings(0.8), 0);
+});
+
+test('a culled pose still counts each passed marker and resumes on the current pose', () => {
+  const scene = new Scene3D(),
+    box = scene.addChild(new Mesh3D(createBoxGeometry3D(), createUnlitMaterial3D()));
+  box.name = 'hero';
+  box.setPosition(0, 0, 10);
+  const mixer = new AnimationMixer3D(scene),
+    camera = createPerspectiveCamera3D(),
+    list = new RenderList3D();
+  mixer.cullWhenNotDrawn = true;
+  const a = mixer
+    .clipAction(
+      createAnimationClip3D({
+        tracks: [{ targetName: 'hero', path: 'scale', times: [0, 1], values: [1, 1, 1, 2, 2, 2] }]
+      })
+    )
+    .setOverlay(['hero'])
+    .play();
+  mixer.update(0.125);
+  list.build(scene, camera);
+  mixer.update(2.5);
+  assert.ok(mixer.isCulled);
+  assert.equal(a.markerCrossings(0.5), 3);
+  near(box.scale, [1.125, 1.125, 1.125]);
+  mixer.update(0);
+  near(box.scale, [1.625, 1.625, 1.625]);
+  assert.equal(a.markerCrossings(0.5), 0);
+});

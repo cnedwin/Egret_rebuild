@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ContactShadows3D,
   Lod3D,
   Mesh3D,
   Object3D,
@@ -771,4 +772,77 @@ test('IQ14 WebGL2: an untoned cut-out drawn after the post chain covers samples 
       dispose();
     }
   }
+});
+
+test('IQ15 footprint shadows share one transparent draw, hug the receiver and fade with height', () => {
+  const scene = new Scene3D(),
+    batch = scene.addChild(new ContactShadows3D(2)),
+    list = new RenderList3D();
+  const material = batch.material,
+    map = material.map;
+  assert.equal(batch.count, 0);
+  assert.equal(batch.castShadow, false);
+  assert.equal(batch.pickable, false);
+  assert.equal(material.depthWrite, false);
+  assert.equal(material.depthTest, true);
+  assert.equal(material.alphaMode, 'blend');
+  const pixels = map.source.data,
+    w = map.source.width;
+  assert.ok(pixels[4 * (w + 1) * (w / 2) + 3] > 250);
+  assert.equal(pixels[3], 0);
+  const footprint = { radiusX: 0.25, radiusZ: 0.4, opacity: 0.6 };
+  assert.equal(batch.addContact(0, 0, 0, footprint), true);
+  assert.equal(batch.addContact(1, 0, 0, { ...footprint, height: 1, maxHeight: 1 }), false);
+  assert.equal(
+    batch.addContact(1, 0, 0, { ...footprint, normal: [0, 3, 4], height: 0.5, maxHeight: 1, yaw: 0.65 }),
+    true
+  );
+  assert.equal(batch.count, 2);
+  assert.ok(Math.abs(batch.instanceColors[3] - 0.6) < 1e-6 && Math.abs(batch.instanceColors[7] - 0.15) < 1e-6);
+  const at = batch.instanceMatrices;
+  assert.ok(Math.abs(at[0] - 0.25) < 1e-6);
+  assert.ok(at[13] > 0);
+  for (const i of [16, 20]) assert.ok(Math.abs(3 * at[i + 1] + 4 * at[i + 2]) < 1e-6);
+  assert.ok(Math.hypot(at[16], at[17], at[18]) > 0.25);
+  assert.throws(() => batch.addContact(3, 2, 1), { code: 'WORLD3D_BUDGET' });
+  list.build(scene, squareCamera(4));
+  assert.equal(list.transparent.length, 1);
+  assert.equal(list.transparent[0].mesh, batch);
+  batch.clear();
+  assert.equal(batch.count, 0);
+  assert.throws(() => batch.addContact(3, 2, 1, { normal: [0, 0, 0] }), invalid);
+  assert.throws(() => batch.addContact(Infinity, 2, 1), invalid);
+  assert.equal(batch.count, 0);
+  batch.addContact(3, 2, 1);
+  assert.equal(batch.instanceMatrices, at);
+  batch.dispose();
+  assert.ok(batch.geometry.isDisposed && material.isDisposed && map.isDisposed);
+  assert.throws(() => batch.addContact(0, 0, 0), { code: 'WORLD3D_DISPOSED' });
+});
+
+test('IQ16 contact shadows follow actual render height, camera projection and batch transform', () => {
+  const b = new ContactShadows3D(2),
+    camera = squareCamera(),
+    opts = { radiusX: 0.2, radiusZ: 0.3, opacity: 1 };
+  assert.throws(() => b.beginFrame(camera, 0), invalid);
+  assert.throws(() => b.beginFrame(camera, 100, -1), invalid);
+  b.beginFrame(camera, 100, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), true);
+  assert.ok(Math.abs(b.instanceColors[3] - 0.5) < 1e-5, 'radius 1.5 pixels is half visible');
+  assert.equal(b.addContact(0, 0, 10, opts), false);
+  b.beginFrame(camera, 50, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), false);
+  assert.equal(b.count, 0);
+  b.setPosition(0, 0, 8);
+  b.beginFrame(camera, 50, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), true);
+  assert.equal(b.instanceColors[3], 1);
+  const map = createOrthographicCamera3D({ height: 5, aspect: 2 });
+  b.beginFrame(map, 100, 1);
+  assert.equal(b.addContact(0, 0, -16, opts), true);
+  assert.equal(b.addContact(0, 0, -50, opts), true);
+  assert.equal(b.instanceColors[3], b.instanceColors[7]);
+  b.clear();
+  assert.equal(b.addContact(0, 0, -1e4, opts), true);
+  b.dispose();
 });

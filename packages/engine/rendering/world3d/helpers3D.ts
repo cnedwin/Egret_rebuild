@@ -2,11 +2,12 @@
 // Debug and authoring helpers: line geometries for grids, axes and bounds,
 // plus level-of-detail switching by distance or by size on screen.
 import { Camera3D } from './Camera3D.js';
-import { World3DError, requireCount3D, requirePositive3D, shareResource3D } from './core3D.js';
+import { World3DError, requireCount3D, requireFinite3D, requirePositive3D, shareResource3D } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
+import { mat4Multiply } from './math3D.js';
 import { Material3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
-import { Mesh3D } from './Mesh3D.js';
+import { InstancedMesh3D, MESH3D_LIMITS, Mesh3D } from './Mesh3D.js';
 import { createPlaneGeometry3D } from './primitives3D.js';
 import { Texture3D } from './Texture3D.js';
 import type { TextureSource3D } from './Texture3D.js';
@@ -305,4 +306,162 @@ export class ScreenLayer3D extends Mesh3D {
 /** Makes a picture drawn over the whole screen, above or below the scene. */
 export function createScreenLayer3D(source: TextureSource3D, options: ScreenLayerOptions3D = {}): ScreenLayer3D {
   return new ScreenLayer3D(source, options);
+}
+
+/** One soft ground shadow, in the batch's local units. */
+export interface ContactShadowOptions3D {
+  /** Radii at ground contact. Both default to 0.35. */
+  readonly radiusX?: number;
+  readonly radiusZ?: number;
+  /** Radians about the ground normal. */
+  readonly yaw?: number;
+  /** Ground normal with a positive Y component. Defaults to [0,1,0]. */
+  readonly normal?: ArrayLike<number>;
+  /** Distance of the caster above this point. At maxHeight (default 1) the shadow disappears. */
+  readonly height?: number;
+  readonly maxHeight?: number;
+  /** Opacity at the centre when grounded, 0 to 1. Defaults to 0.45. */
+  readonly opacity?: number;
+  /** Offset above the receiver to avoid flicker. Defaults to 0.003. */
+  readonly lift?: number;
+}
+
+/** One instanced draw of soft ellipses under feet, characters or props, even without shadow maps.
+ * Add the batch to the scene. Clear it and add the visible contacts before drawing each frame.
+ * Each contact lies on a single tangent plane. The caller chooses the receiver, for example by raycast.
+ */
+export class ContactShadows3D extends InstancedMesh3D {
+  readonly #transform = new Float32Array(16);
+  readonly #clip = new Float32Array(16);
+  #pixelScale = 0;
+  readonly #texture: Texture3D;
+  constructor(capacity: number, color: ColorInput3D = 0x0b101e) {
+    if (!requireCount3D(capacity, 'capacity', MESH3D_LIMITS.maxInstances))
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'capacity');
+    const edge = 64,
+      data = new Uint8Array(edge * edge * 4).fill(255);
+    for (let y = 0; y < edge; y++)
+      for (let x = 0; x < edge; x++) {
+        const u = (2 * x + 1) / edge - 1,
+          v = (2 * y + 1) / edge - 1;
+        data[(y * edge + x) * 4 + 3] = Math.round(255 * Math.max(0, 1 - u * u - v * v) ** 3);
+      }
+    const map = new Texture3D(
+      { width: edge, height: edge, data },
+      { wrapS: 'clamp', wrapT: 'clamp', colorSpace: 'linear' }
+    );
+    const material = new Material3D('unlit', { map, color, alphaMode: 'blend', depthWrite: false });
+    super(createPlaneGeometry3D({ width: 2, height: 2 }), material, capacity, 4);
+    this.#texture = map;
+    this.castShadow = this.receiveShadow = this.pickable = false;
+    this.name = 'contact-shadows';
+    this.renderOrder = -1;
+    this.#transform[15] = 1;
+    this.clear();
+  }
+
+  /** Start a new set without replacing the geometry, texture or instance buffers. */
+  clear(): void {
+    this.count = 0;
+    this.visible = false;
+    this.#pixelScale = 0;
+  }
+  /** Clear and set a pixel budget for this view. Pass the current scene target's height
+   * in physical pixels, including any dynamic resolution scaling. Fade contacts across
+   * the band from minRadiusPixels to twice that estimated radius. */
+  beginFrame(camera: Camera3D, renderHeight: number, minRadiusPixels = 1): void {
+    if (!(camera instanceof Camera3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
+    const ratio =
+      requirePositive3D(renderHeight, 'render height') /
+      (2 * requirePositive3D(minRadiusPixels, 'minimum pixel radius'));
+    camera.updateViewMatrices();
+    this.updateWorldMatrix();
+    this.clear();
+    const m = this.#clip;
+    mat4Multiply(m, camera.viewProjectionMatrix, this.matrixWorld);
+    this.#pixelScale = Math.hypot(m[1]!, m[5]!, m[9]!) * ratio;
+  }
+  /** Stamp a soft shadow at the receiver, widening and fading it as its caster rises.
+   * Returns false for an invisible contact, which consumes no instance.
+   */
+  addContact(x: number, y: number, z: number, options: ContactShadowOptions3D = {}): boolean {
+    if (this.geometry.isDisposed || this.#texture.isDisposed || this.materialAt(0).isDisposed)
+      throw new World3DError('WORLD3D_DISPOSED', 'contact shadows');
+    requireFinite3D(x, 'x');
+    requireFinite3D(y, 'y');
+    requireFinite3D(z, 'z');
+    const height = requireFinite3D(options.height ?? 0, 'height'),
+      limit = requirePositive3D(options.maxHeight ?? 1, 'maxHeight'),
+      opacity = requireFinite3D(options.opacity ?? 0.45, 'opacity'),
+      lift = requireFinite3D(options.lift ?? 0.003, 'lift'),
+      rx = requirePositive3D(options.radiusX ?? 0.35, 'radiusX'),
+      rz = requirePositive3D(options.radiusZ ?? 0.35, 'radiusZ'),
+      angle = requireFinite3D(options.yaw ?? 0, 'yaw'),
+      n = options.normal;
+    if (height < 0 || lift < 0 || opacity < 0 || opacity > 1)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'contact shadow');
+    let nx = n === undefined ? 0 : requireFinite3D(n[0], 'normal.x'),
+      ny = n === undefined ? 1 : requirePositive3D(n[1], 'normal.y'),
+      nz = n === undefined ? 0 : requireFinite3D(n[2], 'normal.z');
+    if (height >= limit || opacity === 0) return false;
+    let visibility = 1;
+    if (this.#pixelScale > 0) {
+      const p = this.#clip,
+        w = p[3]! * x + p[7]! * y + p[11]! * z + p[15]!;
+      if (w <= 0) return false;
+      const fade = (Math.max(rx, rz) * this.#pixelScale) / w - 1;
+      if (fade <= 0) return false;
+      if (fade < 1) visibility = fade * fade * (3 - 2 * fade);
+    }
+    if (this.count >= this.capacity) throw new World3DError('WORLD3D_BUDGET', 'contact shadows');
+    const length = requirePositive3D(Math.hypot(nx, ny, nz), 'normal');
+    nx /= length;
+    ny /= length;
+    nz /= length;
+    // Shortest rotation from +Y to the receiver normal. The plane's local Y points along -Z on flat ground.
+    const k = 1 / (1 + ny),
+      xx = 1 - k * nx * nx,
+      xz = -k * nx * nz,
+      zz = 1 - k * nz * nz;
+    const t = height / limit,
+      s = Math.sin(angle),
+      c = Math.cos(angle),
+      width = rx * (1 + t * 0.5),
+      depth = rz * (1 + t * 0.5),
+      m = this.#transform;
+    m[0] = (xx * c - xz * s) * width;
+    m[1] = (-nx * c + nz * s) * width;
+    m[2] = (xz * c - zz * s) * width;
+    m[4] = (-xx * s - xz * c) * depth;
+    m[5] = (nx * s + nz * c) * depth;
+    m[6] = (-xz * s - zz * c) * depth;
+    m[8] = nx;
+    m[9] = ny;
+    m[10] = nz;
+    m[12] = x + nx * lift;
+    m[13] = y + ny * lift;
+    m[14] = z + nz * lift;
+    this.setMatrixAt(this.count, m);
+    this.setColorAt(this.count, 1, 1, 1, opacity * visibility * (1 - t) * (1 - t));
+    this.count++;
+    this.visible = true;
+    return true;
+  }
+
+  /** Retire the private plane, map and material. */
+  dispose(): void {
+    this.clear();
+    try {
+      this.geometry.dispose();
+    } finally {
+      try {
+        this.materialAt(0).dispose();
+      } finally {
+        this.#texture.dispose();
+      }
+    }
+  }
+  override clone(): this {
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'create a separate contact shadow batch');
+  }
 }

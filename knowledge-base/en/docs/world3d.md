@@ -70,6 +70,27 @@ A standard material reflects `scene.environment` according to its roughness and 
 
 Directional and spot lights can cast shadows. Up to four shadow lights share one depth atlas, each in its own quarter, filtered with a 3x3 comparison kernel. The renderer's quality sets the atlas edge. `shadow.mapSize` is the edge, in texels, of the tile a light draws into at its quarter's corner: 0, the default, fills the quarter, and a positive value is rounded down to whole texels and capped at the quarter, so a smaller tile draws less for a softer shadow. A point light uses it for each of its four faces and a cascaded light for each cascade. The filter radius stays in texels, and every tap keeps at least half a texel inside its tile, so a light never reads its neighbour's depth. `light.shadow` sets the volume, bias, normal bias and filter radius. Meshes opt in with `castShadow` and `receiveShadow`. A directional light with `shadow.cascades` from 2 to 4 splits its shadow by distance from the camera. Each cascade takes one atlas tile and covers a slice of the view up to `shadow.cascadeDistance`; `shadow.cascadeLambda` moves the split distances between even (0) and logarithmic (1) spacing. Cascade volumes are bounding spheres snapped to whole texels, so shadow edges stay still while the camera moves or turns, and neighbouring cascades blend across their seam. One light per scene is cascaded, and its cascades count toward the four atlas tiles.
 
+### Soft ground contacts
+
+For a crowd on a phone, add `new ContactShadows3D(capacity, color)` to the scene once. It draws all visible contacts as soft ellipses in one transparent instanced draw, including when shadow maps are off. Each lies on a single plane. Supply the point and upward normal of the ground under the actor, in batch space. Skip a missing receiver, for example over a cliff. The batch has no light or terrain queries of its own.
+
+```ts
+const shadows = scene.addChild(new ContactShadows3D(64))
+function showFeet(renderHeight: number) {
+  shadows.beginFrame(camera, renderHeight)
+  for (const foot of feet) {
+    shadows.addContact(foot.x, foot.groundY, foot.z, {
+      radiusX: 0.13, radiusZ: 0.23, normal: foot.normal, yaw: foot.yaw,
+      height: Math.max(0, foot.y - foot.groundY), maxHeight: 0.6
+    })
+  }
+}
+```
+
+Call `beginFrame(camera, renderHeight, minRadiusPixels = 1)` after moving the batch and camera. Pass the height of the actual scene target in pixels so the budget follows dynamic resolution. The projected radius is estimated from the larger ground radius at the centre of each contact. From twice the threshold down to the threshold, the contact fades smoothly to zero. Use `clear()` instead to reuse the buffers without view filtering, for example when sharing the contacts across independent cameras.
+
+`addContact` returns false for a skipped contact. A rising foot widens the ellipse and reduces its opacity quadratically to zero at `maxHeight`. The optional `lift` offsets the plane along its normal to avoid flicker. Reserve enough slots for the visible contacts or a further insertion raises `WORLD3D_BUDGET`. Remove the batch from its parent and call `dispose()` to retire its geometry, texture and material.
+
 ## Meshes, instancing, skinning and morphing
 
 `Mesh3D` pairs a geometry with one material or one material per group. `InstancedMesh3D` draws one geometry many times with per-instance matrices and optional RGB or RGBA colors. `Sprite3D` is a camera-facing quad.
@@ -98,6 +119,23 @@ Crowds of animated characters are drawn in one call. `bakeAnimationTexture3D(roo
 `mixer.cullWhenNotDrawn = true` leaves the pose unwritten while none of the meshes the mixer moves was drawn since its last update by any render list: in a view, a reflection or a shadow map. Time, fades and `onFinished` still advance, so the first update after a mesh is drawn again writes the right pose; `mixer.isCulled` tells whether the last update skipped it. The meshes are found under the mixer's root when an action is made: a mesh that is a target or lies below one, and a skinned mesh whose skeleton has such a bone. A mixer that moves no mesh, such as one animating a camera or a light, always updates, and so does an update with no render-list build since the one before. The option is off by default. Render lists stamp each mesh they draw with their build number, `mesh.lastDrawnBuild`, counted across every list by `RenderList3D.builds`.
 
 `retargetAnimationClip3D(clip, { source, target, bones, root, fps })` plays one rig's clip on another: motion capture or a bought clip on a game's own skeleton, or one character's walk on another of other size. Both rigs are given in their rest pose. For each target bone, the turn of its source bone away from rest, taken in rig space, is laid onto the target bone's own rest, so rigs whose bones point along different axes still move alike. `bones` maps target names to source names and defaults to the names both rigs share. The `root` bone also carries the travel, scaled by the ratio of the two root bones' heights unless `scale` is given. The result is an ordinary clip of quaternion keys at `fps` (30 by default), plus the root's position. It does not fix feet to the ground, keep a limb's length, or move bones the map leaves out; those keep their rest.
+
+### Upper-body actions and timing
+
+Keep a running clip playing underneath a one-shot action. `setOverlay(['Spine'])` selects tracks on the named node and its descendants at the time of the call. The selected tracks blend over the current base pose in a second layer. The legs continue their stride, and the arms fade back to the current swing as the upper layer loses weight. Multiple actions on that layer blend by weight. Call `setOverlay()` without a list to return to ordinary mixing. Call it again after reparenting a bone to capture the new subtree.
+
+```ts
+mixer.clipAction(runClip).play()
+const gesture = mixer.clipAction(castClip).setOverlay(['Spine'])
+gesture.loop = 'once'
+gesture.reset().play().fadeIn(0.08)
+function tick(dt: number) {
+  mixer.update(dt)
+  if (gesture.markerCrossings(0.24) > 0) showSpark()
+}
+```
+
+`markerCrossings(seconds)` counts arrivals at a time within the clip during the most recent update, even when the mixer skipped a culled pose. It excludes the starting point and includes the end of the step. Both playback directions count. Repeat counts a wrap at zero and at the duration as the same boundary. Ping-pong counts a turn once. Poll after advancing the mixer. Reading twice gives the same value. Seeking, stopping or resetting clears it. Use a marker within the clip duration, such as 0.24 seconds in this example.
 
 ## Picking
 

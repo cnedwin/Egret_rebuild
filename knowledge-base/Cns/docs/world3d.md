@@ -70,6 +70,27 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
+### 地面接触软阴影
+
+手机上绘制一群角色时，将 `new ContactShadows3D(capacity, color)` 加入场景一次。所有可见接触点共用一次透明实例绘制，关闭阴影贴图后依然可用。每个软边椭圆贴合一个平面。调用方以批次局部坐标传入角色脚下的地面位置和朝上的法线。若脚下悬空没有承影面，就跳过该点。批次本身不查询光源或地形。
+
+```ts
+const shadows = scene.addChild(new ContactShadows3D(64))
+function showFeet(renderHeight: number) {
+  shadows.beginFrame(camera, renderHeight)
+  for (const foot of feet) {
+    shadows.addContact(foot.x, foot.groundY, foot.z, {
+      radiusX: 0.13, radiusZ: 0.23, normal: foot.normal, yaw: foot.yaw,
+      height: Math.max(0, foot.y - foot.groundY), maxHeight: 0.6
+    })
+  }
+}
+```
+
+移动批次和相机之后调用 `beginFrame(camera, renderHeight, minRadiusPixels = 1)`。传入场景实际渲染目标的像素高度，阴影预算就会跟随动态分辨率。投影半径按地面椭圆的较长半轴和中心深度估算。从两倍阈值缩小到阈值时，阴影会平滑淡出。多个独立相机共用接触点时，可改用 `clear()` 复用缓冲区并关闭按视图筛选。
+
+`addContact` 跳过接触点时返回 false。抬脚时椭圆变宽，不透明度按剩余高度比例的平方衰减，到 `maxHeight` 时完全消失。可用 `lift` 沿法线略微抬高平面来防止闪烁。应为可见接触点预留足够容量，超出容量继续添加会抛出 `WORLD3D_BUDGET`。从父节点移除批次后，调用 `dispose()` 释放几何、纹理和材质。
+
 ## 网格、实例化、蒙皮与变形
 
 `Mesh3D` 把几何与一个材质或按分组的多个材质组合。`InstancedMesh3D` 用逐实例矩阵和可选的 RGB 或 RGBA 颜色多次绘制同一几何。`Sprite3D` 是始终朝向相机的四边形。
@@ -99,6 +120,23 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 `mixer.cullWhenNotDrawn = true` 时，如果混合器驱动的网格自上次更新以来都没有被任何渲染列表绘制（视图、反射或阴影贴图），就不写入姿态。时间、淡入淡出和 `onFinished` 照常推进，因此网格再次被绘制后的第一次更新会写入正确的姿态；`mixer.isCulled` 表示上次更新是否跳过了姿态。混合器在创建动作时于其根节点下查找这些网格：本身是目标或位于目标之下的网格，以及骨架含有这类骨骼的蒙皮网格。不驱动任何网格的混合器（例如只驱动相机或灯光）始终更新；与上次更新之间没有构建过渲染列表的更新也照常写入。该选项默认关闭。渲染列表用构建序号 `mesh.lastDrawnBuild` 标记它绘制的每个网格，序号由 `RenderList3D.builds` 在所有列表之间统一计数。
 `retargetAnimationClip3D(clip, { source, target, bones, root, fps })` 把一套骨架的动画放到另一套上：把动作捕捉或买来的动画用在游戏自己的骨架上，或者把一个角色的走路用在体型不同的另一个角色上。两套骨架都以静止姿势传入。对每根目标骨骼，取其源骨骼在骨架空间中相对静止姿势的转动，叠加到目标骨骼自己的静止姿势上，所以骨骼朝向不同轴的两套骨架也能做出一样的动作。`bones` 把目标骨骼名对应到源骨骼名，默认对应两套骨架共有的名字。`root` 骨骼还带上位移，位移按两根根骨骼的高度比缩放，也可以用 `scale` 指定。结果是一个普通的动画片段，按 `fps`（默认 30）给出四元数关键帧，以及根骨骼的位置。它不会把脚固定在地面上，也不保持肢体长度；映射里没有的骨骼保持静止姿势。
+
+### 上半身动作和时间点
+
+让跑步动画持续播放，再叠加一次性动作。`setOverlay(['Spine'])` 在调用时选取该名称节点及其后代的轨道，将它们作为第二层混合到当前基础姿态上。腿部保持原有步态，上层权重减小时，手臂平滑回到此刻的摆臂姿态。上层多个动作按权重混合。不传列表调用 `setOverlay()` 可恢复普通混合。骨骼改变父节点后要再次调用，重新选择子树。
+
+```ts
+mixer.clipAction(runClip).play()
+const gesture = mixer.clipAction(castClip).setOverlay(['Spine'])
+gesture.loop = 'once'
+gesture.reset().play().fadeIn(0.08)
+function tick(dt: number) {
+  mixer.update(dt)
+  if (gesture.markerCrossings(0.24) > 0) showSpark()
+}
+```
+
+`markerCrossings(seconds)` 统计最近一次更新中经过某个剪辑时间点的次数。混合器因剔除而跳过姿态更新时依然计数。不计本步起点，计入本步终点，正放和倒放均计数。循环播放时，零点和片尾对应同一道边界。往返播放时，折返点只计一次。推进混合器后读取，重复读取结果相同。跳转、停止或重置会清零。时间点必须在剪辑时长内，上例为 0.24 秒。
 
 ## 拾取
 

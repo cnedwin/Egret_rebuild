@@ -160,6 +160,8 @@ class PropertyMix {
   readonly accumulated: Float32Array;
   readonly rest: Float32Array;
   weight = 0;
+  #overlay: PropertyMix | undefined;
+  #hadOverlay = false;
   constructor(
     readonly target: Object3D,
     readonly path: AnimationPath3D,
@@ -196,18 +198,30 @@ class PropertyMix {
     }
     this.weight += weight;
   }
-  /** Write the blended value; missing weight is filled from the rest pose. */
+  /** Allocated only for properties reached by an upper layer. */
+  overlay(): PropertyMix {
+    return (this.#overlay ??= new PropertyMix(this.target, this.path, this.size));
+  }
+  /** Blend the base first, then let the masked layer fade against this frame's moving pose. */
   apply(): void {
-    const weight = this.weight;
-    if (weight === 0) return;
-    const accumulated = this.accumulated,
-      storage = this.storage(),
+    const upper = this.#overlay;
+    if (this.weight === 0 && !upper?.weight && !this.#hadOverlay) return;
+    const storage = this.storage();
+    if (this.weight > 0) this.write(storage, this.rest);
+    else if (storage.length >= this.rest.length) storage.set(this.rest);
+    else storage.set(this.rest.subarray(0, storage.length));
+    this.#hadOverlay = !!upper?.weight;
+    if (upper?.weight) upper.write(storage, storage);
+    if (this.path !== 'weights') this.target.markTransformDirty();
+  }
+  private write(storage: Float32Array, base: Float32Array): void {
+    const weight = this.weight,
+      accumulated = this.accumulated,
       size = Math.min(this.size, storage.length);
-    if (weight < 1) this.add(this.rest, 1 - weight);
+    if (weight < 1) this.add(base, 1 - weight);
     const total = this.weight;
     if (this.path === 'quaternion') quatNormalize(storage, accumulated);
     else for (let i = 0; i < size; i++) storage[i] = accumulated[i]! / total;
-    if (this.path !== 'weights') this.target.markTransformDirty();
     this.weight = 0;
   }
   restore(): void {
@@ -240,19 +254,74 @@ export class AnimationAction3D {
   #fadeDuration = 0;
   #fadeElapsed = 0;
   readonly #bound: readonly BoundTrack[];
+  #active: readonly BoundTrack[];
+  #from = 0;
+  #to = 0;
+  #path: AnimationLoop3D = 'once';
   /** @internal Created by AnimationMixer3D.clipAction(). */
   constructor(
     readonly clip: AnimationClip3D,
     bound: readonly unknown[]
   ) {
-    this.#bound = bound as readonly BoundTrack[];
+    this.#bound = this.#active = bound as readonly BoundTrack[];
   }
 
+  /**
+   * Blend this clip over the base actions only on named subtrees. A weight of 1 overrides
+   * the moving base pose there. Omit the mask to restore ordinary weighted blending.
+   * The subtree membership is captured now, so there is no per-frame bone lookup.
+   */
+  setOverlay(roots?: readonly string[]): this {
+    if (roots === undefined) {
+      this.#active = this.#bound;
+      return this;
+    }
+    if (!Array.isArray(roots)) throw new World3DError('WORLD3D_INPUT_INVALID', 'overlay roots');
+    requireCount3D(roots.length, 'overlay roots', ANIMATION3D_LIMITS.maxTracks);
+    const names = new Set<string>();
+    for (const name of roots) {
+      if (typeof name !== 'string' || name.length === 0)
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'overlay root');
+      names.add(name);
+    }
+    const selected: BoundTrack[] = [];
+    for (const binding of this.#bound) {
+      for (let node: Object3D | undefined = binding.mix.target; node; node = node.parent) {
+        if (!names.has(node.name)) continue;
+        selected.push({ ...binding, mix: binding.mix.overlay() });
+        break;
+      }
+    }
+    this.#active = selected;
+    return this;
+  }
+  /**
+   * Number of times playback reached this clip time (seconds) in the most recent update.
+   * The start is excluded, the arrival included. A seek or reset clears the interval.
+   * Calling this again reads the same count. Even a long frame costs constant time.
+   */
+  markerCrossings(seconds: number): number {
+    const time = requireFinite3D(seconds, 'marker'),
+      duration = this.clip.duration,
+      from = this.#from,
+      to = this.#to;
+    if (time < 0 || time > duration) throw new World3DError('WORLD3D_INPUT_INVALID', 'marker');
+    if (from === to || duration <= 0) return 0;
+    if (this.#path === 'once') return Number(to > from ? from < time && time <= to : to <= time && time < from);
+    const period = this.#path === 'repeat' ? duration : duration * 2;
+    const count = (offset: number): number =>
+      to > from
+        ? Math.floor((to - offset) / period) - Math.floor((from - offset) / period)
+        : Math.ceil((from - offset) / period) - Math.ceil((to - offset) / period);
+    // A ping-pong turn is one visit. Only interior points also have a reflected copy.
+    return count(time) + (this.#path === 'pingpong' && time > 0 && time < duration ? count(period - time) : 0);
+  }
   get time(): number {
     return this.#time;
   }
   set time(value: number) {
     this.#time = Math.max(0, Math.min(this.clip.duration, requireFinite3D(value, 'time')));
+    this.#from = this.#to = 0;
   }
   get isRunning(): boolean {
     return this.#running;
@@ -277,6 +346,7 @@ export class AnimationAction3D {
   }
   reset(): this {
     this.#time = 0;
+    this.#from = this.#to = 0;
     this.#direction = 1;
     this.paused = false;
     this.#fadeFrom = this.#fadeTo = 1;
@@ -313,6 +383,7 @@ export class AnimationAction3D {
    * end still advance but nothing is sampled, as when the mixer's meshes were not drawn.
    */
   advance(delta: number, scratch: Float32Array, pose = true): void {
+    this.#from = this.#to = this.#time;
     if (!this.#running) return;
     const duration = this.clip.duration;
     let finished = false;
@@ -325,23 +396,33 @@ export class AnimationAction3D {
           return;
         }
       }
-      let time = this.#time + delta * this.timeScale * this.#direction;
+      let time = requireFinite3D(this.#time + delta * this.timeScale * this.#direction, 'playback time');
+      this.#path = this.loop;
+      this.#to = time;
       if (duration <= 0) time = 0;
-      else if (this.loop === 'repeat') time = ((time % duration) + duration) % duration;
-      else if (this.loop === 'pingpong') {
-        while (time > duration || time < 0) {
-          time = time > duration ? 2 * duration - time : -time;
-          this.#direction = -this.#direction;
+      else if (this.loop === 'repeat') {
+        time %= duration;
+        if (time < 0) time += duration;
+      } else if (this.loop === 'pingpong') {
+        if (time > duration || time < 0) {
+          const period = 2 * duration;
+          let phase = time % period;
+          if (phase < 0) phase += period;
+          // Exact turns retain the arriving direction until playback moves past them.
+          if (phase > duration || (phase === duration && time < 0) || (phase === 0 && time > 0))
+            this.#direction = -this.#direction;
+          time = phase > duration ? period - phase : phase;
         }
       } else if (time >= duration || time < 0) {
         time = time < 0 ? 0 : duration;
         finished = true;
       }
+      if (this.loop === 'once') this.#to = time;
       this.#time = time;
     }
     const weight = this.effectiveWeight;
     if (weight > 0 && pose) {
-      for (const bound of this.#bound) {
+      for (const bound of this.#active) {
         const sample = scratch.subarray(0, bound.track.size);
         sampleAnimationTrack3D(bound.track, this.#time, sample, bound.hint);
         bound.mix.add(sample, weight);

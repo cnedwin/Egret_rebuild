@@ -109,6 +109,7 @@ export type { GltfImageRequest3D, GltfLoadOptions3D, GltfAsset3D } from './Gltf3
 export { ParticleEmitter3D, createParticleEmitter3D, PARTICLES3D_LIMITS } from './Particles3D.js';
 export type { ParticleShape3D, ParticleEmitterOptions3D } from './Particles3D.js';
 export {
+  ContactShadows3D,
   Lod3D,
   ScreenLayer3D,
   createScreenLayer3D,
@@ -119,7 +120,7 @@ export {
   createGridHelper3D,
   createAxesHelper3D
 } from './helpers3D.js';
-export type { ScreenLayerOptions3D } from './helpers3D.js';
+export type { ContactShadowOptions3D, ScreenLayerOptions3D } from './helpers3D.js';
 export { isCompressedPixels3D, COMPRESSED_BLOCK_BYTES_3D } from './Texture3D.js';
 export type { CompressedFormat3D, CompressedPixels3D } from './Texture3D.js';
 export { isKtx23D, parseKtx23D, parseKtx2Cube3D } from './Ktx23D.js';
