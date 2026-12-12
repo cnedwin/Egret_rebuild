@@ -47,6 +47,7 @@ test('NX03 product prefixes are separate from prerelease suffixes', () => {
     version: '1.0.5',
     names: ['@egret/rsdk', '@egret/rsdk-build-tools']
   });
+  assert.deepEqual(releaseTarget('egs-v0.4.1'), { version: '0.4.1', names: ['@egret/egs', '@egret/egs-client'] });
   assert.deepEqual(releaseTarget('migrate-v1.1.0-rc.2'), { version: '1.1.0-rc.2', names: ['@egret/migrate'] });
   for (const tag of ['wing-v0.10.0', 'v7.2.1;ls', 'v7.2.1-rc..1', 'v7.2.1-rc.01', 'v7.2.1-rc.'])
     assert.throws(() => releaseTarget(tag));

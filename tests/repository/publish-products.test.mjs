@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What tools/publish-registry.mjs --product publishes of an RSDK or Egret Migrate release: the archives its release
+// What tools/publish-registry.mjs --product publishes of an RSDK, EGS or Egret Migrate release: the archives its release
 // record lists for the public registry, each held to the record, in the record's order. The archives here are real
 // gzipped tarballs made by the test; nothing is published.
 import test from 'node:test';
@@ -74,6 +74,20 @@ test('PR02 an Egret Migrate release publishes @egret/migrate; a candidate versio
     checkProductRelease(directory, 'migrate').map(item => [item.name, item.version, item.tag]),
     [['@egret/migrate', '1.1.0-rc.1', 'next']]
   );
+});
+
+test('EGS verifies both archives in order and refuses a partially changed distribution', t => {
+  const { directory, index } = release(t, 'egs', { version: '0.4.1' });
+  const packages = checkProductRelease(directory, 'egs');
+  assert.deepEqual(
+    packages.map(p => p.name),
+    ['@egret/egs', '@egret/egs-client']
+  );
+  assert.ok(packages.every(p => p.tag === 'latest' && p.version === '0.4.1'));
+  fs.appendFileSync(path.join(directory, index.packages[1].file), Buffer.from([0]));
+  assert.throws(() => checkProductRelease(directory, 'egs'), coded('PRODUCT_DIGEST'));
+  const { directory: partial } = release(t, 'egs', { rows: ['@egret/egs'] });
+  assert.throws(() => checkProductRelease(partial, 'egs'), coded('PRODUCT_PACKAGES'));
 });
 
 test('PR03 a release whose record or archives differ from what the product publishes is refused', t => {

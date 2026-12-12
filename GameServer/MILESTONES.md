@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.4.1** distributes a [source kit, CLI and client](release/README.md) from one commit. Each registry has separate, checksummed archives. A fresh consumer creates a project and plays two automated matches. The [0.4 migration rules](docs/stability.md) still apply.
+
 **0.4.0-beta.1** adds [wire limits, a direction window and pooling for built-in rules](docs/stability.md). Successful receipts use separate storage. Back up the database before upgrading and finish converted rooms on 0.4.
 
 **0.3.0-beta.1** adds [shared admission, GitHub login and live notifications](docs/live-lobby.md). The shared registry targets small deployments. A simulated provider covers the protocol. External sign-in, production failover, sustained load and physical devices require separate checks.

@@ -2,6 +2,8 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
+**0.4.1** 从同一提交生成[源码套件、CLI 和客户端](release/README.zh-CN.md)。各分发渠道的归档分别校验。在空目录安装后创建项目并自动运行两局，升级时继续遵循 [0.4 迁移规则](docs/stability.zh-CN.md)。
+
 **0.4.0-beta.1** 新增[视图预算校验、方向输入窗口和内置规则进程池](docs/stability.zh-CN.md)。成功回执独立存放。升级前备份数据库，已转换的房间由 0.4 完成。
 
 **0.3.0-beta.1** 新增[跨进程入房、GitHub 登录与实时通知](docs/live-lobby.zh-CN.md)。共享记录适用于小规模部署。登录协议使用模拟平台验证，外部账号、生产故障切换、持续负载与真机仍需单独验收。

@@ -92,7 +92,7 @@ Wing/
 │   ├── vendor/spine/             # 官方 Spine Core 4.3.13（从 npm 发行版同步）
 │   └── brand/                    # 官方品牌 SVG/PNG 资产与 CSS 令牌
 ├── games/                        # 5 款只读保护的官方 2D/3D/竖屏标杆样板工程
-├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.2.2）：引擎文件、类型声明与 llms.txt
+├── vendor/egret2d/、egret3d/     # Wing 自带的引擎（7.2.3）：引擎文件、类型声明与 llms.txt
 ├── desktop/
 │   ├── win32/                    # 原生 Win64 启动器 (EgretWingLauncher.cs) 与安装器 (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 跨平台桌面壳（支持 Windows NSIS & macOS Universal .dmg）
@@ -119,7 +119,7 @@ Wing/
    - 导出前自动预烘焙 `atlas-0.png` + `atlas-0.json`，保证 `subpackages/assets/` 内零 `.svg` 文件残留。
 3. **免环境桌面端与热更新安全性**：
    - `desktop/win32/EgretWingLauncher.cs` 内嵌 Watchdog 守护线程，通过 `--no-open` 启动内嵌 `runtime/node.exe`，子进程崩溃后 `<0.6s` 自动重生并上报 `watchdogRestarts`；
-   - 更新查询为只读。可信发布者签名就绪前，本机服务会拒绝在线安装与回滚写入。离线测试覆盖摘要校验与回滚。
+   - 在受信任的 npm 源上核对 `@egret/wing` 的来源、包名和版本，校验 SHA-512 后再解包。完整包小于 256,000,000 字节，解压上限为 320 MiB，包含模板素材。增量 ZIP 保持 48 MiB 的下载上限，要求受信任的 Ed25519 清单签名和 SHA-256 校验。更新写入用户目录下独立的版本槽位，保留安装底座和个人工程。试运行连续两次启动未通过检查后，下次启动回退。设置 `EGRET_WING_DISABLE_OTA=1` 可关闭安装和回滚。
 
 ---
 
@@ -146,7 +146,7 @@ Wing/
 | | `GET /api/devtools/status` / `POST .../launch-devtools` | 探测并一键解包拉起微信/抖音开发者工具 |
 | 桌面端与 OTA | `GET /api/desktop/status` | 获取桌面壳、守护自愈计数、快捷键与产物状态 |
 | | `POST /api/desktop/pick-folder` / `pick-files` / `reveal` | 唤起系统原生目录/文件选择框与资源管理器 |
-| | `POST /api/desktop/check-update` | 只读查询可用的更新 |
+| | `POST /api/desktop/check-update` / `apply-update` / `rollback-update` | 查询、安装经校验的更新或回滚 |
 | 无感 MCP | `POST /mcp` | 标准 Streamable HTTP MCP 服务端点 |
 
 ---

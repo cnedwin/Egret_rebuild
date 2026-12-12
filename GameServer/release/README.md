@@ -2,7 +2,42 @@
 
 English | [简体中文](README.zh-CN.md) · [EGS](../README.md) · [External study](study.md) · [0.4 storage migration](../docs/stability.md)
 
-The source preview contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
+The 0.4.1 source kit contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
+
+## Install 0.4.1
+
+Choose one pair from the [0.4.1 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1). The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
+
+- **Release archives.** Download the seven assets into an empty directory. Compare the GitHub digest of `egs-release.json` with the local SHA-256 and check its `sourceCommit` against the tag. Run `shasum -a 256 -c SHA256SUMS`. In a fresh project replace the package names in the install command below with the paths to `egret-egs-0.4.1.tgz` and `egret-egs-client-0.4.1.tgz`. The client pulls Engine 7.2.3 from npm. To build without installing npm packages, extract `egret-egs-0.4.1-source.tar.gz` into an empty directory and follow the Cargo steps below.
+- **npm.** Once both packages are available, run these commands in an empty directory. Expect version 0.4.1, two team wins and a function export.
+- **GitHub Packages.** With package read access, map only `@cnedwin` to `https://npm.pkg.github.com`. Use `@cnedwin/egret-egs@0.4.1` and `@cnedwin/egret-egs-client@0.4.1` and change the import accordingly. Keep credentials outside the project.
+
+~~~sh
+npm init -y
+npm install --ignore-scripts --save-exact @egret/egs@0.4.1 @egret/egs-client@0.4.1
+./node_modules/.bin/egs --version
+./node_modules/.bin/egs new sample --template dribble
+./node_modules/.bin/egs --project sample test --games 2
+node --input-type=module -e 'import { createGameClient } from "@egret/egs-client"; console.log(typeof createGameClient)'
+~~~
+
+Use the root client entry for rooms, `/scene` for Egret scenes, `/cloud` for player services and `/native` or `/cloud-native` with the RSDK network adapter. The [client guide](../docs/agent-workflow.md) covers Wing and native projects.
+
+## Rehearse, publish and recover
+
+From a clean repository checkout, confirm the version in both Cargo files, run the [server tests](../../.github/workflows/game-server.yml) and rehearse the exact release.
+
+~~~sh
+out="$(mktemp -d)/release"
+node GameServer/release/pack.mjs --version 0.4.1 --out "$out"
+(cd "$out" && shasum -a 256 -c SHA256SUMS)
+node tools/publish-registry.mjs --product egs --release "$out" --dry-run
+~~~
+
+1. After the pull request and main checks pass, tag the reviewed main commit `egs-v0.4.1`. The [release workflow](../../.github/workflows/egs-release.yml) builds from the committed bytes, tests both pairs in new directories and checks the source build. Only a tag publishes GitHub assets and GitHub Packages. The latter are checked by package name, version, repository and integrity. Check their visibility separately.
+2. Download the release and verify its seven assets. For new npm names, a maintainer with publish rights can run the same registry command against **that download** without `--dry-run` after signing in and checking the account and registry. Complete npm authentication in the official client. Configure each package for `cnedwin/Egret_rebuild`, `npm-publish.yml`, environment `npm`, with publish and dist-tag permissions.
+3. Run the [npm workflow](../../.github/workflows/npm-publish.yml) from main with `tag`, the full `source_commit` and the 64 hex digits of the GitHub asset digest for `egs-release.json` as `manifest_sha256`. Select `tags_only` for an already published pair. The workflow checks the exact bytes, installs by name and runs the sample before reconciling `next`. Check both packages with `node tools/check-npm-next.mjs --plan egs-v0.4.1`.
+4. If interrupted, compare every published digest and rerun the failed job for the same tag. Keep matching packages. Stop on different bytes, incomplete release assets or a newer stable version. Investigate before issuing a new patch. Never move a released tag. Archive the commit, asset digests, registry integrity and test results privately.
 
 ## Build from a known commit
 
@@ -41,7 +76,7 @@ Open the two private player URLs in separate tabs. Complete a match and close bo
 | Project and package | Preserve version 1 game settings and the complete private manifest. Use a new output directory for each package. Keep the original source, executable, rules, seed and digest together. |
 | Sessions | Use protocol 1 and the SDK shipped with that build. Discard old credentials and reauthenticate after changing secrets. Keep the original build for active rooms. |
 | Persistence | The local exercise uses PostgreSQL 16.16. Compare the [schema](../storage/schema.sql) and practice backup and restore on a disposable copy. This release has no automatic downgrade for incompatible schemas. |
-| Runtime | Default TypeScript rules need Node. Model HTTP, WASM, lobby and extensions are optional. The lobby is process-local. Run its matching tests separately. |
+| Runtime | Default TypeScript rules need Node. Model HTTP, WASM, lobby and extensions are optional. Admission is process-local by default. Test [shared lobbies](../docs/live-lobby.md) separately. |
 
 1. Run `egs inspect`, `egs test --games 2` and `egs build --output <new-directory>` with the selected project. Keep recordings private. Replay them with their original version before comparing an edited copy.
 2. Deploy the candidate on separate endpoints using the [deployment guide](../deploy/README.md). Verify `/healthz`, then use a disposable room to exercise commands, reconnect and settlement. Route only fresh room IDs to the candidate.

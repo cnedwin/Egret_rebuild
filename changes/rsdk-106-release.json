@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Runtime SDK 1.0.6",
+    "body": "The shared network client adds receiveText() for WebSocket text. Android and iOS can acknowledge the previous text message on the next read and deliver queued messages before reporting a transport failure. All three kits include Egret Engine 7.2.3 sources. The Android kit also updates its Egret 5 migration adapters."
+  },
+  "zh": {
+    "title": "白鹭 Runtime SDK 1.0.6",
+    "body": "共用网络客户端新增 receiveText()，可直接读取 WebSocket 文本。Android 和 iOS 可在下次读取时确认上一条文本消息，并在报告传输故障前交付已入队的消息。三个套件都收录了白鹭引擎 7.2.3 的源码，Android 套件还更新了白鹭 5 迁移适配器。"
+  }
+}

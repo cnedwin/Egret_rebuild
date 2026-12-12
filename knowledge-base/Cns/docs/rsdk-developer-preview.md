@@ -1,14 +1,24 @@
-# Android、iOS 和 HarmonyOS RSDK 1.0.5 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.0.6 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.0.5** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.0.6** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.0.5 包含的内容
+## 1.0.6 包含的内容
+
+**直接读取 WebSocket 文本。** 三个平台共用的网络客户端新增了 `receiveText()`（[#797](https://github.com/cnedwin/Egret_rebuild/pull/797)）。连接时设置 `allowText: true`，即可直接读取 UTF-8 文本，无需额外分配一份字节数组。如果队首是二进制消息，`receiveText()` 会报告 `NETWORK_TEXT_REQUIRED`，消息仍留在队首，可用 `receive()` 读取。
+
+在 Android 和 iOS 上，下次读取时可在同一次原生调用中确认上一条文本消息。HarmonyOS 仍单独发送确认。等待确认的消息仍占用队列名额。网络层的确认表示客户端已收到消息。要判断玩家操作是否生效，请查看游戏服务端返回的操作回执。
+
+**断线后读完队列中的消息。** Android 或 iOS 上的 WebSocket 建立连接后，若底层传输发生故障，游戏仍可依次读取并确认队列中的文本和二进制消息，随后读取才会报告 `NETWORK_SOCKET_FAILED`（[#808](https://github.com/cnedwin/Egret_rebuild/pull/808)）。例如，已进入原生队列的最终比分仍能读到。尚未送达设备的数据无法靠这一机制恢复。主动清理连接或触发策略拒绝时，待处理消息仍会被丢弃。[原生网络指南](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/native-network-production.md)
+
+**引擎和迁移源码。** 三个套件收录的引擎源码与白鹭引擎 7.2.3 一致，包含缩放或旋转容器内滚动条滑块拖动和 World3D 粒子计时修复。Android 套件还更新了导出器使用的白鹭 5 兼容适配器。SDK 有独立的发行提交。可通过 `kit.json` 中的 `sourceCommit` 和各文件摘要核对套件来源。各平台构建命令保持不变。
+
+### 历史 1.0.5 收录内容
 
 Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检查 APK、AAB 或 AAR 中的 64 位原生库能否在 16 KB 内存页设备上加载；Google Play 要求以 Android 15 及以上版本为目标的应用支持 16 KB 页面。它只依赖 Node 读取文件；当库的 `PT_LOAD` 对齐小于 16 KB、`PT_GNU_RELRO` 段结束在其后仍有可写数据的 16 KB 页内，或库以不压缩方式存放在 APK 中且偏移不是 16 KB 的整数倍时，检查失败。RSDK 预览工作流对其用 Android 套件构建的播放器 AAR 和游戏 APK 运行该检查，下文的 Android 步骤也会运行它。[16 KB 页面兼容性](android-project-player.md#检查-16-kb-页面兼容性)
 
-三个源码套件收录白鹭引擎 7.2.0 发行所用提交的引擎源码。原生宿主、构建命令和可移植游戏契约沿用 1.0.4。每个归档都记录其源码提交与文件校验值。
+[1.0.5 的三个套件](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5)收录了白鹭引擎 7.2.0 发行所用提交的引擎源码。原生宿主、构建命令和可移植游戏契约沿用 1.0.4。每个归档都记录其源码提交与文件校验值。
 
 ### 历史 1.0.4 收录内容
 
@@ -37,9 +47,9 @@ Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检
 
 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 已在公共 npm 提供。[RSDK 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4) 已于 2026年12月8日（UTC）从 [源码提交 `e300d91f`](https://github.com/cnedwin/Egret_rebuild/commit/e300d91f4523a156f65f11978a3c67c97a7be62f) 发行，含 10 项发行附件；2026年12月10日的公共 npm 读回显示 `@egret/rsdk` 与 `@egret/rsdk-build-tools` 的 `latest=1.0.4`。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
-- [GitHub Release rsdk-v1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5)：下载三个平台归档及 SHA256SUMS。
-- 公共 npm 提供 1.0.5 后，运行 `npm install --save-exact @egret/rsdk@1.0.5` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.5` 安装启动工具。
-- GitHub Packages：在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.5` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.5` 安装启动工具。
+- [rsdk-v1.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.6) 在 GitHub 上开放下载后，可获取三个平台归档和 `SHA256SUMS`。
+- 公共 npm 提供 1.0.6 后，运行 `npm install --save-exact @egret/rsdk@1.0.6` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.6` 安装启动工具。
+- GitHub Packages 提供 1.0.6 后，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.6` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.6` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 
@@ -69,7 +79,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.5.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.6.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

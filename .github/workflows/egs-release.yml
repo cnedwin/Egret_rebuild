@@ -1,0 +1,232 @@
+name: EGS release and registry packages
+on:
+  push:
+    tags: ['egs-v*']
+  pull_request:
+    paths:
+      - '.github/workflows/egs-release.yml'
+      - '.github/workflows/npm-publish.yml'
+      - 'GameServer/**'
+      - 'Wing/vendor/egret2d/**'
+      - 'tools/publish-registry.mjs'
+      - 'tools/check-npm-next.mjs'
+
+permissions: {}
+concurrency:
+  group: egs-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Package and install EGS from the tagged source and both package pairs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      commit: ${{ steps.pack.outputs.commit }}
+      manifest: ${{ steps.pack.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Verify packaging contract and immutable source identities
+        id: pack
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('GameServer/Cargo.toml', 'rb'))['package']['version'])")
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          commit=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "egs-v$version"
+            test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+          node --test tests/repository/publish-products.test.mjs tests/repository/check-npm-next.test.mjs
+          node GameServer/release/pack.mjs --version "$version" --out "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          sha256sum -c --strict SHA256SUMS
+          jq -e --arg v "$version" --arg c "$commit" '.version==$v and .sourceCommit==$c' egs-release.json
+          printf 'manifest=%s\n' "$(sha256sum egs-release.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Build from the source archive and run two games with each CLI outside the checkout
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+          RUSTUP_TOOLCHAIN: 1.100.0
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          EGS_TEST_RELEASE_CLI=1 node --test GameServer/tests/release.test.mjs
+          release="$RUNNER_TEMP/release"
+          clean=$(mktemp -d)
+          cd "$clean"
+          tar -xzf "$release/egret-egs-$VERSION-source.tar.gz"
+          cargo build --release --locked --manifest-path GameServer/Cargo.toml
+          export EGS_BIN="$PWD/work/cargo-target/release/egs"
+          test "$("$EGS_BIN" --version)" = "egret-game-server $VERSION"
+          node --test GameServer/rules/tests/*.test.mjs GameServer/tests/{agent,fork,project,network}.test.mjs
+          unset EGS_BIN
+          for prefix in egret-egs cnedwin-egret-egs; do
+            consumer=$(mktemp -d)
+            cd "$consumer"
+            export XDG_CACHE_HOME="$consumer/cache"
+            printf '%s\n' '{"private":true,"type":"module"}' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --save-exact \
+              "$release/$prefix-$VERSION.tgz" "$release/$prefix-client-$VERSION.tgz"
+            client=$(jq -er --arg f "$prefix-client-$VERSION.tgz" '.packages[] | select(.file==$f) | .name' "$release/egs-release.json")
+            node --input-type=module -e 'for (const s of ["", "/native", "/cloud", "/scene", "/cloud-native"]) await import(process.argv[1]+s)' "$client"
+            test "$(node_modules/.bin/egs --version)" = "egret-game-server $VERSION"
+            node_modules/.bin/egs new sample --template dribble
+            node_modules/.bin/egs --project sample test --games 2 | jq -e '.wins.team == 2'
+          done
+          cat "$release/egs-release.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+        with:
+          name: egret-egs-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Publish independent EGS release
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      MANIFEST: ${{ needs.pack.outputs.manifest }}
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-egs-release
+          path: ${{ runner.temp }}/release
+      - name: Attach exactly the verified source kit and registry archives
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_COMMIT"
+          cd "$release"
+          echo "$MANIFEST  egs-release.json" | sha256sum -c -
+          sha256sum -c --strict SHA256SUMS
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' egs-release.json
+          jq -r '(.source,.packages[]) | "\(.sha256)  \(.file)"' egs-release.json | sha256sum -c --strict
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Egret Game Server $VERSION** · [Install and upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.md)
+
+          Download the source kit or install the CLI and client archives together. Requires Node.js 26.7.0, Rust 1.100.0, Cargo and a linker for the first CLI build. Back up PostgreSQL before upgrading from 0.3. A room converted to 0.4 must finish on 0.4. Check SHA256SUMS and egs-release.json for the exact source and package identities.
+
+          **白鹭游戏服务器 $VERSION** · [安装与升级](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/GameServer/release/README.zh-CN.md)
+
+          可下载源码套件，或同时安装 CLI 和客户端归档。首次编译 CLI 需要 Node.js 26.7.0、Rust 1.100.0、Cargo 和链接器。从 0.3 升级前请备份 PostgreSQL，已转换的房间须由 0.4 完成。用 SHA256SUMS 和 egs-release.json 核对源码和归档。
+
+          Source / 源提交 · $SOURCE_COMMIT
+          SHA-256 · egs-release.json · $MANIFEST
+          EOF
+          meta="$RUNNER_TEMP/release-api.json"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta" 2> "$RUNNER_TEMP/release-error"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release-error"
+            gh release create "$TAG" "$release"/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+              --title "Egret Game Server $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta"
+          fi
+          jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==false' "$meta"
+          diff <(find . -maxdepth 1 -type f -printf '%f\n' | sort) <(jq -r '.assets[].name' "$meta" | sort)
+          for file in *; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg n "$file" --arg d "$digest" '.assets | any(.name==$n and .digest==$d)' "$meta"
+          done
+
+  github-packages:
+    name: Publish and independently install both GitHub EGS packages
+    if: github.event_name == 'push' && github.repository == 'cnedwin/Egret_rebuild'
+    needs: [pack, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      SOURCE_COMMIT: ${{ needs.pack.outputs.commit }}
+      MANIFEST: ${{ needs.pack.outputs.manifest }}
+      TAG: ${{ github.ref_name }}
+      REGISTRY: https://npm.pkg.github.com
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: egret-egs-release
+          path: ${{ runner.temp }}/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cnedwin'
+      - name: Publish verified CLI and client archives
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          (cd "$release" && echo "$MANIFEST  egs-release.json" | sha256sum -c - && sha256sum -c --strict SHA256SUMS)
+          jq -e --arg v "$VERSION" --arg c "$SOURCE_COMMIT" '.version==$v and .sourceCommit==$c' "$release/egs-release.json"
+          for package in egret-egs egret-egs-client; do
+            name="@cnedwin/$package"
+            file="$release/cnedwin-$package-$VERSION.tgz"
+            integrity=$(jq -er --arg n "$name" '.packages[] | select(.registry=="github" and .name==$n) | .integrity' "$release/egs-release.json")
+            test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$integrity"
+            tar -xOzf "$file" package/package.json | jq -e --arg n "$name" --arg v "$VERSION" --arg r "$REGISTRY" '.name==$n and .version==$v and .publishConfig.registry==$r'
+            metadata="$RUNNER_TEMP/package.json"
+            status=$(curl -sS -o "$metadata" -w '%{http_code}' -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$REGISTRY/@cnedwin%2f$package")
+            if [[ "$status" == 200 ]]; then
+              gh api "users/cnedwin/packages/npm/$package" | jq -e --arg repo "$GITHUB_REPOSITORY" '.repository.full_name==$repo'
+              if jq -e --arg v "$VERSION" '.versions | has($v)' "$metadata" > /dev/null; then
+                jq -e --arg v "$VERSION" --arg h "$integrity" '.versions[$v].dist.integrity==$h' "$metadata"
+                continue
+              fi
+              jq -e --arg v "$VERSION" '.["dist-tags"].latest | select(type=="string" and test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")) | (split(".") | map(tonumber)) <= ($v | split(".") | map(tonumber))' "$metadata"
+            elif [[ "$status" != 404 ]]; then
+              echo "Registry metadata returned HTTP $status" >&2; exit 1
+            fi
+            npm publish "$file" --registry="$REGISTRY" --tag latest --ignore-scripts
+          done
+      - name: Verify registry installation and repository association without running installed code
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          printf '%s\n' '{"private":true}' > package.json
+          for attempt in {1..8}; do
+            if npm install --cache="$PWD/cache" --save-exact --ignore-scripts --no-audit --no-fund \
+              "@cnedwin/egret-egs@$VERSION" "@cnedwin/egret-egs-client@$VERSION"; then break; fi
+            if [[ "$attempt" == 8 ]]; then exit 1; fi
+            sleep 4
+          done
+          for package in egret-egs egret-egs-client; do
+            name="@cnedwin/$package"
+            digest=$(jq -er --arg n "$name" '.packages[] | select(.registry=="github" and .name==$n) | .integrity' "$RUNNER_TEMP/release/egs-release.json")
+            jq -e --arg n "$name" --arg d "$digest" --arg v "$VERSION" --arg r "$REGISTRY/" \
+              '.packages["node_modules/"+$n] | .version==$v and .integrity==$d and (.resolved | startswith($r))' package-lock.json
+            jq -e --arg n "$name" --arg c "$SOURCE_COMMIT" '.sourceCommit==$c and .name==$n' "node_modules/$name/package.json"
+            for attempt in {1..8}; do
+              if gh api "users/cnedwin/packages/npm/$package" > metadata.json && jq -e --arg r "$GITHUB_REPOSITORY" '.repository.full_name==$r' metadata.json; then break; fi
+              if [[ "$attempt" == 8 ]]; then exit 1; fi
+              sleep 4
+            done
+            visibility=$(jq -er '.visibility | select(.=="public" or .=="private" or .=="internal")' metadata.json)
+            printf 'Verified @cnedwin/%s@%s from %s; visibility: %s\n' "$package" "$VERSION" "$REGISTRY" "$visibility" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

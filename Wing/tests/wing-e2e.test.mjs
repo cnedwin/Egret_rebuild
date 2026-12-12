@@ -1426,7 +1426,9 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   const baseInstallDir = path.join(tmp, 'base-install');
   const homeDir = path.join(tmp, 'user-home');
   fs.mkdirSync(path.join(baseInstallDir, 'public', 'runtime'), { recursive: true });
-  fs.mkdirSync(path.join(baseInstallDir, 'games', 'starforge-td'), { recursive: true });
+  fs.mkdirSync(path.join(baseInstallDir, 'games', 'starforge-td', 'assets'), { recursive: true });
+  const baseArt = path.join(baseInstallDir, 'games', 'starforge-td', 'assets', 'portrait.png');
+  fs.writeFileSync(baseArt, 'OLD-ART');
   fs.mkdirSync(path.join(baseInstallDir, 'node_modules', 'dummy-pkg'), { recursive: true });
   fs.mkdirSync(path.join(baseInstallDir, 'server'), { recursive: true });
   fs.mkdirSync(path.join(baseInstallDir, 'dist', 'assets'), { recursive: true });
@@ -1479,6 +1481,7 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   );
 
   let corruptZipMode = false;
+  let npmCase = 'normal';
   const feedServer = http.createServer((req, res) => {
     const addr = feedServer.address();
     if (req.url === '/wing-ota.json') {
@@ -1542,8 +1545,18 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
         return Buffer.concat([hdr, body, pad]);
       };
       const tarBuf = Buffer.concat([
-        makeTarBlock('package.json', JSON.stringify({ name: '@egret/wing', version: '1.2.0', type: 'module' })),
+        makeTarBlock(
+          'package.json',
+          JSON.stringify({
+            name: npmCase === 'wrong package' ? 'other' : '@egret/wing',
+            version: '1.2.0',
+            type: 'module'
+          })
+        ),
+        ...(npmCase === 'bad path' ? [makeTarBlock('../projects/my-game/scene.ts', 'unrelated')] : []),
         makeTarBlock('server/index.mjs', 'export const slotVer = "1.2.0";\n'),
+        makeTarBlock('games/starforge-td/assets/portrait.png', 'UPDATED-ART'),
+        makeTarBlock('licenses/react/LICENSE', 'STAGED-NOTICE'),
         makeTarBlock('games/starforge-td/ignored.glb', 'SHOULD-BE-SKIPPED-BY-APP-EXTRACTOR'),
         Buffer.alloc(1024, 0)
       ]);
@@ -1554,13 +1567,15 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
         JSON.stringify({
+          name: npmCase === 'wrong feed' ? 'other' : '@egret/wing',
           'dist-tags': { latest: '1.2.0' },
           versions: {
             '1.2.0': {
+              name: '@egret/wing',
               version: '1.2.0',
               engines: { node: process.versions.node },
               dist: {
-                tarball: `http://127.0.0.1:${addr.port}/wing-1.2.0.tgz`,
+                tarball: `http://127.0.0.1:${addr.port}/@egret/wing/-/wing-1.2.0.tgz`,
                 integrity,
                 shasum,
                 unpackedSize: tarBuf.length
@@ -1571,9 +1586,9 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       );
       return;
     }
-    if (req.url === '/wing-1.2.0.tgz') {
-      res.writeHead(200, { 'Content-Type': 'application/gzip' });
-      res.end(feedServer._tgz);
+    if (req.url === '/@egret/wing/-/wing-1.2.0.tgz') {
+      if (npmCase === 'too large') return res.writeHead(200, { 'Content-Length': '256000000' }).end();
+      res.end(npmCase === 'wrong digest' ? Buffer.from('incomplete') : feedServer._tgz);
       return;
     }
     res.writeHead(404).end();
@@ -1669,7 +1684,34 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   assert.equal(path.resolve(boot3.activeRootDir), path.resolve(baseInstallDir));
   assert.match(boot3.autoRolledBack.reason, /自动回滚/);
 
-  // 5.Trusted npm registry SHA-512 tarball hot-update (v1.2.0) + manual rollback
+  // A normal update never writes into a personal project, even when a package fails verification.
+  const projectFile = path.join(homeDir, 'projects', 'my-game', 'scene.ts');
+  fs.mkdirSync(path.dirname(projectFile), { recursive: true });
+  fs.writeFileSync(projectFile, 'my changes');
+  const post = async (action, body) =>
+    fetch(app.url + '/api/desktop/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  for (const [scenario, reason] of [
+    ['wrong feed', /未验签/],
+    ['too large', /大小安全上限/],
+    ['wrong digest', /SHA-512/],
+    ['wrong package', /名称或版本/],
+    ['bad path', /路径不安全/]
+  ]) {
+    npmCase = scenario;
+    const checked = await (await post('check-update', { customFeedUrl: feedOrigin + '/@egret/wing' })).json();
+    assert.equal(checked.signatureVerified, scenario !== 'wrong feed', scenario);
+    const denied = await post('apply-update', { targetVersion: '1.2.0' });
+    assert.equal(denied.status, scenario === 'wrong feed' ? 403 : 400, scenario);
+    assert.match((await denied.json()).error, reason, scenario);
+    assert.equal(fs.existsSync(path.join(homeDir, 'ota', 'slots', '1.2.0')), false, scenario);
+    assert.equal(fs.readFileSync(projectFile, 'utf8'), 'my changes');
+  }
+  npmCase = 'normal';
+  // 5. Trusted npm registry SHA-512 tarball hot-update (v1.2.0) + manual rollback
   const npmCheck = await (
     await fetch(`${app.url}/api/desktop/check-update`, {
       method: 'POST',
@@ -1691,6 +1733,12 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   assert.equal(npmApply.installedVersion, '1.2.0');
   const slot120Dir = path.join(homeDir, 'ota', 'slots', '1.2.0');
   assert.equal(fs.existsSync(path.join(slot120Dir, 'games', 'starforge-td', 'ignored.glb')), false);
+  assert.equal(
+    fs.readFileSync(path.join(slot120Dir, 'games', 'starforge-td', 'assets', 'portrait.png'), 'utf8'),
+    'UPDATED-ART'
+  );
+  assert.equal(fs.readFileSync(path.join(slot120Dir, 'licenses', 'react', 'LICENSE'), 'utf8'), 'STAGED-NOTICE');
+  assert.equal(fs.readFileSync(baseArt, 'utf8'), 'OLD-ART');
   assert.equal(fs.readFileSync(path.join(slot120Dir, 'games', 'starforge-td', 'heavy.glb'), 'utf8'), 'GLB-HEAVY-MEDIA');
 
   // Direct boot failure rollback helper immediately restores factory base
@@ -1722,4 +1770,32 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
   assert.equal(manualRb.ok, true);
   assert.equal(manualRb.restoredVersion, '1.0.3');
   assert.equal(manualRb.restoredToFactoryBase, true);
+
+  if (process.env.WING_TEST_BROWSER_EXE) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1500, height: 1024 } });
+      await page.goto(app.url);
+      await page.getByTestId('open-more-menu').click();
+      await page.getByTestId('open-desktop-modal').click();
+      const feed = page.getByPlaceholder(/更新源地址/);
+      const apply = page.getByTestId('btn-apply-ota');
+      const banner = page.getByTestId('ota-status-banner');
+      await feed.fill(feedOrigin + '/@egret/wing');
+      await page.getByTestId('btn-check-ota').click();
+      await banner.waitFor();
+      await feed.fill(feedOrigin + '/wing-ota.json');
+      assert.ok(await apply.isDisabled(), 'A changed feed requires a new check');
+      await feed.fill(feedOrigin + '/@egret/wing');
+      await page.getByTestId('btn-check-ota').click();
+      await apply.click();
+      await page.getByTestId('btn-rollback-ota').click();
+      await banner.waitFor({ state: 'hidden', timeout: 5000 });
+      assert.equal(resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir }).isOtaSlot, false);
+    } finally {
+      await browser.close();
+    }
+  }
+  assert.equal(fs.readFileSync(projectFile, 'utf8'), 'my changes');
 });

@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { fingerprintFile } from '../../tools/lib/file-identity.mjs';
+
+const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
+const hash = (bytes, algorithm = 'sha256', format = 'hex') => createHash(algorithm).update(bytes).digest(format);
+const run = (command, args, cwd, options = {}) => execFileSync(command, args, {
+  cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, ...options
+});
+const read = (dir, name) => readFileSync(join(dir, name));
+const json = (dir, name) => JSON.parse(read(dir, name));
+const producer = 'GameServer/release/pack.mjs';
+
+// Use a separate Git database so refusal tests can change a single committed input.
+function fixture(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'egs release ')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const repo = join(dir, 'repository');
+  mkdirSync(repo);
+  const source = run('git', ['archive', 'HEAD', 'GameServer', '.cargo/config.toml', 'LICENSE', 'NOTICE',
+    'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/jsonc-parser-3.3.1.LICENSE',
+    'Wing/vendor/egret2d', 'tools/lib/file-identity.mjs'], root, { encoding: null });
+  run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const file of [producer, 'GameServer/release/launcher.mjs', 'GameServer/release/README.md',
+    'GameServer/release/README.zh-CN.md', 'GameServer/Cargo.toml', 'GameServer/Cargo.lock']) {
+    copyFileSync(join(root, file), join(repo, file));
+  }
+  const git = (...args) => run('git', args, repo).trim();
+  git('init', '-q');
+  function snapshot() {
+    git('-c', 'core.autocrlf=false', 'add', '-f', '.');
+    const commit = git('-c', 'user.name=Fixture', '-c', 'user.email=egs@example.invalid',
+      'commit-tree', git('write-tree'), '-m', 'EGS release fixture');
+    git('update-ref', 'HEAD', commit);
+    return commit;
+  }
+  const version = /^version = "([^"]+)"/m.exec(read(repo, 'GameServer/Cargo.toml'))[1];
+  const pack = (out, value = version) => run(process.execPath, [producer, '--version', value, '--out', join(dir, out)], repo);
+  return { dir, repo, version, pack, snapshot, commit: snapshot() };
+}
+
+test('the EGS release refuses mismatched versions, an altered producer and an existing output', t => {
+  const { dir, repo, pack, snapshot, version } = fixture(t);
+  for (const other of ['01.2.3', '1.2.3-next', '999.999.999']) {
+    assert.throws(() => pack('invalid', other), /version/i);
+    assert.equal(existsSync(join(dir, 'invalid')), false);
+  }
+  mkdirSync(join(dir, 'existing'));
+  assert.throws(() => pack('existing'), /exist/i);
+  assert.deepEqual(readdirSync(join(dir, 'existing')), []);
+  const lock = 'GameServer/Cargo.lock';
+  writeFileSync(join(repo, lock), read(repo, lock).toString().replace(
+    'name = "egret-game-server"\nversion = "' + version + '"', 'name = "egret-game-server"\nversion = "9.9.9"'));
+  snapshot();
+  assert.throws(() => pack('invalid'), /Cargo.lock/);
+  writeFileSync(join(repo, producer), read(repo, producer) + '\n');
+  assert.throws(() => pack('invalid'), /producer/i);
+  assert.equal(existsSync(join(dir, 'invalid')), false);
+});
+
+test('the EGS kit and both registry pairs are reproducible from the same Git objects', t => {
+  const { dir, repo, pack, commit, version } = fixture(t);
+  const release = join(dir, 'release');
+  const expected = [
+    ['npm', '@egret/egs'], ['npm', '@egret/egs-client'],
+    ['github', '@cnedwin/egret-egs'], ['github', '@cnedwin/egret-egs-client']
+  ];
+  const clientFile = 'GameServer/client/cloud-native.mjs';
+  const original = read(repo, clientFile);
+  pack('release');
+  writeFileSync(join(repo, clientFile), 'uncommitted text');
+  pack('again');
+  const record = json(release, 'egs-release.json');
+  assert.equal(record.version, version);
+  assert.equal(record.sourceCommit, commit);
+  assert.equal(record.source.file, 'egret-egs-' + version + '-source.tar.gz');
+  assert.deepEqual(record.packages.map(p => [p.registry, p.name]), expected);
+  const files = [record.source.file, 'egs-release.json', 'SHA256SUMS'];
+  for (const row of [record.source, ...record.packages]) {
+    const data = read(release, row.file);
+    assert.equal(row.bytes, data.length);
+    assert.equal(row.sha256, hash(data));
+    if (row === record.source) continue;
+    assert.equal(row.integrity, 'sha512-' + hash(data, 'sha512', 'base64'));
+    assert.equal(row.file, row.name.slice(1).replace('/', '-') + '-' + version + '.tgz');
+    files.push(row.file);
+    const directory = join(dir, row.file);
+    mkdirSync(directory);
+    run('tar', ['-xzf', join(release, row.file)], directory);
+    const pkg = join(directory, 'package');
+    const manifest = json(pkg, 'package.json');
+    assert.equal(manifest.version, version);
+    assert.equal(manifest.name, row.name);
+    assert.equal(manifest.license, 'Apache-2.0');
+    assert.equal(manifest.scripts, undefined);
+    assert.equal(manifest.publishConfig?.registry, row.registry === 'github' ? 'https://npm.pkg.github.com' : undefined);
+    for (const file of ['LICENSE', 'NOTICE', 'third-party/robust-predicates-3.0.3.LICENSE',
+      'third-party/jsonc-parser-3.3.1.LICENSE']) assert.deepEqual(read(pkg, file), read(repo, file));
+    for (const file of ['README.md', 'README.zh-CN.md']) {
+      const guide = read(pkg, file).toString();
+      assert.ok(guide.includes('https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/GameServer/'));
+      assert.doesNotMatch(guide, /\]\((?!https?:|#)/);
+    }
+    if (row.name.endsWith('-client')) {
+      assert.deepEqual(manifest.dependencies, { '@egret/engine': '7.2.3' });
+      assert.equal(manifest.bin, undefined);
+      assert.deepEqual(Object.keys(manifest.exports), ['.', './native', './scene', './cloud', './cloud-native']);
+      for (const [key, entry] of Object.entries(manifest.exports)) {
+        const base = key === '.' ? 'index' : key.slice(2);
+        assert.deepEqual(entry, { types: './' + base + '.d.mts', import: './' + base + '.mjs' });
+        for (const path of Object.values(entry)) assert.ok(fingerprintFile(pkg, path.slice(2)).bytes);
+      }
+      assert.deepEqual(read(pkg, 'cloud-native.mjs'), original);
+      assert.equal(existsSync(join(pkg, 'source')), false);
+      assert.equal(existsSync(join(pkg, 'tests')), false);
+    } else {
+      assert.deepEqual(manifest.bin, { egs: 'launcher.mjs' });
+      assert.equal(manifest.dependencies, undefined);
+      assert.deepEqual(read(pkg, 'source/' + clientFile), original);
+      assert.equal(run(process.execPath, ['launcher.mjs', '--version'], pkg, {
+        env: { ...process.env, PATH: '' }
+      }).trim(), 'egret-game-server ' + version);
+    }
+  }
+  assert.deepEqual(readdirSync(release).sort(), files.sort());
+  for (const file of files) assert.deepEqual(read(release, file), read(join(dir, 'again'), file));
+  assert.equal(read(release, 'SHA256SUMS').toString(),
+    files.filter(file => file !== 'SHA256SUMS').map(file => hash(read(release, file)) + '  ' + file + '\n').join(''));
+});
+
+// The wrapper, the Rust child and its local listener must all stop on SIGTERM.
+async function play(entry, cwd, env) {
+  const child = spawn(entry, ['--project', 'sample game', 'dev', '--port', '0'], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: child.stdout });
+  const exited = once(child, 'exit');
+  const signal = AbortSignal.timeout(15000);
+  let socket, base;
+  try {
+    const [line] = await once(lines, 'line', { signal });
+    const { port, tickets, game, roomId } = JSON.parse(line);
+    base = 'http://127.0.0.1:' + port;
+    assert.equal(game, 'dribble');
+    assert.equal((await (await fetch(base + '/healthz', { signal })).json()).version, 1);
+    assert.equal((await fetch(base + '/client/engine.mjs', { signal })).status, 200);
+    assert.equal((await fetch(base + '/game.json', { signal })).status, 404);
+    socket = new WebSocket(base.replace('http:', 'ws:') + '/v1/socket');
+    await once(socket, 'open', { signal });
+    const next = once(socket, 'message', { signal });
+    socket.send(JSON.stringify({ version: 1, type: 'join', roomId, game, ticket: tickets.p1 }));
+    const [message] = await next;
+    assert.equal(JSON.parse(message.data).view.phase, 'waiting');
+  } finally {
+    child.kill('SIGTERM');
+    lines.close();
+    socket?.close();
+    await exited;
+  }
+  await assert.rejects(fetch(base + '/healthz', { signal: AbortSignal.timeout(2000) }), TypeError);
+}
+
+test('a read-only npm CLI builds in the user cache and runs from an unrelated Rust workspace', {
+  skip: process.env.EGS_TEST_RELEASE_CLI !== '1'
+}, async t => {
+  const { dir, pack, version } = fixture(t);
+  pack('release');
+  const cwd = join(dir, 'consumer'), cache = join(cwd, 'cache');
+  mkdirSync(cwd);
+  writeFileSync(join(cwd, 'Cargo.toml'), '[workspace]\n');
+  writeFileSync(join(cwd, 'package.json'), '{"private":true}\n');
+  run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--offline',
+    '../release/egret-egs-' + version + '.tgz'], cwd, { shell: process.platform === 'win32' });
+  const pkg = join(cwd, 'node_modules/@egret/egs');
+  const folders = [pkg, ...readdirSync(pkg, { recursive: true, withFileTypes: true })
+    .filter(item => item.isDirectory()).map(item => join(item.parentPath, item.name))];
+  const before = readdirSync(cwd).sort();
+  const entry = process.platform === 'win32'
+    ? [process.execPath, join(pkg, 'launcher.mjs')] : [join(cwd, 'node_modules/.bin/egs')];
+  const env = { ...process.env, XDG_CACHE_HOME: cache, LOCALAPPDATA: cache };
+  for (const key of Object.keys(env)) if (key.startsWith('EGS_')) delete env[key];
+  const cli = (directory, ...args) => run(entry[0], [...entry.slice(1), ...args], directory, { env });
+  try {
+    if (process.platform !== 'win32') for (const folder of folders) chmodSync(folder, 0o555);
+    assert.equal(cli(cwd, '-V').trim(), 'egret-game-server ' + version);
+    assert.equal(existsSync(cache), false);
+    cli(cwd, 'new', 'sample game', '--template', 'dribble');
+    assert.equal(JSON.parse(cli(cwd, '--project', 'sample game', 'test', '--games', '2')).wins.team, 2);
+    assert.equal(JSON.parse(cli(join(cwd, 'sample game'), 'inspect')).game, 'dribble');
+    assert.equal(JSON.parse(cli(cwd, '--project=sample game', 'inspect')).game, 'dribble');
+    if (process.platform !== 'win32') await play(entry[0], cwd, env);
+    assert.deepEqual(readdirSync(cwd).sort(), [...before, 'cache', 'sample game'].sort());
+    assert.equal(readdirSync(cache, { recursive: true }).filter(name => /(?:^|[\\/])egs(?:\.exe)?$/.test(name)).length, 1);
+  } finally {
+    if (process.platform !== 'win32') for (const folder of folders) chmodSync(folder, 0o755);
+  }
+});

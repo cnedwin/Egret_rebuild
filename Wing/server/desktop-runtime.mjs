@@ -6,8 +6,7 @@
  *  1. Native OS Folder & File Picker Dialogs (`FolderBrowserDialog` / `OpenFileDialog` on Windows,
  *     `osascript` on macOS, `zenity` on Linux) + Native Explorer/Finder Reveal.
  *  2. Process Crash Shield + Native Sidecar Watchdog Telemetry (`EGRET_WING_DESKTOP_SHELL`, `EGRET_WING_WATCHDOG_RESTARTS`).
- *  3. Read-only online update discovery. Apply and rollback are exercised with offline fixtures
- *     until a trusted publisher signature chain is available.
+ *  3. Verified npm and signed ZIP updates in user-space slots, with boot checks and rollback.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +18,9 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { failCurrentBuild } from './build-jobs.mjs';
 
 const MAX_OTA_ARCHIVE_BYTES = 48 * 1024 * 1024;
+// The npm package includes the complete set of template assets. Keep the signed ZIP limit independent.
+const MAX_NPM_ARCHIVE_BYTES = 256_000_000;
+const MAX_NPM_TAR_BYTES = 320 * 1024 * 1024;
 const DEFAULT_NPM_PACKAGE_FEED = 'https://registry.npmjs.org/@egret/wing';
 const DEFAULT_TRUSTED_NPM_ORIGINS = ['https://registry.npmjs.org'];
 
@@ -122,20 +124,18 @@ export function verifySignedOtaManifest(manifest, trustedPublicKeys = OFFICIAL_O
   return { ok: false, reason: '发布者 Ed25519 数字签名校验未通过' };
 }
 
+const SLOT_VERSION = /^\d+\.\d+\.\d+(?:-[\w-]+(?:\.[\w-]+)*)?$/;
+
 function normalizeOtaRelativePath(rawPath) {
-  const normalized = String(rawPath || '')
-    .replace(/\\/g, '/')
-    .replace(/^\.\/+/, '')
-    .replace(/^\/+/, '');
+  // Never rewrite an entry to a different name. Reject drive, device and alias spellings before disk I/O.
+  if (!rawPath || /[\\:<>"|?*\x00-\x1f\x7f]/.test(rawPath)) return null;
   if (
-    !normalized ||
-    normalized.endsWith('/') ||
-    normalized.includes('\0') ||
-    normalized.split('/').some(seg => !seg || seg === '.' || seg === '..')
-  ) {
+    rawPath
+      .split('/')
+      .some(seg => !seg || /[.\s]$/.test(seg) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(seg))
+  )
     return null;
-  }
-  return normalized;
+  return rawPath;
 }
 
 const ADMITTED_APP_LAYER_PREFIXES = ['bin/', 'server/', 'dist/', 'public/', 'vendor/', 'games/'];
@@ -149,8 +149,10 @@ function isAdmittedOtaFile(relPath) {
   return true;
 }
 
-function untarGzAppLayerFiles(tgzBuffer) {
-  const tar = zlib.gunzipSync(tgzBuffer, { maxOutputLength: 96 * 1024 * 1024 });
+// Also exercised on the actual registry artifact before publication.
+export function readWingNpmUpdate(tgzBuffer, version) {
+  if (tgzBuffer.length >= MAX_NPM_ARCHIVE_BYTES) throw new Error('热更新包超出大小安全上限');
+  const tar = zlib.gunzipSync(tgzBuffer, { maxOutputLength: MAX_NPM_TAR_BYTES });
   const filesMap = new Map();
   let offset = 0;
   while (offset + 512 <= tar.length) {
@@ -160,24 +162,30 @@ function untarGzAppLayerFiles(tgzBuffer) {
     const prefixRaw = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '');
     const typeFlag = String.fromCharCode(header[156] || 48);
     const sizeOctal = header.subarray(124, 136).toString('ascii').replace(/\0.*$/, '').trim();
-    const size = sizeOctal ? Number.parseInt(sizeOctal, 8) : 0;
+    const size = /^[0-7]+$/.test(sizeOctal) ? Number.parseInt(sizeOctal, 8) : Number.NaN;
     if (!Number.isFinite(size) || size < 0 || offset + 512 + size > tar.length) {
       throw new Error('损坏的 tar 归档结构');
     }
-    const fullName = (prefixRaw ? `${prefixRaw}/${nameRaw}` : nameRaw).replace(/^[^/]+\//, '');
+    const fullName = prefixRaw ? `${prefixRaw}/${nameRaw}` : nameRaw;
     const dataStart = offset + 512;
     offset = dataStart + Math.ceil(size / 512) * 512;
     if (typeFlag === '5') continue;
-    if (typeFlag !== '0' && typeFlag !== '\0') {
-      if (typeFlag === '1' || typeFlag === '2') throw new Error(`拒绝包含链接条目的更新包: ${fullName}`);
+    if (typeFlag !== '0') throw new Error('更新包只允许普通文件');
+    const rel = fullName.startsWith('package/') && normalizeOtaRelativePath(fullName.slice('package/'.length));
+    if (!rel || filesMap.has(rel)) throw new Error('更新包路径不安全或重复');
+    if (!isAdmittedOtaFile(rel) && !/^licenses\/(?:react|react-dom|scheduler)\/LICENSE$/.test(rel))
+      throw new Error('更新包包含不允许的文件');
+    // The registry publishes template media under assets/ and store/. Keep new art in the slot.
+    if (
+      rel.startsWith('games/') &&
+      /\.(?:ogg|mp3|wav|m4a|webp|png|jpg|jpeg|glb)$/i.test(rel) &&
+      !/^games\/[^/]+\/(?:assets|store)\//.test(rel)
+    )
       continue;
-    }
-    const rel = normalizeOtaRelativePath(fullName);
-    if (!rel || !isAdmittedOtaFile(rel)) continue;
-    // Skip bulky unchanged template binary media when extracting from npm tarball; base games/ junction provides them!
-    if (rel.startsWith('games/') && /\.(?:ogg|mp3|wav|m4a|webp|png|jpg|jpeg|glb)$/i.test(rel)) continue;
-    filesMap.set(rel, Buffer.from(tar.subarray(dataStart, dataStart + size)));
+    filesMap.set(rel, tar.subarray(dataStart, dataStart + size));
   }
+  const pkg = JSON.parse(filesMap.get('package.json')?.toString('utf8') || '{}');
+  if (pkg.name !== '@egret/wing' || pkg.version !== version) throw new Error('注册表更新包名称或版本不匹配');
   return filesMap;
 }
 
@@ -773,12 +781,15 @@ export function createDesktopRuntimeManager({
     return true;
   }
 
-  async function downloadVerifiedBytes(url, maxBytes = MAX_OTA_ARCHIVE_BYTES) {
+  async function downloadVerifiedBytes(url, npmArchive) {
+    const maxBytes = npmArchive ? MAX_NPM_ARCHIVE_BYTES - 1 : MAX_OTA_ARCHIVE_BYTES;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30_000);
+    const timer = setTimeout(() => controller.abort(), npmArchive ? 300_000 : 30_000);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal, redirect: npmArchive ? 'error' : 'follow' });
       if (!res.ok) throw new Error(`下载热更新包失败 (HTTP ${res.status})`);
+      const total = Number(res.headers.get('content-length')) || 0;
+      if (total > maxBytes) throw new Error('热更新包超出大小安全上限');
       const reader = res.body?.getReader?.();
       if (!reader) {
         const buf = Buffer.from(await res.arrayBuffer());
@@ -787,29 +798,30 @@ export function createDesktopRuntimeManager({
       }
       const chunks = [];
       let received = 0;
-      const total = Number(res.headers.get('content-length')) || 0;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         received += value.byteLength;
         if (received > maxBytes) throw new Error('热更新包超出大小安全上限');
-        chunks.push(Buffer.from(value));
+        chunks.push(value);
         if (typeof onProgress === 'function' && total > 0) {
           onProgress({
             phase: 'downloading',
             percent: Math.min(95, Math.round((received / total) * 85)),
-            detail: `正在下载增量热更新包 (${(received / (1024 * 1024)).toFixed(2)} MB)…`
+            detail: `正在下载更新包 (${(received / (1024 * 1024)).toFixed(2)} MB)…`
           });
         }
       }
-      return Buffer.concat(chunks);
+      return Buffer.concat(chunks, received);
     } finally {
       clearTimeout(timer);
+      controller.abort();
     }
   }
 
   async function checkHotUpdate({ customFeedUrl = '', channel = '' } = {}) {
     const ota = readOtaState();
+    verifiedCandidate = null;
     const selectedChannel = channel || ota.channel || 'stable';
     const feedUrl = customFeedUrl || ota.updateFeedUrl || DEFAULT_NPM_PACKAGE_FEED;
     const checkedAt = new Date().toISOString();
@@ -838,9 +850,16 @@ export function createDesktopRuntimeManager({
         const integrity = typeof dist.integrity === 'string' ? dist.integrity : '';
         const shasum = typeof dist.shasum === 'string' ? dist.shasum : '';
         const trustedOrigin =
+          doc.name === '@egret/wing' &&
+          verMeta.name === '@egret/wing' &&
+          verMeta.version === remoteVer &&
+          SLOT_VERSION.test(remoteVer) &&
+          !res.redirected &&
           isTrustedNpmOrigin(feedUrl) &&
           tarballUrl &&
           new URL(tarballUrl).origin === new URL(feedUrl).origin &&
+          decodeURIComponent(new URL(feedUrl).pathname).replace(/\/$/, '') === '/@egret/wing' &&
+          decodeURIComponent(new URL(tarballUrl).pathname) === '/@egret/wing/-/wing-' + remoteVer + '.tgz' &&
           /^sha512-[A-Za-z0-9+/=]+$/.test(integrity);
         const nodeCompatible = checkNodeEngineCompatibility(verMeta.engines?.node);
         const updateAvailable = remoteVer !== curVer && compareSemverVersions(remoteVer, curVer) > 0;
@@ -857,7 +876,7 @@ export function createDesktopRuntimeManager({
             sha256: '',
             sizeBytes,
             nodeEngine: String(verMeta.engines?.node || ''),
-            notes: `来自官方 npm 注册表 (@egret/wing@${remoteVer}) · 仅更新轻量应用层，复用本机 Node 与游戏模板底座`
+            notes: `来自官方 npm 注册表 (@egret/wing@${remoteVer}) · 更新应用与模板资源，复用本机 Node 运行时`
           };
         } else {
           verifiedCandidate = null;
@@ -876,7 +895,7 @@ export function createDesktopRuntimeManager({
           notes: !nodeCompatible
             ? `新版本 v${remoteVer} 需要 Node ${verMeta.engines?.node}，请下载完整安装包升级底座。`
             : trustedOrigin
-              ? `官方可信注册表源已校验 (${integrity.slice(0, 18)}…) · 免重下 Node 运行时与模板媒体底座`
+              ? `官方可信注册表源已校验 (${integrity.slice(0, 18)}…) · 更新应用和模板，无需重新下载 Node 运行时`
               : '未在可信源白名单内的注册表地址，仅提供只读版本发现。',
           sha256: '',
           integrity: trustedOrigin ? integrity : '',
@@ -956,13 +975,14 @@ export function createDesktopRuntimeManager({
   }
 
   function materializeOtaSlot(nextVer, filesMap) {
+    if (!SLOT_VERSION.test(nextVer)) throw new Error('更新槽位版本不合法');
     fs.mkdirSync(slotsRootDir, { recursive: true });
     const stagingDir = path.join(
       slotsRootDir,
       `.staging-${nextVer}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`
     );
     const finalSlotDir = path.join(slotsRootDir, nextVer);
-    fs.mkdirSync(stagingDir, { recursive: true });
+    fs.mkdirSync(stagingDir);
 
     try {
       const writtenTopDirs = new Set();
@@ -975,7 +995,7 @@ export function createDesktopRuntimeManager({
         }
         const dest = path.join(stagingDir, rel);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.writeFileSync(dest, buf);
+        fs.writeFileSync(dest, buf, { flag: 'wx' });
       }
 
       // Ensure package.json exists in the slot with the target version stamped.
@@ -1159,7 +1179,7 @@ export function createDesktopRuntimeManager({
       });
     }
 
-    const archiveBytes = await downloadVerifiedBytes(candidate.downloadUrl);
+    const archiveBytes = await downloadVerifiedBytes(candidate.downloadUrl, candidate.sourceKind === 'npm-tarball');
     onProgress?.({ phase: 'verifying', percent: 88, detail: '正在校验数字签名与文件完整性账本…' });
 
     const filesMap = new Map();
@@ -1177,7 +1197,7 @@ export function createDesktopRuntimeManager({
         }
       }
       verifiedDigest = crypto.createHash('sha256').update(archiveBytes).digest('hex');
-      for (const [rel, buf] of untarGzAppLayerFiles(archiveBytes).entries()) {
+      for (const [rel, buf] of readWingNpmUpdate(archiveBytes, candidate.version)) {
         filesMap.set(rel, buf);
       }
     } else {
