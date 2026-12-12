@@ -91,10 +91,15 @@ test('A previously saved loopback QR cannot block the first available LAN share'
   const previous = JSON.stringify({ host: '127.0.0.1', port: 4778 }) + '\n';
   fs.writeFileSync(legacy, previous);
   assert.equal((await qr()).status, 409);
-  hosts = ['127.0.0.2']; // A distinct bindable stand-in for the newly discovered adapter.
+  // The new origin needs a different host from the saved IPv4 literal. A stock macOS
+  // loopback interface cannot bind 127.0.0.2, so use its local hostname there.
+  hosts = [process.platform === 'darwin' ? 'localhost' : '127.0.0.2'];
   const online = await qr();
   assert.equal(online.status, 200);
-  assert.equal(new URL((await online.json()).mobileUrl).hostname, hosts[0]);
+  const address = new URL((await online.json()).mobileUrl);
+  assert.equal(address.hostname, hosts[0]);
+  const current = legacy.replace(/-lan\.json$/, '-lan-ipv4.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(current, 'utf8')), { host: hosts[0], port: Number(address.port) });
   assert.equal(fs.readFileSync(legacy, 'utf8'), previous);
 });
 
