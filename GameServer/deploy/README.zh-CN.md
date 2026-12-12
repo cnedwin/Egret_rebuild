@@ -87,7 +87,7 @@ cargo build --manifest-path GameServer/Cargo.toml --locked --release --bin egs
 - 新房优先选择房间、连接和规则进程余量较多的节点。首位玩家入场前，按请求的玩家人数和一个观众席预留 60 秒。对局进行中重新领票仍回原节点。预留过期后需要重新申请容量。请为额外观众和重连留出余量。容量不足返回 HTTP 503，使用原房间 ID 退避重试。
 - 一起看 `activeRooms`、`reservedRooms` 和 `connections`。`estimatedRooms` 按默认房型加一个观众席，分别计算各节点剩余房间和连接可容纳的新房数量。该估算尚未考虑实测 CPU 和延迟。`recommendedNodes` 是建议的目标总数，与 `desiredNodes` 和 `maxNodes` 对照使用。`reason` 分别说明房间或连接紧张（`capacity`）、规则进程积压（`workers`）、达到上限（`limit`）、空闲（`spare`）、排空（`draining`）、不可用（`unavailable`）或稳定（`steady`）。
 - 约每秒采样一次。平均房间或连接压力达到 80%，或规则进程压力达到 85% 时，每次可增一个节点，两次主动扩容至少间隔两秒。满载时可立即按需扩容至配置上限。若负载连续 90 秒低于缩容后容量的 35%，且规则进程空闲，可排空一个节点。观察实际节点数是否下降。未使用的预留、活跃房和连接都会延迟退出。重新扩容可以取消排空。停止管理进程会停止整个节点池，请先等对局结束。
-- 使用 PostgreSQL 时，节点每两秒更新 `public.egs_local_nodes` 的签名登记，六秒后过期。房间归属以租约为准。节点故障后用原授权重连，预留等待旧租约过期的时间。纯内存对局无法在进程丢失后恢复。在同一主机上独立启动节点时，可使用 `serve --discover` 并指定不同的节点 ID。通过已认证的 `GET /v1/admin/capacity` 及 `POST /v1/admin/drain` 配合 `{"draining":true}` 或 `false` 管理单节点。节点池只管理自己启动的子进程。
+- 使用 PostgreSQL 时，节点每两秒更新 `public.egs_local_nodes` 的签名登记，六秒后过期。房间归属以租约为准。节点故障后用原授权重连，预留等待旧租约过期的时间。纯内存对局无法在进程丢失后恢复。在同一主机上独立启动节点时，可使用 `serve --discover` 并指定不同的节点 ID。通过已认证的 `GET /v1/admin/capacity` 及 `POST /v1/admin/drain` 配合 `{"draining":true}` 或 `{"draining":false}` 管理单节点。节点池只管理自己启动的子进程。
 
 [Wing 与 Agent 诊断](../wing/README.zh-CN.md)使用 `EGS_FLEET_PORT` 和运维方提供的管理密钥，读取同一份摘要。`wing_egs_inspect` 的可选参数 `includeCapacity` 只读。常规项目检查不会因此联网。请勿将管理凭据写入工程、模型输入或日志。
 
@@ -102,7 +102,7 @@ EGS_BIN="$PWD/work/cargo-target/release/egs" node GameServer/deploy/party-capaci
 
 [演练脚本](party-capacity.mjs)会启动四个共享大厅。`--fleet --auto` 从一个游戏节点起步，最多增长到 `--nodes` 指定的上限（1 到 16）。只使用 `--fleet` 时节点数量固定。省略两个选项则启动独立网关。若要使用本机已有、配置为 `--players 12 --min-players 4` 的抢答游戏节点池，省略两个选项并私下设置 `EGS_ADMIN_KEY` 和 `EGS_CAPACITY_PORTS`。每个大厅填写一个端口，以英文逗号分隔。多个大厅可重复填写同一路由端口。
 
-每批全部房间入场后再开局。混合模式下 100 房共 800 名玩家，每房 4 到 12 人，另有一名观众和一次玩家重连。可用 `--players` 指定 4 到 12 人的固定人数，用 `--spectators 0` 或 `--reconnect 0` 关闭观战或重连。可选 1 到 100 房，连续 1 到 5 批。`--seconds` 指定全部批次的目标游玩总秒数，按每批 0 到 35 秒的范围设置，均分给每批五道题，不计入场和结算。首题全员抢答，首位抢到的玩家连续答对五题完局。有多个大厅时由另一个大厅核对结果。
+每批全部房间入场后再开局。混合模式下 100 房共 800 名玩家，每房 4 到 12 人，另有一名观众和一次玩家重连。可用 `--players` 指定 4 到 12 人的固定人数，用 `--spectators 0` 或 `--reconnect 0` 关闭观战或重连。可选 1 到 100 房，连续 1 到 5 批。`--seconds` 指定全部批次的目标游玩总秒数，取值为 0 到 `35 × 批次数` 秒，均分给每批五道题，不计入场和结算。例如 `--waves 3 --seconds 90` 表示每批 30 秒。首题全员抢答，首位抢到的玩家连续答对五题完局。有多个大厅时由另一个大厅核对结果。
 
 默认每批重新登录。加上 `--reuse-sessions` 后，后续批次沿用首批获得的十分钟大厅会话。每个席位及每次重连仍需重新领授权、换票和建立连接。报告中的 `plan.reuseSessions` 和 `sessionsReused` 分别记录是否启用复用和复用次数。会话过期时本次演练失败。
 

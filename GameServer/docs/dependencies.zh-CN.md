@@ -108,4 +108,4 @@ cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Ca
 
 使用 Cargo 1.100.0，排除 `resolve.root`，取根节点的 `dependencies` 作为直接依赖 ID，其余外部 ID 计入间接依赖。添加 `--filter-platform aarch64-apple-darwin` 后，两个依赖图分别含 184 和 102 个外部 ID。`aarch64-unknown-linux-gnu` 和 `x86_64-unknown-linux-gnu` 均为 183 和 103。`x86_64-pc-windows-msvc` 为 185 和 102。这些数值只反映目标平台的依赖解析情况，尚未据此核验跨平台构建、漏洞或取得独立法律审查结论。
 
-去掉服务端命令中的 `--features model-http` 即可核对默认配置。该配置在 `aarch64-apple-darwin` 上解析到 133 个外部 ID，在上述两个 Linux 目标和 Windows 目标上均为 132 个。
+去掉服务端命令中的 `--features model-http` 即可核对默认配置。该配置在 `aarch64-apple-darwin` 上解析到 135 个外部 ID，在上述两个 Linux 目标和 Windows 目标上均为 134 个。

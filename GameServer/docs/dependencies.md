@@ -108,4 +108,4 @@ cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Ca
 
 With Cargo 1.100.0, exclude `resolve.root`, use the root node’s `dependencies` for direct IDs and count the remaining external IDs as transitive. With `--filter-platform aarch64-apple-darwin` the graphs contained 184 and 102 external IDs. Both `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu` yielded 183 and 103. `x86_64-pc-windows-msvc` yielded 185 and 102. These are dependency resolutions for the stated targets. No cross-platform build, vulnerability audit or independent legal review is implied.
 
-Omit `--features model-http` from the server command to check the default configuration. It resolves to 133 external IDs on `aarch64-apple-darwin` and 132 on each of the two Linux targets and the Windows target above.
+Omit `--features model-http` from the server command to check the default configuration. It resolves to 135 external IDs on `aarch64-apple-darwin` and 134 on each of the two Linux targets and the Windows target above.
