@@ -79,6 +79,10 @@ test('inspection reveals the Egret contract without reading out private project 
   assert.equal(first.publicContract.actions.answer.maxLag, 0);
   assert.ok(first.egret.events.includes('RoomEvent.CHANGE'));
   assert.ok(first.commands.fork.includes(first.sourceId));
+  assert.deepEqual(first.commands.capacity,['egs','capacity','--port','<fleet-port>','--json']);
+  assert.equal(first.egret.fleet.diagnostic,'wing_egs_inspect');
+  assert.equal(first.egret.fleet.readOnly,true);
+  assert.equal(Object.hasOwn(first.commands,'scale'),false);
   assert.equal(first.capabilities.plan, true);
   assert.ok(first.assertions.length > 0);
   assert.deepEqual(game.inspect(), first);

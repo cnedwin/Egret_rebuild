@@ -5,6 +5,8 @@ mod egs;
 #[cfg(feature = "model-http")]
 mod identity;
 #[cfg(feature = "model-http")]
+mod limits;
+#[cfg(feature = "model-http")]
 mod parties;
 #[cfg(feature = "model-http")]
 mod registry;

@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A single loopback entry point for local game processes. Only operator
+//! requests allocate routes. A socket cannot choose a node or change capacity.
+mod node;
+mod scheduler;
+use super::*;
+use axum::{body::Body, http::HeaderValue};
+use hmac::{Hmac, Mac};
+use node::{Node, Process, rpc};
+use std::{collections::BTreeMap, time::Instant};
+
+const CAPACITY: &str = "/v1/admin/capacity";
+const SCALE: &str = "/v1/admin/scale";
+const UNAVAILABLE: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+
+#[derive(clap::Args)]
+#[group(id = "FleetOptions")]
+pub struct Options {
+    #[command(flatten)]
+    game: Game,
+    #[command(flatten)]
+    room: crate::layout::Options,
+    #[arg(long, default_value_t = 8787)]
+    port: u16,
+    #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u8).range(1..=16))]
+    nodes: u8,
+    #[arg(long,default_value_t=4,value_parser=clap::value_parser!(u8).range(1..=16))]
+    max_nodes: u8,
+    #[arg(long,default_value_t=64,value_parser=clap::value_parser!(u8).range(1..=64))]
+    rooms_per_node: u8,
+    #[arg(long)]
+    rule_workers: Option<usize>,
+    /// Enable automatic local resizing within the configured upper bound.
+    #[arg(long)]
+    auto: bool,
+}
+#[derive(clap::Args)]
+pub struct Target {
+    #[arg(long, default_value_t = 8787)]
+    port: u16,
+    #[arg(long)]
+    json: bool,
+}
+#[derive(clap::Args)]
+pub struct Scale {
+    #[command(flatten)]
+    pub target: Target,
+    #[arg(long,value_parser=clap::value_parser!(u8).range(1..=16))]
+    pub nodes: u8,
+}
+fn admin() -> Result<String> {
+    let key = std::env::var("EGS_ADMIN_KEY")?;
+    ensure!(
+        (32..=4096).contains(&key.len()) && key.bytes().all(|c| c.is_ascii_graphic()),
+        "Set a printable EGS_ADMIN_KEY (32–4096 bytes)"
+    );
+    Ok(key)
+}
+impl Target {
+    pub async fn call(&self, nodes: Option<u8>) -> Result<()> {
+        let payload = nodes.map(|n| Bytes::from(json!({"nodes":n}).to_string()));
+        let (status, result) = rpc(
+            self.port,
+            &admin()?,
+            if nodes.is_some() { SCALE } else { CAPACITY },
+            payload,
+            None,
+        )
+        .await?;
+        ensure!(
+            status == StatusCode::OK && result["version"] == 1 && result["nodes"].is_array(),
+            "Fleet request failed ({status})"
+        );
+        if self.json {
+            println!("{result}");
+        } else {
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Ok(())
+    }
+}
+pub(super) fn proof(key: &str, challenge: &HeaderValue) -> HeaderValue {
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).unwrap();
+    mac.update(b"egs-fleet-v1/");
+    mac.update(challenge.as_bytes());
+    format!("{:x}", mac.finalize().into_bytes())
+        .parse()
+        .unwrap()
+}
+struct Route {
+    layout: Option<Layout>,
+    node: String,
+    touched: Instant,
+    reserved_at: Instant,
+    inflight: usize,
+    active: bool,
+    confirmed: bool,
+    seats: usize,
+    pending: bool,
+}
+struct Pool {
+    root: PathBuf,
+    options: Options,
+    nodes: Vec<Node>,
+    routes: HashMap<String, Route>,
+    desired: usize,
+    last_change: Instant,
+    spare_since: Option<Instant>,
+    build: Value,
+}
+struct RouterState {
+    database: Option<Cluster>,
+    pool: Mutex<Pool>,
+    port: u16,
+    admin: String,
+    secret: String,
+    health: Value,
+    permits: Arc<Semaphore>,
+    assets: BTreeMap<String, Bytes>,
+}
+type Service = Arc<RouterState>;
+impl RouterState {
+    // For a warm route the host verifies the signed credential. For a cold
+    // route verify it here too, before charging any capacity or starting a node.
+    async fn destination(
+        &self,
+        id: &str,
+        token: &str,
+        grant: bool,
+    ) -> Result<Arc<Process>, StatusCode> {
+        let known = {
+            let pool = self.pool.lock().await;
+            if let Some(p) = pool.lookup(id) {
+                return Ok(p);
+            }
+            pool.routes
+                .get(id)
+                .filter(|r| r.confirmed)
+                .map(|r| r.layout)
+        };
+        let layout = if let Some(layout) = known {
+            layout
+        } else if let Some(db) = &self.database {
+            if self.health["room"].is_object() {
+                Some(
+                    db.layout(id, None)
+                        .await
+                        .map_err(|_| UNAVAILABLE)?
+                        .ok_or(StatusCode::UNAUTHORIZED)?,
+                )
+            } else {
+                None
+            }
+        } else {
+            return Err(StatusCode::UNAUTHORIZED);
+        };
+        let credentials = Credentials {
+            secret: &self.secret,
+            layout,
+            game: self.health["game"].as_str().unwrap(),
+        };
+        let ok = if grant {
+            credentials.exchange(token, now_seconds()).is_some()
+        } else {
+            credentials.admit(id, token, now_seconds()).is_some()
+        };
+        if !ok {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        let mut data = json!({"roomId":id});
+        if let Some(l) = layout {
+            data["room"] = json!(l);
+        }
+        let (node, _) = self
+            .assign(
+                id,
+                layout.map(|l| usize::from(l.player_count) + 1),
+                "/v1/rooms",
+                Bytes::from(data.to_string()),
+            )
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        Ok(node)
+    }
+    async fn assign(
+        &self,
+        id: &str,
+        seats: Option<usize>,
+        path: &'static str,
+        bytes: Bytes,
+    ) -> Result<(Arc<Process>, Value), StatusCode> {
+        let (node, bytes) = {
+            let mut pool = self.pool.lock().await;
+            let bytes = if let Some(fixed) = pool.routes.get(id).and_then(|r| r.layout) {
+                // An omitted layout means the original room, even if that
+                // process is gone. Decode before rewriting to reject duplicate keys.
+                let supplied = if path == "/v1/grants" {
+                    serde_json::from_slice::<Grant>(&bytes)
+                        .map_err(|_| StatusCode::BAD_REQUEST)?
+                        .room
+                } else {
+                    serde_json::from_slice::<Create>(&bytes)
+                        .map_err(|_| StatusCode::BAD_REQUEST)?
+                        .room
+                };
+                if let Some(request) = supplied {
+                    let host = serde_json::from_value(self.health["room"].clone())
+                        .map_err(|_| UNAVAILABLE)?;
+                    if request.validate(host)? != fixed {
+                        return Err(StatusCode::CONFLICT);
+                    }
+                    bytes
+                } else {
+                    let mut data: Value =
+                        serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+                    data["room"] = json!(fixed);
+                    Bytes::from(data.to_string())
+                }
+            } else {
+                bytes
+            };
+            (pool.reserve(id, seats).await?, bytes)
+        };
+        let reply = rpc(node.port, &node.key, path, Some(bytes), Some(&node)).await;
+        let (code, mut value) = reply.unwrap_or((UNAVAILABLE, Value::Null));
+        let field = if path == "/v1/grants" {
+            "managedLayout"
+        } else {
+            "room"
+        };
+        let layout = serde_json::from_value::<Layout>(value[field].clone()).ok();
+        if let Some(object) = value.as_object_mut() {
+            object.remove("managedLayout");
+        }
+        let valid = code == StatusCode::OK && layout.is_some() == self.health["room"].is_object();
+        self.pool.lock().await.settle(id, &node, valid, layout);
+        if !valid {
+            return Err(if code.is_success() { UNAVAILABLE } else { code });
+        }
+        Ok((node, value))
+    }
+    fn check(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
+        let c = Credentials {
+            secret: &self.secret,
+            game: self.health["game"].as_str().unwrap(),
+            layout: None,
+        };
+        if c.admin_matches(&self.admin, bearer(headers)?) {
+            Ok(())
+        } else {
+            Err(StatusCode::UNAUTHORIZED)
+        }
+    }
+}
+async fn operator(s: &Service, request: Request, limit: usize) -> Result<Bytes, StatusCode> {
+    s.check(request.headers())?;
+    if request.uri().query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    timeout(DEADLINE, to_bytes(request.into_body(), limit))
+        .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
+        .map_err(|_| StatusCode::BAD_REQUEST)
+}
+async fn read(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
+    operator(&s, request, 0).await?;
+    let mut pool = s.pool.lock().await;
+    pool.refresh().await;
+    Ok(Json(pool.report()))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Count {
+    nodes: usize,
+}
+async fn scale(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
+    let bytes = operator(&s, request, 128).await?;
+    let Count { nodes } = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut pool = s.pool.lock().await;
+    if !(1..=usize::from(pool.options.max_nodes)).contains(&nodes) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    pool.refresh().await;
+    pool.resize(nodes).await.map_err(|_| UNAVAILABLE)?;
+    Ok(Json(pool.report()))
+}
+async fn issue(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
+    let path = if request.uri().path() == "/v1/grants" {
+        "/v1/grants"
+    } else {
+        "/v1/rooms"
+    };
+    let bytes = operator(&s, request, 1024).await?;
+    let data: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let id = data["roomId"]
+        .as_str()
+        .filter(|id| valid_id(id))
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let seats = data["room"]["playerCount"]
+        .as_u64()
+        .filter(|n| *n <= 32)
+        .map(|n| n as usize + 1);
+    let (_, mut value) = s.assign(id, seats, path, bytes).await?;
+    if path == "/v1/rooms" {
+        value["port"] = json!(s.port);
+    }
+    Ok(Json(value))
+}
+async fn exchange(State(s): State<Service>, request: Request) -> Result<Json<Value>, StatusCode> {
+    let (parts, body) = request.into_parts();
+    let grant = bearer(&parts.headers)?;
+    let (id, _) = grant
+        .split_once('.')
+        .filter(|(id, _)| valid_id(id) && grant.len() <= 512)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    if parts.uri.query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    timeout(DEADLINE, to_bytes(body, 0))
+        .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let node = s.destination(id, grant, true).await?;
+    let (code, result) = rpc(
+        node.port,
+        grant,
+        "/v1/session",
+        Some(Bytes::new()),
+        Some(&node),
+    )
+    .await
+    .map_err(|_| UNAVAILABLE)?;
+    if code != StatusCode::OK {
+        return Err(code);
+    }
+    Ok(Json(result))
+}
+async fn route(s: &Service, ws: &mut WebSocket) -> Admission {
+    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
+        return Err("INVALID_JOIN");
+    };
+    let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
+    if !valid_id(&join.room_id)
+        || join.game != s.health["game"]
+        || join.version != 1
+        || !matches!(join.r#type.as_str(), "join" | "observe")
+    {
+        return Err("INVALID_JOIN");
+    }
+    let node = s
+        .destination(&join.room_id, &join.ticket, false)
+        .await
+        .map_err(|status| {
+            if status == UNAVAILABLE {
+                "ROOM_UNAVAILABLE"
+            } else {
+                "INVALID_TICKET"
+            }
+        })?;
+    relay_checked(
+        ws,
+        &format!("127.0.0.1:{}", node.port),
+        text.to_string(),
+        false,
+        None,
+        Some(&node.key),
+    )
+    .await
+    .map_err(|_| "ROOM_UNAVAILABLE")
+}
+async fn socket(State(s): State<Service>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if !same_origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(permit) = s.permits.clone().try_acquire_owned() else {
+        return UNAVAILABLE.into_response();
+    };
+    ws.max_frame_size(CAP)
+        .max_message_size(CAP)
+        .on_upgrade(move |mut socket| async move {
+            let _permit = permit;
+            if let Err(code) = route(&s, &mut socket).await {
+                let _ = send(&mut socket, error(code)).await;
+            }
+            let _ = timeout(DEADLINE, socket.close()).await;
+        })
+}
+
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("SIGTERM");
+        tokio::select! {_=term.recv()=>{},_=tokio::signal::ctrl_c()=>{}}
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+pub async fn run(root: PathBuf, options: Options) -> Result<()> {
+    let admin = admin()?;
+    let secret = std::env::var("EGS_SECRET")?;
+    ensure!(
+        secret.len() >= 32 && admin != secret,
+        "Set a separate EGS_SECRET (32 bytes minimum)"
+    );
+    ensure!(
+        options.nodes <= options.max_nodes,
+        "--nodes exceeds --max-nodes"
+    );
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, options.port)).await?;
+    let port = listener.local_addr()?.port();
+    let desired = usize::from(options.nodes);
+    let limit = usize::from(options.max_nodes) * capacity::SOCKET_LIMIT;
+    let assets = crate::project::assets(&root)?;
+    let mut pool = Pool {
+        root,
+        options,
+        nodes: vec![],
+        routes: HashMap::new(),
+        desired,
+        last_change: Instant::now(),
+        spare_since: None,
+        build: Value::Null,
+    };
+    pool.resize(desired).await?;
+    let first = &pool.nodes[0].sample;
+    let mut health = json!({"version":1,"port":port,"nodeId":"fleet","game":first["game"],"buildHash":first["buildHash"],"ruleWorkers":first["ruleWorkers"]});
+    if first["room"].is_object() {
+        health["room"] = first["room"].clone();
+    }
+    let database = match std::env::var("EGS_DATABASE_URL") {
+        Ok(url) => Some(Cluster::connect(&url, "fleet-router").await?),
+        Err(_) => None,
+    };
+    let s = Arc::new(RouterState {
+        database,
+        pool: Mutex::new(pool),
+        port,
+        admin,
+        secret,
+        health,
+        permits: Arc::new(Semaphore::new(limit)),
+        assets,
+    });
+    let router = Router::new()
+        .route(CAPACITY, get(read))
+        .route(SCALE, post(scale))
+        .route(
+            "/healthz",
+            get(|State(s): State<Service>| async move { Json(s.health.clone()) }),
+        )
+        .route("/v1/rooms", post(issue))
+        .route("/v1/grants", post(issue))
+        .route("/v1/session", post(exchange))
+        .route("/v1/socket", get(socket))
+        .fallback(get(|State(s): State<Service>, uri: Uri| async move {
+            asset_response(&s.assets, DEFAULT_POLICY, uri)
+        }))
+        .layer(axum::middleware::map_response(no_store))
+        .with_state(s.clone());
+    println!("{}", s.health);
+    let maintenance = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let mut pool = s.pool.lock().await;
+            pool.refresh().await;
+            if let Err(err) = pool.reconcile().await {
+                eprintln!("Fleet resize deferred: {err}");
+            }
+        }
+    };
+    let result = tokio::select! {
+        result=axum::serve(game_listener(listener),router)=>result,
+        _=maintenance=>Ok(()),
+        _=stop_signal()=>Ok(()),
+    };
+    let processes: Vec<_> = s
+        .pool
+        .lock()
+        .await
+        .nodes
+        .iter()
+        .map(|n| n.process.clone())
+        .collect();
+    futures_util::future::join_all(processes.iter().map(|p| p.stop())).await;
+    Ok(result?)
+}

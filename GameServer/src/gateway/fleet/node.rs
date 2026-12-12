@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Private child process transport. The supervisor never forwards its admin key.
+use super::*;
+use hyper::client::conn::http1;
+use hyper_util::rt::TokioIo;
+use std::process::Stdio;
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    net::TcpStream,
+    process::{Child, Command},
+};
+
+pub(super) async fn rpc(
+    port: u16,
+    key: &str,
+    path: &'static str,
+    data: Option<Bytes>,
+    child: Option<&Process>,
+) -> Result<(StatusCode, Value)> {
+    let deadline = if path == SCALE {
+        Duration::from_secs(60)
+    } else if child.is_some() && matches!(path, CAPACITY | "/v1/admin/drain") {
+        Duration::from_millis(700)
+    } else {
+        DEADLINE
+    };
+    timeout(deadline, async {
+        let io = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+        // A dead child may have lost its port to a new listener. Check after connecting.
+        if let Some(p) = child {
+            ensure!(p.alive().await, "Node exited");
+        }
+        let (mut tx, connection) = http1::handshake(TokioIo::new(io)).await?;
+        tokio::spawn(connection);
+        let request = Request::builder()
+            .method(if data.is_some() { "POST" } else { "GET" })
+            .uri(path)
+            .header(header::HOST, format!("127.0.0.1:{port}"))
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(data.unwrap_or_default()))?;
+        let response = tx.send_request(request).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Ok((status, Value::Null));
+        }
+        let bytes = to_bytes(Body::new(response.into_body()), 65536).await?;
+        Ok((status, serde_json::from_slice(&bytes)?))
+    })
+    .await?
+}
+
+pub(super) struct Process {
+    pub id: String,
+    pub port: u16,
+    pub key: String,
+    child: Mutex<Child>,
+}
+impl Process {
+    pub async fn alive(&self) -> bool {
+        matches!(self.child.lock().await.try_wait(), Ok(None))
+    }
+    pub async fn stop(&self) {
+        let mut child = self.child.lock().await;
+        // EOF is the managed child's normal shutdown signal, including on Windows.
+        drop(child.stdin.take());
+        if !matches!(
+            timeout(Duration::from_secs(2), child.wait()).await,
+            Ok(Ok(_))
+        ) {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
+    }
+    async fn sample(&self, drain: Option<bool>) -> Result<Value> {
+        let payload = drain.map(|b| Bytes::from(json!({"draining":b}).to_string()));
+        let (code, data) = rpc(
+            self.port,
+            &self.key,
+            if drain.is_some() {
+                "/v1/admin/drain"
+            } else {
+                CAPACITY
+            },
+            payload,
+            Some(self),
+        )
+        .await?;
+        ensure!(
+            code == StatusCode::OK && data["nodeId"] == self.id && data["managedRoutes"].is_array(),
+            "Missing node sample"
+        );
+        Ok(data)
+    }
+}
+
+pub(super) struct Node {
+    pub process: Arc<Process>,
+    pub sample: Value,
+    pub ready: bool,
+    pub retiring: bool,
+    pub active: std::collections::HashSet<String>,
+}
+impl Node {
+    pub async fn spawn(root: &Path, opt: &Options) -> Result<Self> {
+        let id = format!("egs-{:032x}", rand::random::<u128>());
+        let key = format!(
+            "{:032x}{:032x}",
+            rand::random::<u128>(),
+            rand::random::<u128>()
+        );
+        let mut cmd = Command::new(std::env::current_exe()?);
+        cmd.arg("--project").arg(root).args([
+            "serve",
+            "--port",
+            "0",
+            "--node-id",
+            &id,
+            "--seed",
+            &opt.game.seed.to_string(),
+        ]);
+        if let Some(name) = opt.game.game.as_deref() {
+            cmd.args(["--game", name]);
+        }
+        let mut layout = json!({});
+        opt.room.apply(&mut layout);
+        for (field, arg) in [
+            ("playerCount", "--players"),
+            ("minPlayers", "--min-players"),
+            ("teamCount", "--teams"),
+        ] {
+            if let Some(n) = layout[field].as_u64() {
+                cmd.arg(arg).arg(n.to_string());
+            }
+        }
+        if let Some(n) = opt.rule_workers {
+            cmd.arg("--rule-workers").arg(n.to_string());
+        }
+        if std::env::var_os("EGS_DATABASE_URL").is_some() {
+            cmd.arg("--discover");
+        }
+        let mut child = cmd
+            .env("EGS_ADMIN_KEY", &key)
+            .env("EGS_MANAGED_CHILD", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let line = timeout(Duration::from_secs(12), lines.next_line())
+            .await??
+            .context("Node failed to start")?;
+        let ready: Value = serde_json::from_str(&line)?;
+        ensure!(ready["nodeId"] == id, "Unexpected node");
+        let port = u16::try_from(ready["port"].as_u64().context("Missing node port")?)?;
+        let process = Arc::new(Process {
+            id,
+            port,
+            key,
+            child: Mutex::new(child),
+        });
+        let mut node = Self {
+            process,
+            sample: Value::Null,
+            ready: false,
+            retiring: false,
+            active: Default::default(),
+        };
+        node.update(None).await?;
+        Ok(node)
+    }
+    pub async fn update(&mut self, drain: Option<bool>) -> Result<()> {
+        self.ready = false;
+        let mut sample = self.process.sample(drain).await?;
+        let ids = sample
+            .as_object_mut()
+            .unwrap()
+            .remove("managedRoutes")
+            .unwrap();
+        self.active = serde_json::from_value(ids)?;
+        for field in ["peers", "port"] {
+            sample.as_object_mut().unwrap().remove(field);
+        }
+        self.sample = sample;
+        self.retiring = drain.unwrap_or(self.retiring);
+        self.ready = true;
+        Ok(())
+    }
+    pub fn draining(&self) -> bool {
+        self.retiring || self.sample["draining"] == true
+    }
+    pub fn count(&self, name: &str) -> usize {
+        self.sample[name].as_u64().unwrap_or(0) as usize
+    }
+}

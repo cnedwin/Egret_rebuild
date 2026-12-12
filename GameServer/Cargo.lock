@@ -370,6 +370,8 @@ dependencies = [
  "clap",
  "futures-util",
  "hmac 0.12.1",
+ "hyper",
+ "hyper-util",
  "rand 0.9.5",
  "reqwest",
  "serde",

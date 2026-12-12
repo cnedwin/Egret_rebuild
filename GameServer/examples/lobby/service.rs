@@ -6,6 +6,7 @@ mod oauth;
 use crate::{
     egs::Egs,
     identity::{Identity, Logins},
+    limits::{Admission, limit},
     parties,
     registry::{Auth, Key, Registry},
     saves::Saves,
@@ -26,6 +27,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env,
+    io::Read,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -58,11 +60,35 @@ struct Account {
 
 impl Accounts {
     fn load(admin: &str) -> Result<Self> {
-        let accounts: Vec<Account> = serde_json::from_str(&env::var("EGS_LOBBY_IDENTITIES")?)
+        let count = limit("EGS_LOBBY_MAX_ACCOUNTS", 128, 2048)?;
+        // Large credential lists can exceed a platform's single-variable limit.
+        // Accept only one source. Never print the path, its contents or a proof.
+        let raw = match (
+            env::var_os("EGS_LOBBY_IDENTITIES"),
+            env::var_os("EGS_LOBBY_IDENTITIES_FILE"),
+        ) {
+            (Some(value), None) => value
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("Invalid lobby identities"))?
+                .into_bytes(),
+            (None, Some(path)) => {
+                let file = std::fs::File::open(path).context("Cannot open lobby identities")?;
+                ensure!(
+                    file.metadata()?.is_file(),
+                    "Expected a regular identities file"
+                );
+                let mut bytes = Vec::new();
+                file.take(2_097_153).read_to_end(&mut bytes)?;
+                bytes
+            }
+            _ => anyhow::bail!("Set exactly one lobby identities source"),
+        };
+        ensure!(raw.len() <= 2_097_152, "Lobby identities exceed 2 MiB");
+        let accounts: Vec<Account> = serde_json::from_slice(&raw)
             .map_err(|_| anyhow::anyhow!("Invalid lobby account configuration"))?;
         ensure!(
-            (1..=128).contains(&accounts.len()),
-            "Expected 1 to 128 accounts"
+            (1..=count).contains(&accounts.len()),
+            "Expected 1 to {count} accounts"
         );
         let mut ids = HashMap::new();
         let mut players = HashSet::new();
@@ -257,7 +283,7 @@ impl Lobby {
 
     async fn room(&self, token: &str, id: &str) -> Result<(String, Option<Layout>), Status> {
         self.apply(Auth::Session(token), false, |state, now| {
-            state.store.seat(&state.store.player(token, now)?, id)
+            state.store.grant(&state.store.player(token, now)?, id)
         })
         .await
     }
@@ -571,6 +597,8 @@ async fn no_store(mut response: Response) -> Response {
 
 pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
+    let admission = Admission::load()?;
+    let streams = limit("EGS_LOBBY_MAX_STREAMS", 128, 2048)?;
     let accounts = Box::new(Accounts::load(&admin)?);
     let logins = Logins::load(|id| accounts.active(id))?;
     let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin.clone())?;
@@ -590,7 +618,8 @@ pub async fn run() -> Result<()> {
         (Ok(url), Ok(namespace)) => Some(Saves::connect(&url, &namespace).await?),
         _ => anyhow::bail!("Set both lobby database URL and namespace, or omit both"),
     };
-    let registry = Registry::new(egs.layout(), logins);
+    let mut registry = Registry::new(egs.layout(), logins);
+    registry.store.limits = admission;
     let local = match env::var("EGS_LOBBY_SHARED").as_deref() {
         Err(env::VarError::NotPresent) | Ok("0") => Some(Mutex::new(registry)),
         Ok("1") => {
@@ -622,8 +651,15 @@ pub async fn run() -> Result<()> {
                 proofs,
                 registry.logins.bindings(),
             );
-            db.enable_shared(Key::derive(&admin, &config)?, &registry)
-                .await?;
+            // Preserve the exact 0.4.1 signature for the original defaults.
+            // Peers changing admission policy cannot read or overwrite each
+            // other's reservations through a different quota.
+            let key = if admission == Admission::default() {
+                Key::derive(&admin, &config)?
+            } else {
+                Key::derive(&admin, &(config, admission))?
+            };
+            db.enable_shared(key, &registry).await?;
             None
         }
         _ => anyhow::bail!("Expected EGS_LOBBY_SHARED=0 or 1"),
@@ -636,7 +672,7 @@ pub async fn run() -> Result<()> {
         .context("Lobby bind")?;
     let live = saves
         .as_ref()
-        .map(|s| live::Live::start(s.listener_config()));
+        .map(|s| live::Live::start(s.listener_config(), streams));
     let app = oauth::routes(
         Router::new()
             .route("/lobby/live", get(live::upgrade))

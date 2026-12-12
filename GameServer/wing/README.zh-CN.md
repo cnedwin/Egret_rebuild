@@ -42,6 +42,29 @@ Wing 先显示 1 号、2 号和观众视角，其余席位由无界面客户端�
 
 使用 Wing MCP 时，`wing_egs_create` 直接接收 `playerCount`、`minPlayers` 和 `teamCount`，例如 `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`。要调整房间参数，向 `wing_egs_plan` 传入 `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}`。调用 `wing_egs_fork` 时，在 `patch` 中平铺同样的字段，再提供方案返回的 `sourceId` 和未使用的 `newProjectId`。
 
+## 读取本机集群容量快照
+
+此可选诊断需要由运维人员在同一台电脑上运行 EGS 集群服务。将 `EGS_FLEET_PORT` 设为该服务的监听端口，并通过私密方式向受信任的 CLI 或 Wing stdio 进程提供 `EGS_ADMIN_KEY`。使用独立密钥，长度为 32–4096 个不含空格的可打印 ASCII 字符。不要在工程、命令参数、提示词或提交到仓库的 MCP 配置中写入密钥。只配置运维人员控制的本机端口。普通试玩无需设置这两个变量。
+
+~~~sh
+node GameServer/wing/egs-wing.mjs capacity --json
+~~~
+
+在已配置上述变量的 [stdio 会话](../docs/agent-workflow.zh-CN.md)中，使用 `{"projectId":"quiz","includeCapacity":true}` 调用 `wing_egs_inspect`。默认检查不会发出容量请求。Wing 仅连接预设的本机回环端口，不跟随重定向，不接收工具参数传入的密钥、地址或端口。命令行返回版本 1 的报告。工程检查将报告放在 `capacity` 字段中，并拒绝游戏类型不一致的结果。请另行将集群的 `buildHash` 与目标部署进行核对。
+
+同时查看活跃房间数 `activeRooms`、连接数 `connections` 和预留房间数 `reservedRooms`。预留已占用容量。结合 `availableRooms`、`availableConnections` 和 `estimatedRooms` 估算按配置人数还能开多少间房。操作前检查各节点的 `ready`、`draining`、队列、拒绝次数 `rejected` 和规则失败次数 `ruleFailures`。旧报告可能缺少部分字段，缺失值按未知处理。持续吞吐能力需另做负载测试。
+
+将建议节点数 `recommendedNodes` 与目标节点数 `desiredNodes` 和上限 `maxNodes` 对照。以 `egs fleet --auto` 启动的集群会报告 `auto: true`，并可能在等待一段时间后自行扩缩容。例如，两个空闲节点仍在运行时，集群可能已建议缩减至一个节点。Wing 仅读取快照，体检评分保持不变。
+
+| `reason` | 检查建议 |
+| --- | --- |
+| `capacity` 或 `workers` | 集群建议增加节点。检查房间与连接余量，或规则进程负载。 |
+| `spare` 或 `steady` | 集群建议减少节点或保持目标节点数。 |
+| `limit` | 需求已触及配置上限。检查上限及主机资源。 |
+| `unavailable` 或 `draining` | 调整目标前，检查未就绪节点和仍在等待房间结束的节点。 |
+
+遇到 `EGS_CAPACITY_UNCONFIGURED` 时检查受信进程的环境变量。遇到 `EGS_CAPACITY_UNAVAILABLE` 时检查服务、端口、鉴权和运行中的节点。遇到 `EGS_CAPACITY_INVALID` 时核对集群响应版本和游戏类型。单个网关的报告不含集群汇总。
+
 ## 修改、比较与导出
 
 1. 试玩时故意答错一次，然后停止预览。宿主会在指定的录制目录下保存一份私有 `.egs` 文件。

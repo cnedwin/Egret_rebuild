@@ -10,14 +10,14 @@ The optional `model-http` feature also enables `serde_json/float_roundtrip` for 
 
 The inventory covers [the server manifest](../Cargo.toml) with [its lockfile](../Cargo.lock) and [the optional compute manifest](../compute/Cargo.toml) with [its lockfile](../compute/Cargo.lock). The server starts a Node.js worker. The separate compute host uses Wasmtime. The example [WebAssembly guest](../compute/guest.rs) builds directly with `rustc` using `core` and has no Cargo dependencies of its own.
 
-The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 13 direct and 146 transitive dependencies, or 159 external package IDs. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,745,552-byte executable by default and an 9,020,672-byte executable with `--features model-http`. The default executable was 36.31% smaller in this local build.
+The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 15 direct and 146 transitive dependencies, or 161 external package IDs. The local fleet uses the existing locked HTTP/1 crates `hyper` and `hyper-util` directly for loopback traffic. This adds two package IDs to the default build and none to the full graph. The following size measurements predate this change. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,745,552-byte executable by default and an 9,020,672-byte executable with `--features model-http`. The default executable was 36.31% smaller in this local build.
 
 | Scope | Direct | Transitive | Total external package IDs | Lockfile SHA-256 |
 | --- | ---: | ---: | ---: | --- |
-| Server | 14 | 208 | 222 | `bed257782febb6c67d07be81a54622606e7abc9d67b446b28c0212db070603f7` |
+| Server | 16 | 206 | 222 | `e3fcedb14727abe66e3f0a97f60fa69fa1f9d0718feb926039a7268bb9f5577b` |
 | Compute | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
 
-All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 15 distinct direct dependencies also had license files in the downloaded source.
+All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 17 distinct direct dependencies also had license files in the downloaded source.
 
 ### Direct versions
 
@@ -30,6 +30,8 @@ The package links identify the exact registry releases. The source column record
 | [clap](https://crates.io/crates/clap/4.6.10) | `4.6.10` | Server | `MIT OR Apache-2.0` | [clap-rs/clap](https://github.com/clap-rs/clap) |
 | [futures-util](https://crates.io/crates/futures-util/0.3.34) | `0.3.34` | Server | `MIT OR Apache-2.0` | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
 | [hmac](https://crates.io/crates/hmac/0.12.1) | `0.12.1` | Server | `MIT OR Apache-2.0` | [RustCrypto/MACs](https://github.com/RustCrypto/MACs) |
+| [hyper](https://crates.io/crates/hyper/1.13.1) | `1.13.1` | Server | `MIT` | [hyperium/hyper](https://github.com/hyperium/hyper) |
+| [hyper-util](https://crates.io/crates/hyper-util/0.1.22) | `0.1.22` | Server | `MIT` | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
 | [rand](https://crates.io/crates/rand/0.9.5) | `0.9.5` | Server | `MIT OR Apache-2.0` | [rust-random/rand](https://github.com/rust-random/rand) |
 | [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | Server (`model-http`) | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
 | [serde](https://crates.io/crates/serde/1.0.230) | `1.0.230` | Server | `MIT OR Apache-2.0` | [serde-rs/serde](https://github.com/serde-rs/serde) |
@@ -48,7 +50,7 @@ Counts exclude the direct dependencies listed above. The table preserves each [C
 | License expression | Server | Compute |
 | --- | ---: | ---: |
 | `MIT OR Apache-2.0` | 115 | 53 |
-| `MIT` | 28 | 4 |
+| `MIT` | 26 | 4 |
 | `Apache-2.0 WITH LLVM-exception` | 0 | 26 |
 | `Apache-2.0 OR MIT` | 12 | 6 |
 | `Unicode-3.0` | 18 | 0 |
@@ -106,4 +108,4 @@ cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Ca
 
 With Cargo 1.100.0, exclude `resolve.root`, use the root node’s `dependencies` for direct IDs and count the remaining external IDs as transitive. With `--filter-platform aarch64-apple-darwin` the graphs contained 184 and 102 external IDs. Both `aarch64-unknown-linux-gnu` and `x86_64-unknown-linux-gnu` yielded 183 and 103. `x86_64-pc-windows-msvc` yielded 185 and 102. These are dependency resolutions for the stated targets. No cross-platform build, vulnerability audit or independent legal review is implied.
 
-Omit `--features model-http` from the server command to check the default configuration. It resolves to 133 external IDs on `aarch64-apple-darwin` and 132 on each of the two Linux targets and the Windows target above.
+Omit `--features model-http` from the server command to check the default configuration. It resolves to 135 external IDs on `aarch64-apple-darwin` and 134 on each of the two Linux targets and the Windows target above.

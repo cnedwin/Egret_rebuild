@@ -35,9 +35,13 @@ impl Rules {
         Ok(count)
     }
 
+    pub fn load_sample(&self) -> Load {
+        *self.load.0.lock().unwrap()
+    }
+
     pub fn spawn(&self) -> Result<Worker> {
         if let Some(pool) = &self.pool {
-            return Ok(Worker(pool.clone()));
+            return Ok(Worker(pool.clone(), self.load.clone()));
         }
         // This executor belongs to exactly one caller. A custom module can
         // never be reached from the server pool or from another room.
@@ -46,7 +50,7 @@ impl Rules {
             .idle
             .get_mut()
             .push(Process::spawn(self.directory())?);
-        Ok(Worker(Arc::new(private)))
+        Ok(Worker(Arc::new(private), self.load.clone()))
     }
 }
 
@@ -66,7 +70,66 @@ impl Pool {
     }
 }
 
-pub struct Worker(Arc<Pool>);
+// Aggregate across both private workers and shared slots owned by this ruleset.
+// The timer includes waiting for a slot. Cancellation is a failed exchange.
+#[derive(Default, Clone, Copy)]
+pub struct Load {
+    pub queued: u64,
+    pub busy: u64,
+    pub calls: u64,
+    pub failures: u64,
+    pub total_us: u64,
+    pub max_us: u64,
+}
+
+#[derive(Default)]
+pub(super) struct Meter(std::sync::Mutex<Load>);
+
+struct Exchange<'a> {
+    load: &'a Meter,
+    start: std::time::Instant,
+    executing: bool,
+    success: bool,
+}
+
+impl Meter {
+    fn queued(&self) -> Exchange<'_> {
+        self.0.lock().unwrap().queued += 1;
+        Exchange {
+            load: self,
+            start: std::time::Instant::now(),
+            executing: false,
+            success: false,
+        }
+    }
+}
+
+impl Exchange<'_> {
+    fn acquired(&mut self) {
+        let mut load = self.load.0.lock().unwrap();
+        load.queued -= 1;
+        load.busy += 1;
+        self.executing = true;
+    }
+}
+
+impl Drop for Exchange<'_> {
+    fn drop(&mut self) {
+        let us = self.start.elapsed().as_micros() as u64;
+        let mut load = self.load.0.lock().unwrap();
+        if self.executing {
+            load.busy -= 1;
+        } else {
+            load.queued -= 1;
+        }
+        load.calls += 1;
+        load.failures += u64::from(!self.success);
+        load.total_us = load.total_us.saturating_add(us);
+        load.max_us = load.max_us.max(us);
+    }
+}
+
+pub struct Worker(Arc<Pool>, Arc<Meter>);
 
 impl Worker {
     pub(super) async fn exchange(&mut self, request: Value) -> Result<Value> {
@@ -75,10 +138,14 @@ impl Worker {
         bytes.push(b'\n');
         // Keep the original execution deadline. A queued room gets time to
         // replace a stalled child, subject to the overall limit in step().
+        let mut call = self.1.queued();
         let _permit = self.0.slots.acquire().await?;
-        timeout(Duration::from_secs(2), self.0.run(bytes))
+        call.acquired();
+        let result = timeout(Duration::from_secs(2), self.0.run(bytes))
             .await
-            .context("Rule deadline")?
+            .context("Rule deadline")?;
+        call.success = result.is_ok();
+        result
     }
 }
 
@@ -247,6 +314,7 @@ for await (const line of createInterface({input: process.stdin})) {
             _ = tokio::task::yield_now() => {}
         }
         ensure!(pool.slots.available_permits() == 1);
+        ensure!(rules.load_sample().busy == 1);
         let check = json!({"tag":"check"});
         ensure!(timeout(Duration::from_secs(2), two.exchange(check.clone())).await??["count"] == 1);
         let held = pool.slots.try_acquire()?;
@@ -259,6 +327,8 @@ for await (const line of createInterface({input: process.stdin})) {
         ensure!(three.exchange(check).await? == json!({"tag":"check","count":2}));
         drop(slow);
         ensure!(pool.slots.available_permits() == 2);
+        let load = rules.load_sample();
+        ensure!(load.busy == 0 && load.queued == 0 && load.failures == 2 && load.calls == 4);
         ensure!(pool.idle.lock().await.len() == 1);
         Ok(())
     }

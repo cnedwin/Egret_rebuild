@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { WING_MCP_TOOLS } from '../../../Wing/server/mcp-server.mjs';
 import { createGameClient } from '../../client/index.mjs';
@@ -42,6 +45,7 @@ function start(t, root, env = {}) {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
     const [line] = await Promise.race([next, done.then(() => { throw new Error('Wing exited before answering'); })]);
     assert.ok(!line.includes(root) && !line.includes(binary) && !/ticket=|Bearer |(?:p[12]|spectator)\.\d+\./.test(line));
+    if (env.EGS_ADMIN_KEY) assert.ok(!line.includes(env.EGS_ADMIN_KEY));
     const response = JSON.parse(line);
     assert.equal(response.id, id);
     assert.ok(!response.error);
@@ -50,6 +54,7 @@ function start(t, root, env = {}) {
   async function close() {
     if (!child.stdin.writableEnded) child.stdin.end();
     assert.equal((await done)[0], 0);
+    if (env.EGS_ADMIN_KEY) assert.ok(!errors.includes(env.EGS_ADMIN_KEY));
     assert.ok(!/ticket=|Bearer |(?:p[12]|spectator)\.\d+\./.test(errors));
   }
   t.after(close);
@@ -65,6 +70,150 @@ function start(t, root, env = {}) {
     }
   };
 }
+
+test('capacity reads only the owner-configured loopback service and never forwards credentials', testOptions, async t => {
+  const root = workspace(t);
+  const key = 'private-wing-fleet-test-key-'.repeat(2);
+  const node = {
+    nodeId: 'worker-1', activeRooms: 3, roomLimit: 10, connections: 12, connectionLimit: 64,
+    availableRooms: 7, availableConnections: 52, draining: false, queuedMessages: 1,
+    ruleWorkers: 4, rulesBusy: 1, rulesQueued: 0
+  };
+  const report = {
+    version: 1, game: 'buzzer', buildHash: 'a'.repeat(64), nodes: [node], activeRooms: 3,
+    connections: 12, availableRooms: 7, availableConnections: 52, estimatedRooms: 4,
+    recommendedNodes: 1, desiredNodes: 1, maxNodes: 4, reason: 'steady'
+  };
+  let reply = { ...report, internal: key, nodes: [{ ...node, internal: key }] };
+  let requests = 0;
+  const server = createServer((req, res) => {
+    requests++;
+    if (req.method !== 'GET' || req.url !== '/v1/admin/capacity' || req.headers.authorization !== 'Bearer ' + key) {
+      return res.writeHead(403).end();
+    }
+    if (reply === 'redirect') return res.writeHead(302, { Location: '/elsewhere' }).end();
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(reply));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const port = String(server.address().port);
+  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_FLEET_PORT: port, EGS_ADMIN_KEY: key };
+  const cli = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
+  const run = promisify(execFile);
+  const { stdout } = await run(process.execPath, [cli, 'capacity', '--json'], {
+    env: { ...env, EGS_BIN: join(root, 'unused') }
+  });
+  assert.deepEqual(JSON.parse(stdout), report);
+  for (const [args, overrides] of [
+    [['--port', port], {}], [['--egs', binary], {}], [[], { EGS_ADMIN_KEY: '' }],
+    [[], { EGS_FLEET_PORT: port + '/elsewhere' }]
+  ]) {
+    await assert.rejects(run(process.execPath, [cli, 'capacity', ...args], { env: { ...env, ...overrides } }),
+      error => error.code === 1 && !error.stderr.includes(key));
+  }
+  const session = start(t, root, env);
+  const tool = (await session.list()).find(tool => tool.name === 'wing_egs_inspect');
+  assert.equal(tool.inputSchema.properties.includeCapacity.type, 'boolean');
+  assert.deepEqual(tool.inputSchema.required, ['projectId']);
+  const game = { projectId: 'party' };
+  await session.call('create', game);
+  assert.equal((await session.call('inspect', game)).capacity, undefined);
+  const query = { ...game, includeCapacity: true };
+  for (const extra of [{ port }, { adminKey: 'do-not-forward' }, { includeCapacity: 'true' }]) {
+    await session.call('inspect', { ...query, ...extra }, false);
+  }
+  assert.equal(requests, 1);
+  assert.deepEqual((await session.call('inspect', query)).capacity, report);
+  const degraded = {
+    ...report, auto: false, reservedRooms: 1, reason: 'unavailable', estimatedRooms: 0,
+    availableRooms: 0, availableConnections: 0,
+    nodes: [{ ...node, ready: false, reservedRooms: 1, availableRooms: 0, availableConnections: 0,
+      rejected: 3, ruleCalls: 4, ruleFailures: 1, ruleLatencyUs: 50, ruleMaxLatencyUs: 96 }]
+  };
+  reply = degraded;
+  assert.deepEqual((await session.call('inspect', query)).capacity, degraded);
+  reply = { ...degraded, game: null, nodes: [] };
+  assert.equal((await session.call('inspect', query, false)).error, 'EGS_CAPACITY_UNAVAILABLE');
+  for (reply of [
+    { ...report, auto: 1 }, { ...report, reservedRooms: -1 }, { ...report, maxNodes: 17 },
+    { ...report, nodes: [{ ...node, ready: 'yes' }] }, { ...report, nodes: [{ ...node, reservedRooms: null }] },
+    { ...report, nodes: [{ ...node, ruleFailures: key }] },
+    { ...report, game: 'quest' }, { ...report, nodes: [node, node] },
+    { ...report, buildHash: key }, { ...report, reason: key }, { ...report, desiredNodes: 0 },
+    { ...report, nodes: [{ ...node, rulesQueued: -1 }] }, { ...report, extra: 'x'.repeat(70000) }
+  ]) {
+    assert.equal((await session.call('inspect', query, false)).error, 'EGS_CAPACITY_INVALID');
+  }
+  reply = 'redirect';
+  const before = requests;
+  assert.equal((await session.call('inspect', query, false)).error, 'EGS_CAPACITY_UNAVAILABLE');
+  assert.equal(requests, before + 1);
+  assert.equal(existsSync(join(root, 'party/.wing/health.json')), false);
+});
+
+test('Wing CLI and stdio inspect real 12-seat fleet reservations and automatic growth', testOptions, async t => {
+  const root = workspace(t);
+  const key = randomBytes(32).toString('hex');
+  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: key };
+  const child = spawn(binary, ['fleet', '--game', 'buzzer', '--players', '12', '--port', '0',
+    '--rooms-per-node', '2', '--max-nodes', '2', '--auto'], {
+    env: { ...env, EGS_SECRET: randomBytes(32).toString('hex') }, stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const exit = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await exit;
+  });
+  const [line] = await Promise.race([once(createInterface({ input: child.stdout }), 'line'),
+    exit.then(() => { throw new Error('Fleet exited before startup'); })]);
+  const port = String(JSON.parse(line).port);
+  env.EGS_FLEET_PORT = port;
+  const session = start(t, root, env);
+  const game = { projectId: 'quiz' };
+  await session.call('create', { ...game, playerCount: 12 });
+  const inspect = async () => (await session.call('inspect', { ...game, includeCapacity: true })).capacity;
+  const reserve = async () => {
+    const response = await fetch('http://127.0.0.1:' + port + '/v1/rooms', {
+      method: 'POST', headers: { authorization: 'Bearer ' + key },
+      body: JSON.stringify({ roomId: randomUUID(), room: { playerCount: 12, minPlayers: 12 } })
+    });
+    await response.body?.cancel();
+    assert.equal(response.status, 200);
+  };
+  await reserve();
+  const cli = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [cli, 'capacity', '--json'], { env });
+  assert.ok(!stdout.includes(key));
+  const snapshot = JSON.parse(stdout);
+  assert.equal(snapshot.auto, true);
+  assert.equal(snapshot.reservedRooms, 1);
+  assert.equal(snapshot.nodes[0].ready, true);
+  assert.equal(snapshot.nodes[0].reservedRooms, 1);
+  assert.equal(snapshot.activeRooms, 0);
+  assert.equal(snapshot.estimatedRooms, 1);
+  assert.deepEqual(await inspect(), snapshot);
+  await reserve();
+  let full = await inspect();
+  if (full.nodes.length === 1) {
+    assert.equal(full.reason, 'capacity');
+    assert.equal(full.recommendedNodes, 2);
+  }
+  for (let i = 0; i < 40 && full.nodes.length < 2; i++) {
+    await wait(250);
+    full = await inspect();
+  }
+  assert.equal(full.nodes.length, 2);
+  assert.equal(full.desiredNodes, 2);
+  assert.equal(full.reservedRooms, 2);
+  assert.equal(full.availableRooms, 2);
+  await reserve();
+  await reserve();
+  const limit = await inspect();
+  assert.equal(limit.reason, 'limit');
+  assert.equal(limit.recommendedNodes, limit.maxNodes);
+  assert.equal(limit.estimatedRooms, 0);
+});
 
 test('Wing keeps its original inventory when the optional adapter is unavailable', testOptions, async t => {
   const root = workspace(t);
