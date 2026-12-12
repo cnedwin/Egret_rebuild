@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/release/README.md",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (README.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/release/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (README.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/release/kit.mjs",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (kit.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/release/study.md",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (study.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/release/study.mjs",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (study.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/release/study.zh-CN.md",
+      "originRole": "First-party Egret Game Server source kit and independent onboarding study (study.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/source-kit.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (source-kit.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/study.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (study.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/release/README.md",
+      "zh": "GameServer/release/README.zh-CN.md"
+    },
+    {
+      "en": "GameServer/release/study.md",
+      "zh": "GameServer/release/study.zh-CN.md"
+    }
+  ]
+}

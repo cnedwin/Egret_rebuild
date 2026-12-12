@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Fixed independently of the generated rules. Set EGS_EVALUATE_AUTHOR only for a local model campaign.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
+import { captureRun } from '../release/study.mjs';
 import { binary, connect, request, server } from './support.mjs';
 
 const execute = promisify(execFile);
@@ -17,6 +20,16 @@ if (process.env.EGS_EVALUATE_AUTHOR === '1') {
   assert.ok(process.env.EGS_AUTHOR_URL && process.env.EGS_AUTHOR_MODEL);
   for (const key of ['EGS_AUTHOR_URL', 'EGS_AUTHOR_MODEL', 'EGS_AUTHOR_KEY']) provider[key] = process.env[key];
 }
+function cleanHead() {
+  const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  assert.ok(samePhysicalPath(root, realpathSync(git('rev-parse', '--show-toplevel')))
+    && !git('status', '--porcelain=v1', '--untracked-files=all'), 'Capture requires a clean checkout');
+  return git('rev-parse', '--verify', 'HEAD^{commit}');
+}
+const capture = process.env.EGS_REVIEW_OUTPUT === undefined ? null
+  : captureRun(process.env.EGS_REVIEW_OUTPUT, provider.EGS_AUTHOR_MODEL, process.env.EGS_AUTHOR_MODEL_SHA256, cleanHead());
+if (capture) after(() => capture.finish(cleanHead()));
 const firefly = (length, maxStep, noRepeat, misere, strategy, palette) =>
   ({ game: 'firefly', config: { length, maxStep, noRepeat, misere }, strategy, palette });
 const quiz = (targetScore, questionMs, lockOnWrong) =>
@@ -88,10 +101,13 @@ async function play(t, root, expected) {
 for (const [i, [description, expected]] of briefs.entries()) {
   test('authoring brief ' + (i + 1) + ' produces a playable ' + expected.game + ' project', { timeout: 45_000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'egs-brief-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
     const project = join(root, 'source');
+    t.after(async () => {
+      try { capture?.record(project, i + 1, t.passed); }
+      finally { await rm(root, { recursive: true, force: true }); }
+    });
     const deployment = join(root, 'package');
-    const result = await execute(binary, ['new', project, '--description', description], { env: { ...environment, ...provider } });
+    const result = await execute(binary, ['--project', fileURLToPath(new URL('../', import.meta.url)), 'new', project, '--description', description], { env: { ...environment, ...provider } });
     const manifest = JSON.parse(await readFile(join(project, 'game.json'), 'utf8'));
     assert.deepEqual(manifest, { version: 1, game: expected.game, config: expected.config });
     if (expected.game === 'firefly') {

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Build an EGS source kit and review trial evidence",
+    "body": "Package committed CLI sources, verify file identities, rehearse a clean installation, and retain generated games for human review. A separate check summarizes anonymous study records without granting release approval."
+  },
+  "zh": {
+    "title": "构建 EGS 源码套件并复核试用证据",
+    "body": "打包已提交的 CLI 源码，核对文件身份，演练干净安装并保留生成游戏供人工评审。独立工具汇总匿名试用记录，发布仍需单独审核。"
+  }
+}
