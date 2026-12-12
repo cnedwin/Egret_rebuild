@@ -200,6 +200,119 @@ test('malformed payloads, invented seats, forged clocks, and unexpected config v
   }
 });
 
+function party(config) {
+  let frame;
+  let seq = 0;
+  return (seat, type, payload = {}, error, nowMs = seq) => {
+    const request = {
+      game: 'buzzer', state: frame?.state ?? null, input: { seat, type, payload },
+      ctx: { config, seed: 42, nowMs, seq: String(seq) }
+    };
+    const before = JSON.stringify(request);
+    const result = evaluate(request);
+    assert.equal(JSON.stringify(request), before);
+    if (error) {
+      assert.deepEqual(result, { error });
+      return frame;
+    }
+    assert.equal(result.error, undefined);
+    const seats = Array.from({ length: config.playerCount }, (_, i) => 'p' + (i + 1));
+    assert.deepEqual(Object.keys(result.views), [...seats, 'spectator']);
+    assert.deepEqual(Object.keys(result.views.spectator.scores), seats);
+    assert.deepEqual(result.views.spectator.actions, []);
+    assert.ok(!Object.hasOwn(result.views.spectator, 'lastChoice'));
+    frame = JSON.parse(JSON.stringify(result));
+    seq++;
+    return frame;
+  };
+}
+
+test('explicit quiz sizes grant only the selected seats and preserve private answers', () => {
+  for (const playerCount of [2, 3, 4, 12, 16]) {
+    const send = party({ playerCount, lockOnWrong: true, targetScore: 1 });
+    const last = 'p' + playerCount;
+    const outside = 'p' + (playerCount + 1);
+    assert.deepEqual(send('system', 'init').state.bots, []);
+    const correct = solve(send('p1', 'start').views[last]);
+    for (const seat of [outside, 'p00', 'p01', 'p0', 'p1 ', 'spectator']) send(seat, 'buzz', {}, 'FORBIDDEN');
+    send('system', 'control', { seat: outside, bot: true }, 'INVALID_INPUT');
+    send(last, 'buzz');
+    const choice = (correct + 1) % 4;
+    const { views } = send(last, 'answer', { choice });
+    assert.equal(views[last].lastChoice, choice);
+    for (const other of Object.keys(views)) {
+      if (other !== last && other !== 'spectator') assert.equal(views[other].lastChoice, null);
+    }
+    send(last, 'buzz', {}, 'LOCKED');
+    send('p1', 'buzz');
+    assert.equal(send('p1', 'answer', { choice: correct }).winner, 'p1');
+  }
+});
+
+test('equal teams add personal scores, detect either winner and keep answers private from teammates', () => {
+  for (const [seats, winner] of [[['p1', 'p9'], 'teamA'], [['p2', 'p10'], 'teamB']]) {
+    const send = party({ playerCount: 10, teamCount: 2, targetScore: 2 });
+    const { views } = send('system', 'init');
+    assert.deepEqual(Object.values(views.spectator.teams), Array(5).fill(['teamA', 'teamB']).flat());
+    const active = send('p1', 'start');
+    send(seats[0], 'buzz');
+    const wrong = (solve(active.views[seats[0]]) + 1) % 4;
+    const failed = send(seats[0], 'answer', { choice: wrong });
+    assert.equal(failed.views[seats[1]].lastChoice, null);
+    assert.deepEqual(failed.views.spectator.teamScores, { teamA: 0, teamB: 0 });
+    let result;
+    for (const seat of seats) {
+      const choice = solve(send(seat, 'buzz').views[seat]);
+      result = send(seat, 'answer', { choice });
+    }
+    assert.equal(result.winner, winner);
+    for (const view of Object.values(result.views)) {
+      assert.equal(view.winner, winner);
+      assert.equal(view.teamScores[winner], 2);
+      for (const seat of seats) assert.equal(view.scores[seat], 1);
+      assert.deepEqual(view.actions, []);
+    }
+    send('p1', 'buzz', {}, 'FINISHED');
+  }
+});
+
+test('a delegated double-digit seat rejects stale actions after a controller change', () => {
+  const send = party({ playerCount: 12, minPlayers: 10, targetScore: 1 });
+  send('system', 'init');
+  send('system', 'control', { seat: 'p10', bot: true });
+  assert.deepEqual(send('system', 'control', { seat: 'p2', bot: true }).state.bots, ['p2', 'p10']);
+  const choice = solve(send('p1', 'start').views.p10);
+  send('p10', 'buzz', {}, 'FORBIDDEN');
+  send('system', 'bot', { seat: 'p10', type: 'buzz' });
+  send('system', 'control', { seat: 'p10', bot: false });
+  send('system', 'bot', { seat: 'p10', type: 'answer', choice }, 'FORBIDDEN');
+  assert.equal(send('p10', 'answer', { choice }).winner, 'p10');
+});
+
+test('invalid party settings, altered snapshots and out-of-template seats are rejected', () => {
+  for (const config of [{ playerCount: 1 }, { playerCount: 17 }, { playerCount: 4.5 }, { playerCount: '12' },
+    { playerCount: 2, teamCount: 2 }, { playerCount: 5, teamCount: 2 }, { playerCount: 12, teamCount: 1 },
+    { playerCount: 10, minPlayers: 11 }, { playerCount: 10, minPlayers: 1 }, { teamCount: 2 }, { minPlayers: 2 }]) {
+    party(config)('system', 'init', {}, 'INVALID_CONFIG');
+  }
+  const config = { playerCount: 10, teamCount: 2 };
+  const { state } = party(config)('system', 'init');
+  for (const patch of [{ bots: ['p11'] }, { bots: ['p9', 'p9'] }, { holder: 'p11' },
+    { scores: { ...state.scores, p11: 0 } }, { scores: { ...state.scores, p10: 1.5 } },
+    { options: { ...state.options, teamCount: 0 } }, { lastChoices: { ...state.lastChoices, p10: 4 } },
+    { phase: 'finished', winner: 'p10' }, { phase: 'finished', winner: 'teamA' }]) {
+    assert.deepEqual(evaluate({ game: 'buzzer', state: { ...state, ...patch },
+      input: { type: 'start', seat: 'p1', payload: {} }, ctx: { nowMs: 1, seq: '1', seed: 42, config }
+    }), { error: 'INVALID_STATE' });
+  }
+  for (const game of ['dribble', 'firefly', 'buzzer']) {
+    const fixed = room(game);
+    fixed.init();
+    fixed.send(1, 'system', 'control', { seat: 'p10', bot: true }, 'INVALID_INPUT');
+    fixed.send(1, 'p10', 'buzz', {}, 'FORBIDDEN');
+  }
+});
+
 test('dribble merges input on 50 ms boundaries and ignores repeated empty ticks', () => {
   const { init, start, send } = room('dribble');
   init();

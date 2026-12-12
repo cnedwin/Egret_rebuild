@@ -1,4 +1,4 @@
-# 双人房间大厅
+# 游戏大厅
 
 [English](README.md) | 简体中文
 
@@ -12,7 +12,7 @@
 cargo build --locked --bin egs
 cargo build --locked --features model-http --example lobby
 cargo test --locked --features model-http --example lobby
-EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
+EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 ```
 
 接入自己的本地游戏时，分别运行 `egs serve` 和 `cargo run --locked --features model-http --example lobby`，使用各进程输出的端口。通过私有配置向大厅提供以下环境变量。
@@ -22,9 +22,26 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
 | `EGS_PORT` | 受信 EGS 服务在 `127.0.0.1` 上的端口 |
 | `EGS_ADMIN_KEY` | 与服务端一致的高强度管理员凭据。大厅无需 `EGS_SECRET`。 |
 | `EGS_LOBBY_IDENTITIES` | 包含 1 到 128 个对象的 JSON 数组，每项包含唯一的 `playerId` 和 `credential`。ID 使用 1 到 64 个 ASCII 字母、数字、下划线或连字符。凭据独立生成 32 个随机字节，用 64 个十六进制字符表示。可选的 `deviceCredentials` 可为同一稳定 ID 增加最多七份互不重复的设备凭据。 |
+| `EGS_LOBBY_PLAYERS` | 使用可配置人数的抢答宿主时，填写与 `playerCount` 相同的 2 到 16 之间的整数。使用原来的双人宿主时省略该变量。 |
 | `EGS_LOBBY_PORT` | 可选回环端口，默认 0 表示自动选择 |
 
 管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID 和权限等级，并核对账号是否启用。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放大厅、EGS 换票和对局连接所需的路由。
+
+## 配置多人大厅
+
+先运行 `egs serve --game buzzer --players 12 --min-players 10`，把输出端口填入 `EGS_PORT`，再用 `EGS_LOBBY_PLAYERS=12` 启动大厅。设置该变量后，大厅启动时读取回环地址上宿主的 `/healthz`。服务不可用、缺少房间配置或席位数量不符时拒绝启动。每套宿主配置使用独立大厅，切换配置时重新启动大厅。5v5 可使用 `egs serve --game buzzer --players 10 --teams 2` 和 `EGS_LOBBY_PLAYERS=10`。奇数席属于 `teamA`，偶数席属于 `teamB`。
+
+私人邀请房的成员可以立即申请授权，宿主根据已连接的玩家人数判断能否开局。上面的十二人房示例允许十人开局，空位由机器人补齐。自动匹配则要等十二名不同成员全部入座后才能申请授权。大厅状态 `matched` 表示玩家席位已全部分配，成员可能仍需连接。观众不占玩家席位。
+
+### 同一宿主开设不同规模的房间
+
+在这一模式下，`create` 和 `match` 可选传入 `room`。省略时采用宿主的全部默认值。需要较小的房间时，在该对象中指定 `playerCount`，范围为 2 到宿主容量。对象中的 `minPlayers` 默认为 `playerCount`，范围为 2 到 `playerCount`。`teamCount` 默认为 0，按个人计分。设为 2 时分为两队，席位总数须为不小于 4 的偶数。
+
+~~~json
+{"requestId":"table-1","room":{"playerCount":6,"minPlayers":4,"teamCount":2}}
+~~~
+
+大厅在建房和入座响应的 `room` 中返回生效配置。重试时变更配置返回 409。首次申请授权时网关锁定该配置，即使申请者是观众也同样处理。后续每次授权都会重新核对配置。自动匹配要求三项配置全部相同。[多人测试](../../tests/lobby-multi.test.mjs)覆盖同一宿主的多种房间、多人竞争最后一席、退出排队和 5v5 队伍赛果。
 
 ## 请求
 
@@ -40,11 +57,11 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
 | `/lobby/revokeDevice` | `{deviceId}` | 主凭据会话撤销本账号下该设备的登记。重试返回 `{ok:true}`。 |
 | `/lobby/readSave` | `{slot}` | 返回私有槽位、版本与数据。 |
 | `/lobby/writeSave` | `{slot, version, data}` | 传入 JSON 对象覆盖存档，显式传入 null 删除。缺少字段会被拒绝。 |
-| `/lobby/create` | `{requestId}` | 房主获得 `p1`，并收到 `roomId`、`joinCode`、`watchCode` 和 `codeExpiresAt`。 |
-| `/lobby/join` | `{requestId, code}` | 首位使用加入码的其他玩家获得 `p2`。已占用的席位不能被抢走。 |
+| `/lobby/create` | `{requestId, room?}` | 房主获得 `p1`，并收到 `roomId`、`joinCode`、`watchCode` 和 `codeExpiresAt`。 |
+| `/lobby/join` | `{requestId, code}` | 新玩家依次获得空闲席位。可配置房间满员时返回 409，原来的双人房沿用 403。 |
 | `/lobby/watch` | `{requestId, code}` | 观战码只能获得只读观众身份。 |
-| `/lobby/match` | `{requestId}` | 首位玩家以 `p1` 等待，下一位不同身份的玩家取得 `p2`。重试原请求即可观察 `status` 从 `waiting` 变为 `matched`。 |
-| `/lobby/cancel` | `{roomId}` | 只有房主能取消尚在等待的自动匹配。重试仍返回 `cancelled`。重新排队请换新请求 ID。 |
+| `/lobby/match` | `{requestId, room?}` | 首位玩家以 `p1` 等待，后续不同身份的玩家取得编号最小的空位。重试原请求即可观察 `status` 从 `waiting` 变为 `matched`。 |
+| `/lobby/cancel` | `{roomId}` | 在等待期间撤销自己的排队请求，其他人保留原席位。重试仍返回 `cancelled`。本队列满员、清空或过期后，使用新请求 ID 重新排队。 |
 | `/lobby/grant` | `{roomId}` | 只返回当前成员的 `game`、`roomId`、`seat`、`grant` 和 `expiresAt`。等待中或已取消的自动匹配不能领授权。 |
 | `/lobby/result` | `{roomId, matchId}` | 仅向成员返回 `roomId`、`matchId`、`phase`、`winner` 和十进制字符串 `seq`。对局 ID 取自入场后的房间快照。 |
 

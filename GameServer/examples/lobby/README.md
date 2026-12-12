@@ -1,4 +1,4 @@
-# Two-player lobby
+# Game lobby
 
 English | [简体中文](README.zh-CN.md)
 
@@ -12,7 +12,7 @@ From `GameServer/`, use the [server prerequisites](../../README.md). The integra
 cargo build --locked --bin egs
 cargo build --locked --features model-http --example lobby
 cargo test --locked --features model-http --example lobby
-EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs
+EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 ```
 
 To connect your own local game, run `egs serve` and `cargo run --locked --features model-http --example lobby` as separate processes. Use the port printed by each process. Supply the following variables privately to the lobby.
@@ -22,9 +22,26 @@ To connect your own local game, run `egs serve` and `cargo run --locked --featur
 | `EGS_PORT` | Port of the trusted EGS service on `127.0.0.1` |
 | `EGS_ADMIN_KEY` | Same strong administrator credential as the service. The lobby does not need `EGS_SECRET`. |
 | `EGS_LOBBY_IDENTITIES` | JSON array of 1–128 objects with a unique `playerId` and `credential`. Use an ASCII ID of 1–64 letters, digits, underscores or hyphens and a separate random 32-byte credential encoded as 64 hex characters. Optional `deviceCredentials` supplies up to seven additional distinct credentials for the same stable ID. |
+| `EGS_LOBBY_PLAYERS` | For a configurable buzzer host, set its exact `playerCount` from 2 through 16. Omit the variable for the original two-player host. |
 | `EGS_LOBBY_PORT` | Optional loopback port, default 0 for automatic selection |
 
 Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier that maps trusted login proofs to stable account IDs and access levels and checks active accounts. The local account table illustrates that boundary. Use TLS for public traffic and expose only the lobby, EGS session exchange and socket routes through a trusted reverse proxy.
+
+## Configure a multiplayer lobby
+
+Run `egs serve --game buzzer --players 12 --min-players 10` first. Set `EGS_PORT` to the port it prints and start the lobby with `EGS_LOBBY_PLAYERS=12`. With this setting the lobby reads the loopback host's `/healthz` when it starts. An unavailable service, missing room settings or incompatible capacity prevents startup. Use one lobby per host configuration. Start a fresh lobby when changing the configuration. A 5v5 game uses `egs serve --game buzzer --players 10 --teams 2` and `EGS_LOBBY_PLAYERS=10`. Odd seats belong to `teamA` and even seats to `teamB`.
+
+For a private invitation, each member can obtain a grant immediately. The host decides whether enough players are connected to start. In the twelve-seat example, ten players can start and bots cover the vacant seats. Automatic matching waits for all twelve distinct members before issuing any grants. The lobby's `matched` status means all player seats are assigned. A participant may still need to connect. Spectators never consume a player seat.
+
+### Use different room sizes on one host
+
+In this mode `create` and `match` accept an optional `room`. Omit it to use all host defaults. To request a smaller room, supply `playerCount` between 2 and the host capacity. Inside this object, `minPlayers` defaults to `playerCount` and ranges from 2 through `playerCount`. Use the default `teamCount` of 0 for individual scoring, or 2 for two teams with an even number of seats and at least four players.
+
+~~~json
+{"requestId":"table-1","room":{"playerCount":6,"minPlayers":4,"teamCount":2}}
+~~~
+
+The lobby returns the effective layout in `room` on creation and admission. Changing it on a retry returns 409. The gateway reserves that exact layout on the first grant, even for an observer. Later grants verify it again. Automatic queues match all three settings. The [multiplayer tests](../../tests/lobby-multi.test.mjs) exercise separate rooms on one host, competing invitations, queue withdrawal and a 5v5 team result.
 
 ## Requests
 
@@ -40,11 +57,11 @@ Send JSON objects by POST with one `Authorization: Bearer …` header. Use the p
 | `/lobby/revokeDevice` | `{deviceId}` | A primary session removes that registration on its own account. Retries return `{ok:true}`. |
 | `/lobby/readSave` | `{slot}` | Private slot, version and saved data. |
 | `/lobby/writeSave` | `{slot, version, data}` | Replace with a JSON object or delete with explicit null. A missing field is invalid. |
-| `/lobby/create` | `{requestId}` | The owner gets `p1`, `roomId`, `joinCode`, `watchCode` and `codeExpiresAt`. |
-| `/lobby/join` | `{requestId, code}` | The first other player using the join code gets `p2`. Occupied seats cannot be taken. |
+| `/lobby/create` | `{requestId, room?}` | The owner gets `p1`, `roomId`, `joinCode`, `watchCode` and `codeExpiresAt`. |
+| `/lobby/join` | `{requestId, code}` | The next distinct player gets the first available seat. A full configurable room returns 409. The original two-player invitation keeps its 403 response. |
 | `/lobby/watch` | `{requestId, code}` | A watch code grants only the spectator role. |
-| `/lobby/match` | `{requestId}` | The first player waits as `p1`. The next distinct player gets `p2`. Repeat the original request to observe `status` changing from `waiting` to `matched`. |
-| `/lobby/cancel` | `{roomId}` | Only the owner can cancel a waiting match. A retry stays `cancelled`. Use a fresh request ID to queue again. |
+| `/lobby/match` | `{requestId, room?}` | The first player waits as `p1`. Each other player gets the lowest vacant seat. Repeat the original request to observe `status` changing from `waiting` to `matched`. |
+| `/lobby/cancel` | `{roomId}` | Withdraw your own pending match request. Others keep their seats. A retry stays `cancelled`. Use a fresh request ID after this queue fills, empties or expires. |
 | `/lobby/grant` | `{roomId}` | One member's `game`, `roomId`, `seat`, `grant` and `expiresAt`. Waiting or cancelled matchmaking entries receive no grant. |
 | `/lobby/result` | `{roomId, matchId}` | Members receive only `roomId`, `matchId`, `phase`, `winner` and decimal-string `seq`. Take the match ID from the admitted room snapshot. |
 

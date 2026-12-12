@@ -30,6 +30,9 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/client/cloud-native.mjs', 'GameServer/client/cloud-native.d.mts',
     'GameServer/client/cloud.mjs', 'GameServer/client/cloud.d.mts', 'GameServer/examples/lobby/saves.rs',
     'GameServer/examples/lobby/saves/devices.rs', 'GameServer/tests/devices.test.mjs',
+    'GameServer/docs/multiplayer.md', 'GameServer/docs/multiplayer.zh-CN.md',
+    'GameServer/tests/multiplayer.test.mjs', 'GameServer/tests/lobby-multi.test.mjs',
+    'GameServer/src/layout.rs', 'GameServer/src/seats.rs', 'GameServer/src/gateway/layouts.rs',
     'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
     'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/deploy/compose.yaml',
     'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {

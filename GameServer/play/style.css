@@ -83,6 +83,10 @@ p { color: var(--muted); }
 .game { overflow: hidden; }
 .board { background: var(--night); color: white; }
 .hud { padding: 15px 24px; border-bottom: 1px solid #ffffff20; }
+#teams { display: flex; gap: 12px; white-space: nowrap; }
+#teams span { color: #79efdf; }
+#teams span + span { color: #ffce98; }
+#teams b { color: #fff; }
 #clock { color: #79efdf; font-weight: 700; }
 #clock.urgent { color: #ffda58; }
 .scene { aspect-ratio: 2; position: relative; overflow: hidden; }
@@ -248,6 +252,27 @@ li b { margin-left: auto; font-size: 27px; font-weight: 800; }
   #choices small { font-size: 12px; }
   #hint { font-size: 14px; }
   li { font-size: 14px; }
+}
+/* Large quizzes keep numeric seat order. Alternating teams share two aligned columns. */
+#players.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.compact li {
+  flex-direction: row;
+  text-align: left;
+  justify-content: space-between;
+  padding: 6px;
+  border-radius: 9px;
+  gap: 2px;
+  font-size: 14px;
+}
+.compact li svg { display: none; }
+.compact li b { font-size: 18px; }
+.compact small { font-size: 12px; }
+.compact [data-team="teamA"] small { color: #00695f; }
+.compact [data-team="teamB"] small { color: #934604; }
+.compact [data-team="teamB"].current { background: #fff1e0; }
+@media (max-width: 560px) {
+  .hud:has(#teams:not([hidden])) { flex-wrap: wrap; gap: 6px 12px; }
+  #teams { order: 3; width: 100%; justify-content: space-around; padding-top: 5px; border-top: 1px solid #ffffff30; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }

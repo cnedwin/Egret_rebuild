@@ -5,7 +5,9 @@ const WRITE_BYTES = 16384;
 const REPLY_BYTES = 65536;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
-const seatName = seat => ['p1', 'p2', 'spectator'].includes(seat);
+// Login summaries omit the game name. The grant identifies its template.
+const seatName = (seat, game) => seat === 'p1' || seat === 'p2' || seat === 'spectator'
+  || ((game === undefined || game === 'buzzer') && typeof seat === 'string' && /^p(?:[3-9]|1[0-6])$/.test(seat));
 const deviceKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const deviceId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const expiry = value => Number.isSafeInteger(value) && value > 0;
@@ -119,14 +121,14 @@ export function createGameCloud(options) {
       || typeof request !== 'function') throw new EgretError('INVALID_CLOUD_OPTIONS');
 
   const pending = new Set();
-  let session, disposed = false, generation = 0;
+  let session, memberships, disposed = false, generation = 0;
   function check(current = generation) {
     if (disposed) throw new EgretError('CLOUD_DISPOSED');
     if (current !== generation) throw new EgretError('CLOUD_CANCELLED');
   }
   function retire() {
     const current = ++generation;
-    session = undefined;
+    session = memberships = undefined;
     for (const cancel of [...pending]) cancel(disposed ? 'CLOUD_DISPOSED' : 'CLOUD_CANCELLED');
     return current;
   }
@@ -204,14 +206,16 @@ export function createGameCloud(options) {
             || !expiry(expiresAt) || !Array.isArray(rooms) || rooms.length > 128) {
           throw new EgretError('INVALID_CLOUD_RESPONSE');
         }
-        const seen = new Set();
+        const seen = new Map();
         const summaries = rooms.map(room => {
           if (!object(room) || !identifier(room.roomId) || seen.has(room.roomId)
               || room.roomId === result.session || room.roomId === credential || !seatName(room.seat)
               || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
-          seen.add(room.roomId);
+          seen.set(room.roomId, room.seat);
           return { roomId: room.roomId, seat: room.seat, status: room.status };
         });
+        // Keep the verified seats independent of any changes to the returned summaries.
+        memberships = seen;
         session = result.session;
         return { playerId, expiresAt, rooms: summaries };
       });
@@ -261,7 +265,8 @@ export function createGameCloud(options) {
       check();
       if (!identifier(roomId)) throw new EgretError('INVALID_JOIN');
       return call('grant', session, { roomId }, generation, result => {
-        if (Object.keys(result).length !== 5 || result.roomId !== roomId || !seatName(result.seat)
+        if (Object.keys(result).length !== 5 || result.roomId !== roomId || !seatName(result.seat, result.game)
+            || (memberships.has(roomId) && memberships.get(roomId) !== result.seat)
             || !identifier(result.game) || result.game === session || !expiry(result.expiresAt)
             || typeof result.grant !== 'string' || result.grant === session
             || !/^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(result.grant)) {

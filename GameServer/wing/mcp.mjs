@@ -14,9 +14,15 @@ const templateRoot = realpathSync(fileURLToPath(new URL('../', import.meta.url))
 const name = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,47}$' };
 const uuid = { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' };
 const sourceId = { type: 'string', pattern: '^[0-9a-f]{64}$' };
+const room = {
+  playerCount: { type: 'integer', minimum: 2, maximum: 16 },
+  minPlayers: { type: 'integer', minimum: 2, maximum: 16 },
+  teamCount: { type: 'integer', minimum: 0, maximum: 2, enum: [0, 2] }
+};
 const patch = {
   type: 'object', minProperties: 1, additionalProperties: false,
   properties: {
+    ...room,
     targetScore: { type: 'integer', minimum: 1, maximum: 100 },
     questionMs: { type: 'integer', minimum: 100, maximum: 120000 },
     botDelayMs: { type: 'integer', minimum: 0, maximum: 119999 },
@@ -39,7 +45,7 @@ const project = { projectId: name };
 const tools = [
   tool('create',
     'Creates an EGS project from a template or description. Firefly Relay returns its design and generated files. A configured author model receives the description. 从模板或描述创建 EGS 工程。萤火接力返回设计选项和生成文件清单。已配置的创作模型会接收描述。',
-    { ...project, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly'] }, description: { type: 'string', maxLength: 2048 } },
+    { ...project, ...room, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly'] }, description: { type: 'string', maxLength: 2048 } },
     ['projectId']),
   tool('inspect',
     'Reads the Egret API, seat contract, editable parameters and source identity of a registered EGS project. 读取已登记工程的白鹭接口、席位契约、可调参数和源码标识。',
@@ -84,6 +90,7 @@ function validate(schema, value) {
       validate(schema.properties[key], value[key]);
     }
   } else if (schema.type === 'integer') {
+    if (schema.enum) requireThat(schema.enum.includes(value));
     requireThat(Number.isSafeInteger(value) && value >= schema.minimum && value <= schema.maximum);
   } else {
     requireThat(typeof value === schema.type);
@@ -253,11 +260,14 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
         requireThat(text && !text.startsWith('-') && !/[\0\r\n]|ticket=|bearer\s|EGS_(?:SECRET|ADMIN_KEY)/i.test(text));
         template = ['--description', text];
       }
+      for (const [key, flag] of [['playerCount', '--players'], ['minPlayers', '--min-players'], ['teamCount', '--teams']]) {
+        if (Object.hasOwn(args, key)) template.push(flag, String(args[key]));
+      }
       const result = await runEgs({ binary, project: templateRoot }, ['new', target, ...template]);
       register(projectId);
       // Include the generated module names, never the absolute project directory.
       const { game, check, design, writes } = result;
-      return { projectId, game, check, ...(design && { design, writes }) };
+      return { projectId, game, check, ...(result.room && { room: result.room }), ...(design && { design, writes }) };
     }
     const options = { binary, project: existing(projectId) };
     if (toolName === 'wing_egs_inspect') return { projectId, ...await runEgs(options, ['inspect']) };
@@ -302,7 +312,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
         const result = await runEgs(options, ['replay', join(dir, file), '--compare']);
         return { projectId, matched: true, ...result };
       } catch (error) {
-        const found = /^(View differs|Ruling differs|State differs|Rejected) at sequence (\d+)(?: for (p[1-4]|spectator))?$/.exec(error.message);
+        const found = /^(View differs|Ruling differs|State differs|Rejected) at sequence (\d+)(?: for (p(?:1[0-6]|[1-9])|spectator))?$/.exec(error.message);
         if (!found) throw error;
         return { projectId, matched: false, difference: { kind: found[1], sequence: found[2], seat: found[3] ?? null } };
       }

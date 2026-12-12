@@ -12,12 +12,18 @@ const ADMISSION_SECONDS: u64 = 120;
 
 pub(super) struct Credentials<'a> {
     pub(super) secret: &'a str,
+    pub(super) layout: Option<crate::layout::Layout>,
     pub(super) game: &'a str,
 }
 
 impl Credentials<'_> {
     fn mac(&self, domain: &str, room: &str, claims: &str) -> Hmac<Sha256> {
         let mut mac = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes()).unwrap();
+        // Legacy signatures stay byte compatible. New tickets are scoped to the configured host.
+        if let Some(layout) = self.layout {
+            mac.update(b"egs-layout-v1/");
+            mac.update(&[layout.player_count, layout.min_players, layout.team_count]);
+        }
         mac.update(format!("{domain}/{}/{room}/{claims}", self.game).as_bytes());
         mac
     }
@@ -54,7 +60,7 @@ impl Credentials<'_> {
         let mut fields = claims.split('.');
         let seat = fields.next()?;
         let expiry = fields.next()?.parse::<u64>().ok()?;
-        (valid_seat(seat) && expiry > now).then_some((seat, expiry))
+        (self.valid_seat(seat) && expiry > now).then_some((seat, expiry))
     }
 
     pub(super) fn ticket(&self, room: &str, seat: &str, expiry: u64) -> String {
@@ -67,7 +73,7 @@ impl Credentials<'_> {
     }
 
     pub(super) fn grant(&self, room: &str, seat: &str, now: u64) -> Option<Value> {
-        if !valid_id(room) || !valid_seat(seat) {
+        if !valid_id(room) || !self.valid_seat(seat) {
             return None;
         }
         let expiry = now + LOGIN_SECONDS;
@@ -86,10 +92,15 @@ impl Credentials<'_> {
         Some(json!({"game":self.game,"roomId":room,"seat":seat,
             "ticket":self.ticket(room,seat,expiry),"expiresAt":expiry}))
     }
-}
 
-fn valid_seat(seat: &str) -> bool {
-    matches!(seat, "p1" | "p2" | "spectator")
+    fn valid_seat(&self, seat: &str) -> bool {
+        seat == "spectator"
+            || self
+                .layout
+                .unwrap_or(crate::layout::LEGACY)
+                .players()
+                .contains(&seat)
+    }
 }
 
 #[cfg(test)]
@@ -100,6 +111,7 @@ mod tests {
     fn renewal_is_scoped_and_cannot_extend_the_business_login() {
         let credentials = Credentials {
             secret: "unit-test-only",
+            layout: None,
             game: "buzzer",
         };
         let login = credentials.grant("lobby", "p2", 1000).unwrap();

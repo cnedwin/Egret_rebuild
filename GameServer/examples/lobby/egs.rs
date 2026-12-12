@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Only this server-side port knows the administrator key.
+use crate::seats::Layout;
 use anyhow::{Context, Result, ensure};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::{Client, redirect::Policy};
@@ -13,6 +14,7 @@ pub struct Egs {
     address: SocketAddr,
     admin: String,
     http: Client,
+    room: Option<Layout>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -34,6 +36,7 @@ impl Egs {
         Ok(Self {
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             admin,
+            room: None,
             http: Client::builder()
                 .no_proxy()
                 .redirect(Policy::none())
@@ -42,12 +45,56 @@ impl Egs {
         })
     }
 
-    async fn login(&self, id: &str, seat: &str) -> Result<Grant> {
+    // The extra check is opt-in so a two-player deployment can still
+    // start the lobby before its gateway. Only the configured host sets limits.
+    pub async fn verify_layout(&mut self, expected: u8) -> Result<()> {
+        let response = self
+            .http
+            .get(format!("http://{}/healthz", self.address))
+            .send()
+            .await?;
+        ensure!(
+            response.status() == 200 && response.content_length().is_some_and(|n| n <= 4096),
+            "EGS health unavailable"
+        );
+        let health: Value = response.json().await?;
+        ensure!(
+            health["version"] == 1 && health["game"] == "buzzer",
+            "Expected a buzzer host"
+        );
+        let layout: Layout = serde_json::from_value(health["room"].clone())?;
+        ensure!(
+            layout.validate()?.player_count == expected,
+            "Lobby and host room settings disagree"
+        );
+        self.room = Some(layout);
+        Ok(())
+    }
+
+    pub fn layout(&self) -> Option<Layout> {
+        self.room
+    }
+
+    fn valid_winner(room: Option<Layout>, winner: &str) -> bool {
+        match room {
+            Some(layout) if layout.team_count == 2 => matches!(winner, "teamA" | "teamB"),
+            Some(layout) => layout.players().contains(&winner),
+            None => matches!(winner, "p1" | "p2" | "p3" | "p4" | "team"),
+        }
+    }
+
+    async fn login(&self, id: &str, seat: &str, room: Option<Layout>) -> Result<Grant> {
+        // The gateway reserves or verifies the same immutable layout on every
+        // grant, even if a spectator is the first member to request one.
+        let mut scope = json!({"roomId":id,"seat":seat});
+        if let Some(layout) = room {
+            scope["room"] = json!(layout);
+        }
         let reply = self
             .http
             .post(format!("http://{}/v1/grants", self.address))
             .bearer_auth(&self.admin)
-            .json(&json!({"roomId":id,"seat":seat}))
+            .json(&scope)
             .send()
             .await?;
         ensure!(
@@ -56,18 +103,21 @@ impl Egs {
         );
         let grant: Grant = reply.json().await?;
         ensure!(
-            grant.seat == seat && grant.room_id == id && !grant.game.is_empty(),
+            grant.seat == seat
+                && grant.room_id == id
+                && !grant.game.is_empty()
+                && (self.room.is_none() || grant.game == "buzzer"),
             "Grant scope"
         );
         Ok(grant)
     }
 
-    pub async fn grant(&self, id: &str, seat: &str) -> Result<Value> {
-        Ok(serde_json::to_value(self.login(id, seat).await?)?)
+    pub async fn grant(&self, id: &str, seat: &str, room: Option<Layout>) -> Result<Value> {
+        Ok(serde_json::to_value(self.login(id, seat, room).await?)?)
     }
 
-    pub async fn result(&self, id: &str) -> Result<Value> {
-        let grant = self.login(id, "spectator").await?;
+    pub async fn result(&self, id: &str, room: Option<Layout>) -> Result<Value> {
+        let grant = self.login(id, "spectator", room).await?;
         let response = self
             .http
             .post(format!("http://{}/v1/session", self.address))
@@ -110,7 +160,9 @@ impl Egs {
         ensure!(
             match phase {
                 "waiting" | "playing" => winner.is_null(),
-                "finished" => matches!(winner.as_str(), Some("p1" | "p2" | "p3" | "p4" | "team")),
+                "finished" => winner
+                    .as_str()
+                    .is_some_and(|name| Self::valid_winner(room, name)),
                 _ => false,
             },
             "Invalid result"

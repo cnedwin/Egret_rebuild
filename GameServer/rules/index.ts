@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { GameRules, Rejection, Transition, Viewer } from "./GameRules.ts";
-import { buzzerRules, isBuzzerState } from "./buzzer.ts";
+import type { BuzzerViewer, GameRules, Rejection, Transition, Viewer } from "./GameRules.ts";
+import { buzzerRules, buzzerSeats, isBuzzerState } from "./buzzer.ts";
 import type { BuzzerState, BuzzerView } from "./buzzer.ts";
 import { dribbleRules, isDribbleState } from "./dribble.ts";
 import type { DribbleState, DribbleView } from "./dribble.ts";
@@ -10,7 +10,8 @@ import { isContext, isRecord, parseInput } from "./input.ts";
 
 export type { BuzzerState, BuzzerView, DribbleState, DribbleView, FireflyState, FireflyView };
 export type {
-  BuzzerInput, DribbleInput, FireflyInput, GameRules, MatchEvent, PlayerSeat, StepContext, Transition, Viewer,
+  BuzzerInput, BuzzerSeat, BuzzerTeam, BuzzerViewer, DribbleInput, FireflyInput, GameRules, MatchEvent, PlayerSeat,
+  StepContext, Transition, Viewer,
 } from "./GameRules.ts";
 export { buzzerRules, chooseBuzzerAction } from "./buzzer.ts";
 export { dribbleRules } from "./dribble.ts";
@@ -18,10 +19,11 @@ export { fireflyRules } from "./firefly.ts";
 export { chooseFireflyAction } from "./agents/firefly.ts";
 
 type Evaluation<State, View> = Rejection | (Exclude<Transition<State>, Rejection> & {
-  readonly views: Readonly<Record<Viewer, View>>;
+  readonly views: State extends BuzzerState
+    ? Readonly<Partial<Record<BuzzerViewer, View>>> : Readonly<Record<Viewer, View>>;
 });
 
-function project<State, Input, View>(
+function project<State extends DribbleState | FireflyState, Input, View>(
   rules: GameRules<State, Input, View>,
   result: Transition<State>,
 ): Evaluation<State, View> {
@@ -39,13 +41,22 @@ export function evaluate(request: unknown):
   if (!isRecord(request)) return { error: "INVALID_INPUT" };
   const { game, state, ctx } = request;
   if (!isContext(ctx)) return { error: "INVALID_CONTEXT" };
+  if (game === "buzzer") {
+    if (state !== null && !isBuzzerState(state, ctx.config)) return { error: "INVALID_STATE" };
+    const count = state?.options.playerCount;
+    const input = count === undefined ? parseInput(request.input) : parseInput(request.input, buzzerSeats(count));
+    if ("error" in input) return input;
+    if (input.type === "move" || input.type === "light") return { error: "INVALID_INPUT" };
+    const result = buzzerRules.step(state, input, ctx);
+    if ("error" in result) return result;
+    const views: Partial<Record<BuzzerViewer, BuzzerView>> = {};
+    for (const seat of buzzerSeats(result.state.options.playerCount)) views[seat] = buzzerRules.view(result.state, seat);
+    views.spectator = buzzerRules.view(result.state, "spectator");
+    return { ...result, views };
+  }
   const input = parseInput(request.input);
   if ("error" in input) return input;
   switch (game) {
-    case "buzzer":
-      if (state !== null && !isBuzzerState(state)) return { error: "INVALID_STATE" };
-      if (input.type === "move" || input.type === "light") return { error: "INVALID_INPUT" };
-      return project(buzzerRules, buzzerRules.step(state, input, ctx));
     case "dribble":
       if (state !== null && !isDribbleState(state)) return { error: "INVALID_STATE" };
       if (input.type === "buzz" || input.type === "answer" || input.type === "bot" || input.type === "light") return { error: "INVALID_INPUT" };

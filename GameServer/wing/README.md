@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md)
 
-Use this checkout adapter to run two players and a spectator on [Wing's live stage](../../Wing/server/play-preview.mjs). The quiz adds two server bots. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Launch it from the terminal or enable the [optional Wing MCP tools](../docs/agent-workflow.md). The desktop menu stays unchanged.
+Use this checkout adapter to preview multiplayer games on [Wing's live stage](../../Wing/server/play-preview.mjs). The default quiz has two players, two server bots and a spectator. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Launch it from the terminal or enable the [optional Wing MCP tools](../docs/agent-workflow.md). The desktop menu stays unchanged.
 
 ## Play a project copy
 
@@ -22,7 +22,25 @@ node "$adapter" --project "$workdir/quiz" preview --check --record-dir "$workdir
 
 Open the returned `url` locally. Wait until both player panes are connected. The first player starts the game. Press Space or **抢答** to buzz, then choose A–D. The first player to reach the target wins. For the second example use `--template dribble` with a fresh destination. Hold the arrows or WASD to steer the ball to the gold flag. Both players' inputs count.
 
-**Treat the preview URL as a credential.** The fragment contains all three short-lived development invitations. Each page removes the fragment from its own history entry. Use the terminal link to open the page again. Keep the startup JSON, raw recordings and private paths out of public reports. Stop both loopback services with Ctrl+C. A launcher can pass `--stdio` and close stdin to stop them. The adapter uses the in-memory host with fresh tickets. Deployment secrets and database settings stay outside the preview.
+**Treat the preview URL as a credential.** The fragment contains all short-lived development invitations. Each page removes the fragment from its own history entry. Use the terminal link to open the page again. Keep the startup JSON, raw recordings and private paths out of public reports. Stop both loopback services with Ctrl+C. A launcher can pass `--stdio` and close stdin to stop them. The adapter uses the in-memory host with fresh tickets. Deployment secrets and database settings stay outside the preview.
+
+## Preview a 12-player quiz or a team match
+
+Stop the first preview with Ctrl+C. Reuse the shell variables above to create two separate copies.
+
+~~~sh
+node GameServer/wing/egs-wing.mjs new "$workdir/party" --template buzzer --players 12 --min-players 10
+node GameServer/wing/egs-wing.mjs new "$workdir/teams" --template buzzer --players 10 --teams 2
+node "$adapter" --project "$workdir/party" preview --check
+~~~
+
+- `--players` opens 2–16 playable seats on the buzzer template. Without this option, the quiz keeps two players and two server bots. Dribble and Firefly Relay keep their two-player rules.
+- `--min-players` sets the start threshold from 2 to the seat count. The default requires every seat. In the first copy, player 1 can start with 10 players connected. The host assigns bots to vacant seats at the start.
+- `--teams 2` requires an even seat count of at least four. Odd seats join team A and even seats join team B. The first team whose combined score reaches the target wins. Personal scores remain visible and each player's answer stays private. The default is individual play (`--teams 0`).
+
+Wing opens player 1, player 2 and the spectator first. Clients without a UI join the remaining seats so you can start immediately. Start as player 1, select player 12 under **其他玩家视角**, buzz, then switch away and back to answer. Each seat opens a pane only on first selection and stays connected while hidden. Use **1、2 号和观众** to return to the initial panes. To try the team match, stop the preview and run `node "$adapter" --project "$workdir/teams" preview --check`.
+
+For Wing MCP, pass `playerCount`, `minPlayers` and `teamCount` directly to `wing_egs_create`, for example `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`. To change the room, pass `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}` to `wing_egs_plan`. Use the same flat fields in `patch` for `wing_egs_fork` and supply the returned `sourceId` and a fresh `newProjectId`.
 
 ## Edit, compare and export
 
@@ -40,7 +58,7 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `new` also accepts `--description <text>` in place of `--template`. This selects a supported template and settings. Build with `--features model-http` and configure `EGS_AUTHOR_URL`, `EGS_AUTHOR_MODEL` and, when needed, `EGS_AUTHOR_KEY` only to use the optional authoring service. With this configuration the description is sent to that service. Keep credentials out of prompts.
 
-`check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and start three real sessions on the new deployment, including a reconnect. The `sessions` summary verifies a fresh connection to the same match. The check rejects known private field names even in nested projections and verifies that the spectator has no actions. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
+`check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and connect every playable seat and a spectator to the new deployment, including a reconnect. The `sessions` summary verifies a fresh connection to the same match. The check rejects known private field names even in nested projections and verifies that the spectator has no actions. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
 
 ## Play Firefly Relay
 
@@ -102,7 +120,7 @@ Use `dev` and the Wing preview for local play with fixed one-hour tickets. Neith
 | Browser or native client | Before opening each socket, send `POST /v1/session` over HTTPS with `Authorization: Bearer <grant>`, no body and no query string. | Check `{roomId, game, seat, ticket, expiresAt}` against the authorized session. Each request issues a fresh ticket valid for at most 120 seconds, capped by the grant expiry. |
 | Client SDK | Open `/v1/socket` over WSS and send only the ticket as the credential in the join frame. | EGS verifies the ticket on admission and sends the seat's view. No periodic exchange is necessary while connected. |
 
-Use one Authorization header per request. Both endpoints return `Cache-Control: no-store`. Expiry times are Unix seconds on the server clock. Room IDs contain 1–64 ASCII letters, digits, underscores or hyphens. Allowed seats are `p1`, `p2` and `spectator`. The application owns account login and seat assignment. Use trusted service configuration for both URLs. Keep grants in memory and out of URLs and logs. The separate admin endpoint `POST /v1/rooms` returns all three invitations. Keep that response on the backend. A grant needs no prior call to that endpoint.
+Use one Authorization header per request. Both endpoints return `Cache-Control: no-store`. Expiry times are Unix seconds on the server clock. Room IDs contain 1–64 ASCII letters, digits, underscores or hyphens. Allowed seats are `p1` through `pN` for the configured player count N, plus `spectator`. The default is `p1`, `p2` and `spectator`. The application owns account login and seat assignment. Use trusted service configuration for both URLs. Keep grants in memory and out of URLs and logs. The separate admin endpoint `POST /v1/rooms` returns all room invitations. Keep that response on the backend. A grant needs no prior call to that endpoint.
 
 ## Use the SDK without Wing
 
@@ -162,4 +180,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all three templates on local services, including the three Egret canvases, reconnection and focus switching. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.
+The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all three templates on local services, including the three Egret canvases, reconnection and focus switching. The 12-player quiz checks switching away from player 12 during a buzz, returning to answer and keeping the choice private from the spectator. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.

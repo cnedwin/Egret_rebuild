@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { createWingStage } from './stage.mjs';
+import { createGameClient, RoomEvent } from '../client/index.mjs';
 
 // A preview never inherits deployment credentials or a production database.
 export function localEnvironment() {
@@ -50,14 +51,38 @@ export async function startLocalGame({ binary, project, origin, recordDir }) {
   }
 }
 
+// Keep unselected seats connected without loading a browser renderer for every player.
+// The first visit from Wing takes the seat through the ordinary, authenticated replacement path.
+async function holdSeats({ links, port, roomId, game, tickets }) {
+  const seats = Object.keys(links).filter(seat => !['p1', 'p2', 'spectator'].includes(seat));
+  if (!seats.length) return;
+  const client = createGameClient({ url: 'ws://127.0.0.1:' + port + '/v1/socket' });
+  try {
+    await Promise.all(seats.map(async seat => {
+      const room = await client.joinRoom({ roomId, game, ticket: tickets[seat] });
+      if (room.snapshot.seat !== seat) throw new Error('Unexpected preview seat');
+      room.on(RoomEvent.ERROR, event => {
+        if (event.payload.code === 'SESSION_REPLACED') room.dispose();
+      });
+    }));
+    return client;
+  } catch (error) {
+    client.dispose();
+    throw error;
+  }
+}
+
 /** Two independent loopback servers. Only this stage origin can frame the host for the lifetime of the preview. */
 export async function createWingPreview(options) {
   const stage = await createWingStage(options.onlineChecks);
-  let game;
+  let game, holders;
   try {
     game = await startLocalGame({ ...options, origin: stage.origin });
     const url = stage.invite(game.room.links);
-    const closed = game.closed.finally(() => stage.dispose());
+    holders = await holdSeats(game.room);
+    const closed = game.closed.finally(async () => {
+      try { holders?.dispose(); } finally { await stage.dispose(); }
+    });
     return {
       url, closed,
       async dispose() { await game.dispose(); await closed; }

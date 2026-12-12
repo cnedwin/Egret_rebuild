@@ -2,7 +2,7 @@
 
 English | [简体中文](dependencies.zh-CN.md) · [Project](../README.md) · [Models and WebAssembly](compute-and-models.md)
 
-**Source review on 12 December 2026.** The two first-party crates are `egret-game-server` 0.1.0 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules have no npm dependencies. [Nakama v3.42.0](nakama.md) is an architecture reference, outside both dependency graphs.
+**Source review on 12 December 2026.** The two first-party crates are `egret-game-server` 0.1.0 and `egret-dribble-compute` 0.1.0, both Apache-2.0 with Cargo publishing disabled. Each has its own lockfile. The TypeScript rules have no npm dependencies.
 
 ## Rust packages
 

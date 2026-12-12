@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/src/gateway/layouts.rs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (layouts.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/layout.rs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (layout.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/seats.rs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (seats.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/lobby-multi.test.mjs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (lobby-multi.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/multiplayer.test.mjs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (multiplayer.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/tests/multi-stage.test.mjs",
+      "originRole": "First-party Egret Game Server multiplayer rooms (multi-stage.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

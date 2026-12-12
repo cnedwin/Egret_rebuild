@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { binary, connect, request, startService } from './support.mjs';
+
+const database = process.env.EGS_TEST_DATABASE_URL;
+const key = () => randomBytes(32).toString('hex');
+const options = ['--players', '16'];
+const game = 'buzzer';
+const layout = { playerCount: 12, minPlayers: 2, teamCount: 2 };
+
+async function post(host, action, data, expected = 200) {
+  const res = await fetch(host.url + '/v1/' + action, {
+    method: 'POST', headers: { authorization: 'Bearer ' + host.admin, 'content-type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  const text = await res.text();
+  assert.ok([expected].flat().includes(res.status), action + ' returned ' + res.status);
+  if (res.status !== 200) {
+    assert.equal(text, '');
+    return res.status;
+  }
+  return JSON.parse(text);
+}
+
+function temporary(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'egs-seats-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+function cli(args, env = {}) {
+  return JSON.parse(execFileSync(binary, args, {
+    timeout: 20000, stdio: 'pipe', env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env }
+  }));
+}
+
+test('template settings, simulations, recordings and seat hashes agree', { timeout: 40000 }, t => {
+  const root = temporary(t), project = join(root, 'project'), record = join(root, 'game.egs');
+  const args = ['--project', project];
+  const created = cli(['new', project, '--template', game, ...options, '--min-players', '8', '--teams', '2']);
+  assert.deepEqual(created.room, { playerCount: 16, minPlayers: 8, teamCount: 2 });
+  assert.deepEqual(cli([...args, 'test', '--games', '2']).wins, { teamA: 1, teamB: 1 });
+  cli([...args, 'test', '--record', record]);
+  assert.equal(cli([...args, 'replay', record]).winner, 'teamA');
+  const rows = readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(Object.keys(rows[1].views).length, 17);
+  rows[1].views.p16 = '0'.repeat(64);
+  const changed = join(root, 'changed.egs');
+  writeFileSync(changed, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  assert.throws(() => cli([...args, 'replay', changed]), /View differs at sequence 1 for p16/);
+  for (const flags of [['--players', '17'], ['--players', '1'], ['--players', '5', '--teams', '2'],
+    ['--game', 'dribble', '--players', '10'], ['--min-players', '3']]) {
+    assert.throws(() => cli(['test', ...flags]));
+  }
+});
+
+test('one deployment isolates room sizes and pins the first valid allocation', { timeout: 25000 }, async t => {
+  const secret = key();
+  const host = await startService(t, game, secret, {}, options);
+  const roomId = randomUUID();
+  for (const room of [null, {}, { playerCount: 17 }, { playerCount: 10, minPlayers: null },
+    { playerCount: 5, teamCount: 2 }, { playerCount: 5, minPlayers: 6 }, { playerCount: 3, extra: true }]) {
+    await post(host, 'rooms', { roomId, room }, 400);
+  }
+  await post(host, 'grants', { roomId, seat: 'p12', room: { playerCount: 4 } }, 400);
+  const created = await post(host, 'rooms', { roomId, room: layout });
+  assert.deepEqual(created.room, layout);
+  assert.equal(Object.keys(created.tickets).length, 13);
+  assert.ok(!('p13' in created.tickets));
+  await post(host, 'rooms', { roomId, room: { playerCount: 4 } }, 409);
+  assert.deepEqual((await post(host, 'rooms', { roomId })).room, layout);
+  await post(host, 'grants', { roomId, seat: 'p13' }, 400);
+  const other = await post(host, 'rooms', { roomId: randomUUID(), room: { playerCount: 4 } });
+  assert.equal(Object.keys(other.tickets).length, 5);
+  const run = { ...created, url: host.url };
+  const first = await connect(t, run, 'p1');
+  const denied = await first.send(request(first, 'start'));
+  assert.equal(denied.error, 'NEED_PLAYERS');
+  const last = await connect(t, run, 'p12');
+  const seq = first.current.seq;
+  assert.equal((await first.send(request(first, 'start', { wrong: 1 }))).accepted, false);
+  assert.equal(first.current.seq, seq);
+  assert.deepEqual(first.current.view.bots, []);
+  assert.ok((await first.send(request(first, 'start'))).accepted);
+  await last.until(frame => frame.view.phase === 'playing');
+  assert.equal(last.current.view.bots.length, 10);
+  const member = await connect(t, run, 'p10');
+  assert.ok(!member.current.view.bots.includes('p10'));
+  assert.equal(member.current.view.teams.p10, 'teamB');
+  assert.equal(member.current.view.teams.p1, 'teamA');
+  const old = await startService(t, game, secret);
+  await post(old, 'rooms', { roomId, room: layout }, 400);
+  const cross = await connect(t, { ...run, url: old.url }, 'p1');
+  assert.equal(cross.current.error, 'INVALID_TICKET');
+});
+
+test('a replacement node restores seat twelve, its original receipt and the committed team layout',
+  { timeout: 40000, skip: !database && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+    const address = new URL(database);
+    assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+    const secret = key(), roomId = randomUUID(), root = temporary(t);
+    const boot = id => startService(t, game, secret, { EGS_DATABASE_URL: database },
+      ['--players', id === 'first' ? '16' : '12', '--node-id', id]);
+    const a = await boot('first'), b = await boot('second');
+    const race = randomUUID();
+    const contenders = await Promise.all([a, b].map((host, i) => post(host, 'rooms',
+      { roomId: race, room: { playerCount: 6 + i } }, [200, 409])));
+    assert.equal(contenders.filter(r => r === 409).length, 1);
+    const defaults = await post(b, 'rooms', { roomId: randomUUID() });
+    const shared = await post(a, 'rooms', { roomId: defaults.roomId });
+    const delegated = await connect(t, { ...defaults, url: a.url }, 'p12');
+    assert.equal(delegated.current.seat, 'p12');
+    assert.deepEqual(defaults.room, shared.room);
+    cli(['export-replay', '--room-id', defaults.roomId, '--output', join(root, 'default.egs')],
+      { EGS_DATABASE_URL: database });
+    const created = await post(a, 'rooms', { roomId, room: layout });
+    const before = { ...created, url: a.url };
+    const first = await connect(t, before, 'p1');
+    const last = await connect(t, before, 'p12');
+    assert.ok((await first.send(request(first, 'start'))).accepted);
+    await last.until(frame => frame.view.phase === 'playing');
+    const buzz = request(last, 'buzz');
+    const receipt = await last.send(buzz);
+    assert.ok(receipt.accepted);
+    a.child.kill('SIGKILL');
+    await a.exit;
+    await wait(4350);
+    const reopened = await post(b, 'rooms', { roomId });
+    assert.deepEqual(reopened.room, layout);
+    await post(b, 'grants', { roomId, seat: 'p16' }, 400);
+    const restored = await connect(t, { ...created, url: b.url }, 'p12');
+    assert.equal(restored.current.matchId, buzz.matchId);
+    assert.notEqual(restored.current.epoch, buzz.epoch);
+    assert.equal(restored.current.view.holder, 'p12');
+    assert.deepEqual(await restored.send(buzz), receipt);
+    const { question, choices } = restored.current.view;
+    const choice = choices.indexOf(question.match(/\d+/g).map(Number).reduce((a, b) => a + b));
+    assert.ok((await restored.send(request(restored, 'answer', { choice }))).accepted);
+    assert.deepEqual(restored.current.view.teamScores, { teamA: 0, teamB: 1 });
+    const file = join(root, 'after.egs');
+    cli(['export-replay', '--room-id', roomId, '--output', file], { EGS_DATABASE_URL: database });
+    const lines = readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(lines[0].settings.config.playerCount, 12);
+    assert.equal(lines.filter(r => r.input?.type === 'buzz' && r.input.seat === 'p12').length, 1);
+    assert.ok(lines.at(-1).views.p12);
+  });

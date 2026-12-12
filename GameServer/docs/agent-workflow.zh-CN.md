@@ -96,22 +96,22 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 ## 使用 RSDK 网络层
 
-[原生抢答示例](../native/game.mjs)绘制四条分数条，提供四个触摸区域。先完成业务登录，再启动场景。接入应用提供同步函数 `globalThis.takeGameLogin()`，从内存返回席位 `p1` 的 `{roomId, grant}`。示例约定应用已取得该席位的授权。打包时启用网络能力，并在代码和[第 2 版网络配置](../native/network-profile.json)中同时替换两处示例来源。网络提供方须支持带授权头的 HTTPS POST，并在 WSS 连接时拒绝重定向。
+[原生抢答示例](../native/game.mjs)根据玩家人数调整计分条，组队模式还显示各队总分。四个答题触摸区域的位置保持不变。先完成业务登录，再启动场景。接入应用提供同步函数 `globalThis.takeGameLogin()`，从内存返回 `{roomId, grant, seat}`。传入授权对应的席位，例如 `p10`。省略 `seat` 时沿用默认值 `p1`。打包时启用网络能力，并在代码和[第 2 版网络配置](../native/network-profile.json)中同时替换两处示例来源。网络提供方须支持带授权头的 HTTPS POST，并在 WSS 连接时拒绝重定向。
 
 下例假定已取得白鹭作用域 `scope` 和 RSDK 服务 `services`。启动期间的取消与收尾逻辑见完整示例。
 
-同一入口也可在启用[云存档](../examples/lobby/README.zh-CN.md#云存档)时提供 `{roomId, credential}`。原生抢答示例通过 `createNativeGameCloud` 和打包时配置的网络登录，从 0 号槽读取 `theme`，取得抢答房主授权，退出大厅会话后入房。`星光🌌` 主题会改变首帧背景色。不会从玩家数据恢复分数。可信凭据由应用保管。打包测试使用受控消息接口，不涉及物理设备。
+同一入口也可在启用[云存档](../examples/lobby/README.zh-CN.md#云存档)时提供 `{roomId, credential}`。原生抢答示例通过 `createNativeGameCloud` 和打包时配置的网络登录，从 0 号槽读取 `theme`，取得该玩家在当前房间的授权，退出大厅会话后按授权中的席位入房。`星光🌌` 主题会改变首帧背景色。不会从玩家数据恢复分数。可信凭据由应用保管。打包测试使用受控消息接口，不涉及物理设备。
 
 ~~~js
 import { createPlayerNetwork } from '@egret/native-player-network';
 import { createNativeGameTicketProvider, createNativeGameTransport } from './client/native.mjs';
 import { createGameClient } from './client/index.mjs';
 
-const { roomId, grant } = globalThis.takeGameLogin();
+const { roomId, grant, seat = 'p1' } = globalThis.takeGameLogin();
 const network = createPlayerNetwork(services.host);
 const game = 'buzzer';
 const getTicket = createNativeGameTicketProvider(network, {
-  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat: 'p1'
+  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat
 });
 const transport = await createNativeGameTransport(network, 'wss://game.example.invalid/v1/socket');
 const client = scope.use(createGameClient(transport));

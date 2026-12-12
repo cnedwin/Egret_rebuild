@@ -90,6 +90,49 @@ impl Cluster {
         .context("room storage timed out")?
     }
 
+    // The first allocator wins even when two nodes create the same room.
+    // Layout and build are committed together before any invitations leave.
+    pub async fn layout(
+        &self,
+        room: &str,
+        create: Option<(&str, crate::seats::Layout)>,
+    ) -> Result<Option<crate::seats::Layout>> {
+        self.run(async |client| {
+            let tx = client.transaction().await?;
+            if let Some((build, layout)) = create {
+                let count = tx
+                    .execute(
+                        "INSERT INTO egs_rooms(room_id,build_hash,owner) VALUES ($1,$2,$3)
+                    ON CONFLICT(room_id) DO NOTHING",
+                        &[&room, &build, &self.node],
+                    )
+                    .await?;
+                if count == 1 {
+                    tx.execute(
+                        "INSERT INTO egs_room_layouts(room_id,layout) VALUES ($1,$2)",
+                        &[&room, &serde_json::to_value(layout)?],
+                    )
+                    .await?;
+                    tx.commit().await?;
+                    return Ok(Some(layout));
+                }
+            }
+            let row = tx
+                .query_opt(
+                    "SELECT layout FROM egs_room_layouts WHERE room_id=$1",
+                    &[&room],
+                )
+                .await?;
+            tx.commit().await?;
+            row.map(|r| {
+                serde_json::from_value::<crate::seats::Layout>(r.try_get::<_, Value>(0)?)?
+                    .validate()
+            })
+            .transpose()
+        })
+        .await
+    }
+
     pub async fn owner(&self, room: &str) -> Result<Option<String>> {
         self.run(async |client| {
             let row = client

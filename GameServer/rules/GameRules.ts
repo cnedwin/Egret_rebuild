@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /** One trusted, ordered input produces a candidate. The room owner alone can commit it. */
-export interface GameRules<State, Input, View> {
+export interface GameRules<State, Input, View, Audience extends string = Viewer> {
   readonly step: (state: Readonly<State> | null, input: Input, ctx: StepContext) => Transition<State>;
-  readonly view: (state: Readonly<State>, seat: Viewer) => View;
+  readonly view: (state: Readonly<State>, seat: Audience) => View;
 }
 
 export type HumanSeat = "p1" | "p2";
 export type PlayerSeat = HumanSeat | "p3" | "p4";
 export type Viewer = PlayerSeat | "spectator";
+export type BuzzerSeat = PlayerSeat | "p5" | "p6" | "p7" | "p8" | "p9" | "p10" |
+  "p11" | "p12" | "p13" | "p14" | "p15" | "p16";
+export type BuzzerTeam = "teamA" | "teamB";
+export type BuzzerViewer = BuzzerSeat | "spectator";
 export type Phase = "waiting" | "playing" | "finished";
 export type Winner = PlayerSeat | "team";
 
@@ -24,25 +28,25 @@ export interface Point {
   readonly y: number;
 }
 
-export type ControlInput = {
+export type ControlInput<S extends BuzzerSeat = HumanSeat> = {
   readonly seat: "system";
   readonly type: "control";
-  readonly payload: { readonly seat: HumanSeat; readonly bot: boolean };
+  readonly payload: { readonly seat: S; readonly bot: boolean };
 };
 
-export type RoomInput =
+export type RoomInput<S extends BuzzerSeat = HumanSeat> =
   | { readonly type: "init"; readonly seat: "system" }
   | { readonly type: "tick"; readonly seat: "system" }
   | { readonly type: "start"; readonly seat: "p1" }
-  | ControlInput;
+  | ControlInput<S>;
 
-export type BuzzerInput =
-  | RoomInput
+export type BuzzerInput<S extends BuzzerSeat = BuzzerSeat> =
+  | RoomInput<S>
   | { readonly seat: "system"; readonly type: "bot"; readonly payload:
-      | { readonly seat: HumanSeat; readonly type: "buzz" }
-      | { readonly seat: HumanSeat; readonly type: "answer"; readonly choice: number } }
-  | { readonly type: "buzz"; readonly seat: PlayerSeat }
-  | { readonly type: "answer"; readonly seat: PlayerSeat; readonly payload: { readonly choice: number } };
+      | { readonly seat: S; readonly type: "buzz" }
+      | { readonly seat: S; readonly type: "answer"; readonly choice: number } }
+  | { readonly type: "buzz"; readonly seat: BuzzerSeat }
+  | { readonly type: "answer"; readonly seat: BuzzerSeat; readonly payload: { readonly choice: number } };
 
 export type DribbleInput =
   | RoomInput
@@ -52,16 +56,16 @@ export type FireflyInput =
   | RoomInput
   | { readonly type: "light"; readonly seat: HumanSeat; readonly payload: { readonly count: number } };
 
-export interface MatchState {
+export interface MatchState<S extends string = PlayerSeat, W extends string = Winner> {
   readonly game: "buzzer" | "dribble" | "firefly";
   readonly phase: Phase;
   readonly nowMs: number;
-  readonly bots: readonly PlayerSeat[];
-  readonly winner: Winner | null;
+  readonly bots: readonly S[];
+  readonly winner: W | null;
 }
 
-export interface MatchView extends MatchState {
-  readonly seat: Viewer;
+export interface MatchView<S extends string = PlayerSeat, W extends string = Winner> extends MatchState<S, W> {
+  readonly seat: S | "spectator";
   readonly actions: readonly string[];
 }
 
@@ -75,9 +79,9 @@ export interface Rejection {
   readonly error: RuleError;
 }
 
-export interface MatchEvent {
+export interface MatchEvent<S extends string = PlayerSeat> {
   readonly type: string;
-  readonly seat?: PlayerSeat;
+  readonly seat?: S;
   readonly round?: number;
   readonly tick?: number;
   readonly bot?: boolean;
@@ -85,6 +89,6 @@ export interface MatchEvent {
 
 export type Transition<State> = Rejection | {
   readonly state: State;
-  readonly events: readonly MatchEvent[];
-  readonly winner?: Winner;
+  readonly events: readonly MatchEvent<State extends MatchState<infer S, string> ? S : PlayerSeat>[];
+  readonly winner?: State extends MatchState<string, infer W> ? W : Winner;
 };

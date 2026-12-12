@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Admission binds every socket to one signed seat before locating the room.
 mod credentials;
+mod layouts;
+use crate::layout::{LEGACY, Layout};
 
 use crate::{
     Game,
@@ -60,8 +62,8 @@ pub struct Listen {
     /// Permit one local Wing stage to embed the playtest.
     #[arg(long)]
     wing_origin: Option<String>,
-    #[arg(long, default_value_t = 2)]
-    players: u8,
+    #[command(flatten)]
+    room: crate::layout::Options,
     #[arg(long)]
     bots: Option<u8>,
     #[arg(long, default_value_t = 1)]
@@ -78,22 +80,30 @@ struct Gateway {
     capacity: Arc<Semaphore>,
     assets: std::collections::BTreeMap<String, Bytes>,
     policy: String,
+    layout: Option<Layout>,
+    rooms: Mutex<HashMap<String, Layout>>,
 }
 impl Gateway {
-    fn credentials(&self) -> Credentials<'_> {
+    fn credentials(&self, layout: Option<Layout>) -> Credentials<'_> {
         Credentials {
             secret: &self.secret,
+            layout,
             game: &self.hub.settings.game,
         }
     }
 
-    fn issue(&self, id: &str) -> Value {
+    fn issue(&self, id: &str, layout: Option<Layout>) -> Value {
         let mut tickets = json!({});
         let expiry = now_seconds() + LOGIN_SECONDS;
-        for seat in ["p1", "p2", "spectator"] {
-            tickets[seat] = self.credentials().ticket(id, seat, expiry).into();
+        for seat in layout.unwrap_or(LEGACY).invitations() {
+            tickets[seat] = self.credentials(layout).ticket(id, seat, expiry).into();
         }
-        json!({"roomId":id,"game":self.hub.settings.game,"tickets":tickets,"port":self.port})
+        let mut result =
+            json!({"roomId":id,"game":self.hub.settings.game,"tickets":tickets,"port":self.port});
+        if let Some(layout) = layout {
+            result["room"] = json!(layout);
+        }
+        result
     }
 }
 
@@ -104,20 +114,26 @@ fn now_seconds() -> u64 {
 type Shared = Arc<Gateway>;
 
 async fn health(State(app): State<Shared>) -> Json<Value> {
-    Json(
-        json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node}),
-    )
+    let mut reply = json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node});
+    if let Some(layout) = app.layout {
+        reply["room"] = json!(layout);
+    }
+    Json(reply)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
     room_id: String,
+    #[serde(default, deserialize_with = "layouts::provided")]
+    room: Option<layouts::Request>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Grant {
     room_id: String,
     seat: String,
+    #[serde(default, deserialize_with = "layouts::provided")]
+    room: Option<layouts::Request>,
 }
 
 async fn no_store(mut response: Response) -> Response {
@@ -145,7 +161,7 @@ async fn admin_body<T: serde::de::DeserializeOwned>(
 ) -> Result<T, StatusCode> {
     let actual = bearer(request.headers())?;
     let expected = app.admin.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
-    if !app.credentials().admin_matches(expected, actual) {
+    if !app.credentials(None).admin_matches(expected, actual) {
         return Err(StatusCode::UNAUTHORIZED);
     }
     let bytes = timeout(DEADLINE, to_bytes(request.into_body(), 1024))
@@ -156,19 +172,39 @@ async fn admin_body<T: serde::de::DeserializeOwned>(
 }
 
 async fn create(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
-    let Create { room_id } = admin_body(&app, request).await?;
+    let Create { room_id, room } = admin_body(&app, request).await?;
     if !valid_id(&room_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    Ok(Json(app.issue(&room_id)))
+    let layout = app.reserve(&room_id, room).await?;
+    Ok(Json(app.issue(&room_id, layout)))
 }
 
 async fn grant(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
     if request.uri().query().is_some() {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let Grant { room_id, seat } = admin_body(&app, request).await?;
-    app.credentials()
+    let Grant {
+        room_id,
+        seat,
+        room,
+    } = admin_body(&app, request).await?;
+    if !valid_id(&room_id)
+        || !app
+            .layout
+            .unwrap_or(LEGACY)
+            .invitations()
+            .any(|p| p == seat)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if let Some(request) = &room
+        && !request.admits(&seat)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let layout = app.reserve(&room_id, room).await?;
+    app.credentials(layout)
         .grant(&room_id, &seat, now_seconds())
         .map(Json)
         .ok_or(StatusCode::BAD_REQUEST)
@@ -188,7 +224,19 @@ async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Va
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    app.credentials()
+    let id = credential
+        .split_once('.')
+        .map(|(id, _)| id)
+        .filter(|id| valid_id(id))
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let layout = app.allocated(id).await.map_err(|error| {
+        if error == "ROOM_UNAVAILABLE" {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            StatusCode::UNAUTHORIZED
+        }
+    })?;
+    app.credentials(layout)
         .exchange(credential, now_seconds())
         .map(Json)
         .ok_or(StatusCode::UNAUTHORIZED)
@@ -282,8 +330,9 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     {
         return Err("INVALID_JOIN");
     }
+    let layout = app.allocated(id).await?;
     let seat = app
-        .credentials()
+        .credentials(layout)
         .admit(id, &join.ticket, now_seconds())
         .ok_or("INVALID_TICKET")?;
     if let Some(db) = &app.hub.database
@@ -300,7 +349,19 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                 .map_err(|_| "ROOM_UNAVAILABLE");
         }
     }
-    let inbox = app.hub.enter(id).await.ok_or("ROOM_UNAVAILABLE")?;
+    let settings = match layout {
+        Some(room) => app
+            .hub
+            .settings
+            .with_layout(room)
+            .map_err(|_| "ROOM_UNAVAILABLE")?,
+        None => app.hub.settings.clone(),
+    };
+    let inbox = app
+        .hub
+        .enter(id, settings)
+        .await
+        .ok_or("ROOM_UNAVAILABLE")?;
     let (output, mut rx) = mpsc::channel(32);
     let connection = rand::random();
     inbox
@@ -388,10 +449,20 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         );
     }
     let settings = args.options.settings(root, &rules)?;
-    let bots = u8::try_from(settings.profile()?.bots.len())?;
+    let settings = if args.room.legacy(&settings, args.bots)? {
+        settings
+    } else {
+        args.room.configure(settings)?
+    };
+    let layout = settings.layout()?;
+    let bots = if layout.is_some() {
+        0
+    } else {
+        u8::try_from(settings.profile()?.bots.len())?
+    };
     ensure!(
-        args.players == 2 && args.spectators == 1 && args.bots.unwrap_or(bots) == bots,
-        "The selected template supports two players, {bots} bots and one spectator invitation"
+        args.spectators == 1 && args.bots.unwrap_or(bots) == bots,
+        "Expected {bots} fixed bots and one spectator invitation. Use --min-players to fill vacant seats"
     );
     let ancestor = args.wing_origin.as_deref().unwrap_or("'none'");
     if args.wing_origin.is_some() {
@@ -483,11 +554,23 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         peers,
         capacity: Arc::new(Semaphore::new(512)),
         policy,
+        layout,
+        rooms: Mutex::default(),
         assets,
     });
     if dev {
-        let mut issued = app.issue(&args.room_id);
-        for seat in ["p1", "p2", "spectator"] {
+        if layout.is_some() {
+            let stored = app
+                .reserve(&args.room_id, None)
+                .await
+                .map_err(|_| anyhow::anyhow!("Cannot reserve preview room"))?;
+            ensure!(
+                stored == layout,
+                "Preview layout does not match the reserved room"
+            );
+        }
+        let mut issued = app.issue(&args.room_id, layout);
+        for seat in layout.unwrap_or(LEGACY).invitations() {
             let ticket = issued["tickets"][seat].as_str().unwrap();
             issued["links"][seat] = format!(
                 "http://{address}/?roomId={}&game={}#ticket={ticket}",

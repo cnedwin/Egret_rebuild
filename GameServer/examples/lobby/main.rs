@@ -5,6 +5,9 @@ mod egs;
 #[cfg(feature = "model-http")]
 mod saves;
 #[cfg(feature = "model-http")]
+#[path = "../../src/seats.rs"]
+mod seats;
+#[cfg(feature = "model-http")]
 mod service;
 #[cfg(feature = "model-http")]
 mod state;

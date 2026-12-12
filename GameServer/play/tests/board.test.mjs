@@ -95,3 +95,11 @@ test('Firefly Relay hints follow the permitted counts and the server winner in r
   assert.match(hint(end.p2), /恭喜/);
   assert.match(hint(end.spectator), /2 号玩家赢/);
 });
+
+test('the result identifies the winning team for players on both sides and for observers', () => {
+  const view = { phase: 'finished', winner: 'teamB', teams: { p1: 'teamA', p10: 'teamB' } };
+  assert.match(hint({ ...view, seat: 'p10' }), /你所在的 B 队/);
+  assert.equal(hint({ ...view, seat: 'p1' }), 'B 队赢下本局');
+  assert.equal(hint({ ...view, seat: 'spectator' }), 'B 队赢下本局');
+  assert.equal(hint({ phase: 'finished', winner: 'p12', seat: 'p1' }), '12 号玩家赢下本局');
+});

@@ -10,7 +10,6 @@ use tokio::{
     time::timeout,
 };
 
-pub const SEATS: [&str; 5] = ["p1", "p2", "p3", "p4", "spectator"];
 pub const LIMIT: usize = 256 * 1024;
 
 pub fn digest(bytes: impl AsRef<[u8]>) -> String {
@@ -153,6 +152,7 @@ impl Settings {
             crate::games::find(game).is_some() && config.is_object(),
             "Invalid game/config"
         );
+        crate::layout::Layout::parse(game, &config)?;
         Ok(Self {
             game: game.into(),
             seed,
@@ -214,14 +214,15 @@ impl Worker {
             frame.events.is_array() && frame.state.is_object(),
             "Invalid transition"
         );
+        let layout = settings.layout()?;
         ensure!(
             frame
                 .views
                 .as_object()
-                .is_some_and(|v| v.len() == SEATS.len()),
+                .is_some_and(|v| v.len() == crate::layout::projections(layout).count()),
             "Invalid recipients"
         );
-        for seat in SEATS {
+        for seat in crate::layout::projections(layout) {
             let view = &frame.views[seat];
             ensure!(
                 view["seat"] == seat && view["game"] == settings.game && view["actions"].is_array(),
@@ -236,6 +237,18 @@ impl Worker {
             frame.views["spectator"]["actions"] == json!([]),
             "Writable spectator"
         );
+        if let Some(layout) = layout
+            && let Some(winner) = frame.winner.as_deref()
+        {
+            ensure!(
+                if layout.team_count == 2 {
+                    matches!(winner, "teamA" | "teamB")
+                } else {
+                    layout.players().contains(&winner)
+                },
+                "Winner outside room"
+            );
+        }
         Ok(Ok(frame))
     }
 }

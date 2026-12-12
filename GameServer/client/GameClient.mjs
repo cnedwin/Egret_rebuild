@@ -79,6 +79,7 @@ function checkOutbound(data) {
 
 function validProjection({ seat, game, view }) {
   if (!object(view) || !text(seat) || !text(game)) return false;
+  if (['buzzer', 'dribble', 'firefly'].includes(game) && !ticketSeat(game, seat)) return false;
   if (view.seat !== undefined && seat !== view.seat) return false;
   if (view.game !== undefined && game !== view.game) return false;
   const turn = game === 'buzzer' ? view.round : game === 'dribble' ? view.tick : view.round ?? view.tick ?? 0;
@@ -97,6 +98,13 @@ function decode(data) {
       && (frame.accepted || (text(frame.error) && ERROR_CODE.test(frame.error)))) return Object.freeze(frame);
   if (frame.serverNowMs !== undefined && (!Number.isSafeInteger(frame.serverNowMs) || frame.serverNowMs < 0)) return;
   if (frame.type === 'view' && text(frame.matchId) && validProjection(frame)) return freezeFrame(frame);
+}
+
+// Numbered seats above p2 are admitted only by configurable quiz rooms.
+// The server verifies that the seat is allocated and within that room's actual capacity.
+function ticketSeat(game, seat) {
+  return seat === 'spectator' || seat === 'p1' || seat === 'p2'
+    || (game === 'buzzer' && text(seat) && /^p(?:[3-9]|1[0-6])$/.test(seat));
 }
 
 const bearer = value => text(value) && /^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(value);
@@ -119,7 +127,7 @@ async function exchangeTicket(url, grant, signal) {
 export function createGameTicketProvider({ url, roomId, game, seat, grant, request = exchangeTicket }) {
   if (!endpoint(url, 'https', 'session')
       || !text(roomId) || !COMMAND_ID.test(roomId) || !text(game) || !COMMAND_ID.test(game)
-      || !['p1', 'p2', 'spectator'].includes(seat) || !bearer(grant) || typeof request !== 'function') {
+      || !ticketSeat(game, seat) || !bearer(grant) || typeof request !== 'function') {
     throw new EgretError('INVALID_SESSION');
   }
   return async signal => {

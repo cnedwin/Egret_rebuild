@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Business membership is independent of socket ownership, tickets and connections.
+use crate::seats::{Layout, PLAYERS};
 use axum::http::StatusCode as Status;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
@@ -12,14 +13,17 @@ const ROOM: u64 = 3600;
 
 #[derive(PartialEq)]
 pub enum Action {
-    Create,
-    Match,
+    Create(Option<Layout>),
+    Match(Option<Layout>),
     Join(String),
     Watch(String),
 }
 
 struct Room {
     created: u64,
+    creator: String,
+    layout: Option<Layout>,
+    withdrawn: HashMap<String, &'static str>,
     join: Option<String>,
     watch: String,
     members: HashMap<String, &'static str>,
@@ -28,28 +32,38 @@ struct Room {
 }
 
 impl Room {
-    fn paired(&self) -> bool {
-        self.members.values().any(|&seat| seat == "p2")
+    fn vacancy(&self) -> Option<&'static str> {
+        self.layout
+            .map_or(&PLAYERS[..2], Layout::players)
+            .iter()
+            .copied()
+            .find(|seat| !self.members.values().any(|taken| taken == seat))
     }
 
     fn queued(&self) -> bool {
-        self.join.is_none() && !self.cancelled && !self.paired()
+        self.join.is_none() && !self.cancelled && self.vacancy().is_some()
     }
 
     fn describe(&self, room: &str, player: &str, now: u64) -> Value {
+        if let Some(seat) = self.withdrawn.get(player) {
+            return json!({"roomId":room, "seat":seat, "status":"cancelled"});
+        }
         let seat = self.members[player];
         let status = if self.cancelled {
             "cancelled"
-        } else if self.paired() {
+        } else if self.vacancy().is_none() {
             "matched"
         } else {
             "waiting"
         };
         let mut reply = json!({"roomId":room, "seat":seat, "status":status});
+        if let Some(layout) = self.layout {
+            reply["room"] = json!(layout);
+        }
         if seat == "p1" && !self.cancelled && !self.queued() && now < self.created + INVITE {
             reply["watchCode"] = self.watch.clone().into();
             reply["codeExpiresAt"] = (self.created + INVITE).into();
-            if !self.paired() {
+            if self.vacancy().is_some() && self.result.is_none() {
                 reply["joinCode"] = json!(self.join);
             }
         }
@@ -147,14 +161,15 @@ impl Store {
         }
     }
 
-    fn create(&mut self, player: &str, queue: bool, now: u64) -> Result<String, Status> {
+    fn create(
+        &mut self,
+        player: &str,
+        queue: bool,
+        layout: Option<Layout>,
+        now: u64,
+    ) -> Result<String, Status> {
         if self.rooms.len() >= 128
-            || self
-                .rooms
-                .values()
-                .filter(|r| r.members.get(player) == Some(&"p1"))
-                .count()
-                >= 16
+            || self.rooms.values().filter(|r| r.creator == player).count() >= 16
         {
             return Err(Status::TOO_MANY_REQUESTS);
         }
@@ -173,6 +188,9 @@ impl Store {
             id.clone(),
             Room {
                 created: now,
+                creator: player.into(),
+                layout,
+                withdrawn: HashMap::new(),
                 join,
                 watch,
                 members: HashMap::from([(player.into(), "p1")]),
@@ -199,7 +217,6 @@ impl Store {
             if room.cancelled || room.queued() || now >= room.created + INVITE {
                 continue;
             }
-            let seat = if watch { "spectator" } else { "p2" };
             let expected = if watch {
                 Some(room.watch.as_str())
             } else {
@@ -208,15 +225,28 @@ impl Store {
             if expected != Some(code) {
                 continue;
             }
+            if room.withdrawn.contains_key(player) {
+                break;
+            }
             if let Some(&current) = room.members.get(player) {
-                if current == seat {
+                if current != "p1" && (current == "spectator") == watch {
                     return Ok(id.clone());
                 }
                 break;
             }
-            if (!watch && room.paired()) || (watch && room.members.len() >= 60) {
+            let seat = if watch {
+                if room.members.len() >= 60 {
+                    break;
+                }
+                "spectator"
+            } else if let Some(seat) = room.vacancy().filter(|_| room.result.is_none()) {
+                seat
+            } else if room.layout.is_none() {
+                // Preserve the original two-player invitation response.
                 break;
-            }
+            } else {
+                return Err(Status::CONFLICT);
+            };
             room.members.insert(player.into(), seat);
             return Ok(id.clone());
         }
@@ -247,18 +277,23 @@ impl Store {
             return Err(Status::TOO_MANY_REQUESTS);
         }
         let id = match &action {
-            Action::Create => self.create(player, false, now)?,
-            Action::Match => {
-                // There is at most one waiting room per lobby. A second caller
-                // must be another identity and commits p2 before releasing the lock.
-                if let Some((id, room)) = self.rooms.iter_mut().find(|(_, room)| room.queued()) {
-                    if room.members.contains_key(player) {
+            Action::Create(layout) => self.create(player, false, *layout, now)?,
+            Action::Match(layout) => {
+                // A withdrawn player cannot re-enter the same queue. A delayed
+                // retry of their previous cancellation must not evict a new seat.
+                if let Some((id, room)) = self
+                    .rooms
+                    .iter_mut()
+                    .find(|(_, room)| room.layout == *layout && room.queued())
+                {
+                    if room.members.contains_key(player) || room.withdrawn.contains_key(player) {
                         return Err(Status::CONFLICT);
                     }
-                    room.members.insert(player.into(), "p2");
+                    let seat = room.vacancy().ok_or(Status::CONFLICT)?;
+                    room.members.insert(player.into(), seat);
                     id.clone()
                 } else {
-                    self.create(player, true, now)?
+                    self.create(player, true, *layout, now)?
                 }
             }
             Action::Join(code) => self.invite(player, code, false, now)?,
@@ -270,25 +305,36 @@ impl Store {
     }
 
     pub fn cancel(&mut self, player: &str, id: &str, now: u64) -> Reply {
-        let room = self
-            .rooms
-            .get_mut(id)
-            .filter(|r| r.members.get(player) == Some(&"p1"))
-            .ok_or(Status::FORBIDDEN)?;
-        if !room.queued() && !room.cancelled {
-            return Err(Status::CONFLICT);
+        let room = self.rooms.get_mut(id).ok_or(Status::FORBIDDEN)?;
+        if room.withdrawn.contains_key(player) {
+            return Ok(room.describe(id, player, now));
         }
-        room.cancelled = true;
+        let seat = *room.members.get(player).ok_or(Status::FORBIDDEN)?;
+        if !room.queued() && !room.cancelled {
+            return Err(if seat == "p1" {
+                Status::CONFLICT
+            } else {
+                Status::FORBIDDEN
+            });
+        }
+        // No grant exists while waiting. Vacancies can therefore be filled
+        // without reusing an admitted ticket or renumbering other players.
+        room.members.remove(player);
+        room.withdrawn.insert(player.into(), seat);
+        room.cancelled |= room.members.is_empty();
         Ok(room.describe(id, player, now))
     }
 
-    pub fn seat(&self, player: &str, id: &str) -> Result<&'static str, Status> {
+    pub fn seat(&self, player: &str, id: &str) -> Result<(&'static str, Option<Layout>), Status> {
         let room = self.rooms.get(id).ok_or(Status::FORBIDDEN)?;
+        if room.withdrawn.contains_key(player) {
+            return Err(Status::CONFLICT);
+        }
         let seat = *room.members.get(player).ok_or(Status::FORBIDDEN)?;
         if room.cancelled || room.queued() {
             return Err(Status::CONFLICT);
         }
-        Ok(seat)
+        Ok((seat, room.layout))
     }
 
     pub fn result(&self, id: &str, match_id: &str) -> Result<Option<Value>, Status> {
@@ -325,8 +371,12 @@ mod tests {
         let mut store = Store::default();
         let login = store.login("b", Access::Primary, 0);
         let old = login["session"].as_str().unwrap();
-        store.enter("d", "queue".into(), Action::Match, 0).unwrap();
-        let room = store.enter("a", "r".into(), Action::Create, 0).unwrap();
+        store
+            .enter("d", "queue".into(), Action::Match(None), 0)
+            .unwrap();
+        let room = store
+            .enter("a", "r".into(), Action::Create(None), 0)
+            .unwrap();
         let code = room["joinCode"].as_str().unwrap();
         for _ in 0..5 {
             assert_eq!(
@@ -355,7 +405,7 @@ mod tests {
         );
         assert_eq!(
             store
-                .enter("d", "queue".into(), Action::Match, INVITE)
+                .enter("d", "queue".into(), Action::Match(None), INVITE)
                 .unwrap()["status"],
             "cancelled"
         );

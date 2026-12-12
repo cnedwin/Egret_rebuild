@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS egs_rooms (
     CHECK ((seq = 0) = (snapshot IS NULL))
 );
 
+-- Created only for opt-in multiplayer rooms. No migration of v1 room rows.
+CREATE TABLE IF NOT EXISTS egs_room_layouts (
+    room_id text PRIMARY KEY REFERENCES egs_rooms ON DELETE CASCADE,
+    layout jsonb NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS egs_events (
     room_id text NOT NULL REFERENCES egs_rooms ON DELETE CASCADE,
     seq bigint NOT NULL CHECK (seq > 0),
