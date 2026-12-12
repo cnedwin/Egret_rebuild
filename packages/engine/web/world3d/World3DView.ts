@@ -14,6 +14,10 @@ import { ParticleEmitter3D } from '../../rendering/world3d/Particles3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';
 import type { Renderer3D } from './frame3D.js';
 
+// Internal to Play and the view. Weather follows gameplay time, including pauses,
+// while the renderer can keep ticking on its own clock.
+export class PlayWeatherParticles3D extends GpuParticles3D {}
+
 /** The part of an Engine this view needs: its explicit game clock. */
 export interface World3DClockSource {
   readonly clock: {
@@ -220,8 +224,9 @@ export class World3DView implements Disposable {
       this.controls?.update(deltaSeconds);
       if (options.updateParticles ?? true) {
         this.scene.traverse(object => {
-          if ((object instanceof ParticleEmitter3D || object instanceof GpuParticles3D) && object.visible)
-            object.update(deltaSeconds);
+          if (object instanceof ParticleEmitter3D || object instanceof GpuParticles3D) {
+            if (object.visible && !(object instanceof PlayWeatherParticles3D)) object.update(deltaSeconds);
+          }
         });
       }
       if (this.#disposed || this.paused) {

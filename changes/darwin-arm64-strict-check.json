@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Verify nine-slice type diagnostics on Apple silicon",
+    "body": "The push checks now verify the native macOS arm64 TypeScript 7.0.2 package and executable against their own byte counts and SHA-256 digests. They require the same positive case and all 67 negative diagnostics as the Windows x64 checks."
+  },
+  "zh": {
+    "title": "在 Apple 芯片上验证九宫格类型诊断",
+    "body": "推送检查现在按独立记录校验 macOS ARM64 的 TypeScript 7.0.2 原生包元数据及可执行文件的字节数与 SHA-256，要求与 Windows x64 相同的正例和全部 67 条反例诊断。"
+  }
+}
