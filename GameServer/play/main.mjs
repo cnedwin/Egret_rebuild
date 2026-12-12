@@ -118,6 +118,41 @@ function updateActions(view) {
   setText($('hint'), room.state === 'ready' ? hint(view) : '连接已中断，恢复后可继续游戏');
 }
 
+// Keep only the most recent unsent direction. A full send queue must
+// not silently lose a neutral input when the pointer or key is released.
+let pendingDirection;
+let sendingDirection = false;
+async function steer(direction) {
+  pendingDirection = direction;
+  if (sendingDirection) return;
+  sendingDirection = true;
+  try {
+    while (pendingDirection && allowed('move')) {
+      const current = pendingDirection;
+      pendingDirection = undefined;
+      try {
+        const receipt = await room.setDirection(current.x, current.y);
+        if (!receipt.accepted) {
+          if (receipt.error === 'STALE_TURN') {
+            pendingDirection ??= current;
+            await new Promise(resolve => setTimeout(resolve, 50));
+          } else showError(receipt.error);
+        }
+      } catch (error) {
+        if (room.state !== 'ready') break;
+        if (error.code !== 'ROOM_SEND_QUEUE_FULL' && error.code !== 'ROOM_RECEIPT_TIMEOUT') {
+          showError(error.code);
+          break;
+        }
+        pendingDirection ??= current;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    }
+  } finally {
+    sendingDirection = false;
+  }
+}
+
 async function command(type, payload) {
   const move = type === 'move';
   if (!allowed(type) || (!move && busy)) return;
@@ -127,6 +162,7 @@ async function command(type, payload) {
   }
   showError();
   try {
+    if (move) return steer(payload);
     const receipt = await room.sendCommand(type, payload);
     if (!receipt.accepted && room.state === 'ready') showError(receipt.error);
   } catch (error) {

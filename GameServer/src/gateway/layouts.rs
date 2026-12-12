@@ -41,6 +41,12 @@ impl Gateway {
                 return false;
             }
         }
+        if self
+            .layout
+            .is_none_or(|host| row.layout.player_count > host.player_count)
+        {
+            return false;
+        }
         self.hub
             .settings
             .with_layout(row.layout)
@@ -100,7 +106,7 @@ impl Gateway {
     }
 
     pub(super) async fn allocated(&self, id: &str) -> Result<Admission, &'static str> {
-        let Some(host) = self.layout else {
+        let Some(_) = self.layout else {
             return Ok(Admission {
                 layout: None,
                 available: true,
@@ -123,9 +129,6 @@ impl Gateway {
                 .ok_or("INVALID_TICKET")?;
             (layout, true)
         };
-        if layout.player_count > host.player_count {
-            return Err("INVALID_TICKET");
-        }
         Ok(Admission {
             layout: Some(layout),
             available,

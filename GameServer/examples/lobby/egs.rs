@@ -6,11 +6,26 @@ use futures_util::{SinkExt, StreamExt};
 use reqwest::{Client, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{net::SocketAddr, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Weak},
+    time::Duration,
+};
 use tokio::net::TcpStream;
+use tokio::sync::{Mutex, OnceCell};
 use tokio_tungstenite::{client_async, tungstenite::Message};
 
+// The lobby admits at most 16 in-flight gateway calls. Only overlapping
+// readers of the same match share I/O. Authorization stays per request.
+struct Read {
+    id: String,
+    match_id: String,
+    room: Option<Layout>,
+    view: OnceCell<Option<Value>>,
+}
+
 pub struct Egs {
+    reads: Mutex<Vec<Weak<Read>>>,
     address: SocketAddr,
     bound_game: Option<String>,
     admin: String,
@@ -50,6 +65,7 @@ impl Egs {
             "Invalid EGS configuration"
         );
         Ok(Self {
+            reads: Mutex::default(),
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             admin,
             host: None,
@@ -154,7 +170,35 @@ impl Egs {
         Ok(serde_json::to_value(self.login(id, seat, room).await?)?)
     }
 
-    pub async fn result(&self, id: &str, room: Option<Layout>) -> Result<Value> {
+    pub async fn result(&self, id: &str, match_id: &str, room: Option<Layout>) -> Result<Value> {
+        let read = {
+            let mut reads = self.reads.lock().await;
+            reads.retain(|r| r.strong_count() != 0);
+            let active = reads
+                .iter()
+                .filter_map(Weak::upgrade)
+                .find(|r| r.id == id && r.match_id == match_id && r.room == room);
+            active.unwrap_or_else(|| {
+                let read = Arc::new(Read {
+                    id: id.to_owned(),
+                    match_id: match_id.to_owned(),
+                    room,
+                    view: OnceCell::new(),
+                });
+                reads.push(Arc::downgrade(&read));
+                read
+            })
+        };
+        // A gateway failure belongs to this batch too. Retrying in each
+        // waiter would multiply load while the upstream is unavailable.
+        read.view
+            .get_or_init(|| async { self.read_result(id, room).await.ok() })
+            .await
+            .clone()
+            .context("Result unavailable")
+    }
+
+    async fn read_result(&self, id: &str, room: Option<Layout>) -> Result<Value> {
         let grant = self.login(id, "spectator", room).await?;
         let response = self
             .http
@@ -173,15 +217,23 @@ impl Egs {
                 && session["game"] == grant.game,
             "Ticket scope"
         );
-        // Connect directly to the configured listener. No redirects or user-provided address.
-        let stream = TcpStream::connect(self.address).await?;
-        let (mut ws, _) = client_async(format!("ws://{}/v1/socket", self.address), stream).await?;
-        let join = json!({"version":1, "type":"join", "roomId":id,
-            "game":grant.game, "ticket":session["ticket"]});
-        ws.send(Message::Text(join.to_string().into())).await?;
-        let frame = ws.next().await.context("No spectator view")??;
-        let _ = ws.close(None).await;
-        let row: Value = serde_json::from_str(frame.to_text()?)?;
+        let fetch = async |kind: &str| -> Result<Value> {
+            // Connect only to the configured listener, including the compatibility retry.
+            let stream = TcpStream::connect(self.address).await?;
+            let (mut ws, _) =
+                client_async(format!("ws://{}/v1/socket", self.address), stream).await?;
+            let join = json!({"version":1, "type":kind, "roomId":id,
+                "game":grant.game, "ticket":session["ticket"]});
+            ws.send(Message::Text(join.to_string().into())).await?;
+            let frame = ws.next().await.context("No spectator view")??;
+            let _ = ws.close(None).await;
+            Ok(serde_json::from_str(frame.to_text()?)?)
+        };
+        let mut row = fetch("observe").await?;
+        // Older gateways or owners reject the new frame before admission.
+        if row == json!({"version":1, "type":"error", "error":"INVALID_JOIN"}) {
+            row = fetch("join").await?;
+        }
         let view = &row["view"];
         ensure!(
             row["version"] == 1
@@ -214,4 +266,30 @@ impl Egs {
             "phase":phase,"winner":winner}),
         )
     }
+}
+
+#[tokio::test]
+async fn concurrent_failures_share_one_grant_attempt_but_a_later_read_can_retry() {
+    use axum::{Router, http::StatusCode, routing::post};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let egs = Egs::new(listener.local_addr().unwrap().port(), "x".repeat(32)).unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let requests = count.clone();
+    let gateway = Router::new().route(
+        "/v1/grants",
+        post(move || async move {
+            requests.fetch_add(1, Ordering::SeqCst);
+            StatusCode::SERVICE_UNAVAILABLE
+        }),
+    );
+    let service = tokio::spawn(async move { axum::serve(listener, gateway).await.unwrap() });
+    let read = || egs.result("room", "match", None);
+    let (a, b) = tokio::join!(read(), read());
+    assert!(a.is_err() && b.is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert!(read().await.is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+    service.abort();
+    let _ = service.await;
 }

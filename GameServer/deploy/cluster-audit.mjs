@@ -42,6 +42,8 @@ export async function readRoom(database, roomId) {
     'seq', r.seq, 'snapshot', r.snapshot, 'winner', r.winner,
     'log', (SELECT json_agg(json_build_object('seq', e.seq, 'epoch', e.epoch, 'event', e.event)
               ORDER BY e.seq) FROM egs_events e WHERE e.room_id=r.room_id),
+    'receipts', (SELECT coalesce(json_object_agg(a.command_key, a.receipt),'{}'::json)
+                 FROM egs_receipts a WHERE a.room_id=r.room_id),
     'refusals', (SELECT json_object_agg(f.command_key, f.receipt) FROM egs_refusals f WHERE f.room_id=r.room_id),
     'awards', (SELECT json_agg(json_build_array(winner,points)) FROM egs_results WHERE room_id=r.room_id),
     'outbox', (SELECT count(*) FROM egs_outbox WHERE room_id=r.room_id)
@@ -75,11 +77,13 @@ export function auditReceipts(saved, receipts, winner) {
     const index = Number(ack.seq);
     const row = log[index - 1];
     assert.ok(ack.epoch === epoch && String(row?.epoch) === epoch, 'Receipt epoch differs');
-    check(snapshot.receipts[key], [hash, index, row.epoch], 'Missing durable receipt');
+    check(saved.receipts[key], [hash, index, row.epoch], 'Missing durable receipt');
     check(row.event.input, { seat, type, payload }, 'Wrong committed command');
   }
   assert.equal(denied.size, Object.keys(saved.refusals ?? {}).length, 'Unaccounted refusal');
-  assert.equal(seen.size, Object.keys(snapshot.receipts).length, 'Unaccounted successful command');
+  assert.ok(!Object.hasOwn(snapshot, 'receipts'), 'Snapshot still contains command history');
+  assert.equal(seen.size, Object.keys(saved.receipts).length, 'Unaccounted successful command');
+  assert.equal(seen.size, snapshot.receiptCount, 'Receipt count differs');
   check(saved.winner, winner, 'Room winner differs');
   check(snapshot.frame.state.winner, winner, 'Rule winner differs');
   for (const view of Object.values(snapshot.frame.views)) check(view.winner, winner, 'Seat result differs');
@@ -88,7 +92,7 @@ export function auditReceipts(saved, receipts, winner) {
 }
 
 // Reconstruct the tail after an observed checkpoint independently of the live owner.
-// The production owner writes a full snapshot on every commit.
+// The production owner checkpoints game state separately from its append-only receipts.
 export function auditDribble(cut, saved, restored, evaluate) {
   assert.ok(saved.seq > cut.seq, 'No post-recovery events');
   check(saved.log.slice(0, cut.seq), cut.log, 'Pre-crash log prefix changed');

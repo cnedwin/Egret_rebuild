@@ -268,7 +268,12 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             "commandFields":["version","roomId","matchId","commandId","epoch","turnOrTick","type","payload"],
             "counterEncoding":"unsigned decimal string","turnOrTick":profile.counter,
             "receiptFields":["version","type","commandId","accepted","epoch","seq"],
-            "rejectionField":"error","authority":"server"
+            "rejectionField":"error","authority":"server",
+            "maxViewBytes":crate::wire::VIEW_LIMIT,
+            "directionInput":if profile.kind==Kind::Dribble {
+                json!({"method":"GameRoom.setDirection","stop":[0,0],"scope":"connection",
+                    "advertisedBy":"inputWindow","receipts":crate::wire::INPUT_WINDOW,"expired":"STALE_INPUT"})
+            }else{Value::Null}
         },
         "egret":{
             "services":{

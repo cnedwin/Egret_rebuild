@@ -56,20 +56,23 @@ async fn one_creator_and_fenced_handoff() -> Result<()> {
             .is_err()
     );
 
-    let snap = json!({"turn":1,"receipts":[{"seq":"1","commandId":"first"}]});
+    let snap = json!({"turn":1,"receiptCount":1});
+    let ack = json!(["a".repeat(64), 1, 1]);
     let event = json!({"input":{"type":"buzz"}});
-    first.commit(&room, 1, 0, &snap, &event, None).await?;
+    first
+        .commit_step(&room, 1, 0, &snap, &event, (None, Some(("p1:first", &ack))))
+        .await?;
     first.release(&room, 1).await?;
     assert!(first.owner(&room).await?.is_none());
     assert!(second.claim(&room, "different-build").await.is_err());
     let resumed = second.claim(&room, BUILD).await?.unwrap();
     assert_eq!(
         (resumed.epoch, resumed.seq, resumed.snapshot),
-        (2, 1, Some(snap.clone()))
+        (2, 1, Some(json!({"turn":1,"receipts":{"p1:first":ack}})))
     );
     assert!(
         first
-            .commit(&room, 1, 1, &snap, &event, None)
+            .commit_step(&room, 1, 1, &snap, &event, (None, None))
             .await
             .is_err()
     );
@@ -77,7 +80,14 @@ async fn one_creator_and_fenced_handoff() -> Result<()> {
     assert!(first.release(&room, 1).await.is_err());
     let next = json!({"input":{"type":"answer"}});
     second
-        .commit(&room, 2, 1, &json!({"turn":2}), &next, None)
+        .commit_step(
+            &room,
+            2,
+            1,
+            &json!({"turn":2,"receiptCount":1}),
+            &next,
+            (None, None),
+        )
         .await?;
     assert_eq!(first.history(&room).await?, [event, next]);
     done(&db, &room).await
@@ -89,28 +99,37 @@ async fn racing_writes_and_lost_receipt_settle_once() -> Result<()> {
     let (a, b, db, room) = nodes().await?;
     a.claim(&room, BUILD).await?.unwrap();
     let peer = Cluster::connect(&std::env::var("EGS_TEST_DATABASE_URL")?, "a").await?;
-    let snap = json!({"winner":"p1","receipts":[{"commandId":"last","seq":"1"}]});
+    let snap = json!({"winner":"p1","receiptCount":1});
+    let ack = json!(["b".repeat(64), 1, 1]);
+    let finish = (Some("p1"), Some(("p1:last", &ack)));
     let event = json!({"commandId":"last"});
     let (first, retry) = tokio::join!(
-        a.commit(&room, 1, 0, &snap, &event, Some("p1")),
-        peer.commit(&room, 1, 0, &snap, &event, Some("p1"))
+        a.commit_step(&room, 1, 0, &snap, &event, finish),
+        peer.commit_step(&room, 1, 0, &snap, &event, finish)
     );
     assert_ne!(first.is_ok(), retry.is_ok());
     a.release(&room, 1).await?;
     let lease = b.claim(&room, BUILD).await?.unwrap();
-    assert_eq!(lease.snapshot, Some(snap.clone()));
+    assert_eq!(
+        lease.snapshot,
+        Some(json!({"winner":"p1","receipts":{"p1:last":ack}}))
+    );
     assert_eq!(lease.seq, 1);
     assert!(
-        b.commit(&room, 2, 0, &snap, &event, Some("p1"))
+        b.commit_step(&room, 2, 0, &snap, &event, (Some("p1"), None))
             .await
             .is_err()
     );
     assert!(
-        b.commit(&room, 2, 1, &snap, &event, Some("p2"))
+        b.commit_step(&room, 2, 1, &snap, &event, (Some("p2"), None))
             .await
             .is_err()
     );
-    assert!(b.commit(&room, 2, 1, &snap, &event, None).await.is_err());
+    assert!(
+        b.commit_step(&room, 2, 1, &snap, &event, (None, None))
+            .await
+            .is_err()
+    );
     assert_eq!(b.history(&room).await?, [event]);
     let row = db
         .query_one(
@@ -140,18 +159,25 @@ async fn stale_after_lock_wait_and_expired_self_takeover() -> Result<()> {
             &[&room],
         )
         .await?;
-    let snap = json!({"turn":1});
-    let (result, released) = tokio::join!(a.commit(&room, 1, 0, &snap, &snap, None), async {
-        sleep(Duration::from_millis(250)).await;
-        blocker.commit().await
-    });
+    let snap = json!({"turn":1,"receiptCount":0});
+    let (result, released) = tokio::join!(
+        a.commit_step(&room, 1, 0, &snap, &snap, (None, None)),
+        async {
+            sleep(Duration::from_millis(250)).await;
+            blocker.commit().await
+        }
+    );
     released?;
     assert!(result.is_err());
     assert!(b.owner(&room).await?.is_none());
     assert!(a.renew(&room, 1).await.is_err());
     let lease = a.claim(&room, BUILD).await?.unwrap();
     assert_eq!((lease.epoch, lease.seq), (2, 0));
-    assert!(a.commit(&room, 1, 0, &snap, &snap, None).await.is_err());
+    assert!(
+        a.commit_step(&room, 1, 0, &snap, &snap, (None, None))
+            .await
+            .is_err()
+    );
     db.execute(
         "UPDATE egs_rooms SET lease_until = clock_timestamp() WHERE room_id = $1",
         &[&room],
@@ -159,7 +185,11 @@ async fn stale_after_lock_wait_and_expired_self_takeover() -> Result<()> {
     .await?;
     let lease = b.claim(&room, BUILD).await?.unwrap();
     assert_eq!((lease.epoch, lease.seq), (3, 0));
-    assert!(a.commit(&room, 2, 0, &snap, &snap, None).await.is_err());
+    assert!(
+        a.commit_step(&room, 2, 0, &snap, &snap, (None, None))
+            .await
+            .is_err()
+    );
     done(&db, &room).await
 }
 
@@ -168,10 +198,17 @@ async fn stale_after_lock_wait_and_expired_self_takeover() -> Result<()> {
 async fn corrupt_snapshot_or_missing_event_freezes_recovery() -> Result<()> {
     let (a, b, db, room) = nodes().await?;
     a.claim(&room, BUILD).await?.unwrap();
-    let snap = json!({"turn":2});
-    a.commit(&room, 1, 0, &json!({"turn":1}), &json!({}), None)
-        .await?;
-    a.commit(&room, 1, 1, &snap, &json!({"move":"right"}), None)
+    let snap = json!({"turn":2,"receiptCount":0});
+    a.commit_step(
+        &room,
+        1,
+        0,
+        &json!({"turn":1,"receiptCount":0}),
+        &json!({}),
+        (None, None),
+    )
+    .await?;
+    a.commit_step(&room, 1, 1, &snap, &json!({"move":"right"}), (None, None))
         .await?;
     a.release(&room, 1).await?;
     db.execute(
@@ -202,16 +239,19 @@ async fn corrupt_snapshot_or_missing_event_freezes_recovery() -> Result<()> {
 async fn failed_result_write_rolls_back_event_snapshot_and_sequence() -> Result<()> {
     let (a, _, db, room) = nodes().await?;
     a.claim(&room, BUILD).await?.unwrap();
-    let snap = json!({"winner":"p1"});
+    let snap = json!({"winner":"p1","receiptCount":1});
+    let receipt = json!(["c".repeat(64), 1, 1]);
+    let accepted = Some(("p1:first", &receipt));
     assert!(
-        a.commit(&room, 1, 0, &snap, &json!({}), Some(""))
+        a.commit_step(&room, 1, 0, &snap, &json!({}), (Some(""), accepted))
             .await
             .is_err()
     );
     let lease = a.claim(&room, BUILD).await?.unwrap();
     assert_eq!((lease.seq, lease.snapshot), (0, None));
     assert_eq!(a.history(&room).await?, Vec::<Value>::new());
-    a.commit(&room, 1, 0, &snap, &json!({}), Some("p1")).await?;
+    a.commit_step(&room, 1, 0, &snap, &json!({}), (Some("p1"), accepted))
+        .await?;
     done(&db, &room).await
 }
 
@@ -261,8 +301,8 @@ async fn reconnect_after_backend_loss_and_repeated_takeovers() -> Result<()> {
         let node = nodes[n % 3];
         let next = nodes[(n + 1) % 3];
         let epoch = n as u64 + 1;
-        let value = json!({"n":n});
-        node.commit(&room, epoch, n as u64, &value, &value, None)
+        let value = json!({"n":n, "receiptCount":0});
+        node.commit_step(&room, epoch, n as u64, &value, &value, (None, None))
             .await?;
         history.push(value.clone());
         db.execute(
@@ -273,13 +313,113 @@ async fn reconnect_after_backend_loss_and_repeated_takeovers() -> Result<()> {
         let resumed = next.claim(&room, BUILD).await?.unwrap();
         assert_eq!(resumed.seq, epoch);
         assert_eq!(resumed.epoch, epoch + 1);
-        assert_eq!(resumed.snapshot, Some(value.clone()));
+        assert_eq!(resumed.snapshot, Some(json!({"n":n,"receipts":{}})));
         assert!(
-            node.commit(&room, epoch, epoch, &value, &value, None)
+            node.commit_step(&room, epoch, epoch, &value, &value, (None, None))
                 .await
                 .is_err()
         );
     }
     assert_eq!(a.history(&room).await?, history);
     done(&db, &room).await
+}
+
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn takeover_migrates_a_legacy_book_once_and_fences_legacy_readers() -> Result<()> {
+    let (a, b, db, room) = nodes().await?;
+    a.claim(&room, BUILD).await?.unwrap();
+    let old = json!(["a".repeat(64), 1, 1]);
+    let saved = json!({"matchId":"old","startedMs":1,"frame":{"turn":1},"receipts":{"p1:old":old}});
+    let event = json!({"seq":"1","input":{"seat":"p1","type":"start"}});
+    // A pre-upgrade row and its unprefixed event/snapshot hashes.
+    db.execute(
+        "WITH seeded AS (
+            UPDATE egs_rooms SET snapshot=$2,seq=1 WHERE room_id=$1 RETURNING *
+         )
+         INSERT INTO egs_events(room_id,seq,epoch,event,event_hash,snapshot_hash)
+         SELECT room_id,seq,epoch,$3::jsonb,sha256(convert_to($3::jsonb::text,'UTF8')),
+            sha256(convert_to(snapshot::text,'UTF8')) FROM seeded",
+        &[&room, &saved, &event],
+    )
+    .await?;
+    a.release(&room, 1).await?;
+    assert_eq!(a.history(&room).await?, std::slice::from_ref(&event));
+    let takeover = b.claim(&room, BUILD).await?.unwrap();
+    assert_eq!(takeover.snapshot, Some(saved.clone()));
+    assert_eq!(takeover.epoch, 2);
+    let row=db.query_one(
+        "SELECT snapshot, e.snapshot_hash <> sha256(convert_to(r.snapshot::text,'UTF8')), a.receipt
+         FROM egs_rooms r JOIN egs_events e USING(room_id,seq) JOIN egs_receipts a USING(room_id)
+         WHERE r.room_id=$1 AND a.command_key='p1:old'", &[&room]).await?;
+    let compact: Value = row.get(0);
+    assert_eq!(compact["receiptCount"], 1);
+    assert!(compact.get("receipts").is_none());
+    assert!(row.get::<_, bool>(1));
+    assert_eq!(row.get::<_, Value>(2), old);
+    // A duplicate key must abort the whole write. A tick must add no receipt.
+    let second = json!(["b".repeat(64), 2, 2]);
+    let mut advanced = compact.clone();
+    advanced["receiptCount"] = json!(2);
+    assert!(
+        b.commit_step(
+            &room,
+            2,
+            1,
+            &advanced,
+            &event,
+            (None, Some(("p1:old", &second)))
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        b.commit_step(&room, 2, 1, &advanced, &event, (None, None))
+            .await
+            .is_err()
+    );
+    let tick = json!({"seq":"2","input":{"seat":"system","type":"tick"}});
+    b.commit_step(&room, 2, 1, &compact, &tick, (None, None))
+        .await?;
+    b.release(&room, 2).await?;
+    let next = a.claim(&room, BUILD).await?.unwrap();
+    assert_eq!((next.seq, next.snapshot), (2, Some(saved)));
+    assert_eq!(a.history(&room).await?, [event, tick]);
+    done(&db, &room).await
+}
+
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn missing_renamed_or_modified_success_freezes_claim_and_export() -> Result<()> {
+    let (a, b, db, base) = nodes().await?;
+    for (i, damage) in [
+        "DELETE FROM egs_receipts WHERE room_id=$1",
+        "UPDATE egs_receipts SET command_key='p2:other' WHERE room_id=$1",
+        "UPDATE egs_receipts SET receipt=jsonb_set(receipt,'{2}','9') WHERE room_id=$1",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let room = format!("{base}-{i}");
+        a.claim(&room, BUILD).await?.unwrap();
+        let receipt = json!(["c".repeat(64), 1, 1]);
+        let event = json!({"seq":"1","input":{"seat":"p1","type":"start"}});
+        a.commit_step(
+            &room,
+            1,
+            0,
+            &json!({"receiptCount":1}),
+            &event,
+            (None, Some(("p1:first", &receipt))),
+        )
+        .await?;
+        a.release(&room, 1).await?;
+        assert_eq!(a.history(&room).await?, [event]);
+        assert_eq!(db.execute(*damage, &[&room]).await?, 1);
+        assert!(b.claim(&room, BUILD).await.is_err());
+        assert!(b.owner(&room).await?.is_none());
+        assert!(b.history(&room).await.is_err());
+        done(&db, &room).await?;
+    }
+    Ok(())
 }

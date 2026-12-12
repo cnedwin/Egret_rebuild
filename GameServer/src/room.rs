@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One bounded inbox owns a room. No network writer can block its next transition.
+mod input;
+pub mod output;
 use crate::{
     cluster::Cluster,
     replay::{Record, Trace},
@@ -48,8 +50,9 @@ pub enum Message {
     Join {
         connection: u128,
         seat: String,
-        output: mpsc::Sender<Value>,
+        output: output::Output,
     },
+    Observe(tokio::sync::oneshot::Sender<Value>),
     Input(u128, Command),
     Leave(u128),
     Bot {
@@ -69,9 +72,28 @@ struct Snapshot {
     // A receipt is scoped to a match and an authenticated seat, across epochs.
     receipts: BTreeMap<String, (String, u64, u64)>,
 }
+impl Snapshot {
+    fn compact(&self) -> Result<Value> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Checkpoint<'a> {
+            match_id: &'a str,
+            started_ms: u64,
+            frame: &'a Option<Frame>,
+            receipt_count: usize,
+        }
+        Ok(serde_json::to_value(Checkpoint {
+            match_id: &self.match_id,
+            started_ms: self.started_ms,
+            frame: &self.frame,
+            receipt_count: self.receipts.len(),
+        })?)
+    }
+}
 struct Session {
     seat: String,
-    output: mpsc::Sender<Value>,
+    output: output::Output,
+    directions: input::Directions,
 }
 pub struct Hub {
     pub bot: Option<crate::model::BotAdapter>,
@@ -79,33 +101,77 @@ pub struct Hub {
     pub settings: Settings,
     pub database: Option<Cluster>,
     pub recordings: Option<PathBuf>,
-    pub actors: Mutex<HashMap<String, mpsc::Sender<Message>>>,
+    pub actors: Mutex<HashMap<String, Actor>>,
 }
+// Serialize admission and the empty-inbox check under one short lock.
+// A retiring actor stays registered while its lease is released. Only its
+// own joiners wait. Dropping the guard on cancellation also wakes them.
+pub enum Actor {
+    Live(mpsc::Sender<Message>),
+    Releasing(tokio::sync::watch::Receiver<()>),
+}
+impl Actor {
+    fn active(&self) -> bool {
+        match self {
+            Self::Live(tx) => !tx.is_closed(),
+            Self::Releasing(done) => done.has_changed().is_ok(),
+        }
+    }
+}
+
 impl Hub {
     pub async fn enter(
         self: &Arc<Self>,
         id: &str,
         settings: Settings,
+        join: Message,
     ) -> Option<mpsc::Sender<Message>> {
-        let mut rooms = self.actors.lock().await;
-        rooms.retain(|_, tx| !tx.is_closed());
-        if let Some(tx) = rooms.get(id) {
-            return Some(tx.clone());
+        loop {
+            let mut rooms = self.actors.lock().await;
+            rooms.retain(|_, actor| actor.active());
+            match rooms.get(id) {
+                Some(Actor::Live(tx)) => {
+                    tx.try_send(join).ok()?;
+                    return Some(tx.clone());
+                }
+                Some(Actor::Releasing(done)) => {
+                    let mut done = done.clone();
+                    drop(rooms);
+                    let _ = done.changed().await;
+                }
+                None => {
+                    if rooms.len() >= 64 {
+                        return None;
+                    }
+                    let (tx, rx) = mpsc::channel(128);
+                    tx.try_send(join).ok()?;
+                    rooms.insert(id.into(), Actor::Live(tx.clone()));
+                    let hub = self.clone();
+                    let name = id.to_owned();
+                    let inbox = tx.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = run(hub, &name, settings, inbox, rx).await {
+                            eprintln!("Room {name} suspended: {e}");
+                        }
+                    });
+                    return Some(tx);
+                }
+            }
         }
-        if rooms.len() >= 64 {
+    }
+
+    async fn retire(
+        &self,
+        id: &str,
+        rx: &mpsc::Receiver<Message>,
+    ) -> Option<tokio::sync::watch::Sender<()>> {
+        let mut rooms = self.actors.lock().await;
+        if !rx.is_empty() {
             return None;
         }
-        let (tx, rx) = mpsc::channel(128);
-        rooms.insert(id.into(), tx.clone());
-        let hub = self.clone();
-        let name = id.to_owned();
-        let inbox = tx.clone();
-        tokio::spawn(async move {
-            if let Err(e) = run(hub, &name, settings, inbox, rx).await {
-                eprintln!("Room {name} suspended: {e}");
-            }
-        });
-        Some(tx)
+        let (guard, done) = tokio::sync::watch::channel(());
+        rooms.insert(id.into(), Actor::Releasing(done));
+        Some(guard)
     }
 }
 
@@ -125,8 +191,11 @@ struct Room<'a> {
 }
 impl Room<'_> {
     fn send(&mut self, id: u128, event: Value) {
-        if let Some(session) = self.sessions.get(&id)
-            && session.output.try_send(event).is_err()
+        self.deliver(id, event, false);
+    }
+    fn deliver(&mut self, id: u128, event: Value, replaceable: bool) {
+        if let Some(session) = self.sessions.get_mut(&id)
+            && !session.output.send(event, replaceable)
         {
             self.leave(id);
         }
@@ -149,19 +218,29 @@ impl Room<'_> {
     }
     fn view(&self, seat: &str, connection: u128) -> Value {
         let frame = self.snapshot.frame.as_ref().unwrap();
-        json!({"version":1,"type":"view","roomId":self.id,"matchId":self.snapshot.match_id,
-            "seq":self.seq.to_string(),"epoch":self.epoch.to_string(),"game":self.settings.game,
-            "seat":seat,"connectionId":format!("{connection:032x}"),"serverNowMs":self.now_ms(),"view":frame.views[seat]})
+        let mut message =
+            crate::wire::View::projection(&self.settings.game, seat, &frame.views[seat]);
+        message.room_id = self.id;
+        message.match_id = &self.snapshot.match_id;
+        message.connection_id = format!("{connection:032x}");
+        message.server_now_ms = self.now_ms();
+        message.epoch = self.epoch.to_string();
+        message.seq = self.seq.to_string();
+        serde_json::to_value(message).expect("JSON projection")
+    }
+    fn view_fits(&self, seat: &str) -> Result<bool> {
+        let committed = &self.snapshot.frame.as_ref().unwrap().views[seat];
+        crate::wire::View::projection(&self.settings.game, seat, committed).fits()
     }
     async fn join(
         &mut self,
         connection: u128,
         seat: String,
-        output: mpsc::Sender<Value>,
+        mut output: output::Output,
     ) -> Result<()> {
         let seats = self.settings.layout()?.unwrap_or(crate::layout::LEGACY);
         if !seats.invitations().any(|s| s == seat) {
-            let _ = output.try_send(error("FORBIDDEN"));
+            output.send(error("FORBIDDEN"), false);
             return Ok(());
         }
         if seat == "spectator"
@@ -172,10 +251,16 @@ impl Room<'_> {
                 .count()
                 >= 64 - seats.players().len()
         {
-            let _ = output.try_send(error("ROOM_FULL"));
+            output.send(error("ROOM_FULL"), false);
             return Ok(());
         }
         if output.is_closed() {
+            return Ok(());
+        }
+        // Pre-0.4 checkpoints may contain a projection that no SDK can
+        // read. Never send it or evict a live session for a failed join.
+        if !self.view_fits(&seat)? {
+            output.send(error("VIEW_TOO_LARGE"), false);
             return Ok(());
         }
         if seat != "spectator" {
@@ -185,10 +270,38 @@ impl Room<'_> {
             }
             self.vacant.remove(&seat);
             self.control(&seat, false).await?;
+            self.stop_direction(&seat).await?;
         }
         let initial = self.view(&seat, connection);
-        self.sessions.insert(connection, Session { seat, output });
+        self.sessions.insert(
+            connection,
+            Session {
+                seat,
+                output,
+                directions: input::Directions::default(),
+            },
+        );
         self.send(connection, initial);
+        Ok(())
+    }
+    // A replacement socket never inherits a held direction. Record the
+    // neutral transition through the normal rules so replay agrees after failover.
+    async fn stop_direction(&mut self, seat: &str) -> Result<()> {
+        if self.profile.kind != crate::games::Kind::Dribble {
+            return Ok(());
+        }
+        let frame = self.snapshot.frame.as_ref().unwrap();
+        if frame.views[seat]["phase"] == "playing"
+            && let Some(direction) = frame.state["directions"].get(seat)
+            && (direction["x"].as_i64().is_some_and(|x| x != 0)
+                || direction["y"].as_i64().is_some_and(|y| y != 0))
+        {
+            let input = Input::new(seat, "move", json!({"x":0,"y":0}));
+            ensure!(
+                self.apply(input, None).await?.is_none(),
+                "Cannot neutralize direction"
+            );
+        }
         Ok(())
     }
     async fn control(&mut self, seat: &str, bot: bool) -> Result<()> {
@@ -229,22 +342,31 @@ impl Room<'_> {
             Ok(value) => value,
             Err(code) => return Ok(Some(code)),
         };
+        let replaceable = self.profile.kind == crate::games::Kind::Dribble
+            && matches!(input.r#type.as_str(), "move" | "tick")
+            && frame.winner.is_none();
         let record = Record::new(next, now, input, &frame);
         let winner = frame.winner.clone();
         self.snapshot.frame = Some(frame);
-        if let Some((key, hash)) = receipt {
-            self.snapshot.receipts.insert(key, (hash, next, self.epoch));
+        if let Some((key, hash)) = &receipt {
+            self.snapshot
+                .receipts
+                .insert(key.clone(), (hash.clone(), next, self.epoch));
         }
         // Any failed or ambiguous write terminates this actor. A new owner reloads
         // the durable snapshot before answering another command or receipt query.
         if let Some(db) = &self.hub.database {
-            db.commit(
+            let delta = receipt.map(|(key, hash)| (key, json!([hash, next, self.epoch])));
+            db.commit_step(
                 self.id,
                 self.epoch,
                 self.seq,
-                &serde_json::to_value(&self.snapshot)?,
+                &self.snapshot.compact()?,
                 &serde_json::to_value(&record)?,
-                winner.as_deref(),
+                (
+                    winner.as_deref(),
+                    delta.as_ref().map(|(key, value)| (key.as_str(), value)),
+                ),
             )
             .await?;
         }
@@ -258,15 +380,17 @@ impl Room<'_> {
             .map(|(&id, s)| (id, s.seat.clone()))
             .collect();
         for (id, seat) in audience {
-            self.send(id, self.view(&seat, id));
+            self.deliver(id, self.view(&seat, id), replaceable);
         }
         Ok(None)
     }
-    fn check(&self, seat: &str, c: &Command) -> Option<&'static str> {
+    fn check(&self, seat: &str, c: &Command, direction: bool) -> Option<&'static str> {
         if c.version != 1 {
             return Some("INVALID_VERSION");
         }
-        if !valid_id(&c.command_id) || c.room_id != self.id || c.match_id != self.snapshot.match_id
+        if (!direction && !valid_id(&c.command_id))
+            || c.room_id != self.id
+            || c.match_id != self.snapshot.match_id
         {
             return Some("INVALID_COMMAND");
         }
@@ -284,7 +408,12 @@ impl Room<'_> {
         if self.epoch.to_string() != c.epoch {
             return Some("STALE_EPOCH");
         }
-        if self.snapshot.receipts.len() >= 4096 {
+        let capacity = if self.profile.kind == crate::games::Kind::Dribble {
+            65_536
+        } else {
+            4096
+        };
+        if !direction && self.snapshot.receipts.len() >= capacity {
             return Some("COMMAND_LIMIT");
         }
         let frame = self.snapshot.frame.as_ref().unwrap();
@@ -308,6 +437,46 @@ impl Room<'_> {
         }
         None
     }
+    // A stale direction must never become a new action, even after
+    // eviction, reconnect or failover. The prefix is never an authority.
+    async fn direction(
+        &mut self,
+        connection: u128,
+        seat: String,
+        c: Command,
+        hash: String,
+    ) -> Result<()> {
+        let session = &self.sessions[&connection];
+        let mut advance = None;
+        let failure = match session.directions.lookup(&c.command_id, connection, &hash) {
+            Ok(Err(ack)) => {
+                self.send(connection, ack);
+                return Ok(());
+            }
+            Err(code) => Some(code.to_string()),
+            Ok(Ok(sequence)) => {
+                advance = Some(sequence);
+                if let Some(code) = self.check(&seat, &c, true) {
+                    Some(code.into())
+                } else {
+                    self.apply(Input::new(&seat, "move", c.payload), None)
+                        .await?
+                }
+            }
+        };
+        let mut ack = json!({"version":1,"type":"receipt","commandId":c.command_id,"accepted":failure.is_none(),
+            "seq":self.seq.to_string(),"epoch":self.epoch.to_string()});
+        if let Some(code) = failure {
+            ack["error"] = code.into();
+        }
+        if let Some(sequence) = advance
+            && let Some(session) = self.sessions.get_mut(&connection)
+        {
+            session.directions.remember(sequence, hash, ack.clone());
+        }
+        self.send(connection, ack);
+        Ok(())
+    }
     async fn command(&mut self, connection: u128, c: Command) -> Result<()> {
         let Some(session) = self.sessions.get(&connection) else {
             return Ok(());
@@ -315,6 +484,12 @@ impl Room<'_> {
         let seat = session.seat.clone();
         let key = format!("{}:{}", seat, c.command_id);
         let hash = digest(serde_json::to_vec(&c)?);
+        if self.profile.kind == crate::games::Kind::Dribble
+            && c.r#type == "move"
+            && c.command_id.starts_with('~')
+        {
+            return self.direction(connection, seat, c, hash).await;
+        }
         if let Some((old, ack)) = self.refusals.get(&key) {
             let ack = if *old == hash {
                 ack.clone()
@@ -343,7 +518,7 @@ impl Room<'_> {
             >= 1024
         {
             Some("COMMAND_LIMIT".into())
-        } else if let Some(code) = self.check(&seat, &c) {
+        } else if let Some(code) = self.check(&seat, &c, false) {
             remember = matches!(code, "NEED_PLAYERS" | "STALE_TURN");
             Some(code.to_string())
         } else {
@@ -414,6 +589,16 @@ impl Room<'_> {
                 seat,
                 output,
             } => self.join(connection, seat, output).await?,
+            Message::Observe(reply) => {
+                if !reply.is_closed() {
+                    let view = if self.view_fits("spectator")? {
+                        self.view("spectator", rand::random())
+                    } else {
+                        error("VIEW_TOO_LARGE")
+                    };
+                    let _ = reply.send(view);
+                }
+            }
             Message::Input(id, input) => self.command(id, input).await?,
             Message::Leave(id) => self.leave(id),
             Message::Bot {
@@ -442,6 +627,13 @@ impl Room<'_> {
         }
         if self.snapshot.frame.as_ref().unwrap().views["spectator"]["phase"] != "playing" {
             return Ok(());
+        }
+        if self.profile.kind == crate::games::Kind::Dribble {
+            for seat in ["p1", "p2"] {
+                if self.vacant.contains_key(seat) {
+                    self.stop_direction(seat).await?;
+                }
+            }
         }
         let absent: Vec<_> = self
             .vacant
@@ -580,14 +772,61 @@ async fn run(
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{
                 if !room.sessions.is_empty(){active=Instant::now();}
-                if active.elapsed()>Duration::from_secs(120) {break;}
+                if active.elapsed()>Duration::from_secs(120)
+                    && let Some(guard)=hub.retire(id,&rx).await {
+                    if let Some(db)=&hub.database {db.release(id,epoch).await?;}
+                    drop(guard);
+                    return Ok(());
+                }
                 if let Some(db)=&hub.database{db.renew(id,epoch).await?;}
             }
         }
     }
-    if let Some(db) = &hub.database {
-        db.release(id, epoch).await?;
-    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor() -> Result<()> {
+    let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
+    let hub = Arc::new(Hub {
+        bot: None,
+        settings: Settings::new("buzzer", 42, json!({}), &rules)?,
+        rules,
+        database: None,
+        recordings: None,
+        actors: Mutex::default(),
+    });
+    let (old, mut rx) = mpsc::channel(2);
+    hub.actors
+        .lock()
+        .await
+        .insert("idle".into(), Actor::Live(old.clone()));
+    let join = || {
+        let (output, reader) = output::channel();
+        (
+            Message::Join {
+                connection: 1,
+                seat: "p1".into(),
+                output,
+            },
+            reader,
+        )
+    };
+    let (pending, _) = join();
+    hub.enter("idle", hub.settings.clone(), pending)
+        .await
+        .unwrap();
+    assert!(hub.retire("idle", &rx).await.is_none());
+    assert!(matches!(rx.try_recv(), Ok(Message::Join { .. })));
+    let guard = hub.retire("idle", &rx).await.unwrap();
+    let (message, mut reader) = join();
+    let mut admission = Box::pin(hub.enter("idle", hub.settings.clone(), message));
+    assert!(futures_util::poll!(&mut admission).is_pending());
+    assert!(rx.is_empty());
+    drop(guard);
+    let next = admission.await.unwrap();
+    assert!(!next.same_channel(&old));
+    assert_eq!(reader.recv().await.unwrap()["type"], "view");
     Ok(())
 }
 
@@ -636,7 +875,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
         seat: "p2",
         input: Input::new("system", "bot", json!({"seat":"p2","type":"buzz"})),
     };
-    let (output, _reader) = mpsc::channel(4);
+    let (output, _reader) = output::channel();
     room.join(1, "p2".into(), output).await?;
     assert!(room.bot_view("p2").is_none());
     room.leave(1);

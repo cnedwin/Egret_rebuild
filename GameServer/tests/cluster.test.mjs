@@ -208,6 +208,32 @@ test('gateway crash preserves ownership, owner crash restores a live match and o
   await checkReplay(t, a.roomId, spectator.current.seq);
 });
 
+test('accepted commands live outside the hot snapshot and remain idempotent across nodes',
+  { ...options, skip: !database || !audit }, async t => {
+    const boot = await cluster(t, ['a', 'b']);
+    const a = await boot('a');
+    const b = await boot('b');
+    const first = await connect(t, a, 'p1');
+    await connect(t, a, 'p2');
+    const command = request(first, 'start');
+    const receipt = await first.send(command);
+    assert.ok(receipt.accepted);
+    const stored = await readRoom(database, a.roomId);
+    assert.equal(stored.snapshot.receiptCount, 1);
+    assert.equal(Object.hasOwn(stored.snapshot, 'receipts'), false);
+    assert.equal(JSON.stringify(stored.snapshot).includes(command.commandId), false);
+    assert.equal(Object.keys(stored.receipts).length, 1);
+    auditReceipts(stored, [['p1', command, receipt]], null);
+    await a.crash();
+    await wait(leaseExpiry);
+    const resumed = await connect(t, b, 'p1');
+    assert.deepEqual(await resumed.send(command), receipt);
+    assert.equal((await resumed.send({ ...command, payload: { changed: true } })).error, 'COMMAND_CONFLICT');
+    const recovered = await readRoom(database, a.roomId);
+    assert.deepEqual(recovered.receipts, stored.receipts);
+    assert.equal(recovered.snapshot.receiptCount, 1);
+  });
+
 test('database partition prevents acknowledgement, another owner can commit after expiry', options, async t => {
   const boot = await cluster(t, ['a', 'b', 'c']);
   const a = await boot('a');
@@ -448,7 +474,7 @@ test('verify each receipt through isolation, lost replies and two process failur
   wrongSeat.log.at(-1).event.input.seat = 'p2';
   assert.throws(() => auditReceipts(wrongSeat, receipts, 'p1'), /Wrong committed command/);
   const missing = structuredClone(saved);
-  delete missing.snapshot.receipts['p1:' + final.commandId];
+  delete missing.receipts['p1:' + final.commandId];
   assert.throws(() => auditReceipts(missing, receipts, 'p1'), /Missing durable receipt/);
   const unexpected = { ...saved.refusals, unexpected: [] };
   assert.throws(() => auditReceipts({ ...saved, refusals: unexpected }, receipts, 'p1'), /Unaccounted refusal/);
@@ -481,6 +507,10 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   const move = request(first, 'move', right);
   const receipt = await submit(first, move);
   await submit(second, request(second, 'move', right));
+  const direction = { ...request(first, 'move', right), commandId: '~'+first.current.connectionId+'-1' };
+  const directionAck=await first.send(direction);
+  assert.ok(directionAck.accepted);
+  assert.deepEqual(await first.send(direction),directionAck);
   const checkpoint = await first.until(frame => frame.view.tick >= 8 && frame.view.ball.x >= 220);
   assert.equal(checkpoint.view.phase, 'playing');
   await a.crash();
@@ -499,6 +529,7 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   assert.ok(BigInt(recovered.seq) >= BigInt(checkpoint.seq));
   assert.equal(recovered.view.phase, 'playing');
   assert.deepEqual(await resumed.send(move), receipt);
+  assert.equal((await resumed.send(direction)).error,'STALE_INPUT');
   const partner = await connect(t, b, 'p2');
   const watcher = await connect(t, b, 'spectator');
   await submit(resumed, request(resumed, 'move', right));

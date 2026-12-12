@@ -19,7 +19,7 @@ SELECT
   (SELECT count(*) FROM events) AS events,
   (SELECT count(*) FROM events WHERE seq=4 AND epoch=2) AS before_write,
   (SELECT count(*) FROM events WHERE seq=4 AND epoch=1) AS lost_reply,
-  (SELECT count(*) FROM rooms, LATERAL jsonb_object_keys(snap->'receipts')) AS accepted,
+  (SELECT count(*) FROM egs_receipts JOIN rooms USING (room_id)) AS accepted,
   (SELECT count(*) FROM egs_refusals JOIN rooms USING (room_id)) AS refused,
   (SELECT count(*) FROM egs_results a JOIN rooms r USING (room_id)
     WHERE a.points=1 AND a.winner=r.winner) AS correct_awards,

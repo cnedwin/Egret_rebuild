@@ -10,6 +10,10 @@ use tokio::{
 };
 use tokio_postgres::{Client, Config, NoTls, Transaction};
 
+mod receipts;
+
+type Outcome<'a> = (Option<&'a str>, Option<(&'a str, &'a Value)>);
+
 #[cfg(test)]
 #[path = "../storage/tests.rs"]
 mod tests;
@@ -222,15 +226,23 @@ impl Cluster {
                 tx.rollback().await?;
                 return Ok(None);
             };
+            let book = validate(&tx, room, true).await?;
+            let mut snapshot: Option<Value> = row.get(2);
+            if let Some(state) = &mut snapshot {
+                if state.as_object_mut().context("Invalid snapshot")?.remove("receiptCount").is_some() {
+                    state["receipts"] = book;
+                } else {
+                    receipts::migrate(&tx, room, state).await?;
+                }
+            }
             let lease = Lease {
                 epoch: row.get::<_, i64>(0).try_into()?,
                 seq: row.get::<_, i64>(1).try_into()?,
-                snapshot: row.get(2),
+                snapshot,
                 refusals:tx.query_one(
                     "SELECT coalesce(jsonb_object_agg(command_key, receipt), '{}'::jsonb) FROM egs_refusals WHERE room_id=$1",
                     &[&room]).await?.get(0),
             };
-            validate(&tx, room).await?;
             tx.commit().await?;
             Ok(Some(lease))
         })
@@ -292,15 +304,27 @@ impl Cluster {
         }).await
     }
 
-    pub async fn commit(
+    pub async fn commit_step(
         &self,
         room: &str,
         epoch: u64,
         expected_seq: u64,
         snapshot: &Value,
         event: &Value,
-        winner: Option<&str>,
+        (winner, receipt): Outcome<'_>,
     ) -> Result<()> {
+        let count = snapshot["receiptCount"]
+            .as_i64()
+            .context("Missing receipt count")?;
+        ensure!(
+            count >= 0 && snapshot.get("receipts").is_none(),
+            "Expected compact snapshot"
+        );
+        if let Some((key, value)) = receipt {
+            receipts::check(key, value, expected_seq + 1, epoch)?;
+        }
+        let previous = count - i64::from(receipt.is_some());
+        let (key, value) = receipt.unzip();
         self.run(async |client| {
             let tx = lock_room(client, room).await?;
             let n = tx
@@ -309,12 +333,18 @@ impl Cluster {
                     UPDATE egs_rooms SET seq = seq + 1, snapshot = $5, winner = $6
                     WHERE room_id = $1 AND owner = $2 AND epoch = $3 AND seq = $4
                         AND lease_until > clock_timestamp() AND winner IS NULL
+                        AND coalesce((snapshot->>'receiptCount')::bigint,0) = $10
                     RETURNING room_id, seq, epoch, snapshot
+                 ), accepted AS (
+                    INSERT INTO egs_receipts (room_id,command_key,receipt,receipt_hash)
+                    SELECT room_id,$8::text,$9::jsonb,
+                        sha256(convert_to(jsonb_build_array(room_id,$8::text,$9::jsonb)::text,'UTF8'))
+                    FROM advance WHERE $8::text IS NOT NULL
                  )
                  INSERT INTO egs_events (room_id, seq, epoch, event, event_hash, snapshot_hash)
                  SELECT room_id, seq, epoch, $7::jsonb,
                      sha256(convert_to($7::jsonb::text, 'UTF8')),
-                     sha256(convert_to(snapshot::text, 'UTF8'))
+                     sha256(convert_to('egs-receipts-v1/' || snapshot::text, 'UTF8'))
                  FROM advance",
                     &[
                         &room,
@@ -324,6 +354,9 @@ impl Cluster {
                         snapshot,
                         &winner,
                         event,
+                        &key,
+                        &value,
+                        &previous,
                     ],
                 )
                 .await?;
@@ -347,7 +380,7 @@ impl Cluster {
     pub async fn history(&self, room: &str) -> Result<Vec<Value>> {
         self.run(async |client| {
             let tx = lock_room(client, room).await?;
-            validate(&tx, room).await?;
+            validate(&tx, room, false).await?;
             let events = tx
                 .query(
                     "SELECT event FROM egs_events WHERE room_id = $1 ORDER BY seq",
@@ -376,14 +409,23 @@ async fn lock_room<'a>(client: &'a mut Client, room: &str) -> Result<Transaction
     Ok(tx)
 }
 
-async fn validate(tx: &Transaction<'_>, room: &str) -> Result<()> {
+async fn validate(tx: &Transaction<'_>, room: &str, restore: bool) -> Result<Value> {
     // Sequence numbers are positive and unique. Count and maximum together
     // establish contiguity through the last full snapshot.
-    let valid: bool = tx.query_one(
+    // A separate hash domain keeps an old server from admitting a compact
+    // snapshot without the corresponding receipt table, even during rollback.
+    let row = tx.query_one(
         "SELECT log.entries = r.seq AND log.last_seq = r.seq AND log.intact
-            AND (r.seq = 0 OR e.snapshot_hash = sha256(convert_to(r.snapshot::text, 'UTF8')))
+            AND (r.seq = 0 OR e.snapshot_hash = sha256(convert_to(
+                CASE WHEN r.snapshot ? 'receiptCount' THEN 'egs-receipts-v1/' ELSE '' END
+                || r.snapshot::text, 'UTF8')))
+            AND success.intact
+            AND CASE WHEN r.snapshot ? 'receiptCount'
+                THEN NOT (r.snapshot ? 'receipts') AND r.snapshot->'receiptCount' = to_jsonb(success.entries)
+                ELSE success.entries = 0 END
             AND r.winner IS NOT DISTINCT FROM result.winner
-            AND (r.winner IS NULL OR task.room_id IS NOT NULL)
+            AND (r.winner IS NULL OR task.room_id IS NOT NULL),
+            coalesce(success.receipts, '{}'::jsonb)
          FROM egs_rooms r
          LEFT JOIN egs_events e ON (e.room_id, e.seq) = (r.room_id, r.seq)
          LEFT JOIN egs_results result ON result.room_id = r.room_id
@@ -393,9 +435,18 @@ async fn validate(tx: &Transaction<'_>, room: &str) -> Result<()> {
                  coalesce(bool_and(event_hash = sha256(convert_to(event::text, 'UTF8'))), true) intact
              FROM egs_events WHERE room_id = $1
          ) log
+         CROSS JOIN (
+             SELECT count(*) entries, jsonb_object_agg(command_key,receipt) FILTER (WHERE $2) receipts,
+                 coalesce(bool_and(receipt_hash = sha256(convert_to(
+                    jsonb_build_array(room_id,command_key,receipt)::text,'UTF8'))), true) intact
+             FROM egs_receipts WHERE room_id=$1
+         ) success
          WHERE r.room_id = $1",
-        &[&room],
-    ).await?.try_get(0)?;
-    ensure!(valid, "inconsistent room snapshot, event log or settlement");
-    Ok(())
+        &[&room,&restore],
+    ).await?;
+    ensure!(
+        row.try_get::<_, bool>(0)?,
+        "inconsistent room snapshot, event log or settlement"
+    );
+    Ok(row.try_get(1)?)
 }

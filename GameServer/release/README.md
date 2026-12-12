@@ -1,6 +1,6 @@
 # EGS source kit and upgrades
 
-English | [简体中文](README.zh-CN.md) · [EGS](../README.md) · [External study](study.md)
+English | [简体中文](README.zh-CN.md) · [EGS](../README.md) · [External study](study.md) · [0.4 storage migration](../docs/stability.md)
 
 The source preview contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
 

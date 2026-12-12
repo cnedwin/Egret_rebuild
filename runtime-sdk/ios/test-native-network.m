@@ -239,6 +239,68 @@ int main(void){
         CHECK(waitFor(^BOOL{return full.canceled;}),@"overflow retires the transport");
         [provider dispatchJobs:@[job(32,@{@"op":@"receive",@"id":@7,@"ackSequence":@1})]];
         CHECK(outcome(replies[@32],NO,@"NETWORK_BACKPRESSURE"),@"late ACK preserves overflow failure");
+        // A task may fail via the receive handler or via its completion delegate.
+        // In either order, the offered head and the queued terminal frame survive.
+        NSError *lost=[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNetworkConnectionLost userInfo:nil];
+        for(int n=0;n<2;n++){
+            NSNumber *identifier=@(8+n);
+            uint32_t base=33+n*10;
+            [provider dispatchJobs:@[job(base,@{@"op":@"open",@"id":identifier,@"url":@"wss://unit.example/drain",@"allowText":@YES})]];
+            ControlledSocket *failed=provider.latest;
+            NSURLSessionWebSocketTask *failedTask=(NSURLSessionWebSocketTask *)(id)failed;
+            [provider URLSession:dummy webSocketTask:failedTask didOpenWithProtocol:nil];
+            [provider dispatchJobs:@[job(base+1,@{@"op":@"receive",@"id":identifier})]];
+            [failed deliver:frame];
+            CHECK(waitFor(^BOOL{return failed.receive && replies[@(base+1)];}) &&
+                  [decoded(replies[@(base+1)])[@"ackNext"] boolValue],@"first packet awaits combined ACK");
+            [failed deliver:[[NSURLSessionWebSocketMessage alloc] initWithString:@"SESSION_REPLACED"]];
+            CHECK(waitFor(^BOOL{return failed.receive!=nil;}),@"terminal packet queued");
+            if(n==0){
+                failed.receive(nil,lost);
+                CHECK(waitFor(^BOOL{return failed.canceled;}),@"receive failure stopped transport");
+            } else failed.closeCode=1006;
+            [provider URLSession:dummy task:failedTask didCompleteWithError:lost];
+            NSDictionary *ack=@{@"op":@"receive",@"id":identifier,@"ackSequence":@1};
+            NSDictionary *last=@{@"op":@"receive",@"id":identifier,@"ackSequence":@2};
+            [provider dispatchJobs:@[job(base+2,last),job(base+3,ack),job(base+4,ack),job(base+5,last),
+                job(base+6,@{@"op":@"sendText",@"id":identifier,@"text":@"stale"}),
+                job(base+7,@{@"op":@"close",@"id":identifier}),job(base+8,ack)]];
+            CHECK(outcome(replies[@(base+2)],NO,@"NETWORK_STALE_PACKET"),
+                  [@"cannot skip queued terminal packet: " stringByAppendingString:[replies[@(base+2)] description]]);
+            for(int offset=3;offset<=4;offset++){
+                NSDictionary *packet=decoded(replies[@(base+offset)]);
+                CHECK([packet[@"sequence"] isEqual:@2] && [packet[@"text"] isEqual:@"SESSION_REPLACED"],
+                      @"combined ACK and retry keep the terminal packet");
+            }
+            CHECK(outcome(replies[@(base+5)],NO,@"NETWORK_SOCKET_FAILED") &&
+                  outcome(replies[@(base+6)],NO,@"NETWORK_SOCKET_CLOSED"),@"failure after final ACK and no writes");
+            CHECK(outcome(replies[@(base+7)],YES,@"null") &&
+                  outcome(replies[@(base+8)],NO,@"NETWORK_STALE_SOCKET"),@"closed handle retired");
+        }
+        [provider dispatchJobs:@[job(53,@{@"op":@"open",@"id":@10,@"url":@"wss://unit.example/binary"})]];
+        ControlledSocket *binary=provider.latest;
+        NSURLSessionWebSocketTask *binaryTask=(NSURLSessionWebSocketTask *)(id)binary;
+        [provider URLSession:dummy webSocketTask:binaryTask didOpenWithProtocol:nil];
+        [binary deliver:[[NSURLSessionWebSocketMessage alloc] initWithData:expectedBytes]];
+        CHECK(waitFor(^BOOL{return binary.receive!=nil;}),@"binary data queued");
+        [provider URLSession:dummy task:binaryTask didCompleteWithError:lost];
+        [provider dispatchJobs:@[job(54,@{@"op":@"receive",@"id":@10}),
+            job(55,@{@"op":@"ack",@"id":@10,@"sequence":@1}),job(56,@{@"op":@"receive",@"id":@10})]];
+        CHECK([decoded(replies[@54])[@"body"] isEqual:@"AAH/"] && outcome(replies[@55],YES,@"null") &&
+              outcome(replies[@56],NO,@"NETWORK_SOCKET_FAILED"),@"ordinary binary ACK drains to failure");
+
+        [provider dispatchJobs:@[job(57,@{@"op":@"open",@"id":@11,@"url":@"wss://unit.example/binary"})]];
+        ControlledSocket *strict=provider.latest;
+        NSURLSessionWebSocketTask *strictTask=(NSURLSessionWebSocketTask *)(id)strict;
+        [provider URLSession:dummy webSocketTask:strictTask didOpenWithProtocol:nil];
+        [strict deliver:[[NSURLSessionWebSocketMessage alloc] initWithData:expectedBytes]];
+        CHECK(waitFor(^BOOL{return strict.receive!=nil;}),@"binary packet queued before refusal");
+        [strict deliver:frame];
+        CHECK(waitFor(^BOOL{return strict.canceled;}),@"unexpected text stopped transport");
+        [provider dispatchJobs:@[job(58,@{@"op":@"receive",@"id":@11})]];
+        CHECK(outcome(replies[@58],NO,@"NETWORK_BINARY_REQUIRED"),@"a policy refusal still discards queued packets");
+        [provider URLSession:dummy task:strictTask didCompleteWithError:lost];
+
         [provider close];
         [provider URLSession:dummy webSocketTask:(NSURLSessionWebSocketTask *)(id)late didOpenWithProtocol:nil];
         spin();

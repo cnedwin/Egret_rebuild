@@ -19,6 +19,9 @@ export async function preview(scope: Scope, ticket: string, draw: (snapshot: Roo
     if (state === 'disconnected') off();
   });
   draw(room.snapshot);
+  if (room.snapshot.game === 'dribble' && room.snapshot.inputWindow) {
+    await room.setDirection(0, 0);
+  }
   if (room.snapshot.seat === 'p1') {
     const receipt = await room.sendCommand('start');
     return receipt.accepted ? receipt.seq : receipt.error;

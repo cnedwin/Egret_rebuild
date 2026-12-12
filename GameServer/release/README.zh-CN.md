@@ -1,6 +1,6 @@
 # EGS 源码套件与升级
 
-[English](README.md) | 简体中文 · [EGS](../README.zh-CN.md) · [外部验收](study.zh-CN.md)
+[English](README.md) | 简体中文 · [EGS](../README.zh-CN.md) · [外部验收](study.zh-CN.md) · [0.4 存储迁移](../docs/stability.zh-CN.md)
 
 源码预览套件包含 Rust CLI、可编辑游戏、锁定版本的白鹭 2D 浏览器模块、运行时源码、许可文件和部署示例。Wing、RSDK、生成工程编译检查和可选浏览器测试使用完整仓库。请勿将本地压缩包、构建产物、邀请、试用数据和录制文件放入 Git 或 CI 附件。
 

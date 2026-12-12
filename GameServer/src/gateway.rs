@@ -35,7 +35,7 @@ use std::{
 };
 use tokio::{
     net::TcpListener,
-    sync::{Mutex, Semaphore, mpsc},
+    sync::{Mutex, Semaphore},
     time::timeout,
 };
 use tokio_tungstenite::tungstenite::{Message as Peer, client::IntoClientRequest};
@@ -57,6 +57,9 @@ pub struct Listen {
     node_id: String,
     #[arg(long)]
     peer: Vec<String>,
+    /// Limit shared processes for bundled pure rules. Zero isolates every room.
+    #[arg(long)]
+    rule_workers: Option<usize>,
     #[arg(long)]
     record_dir: Option<PathBuf>,
     /// Permit one local Wing stage to embed the playtest.
@@ -71,6 +74,7 @@ pub struct Listen {
 }
 
 struct Gateway {
+    rule_workers: usize,
     hub: Arc<Hub>,
     port: u16,
     secret: String,
@@ -114,7 +118,7 @@ fn now_seconds() -> u64 {
 type Shared = Arc<Gateway>;
 
 async fn health(State(app): State<Shared>) -> Json<Value> {
-    let mut reply = json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node});
+    let mut reply = json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node,"ruleWorkers":app.rule_workers});
     if let Some(layout) = app.layout {
         reply["room"] = json!(layout);
     }
@@ -330,7 +334,7 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     let id = &join.room_id;
     if !valid_id(id)
         || join.version != 1
-        || join.r#type != "join"
+        || !matches!(join.r#type.as_str(), "join" | "observe")
         || join.game != app.hub.settings.game
     {
         return Err("INVALID_JOIN");
@@ -340,6 +344,10 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
         .credentials(layout)
         .admit(id, &join.ticket, now_seconds())
         .ok_or("INVALID_TICKET")?;
+    let observe = join.r#type == "observe";
+    if observe && seat != "spectator" {
+        return Err("FORBIDDEN");
+    }
     if !available {
         return Err("ROOM_UNAVAILABLE");
     }
@@ -357,6 +365,13 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
                 .map_err(|_| "ROOM_UNAVAILABLE");
         }
     }
+    // The original owner may have released its lease after admission.
+    // Never turn relay authority into permission to host a larger game.
+    if let (Some(room), Some(host)) = (layout, app.layout)
+        && room.player_count > host.player_count
+    {
+        return Err("ROOM_UNAVAILABLE");
+    }
     let settings = match layout {
         Some(room) => app
             .hub
@@ -365,20 +380,36 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             .map_err(|_| "ROOM_UNAVAILABLE")?,
         None => app.hub.settings.clone(),
     };
+    if observe {
+        // Keep the node socket limit, owner check and bounded room inbox.
+        // A single committed view never creates a live spectator session.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.hub
+            .enter(id, settings, Message::Observe(tx))
+            .await
+            .ok_or("ROOM_UNAVAILABLE")?;
+        let view = timeout(DEADLINE, rx)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or("ROOM_UNAVAILABLE")?;
+        return send(ws, view).await;
+    }
+    let (output, mut rx) = room::output::channel();
+    let connection = rand::random();
     let inbox = app
         .hub
-        .enter(id, settings)
+        .enter(
+            id,
+            settings,
+            Message::Join {
+                connection,
+                seat,
+                output,
+            },
+        )
         .await
         .ok_or("ROOM_UNAVAILABLE")?;
-    let (output, mut rx) = mpsc::channel(32);
-    let connection = rand::random();
-    inbox
-        .try_send(Message::Join {
-            connection,
-            seat,
-            output,
-        })
-        .map_err(|_| "ROOM_UNAVAILABLE")?;
     let result=async{
         loop {
             tokio::select!{
@@ -410,11 +441,12 @@ async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
     let mut req = format!("ws://{target}/v1/socket").into_client_request()?;
     req.headers_mut().insert("x-egs-forwarded", "1".parse()?);
     let limits = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
-        .max_message_size(Some(64 * 1024))
-        .max_frame_size(Some(64 * 1024));
+        .max_message_size(Some(crate::wire::VIEW_LIMIT))
+        .max_frame_size(Some(crate::wire::VIEW_LIMIT));
     let (mut peer, _) = timeout(
         DEADLINE,
-        tokio_tungstenite::connect_async_with_config(req, Some(limits), false),
+        // Relay commands immediately, even when a previous frame is still unacknowledged.
+        tokio_tungstenite::connect_async_with_config(req, Some(limits), true),
     )
     .await??;
     timeout(DEADLINE, peer.send(Peer::Text(join.into()))).await??;
@@ -422,6 +454,10 @@ async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
         tokio::select! {
             message=ws.next()=>match message{
                 Some(Ok(Ws::Text(s)))=>timeout(DEADLINE,peer.send(Peer::Text(s.to_string().into()))).await??,
+                Some(Ok(Ws::Binary(_)))=>{
+                    send(ws,error("INVALID_COMMAND")).await.map_err(anyhow::Error::msg)?;
+                    break;
+                }
                 Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
                 _=>break,
             },
@@ -435,7 +471,31 @@ async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
     Ok(())
 }
 
-pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result<()> {
+fn game_listener(
+    listener: TcpListener,
+) -> impl axum::serve::Listener<Io = tokio::net::TcpStream, Addr = std::net::SocketAddr> {
+    use axum::serve::ListenerExt;
+    listener.tap_io(|socket| {
+        // A move publishes its view immediately followed by its receipt.
+        // Waiting for the peer's delayed ACK here stalls the next input.
+        if let Err(err) = socket.set_nodelay(true) {
+            eprintln!("Could not enable TCP_NODELAY on game socket: {err}");
+        }
+    })
+}
+
+#[tokio::test]
+async fn accepted_game_sockets_disable_nagle_before_the_first_view() -> Result<()> {
+    use axum::serve::Listener;
+    let mut listener = game_listener(TcpListener::bind("127.0.0.1:0").await?);
+    let client = tokio::net::TcpStream::connect(listener.local_addr()?).await?;
+    let (server, _) = listener.accept().await;
+    assert_eq!(server.peer_addr()?, client.local_addr()?);
+    assert!(server.nodelay()?);
+    Ok(())
+}
+
+pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Result<()> {
     ensure!(!dev || args.bind.is_loopback(), "dev must use loopback");
     ensure!(
         valid_id(&args.node_id) && valid_id(&args.room_id),
@@ -485,6 +545,7 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
     let policy = format!(
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {ancestor}; base-uri 'none'"
     );
+    let rule_workers = rules.configure_workers(args.rule_workers)?;
     let mut worker = rules.spawn()?;
     worker
         .step(
@@ -554,6 +615,7 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         actors: Mutex::new(HashMap::new()),
     });
     let app = Arc::new(Gateway {
+        rule_workers,
         hub,
         port,
         secret,
@@ -602,6 +664,6 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         .route("/v1/socket", get(upgrade))
         .fallback(get(asset))
         .with_state(app);
-    axum::serve(listener, router).await?;
+    axum::serve(game_listener(listener), router).await?;
     Ok(())
 }

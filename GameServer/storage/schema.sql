@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS egs_events (
     PRIMARY KEY (room_id, seq)
 );
 
+-- Successful commands are append-only. Ticks never rewrite earlier receipts.
+-- The current snapshot authenticates the count, each digest covers room, key and value.
+CREATE TABLE IF NOT EXISTS egs_receipts (
+    room_id text NOT NULL REFERENCES egs_rooms ON DELETE CASCADE,
+    command_key text NOT NULL CHECK (command_key <> ''),
+    receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'array' AND jsonb_array_length(receipt) = 3),
+    receipt_hash bytea NOT NULL,
+    PRIMARY KEY (room_id, command_key)
+);
+
 -- The preview runs one match per room. Its unique award key is stable across epochs.
 CREATE TABLE IF NOT EXISTS egs_results (
     room_id text PRIMARY KEY REFERENCES egs_rooms ON DELETE CASCADE,

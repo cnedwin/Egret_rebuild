@@ -207,6 +207,9 @@ test('dribble advertises its own commands and never pretends quiz parameters tun
   assert.equal(info.commandCwd, 'projectRoot');
   assert.equal(info.publicContract.tickMs, 50);
   assert.equal(info.protocol.turnOrTick, 'tick');
+  assert.equal(info.protocol.maxViewBytes,65536);
+  assert.equal(info.protocol.directionInput.method,'GameRoom.setDirection');
+  assert.equal(info.protocol.directionInput.receipts,32);
   assert.equal(info.publicContract.actions.move.payload.x.minimum, -1);
   assert.equal(info.publicContract.actions.move.maxLag, 8);
   assert.ok(!Object.hasOwn(info.publicContract.actions, 'answer'));

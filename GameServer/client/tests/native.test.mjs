@@ -106,6 +106,52 @@ test('throwing room observers report their causes without interrupting the nativ
   assert.equal(closes,0);
 });
 
+test('RSDK delivers terminal admission and replacement errors without reconnecting',async t=>{
+  for(const code of ['INVALID_TICKET','SESSION_REPLACED']){
+    const admitted=code==='SESSION_REPLACED';
+    const joined=Promise.withResolvers(),terminal=Promise.withResolvers();
+    const reads=[];
+    let opens=0,closes=0;
+    const network=createPlayerNetwork({async call(action,data){
+      switch(data.op){
+        case 'capabilities':return ok;
+        case 'open':opens++;return null;
+        case 'sendText':joined.resolve();return null;
+        case 'receive':{
+          await joined.promise;
+          reads.push(data.ackSequence);
+          const sequence=reads.length;
+          if(admitted && sequence===1){
+            const view={version:1,type:'view',roomId:'session',game:'buzzer',matchId:'m',seat:'p1',
+              epoch:'1',seq:'1',view:{phase:'waiting',actions:['start'],round:0}};
+            return {done:false,sequence,ackNext:true,text:JSON.stringify(view)};
+          }
+          if(sequence!==(admitted?2:1)) throw new Error('NETWORK_SOCKET_FAILED');
+          if(admitted) await terminal.promise;
+          return {done:false,sequence,ackNext:true,text:JSON.stringify({version:1,type:'error',error:code})};
+        }
+        case 'close':closes++;return null;
+        default:assert.fail(data.op);
+      }
+    }});
+    const client=createGameClient(await createNativeGameTransport(network,url));
+    t.after(()=>client.dispose());
+    const joining=client.joinRoom(invitation);
+    if(admitted){
+      const room=await joining;
+      const errors=[];
+      room.on(RoomEvent.ERROR,event=>{errors.push(event.payload.code);});
+      terminal.resolve();
+      await wait(0);
+      assert.equal(room.state,'disconnected');
+      assert.deepEqual(errors,[code]);
+    } else await assert.rejects(joining,error=>error.code===code);
+    assert.deepEqual(reads,admitted?[undefined,1]:[undefined]);
+    assert.equal(opens,1);
+    assert.equal(closes,1);
+  }
+});
+
 test('late native handshake closes after scene disposal without sending a ticket',async()=>{
   const ready=Promise.withResolvers();
   let closes=0;

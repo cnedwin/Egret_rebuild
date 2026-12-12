@@ -24,6 +24,7 @@ import javax.net.ssl.SSLContext;
 import org.egret.runtime.player.ProjectHostServices.Reply;
 import org.egret.runtime.player.PlayerNetworkMailboxTest;
 import org.java_websocket.WebSocket;
+import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.DefaultSSLWebSocketServerFactory;
 import org.java_websocket.server.WebSocketServer;
@@ -54,6 +55,59 @@ public final class PlayerNetworkTest {
 
     private static void check(boolean condition, String name) {
         if (!condition) throw new AssertionError(name);
+    }
+
+    // Read the listener for this fixture's established loopback socket. Drive the
+    // library callbacks in a fixed order without a production test hook or a timing race.
+    private static WebSocketClient listener(PlayerNetwork network) throws ReflectiveOperationException {
+        var field = PlayerNetwork.class.getDeclaredField("sockets");
+        field.setAccessible(true);
+        synchronized (network) {
+            return (WebSocketClient) ((java.util.Map<?, ?>) field.get(network)).get(1);
+        }
+    }
+
+    private static void verifyFailedTransport(String gateway) throws Exception {
+        try (PlayerNetwork network = new PlayerNetwork(List.of(gateway))) {
+            check(begin(network, new JSONObject().put("op","open").put("id",1).put("url",gateway)
+                .put("allowText",true)).get().equals("null"), "open before transport failure");
+            WebSocketClient socket = listener(network);
+            socket.onMessage("view");
+            check(new JSONObject(begin(network,"receive",1).get()).getBoolean("ackNext"), "head awaits combined ACK");
+            socket.onMessage("SESSION_REPLACED");
+            socket.onError(new java.net.SocketException("fixture lost connection"));
+            socket.onClose(1006, "", true);
+            socket.onMessage("late");
+            check(begin(network,"sendText",1,"text","stale").get().equals("!NETWORK_SOCKET_CLOSED"), "no writes after failure");
+            String skipped = nextText(network,2).get();
+            check(skipped.equals("!NETWORK_STALE_PACKET"), "cannot skip queued terminal packet: " + skipped);
+            for (int i = 0; i < 2; i++) {
+                JSONObject last = new JSONObject(nextText(network,1).get());
+                check(last.getLong("sequence") == 2 && last.getString("text").equals("SESSION_REPLACED"),
+                    "combined ACK and retry preserve the queued terminal packet");
+            }
+            check(nextText(network,2).get().equals("!NETWORK_SOCKET_FAILED"), "failure follows final ACK");
+            check(begin(network,"close",1).get().equals("null") &&
+                begin(network,"receive",1).get().equals("!NETWORK_STALE_SOCKET"), "close retires failed socket");
+        }
+        try (PlayerNetwork network = new PlayerNetwork(List.of(gateway))) {
+            check(begin(network,"open",1,"url",gateway).get().equals("null"), "binary socket");
+            WebSocketClient socket = listener(network);
+            socket.onMessage(ByteBuffer.wrap(new byte[]{1}));
+            socket.onError(new java.net.SocketException("fixture lost connection"));
+            check(new JSONObject(begin(network,"receive",1).get()).getString("body").equals("AQ=="),
+                "ordinary read returns previously queued binary data");
+            check(begin(network,"ack",1,"sequence","1").get().equals("null") &&
+                begin(network,"receive",1).get().equals("!NETWORK_SOCKET_FAILED"), "ordinary ACK drains to failure");
+        }
+        try (PlayerNetwork network = new PlayerNetwork(List.of(gateway))) {
+            check(begin(network,"open",1,"url",gateway).get().equals("null"), "binary-only socket");
+            WebSocketClient socket = listener(network);
+            socket.onMessage(ByteBuffer.wrap(new byte[]{1}));
+            socket.onMessage("text forbidden");
+            check(begin(network,"receive",1).get().equals("!NETWORK_BINARY_REQUIRED"),
+                "a policy refusal still discards queued packets immediately");
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -203,6 +257,7 @@ public final class PlayerNetworkTest {
                 check(nextText(stream,1).get().equals("!NETWORK_STALE_PACKET"), "older ACK is stale");
                 check(begin(stream,"close",1).get().equals("null"), "close text stream");
             }
+            verifyFailedTransport(gateway);
             try (PlayerNetwork timeoutCase = new PlayerNetwork(List.of(gateway))) {
                 check(begin(timeoutCase, "open", 1, "url", gateway).get().equals("null"), "deadline test socket");
                 check(begin(timeoutCase, "send", 1, "body", "TQ==").get().equals("null"), "hold close at local peer");

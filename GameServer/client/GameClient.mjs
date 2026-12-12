@@ -27,6 +27,7 @@ const MAX_INBOUND_BYTES = 64 * 1024;
 const MAX_OUTBOUND_BYTES = 16 * 1024;
 const MAX_BUFFER = 262144;
 const COMMAND_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+const DIRECTION_ID = /^~[a-f0-9]{32}-[1-9][0-9]{0,19}$/;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = value => typeof value === 'string' && value.length > 0;
@@ -93,7 +94,7 @@ function decode(data) {
   if (!object(frame) || frame.version !== VERSION) return;
   if (frame.type === 'error') return text(frame.error) && ERROR_CODE.test(frame.error) ? frame : undefined;
   if (!counter(frame.epoch) || !counter(frame.seq)) return;
-  if (frame.type === 'receipt' && text(frame.commandId) && COMMAND_ID.test(frame.commandId)
+  if (frame.type === 'receipt' && text(frame.commandId) && (COMMAND_ID.test(frame.commandId) || DIRECTION_ID.test(frame.commandId))
       && typeof frame.accepted === 'boolean'
       && (frame.accepted || (text(frame.error) && ERROR_CODE.test(frame.error)))) return Object.freeze(frame);
   if (frame.serverNowMs !== undefined && (!Number.isSafeInteger(frame.serverNowMs) || frame.serverNowMs < 0)) return;
@@ -452,6 +453,24 @@ export class GameRoom extends EventDispatcher {
   }
 
   #serial = 0;
+
+  // Directions are scoped to the current socket. Replaying a prior socket's
+  // input must not move the player after resume or an ownership change.
+  async setDirection(x, y) {
+    this.assertUsable();
+    const { roomId, matchId, epoch, game, connectionId, inputWindow, view } = this.#snapshot;
+    if (game !== 'dribble' || ![-1, 0, 1].includes(x) || ![-1, 0, 1].includes(y)) {
+      throw new EgretError('INVALID_DIRECTION');
+    }
+    if (!inputWindow || typeof connectionId !== 'string' || !/^[a-f0-9]{32}$/.test(connectionId)) {
+      return this.sendCommand('move', { x, y });
+    }
+    const commandId = '~' + connectionId + '-' + (++this.#serial);
+    return this.#write(commandId, JSON.stringify({
+      version: VERSION, roomId, matchId, epoch, commandId, turnOrTick: String(view.tick),
+      type: 'move', payload: { x, y }
+    }));
+  }
 
   async sendCommand(type, payload = {}, { commandId: id } = {}) {
     this.assertUsable();

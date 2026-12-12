@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Keep EGS rooms responsive through long matches and reconnects",
+    "body": "EGS 0.4.0-beta.1 checks seat views before commit, separates durable receipts from snapshots and pools built-in rules. The lobby can read results with every spectator slot occupied. Dribble supports connection-scoped direction input. Android and iOS deliver queued messages after a transport failure. Back up PostgreSQL before converting 0.3 rooms."
+  },
+  "zh": {
+    "title": "EGS 改进长局输入与断线恢复",
+    "body": "EGS 0.4.0-beta.1 在提交前检查席位视图，分离持久回执与快照，并为内置规则引入进程池。观战名额用尽时大厅仍能查询赛果。协作运球支持按连接记录方向输入。Android 和 iOS 在传输异常后继续交付已入队消息。转换 0.3 房间前请备份 PostgreSQL。"
+  }
+}
