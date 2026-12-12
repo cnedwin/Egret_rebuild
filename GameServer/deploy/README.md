@@ -33,6 +33,37 @@ The game gateway needs no UDP port. If using a separate voice service, size its 
 
 On 13 December 2026, the default 0.4.1 release build from [4b399137](https://github.com/cnedwin/Egret_rebuild/commit/4b3991371ab8d03c5a24c2518b0539ecd7089f43) ran `node deploy/capacity.mjs` on an Apple M4 Pro with macOS 27.2.1 and Node.js 26.7.0. The largest sampled sum of gateway and worker RSS for one 12-player quiz was 111.9 MiB in memory and 108.1 MiB with PostgreSQL. For 64 two-player Dribble rooms over five seconds it was 442.4 and 435.9 MiB respectively. These are short local snapshots. RSS can count shared pages more than once and sampling can miss peaks. The measurements exclude clients, proxy, database and lobby.
 
+## Plan for 100 party rooms
+
+A node is one `egs serve` process. One machine can run several nodes. The three services in [compose.yaml](compose.yaml) have explicit names, ports and peer lists so a test can join one room through different gateways. Three is the size of that example. A single node works without peers. For 100 simultaneous rooms of 4–12 players, evaluate **one Linux host with 8 vCPU, 16 GB RAM and 100 GB NVMe**, four EGS processes, PostgreSQL and a reverse proxy. This is a starting estimate for a load test. Provision more storage for recordings, logs, backups and database growth as needed.
+
+With players connected directly to the room owner, the lower bound is the larger of `ceil(rooms / 64)` and `ceil(connections / 512)`. The [room limit](../src/room.rs) and [WebSocket limit](../src/gateway.rs) are independent. At 100 rooms, 400 and 800 players each require at least two nodes. With 1,200 players, three nodes are the arithmetic minimum. Four nodes at 25 full rooms and 300 players each leave more headroom. A spectator, an overlapping reconnect or a relayed session also consumes capacity. A relay occupies a connection at both gateways. Count that load per node. Four processes on the same machine share a failure domain.
+
+### Short test of direct connections
+
+On 13 December 2026 the same Mac ran the default 0.4.1 release binary with PostgreSQL 16.16. Each process used a unique node ID, shared keys and database, `TOKIO_WORKER_THREADS=2`, and `serve --game buzzer --players 12 --min-players 4 --rule-workers 2`. A local driver created 100 fresh room IDs, set both player count and minimum to the seat count, and assigned rooms round-robin. The mixed run used eleven cycles of 4 through 12 seats plus one eight-seat room. Clients connected directly to the assigned node via WebSocket. All seats were human-protocol clients with no bots.
+
+| Nodes | Seats per room | Players | Round P95 receipt time (ms) | Largest sampled gateway + worker RSS (MiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 4 | 400 | 51.0–51.7 | 883 |
+| 4 | 4–12 | 800 | 83.1–91.7 | 964 |
+| 4 | 12 | 1,200 | 164.0–192.5 | 1,045 |
+| 3 | 12 | 1,200 | 120.9–267.1 | 835 |
+
+After all rooms started, clients buzzed together. The driver required one accepted buzz per room, had the winner answer correctly, and checked every connection, seat projection and match ID. All four runs passed. The four-node cases ran three rounds each and the three-node case ran four. Each range shows the smallest and largest per-round P95 from send to observed receipt, including client polling. The driver sampled RSS between rounds. See the memory caveats above.
+
+These short tests exclude lobby admission, spectators, forwarding, public network delay, TLS, voice and sustained load. The different round counts and local scheduling preclude a general speed comparison. Measure your own rules and target VM. A high-frequency action game may need a different CPU and bandwidth budget.
+
+### Grow from one machine
+
+1. Start with one node for a small trial. Enable PostgreSQL from the start if rooms must survive a restart. Check readiness with a disposable join and a committed action. `/healthz` alone does not check database health.
+2. To add a node, give it a unique ID and private endpoint, the same build and compatible settings, keys and database. Update the explicit `--peer` mappings on the affected nodes. Plan any required restart after active rooms finish. The bundled Compose file has fixed identities and port mappings, so duplicating a service with `--scale` alone will not configure the cluster.
+3. Have the admission service assign new rooms to gateways with available capacity. Route a room's players and reconnects to its owner when possible. Stop assigning new rooms before removing a node, wait for existing matches to finish and verify recovery before changing routes. For more machines use protected private connectivity and test loss of a host and its database path.
+4. Budget separately for the [example lobby](../examples/lobby/README.md). It retains up to 128 rooms for an hour and limits each creator to 16. Repeated short matches can exhaust the registry even below 100 simultaneous rooms. The live notification service has 128 stream slots per process. Validate repeated creation, cleanup, login and subscriptions before enabling those features for all players.
+5. Before launch, sustain the target mix with real rules and reconnects. Record active rooms, sockets, queued messages, worker CPU and memory, database latency, P95/P99 receipt time and failed admissions. Repeat with a draining node and a slow database. Set your scale-out thresholds from the measured latency budget and reserve capacity for failures.
+
+EGS 0.4.1 uses static peer configuration. Node discovery, capacity-aware placement, automatic draining, cloud provisioning and a built-in `egs scale` command are outside this release. Adding a node does not automatically rebalance live rooms.
+
 ## Prepare the local deployment
 
 Use Docker Engine with BuildKit, Docker Compose v2 or later, OpenSSL and Node.js 26.7.0. Run the shell examples from the repository root. The first build needs access to Docker Hub and crates.io. The Dockerfile compiles the locked Rust 1.100.0 project and packages the server, Node.js 26.7.0, TypeScript rules, the sample client, Egret 2D and license notices. A separate stage runs `egs build` with the locked CLI and Node.js. The final runtime receives the deployment package with its manifest and verifies the listed files at startup. For `egs new` and `egs fork` use the editable source kit. A Dockerfile-specific allowlist excludes local builds, recordings and credentials from the context.
