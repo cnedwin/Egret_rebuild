@@ -62,7 +62,7 @@ export interface KeptSharedBatches2D {
     pages: Int32Array<ArrayBuffer>,
     joined: PackedSharedDraw2D
   ): void;
-  commitBatches(): void;
+  commitBatches(count: number): void;
 }
 interface KeptSharedBatch2D {
   readonly members: (PackedSharedDraw2D | undefined)[];
@@ -285,7 +285,7 @@ export function prepareSharedBatches2D(
       }
       start = end;
     }
-    kept?.commitBatches();
+    kept?.commitBatches(plan.draws.length);
     return plan;
   } catch (cause) {
     scratch.release(plan);

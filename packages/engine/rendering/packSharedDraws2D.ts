@@ -329,7 +329,8 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     const first = used;
     let vertices = 0;
     const predicatesBefore = budget.predicatesCharged;
-    if (keptRows !== undefined && !kept!.rested && budget.tryReplayStageCost(kept!.rowsCost!)) {
+    const replayed = keptRows !== undefined && !kept!.rested && budget.tryReplayStageCost(kept!.rowsCost!);
+    if (replayed) {
       rows.set(keptRows, used);
       vertices = kept!.vertexCount;
       for (let o = used + 11, end = used + keptRows.length; o < end; o += ROW) {
@@ -430,6 +431,7 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
         }
       }
     }
+    if (!replayed && retention?.measurement) retention.measurement.rebuiltVertices += vertices;
     // The orientation of each triangle is the one charge of this stage.
     if (kept !== undefined && keptRows === undefined)
       retention!.keepRows(kept, rows.subarray(first, used), vertices, {

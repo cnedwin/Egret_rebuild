@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Reuse fixed HUD geometry after a flash and release retired atlas images",
+    "body": "A change near the start of a 2D frame can shift a stationary panel past a row of moving sprites. Both shared renderers now resume looking nearby for unchanged geometry after a long run of misses. Each draw still needs the same inputs and the full budget. Changing or repacking an atlas label releases the previous texture lease without adding more cleanup entries to the label’s scope. The built-in World3D Meshopt decoder also leaves the compressed vertex bytes intact when a Node Buffer supplies the data, so an asset tool can decode the same view more than once."
+  },
+  "zh": {
+    "title": "闪光过后复用固定界面的几何数据，及时释放图集标签换下的资源",
+    "body": "受击闪光出现在一排移动精灵前方时，后面固定面板的绘制序号也会改变。两种共享渲染后端在连续多次未命中后会重新查找邻近位置的几何数据。每次复用仍要核对全部输入并计入完整预算。图集标签换字或重新排页时会释放旧纹理租约，所属 Scope 中的清理项不再随更新次数增加。World3D 内置的 Meshopt 解码器也会保留 Node Buffer 传入的压缩顶点原始字节，资源工具可重复解码同一段数据。"
+  }
+}

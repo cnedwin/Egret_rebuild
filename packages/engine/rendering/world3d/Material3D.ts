@@ -387,6 +387,78 @@ export function createStandardMaterial3D(options: StandardMaterialOptions3D = {}
   material.environmentIntensity = options.environmentIntensity ?? 1;
   return material;
 }
+
+/** Standard shading profiles for textured characters and outdoor scenes. */
+export type MaterialPreset3D = 'skin' | 'hair' | 'cloth' | 'wetGround';
+/** Every profile accepts a standard material's textures, tint and scalar overrides. */
+export interface MaterialPresetOptions3D extends StandardMaterialOptions3D {
+  /** For wetGround only. Zero is dry, one is a continuous film of water (the default). */
+  readonly wetness?: number;
+  /** An optional existing planar reflection for wetGround. The preset does not schedule a mirror pass. */
+  readonly reflectionMap?: Texture3D;
+}
+/**
+ * A standard material with tuned lobes and no additional shader, pass or texture allocation.
+ * Surface colour and features such as normal maps come from the caller's existing assets.
+ */
+export function createMaterialPreset3D(kind: MaterialPreset3D, options: MaterialPresetOptions3D = {}): Material3D {
+  if (kind !== 'wetGround' && (options.wetness !== undefined || options.reflectionMap !== undefined))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'ground-only material options');
+  switch (kind) {
+    case 'skin':
+      // A broad, restrained highlight instead of a coat over the face. Leave the artist's skin tone intact.
+      return createStandardMaterial3D({
+        roughness: 0.63,
+        normalScale: 0.55,
+        occlusionStrength: 0.65,
+        environmentIntensity: 0.65,
+        ...options
+      });
+    case 'hair': {
+      // Cutout cards write depth, including where layers of hair overlap.
+      const material = createStandardMaterial3D({
+        side: 'double',
+        alphaMode: 'mask',
+        alphaCutoff: 0.42,
+        roughness: 0.38,
+        environmentIntensity: 0.8,
+        ...options
+      });
+      material.sheen = 0.19;
+      material.sheenRoughness = 0.28;
+      setColor3D(material.sheenColor, [0.9, 0.92, 1]);
+      return material;
+    }
+    case 'cloth': {
+      const material = createStandardMaterial3D({ roughness: 0.82, normalScale: 0.85, ...options });
+      material.sheen = 0.34;
+      material.sheenRoughness = 0.76;
+      setColor3D(material.sheenColor, [1, 0.94, 0.88]);
+      return material;
+    }
+    case 'wetGround': {
+      const wet = options.wetness ?? 1;
+      if (!Number.isFinite(wet) || wet < 0 || wet > 1) throw new World3DError('WORLD3D_INPUT_INVALID', 'wetness');
+      const material = createStandardMaterial3D({
+        roughness: 0.86 - 0.54 * wet,
+        normalScale: 1 - 0.3 * wet,
+        ...options
+      });
+      // Water darkens the diffuse layer, softens small bumps and catches a second, sharper dielectric highlight.
+      for (let i = 0; i < 3; i++) material.color[i] = material.color[i]! * (1 - 0.36 * wet);
+      material.clearcoat = 0.72 * wet;
+      material.clearcoatRoughness = 0.4 - 0.27 * wet;
+      if (wet > 0 && options.reflectionMap !== undefined) {
+        material.reflectionMap = options.reflectionMap;
+        material.reflectionStrength = 0.65 * wet;
+        material.reflectionDistortion = 0.014 * wet;
+      }
+      return material;
+    }
+    default:
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'material preset');
+  }
+}
 /** Camera-facing unlit quad material for Sprite3D. */
 export function createSpriteMaterial3D(options: SpriteMaterialOptions3D = {}): Material3D {
   const material = new Material3D('unlit', { alphaMode: 'blend', side: 'double', ...options });

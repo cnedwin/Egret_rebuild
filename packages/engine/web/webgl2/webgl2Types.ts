@@ -3,6 +3,21 @@ import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contra
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '../shared/sharedFrameUpload.js';
 
+/** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
+interface SharedPreparationSample2D {
+  readonly cacheHits: number;
+  readonly cacheMisses: number;
+  readonly cacheMissAbsent: number;
+  readonly cacheMissTransform: number;
+  readonly cacheMissClip: number;
+  readonly cacheMissChanged: number;
+  readonly cacheMissDynamic: number;
+  readonly cacheMissBudget: number;
+  readonly rebuiltVertices: number;
+  readonly batches: number;
+  readonly reusedBatches: number;
+}
+
 /** Where a WebGL2 host is: new, starting, active, lost, restoring, stopped, failed, closing or closed. */
 export type WebGL2HostState =
   | 'new'
@@ -214,6 +229,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
   getSharedStatus(): SharedWebGL2HostStatus;
   /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
+  /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
+  observeSharedPreparation?(): () => SharedPreparationSample2D | undefined;
   /** Bounded CPU elapsed timings, or null when measurement is disabled. */
   getSharedFrameTiming(): SharedWebGL2FrameTiming | null;
   getSessionStatus(): SharedDeviceSessionStatus<WebGL2HostFailure>;

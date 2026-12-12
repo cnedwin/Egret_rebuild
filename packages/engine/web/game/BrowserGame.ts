@@ -91,6 +91,8 @@ export interface BrowserGameStartupTiming {
 /** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
   readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
+  /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
+  readonly preparation?: NonNullable<BrowserGameFrameUsage['preparation']>;
 }
 export interface BrowserGameOptions {
   /** The canvas the game is drawn on. The page gives it its size on the screen. */
@@ -134,7 +136,7 @@ export interface BrowserGameOptions {
   readonly textWorkBudgetWhen?: () => boolean;
   /** Opt-in CPU frame timing; submitted does not mean GPU complete or presented. */
   readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
-  /** Enable the existing bounded shared WebGL2 Host phase samples (available on game.host). */
+  /** Report shared 2D preparation counts on either backend and bounded WebGL2 Host phase samples. */
   readonly measureSharedFrames?: boolean;
   /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
   readonly webgl2PageBatching?: SharedWebGL2PageBatching;
@@ -740,7 +742,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         : undefined;
     const panel = (stats = options.stats === true ? createBrowserStatsPanel({ canvas, label: backend }) : undefined);
     let drawn: SharedRenderFrame2D | undefined;
+    const readPreparation = options.measureSharedFrames ? host.observeSharedPreparation?.() : undefined;
     let lastDrawAccepted = false;
+    let lastPreparation: BrowserGameFrameUsage['preparation'];
     const warn = (warning: BrowserGameWarning): void => {
       tellAgent(Object.freeze(warning));
       if (onWarning === undefined) return;
@@ -794,7 +798,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           lastGeneration = nextGeneration;
           shownRedraw = pending;
         }
-        frameUsage.measure(frame);
+        frameUsage.measure(frame, readPreparation?.());
         return frame;
       }
     };
@@ -807,6 +811,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           : (given: SharedFrameOptions2D) => {
               const result = drawFrame(given);
               lastDrawAccepted = result !== undefined;
+              if (readPreparation) lastPreparation = frameUsage.current().preparation;
               return result;
             }
     };
@@ -840,7 +845,13 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             onFrameTiming: (sample: BrowserFrameTiming) => {
               const outcome =
                 sample.outcome === 'rendered' ? (lastDrawAccepted ? 'submitted' : 'refused') : sample.outcome;
-              onFrameTiming(Object.freeze({ ...sample, outcome }));
+              onFrameTiming(
+                Object.freeze({
+                  ...sample,
+                  outcome,
+                  ...(outcome === 'submitted' && lastPreparation !== undefined ? { preparation: lastPreparation } : {})
+                })
+              );
             }
           }),
       ...(options.beforeRender === undefined ? {} : { beforeRender: options.beforeRender }),

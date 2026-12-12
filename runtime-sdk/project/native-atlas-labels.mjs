@@ -129,7 +129,8 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     if(next.length!==snapshot.length||next.some((page,i)=>page!==snapshot[i]))snapshot=Object.freeze(next);
   }
   function releasePage(page) {
-    if(page.rows.size||!resident.delete(page))return;
+    // A listener may hide an earlier row before a later row adopts the same page.
+    if(page.staging||page.rows.size||!resident.delete(page))return;
     page.lease.release();
   }
   function releaseRow(row) {
@@ -197,7 +198,7 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
         try{lease=await engine.assets.acquire(ref,{signal:scope.signal});}
         finally{awaiting.delete(ref.id);}
         const descriptor=Object.freeze({slot,source:image,width,height,pixels(){return copyImageData2DPixels(image);}});
-        created.push({descriptor,lease,rows:new Set(),placed});
+        created.push({descriptor,lease,rows:new Set(),placed,staging:true});
       }
       return created;
     } catch(error) {
@@ -232,30 +233,40 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
       for(const page of created)for(const {record,x,y} of page.placed) {
         const {row,revision,metrics,width,height}=record;
         if(!eligible(record))continue;
-        const bitmap=row.owner.use(new Bitmap(page.lease));
+        // The stable display is scope-owned. Staging and releaseRow own each
+        // replaceable picture so an old glyph cannot accumulate in the scope.
+        const bitmap=new Bitmap(page.lease);
+        pictures.push({row,record,bitmap,page});
         bitmap.sourceRect={x,y,width,height};
         bitmap.x=metrics.raster.x;bitmap.y=metrics.raster.y;
         bitmap.scaleX=metrics.raster.logicalWidth/width;
         bitmap.scaleY=metrics.raster.logicalHeight/height;
-        pictures.push({row,record,bitmap,page});
       }
       check();
       for(const page of created)resident.add(page);
       for(const {row,record,bitmap,page} of pictures) {
         if(!eligible(record)){bitmap.dispose();continue;}
+        const before=row.revision;
         row.display.addChild(bitmap);
-        releaseRow(row);row.picture=bitmap;row.record=record;row.page=page;page.rows.add(row);
+        releaseRow(row);
+        // Detaching an old Bitmap listener may synchronously hide or retire this row.
+        if(!current(row,before)){if(!bitmap.isDisposed)bitmap.dispose();continue;}
+        row.picture=bitmap;row.record=record;row.page=page;page.rows.add(row);
         row.bounds=Object.freeze({...record.metrics.contentBounds});
         if(changes.get(row)===record)settle(row);
       }
       for(const [row,record] of changes)if(!record.pixels&&current(row,record.revision)) {
-        releaseRow(row);row.bounds=Object.freeze({...record.metrics.contentBounds});settle(row);
+        releaseRow(row);
+        // Clearing the text can also trigger a fresh request from the retiring bitmap.
+        if(!current(row,record.revision))continue;
+        row.bounds=Object.freeze({...record.metrics.contentBounds});settle(row);
       }
     } finally {
       // Any cancelled or unreferenced staging page retires without native
       // publication. Old descriptors stay alive for the prior captured frame.
       for(const {row,bitmap} of pictures)if(row.picture!==bitmap&&!bitmap.isDisposed)bitmap.dispose();
       for(const page of created) {
+        page.staging=false;
         if(resident.has(page))releasePage(page);
         else page.lease.release();
       }

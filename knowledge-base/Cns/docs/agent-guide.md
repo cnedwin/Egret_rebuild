@@ -49,6 +49,31 @@ node tools/agent-playtest.mjs preview --run <passing-run-folder> --address <priv
 
 2026 年 11 月 26 日，Windows Chromium 用 WebGL2 运行示例。修订 0 在首次点灯时返回 `PLAYTEST_SIGNAL_COLOR_INVALID`。事务只修改了信标实体，同一脚本随后在修订 1 核对了点灯、重开后灯灭和再次点灯。Galaxy Z Fold7 上的 Chrome 157 识别了保存的二维码图片，经 USB 端口转发加载构建并用自动触摸完成三步。手机获取的四个文件与桌面清单逐一匹配，构建 SHA-256 为 `32f455a0537a043d40012f9a6658cd7889b8d345f6e815c9ea66e198d6b72c6f`。Wi‑Fi 测试也识别了二维码，Chrome 打开页面失败。在已授权调试的 Android 上进行 USB 测试时，可以将预览绑定到 `127.0.0.1`，用输出的端口执行 `adb -s <serial> reverse tcp:<port> tcp:<port>`。测试结束后移除本次转发规则。
 
+### 跨章检查资源恢复、画面和内存
+
+可信的 `verify --play` 脚本和 `agent-playtest` 场景可按需启用这些检查。暂存场景仍先按顺序记录之前要求的三步。示例中的辅助函数由游戏提供，负责操作控件并等待指定画面。`reviewedPng` 是事先确认过的 PNG 字节，可以用脚本中内嵌的 base64 字符串解码为 `Buffer`。请根据自己游戏的多次运行结果设定阈值。
+
+```js
+export const heapBudget = { minSamples: 3, maxBytes: 128 * 2 ** 20, growthBytes: 16 * 2 ** 20 };
+
+export default async function (player) {
+  await player.checkpoint('chapter-1', { heap: true });
+  await player.withNetwork({ path: 'maps/2.glb', delayMs: 500 }, () => enterChapter(player, 2));
+  await player.checkpoint('chapter-2', { heap: true });
+  await player.withNetwork({ path: 'maps/3.glb', status: 503 }, async () => {
+    await openGate(player);
+    await expectRetryButton(player);
+  });
+  await retryAndEnter(player, 3);
+  await player.checkpoint('chapter-3', { heap: true, baseline: reviewedPng, maxChanged: 0.01 });
+}
+```
+
+- `withNetwork` 只影响等待操作期间本地的非导航 GET 请求。传入相对页面的路径，包含查询串，省略 `path` 则匹配全部此类请求。可增加 1 至 30000 毫秒的真实延迟，返回 400 至 599 的状态码，或用 `offline: true` 模拟断网中止请求。设备联网状态和带宽不变。请在回调内等待游戏响应。策略不能重叠，异常退出时也会自动恢复。每次至少命中一次。模拟失败后操作游戏内的重试，并等到相同路径和查询串的请求以 2xx 成功完成。真实错误和外部请求仍会导致验证失败。
+- 单独调用 `checkpoint(name)` 仍同步返回。带选项时需要逐次等待。固定视口尺寸，在画面稳定后比对。单个像素的 RGB 三通道绝对差之和大于 36 时记为变化。`maxChanged` 允许的变化比例为 0 至 1，默认为 0。验证器保存实测 PNG，保留原基准图。
+- 使用 `heap: true` 时在同一文档内连续操作，使用不同的采样名称。每章稳定后，Chromium 先回收垃圾，再记录保留的 JavaScript 堆字节数。可选的 `heapBudget` 至少要求两次采样，`maxBytes` 限制采样峰值，`growthBytes` 限制峰值相对首个样本的增量。垃圾回收和截图可能阻塞帧，请另跑一轮测量帧时间。GPU 和整机内存需在设备上单独评估。
+- 查看验证报告 `checks.played` 下的 `network`、`comparisons` 和 `heap`。暂存试玩报告里的路径为 `verification.checks.played`。
+
 ## 开发者的智能体读什么
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 为智能体提供四条入口：做第一个 2D 交互、建立 3D 场景、接手已有游戏、排查报错。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：

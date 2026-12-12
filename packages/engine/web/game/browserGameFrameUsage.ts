@@ -14,6 +14,20 @@ export interface BrowserGameFrameUsage {
   readonly limits: { readonly pages: number; readonly regions: number; readonly imageBytes: number };
   /** Frames not drawn because they held more images than that, since the game began. The loop went on after each. */
   readonly refusedFrames: number;
+  /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
+  readonly preparation?: {
+    readonly cacheHits: number;
+    readonly cacheMisses: number;
+    readonly cacheMissAbsent: number;
+    readonly cacheMissTransform: number;
+    readonly cacheMissClip: number;
+    readonly cacheMissChanged: number;
+    readonly cacheMissDynamic: number;
+    readonly cacheMissBudget: number;
+    readonly rebuiltVertices: number;
+    readonly batches: number;
+    readonly reusedBatches: number;
+  };
 }
 /**
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
@@ -47,7 +61,7 @@ export interface GameFrameUsage {
   /** What the last frame drawn held, and the frames not drawn since the game began. */
   current(): BrowserGameFrameUsage;
   /** A frame drawn: what it held, told once when it first comes near a limit. */
-  measure(frame: SharedRenderFrame2D): void;
+  measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
   /** A frame not drawn for holding more images than a frame may: counted, and told once until a frame is drawn. */
   refuse(cause: unknown): void;
 }
@@ -66,7 +80,7 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
   });
   let nearLimit = false,
     refusing = false;
-  const measure = (frame: SharedRenderFrame2D): void => {
+  const measure = (frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void => {
     let bytes = 0;
     for (const page of frame.pages) if (page.builtin === undefined) bytes += page.source.byteLength;
     usage = Object.freeze({
@@ -74,7 +88,8 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
       regions: frame.regions.length,
       imageBytes: bytes,
       limits: usage.limits,
-      refusedFrames: usage.refusedFrames
+      refusedFrames: usage.refusedFrames,
+      ...(preparation === undefined ? {} : { preparation })
     });
     refusing = false;
     // Told when a frame first comes within a fifth of a limit, and again only after it has gone back below seven

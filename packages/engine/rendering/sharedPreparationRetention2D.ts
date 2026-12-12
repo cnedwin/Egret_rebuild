@@ -150,7 +150,32 @@ function polygonBytes(polygons: readonly (readonly SharedPoint2D[])[]): number {
   return bytes;
 }
 
+/** Created only for an observed frame. No command or row survives in a published sample. */
+function startMeasurement() {
+  return {
+    cacheHits: 0,
+    cacheMisses: 0,
+    cacheMissAbsent: 0,
+    cacheMissTransform: 0,
+    cacheMissClip: 0,
+    cacheMissChanged: 0,
+    cacheMissDynamic: 0,
+    cacheMissBudget: 0,
+    rebuiltVertices: 0,
+    batches: 0,
+    reusedBatches: 0
+  };
+}
+
 export class SharedPreparationRetention2D {
+  #measuring = false;
+  #completed: Readonly<ReturnType<typeof startMeasurement>> | undefined;
+  public measurement: ReturnType<typeof startMeasurement> | undefined;
+  /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
+  public observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined {
+    this.#measuring = true;
+    return () => this.#completed;
+  }
   #kept: (RetainedSharedDraw2D | undefined)[] = [];
   #next: (RetainedSharedDraw2D | undefined)[] | undefined;
   #bytes = 0;
@@ -190,6 +215,8 @@ export class SharedPreparationRetention2D {
   }
   /** Everything kept is dropped; a frame being prepared keeps nothing. */
   public clear(): void {
+    this.measurement = undefined;
+    this.#completed = undefined;
     this.#kept = [];
     this.#next = undefined;
     this.#bytes = 0;
@@ -206,6 +233,7 @@ export class SharedPreparationRetention2D {
       this.#ratio = ratio;
       this.#options = options;
     }
+    if (this.#measuring) this.measurement = startMeasurement();
     this.#next = new Array<RetainedSharedDraw2D | undefined>(commands);
     this.#nextBytes = 0;
     this.#nextCount = 0;
@@ -216,8 +244,9 @@ export class SharedPreparationRetention2D {
   /**
    * The kept draw that has every input of this one, if the last frame had it at this place or up to two places
    * to either side of where the draw before it was found, so that a draw or two added or removed do not part
-   * every later draw from its result. After eight draws running that were not found, only this place is
-   * looked at until one is found again: a frame in which everything changed is not searched in vain.
+   * every later draw from its result. After eight misses, retry nearby places only every sixteen misses
+   * or where a small change in the command count predicts a stationary draw. A run of moving draws
+   * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
    * A kept draw answers one draw of a frame.
    */
   public find(
@@ -230,7 +259,13 @@ export class SharedPreparationRetention2D {
   ): RetainedSharedDraw2D | undefined {
     const kept = this.#kept,
       shift = this.#shift,
-      attempts = this.#unfound < 8 ? PLACES.length : 1;
+      tailShift = kept.length - this.#next!.length,
+      attempts =
+        this.#unfound < 8 ||
+        this.#unfound % 16 === 0 ||
+        (shift !== tailShift && Math.abs(shift - tailShift) <= 2 && kept[ordinal + tailShift]?.changes === 0)
+          ? PLACES.length
+          : 1;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const delta = shift + PLACES[attempt]!,
         candidate = kept[ordinal + delta];
@@ -278,6 +313,7 @@ export class SharedPreparationRetention2D {
     command: SharedDrawCommand2D,
     region: SharedRegion2D | undefined
   ): void {
+    if (this.measurement) this.measurement.cacheHits++;
     entry.command = command;
     entry.region = region;
     entry.changes = 0;
@@ -307,9 +343,21 @@ export class SharedPreparationRetention2D {
   ): RetainedSharedDraw2D | undefined {
     const vertexReservation = prepared.vertexReservation,
       room = this.#limit - this.#nextBytes - this.#batchBytes;
-    if (this.#nextCount >= SHARED_RETAINED_DRAWS_2D) return undefined;
     const stood = found === undefined ? this.#kept[ordinal + this.#shift] : undefined,
       before = stood !== undefined && stood.frame !== this.#frame ? stood : undefined;
+    const sample = this.measurement;
+    if (sample) {
+      sample.cacheMisses++;
+      // One reason per miss. When lookup found no equal draw, compare the predicted slot only.
+      if (found !== undefined) {
+        if (found.polygons === undefined) sample.cacheMissDynamic++;
+        else sample.cacheMissBudget++;
+      } else if (before === undefined) sample.cacheMissAbsent++;
+      else if (!sameMatrix(before.command.matrix, command.matrix)) sample.cacheMissTransform++;
+      else if (!sameClips(before.command.clips, command.clips)) sample.cacheMissClip++;
+      else sample.cacheMissChanged++;
+    }
+    if (this.#nextCount >= SHARED_RETAINED_DRAWS_2D) return undefined;
     const changes = before !== undefined ? before.changes + 1 : 0;
     if (changes >= 2) {
       if (ENTRY_BYTES > room) return undefined;
@@ -389,6 +437,7 @@ export class SharedPreparationRetention2D {
   }
   /** A frame that did not complete its geometry leaves what was kept before as it was. */
   public abandon(): void {
+    this.measurement = undefined;
     this.#next = undefined;
   }
   /** Keeps a copy of the rows a kept draw was just given, while there is room. */
@@ -435,6 +484,7 @@ export class SharedPreparationRetention2D {
   /** A kept batch that is a batch of this frame stays kept. */
   public carryBatch(batch: RetainedSharedBatch2D): void {
     if (this.#nextBatches === undefined) return;
+    if (this.measurement) this.measurement.reusedBatches++;
     this.#nextBatches.set(batch.ordinal, batch);
     this.#nextBatchBytes += batch.bytes;
   }
@@ -460,8 +510,13 @@ export class SharedPreparationRetention2D {
     this.#nextBatchBytes += bytes;
   }
   /** The batches of the frame are complete: what it kept replaces what was kept before. */
-  public commitBatches(): void {
+  public commitBatches(count: number): void {
     if (this.#nextBatches === undefined) return;
+    if (this.measurement) {
+      this.measurement.batches = count;
+      this.#completed = Object.freeze(this.measurement);
+      this.measurement = undefined;
+    }
     this.#batches = this.#nextBatches;
     this.#batchBytes = this.#nextBatchBytes;
     this.#nextBatches = undefined;

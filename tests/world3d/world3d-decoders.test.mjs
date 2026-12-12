@@ -125,6 +125,18 @@ test('meshopt index streams decode independently authored bitstream fixtures', (
   assert.throws(() => decodeMeshopt3D(sequence.subarray(0, 9), 6, 4, 'INDICES'), code('WORLD3D_GLTF_INVALID'));
 });
 
+test('meshopt vertex prediction preserves input bytes across repeated decodes of Buffer and Uint8Array views', () => {
+  // One vertex with a +1 delta in the first channel. Keep sentinels outside the view.
+  const stream = [0xa0, 1, 0x80, 0, 0, 0, 0, 0, 0, ...new Array(32).fill(0)];
+  for (const bytes of [Buffer.from([31, ...stream, 73]), u8([31, ...stream, 73])]) {
+    const view = bytes.subarray(1, -1);
+    for (let pass = 0; pass < 2; pass++) {
+      assert.deepEqual([...decodeMeshopt3D(view, 1, 4, 'ATTRIBUTES')], [1, 0, 0, 0]);
+      assert.deepEqual([...bytes], [31, ...stream, 73]);
+    }
+  }
+});
+
 test('meshopt vertex streams decode every group encoding and apply filters', () => {
   // Four elements of four 16-bit values: (0,0,0,0) (300,0,0,0) (0,300,0,0) (300,300,0,0), worked out by hand:
   // per byte column, a header naming the 2-bit group form, four packed bytes, then the deltas too large to pack.

@@ -6,12 +6,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ContactShadows3D,
   Lod3D,
   Mesh3D,
   Object3D,
   RenderList3D,
   RenderTarget3D,
   Scene3D,
+  Texture3D,
+  createMaterialPreset3D,
   createBoxGeometry3D,
   createDirectionalLight3D,
   createGradientCubeTexture3D,
@@ -770,5 +773,123 @@ test('IQ14 WebGL2: an untoned cut-out drawn after the post chain covers samples 
       leaves.dispose();
       dispose();
     }
+  }
+});
+
+test('IQ15 footprint shadows share one transparent draw, hug the receiver and fade with height', () => {
+  const scene = new Scene3D(),
+    batch = scene.addChild(new ContactShadows3D(2)),
+    list = new RenderList3D();
+  const material = batch.material,
+    map = material.map;
+  assert.equal(batch.count, 0);
+  assert.equal(batch.castShadow, false);
+  assert.equal(batch.pickable, false);
+  assert.equal(material.depthWrite, false);
+  assert.equal(material.depthTest, true);
+  assert.equal(material.alphaMode, 'blend');
+  const pixels = map.source.data,
+    w = map.source.width;
+  assert.ok(pixels[4 * (w + 1) * (w / 2) + 3] > 250);
+  assert.equal(pixels[3], 0);
+  const footprint = { radiusX: 0.25, radiusZ: 0.4, opacity: 0.6 };
+  assert.equal(batch.addContact(0, 0, 0, footprint), true);
+  assert.equal(batch.addContact(1, 0, 0, { ...footprint, height: 1, maxHeight: 1 }), false);
+  assert.equal(
+    batch.addContact(1, 0, 0, { ...footprint, normal: [0, 3, 4], height: 0.5, maxHeight: 1, yaw: 0.65 }),
+    true
+  );
+  assert.equal(batch.count, 2);
+  assert.ok(Math.abs(batch.instanceColors[3] - 0.6) < 1e-6 && Math.abs(batch.instanceColors[7] - 0.15) < 1e-6);
+  const at = batch.instanceMatrices;
+  assert.ok(Math.abs(at[0] - 0.25) < 1e-6);
+  assert.ok(at[13] > 0);
+  for (const i of [16, 20]) assert.ok(Math.abs(3 * at[i + 1] + 4 * at[i + 2]) < 1e-6);
+  assert.ok(Math.hypot(at[16], at[17], at[18]) > 0.25);
+  assert.throws(() => batch.addContact(3, 2, 1), { code: 'WORLD3D_BUDGET' });
+  list.build(scene, squareCamera(4));
+  assert.equal(list.transparent.length, 1);
+  assert.equal(list.transparent[0].mesh, batch);
+  batch.clear();
+  assert.equal(batch.count, 0);
+  assert.throws(() => batch.addContact(3, 2, 1, { normal: [0, 0, 0] }), invalid);
+  assert.throws(() => batch.addContact(Infinity, 2, 1), invalid);
+  assert.equal(batch.count, 0);
+  batch.addContact(3, 2, 1);
+  assert.equal(batch.instanceMatrices, at);
+  batch.dispose();
+  assert.ok(batch.geometry.isDisposed && material.isDisposed && map.isDisposed);
+  assert.throws(() => batch.addContact(0, 0, 0), { code: 'WORLD3D_DISPOSED' });
+});
+
+test('IQ16 contact shadows follow actual render height, camera projection and batch transform', () => {
+  const b = new ContactShadows3D(2),
+    camera = squareCamera(),
+    opts = { radiusX: 0.2, radiusZ: 0.3, opacity: 1 };
+  assert.throws(() => b.beginFrame(camera, 0), invalid);
+  assert.throws(() => b.beginFrame(camera, 100, -1), invalid);
+  b.beginFrame(camera, 100, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), true);
+  assert.ok(Math.abs(b.instanceColors[3] - 0.5) < 1e-5, 'radius 1.5 pixels is half visible');
+  assert.equal(b.addContact(0, 0, 10, opts), false);
+  b.beginFrame(camera, 50, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), false);
+  assert.equal(b.count, 0);
+  b.setPosition(0, 0, 8);
+  b.beginFrame(camera, 50, 1);
+  assert.equal(b.addContact(0, 0, -10, opts), true);
+  assert.equal(b.instanceColors[3], 1);
+  const map = createOrthographicCamera3D({ height: 5, aspect: 2 });
+  b.beginFrame(map, 100, 1);
+  assert.equal(b.addContact(0, 0, -16, opts), true);
+  assert.equal(b.addContact(0, 0, -50, opts), true);
+  assert.equal(b.instanceColors[3], b.instanceColors[7]);
+  b.clear();
+  assert.equal(b.addContact(0, 0, -1e4, opts), true);
+  b.dispose();
+});
+
+test('standard surface profiles keep source textures, stay out of the transparent pass and use no custom shader', () => {
+  const image = new Texture3D({ width: 1, height: 1, data: new Uint8Array([120, 100, 85, 255]) });
+  const options = { color: [0.8, 0.7, 0.6], map: image, normalMap: image };
+  const skin = createMaterialPreset3D('skin', options),
+    hair = createMaterialPreset3D('hair', options),
+    cloth = createMaterialPreset3D('cloth', options),
+    dry = createMaterialPreset3D('wetGround', { ...options, wetness: 0, reflectionMap: image }),
+    damp = createMaterialPreset3D('wetGround', { ...options, wetness: 0.5 }),
+    wet = createMaterialPreset3D('wetGround', { ...options, reflectionMap: image });
+  const override = createMaterialPreset3D('hair', { roughness: 0.9, alphaCutoff: 0.6 });
+  const all = [skin, hair, cloth, dry, damp, wet];
+  try {
+    for (const m of all) {
+      assert.equal(m.shading, 'standard');
+      assert.equal(m.shader, undefined);
+      assert.equal(m.metallic, 0);
+      assert.equal(m.transmission, 0);
+      assert.ok(m.toneMapped && m.depthWrite && !m.isTransparent);
+      assert.equal(m.map, image);
+      assert.equal(m.normalMap, image);
+    }
+    assert.deepEqual(options.color, [0.8, 0.7, 0.6]);
+    assert.deepEqual(skin.color, new Float32Array(options.color));
+    assert.ok(skin.roughness > hair.roughness && skin.normalScale < 1 && skin.clearcoat === 0);
+    assert.equal(hair.side, 'double');
+    assert.equal(hair.alphaMode, 'mask');
+    assert.equal(override.roughness, 0.9);
+    assert.equal(override.alphaCutoff, 0.6);
+    assert.ok(cloth.sheen > hair.sheen && hair.sheen > 0 && cloth.sheenRoughness > hair.sheenRoughness);
+    assert.equal(dry.reflectionMap, undefined);
+    assert.equal(damp.reflectionMap, undefined);
+    assert.equal(wet.reflectionMap, image);
+    assert.ok(dry.roughness > damp.roughness && damp.roughness > wet.roughness);
+    assert.ok(dry.color[0] > damp.color[0] && damp.color[0] > wet.color[0]);
+    assert.ok(dry.clearcoat === 0 && damp.clearcoat < wet.clearcoat);
+    assert.throws(() => createMaterialPreset3D('other'), invalid);
+    assert.throws(() => createMaterialPreset3D('skin', { wetness: 1 }), invalid);
+    for (const wetness of [-1, 2, NaN]) assert.throws(() => createMaterialPreset3D('wetGround', { wetness }), invalid);
+  } finally {
+    for (const m of all) m.dispose();
+    override.dispose();
+    image.dispose();
   }
 });

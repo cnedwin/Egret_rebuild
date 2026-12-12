@@ -231,6 +231,30 @@
       "notes": [
         "LubanBridge#5"
       ]
+    },
+    {
+      "topic": "shared-2d-retention-shift",
+      "status": "resolved",
+      "what": "Shared preparation probes nearby slots again after a long series of misses. A flash before moving rain no longer invalidates an entire fixed HUD for multiple frames.",
+      "notes": [
+        "Shanhai#1"
+      ]
+    },
+    {
+      "topic": "meshopt-buffer-slice",
+      "status": "resolved",
+      "what": "The vertex predictor is copied before decoding, so decoding a Node Buffer leaves the compressed input unchanged.",
+      "notes": [
+        "Shanhai#2"
+      ]
+    },
+    {
+      "topic": "atlas-label-scope-retention",
+      "status": "resolved",
+      "what": "Each atlas label registers its stable display once. Replaced images and page leases retire with the label content, including during compaction and cancellation.",
+      "notes": [
+        "Shanhai#3"
+      ]
     }
   ]
 }

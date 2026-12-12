@@ -233,12 +233,15 @@ function observedBrowser({
   hangEvaluate = false,
   reloadHangEvaluate = false,
   localRequestAt,
-  localRequestUntil
+  localRequestUntil,
+  heapBytes = [],
+  reloadAfter = Infinity
 } = {}) {
   const listeners = new Map();
   const calls = { navigation: 0, click: 0, closed: 0 };
   const telemetry = {
     elapsed: 0,
+    detached: 0,
     screenshots: [],
     inputs: [],
     evaluations: [],
@@ -260,7 +263,7 @@ function observedBrowser({
   const initial = picture(10, 10, (x, y) => [x < 3 ? 255 : 0, y < 3 ? 255 : 0, 40, 255]);
   const loading = picture(10, 10, (x, y) => [x < 3 ? 0 : 255, y < 3 ? 255 : 0, 90, 255]);
   const changed = picture(10, 10, (x, y) => [x < 5 ? 255 : 0, y < 3 ? 255 : 0, 40, 255]);
-  const images = { blank, initial, loading, changed };
+  const images = { blank, initial, loading, changed, small: picture(1, 1, () => [0, 0, 0, 255]) };
   const bounds = () => ({ x: 0, y: 0, width: canvas === 'hidden' ? 0 : 960, height: canvas === 'hidden' ? 0 : 640 });
   const readyAt = () =>
     calls.navigation > 1 && reloadDeclaredReadyAt !== undefined ? reloadDeclaredReadyAt : declaredReadyAt;
@@ -314,6 +317,29 @@ function observedBrowser({
     }
   };
   const tab = {
+    context() {
+      return {
+        newCDPSession() {
+          let collected = false;
+          return {
+            async send(cmd) {
+              if (cmd === 'Page.getFrameTree')
+                return { frameTree: { frame: { loaderId: String(telemetry.detached >= reloadAfter ? 2 : 1) } } };
+              if (cmd === 'HeapProfiler.collectGarbage') {
+                collected = true;
+                return;
+              }
+              assert.equal(cmd, 'Runtime.getHeapUsage');
+              assert.ok(collected);
+              return { usedSize: heapBytes[telemetry.detached] };
+            },
+            detach() {
+              telemetry.detached++;
+            }
+          };
+        }
+      };
+    },
     on(name, handler) {
       listeners.set(name, handler);
     },
@@ -422,6 +448,40 @@ function observedBrowser({
     },
     failRequest(url) {
       listeners.get('requestfailed')({ url: () => url, failure: () => ({ errorText: 'net::ERR_ABORTED' }) });
+    },
+    async localRequest(resource, natural = 200) {
+      const url = () => new URL(resource, openedUrl).href;
+      const request = {
+        url,
+        method: () => 'GET',
+        isNavigationRequest: () => false,
+        failure: () => ({ errorText: 'net::ERR_INTERNET_DISCONNECTED' })
+      };
+      const consoleError = text =>
+        listeners.get('console')({
+          type: () => 'error',
+          location: () => ({ url: url() }),
+          args: () => [],
+          text: () => 'Failed to load resource: ' + text
+        });
+      const finish = status => {
+        listeners.get('response')({ request: () => request, url, status: () => status });
+        if (status >= 400) consoleError('the server responded with a status of ' + status + ' (Simulated)');
+        listeners.get('requestfinished')(request);
+        return status;
+      };
+      listeners.get('request')(request);
+      return route({
+        request: () => request,
+        abort(reason) {
+          assert.equal(reason, 'internetdisconnected');
+          listeners.get('requestfailed')(request);
+          consoleError(request.failure().errorText);
+          return 0;
+        },
+        fulfill: response => finish(response.status),
+        continue: () => finish(natural)
+      });
     },
     async externalRequest(url) {
       await route({ request: () => ({ url: () => url }), async abort() {}, async continue() {} });
@@ -633,6 +693,161 @@ test('script-only verification starts once and evaluates ordered gameplay checkp
   assert.equal('startupReady' in report.checks, false);
 });
 
+test('scripted local network profiles restore after delay, injected HTTP failure and offline interruption', async () => {
+  const browser = observedBrowser();
+  const asset = 'art.glb?chapter=1';
+  const request = () => browser.localRequest(asset);
+  const report = await verifyGame({
+    ...browser,
+    scriptOnly: true,
+    script: {
+      async default(player) {
+        await assert.rejects(
+          player.withNetwork({ path: 'https://example.invalid', offline: true }, request),
+          /local resource/
+        );
+        await assert.rejects(player.withNetwork({ status: 200 }, request), /local resource/);
+        assert.equal(await player.withNetwork({ path: asset, delayMs: 1 }, request), 200);
+        assert.equal(
+          await player.withNetwork({ path: asset, status: 503 }, async () => {
+            await assert.rejects(player.withNetwork({ offline: true }, request), /overlap/);
+            assert.equal(await browser.localRequest('other.glb'), 200);
+            return request();
+          }),
+          503
+        );
+        assert.equal(await request(), 200);
+        await assert.rejects(
+          player.withNetwork({ offline: true }, async () => {
+            assert.equal(await request(), 0);
+            throw new Error('simulate a dropped action');
+          }),
+          /dropped action/
+        );
+        assert.equal(await request(), 200);
+        player.checkpoint('retried');
+      }
+    }
+  });
+  assert.equal(report.pass, true, report.checks.played.diagnostic?.message);
+  assert.deepEqual(
+    report.checks.played.network.map(row => [row.matches, row.restored, row.failures.map(f => f.recovered)]),
+    [
+      [1, true, []],
+      [1, true, [true]],
+      [1, true, [true]]
+    ]
+  );
+  assert.deepEqual(report.checks.played.checkpoints, ['retried']);
+});
+
+test('network witnesses require an observed match and successful retry, and keep ordinary failures visible', async () => {
+  for (const mode of ['unmatched', 'other-query', 'same-error', 'external']) {
+    const browser = observedBrowser();
+    const report = await verifyGame({
+      ...browser,
+      scriptOnly: true,
+      script: {
+        async default(player) {
+          const path = 'asset?level=1';
+          await player.withNetwork({ path, status: 503 }, () =>
+            browser.localRequest(mode === 'unmatched' ? 'asset' : path)
+          );
+          if (mode === 'same-error') await browser.localRequest(path, 503);
+          if (mode === 'external') await browser.externalRequest('https://example.invalid/asset');
+          await browser.localRequest(mode === 'other-query' ? 'asset?level=2' : path);
+        }
+      }
+    });
+    assert.equal(report.pass, false, mode);
+    if (mode === 'unmatched') assert.match(report.checks.played.diagnostic.message, /No request matched/);
+    if (mode === 'other-query') assert.match(report.checks.played.diagnostic.message, /No successful retry/);
+    if (mode === 'same-error') {
+      assert.equal(report.checks.noErrors.failedRequests.length, 1);
+      assert.equal(report.checks.noErrors.errors.length, 1);
+    }
+    if (mode === 'external') assert.equal(report.checks.noExternalRequests.pass, false);
+  }
+});
+
+test('measured checkpoints keep visual evidence, ordered names and post-GC peak growth in one document', async () => {
+  const browser = observedBrowser({ heapBytes: [100, 155, 98] });
+  const report = await verifyGame({
+    ...browser,
+    scriptOnly: true,
+    script: {
+      heapBudget: { maxBytes: 150, growthBytes: 50, minSamples: 3 },
+      async default(player) {
+        await player.checkpoint('one', { heap: true, baseline: Buffer.from('initial') });
+        await player.checkpoint('two', { heap: true, baseline: Buffer.from('changed'), maxChanged: 0.2 });
+        await player.checkpoint('three', { heap: true });
+      }
+    }
+  });
+  assert.equal(report.pass, false);
+  const played = report.checks.played;
+  assert.deepEqual(played.checkpoints, ['one', 'two', 'three']);
+  assert.deepEqual(
+    played.comparisons.map(row => row.changed),
+    [0, 0.2]
+  );
+  assert.deepEqual(
+    played.comparisons.map(row => row.path),
+    played.pictures
+  );
+  assert.equal(played.heap.peakBytes, 155);
+  assert.equal(played.heap.growthBytes, 55);
+  assert.deepEqual(played.heap.exceeded, ['maxBytes', 'growthBytes']);
+  assert.equal(browser.telemetry.detached, 3);
+});
+
+test('visual comparisons reject changed pixels and mismatched sizes even with maximum tolerance', async () => {
+  for (const [baseline, maxChanged] of [
+    ['changed', 0.1],
+    ['small', 1]
+  ]) {
+    const report = await verifyGame({
+      ...observedBrowser(),
+      scriptOnly: true,
+      script: {
+        async default(player) {
+          await player.checkpoint('checkpoint', { baseline: Buffer.from(baseline), maxChanged });
+        }
+      }
+    });
+    assert.equal(report.pass, false);
+    assert.equal(report.checks.played.comparisons[0].pass, false);
+    assert.deepEqual(report.checks.played.checkpoints, []);
+    assert.match(report.checks.played.diagnostic.message, /screenshot differs/);
+  }
+});
+
+test('heap checks reject missing samples, document reloads and invalid budgets, while keeping opt-in checks isolated', async () => {
+  for (const [heapBudget, reloadAfter, problem] of [
+    [{ maxBytes: 20 }, 2, null],
+    [{ minSamples: 3 }, 2, /minSamples/],
+    [{ maxBytes: 20 }, 1, /continuous document/],
+    [{ peak: 5 }, 2, /Invalid heapBudget/]
+  ]) {
+    const browser = observedBrowser({ heapBytes: [10, 20], reloadAfter });
+    const report = await verifyGame({
+      ...browser,
+      scriptOnly: true,
+      script: {
+        heapBudget,
+        async default(player) {
+          await player.checkpoint('one', { heap: true });
+          await player.checkpoint('two', { heap: true });
+        }
+      }
+    });
+    assert.equal(report.pass, !problem);
+    if (problem) assert.match(report.checks.played.diagnostic.message, problem);
+    else assert.equal(report.checks.played.heap.growthBytes, 10);
+    assert.equal(browser.telemetry.detached, 'peak' in heapBudget ? 0 : 2);
+  }
+});
+
 test('script-only failures retain the checkpoints reached and an actionable diagnostic', async () => {
   const failed = await verifyGame({
     ...observedBrowser(),
@@ -794,5 +1009,24 @@ test('self-contained browser bundle declarations typecheck strict consumers unde
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('script timing cannot pass on an empty measurement, a reset or an intervening navigation', async () => {
+  for (const action of ['empty', 'reset', 'navigate']) {
+    const report = await verifyGame({
+      ...observedBrowser(),
+      scriptOnly: true,
+      script: {
+        frameBudget: {},
+        async default(player) {
+          if (action === 'reset') await player.read(() => window.__verify.frameTimes(true));
+          if (action === 'navigate') await player.page.goto('http://localhost/test');
+        }
+      }
+    });
+    const check = report.checks.played;
+    assert.equal(check.pass, false, action);
+    assert.match(check.diagnostic.message, action === 'empty' ? /No frame intervals/ : /continuous document/);
   }
 });

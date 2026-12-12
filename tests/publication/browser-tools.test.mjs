@@ -1809,3 +1809,31 @@ test('the shader census completes only when every enumerated variant compiled in
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('shared pixel acceptance on Apple silicon requires a Metal GPU for every observation', async () => {
+  const { browserTarget, verifyMetalObservations } = await import('../../tools/browser-verify.mjs');
+  for (const name of ['shared-webgpu', 'shared-webgl2', 'shader-variants', 'resource-recovery']) {
+    assert.equal(browserTarget(name, 'win32', 'x64'), 'windows-x64');
+    assert.equal(browserTarget(name, 'darwin', 'arm64'), name.startsWith('shared-') ? 'apple-metal' : undefined);
+    assert.equal(browserTarget(name, 'darwin', 'x64'), undefined);
+    assert.equal(browserTarget(name, 'linux', 'arm64'), undefined);
+    assert.equal(browserTarget(name, 'win32', 'arm64'), undefined);
+  }
+  assert.equal(browserTarget('unknown', 'darwin', 'arm64'), undefined);
+  const gl = {
+    native: {
+      context: { unmasked: { renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)' } }
+    }
+  };
+  const gpu = { native: { adapter: { info: { vendor: 'apple', architecture: 'metal-3' }, isFallbackAdapter: null } } };
+  for (const [name, row, broken] of [
+    ['shared-webgl2', gl, { native: { context: { unmasked: { renderer: 'ANGLE (Apple, SwiftShader Metal)' } } } }],
+    ['shared-webgpu', gpu, { native: { adapter: { ...gpu.native.adapter, isFallbackAdapter: true } } }]
+  ]) {
+    const rows = Array(63).fill(row);
+    assert.doesNotThrow(() => verifyMetalObservations(name, rows));
+    assert.throws(() => verifyMetalObservations(name, rows.slice(1)));
+    assert.throws(() => verifyMetalObservations(name, [...rows.slice(1), broken]));
+    assert.throws(() => verifyMetalObservations(name, [{}, ...rows.slice(1)]));
+  }
+});

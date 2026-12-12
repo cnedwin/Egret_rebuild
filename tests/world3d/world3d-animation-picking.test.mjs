@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AnimationMixer3D,
+  FootIK3D,
+  Skeleton3D,
+  createAnimationStateMachine3D,
+  createBoneSocket3D,
   InstancedMesh3D,
   Mesh3D,
   Object3D,
@@ -342,4 +346,277 @@ test('W3E01 particle emitters are deterministic, bounded and recycle dead partic
   near(local.instanceMatrices.subarray(12, 15), [0, 0, 0]);
   assert.throws(() => createParticleEmitter3D({ lifetime: 0 }), code('WORLD3D_INPUT_INVALID'));
   assert.throws(() => a.clone(), code('WORLD3D_INPUT_INVALID'));
+});
+
+test('a masked upper-body action fades against the live stride regardless of action order', () => {
+  for (const upperFirst of [true, false]) {
+    const root = named('root'),
+      foot = root.addChild(named('foot')),
+      spine = root.addChild(named('spine')),
+      hand = spine.addChild(named('hand'));
+    const clip = (x, y) =>
+      createAnimationClip3D({
+        tracks: [
+          { targetName: 'foot', path: 'position', times: [0, 1], values: [0, 0, 0, x, 0, 0] },
+          { targetName: 'hand', path: 'position', times: [0, 1], values: [0, 0, 0, 0, y, 0] }
+        ]
+      });
+    const mixer = new AnimationMixer3D(root),
+      walk = clip(8, 4),
+      swing = clip(42, 16);
+    for (const c of upperFirst ? [swing, walk] : [walk, swing]) mixer.clipAction(c).play();
+    const mask = ['spine'],
+      upper = mixer.clipAction(swing).setOverlay(mask);
+    mask.length = 0;
+    mixer.update(0.25);
+    near(foot.position, [2, 0, 0]);
+    near(hand.position, [0, 4, 0]);
+    upper.fadeOut(0.5);
+    mixer.update(0.25);
+    near(foot.position, [4, 0, 0]);
+    near(hand.position, [0, 5, 0]);
+    mixer.update(0.25);
+    near(hand.position, [0, 3, 0]);
+    assert.throws(() => upper.setOverlay([null]), code('WORLD3D_INPUT_INVALID'));
+    upper.setOverlay().reset().play();
+    upper.time = 0.75;
+    mixer.update(0);
+    near(foot.position, [((8 + 42) * 0.75) / 2, 0, 0]);
+    near(hand.position, [0, 7.5, 0]);
+  }
+});
+
+test('action markers count passes on dropped frames, in reverse and at ping-pong turns without repeating a seek', () => {
+  const mixer = new AnimationMixer3D(named('root'));
+  const a = mixer.clipAction(createAnimationClip3D({ duration: 1, tracks: [] })).play();
+  mixer.update(2.25);
+  assert.equal(a.markerCrossings(0.25), 3);
+  assert.equal(a.markerCrossings(1), 2);
+  mixer.update(-0.75);
+  assert.equal(a.markerCrossings(0.25), 0);
+  assert.equal(a.markerCrossings(0.5), 1);
+  a.time = 0;
+  assert.equal(a.markerCrossings(0.5), 0);
+  a.loop = 'pingpong';
+  mixer.update(3.5);
+  assert.equal(a.markerCrossings(0.5), 4);
+  assert.equal(a.markerCrossings(1), 2);
+  assert.equal(a.markerCrossings(0), 1);
+  mixer.update(0.5);
+  assert.equal(a.markerCrossings(0), 1);
+  assert.equal(a.markerCrossings(0.5), 0);
+  a.reset();
+  a.loop = 'once';
+  mixer.update(2);
+  assert.equal(a.markerCrossings(1), 1);
+  mixer.update(2);
+  assert.equal(a.markerCrossings(1), 0);
+  assert.throws(() => a.markerCrossings(1.01), code('WORLD3D_INPUT_INVALID'));
+});
+
+test('overlays blend opposing representations of the same rotation and release their mask cleanly', () => {
+  const root = named('root'),
+    hand = root.addChild(named('hand'));
+  const mixer = new AnimationMixer3D(root);
+  const rotate = sign =>
+    createAnimationClip3D({
+      duration: 1,
+      tracks: [{ targetName: 'hand', path: 'quaternion', times: [0], values: [sign, 0, 0, 0] }]
+    });
+  const a = mixer.clipAction(rotate(1)).setOverlay(['hand']).play();
+  const b = mixer.clipAction(rotate(-1)).setOverlay(['root']).play();
+  a.weight = b.weight = 0.5;
+  mixer.update(0.2);
+  near([Math.abs(hand.quaternion[0]), hand.quaternion[3]], [1, 0]);
+  b.stop();
+  mixer.update(0.2);
+  near(hand.quaternion, [Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+  a.setOverlay([]);
+  mixer.update(0.2);
+  near(hand.quaternion, [0, 0, 0, 1]);
+  a.paused = true;
+  mixer.update(1);
+  assert.equal(a.markerCrossings(0.8), 0);
+});
+
+test('a culled pose still counts each passed marker and resumes on the current pose', () => {
+  const scene = new Scene3D(),
+    box = scene.addChild(new Mesh3D(createBoxGeometry3D(), createUnlitMaterial3D()));
+  box.name = 'hero';
+  box.setPosition(0, 0, 10);
+  const mixer = new AnimationMixer3D(scene),
+    camera = createPerspectiveCamera3D(),
+    list = new RenderList3D();
+  mixer.cullWhenNotDrawn = true;
+  const a = mixer
+    .clipAction(
+      createAnimationClip3D({
+        tracks: [{ targetName: 'hero', path: 'scale', times: [0, 1], values: [1, 1, 1, 2, 2, 2] }]
+      })
+    )
+    .setOverlay(['hero'])
+    .play();
+  mixer.update(0.125);
+  list.build(scene, camera);
+  mixer.update(2.5);
+  assert.ok(mixer.isCulled);
+  assert.equal(a.markerCrossings(0.5), 3);
+  near(box.scale, [1.125, 1.125, 1.125]);
+  mixer.update(0);
+  near(box.scale, [1.625, 1.625, 1.625]);
+  assert.equal(a.markerCrossings(0.5), 0);
+});
+
+function leg() {
+  const root = named('Root'),
+    hip = root.addChild(named('Thigh')),
+    knee = hip.addChild(named('Knee')),
+    foot = knee.addChild(named('Foot'));
+  hip.setPosition(0, 2, 0);
+  knee.setPosition(0, -1, 0);
+  foot.setPosition(0, -1, 0);
+  const ik = new FootIK3D(foot);
+  return { root, hip, knee, foot, ik };
+}
+
+test('foot IK follows a sloped contact under a moving rig and preserves the input pose', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  root.setScale(2).setPosition(4, 1, 3).setRotation(0, 1.2, 0);
+  foot.setRotation(0, 0.5, 0);
+  const rotations = [hip, knee, foot].map(j => j.quaternion.slice());
+  const normal = [0, 4, 3];
+  assert.equal(ik.apply([4, 1.8, 3.6], { normal, soleHeight: 0.25, bend: [1, 0, 0] }), true);
+  near(foot.getWorldPosition(), [4, 2, 3.75]);
+  near(foot.matrixWorld.slice(4, 7), [0, 1.6, 1.2]);
+  assert.ok(knee.getWorldPosition()[0] > 4);
+  near(knee.position, [0, -1, 0]);
+  near(foot.position, [0, -1, 0]);
+  ik.restore();
+  ik.restore();
+  [hip, knee, foot].forEach((j, i) => near(j.quaternion, rotations[i]));
+  near(foot.getWorldPosition(), [4, 1, 3]);
+});
+
+test('foot IK handles partial weight, overreach, folded and reversed limbs without invalid transforms', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  assert.equal(ik.apply([0, 1, 0], { weight: 0 }), false);
+  near(foot.getWorldPosition(), [0, 0, 0]);
+  assert.equal(ik.apply([0, 1, 0], { weight: 0.5 }), true);
+  const y = foot.getWorldPosition()[1];
+  assert(y > 0 && y < 1);
+  ik.restore();
+  assert.equal(ik.apply([0, -8, 0]), false);
+  near(foot.getWorldPosition(), [0, 0, 0]);
+  ik.restore();
+  assert.equal(ik.apply([0, 4, 0]), true);
+  near(foot.getWorldPosition(), [0, 4, 0]);
+  ik.restore();
+  assert.equal(ik.apply([0, 2, 0]), true);
+  near(foot.getWorldPosition(), [0, 2, 0]);
+  ik.restore();
+  foot.setPosition(0, -0.5, 0);
+  assert.equal(ik.apply([0, 1.9, 0]), false);
+  near(foot.getWorldPosition(), [0, 1.5, 0]);
+  ik.restore();
+  for (const options of [{ weight: 2 }, { normal: [0, 0, 0] }, { bend: [NaN, 2, 3] }, { soleHeight: -1 }])
+    assert.throws(() => ik.apply([0, 1, 0], options), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => ik.apply(['0', 0, 0]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => ik.apply([0, NaN, 0]), code('WORLD3D_INPUT_INVALID'));
+  root.setScale(1, 2, 1);
+  assert.throws(() => ik.apply([0, 1, 0]), code('WORLD3D_INPUT_INVALID'));
+  near(hip.quaternion, [0, 0, 0, 1]);
+  root.setScale(1);
+  knee.removeFromParent();
+  assert.throws(() => ik.apply([0, 1, 0]), code('WORLD3D_INPUT_INVALID'));
+});
+
+test('a named socket follows state crossfades and foot correction without changing skeleton membership', () => {
+  const { root, hip, knee, foot, ik } = leg();
+  const skeleton = new Skeleton3D([hip, knee, foot]);
+  const socket = createBoneSocket3D(skeleton, 'Foot').setPosition(0, 0, 0.2);
+  const charm = socket.addChild(named('Charm'));
+  const clip = (name, y) =>
+    createAnimationClip3D({
+      name,
+      tracks: [{ targetName: 'Thigh', path: 'position', times: [0, 1], values: [0, y, 0, 0, y, 0] }]
+    });
+  const states = createAnimationStateMachine3D(new AnimationMixer3D(root))
+    .addState('stand', { clip: clip('stand', 2) })
+    .addState('crouch', { clip: clip('crouch', 1.5) })
+    .addTransition({ from: 'stand', to: 'crouch', conditions: [{ parameter: 'low' }], duration: 0.2 })
+    .play('stand');
+  states.trigger('low');
+  states.update(0.1);
+  near(hip.position, [0, 1.75, 0]);
+  ik.apply([0, 0, 0]);
+  near(charm.getWorldPosition(), [0, 0, 0.2]);
+  ik.restore();
+  states.update(0.1);
+  near(hip.position, [0, 1.5, 0]);
+  near(charm.getWorldPosition(), [0, -0.5, 0.2]);
+  assert.equal(skeleton.bones.length, 3);
+  socket.removeFromParent();
+  assert.equal(foot.numChildren, 0);
+  assert.throws(() => createBoneSocket3D(skeleton, 'unknown'), code('WORLD3D_INPUT_INVALID'));
+  knee.name = 'Foot';
+  assert.throws(() => createBoneSocket3D(skeleton, 'Foot'), code('WORLD3D_INPUT_INVALID'));
+  assert.equal(foot.numChildren, 0);
+});
+
+test('foot IK respects the imported sole axis, arbitrary offsets and a near-pole knee over a stride', () => {
+  const { root, hip, knee, foot } = leg();
+  const ik = new FootIK3D(foot, [0, 0, 1]);
+  root.setPosition(5, 1, -3).setScale(1.5).setRotation(0.13, 0.72, -0.1);
+  hip.setRotation(0.38, 0.16, -0.25);
+  knee.setPosition(0.2, -0.95, 0.15).setScale(0.9).setRotation(-0.63, 0, 0.1);
+  foot.setPosition(-0.08, -1, -0.1).setRotation(0.3, 0.1, 0.4);
+  const [x, y, z] = hip.getWorldPosition();
+  for (let step = 0; step < 48; step++) {
+    const t = step / 47,
+      target = [x + 0.6 * t, y - 1.95 - t * 0.3, z + 0.4 * Math.sin(Math.PI * t)];
+    assert.equal(ik.apply(target, { normal: [0.6, 0.8, 0], bend: [0, -1, 0] }), true);
+    near(foot.getWorldPosition(), target);
+    near(foot.matrixWorld.slice(8, 11), [0.81, 1.08, 0]);
+    ik.restore();
+  }
+});
+
+test('decimal animation markers fire at a wrap once in either direction and on short clips', () => {
+  for (const loop of ['repeat', 'pingpong'])
+    for (const duration of [1, 1e-12, 1e-20])
+      for (const sign of [1, -1]) {
+        const mixer = new AnimationMixer3D(named('root'));
+        const action = mixer.clipAction(createAnimationClip3D({ duration, tracks: [] })).play();
+        action.loop = loop;
+        action.time = (sign > 0 ? 0.99 : 0.01) * duration;
+        const increasing = sign > 0 === (loop === 'repeat');
+        const marker = (increasing ? 0.2 : 0.8) * duration;
+        const next = marker + (increasing ? 1 : -1) * duration * 1e-10;
+        mixer.update(sign * 0.21 * duration);
+        assert.equal(action.markerCrossings(marker), 1);
+        assert.equal(action.markerCrossings(next), 0);
+        assert.equal(action.markerCrossings(0), Number(loop === 'repeat' || sign < 0));
+        assert.equal(action.markerCrossings(duration), Number(loop === 'repeat' || sign > 0));
+        mixer.update(sign * 0.01 * duration);
+        assert.equal(action.markerCrossings(marker), 0, loop + ' duration ' + duration + ' sign ' + sign);
+        assert.equal(action.markerCrossings(next), 1);
+        assert.equal(action.markerCrossings(0), 0);
+        assert.equal(action.markerCrossings(duration), 0);
+      }
+});
+
+test('markers very near the start and end of a cycle are distinct from the turns', () => {
+  const duration = 1;
+  for (const loop of ['repeat', 'pingpong']) {
+    const mixer = new AnimationMixer3D(named('root'));
+    const action = mixer.clipAction(createAnimationClip3D({ duration, tracks: [] })).play();
+    action.loop = loop;
+    mixer.update(Number.EPSILON / 4);
+    assert.equal(action.markerCrossings(Number.EPSILON / 4), 1);
+    assert.equal(action.markerCrossings(0), 0);
+    action.time = 1 - Number.EPSILON;
+    mixer.update(Number.EPSILON / 2);
+    assert.equal(action.markerCrossings(1 - Number.EPSILON / 2), 1);
+    assert.equal(action.markerCrossings(duration), 0);
+  }
 });

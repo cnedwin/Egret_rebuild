@@ -3009,6 +3009,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       cleanupOutcome: this.cleanupOutcome
     });
   }
+  public observeSharedPreparation(): ReturnType<SharedPreparationRetention2D['observe']> {
+    return this.retention.observe();
+  }
   public getFrameDrawCalls(): number {
     return this.frameDrawCalls;
   }

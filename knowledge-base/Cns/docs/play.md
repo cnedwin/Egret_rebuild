@@ -384,6 +384,42 @@ game.touchStick({
 
 构建工作区后，运行 `node examples/play/verify-floating-stick.mjs <Playwright index.mjs 的绝对路径> <新输出目录的绝对路径> <Chromium 可执行文件的绝对路径> [webgl2|webgpu]`。夹具通过 Chromium 的触摸输入协议验证画布缩放后的 CSS 像素死区、触点归属、画布外捕获、暂停恢复以及打开模态界面或菜单后仍按着的触点退出操控。
 
+### 自绘触屏操作区
+
+游戏自行绘制摇杆和按钮时，可用 `createPlayTouchPad` 读取现有触点流。以下示例使用 960 × 480 舞台。若浏览器游戏可选是否启用指针输入，先检查 `game.browser.pointer` 是否存在。操作区只观察触屏会话，保留原有命中检测、其他监听器和 `game.keys.axis()`。同一动作请只绑定一次。
+
+```js
+import { createPlayTouchPad, replayPlayTouchTrace } from '@egret/engine/play';
+
+const pad = game.scope.use(createPlayTouchPad(game.browser.pointer, {
+  radius: 48,
+  deadZone: 8,
+  handoff: 12,
+  pinch: true,
+  pick(x, y) {
+    if (y < 60) return undefined;
+    if (x < 400) return 'stick';
+    if (x > 740 && y > 280) return { button: 'skill' };
+    return 'field';
+  }
+}));
+
+const stop = pad.record();
+function update() {
+  const { x, y, origin, pressed, held, scale } = pad.read();
+  hero.move(x, y);
+  if (pressed.includes('skill')) hero.cast();
+  camera.zoom *= scale;
+}
+```
+
+- `pick` 在手指按下时根据舞台坐标分配用途。无关界面返回 `undefined`。摇杆从落指处起步，可用 `origin` 绘制中心。默认死区为 8 个舞台单位，再拖动 48 个单位达到全速。y 轴向下为正。用 `held` 读取当前按住的按钮。每次读取都会消费新按下的按钮 `pressed` 和本次缩放倍率 `scale`。
+- 两种手势都需要显式开启。设置 `handoff: 12` 后，原手指仍按住时，第二根摇杆手指要拖开 12 个舞台单位才能接管方向。设置 `pinch: true` 后，场景手指可以和另一个场景触点或仍在死区内的摇杆触点一起缩放。松开场景手指后，留下的摇杆手指从当前位置归中，继续拖动即可移动。已有方向的摇杆仍可操控，另一只手也能同时按住技能。
+- 等待资源时调用 `pad.setLoading(true)`，在 `finally` 中调用 `pad.setLoading(false)`。等待期间读出的操作归零，仍跟踪摇杆移动、抬起、取消和新按下的摇杆触点。恢复时不会补发技能或缩放。主动暂停、切关或打开模态界面时，调用 `pad.reset()`，并在恢复前让 `pick` 返回 `undefined`。交由作用域释放，或调用 `pad.dispose()`。
+- 录制为可选操作。操作区空闲且没有活动触点时开始录制，结束时调用返回的 `stop()`。JSON 轨迹保留舞台位置、逻辑编号、带符号的设备触点编号、触点时间、用途、取消原因、加载切换、重置和读取顺序。`replayPlayTouchTrace(trace)` 返回各次读取的结果，不重新调用 `pick`，也不派发浏览器事件。它只验证操作逻辑。默认最多录制 4096 步，可设为 1 至 65536 步。`trace.truncated` 为真时仅能回放已保留的开头部分。
+
+构建后运行 `node --test tests/input/play-touch-pad.test.mjs`。上面的浮动摇杆浏览器用例还会同时发送多个触点，对比操作区采样和回放结果。
+
 ## 随机与存档
 
 `game.random` 给出的数字在 `seed` 相同时可以重复：`int(1, 6)`、`range(0, 1)`、`chance(0.25)`、`pick(list)`，以及 `shuffle(list)`，它返回一个新列表，不改动传入的列表。

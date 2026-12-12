@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Engine 7.2.4 for mobile games",
+    "body": "World3D prioritizes occupied regions, schedules nearby models along the travel path and discards late loads. A rolling timeline reports frame percentiles, slow streaks and available GPU timings. Verify scripts can check real animation intervals, retry after simulated resource failures, compare screenshots and track retained JavaScript heap growth. Native atlas labels retire replaced pictures as the display changes."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.2.4 移动游戏改进",
+    "body": "World3D 优先加载玩家所在分区，沿移动方向调度模型并释放迟到的资源。帧时间记录支持百分位数、连续慢帧和设备可提供的 GPU 耗时。试玩脚本可检查真实动画帧间隔、模拟资源失败并核对重试结果、比对截图和跟踪垃圾回收后的 JavaScript 堆增长。原生图集文字会随内容更新释放旧图片。"
+  }
+}

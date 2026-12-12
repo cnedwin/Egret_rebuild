@@ -224,6 +224,12 @@ if (cache) {
 
 `createBrowserGame({ ..., onFrameTiming })` 转发[帧循环 CPU 计时](frame-loop.md)样本，并区分 SDK 已提交的 `submitted` 与超图像预算未绘制的 `refused`；其他结果名称不变。按需保留帧时仿真和时钟仍推进。传入 `measureSharedFrames: true` 可启用已有的有界 WebGL2 宿主阶段计时；将 `game.host` 缩窄为 WebGL2 宿主后读取 `getSharedFrameTiming()`。该报告含原生阶段和提交序号，包括提交、栅栏轮询和退役，不能解释为 GPU 执行耗时。WebGPU 不提供这个 WebGL2 专用报告。诊断选项不改变宿主准入、画质、更新频率或绘制策略。观察者应简短同步、保留有限记录。浏览器合成调度及真实呈现需单独追踪。
 
+**一帧里重建了多少界面？** 给 `createBrowserGame`、`play` 或 `createWorld3DOverlay` 设置 `measureSharedFrames: true`。WebGL2 和 WebGPU 都会在 `onFrameTiming` 的已提交样本中附上冻结的 `preparation`。保留上一帧等其他结果省略该字段。手动绘制时，`game.getFrameUsage().preparation` 记录上次提交成功的统计。首次成功提交前或未启用采样时没有该字段。
+
+- `cacheHits` 和 `cacheMisses` 按每条绘制指令统计几何复用决策。一次未命中只计一个原因。匹配记录可能因连续变化已丢弃几何数据（`cacheMissDynamic`），也可能无法在剩余预算内重放（`cacheMissBudget`）。找不到匹配时按顺序检查预测位置，分别统计没有可用记录（`cacheMissAbsent`）、变换不同（`cacheMissTransform`）、裁剪不同（`cacheMissClip`）、纹理或填充等其他输入不同（`cacheMissChanged`）。插入一条指令也会使预测位置错位，不能用这些数字认定具体哪个节点发生了变化。
+- `rebuiltVertices` 只计新生成的顶点行，排除直接复制的行。`batches` 统计绘制计划中的批次，包括单条指令形成的批次。`reusedBatches` 统计复用的多指令批缓冲区，允许部分行更新。统计范围为 CPU 准备阶段，排除图层烘焙、效果通路和画面呈现。GPU 执行耗时需单独测量。
+- 底层共享宿主也提供 `const read = host.observeSharedPreparation?.()`。调用后采样持续到该宿主释放。`read?.()` 在有数据时返回最近完成的普通绘制批次计划统计，后续提交仍可能失败。需要归因到成功提交的帧时，应以浏览器游戏的计时结果为准。
+
 **WebKit 保留帧呈现。** WebKit 浏览器上的 WebGL2 按需绘制（含 Play 及透明 World3D 叠加层）请求 `preserveDrawingBuffer: true`。在 Windows Playwright WebKit 样本中，采用原有丢弃缓冲属性时，即使 SDK 接受一次提交、GL 无错误，浏览器也仍显示上一帧。保留缓冲后，首帧及稍后异步图片就绪的变化无需额外绘制即可显示；静止回合仍不提交。连续绘制仍使用原有丢弃缓冲属性；WebGPU 和非 WebKit 浏览器保持不变。保留缓冲可能有额外显存／带宽开销；这项截图回归未测量 iPhone 真机性能。底层宿主仍遵循[显式属性契约](webgl2-executor-contract.md)。
 
 **WebKit 稳定转屏呈现。** 同一浏览器样本中，调整可见 WebGL2 backing 尺寸后，即使后续帧成功提交，画布仍持续空白。WebKit 里的 BrowserGame、Play 和透明 2D 叠加层无论哪种绘制模式，都保留首次准入的可见 backing，而 fit、portrait、输入和工作纹理仍随当前逻辑帧变化。尺寸不同时复用原有 GPU resolve，遵循所选混合空间，不增加绘制通路或 CPU 读回。CSS 根据当前屏幕尺寸缩放；长宽比或尺寸变化很大时，原 backing 可能限制最终清晰度，直至新游戏建立新 backing。按需模式仍仅提交变化帧。底层宿主默认直接缩放，可显式选择稳定缩放但不能同时启用精确尺寸读回。

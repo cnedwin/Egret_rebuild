@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/play/playTouchPad.ts",
+      "originRole": "First-party work. Play touch sessions, steering recovery and bounded deterministic input traces. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/input/play-touch-pad.test.mjs",
+      "originRole": "First-party work. Public input controls for touch ownership, waits, cancellation and trace replay. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/regionStream3D.ts",
+      "originRole": "First-party work. Budgeted loading of occupied and predicted World3D regions with cancellation and explicit ownership. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/frameTrace3D.ts",
+      "originRole": "First-party work. Bounded frame histories, renderer timing observations and performance budget checks. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/engine-724-mobile.json",
+      "originRole": "First-party work. Bilingual release entry for regional streaming, frame diagnostics and the native atlas. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0."
+    },
+    {
+      "path": "changes/shanhai-rendering-fixes.json",
+      "originRole": "First-party work. Bilingual changes for shared geometry retention, atlas retirement and Meshopt. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0."
+    },
+    {
+      "path": "changes/play-touch-continuity.json",
+      "originRole": "First-party work. Bilingual notes on touch continuity and replay. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-724-contact-animation.json",
+      "originRole": "First-party work. Bilingual changes for ground contact rendering and layered actions. Independently authored with AI assistance using existing Egret interfaces and game regression cases. Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/FootIK3D.ts",
+      "originRole": "First-party work. Foot contact solving and named skeleton attachments. Independently authored with AI assistance using the cosine rule and existing Egret quaternion math. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/shared-preparation-samples.json",
+      "originRole": "First-party work. Bilingual changes for submitted HUD measurements on the WebGL2 and WebGPU backends. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/rsdk-107-release.json",
+      "originRole": "First-party work. Bilingual notes for Runtime SDK 1.0.7 and safe replacement of atlas labels. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

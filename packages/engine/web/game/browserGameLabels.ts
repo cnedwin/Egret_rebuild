@@ -610,22 +610,26 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
       running: Promise<void> | undefined,
       asked = 0;
     const current = (epoch: number): boolean => active && !disposed && !display.isDisposed && generation === epoch;
+    // Only the display has a permanent registration. The label's abort listener closes the current
+    // picture and lease. Registering each replacement would retain every retired wrapper until the scope ends.
     const forget = (): void => {
-      const lease = held;
+      const lease = held,
+        old = picture;
       held = undefined;
+      picture = undefined;
       if (holder !== undefined) atlasHolders.delete(holder);
       holder = undefined;
-      if (picture !== undefined && !picture.isDisposed) picture.dispose();
-      picture = undefined;
-      if (lease !== undefined) {
-        atlasLabels--;
-        lease.release();
+      if (lease !== undefined) atlasLabels--;
+      try {
+        if (old !== undefined && !old.isDisposed) old.dispose();
+      } finally {
+        lease?.release();
       }
     };
-    /** The lease of a placed texture, for the label's scope; the key is given back whatever happens. */
+    /** Each caller either adopts the returned lease or releases it if the request went stale. */
     const lease = async (key: string): Promise<AssetLease<Texture>> => {
       try {
-        return owner.use(await engine.assets.acquire(createAssetRef(atlasType, key), { signal: owner.signal }));
+        return await engine.assets.acquire(createAssetRef(atlasType, key), { signal: owner.signal });
       } finally {
         dropAtlasKey(key);
       }
@@ -707,17 +711,31 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
             given?.release();
             continue;
           }
-          forget();
+          try {
+            forget();
+          } catch (cause) {
+            given?.release();
+            throw cause;
+          }
+          // Removing listeners from the old bitmap can hide the label or change its text synchronously.
+          if (!current(epoch) || shown !== asked) {
+            given?.release();
+            continue;
+          }
           if (given !== undefined && raster !== undefined && copied !== undefined) {
             held = given;
             atlasLabels++;
-            const made = owner.use(new Bitmap(given));
-            made.x = raster.x;
-            made.y = raster.y;
-            made.scaleX = raster.logicalWidth / raster.width;
-            made.scaleY = raster.logicalHeight / raster.height;
-            display.addChild(made);
-            picture = made;
+            try {
+              picture = new Bitmap(given);
+              picture.x = raster.x;
+              picture.y = raster.y;
+              picture.scaleX = raster.logicalWidth / raster.width;
+              picture.scaleY = raster.logicalHeight / raster.height;
+              display.addChild(picture);
+            } catch (cause) {
+              forget();
+              throw cause;
+            }
             // Packed again with the others when the pages are many: the picture takes the new place.
             const mine: AtlasHolder = {
               ...copied,
@@ -727,8 +745,14 @@ export function createGameLabels(context: GameLabelsContext): GameLabels {
                   next => {
                     if (holder !== mine || picture === undefined || picture.isDisposed) return next.release();
                     const before = held;
+                    try {
+                      picture.textureLease = next;
+                    } catch (cause) {
+                      next.release();
+                      notDrawn(cause);
+                      return;
+                    }
                     held = next;
-                    picture.textureLease = next;
                     before?.release();
                   },
                   () => {}

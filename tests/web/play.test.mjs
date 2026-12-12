@@ -17,7 +17,7 @@ const refusal = async run => {
   return undefined;
 };
 
-test('PL01 the entry gives play, the text class, the bar, the sound effect parts, the word wrapping and the vertical rows', () => {
+test('PL01 the entry gives play, touch controls and replay, the text class, the bar, the sound effect parts, the word wrapping and the vertical rows', () => {
   assert.deepEqual(Object.keys(entry).sort(), [
     'MUSIC_MOODS',
     'MUSIC_PARTS',
@@ -25,9 +25,11 @@ test('PL01 the entry gives play, the text class, the bar, the sound effect parts
     'PlayText',
     'SFX_PRESETS',
     'composeMusic',
+    'createPlayTouchPad',
     'isSfxRecipe',
     'musicMix',
     'play',
+    'replayPlayTouchTrace',
     'synthesizeSfx',
     'verticalPlayWords',
     'wrapPlayWords'
@@ -55,6 +57,7 @@ test('PL02 options that cannot make a game are refused before a page is touched,
     [{ width: 480, height: 270, update: 'x' }, 'update'],
     [{ width: 480, height: 270, onError: {} }, 'onError'],
     [{ width: 480, height: 270, onFrameTiming: 7 }, 'onFrameTiming'],
+    [{ width: 480, height: 270, measureSharedFrames: 1 }, 'measureSharedFrames'],
     [{ width: 480, height: 270, audio: 'false' }, 'audio'],
     [{ width: 480, height: 270, webgl2PageBatching: 'bogus' }, 'webgl2PageBatching'],
     [{ width: 480, height: 270, webgl2PageBatching: null }, 'webgl2PageBatching'],

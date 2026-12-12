@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1671 exports; 45 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 50 entries, 1717 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -343,6 +343,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `COMPRESSION3D_LIMITS` | value | The most bytes a decompression gives. |
 | `computeObjectBounds3D` | function | World-space bounds of an object and its descendants as [minX, minY, minZ, maxX, maxY, maxZ]. |
 | `connectPhysics3D` | function | Connects to a physics world run in a worker, through a message port. |
+| `ContactShadowOptions3D` | interface | One soft ground shadow, in the batch's local units. |
+| `ContactShadows3D` | class | One instanced draw of soft ellipses under feet, characters or props, even without shadow maps. |
 | `ConvexHullShape3D` | class | A convex hull as a physics shape. |
 | `createAmbientLight3D` | function | Uniform light from every direction. |
 | `createAnimationClip3D` | function | Makes a clip from its name and tracks; malformed tracks are refused. |
@@ -352,6 +354,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createAxesHelper3D` | function | Ready-made axes node colored X red, Y green, Z blue. |
 | `createBasisTranscoder3D` | function | Turn an initialized Basis Universal transcoder module into the `transcodeKtx2` option. |
 | `createBatchedMesh3D` | function | Makes a mesh that draws many geometries with one material in one draw. |
+| `createBoneSocket3D` | function | Add an independent local offset beneath a uniquely named skeleton joint. |
 | `createBoxEdgesGeometry3D` | function | The twelve edges of an axis-aligned box given as [minX, minY, minZ, maxX, maxY, maxZ]. |
 | `createBoxGeometry3D` | function | Axis-aligned box centered on the origin with one material group per face (+X, -X, +Y, -Y, +Z, -Z). |
 | `createBoxHelper3D` | function | Makes lines that show an object's bounding box. |
@@ -393,6 +396,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLightHelper3D` | function | Makes lines that show where a light is and where it shines. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createMatcapMaterial3D` | function | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
+| `createMaterialPreset3D` | function | A standard material with tuned lobes and no additional shader, pass or texture allocation. |
 | `createMeshShape3D` | function | Build a collision mesh from a geometry or the unskinned, non-instanced triangle meshes under an object. |
 | `createNavCrowd3D` | function | Makes a crowd of agents that move along a navigation mesh and keep apart. |
 | `createNavMesh3D` | function | Build a navigation mesh from level geometry: a geometry, or an object whose meshes are merged with their world transforms. |
@@ -473,6 +477,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FollowCameraOptions3D` | interface | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
 | `Font3D` | class | A font that gives the outlines of text for 3D text geometry. |
 | `FontSource3D` | interface | A font for 3D text: its metrics, family, and its glyphs' outlines. |
+| `FootIK3D` | class | Fit a contiguous upper leg, lower leg and ankle to a contact. |
+| `FootIKOptions3D` | interface | A ground contact for an ankle, in world space. |
 | `frustumFromMatrix` | function | The six planes of the frustum a projection-view matrix sees. |
 | `frustumIntersectsBox` | function | Whether a box is at least partly inside a frustum. |
 | `frustumIntersectsSphere` | function | Whether a sphere is at least partly inside a frustum. |
@@ -545,6 +551,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `mat4Perspective` | function | Right-handed perspective projection to clip depth [-1, 1]. |
 | `Material3D` | class | One material class carries the superset of surface parameters; `shading` selects the lighting model. |
 | `MaterialOptions3D` | interface | A material to make: its color and maps, its sides and alpha, its blending and depth, and its emission, normals and occlusion. |
+| `MaterialPreset3D` | type | Standard shading profiles for textured characters and outdoor scenes. |
+| `MaterialPresetOptions3D` | interface | Every profile accepts a standard material's textures, tint and scalar overrides. |
 | `mergeGeometries3D` | function | Join geometries that share the same attribute set into one. |
 | `mergeVertices3D` | function | Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. |
 | `Mesh3D` | class | A geometry drawn with materials, with its morph weights and skeleton. |
@@ -793,11 +801,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
+| `createFrameTrace3D` | function | Keep a fixed-size window. |
 | `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
+| `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
 | `createTransformControls3D` | function | Makes transform controls for a camera on an element. |
 | `createWebGL2Renderer3D` | function | Makes a renderer that draws 3D scenes with WebGL2. |
@@ -816,6 +826,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FlyControlsOptions3D` | interface | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
 | `FollowControls3D` | class | Turns and zooms a follow camera with the mouse and touch. |
 | `FollowControlsOptions3D` | interface | Follow controls to make: how fast they turn and zoom. |
+| `FrameBudget3D` | interface |  |
+| `FrameRecord3D` | interface |  |
+| `FrameReport3D` | interface |  |
+| `FrameSample3D` | interface | One observed frame. |
+| `FrameTrace3D` | interface |  |
+| `FrameTraceOptions3D` | interface |  |
 | `GLTF_ASSET_3D` | value | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | interface | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
 | `isSoftwareRendered3D` | function | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
@@ -862,6 +878,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionLoad3D` | interface |  |
+| `RegionStage3D` | type |  |
+| `RegionStatus3D` | type |  |
+| `RegionStream3D` | interface |  |
+| `RegionStreamOptions3D` | interface |  |
 | `registerWorld3DAssets` | function | Register the World3D asset providers on an AssetManager. |
 | `Renderer3D` | interface | What both world3d backends provide; views and tools depend on this only. |
 | `Renderer3DInfo` | interface | What a renderer drew in its last frame: draws, triangles, culled nodes, lights, shadow maps and resources. |
@@ -872,6 +893,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenMarkers3D` | interface | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | interface | Screen markers to make: the container they go in, and the camera they follow. |
 | `startWorld3DLoop` | function | Advance the Engine clock once per display frame. |
+| `StreamFocus3D` | interface |  |
+| `StreamRegion3D` | interface | One immutable resource identity and its footprint on the XZ plane. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |
@@ -925,11 +948,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
+| `createFrameTrace3D` | function | Keep a fixed-size window. |
 | `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
+| `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
 | `createTransformControls3D` | function | Makes transform controls for a camera on an element. |
 | `createWebGPURenderer3D` | function | Acquire a device (unless one is borrowed) and create the WebGPU renderer. |
@@ -948,6 +973,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FlyControlsOptions3D` | interface | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
 | `FollowControls3D` | class | Turns and zooms a follow camera with the mouse and touch. |
 | `FollowControlsOptions3D` | interface | Follow controls to make: how fast they turn and zoom. |
+| `FrameBudget3D` | interface |  |
+| `FrameRecord3D` | interface |  |
+| `FrameReport3D` | interface |  |
+| `FrameSample3D` | interface | One observed frame. |
+| `FrameTrace3D` | interface |  |
+| `FrameTraceOptions3D` | interface |  |
 | `GLTF_ASSET_3D` | value | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | interface | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
 | `isSoftwareRendered3D` | function | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
@@ -979,6 +1010,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionLoad3D` | interface |  |
+| `RegionStage3D` | type |  |
+| `RegionStatus3D` | type |  |
+| `RegionStream3D` | interface |  |
+| `RegionStreamOptions3D` | interface |  |
 | `registerWorld3DAssets` | function | Register the World3D asset providers on an AssetManager. |
 | `Renderer3D` | interface | What both world3d backends provide; views and tools depend on this only. |
 | `Renderer3DInfo` | interface | What a renderer drew in its last frame: draws, triangles, culled nodes, lights, shadow maps and resources. |
@@ -989,6 +1025,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenMarkers3D` | interface | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | interface | Screen markers to make: the container they go in, and the camera they follow. |
 | `startWorld3DLoop` | function | Advance the Engine clock once per display frame. |
+| `StreamFocus3D` | interface |  |
+| `StreamRegion3D` | interface | One immutable resource identity and its footprint on the XZ plane. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |
@@ -1787,6 +1825,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `composeMusic` | function | Writes a piece. |
+| `createPlayTouchPad` | function | Observe public pointer notifications. |
 | `isSfxRecipe` | function | Whether a value is a recipe `synthesizeSfx` takes. |
 | `MUSIC_MOODS` | value | The moods play music can be made in. |
 | `MUSIC_PARTS` | value | The parts of a piece, from the quietest moment to the most intense. |
@@ -1829,9 +1868,16 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PlayToastOptions` | interface | A toast to show: duration, color and optional safe-area placement/skin. |
 | `PlayToastPlacement` | interface | A notice's position in the safe area. |
 | `PlayTouchButtonOptions` | interface | A touch button to show: where, the key it presses, how large, its color, and whether it shows without touch. |
+| `PlayTouchFrame` | interface |  |
+| `PlayTouchPad` | interface |  |
+| `PlayTouchPadOptions` | interface |  |
+| `PlayTouchRole` | type |  |
+| `PlayTouchStep` | type |  |
+| `PlayTouchTrace` | interface |  |
 | `PlayUiScale` | interface | The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. |
 | `PlayViewActivation` | type | The second argument of a view's tap binding; target and currentTarget are part names, if named. |
 | `PlayViewEditOptions` | type | Native text input over the current clipped rectangle of a named view part. |
+| `replayPlayTouchTrace` | function | Reproduce reads, including the timing of button and zoom consumption, without dispatching native events. |
 | `ScreenPin` | interface | Where a box is held in an area: on each axis a distance in from one edge, or from the middle. |
 | `SFX_PRESETS` | value | The effects every game is given, by name. |
 | `SfxRecipe` | type | An effect: one tone, or several played one after another. |
