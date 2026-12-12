@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Verify the published Wing archive when resuming a release",
+    "body": "On a retry, Wing downloads the existing GitHub Package and compares every byte with the tested archive before continuing to public npm."
+  },
+  "zh": {
+    "title": "恢复发布时校验已发布的 Wing 归档",
+    "body": "发布重跑时，Wing 会下载 GitHub Packages 上的既有版本，与已测试归档逐字节比较，一致后继续公共 npm 流程。"
+  }
+}

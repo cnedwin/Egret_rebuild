@@ -185,7 +185,11 @@ jobs:
             jq -e --arg repo "$GITHUB_REPOSITORY" '.repository.full_name == $repo' owner.json
             jq -e --arg n "$PACKAGE" '.name == $n and (.versions | type == "object")' registry.json
             if jq -e --arg v "$VERSION" '.versions | has($v)' registry.json >/dev/null; then
-              jq -e --arg v "$VERSION" --arg i "$INTEGRITY" --arg h "$PAYLOAD" '.versions[$v] | .dist.integrity == $i and .wingRelease.payloadSha256 == $h' registry.json
+              # The registry index can omit custom manifest fields. Compare the actual distributed bytes.
+              published=$(mktemp -d "$RUNNER_TEMP/published-wing-XXXXXX")
+              npm pack "$PACKAGE@$VERSION" --registry="$REGISTRY" --cache="$published/cache" --prefer-online --ignore-scripts --pack-destination="$published"
+              cmp -- "$archive" "$published/$archive"
+              echo "Existing GitHub package matches the tested archive byte for byte."
               exit 0
             fi
             latest=$(jq -er '.["dist-tags"].latest | select(test("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$"))' registry.json)
