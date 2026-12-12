@@ -21,7 +21,7 @@ struct Read {
     id: String,
     match_id: String,
     room: Option<Layout>,
-    view: OnceCell<Value>,
+    view: OnceCell<Option<Value>>,
 }
 
 pub struct Egs {
@@ -189,10 +189,13 @@ impl Egs {
                 read
             })
         };
+        // A gateway failure belongs to this batch too. Retrying in each
+        // waiter would multiply load while the upstream is unavailable.
         read.view
-            .get_or_try_init(|| self.read_result(id, room))
+            .get_or_init(|| async { self.read_result(id, room).await.ok() })
             .await
-            .cloned()
+            .clone()
+            .context("Result unavailable")
     }
 
     async fn read_result(&self, id: &str, room: Option<Layout>) -> Result<Value> {
@@ -263,4 +266,30 @@ impl Egs {
             "phase":phase,"winner":winner}),
         )
     }
+}
+
+#[tokio::test]
+async fn concurrent_failures_share_one_grant_attempt_but_a_later_read_can_retry() {
+    use axum::{Router, http::StatusCode, routing::post};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let egs = Egs::new(listener.local_addr().unwrap().port(), "x".repeat(32)).unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let requests = count.clone();
+    let gateway = Router::new().route(
+        "/v1/grants",
+        post(move || async move {
+            requests.fetch_add(1, Ordering::SeqCst);
+            StatusCode::SERVICE_UNAVAILABLE
+        }),
+    );
+    let service = tokio::spawn(async move { axum::serve(listener, gateway).await.unwrap() });
+    let read = || egs.result("room", "match", None);
+    let (a, b) = tokio::join!(read(), read());
+    assert!(a.is_err() && b.is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert!(read().await.is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+    service.abort();
+    let _ = service.await;
 }
