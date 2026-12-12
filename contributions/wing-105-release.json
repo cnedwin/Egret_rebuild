@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-105-release.json",
+      "originRole": "First-party bilingual release notes for Wing 1.0.5 with Egret Engine 7.2.4. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

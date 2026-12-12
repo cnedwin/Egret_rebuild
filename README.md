@@ -15,9 +15,9 @@ English · [简体中文](README.zh-CN.md)
 
 ## Get started
 
-**Start with a game.** [Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.4/EgretWing-Setup-1.0.4-x64.exe) or [run Wing from source](Wing/README.md). The installer is unsigned. Check its [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.4/SHA256SUMS.txt) before running it. Pick one of 12 templates, make your own copy and change a rule while you play. Explore [the games behind the showcase](https://github.com/cnedwin/PortedGamesEgret) for larger projects. Wing is also available on [npm](https://www.npmjs.com/package/@egret/wing) and [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/pkgs/npm/egret-wing).
+**Start with a game.** [Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/EgretWing-Setup-1.0.5-x64.exe) or [run Wing from source](Wing/README.md). The installer is unsigned. Check its [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/SHA256SUMS.txt) before running it. Pick one of 12 templates, make your own copy and change a rule while you play. Explore [the games behind the showcase](https://github.com/cnedwin/PortedGamesEgret) for larger projects. Wing is also available on [npm](https://www.npmjs.com/package/@egret/wing) and [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/pkgs/npm/egret-wing).
 
-**Start with code.** Download and extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-first-game.zip). With Node.js 26.7.0, run these commands in the extracted directory.
+**Start with code.** Download and extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip). With Node.js 26.7.0, run these commands in the extracted directory.
 
 ```sh
 npm install
@@ -26,7 +26,7 @@ npm start
 
 Open [localhost:8000](http://127.0.0.1:8000) and click the gold square. Change `STEP` from 32 to 64 in `main.mjs` and reload to double the distance it moves.
 
-**Already have a project?** Install the engine modules with `npm install @egret/engine`. For a [single browser bundle](knowledge-base/en/docs/release-archives.md), choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-browser.zip).
+**Already have a project?** Install the engine modules with `npm install @egret/engine`. For a [single browser bundle](knowledge-base/en/docs/release-archives.md), choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-browser.zip).
 
 ## Build with Egret
 
@@ -49,9 +49,9 @@ Check [supported features and device results](knowledge-base/en/docs/rsdk-native
 
 | Product | Release highlights |
 | --- | --- |
-| [Egret Engine 7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3) | Fixes scroll thumb dragging, multitouch camera controls and weather timing. |
-| [Egret Wing 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.4) | Improves Spine and atlas import and template updates. Includes 12 playable templates on Engine 7.2.3. |
-| [RSDK 1.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.6) | Adds WebSocket text reads and queue handling on Android and iOS. |
+| [Egret Engine 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | Adds touch handoff and replay, region streaming, layered animation, contact shadows and frame diagnostics. |
+| [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | All 12 built-in templates use Engine 7.2.4. Existing projects keep their selected engine. |
+| [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | Retires replaced atlas images safely during native label updates. |
 | [Egret Game Server 0.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1) | [Install the CLI and client](GameServer/release/README.md), create a game and run two matches. |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | Project inspection and migration reports for Egret 5 Web 2D games. |
 
