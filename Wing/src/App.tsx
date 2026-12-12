@@ -1143,6 +1143,12 @@ export default function App() {
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
   const [newSlotOpen, setNewSlotOpen] = useState<boolean>(false);
+  const [assetSearch, setAssetSearch] = useState<string>('');
+  const [assetCategory, setAssetCategory] = useState<'all' | 'character' | 'world' | 'audio'>('all');
+  useEffect(() => {
+    setAssetSearch('');
+    setAssetCategory('all');
+  }, [activeId]);
   // A 3D game shows 3D models in its world, pictures on its interface, and plays sounds; skeletons belong to 2D
   // games. A new slot's kind is empty until the creator picks one: it is then the game's usual kind.
   const projectIs3d = bundle?.project?.mode === '3d';
@@ -4422,10 +4428,13 @@ export default function App() {
                     onOriginal={openGeneVersion}
                   />
                 )}
-                {/* Proactive Co-Director Feed */}
-                {directorCards.length > 0 && (
-                  <div className="codirector-box">
-                    {(directorCards as CoDirectorCard[]).map(card => (
+                {/* Proactive Co-Director Feed: keep active milestone visible; fold secondary taste tips into a compact 1-line drawer */}
+                {directorCards.length > 0 &&
+                  (() => {
+                    const allCards = directorCards as CoDirectorCard[];
+                    const milestoneCards = allCards.filter(card => card.kind === 'milestone');
+                    const suggestionCards = allCards.filter(card => card.kind !== 'milestone');
+                    const renderDirectorCard = (card: CoDirectorCard) => (
                       <div key={card.id} className={`cd-card ${card.kind}`}>
                         <div className="cd-header">
                           <span className="cd-badge">{plainText(card.badge)}</span>
@@ -4495,9 +4504,24 @@ export default function App() {
                           />
                         )}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
+                    return (
+                      <>
+                        {milestoneCards.length > 0 && (
+                          <div className="codirector-box">{milestoneCards.map(renderDirectorCard)}</div>
+                        )}
+                        {suggestionCards.length > 0 && (
+                          <details className="codirector-drawer" data-testid="codirector-drawer">
+                            <summary className="codirector-drawer-toggle">
+                              <strong>副导演建议（{suggestionCards.length}）</strong>
+                              <span className="codirector-drawer-teaser">{suggestionCards[0].title}</span>
+                            </summary>
+                            <div className="codirector-box">{suggestionCards.map(renderDirectorCard)}</div>
+                          </details>
+                        )}
+                      </>
+                    );
+                  })()}
 
                 {/* Conversation History */}
                 {(bundle?.chat || []).length === 0 && (
@@ -5251,302 +5275,390 @@ export default function App() {
                     </form>
                   )}
 
-                  {(bundle?.slots || []).map((slot: any) => {
-                    const kind = slot.kind || 'sprite2d';
-                    const isAudio = kind.startsWith('audio');
-                    const is3d = kind === 'model3d';
-                    const kindLabel = isAudio
-                      ? kind === 'audio_bgm'
-                        ? '关卡配乐'
-                        : kind === 'audio_voice'
-                          ? `台词配音${slot.line ? `：「${slot.line}」` : ''}`
-                          : '游戏音效'
-                      : is3d
-                        ? '3D 网格'
-                        : projectIs3d
-                          ? '界面图片'
-                          : '2D 精灵';
-                    // A skeleton cannot show in a 3D game, nor a model in a 2D one.
-                    const mismatch = projectIs3d ? kind === 'spine2d' : is3d;
-
+                  {(() => {
+                    const allSlots: any[] = bundle?.slots || [];
+                    const classifySlot = (s: any): 'character' | 'world' | 'audio' => {
+                      const k = String(s.kind || 'sprite2d');
+                      if (k.startsWith('audio')) return 'audio';
+                      if (projectIs3d) return k === 'model3d' ? 'character' : 'world';
+                      if (k === 'spine2d' || s.animated) return 'character';
+                      const text = `${s.id || ''} ${s.label || ''}`;
+                      if (
+                        /(?:hero|player|enemy|boss|npc|actor|knight|guard|cat|bird|fish|主角|角色|英雄|敌人|怪物|守卫|村民|旅人|船长|老板)/i.test(
+                          text
+                        )
+                      ) {
+                        return 'character';
+                      }
+                      return 'world';
+                    };
+                    const counts = { all: allSlots.length, character: 0, world: 0, audio: 0 };
+                    for (const s of allSlots) counts[classifySlot(s)]++;
+                    const query = assetSearch.trim().toLowerCase();
+                    const visibleSlots = allSlots.filter(s => {
+                      if (assetCategory !== 'all' && classifySlot(s) !== assetCategory) return false;
+                      if (!query) return true;
+                      const hay = `${s.id || ''} ${s.label || ''} ${s.prompt || ''}`.toLowerCase();
+                      return hay.includes(query);
+                    });
                     return (
-                      <div
-                        key={slot.id}
-                        className="spark-item"
-                        style={{ borderColor: slot.animated ? 'rgba(251,191,36,0.42)' : 'var(--border-subtle)' }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span className="cap-badge">{kindLabel}</span>
-                            <strong>{slot.label}</strong>
-                          </div>
-                          <span
-                            style={{
-                              fontSize: 10.5,
-                              color: slot.animated ? '#fde68a' : slot.url || slot.taskId ? '#34d399' : '#94a3b8'
-                            }}
-                          >
-                            {slot.animated
-                              ? '四态动态帧运行中'
-                              : slot.url
-                                ? isAudio
-                                  ? '● 已替换音效'
-                                  : is3d
-                                    ? '● 已替换模型'
-                                    : '● 已挂载贴图'
-                                : slot.taskId
-                                  ? '云端建模中'
-                                  : isAudio || is3d
-                                    ? '○ 原生实时基底'
-                                    : '○ 呼吸步态动态基底'}
-                          </span>
-                        </div>
-
-                        {!isAudio && mismatch && (
-                          <div
-                            data-testid={`slot-mismatch-${slot.id}`}
-                            style={{ fontSize: 11, color: 'var(--gold-text)' }}
-                          >
-                            {projectIs3d
-                              ? '这是 3D 游戏：骨骼动画不会出现在画面里，请改用 3D 模型槽位。'
-                              : '这是 2D 游戏：3D 模型不会出现在画面里，请改用 2D 精灵槽位。'}
-                          </div>
-                        )}
-
-                        {slot.animated && slot.previewUrl && !isAudio && (
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                            {slot.spineMeta?.preview ? (
-                              // MotionForge's own player previews the hero here; the game plays it with the official
-                              // Spine runtime.
-                              <iframe
-                                src={slot.spineMeta.preview}
-                                title={`${slot.label} MotionForge 动作预览`}
-                                sandbox="allow-scripts"
-                                data-testid={`slot-motionforge-preview-${slot.id}`}
-                                style={{ width: 240, height: 260, border: '1px solid var(--line)', borderRadius: 8 }}
-                              />
-                            ) : (
-                              <img
-                                src={slot.previewUrl}
-                                alt={`${slot.label} 动态预览`}
-                                className="anim-strip-preview"
-                              />
-                            )}
-                            <span
-                              style={{
-                                fontSize: 10.5,
-                                color: slot.spineMeta ? 'var(--accent-text)' : 'var(--gold-text)'
-                              }}
-                            >
-                              {slot.spineMeta?.runtime
-                                ? `游戏中由官方 Spine 运行时（${slot.spineMeta.runtime}）播放 · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
-                                : slot.spineMeta
-                                  ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
-                                  : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
-                            </span>
-                          </div>
-                        )}
-
-                        {!slot.animated && slot.url && !isAudio && !slot.url.endsWith('.glb') && (
-                          <img
-                            src={slot.url}
-                            alt={slot.label}
-                            style={{
-                              width: 72,
-                              height: 72,
-                              objectFit: 'contain',
-                              alignSelf: 'center',
-                              background: '#070b14',
-                              borderRadius: 8,
-                              padding: 4
-                            }}
-                          />
-                        )}
-
-                        {isAudio && (
-                          <div
-                            style={{ fontSize: 11, color: 'var(--text-secondary)' }}
-                            data-testid={`slot-sounds-${slot.id}`}
-                          >
-                            替换游戏里的声音：
-                            {Array.isArray(slot.sounds) && slot.sounds.length
-                              ? slot.sounds.join('、')
-                              : String(slot.id).startsWith('sfx-')
-                                ? String(slot.id).slice(4)
-                                : String(slot.id).endsWith('-bgm')
-                                  ? '背景音乐'
-                                  : '没有指定，不会替换游戏里的声音'}
-                          </div>
-                        )}
-
-                        {slot.url && isAudio && (
-                          <audio className="audio-preview" controls src={slot.url} preload="metadata" />
-                        )}
-
-                        {slot.taskId && (
-                          <div style={{ fontSize: 11, color: 'var(--accent-text)' }}>
-                            3D 任务 ID: <code>{slot.taskId}</code>
-                          </div>
-                        )}
-
-                        {slot.glbUrl && (
-                          <a
-                            href={slot.glbUrl}
-                            download={`${slot.id}.glb`}
-                            style={{ fontSize: 11, color: '#34d399', textDecoration: 'underline' }}
-                          >
-                            下载已生成的标准 .glb 三维网格模型
-                          </a>
-                        )}
-
-                        {slot.glbUrl && (slot.clips?.length || slot.rigProblem) && (
-                          <div
-                            data-testid={`slot-moves-${slot.id}`}
-                            style={{ fontSize: 11, color: slot.clips?.length ? '#34d399' : 'var(--text-secondary)' }}
-                          >
-                            {slot.clips?.length
-                              ? `已绑骨骼，带动作：${slot.clips.join('、')}`
-                              : `静态模型：没有绑上骨骼（${slot.rigProblem}）`}
-                          </div>
-                        )}
-
-                        {slot.lastProvider && (
-                          <div style={{ fontSize: 10.5, color: 'var(--gold-text)' }}>
-                            最近生成源：{slot.lastProvider}
-                          </div>
-                        )}
-
-                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{slot.prompt}</div>
-
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <select
-                            className="field-select"
-                            style={{ width: 'auto', padding: '4px 7px', fontSize: 11 }}
-                            value={slotProviderChoice[slot.id] || 'auto'}
-                            onChange={e => setSlotProviderChoice(prev => ({ ...prev, [slot.id]: e.target.value }))}
-                          >
-                            <option value="auto">跟随全局路由</option>
-                            {!isAudio &&
-                              !is3d &&
-                              bundle?.project?.mode !== '3d' &&
-                              !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
-                                String(slot.id || '')
-                              ) && (
-                                <>
-                                  <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
-                                  <option value="gemini">Google Gemini (Nano Banana)</option>
-                                  <option value="fal">FAL.ai (Recraft / FLUX)</option>
-                                  <option value="doubao">字节即梦 Seedream 5.5</option>
-                                  <option value="qwen">阿里通义万相 2.7</option>
-                                  <option value="procedural-hd">内置高精矢量绘师</option>
-                                </>
-                              )}
-                            {is3d && (
-                              <>
-                                <option value="tripo">Tripo 3D</option>
-                                <option value="hunyuan3d">腾讯混元 3D</option>
-                                <option value="meshy">Meshy AI</option>
-                                <option value="rodin">Hyper3D Rodin</option>
-                              </>
-                            )}
-                            {isAudio && (
-                              <>
-                                <option value="elevenlabs">ElevenLabs (音效/配音/配乐)</option>
-                                <option value="minimax">MiniMax (海螺语音)</option>
-                                <option value="procedural-wav">内置 44.1kHz 合成器</option>
-                              </>
-                            )}
-                          </select>
-
-                          <button
-                            type="button"
-                            data-testid={`btn-gen-${slot.id}`}
-                            className="btn-outline"
-                            style={{ padding: '4px 9px', fontSize: 11.5 }}
-                            disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
-                            onClick={() => handleGenerateSlot(slot.id, slot.prompt, false)}
-                          >
-                            {slotGenerating === slot.id
-                              ? '生成中…'
-                              : isAudio
-                                ? '生成并热挂载'
-                                : is3d
-                                  ? '生成 3D 模型'
-                                  : '生成静态贴图'}
-                          </button>
-
-                          {!isAudio &&
-                            !is3d &&
-                            bundle?.project?.mode !== '3d' &&
-                            !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
-                              String(slot.id || '')
-                            ) && (
-                              <>
-                                <button
-                                  type="button"
-                                  data-testid={`btn-anim-${slot.id}`}
-                                  className="btn-spark"
-                                  style={{ padding: '4px 9px', fontSize: 11.5 }}
-                                  disabled={Boolean(slotGenerating)}
-                                  onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
-                                  title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
-                                >
-                                  {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
-                                </button>
-                                <button
-                                  type="button"
-                                  data-testid={`btn-spine-${slot.id}`}
-                                  style={{
-                                    padding: '4px 9px',
-                                    fontSize: 11.5,
-                                    borderColor: 'var(--border-bright)',
-                                    color: 'var(--accent-text)'
-                                  }}
-                                  disabled={Boolean(slotGenerating)}
-                                  onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
-                                  title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
-                                >
-                                  {slotGenerating === `${slot.id}:spine` ? '合成骨骼中…' : 'Agent 合成 Spine 骨骼'}
-                                </button>
-                              </>
-                            )}
-
-                          <label
-                            style={{
-                              cursor: 'pointer',
-                              padding: '4px 9px',
-                              borderRadius: 7,
-                              fontSize: 11.5,
-                              background: 'var(--bg-elevated)',
-                              border: '1px solid var(--border-subtle)'
-                            }}
-                          >
-                            本地上传
+                      <>
+                        {allSlots.length > 4 && (
+                          <div className="asset-filter-bar" data-testid="asset-filter-bar">
                             <input
-                              type="file"
-                              hidden
-                              accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
-                              onChange={e => {
-                                const f = e.target.files?.[0];
-                                e.target.value = '';
-                                if (f) void handleUploadSlot(slot.id, f);
-                              }}
+                              type="search"
+                              className="field-input"
+                              data-testid="asset-search-input"
+                              style={{ padding: '5px 9px', fontSize: 12 }}
+                              placeholder={`在 ${allSlots.length} 个槽位中搜索名称、ID 或提示词…`}
+                              value={assetSearch}
+                              onChange={e => setAssetSearch(e.target.value)}
                             />
-                          </label>
+                            <div className="spark-choice-row">
+                              {(
+                                [
+                                  ['all', `全部 (${counts.all})`],
+                                  ['character', `${projectIs3d ? '3D 模型' : '角色与动态'} (${counts.character})`],
+                                  ['world', `${projectIs3d ? '场景与界面' : '场景与贴图'} (${counts.world})`],
+                                  ['audio', `音效与配乐 (${counts.audio})`]
+                                ] as const
+                              ).map(([catKey, catLabel]) => (
+                                <button
+                                  key={catKey}
+                                  type="button"
+                                  data-testid={`asset-cat-${catKey}`}
+                                  className={`spark-choice ${assetCategory === catKey ? 'active' : ''}`}
+                                  onClick={() => setAssetCategory(catKey)}
+                                >
+                                  {catLabel}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {allSlots.length > 0 && visibleSlots.length === 0 && (
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 2px' }}>
+                            没有匹配的资产槽位，试试清空搜索词或切回「全部」。
+                          </div>
+                        )}
+                        {visibleSlots.map((slot: any) => {
+                          const kind = slot.kind || 'sprite2d';
+                          const isAudio = kind.startsWith('audio');
+                          const is3d = kind === 'model3d';
+                          const kindLabel = isAudio
+                            ? kind === 'audio_bgm'
+                              ? '关卡配乐'
+                              : kind === 'audio_voice'
+                                ? `台词配音${slot.line ? `：「${slot.line}」` : ''}`
+                                : '游戏音效'
+                            : is3d
+                              ? '3D 网格'
+                              : projectIs3d
+                                ? '界面图片'
+                                : '2D 精灵';
+                          // A skeleton cannot show in a 3D game, nor a model in a 2D one.
+                          const mismatch = projectIs3d ? kind === 'spine2d' : is3d;
 
-                          {(slot.url || slot.taskId) && (
-                            <button
-                              type="button"
-                              style={{ padding: '4px 8px', fontSize: 11 }}
-                              onClick={() => handleUploadSlot(slot.id, null)}
+                          return (
+                            <div
+                              key={slot.id}
+                              className="spark-item"
+                              style={{ borderColor: slot.animated ? 'rgba(251,191,36,0.42)' : 'var(--border-subtle)' }}
                             >
-                              还原默认
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 6
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <span className="cap-badge">{kindLabel}</span>
+                                  <strong>{slot.label}</strong>
+                                </div>
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    color: slot.animated ? '#fde68a' : slot.url || slot.taskId ? '#34d399' : '#94a3b8'
+                                  }}
+                                >
+                                  {slot.animated
+                                    ? '四态动态帧运行中'
+                                    : slot.url
+                                      ? isAudio
+                                        ? '● 已替换音效'
+                                        : is3d
+                                          ? '● 已替换模型'
+                                          : '● 已挂载贴图'
+                                      : slot.taskId
+                                        ? '云端建模中'
+                                        : isAudio || is3d
+                                          ? '○ 原生实时基底'
+                                          : '○ 呼吸步态动态基底'}
+                                </span>
+                              </div>
+
+                              {!isAudio && mismatch && (
+                                <div
+                                  data-testid={`slot-mismatch-${slot.id}`}
+                                  style={{ fontSize: 11, color: 'var(--gold-text)' }}
+                                >
+                                  {projectIs3d
+                                    ? '这是 3D 游戏：骨骼动画不会出现在画面里，请改用 3D 模型槽位。'
+                                    : '这是 2D 游戏：3D 模型不会出现在画面里，请改用 2D 精灵槽位。'}
+                                </div>
+                              )}
+
+                              {slot.animated && slot.previewUrl && !isAudio && (
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                                  {slot.spineMeta?.preview ? (
+                                    // MotionForge's own player previews the hero here; the game plays it with the official
+                                    // Spine runtime.
+                                    <iframe
+                                      src={slot.spineMeta.preview}
+                                      title={`${slot.label} MotionForge 动作预览`}
+                                      sandbox="allow-scripts"
+                                      data-testid={`slot-motionforge-preview-${slot.id}`}
+                                      style={{
+                                        width: 240,
+                                        height: 260,
+                                        border: '1px solid var(--line)',
+                                        borderRadius: 8
+                                      }}
+                                    />
+                                  ) : (
+                                    <img
+                                      src={slot.previewUrl}
+                                      alt={`${slot.label} 动态预览`}
+                                      className="anim-strip-preview"
+                                    />
+                                  )}
+                                  <span
+                                    style={{
+                                      fontSize: 10.5,
+                                      color: slot.spineMeta ? 'var(--accent-text)' : 'var(--gold-text)'
+                                    }}
+                                  >
+                                    {slot.spineMeta?.runtime
+                                      ? `游戏中由官方 Spine 运行时（${slot.spineMeta.runtime}）播放 · ${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || []).join(' / ')}`
+                                      : slot.spineMeta
+                                        ? `Spine 骨骼运行中 (${slot.spineMeta.boneCount || 8} 根骨骼 · 动作: ${(slot.spineMeta.animations || ['idle', 'move', 'attack', 'hit']).join(' / ')})`
+                                        : '4态序列帧：待机A · 呼吸B · 疾行前倾 · 战技爆发（随速度与动作自动切换）'}
+                                  </span>
+                                </div>
+                              )}
+
+                              {!slot.animated && slot.url && !isAudio && !slot.url.endsWith('.glb') && (
+                                <img
+                                  src={slot.url}
+                                  alt={slot.label}
+                                  style={{
+                                    width: 72,
+                                    height: 72,
+                                    objectFit: 'contain',
+                                    alignSelf: 'center',
+                                    background: '#070b14',
+                                    borderRadius: 8,
+                                    padding: 4
+                                  }}
+                                />
+                              )}
+
+                              {isAudio && (
+                                <div
+                                  style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+                                  data-testid={`slot-sounds-${slot.id}`}
+                                >
+                                  替换游戏里的声音：
+                                  {Array.isArray(slot.sounds) && slot.sounds.length
+                                    ? slot.sounds.join('、')
+                                    : String(slot.id).startsWith('sfx-')
+                                      ? String(slot.id).slice(4)
+                                      : String(slot.id).endsWith('-bgm')
+                                        ? '背景音乐'
+                                        : '没有指定，不会替换游戏里的声音'}
+                                </div>
+                              )}
+
+                              {slot.url && isAudio && (
+                                <audio className="audio-preview" controls src={slot.url} preload="metadata" />
+                              )}
+
+                              {slot.taskId && (
+                                <div style={{ fontSize: 11, color: 'var(--accent-text)' }}>
+                                  3D 任务 ID: <code>{slot.taskId}</code>
+                                </div>
+                              )}
+
+                              {slot.glbUrl && (
+                                <a
+                                  href={slot.glbUrl}
+                                  download={`${slot.id}.glb`}
+                                  style={{ fontSize: 11, color: '#34d399', textDecoration: 'underline' }}
+                                >
+                                  下载已生成的标准 .glb 三维网格模型
+                                </a>
+                              )}
+
+                              {slot.glbUrl && (slot.clips?.length || slot.rigProblem) && (
+                                <div
+                                  data-testid={`slot-moves-${slot.id}`}
+                                  style={{
+                                    fontSize: 11,
+                                    color: slot.clips?.length ? '#34d399' : 'var(--text-secondary)'
+                                  }}
+                                >
+                                  {slot.clips?.length
+                                    ? `已绑骨骼，带动作：${slot.clips.join('、')}`
+                                    : `静态模型：没有绑上骨骼（${slot.rigProblem}）`}
+                                </div>
+                              )}
+
+                              {slot.lastProvider && (
+                                <div style={{ fontSize: 10.5, color: 'var(--gold-text)' }}>
+                                  最近生成源：{slot.lastProvider}
+                                </div>
+                              )}
+
+                              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{slot.prompt}</div>
+
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <select
+                                  className="field-select"
+                                  style={{ width: 'auto', padding: '4px 7px', fontSize: 11 }}
+                                  value={slotProviderChoice[slot.id] || 'auto'}
+                                  onChange={e =>
+                                    setSlotProviderChoice(prev => ({ ...prev, [slot.id]: e.target.value }))
+                                  }
+                                >
+                                  <option value="auto">跟随全局路由</option>
+                                  {!isAudio &&
+                                    !is3d &&
+                                    bundle?.project?.mode !== '3d' &&
+                                    !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                      String(slot.id || '')
+                                    ) && (
+                                      <>
+                                        <option value="openai">OpenAI (gpt-image 2.5 / 2.6)</option>
+                                        <option value="gemini">Google Gemini (Nano Banana)</option>
+                                        <option value="fal">FAL.ai (Recraft / FLUX)</option>
+                                        <option value="doubao">字节即梦 Seedream 5.5</option>
+                                        <option value="qwen">阿里通义万相 2.7</option>
+                                        <option value="procedural-hd">内置高精矢量绘师</option>
+                                      </>
+                                    )}
+                                  {is3d && (
+                                    <>
+                                      <option value="tripo">Tripo 3D</option>
+                                      <option value="hunyuan3d">腾讯混元 3D</option>
+                                      <option value="meshy">Meshy AI</option>
+                                      <option value="rodin">Hyper3D Rodin</option>
+                                    </>
+                                  )}
+                                  {isAudio && (
+                                    <>
+                                      <option value="elevenlabs">ElevenLabs (音效/配音/配乐)</option>
+                                      <option value="minimax">MiniMax (海螺语音)</option>
+                                      <option value="procedural-wav">内置 44.1kHz 合成器</option>
+                                    </>
+                                  )}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  data-testid={`btn-gen-${slot.id}`}
+                                  className="btn-outline"
+                                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                  disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
+                                  onClick={() => handleGenerateSlot(slot.id, slot.prompt, false)}
+                                >
+                                  {slotGenerating === slot.id
+                                    ? '生成中…'
+                                    : isAudio
+                                      ? '生成并热挂载'
+                                      : is3d
+                                        ? '生成 3D 模型'
+                                        : '生成静态贴图'}
+                                </button>
+
+                                {!isAudio &&
+                                  !is3d &&
+                                  bundle?.project?.mode !== '3d' &&
+                                  !/^(?:bg|backdrop|sky|ground|terrain|floor|map|ui|panel|frame|card-bg|cover|title)(?:[-_]|$)/i.test(
+                                    String(slot.id || '')
+                                  ) && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        data-testid={`btn-anim-${slot.id}`}
+                                        className="btn-spark"
+                                        style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                        disabled={Boolean(slotGenerating)}
+                                        onClick={() => handleGenerateSlot(slot.id, slot.prompt, true)}
+                                        title="生成待机、呼吸、奔跑、出招四个动作的序列帧，并放上舞台"
+                                      >
+                                        {slotGenerating === `${slot.id}:anim` ? '合帧中…' : '四态动态帧'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        data-testid={`btn-spine-${slot.id}`}
+                                        style={{
+                                          padding: '4px 9px',
+                                          fontSize: 11.5,
+                                          borderColor: 'var(--border-bright)',
+                                          color: 'var(--accent-text)'
+                                        }}
+                                        disabled={Boolean(slotGenerating)}
+                                        onClick={() => void handleGenerateSpineSlot(slot.id, slot.prompt)}
+                                        title="由 MotionForge 生成 Spine 4.3 角色 (.spine.json + .atlas + .png)，含 idle/move/attack/hit 动作；游戏中用官方 Spine 运行时播放，发布含 Spine 角色的游戏需遵守 Spine 授权条件"
+                                      >
+                                        {slotGenerating === `${slot.id}:spine`
+                                          ? '合成骨骼中…'
+                                          : 'Agent 合成 Spine 骨骼'}
+                                      </button>
+                                    </>
+                                  )}
+
+                                <label
+                                  style={{
+                                    cursor: 'pointer',
+                                    padding: '4px 9px',
+                                    borderRadius: 7,
+                                    fontSize: 11.5,
+                                    background: 'var(--bg-elevated)',
+                                    border: '1px solid var(--border-subtle)'
+                                  }}
+                                >
+                                  本地上传
+                                  <input
+                                    type="file"
+                                    hidden
+                                    accept={isAudio ? 'audio/*' : is3d ? '.glb' : 'image/*'}
+                                    onChange={e => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (f) void handleUploadSlot(slot.id, f);
+                                    }}
+                                  />
+                                </label>
+
+                                {(slot.url || slot.taskId) && (
+                                  <button
+                                    type="button"
+                                    style={{ padding: '4px 8px', fontSize: 11 }}
+                                    onClick={() => handleUploadSlot(slot.id, null)}
+                                  >
+                                    还原默认
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
 
                 <div className="section-card">
@@ -7213,21 +7325,6 @@ export default function App() {
               ）和锁定的参数。
             </div>
 
-            <WechatTestPanel
-              key={JSON.stringify([activeId, releaseSaved])}
-              project={activeId}
-              origin={previewOrigin}
-              portrait={bundle?.project?.aspect === '9:16'}
-            />
-            <ReleasePanel
-              projectId={activeId}
-              notify={notify}
-              onSaved={data => {
-                setReleaseSaved(value => value + 1);
-                syncAutoFork(data);
-              }}
-            />
-
             <div className="publish-cards">
               <div className="publish-card">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -7276,6 +7373,28 @@ export default function App() {
                 </a>
               </div>
             </div>
+
+            <WechatTestPanel
+              key={JSON.stringify([activeId, releaseSaved])}
+              project={activeId}
+              origin={previewOrigin}
+              portrait={bundle?.project?.aspect === '9:16'}
+            />
+
+            <details className="publish-release-drawer" data-testid="release-drawer">
+              <summary className="publish-release-summary">
+                <strong>商店上架信息、AppID 与玩家数据</strong>
+                <span>导出时自动带入图标、名称与平台编号 · 点击展开编辑</span>
+              </summary>
+              <ReleasePanel
+                projectId={activeId}
+                notify={notify}
+                onSaved={data => {
+                  setReleaseSaved(value => value + 1);
+                  syncAutoFork(data);
+                }}
+              />
+            </details>
           </div>
         </div>
       )}

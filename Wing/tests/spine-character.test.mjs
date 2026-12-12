@@ -143,4 +143,91 @@ test('without actions a hero gets what the runtime picks, and names map to kinds
   );
   assert.equal(wingClip('defeat').settle, false);
   assert.equal(wingClip('wave').name, 'wave');
+  // Case-insensitive Spine animation naming (e.g. 'Idle', 'Walk', 'RUN', 'Attack_Heavy')
+  assert.equal(wingClip('Idle').loop, true);
+  assert.equal(wingClip('Walk').loop, true);
+  assert.equal(wingClip('RUN').loop, true);
+  assert.equal(
+    wingClip('Attack_Heavy').keys.some(key => key.events?.includes('hit')),
+    true
+  );
+});
+
+test('local asset importer preserves multi-page Spine atlases, >12 rotated TP frames, and audio slot kinds', async t => {
+  const { importLocalDroppedAssets } = await import('../server/asset-pipeline.mjs');
+  const { encodeRgbaToPng, decodePngToRgba } = await import('../server/atlas-baker.mjs');
+  const { projectSlots } = await import('../server/play-preview.mjs');
+
+  const dir = project(t);
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'demo3d', mode: '3d' }));
+
+  // 1. Multi-page Spine bundle
+  const page1Png = encodeRgbaToPng(4, 4, Buffer.alloc(64, 200));
+  const page2Png = encodeRgbaToPng(4, 4, Buffer.alloc(64, 120));
+  const multiAtlas = [
+    'hero.png',
+    'size: 4, 4',
+    'head',
+    '  bounds: 0, 0, 2, 2',
+    '',
+    'hero2.png',
+    'size: 4, 4',
+    'cape',
+    '  bounds: 0, 0, 2, 2',
+    ''
+  ].join('\n');
+  const skelJson = { skeleton: { spine: '4.3.13' }, bones: [{ name: 'root' }], animations: { Idle: {} } };
+  const spineRes = importLocalDroppedAssets({
+    projectId: 'demo3d',
+    projectDir: dir,
+    files: [
+      { name: 'hero.atlas', dataBase64: Buffer.from(multiAtlas, 'utf8').toString('base64') },
+      { name: 'hero.json', dataBase64: Buffer.from(JSON.stringify(skelJson), 'utf8').toString('base64') },
+      { name: 'hero.png', dataBase64: page1Png.toString('base64') },
+      { name: 'hero2.png', dataBase64: page2Png.toString('base64') }
+    ]
+  });
+  assert.equal(spineRes.importedItems[0].type, 'spine');
+  const savedSpineFile = path.basename(spineRes.importedItems[0].slot.url);
+  const savedSpineDoc = JSON.parse(fs.readFileSync(path.join(dir, 'assets', savedSpineFile), 'utf8'));
+  assert.ok(savedSpineDoc._wingSpineMeta.pageUrls['hero.png']);
+  assert.ok(savedSpineDoc._wingSpineMeta.pageUrls['hero2.png']);
+  assert.notEqual(
+    savedSpineDoc._wingSpineMeta.pageUrls['hero.png'],
+    savedSpineDoc._wingSpineMeta.pageUrls['hero2.png']
+  );
+
+  // 2. TexturePacker >12 frames + rotated: true (upright 2x1 packed clockwise as 1x2: top pixel red, bottom pixel blue -> upright left red, right blue)
+  const atlasRgba = Buffer.alloc(4 * 4 * 4, 0);
+  // Put packed 1x2 at (0,0): (0,0) = blue (bottom-left of upright? Wait: upright (0,0)=red -> rotated CW90 goes to (fh-1-0, 0) = (0,0) when fh=1! And upright (1,0)=blue -> rotated CW90 goes to (fh-1-0, 1) = (0,1)!)
+  atlasRgba.set([255, 0, 0, 255], (0 * 4 + 0) * 4);
+  atlasRgba.set([0, 0, 255, 255], (1 * 4 + 0) * 4);
+  const tpAtlasPng = encodeRgbaToPng(4, 4, atlasRgba);
+  const tpFrames = {};
+  for (let i = 0; i < 16; i++) {
+    tpFrames[`run_${i}.png`] = { frame: { x: 0, y: 0, w: 2, h: 1 }, rotated: true };
+  }
+  const tpRes = importLocalDroppedAssets({
+    projectId: 'demo3d',
+    projectDir: dir,
+    files: [
+      { name: 'runner.json', dataBase64: Buffer.from(JSON.stringify({ frames: tpFrames }), 'utf8').toString('base64') },
+      { name: 'runner.png', dataBase64: tpAtlasPng.toString('base64') }
+    ]
+  });
+  assert.equal(tpRes.importedItems[0].frameCount, 16);
+  const firstFrameFile = path.basename(tpRes.importedItems[0].slot.previewUrl);
+  const decodedFirst = decodePngToRgba(fs.readFileSync(path.join(dir, 'assets', firstFrameFile)));
+  assert.deepEqual([decodedFirst.width, decodedFirst.height], [2, 1]);
+  assert.deepEqual([...decodedFirst.rgba.subarray(0, 8)], [255, 0, 0, 255, 0, 0, 255, 255]);
+
+  // 3. Audio import with custom targetSlotId must stay audio_sfx in 3D projectSlots() instead of turning into model3d
+  importLocalDroppedAssets({
+    projectId: 'demo3d',
+    projectDir: dir,
+    targetSlotId: 'cannon-blast',
+    files: [{ name: 'blast.mp3', dataBase64: Buffer.alloc(64, 1).toString('base64') }]
+  });
+  const normalized = projectSlots(dir, 'demo3d').slots.find(s => s.id === 'cannon-blast');
+  assert.equal(normalized.kind, 'audio_sfx');
 });

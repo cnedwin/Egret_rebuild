@@ -400,7 +400,15 @@ function resourcesFor(
       TYPE_SOUND: 'sound'
     }),
     getResByUrl(url, compFunc, thisObject, type = '') {
-      return rawGetResByUrl(stripUrlQuery(url), compFunc, thisObject, type);
+      const task = rawGetResByUrl(stripUrlQuery(url), compFunc, thisObject, type);
+      if (compFunc) {
+        void task.catch(error => {
+          if (error !== null && error?.code !== 'LEGACY_RESOURCE_RETIRED' && error?.code !== 'SCOPE_CLOSED') {
+            observe(Promise.reject(error));
+          }
+        });
+      }
+      return task;
     },
     profile() {
       requireOpen();
@@ -442,37 +450,53 @@ function resourcesFor(
         ? (ready.get(frame[0])?.getTexture(frame[1]) ?? null)
         : (ready.get(catalog.resolveName(name)) ?? null);
     },
-    async getResAsync(name, callback, receiver) {
-      requireOpen();
-      const key = catalog.resolveName(name);
-      if (key === undefined) {
-        callback?.call(receiver, null, name);
-        refuse('LEGACY_WEB_RESOURCE_UNKNOWN', 'Unknown resource: ' + name);
-      }
-      const cached = ready.has(key);
-      const generation = watch(key);
-      let value;
-      try {
-        value = await load(name);
-      } catch (error) {
+    getResAsync(name, callback, receiver) {
+      let handledByCallback = false;
+      const run = async () => {
+        requireOpen();
+        const key = catalog.resolveName(name);
+        if (key === undefined) {
+          if (callback) {
+            handledByCallback = true;
+            callback.call(receiver, null, name);
+          }
+          refuse('LEGACY_WEB_RESOURCE_UNKNOWN', 'Unknown resource: ' + name);
+        }
+        const cached = ready.has(key);
+        const generation = watch(key);
+        let value;
+        try {
+          value = await load(name);
+        } catch (error) {
+          requireOpen();
+          generation.check();
+          emit(ResourceEvent.ITEM_LOAD_ERROR, { groupName: '', resItem: declared.get(key) });
+          generation.check();
+          if (callback) {
+            handledByCallback = true;
+            callback.call(receiver, null, name);
+            throw null;
+          }
+          throw error;
+        }
         requireOpen();
         generation.check();
-        emit(ResourceEvent.ITEM_LOAD_ERROR, { groupName: '', resItem: declared.get(key) });
-        generation.check();
-        if (callback) {
-          callback.call(receiver, null, name);
-          throw null;
-        }
-        throw error;
-      }
-      requireOpen();
-      generation.check();
-      if (callback && cached && value)
-        callLater(() => {
-          if (generation.active()) callback.call(receiver, value, name);
+        if (callback && cached && value)
+          callLater(() => {
+            if (generation.active()) callback.call(receiver, value, name);
+          });
+        else callback?.call(receiver, value, name);
+        return value;
+      };
+      const task = run();
+      if (callback) {
+        void task.catch(error => {
+          if (!handledByCallback && error?.code !== 'LEGACY_RESOURCE_RETIRED' && error?.code !== 'SCOPE_CLOSED') {
+            observe(Promise.reject(error));
+          }
         });
-      else callback?.call(receiver, value, name);
-      return value;
+      }
+      return task;
     },
     loadGroup(name, _priority, reporter) {
       let reportedFailure;

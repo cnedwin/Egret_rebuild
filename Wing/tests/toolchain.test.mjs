@@ -389,3 +389,98 @@ await wingPlay({
   await page.waitForFunction(() => Boolean(window.__wingController));
   assert.equal(await page.evaluate(() => localStorage.getItem('wing-progress:multi-slot-check:extra')), null);
 });
+
+test('portrait 450x800 UI prefabs avoid narrow-screen overlap and shield game pointer clicks from bleeding through', async t => {
+  const edgeCandidates = [
+    process.env.WING_TEST_BROWSER_EXE,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ].filter(Boolean);
+  const edgeExe = edgeCandidates.find(p => fs.existsSync(p));
+  if (!edgeExe) {
+    t.skip('No local Chromium/Edge binary available for headless stage test');
+    return;
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-portrait-ui-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const homeDir = path.join(root, 'home');
+  const gamesRoot = path.join(root, 'games');
+  const projDir = path.join(gamesRoot, 'portrait-ui-check');
+  fs.mkdirSync(path.join(projDir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(projDir, 'wing.project.json'),
+    JSON.stringify({
+      id: 'portrait-ui-check',
+      title: 'Portrait UI Check',
+      mode: '2d',
+      aspect: '9:16',
+      width: 450,
+      height: 800
+    })
+  );
+  fs.writeFileSync(path.join(projDir, 'tuning.json'), JSON.stringify({ parameters: [] }));
+  fs.writeFileSync(path.join(projDir, 'slots.json'), JSON.stringify({ slots: [] }));
+  fs.writeFileSync(path.join(projDir, 'game.mjs'), "import './src/main.ts';\n", 'utf8');
+  fs.writeFileSync(
+    path.join(projDir, 'src', 'main.ts'),
+    `import { wingPlay } from '@egret/wing/runtime';
+await wingPlay({
+  width: 450,
+  height: 800,
+  setup(game) {
+    globalThis.__wrappedPointer = game.pointer;
+  }
+});\n`
+  );
+
+  const app = await createWingServer({ gamesRoot, homeDir, port: 0, protectTemplates: false });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({
+    executablePath: edgeExe,
+    headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist']
+  });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+  });
+
+  const page = await browser.newPage({ viewport: { width: 450, height: 800 } });
+  const previewUrl = (await (await fetch(`${app.url}/api/bootstrap`)).json()).previewOrigin;
+  await page.goto(`${previewUrl}/stage.html?project=portrait-ui-check`);
+  await page.waitForFunction(
+    () => Boolean(window.__stageBootError || (window.__wingController && window.__wrappedPointer)),
+    { timeout: 10000 }
+  );
+  assert.equal(await page.evaluate(() => window.__stageBootError || null), null);
+
+  const report = await page.evaluate(() => {
+    const ctrl = window.__wingController;
+    const c1 = ctrl.addUiWidget('currency-bar').widget;
+    const c2 = ctrl.addUiWidget('scale9-btn').widget;
+    const c3 = ctrl.addUiWidget('hp-bar').widget;
+    const modal = ctrl.addUiWidget('popup-panel').widget;
+    const boxes = ctrl.getEntityScreenBoxes().filter(b => [c1.id, c2.id, c3.id].includes(b.id));
+    const overlaps = [];
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i];
+      if (a.cx - a.w / 2 < 0 || a.cx + a.w / 2 > 450) overlaps.push(`out-of-bounds:${a.id}`);
+      for (let j = i + 1; j < boxes.length; j++) {
+        const b = boxes[j];
+        const hitX = Math.abs(a.cx - b.cx) < (a.w + b.w) * 0.5 - 1;
+        const hitY = Math.abs(a.cy - b.cy) < (a.h + b.h) * 0.5 - 1;
+        if (hitX && hitY) overlaps.push(`${a.id}<->${b.id}`);
+      }
+    }
+    const consumedWhileModalOpen = ctrl.runtime.isPointerConsumedByUi({ x: 30, y: 700 });
+    return { boxesCount: boxes.length, overlaps, modalWidth: modal.width, consumedWhileModalOpen };
+  });
+
+  assert.equal(report.boxesCount, 3);
+  assert.deepEqual(report.overlaps, []);
+  assert.ok(report.modalWidth <= 422);
+  assert.equal(report.consumedWhileModalOpen, true);
+});

@@ -23,13 +23,14 @@ import {
   createAnimationClip3D,
   createBoxGeometry3D,
   createDirectionalLight3D,
+  createGpuParticles3D,
   createGradientCubeTexture3D,
   createPerspectiveCamera3D,
   createStandardMaterial3D,
   disposeSubtree3D,
   planShadowAtlas3D
 } from '@egret/engine/world3d';
-import { createWorld3DView } from '@egret/engine/webgl2/world3d';
+import { createOrbitControls3D, createWorld3DView } from '@egret/engine/webgl2/world3d';
 
 /** A camera that looks at the origin, or away from it. */
 function eye(scene, away = false) {
@@ -374,4 +375,72 @@ test('disposing a subtree disposes what only it uses and leaves what the rest of
   assert.deepEqual(crowdDisposed.animations, [ownAnim]);
   assert.deepEqual([ownAnim.isDisposed, sharedAnim.isDisposed, keptAnim.isDisposed], [true, false, false]);
   for (const r of [sharedAnim, keptAnim, crowdGeo, crowdMat]) r.dispose();
+});
+
+test('World3DView steps visible GpuParticles3D and OrbitControls3D ignores 3+ touch rotation and restores touchAction', () => {
+  const scene = new Scene3D();
+  const camera = eye(scene);
+  const particles = createGpuParticles3D({ count: 8, lifetime: 2 });
+  const hiddenParticles = createGpuParticles3D({ count: 4, lifetime: 2 });
+  hiddenParticles.visible = false;
+  scene.addChild(particles);
+  scene.addChild(hiddenParticles);
+
+  let tickHandler;
+  const fakeEngine = {
+    clock: {
+      onTick(_scope, fn) {
+        tickHandler = fn;
+        return { dispose() {} };
+      }
+    }
+  };
+  const scopeResources = [];
+  const fakeScope = {
+    use(item) {
+      scopeResources.push(item);
+      return item;
+    }
+  };
+  const fakeRenderer = {
+    canvas: { width: 100, height: 100 },
+    resizeToDisplaySize() {},
+    render() {
+      return true;
+    }
+  };
+  const view = createWorld3DView(fakeEngine, fakeScope, { renderer: fakeRenderer, scene, camera });
+  tickHandler({ deltaSeconds: 0.25, elapsedSeconds: 0.25 });
+  assert.equal(particles.time, 0.25);
+  assert.equal(hiddenParticles.time, 0);
+  view.dispose();
+
+  const handlers = new Map();
+  const fakeElement = {
+    clientHeight: 200,
+    style: { touchAction: 'pan-y' },
+    addEventListener(type, fn) {
+      handlers.set(type, fn);
+    },
+    removeEventListener(type) {
+      handlers.delete(type);
+    }
+  };
+  const orbitCam = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 100 });
+  orbitCam.setPosition(0, 0, 10).lookAt(0, 0, 0);
+  const controls = createOrbitControls3D(orbitCam, fakeElement, { damping: 0 });
+  assert.equal(fakeElement.style.touchAction, 'none');
+
+  // Three simultaneous touch contacts must not fall into single-finger orbit rotation.
+  controls.update(0);
+  handlers.get('pointerdown')({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 10, buttons: 1 });
+  handlers.get('pointerdown')({ pointerId: 2, pointerType: 'touch', clientX: 30, clientY: 10, buttons: 1 });
+  handlers.get('pointerdown')({ pointerId: 3, pointerType: 'touch', clientX: 50, clientY: 10, buttons: 1 });
+  const beforePos = [...orbitCam.position];
+  handlers.get('pointermove')({ pointerId: 1, pointerType: 'touch', clientX: 90, clientY: 80, buttons: 1 });
+  controls.update(1 / 60);
+  assert.deepEqual([...orbitCam.position], beforePos);
+
+  controls.dispose();
+  assert.equal(fakeElement.style.touchAction, 'pan-y');
 });

@@ -126,15 +126,20 @@ function draw() {
   }
   context.globalAlpha = 1; context.globalCompositeOperation = 'source-over';
   ui('time').textContent = time.toFixed(3) + ' s / ' + clip.duration.toFixed(2) + ' s';
-  ui('scrub').value = String(Math.round(time / clip.duration * 1000));
+  ui('scrub').value = String(clip.duration > 0 ? Math.round(time / clip.duration * 1000) : 0);
   ui('events').textContent = log.slice(-4).join(' · ');
 }
 function frame(now) {
   const delta = Math.min(0.1, (now - last) / 1000) * Number(ui('speed').value); last = now;
   if (playing) {
-    const before = time; time += delta;
-    if (time >= clip.duration) { if (ui('loop').checked) time %= clip.duration; else { time = clip.duration; playing = false; ui('play').textContent = 'Play'; } }
-    for (const event of rig.events({ animation: clip.name, from: before, to: time, loop: time < before })) log.push(event.name + ' @' + event.time.toFixed(2));
+    if (clip.duration <= 0) {
+      time = 0;
+      if (!ui('loop').checked) { playing = false; ui('play').textContent = 'Play'; }
+    } else {
+      const before = time; time += delta;
+      if (time >= clip.duration) { if (ui('loop').checked) time %= clip.duration; else { time = clip.duration; playing = false; ui('play').textContent = 'Play'; } }
+      for (const event of rig.events({ animation: clip.name, from: before, to: time, loop: time < before })) log.push(event.name + ' @' + event.time.toFixed(2));
+    }
   }
   draw(); requestAnimationFrame(frame);
 }
