@@ -334,7 +334,7 @@ import { createRegionStream3D, loadGltfFromUrl3D, createFrameTrace3D } from '@eg
 const trace = createFrameTrace3D({ capacity: 600, slowMs: 1000 / 30 });
 const stream = createRegionStream3D({
   radius: 28, aheadSeconds: 0.75, maxRegions: 12, concurrency: 3,
-  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1,
+  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1, retryDelayMs: 250,
   load: (id, context) => loadGltfFromUrl3D(id, context),
   dispose: asset => asset.dispose()
 });
@@ -355,6 +355,7 @@ function finish() {
 
 - 传入当前 XZ 位置，可选速度 `vx, vz`，单位为世界单位每秒。每个资源使用唯一标识，换资源时更换标识。优先加载玩家所在的圆形分区，再按离预测移动线段的距离排序。所在分区数超过上限时抛出错误，保留原选择。可在转向或跨区时重新计算选择范围。
 - 资源由队列持有，离开分区前应移除场景实例。即使同名分区重新入队，迟到的旧结果仍会释放。所在分区加载失败时继续等待。`status(id) === 'failed'` 时可以显示重试按钮，调用 `retry(id)`，用 `onError` 记录失败。
+- 设置 `retryDelayMs` 可以拉开主资源重试的时间，等待期间不占用加载名额。重试耗尽后，可选的 `fallback(id, context, cause)` 有一次机会加载备用资源，例如碰撞布局相同的本地模型。取消、调度和释放规则与主资源相同。可读取从 1 开始的 `context.attempt`，加载完成后用 `usingFallback(id)` 查询。备用资源必须满足玩法需要。若它也失败，玩家所在分区继续阻塞，手动重试从主资源开始。
 - 将上下文交给 URL 加载器，支持取消及按帧调度解析和普通图片解码的启动时机。应用可在返回资源前等待 `context.schedule('upload', prepare)`，准备失败时应释放中间资源。时间预算限制各阶段启动的同步耗时，无法中断已运行的解码、KTX2 转码、异步后续工作或 GPU 操作。可通过 `onStep` 观察启动耗时。
 - 记录真实帧间隔。仅在有实测数据时传入更新、叠加层、内存和分阶段耗时。报告保留最近的样本、序号和丢弃数，按最近秩计算百分位数。超过阈值才算慢帧。空报告无法通过检查。导出 JSON 前先轮询渲染器，获取已完成的 GPU 查询。`gpuMs` 记录各绘制阶段的 GPU 耗时合计，任何阶段缺少结果时返回 null。提交耗时可能包含等待。
 - `egret verify` 在自动操作期间记录动画帧间隔。使用真实时钟的试玩脚本可导出 `const frameBudget = { p95Ms: 40, maxMs: 150, consecutiveSlow: 3 }`。超出预算、没有样本或记录超过 4096 个间隔会导致脚本检查失败。同一帧时间戳的多次回调只计一次。数据包含测试开销，应在目标硬件上选择阈值。固定时钟回放单独验证行为。

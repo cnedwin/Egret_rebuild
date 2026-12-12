@@ -17,6 +17,8 @@ export interface StreamFocus3D {
 export type RegionStage3D = 'load' | 'decode' | 'upload';
 export type RegionStatus3D = 'queued' | 'loading' | 'ready' | 'failed' | 'absent';
 export interface RegionLoad3D {
+  /** One-based attempt, including the optional final fallback. */
+  readonly attempt: number;
   readonly signal: AbortSignal;
   /** Run a decode or renderer preparation within the pump's remaining stage and time budget. */
   schedule<U>(stage: 'decode' | 'upload', start: () => U | Promise<U>): Promise<U>;
@@ -32,6 +34,10 @@ export interface RegionStreamOptions3D<T> {
   readonly concurrency?: number;
   /** Number of additional loads after rejection, one attempt per pump at most. */
   readonly retries?: number;
+  /** Minimum wait between primary attempts. Only pump launches work. */
+  readonly retryDelayMs?: number;
+  /** One optional locally available replacement after all primary attempts fail. */
+  readonly fallback?: (id: string, context: RegionLoad3D, cause: unknown) => Promise<T>;
   readonly stepsPerFrame?: number;
   /** Soft limit on synchronous launch time. A running task is never interrupted. */
   readonly frameBudgetMs?: number;
@@ -49,6 +55,7 @@ export interface RegionStream3D<T> {
   status(id: string): RegionStatus3D;
   /** The result is borrowed until the region leaves the stream. */
   get(id: string): T | undefined;
+  usingFallback(id: string): boolean;
   retry(id: string): void;
   dispose(): void;
 }
@@ -65,6 +72,8 @@ interface Region<T> {
   controller?: AbortController;
   attempts: number;
   lastStart?: number;
+  retryAt?: number;
+  fallback?: { cause: unknown };
   steps: Step[];
 }
 function limit(value: number, min: number, max: number, integer = false): number {
@@ -82,6 +91,9 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
   const maximum = limit(options.maxRegions ?? 32, 1, 4096, true);
   const concurrency = limit(options.concurrency ?? 3, 1, 64, true);
   const retries = limit(options.retries ?? 0, 0, 16, true);
+  const delay = limit(options.retryDelayMs ?? 0, 0, 3600000);
+  if (options.fallback !== undefined && typeof options.fallback !== 'function')
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'region fallback');
   const steps = limit(options.stepsPerFrame ?? 4, 1, 1024, true);
   const budget = limit(options.frameBudgetMs ?? 3, 0.001, 60000);
   const now = options.now ?? (() => performance.now());
@@ -158,7 +170,8 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
     r.attempts++;
     running++;
     try {
-      const value = await options.load(r.id, {
+      const context: RegionLoad3D = {
+        attempt: r.attempts,
         signal,
         schedule<U>(stage: 'decode' | 'upload', start: () => U | Promise<U>): Promise<U> {
           return new Promise((resolve, reject) => {
@@ -178,14 +191,23 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
             });
           });
         }
-      });
+      };
+      const value = await (r.fallback
+        ? options.fallback!(r.id, context, r.fallback.cause)
+        : options.load(r.id, context));
       if (live()) {
         r.result = value;
         r.state = 'ready';
       } else free(r.id, value);
     } catch (error) {
       if (live()) {
-        r.state = r.attempts <= retries ? 'queued' : 'failed';
+        if (r.attempts <= retries) {
+          r.state = 'queued';
+          if (delay) r.retryAt = now() + delay;
+        } else if (options.fallback && !r.fallback) {
+          r.state = 'queued';
+          r.fallback = { cause: error };
+        } else r.state = 'failed';
         failure = { cause: error };
       }
     } finally {
@@ -207,7 +229,13 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
       while (!closed && count < steps && (count === 0 || now() - since < budget)) {
         let selected: Region<T> | undefined;
         for (const r of current.values()) {
-          if (r.steps.length || (r.state === 'queued' && running < concurrency && r.lastStart !== frame)) {
+          if (
+            r.steps.length ||
+            (r.state === 'queued' &&
+              running < concurrency &&
+              r.lastStart !== frame &&
+              (r.retryAt === undefined || since >= r.retryAt))
+          ) {
             selected = r;
             break;
           }
@@ -241,11 +269,17 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
     },
     get: id => current.get(id)?.result,
     status: id => current.get(id)?.state ?? 'absent',
+    usingFallback(id) {
+      const r = current.get(id);
+      return r?.state === 'ready' && r.fallback !== undefined;
+    },
     retry(id) {
       open();
       const r = current.get(id);
       if (r?.state === 'failed') {
         r.attempts = 0;
+        delete r.fallback;
+        delete r.retryAt;
         r.state = 'queued';
       }
     },

@@ -334,7 +334,7 @@ import { createRegionStream3D, loadGltfFromUrl3D, createFrameTrace3D } from '@eg
 const trace = createFrameTrace3D({ capacity: 600, slowMs: 1000 / 30 });
 const stream = createRegionStream3D({
   radius: 28, aheadSeconds: 0.75, maxRegions: 12, concurrency: 3,
-  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1,
+  stepsPerFrame: 2, frameBudgetMs: 2, retries: 1, retryDelayMs: 250,
   load: (id, context) => loadGltfFromUrl3D(id, context),
   dispose: asset => asset.dispose()
 });
@@ -355,6 +355,7 @@ function finish() {
 
 - Pass the current XZ position and optional velocity `vx, vz` in world units per second. Use unique IDs and change the ID if the asset changes. Occupied circles take priority, followed by distance from the projected movement segment. Exceeding the occupied limit rejects the new selection and keeps the previous one. Recompute the selection when it matters, for example after a turn or a cell crossing.
 - Slots belong to the stream. Detach scene instances before leaving a region. A late result is disposed even if a region with the same ID has returned. A failed occupied region remains blocked. Show a retry control for `status(id) === 'failed'` and call `retry(id)`. Use `onError` for reporting failures.
+- `retryDelayMs` spaces primary attempts without holding a slot. The optional `fallback(id, context, cause)` gets one separate attempt after retries, for example to open a cached model with the same collision layout. It follows the same cancellation, scheduling and disposal rules. Inspect `context.attempt` (starting at one) and `usingFallback(id)` after loading. Only return a replacement safe for gameplay. If it fails, the region remains blocked until a manual retry of the primary succeeds.
 - Pass the context to the URL loader for cancellation and scheduled starts of parsing and normal image decoding. An application can also await `context.schedule('upload', prepare)` before returning an asset. Release partial assets if preparation rejects. The time budget covers synchronous stage launches. It cannot interrupt a running decoder, KTX2 transcoder, promise continuation or GPU work. Observe launch costs with `onStep`.
 - Record actual intervals between frames. Supply update, overlay, memory and stage measurements only when available. The report snapshots the newest samples, their sequence numbers and the count dropped. It uses nearest-rank percentiles. A slow frame exceeds the threshold. An empty trace cannot pass. Poll the renderer before exporting JSON to resolve available query results. `gpuMs` is the sum of measured passes, null if any timing is missing. Submission time includes possible waits.
 - `egret verify` includes observed animation intervals during blind play. A real-clock play script can export `const frameBudget = { p95Ms: 40, maxMs: 150, consecutiveSlow: 3 }`. A missed budget, missing sample or trace longer than 4096 intervals fails that scripted check. Duplicate callbacks for one animation timestamp count once. These observations include test overhead. Choose limits on the target hardware. Fixed-clock replay tests behavior independently.

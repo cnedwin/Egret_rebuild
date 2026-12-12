@@ -509,3 +509,106 @@ test('WA reentering focus while retiring a region cannot keep other stale region
   assert.equal(stream.status('b'), 'queued');
   stream.dispose();
 });
+
+test('WA delayed retry allows nearby work, then bounded fallback waits for its own upload and is retired once', async () => {
+  let t = 0;
+  const started = [],
+    freed = [],
+    a = { id: 'a', x: 0, z: 0 },
+    b = { id: 'b', x: 1, z: 1 };
+  const s = webgl2.createRegionStream3D({
+    now: () => t,
+    concurrency: 1,
+    retries: 1,
+    retryDelayMs: 100,
+    stepsPerFrame: 1,
+    async load(id, c) {
+      started.push([id, c.attempt]);
+      if (id === 'a') throw Error('network');
+      return 'near';
+    },
+    async fallback(id, c, cause) {
+      assert.equal(cause.message, 'network');
+      assert.equal(c.attempt, 3);
+      return c.schedule('upload', () => id + '-local');
+    },
+    dispose: value => freed.push(value)
+  });
+  s.focus([a, b], a);
+  s.pump();
+  await flushRegion();
+  s.pump();
+  await flushRegion();
+  assert.deepEqual(started, [
+    ['a', 1],
+    ['b', 1]
+  ]);
+  t = 99;
+  assert.equal(s.pump(), 0);
+  assert.equal(s.blocked, true);
+  t = 100;
+  s.pump();
+  await flushRegion();
+  assert.equal(s.status('a'), 'queued');
+  s.pump();
+  await flushRegion();
+  assert.equal(s.blocked, true);
+  assert.equal(s.get('a'), undefined);
+  s.pump();
+  await flushRegion();
+  assert.equal(s.get('a'), 'a-local');
+  assert.equal(s.blocked, false);
+  assert.equal(s.usingFallback('a'), true);
+  assert.equal(s.usingFallback('b'), false);
+  s.dispose();
+  assert.deepEqual(freed.sort(), ['a-local', 'near']);
+});
+test('WA a late fallback never replaces a re-entered region and failed fallback can retry primary', async () => {
+  const pos = { id: 'x', x: 0, z: 0 },
+    retired = [];
+  let finish,
+    signal,
+    again = false,
+    online = false;
+  const s = webgl2.createRegionStream3D({
+    async load() {
+      if (online) return 'primary';
+      throw Error('offline');
+    },
+    async fallback(id, c) {
+      if (again) throw Error('no cache');
+      signal = c.signal;
+      return new Promise(r => {
+        finish = r;
+      });
+    },
+    dispose: v => retired.push(v)
+  });
+  s.focus([pos], pos);
+  s.pump();
+  await flushRegion();
+  s.pump();
+  await flushRegion();
+  s.focus([], pos);
+  assert.ok(signal.aborted);
+  again = true;
+  s.focus([pos], pos);
+  s.pump();
+  await flushRegion();
+  s.pump();
+  await flushRegion();
+  assert.equal(s.status('x'), 'failed');
+  assert.equal(s.blocked, true);
+  assert.equal(s.pump(), 0);
+  online = true;
+  s.retry('x');
+  s.pump();
+  await flushRegion();
+  finish('late');
+  await flushRegion();
+  assert.equal(s.get('x'), 'primary');
+  assert.equal(s.usingFallback('x'), false);
+  s.dispose();
+  assert.deepEqual(retired, ['late', 'primary']);
+  assert.throws(() => webgl2.createRegionStream3D({ retryDelayMs: -1, load: async () => 0, dispose() {} }));
+});
