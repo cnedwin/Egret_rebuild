@@ -24,16 +24,20 @@ To connect your own local game, run `egs serve` and `cargo run --locked --featur
 | `EGS_LOBBY_IDENTITIES` | JSON array of 1–128 objects with a unique `playerId` and `credential`. Use an ASCII ID of 1–64 letters, digits, underscores or hyphens and a separate random 32-byte credential encoded as 64 hex characters. Optional `deviceCredentials` supplies up to seven additional distinct credentials for the same stable ID. |
 | `EGS_LOBBY_PORT` | Optional loopback port, default 0 for automatic selection |
 
-Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier returning a stable account ID from a trusted login proof. The local account table illustrates that boundary. Use TLS for public traffic and expose only the lobby, EGS session exchange and socket routes through a trusted reverse proxy.
+Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier that maps trusted login proofs to stable account IDs and access levels and checks active accounts. The local account table illustrates that boundary. Use TLS for public traffic and expose only the lobby, EGS session exchange and socket routes through a trusted reverse proxy.
 
 ## Requests
 
-Send JSON objects by POST with one `Authorization: Bearer …` header. Use the player's private credential only for login. All other requests use its returned `session`. Responses specify `Cache-Control: no-store`. Query strings, extra fields, bodies over 512 bytes (16 KiB for `writeSave`) and client-selected roles are rejected.
+Send JSON objects by POST with one `Authorization: Bearer …` header. Use the player's private credential only for login. Use a one-time link code for `claimDevice` and the returned login `session` for all other requests. Responses specify `Cache-Control: no-store`. Query strings, extra fields, bodies over 512 bytes (16 KiB for `writeSave`) and client-selected roles are rejected.
 
 | Route | Body | Result |
 | --- | --- | --- |
 | `/lobby/login` | `{}` | `playerId`, `session`, Unix-second `expiresAt` and current `rooms`. Login replaces the previous ten-minute session. |
 | `/lobby/logout` | `{}` | Retire the current session and return `{ok:true}`. |
+| `/lobby/linkDevice` | `{}` | A primary session issues one `linkCode` with Unix-second `expiresAt`. |
+| `/lobby/claimDevice` | `{}` | The link code as bearer yields a new `deviceId` and `credential` once. |
+| `/lobby/devices` | `{}` | A primary session receives `devices` with each registered `deviceId` and Unix-second `createdAt`. |
+| `/lobby/revokeDevice` | `{deviceId}` | A primary session removes that registration on its own account. Retries return `{ok:true}`. |
 | `/lobby/readSave` | `{slot}` | Private slot, version and saved data. |
 | `/lobby/writeSave` | `{slot, version, data}` | Replace with a JSON object or delete with explicit null. A missing field is invalid. |
 | `/lobby/create` | `{requestId}` | The owner gets `p1`, `roomId`, `joinCode`, `watchCode` and `codeExpiresAt`. |
@@ -44,7 +48,7 @@ Send JSON objects by POST with one `Authorization: Bearer …` header. Use the p
 | `/lobby/grant` | `{roomId}` | One member's `game`, `roomId`, `seat`, `grant` and `expiresAt`. Waiting or cancelled matchmaking entries receive no grant. |
 | `/lobby/result` | `{roomId, matchId}` | Members receive only `roomId`, `matchId`, `phase`, `winner` and decimal-string `seq`. Take the match ID from the admitted room snapshot. |
 
-Use one fresh request ID per intent, such as a UUID. Retrying the same ID for that player returns current membership. Changing the action or code returns 409. Codes use ten random hexadecimal digits, expire five minutes after room creation and share a five-miss limit per player per 60-second window. Logging in again does not reset that limit. Automatic matching also expires after five minutes. Authentication failures return 401, denied membership 403, conflicting requests 409 and exhausted budgets 429.
+Use one fresh request ID per intent, such as a UUID. Retrying the same ID for that player returns current membership. Changing the action or code returns 409. Room join and watch codes use ten random hexadecimal digits, expire five minutes after room creation and share a five-miss limit per player per 60-second window. Logging in again does not reset that limit. Automatic matching also expires after five minutes. Authentication failures return 401, denied membership 403, conflicting requests 409 and exhausted budgets 429.
 
 ## Connect the SDK
 
@@ -70,7 +74,7 @@ Use a dedicated PostgreSQL database on `127.0.0.1`. Supply both variables below 
 
 | Variable | Purpose |
 | --- | --- |
-| `EGS_LOBBY_DATABASE_URL` | Private PostgreSQL connection string. The role needs permission to create and access `public.egs_lobby_saves`. The example uses a loopback connection without TLS. |
+| `EGS_LOBBY_DATABASE_URL` | Private PostgreSQL connection string. The role needs permission to create and access `public.egs_lobby_saves`, `public.egs_lobby_links` and `public.egs_lobby_devices`. The example uses a loopback connection without TLS. |
 | `EGS_LOBBY_NAMESPACE` | Stable game identifier of 1–64 ASCII letters, digits, underscores or hyphens. Use different names for staging and production. Never reassign a player ID to another person. |
 
 Each verified identity owns slots 0–7 per namespace. Only the server selects the namespace and player. A read returns `{slot, version, data}`. Version `"0"` means never written. Supply the exact decimal string on writes. One atomic insert or conditional update wins across processes. Deleting with `deleteSave(slot, version)` stores a new version with null data. Old devices cannot recreate a deleted slot by retrying version zero.
@@ -94,16 +98,30 @@ export async function saveCheckpoint(credential, nextLevel) {
 }
 ~~~
 
-On `SAVE_CONFLICT` (409), reload and reconcile the user's intent. A timeout or 503 can leave the commit outcome unknown. Read again before writing. A successful `login` returns only `playerId`, `expiresAt` and room summaries. Use `getRoomGrant(roomId)` on the same client to obtain a single private seat grant. `logout()` forgets the session locally and requests server revocation. `dispose()` cancels local work only. Login rotation and revocation apply to a single lobby process. Separate instances share save versions, not sessions.
+On `SAVE_CONFLICT` (409), reload and reconcile the user's intent. A timeout or 503 can leave the commit outcome unknown. Read again before writing. A successful `login` returns only `playerId`, `expiresAt` and room summaries. Use `getRoomGrant(roomId)` on the same client to obtain a single private seat grant. `logout()` forgets the session locally and requests server revocation. `dispose()` cancels local work only. Session rotation and logout apply to a single lobby process. Separate instances share save versions, not sessions.
 
 Run the [PostgreSQL checks](../../tests/cloud.test.mjs) with disposable test data. Set `EGS_TEST_DATABASE_URL` to the loopback database. Run from the complete checkout after the builds above. An optional `EGS_BROWSER` path enables the browser test with Wing's Playwright installation. It routes a test origin to the local lobby.
 
 ~~~sh
 cargo test --locked --features model-http --example lobby -- --include-ignored
-EGS_TEST_LOBBY=1 node --test tests/cloud.test.mjs client/tests/cloud.test.mjs
+EGS_TEST_LOBBY=1 node --test tests/devices.test.mjs tests/cloud.test.mjs client/tests/cloud.test.mjs
 ~~~
 
 The [Rust store](saves.rs) uses up to four active connections. The [native adapter](../../client/cloud-native.mjs) uses the RSDK network profile. Each write body and the stored JSON payload must fit within 16 KiB each. Use JSON objects with finite numbers and strings. Encode large integers as strings for JavaScript.
+
+## Link another device
+
+Enable the same two settings as for cloud saves. With both absent, the four enrollment routes return 404. The [device registry](saves/devices.rs) stores separate SHA-256 digests of random 32-byte codes and credentials. Use the same account configuration in every lobby sharing a game namespace.
+
+1. On the original device, use `login` with the primary account credential and call `linkDevice()`. Transfer the returned `linkCode` privately. Codes and credentials issued by this flow have 64 lowercase hexadecimal characters each. Each `deviceId` has 32. Anyone holding it can add a device for the next 120 seconds. Issuing a new code replaces the previous one.
+2. On the new device, call `claimDevice(linkCode)`, protect the returned credential in the application's secure storage and call `login(credential)`. Keep secrets out of URLs, logs, screenshots, source and localStorage. A failed or lost response may leave a registered device. Check the list, revoke unrecognized entries and issue a fresh code.
+3. To manage devices, sign in again with the primary credential. Each login replaces the previous session in that lobby. Use `listDevices()` and `revokeDevice(deviceId)`. Up to seven devices per player and game can be enrolled. The configured `deviceCredentials` are separate, cannot manage devices and must be rotated in the account configuration.
+
+Invalid, expired or used codes return 401. A secondary session cannot manage devices (403). A full registry returns 429. Successful removal invalidates any outstanding code and blocks subsequent device logins and session requests across lobbies sharing this database and namespace. It leaves issued EGS grants, tickets and active sockets on their existing lifetimes. Removing an account from configuration preserves its devices and saves. Revoke unwanted registrations before removal. Restoring the same player ID restores access for any remaining registered credentials. The example relies on an existing account and does not implement account recovery.
+
+In a [standalone source kit](../../release/README.md), build both the CLI and lobby in the same profile. From `GameServer/` with `EGS_TEST_DATABASE_URL` set and `EGS_BROWSER` unset, run `EGS_TEST_LOBBY=1 node --test tests/cloud.test.mjs tests/devices.test.mjs`. These tests load the client from the generated game and need no workspace packages. For a release build point `EGS_BIN` at the release executable. The browser case, general lobby suite and SDK unit tests use the full checkout.
+
+The [device integration tests](../../tests/devices.test.mjs) use two independent processes to compete for one code and verify revocation across restarts.
 
 ## Limits
 

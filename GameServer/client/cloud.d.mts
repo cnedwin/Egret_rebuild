@@ -41,12 +41,24 @@ export interface GameRoomGrant extends Omit<GameTicketOptions, 'url'> {
   readonly expiresAt: number;
 }
 
+export interface GameCloudDevice {
+  readonly deviceId: string;
+  readonly createdAt: number;
+}
+
 export interface GameCloud {
   readonly isDisposed: boolean;
   /** Replace the local session. The server controls the expiry time in Unix seconds. */
   login(credential: string): Promise<{
     readonly playerId: string; readonly expiresAt: number; readonly rooms: readonly GameCloudRoom[];
   }>;
+  /** Primary login only. Transfer the temporary bearer privately to the new device. */
+  linkDevice(): Promise<{ readonly linkCode: string; readonly expiresAt: number }>;
+  /** Redeem once, store the credential privately and call login separately. */
+  claimDevice(linkCode: string): Promise<{ readonly credential: string; readonly deviceId: string }>;
+  /** Registered devices only. The reply contains no device credentials. */
+  listDevices(): Promise<readonly GameCloudDevice[]>;
+  revokeDevice(deviceId: string): Promise<void>;
   /** Supply this private grant to createGameTicketProvider with the trusted session endpoint. */
   getRoomGrant(roomId: string): Promise<GameRoomGrant>;
   readSave(slot: number): Promise<GameSave>;

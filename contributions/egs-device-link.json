@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/examples/lobby/saves/devices.rs",
+      "originRole": "First-party Egret Game Server optional lobby device enrollment (devices.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/devices.test.mjs",
+      "originRole": "First-party Egret Game Server optional lobby device enrollment (devices.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

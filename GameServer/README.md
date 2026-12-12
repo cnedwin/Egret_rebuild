@@ -41,7 +41,7 @@ The build writes only to a new directory. It copies eight explicit browser files
 
 ## Connect a game service
 
-The [two-player lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a two-player queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. PostgreSQL persists the saves. Lobby sessions and room membership stay in one process. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
+The [two-player lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a two-player queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. A primary login can [link and revoke devices](examples/lobby/README.md#link-another-device). PostgreSQL persists saves and device registrations. Lobby sessions and room membership stay in one process. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
 
 ## Run and recover
 

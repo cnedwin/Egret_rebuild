@@ -2,7 +2,7 @@
 use crate::{
     egs::Egs,
     saves::Saves,
-    state::{Action, Store},
+    state::{Access, Action, Store},
 };
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -30,10 +30,14 @@ use tokio::{
 // Replace this interface with the application's verified account provider.
 // Never take the player ID from a request body or an invitation.
 trait IdentityProvider: Send + Sync {
-    fn verify(&self, proof: &str) -> Option<&str>;
+    fn verify(&self, proof: &str) -> Option<(String, Access)>;
+    fn active(&self, player: &str) -> bool;
 }
 
-struct Accounts(HashMap<String, String>);
+struct Accounts {
+    proofs: HashMap<String, (String, Access)>,
+    players: HashSet<String>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -71,24 +75,39 @@ impl Accounts {
                     && players.insert(player_id.clone()),
                 "Invalid or duplicate lobby account"
             );
-            for proof in std::iter::once(credential).chain(device_credentials) {
+            for (i, proof) in std::iter::once(credential)
+                .chain(device_credentials)
+                .enumerate()
+            {
+                let access = if i == 0 {
+                    Access::Primary
+                } else {
+                    Access::Configured
+                };
                 ensure!(
                     proof.len() == 64
                         && proof.bytes().all(|b| b.is_ascii_hexdigit())
                         && proof != admin
                         && !players.contains(&proof)
-                        && ids.insert(proof, player_id.clone()).is_none(),
+                        && ids.insert(proof, (player_id.clone(), access)).is_none(),
                     "Invalid or duplicate lobby credential"
                 );
             }
         }
-        Ok(Self(ids))
+        Ok(Self {
+            proofs: ids,
+            players,
+        })
     }
 }
 
 impl IdentityProvider for Accounts {
-    fn verify(&self, proof: &str) -> Option<&str> {
-        self.0.get(proof).map(String::as_str)
+    fn verify(&self, proof: &str) -> Option<(String, Access)> {
+        self.proofs.get(proof).cloned()
+    }
+
+    fn active(&self, player: &str) -> bool {
+        self.players.contains(player)
     }
 }
 
@@ -145,6 +164,12 @@ struct WriteSave {
     data: Value,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RevokeDevice {
+    device_id: String,
+}
+
 fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Status> {
     if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
         return Err(Status::BAD_REQUEST);
@@ -159,6 +184,33 @@ fn seconds() -> Result<u64, Status> {
         .as_secs())
 }
 
+// A linked session contains an ID, never a reusable device credential. Recheck
+// the shared registry on every request and after upstream room operations.
+async fn active(lobby: &Lobby, player: &str, access: &Access) -> Result<(), Status> {
+    if let Access::Device(id) = access {
+        lobby
+            .saves
+            .as_ref()
+            .ok_or(Status::UNAUTHORIZED)?
+            .check_device(player, id)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn authorized<'a>(
+    lobby: &'a Lobby,
+    token: &str,
+) -> Result<tokio::sync::MutexGuard<'a, Store>, Status> {
+    let (player, access) = lobby.store.lock().await.identity(token, seconds()?)?;
+    active(lobby, &player, &access).await?;
+    let store = lobby.store.lock().await;
+    if store.player(token, seconds()?)? != player {
+        return Err(Status::UNAUTHORIZED);
+    }
+    Ok(store)
+}
+
 // A concurrent login retires the previous session, including calls which
 // were awaiting an upstream response. Never hold the store lock over I/O.
 async fn confirm<'a>(
@@ -166,7 +218,7 @@ async fn confirm<'a>(
     token: &str,
     room: &str,
 ) -> Result<tokio::sync::MutexGuard<'a, Store>, Status> {
-    let mut store = lobby.store.lock().await;
+    let mut store = authorized(lobby, token).await?;
     let now = seconds()?;
     store.expire(now);
     let player = store.player(token, now)?;
@@ -182,29 +234,39 @@ async fn account(
     proof: &str,
     bytes: &[u8],
 ) -> Result<Json<Value>, Status> {
-    let (player, gate) = {
-        let mut store = lobby.store.lock().await;
-        let player = if action == "login" {
-            parse::<Empty>(bytes)?;
-            lobby
-                .accounts
-                .verify(proof)
-                .ok_or(Status::UNAUTHORIZED)?
-                .to_owned()
+    if action == "claimDevice" {
+        parse::<Empty>(bytes)?;
+        let saves = lobby.saves.as_ref().ok_or(Status::NOT_FOUND)?;
+        return saves
+            .claim_for(proof, |player| lobby.accounts.active(player))
+            .await
+            .map(Json);
+    }
+    let (player, access) = if action == "login" {
+        parse::<Empty>(bytes)?;
+        if let Some(identity) = lobby.accounts.verify(proof) {
+            identity
         } else {
-            store.player(proof, seconds()?)?
-        };
-        let gate = store.gate(&player);
-        (player, gate)
+            let saves = lobby.saves.as_ref().ok_or(Status::UNAUTHORIZED)?;
+            let (player, id) = saves.identify_device(proof).await?;
+            if !lobby.accounts.active(&player) {
+                return Err(Status::UNAUTHORIZED);
+            }
+            (player, Access::Device(id))
+        }
+    } else {
+        lobby.store.lock().await.identity(proof, seconds()?)?
     };
+    let gate = lobby.store.lock().await.gate(&player);
     let _turn = timeout(Duration::from_secs(3), gate.lock())
         .await
         .map_err(|_| Status::TOO_MANY_REQUESTS)?;
+    active(lobby, &player, &access).await?;
     let mut store = lobby.store.lock().await;
     let now = seconds()?;
     store.expire(now);
     if action == "login" {
-        return Ok(Json(store.login(&player, now)));
+        return Ok(Json(store.login(&player, access, now)));
     }
     if store.player(proof, now)? != player {
         return Err(Status::UNAUTHORIZED);
@@ -216,9 +278,29 @@ async fn account(
     }
     drop(store);
     let saves = lobby.saves.as_ref().ok_or(Status::NOT_FOUND)?;
+    if matches!(action, "linkDevice" | "devices" | "revokeDevice") {
+        if access != Access::Primary {
+            return Err(Status::FORBIDDEN);
+        }
+        if action == "revokeDevice" {
+            let revoke: RevokeDevice = parse(bytes)?;
+            saves.revoke_device(&player, &revoke.device_id).await?;
+            return Ok(Json(json!({"ok":true})));
+        }
+        parse::<Empty>(bytes)?;
+        return if action == "linkDevice" {
+            saves.issue_link(&player).await.map(Json)
+        } else {
+            saves.devices(&player).await.map(Json)
+        };
+    }
+    let device = match &access {
+        Access::Device(id) => Some(id.as_str()),
+        _ => None,
+    };
     if action == "readSave" {
         let ReadSave { slot } = parse(bytes)?;
-        return saves.read(&player, slot).await.map(Json);
+        return saves.read(device, &player, slot).await.map(Json);
     }
     let WriteSave {
         slot,
@@ -234,7 +316,10 @@ async fn account(
         Value::Object(map) => Some(map),
         _ => return Err(Status::BAD_REQUEST),
     };
-    saves.write(&player, slot, expected, value).await.map(Json)
+    saves
+        .write_save(device, &player, slot, expected, value)
+        .await
+        .map(Json)
 }
 
 async fn route(
@@ -268,11 +353,18 @@ async fn route(
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
     if matches!(
         action.as_str(),
-        "login" | "logout" | "readSave" | "writeSave"
+        "login"
+            | "logout"
+            | "readSave"
+            | "writeSave"
+            | "linkDevice"
+            | "claimDevice"
+            | "devices"
+            | "revokeDevice"
     ) {
         return account(&lobby, &action, proof, &bytes).await;
     }
-    let mut store = lobby.store.lock().await;
+    let mut store = authorized(&lobby, proof).await?;
     let now = seconds()?;
     store.expire(now);
     let player = store.player(proof, now)?;

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Link another EGS device without copying a primary login",
+    "body": "The optional Rust lobby issues single-use, two-minute pairing codes. A primary login can list and revoke up to seven registered devices per player and game. The cloud client works in generated projects, and lobbies sharing PostgreSQL check device access when reading and writing progress."
+  },
+  "zh": {
+    "title": "EGS 可用一次性配对码绑定新设备",
+    "body": "可选的 Rust 大厅提供两分钟有效的单次配对码。每个玩家在每款游戏中最多登记七台设备，用主凭据登录后可查看和撤销绑定。生成工程可直接使用云客户端，共享 PostgreSQL 的大厅在读写进度时核对设备权限。"
+  }
+}

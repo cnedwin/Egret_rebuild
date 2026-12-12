@@ -57,10 +57,23 @@ impl Room {
     }
 }
 
+#[derive(Clone, PartialEq)]
+pub enum Access {
+    Primary,
+    Configured,
+    Device(String),
+}
+
+struct Session {
+    player: String,
+    access: Access,
+    expires: u64,
+}
+
 #[derive(Default)]
 pub struct Store {
     accounts: HashMap<String, Arc<Mutex<()>>>,
-    sessions: HashMap<String, (String, u64)>,
+    sessions: HashMap<String, Session>,
     rooms: HashMap<String, Room>,
     receipts: HashMap<(String, String), (Action, String)>,
     failures: HashMap<String, (u64, u8)>,
@@ -68,7 +81,7 @@ pub struct Store {
 
 impl Store {
     pub fn expire(&mut self, now: u64) {
-        self.sessions.retain(|_, (_, end)| now < *end);
+        self.sessions.retain(|_, entry| now < entry.expires);
         self.failures.retain(|_, (end, _)| now < *end);
         self.rooms.retain(|_, room| {
             if room.queued() && now >= room.created + INVITE {
@@ -89,11 +102,17 @@ impl Store {
         self.sessions.remove(token);
     }
 
-    pub fn login(&mut self, player: &str, now: u64) -> Value {
-        self.sessions.retain(|_, (id, _)| id != player);
+    pub fn login(&mut self, player: &str, access: Access, now: u64) -> Value {
+        self.sessions.retain(|_, entry| entry.player != player);
         let token = format!("{:032x}", rand::random::<u128>());
-        self.sessions
-            .insert(token.clone(), (player.into(), now + SESSION));
+        self.sessions.insert(
+            token.clone(),
+            Session {
+                player: player.into(),
+                access,
+                expires: now + SESSION,
+            },
+        );
         let rooms: Vec<_> = self
             .rooms
             .iter()
@@ -103,12 +122,16 @@ impl Store {
         json!({"session":token, "expiresAt":now+SESSION, "playerId":player, "rooms":rooms})
     }
 
-    pub fn player(&self, token: &str, now: u64) -> Result<String, Status> {
+    pub fn identity(&self, token: &str, now: u64) -> Result<(String, Access), Status> {
         self.sessions
             .get(token)
-            .filter(|(_, end)| now < *end)
-            .map(|(player, _)| player.clone())
+            .filter(|s| now < s.expires)
+            .map(|s| (s.player.clone(), s.access.clone()))
             .ok_or(Status::UNAUTHORIZED)
+    }
+
+    pub fn player(&self, token: &str, now: u64) -> Result<String, Status> {
+        self.identity(token, now).map(|(id, _)| id)
     }
 
     fn code(&self) -> String {
@@ -300,7 +323,7 @@ mod tests {
     #[test]
     fn expire_sessions_codes_queue_and_receipts_and_preserve_identity_limits() {
         let mut store = Store::default();
-        let login = store.login("b", 0);
+        let login = store.login("b", Access::Primary, 0);
         let old = login["session"].as_str().unwrap();
         store.enter("d", "queue".into(), Action::Match, 0).unwrap();
         let room = store.enter("a", "r".into(), Action::Create, 0).unwrap();
@@ -311,7 +334,7 @@ mod tests {
                 Err(Status::FORBIDDEN)
             );
         }
-        let fresh = store.login("b", 2);
+        let fresh = store.login("b", Access::Configured, 2);
         let token = fresh["session"].as_str().unwrap();
         assert_eq!(store.player(old, 2), Err(Status::UNAUTHORIZED));
         assert_eq!(

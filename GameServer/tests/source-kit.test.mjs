@@ -29,6 +29,7 @@ test('the CLI source kit carries exact committed sources and does not replace ar
   for (const name of ['GameServer/Cargo.lock', 'GameServer/game.json', 'GameServer/authoring/AGENTS.md',
     'GameServer/client/cloud-native.mjs', 'GameServer/client/cloud-native.d.mts',
     'GameServer/client/cloud.mjs', 'GameServer/client/cloud.d.mts', 'GameServer/examples/lobby/saves.rs',
+    'GameServer/examples/lobby/saves/devices.rs', 'GameServer/tests/devices.test.mjs',
     'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
     'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/deploy/compose.yaml',
     'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {
