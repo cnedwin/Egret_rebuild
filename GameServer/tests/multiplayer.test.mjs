@@ -151,3 +151,61 @@ test('a replacement node restores seat twelve, its original receipt and the comm
     assert.equal(lines.filter(r => r.input?.type === 'buzz' && r.input.seat === 'p12').length, 1);
     assert.ok(lines.at(-1).views.p12);
   });
+
+test('only a compatible build or a gateway with a live owner route issues multiplayer credentials',
+  { timeout: 30000, skip: !database && 'requires EGS_TEST_DATABASE_URL' }, async t => {
+    const address = new URL(database);
+    assert.ok(address.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => address.searchParams.has(k)));
+    const secret = key(), roomId = randomUUID(), env = { EGS_DATABASE_URL: database };
+    const stable = await startService(t, game, secret, env, [...options, '--node-id', 'stable']);
+    const route = 'stable=' + new URL(stable.url).host;
+    const replacement = ['--players', '12', '--seed', '43'];
+    const canary = await startService(t, game, secret, env, [...replacement, '--node-id', 'canary', '--peer', route]);
+    const isolated = await startService(t, game, secret, env, [...replacement, '--node-id', 'isolated']);
+    const same = await startService(t, game, secret, env, [...options, '--node-id', 'same']);
+    const reboot = await startService(t, game, secret, env, [...options, '--node-id', 'stable']);
+    const grantBody = { roomId, seat: 'p12' };
+    const grant = await post(stable, 'grants', { ...grantBody, room: layout });
+    const exchange = (token, host = canary) => fetch(host.url + '/v1/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }
+    });
+
+    // Reservation alone does not establish a lease. Changing just the seed
+    // must prevent both implicit and explicit allocation on an incompatible node.
+    await post(canary, 'rooms', { roomId }, 409);
+    await post(canary, 'grants', { ...grantBody, room: layout }, 409);
+    assert.equal((await exchange(grant.grant)).status, 503);
+    assert.equal((await exchange(grant.grant + 'x')).status, 401);
+
+    const original = await post(stable, 'rooms', { roomId });
+    const owner = await connect(t, { ...original, url: stable.url }, 'p1');
+    assert.equal(owner.current.seat, 'p1');
+    await post(isolated, 'grants', grantBody, 409);
+    // The correct build is insufficient while another node holds the lease.
+    await post(reboot, 'grants', grantBody, 409);
+    await post(same, 'grants', grantBody, 409);
+    await post(same, 'rooms', { roomId }, 409);
+    assert.equal((await exchange(grant.grant, same)).status, 503);
+    assert.equal((await exchange(grant.grant + 'x', same)).status, 401);
+    const routed = await post(canary, 'rooms', { roomId });
+    assert.deepEqual(routed.room, layout);
+    const forwarded = await post(canary, 'grants', grantBody);
+    const response = await exchange(forwarded.grant);
+    assert.equal(response.status, 200);
+    const { ticket } = await response.json();
+    const guest = await connect(t, { ...routed, tickets: { p12: ticket }, url: canary.url }, 'p12');
+    assert.equal(guest.current.seat, 'p12');
+    assert.equal(guest.current.matchId, owner.current.matchId);
+
+    stable.child.kill('SIGKILL');
+    await stable.exit;
+    await wait(4350);
+    await post(canary, 'grants', grantBody, 409);
+    assert.equal((await exchange(forwarded.grant)).status, 503);
+    const unavailable = await connect(t, { ...routed, url: canary.url }, 'p12');
+    assert.equal(unavailable.current.error, 'ROOM_UNAVAILABLE');
+    const recovered = await post(same, 'grants', grantBody);
+    assert.equal((await exchange(recovered.grant, same)).status, 200);
+    const local = await connect(t, { ...original, url: same.url }, 'p12');
+    assert.equal(local.current.matchId, owner.current.matchId);
+  });

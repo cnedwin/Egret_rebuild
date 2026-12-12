@@ -19,7 +19,8 @@ id="$(node -p "require(process.argv[1]).sourceId" "$lab/plan.json")"
 ~~~
 
 - 每个可编辑副本的 `AGENTS.md` 和 `CLAUDE.md` 都包含同一份[工程指南](../authoring/AGENTS.zh-CN.md)，部署包排除这些文件。在工程目录执行 `inspect` 返回的命令数组。`publicContract` 列出允许的操作，`egret` 列出客户端方法。
-- `plan` 接受 `inspect` 为当前抢答或《萤火接力》模板声明的四个参数。写入前检查 `diff`、`check` 和 `warnings`。`BOT_ANSWER_WINDOW_TOO_SHORT` 表示按正常的 100 毫秒节拍，机器人没有足够的时间先抢答再作答。可增加题目时长或缩短延迟。运球和扩展清单仍可手动编辑。
+- 读取 `egret.services` 了解可选[玩家服务](player-services.zh-CN.md)。使用声明的客户端方法，`serverOnly` 操作留在可信后端，测试前核对大厅配置。
+- `plan` 接受 `inspect` 为当前抢答或《萤火接力》模板声明的参数。写入前检查 `diff`、`check` 和 `warnings`。`BOT_ANSWER_WINDOW_TOO_SHORT` 表示按正常的 100 毫秒节拍，机器人没有足够的时间先抢答再作答。可增加题目时长或缩短延迟。运球和扩展清单仍可手动编辑。
 - `fork` 通过 `sourceId` 复核玩法、种子、配置和规则，重新执行验证，只写入新目录。标识过期后需重新规划。客户端资源不计入这个标识。副本只含模板清单内的文件和新生成的指南，自定义文件需另行保留。
 
 ## 生成《萤火接力》

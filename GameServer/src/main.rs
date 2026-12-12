@@ -10,6 +10,7 @@ mod replay;
 mod room;
 mod runtime;
 mod seats;
+mod services;
 
 use anyhow::{Result, ensure};
 use clap::{Args, Parser, Subcommand};

@@ -2,6 +2,7 @@
 //! Resolve a trusted room request once. Grants, reconnections and recovery
 //! always read the original allocation, including when servers share storage.
 use super::{Gateway, Layout, StatusCode};
+use crate::cluster::Allocation;
 pub(super) use crate::seats::{Request, provided};
 
 impl Request {
@@ -14,7 +15,38 @@ impl Request {
     }
 }
 
+pub(super) struct Admission {
+    pub layout: Option<Layout>,
+    pub available: bool,
+}
+
 impl Gateway {
+    // The room may be smaller than this host's default. A different build
+    // can still relay to the current owner during a rolling deployment.
+    fn can_serve(&self, row: &Allocation) -> bool {
+        if let Some(owner) = &row.owner {
+            let Some((node, _)) = owner.split_once('@') else {
+                return false;
+            };
+            if node != self.node {
+                return self.peers.contains_key(node);
+            }
+            // Restarting a node does not transfer its previous process's lease.
+            if !self
+                .hub
+                .database
+                .as_ref()
+                .is_some_and(|db| db.owns_lease(owner))
+            {
+                return false;
+            }
+        }
+        self.hub
+            .settings
+            .with_layout(row.layout)
+            .is_ok_and(|s| s.id() == row.build_hash)
+    }
+
     pub(super) async fn reserve(
         &self,
         id: &str,
@@ -44,10 +76,15 @@ impl Gateway {
                 .with_layout(desired)
                 .map_err(|_| StatusCode::BAD_REQUEST)?
                 .id();
-            db.layout(id, Some((&build, desired)))
+            let row = db
+                .allocation(id, Some((&build, desired)))
                 .await
                 .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-                .ok_or(StatusCode::CONFLICT)?
+                .ok_or(StatusCode::CONFLICT)?;
+            if !self.can_serve(&row) {
+                return Err(StatusCode::CONFLICT);
+            }
+            row.layout
         } else {
             let mut rooms = self.rooms.lock().await;
             if rooms.len() >= 4096 && !rooms.contains_key(id) {
@@ -61,19 +98,36 @@ impl Gateway {
         Ok(Some(actual))
     }
 
-    pub(super) async fn allocated(&self, id: &str) -> Result<Option<Layout>, &'static str> {
+    pub(super) async fn allocated(&self, id: &str) -> Result<Admission, &'static str> {
         let Some(host) = self.layout else {
-            return Ok(None);
+            return Ok(Admission {
+                layout: None,
+                available: true,
+            });
         };
-        let layout = if let Some(db) = &self.hub.database {
-            db.layout(id, None).await.map_err(|_| "ROOM_UNAVAILABLE")?
+        let (layout, available) = if let Some(db) = &self.hub.database {
+            let row = db
+                .allocation(id, None)
+                .await
+                .map_err(|_| "ROOM_UNAVAILABLE")?
+                .ok_or("INVALID_TICKET")?;
+            (row.layout, self.can_serve(&row))
         } else {
-            self.rooms.lock().await.get(id).copied()
-        }
-        .ok_or("INVALID_TICKET")?;
+            let layout = self
+                .rooms
+                .lock()
+                .await
+                .get(id)
+                .copied()
+                .ok_or("INVALID_TICKET")?;
+            (layout, true)
+        };
         if layout.player_count > host.player_count {
             return Err("INVALID_TICKET");
         }
-        Ok(Some(layout))
+        Ok(Admission {
+            layout: Some(layout),
+            available,
+        })
     }
 }

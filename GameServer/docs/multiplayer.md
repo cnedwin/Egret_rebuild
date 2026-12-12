@@ -2,7 +2,7 @@
 
 English | [简体中文](multiplayer.zh-CN.md)
 
-Use the buzzer template for a 12-seat party or a 5v5 match. Dribble and Firefly Relay keep their original rosters. To try a party locally, put the [EGS executable](../README.md) on PATH and run these commands in a fresh directory.
+Use the buzzer template for a 12-seat party or a 5v5 match. Dribble and Firefly Relay keep their original rosters. To try a party locally, put the [EGS executable](../README.md) on PATH and run these commands from the repository root. Choose an unused name for the new `quiz` directory.
 
 ~~~sh
 egs new quiz --template buzzer --players 12 --min-players 8
@@ -33,4 +33,4 @@ Run `egs serve --game buzzer --players 16` with the [server credentials](../READ
 
 With `POST /v1/rooms`, omit `seat` and protect the full response. Omit `room` to reuse an allocation or accept the host default for a new ID. An explicit room uses its own defaults. Invalid settings return 400. Changing an existing allocation returns 409. The [lobby](../examples/lobby/README.md) accepts the same room fields for invitations and matching.
 
-In memory, the server retains up to 4,096 allocated IDs until restart. New IDs then return 429. Each room reserves a connection per playable seat within a total of 64. With PostgreSQL, nodes recover the stored settings and receipts. Give replacement nodes enough capacity. Keep the same rules and seed for replay. Every player projection and the spectator view are checked.
+In memory, the server retains up to 4,096 allocated IDs until restart. New IDs then return 429. Each room reserves a connection per playable seat within a total of 64. With PostgreSQL, nodes recover the stored settings and receipts. Give replacement nodes enough capacity and configure a peer route to each live owner. Use separate room IDs for legacy and configurable hosts. Legacy rooms reserve persistent state on first connection, while configurable rooms reserve it on allocation. Keep the same rules and seed for replay. Every player projection and the spectator view are checked.

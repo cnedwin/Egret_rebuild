@@ -28,6 +28,21 @@ struct Grant {
 }
 
 impl Egs {
+    // Compare fixed-size tags. The shared key never enters the SDK or a response.
+    pub fn is_admin(&self, actual: &str) -> bool {
+        use hmac::{Hmac, Mac};
+        use sha2::Sha256;
+        let tag = |value: &str| {
+            let mut mac = Hmac::<Sha256>::new_from_slice(self.admin.as_bytes()).unwrap();
+            mac.update(b"egs-lobby-admin-v1/");
+            mac.update(value.as_bytes());
+            mac
+        };
+        tag(&self.admin)
+            .verify_slice(&tag(actual).finalize().into_bytes())
+            .is_ok()
+    }
+
     pub fn new(port: u16, admin: String) -> Result<Self> {
         ensure!(
             port != 0 && admin.len() >= 32 && admin.bytes().all(|b| b.is_ascii_graphic()),

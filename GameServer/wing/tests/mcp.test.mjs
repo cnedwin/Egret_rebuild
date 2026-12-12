@@ -95,6 +95,8 @@ test('stdio discovers complete bilingual tools and preserves trusted projects ac
   await session.call('inspect', { projectId: 'outside' }, false);
   const inspect = await session.call('inspect', game);
   assert.equal(inspect.config.targetScore, 7);
+  assert.equal(inspect.egret.services.nativeClient, 'createNativeGameCloud');
+  assert.ok(inspect.egret.services.party.includes('createParty'));
   const unchanged = await session.call('plan', { ...game, patch: { targetScore: 7 } }, false);
   assert.equal(unchanged.error, 'EGS_PLAN_UNCHANGED');
   const timing = await session.call('plan', { ...game, patch: { questionMs: 500, botDelayMs: 500 } }, false);

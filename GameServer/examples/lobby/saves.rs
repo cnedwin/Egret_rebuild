@@ -2,6 +2,8 @@
 //! Private, versioned save slots for the optional lobby. Only the server selects
 //! the namespace and authenticated owner. Room settlement uses separate tables.
 mod devices;
+mod ranks;
+mod social;
 
 use anyhow::{Result, ensure};
 use axum::http::StatusCode as Status;
@@ -80,6 +82,18 @@ impl Saves {
             .prepare_devices()
             .await
             .map_err(|_| anyhow::anyhow!("Device registry unavailable"))?;
+        saves
+            .run(async |client| {
+                let tx = client.transaction().await?;
+                tx.batch_execute("SELECT pg_advisory_xact_lock(1701278323, 4)")
+                    .await?;
+                tx.batch_execute(social::SCHEMA).await?;
+                tx.batch_execute(ranks::SCHEMA).await?;
+                tx.commit().await?;
+                Ok(())
+            })
+            .await
+            .map_err(|_| anyhow::anyhow!("Player services unavailable"))?;
         Ok(saves)
     }
 
@@ -116,6 +130,65 @@ impl Saves {
         })
         .await
         .map_err(|_| UNAVAILABLE)?
+    }
+
+    pub fn player_action(action: &str) -> bool {
+        social::ACTIONS.contains(&action) || ranks::ACTIONS.contains(&action)
+    }
+    pub fn admin_action(action: &str) -> bool {
+        ranks::ADMIN_ACTIONS.contains(&action)
+    }
+
+    // Route classification is repeated inside the transaction. A player cannot
+    // choose an administrator path or write another account's score.
+    pub async fn service(
+        &self,
+        identity: Option<(&str, Option<&str>)>,
+        action: &str,
+        body: &[u8],
+        active: &(dyn Fn(&str) -> bool + Sync),
+    ) -> Result<Value, Status> {
+        self.run(async |client| {
+            // Statements following a wait on a membership or season lock must see
+            // the preceding commit, even if the database defaults to a fixed snapshot.
+            let tx = client
+                .build_transaction()
+                .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+                .start()
+                .await?;
+            let namespace = &self.namespace;
+            let response = if let Some((player, device)) = identity {
+                if !Self::player_action(action) || !active(player) {
+                    return Ok(Err(Status::FORBIDDEN));
+                }
+                if let Some(id) = device
+                    && tx
+                        .query_opt(
+                            "SELECT 1 FROM public.egs_lobby_devices
+                     WHERE namespace=$1 AND player_id=$2 AND device_id=$3 FOR KEY SHARE",
+                            &[namespace, &player, &id],
+                        )
+                        .await?
+                        .is_none()
+                {
+                    return Ok(Err(Status::UNAUTHORIZED));
+                }
+                if social::ACTIONS.contains(&action) {
+                    social::handle(&tx, namespace, player, action, body, active).await?
+                } else {
+                    ranks::handle(&tx, namespace, Some(player), action, body, active).await?
+                }
+            } else {
+                ranks::handle(&tx, namespace, None, action, body, active).await?
+            };
+            if response.is_ok() {
+                tx.commit().await?;
+            } else {
+                tx.rollback().await?;
+            }
+            Ok(response)
+        })
+        .await?
     }
 
     pub async fn read(

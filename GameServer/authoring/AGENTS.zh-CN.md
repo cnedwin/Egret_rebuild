@@ -10,3 +10,4 @@
 4. 运行 `node --test rules/tests/*.test.mjs` 和 `egs test --games 2`。用 `egs replay <recording> --compare` 对比已有录制。接入 Wing 后可用 `wing_egs_check` 测试联机和重连。每次用完都应停止预览。
 5. 用 `egs build --output <new-directory>` 构建本地部署包。只向玩家提供公开子目录。邀请、私有录制、凭据和部署包应留在版本库之外。
 6. 需要跨设备存档时，可在应用打包入口使用 `client/cloud.mjs` 中的 `createGameCloud`（若工程包含该可选模块）。先读档，写入和删除时均传入已读取的版本号。遇到 `SAVE_CONFLICT` 时重新读取并核对差异。玩家可写的存档不能用于权威发奖。绑定设备时，主凭据会话调用 `linkDevice()`，新设备调用 `claimDevice(linkCode)`。配对码和凭据不得写入项目文件或日志。
+7. 接入玩家服务前先查看 `egs inspect` 的 `egret.services`，并读取 `client/cloud.d.mts` 中的类型。仅在后端执行 `serverOnly` 操作。目录描述 SDK 能力，不探测在线大厅。对于接收请求 ID 的方法，每次新操作使用新 ID，重试时沿用原 ID。

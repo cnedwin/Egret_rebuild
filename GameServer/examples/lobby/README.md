@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 This standalone Rust example adds identity, invitations and matchmaking beside [EGS](../../README.md). A game can keep its own account system. The lobby decides who owns each seat. EGS still authenticates socket admission and commits match actions. The default path needs no database. The optional save store reuses the existing PostgreSQL driver.
 
+See [player services](../../docs/player-services.md) for login through a trusted provider, whole-party matching, friends, guilds, messages, notifications, seasonal leaderboards and tournaments. The server and SDK share one session per player in this process.
+
 ## Run the complete example
 
 From `GameServer/`, use the [server prerequisites](../../README.md). The integration tests start an EGS service and a separate lobby on ephemeral loopback ports, generate disposable identities, play through the public GameClient and stop the processes. The example reuses the optional HTTP client enabled by `model-http`. It never calls a model.
@@ -25,7 +27,7 @@ To connect your own local game, run `egs serve` and `cargo run --locked --featur
 | `EGS_LOBBY_PLAYERS` | For a configurable buzzer host, set its exact `playerCount` from 2 through 16. Omit the variable for the original two-player host. |
 | `EGS_LOBBY_PORT` | Optional loopback port, default 0 for automatic selection |
 
-Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier that maps trusted login proofs to stable account IDs and access levels and checks active accounts. The local account table illustrates that boundary. Use TLS for public traffic and expose only the lobby, EGS session exchange and socket routes through a trusted reverse proxy.
+Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier that maps trusted login proofs to stable account IDs and access levels and checks active accounts. The local account table illustrates that boundary. Use TLS for public traffic and expose only player routes, EGS session exchange and sockets through a trusted reverse proxy. Keep `issueLogin`, `createSeason`, `recordScore` and `closeSeason` internal.
 
 ## Configure a multiplayer lobby
 
@@ -45,7 +47,7 @@ The lobby returns the effective layout in `room` on creation and admission. Chan
 
 ## Requests
 
-Send JSON objects by POST with one `Authorization: Bearer …` header. Use the player's private credential only for login. Use a one-time link code for `claimDevice` and the returned login `session` for all other requests. Responses specify `Cache-Control: no-store`. Query strings, extra fields, bodies over 512 bytes (16 KiB for `writeSave`) and client-selected roles are rejected.
+Send JSON objects by POST with one `Authorization: Bearer …` header. Use the player's private credential only for login. Use a one-time link code for `claimDevice` and the returned login `session` for the other requests in this table. See [player services](../../docs/player-services.md) for separate login and management credentials. Responses specify `Cache-Control: no-store`. Query strings, extra fields, bodies over 512 bytes (16 KiB for `writeSave`) and client-selected roles are rejected.
 
 | Route | Body | Result |
 | --- | --- | --- |
@@ -91,7 +93,7 @@ Use a dedicated PostgreSQL database on `127.0.0.1`. Supply both variables below 
 
 | Variable | Purpose |
 | --- | --- |
-| `EGS_LOBBY_DATABASE_URL` | Private PostgreSQL connection string. The role needs permission to create and access `public.egs_lobby_saves`, `public.egs_lobby_links` and `public.egs_lobby_devices`. The example uses a loopback connection without TLS. |
+| `EGS_LOBBY_DATABASE_URL` | Private PostgreSQL connection string. The role must be able to create tables, indexes and the `public.egs_social_id` sequence and access data for [saves](saves.rs), [devices](saves/devices.rs), [social features](saves/social.rs) and [competitions](saves/ranks.rs). The example uses a loopback connection without TLS. |
 | `EGS_LOBBY_NAMESPACE` | Stable game identifier of 1–64 ASCII letters, digits, underscores or hyphens. Use different names for staging and production. Never reassign a player ID to another person. |
 
 Each verified identity owns slots 0–7 per namespace. Only the server selects the namespace and player. A read returns `{slot, version, data}`. Version `"0"` means never written. Supply the exact decimal string on writes. One atomic insert or conditional update wins across processes. Deleting with `deleteSave(slot, version)` stores a new version with null data. Old devices cannot recreate a deleted slot by retrying version zero.

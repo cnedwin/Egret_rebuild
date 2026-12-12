@@ -23,8 +23,7 @@ function endpoint(url) {
 
 // Snapshot before invoking the transport. Reject values that JSON would silently drop or coerce.
 // Count the serialized envelope even on native players without TextEncoder.
-function snapshot(value, budget) {
-  const invalid = budget === WRITE_BYTES ? 'INVALID_SAVE' : 'INVALID_CLOUD_RESPONSE';
+function snapshot(value, budget, invalid = budget === WRITE_BYTES ? 'INVALID_SAVE' : 'INVALID_CLOUD_RESPONSE') {
   let large = false;
   function spend(bytes) {
     budget -= bytes;
@@ -104,7 +103,165 @@ async function post(url, token, body, signal) {
   catch { return { status }; }
 }
 
-function failure(status) {
+// The optional lobby services share one session and transport. Keep both
+// envelopes closed so a game cannot post a role or receive privileged fields.
+const integer = (min, max) => value => Number.isSafeInteger(value) && min <= value && value <= max;
+const exact = expected => value => value === expected;
+const flag = value => typeof value === 'boolean';
+const sequence = value => revision(value) && value !== '0';
+const shape = (required, optional = {}) => value => object(value)
+  && Object.keys(required).every(key => Object.hasOwn(value, key))
+  && Object.keys(value).every(key => Object.hasOwn(required, key) ? required[key](value[key])
+    : Object.hasOwn(optional, key) && optional[key](value[key]));
+const shortText = limit => value => {
+  if (typeof value !== 'string' || !value.trim() || value.length > limit) return false;
+  let remaining = limit;
+  for (const char of value) {
+    const n = char.codePointAt(0);
+    if (n < 32 || (n >= 127 && n < 160) || (n >= 0xd800 && n <= 0xdfff)) return false;
+    remaining -= n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4;
+  }
+  return remaining >= 0;
+};
+
+const pageLimit = integer(1, 50);
+const cursor = { before: sequence, limit: pageLimit };
+const channel = (required, optional) => {
+  const validate = shape(required, { ...optional, playerId: identifier, guildId: sequence });
+  return input => validate(input) && (Object.hasOwn(input, 'playerId') !== Object.hasOwn(input, 'guildId'));
+};
+const notification = item => {
+  if (!object(item)) return false;
+  const base = { id: sequence, senderId: identifier, kind: exact(item.kind) };
+  switch (item.kind) {
+    case 'friendRequest': case 'friendAccept': return shape(base)(item);
+    case 'guildRemove': return shape({ ...base, guildId: sequence })(item);
+    case 'message': return shape({ ...base, messageId: sequence })(item);
+    case 'guildMessage': return shape({ ...base, guildId: sequence, messageId: sequence })(item);
+    default: return false;
+  }
+};
+const socialPage = validate => (result, input) => {
+  const limit = input.limit ?? 20;
+  if (!shape({ items: Array.isArray, next: n => n === null || sequence(n) })(result)
+      || result.items.length > limit) return false;
+  let previous = input.before;
+  for (const row of result.items) {
+    if (!validate(row) || (previous && BigInt(row.id) >= BigInt(previous))) return false;
+    previous = row.id;
+  }
+  return result.next === null || (result.items.length === limit && result.next === previous);
+};
+
+const offset = { offset: integer(0, 9999), limit: pageLimit };
+const seasonKey = { boardId: identifier, seasonId: identifier };
+const population = integer(1, 10000);
+const total = integer(0, 10000);
+const timestamp = integer(0, 253402300799);
+const tournament = shape({ joinFrom: timestamp, joinUntil: timestamp, capacity: population, maxAttempts: population });
+const season = shape({ ...seasonKey, startsAt: timestamp, endsAt: timestamp, closed: flag,
+  operator: op => op === 'best' || op === 'sum', tournament: cup => cup === null || tournament(cup), participants: total });
+function seasonMatches(row, input) {
+  return season(row) && row.boardId === input.boardId && (!input.seasonId || row.seasonId === input.seasonId)
+    && row.startsAt < row.endsAt && (!row.tournament || (row.tournament.joinFrom < row.tournament.joinUntil
+      && row.tournament.joinUntil <= row.endsAt && row.participants <= row.tournament.capacity));
+}
+const pageLength = (total, input) => Math.max(0, Math.min(input.limit ?? 20, total - (input.offset ?? 0)));
+function seasons(result, input) {
+  if (!shape({ seasons: Array.isArray, total })(result) || result.seasons.length !== pageLength(result.total, input)) return false;
+  const seen = new Set();
+  let previous;
+  for (const row of result.seasons) {
+    if (!seasonMatches(row, input) || seen.has(row.seasonId) || (previous && (row.startsAt > previous.startsAt
+        || (row.startsAt === previous.startsAt && row.seasonId < previous.seasonId)))) return false;
+    seen.add(row.seasonId);
+    previous = row;
+  }
+  return true;
+}
+
+const rank = shape({ playerId: identifier, score: integer(0, 1e13), rank: population, attempts: population });
+function leaderboard(result, input, owner) {
+  if (!shape({ season, total, joined: flag, mine: value => value === null || rank(value), records: Array.isArray })(result)
+      || !seasonMatches(result.season, input) || result.records.length !== pageLength(result.total, input)) return false;
+  const { tournament, participants, operator } = result.season;
+  const { records, mine, joined } = result;
+  const valid = row => rank(row) && row.attempts <= (tournament?.maxAttempts ?? 10000)
+    && row.score <= 1e9 * (operator === 'sum' ? row.attempts : 1);
+  if (result.total > participants || (!tournament && (joined || participants !== result.total))
+      || (joined && !participants) || (mine && (!valid(mine) || mine.rank > result.total
+        || mine.playerId !== owner || (tournament && !joined)))) return false;
+  const seen = new Set();
+  let place = input.offset ?? 0;
+  let prior;
+  for (const row of records) {
+    if (!valid(row) || row.rank !== ++place || seen.has(row.playerId)
+        || (prior && (prior.score < row.score || (prior.score === row.score && prior.playerId >= row.playerId)))
+        || ((row.playerId === owner || row.rank === mine?.rank) && contents(row) !== contents(mine))) return false;
+    prior = row;
+    seen.add(row.playerId);
+  }
+  return true;
+}
+
+const partyId = value => typeof value === 'string' && /^[a-fA-F0-9]{32}$/.test(value);
+const partyCode = value => typeof value === 'string' && /^[a-fA-F0-9]{16}$/.test(value);
+const label = value => identifier(value) && value.length <= 32;
+const queue = { region: label, mode: label };
+const partyChange = { requestId: identifier, partyId };
+const partyFields = { partyId, leader: flag, size: integer(1, 8), expiresAt: expiry };
+const endParty = status => (result, input) => shape({ status: exact(status), partyId: exact(input.partyId) })(result);
+function party(result, input, owner, action) {
+  const { status, leader, size, seat } = result;
+  if (status === 'idle') return action === 'partyStatus' && !input.partyId && shape({ status: exact('idle') })(result);
+  if (input.partyId && result.partyId !== input.partyId) return false;
+  if (status === 'closed') return action !== 'partyStatus' && shape({ partyId, status: exact('closed') })(result);
+  if (action !== 'partyStatus' && leader !== (action !== 'joinParty')) return false;
+  const base = { ...partyFields, status: exact(status) };
+  if (status === 'forming') return shape(leader ? { ...base, code: partyCode } : base)(result);
+  if (!integer(2, 8)(size)) return false;
+  if (status === 'queued') return shape(base, queue)(result);
+  if (status !== 'matched') return false;
+  const room = shape({ playerCount: exact(2 * size), minPlayers: exact(2 * size), teamCount: exact(2) });
+  return shape({ ...base, seat: seatName, roomId: identifier, room })(result) && seat !== 'spectator'
+    && Number(seat.slice(1)) <= 2 * size && leader === (seat === 'p1' || seat === 'p2');
+}
+
+const acknowledged = shape({ ok: exact(true) });
+const contact = [shape({ playerId: identifier }), acknowledged];
+const guild = [shape({ guildId: sequence }), acknowledged];
+const services = {
+  friendRequest: contact, friendAccept: contact, friendRemove: contact, blockPlayer: contact, unblockPlayer: contact,
+  friends: [shape({}, cursor), socialPage(shape({ id: sequence, playerId: identifier,
+    state: state => ['pending', 'received', 'friend', 'blocked'].includes(state) }))],
+  createGuild: [shape({ name: shortText(48), requestId: identifier }), shape({ guildId: sequence })],
+  joinGuild: guild, leaveGuild: guild,
+  removeGuildMember: [shape({ guildId: sequence, playerId: identifier }), acknowledged],
+  guilds: [shape({}, cursor), socialPage(shape({ id: sequence, guildId: sequence, name: shortText(48), ownerId: identifier }))],
+  guildMembers: [shape({ guildId: sequence }, cursor), socialPage(shape({ id: sequence, playerId: identifier }))],
+  sendMessage: [channel({ requestId: identifier, text: shortText(160) }), shape({ id: sequence })],
+  messages: [channel({}, cursor), socialPage(shape({ id: sequence, senderId: identifier, text: shortText(160) }))],
+  inbox: [shape({}, cursor), socialPage(notification)],
+  readNotification: [shape({ id: sequence }), acknowledged],
+  seasons: [shape({ boardId: identifier }, offset), seasons],
+  leaderboard: [shape(seasonKey, offset), leaderboard],
+  joinTournament: [shape(seasonKey), (reply, input) => shape({ ...seasonKey, joined: exact(true) })(reply)
+    && reply.boardId === input.boardId && reply.seasonId === input.seasonId],
+  createParty: [shape({ requestId: identifier }), party],
+  joinParty: [shape({ requestId: identifier, code: partyCode }), party],
+  partyStatus: [shape({}, { partyId }), party],
+  matchParty: [shape(partyChange, queue), party],
+  cancelParty: [shape(partyChange), party],
+  leaveParty: [shape(partyChange), endParty('left')],
+  disbandParty: [shape(partyChange), endParty('disbanded')]
+};
+
+function failure(status, action) {
+  if (Object.hasOwn(services, action) || action === 'claimLogin') {
+    if (status === 400 || status === 413) return 'INVALID_CLOUD_REQUEST';
+    if (status === 404) return 'CLOUD_NOT_FOUND';
+    if (status === 409) return 'CLOUD_CONFLICT';
+  }
   if (status === 400) return 'INVALID_SAVE';
   if (status === 401) return 'CLOUD_UNAUTHORIZED';
   if (status === 403) return 'CLOUD_FORBIDDEN';
@@ -121,14 +278,14 @@ export function createGameCloud(options) {
       || typeof request !== 'function') throw new EgretError('INVALID_CLOUD_OPTIONS');
 
   const pending = new Set();
-  let session, memberships, disposed = false, generation = 0;
+  let owner, session, memberships, disposed = false, generation = 0;
   function check(current = generation) {
     if (disposed) throw new EgretError('CLOUD_DISPOSED');
     if (current !== generation) throw new EgretError('CLOUD_CANCELLED');
   }
   function retire() {
     const current = ++generation;
-    session = memberships = undefined;
+    owner = session = memberships = undefined;
     for (const cancel of [...pending]) cancel(disposed ? 'CLOUD_DISPOSED' : 'CLOUD_CANCELLED');
     return current;
   }
@@ -153,7 +310,7 @@ export function createGameCloud(options) {
       const attempt = async () => {
         try {
           const { status, data } = await request(url + '/' + action, key, body, controller.signal);
-          return status === 200 ? { data } : { error: failure(status) };
+          return status === 200 ? { data } : { error: failure(status, action) };
         } catch { return { error: 'CLOUD_UNAVAILABLE' }; }
       };
       const reply = await Promise.race([stopped, attempt()]);
@@ -193,33 +350,65 @@ export function createGameCloud(options) {
     });
   }
 
-  return Object.freeze({
-    get isDisposed() { return disposed; },
-    async login(credential) {
-      check();
-      if (typeof credential !== 'string' || !/^[a-fA-F0-9]{64}$/.test(credential)) throw new EgretError('INVALID_CREDENTIAL');
-      return call('login', credential, {}, retire(), result => {
-        const { playerId, expiresAt, rooms } = result;
-        if (!identifier(playerId)
-            || typeof result.session !== 'string' || !/^[a-f0-9]{32}$/.test(result.session)
-            || playerId === credential || playerId === result.session
-            || !expiry(expiresAt) || !Array.isArray(rooms) || rooms.length > 128) {
+  async function authenticate(action, credential) {
+    check();
+    if (action === 'claimLogin') {
+      if (!deviceKey(credential)) throw new EgretError('INVALID_LOGIN_CODE');
+    } else if (typeof credential !== 'string' || !/^[a-fA-F0-9]{64}$/.test(credential)) {
+      throw new EgretError('INVALID_CREDENTIAL');
+    }
+    return call(action, credential, {}, retire(), result => {
+      const { playerId, expiresAt, rooms } = result;
+      if (!identifier(playerId)
+          || typeof result.session !== 'string' || !/^[a-f0-9]{32}$/.test(result.session)
+          || playerId === credential || playerId === result.session
+          || !expiry(expiresAt) || !Array.isArray(rooms) || rooms.length > 128) {
+        throw new EgretError('INVALID_CLOUD_RESPONSE');
+      }
+      const seen = new Map();
+      const summaries = rooms.map(room => {
+        if (!object(room) || !identifier(room.roomId) || seen.has(room.roomId)
+            || room.roomId === result.session || room.roomId === credential || !seatName(room.seat)
+            || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
+        seen.set(room.roomId, room.seat);
+        return { roomId: room.roomId, seat: room.seat, status: room.status };
+      });
+      // Keep the verified seats independent of any changes to the returned summaries.
+      memberships = seen;
+      session = result.session;
+      owner = playerId;
+      return { playerId, expiresAt, rooms: summaries };
+    });
+  }
+
+  const methods = Object.entries(services).map(([action, [validate, accept]]) => [action, async input => {
+    const current = generation;
+    check(current);
+    // Service requests contain only scalar fields. A shallow copy keeps reply
+    // checks independent of changes by a caller-owned transport.
+    const expected = snapshot(input, 512, 'INVALID_CLOUD_REQUEST');
+    if (!validate(expected) || (expected.playerId !== undefined && expected.playerId === owner)) {
+      throw new EgretError('INVALID_CLOUD_REQUEST');
+    }
+    return call(action, session, { ...expected }, current, result => {
+      if (!accept(result, expected, owner, action) || JSON.stringify(result).includes(session)) {
+        throw new EgretError('INVALID_CLOUD_RESPONSE');
+      }
+      if (accept === party && result.status === 'matched') {
+        if (memberships.has(result.roomId) && memberships.get(result.roomId) !== result.seat) {
           throw new EgretError('INVALID_CLOUD_RESPONSE');
         }
-        const seen = new Map();
-        const summaries = rooms.map(room => {
-          if (!object(room) || !identifier(room.roomId) || seen.has(room.roomId)
-              || room.roomId === result.session || room.roomId === credential || !seatName(room.seat)
-              || !['waiting', 'matched'].includes(room.status)) throw new EgretError('INVALID_CLOUD_RESPONSE');
-          seen.set(room.roomId, room.seat);
-          return { roomId: room.roomId, seat: room.seat, status: room.status };
-        });
-        // Keep the verified seats independent of any changes to the returned summaries.
-        memberships = seen;
-        session = result.session;
-        return { playerId, expiresAt, rooms: summaries };
-      });
-    },
+        memberships.set(result.roomId, result.seat);
+      }
+      return result;
+    });
+  }]);
+
+  return Object.freeze({
+    get isDisposed() { return disposed; },
+    ...Object.fromEntries(methods),
+    login: credential => authenticate('login', credential),
+    claimLogin: loginCode => authenticate('claimLogin', loginCode),
     linkDevice() {
       return call('linkDevice', session, {}, generation, result => {
         if (Object.keys(result).length !== 2 || !deviceKey(result.linkCode) || !expiry(result.expiresAt)) {

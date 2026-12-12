@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
     egs::Egs,
+    identity::Logins,
+    parties::{self, Parties},
     saves::Saves,
     seats::{Layout, Request as RoomRequest, provided},
     state::{Access, Action, Store},
@@ -115,6 +117,8 @@ impl IdentityProvider for Accounts {
 struct Lobby {
     accounts: Box<dyn IdentityProvider>,
     store: Mutex<Store>,
+    logins: Mutex<Logins>,
+    parties: Mutex<Parties>,
     saves: Option<Saves>,
     egs: Egs,
     calls: Semaphore,
@@ -254,7 +258,14 @@ async fn account(
             .await
             .map(Json);
     }
-    let (player, access) = if action == "login" {
+    let (player, access) = if action == "claimLogin" {
+        parse::<Empty>(bytes)?;
+        let player = lobby.logins.lock().await.claim(proof, seconds()?)?;
+        if !lobby.accounts.active(&player) {
+            return Err(Status::UNAUTHORIZED);
+        }
+        (player, Access::Configured)
+    } else if action == "login" {
         parse::<Empty>(bytes)?;
         if let Some(identity) = lobby.accounts.verify(proof) {
             identity
@@ -277,7 +288,7 @@ async fn account(
     let mut store = lobby.store.lock().await;
     let now = seconds()?;
     store.expire(now);
-    if action == "login" {
+    if matches!(action, "login" | "claimLogin") {
         return Ok(Json(store.login(&player, access, now)));
     }
     if store.player(proof, now)? != player {
@@ -310,6 +321,14 @@ async fn account(
         Access::Device(id) => Some(id.as_str()),
         _ => None,
     };
+    if Saves::player_action(action) {
+        return saves
+            .service(Some((&player, device)), action, bytes, &|id| {
+                lobby.accounts.active(id)
+            })
+            .await
+            .map(Json);
+    }
     if action == "readSave" {
         let ReadSave { slot } = parse(bytes)?;
         return saves.read(device, &player, slot).await.map(Json);
@@ -343,15 +362,19 @@ async fn route(
         return Err(Status::BAD_REQUEST);
     }
     let (head, body) = request.into_parts();
+    let admin = action == "issueLogin" || Saves::admin_action(&action);
     let mut headers = head.headers.get_all(header::AUTHORIZATION).iter();
     let proof = headers
         .next()
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .filter(|key| {
-            matches!(key.len(), 32 | 64)
-                && key.bytes().all(|b| b.is_ascii_hexdigit())
-                && headers.next().is_none()
+            headers.next().is_none()
+                && if admin {
+                    lobby.egs.is_admin(key)
+                } else {
+                    matches!(key.len(), 32 | 64) && key.bytes().all(|b| b.is_ascii_hexdigit())
+                }
         })
         .ok_or(Status::UNAUTHORIZED)?;
     let limit = if action == "writeSave" {
@@ -363,23 +386,52 @@ async fn route(
         .await
         .map_err(|_| Status::REQUEST_TIMEOUT)?
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
-    if matches!(
-        action.as_str(),
-        "login"
-            | "logout"
-            | "readSave"
-            | "writeSave"
-            | "linkDevice"
-            | "claimDevice"
-            | "devices"
-            | "revokeDevice"
-    ) {
+    if admin {
+        if action == "issueLogin" {
+            let identity = parse(&bytes)?;
+            return lobby
+                .logins
+                .lock()
+                .await
+                .issue(&identity, seconds()?)
+                .map(Json);
+        }
+        return lobby
+            .saves
+            .as_ref()
+            .ok_or(Status::NOT_FOUND)?
+            .service(None, &action, &bytes, &|id| lobby.accounts.active(id))
+            .await
+            .map(Json);
+    }
+    if Saves::player_action(&action)
+        || matches!(
+            action.as_str(),
+            "login"
+                | "claimLogin"
+                | "logout"
+                | "readSave"
+                | "writeSave"
+                | "linkDevice"
+                | "claimDevice"
+                | "devices"
+                | "revokeDevice"
+        )
+    {
         return account(&lobby, &action, proof, &bytes).await;
     }
     let mut store = authorized(&lobby, proof).await?;
     let now = seconds()?;
     store.expire(now);
     let player = store.player(proof, now)?;
+    if parties::ACTIONS.contains(&action.as_str()) {
+        return lobby
+            .parties
+            .lock()
+            .await
+            .handle(&mut store, &player, &action, &bytes, now)
+            .map(Json);
+    }
     let value = match action.as_str() {
         "create" | "match" => {
             let req: Intent = parse(&bytes)?;
@@ -455,6 +507,7 @@ async fn no_store(mut response: Response) -> Response {
 pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
     let accounts = Box::new(Accounts::load(&admin)?);
+    let logins = Logins::load(|id| accounts.active(id))?;
     let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin)?;
     if let Some(count) = env::var_os("EGS_LOBBY_PLAYERS") {
         egs.verify_layout(count.to_str().context("Invalid lobby size")?.parse()?)
@@ -478,6 +531,8 @@ pub async fn run() -> Result<()> {
         .route("/lobby/{action}", post(route))
         .layer(axum::middleware::map_response(no_store))
         .with_state(Arc::new(Lobby {
+            parties: Mutex::new(Parties::new(egs.layout())),
+            logins: Mutex::new(logins),
             accounts,
             saves,
             egs,

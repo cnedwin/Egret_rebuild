@@ -229,17 +229,22 @@ async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Va
         .map(|(id, _)| id)
         .filter(|id| valid_id(id))
         .ok_or(StatusCode::UNAUTHORIZED)?;
-    let layout = app.allocated(id).await.map_err(|error| {
+    let admission = app.allocated(id).await.map_err(|error| {
         if error == "ROOM_UNAVAILABLE" {
             StatusCode::SERVICE_UNAVAILABLE
         } else {
             StatusCode::UNAUTHORIZED
         }
     })?;
-    app.credentials(layout)
+    let ticket = app
+        .credentials(admission.layout)
         .exchange(credential, now_seconds())
-        .map(Json)
-        .ok_or(StatusCode::UNAUTHORIZED)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    // Report availability only after verifying the caller's grant.
+    if !admission.available {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    Ok(Json(ticket))
 }
 
 async fn asset(State(app): State<Shared>, uri: Uri) -> Response {
@@ -330,11 +335,14 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     {
         return Err("INVALID_JOIN");
     }
-    let layout = app.allocated(id).await?;
+    let layouts::Admission { layout, available } = app.allocated(id).await?;
     let seat = app
         .credentials(layout)
         .admit(id, &join.ticket, now_seconds())
         .ok_or("INVALID_TICKET")?;
+    if !available {
+        return Err("ROOM_UNAVAILABLE");
+    }
     if let Some(db) = &app.hub.database
         && let Some(owner) = db.owner(id).await.map_err(|_| "ROOM_UNAVAILABLE")?
     {

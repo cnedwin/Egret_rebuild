@@ -4,7 +4,7 @@
 
 **源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
-[源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
+[源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [玩家服务](docs/player-services.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
 ## 试玩第一局
 
@@ -41,7 +41,7 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 接入游戏服务
 
-[游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。PostgreSQL 持久化存档与设备登记，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
+[游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。[玩家服务](docs/player-services.zh-CN.md)支持可信后端签发一次性登录码、整队匹配、好友、公会、聊天、通知、排行榜和锦标赛。PostgreSQL 持久化存档、设备登记、社交数据和赛季记录，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
 
 ## 运行与恢复
 

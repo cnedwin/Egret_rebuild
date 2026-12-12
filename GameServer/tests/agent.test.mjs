@@ -60,6 +60,15 @@ test('inspection reveals the Egret contract without reading out private project 
   assert.equal(first.egret.scene, 'joinGameRoom');
   assert.equal(first.egret.nativeTransport, 'createNativeGameTransport');
   assert.equal(first.egret.wing, 'wing_egs_check');
+  const services = first.egret.services;
+  assert.equal(services.optional, true);
+  assert.equal(services.client, 'createGameCloud');
+  assert.ok(services.social.includes('sendMessage'));
+  assert.ok(services.party.includes('matchParty'));
+  assert.ok(services.competition.includes('leaderboard'));
+  assert.ok(services.serverOnly.competition.includes('recordScore'));
+  assert.ok(!services.competition.includes('recordScore'));
+  assert.deepEqual(services.requiresDatabase, ['saves', 'devices', 'social', 'competition']);
   assert.equal(typeof first.capabilities.modelHttp, 'boolean');
   assert.equal(first.parameters.targetScore.maximum, 100);
   assert.equal(first.parameters.botDelayMs.lessThan, 'questionMs');

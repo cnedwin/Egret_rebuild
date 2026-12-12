@@ -41,8 +41,13 @@ test('one primary link restores a save across devices and revocation retires a l
     const rows = await owner.listDevices();
     assert.ok(rows.length === 1 && fields(rows[0], 'createdAt,deviceId') && rows[0].deviceId === deviceId
       && Number.isSafeInteger(rows[0].createdAt) && rows[0].createdAt > 0);
+    await restarted.post(session, 'friends', {});
+    await restarted.post(session, 'seasons', { boardId: 'test' });
     await owner.revokeDevice(deviceId);
     await owner.revokeDevice(deviceId);
+    await restarted.post(session, 'friendRequest', { playerId: 'b' }, 401);
+    await restarted.post(session, 'seasons', { boardId: 'test' }, 401);
+    assert.deepEqual(await owner.friends({}), { items: [], next: null });
     assert.equal((await owner.listDevices()).length, 0);
     // Check the old token directly, independent of the SDK's local 401 handling.
     await restarted.post(session, 'grant', { roomId }, 401);

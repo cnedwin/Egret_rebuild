@@ -4,6 +4,8 @@
 
 这个独立的 Rust 示例在 [EGS](../../README.zh-CN.md) 旁提供身份接入、邀请和匹配。游戏可以沿用自己的账号体系。大厅决定席位归属，EGS 负责验证入场票和提交对局操作。默认模式无需数据库，可选存档复用现有 PostgreSQL 驱动。
 
+接入可信身份提供方、整队匹配、好友、公会、聊天、通知、赛季榜和锦标赛，请参阅[玩家服务](../../docs/player-services.zh-CN.md)。同一进程内服务端与 SDK 为每名玩家共用一个会话。
+
 ## 运行完整示例
 
 按[服务端环境要求](../../README.zh-CN.md)准备工具，在 `GameServer/` 目录执行以下命令。集成测试会用临时回环端口分别启动 EGS 服务和大厅，生成一次性测试身份，通过公开 GameClient 进行对局，最后关闭进程。示例复用 `model-http` 开关启用的可选 HTTP 客户端，不会调用模型。
@@ -25,7 +27,7 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 | `EGS_LOBBY_PLAYERS` | 使用可配置人数的抢答宿主时，填写与 `playerCount` 相同的 2 到 16 之间的整数。使用原来的双人宿主时省略该变量。 |
 | `EGS_LOBBY_PORT` | 可选回环端口，默认 0 表示自动选择 |
 
-管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID 和权限等级，并核对账号是否启用。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放大厅、EGS 换票和对局连接所需的路由。
+管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID 和权限等级，并核对账号是否启用。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放玩家接口、EGS 换票和对局连接所需的路由。`issueLogin`、`createSeason`、`recordScore` 和 `closeSeason` 仅供内部使用。
 
 ## 配置多人大厅
 
@@ -45,7 +47,7 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 
 ## 请求
 
-用 POST 发送 JSON 对象，携带唯一的 `Authorization: Bearer …` 请求头。登录时使用玩家自己的凭据，`claimDevice` 使用一次性配对码，其余请求使用登录返回的 `session`。响应设置 `Cache-Control: no-store`。服务拒绝查询串、多余字段、超过 512 字节的请求体（`writeSave` 放宽到 16 KiB）和由客户端指定的角色。
+用 POST 发送 JSON 对象，携带唯一的 `Authorization: Bearer …` 请求头。登录时使用玩家自己的凭据，`claimDevice` 使用一次性配对码，下表中的其余请求使用登录返回的 `session`。其他登录和管理凭据见[玩家服务](../../docs/player-services.zh-CN.md)。响应设置 `Cache-Control: no-store`。服务拒绝查询串、多余字段、超过 512 字节的请求体（`writeSave` 放宽到 16 KiB）和由客户端指定的角色。
 
 | 路径 | 请求体 | 结果 |
 | --- | --- | --- |
@@ -91,7 +93,7 @@ const room = await client.joinRoom({
 
 | 变量 | 用途 |
 | --- | --- |
-| `EGS_LOBBY_DATABASE_URL` | 私有 PostgreSQL 连接串。数据库角色需要创建和访问 `public.egs_lobby_saves`、`public.egs_lobby_links` 和 `public.egs_lobby_devices` 的权限。示例仅用本机回环连接，未启用数据库 TLS。 |
+| `EGS_LOBBY_DATABASE_URL` | 私有 PostgreSQL 连接串。数据库角色需要创建表、索引和 `public.egs_social_id` 序列的权限，并能读写[存档](saves.rs)、[设备](saves/devices.rs)、[社交](saves/social.rs)和[赛事](saves/ranks.rs)数据。示例仅用本机回环连接，未启用数据库 TLS。 |
 | `EGS_LOBBY_NAMESPACE` | 稳定的游戏标识，由 1 到 64 个 ASCII 字母、数字、下划线或连字符组成。测试与正式环境使用不同名称。玩家 ID 不得转让给他人。 |
 
 每个经验证的身份在每个命名空间中拥有编号 0 到 7 的存档槽。命名空间和玩家均由服务端确定。读档返回 `{slot, version, data}`。版本 `"0"` 表示从未写入。写入时传入读取到的十进制版本字符串。跨进程并发写入同一版本时，只有一次原子插入或条件更新能成功。`deleteSave(slot, version)` 保留新版本并将数据置空，旧设备无法重试版本零重建已删除的存档。
