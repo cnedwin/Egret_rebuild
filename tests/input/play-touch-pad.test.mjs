@@ -12,11 +12,16 @@ async function fixture(run, options = {}) {
   try {
     const scope = engine.createScope();
     const input = createPointerInput({ engine, scope, width: 960, height: 480 });
-    const pad = scope.use(createPlayTouchPad(input, {
-      radius: 60, deadZone: 6, handoff: 12, pinch: true,
-      pick: (x, y) => y < 60 ? undefined : x < 400 ? 'stick' : x < 700 ? 'field' : { button: 'skill' },
-      ...options
-    }));
+    const pad = scope.use(
+      createPlayTouchPad(input, {
+        radius: 60,
+        deadZone: 6,
+        handoff: 12,
+        pinch: true,
+        pick: (x, y) => (y < 60 ? undefined : x < 400 ? 'stick' : x < 700 ? 'field' : { button: 'skill' }),
+        ...options
+      })
+    );
     let timestamp = 0;
     const point = (globalX, globalY, buttons = 1) => ({ globalX, globalY, buttons, timestamp: ++timestamp });
     const finger = (pointerId, x, y = 250, pointerType = 'touch') => {
@@ -36,7 +41,8 @@ async function fixture(run, options = {}) {
 
 test('a deliberate handoff leaves the other thumb on its skill, even with negative pointer IDs', () =>
   fixture(({ pad, finger }) => {
-    const a = finger(-4, 130), skill = finger(-3, 740);
+    const a = finger(-4, 130),
+      skill = finger(-3, 740);
     a.move(220);
     const b = finger(-2, 290);
     b.move(279);
@@ -54,7 +60,8 @@ test('a deliberate handoff leaves the other thumb on its skill, even with negati
     b.up();
     assert.equal(pad.read().x, 0);
     for (const ending of ['up', 'cancel']) {
-      const old = finger(-4, 130), fresh = finger(-2, 290);
+      const old = finger(-4, 130),
+        fresh = finger(-2, 290);
       old[ending]();
       fresh.move(360);
       assert.equal(pad.read().x, 1);
@@ -66,7 +73,8 @@ test('pinch rebases a surviving stick from either admission order without a lurc
   fixture(({ pad, finger }) => {
     for (const reverse of [false, true]) {
       const field = reverse ? finger(1, 500) : undefined;
-      const left = finger(2, 300), right = field ?? finger(1, 500);
+      const left = finger(2, 300),
+        right = field ?? finger(1, 500);
       left.move(260);
       right.move(560);
       const zoom = pad.read();
@@ -86,7 +94,8 @@ test('pinch rebases a surviving stick from either admission order without a lurc
 
 test('automatic loading keeps only a live direction and discards presses at both boundaries', () =>
   fixture(({ pad, finger }) => {
-    const left = finger(2, 100), skill = finger(1, 800);
+    const left = finger(2, 100),
+      skill = finger(1, 800);
     left.move(170);
     pad.setLoading(true);
     skill.up();
@@ -142,7 +151,8 @@ test('the bounded logical trace round-trips mixed gestures, skill taps and pause
   fixture(({ input, pad, finger }) => {
     const finish = pad.record(100);
     const frames = [];
-    const a = finger(-28, 280), b = finger(3, 600);
+    const a = finger(-28, 280),
+      b = finger(3, 600);
     b.move(660);
     frames.push(pad.read());
     b.up();
@@ -178,17 +188,22 @@ test('the bounded logical trace round-trips mixed gestures, skill taps and pause
   }));
 
 test('handoff and pinch require opt-in, excluded touches stay outside the pad', () =>
-  fixture(({ pad, finger }) => {
-    const a = finger(1, 160), b = finger(2, 290), c = finger(3, 560);
-    b.move(370);
-    c.move(680);
-    finger(4, 100, 28).move(300);
-    const frame = pad.read();
-    assert.equal(frame.x, 0);
-    assert.equal(frame.scale, 1);
-    a.move(260);
-    assert.equal(pad.read().x, 1);
-  }, { handoff: undefined, pinch: false }));
+  fixture(
+    ({ pad, finger }) => {
+      const a = finger(1, 160),
+        b = finger(2, 290),
+        c = finger(3, 560);
+      b.move(370);
+      c.move(680);
+      finger(4, 100, 28).move(300);
+      const frame = pad.read();
+      assert.equal(frame.x, 0);
+      assert.equal(frame.scale, 1);
+      a.move(260);
+      assert.equal(pad.read().x, 1);
+    },
+    { handoff: undefined, pinch: false }
+  ));
 
 test('global interruption drops a pending zoom and a quick tap, contact cancellation only drops that finger', () =>
   fixture(({ input, pad, finger }) => {
@@ -201,7 +216,8 @@ test('global interruption drops a pending zoom and a quick tap, contact cancella
     assert.equal(frame.scale, 1);
     assert.deepEqual(frame.pressed, []);
     left.move(210);
-    const steady = finger(1, 170), skill = finger(3, 730);
+    const steady = finger(1, 170),
+      skill = finger(3, 730);
     steady.move(270);
     skill.cancel();
     assert.equal(pad.read().x, 1);
@@ -219,9 +235,13 @@ test('trace admission bounds playback and rejects an invalid contact sequence', 
     const trace = finish();
     const [begin, end] = trace.steps;
     for (const steps of [
-      [end], [begin, begin], [begin, { ...end, pointerId: 4 }], [{ ...begin, pointerId: -1 }],
+      [end],
+      [begin, begin],
+      [begin, { ...end, pointerId: 4 }],
+      [{ ...begin, pointerId: -1 }],
       Array.from({ length: 33 }, (_, id) => ({ ...begin, id, pointerId: id }))
-    ]) assert.throws(() => replayPlayTouchTrace({ ...trace, steps }));
+    ])
+      assert.throws(() => replayPlayTouchTrace({ ...trace, steps }));
     assert.throws(() => replayPlayTouchTrace({ ...trace, settings: { radius: 0 } }));
     assert.throws(() => replayPlayTouchTrace({ ...trace, steps: Array(65537).fill({ kind: 'read' }) }));
   }));

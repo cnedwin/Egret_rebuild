@@ -145,10 +145,15 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
     let pad, finish;
     globalThis.__egretFloatingStickFixture = {
       startPad() {
-        pad = game.scope.use(createPlayTouchPad(game.browser.pointer, {
-          radius: 48, deadZone: 8, handoff: 16, pinch: true,
-          pick: (x, y) => x < 340 ? 'stick' : y < 255 ? 'field' : { button: 'skill' }
-        }));
+        pad = game.scope.use(
+          createPlayTouchPad(game.browser.pointer, {
+            radius: 48,
+            deadZone: 8,
+            handoff: 16,
+            pinch: true,
+            pick: (x, y) => (x < 340 ? 'stick' : y < 255 ? 'field' : { button: 'skill' })
+          })
+        );
         finish = pad.record();
       },
       readPad: () => pad.read(),
@@ -484,7 +489,9 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
       samples.push(frame);
       return frame;
     };
-    const first = finger(71, start), replacement = finger(72, second), action = finger(73, skill);
+    const first = finger(71, start),
+      replacement = finger(72, second),
+      action = finger(73, skill);
     await touch('touchStart', first);
     await touch('touchStart', first, replacement);
     const drag = shifted(replacement, -40, 0);
@@ -504,7 +511,9 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
     assert.deepEqual(resumed.held, []);
     assert.deepEqual(resumed.pressed, []);
     await touch('touchEnd');
-    const left = finger(81, second), right = finger(82, outside), spread = shifted(right, 32, 0);
+    const left = finger(81, second),
+      right = finger(82, outside),
+      spread = shifted(right, 32, 0);
     await touch('touchStart', left);
     await touch('touchStart', left, right);
     await touch('touchMove', left, spread);

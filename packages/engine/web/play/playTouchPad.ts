@@ -47,8 +47,10 @@ type TouchStep = {
   readonly role?: PlayTouchRole;
   readonly reason?: PointerCancelReason;
 };
-export type PlayTouchStep = TouchStep | { readonly kind: 'loading'; readonly value: boolean } |
-  { readonly kind: 'reset' | 'read' };
+export type PlayTouchStep =
+  | TouchStep
+  | { readonly kind: 'loading'; readonly value: boolean }
+  | { readonly kind: 'reset' | 'read' };
 
 export interface PlayTouchTrace {
   readonly version: 1;
@@ -84,20 +86,36 @@ const maxSteps = 65536;
 const noButtons: readonly string[] = Object.freeze([]);
 const neutral = Object.freeze({ x: 0, y: 0, scale: 1, held: noButtons, pressed: noButtons });
 const cancelledTogether = new Set<PointerCancelReason>([
-  'blur', 'hidden', 'pagehide', 'viewport', 'suspended', 'dispose', 'error'
+  'blur',
+  'hidden',
+  'pagehide',
+  'viewport',
+  'suspended',
+  'dispose',
+  'error'
 ]);
-const validRole = (role: PlayTouchRole) => role === 'stick' || role === 'field' ||
+const validRole = (role: PlayTouchRole) =>
+  role === 'stick' ||
+  role === 'field' ||
   (typeof role?.button === 'string' && role.button.length > 0 && role.button.length <= 128);
 
 function reducer(settings: PadSettings) {
   const { radius = 48, deadZone = 8, handoff, pinch = false } = settings;
-  if (!finite(radius) || radius <= 0 || !finite(deadZone) || deadZone < 0 || typeof pinch !== 'boolean' ||
-      (handoff !== undefined && (!finite(handoff) || handoff <= 0)))
+  if (
+    !finite(radius) ||
+    radius <= 0 ||
+    !finite(deadZone) ||
+    deadZone < 0 ||
+    typeof pinch !== 'boolean' ||
+    (handoff !== undefined && (!finite(handoff) || handoff <= 0))
+  )
     throw new TypeError('Invalid touch pad distances or pinch flag');
   let owner: Finger | undefined, candidate: Finger | undefined;
   let field: Finger | undefined, pair: Finger | undefined;
-  let loading = false, scale = 1;
-  const held = new Map<number, string>(), pressed = new Map<number, string>();
+  let loading = false,
+    scale = 1;
+  const held = new Map<number, string>(),
+    pressed = new Map<number, string>();
   const idle = () => !loading && !owner && !candidate && !field && !pair && !held.size && !pressed.size && scale === 1;
   const rebase = () => {
     if (owner && (pair === owner || field === owner)) {
@@ -137,8 +155,16 @@ function reducer(settings: PadSettings) {
     }
   }
   function move(s: TouchStep): void {
-    const finger = owner?.id === s.id ? owner : candidate?.id === s.id ? candidate :
-      field?.id === s.id ? field : pair?.id === s.id ? pair : undefined;
+    const finger =
+      owner?.id === s.id
+        ? owner
+        : candidate?.id === s.id
+          ? candidate
+          : field?.id === s.id
+            ? field
+            : pair?.id === s.id
+              ? pair
+              : undefined;
     if (!finger) return;
     const previous = pair && field ? distance(pair, field) : 0;
     finger.x = s.x;
@@ -202,9 +228,16 @@ function reducer(settings: PadSettings) {
         clear(false);
         loading = false;
         break;
-      case 'begin': begin(s); break;
-      case 'move': move(s); break;
-      case 'end': case 'cancel': finish(s); break;
+      case 'begin':
+        begin(s);
+        break;
+      case 'move':
+        move(s);
+        break;
+      case 'end':
+      case 'cancel':
+        finish(s);
+        break;
     }
   }
   return { apply, read, idle };
@@ -215,7 +248,10 @@ export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOpti
   const { pick, radius, deadZone, handoff, pinch } = options;
   if (typeof pick !== 'function') throw new TypeError('A touch pad needs a pick function');
   const settings = Object.freeze({
-    radius: radius ?? 48, deadZone: deadZone ?? 8, ...(handoff === undefined ? {} : { handoff }), pinch: pinch ?? false
+    radius: radius ?? 48,
+    deadZone: deadZone ?? 8,
+    ...(handoff === undefined ? {} : { handoff }),
+    pinch: pinch ?? false
   });
   const state = reducer(settings);
   let disposed = false;
@@ -231,14 +267,20 @@ export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOpti
     if (disposed || session.pointerType !== 'touch') return;
     const role = kind === 'begin' ? pick(x, y) : undefined;
     if (kind === 'begin') {
-      if (disposed || role === undefined || !validRole(role) || !input.contacts.some(c => c.session === session)) return;
+      if (disposed || role === undefined || !validRole(role) || !input.contacts.some(c => c.session === session))
+        return;
       admitted.add(session.id);
     } else {
       if (!admitted.has(session.id)) return;
       if (kind !== 'move') admitted.delete(session.id);
     }
     send({
-      kind, id: session.id, pointerId: session.pointerId, x, y, time,
+      kind,
+      id: session.id,
+      pointerId: session.pointerId,
+      x,
+      y,
+      time,
       ...(role === undefined ? {} : { role: typeof role === 'object' ? { button: role.button } : role }),
       ...(reason === undefined ? {} : { reason })
     });
@@ -284,8 +326,15 @@ export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOpti
 
 /** Reproduce reads, including the timing of button and zoom consumption, without dispatching native events. */
 export function replayPlayTouchTrace(trace: PlayTouchTrace): readonly PlayTouchFrame[] {
-  if (trace?.version !== 1 || !trace.settings || typeof trace.settings !== 'object' || Array.isArray(trace.settings) ||
-      typeof trace.truncated !== 'boolean' || !Array.isArray(trace.steps) || trace.steps.length > maxSteps)
+  if (
+    trace?.version !== 1 ||
+    !trace.settings ||
+    typeof trace.settings !== 'object' ||
+    Array.isArray(trace.settings) ||
+    typeof trace.truncated !== 'boolean' ||
+    !Array.isArray(trace.steps) ||
+    trace.steps.length > maxSteps
+  )
     throw new TypeError('Invalid touch trace');
   const state = reducer(trace.settings);
   const frames: PlayTouchFrame[] = [];
@@ -299,15 +348,29 @@ export function replayPlayTouchTrace(trace: PlayTouchTrace): readonly PlayTouchF
     if (step?.kind === 'loading') {
       if (typeof step.value !== 'boolean') throw new TypeError('Invalid loading step');
     } else if (step?.kind !== 'reset') {
-      if (!step || !('id' in step) || !['begin', 'move', 'end', 'cancel'].includes(step.kind) ||
-          !Number.isSafeInteger(step.id) || !Number.isSafeInteger(step.pointerId) ||
-          step.pointerId === -1 || step.pointerId < -2147483648 ||
-          !finite(step.time) || step.time < 0 || !finite(step.x) || !finite(step.y))
+      if (
+        !step ||
+        !('id' in step) ||
+        !['begin', 'move', 'end', 'cancel'].includes(step.kind) ||
+        !Number.isSafeInteger(step.id) ||
+        !Number.isSafeInteger(step.pointerId) ||
+        step.pointerId === -1 ||
+        step.pointerId < -2147483648 ||
+        !finite(step.time) ||
+        step.time < 0 ||
+        !finite(step.x) ||
+        !finite(step.y)
+      )
         throw new TypeError('Invalid touch trace step');
       if (step.kind === 'begin') {
         // The public router admits at most 32 concurrent contacts and never reuses logical IDs.
-        if (step.role === undefined || !validRole(step.role) || active.size >= 32 ||
-            step.id <= lastId || active.has(step.pointerId))
+        if (
+          step.role === undefined ||
+          !validRole(step.role) ||
+          active.size >= 32 ||
+          step.id <= lastId ||
+          active.has(step.pointerId)
+        )
           throw new TypeError('Invalid touch trace start');
         lastId = step.id;
         active.set(step.pointerId, step.id);
