@@ -182,13 +182,11 @@ export function ProjectHub({
           </div>
         </header>
 
-        {firstRun && (
-          <ServicesCard
-            rows={services}
-            onOpen={onOpenAi}
-            testId="hub-services"
-            intro="Wing 在这台电脑上找到的写游戏的 AI 和生成服务。缺少的服务不影响开始，只会让对应的内容简单一些。"
-          />
+        {firstRun && services && (
+          <div className="hub-note" style={{ marginTop: -4 }}>
+            已检测本机 AI 与生成服务（{services.filter(r => r.state === 'ok').length}/{services.length}{' '}
+            项就绪，详情见下方「AI 与生成服务」卡片，缺少的服务不影响直接开玩或克隆模板）。
+          </div>
         )}
 
         <section className="hub-section" data-testid="hub-my-projects">
@@ -350,11 +348,20 @@ export function ProjectHub({
           />
         </section>
 
-        {!firstRun && services && (
-          <details className="hub-section hub-folders">
-            <summary>AI 与生成服务</summary>
-            <ServicesCard rows={services} onOpen={onOpenAi} testId="hub-services" />
-          </details>
+        {firstRun ? (
+          <ServicesCard
+            rows={services}
+            onOpen={onOpenAi}
+            testId="hub-services"
+            intro="Wing 在这台电脑上找到的写游戏的 AI 和生成服务。缺少的服务不影响开始，只会让对应的内容简单一些。"
+          />
+        ) : (
+          services && (
+            <details className="hub-section hub-folders">
+              <summary>AI 与生成服务</summary>
+              <ServicesCard rows={services} onOpen={onOpenAi} testId="hub-services" />
+            </details>
+          )
         )}
 
         <details className="hub-section hub-folders" data-testid="hub-folders">

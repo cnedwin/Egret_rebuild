@@ -90,8 +90,29 @@ export function parseSpineAtlasText(atlasText) {
   }
   return {
     pageFile: pages[0]?.pageFile || '',
+    pages: pages.map(p => p.pageFile),
     regions: mergedRegions
   };
+}
+
+function unrotateCw90Rgba(srcRgba, srcW, srcH) {
+  // Reverses TexturePacker's 90-degree clockwise packing rotation back to upright (dstW = srcH, dstH = srcW).
+  const dstW = srcH;
+  const dstH = srcW;
+  const out = Buffer.alloc(dstW * dstH * 4);
+  for (let dy = 0; dy < dstH; dy++) {
+    const sx = dstH - 1 - dy;
+    for (let dx = 0; dx < dstW; dx++) {
+      const sy = dx;
+      const srcOff = (sy * srcW + sx) * 4;
+      const dstOff = (dy * dstW + dx) * 4;
+      out[dstOff] = srcRgba[srcOff];
+      out[dstOff + 1] = srcRgba[srcOff + 1];
+      out[dstOff + 2] = srcRgba[srcOff + 2];
+      out[dstOff + 3] = srcRgba[srcOff + 3];
+    }
+  }
+  return out;
 }
 
 // The hero a game asks to animate is rigged by MotionForge; see spine-character.mjs.
@@ -135,8 +156,10 @@ export function importLocalDroppedAssets({
 
   function upsertSlot({ id, label, kind, url, previewUrl = null, spineMeta = null, animated = false }) {
     const existingIdx = (slotsDoc.slots || []).findIndex(s => s.id === id);
+    const prev = existingIdx >= 0 ? slotsDoc.slots[existingIdx] : null;
     const nextSlot = {
-      ...(existingIdx >= 0 ? slotsDoc.slots[existingIdx] : { id, label, kind, prompt: `本地导入资产: ${label}` }),
+      ...(prev ? prev : { id, label, kind, prompt: `本地导入资产: ${label}` }),
+      ...(kind ? { kind } : {}),
       url,
       previewUrl: previewUrl || url,
       animated: Boolean(animated),
@@ -152,31 +175,58 @@ export function importLocalDroppedAssets({
     return nextSlot;
   }
 
-  // CASE 1: Spine Skeletal Bundle (`*.atlas` + `*.json` + `*.png`)
+  // CASE 1: Spine Skeletal Bundle (`*.atlas` + `*.json` + `*.png` [single or multi-page])
   if (byExt.atlas.length > 0 && byExt.json.length > 0 && byExt.images.length > 0) {
     const atlasFileObj = byExt.atlas[0];
     const jsonFileObj = byExt.json[0];
-    const imgFileObj = byExt.images[0];
     const stem = sanitizeFileStem(jsonFileObj.name.replace(/\.spine\.json$/i, ''));
 
-    const savedPngName = `${stem}-${stamp}.png`;
     const savedAtlasName = `${stem}-${stamp}.atlas`;
     const savedSpineName = `${stem}-${stamp}.spine.json`;
 
-    const imgBuf = decodeIncomingFileBuffer(imgFileObj);
     const atlasText = decodeIncomingFileBuffer(atlasFileObj).toString('utf8');
     const rawSpineJson = JSON.parse(decodeIncomingFileBuffer(jsonFileObj).toString('utf8'));
     const parsedAtlas = parseSpineAtlasText(atlasText);
 
-    fs.writeFileSync(path.join(assetsDir, savedPngName), imgBuf);
+    const declaredPages = parsedAtlas.pages?.length ? parsedAtlas.pages : [byExt.images[0].name];
+    const unusedImages = [...byExt.images];
+    const pageUrls = {};
+    let primaryTexUrl = '';
+
+    declaredPages.forEach((rawPageName, pageIdx) => {
+      const wantBase = path.basename(String(rawPageName)).toLowerCase();
+      let matchIdx = unusedImages.findIndex(img => path.basename(img.name).toLowerCase() === wantBase);
+      if (matchIdx < 0 && unusedImages.length > 0) matchIdx = 0;
+      const imgObj = matchIdx >= 0 ? unusedImages.splice(matchIdx, 1)[0] : byExt.images[0];
+      const ext = path.extname(imgObj.name).toLowerCase() || '.png';
+      const savedPageName =
+        declaredPages.length === 1 && ext === '.png' ? `${stem}-${stamp}.png` : `${stem}-p${pageIdx}-${stamp}${ext}`;
+      fs.writeFileSync(path.join(assetsDir, savedPageName), decodeIncomingFileBuffer(imgObj));
+      const pageUrl = `/games-live/${projectId}/assets/${savedPageName}`;
+      if (!primaryTexUrl) primaryTexUrl = pageUrl;
+      pageUrls[rawPageName] = pageUrl;
+      pageUrls[path.basename(String(rawPageName))] = pageUrl;
+    });
+
+    // Save any extra images dropped alongside the atlas so nothing is lost.
+    unusedImages.forEach((imgObj, extraIdx) => {
+      const ext = path.extname(imgObj.name).toLowerCase() || '.png';
+      const savedExtraName = `${stem}-extra${extraIdx}-${stamp}${ext}`;
+      fs.writeFileSync(path.join(assetsDir, savedExtraName), decodeIncomingFileBuffer(imgObj));
+      const extraUrl = `/games-live/${projectId}/assets/${savedExtraName}`;
+      pageUrls[imgObj.name] = extraUrl;
+      pageUrls[path.basename(imgObj.name)] = extraUrl;
+    });
+
     fs.writeFileSync(path.join(assetsDir, savedAtlasName), atlasText, 'utf8');
 
-    const texUrl = `/games-live/${projectId}/assets/${savedPngName}`;
+    const texUrl = primaryTexUrl;
     const atlasUrl = `/games-live/${projectId}/assets/${savedAtlasName}`;
     const spineUrl = `/games-live/${projectId}/assets/${savedSpineName}`;
 
     rawSpineJson._wingSpineMeta = {
       textureUrl: texUrl,
+      pageUrls,
       atlasUrl,
       previewUrl: texUrl,
       regions: parsedAtlas.regions
@@ -211,13 +261,17 @@ export function importLocalDroppedAssets({
       const entries = Array.isArray(framesDict)
         ? framesDict.map((f, idx) => [`f${idx}`, f])
         : Object.entries(framesDict);
-      entries.slice(0, 12).forEach(([k, f], idx) => {
+      entries.slice(0, 256).forEach(([_k, f], idx) => {
         const rect = f.frame || f;
-        const fw = Number(rect.w || rect.width || 64);
-        const fh = Number(rect.h || rect.height || 64);
+        const fw = Math.max(1, Number(rect.w || rect.width || 64));
+        const fh = Math.max(1, Number(rect.h || rect.height || 64));
         const fx = Number(rect.x || 0);
         const fy = Number(rect.y || 0);
-        const subRgba = cropRgba(decoded.rgba, decoded.width, decoded.height, fx, fy, fw, fh);
+        const isRotated = f.rotated === true || f.rotated === 90 || rect.rotated === true || rect.rotated === 90;
+        const packedW = isRotated ? fh : fw;
+        const packedH = isRotated ? fw : fh;
+        const rawSub = cropRgba(decoded.rgba, decoded.width, decoded.height, fx, fy, packedW, packedH);
+        const subRgba = isRotated ? unrotateCw90Rgba(rawSub, packedW, packedH) : rawSub;
         const subName = `${stem}-f${idx}-${stamp}.png`;
         fs.writeFileSync(path.join(assetsDir, subName), encodeRgbaToPng(fw, fh, subRgba));
         frameUrls.push(`/games-live/${projectId}/assets/${subName}`);
@@ -320,7 +374,7 @@ export function importLocalDroppedAssets({
     const slot = upsertSlot({
       id: slotId,
       label: `${isBgm ? '🎵 背景音乐' : '🔊 音效'} · ${stem}`,
-      kind: 'audio',
+      kind: isBgm ? 'audio_bgm' : 'audio_sfx',
       url: `/games-live/${projectId}/assets/${fname}`
     });
     importedItems.push({ type: 'audio', slot });

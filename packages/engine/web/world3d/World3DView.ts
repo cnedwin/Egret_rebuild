@@ -8,6 +8,7 @@ import type { Scope } from '@egret/runtime';
 import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { ParticleEmitter3D } from '../../rendering/world3d/Particles3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';
@@ -219,7 +220,8 @@ export class World3DView implements Disposable {
       this.controls?.update(deltaSeconds);
       if (options.updateParticles ?? true) {
         this.scene.traverse(object => {
-          if (object instanceof ParticleEmitter3D && object.visible) object.update(deltaSeconds);
+          if ((object instanceof ParticleEmitter3D || object instanceof GpuParticles3D) && object.visible)
+            object.update(deltaSeconds);
         });
       }
       if (this.#disposed || this.paused) {

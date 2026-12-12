@@ -149,17 +149,18 @@ const KINDS = {
   }
 };
 const SYNONYMS = [
-  [/^(idle|stand|wait|rest)/, 'idle'],
-  [/^(move|run|walk|dash|sprint)/, 'move'],
-  [/^(attack|slash|strike|skill|action|shoot|cast|hit_out)/, 'attack'],
-  [/^(hit|hurt|damage|stagger)/, 'hit'],
-  [/^(jump|leap|hop)/, 'jump'],
-  [/^(die|death|dead|defeat|faint)/, 'die'],
-  [/^(cheer|victory|win|celebrate)/, 'cheer']
+  [/^(idle|stand|wait|rest)/i, 'idle'],
+  [/^(move|run|walk|dash|sprint)/i, 'move'],
+  [/^(attack|slash|strike|skill|action|shoot|cast|hit_out)/i, 'attack'],
+  [/^(hit|hurt|damage|stagger)/i, 'hit'],
+  [/^(jump|leap|hop)/i, 'jump'],
+  [/^(die|death|dead|defeat|faint)/i, 'die'],
+  [/^(cheer|victory|win|celebrate)/i, 'cheer']
 ];
 /** The clip for a name the game uses: its own kind when the name says one, a gesture otherwise. */
 export function wingClip(name) {
-  const kind = SYNONYMS.find(([pattern]) => pattern.test(name))?.[1] ?? 'gesture';
+  const clean = String(name ?? '').trim();
+  const kind = SYNONYMS.find(([pattern]) => pattern.test(clean))?.[1] ?? 'gesture';
   return { name, ...structuredClone(KINDS[kind]) };
 }
 
