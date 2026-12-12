@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Wing 1.0.5 with Egret Engine 7.2.4",
+    "body": "All twelve built-in projects use the verified 7.2.4 Studio runtime and matching declarations. Existing projects keep their selected engine."
+  },
+  "zh": {
+    "title": "Wing 1.0.5 内置白鹭引擎 7.2.4",
+    "body": "12 个内置项目使用核验过的 7.2.4 Studio 运行时和相应类型声明。已有项目保留原有引擎选择。"
+  }
+}

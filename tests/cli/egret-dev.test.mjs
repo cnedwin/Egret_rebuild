@@ -21,7 +21,7 @@ const game = `<!doctype html><meta charset="utf-8"><canvas width="320" height="2
 <script type="module" src="game.mjs"></script>`;
 const script = `
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
-const state={ticks:0,frames:0,keys:0,taps:0,held:false,seen:false,privatePath:'C:/private/secret'};
+const state={initialTime:performance.now(),initialDate:Date.now(),ticks:0,frames:0,keys:0,taps:0,held:false,seen:false,privatePath:'C:/private/secret'};
 window.egretGame={ready:true,state};
 addEventListener('keydown',e=>{state.keys++;state.held=true});
 addEventListener('keyup',()=>state.held=false);
@@ -145,6 +145,8 @@ test('one JSONL session freezes time, plays, inspects, captures, reloads, resets
   ]);
   assert.equal(rows.length, 13);
   for (const r of rows) assert.equal(r.ok, true, JSON.stringify(r).slice(0, 180));
+  assert.equal(rows[0].state.initialTime, 0);
+  assert.equal(rows[0].state.initialDate, Date.UTC(2020, 0, 1, 0, 0, 1));
   assert.equal(rows[0].state.ticks, 0);
   assert.equal(rows[2].state.ticks, 10);
   assert.ok(rows[2].state.frames > 0);

@@ -309,9 +309,9 @@ export function stagePlace(box, width, height, x, y) {
  * The host deadline, network, audio and device events remain real. Never skip intermediate callbacks with fastForward.
  */
 export async function installGameClock(tab) {
-  const start = Date.UTC(2020, 0, 1);
-  await tab.clock.install({ time: new Date(start) });
-  await tab.clock.pauseAt(new Date(start + 1000));
+  // pauseAt installs a paused clock on a fresh context. A separate install lets
+  // command latency change performance.now() and the first RAF after a reload.
+  await tab.clock.pauseAt(new Date(Date.UTC(2020, 0, 1, 0, 0, 1)));
 }
 
 export function advanceSeconds(seconds) {

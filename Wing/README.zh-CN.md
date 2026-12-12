@@ -1,7 +1,7 @@
 # 🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏创作剧场
 
 > **羽翼为形，连接为意 · 墨色为骨，青色为心**  
-> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.2.3 · `egret2d` & `egret3d` World3D）**。
+> 面向个人创作者、独立工作室与商业团队的跨平台（Windows / macOS / Web）AI-Native All-in-One 游戏创作平台，深度驱动 **白鹭引擎 7（Egret Engine 7.2.4 · `egret2d` & `egret3d` World3D）**。
 
 Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；右边是**副导演台**，放着副导演的建议、游戏体检、手感与配表、美术与音效和记忆；副导演台下方是**导播台**，创作者在这里说要改什么。
 
@@ -121,7 +121,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 生成带版本号的 x64 安装包，内置 Node.js。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
-- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.0.4。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。若更新要求更换 Node.js 主版本，请使用完整安装包。
+- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.0.5。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。若更新要求更换 Node.js 主版本，请使用完整安装包。
 
 ### 7. 🧠 实时因果舞台 · 四层活体记忆 · 13 大 BYOK 模型与本地 CLI
 - **因果舞台**：暂停点选舞台对象局部精修、15 秒快照回溯、`0ms` 手感滑块实时同步（含局域网扫码手机试玩）、`⚖️ 双版同屏对比` 同种子重放。
@@ -132,13 +132,13 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 
 ## 快速启动
 
-Wing 1.0.4 为 12 款离线模板内置白鹭引擎 7.2.3。导入素材时可保留 Spine 多页图集和 TexturePacker 旋转帧。竖屏游戏里点击界面按钮时，触摸不会再传给下方的游戏场景。打开《霞渡放鸢》可查看新版赛车和八位车手，打开《冰下还声》可体验更新后的湖面和角色。已有工程保留原来的引擎选择。
+Wing 1.0.5 的 12 款离线模板、预览和导出均使用白鹭引擎 7.2.4。新建项目可使用触控回放、World3D 分区加载和角色分层动作。已有项目保留原来的引擎选择。
 
 从源码仓库启动 `egret-wing-mcp` 时，可设置 `EGS_BIN` 和 `EGS_WORKSPACE` 启用九个 [EGS 联调工具](../GameServer/docs/agent-workflow.zh-CN.md)。前者指向单独构建的 EGS 可执行文件，后者指向已创建的私有工作目录，两者都使用真实绝对路径。此功能只在已配置的 stdio 会话中启用。Wing 安装包不包含 EGS。
 
-使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.0.4` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.0.4`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
+使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.0.5` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.0.5`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-1.0.4-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.0.4 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.4) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.3)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.0.5-x64.exe` 和 `SHA256SUMS.txt`。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.0.5 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) · [上一版](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.4)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
@@ -163,7 +163,7 @@ npm test
 
 # 4. 打包免 Node 环境 Windows 独立单文件安装程序 (.exe)
 npm run build:desktop
-# 输出产物: release/EgretWing-Setup-1.0.4-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
+# 输出产物: release/EgretWing-Setup-1.0.5-x64.exe 与 release/EgretWing-win-x64/EgretWing.exe
 ```
 
 Wing 使用与引擎相同的工具链：Node.js 26.7.0，类型检查用 TypeScript 7.0.2。TypeScript 7 不再提供逐个文件的转译接口，所以服务端用 sucrase 3.35.1 去掉游戏模块里的类型，保留原有的注释和排版；再用与引擎相同版本的 acorn 8.19.0 读取剩下的 JavaScript，检查语法并识别 import。`npm run build:desktop` 只接受这个版本的 Node，因为安装包会把执行构建的 Node 作为运行时一起打包。

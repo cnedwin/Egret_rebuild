@@ -2,25 +2,36 @@
 
 [English](../../en/docs/release-archives.md) | 简体中文
 
-白鹭引擎 7.2.3 修复了滚动条滑块拖动、相机多点触控和粒子计时。[7.2.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3) · [标签对应源码](https://github.com/cnedwin/Egret_rebuild/commit/93a54abf3f71eff4d2aaa33be1959139d93105f6)
+白鹭引擎 7.2.4 改进了触控、资源调度、角色表现和自动验收。[7.2.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) · [标签对应源码](https://github.com/cnedwin/Egret_rebuild/commit/cd18d281cc5167af27f341c060a6b001edb7a5da)
 
-下表固定到 7.2.3 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/Wing/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.2.4 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/Wing/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
-发行版包含 17 件附件。GitHub Packages 浏览器合集已在空工程通过安装检查。七个公共 npm 包的发布和安装情况见下方运行记录。[发行构建](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007663400) · [GitHub Packages 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007882645) · [公共 npm 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007887171)
+发行版包含 17 件附件。GitHub Packages 浏览器合集已在空工程通过安装检查。七个公共 npm 包的发布和安装情况见下方运行记录。[发行构建](https://github.com/cnedwin/Egret_rebuild/actions/runs/49016387706) · [GitHub Packages 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49016540011) · [公共 npm 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49016543068)
 
 | 开发方式 | 下载 |
 | --- | --- |
-| 从可编辑的 2D 游戏开始 | [入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-first-game.zip) |
-| 给已有网页加入引擎 | [浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-browser.zip)。2D 可选 [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret2d.js) 或 [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret2d.mjs)，包含 World3D 的版本可选 [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret3d.js) 或 [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret3d.mjs)。 |
-| 在现有 npm 工程中导入模块 | 按发行版使用归档：[`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-engine-7.2.3.tgz)、[`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-contracts-7.2.3.tgz)、[`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-runtime-7.2.3.tgz)、[`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-project-7.2.3.tgz)、[`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-spine-7.2.3.tgz) |
+| 从可编辑的 2D 游戏开始 | [入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip) |
+| 给已有网页加入引擎 | [浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-browser.zip)。2D 可选 [`egret2d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret2d.js) 或 [`egret2d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret2d.mjs)，包含 World3D 的版本可选 [`egret3d.js`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret3d.js) 或 [`egret3d.mjs`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret3d.mjs)。 |
+| 在现有 npm 工程中导入模块 | 按发行版使用归档：[`@egret/engine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-engine-7.2.4.tgz)、[`@egret/contracts`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-contracts-7.2.4.tgz)、[`@egret/runtime`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-runtime-7.2.4.tgz)、[`@egret/project`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-project-7.2.4.tgz)、[`@egret/spine`](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-spine-7.2.4.tgz) |
 
-[发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/release.json)记录源提交、文件大小及 SHA-256。下载浏览器单文件后，请放在游戏自己的站点或目录中提供给页面；分发游戏时一并保留浏览器归档里的许可声明。
+[发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/release.json)记录源提交、文件大小及 SHA-256。下载浏览器单文件后，请放在游戏自己的站点或目录中提供给页面；分发游戏时一并保留浏览器归档里的许可声明。
 
-此前的稳定版 [7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2)、[7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1)、[7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0)、[7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8)、[7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7)、[7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)、[7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)、[7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)、[7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) 和更早的 [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) 保留下载。此前的候选版 [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3) 仍可下载，也可以用准确版本号从 npm 安装。
+此前的稳定版 [7.2.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3)、[7.2.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.2)、[7.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.1)、[7.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.0)、[7.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.8)、[7.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.7)、[7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)、[7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5)、[7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)、[7.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.3) 和更早的 [7.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.2) 保留下载。此前的候选版 [7.0.1-rc.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.1-rc.3) 仍可下载，也可以用准确版本号从 npm 安装。
 
 GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发行下载返回 404。研究历史版本请使用 [7.0.1-rc.2 的源码](https://github.com/cnedwin/Egret_rebuild/tree/859bd0eecdc039ffc34e89c55d5de0986bafb67c)、[0.1.0-preview.1 的源码](https://github.com/cnedwin/Egret_rebuild/tree/51b122555503533a4064736e7cbad4934db70862) 和 [7.0.1-rc.1 浏览器构建记录](https://github.com/cnedwin/Egret_rebuild/pull/367)。
 
+## 7.2.4 更新内容
+
+- Play 允许换手和缩放后继续拖动。加载期间可保留摇杆方向，录制触点后可逐帧重放。
+- World3D 沿移动方向预取资源，延迟重试，可选本地备用模型。帧时间记录能关联 HUD 重建量、渲染批次和可用的 GPU 计时。
+- 接触阴影支持实例绘制。材质预设覆盖皮肤、发片、衣料和湿地面。动画支持分层、关键时刻计数、骨骼挂点和足底 IK。
+- 验收脚本能检查资源失败后的重试、截图差异、真实帧间隔和同一页面的 JavaScript 堆增长。
+
 ## 7.2.3 更新内容
+
+白鹭引擎 7.2.3 修复了滚动条滑块拖动、相机多点触控和粒子计时。[7.2.3 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3) · [标签对应源码](https://github.com/cnedwin/Egret_rebuild/commit/93a54abf3f71eff4d2aaa33be1959139d93105f6)
+
+发行版包含 17 件附件。GitHub Packages 浏览器合集已在空工程通过安装检查。七个公共 npm 包的发布和安装情况见下方运行记录。[发行构建](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007663400) · [GitHub Packages 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007882645) · [公共 npm 安装验证](https://github.com/cnedwin/Egret_rebuild/actions/runs/49007887171)
 
 - 滚动条滑块按轨道的局部坐标移动，适用于缩放或旋转后的轨道。
 - 轨道控制在超过两个触点时忽略移动，销毁时恢复原有触摸设置。
@@ -110,7 +121,7 @@ RSDK 1.0.5、Egret Migrate 1.0.4 和 Egret Wing 0.9 也由 7.2.1 的同一源提
 
 ## 运行与修改入门示例
 
-1. 把[入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-first-game.zip)解压到新目录。它的 `package.json` 已固定同版引擎归档和 esbuild 0.28.2。
+1. 把[入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip)解压到新目录。它的 `package.json` 已固定同版引擎归档和 esbuild 0.28.2。
 2. 使用 Node.js 26.7.0 和 npm，运行 `npm install`，再运行 `npm start`。打开 `http://127.0.0.1:8000`，点击橙色方块或按空格，每次移动 32 个舞台单位。
 3. 将 `main.mjs` 中的 `STEP` 从 `32` 改为 `64`，保存并刷新页面。方块每次移动的距离会翻倍。在终端按 Ctrl+C 停止本地服务器。
 
@@ -128,14 +139,14 @@ npm install @egret/engine
 同样的包也可以按归档地址从 GitHub Releases 安装，白鹭自己的包不经过注册表：
 
 ```sh
-npm install https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.3/egret-engine-7.2.3.tgz
+npm install https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-engine-7.2.4.tgz
 ```
 
 npm 会从同一发行版取得 `@egret/contracts` 和 `@egret/runtime`。需要工程格式或 Spine 时，用上表相应的 `.tgz` 地址运行 `npm install`。
 
 ## 通过 npm 使用已构建的浏览器脚本
 
-五个模块包按功能提供导入入口。另外两个 npm 包分发与各自版本对应的 GitHub 浏览器脚本，适合单文件部署。需要 7.2.3 时，可直接下载上表的 GitHub 浏览器包。
+五个模块包按功能提供导入入口。另外两个 npm 包分发与各自版本对应的 GitHub 浏览器脚本，适合单文件部署。需要 7.2.4 时，可直接下载上表的 GitHub 浏览器包。
 
 | 游戏需要 | 安装 | 模块入口 | 可直接部署的脚本 |
 | --- | --- | --- | --- |
@@ -150,7 +161,7 @@ npm 会从同一发行版取得 `@egret/contracts` 和 `@egret/runtime`。需要
 
 ```sh
 npm login --scope=@cnedwin --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install --save-exact @cnedwin/egret-browser@7.2.3
+npm install --save-exact @cnedwin/egret-browser@7.2.4
 ```
 
 从 GitHub 下载公开 npm 包也需要登录。请在密码提示处输入具有 `read:packages` 权限的个人访问令牌（classic），账号须有该包的访问权限。从 `@cnedwin/egret-browser` 或其 `/2d` 入口导入 `play`，从 `@cnedwin/egret-browser/3d` 导入 `play3d`。直接编写 HTML 时，从包中复制一个传统脚本即可。[GitHub Packages 安装与浏览器示例](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/github-browser-distribution/README.zh-CN.md)
@@ -175,9 +186,9 @@ EGS 使用 `egs-v<version>` 和 `egs-release.json`。工作流校验 `@egret/egs
 
 十二个包都要在 npm 已有的[受信任发布者](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)配置中同时开启 **Allow npm dist-tag** 和 **Allow npm publish**。仓库为 `cnedwin/Egret_rebuild`，工作流为 `npm-publish.yml`，环境为 `npm`。标签同步作业校验并使用 npm CLI 11.21.0，通过 OIDC 写入标签，无需保存 npm 令牌或改动工程的 Node 版本。
 
-工作流在发布前检查标签。正式版发布到 `latest`，完整性和安装检查通过后，补齐缺失或落后的 `next`，保留更高版本的预览。例如发布 7.2.3 时，已指向 7.3.0-rc.1 的 `next` 保持不变。预发行版只发布到 `next`，版本必须高于 `latest`，且不能低于已有的预览版。四个产品独立比较版本。发行版本过旧、标签无法读取或读回校验失败时，作业会报错。
+工作流在发布前检查标签。正式版发布到 `latest`，完整性和安装检查通过后，补齐缺失或落后的 `next`，保留更高版本的预览。例如发布 7.2.4 时，已指向 7.3.0-rc.1 的 `next` 保持不变。预发行版只发布到 `next`，版本必须高于 `latest`，且不能低于已有的预览版。四个产品独立比较版本。发行版本过旧、标签无法读取或读回校验失败时，作业会报错。
 
-只读检查可运行 `node tools/check-npm-next.mjs --plan v7.2.3`，也可传入以 `rsdk-v`、`egs-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
+只读检查可运行 `node tools/check-npm-next.mjs --plan v7.2.4`，也可传入以 `rsdk-v`、`egs-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
 
 如果通过 npm 的暂存发布流程操作，先核对发行清单，再对每个已核验的 `npm-*.tgz` 依次运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
 

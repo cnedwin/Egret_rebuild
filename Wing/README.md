@@ -1,6 +1,6 @@
 # Egret Wing — AI-Native Game Creation Studio for Egret Engine 7
 
-> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.3 (`egret2d` & `egret3d` World3D)**.
+> Cross-platform (Windows / macOS / Web) AI-Native All-in-One game creation theater powered by **Egret Engine 7.2.4 (`egret2d` & `egret3d` World3D)**.
 
 Wing is a theater. The **stage** in the middle plays the game. On the right is the **co-director's desk**, with the co-director's suggestions, the game's health, feel and tables, art and sound, and memory. At its foot is the **director's desk**, where the creator says what to change.
 
@@ -120,19 +120,19 @@ References for the independently implemented exporter include the [Douyin guide]
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
 - **Windows installer.** `npm run build:desktop` builds a versioned x64 installer with its own Node.js runtime. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
-- **Desktop updates.** Moving from 1.0.3? Install 1.0.4 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. Use the full installer if the Node.js major version changes.
+- **Desktop updates.** Moving from 1.0.3? Install 1.0.5 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. Use the full installer if the Node.js major version changes.
 
 ---
 
 ## Quick Start
 
-Wing 1.0.4 bundles Egret Engine 7.2.3 with all 12 offline templates. The asset importer preserves multi-page Spine atlases and rotated TexturePacker frames. Tapping a portrait UI button no longer triggers the game underneath. Try the new karts and eight drivers in Kitewake or the updated lake and characters in Echoes Beneath Ice. Existing projects keep their engine selection.
+Wing 1.0.5 uses Egret Engine 7.2.4 for all 12 offline templates, previews and exports. New projects can use touch replay, World3D region streaming and layered animation. Existing projects keep their engine selection.
 
 To enable the nine [EGS tools](../GameServer/docs/agent-workflow.md), start `egret-wing-mcp` from a source checkout with `EGS_BIN` pointing to the separately built EGS binary and `EGS_WORKSPACE` to an existing private workspace. Use absolute physical paths for both. Only the configured stdio session loads these tools. The Wing installers do not bundle EGS.
 
-With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.0.4` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.0.4`. After either installation, run `npx --no-install egret-wing` to start Wing.
+With Node.js 26.7.0, run `npm install --ignore-scripts @egret/wing@1.0.5` in a local directory to install from npm. For GitHub Packages, configure `@cnedwin:registry=https://npm.pkg.github.com` and use an account with package read access, then run `npm install --ignore-scripts @cnedwin/egret-wing@1.0.5`. After either installation, run `npx --no-install egret-wing` to start Wing.
 
-On Windows x64, download `EgretWing-Setup-1.0.4-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.0.4 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.4) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.3)
+On Windows x64, download `EgretWing-Setup-1.0.5-x64.exe` and `SHA256SUMS.txt` from the release. On macOS, follow the source instructions below using the release's tagged source. [Wing 1.0.5 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) · [Previous release](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.4)
 
 From the engine checkout, enter the Wing directory. The editing service and MCP run on your computer. Local game previews run on a separate origin. Open the mobile QR panel to share a read-only preview of the selected game on your network. The source and mini-game ZIPs, the standalone HTML and the built theater carry the engine distribution notices.
 

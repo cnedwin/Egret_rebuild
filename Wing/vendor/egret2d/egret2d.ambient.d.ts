@@ -9,6 +9,8 @@ export { SFX_PRESETS, isSfxRecipe, synthesizeSfx } from '__egret_types_egret2d__
 export { MUSIC_MOODS, MUSIC_PARTS, composeMusic, musicMix } from '__egret_types_egret2d__/packages/engine/dist/web/play/playMusic.d.ts';
 export type { MusicMood, MusicOptions, MusicPart, MusicPiece } from '__egret_types_egret2d__/packages/engine/dist/web/play/playMusic.d.ts';
 export type { PlayFloatingStickOptions, PlayStickOptions, PlayTouchButtonOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playTouch.d.ts';
+export { createPlayTouchPad, replayPlayTouchTrace } from '__egret_types_egret2d__/packages/engine/dist/web/play/playTouchPad.d.ts';
+export type { PlayTouchFrame, PlayTouchPad, PlayTouchPadOptions, PlayTouchRole, PlayTouchStep, PlayTouchTrace } from '__egret_types_egret2d__/packages/engine/dist/web/play/playTouchPad.d.ts';
 export type { SfxRecipe, SfxTone, SfxWave } from '__egret_types_egret2d__/packages/engine/dist/web/play/playSfx.d.ts';
 export type { PlayViewEditOptions, PlaySelectChoice, PlaySelectOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playView.d.ts';
 }
@@ -128,6 +130,8 @@ export interface PlayOptions {
     readonly renderRetry?: BrowserGameOptions['renderRetry'];
     /** Observes CPU phases and the outcome of each actual Play browser callback without changing the loop. */
     readonly onFrameTiming?: BrowserGameOptions['onFrameTiming'];
+    /** Include shared 2D preparation counts on submitted frames. */
+    readonly measureSharedFrames?: boolean;
     /**
      * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
      * or canvas size changes. The clock and update still run on each display frame.
@@ -4802,6 +4806,8 @@ export interface BrowserGameStartupTiming {
 /** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
     readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
+    /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
+    readonly preparation?: NonNullable<BrowserGameFrameUsage['preparation']>;
 }
 export interface BrowserGameOptions {
     /** The canvas the game is drawn on. The page gives it its size on the screen. */
@@ -4845,7 +4851,7 @@ export interface BrowserGameOptions {
     readonly textWorkBudgetWhen?: () => boolean;
     /** Opt-in CPU frame timing; submitted does not mean GPU complete or presented. */
     readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
-    /** Enable the existing bounded shared WebGL2 Host phase samples (available on game.host). */
+    /** Report shared 2D preparation counts on either backend and bounded WebGL2 Host phase samples. */
     readonly measureSharedFrames?: boolean;
     /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
     readonly webgl2PageBatching?: SharedWebGL2PageBatching;
@@ -5124,6 +5130,20 @@ export interface BrowserGameFrameUsage {
     };
     /** Frames not drawn because they held more images than that, since the game began. The loop went on after each. */
     readonly refusedFrames: number;
+    /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
+    readonly preparation?: {
+        readonly cacheHits: number;
+        readonly cacheMisses: number;
+        readonly cacheMissAbsent: number;
+        readonly cacheMissTransform: number;
+        readonly cacheMissClip: number;
+        readonly cacheMissChanged: number;
+        readonly cacheMissDynamic: number;
+        readonly cacheMissBudget: number;
+        readonly rebuiltVertices: number;
+        readonly batches: number;
+        readonly reusedBatches: number;
+    };
 }
 /**
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
@@ -5150,7 +5170,7 @@ export interface GameFrameUsage {
     /** What the last frame drawn held, and the frames not drawn since the game began. */
     current(): BrowserGameFrameUsage;
     /** A frame drawn: what it held, told once when it first comes near a limit. */
-    measure(frame: SharedRenderFrame2D): void;
+    measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
     /** A frame not drawn for holding more images than a frame may: counted, and told once until a frame is drawn. */
     refuse(cause: unknown): void;
 }
@@ -7030,8 +7050,25 @@ export interface RetainedSharedBatch2D {
     joined: PackedSharedDraw2D;
     readonly bytes: number;
 }
+/** Created only for an observed frame. No command or row survives in a published sample. */
+function startMeasurement(): {
+    cacheHits: number;
+    cacheMisses: number;
+    cacheMissAbsent: number;
+    cacheMissTransform: number;
+    cacheMissClip: number;
+    cacheMissChanged: number;
+    cacheMissDynamic: number;
+    cacheMissBudget: number;
+    rebuiltVertices: number;
+    batches: number;
+    reusedBatches: number;
+};
 export class SharedPreparationRetention2D {
     #private;
+    measurement: ReturnType<typeof startMeasurement> | undefined;
+    /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
+    observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined;
     /** `maxBytes` may only lower the limit on what is kept. */
     constructor(maxBytes?: number);
     /** The logical bytes and the draws kept now. */
@@ -7046,8 +7083,9 @@ export class SharedPreparationRetention2D {
     /**
      * The kept draw that has every input of this one, if the last frame had it at this place or up to two places
      * to either side of where the draw before it was found, so that a draw or two added or removed do not part
-     * every later draw from its result. After eight draws running that were not found, only this place is
-     * looked at until one is found again: a frame in which everything changed is not searched in vain.
+     * every later draw from its result. After eight misses, retry nearby places only every sixteen misses
+     * or where a small change in the command count predicts a stationary draw. A run of moving draws
+     * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
      * A kept draw answers one draw of a frame.
      */
     find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | undefined, geometry: Geometry | undefined): RetainedSharedDraw2D | undefined;
@@ -7090,7 +7128,7 @@ export class SharedPreparationRetention2D {
     /** Keeps a batch this frame joined. The caller has asked whether there is room. */
     keepBatch(members: (PackedSharedDraw2D | undefined)[], lengths: Uint32Array<ArrayBuffer>, pages: Int32Array<ArrayBuffer>, joined: PackedSharedDraw2D): void;
     /** The batches of the frame are complete: what it kept replaces what was kept before. */
-    commitBatches(): void;
+    commitBatches(count: number): void;
 }
 export {};
 }
@@ -7338,6 +7376,20 @@ declare module '__egret_types_egret2d__/packages/engine/dist/web/webgl2/webgl2Ty
 import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedFrameUpload.d.ts';
+/** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
+interface SharedPreparationSample2D {
+    readonly cacheHits: number;
+    readonly cacheMisses: number;
+    readonly cacheMissAbsent: number;
+    readonly cacheMissTransform: number;
+    readonly cacheMissClip: number;
+    readonly cacheMissChanged: number;
+    readonly cacheMissDynamic: number;
+    readonly cacheMissBudget: number;
+    readonly rebuiltVertices: number;
+    readonly batches: number;
+    readonly reusedBatches: number;
+}
 /** Where a WebGL2 host is: new, starting, active, lost, restoring, stopped, failed, closing or closed. */
 export type WebGL2HostState = 'new' | 'starting' | 'active' | 'lost' | 'restoring' | 'stopped' | 'failed' | 'closing' | 'closed';
 /** What went wrong in a WebGL2 host. */
@@ -7488,6 +7540,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
     getSharedStatus(): SharedWebGL2HostStatus;
     /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
     getFrameDrawCalls(): number;
+    /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
+    observeSharedPreparation?(): () => SharedPreparationSample2D | undefined;
     /** Bounded CPU elapsed timings, or null when measurement is disabled. */
     getSharedFrameTiming(): SharedWebGL2FrameTiming | null;
     getSessionStatus(): SharedDeviceSessionStatus<WebGL2HostFailure>;
@@ -9362,6 +9416,83 @@ export const pointerTapActivation: typeof Shared.pointerTapActivation;
 export const semanticTapActivation: typeof Shared.semanticTapActivation;
 export const directViewActivation: typeof Shared.directViewActivation;
 export const viewTapActivation: typeof Shared.viewTapActivation;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playTouchPad.d.ts' {
+import type { PlayGame } from '__egret_types_egret2d__/packages/engine/dist/web/play/BrowserPlay.d.ts';
+import type { PointerCancelReason } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserPointerInput.d.ts';
+type TouchSource = NonNullable<PlayGame['browser']['pointer']>;
+export type PlayTouchRole = 'stick' | 'field' | {
+    readonly button: string;
+};
+interface PadSettings {
+    /** Travel from neutral to full speed, in stage units. Defaults to 48. */
+    readonly radius?: number;
+    /** Travel before the axis starts responding, in stage units. Defaults to 8. */
+    readonly deadZone?: number;
+    /** A second stick finger takes over after dragging this far. Off unless a positive distance is given. */
+    readonly handoff?: number;
+    /** Allow a field finger to pinch with an idle stick or another field finger. Off by default. */
+    readonly pinch?: boolean;
+}
+export interface PlayTouchPadOptions extends PadSettings {
+    /** Called once at touch down. Return undefined for unrelated controls, menus and excluded zones. */
+    readonly pick: (x: number, y: number) => PlayTouchRole | undefined;
+}
+export interface PlayTouchFrame {
+    /** Direction of length at most one. Positive y points down. */
+    readonly x: number;
+    readonly y: number;
+    /** Stick centre in stage coordinates, when a finger owns it. */
+    readonly origin?: {
+        readonly x: number;
+        readonly y: number;
+    };
+    /** Multiply the camera zoom by this factor once. A value of one means no change. */
+    readonly scale: number;
+    /** Button names down now, and new presses since the previous read. */
+    readonly held: readonly string[];
+    readonly pressed: readonly string[];
+}
+type TouchStep = {
+    readonly kind: 'begin' | 'move' | 'end' | 'cancel';
+    /** The logical session, independent of the device's signed, reusable pointer ID. */
+    readonly id: number;
+    readonly pointerId: number;
+    readonly time: number;
+    readonly x: number;
+    readonly y: number;
+    readonly role?: PlayTouchRole;
+    readonly reason?: PointerCancelReason;
+};
+export type PlayTouchStep = TouchStep | {
+    readonly kind: 'loading';
+    readonly value: boolean;
+} | {
+    readonly kind: 'reset' | 'read';
+};
+export interface PlayTouchTrace {
+    readonly version: 1;
+    readonly settings: PadSettings;
+    readonly steps: readonly PlayTouchStep[];
+    /** The prefix fits the requested bound. No gap is silently spliced into the trace. */
+    readonly truncated: boolean;
+}
+export interface PlayTouchPad {
+    /** Sample once per simulation step. Consumes the button edges and zoom delta. */
+    read(): PlayTouchFrame;
+    /** Retain a live stick during an automatic asset wait. No skill or camera input crosses this boundary. */
+    setLoading(value: boolean): void;
+    /** For pause, modal transitions and scene changes. Only a fresh down can take control afterward. */
+    reset(): void;
+    /** Start from idle and return a stop function. Stores at most 4096 steps by default, up to 65536. */
+    record(limit?: number): () => PlayTouchTrace;
+    dispose(): void;
+}
+/** Observe public pointer notifications. Register the result with the owning scope or call dispose. */
+export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOptions): PlayTouchPad;
+/** Reproduce reads, including the timing of button and zoom consumption, without dispatching native events. */
+export function replayPlayTouchTrace(trace: PlayTouchTrace): readonly PlayTouchFrame[];
+export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/animation/index.d.ts' {
 /** Optional owned sequence controls share the Engine clock without loading into the default entry. */

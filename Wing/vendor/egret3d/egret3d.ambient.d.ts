@@ -9,6 +9,8 @@ export { SFX_PRESETS, isSfxRecipe, synthesizeSfx } from '__egret_types_egret3d__
 export { MUSIC_MOODS, MUSIC_PARTS, composeMusic, musicMix } from '__egret_types_egret3d__/packages/engine/dist/web/play/playMusic.d.ts';
 export type { MusicMood, MusicOptions, MusicPart, MusicPiece } from '__egret_types_egret3d__/packages/engine/dist/web/play/playMusic.d.ts';
 export type { PlayFloatingStickOptions, PlayStickOptions, PlayTouchButtonOptions } from '__egret_types_egret3d__/packages/engine/dist/web/play/playTouch.d.ts';
+export { createPlayTouchPad, replayPlayTouchTrace } from '__egret_types_egret3d__/packages/engine/dist/web/play/playTouchPad.d.ts';
+export type { PlayTouchFrame, PlayTouchPad, PlayTouchPadOptions, PlayTouchRole, PlayTouchStep, PlayTouchTrace } from '__egret_types_egret3d__/packages/engine/dist/web/play/playTouchPad.d.ts';
 export type { SfxRecipe, SfxTone, SfxWave } from '__egret_types_egret3d__/packages/engine/dist/web/play/playSfx.d.ts';
 export type { PlayViewEditOptions, PlaySelectChoice, PlaySelectOptions } from '__egret_types_egret3d__/packages/engine/dist/web/play/playView.d.ts';
 }
@@ -128,6 +130,8 @@ export interface PlayOptions {
     readonly renderRetry?: BrowserGameOptions['renderRetry'];
     /** Observes CPU phases and the outcome of each actual Play browser callback without changing the loop. */
     readonly onFrameTiming?: BrowserGameOptions['onFrameTiming'];
+    /** Include shared 2D preparation counts on submitted frames. */
+    readonly measureSharedFrames?: boolean;
     /**
      * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
      * or canvas size changes. The clock and update still run on each display frame.
@@ -4802,6 +4806,8 @@ export interface BrowserGameStartupTiming {
 /** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
     readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
+    /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
+    readonly preparation?: NonNullable<BrowserGameFrameUsage['preparation']>;
 }
 export interface BrowserGameOptions {
     /** The canvas the game is drawn on. The page gives it its size on the screen. */
@@ -4845,7 +4851,7 @@ export interface BrowserGameOptions {
     readonly textWorkBudgetWhen?: () => boolean;
     /** Opt-in CPU frame timing; submitted does not mean GPU complete or presented. */
     readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
-    /** Enable the existing bounded shared WebGL2 Host phase samples (available on game.host). */
+    /** Report shared 2D preparation counts on either backend and bounded WebGL2 Host phase samples. */
     readonly measureSharedFrames?: boolean;
     /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
     readonly webgl2PageBatching?: SharedWebGL2PageBatching;
@@ -5124,6 +5130,20 @@ export interface BrowserGameFrameUsage {
     };
     /** Frames not drawn because they held more images than that, since the game began. The loop went on after each. */
     readonly refusedFrames: number;
+    /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
+    readonly preparation?: {
+        readonly cacheHits: number;
+        readonly cacheMisses: number;
+        readonly cacheMissAbsent: number;
+        readonly cacheMissTransform: number;
+        readonly cacheMissClip: number;
+        readonly cacheMissChanged: number;
+        readonly cacheMissDynamic: number;
+        readonly cacheMissBudget: number;
+        readonly rebuiltVertices: number;
+        readonly batches: number;
+        readonly reusedBatches: number;
+    };
 }
 /**
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
@@ -5150,7 +5170,7 @@ export interface GameFrameUsage {
     /** What the last frame drawn held, and the frames not drawn since the game began. */
     current(): BrowserGameFrameUsage;
     /** A frame drawn: what it held, told once when it first comes near a limit. */
-    measure(frame: SharedRenderFrame2D): void;
+    measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
     /** A frame not drawn for holding more images than a frame may: counted, and told once until a frame is drawn. */
     refuse(cause: unknown): void;
 }
@@ -7030,8 +7050,25 @@ export interface RetainedSharedBatch2D {
     joined: PackedSharedDraw2D;
     readonly bytes: number;
 }
+/** Created only for an observed frame. No command or row survives in a published sample. */
+function startMeasurement(): {
+    cacheHits: number;
+    cacheMisses: number;
+    cacheMissAbsent: number;
+    cacheMissTransform: number;
+    cacheMissClip: number;
+    cacheMissChanged: number;
+    cacheMissDynamic: number;
+    cacheMissBudget: number;
+    rebuiltVertices: number;
+    batches: number;
+    reusedBatches: number;
+};
 export class SharedPreparationRetention2D {
     #private;
+    measurement: ReturnType<typeof startMeasurement> | undefined;
+    /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
+    observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined;
     /** `maxBytes` may only lower the limit on what is kept. */
     constructor(maxBytes?: number);
     /** The logical bytes and the draws kept now. */
@@ -7046,8 +7083,9 @@ export class SharedPreparationRetention2D {
     /**
      * The kept draw that has every input of this one, if the last frame had it at this place or up to two places
      * to either side of where the draw before it was found, so that a draw or two added or removed do not part
-     * every later draw from its result. After eight draws running that were not found, only this place is
-     * looked at until one is found again: a frame in which everything changed is not searched in vain.
+     * every later draw from its result. After eight misses, retry nearby places only every sixteen misses
+     * or where a small change in the command count predicts a stationary draw. A run of moving draws
+     * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
      * A kept draw answers one draw of a frame.
      */
     find(ordinal: number, command: SharedDrawCommand2D, material: SharedMaterial2D, region: SharedRegion2D | undefined, page: ImageData2D | undefined, geometry: Geometry | undefined): RetainedSharedDraw2D | undefined;
@@ -7090,7 +7128,7 @@ export class SharedPreparationRetention2D {
     /** Keeps a batch this frame joined. The caller has asked whether there is room. */
     keepBatch(members: (PackedSharedDraw2D | undefined)[], lengths: Uint32Array<ArrayBuffer>, pages: Int32Array<ArrayBuffer>, joined: PackedSharedDraw2D): void;
     /** The batches of the frame are complete: what it kept replaces what was kept before. */
-    commitBatches(): void;
+    commitBatches(count: number): void;
 }
 export {};
 }
@@ -7338,6 +7376,20 @@ declare module '__egret_types_egret3d__/packages/engine/dist/web/webgl2/webgl2Ty
 import type { SharedRenderFrame2D, SharedRenderHostAdapter } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '__egret_types_egret3d__/packages/engine/dist/web/shared/sharedFrameUpload.d.ts';
+/** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
+interface SharedPreparationSample2D {
+    readonly cacheHits: number;
+    readonly cacheMisses: number;
+    readonly cacheMissAbsent: number;
+    readonly cacheMissTransform: number;
+    readonly cacheMissClip: number;
+    readonly cacheMissChanged: number;
+    readonly cacheMissDynamic: number;
+    readonly cacheMissBudget: number;
+    readonly rebuiltVertices: number;
+    readonly batches: number;
+    readonly reusedBatches: number;
+}
 /** Where a WebGL2 host is: new, starting, active, lost, restoring, stopped, failed, closing or closed. */
 export type WebGL2HostState = 'new' | 'starting' | 'active' | 'lost' | 'restoring' | 'stopped' | 'failed' | 'closing' | 'closed';
 /** What went wrong in a WebGL2 host. */
@@ -7488,6 +7540,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
     getSharedStatus(): SharedWebGL2HostStatus;
     /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
     getFrameDrawCalls(): number;
+    /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
+    observeSharedPreparation?(): () => SharedPreparationSample2D | undefined;
     /** Bounded CPU elapsed timings, or null when measurement is disabled. */
     getSharedFrameTiming(): SharedWebGL2FrameTiming | null;
     getSessionStatus(): SharedDeviceSessionStatus<WebGL2HostFailure>;
@@ -9363,6 +9417,83 @@ export const semanticTapActivation: typeof Shared.semanticTapActivation;
 export const directViewActivation: typeof Shared.directViewActivation;
 export const viewTapActivation: typeof Shared.viewTapActivation;
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/web/play/playTouchPad.d.ts' {
+import type { PlayGame } from '__egret_types_egret3d__/packages/engine/dist/web/play/BrowserPlay.d.ts';
+import type { PointerCancelReason } from '__egret_types_egret3d__/packages/engine/dist/web/input/BrowserPointerInput.d.ts';
+type TouchSource = NonNullable<PlayGame['browser']['pointer']>;
+export type PlayTouchRole = 'stick' | 'field' | {
+    readonly button: string;
+};
+interface PadSettings {
+    /** Travel from neutral to full speed, in stage units. Defaults to 48. */
+    readonly radius?: number;
+    /** Travel before the axis starts responding, in stage units. Defaults to 8. */
+    readonly deadZone?: number;
+    /** A second stick finger takes over after dragging this far. Off unless a positive distance is given. */
+    readonly handoff?: number;
+    /** Allow a field finger to pinch with an idle stick or another field finger. Off by default. */
+    readonly pinch?: boolean;
+}
+export interface PlayTouchPadOptions extends PadSettings {
+    /** Called once at touch down. Return undefined for unrelated controls, menus and excluded zones. */
+    readonly pick: (x: number, y: number) => PlayTouchRole | undefined;
+}
+export interface PlayTouchFrame {
+    /** Direction of length at most one. Positive y points down. */
+    readonly x: number;
+    readonly y: number;
+    /** Stick centre in stage coordinates, when a finger owns it. */
+    readonly origin?: {
+        readonly x: number;
+        readonly y: number;
+    };
+    /** Multiply the camera zoom by this factor once. A value of one means no change. */
+    readonly scale: number;
+    /** Button names down now, and new presses since the previous read. */
+    readonly held: readonly string[];
+    readonly pressed: readonly string[];
+}
+type TouchStep = {
+    readonly kind: 'begin' | 'move' | 'end' | 'cancel';
+    /** The logical session, independent of the device's signed, reusable pointer ID. */
+    readonly id: number;
+    readonly pointerId: number;
+    readonly time: number;
+    readonly x: number;
+    readonly y: number;
+    readonly role?: PlayTouchRole;
+    readonly reason?: PointerCancelReason;
+};
+export type PlayTouchStep = TouchStep | {
+    readonly kind: 'loading';
+    readonly value: boolean;
+} | {
+    readonly kind: 'reset' | 'read';
+};
+export interface PlayTouchTrace {
+    readonly version: 1;
+    readonly settings: PadSettings;
+    readonly steps: readonly PlayTouchStep[];
+    /** The prefix fits the requested bound. No gap is silently spliced into the trace. */
+    readonly truncated: boolean;
+}
+export interface PlayTouchPad {
+    /** Sample once per simulation step. Consumes the button edges and zoom delta. */
+    read(): PlayTouchFrame;
+    /** Retain a live stick during an automatic asset wait. No skill or camera input crosses this boundary. */
+    setLoading(value: boolean): void;
+    /** For pause, modal transitions and scene changes. Only a fresh down can take control afterward. */
+    reset(): void;
+    /** Start from idle and return a stop function. Stores at most 4096 steps by default, up to 65536. */
+    record(limit?: number): () => PlayTouchTrace;
+    dispose(): void;
+}
+/** Observe public pointer notifications. Register the result with the owning scope or call dispose. */
+export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOptions): PlayTouchPad;
+/** Reproduce reads, including the timing of button and zoom consumption, without dispatching native events. */
+export function replayPlayTouchTrace(trace: PlayTouchTrace): readonly PlayTouchFrame[];
+export {};
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/index.d.ts' {
 export { WebGL2Renderer3D, createWebGL2Renderer3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/WebGL2Renderer3D.d.ts';
 export type { WebGL2GeometryPreparationOptions, WebGL2PlainProgramVariant3D, WebGL2ProgramVariant3D, WebGL2Renderer3DOptions } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/WebGL2Renderer3D.d.ts';
@@ -10234,6 +10365,20 @@ export function createGlassMaterial3D(options?: StandardMaterialOptions3D & {
 }): Material3D;
 /** Physically based metallic-roughness model, matching glTF 2.0 materials. */
 export function createStandardMaterial3D(options?: StandardMaterialOptions3D): Material3D;
+/** Standard shading profiles for textured characters and outdoor scenes. */
+export type MaterialPreset3D = 'skin' | 'hair' | 'cloth' | 'wetGround';
+/** Every profile accepts a standard material's textures, tint and scalar overrides. */
+export interface MaterialPresetOptions3D extends StandardMaterialOptions3D {
+    /** For wetGround only. Zero is dry, one is a continuous film of water (the default). */
+    readonly wetness?: number;
+    /** An optional existing planar reflection for wetGround. The preset does not schedule a mirror pass. */
+    readonly reflectionMap?: Texture3D;
+}
+/**
+ * A standard material with tuned lobes and no additional shader, pass or texture allocation.
+ * Surface colour and features such as normal maps come from the caller's existing assets.
+ */
+export function createMaterialPreset3D(kind: MaterialPreset3D, options?: MaterialPresetOptions3D): Material3D;
 /** Camera-facing unlit quad material for Sprite3D. */
 export function createSpriteMaterial3D(options?: SpriteMaterialOptions3D): Material3D;
 }
@@ -11332,6 +11477,10 @@ export { createWorld3DStats } from '__egret_types_egret3d__/packages/engine/dist
 export type { World3DStats, World3DStatsOptions } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/stats3D.d.ts';
 export { createWorld3DOverlay } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/overlay3D.d.ts';
 export type { World3DOverlay, World3DOverlayOptions, World3DOverlayStartupTiming } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/overlay3D.d.ts';
+export { createRegionStream3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
+export type { StreamRegion3D, StreamFocus3D, RegionStage3D, RegionStatus3D, RegionLoad3D, RegionStreamOptions3D, RegionStream3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
+export { createFrameTrace3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts';
+export type { FrameSample3D, FrameTraceOptions3D, FrameBudget3D, FrameRecord3D, FrameReport3D, FrameTrace3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/OrbitControls3D.d.ts' {
 import type { Disposable } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -11393,6 +11542,7 @@ export class OrbitControls3D implements Disposable {
 export function createOrbitControls3D(camera: Camera3D, element: HTMLElement, options?: OrbitControlsOptions3D): OrbitControls3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/loaders3D.d.ts' {
+import type { RegionLoad3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
 import type { GltfAsset3D, GltfLoadOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts';
 import type { Ktx2Options3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
 import { CubeTexture3D, Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
@@ -11409,6 +11559,8 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'decodeMeshopt' | 'decodeDraco'> {
+    /** A region context budgets the start of glTF parsing and ordinary ImageBitmap decodes. Extension work may run inline. */
+    readonly schedule?: RegionLoad3D['schedule'];
 }
 /**
  * Load an image or KTX2 file as a texture. `flipY` defaults to true so V = 0 is the bottom
@@ -11419,6 +11571,72 @@ export function loadTexture3D(url: string, options?: TextureLoadOptions3D): Prom
 export function loadCubeTexture3D(urls: readonly string[], options?: TextureOptions3D & LoadOptions3D): Promise<CubeTexture3D>;
 /** Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. */
 export function loadGltfFromUrl3D(url: string, options?: GltfUrlLoadOptions3D): Promise<GltfAsset3D>;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts' {
+/** One immutable resource identity and its footprint on the XZ plane. */
+export interface StreamRegion3D {
+    readonly id: string;
+    readonly x: number;
+    readonly z: number;
+    readonly radius?: number;
+}
+export interface StreamFocus3D {
+    readonly x: number;
+    readonly z: number;
+    readonly vx?: number;
+    readonly vz?: number;
+}
+export type RegionStage3D = 'load' | 'decode' | 'upload';
+export type RegionStatus3D = 'queued' | 'loading' | 'ready' | 'failed' | 'absent';
+export interface RegionLoad3D {
+    /** One-based attempt, including the optional final fallback. */
+    readonly attempt: number;
+    readonly signal: AbortSignal;
+    /** Run a decode or renderer preparation within the pump's remaining stage and time budget. */
+    schedule<U>(stage: 'decode' | 'upload', start: () => U | Promise<U>): Promise<U>;
+}
+export interface RegionStreamOptions3D<T> {
+    /** Return a single owned result. Clean up any partial work on rejection. */
+    readonly load: (id: string, context: RegionLoad3D) => Promise<T>;
+    readonly dispose: (value: T) => void;
+    /** Distance beyond a region's edge. The look-ahead segment includes the current position. */
+    readonly radius?: number;
+    readonly aheadSeconds?: number;
+    readonly maxRegions?: number;
+    readonly concurrency?: number;
+    /** Number of additional loads after rejection, one attempt per pump at most. */
+    readonly retries?: number;
+    /** Minimum wait between primary attempts. Only pump launches work. */
+    readonly retryDelayMs?: number;
+    /** One optional locally available replacement after all primary attempts fail. */
+    readonly fallback?: (id: string, context: RegionLoad3D, cause: unknown) => Promise<T>;
+    readonly stepsPerFrame?: number;
+    /** Soft limit on synchronous launch time. A running task is never interrupted. */
+    readonly frameBudgetMs?: number;
+    readonly now?: () => number;
+    readonly onStep?: (sample: {
+        readonly id: string;
+        readonly stage: RegionStage3D;
+        readonly launchMs: number;
+    }) => void;
+    readonly onError?: (id: string, cause: unknown) => void;
+}
+export interface RegionStream3D<T> {
+    /** True if at least one region intersecting the player is missing, including after failure. */
+    readonly blocked: boolean;
+    readonly size: number;
+    focus(regions: readonly StreamRegion3D[], player: StreamFocus3D): void;
+    /** Call once per frame. Returns the number of stages started. */
+    pump(): number;
+    status(id: string): RegionStatus3D;
+    /** The result is borrowed until the region leaves the stream. */
+    get(id: string): T | undefined;
+    usingFallback(id: string): boolean;
+    retry(id: string): void;
+    dispose(): void;
+}
+/** Prioritize occupied regions, then prefetch along velocity. Only the current request may publish. */
+export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T>;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts' {
 import { AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
@@ -11566,6 +11784,18 @@ export class AnimationAction3D {
     onFinished: ((action: AnimationAction3D) => void) | undefined;
     /** @internal Created by AnimationMixer3D.clipAction(). */
     constructor(clip: AnimationClip3D, bound: readonly unknown[]);
+    /**
+     * Blend this clip over the base actions only on named subtrees. A weight of 1 overrides
+     * the moving base pose there. Omit the mask to restore ordinary weighted blending.
+     * The subtree membership is captured now, so there is no per-frame bone lookup.
+     */
+    setOverlay(roots?: readonly string[]): this;
+    /**
+     * Number of times playback reached this clip time (seconds) in the most recent update.
+     * The start is excluded, the arrival included. A seek or reset clears the interval.
+     * Calling this again reads the same count. Even a long frame costs constant time.
+     */
+    markerCrossings(seconds: number): number;
     get time(): number;
     set time(value: number);
     get isRunning(): boolean;
@@ -13700,7 +13930,7 @@ export interface World3DOverlayOptions {
     readonly hover?: boolean;
     /** Observe 2D CPU timings, RAF timestamps and admission outcomes without changing the loop. */
     readonly onFrameTiming?: (sample: BrowserGameFrameTiming) => void;
-    /** Opt in to the existing bounded 2D WebGL2 Host phase timings. */
+    /** Report 2D preparation counts on either backend and bounded WebGL2 Host phase timings. */
     readonly measureSharedFrames?: boolean;
     /** Effects are enabled by default. Set false only when the overlay uses no masks, filters or effects. */
     readonly effects?: boolean;
@@ -13855,6 +14085,219 @@ export interface World3DStats {
 export function createWorld3DStats(renderer: {
     readonly info: Renderer3DInfo;
 }, options?: World3DStatsOptions): World3DStats;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts' {
+import type { World3DFrameMetrics } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGL2FrameMetrics3D.d.ts';
+import type { WebGPUFrameMetrics3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGPUFrameMetrics3D.d.ts';
+/** One observed frame. Durations are milliseconds. Unobserved fields stay absent. */
+export interface FrameSample3D {
+    readonly frameMs: number;
+    readonly updateMs?: number;
+    readonly sceneMs?: number;
+    readonly overlayMs?: number;
+    readonly aiMs?: number;
+    readonly physicsMs?: number;
+    readonly loadMs?: number;
+    readonly decodeMs?: number;
+    readonly uploadMs?: number;
+    readonly heapBytes?: number;
+    readonly resources?: number;
+    readonly cacheHits?: number;
+    readonly cacheMisses?: number;
+    readonly batches?: number;
+    readonly cacheMissAbsent?: number;
+    readonly cacheMissTransform?: number;
+    readonly cacheMissClip?: number;
+    readonly cacheMissChanged?: number;
+    readonly cacheMissDynamic?: number;
+    readonly cacheMissBudget?: number;
+    readonly rebuiltVertices?: number;
+    readonly reusedBatches?: number;
+}
+export interface FrameTraceOptions3D {
+    readonly capacity?: number;
+    readonly slowMs?: number;
+}
+export interface FrameBudget3D {
+    readonly p95Ms?: number;
+    readonly p99Ms?: number;
+    readonly maxMs?: number;
+    readonly consecutiveSlow?: number;
+}
+export interface FrameRecord3D extends FrameSample3D {
+    readonly sequence: number;
+    readonly drawCalls?: number;
+    readonly triangles?: number;
+    readonly cpuSubmissionMs?: number;
+    /** Sum of observed passes only when all are ready. Never substitute CPU time. */
+    readonly gpuMs: number | null;
+    readonly gpuStatus: string;
+}
+export interface FrameReport3D {
+    readonly frames: readonly FrameRecord3D[];
+    readonly dropped: number;
+    readonly slowFrames: number;
+    readonly consecutiveSlow: number;
+    readonly p95Ms: number | null;
+    readonly p99Ms: number | null;
+    readonly maxMs: number | null;
+    readonly slowMs: number;
+    readonly exceeded: readonly (keyof FrameBudget3D)[];
+    readonly pass: boolean;
+}
+type Metrics = World3DFrameMetrics | WebGPUFrameMetrics3D;
+export interface FrameTrace3D {
+    record(sample: FrameSample3D, metrics?: Metrics): void;
+    report(budget?: FrameBudget3D): FrameReport3D;
+    reset(): void;
+}
+/** Keep a fixed-size window. Pass queries are read on demand, without blocking the frame loop. */
+export function createFrameTrace3D(options?: FrameTraceOptions3D): FrameTrace3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGPUFrameMetrics3D.d.ts' {
+import type { WebGPUMemoryTracker3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webgpuMemory3D.d.ts';
+type Missing = 'disabled' | 'unsupported' | 'pending' | 'unavailable' | 'busy' | 'overflow' | 'equal' | 'inverted' | 'context-lost';
+/** Only a positive, ordered timestamp interval has a duration. */
+export type WebGPUTiming3D = {
+    readonly status: 'ready';
+    readonly milliseconds: number;
+} | {
+    readonly status: Missing;
+};
+export type WebGPUStage3D = 'mipmap' | 'shadow' | 'depth-prepass' | 'outline-mask' | 'color' | 'transmission' | 'depth-resolve' | 'ssao' | 'dof' | 'bloom-down' | 'bloom-up' | 'composite' | 'fxaa' | 'after-post';
+export interface WebGPUFramePass3D {
+    readonly view: 'main' | 'reflection' | 'offscreen';
+    readonly viewIndex: number;
+    readonly kind: 'mipmap' | 'shadow' | 'depth-prepass' | 'outline-mask' | 'color' | 'postprocess' | 'depth-resolve';
+    /** A post-process chain has a separate record for each full-screen pass and bloom level. */
+    readonly stage: WebGPUStage3D;
+    readonly width: number;
+    readonly height: number;
+    readonly shadowMapSizes?: readonly number[];
+    readonly drawCalls: number;
+    readonly triangles: number;
+    readonly cpuSubmissionMs: number;
+    /** Poll the renderer and re-read this field for the final state. */
+    readonly gpuTime: WebGPUTiming3D;
+}
+export interface WebGPUFrameMetrics3D {
+    readonly drawCalls: number;
+    readonly triangles: number;
+    /** Time inside renderer view calls, excluding application code between them and timestamp readback. */
+    readonly cpuSubmissionMs: number;
+    readonly reflections: {
+        readonly rendered: number;
+        readonly reused: number;
+    };
+    readonly passes: readonly WebGPUFramePass3D[];
+    /** From the first submitted pass start to the last pass end, including gaps. */
+    readonly gpuTime: WebGPUTiming3D;
+    /** Positive pass samples / requested passes, including dropped attempts in the denominator. */
+    readonly gpuCoverage: {
+        readonly total: number;
+        readonly ready: number;
+        readonly pending: number;
+        readonly validRatio: number | null;
+    };
+}
+type Cell = {
+    time: WebGPUTiming3D;
+};
+type Pass = {
+    -readonly [K in keyof WebGPUFramePass3D]: WebGPUFramePass3D[K];
+};
+type Sample = {
+    cell: Cell;
+    index: number;
+    pass: Pass;
+};
+interface Batch {
+    span: Cell;
+    samples: Sample[];
+    words?: BigUint64Array | null;
+}
+interface Slot {
+    queries: GPUQuerySet;
+    resolve: GPUBuffer;
+    read: GPUBuffer;
+    batch?: Batch;
+}
+class Capture {
+    readonly slot: Slot | undefined;
+    readonly span: Cell;
+    readonly passes: Pass[];
+    readonly samples: Sample[];
+    readonly encoded: Map<GPUCommandEncoder, Sample[]>;
+    readonly active: {
+        pass: Pass;
+        start: number;
+    }[];
+    readonly reflections: {
+        rendered: number;
+        reused: number;
+    };
+    view: Pass['view'];
+    viewIndex: number;
+    cpuMs: number;
+    count: number;
+    constructor(slot: Slot | undefined, status: Missing);
+}
+/** One bounded pool per renderer. Only measureFrame creates a capture or requests timestamps. */
+export class WebGPUFrameRecorder3D {
+    #private;
+    private readonly memory;
+    constructor(memory: WebGPUMemoryTracker3D);
+    get current(): Capture | undefined;
+    private acquire;
+    capture(device: GPUDevice, lost: boolean, draw: () => void, gpu: boolean): WebGPUFrameMetrics3D;
+    private discard;
+    private resolve;
+    poll(): void;
+    reset(lost: boolean): void;
+    begin(encoder: GPUCommandEncoder, descriptor: GPURenderPassDescriptor, kind: Pass['kind'], width: number, height: number, stage: WebGPUStage3D, shadowMapSizes?: number[]): GPURenderPassEncoder;
+    record(triangles: number): void;
+    end(pass: GPURenderPassEncoder, fullscreen?: boolean): void;
+    submitted(encoder: GPUCommandEncoder): void;
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/webgpuMemory3D.d.ts' {
+const categories: readonly ['internal', 'geometry', 'instances', 'animation', 'materials', 'textures', 'targets', 'canvas', 'shadows', 'post', 'readback'];
+/** Each renderer-owned allocation has exactly one category, including while cached. */
+export type WebGPUMemoryCategory3D = (typeof categories)[number];
+type Usage = {
+    bytes: number;
+    count: number;
+};
+/** Logical WebGPU allocation sizes in bytes. The peak spans device replacements. */
+export interface WebGPUMemory3D {
+    readonly budgetBytes: number | undefined;
+    readonly usedBytes: number;
+    readonly peakBytes: number;
+    readonly overBudget: boolean;
+    readonly excessBytes: number;
+    readonly byCategory: Readonly<Record<WebGPUMemoryCategory3D, Readonly<Usage>>>;
+}
+/** The renderer only requests 2D images and arrays of 2D images, including six-face cubes. */
+type TextureRequest = GPUTextureDescriptor & {
+    size: number[];
+};
+/** Account at the allocation boundary. Views, bindings and repeated draws never acquire another charge. */
+export class WebGPUMemoryTracker3D {
+    #private;
+    constructor(budget: number | undefined);
+    /** Only group synchronous allocations that have no owner until the whole operation succeeds. */
+    prepare<T>(create: () => T): T;
+    buffer(device: GPUDevice, category: WebGPUMemoryCategory3D, request: GPUBufferDescriptor): GPUBuffer;
+    texture(device: GPUDevice, category: WebGPUMemoryCategory3D, request: TextureRequest): GPUTexture;
+    private charge;
+    destroy(resource: GPUBuffer | GPUTexture | undefined): void;
+    /** A pending readback may finish after restoration. Its old handle must never debit the new generation. */
+    forgetDevice(): void;
+    snapshot(): WebGPUMemory3D;
+}
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/BrowserPlay3D.d.ts' {
 import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -14214,8 +14657,8 @@ export { Attribute3D, Geometry3D, createGeometry3D, ATTRIBUTE_3D, GEOMETRY3D_LIM
 export type { AttributeArray3D, Topology3D, GeometryGroup3D, MorphTarget3D, GeometryInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
 export { createBoxGeometry3D, createPlaneGeometry3D, createSphereGeometry3D, createCylinderGeometry3D, createConeGeometry3D, createTorusGeometry3D, createCapsuleGeometry3D, createQuadGeometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/primitives3D.d.ts';
 export type { BoxGeometryOptions3D, PlaneGeometryOptions3D, SphereGeometryOptions3D, CylinderGeometryOptions3D, TorusGeometryOptions3D, CapsuleGeometryOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/primitives3D.d.ts';
-export { Material3D, setColor3D, createUnlitMaterial3D, createLambertMaterial3D, createPhongMaterial3D, createStandardMaterial3D, createGlassMaterial3D, createCustomShader3D, createToonMaterial3D, createMatcapMaterial3D, createSpriteMaterial3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
-export type { Shading3D, CustomShader3D, Side3D, AlphaMode3D, Blending3D, ColorInput3D, MaterialOptions3D, PhongMaterialOptions3D, StandardMaterialOptions3D, SpriteMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+export { Material3D, setColor3D, createUnlitMaterial3D, createLambertMaterial3D, createPhongMaterial3D, createStandardMaterial3D, createMaterialPreset3D, createGlassMaterial3D, createCustomShader3D, createToonMaterial3D, createMatcapMaterial3D, createSpriteMaterial3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+export type { Shading3D, MaterialPreset3D, MaterialPresetOptions3D, CustomShader3D, Side3D, AlphaMode3D, Blending3D, ColorInput3D, MaterialOptions3D, PhongMaterialOptions3D, StandardMaterialOptions3D, SpriteMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 export { Camera3D, createPerspectiveCamera3D, createOrthographicCamera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 export type { PerspectiveCameraOptions3D, OrthographicCameraOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 export { Light3D, createAmbientLight3D, createHemisphereLight3D, createDirectionalLight3D, createPointLight3D, createSpotLight3D, LIGHT3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
@@ -14231,8 +14674,8 @@ export { loadGltf3D } from '__egret_types_egret3d__/packages/engine/dist/renderi
 export type { GltfImageRequest3D, GltfLoadOptions3D, GltfAsset3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts';
 export { ParticleEmitter3D, createParticleEmitter3D, PARTICLES3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Particles3D.d.ts';
 export type { ParticleShape3D, ParticleEmitterOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Particles3D.d.ts';
-export { Lod3D, ScreenLayer3D, createScreenLayer3D, createGridGeometry3D, createAxesGeometry3D, createBoxEdgesGeometry3D, createLineMaterial3D, createGridHelper3D, createAxesHelper3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
-export type { ScreenLayerOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
+export { ContactShadows3D, Lod3D, ScreenLayer3D, createScreenLayer3D, createGridGeometry3D, createAxesGeometry3D, createBoxEdgesGeometry3D, createLineMaterial3D, createGridHelper3D, createAxesHelper3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
+export type { ContactShadowOptions3D, ScreenLayerOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
 export { isCompressedPixels3D, COMPRESSED_BLOCK_BYTES_3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 export type { CompressedFormat3D, CompressedPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 export { isKtx23D, parseKtx23D, parseKtx2Cube3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
@@ -14305,6 +14748,7 @@ export type { SdfLodOptions3D } from '__egret_types_egret3d__/packages/engine/di
 export type { SdfBone3D, SdfPoseKey3D, SdfRig3D, SdfRigOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Rig3D.d.ts';
 export type { GlbExportOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Export3D.d.ts';
 export type { SimplifyOptions3D, SimplifyResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Simplify3D.d.ts';
+export { FootIK3D, createBoneSocket3D, type FootIKOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/FootIK3D.d.ts';
 export { retargetAnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts';
 export type { RetargetOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts';
 export { cascadeSplits3D, planShadowAtlas3D, type ShadowAtlasPlan3D, type ShadowAtlasTile3D, type ShadowCascadePlan3D, type ShadowPointPlan3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ShadowPlan3D.d.ts';
@@ -14629,7 +15073,7 @@ import { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering
 import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
 import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
-import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import { InstancedMesh3D, Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
 import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { TextureSource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
@@ -14729,6 +15173,44 @@ export class ScreenLayer3D extends Mesh3D {
 }
 /** Makes a picture drawn over the whole screen, above or below the scene. */
 export function createScreenLayer3D(source: TextureSource3D, options?: ScreenLayerOptions3D): ScreenLayer3D;
+/** One soft ground shadow, in the batch's local units. */
+export interface ContactShadowOptions3D {
+    /** Radii at ground contact. Both default to 0.35. */
+    readonly radiusX?: number;
+    readonly radiusZ?: number;
+    /** Radians about the ground normal. */
+    readonly yaw?: number;
+    /** Ground normal with a positive Y component. Defaults to [0,1,0]. */
+    readonly normal?: ArrayLike<number>;
+    /** Distance of the caster above this point. At maxHeight (default 1) the shadow disappears. */
+    readonly height?: number;
+    readonly maxHeight?: number;
+    /** Opacity at the centre when grounded, 0 to 1. Defaults to 0.45. */
+    readonly opacity?: number;
+    /** Offset above the receiver to avoid flicker. Defaults to 0.003. */
+    readonly lift?: number;
+}
+/** One instanced draw of soft ellipses under feet, characters or props, even without shadow maps.
+ * Add the batch to the scene. Clear it and add the visible contacts before drawing each frame.
+ * Each contact lies on a single tangent plane. The caller chooses the receiver, for example by raycast.
+ */
+export class ContactShadows3D extends InstancedMesh3D {
+    #private;
+    constructor(capacity: number, color?: ColorInput3D);
+    /** Start a new set without replacing the geometry, texture or instance buffers. */
+    clear(): void;
+    /** Clear and set a pixel budget for this view. Pass the current scene target's height
+     * in physical pixels, including any dynamic resolution scaling. Fade contacts across
+     * the band from minRadiusPixels to twice that estimated radius. */
+    beginFrame(camera: Camera3D, renderHeight: number, minRadiusPixels?: number): void;
+    /** Stamp a soft shadow at the receiver, widening and fading it as its caster rises.
+     * Returns false for an invisible contact, which consumes no instance.
+     */
+    addContact(x: number, y: number, z: number, options?: ContactShadowOptions3D): boolean;
+    /** Retire the private plane, map and material. */
+    dispose(): void;
+    clone(): this;
+}
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Dispose3D.d.ts' {
 import { AnimationTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AnimationTexture3D.d.ts';
@@ -16928,6 +17410,35 @@ export function surfaceShaderSources3D(kind: SurfaceKind3D): {
  * `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code.
  */
 export function createSurfaceMaterial3D(options: SurfaceMaterialOptions3D): Material3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/FootIK3D.d.ts' {
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { Skeleton3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+type Vector = ArrayLike<number>;
+/** A ground contact for an ankle, in world space. */
+export interface FootIKOptions3D {
+    /** Upward surface normal. Defaults to world +Y. */
+    readonly normal?: ArrayLike<number>;
+    /** Distance from the sole to the ankle along the normal. Defaults to zero. */
+    readonly soleHeight?: number;
+    /** Direction towards the front of the knee, not a world position. Defaults to the animated bend. */
+    readonly bend?: ArrayLike<number>;
+    /** Zero leaves the animation alone. One fully plants the foot. */
+    readonly weight?: number;
+}
+/** Fit a contiguous upper leg, lower leg and ankle to a contact. Use one solver per foot. */
+export class FootIK3D {
+    #private;
+    /** The ankle's parent is the knee and its grandparent the hip. soleUp is in ankle-local space. */
+    constructor(ankle: Object3D, soleUp?: Vector);
+    /** Undo the previous adjustment before advancing the animation, including joints without a clip track. */
+    restore(): void;
+    /** Solve after sampling. Returns false at zero weight or for a clamped target. Links never stretch. */
+    apply(point: Vector, options?: FootIKOptions3D): boolean;
+}
+/** Add an independent local offset beneath a uniquely named skeleton joint. Detach with removeFromParent(). */
+export function createBoneSocket3D(skeleton: Skeleton3D, name: string): Object3D;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts' {
 import { AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';

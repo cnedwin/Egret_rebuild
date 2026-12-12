@@ -91,8 +91,8 @@ Wing/
 │   ├── runtime/spine-player.mjs  # Spine 4.3 characters on the official Spine Core 4.3.13, drawn through Mesh2D
 │   ├── vendor/spine/             # The official Spine Core 4.3.13 (synced from the npm release)
 │   └── brand/                    # Official Egret 7 SVG/PNG brand assets & design tokens
-├── games/                        # 5 read-only protected official showcase projects
-├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.3): files, declarations, llms.txt
+├── games/                        # 12 read-only protected official showcase projects
+├── vendor/egret2d/, egret3d/     # The engine Wing ships (7.2.4): files, declarations, llms.txt
 ├── desktop/
 │   ├── win32/                    # Native Win64 launcher (EgretWingLauncher.cs) & Setup (EgretWingSetup.cs)
 │   ├── tauri/                    # Tauri v2 desktop shell (Windows NSIS & macOS Universal .dmg)
