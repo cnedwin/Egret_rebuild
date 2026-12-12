@@ -6,16 +6,17 @@
 
 ## 当前项目入口
 
-GitHub 最新引擎发行版为 [7.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.6)（历史 [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) 与 [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) 仍可获取），配套独立版本 [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 源码套件（历史 [1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 与 [1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) 仍可获取）与一体化迁移工具 [Egret Migrate 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.2)（历史 [1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.1) 仍可获取）已在 GitHub 正式发行。注册表版本独立核对，主干文档可能包含后续工作。[项目官网](https://egret.com/)将另行更新，当前重建版以发行页和下列入口为准。
+[首页版本表](README.zh-CN.md#发行版本与更新记录)列出白鹭引擎、Wing、RSDK、游戏服务器和迁移工具的正式发行版。请按安装版本查阅对应标签下的文档。主干可能包含尚未发布的功能。[历史版本](https://github.com/cnedwin/Egret_rebuild/releases) · [官网](https://www.egret.com/)
 
 - **先体验游戏。** [试玩社区游戏展示站](https://cnedwin.github.io/PortedGamesEgret/) · [查看游戏源代码](https://github.com/cnedwin/PortedGamesEgret)
-- **开始做游戏。** [上手指南](knowledge-base/Cns/docs/getting-started.md) · [公共导入入口](knowledge-base/Cns/docs/entry-points.md)
-- **一个文件写游戏，或交给 AI 智能体。** [Play](knowledge-base/Cns/docs/play.md) · [Play3D](knowledge-base/Cns/docs/play3d.md) · [单文件](knowledge-base/Cns/docs/single-file.md) · [llms.txt](llms.txt)
-- **构建原生应用。** 先了解[可移植游戏入口和平台限制](knowledge-base/Cns/docs/native-portable-project.md)与 [RSDK 平台进度](knowledge-base/Cns/docs/runtime-sdk.md)。[Android APK／AAB](knowledge-base/Cns/docs/android-project-player.md) · [Android 构建工具包](knowledge-base/Cns/docs/android-migration-build-kit.md) · [iOS 应用与模拟器](runtime-sdk/ios/README.zh-CN.md) · [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。按准入的渲染和服务配置开发；网页游戏并非自动成为原生应用。
+- **用模板做游戏。** [安装并启动 Wing](Wing/npm/README.zh-CN.md) · [在副本上试一条玩法规则](Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [Wing 使用指南](Wing/README.zh-CN.md)
+- **用代码或 AI 助手开发。** [2D 游戏](knowledge-base/Cns/docs/play.md) · [3D 游戏](knowledge-base/Cns/docs/play3d.md) · [单文件](knowledge-base/Cns/docs/single-file.md) · [公共导入入口](knowledge-base/Cns/docs/entry-points.md) · [llms.txt](llms.txt)
+- **联机试玩。** [开一局多人游戏](GameServer/README.zh-CN.md) · [安装与升级](GameServer/release/README.zh-CN.md) · [Wing 联调](GameServer/wing/README.zh-CN.md)
+- **构建原生应用。** [RSDK 构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md) · [可移植游戏入口](knowledge-base/Cns/docs/native-portable-project.md) · [平台范围](knowledge-base/Cns/docs/runtime-sdk.md) · [Android APK／AAB](knowledge-base/Cns/docs/android-project-player.md) · [Android 构建工具包](knowledge-base/Cns/docs/android-migration-build-kit.md) · [iOS 应用与模拟器](runtime-sdk/ios/README.zh-CN.md) · [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)
 - **迁移老游戏。** [Egret Migrate 工具](tools/egret-migrate/README.zh-CN.md) · [白鹭 5 原版打包 Android](knowledge-base/Cns/docs/classic-game-android.md)
-- **选择网页分发方式。** [微信小游戏工程](knowledge-base/Cns/docs/wechat-minigame.md) · [浏览器发行归档与 npm](knowledge-base/Cns/docs/release-archives.md) · [GitHub Packages 浏览器合集](tools/github-browser-distribution/README.zh-CN.md)
+- **发布网页游戏和小游戏。** [浏览器发行归档与 npm](knowledge-base/Cns/docs/release-archives.md) · [GitHub Packages 浏览器合集](tools/github-browser-distribution/README.zh-CN.md) · [微信宿主](knowledge-base/Cns/docs/wechat-minigame.md) · [微信调试](Wing/README.zh-CN.md#5-调试微信小游戏) · [抖音调试](Wing/README.zh-CN.md#51-调试抖音小游戏)
 - **查已有能力。** [需求与实现](knowledge-base/Cns/docs/core-progress.md) · [浏览器硬件实测](knowledge-base/Cns/docs/november-browser-hardware.md) · [Android 原生游戏与真机验收](knowledge-base/Cns/docs/runtime-sdk-android-parity.md) · [设备实测回执](https://github.com/cnedwin/Egret_rebuild/tree/main/verification/devices) · [更新日志](knowledge-base/Cns/CHANGELOG.md)
-- **参与贡献。** [贡献指南](CONTRIBUTING.zh-CN.md) · [工程规划](knowledge-base/Cns/docs/工程规划.md) · [项目看板](https://github.com/users/cnedwin/projects/2)
+- **参与贡献。** [准备环境](knowledge-base/Cns/docs/getting-started.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [工程规划](knowledge-base/Cns/docs/工程规划.md) · [项目看板](https://github.com/users/cnedwin/projects/2)
 
 ## M2–M4 架构与社区交付
 

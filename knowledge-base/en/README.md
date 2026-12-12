@@ -2,7 +2,7 @@
 
 English | [简体中文](../Cns/README.md)
 
-Use this entry to find product and engineering documents for the community rebuild. [Current capabilities](docs/core-progress.md) records the reviewed source baseline and verification scope. GitHub now publishes [7.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.5) (previous [7.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4) remains available) and independent [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) (previous [RSDK 1.0.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.1) remains available); the implementation review remains source-bound. [Release installation](docs/release-archives.md) stays version-specific; [native platform scope](docs/runtime-sdk.md) describes current source.
+Find [product releases](https://github.com/cnedwin/Egret_rebuild/blob/main/README.md#releases-and-changelog), [engine installation instructions](docs/release-archives.md) and [native platform coverage](docs/runtime-sdk.md). The [capability review](docs/core-progress.md) records what was implemented and verified at the commit it names.
 
 ## Write a game
 

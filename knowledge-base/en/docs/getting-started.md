@@ -2,7 +2,7 @@
 
 English | [中文](../../Cns/docs/getting-started.md)
 
-This repository is an engineering preview for complex 2D interfaces, animation and later lightweight 3D. Complete Spine, automatic UI layout and native SDKs remain unfinished.
+This guide covers building the engine from source, running examples and contributing changes. To make a game, [download the editable starter](release-archives.md) or [install Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/README.md#get-started) and play a template.
 
 ## Prepare the environment
 
