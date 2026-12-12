@@ -15,8 +15,21 @@ const execute = promisify(execFile);
 const template = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const publicFiles = new Set([
   'public/play/index.html', 'public/play/style.css', 'public/play/main.mjs', 'public/play/board.mjs',
-  'public/client/GameClient.mjs', 'public/client/index.mjs', 'public/client/engine.mjs'
+  'public/client/GameClient.mjs', 'public/client/scene.mjs', 'public/client/index.mjs', 'public/client/engine.mjs'
 ]);
+
+// Only known host diagnostics can cross the stdio boundary. Rule output is private.
+const planFailures = new Map([
+  ['No parameter changes', 'EGS_PLAN_UNCHANGED'],
+  ['botDelayMs must be lower than questionMs', 'EGS_INVALID_BOT_DELAY'],
+  ['This rules package has no supported quiz parameter changes', 'EGS_UNSUPPORTED_PLAN'],
+  ['Project changed since the plan', 'EGS_SOURCE_CHANGED'],
+  ['Proposed game failed a rule assertion', 'EGS_RULE_ASSERTION_FAILED'],
+  ['Proposed game failed simulation', 'EGS_SIMULATION_FAILED'],
+  ['Proposed game failed the two-player scoring check', 'EGS_SCORING_FAILED']
+]);
+
+export class PlanFailure extends Error {}
 
 export async function runEgs({ binary, project }, args) {
   const env = localEnvironment();
@@ -31,6 +44,10 @@ export async function runEgs({ binary, project }, args) {
   } catch (error) {
     // Never forward child argv, prompts or full diagnostics into the health record.
     if (error.code === 'ENOENT') throw new Error('EGS binary not found. Set EGS_BIN or pass --egs.');
+    if (args[0] === 'plan' || args[0] === 'fork') {
+      const code = planFailures.get(error.stderr?.trim().replace(/^Error: /, ''));
+      if (code) throw new PlanFailure(code);
+    }
     const ruling = error.stderr?.match(/(?:View differs|Ruling differs|State differs|Rejected) at sequence \d+(?: for (?:p[1-4]|spectator))?/);
     throw new Error(ruling?.[0] ?? 'EGS ' + args[0] + ' failed');
   }

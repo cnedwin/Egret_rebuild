@@ -65,7 +65,7 @@ The proposal adds a separate `@egret/egs-client` package. Egret Engine handles i
 
 ### Proposed tools
 
-These commands describe the target interfaces. The [preview CLI](../README.md) implements creation, play, simulation, replay and packaging. The [Wing adapter](../wing/README.md) uses this CLI. The proposed deployment command and MCP integration remain future work.
+These commands describe the target interfaces. The [preview CLI](../README.md) implements creation, play, simulation, replay and packaging. The [Wing adapter](../wing/README.md) uses this CLI. [Wing MCP tools](agent-workflow.md) cover creation, local validation, preview and export. The deployment command remains future work.
 
 | Action | CLI draft | Output |
 |---|---|---|

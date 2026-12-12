@@ -8,6 +8,8 @@
 
 核对范围包括[服务端清单](../Cargo.toml)及其[锁文件](../Cargo.lock)、[可选计算示例清单](../compute/Cargo.toml)及其[锁文件](../compute/Cargo.lock)。服务端启动 Node.js 工作进程。独立的计算宿主使用 Wasmtime。示例 [WebAssembly 模块](../compute/guest.rs)由 `rustc` 直接编译，使用 `core`，自身没有 Cargo 依赖。
 
+下表与许可统计覆盖启用 `model-http` 的完整服务端依赖。默认构建省去 `reqwest` 及其 TLS 依赖，沿用同一份锁文件。全平台解析包含 13 个直接、146 个间接、共 159 个外部包 ID。在 macOS 27.2.1 arm64 上，用 Rust 1.100.0 对同一份开发中源码执行 `cargo build --locked --release`，默认程序为 5,200,352 字节，启用 `--features model-http` 后为 8,459,280 字节。默认构建缩小了 38.52%。这些大小仅对应本次本机构建。
+
 | 范围 | 直接 | 间接 | 外部包 ID 总数 | 锁文件 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
 | 服务端 | 14 | 208 | 222 | `b9d016255d26d20d038d94574cbd66a0252e6061d7ead37960ffa0e31e4e772c` |
@@ -27,7 +29,7 @@
 | [futures-util](https://crates.io/crates/futures-util/0.3.34) | `0.3.34` | 服务端 | `MIT OR Apache-2.0` | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
 | [hmac](https://crates.io/crates/hmac/0.12.1) | `0.12.1` | 服务端 | `MIT OR Apache-2.0` | [RustCrypto/MACs](https://github.com/RustCrypto/MACs) |
 | [rand](https://crates.io/crates/rand/0.9.5) | `0.9.5` | 服务端 | `MIT OR Apache-2.0` | [rust-random/rand](https://github.com/rust-random/rand) |
-| [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | 服务端 | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
+| [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | 服务端（`model-http`） | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
 | [serde](https://crates.io/crates/serde/1.0.230) | `1.0.230` | 服务端 | `MIT OR Apache-2.0` | [serde-rs/serde](https://github.com/serde-rs/serde) |
 | [serde_json](https://crates.io/crates/serde_json/1.0.157) | `1.0.157` | 服务端 + 计算示例 | `MIT OR Apache-2.0` | [serde-rs/json](https://github.com/serde-rs/json) |
 | [sha2](https://crates.io/crates/sha2/0.10.9) | `0.10.9` | 服务端 + 计算示例 | `MIT OR Apache-2.0` | [RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
@@ -96,8 +98,10 @@
 在仓库根目录运行 [Cargo metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html)。输出可能包含本机绝对路径，请勿公开原始结果。
 
 ```sh
-cargo metadata --locked --format-version 1 --manifest-path GameServer/Cargo.toml
+cargo metadata --locked --format-version 1 --manifest-path GameServer/Cargo.toml --features model-http
 cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Cargo.toml
 ```
 
 使用 Cargo 1.100.0，排除 `resolve.root`，取根节点的 `dependencies` 作为直接依赖 ID，其余外部 ID 计入间接依赖。添加 `--filter-platform aarch64-apple-darwin` 后，两个依赖图分别含 184 和 102 个外部 ID。`aarch64-unknown-linux-gnu` 和 `x86_64-unknown-linux-gnu` 均为 183 和 103。`x86_64-pc-windows-msvc` 为 185 和 102。这些数值只反映目标平台的依赖解析情况，尚未据此核验跨平台构建、漏洞或取得独立法律审查结论。
+
+去掉服务端命令中的 `--features model-http` 即可核对默认配置。该配置在 `aarch64-apple-darwin` 上解析到 133 个外部 ID，在上述两个 Linux 目标和 Windows 目标上均为 132 个。

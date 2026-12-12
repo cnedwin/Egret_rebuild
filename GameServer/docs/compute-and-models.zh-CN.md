@@ -26,6 +26,12 @@ unset EGS_AUTHOR_URL EGS_BOT_URL EGS_DATABASE_URL EGS_SECRET
 
 ## 显式配置模型
 
+默认构建保留离线描述解析和规则机器人，省去模型 HTTP 客户端。若设置了 `EGS_AUTHOR_URL`，默认构建在 `new --description` 时会明确报错。设置 `EGS_BOT_URL` 时，`dev` 和 `serve` 也会提示所需特性。需要访问模型时，用下列命令重新构建，再配置对应角色。
+
+```sh
+cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
+```
+
 [适配器](../src/model.rs)采用 [Chat Completions 请求格式](https://developers.openai.com/api/reference/resources/chat)。服务应返回非流式 JSON，`choices[0].message.content` 是只含单个 JSON 对象的字符串。服务需要支持 `max_completion_tokens`。无需安装模型厂商的 SDK 或配置通用 API 密钥。
 
 | 角色 | 完整端点 | 模型 ID | 可选 Bearer 凭据 | 单次请求预算 |
@@ -64,6 +70,8 @@ unset EGS_AUTHOR_URL EGS_BOT_URL EGS_DATABASE_URL EGS_SECRET
 
 ```sh
 cargo test --locked --manifest-path GameServer/Cargo.toml model::tests
+cargo test --locked --manifest-path GameServer/Cargo.toml --features model-http model::tests
+cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 node --test GameServer/tests/models.test.mjs
 node --test GameServer/rules/tests/rules.test.mjs
 node --test GameServer/compute/tests/compare.test.mjs
@@ -72,7 +80,8 @@ node --test GameServer/compute/tests/compare.test.mjs
 2026 年 12 月 12 日，本机使用 macOS 27.2.1 arm64、Node.js 26.7.0、TypeScript 7.0.2 和 Rust/Cargo 1.100.0 完成以下检查。
 
 - 两条离线测试命令各完成两局。抢答共记录 32 步，协作运球共 198 步。8 项[规则测试](../rules/tests/rules.test.mjs)通过。
-- 使用回环 HTTP 的 5 项[适配器测试](../src/model/tests.rs)和 4 项[真实服务器测试](../tests/models.test.mjs)通过，覆盖合法和非法回复、已过期但重新变得合法的抢答动作、断线和超时。每个有记录的用例各在两个新进程中回放一致，额外模型请求为零。未调用付费模型，远程准确率、费用和提供方延迟尚未测量。
+- 默认构建通过两项 Rust 模型测试，覆盖离线解析与拒绝配置的远程端点。两种构建均未设置模型地址时，抢答与运球生成的配置和单局录像逐字节一致。
+- 启用 `model-http` 后，使用回环 HTTP 的 5 项[适配器测试](../src/model/tests.rs)和 4 项[真实服务器测试](../tests/models.test.mjs)通过，覆盖合法和非法回复、已过期但重新变得合法的抢答动作、断线和超时。每个有记录的用例各在两个新进程中回放一致，额外模型请求为零。未调用付费模型，远程准确率、费用和提供方延迟尚未测量。
 - [批量计算测试](../compute/tests/compare.test.mjs)的 256 组结果与 TypeScript 相同，重复执行输出一致。错误哈希、宿主导入、超限尺寸、非法坐标、越界偏移和伪造结果行数均被拒绝。无限循环耗尽 fuel，超限内存声明失败。本机生成的模块为 240 字节，SHA-256 为 `dd290b80686c92514e789565031b88517c28f4370af4978f9b471b3f8ea1a4da`。更换编译器或参数后原始字节可能变化。
 
-EGS 采用 [Apache-2.0](../../LICENSE)。[计算示例锁文件](../compute/Cargo.lock)固定 Wasmtime 51.0.1（Apache-2.0 WITH LLVM-exception）、anyhow 1.0.105、sha2 0.10.9 和 serde_json 1.0.157（后三项为 MIT OR Apache-2.0）。服务端使用 reqwest 0.12.28、serde 1.0.230 和 serde_json 1.0.157（MIT OR Apache-2.0），以及 Tokio 1.54.2 和 Axum 0.8.9（MIT）。分发编译产物前请检查完整的锁文件与上游声明。
+EGS 采用 [Apache-2.0](../../LICENSE)。[计算示例锁文件](../compute/Cargo.lock)固定 Wasmtime 51.0.1（Apache-2.0 WITH LLVM-exception）、anyhow 1.0.105、sha2 0.10.9 和 serde_json 1.0.157（后三项为 MIT OR Apache-2.0）。服务端使用可选的 reqwest 0.12.28、serde 1.0.230 和 serde_json 1.0.157（MIT OR Apache-2.0），以及 Tokio 1.54.2 和 Axum 0.8.9（MIT）。分发编译产物前请检查完整的锁文件与上游声明。

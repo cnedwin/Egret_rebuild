@@ -26,6 +26,12 @@ The offline selector recognizes `buzzer`, `quiz`, `trivia`, `抢答` and `答题
 
 ## Configure a model explicitly
 
+The default build keeps offline descriptions and rule bots and omits the model HTTP client. With `EGS_AUTHOR_URL` set, `new --description` reports the missing feature. With `EGS_BOT_URL` set, `dev` and `serve` report it. Rebuild before configuring a role that needs model access.
+
+```sh
+cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
+```
+
 [The adapter](../src/model.rs) uses the [Chat Completions request format](https://developers.openai.com/api/reference/resources/chat). It expects non-streaming JSON with a string at `choices[0].message.content`. That string must contain a single JSON object. The provider must support `max_completion_tokens`. No provider SDK or general-purpose API key is required.
 
 | Role | Complete endpoint | Model ID | Optional bearer credential | Request budget |
@@ -64,6 +70,8 @@ The [Rust host](../compute/src/main.rs) accepts 1–256 rows, up to 16 KiB of in
 
 ```sh
 cargo test --locked --manifest-path GameServer/Cargo.toml model::tests
+cargo test --locked --manifest-path GameServer/Cargo.toml --features model-http model::tests
+cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 node --test GameServer/tests/models.test.mjs
 node --test GameServer/rules/tests/rules.test.mjs
 node --test GameServer/compute/tests/compare.test.mjs
@@ -72,7 +80,8 @@ node --test GameServer/compute/tests/compare.test.mjs
 On 12 December 2026, macOS 27.2.1 arm64, Node.js 26.7.0, TypeScript 7.0.2 and Rust/Cargo 1.100.0 produced the following local results.
 
 - The two offline commands completed two matches each. The quiz took 32 logged steps and dribble took 198. Eight [rule tests](../rules/tests/rules.test.mjs) passed.
-- Five [adapter tests](../src/model/tests.rs) and four [server tests](../tests/models.test.mjs) passed against loopback HTTP. They exercised accepted and invalid replies, a stale buzz that became legal again, disconnection and timeout. Two fresh replays per recorded case matched with zero extra model requests. No paid model was called. Remote accuracy, billing and provider latency remain unmeasured.
+- The default build passed two Rust model tests covering offline parsing and refusal of configured endpoints. With no model URLs, both builds produced byte-identical settings and single-match recordings for quiz and dribble.
+- With `model-http` enabled, five [adapter tests](../src/model/tests.rs) and four [server tests](../tests/models.test.mjs) passed against loopback HTTP. They exercised accepted and invalid replies, a stale buzz that became legal again, disconnection and timeout. Two fresh replays per recorded case matched with zero extra model requests. No paid model was called. Remote accuracy, billing and provider latency remain unmeasured.
 - The [batch suite](../compute/tests/compare.test.mjs) matched 256 TypeScript vectors and repeated the output. It rejected invalid hashes, imports, sizes, coordinates, buffer offsets and result counts. An infinite guest exhausted fuel and an oversized memory declaration failed. The local guest was 240 bytes with SHA-256 `dd290b80686c92514e789565031b88517c28f4370af4978f9b471b3f8ea1a4da`. Compiler or flag changes may produce different bytes.
 
-EGS code is [Apache-2.0](../../LICENSE). The [compute lockfile](../compute/Cargo.lock) pins Wasmtime 51.0.1 (Apache-2.0 WITH LLVM-exception), anyhow 1.0.105, sha2 0.10.9 and serde_json 1.0.157 (the latter three MIT OR Apache-2.0). The server uses reqwest 0.12.28, serde 1.0.230 and serde_json 1.0.157 (MIT OR Apache-2.0), Tokio 1.54.2 and Axum 0.8.9 (MIT). Review the full lockfiles and upstream notices before redistributing compiled artifacts.
+EGS code is [Apache-2.0](../../LICENSE). The [compute lockfile](../compute/Cargo.lock) pins Wasmtime 51.0.1 (Apache-2.0 WITH LLVM-exception), anyhow 1.0.105, sha2 0.10.9 and serde_json 1.0.157 (the latter three MIT OR Apache-2.0). The server uses optional reqwest 0.12.28, serde 1.0.230 and serde_json 1.0.157 (MIT OR Apache-2.0), Tokio 1.54.2 and Axum 0.8.9 (MIT). Review the full lockfiles and upstream notices before redistributing compiled artifacts.

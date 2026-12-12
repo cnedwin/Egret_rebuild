@@ -239,3 +239,35 @@ test('a contradictory seat or invalid turn cannot be used as a command source', 
     assert.equal(room.state, 'disconnected');
   }
 });
+
+test('a failing transport close cannot strand a room or an outstanding command', async t => {
+  for (const action of ['disconnect', 'failure', 'invalid']) {
+    const { room, socket } = await joined(t);
+    const cause = new Error('fixture close failed');
+    const errors = [];
+    room.on(RoomEvent.ERROR, event => { errors.push(event.payload); });
+    socket.close = () => { throw cause; };
+    const pending = room.sendCommand('buzz');
+    if (action === 'disconnect') room.disconnect();
+    if (action === 'failure') socket.onerror({});
+    if (action === 'invalid') socket.receive({});
+    await assert.rejects(pending, hasCode(action === 'invalid' ? 'ROOM_INVALID_MESSAGE' : 'ROOM_DISCONNECTED'));
+    assert.equal(room.state, action === 'failure' ? 'reconnecting' : 'disconnected');
+    assert.ok(errors.some(error => hasCode('ROOM_CLEANUP_FAILED')(error) && error.cause === cause));
+    await assert.rejects(room.sendCommand('buzz'), hasCode('ROOM_DISCONNECTED'));
+    assert.equal(socket.onmessage, null);
+  }
+});
+
+test('a throwing close preserves join errors and explicit disposal still reports failures', async t => {
+  const { client, connections } = setup(t);
+  const ready = client.joinRoom(join);
+  const cause = new Error('fixture close failed');
+  connections[0].close = () => { throw cause; };
+  connections[0].receive({ version: 1, type: 'error', error: 'INVALID_TICKET' });
+  await assert.rejects(ready, hasCode('INVALID_TICKET'));
+  const active = await joined(t);
+  active.socket.close = () => { throw cause; };
+  assert.throws(() => active.client.dispose(), error => hasCode('ROOM_CLEANUP_FAILED')(error) && error.cause === cause);
+  assert.equal(active.room.state, 'disposed');
+});

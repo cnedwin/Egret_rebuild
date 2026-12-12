@@ -41,14 +41,15 @@ export interface RoomSnapshot {
   readonly epoch: string;
   readonly seq: string;
   readonly seat: string;
-  /** Only the game-specific projection for this seat is available. */
   /** Current room time on delivery. The replayed projection retains its original transition time. */
   readonly serverNowMs?: number;
+  readonly connectionId?: string;
+  /** Only the game-specific projection for this seat is available. */
   readonly view: Readonly<Record<string, unknown>>;
 }
 
 export interface RoomCommandOptions {
-  /** Defaults to a randomly generated identifier. Use a fresh ID for each intent. */
+  /** Defaults to a server-issued connection ID plus a counter, or a random ID. Use a fresh ID for each intent. */
   readonly commandId?: string;
 }
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+mod agent;
 mod cluster;
 mod gateway;
 mod model;
@@ -12,6 +13,8 @@ use clap::{Args, Parser, Subcommand};
 use runtime::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+
+const QUIZ_TICK_MS: u64 = 100;
 
 #[derive(Parser)]
 #[command(version, about = "Egret Game Server")]
@@ -31,7 +34,11 @@ struct Game {
 }
 impl Game {
     fn settings(&self, root: &Path, rules: &Rules) -> Result<Settings> {
-        let manifest: Value = serde_json::from_slice(&project::read(root, "game.json")?)?;
+        self.settings_bytes(&project::read(root, "game.json")?, rules)
+    }
+
+    fn settings_bytes(&self, bytes: &[u8], rules: &Rules) -> Result<Settings> {
+        let manifest: Value = serde_json::from_slice(bytes)?;
         ensure!(
             manifest["version"] == 1
                 && matches!(manifest["game"].as_str(), Some("buzzer" | "dribble"))
@@ -52,6 +59,22 @@ impl Game {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Print the portable project and API context for tools.
+    Inspect,
+    /// Simulate a proposed configuration change without touching the project.
+    Plan {
+        #[arg(long)]
+        patch: String,
+    },
+    /// Apply a validated change to a new copy of the project.
+    Fork {
+        #[arg(long)]
+        patch: String,
+        #[arg(long)]
+        source_id: String,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Copy an editable project, including the browser runtime and rule tests.
     New {
         directory: PathBuf,
@@ -94,6 +117,30 @@ enum Command {
         output: PathBuf,
     },
 }
+fn parse_patch(text: &str) -> Result<Value> {
+    ensure!(text.len() <= 1024, "Patch exceeds 1024 bytes");
+    struct Fields;
+    impl<'de> serde::de::Visitor<'de> for Fields {
+        type Value = Value;
+        fn expecting(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            fmt.write_str("an object with unique field names")
+        }
+        fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Value, M::Error> {
+            let mut result = serde_json::Map::new();
+            while let Some((key, value)) = map.next_entry::<String, Value>()? {
+                if result.insert(key, value).is_some() {
+                    return Err(serde::de::Error::custom("Repeated patch field"));
+                }
+            }
+            Ok(Value::Object(result))
+        }
+    }
+    let mut json = serde_json::Deserializer::from_str(text);
+    let patch = serde::Deserializer::deserialize_map(&mut json, Fields)?;
+    json.end()?;
+    Ok(patch)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -109,7 +156,34 @@ async fn main() -> Result<()> {
         .canonicalize()?;
     let rules = Rules::load(&root)?;
     project::verify(&root, &rules)?;
+    let selected = || {
+        Game {
+            game: None,
+            seed: 42,
+        }
+        .settings(&root, &rules)
+    };
     let result = match cli.command {
+        Command::Inspect => agent::inspect(&root, &rules, &selected()?)?,
+        Command::Plan { patch } => {
+            agent::plan(&root, &rules, &selected()?, parse_patch(&patch)?).await?
+        }
+        Command::Fork {
+            patch,
+            source_id,
+            output,
+        } => {
+            let settings = selected()?;
+            ensure!(source_id == settings.id(), "Project changed since the plan");
+            ensure!(
+                !root.join("manifest.json").exists(),
+                "Cannot fork a deployment package"
+            );
+            let mut proposal = agent::plan(&root, &rules, &settings, parse_patch(&patch)?).await?;
+            project::fork(&root, &rules, &output, &proposal["after"])?;
+            proposal["writes"] = json!(["game.json"]);
+            proposal
+        }
         Command::New {
             directory,
             template,

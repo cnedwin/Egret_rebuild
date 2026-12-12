@@ -6,7 +6,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import { test as nodeTest } from 'node:test';
 import { promisify } from 'node:util';
 import { binary, connect, request, server } from './support.mjs';
 
@@ -17,6 +17,12 @@ async function cli(args, env = {}) {
   });
   return JSON.parse(result.stdout);
 }
+
+// Exercise the same binary as the rest of the suite. CI explicitly requires the HTTP build.
+const httpEnabled = (await cli(['inspect'])).capabilities.modelHttp;
+assert.equal(typeof httpEnabled, 'boolean');
+if (process.env.EGS_TEST_MODEL_HTTP === '1') assert.equal(httpEnabled, true);
+const test = httpEnabled ? nodeTest : nodeTest.skip;
 
 async function directory(t) {
   const root = await mkdtemp(join(tmpdir(), 'egs-model-'));

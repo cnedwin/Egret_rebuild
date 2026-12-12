@@ -19,6 +19,11 @@ test('independent editable game, reproducible private package and public allowli
   const play=(...args)=>run('--project',project,...args);
   run('new',project,'--template','buzzer');
   assert.throws(()=>run('new',project));
+  const guide=await readFile(join(project,'AGENTS.md'),'utf8');
+  assert.match(guide,/egs inspect/);
+  assert.match(guide,/joinGameRoom/);
+  assert.equal(await readFile(join(project,'CLAUDE.md'),'utf8'),guide);
+  assert.match(await readFile(join(project,'AGENTS.zh-CN.md'),'utf8'),/egs inspect/);
   const trace=join(tmp,'old.egs');
   assert.equal(play('test','--record',trace).wins.p1,1);
   await writeFile(join(project,'.env'),'test_only_secret');
@@ -27,7 +32,9 @@ test('independent editable game, reproducible private package and public allowli
   assert.equal(build.buildHash,play('build','--output',join(tmp,'dist2')).buildHash);
   assert.throws(()=>play('build','--output',dist));
   assert.deepEqual((await readdir(join(dist,'public'),{recursive:true,withFileTypes:true})).filter(x=>x.isFile()).map(x=>x.name).sort(),
-    ['GameClient.mjs','board.mjs','engine.mjs','index.html','index.mjs','main.mjs','style.css']);
+    ['GameClient.mjs','board.mjs','engine.mjs','index.html','index.mjs','main.mjs','scene.mjs','style.css']);
+  const deployed=await readdir(dist,{recursive:true});
+  assert.ok(!deployed.some(file=>/AGENTS|CLAUDE/.test(file)));
   const instance=await server(t,['--project',dist]);
   assert.equal((await connect(t,instance,'p1')).current.view.phase,'waiting');
   assert.equal((await fetch(instance.url+'/play/hidden.map')).status,404);

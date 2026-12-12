@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError, Event, EventDispatcher, createEventType } from './engine.mjs';
 
+// The RSDK bootstrap can run without the browser URL constructor.
+export function isNativeGameEndpoint(url) {
+  if (typeof url !== 'string' || url.length > 280) return false;
+  const match = /^wss:\/\/([a-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?\/v1\/socket$/.exec(url);
+  if (!match || Number(match[2] ?? 443) > 65535) return false;
+  return match[1].split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+}
+
 export const RoomEvent = Object.freeze({
   CHANGE: createEventType('roomChange'),
   STATE_CHANGE: createEventType('roomStateChange'),
@@ -26,7 +34,14 @@ function timeout(value) {
   return value;
 }
 
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
 function commandId() {
+  if (!globalThis.crypto?.getRandomValues) throw new EgretError('ROOM_COMMAND_ID_REQUIRED');
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -43,7 +58,15 @@ function freezeFrame(value) {
 }
 
 function tooLarge(data, limit) {
-  return data.length > limit || new TextEncoder().encode(data).length > limit;
+  if (data.length > limit) return true;
+  if (data.length * 3 <= limit) return false;
+  let size = 0;
+  for (const char of data) {
+    const code = char.codePointAt(0);
+    size += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+    if (size > limit) return true;
+  }
+  return false;
 }
 
 function checkOutbound(data) {
@@ -83,7 +106,12 @@ export class GameClient {
 
   constructor({ url, createSocket = path => new WebSocket(path), commandTimeoutMs = 5000, reconnectTimeoutMs = 10000 }) {
     let endpoint;
-    try { endpoint = new URL(url); } catch { throw new EgretError('INVALID_SERVER_URL'); }
+    try {
+      if (typeof URL === 'function') endpoint = new URL(url);
+      else if (isNativeGameEndpoint(url)) {
+        endpoint = { href: url, protocol: 'wss:' };
+      } else throw new EgretError('INVALID_SERVER_URL');
+    } catch { throw new EgretError('INVALID_SERVER_URL'); }
     if (!['ws:', 'wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password
         || endpoint.hash || endpoint.search || typeof createSocket !== 'function') {
       throw new EgretError('INVALID_SERVER_URL');
@@ -166,13 +194,13 @@ export class GameRoom extends EventDispatcher {
   }
 
   #begin(retry) {
-    const connection = Promise.withResolvers();
+    const connection = deferred();
     this.#connection = connection;
     this.#delay = 200;
     this.#deadline = setTimeout(() => this.#stop('ROOM_CONNECT_TIMEOUT'), this.#options.reconnectTimeoutMs);
     if (retry) this.#later();
     else this.#connect();
-    this.#setState(this.#snapshot ? 'reconnecting' : 'connecting');
+    if (this.#connection === connection) this.#setState(this.#snapshot ? 'reconnecting' : 'connecting');
     return connection.promise;
   }
 
@@ -182,12 +210,18 @@ export class GameRoom extends EventDispatcher {
   }
 
   #connect() {
-    if (!this.#connection) return;
+    const connection = this.#connection;
+    if (!connection) return;
     let socket;
     try {
       socket = this.#options.createSocket(this.#options.url);
     } catch {
-      this.#later();
+      if (this.#connection === connection) this.#later();
+      return;
+    }
+    // A custom transport can synchronously close the scene or replace this attempt.
+    if (this.#connection !== connection) {
+      try { socket.close(); } catch { /* The cancelled attempt already has its rejection. */ }
       return;
     }
     this.#socket = socket;
@@ -260,22 +294,33 @@ export class GameRoom extends EventDispatcher {
     this.#connection = undefined;
   }
 
+  // A custom transport can throw on close. Finish settling the room before
+  // notifying listeners. Explicit disposal still aggregates failures directly.
+  #detachForTransition() {
+    try { this.#detach(); }
+    catch (cause) { return new EgretError('ROOM_CLEANUP_FAILED', { cause }); }
+  }
+
   #lost() {
-    this.#detach();
+    const cleanup = this.#detachForTransition();
+    if (this.#state === 'disposed') return;
     this.#cancelCommands('ROOM_DISCONNECTED');
     if (this.#connection) this.#later();
     else this.#begin(true).catch(() => {});
+    if (cleanup && this.#state !== 'disposed') this.dispatchEvent(new Event(RoomEvent.ERROR, cleanup));
   }
 
   #stop(code) {
     const error = new EgretError(code);
-    this.#detach();
+    const cleanup = this.#detachForTransition();
+    if (this.#state === 'disposed') return;
     this.#endConnection(error);
     this.#cancelCommands(code);
     this.#setState('disconnected');
     if (code !== 'ROOM_DISCONNECTED' && this.#state === 'disconnected') {
       this.dispatchEvent(new Event(RoomEvent.ERROR, error));
     }
+    if (cleanup && this.#state !== 'disposed') this.dispatchEvent(new Event(RoomEvent.ERROR, cleanup));
   }
 
   #unresolved(id, code) {
@@ -292,8 +337,17 @@ export class GameRoom extends EventDispatcher {
     for (const id of this.#pending.keys()) this.#unresolved(id, code);
   }
 
-  async sendCommand(type, payload = {}, { commandId: id = commandId() } = {}) {
+  #serial = 0;
+
+  async sendCommand(type, payload = {}, { commandId: id } = {}) {
     this.assertUsable();
+    // Native isolates may have no Web Crypto. Connection IDs are random server-issued
+    // prefixes for deduplication only. They never grant admission or identify a player.
+    if (id === undefined) {
+      const prefix = this.#snapshot.connectionId;
+      id = typeof prefix === 'string' && /^[a-f0-9]{32}$/.test(prefix)
+        ? prefix + '-' + (++this.#serial).toString(36) : commandId();
+    }
     if (!text(type) || type === 'join' || !text(id) || !COMMAND_ID.test(id)) throw new EgretError('INVALID_COMMAND');
     if (this.#unconfirmed.has(id)) throw new EgretError('ROOM_COMMAND_UNCONFIRMED');
     const { roomId, matchId, epoch, view } = this.#snapshot;
@@ -320,7 +374,7 @@ export class GameRoom extends EventDispatcher {
       throw new EgretError('ROOM_SEND_QUEUE_FULL');
     }
     checkOutbound(bytes);
-    const pending = Promise.withResolvers();
+    const pending = deferred();
     const timer = setTimeout(() => this.#unresolved(id, 'ROOM_RECEIPT_TIMEOUT'), this.#options.commandTimeoutMs);
     this.#pending.set(id, { ...pending, timer, bytes });
     this.#unconfirmed.delete(id);

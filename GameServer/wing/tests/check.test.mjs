@@ -38,7 +38,7 @@ for (const template of ['buzzer', 'dribble']) {
     await runEgs(copy, ['build', '--output', output]);
     const standalone = await runEgs({ binary, project: output }, ['replay', record]);
     assert.deepEqual(standalone, result.replay);
-    assert.equal(verifyPublicBuild(output).length, 7);
+    assert.equal(verifyPublicBuild(output).length, 8);
     copyFileSync(record, join(output, 'public', 'play', 'private.map'));
     assert.throws(() => verifyPublicBuild(output), /Unexpected public/);
     copyFileSync(join(copy.project, 'rules', 'buzzer.ts'), join(copy.project, 'play', 'main.mjs'));

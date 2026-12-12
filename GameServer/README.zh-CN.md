@@ -4,7 +4,7 @@
 
 **源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行四人抢答或双人协作运球。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
-[Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [Nakama 对照](docs/nakama.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
+[Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [Nakama 对照](docs/nakama.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
 ## 试玩第一局
 
@@ -23,6 +23,8 @@ lab="$(mktemp -d)"
 
 运行 `"$EGS_BIN" dev --game dribble --port 0` 体验协作运球。在任一玩家视角按住向右键或触摸方向键。服务器每 50 毫秒合并两个方向。玩家离线超过一秒后由机器人接手，回来后恢复控制权。
 
+每个可编辑副本都为 Codex 和 Claude Code 附带同一份简明工程指南。在副本目录运行 `egs inspect`，即可读取可用动作、参数、白鹭客户端 API 和测试命令。默认构建关闭模型联网功能，需要时可[启用模型 HTTP](docs/compute-and-models.zh-CN.md)。
+
 ## 修改、复现和导出
 
 ~~~sh
@@ -35,7 +37,7 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 在副本中修改 `game.json` 和[玩法规则](rules/index.ts)。例如，先在录制的对局中故意答错一次，再把 `lockOnWrong` 改为 `true`，对该局执行 `replay <对局记录文件> --compare`。比较模式保留原随机种子和时间，改用当前规则和参数，在首个席位视图、领域事件发生变化或输入被拒时停止。普通回放要求原规则包，核对完整状态与各席位哈希，不发起实时推理或发奖。记录含私有输入，须放在公开目录之外。回放可以验证已有记录前缀，不能证明文件来源或完整性。
 
-构建只写入新目录。七个指定的浏览器文件复制到 `public/`，规则和配置留在外层，文件哈希写入 `manifest.json`，加载时由宿主校验。将版本包和摘要分开保存，供回退使用。分发前审查全部公开源码改动。文件白名单无法阻止作者把私有内容写入公开脚本。只运行可信玩法，受限 Node 进程和输入限制不能用来隔离恶意代码。
+构建只写入新目录。八个指定的浏览器文件复制到 `public/`，规则和配置留在外层，文件哈希写入 `manifest.json`，加载时由宿主校验。将版本包和摘要分开保存，供回退使用。分发前审查全部公开源码改动。文件白名单无法阻止作者把私有内容写入公开脚本。只运行可信玩法，受限 Node 进程和输入限制不能用来隔离恶意代码。
 
 ## 运行与恢复
 

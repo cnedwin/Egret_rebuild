@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md)
 
-Use this checkout adapter to run two players and a spectator on [Wing's live stage](../../Wing/server/play-preview.mjs). The quiz adds two server bots. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Launch it from the terminal. This version adds no desktop menu or MCP command.
+Use this checkout adapter to run two players and a spectator on [Wing's live stage](../../Wing/server/play-preview.mjs). The quiz adds two server bots. Each pane opens its own WebSocket and receives its own view. Switching focus keeps the other sessions connected. The adapter reuses Wing's preview server and health records. Launch it from the terminal or enable the [optional Wing MCP tools](../docs/agent-workflow.md). The desktop menu stays unchanged.
 
 ## Play a project copy
 
@@ -38,9 +38,9 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 "$EGS_BIN" --project "$workdir/independent" replay "$workdir/simulation.egs"
 ~~~
 
-`new` also accepts `--description <text>` in place of `--template`. This selects a supported template and settings. Configure `EGS_AUTHOR_URL`, `EGS_AUTHOR_MODEL` and, when needed, `EGS_AUTHOR_KEY` only to use the optional authoring service. With this configuration the description is sent to that service. Keep credentials out of prompts.
+`new` also accepts `--description <text>` in place of `--template`. This selects a supported template and settings. Build with `--features model-http` and configure `EGS_AUTHOR_URL`, `EGS_AUTHOR_MODEL` and, when needed, `EGS_AUTHOR_KEY` only to use the optional authoring service. With this configuration the description is sent to that service. Keep credentials out of prompts.
 
-`check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and start three real sessions on the new deployment, including a reconnect. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for seven browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
+`check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and start three real sessions on the new deployment, including a reconnect. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
 
 ## Use the SDK without Wing
 
@@ -69,7 +69,7 @@ Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('sta
 | Direction | Fields and behavior |
 | --- | --- |
 | Join | The first text frame contains `version: 1`, `type: 'join'`, `roomId`, `game` and `ticket`. The host assigns the seat. |
-| View | `type: 'view'` supplies `roomId`, `matchId`, `game`, `seat`, `epoch`, `seq`, `serverNowMs` and the permitted `view`. The countdown uses the current server time at delivery, including after a reconnect. Older epochs and stale frames are discarded. |
+| View | `type: 'view'` supplies `roomId`, `matchId`, `game`, `seat`, `epoch`, `seq`, `serverNowMs`, `connectionId` and the permitted `view`. Each authenticated socket gets a fresh command ID prefix. It grants no seat access. The countdown uses the current server time at delivery, including after a reconnect. Older epochs and stale frames are discarded. |
 | Command | The SDK adds `roomId`, `matchId`, `commandId`, `epoch` and `turnOrTick` to the action `type` and `payload`. A caller-supplied command ID uses 1–64 ASCII letters, digits, underscores or hyphens. Use one ID per intent. |
 | Result | `type: 'receipt'` carries `commandId`, `accepted`, `seq`, `epoch` and an error code on rejection. A connection error uses `type: 'error'` and `error`. |
 
@@ -82,8 +82,8 @@ After building the SDK and EGS as above, set `EGS_BROWSER` to a local Chromium-b
 ~~~sh
 node --test GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
-node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts
-node --test GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs
+node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
+node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
 The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites separately exercise both templates and the Wing stage, including the three Egret canvases, reconnection and focus switching. These checks do not measure device performance or certify a production deployment.

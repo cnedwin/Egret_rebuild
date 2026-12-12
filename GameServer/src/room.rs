@@ -134,11 +134,11 @@ impl Room<'_> {
                 .unwrap_or(0),
         )
     }
-    fn view(&self, seat: &str) -> Value {
+    fn view(&self, seat: &str, connection: u128) -> Value {
         let frame = self.snapshot.frame.as_ref().unwrap();
         json!({"version":1,"type":"view","roomId":self.id,"matchId":self.snapshot.match_id,
             "seq":self.seq.to_string(),"epoch":self.epoch.to_string(),"game":self.hub.settings.game,
-            "seat":seat,"serverNowMs":self.now_ms(),"view":frame.views[seat]})
+            "seat":seat,"connectionId":format!("{connection:032x}"),"serverNowMs":self.now_ms(),"view":frame.views[seat]})
     }
     async fn join(
         &mut self,
@@ -168,7 +168,7 @@ impl Room<'_> {
             self.vacant.remove(&seat);
             self.control(&seat, false).await?;
         }
-        let initial = self.view(&seat);
+        let initial = self.view(&seat, connection);
         self.sessions.insert(connection, Session { seat, output });
         self.send(connection, initial);
         Ok(())
@@ -240,7 +240,7 @@ impl Room<'_> {
             .map(|(&id, s)| (id, s.seat.clone()))
             .collect();
         for (id, seat) in audience {
-            self.send(id, self.view(&seat));
+            self.send(id, self.view(&seat, id));
         }
         Ok(None)
     }
@@ -447,7 +447,7 @@ async fn run(hub: Arc<Hub>, id: &str, mut rx: mpsc::Receiver<Message>) -> Result
         tokio::time::interval(Duration::from_millis(if hub.settings.game == "dribble" {
             50
         } else {
-            100
+            crate::QUIZ_TICK_MS
         }));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));

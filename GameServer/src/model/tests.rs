@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+#[cfg(feature = "model-http")]
 use axum::{Json, Router, http::HeaderMap, routing::post};
+#[cfg(feature = "model-http")]
 use tokio::{net::TcpListener, sync::mpsc};
 
+#[cfg(feature = "model-http")]
 fn fixture(url: &str, prefix: &str) -> Result<Endpoint> {
     let endpoint = Endpoint::read(prefix, |name| match name {
         "EGS_BOT_URL" | "EGS_AUTHOR_URL" => Some(url.into()),
@@ -15,6 +18,7 @@ fn fixture(url: &str, prefix: &str) -> Result<Endpoint> {
     endpoint.context("missing endpoint")
 }
 
+#[cfg(feature = "model-http")]
 async fn mock(
     prefix: &str,
     content: &str,
@@ -41,6 +45,7 @@ async fn mock(
     (fixture(&url, prefix).unwrap(), rx)
 }
 
+#[cfg(feature = "model-http")]
 fn view(answer: bool) -> Value {
     json!({
         "game":"buzzer","phase":"playing","seat":"p3","bots":["p3","p4"],
@@ -88,6 +93,7 @@ async fn offline_generation_is_editable_and_bounded() {
     assert!(generate_with(&"quiz".repeat(2000), None).await.is_err());
 }
 
+#[cfg(feature = "model-http")]
 #[test]
 fn model_connections_require_an_explicit_endpoint_and_safe_transport() {
     assert!(Endpoint::read("EGS_BOT", |_| None).unwrap().is_none());
@@ -107,6 +113,7 @@ fn model_connections_require_an_explicit_endpoint_and_safe_transport() {
     }
 }
 
+#[cfg(feature = "model-http")]
 #[tokio::test]
 async fn generator_accepts_only_a_closed_template_schema() {
     let (endpoint, mut requests) = mock(
@@ -141,6 +148,7 @@ async fn generator_accepts_only_a_closed_template_schema() {
     }
 }
 
+#[cfg(feature = "model-http")]
 #[tokio::test]
 async fn only_the_current_player_action_and_visible_question_can_cross_the_boundary() {
     for (answer, reply, expected) in [
@@ -186,6 +194,7 @@ async fn only_the_current_player_action_and_visible_question_can_cross_the_bound
     }
 }
 
+#[cfg(feature = "model-http")]
 #[tokio::test]
 async fn refusal_timeout_and_budget_exhaustion_leave_the_rule_bot_in_control() {
     for bad in [
@@ -230,4 +239,22 @@ async fn refusal_timeout_and_budget_exhaustion_leave_the_rule_bot_in_control() {
             .await
             .is_none()
     );
+}
+
+#[cfg(not(feature = "model-http"))]
+#[test]
+fn offline_build_refuses_model_urls_without_reading_credentials() {
+    for role in [AUTHOR, PLAYER] {
+        let key = format!("{role}_URL");
+        assert!(Endpoint::read(role, |_| None).unwrap().is_none());
+        let error = Endpoint::read(role, |name| {
+            assert_eq!(name, key);
+            Some("https://example.invalid/v1/chat/completions".into())
+        })
+        .err()
+        .expect("configured endpoint must not be ignored")
+        .to_string();
+        assert!(error.contains(&key) && error.contains("--features model-http"));
+        assert!(!error.contains("example.invalid"));
+    }
 }

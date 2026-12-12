@@ -65,7 +65,7 @@ Wing 的联机游戏创建入口可提供四人抢答示例。新用户可以采
 
 ### 建议的工具入口
 
-表中的命令是目标接口。[预览版 CLI](../README.zh-CN.md) 已实现创建、试玩、模拟、回放和构建。[Wing 适配器](../wing/README.zh-CN.md)复用这套 CLI。部署命令和 MCP 接入仍在规划中。
+表中的命令是目标接口。[预览版 CLI](../README.zh-CN.md) 已实现创建、试玩、模拟、回放和构建。[Wing 适配器](../wing/README.zh-CN.md)复用这套 CLI。[Wing MCP 工具](agent-workflow.zh-CN.md)已支持创建、本地校验、预览和导出。部署命令仍在规划中。
 
 | 操作 | CLI 草案 | 开发者得到什么 |
 |---|---|---|

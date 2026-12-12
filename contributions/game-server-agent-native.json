@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/authoring/AGENTS.md",
+      "originRole": "First-party Egret Game Server project agent guide (AGENTS.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/authoring/AGENTS.zh-CN.md",
+      "originRole": "First-party Egret Game Server project agent guide (AGENTS.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/native.d.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (native.d.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/native.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (native.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/scene.d.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (scene.d.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/scene.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (scene.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/tests/native-api.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (native-api.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/native.test.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (native.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/scene-api.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (scene-api.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/scene-browser.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (scene-browser.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/tests/scene.test.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (scene.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/agent-workflow.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (agent-workflow.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/agent-workflow.zh-CN.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (agent-workflow.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/native/game.mjs",
+      "originRole": "First-party Egret Game Server RSDK player network integration (game.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/native/index.html",
+      "originRole": "First-party Egret Game Server RSDK player network integration (index.html). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/native/main.mjs",
+      "originRole": "First-party Egret Game Server RSDK player network integration (main.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/native/native.test.mjs",
+      "originRole": "First-party Egret Game Server RSDK player network integration (native.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/native/network-profile.json",
+      "originRole": "First-party Egret Game Server RSDK player network integration (network-profile.json). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/native/project.json",
+      "originRole": "First-party Egret Game Server RSDK player network integration (project.json). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/src/agent.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (agent.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/agent.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (agent.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/fork.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (fork.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/mcp.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (mcp.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/wing/tests/mcp.test.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (mcp.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/authoring/AGENTS.md",
+      "zh": "GameServer/authoring/AGENTS.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/agent-workflow.md",
+      "zh": "GameServer/docs/agent-workflow.zh-CN.md"
+    }
+  ]
+}

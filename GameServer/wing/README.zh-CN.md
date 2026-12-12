@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 · [Egret Game Server](../README.zh-CN.md)
 
-这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，同时显示两名玩家和一名观众。抢答模板还有两名服务端机器人。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，通过终端启动。此版本没有新增桌面菜单或 MCP 命令。
+这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，同时显示两名玩家和一名观众。抢答模板还有两名服务端机器人。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，可从终端启动，也可以启用[可选的 Wing MCP 工具](../docs/agent-workflow.zh-CN.md)。桌面菜单保持不变。
 
 ## 在工程副本中试玩
 
@@ -38,9 +38,9 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 "$EGS_BIN" --project "$workdir/independent" replay "$workdir/simulation.egs"
 ~~~
 
-`new` 还可以用 `--description <text>` 替代 `--template`，从已支持的模板中选择玩法和配置。只有需要接入可选创作服务时才设置 `EGS_AUTHOR_URL`、`EGS_AUTHOR_MODEL` 和服务需要的 `EGS_AUTHOR_KEY`。配置后，玩法描述会发送给该服务。不要在描述中填写凭据。
+`new` 还可以用 `--description <text>` 替代 `--template`，从已支持的模板中选择玩法和配置。需要接入可选创作服务时，先用 `--features model-http` 构建，再设置 `EGS_AUTHOR_URL`、`EGS_AUTHOR_MODEL` 和服务需要的 `EGS_AUTHOR_KEY`。配置后，玩法描述会发送给该服务。不要在描述中填写凭据。
 
-`check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并在新部署包上建立三个真实会话，验证断线重连。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对七个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
+`check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并在新部署包上建立三个真实会话，验证断线重连。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
 
 ## 脱离 Wing 使用 SDK
 
@@ -69,7 +69,7 @@ export async function attachGame(scope, url, roomId, game, ticket, draw) {
 | 方向 | 字段与行为 |
 | --- | --- |
 | 加入 | 首个文本帧包含 `version: 1`、`type: 'join'`、`roomId`、`game` 和 `ticket`。宿主分配席位。 |
-| 视图 | `type: 'view'` 提供 `roomId`、`matchId`、`game`、`seat`、`epoch`、`seq`、`serverNowMs` 和该席位可见的 `view`。倒计时按发送时的服务端当前时间计算，重连时也一样。客户端丢弃旧任期和过时帧。 |
+| 视图 | `type: 'view'` 提供 `roomId`、`matchId`、`game`、`seat`、`epoch`、`seq`、`serverNowMs`、`connectionId` 和该席位可见的 `view`。每条通过认证的连接会获得新的命令 ID 前缀。前缀不授予席位访问权。倒计时按发送时的服务端当前时间计算，重连时也一样。客户端丢弃旧任期和过时帧。 |
 | 命令 | SDK 在动作 `type`、`payload` 之外补入 `roomId`、`matchId`、`commandId`、`epoch` 和 `turnOrTick`。自定义命令 ID 长度为 1 到 64 个字符，只能包含 ASCII 字母、数字、下划线或连字符。每个新意图使用新 ID。 |
 | 结果 | `type: 'receipt'` 携带 `commandId`、`accepted`、`seq` 和 `epoch`，拒绝时附带错误码。连接错误使用 `type: 'error'` 和 `error`。 |
 
@@ -82,8 +82,8 @@ export async function attachGame(scope, url, roomId, game, ticket, draw) {
 ~~~sh
 node --test GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
-node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts
-node --test GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs
+node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
+node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
 Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试分别验证两个模板和 Wing 舞台，检查三块白鹭画布、重连和视角切换。设备性能与正式部署仍需单独验证。

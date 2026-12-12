@@ -3,14 +3,19 @@
 //! change room state or select the authority attached to a command.
 use crate::runtime::Input;
 use anyhow::{Context, Result, ensure};
+#[cfg(feature = "model-http")]
 use reqwest::{
     Client, Url,
     header::{AUTHORIZATION, HeaderMap, HeaderValue},
     redirect::Policy,
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::Deserialize;
+#[cfg(feature = "model-http")]
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+#[cfg(feature = "model-http")]
 use std::{sync::Arc, time::Duration};
+#[cfg(feature = "model-http")]
 use tokio::sync::Semaphore;
 
 #[cfg(test)]
@@ -18,17 +23,37 @@ mod tests;
 
 const AUTHOR: &str = "EGS_AUTHOR";
 const PLAYER: &str = "EGS_BOT";
+#[cfg(feature = "model-http")]
 const MAX_RESPONSE: usize = 16 * 1024;
+#[cfg(feature = "model-http")]
 const SELECT_TEMPLATE: &str = r#"Select one Egret game template. Return only one JSON object with this shape:
 {"game":"dribble"} for cooperative dribbling, or
 {"game":"buzzer","targetScore":5,"questionSeconds":10,"lockOnWrong":false} for a buzzer quiz.
 Use integers 1..100 for score and 1..120 for seconds. The example gives defaults.
 Set lockOnWrong to true if a wrong answer locks the player out for that round.
 Return {} if neither template applies. Never emit code or file paths."#;
+#[cfg(feature = "model-http")]
 const PLAY: &str = r#"You are p3 in a buzzer quiz. Select the single permitted action.
 For buzz return {"type":"buzz"}. For answer calculate the sum and return {"type":"answer","choice":0}
 with the zero-based index of the correct choice. Emit only JSON."#;
 
+// Keep the same startup checks for both roles. A build without the HTTP
+// client must never silently ignore a configured model or read its credentials.
+#[cfg(not(feature = "model-http"))]
+enum Endpoint {}
+
+#[cfg(not(feature = "model-http"))]
+impl Endpoint {
+    fn read(prefix: &str, env: impl Fn(&str) -> Option<String>) -> Result<Option<Self>> {
+        ensure!(
+            env(&format!("{prefix}_URL")).is_none(),
+            "{prefix}_URL requires EGS built with --features model-http"
+        );
+        Ok(None)
+    }
+}
+
+#[cfg(feature = "model-http")]
 #[derive(Clone)]
 struct Endpoint {
     url: Url,
@@ -36,6 +61,7 @@ struct Endpoint {
     client: Client,
 }
 
+#[cfg(feature = "model-http")]
 impl Endpoint {
     // A general-purpose API key is never sufficient to enable network access.
     fn read(prefix: &str, env: impl Fn(&str) -> Option<String>) -> Result<Option<Self>> {
@@ -229,6 +255,9 @@ async fn generate_with(description: &str, endpoint: Option<&Endpoint>) -> Result
         "Provide a description up to 2048 bytes"
     );
     let template: Template = match endpoint {
+        #[cfg(not(feature = "model-http"))]
+        Some(model) => match *model {},
+        #[cfg(feature = "model-http")]
         Some(model) => {
             model
                 .complete(SELECT_TEMPLATE, description, 160, Duration::from_secs(10))
@@ -244,6 +273,7 @@ pub async fn generate(description: &str) -> Result<Value> {
     generate_with(description, endpoint.as_ref()).await
 }
 
+#[cfg(feature = "model-http")]
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum Decision {
@@ -251,12 +281,30 @@ enum Decision {
     Answer { choice: u8 },
 }
 
+#[cfg(not(feature = "model-http"))]
+#[derive(Clone)]
+pub struct BotAdapter;
+
+#[cfg(not(feature = "model-http"))]
+impl BotAdapter {
+    pub fn from_env() -> Result<Option<Self>> {
+        Endpoint::read(PLAYER, |key| std::env::var(key).ok())?;
+        Ok(None)
+    }
+
+    pub async fn decide(&self, _view: &Value) -> Option<Input> {
+        None
+    }
+}
+
+#[cfg(feature = "model-http")]
 #[derive(Clone)]
 pub struct BotAdapter {
     endpoint: Endpoint,
     slots: Arc<Semaphore>,
 }
 
+#[cfg(feature = "model-http")]
 impl BotAdapter {
     fn new(endpoint: Endpoint) -> Self {
         Self {

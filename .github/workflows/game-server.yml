@@ -1,7 +1,7 @@
 name: Egret Game Server
 on:
   pull_request:
-    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs']
+    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
   push:
     branches: [main]
     paths: ['GameServer/**', '.github/workflows/game-server.yml']
@@ -38,6 +38,7 @@ jobs:
           npm install --global pnpm@11.25.0 --ignore-scripts
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm build
+          pnpm --dir integrations install --frozen-lockfile --ignore-scripts
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
       - name: Verify Rust and PostgreSQL
         working-directory: GameServer
@@ -46,13 +47,18 @@ jobs:
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked -- --include-ignored
           cargo build --locked
+          node --test tests/agent.test.mjs tests/fork.test.mjs
+          cargo clippy --all-targets --locked --features model-http -- -D warnings
+          cargo test --locked --features model-http -- --include-ignored
+          cargo build --locked --features model-http
       - name: Check client contracts, game behavior and recovery
         working-directory: GameServer
         run: |
           node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 --allowImportingTsExtensions rules/index.ts client/tests/public-api.mts
-          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM client/tests/browser-types.mts
-          node --test client/tests/*.test.mjs rules/tests/*.test.mjs play/tests/*.test.mjs wing/tests/*.test.mjs tests/*.test.mjs
-          node --test --test-concurrency=1 tests/browser.mjs wing/tests/browser.mjs
+          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM client/tests/browser-types.mts client/tests/scene-api.mts client/tests/native-api.mts
+          EGS_TEST_MODEL_HTTP=1 node --test client/tests/*.test.mjs rules/tests/*.test.mjs play/tests/*.test.mjs wing/tests/*.test.mjs tests/*.test.mjs
+          node --test --test-concurrency=1 tests/browser.mjs wing/tests/browser.mjs client/tests/scene-browser.mjs
+          EGRET_PLAYER_ESBUILD="$PWD/../integrations/node_modules/esbuild" node --test native/native.test.mjs
       - name: Compare TypeScript and Rust WASM
         working-directory: GameServer/compute
         run: |

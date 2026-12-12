@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 **Source preview 0.1.0.** Run a four-player buzzer quiz or a two-player dribbling game with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
-[Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Nakama review](docs/nakama.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
+[Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Nakama review](docs/nakama.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
 ## Play the first match
 
@@ -23,6 +23,8 @@ Open the three URLs under `links` in separate tabs. Wait for both players, then 
 
 For cooperative dribbling, run `"$EGS_BIN" dev --game dribble --port 0`. Hold the right arrow or the touch control in either player view. The server combines both directions every 50 ms. A bot takes over an absent player after a one-second grace period. A returning player regains control.
 
+Each editable copy includes the same short project guide for Codex and Claude Code. From the copy, run `egs inspect` to discover available actions, parameters, the Egret client API and test commands. The default build keeps model access off. [Enable model HTTP](docs/compute-and-models.md) only when needed.
+
 ## Edit, reproduce and export
 
 ~~~sh
@@ -35,7 +37,7 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 Edit `game.json` and [the rules](rules/index.ts) in the copy. For example, deliberately give a wrong answer during a recorded match. Change `lockOnWrong` to `true`, then run `replay <recording> --compare` on that match. The comparison uses the original seed and times with the current rules and settings. It stops at the first changed seat view, domain event or rejected input. Ordinary replay requires the original rule bundle and checks the complete state and all seat hashes. It performs no live inference or payout. Recordings contain private inputs. Store them outside the public directory. A replay validates the recorded prefix and cannot attest to the origin or completeness of a file.
 
-The build writes only to a new directory. It copies seven explicit browser files under `public/`, keeps rules and configuration outside it and hashes the package files in `manifest.json`. The host checks these hashes on load. Retain the package and its digest separately for rollback. Check all public source changes before distributing them. A file allowlist cannot prevent an author from putting private data into a public script. Only run trusted games. The restricted Node worker and input limits do not provide isolation for hostile code.
+The build writes only to a new directory. It copies eight explicit browser files under `public/`, keeps rules and configuration outside it and hashes the package files in `manifest.json`. The host checks these hashes on load. Retain the package and its digest separately for rollback. Check all public source changes before distributing them. A file allowlist cannot prevent an author from putting private data into a public script. Only run trusted games. The restricted Node worker and input limits do not provide isolation for hostile code.
 
 ## Run and recover
 
