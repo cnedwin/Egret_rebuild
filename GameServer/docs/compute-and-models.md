@@ -2,7 +2,7 @@
 
 English | [简体中文](compute-and-models.zh-CN.md) · [Project](../README.md) · [M2 acceptance](../MILESTONES.md#m2)
 
-The buzzer quiz and cooperative dribble both run offline. The optional authoring model selects an editable template. A separately configured player model can propose moves for quiz seat `p3`. The dribble command demonstrates a batch calculation in Wasmtime. Rooms use the TypeScript rules by default.
+The buzzer quiz and cooperative dribble both run offline. The optional authoring model selects an editable template. A separately configured player model can propose moves for one quiz seat. The dribble command demonstrates a batch calculation in Wasmtime. Rooms use the TypeScript rules by default.
 
 ## Create an offline game
 
@@ -42,7 +42,8 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 Omit a role’s URL to disable it. Set its URL and model ID only in the relevant process. Use a complete HTTPS endpoint ending in `/chat/completions`. Loopback servers may also use HTTP at `127.0.0.1`, `[::1]` or `localhost`, for example `http://127.0.0.1:8080/v1/chat/completions`. Redirects, proxy discovery, URL credentials, query strings and fragments are disabled. The client caps the HTTP response body at 16 KiB and the returned message at 512 bytes.
 
 - **Authoring** sends the trimmed description (1–2048 UTF-8 bytes) and a fixed template instruction. The response may be `{"game":"dribble"}` or `{"game":"buzzer","targetScore":7,"questionSeconds":12,"lockOnWrong":true}`. The host checks the ranges, converts seconds to milliseconds and copies local project files. An invalid or unavailable configured model fails creation. Unset `EGS_AUTHOR_URL` to use offline selection.
-- **Live play** sends only `seat`, `actions`, `question` and `choices` from the playing `p3` view with a fixed role instruction. Legal replies are `{"type":"buzz"}` and `{"type":"answer","choice":1}`. Choices are zero-based (0–3). The host fixes the seat, checks the permitted action, then checks the room epoch and sequence again before applying ordinary game rules. Even a legal action expires when another transition commits.
+- **Seat control** defaults to `p3`. When the player model is enabled, set `EGS_BOT_SEAT=p1` or `p2` on the server to cover a disconnected player instead. A request can start only after the server hands that seat to a bot. The server checks the seat again on return. A human reclaiming the seat invalidates pending decisions, even if a later disconnect delegates it again. Accepted substitute actions are recorded as system inputs. A player cannot send these inputs.
+- **Live play** sends only `seat`, `actions`, `question` and `choices` from the delegated seat’s playing view with a fixed role instruction. Legal replies are `{"type":"buzz"}` and `{"type":"answer","choice":1}`. Choices are zero-based (0–3). The host fixes the seat, checks the permitted action, then checks the room epoch and sequence again before applying ordinary game rules. Even a legal action expires when another transition commits.
 - **Fallback** keeps the room running during inference. Each room owner allows one outstanding call and up to 64 attempts per ownership period, with at least 100 ms between starts. Four calls can run concurrently across the server adapter. Timeout, a dropped connection, unavailable capacity or an invalid response leaves the normal timer in charge. A new owner starts a fresh attempt budget. These limits do not establish an account-wide spending cap.
 
 Treat descriptions and question content as data disclosed to the chosen provider. Avoid personal data, keys and private assets in either field. Keep credentials in server-side secret storage and out of game files, URLs, recordings and browser code. A provider may retain requests under its own policy. Local play links grant seat access. Recordings contain accepted inputs, including answers, and per-view hashes. Restrict access to both links and recordings.
@@ -72,7 +73,8 @@ The [Rust host](../compute/src/main.rs) accepts 1–256 rows, up to 16 KiB of in
 cargo test --locked --manifest-path GameServer/Cargo.toml model::tests
 cargo test --locked --manifest-path GameServer/Cargo.toml --features model-http model::tests
 cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
-node --test GameServer/tests/models.test.mjs
+cargo test --locked --manifest-path GameServer/Cargo.toml a_new_delegation_does_not_revive_an_old_decision
+EGS_TEST_MODEL_HTTP=1 node --test GameServer/tests/models.test.mjs
 node --test GameServer/rules/tests/rules.test.mjs
 node --test GameServer/compute/tests/compare.test.mjs
 ```

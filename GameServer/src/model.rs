@@ -33,7 +33,7 @@ Use integers 1..100 for score and 1..120 for seconds. The example gives defaults
 Set lockOnWrong to true if a wrong answer locks the player out for that round.
 Return {} if neither template applies. Never emit code or file paths."#;
 #[cfg(feature = "model-http")]
-const PLAY: &str = r#"You are p3 in a buzzer quiz. Select the single permitted action.
+const PLAY: &str = r#"Play the indicated seat in a buzzer quiz. Select the single permitted action.
 For buzz return {"type":"buzz"}. For answer calculate the sum and return {"type":"answer","choice":0}
 with the zero-based index of the correct choice. Emit only JSON."#;
 
@@ -281,9 +281,14 @@ enum Decision {
     Answer { choice: u8 },
 }
 
-#[cfg(not(feature = "model-http"))]
 #[derive(Clone)]
-pub struct BotAdapter;
+pub struct BotAdapter {
+    pub seat: &'static str,
+    #[cfg(feature = "model-http")]
+    endpoint: Endpoint,
+    #[cfg(feature = "model-http")]
+    slots: Arc<Semaphore>,
+}
 
 #[cfg(not(feature = "model-http"))]
 impl BotAdapter {
@@ -298,26 +303,29 @@ impl BotAdapter {
 }
 
 #[cfg(feature = "model-http")]
-#[derive(Clone)]
-pub struct BotAdapter {
-    endpoint: Endpoint,
-    slots: Arc<Semaphore>,
-}
-
-#[cfg(feature = "model-http")]
 impl BotAdapter {
-    fn new(endpoint: Endpoint) -> Self {
+    fn new(endpoint: Endpoint, seat: &'static str) -> Self {
         Self {
+            seat,
             endpoint,
             slots: Arc::new(Semaphore::new(4)),
         }
     }
 
     pub fn from_env() -> Result<Option<Self>> {
-        Ok(Endpoint::read(PLAYER, |key| std::env::var(key).ok())?.map(Self::new))
+        let Some(endpoint) = Endpoint::read(PLAYER, |key| std::env::var(key).ok())? else {
+            return Ok(None);
+        };
+        let seat = match std::env::var("EGS_BOT_SEAT").as_deref() {
+            Ok("p1") => "p1",
+            Ok("p2") => "p2",
+            Ok("p3") | Err(std::env::VarError::NotPresent) => "p3",
+            _ => anyhow::bail!("EGS_BOT_SEAT must be p1, p2 or p3"),
+        };
+        Ok(Some(Self::new(endpoint, seat)))
     }
 
-    /// The owner must still match the epoch and sequence before applying the input.
+    /// The owner must still match the epoch, sequence and seat control before applying the input.
     /// On any refusal the normal timer remains responsible for the rule bot.
     pub async fn decide(&self, view: &Value) -> Option<Input> {
         let _slot = self.slots.try_acquire().ok()?;
@@ -326,11 +334,12 @@ impl BotAdapter {
             .checked_sub(view["nowMs"].as_u64()?)?;
         let question = view["question"].as_str()?;
         let choices = view["choices"].as_array()?;
+        let seat = self.seat;
         if remaining == 0
-            || view["seat"] != "p3"
+            || view["seat"] != seat
             || view["game"] != "buzzer"
             || view["phase"] != "playing"
-            || !view["bots"].as_array()?.contains(&json!("p3"))
+            || !view["bots"].as_array()?.iter().any(|bot| bot == seat)
             || question.len() > 64
             || choices.len() != 4
             || !choices.iter().all(Value::is_u64)
@@ -339,25 +348,32 @@ impl BotAdapter {
         }
         let actions = &view["actions"];
         let buzz = actions == &json!(["buzz"]) && view["holder"].is_null();
-        let answer = actions == &json!(["answer"]) && view["holder"] == "p3";
+        let answer = actions == &json!(["answer"]) && view["holder"] == seat;
         if !buzz && !answer {
             return None;
         }
 
         // Build the message by inclusion. Never serialize the complete view or room.
-        let input = json!({"seat":"p3","actions":actions,"question":question,"choices":choices});
+        let input = json!({"seat":seat,"actions":actions,"question":question,"choices":choices});
         let timeout = Duration::from_millis(remaining.min(600));
         let decision: Decision = self
             .endpoint
             .complete(PLAY, &input.to_string(), 64, timeout)
             .await
             .ok()?;
-        match decision {
-            Decision::Buzz {} if buzz => Some(Input::new("p3", "buzz", json!({}))),
+        let (kind, mut payload) = match decision {
+            Decision::Buzz {} if buzz => ("buzz", json!({})),
             Decision::Answer { choice } if answer && usize::from(choice) < choices.len() => {
-                Some(Input::new("p3", "answer", json!({"choice":choice})))
+                ("answer", json!({"choice":choice}))
             }
-            _ => None,
+            _ => return None,
+        };
+        if seat == "p3" {
+            return Some(Input::new(seat, kind, payload));
         }
+        // A delegated action has a separate replay identity from a human command.
+        payload["seat"] = seat.into();
+        payload["type"] = kind.into();
+        Some(Input::new("system", "bot", payload))
     }
 }

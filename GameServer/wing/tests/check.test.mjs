@@ -29,6 +29,7 @@ for (const template of ['buzzer', 'dribble']) {
     const record = join(copy.dir, 'private.egs');
     const result = await checkWingProject({ ...copy, record });
     assert.ok(result.passed);
+    assert.deepEqual(result.sessions, { players: 2, spectators: 1, newConnection: true, sameMatch: true });
     assert.equal(result.replay.steps, result.simulation.steps);
     const report = readHealthRecord(copy.project);
     assert.equal(report.tests.passed, 4);
@@ -46,6 +47,18 @@ for (const template of ['buzzer', 'dribble']) {
     assert.equal(readHealthRecord(copy.project).tests.failed.length, 1);
   });
 }
+
+for (const key of ['lastChoice', 'grant', 'state', 'ticket']) test('Wing rejects nested ' + key + ' in a spectator projection', { timeout: 30000 }, async t => {
+  const copy = await fork(t, 'buzzer');
+  const path = join(copy.project, 'rules/buzzer.ts');
+  const source = readFileSync(path, 'utf8');
+  const broken = source.replace('seat === "spectator" ? {} : { lastChoice:',
+    'seat === "spectator" ? { scoreboard: { ' + key + ': state.lastChoices.p2 } } : { lastChoice:');
+  assert.notEqual(broken, source);
+  writeFileSync(path, canonicalTextBytes(broken));
+  await assert.rejects(checkWingProject(copy), /private field/);
+  assert.deepEqual(readHealthRecord(copy.project).tests.failed.map(f => f.name), ['local sessions']);
+});
 
 test('replay compares the same wrong answer with the edited lock rule in a project copy', { timeout: 30000 }, async t => {
   const copy = await fork(t, 'buzzer');

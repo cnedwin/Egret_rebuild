@@ -151,6 +151,32 @@ test('bot seats use legal inputs, model-free fallback scores, and humans can rec
   assert.equal(Object.values(next.views.p1.scores).reduce((a, b) => a + b), 2);
 });
 
+test('only system can submit a quiz action on behalf of a currently delegated seat', () => {
+  const { init, start, send } = room();
+  init();
+  const choice = solve(start().views.p2);
+  const buzz = { seat: 'p2', type: 'buzz' };
+  const answer = { seat: 'p2', type: 'answer', choice };
+  send(1, 'system', 'bot', buzz, 'FORBIDDEN');
+  send(2, 'system', 'control', { seat: 'p2', bot: true });
+  send(3, 'p1', 'bot', buzz, 'FORBIDDEN');
+  send(3, 'p2', 'buzz', {}, 'FORBIDDEN');
+  for (const data of [null, { ...buzz, seat: 'p3' }, { ...buzz, choice }, { ...answer, choice: 4 },
+    { ...answer, score: 1 }, { ...buzz, type: 'start' }]) {
+    send(3, 'system', 'bot', data, 'INVALID_INPUT');
+  }
+  send(3, 'system', 'bot', answer, 'NOT_HOLDER');
+  assert.equal(send(4, 'system', 'bot', buzz).views.p2.holder, 'p2');
+  send(5, 'system', 'control', { seat: 'p2', bot: false });
+  send(6, 'system', 'bot', answer, 'FORBIDDEN');
+  assert.equal(send(6, 'p2', 'answer', { choice }).views.p2.scores.p2, 1);
+  const dribble = room('dribble');
+  dribble.init();
+  dribble.start();
+  dribble.send(1, 'system', 'control', { seat: 'p2', bot: true });
+  dribble.send(2, 'system', 'bot', buzz, 'INVALID_INPUT');
+});
+
 test('malformed payloads, invented seats, forged clocks, and unexpected config values are refused', () => {
   const { init, start, send } = room();
   init();

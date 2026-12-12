@@ -62,6 +62,16 @@ export function parseInput(value: unknown): BuzzerInput | DribbleInput | Rejecti
         return { type, seat, payload: { seat: payload.seat, bot: payload.bot } };
       }
       break;
+    case "bot":
+      if (seat !== "system") return { error: "FORBIDDEN" };
+      if (!isRecord(payload) || !isHumanSeat(payload.seat)) break;
+      if (payload.type === "buzz" && Object.keys(payload).length === 2) {
+        return { type, seat, payload: { seat: payload.seat, type: "buzz" } };
+      }
+      if (payload.type === "answer" && Object.keys(payload).length === 3 && integer(payload.choice, 0, 3)) {
+        return { type, seat, payload: { seat: payload.seat, type: "answer", choice: payload.choice } };
+      }
+      break;
     case "start":
       if (seat !== "p1") return { error: "FORBIDDEN" };
       if (empty) return { type, seat };

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Keep control of a returning EGS player’s seat",
+    "body": "Wing checks that a player rejoins the original match over a new connection and detects known private fields in nested views. The optional quiz model can cover a disconnected seat. Returning players invalidate outstanding bot decisions."
+  },
+  "zh": {
+    "title": "EGS 玩家重连后收回席位控制权",
+    "body": "Wing 核对玩家是否通过新连接回到原对局，并检测嵌套视图中的已知私有字段。可选的抢答模型可在玩家断线后代管席位，玩家回归时旧机器人的待处理动作立即失效。"
+  }
+}

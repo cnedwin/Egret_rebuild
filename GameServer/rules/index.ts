@@ -43,7 +43,7 @@ export function evaluate(request: unknown): Evaluation<BuzzerState, BuzzerView> 
       return project(buzzerRules, buzzerRules.step(state, input, ctx));
     case "dribble":
       if (state !== null && !isDribbleState(state)) return { error: "INVALID_STATE" };
-      if (input.type === "buzz" || input.type === "answer") return { error: "INVALID_INPUT" };
+      if (input.type === "buzz" || input.type === "answer" || input.type === "bot") return { error: "INVALID_INPUT" };
       return project(dribbleRules, dribbleRules.step(state, input, ctx));
     default:
       return { error: "INVALID_INPUT" };

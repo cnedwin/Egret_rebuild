@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as nodeTest } from 'node:test';
 import { promisify } from 'node:util';
-import { binary, connect, request, server } from './support.mjs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { binary, connect, request, server, startService } from './support.mjs';
 
 const execute = promisify(execFile);
 async function cli(args, env = {}) {
@@ -174,6 +175,92 @@ test('a late buzz is discarded even when legal again and a dropped connection le
     const actions = await replay(match, mock, 'p4');
     assert.ok(!actions.some(input => input.seat === 'p3'));
     assert.deepEqual(actions.slice(-2).map(input => input.type), ['tick', 'tick']);
+  });
+
+test('a model cannot be assigned a spectator or unsupported seat', async t => {
+  const mock = await model(t, (_, res) => res.destroy());
+  for (const seat of ['spectator', 'p4', 'admin', '']) {
+    await assert.rejects(cli(['dev', '--port', '0'], { ...mock.env, EGS_BOT_SEAT: seat }), /EGS_BOT_SEAT/);
+  }
+  assert.equal(mock.calls.length, 0);
+});
+
+test('serve rejects a late bot buzz after the human reclaims and replaces the same seat',
+  { timeout: 15_000 }, async t => {
+    const pending = Promise.withResolvers();
+    const mock = await model(t, (body, res, index) => {
+      if (index === 1) pending.resolve({ view: JSON.parse(body.messages[1].content), res });
+      else res.destroy();
+    });
+    const run = await startService(t, 'buzzer', undefined, { ...mock.env, EGS_BOT_SEAT: 'p2' });
+    const roomId = 'rejoin';
+    async function issue(path, credential, body) {
+      const response = await fetch(run.url + '/v1/' + path, {
+        method: 'POST', headers: { authorization: 'Bearer ' + credential }, body: JSON.stringify(body)
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    }
+    const login = async seat => (await issue('grants', run.admin, { roomId, seat })).grant;
+    async function join(seat, grant) {
+      const { ticket } = await issue('session', grant);
+      return connect(t, { ...run, roomId, tickets: { [seat]: ticket } }, seat);
+    }
+
+    const host = await join('p1', await login('p1'));
+    const grant = await login('p2');
+    const first = await join('p2', grant);
+    assert.ok((await host.send(request(host, 'start'))).accepted);
+    const forged = request(host, 'bot', { seat: 'p2', type: 'buzz' });
+    assert.equal((await host.send(forged)).error, 'FORBIDDEN');
+    first.ws.close();
+    await host.until(row => row.view.bots.includes('p2'));
+    const { view, res } = await pending.promise;
+    assert.deepEqual(view, { seat: 'p2', actions: ['buzz'], question: host.current.view.question,
+      choices: host.current.view.choices });
+    const returning = await join('p2', grant);
+    assert.deepEqual(returning.current.view.bots, ['p3', 'p4']);
+    const resumed = await join('p2', grant);
+    await returning.until(frame => frame.error === 'SESSION_REPLACED');
+    const seq = resumed.current.seq;
+    assert.equal(res.destroyed, false, 'the model must still be thinking when control returns');
+    reply(res, { type: 'buzz' });
+    // Cross the one-second absence threshold again. The old socket's leave
+    // must not hand this live player back to a bot or launch another request.
+    await wait(1250);
+    assert.equal(mock.calls.length, 1);
+    assert.equal(host.current.seq, seq);
+    assert.equal(resumed.current.seq, seq);
+    assert.equal(resumed.current.view.holder, null);
+    assert.ok((await resumed.send(request(resumed, 'buzz'))).accepted);
+    assert.ok((await resumed.send(request(resumed, 'answer', { choice: answer(view) }))).accepted);
+    await host.until(row => row.view.scores.p2 === 1);
+    assert.equal(mock.calls.length, 1);
+  });
+
+test('a configured substitute may play only while delegated and its accepted inputs replay offline',
+  { timeout: 15_000 }, async t => {
+    const root = await directory(t);
+    const mock = await model(t, (body, res) => {
+      const view = JSON.parse(body.messages[1].content);
+      reply(res, view.actions[0] === 'buzz' ? { type: 'buzz' } : { type: 'answer', choice: answer(view) });
+    });
+    const match = await play(t, root, 'Buzzer quiz, 10 seconds, 1 point', { ...mock.env, EGS_BOT_SEAT: 'p1' });
+    match.player.ws.close();
+    const end = await match.observer.until(row => row.view.phase === 'finished');
+    assert.equal(end.view.winner, 'p1');
+    assert.equal(mock.calls.length, 2);
+    const views = mock.calls.map(call => JSON.parse(call.body.messages[1].content));
+    for (const view of views) {
+      assert.equal(view.seat, 'p1');
+      assert.deepEqual(Object.keys(view).sort(), ['actions', 'choices', 'question', 'seat']);
+    }
+    const inputs = await replay(match, mock, 'p1');
+    assert.deepEqual(inputs.slice(-3), [
+      { seat: 'system', type: 'control', payload: { seat: 'p1', bot: true } },
+      { seat: 'system', type: 'bot', payload: { seat: 'p1', type: 'buzz' } },
+      { seat: 'system', type: 'bot', payload: { seat: 'p1', type: 'answer', choice: answer(views[1]) } }
+    ]);
   });
 
 test('a model timeout cannot score after the fallback timer takes over', { timeout: 15_000 }, async t => {

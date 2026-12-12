@@ -27,10 +27,10 @@ Save the replay input and both traces. If they differ, identify the first sequen
 **Play in Wing.** Connect the Egret client SDK to two independent player sessions, two bots and a read-only spectator. Add multiplayer checks to Wing.
 
 - [x] Copy the template, play a match, change the wrong-answer rule and replay the same inputs to locate the first changed ruling.
-- [ ] Disconnect and reconnect. Check the spectator’s view and reject a late bot action after a human takes the seat back.
+- [x] Disconnect and reconnect. Check the spectator’s view and reject a late bot action after a human takes the seat back.
 - [x] Run the checks, export the project and build it outside Wing. Inspect the public package and source maps for private rules, answers and test credentials.
 
-Keep a playtest record and the steps for rebuilding the exported project.
+On 2026-12-12 the [Wing browser test](wing/tests/browser.mjs) used Edge 158.0.4370.61, Playwright 1.65.2 and Node 26.7.0. In one match, p2 kept a wrong choice private, passed to bot control at sequence 6 and rejoined on a new connection at 7. Both players scored by 10. The spectator had no actions. The [HTTP model test](tests/models.test.mjs) held a valid reply across p2’s return and checked human scoring. A separate match verified offline replay of an accepted substitute action for p1. This uses a controlled endpoint and automated players. See [Wing checks and standalone build](wing/README.md).
 
 ## M2
 

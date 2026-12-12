@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { recordBuild } from '../../Wing/server/game-health.mjs';
 import { fingerprintFile, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
-import { createGameClient } from '../client/index.mjs';
+import { createGameClient, RoomEvent } from '../client/index.mjs';
 import { localEnvironment, startLocalGame } from './preview.mjs';
 
 const execute = promisify(execFile);
@@ -85,6 +85,20 @@ export function verifyPublicBuild(deployment) {
   return names.sort();
 }
 
+// Inspect received projections only. Never include a rejected field value in a diagnostic.
+function hasPrivateField({ seat, view }) {
+  const stack = [view];
+  while (stack.length) {
+    const object = stack.pop();
+    for (const [key, value] of Object.entries(object)) {
+      if (['seed', 'answer', 'lastChoices', 'botReadyMs', 'state', 'ticket', 'grant'].includes(key)
+          || (key === 'lastChoice' && seat === 'spectator')) return true;
+      if (value && typeof value === 'object') stack.push(value);
+    }
+  }
+  return false;
+}
+
 async function exerciseSessions(options) {
   const host = await startLocalGame(options);
   const { roomId, game, port, tickets } = host.room;
@@ -93,23 +107,37 @@ async function exerciseSessions(options) {
     const seats = ['p1', 'p2', 'spectator'];
     const rooms = await Promise.all(seats.map(seat => client.joinRoom({ roomId, game, ticket: tickets[seat] })));
     const [owner, guest, observer] = rooms;
+    let leaked = false;
+    for (const room of rooms) {
+      leaked ||= hasPrivateField(room.snapshot);
+      room.on(RoomEvent.CHANGE, event => { leaked ||= hasPrivateField(event.payload); });
+    }
+    const before = guest.snapshot;
     const receipt = await owner.sendCommand('start');
     if (!receipt.accepted) throw new Error('Opening command was rejected');
     guest.disconnect();
     await guest.reconnect();
     for (let attempt = 0; attempt < 100 && observer.snapshot.view.phase === 'waiting'; attempt++) await wait(20);
+    const after = guest.snapshot;
+    const newConnection = Boolean(before.connectionId && after.connectionId && before.connectionId !== after.connectionId);
+    const sameMatch = before.matchId === after.matchId;
+    if (!newConnection || !sameMatch || after.view.bots?.includes('p2')) {
+      throw new Error('The returning player did not recover the original seat');
+    }
+    if (leaked) throw new Error('A session exposed a private field');
     for (const [index, room] of rooms.entries()) {
       const { seat, view, matchId } = room.snapshot;
       if (seat !== seats[index] || view.seat !== seat || matchId !== owner.snapshot.matchId
-          || view.phase === 'waiting' || ['seed', 'answer', 'lastChoices', 'botReadyMs'].some(key => key in view)) {
+          || view.phase === 'waiting') {
         throw new Error('The server returned an unexpected view');
       }
     }
     const visible = observer.snapshot.view;
-    if (visible.actions.length || 'lastChoice' in visible) throw new Error('Unexpected spectator privilege');
+    if (!Array.isArray(visible.actions) || visible.actions.length) throw new Error('Unexpected spectator privilege');
     if (game === 'buzzer' && !['p3', 'p4'].every(seat => visible.bots.includes(seat))) {
       throw new Error('Missing buzzer bot');
     }
+    return { players: 2, spectators: 1, newConnection, sameMatch };
   } finally {
     try { client.dispose(); } finally { await host.dispose(); }
   }
@@ -149,10 +177,10 @@ export async function checkWingProject({ binary, project, record }) {
     const files = verifyPublicBuild(output);
     passed.push(step);
     step = 'local sessions';
-    await exerciseSessions({ binary, project: output });
+    const sessions = await exerciseSessions({ binary, project: output });
     passed.push(step);
     step = undefined;
-    return { game, buildHash, simulation, replay, files, passed };
+    return { game, buildHash, simulation, replay, files, passed, sessions };
   } finally {
     try { saveHealth(project, passed, step); }
     finally { rmSync(work, { recursive: true, force: true }); }
