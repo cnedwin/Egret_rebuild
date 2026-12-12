@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
+
+async fn generate_with(description: &str, endpoint: Option<&Endpoint>) -> Result<Value> {
+    Ok(select(description, endpoint).await?.manifest)
+}
+
 #[cfg(feature = "model-http")]
 use axum::{Json, Router, http::HeaderMap, routing::post};
 #[cfg(feature = "model-http")]
@@ -91,6 +96,15 @@ async fn offline_generation_is_editable_and_bounded() {
         assert!(generate_with(text, None).await.is_err(), "{text}");
     }
     assert!(generate_with(&"quiz".repeat(2000), None).await.is_err());
+    for text in [
+        "萤火接力 取最多 取最少",
+        "firefly violet lagoon",
+        "firefly -7 lights",
+        "萤火 4 格",
+        "firefly quiz",
+    ] {
+        assert!(select(text, None).await.is_err());
+    }
 }
 
 #[cfg(feature = "model-http")]
@@ -135,6 +149,9 @@ async fn generator_accepts_only_a_closed_template_schema() {
     for bad in [
         r#"{"game":"dribble","files":["unexpected"]}"#,
         r#"{"game":"buzzer","targetScore":0,"questionSeconds":3,"lockOnWrong":false}"#,
+        r#"{"game":"firefly","length":49,"maxStep":3,"noRepeat":false,"misere":false}"#,
+        r#"{"game":"firefly","length":8,"maxStep":3,"noRepeat":false,"misere":true,"strategy":"script"}"#,
+        r#"{"game":"firefly","length":8,"maxStep":3,"noRepeat":false,"misere":true,"palette":"path"}"#,
         r#"{"game":"unknown"}"#,
         "not valid JSON",
     ] {

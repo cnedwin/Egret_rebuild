@@ -122,6 +122,75 @@ test('stdio discovers complete bilingual tools and preserves trusted projects ac
   assert.equal((await resumed.call('inspect', { projectId: 'locked' })).config.lockOnWrong, true);
 });
 
+test('Firefly Relay keeps parameter edits scoped to a new project', testOptions, async t => {
+  const session = start(t, workspace(t));
+  const game = { projectId: 'relay' };
+  const created = await session.call('create', { ...game, template: 'firefly' });
+  assert.equal(created.game, 'firefly');
+  assert.deepEqual(created.design, { palette: 'lagoon', strategy: 'highest' });
+  assert.deepEqual(created.writes, [
+    'game.json', 'play/board.mjs', 'rules/firefly.ts', 'rules/agents/firefly.ts', 'rules/tests/generated.test.mjs'
+  ]);
+  const original = await session.call('inspect', game);
+  assert.deepEqual(original.config, { length: 7, maxStep: 3, noRepeat: false, misere: false });
+  for (const patch of [{ length: 4 }, { length: 49 }, { maxStep: 1 }, { maxStep: 5 }, { noRepeat: 1 }, { misere: 'true' }]) {
+    const refusal = await session.call('plan', { ...game, patch }, false);
+    assert.equal(refusal.error, 'EGS_INVALID_ARGUMENT');
+  }
+  await session.call('plan', { ...game, patch: { targetScore: 2 } }, false);
+  const patch = { length: 5, maxStep: 4, noRepeat: true, misere: true };
+  const plan = await session.call('plan', { ...game, patch });
+  assert.deepEqual(plan.after.config, patch);
+  const newProjectId = 'reverse-relay';
+  await session.call('fork', { ...game, patch, newProjectId, sourceId: plan.sourceId });
+  assert.deepEqual((await session.call('inspect', { projectId: newProjectId })).config, patch);
+  assert.deepEqual((await session.call('inspect', game)).config, original.config);
+  const reverse = { projectId: newProjectId };
+  const report = await session.call('check', reverse);
+  assert.equal(report.files.length, 8);
+  assert.equal(report.sessions.sameMatch, true);
+  if (process.env.EGS_BROWSER) await playRelay(session, reverse);
+});
+
+async function playRelay(session, game) {
+  const { chromium } = await import('../../../Wing/node_modules/playwright-core/index.mjs');
+  const preview = await session.call('preview', game);
+  const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
+    page.setDefaultTimeout(8000);
+    await page.goto(preview.launchUrl);
+    await page.locator('button').click();
+    const [one, two, watcher] = await Promise.all(['p1', 'p2', 'spectator'].map(async seat => {
+      const frame = page.frameLocator('iframe[data-seat="' + seat + '"]');
+      await frame.locator('body[data-game="firefly"][data-state="ready"] #scene.egret canvas').waitFor();
+      return frame;
+    }));
+    assert.ok(page.frames().every(frame => !new URL(frame.url()).hash));
+    await one.locator('#start').click();
+    await one.locator('[data-count="1"]').click();
+    await two.locator('[data-count="4"]:enabled').waitFor();
+    assert.ok(await two.locator('[data-count="1"]').isDisabled());
+    await two.locator('[data-count="2"]').click();
+    await one.locator('[data-count="1"]').click();
+    await two.locator('[data-count="1"]:enabled').waitFor();
+    assert.equal(await two.locator('[data-count]:enabled').count(), 1);
+    assert.ok(await watcher.locator('#lights').isHidden());
+    if (process.env.EGS_EVIDENCE) {
+      await page.screenshot({ path: join(process.env.EGS_EVIDENCE, 'wing-firefly.png') });
+    }
+    await two.locator('[data-count="1"]').click();
+    for (const frame of [one, two, watcher]) {
+      await frame.locator('body[data-phase="finished"] [data-player="p1"].active').waitFor();
+      assert.match(await frame.locator('#clock').textContent(), /5 \/ 5/);
+    }
+  } finally {
+    await browser.close();
+  }
+  const { recordingId } = await session.call('stop', { sessionId: preview.sessionId });
+  assert.ok((await session.call('compare', { ...game, recordingId })).matched);
+}
+
 test('no path, extra switch, unregistered file, renamed target or symlink can select a project', testOptions, async t => {
   const root = workspace(t);
   const session = start(t, root);

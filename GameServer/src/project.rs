@@ -86,6 +86,9 @@ fn collect(root: &Path, rules: &Rules, authoring: bool) -> Result<Files> {
             "AGENTS.zh-CN.md".into(),
             Bytes::from_static(include_bytes!("../authoring/AGENTS.zh-CN.md")),
         );
+        if root.join(GENERATED).try_exists()? {
+            files.insert(GENERATED.into(), read(root, GENERATED)?);
+        }
         for name in [
             "client/index.d.mts",
             "client/scene.d.mts",
@@ -138,6 +141,79 @@ fn save(output: &Path, files: Files) -> Result<()> {
     Ok(())
 }
 
+const GENERATED: &str = "rules/tests/generated.test.mjs";
+
+// Source is selected by the CLI. A model may supply bounded scalars and enums only.
+// Each anchor must still be unique. Never silently clobber a user's edited template.
+fn replace(files: &mut Files, path: &str, anchor: &str, replacement: String) -> Result<()> {
+    let bytes = files
+        .get_mut(path)
+        .with_context(|| format!("Missing {path}"))?;
+    let source = std::str::from_utf8(bytes)?;
+    ensure!(
+        source.matches(anchor).count() == 1,
+        "Use a fresh template for {path}"
+    );
+    *bytes = source.replacen(anchor, &replacement, 1).into();
+    Ok(())
+}
+
+fn customize(files: &mut Files, config: &Value, style: &Value) -> Result<()> {
+    let palette = style["palette"].as_str().context("Missing palette")?;
+    let strategy = &style["strategy"];
+    let test = format!(
+        r#"// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import {{ test }} from 'node:test';
+import {{ evaluate }} from '../index.ts';
+import {{ preference }} from '../agents/firefly.ts';
+import {{ fireflyPalette }} from '../../play/board.mjs';
+
+// Verify the generated defaults. A game.json override may tune them independently.
+test('the firefly rule, bot and scene agree with the selected design', () => {{
+  const ctx = {{ seed: 42, seq: '0', nowMs: 0, config: {{}} }};
+  const input = {{ seat: 'system', type: 'init', payload: {{}} }};
+  const frame = evaluate({{ game: 'firefly', state: null, input, ctx }});
+  assert.deepEqual(frame.state.options, {config});
+  assert.equal(preference, {strategy});
+  assert.equal(fireflyPalette, '{palette}');
+  assert.deepEqual(frame.views.spectator.actions, []);
+}});
+"#
+    );
+    files.insert(GENERATED.into(), test.into());
+    replace(
+        files,
+        "play/board.mjs",
+        "export const fireflyPalette = 'lagoon';",
+        format!("export const fireflyPalette = '{palette}';"),
+    )?;
+    replace(
+        files,
+        "rules/agents/firefly.ts",
+        r#"export const preference: FireflyStrategy = "highest";"#,
+        format!("export const preference: FireflyStrategy = {strategy};"),
+    )?;
+    replace(
+        files,
+        "rules/firefly.ts",
+        "const { length = 7, maxStep = 3, noRepeat = false, misere = false } = config;",
+        format!(
+            "const {{ length = {}, maxStep = {}, noRepeat = {}, misere = {} }} = config;",
+            config["length"], config["maxStep"], config["noRepeat"], config["misere"]
+        ),
+    )
+}
+
+fn editable(root: &Path, rules: &Rules, game: &Value) -> Result<Files> {
+    let mut files = collect(root, rules, true)?;
+    files.insert(
+        "game.json".into(),
+        format!("{}\n", serde_json::to_string_pretty(game)?).into(),
+    );
+    Ok(files)
+}
+
 pub async fn create(
     root: &Path,
     rules: &Rules,
@@ -145,35 +221,44 @@ pub async fn create(
     template: Option<String>,
     description: Option<String>,
 ) -> Result<Value> {
-    let game = if let Some(text) = description {
+    let design = if let Some(text) = description {
         crate::model::generate(&text).await?
     } else {
-        match template.as_deref().unwrap_or("buzzer") {
-            "buzzer" => {
-                json!({"version":1,"game":"buzzer","config":{"targetScore":5,"questionMs":10000,"botDelayMs":4000,"lockOnWrong":false}})
-            }
-            "dribble" => json!({"version":1,"game":"dribble","config":{}}),
-            _ => anyhow::bail!("Unknown game template"),
-        }
+        crate::model::preset(template.as_deref().unwrap_or("buzzer"))?
     };
-    let settings = Settings::new(
-        game["game"].as_str().context("No game")?,
-        42,
-        game["config"].clone(),
-        rules,
-    )?;
-    let check = replay::simulate(rules, &settings, 1, None).await?;
-    fork(root, rules, dir, &game)?;
-    Ok(json!({"project":dir,"game":game["game"],"check":check}))
+    let game = design.manifest;
+    let mut files = editable(root, rules, &game)?;
+    if let Some(style) = &design.style {
+        customize(&mut files, &game["config"], style)?;
+    }
+    // Simulate the exact snapshot to be exported, including generated TypeScript.
+    let scratch = tempfile::tempdir()?;
+    let copy = scratch.path().canonicalize()?.join("project");
+    save(&copy, files.clone())?;
+    let generated = Rules::load(&copy)?;
+    let settings = Game {
+        game: None,
+        seed: 42,
+    }
+    .settings_bytes(&files["game.json"], &generated)?;
+    let check = replay::simulate(&generated, &settings, 1, None).await?;
+    save(dir, files)?;
+    let mut result = json!({"project":dir,"game":game["game"],"check":check});
+    if let Some(style) = design.style {
+        result["design"] = style;
+        result["writes"] = json!([
+            "game.json",
+            "play/board.mjs",
+            "rules/firefly.ts",
+            "rules/agents/firefly.ts",
+            GENERATED
+        ]);
+    }
+    Ok(result)
 }
 
 pub fn fork(root: &Path, rules: &Rules, dir: &Path, game: &Value) -> Result<()> {
-    let mut files = collect(root, rules, true)?;
-    files.insert(
-        "game.json".into(),
-        format!("{}\n", serde_json::to_string_pretty(game)?).into(),
-    );
-    save(dir, files)
+    save(dir, editable(root, rules, game)?)
 }
 
 pub async fn build(root: &Path, rules: &Rules, output: &Path) -> Result<Value> {

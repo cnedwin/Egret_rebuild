@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 mod agent;
 mod cluster;
+mod games;
 mod gateway;
 mod model;
 mod project;
@@ -14,8 +15,6 @@ use runtime::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-const QUIZ_TICK_MS: u64 = 100;
-
 #[derive(Parser)]
 #[command(version, about = "Egret Game Server")]
 struct Cli {
@@ -27,7 +26,8 @@ struct Cli {
 }
 #[derive(Args)]
 struct Game {
-    #[arg(long)]
+    /// Play another registered game with its default rules.
+    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(games::names()))]
     game: Option<String>,
     #[arg(long, default_value_t = 42)]
     seed: u32,
@@ -41,7 +41,7 @@ impl Game {
         let manifest: Value = serde_json::from_slice(bytes)?;
         ensure!(
             manifest["version"] == 1
-                && matches!(manifest["game"].as_str(), Some("buzzer" | "dribble"))
+                && manifest["game"].as_str().and_then(games::find).is_some()
                 && manifest["config"].is_object(),
             "Expected EGS project version 1 with game and config"
         );
@@ -76,10 +76,15 @@ enum Command {
         output: PathBuf,
     },
     /// Copy an editable project, including the browser runtime and rule tests.
+    #[command(
+        after_help = "Examples\n  egs new relay --template firefly\n  egs new night --description \"Firefly, 11 lights, 3 per turn, no repeats\""
+    )]
     New {
         directory: PathBuf,
-        #[arg(long, conflicts_with = "description")]
+        /// Start from a registered template. Defaults to buzzer.
+        #[arg(long, conflicts_with = "description", value_parser = clap::builder::PossibleValuesParser::new(games::names()))]
         template: Option<String>,
+        /// Select a template with a short description, such as "firefly".
         #[arg(long)]
         description: Option<String>,
     },

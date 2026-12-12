@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Generate a playable Firefly Relay project from an EGS description",
+    "body": "Create a two-player game with editable rules, a bot, an Egret scene and tests. Review settings and try a fork through the CLI or Wing. The optional local evaluation checks ten designs over real connections."
+  },
+  "zh": {
+    "title": "EGS 支持用一句话生成可玩的《萤火接力》工程",
+    "body": "创建含可编辑规则、机器人、白鹭场景和测试的双人游戏。可在命令行或 Wing 中查看配置并试玩派生版本。可选的本地评测通过真实连接核对十份设计。"
+  }
+}

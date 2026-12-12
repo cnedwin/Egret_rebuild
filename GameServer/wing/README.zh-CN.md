@@ -42,6 +42,56 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并在新部署包上建立三个真实会话，验证断线重连。`sessions` 摘要会核对新连接是否恢复原对局。体检还会拒绝嵌套投影中已知的私有字段名，核实观众没有可用动作。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
 
+## 试玩《萤火接力》
+
+停止抢答预览后，沿用前面的终端变量。每次试验都使用独立的工程目录。
+
+~~~sh
+node "$adapter" new "$workdir/relay" --template firefly
+node "$adapter" --project "$workdir/relay" preview --check
+~~~
+
+两名玩家连上后，由 1 号玩家开局并先手。双方轮流在各自视角点按数量或按数字键。默认规则下，依次点亮 2、3、2 只，1 号玩家点亮第七只并获胜。观众可看棋盘，没有操作按钮。玩家断线后，机器人可以接管空出的席位。重连后按当前回合和允许的数量继续操作。
+
+| 设置 | 默认值 | 规则 |
+| --- | --- | --- |
+| `length` | `7` | 萤火虫总数为 5 到 48 只。 |
+| `maxStep` | `3` | 每回合上限可设为 2 到 4 只。每次至少点亮 1 只，且不超过剩余数量。 |
+| `noRepeat` | `false` | 开启后，点亮数量不能与上一步相同，只剩一只时除外。 |
+| `misere` | `false` | 开启后，点亮最后一只的玩家输。 |
+
+### 根据描述生成变体
+
+未配置创作服务时，以下示例使用本地预设，选择紫色场景，并让机器人寻找可以获胜的走法。启用创作服务后，描述会发送给该服务。请勿在描述中填写凭据。
+
+~~~sh
+node "$adapter" new "$workdir/violet" --description 'Firefly, 11 lights, 4 per turn, no repeats. Violet theme. Winning bot.'
+node --test "$workdir/violet/rules/tests/generated.test.mjs"
+node "$adapter" --project "$workdir/violet" check
+~~~
+
+`new` 和 `wing_egs_create` 都返回 `game` 和 `check`，这个模板还返回 `design` 和 `writes`。场景配色可选 `lagoon` 或 `violet`，接管策略可选 `highest`、`lowest` 或 `winning`。`writes` 列出副本中按设计定制的五个文件，其中包含生成的测试。
+
+- `game.json` 和 `rules/firefly.ts` 分别设置游戏参数与规则默认值。
+- `rules/agents/firefly.ts` 选择机器人策略，`play/board.mjs` 选择白鹭场景配色。
+- `rules/tests/generated.test.mjs` 检查规则默认值、机器人和场景是否符合设计。
+
+### 通过 Wing MCP 调整规则
+
+在独立的 [Wing MCP 工作区](../docs/agent-workflow.zh-CN.md)中，用 `{"projectId":"relay","template":"firefly"}` 调用 `wing_egs_create`。需要自定义设计时，用 `description` 替换 `template`。调用 `wing_egs_inspect` 查看工程契约。以下 `tools/call` 参数仅模拟变更，原工程保持不变。
+
+~~~json
+{
+  "name": "wing_egs_plan",
+  "arguments": {
+    "projectId": "relay",
+    "patch": { "length": 5, "maxStep": 4, "noRepeat": true, "misere": true }
+  }
+}
+~~~
+
+向 `wing_egs_fork` 传入相同参数，加上方案返回的 `sourceId` 和未使用的 `newProjectId`，例如 `reverse-relay`。本玩法只能通过补丁调整表中的四项设置。配色和机器人策略在创建时选择。对新工程运行 `wing_egs_check` 和 `wing_egs_preview`。打开启动页后依次点亮 1、2、1、1 只。最后只剩一只，2 号玩家可以连续点亮同样的数量，但按反向规则判负。用预览返回的 `sessionId` 调用 `wing_egs_stop`，将停止后得到的 `recordingId` 和新工程 ID 传给 `wing_egs_compare`，核对这场比赛的录制。
+
 ## 业务登录后授权一个席位
 
 `dev` 和 Wing 预览使用一小时有效的固定票据进行本机试玩，均不提供续票服务。接入业务登录时，在可信 TLS 入口后运行 `serve`。浏览器游戏、HTTPS 和 WSS 路由使用同一主机和端口。转发 WebSocket 升级请求时保留对外的 Host 请求头，EGS 会据此检查浏览器的 Origin。
@@ -80,7 +130,7 @@ export async function attachGame(scope, login, draw) {
 
 `joinRoom` 收到首份不可变快照后完成。读取首份快照，并订阅后续变化。`off()` 只取消这次监听，可重复调用。`GameRoom` 继承白鹭的 `EventDispatcher`。事件描述符 `RoomEvent.CHANGE`、`STATE_CHANGE`、`RECEIPT` 和 `ERROR` 分别传递快照、状态字符串、回执和 `EgretError`。监听器同步执行，支持 `priority`、`once` 和 `signal`。释放作用域时，客户端及其房间一并释放。未使用作用域时，应主动调用 `client.dispose()`。
 
-按 `room.snapshot.view.actions` 启用控件。允许对应操作后，可调用 `room.sendCommand('start')`、`room.sendCommand('buzz')`、`room.sendCommand('answer', { choice: 0 })` 或 `room.sendCommand('move', { x: 1, y: 0 })`。答案下标从零开始。移动向量的每个分量可取 −1、0 或 1，松开时两轴都发零。观众只读。
+按 `room.snapshot.view.actions` 启用控件。允许对应操作后，可调用 `room.sendCommand('start')`、`room.sendCommand('buzz')`、`room.sendCommand('answer', { choice: 0 })` 或 `room.sendCommand('move', { x: 1, y: 0 })`。抢答选项的下标从零开始。移动向量的每个分量可取 −1、0 或 1，松开时两轴都发零。在《萤火接力》中，只有 `actions` 包含 `light` 且 `view.choices` 包含 2 时，才可发送 `room.sendCommand('light', { count: 2 })`。`turn` 标明当前席位，`lit` 为已点亮的数量。观众只读。
 
 ## 暂停、恢复与重试
 
@@ -103,7 +153,7 @@ export async function attachGame(scope, login, draw) {
 
 ## 验收
 
-按照前文完成 SDK 和 EGS 构建。运行最后一条命令前，将 `EGS_BROWSER` 设为本机 Chromium 系浏览器的可执行文件路径。要保留截图，可将 `EGS_EVIDENCE` 指向已有私有目录。浏览器测试使用无头实例，退出时关闭测试会话。
+按照前文完成 SDK 和 EGS 构建。运行测试前，将 `EGS_BROWSER` 设为本机 Chromium 系浏览器的可执行文件路径，以包含 MCP 浏览器检查。要保留截图，可将 `EGS_EVIDENCE` 指向已有私有目录。浏览器测试使用无头实例，退出时关闭测试会话。
 
 ~~~sh
 node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
@@ -112,4 +162,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试分别验证两个模板和 Wing 舞台，检查三块白鹭画布、重连和视角切换。设备性能与正式部署仍需单独验证。
+Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证三个模板，检查三块白鹭画布、重连和视角切换。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-const invitation = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/\?roomId=([a-zA-Z0-9_-]{1,64})&game=(buzzer|dribble)#ticket=(p1|p2|spectator)\.[a-zA-Z0-9_.-]{1,256}$/;
+const invitation = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/\?roomId=([a-zA-Z0-9_-]{1,64})&game=(buzzer|dribble|firefly)#ticket=(p1|p2|spectator)\.[a-zA-Z0-9_.-]{1,256}$/;
 
 /** Only the dev host can authenticate a ticket. Limit where a fragment can navigate this stage. */
 export function parseInvitations(fragment) {

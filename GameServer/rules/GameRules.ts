@@ -48,8 +48,12 @@ export type DribbleInput =
   | RoomInput
   | { readonly type: "move"; readonly seat: HumanSeat; readonly payload: Point };
 
+export type FireflyInput =
+  | RoomInput
+  | { readonly type: "light"; readonly seat: HumanSeat; readonly payload: { readonly count: number } };
+
 export interface MatchState {
-  readonly game: "buzzer" | "dribble";
+  readonly game: "buzzer" | "dribble" | "firefly";
   readonly phase: Phase;
   readonly nowMs: number;
   readonly bots: readonly PlayerSeat[];
@@ -64,7 +68,8 @@ export interface MatchView extends MatchState {
 export type RuleError =
   | "INVALID_INPUT" | "INVALID_CONTEXT" | "INVALID_STATE" | "INVALID_CONFIG"
   | "FORBIDDEN" | "IDLE" | "NOT_STARTED" | "ALREADY_STARTED" | "FINISHED"
-  | "EXPIRED" | "BUZZ_TAKEN" | "LOCKED" | "NOT_HOLDER";
+  | "EXPIRED" | "BUZZ_TAKEN" | "LOCKED" | "NOT_HOLDER"
+  | "NOT_YOUR_TURN" | "INVALID_COUNT" | "REPEATED_COUNT";
 
 export interface Rejection {
   readonly error: RuleError;

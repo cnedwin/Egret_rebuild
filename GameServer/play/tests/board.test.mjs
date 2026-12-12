@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSteering, hint, projectPoint } from '../board.mjs';
+import { createSteering, fireflyPath, hint, projectPoint } from '../board.mjs';
 import { evaluate } from '../../rules/index.ts';
 
 test('a keyboard and multiple fingers share one direction until the last release', () => {
@@ -54,4 +54,44 @@ test('buzzer guidance follows the actual seat projection, including wrong and lo
   const wrong = step('p2', 'answer', { choice });
   assert.match(hint(wrong.p2), /下一题/);
   assert.doesNotMatch(hint(wrong.spectator), /答错/);
+});
+
+test('every relay layout keeps the wings and next light pointer inside the board', () => {
+  for (let length = 5; length <= 48; length++) {
+    const path = fireflyPath(length);
+    assert.equal(path.length, length);
+    for (const [i, { x, y, radius }] of path.entries()) {
+      assert.ok(x - radius * 1.4 >= 0 && x + radius * 1.4 <= 720);
+      assert.ok(y - radius * 1.6 - 16 >= 0 && y + radius <= 360);
+      for (const other of path.slice(i + 1)) {
+        assert.ok(Math.hypot(x - other.x, y - other.y) > 1.4 * (radius + other.radius));
+      }
+    }
+  }
+});
+
+test('Firefly Relay hints follow the permitted counts and the server winner in reverse play', () => {
+  let state = null;
+  let turn = 0;
+  function step(seat, type, payload = {}) {
+    const result = evaluate({
+      game: 'firefly', state, input: { seat, type, payload },
+      ctx: { nowMs: ++turn, seq: String(turn), seed: 41, config: { length: 5, noRepeat: true, misere: true } }
+    });
+    assert.ok(result.views, result.error);
+    state = result.state;
+    return result.views;
+  }
+  assert.match(hint(step('system', 'init').p1), /房主/);
+  const start = step('p1', 'start');
+  assert.match(hint(start.p1), /1、2、3$/);
+  assert.match(hint(start.p2), /等待 1 号/);
+  assert.match(hint(start.spectator), /观战/);
+  const next = step('p1', 'light', { count: 3 });
+  assert.match(hint(next.p2), /1、2$/);
+  const last = step('p2', 'light', { count: 1 });
+  assert.match(hint(last.p1), /数字键 1$/);
+  const end = step('p1', 'light', { count: 1 });
+  assert.match(hint(end.p2), /恭喜/);
+  assert.match(hint(end.spectator), /2 号玩家赢/);
 });

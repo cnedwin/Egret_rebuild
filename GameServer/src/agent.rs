@@ -2,38 +2,58 @@
 //! A local, read-only description and a checked configuration proposal.
 //! All returned fields come from the template contract or validated scalar values.
 use crate::{
-    QUIZ_TICK_MS, project, replay,
+    games::{BUZZER, Kind, Profile},
+    project, replay,
     runtime::{Frame, Input, Rules, Settings, Worker},
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const QUIZ_FIELDS: [&str; 4] = ["botDelayMs", "lockOnWrong", "questionMs", "targetScore"];
-const QUIZ_CHECKS: [&str; 6] = [
-    "spectatorReadOnly",
-    "targetScore",
-    "wrongAnswer",
-    "botDelay",
-    "questionTimeout",
-    "twoWinners",
-];
-
-fn parameters() -> Value {
-    json!({
-        "targetScore":{"type":"integer","minimum":1,"maximum":100,"default":5},
-        "questionMs":{"type":"integer","minimum":100,"maximum":120000,"default":10000},
-        "botDelayMs":{"type":"integer","minimum":0,"maximum":119999,"lessThan":"questionMs",
-            "defaultFormula":"floor(questionMs * 0.4)"},
-        "lockOnWrong":{"type":"boolean","default":false}
-    })
+fn assertions(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Buzzer => &[
+            "spectatorReadOnly",
+            "targetScore",
+            "wrongAnswer",
+            "botDelay",
+            "questionTimeout",
+            "twoWinners",
+        ],
+        Kind::Dribble => &["spectatorReadOnly", "fixedStep50Ms", "teamFinish"],
+        Kind::Firefly => &[
+            "spectatorReadOnly",
+            "turnOrder",
+            "countChoices",
+            "noRepeat",
+            "misere",
+        ],
+    }
 }
 
-fn validate(config: &Value) -> Result<Value> {
-    let fields = config.as_object().context("Expected quiz parameters")?;
-    let schema = parameters();
+fn parameters(kind: Kind) -> Value {
+    match kind {
+        Kind::Buzzer => json!({
+            "targetScore":{"type":"integer","minimum":1,"maximum":100,"default":5},
+            "questionMs":{"type":"integer","minimum":100,"maximum":120000,"default":10000},
+            "botDelayMs":{"type":"integer","minimum":0,"maximum":119999,"lessThan":"questionMs",
+                "defaultFormula":"floor(questionMs * 0.4)"},
+            "lockOnWrong":{"type":"boolean","default":false}
+        }),
+        Kind::Firefly => json!({
+            "length":{"type":"integer","minimum":5,"maximum":48,"default":7},
+            "maxStep":{"type":"integer","minimum":2,"maximum":4,"default":3},
+            "noRepeat":{"type":"boolean","default":false},
+            "misere":{"type":"boolean","default":false}
+        }),
+        Kind::Dribble => json!({}),
+    }
+}
+
+fn validate(config: &Value, schema: &Value) -> Result<Value> {
+    let fields = config.as_object().context("Expected game parameters")?;
     for (key, value) in fields {
-        let rule = schema.get(key).context("Unsupported quiz parameter")?;
+        let rule = schema.get(key).context("Unsupported game parameter")?;
         if rule["type"] == "boolean" {
             ensure!(value.is_boolean(), "Expected a boolean for {key}");
         } else {
@@ -48,19 +68,22 @@ fn validate(config: &Value) -> Result<Value> {
         }
     }
     let mut effective = config.clone();
-    for key in ["targetScore", "questionMs", "lockOnWrong"] {
-        if !fields.contains_key(key) {
-            effective[key] = schema[key]["default"].clone();
+    for (key, rule) in schema.as_object().unwrap() {
+        if !fields.contains_key(key)
+            && let Some(value) = rule.get("default")
+        {
+            effective[key] = value.clone();
         }
     }
-    let duration = effective["questionMs"].as_u64().unwrap();
-    let delay = config["botDelayMs"].as_u64().unwrap_or(duration * 2 / 5);
-    ensure!(delay < duration, "botDelayMs must be lower than questionMs");
-    effective["botDelayMs"] = delay.into();
+    if let Some(duration) = effective["questionMs"].as_u64() {
+        let delay = config["botDelayMs"].as_u64().unwrap_or(duration * 2 / 5);
+        ensure!(delay < duration, "botDelayMs must be lower than questionMs");
+        effective["botDelayMs"] = delay.into();
+    }
     Ok(effective)
 }
 
-fn public_contract(quiz: bool) -> Value {
+fn public_contract(profile: &Profile) -> Value {
     let mut contract = json!({
         "players":["p1","p2"], "spectator":"spectator", "bots":[],
         "phases":["waiting","playing","finished"],
@@ -68,28 +91,50 @@ fn public_contract(quiz: bool) -> Value {
         "commonView":["game","phase","seat","actions","nowMs","bots","winner"],
         "playerOnly":[]
     });
-    if quiz {
-        contract["bots"] = json!(["p3", "p4"]);
-        contract["tickMs"] = json!(QUIZ_TICK_MS);
-        contract["actions"]["buzz"] = json!({"payload":{}});
-        contract["actions"]["answer"] = json!({
-            "requiresHolder":true, "payload":{"choice":{"type":"integer","minimum":0,"maximum":3}}
-        });
-        contract["gameView"] = json!([
-            "round",
-            "deadlineMs",
-            "targetScore",
-            "holder",
-            "scores",
-            "question",
-            "choices"
-        ]);
-        contract["playerOnly"] = json!(["lastChoice"]);
-    } else {
-        let axis = json!({"type":"integer","minimum":-1,"maximum":1});
-        contract["actions"]["move"] = json!({"payload":{"x":axis,"y":axis}});
-        contract["gameView"] = json!(["tick", "ball", "goal", "radius"]);
-        contract["tickMs"] = json!(50);
+    contract["bots"] = json!(profile.bots);
+    contract["tickMs"] = profile.tick_ms.into();
+    match profile.kind {
+        Kind::Buzzer => {
+            contract["actions"]["buzz"] = json!({"payload":{}});
+            contract["actions"]["answer"] = json!({
+                "requiresHolder":true, "payload":{"choice":{"type":"integer","minimum":0,"maximum":3}}
+            });
+            contract["gameView"] = json!([
+                "round",
+                "deadlineMs",
+                "targetScore",
+                "holder",
+                "scores",
+                "question",
+                "choices"
+            ]);
+            contract["playerOnly"] = json!(["lastChoice"]);
+        }
+        Kind::Dribble => {
+            let axis = json!({"type":"integer","minimum":-1,"maximum":1});
+            contract["actions"]["move"] = json!({"payload":{"x":axis,"y":axis}});
+            contract["gameView"] = json!(["tick", "ball", "goal", "radius"]);
+        }
+        Kind::Firefly => {
+            contract["actions"]["light"] = json!({
+                "requiresTurn":true,
+                "payload":{"count":{"type":"integer","minimum":1,"maximum":4,"choicesFrom":"choices"}}
+            });
+            contract["gameView"] = json!([
+                "round",
+                "turn",
+                "length",
+                "maxStep",
+                "noRepeat",
+                "misere",
+                "lit",
+                "lastCount",
+                "choices"
+            ]);
+        }
+    }
+    for &(action, lag) in profile.actions {
+        contract["actions"][action]["maxLag"] = lag.into();
     }
     contract
 }
@@ -104,26 +149,34 @@ fn template_manifest(root: &Path, rules: &Rules, settings: &Settings) -> Result<
             && settings.build_hash == rules.hash,
         "Project changed during inspection"
     );
+    // A generated firefly project may embed different rule defaults. Stay
+    // read-only during inspection and never guess them from source text.
+    if settings.profile()?.kind == Kind::Firefly {
+        ensure!(
+            ["length", "maxStep", "noRepeat", "misere"]
+                .iter()
+                .all(|key| settings.config.get(*key).is_some()),
+            "Complete game.json config with length, maxStep, noRepeat and misere"
+        );
+    }
     Ok(game.as_object().is_some_and(|fields| fields.len() == 3))
 }
 
 pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value> {
     let template = template_manifest(root, rules, settings)?;
-    let quiz = settings.game == "buzzer";
+    let profile = settings.profile()?;
+    let schema = parameters(profile.kind);
+    let fields = schema.as_object().unwrap();
     let mut config = json!({});
-    let mut schema = json!({});
-    if quiz {
-        schema = parameters();
-        // Omit extensions, private question banks and other author data entirely.
-        for key in QUIZ_FIELDS {
-            if let Some(value) = settings.config.get(key) {
-                config[key] = value.clone();
-            }
+    // The template schema is also the allowlist for inspect and patch.
+    for key in fields.keys() {
+        if let Some(value) = settings.config.get(key) {
+            config[key] = value.clone();
         }
     }
-    let effective = if quiz { validate(&config)? } else { json!({}) };
+    let effective = validate(&config, &schema)?;
     let source_id = settings.id();
-    let can_plan = template && quiz && settings.config == config;
+    let can_plan = template && !fields.is_empty() && settings.config == config;
     let can_fork = can_plan && !root.join("manifest.json").exists();
     let mut commands = json!({
         "inspect":["egs","inspect"],"test":["egs","test","--games","2"],
@@ -131,7 +184,12 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
         "replay":["egs","replay","<recording>"]
     });
     if can_plan {
-        let example = json!({"lockOnWrong": effective["lockOnWrong"] == false}).to_string();
+        let flag = if profile.kind == Kind::Buzzer {
+            "lockOnWrong"
+        } else {
+            "noRepeat"
+        };
+        let example = json!({(flag): effective[flag] == false}).to_string();
         commands["plan"] = json!(["egs", "plan", "--patch", example]);
         if can_fork {
             commands["fork"] = json!([
@@ -146,23 +204,18 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             ]);
         }
     }
-    let assertions = if quiz {
-        json!(QUIZ_CHECKS)
-    } else {
-        json!(["spectatorReadOnly", "fixedStep50Ms", "teamFinish"])
-    };
     Ok(json!({
         "version":1,"egsVersion":env!("CARGO_PKG_VERSION"),"game":settings.game,
         "rulesHash":rules.hash,"sourceId":source_id,"config":config,"effectiveConfig":effective,
         "capabilities":{"offline":true,"modelHttp":cfg!(feature = "model-http"),"plan":can_plan,"fork":can_fork,"replay":true,"spectator":true},
         "editableFiles":if can_fork {vec!["game.json"]} else {vec![]},
-        "parameters":schema,"assertions":assertions,"commands":commands,"commandCwd":"projectRoot",
-        "publicContract":public_contract(quiz),
+        "parameters":schema,"assertions":assertions(profile.kind),"commands":commands,"commandCwd":"projectRoot",
+        "publicContract":public_contract(profile),
         "protocol":{
             "version":1,"transport":"WebSocket","endpoint":"/v1/socket",
             "viewFields":["version","type","roomId","matchId","game","seat","epoch","seq","serverNowMs","connectionId","view"],
             "commandFields":["version","roomId","matchId","commandId","epoch","turnOrTick","type","payload"],
-            "counterEncoding":"unsigned decimal string","turnOrTick":if quiz {"round"} else {"tick"},
+            "counterEncoding":"unsigned decimal string","turnOrTick":profile.counter,
             "receiptFields":["version","type","commandId","accepted","epoch","seq"],
             "rejectionField":"error","authority":"server"
         },
@@ -188,8 +241,8 @@ async fn bot_can_answer(
     delay: u64,
     deadline: u64,
 ) -> Result<bool> {
-    let first = delay.max(1).div_ceil(QUIZ_TICK_MS) * QUIZ_TICK_MS;
-    let last = (deadline - 1) / QUIZ_TICK_MS * QUIZ_TICK_MS;
+    let first = delay.max(1).div_ceil(BUZZER.tick_ms) * BUZZER.tick_ms;
+    let last = (deadline - 1) / BUZZER.tick_ms * BUZZER.tick_ms;
     if first >= last {
         return Ok(false);
     }
@@ -200,7 +253,7 @@ async fn bot_can_answer(
         .map_err(|_| anyhow!("Bot did not buzz"))?;
     let seat = buzz.views["spectator"]["holder"]
         .as_str()
-        .filter(|seat| matches!(*seat, "p3" | "p4"))
+        .filter(|seat| BUZZER.bots.contains(seat))
         .context("Bot did not take the question")?;
     match worker.step(settings, Some(&buzz), &tick, 6, last).await? {
         Ok(scored) => {
@@ -214,7 +267,7 @@ async fn bot_can_answer(
 
 // Exercise the changed game through its public seat views, independently of the
 // two complete matches. A correct-answer simulation alone never tests a lock.
-async fn probe(rules: &Rules, settings: &Settings, effective: &Value) -> Result<bool> {
+async fn probe_quiz(rules: &Rules, settings: &Settings, effective: &Value) -> Result<bool> {
     let mut worker = rules.spawn()?;
     let mut frame = None;
     let delay = effective["botDelayMs"].as_u64().unwrap();
@@ -280,7 +333,9 @@ async fn probe(rules: &Rules, settings: &Settings, effective: &Value) -> Result<
             }
             "tick" if now == delay => {
                 ensure!(
-                    matches!(audience["holder"].as_str(), Some("p3" | "p4")),
+                    audience["holder"]
+                        .as_str()
+                        .is_some_and(|seat| BUZZER.bots.contains(&seat)),
                     "Bot fallback"
                 );
             }
@@ -295,27 +350,110 @@ async fn probe(rules: &Rules, settings: &Settings, effective: &Value) -> Result<
     Ok(can_answer)
 }
 
+// Exercise a legal path and rejected alternatives independently of the
+// two simulations. A rule edit may emit a winner while ignoring the patch.
+async fn probe_firefly(rules: &Rules, settings: &Settings, effective: &Value) -> Result<()> {
+    let mut worker = rules.spawn()?;
+    let length = effective["length"].as_u64().unwrap();
+    let max = effective["maxStep"].as_u64().unwrap();
+    let no_repeat = effective["noRepeat"] == true;
+    let mut frame = None;
+    for (seq, seat, kind) in [(1, "system", "init"), (2, "p1", "start")] {
+        let input = Input::new(seat, kind, json!({}));
+        frame = Some(
+            worker
+                .step(settings, frame.as_ref(), &input, seq, 0)
+                .await?
+                .map_err(|_| anyhow!("Could not start firefly"))?,
+        );
+    }
+    let mut frame = frame.unwrap();
+    let (mut lit, mut last) = (0, 0);
+    for round in 1..=length {
+        let (seat, other) = if round % 2 == 1 {
+            ("p1", "p2")
+        } else {
+            ("p2", "p1")
+        };
+        let view = &frame.views[seat];
+        let remaining = length - lit;
+        let expected: Vec<u64> = (1..=max.min(remaining))
+            .filter(|&n| !no_repeat || remaining == 1 || n != last)
+            .collect();
+        ensure!(
+            view["turn"] == seat
+                && view["round"] == round
+                && view["lit"] == lit
+                && view["actions"] == json!(["light"])
+                && view["choices"] == json!(expected)
+                && frame.views[other]["choices"] == json!([])
+                && frame.views[other]["actions"] == json!([])
+                && frame.views["spectator"]["choices"] == json!([]),
+            "Firefly projection"
+        );
+        let seq = round + 2;
+        if round == 1 || (round == 2 && no_repeat) {
+            let (player, error) = if round == 1 {
+                (other, "NOT_YOUR_TURN")
+            } else {
+                (seat, "REPEATED_COUNT")
+            };
+            let refused = Input::new(player, "light", json!({"count":1}));
+            let result = worker
+                .step(settings, Some(&frame), &refused, seq, round)
+                .await?;
+            ensure!(
+                matches!(result,Err(code) if code == error),
+                "Expected rejected count"
+            );
+        }
+        last = expected[0];
+        lit += last;
+        let input = Input::new(seat, "light", json!({"count":last}));
+        frame = worker
+            .step(settings, Some(&frame), &input, seq, round)
+            .await?
+            .map_err(|_| anyhow!("Legal count rejected"))?;
+        if lit == length {
+            let winner = if effective["misere"] == true {
+                other
+            } else {
+                seat
+            };
+            ensure!(
+                frame.winner.as_deref() == Some(winner)
+                    && frame.views["spectator"]["lit"] == length,
+                "Firefly winner"
+            );
+            return Ok(());
+        }
+    }
+    Err(anyhow!("Unfinished firefly match"))
+}
+
 pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value) -> Result<Value> {
+    let kind = settings.profile()?.kind;
+    let schema = parameters(kind);
+    let allowed = schema.as_object().unwrap();
     ensure!(
-        settings.game == "buzzer" && template_manifest(root, rules, settings)?,
-        "This rules package has no supported quiz parameter changes"
+        !allowed.is_empty() && template_manifest(root, rules, settings)?,
+        "This rules package has no supported parameter changes"
     );
     let fields = patch
         .as_object()
         .context("Expected a flat parameter patch")?;
     ensure!(
-        (1..=QUIZ_FIELDS.len()).contains(&fields.len())
+        (1..=allowed.len()).contains(&fields.len())
             && fields
                 .iter()
-                .all(|(key, v)| QUIZ_FIELDS.contains(&key.as_str())
-                    && (v.is_boolean() || v.is_u64()))
+                .all(|(key, v)| allowed.contains_key(key) && (v.is_boolean() || v.is_u64()))
             && serde_json::to_vec(&patch)?.len() <= 1024,
         "Expected 1 to 4 supported scalar parameters"
     );
-    validate(&settings.config)?;
+    validate(&settings.config, &schema)?;
     let mut config = settings.config.clone();
     let mut diff = vec![];
-    for key in QUIZ_FIELDS {
+    for key in allowed.keys() {
         if let Some(value) = fields.get(key)
             && config.get(key) != Some(value)
         {
@@ -329,29 +467,39 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
         }
     }
     ensure!(!diff.is_empty(), "No parameter changes");
-    let effective = validate(&config)?;
-    let proposed = Settings::new("buzzer", settings.seed, config, rules)?;
-    let can_answer = probe(rules, &proposed, &effective)
-        .await
-        .map_err(|_| anyhow!("Proposed game failed a rule assertion"))?;
-    let warnings = if can_answer {
-        vec![]
-    } else {
-        vec!["BOT_ANSWER_WINDOW_TOO_SHORT"]
-    };
+    let effective = validate(&config, &schema)?;
+    let proposed = Settings::new(&settings.game, settings.seed, config, rules)?;
+    let check_error = |_| anyhow!("Proposed game failed a rule assertion");
+    let mut warnings = vec![];
+    match kind {
+        Kind::Buzzer => {
+            if !probe_quiz(rules, &proposed, &effective)
+                .await
+                .map_err(check_error)?
+            {
+                warnings.push("BOT_ANSWER_WINDOW_TOO_SHORT");
+            }
+        }
+        Kind::Firefly => probe_firefly(rules, &proposed, &effective)
+            .await
+            .map_err(check_error)?,
+        Kind::Dribble => unreachable!("No editable parameters"),
+    }
     let check = replay::simulate(rules, &proposed, 2, None)
         .await
         .map_err(|_| anyhow!("Proposed game failed simulation"))?;
-    let steps = 4 + 4 * effective["targetScore"].as_u64().unwrap();
-    ensure!(
-        check["wins"] == json!({"p1":1,"p2":1}) && check["steps"] == steps,
-        "Proposed game failed the two-player scoring check"
-    );
+    if kind == Kind::Buzzer {
+        let steps = 4 + 4 * effective["targetScore"].as_u64().unwrap();
+        ensure!(
+            check["wins"] == json!({"p1":1,"p2":1}) && check["steps"] == steps,
+            "Proposed game failed the two-player scoring check"
+        );
+    }
     Ok(json!({
-        "version":1,"game":"buzzer","rulesHash":rules.hash,"sourceId":settings.id(),
-        "before":{"version":1,"game":"buzzer","config":settings.config},
-        "after":{"version":1,"game":"buzzer","config":proposed.config},
+        "version":1,"game":settings.game,"rulesHash":rules.hash,"sourceId":settings.id(),
+        "before":{"version":1,"game":settings.game,"config":settings.config},
+        "after":{"version":1,"game":settings.game,"config":proposed.config},
         "diff":diff,"writes":[],"warnings":warnings,
-        "check":{"games":2,"steps":check["steps"],"wins":check["wins"],"assertions":QUIZ_CHECKS}
+        "check":{"games":2,"steps":check["steps"],"wins":check["wins"],"assertions":assertions(kind)}
     }))
 }

@@ -20,7 +20,11 @@ const patch = {
     targetScore: { type: 'integer', minimum: 1, maximum: 100 },
     questionMs: { type: 'integer', minimum: 100, maximum: 120000 },
     botDelayMs: { type: 'integer', minimum: 0, maximum: 119999 },
-    lockOnWrong: { type: 'boolean' }
+    lockOnWrong: { type: 'boolean' },
+    length: { type: 'integer', minimum: 5, maximum: 48 },
+    maxStep: { type: 'integer', minimum: 2, maximum: 4 },
+    noRepeat: { type: 'boolean' },
+    misere: { type: 'boolean' }
   }
 };
 
@@ -34,14 +38,14 @@ function tool(action, description, properties, required = Object.keys(properties
 const project = { projectId: name };
 const tools = [
   tool('create',
-    'Creates a fresh EGS copy from a template or a description. A configured author model receives the description. 从模板或描述创建全新联机副本。已配置的创作模型会接收描述。',
-    { ...project, template: { type: 'string', enum: ['buzzer', 'dribble'] }, description: { type: 'string', maxLength: 2048 } },
+    'Creates an EGS project from a template or description. Firefly Relay returns its design and generated files. A configured author model receives the description. 从模板或描述创建 EGS 工程。萤火接力返回设计选项和生成文件清单。已配置的创作模型会接收描述。',
+    { ...project, template: { type: 'string', enum: ['buzzer', 'dribble', 'firefly'] }, description: { type: 'string', maxLength: 2048 } },
     ['projectId']),
   tool('inspect',
     'Reads the Egret API, seat contract, editable parameters and source identity of a registered EGS project. 读取已登记工程的白鹭接口、席位契约、可调参数和源码标识。',
     project),
   tool('plan',
-    'Simulates an allowed quiz change and returns a diff and sourceId without writing files. 模拟抢答参数变更，返回差异与源码标识，不写入工程。',
+    'Simulates a quiz or Firefly Relay change and returns a diff and sourceId without writing files. 模拟抢答或萤火接力参数变更，返回差异与源码标识，不写入工程。',
     { ...project, patch }),
   tool('fork',
     'Applies a checked patch to a new EGS copy. Use the plan sourceId to reject outdated edits. 使用方案的源码标识校验变更，在新工程副本中应用参数。',
@@ -251,7 +255,9 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       }
       const result = await runEgs({ binary, project: templateRoot }, ['new', target, ...template]);
       register(projectId);
-      return { projectId, game: result.game, check: result.check };
+      // Include the generated module names, never the absolute project directory.
+      const { game, check, design, writes } = result;
+      return { projectId, game, check, ...(design && { design, writes }) };
     }
     const options = { binary, project: existing(projectId) };
     if (toolName === 'wing_egs_inspect') return { projectId, ...await runEgs(options, ['inspect']) };

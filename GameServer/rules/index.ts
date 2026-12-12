@@ -4,14 +4,18 @@ import { buzzerRules, isBuzzerState } from "./buzzer.ts";
 import type { BuzzerState, BuzzerView } from "./buzzer.ts";
 import { dribbleRules, isDribbleState } from "./dribble.ts";
 import type { DribbleState, DribbleView } from "./dribble.ts";
+import { fireflyRules, isFireflyState } from "./firefly.ts";
+import type { FireflyState, FireflyView } from "./firefly.ts";
 import { isContext, isRecord, parseInput } from "./input.ts";
 
-export type { BuzzerState, BuzzerView, DribbleState, DribbleView };
+export type { BuzzerState, BuzzerView, DribbleState, DribbleView, FireflyState, FireflyView };
 export type {
-  BuzzerInput, DribbleInput, GameRules, MatchEvent, PlayerSeat, StepContext, Transition, Viewer,
+  BuzzerInput, DribbleInput, FireflyInput, GameRules, MatchEvent, PlayerSeat, StepContext, Transition, Viewer,
 } from "./GameRules.ts";
 export { buzzerRules, chooseBuzzerAction } from "./buzzer.ts";
 export { dribbleRules } from "./dribble.ts";
+export { fireflyRules } from "./firefly.ts";
+export { chooseFireflyAction } from "./agents/firefly.ts";
 
 type Evaluation<State, View> = Rejection | (Exclude<Transition<State>, Rejection> & {
   readonly views: Readonly<Record<Viewer, View>>;
@@ -30,7 +34,8 @@ function project<State, Input, View>(
 }
 
 /** IPC adapter. Only a trusted host can supply the seat, state or clock. */
-export function evaluate(request: unknown): Evaluation<BuzzerState, BuzzerView> | Evaluation<DribbleState, DribbleView> {
+export function evaluate(request: unknown):
+  Evaluation<BuzzerState, BuzzerView> | Evaluation<DribbleState, DribbleView> | Evaluation<FireflyState, FireflyView> {
   if (!isRecord(request)) return { error: "INVALID_INPUT" };
   const { game, state, ctx } = request;
   if (!isContext(ctx)) return { error: "INVALID_CONTEXT" };
@@ -39,12 +44,16 @@ export function evaluate(request: unknown): Evaluation<BuzzerState, BuzzerView> 
   switch (game) {
     case "buzzer":
       if (state !== null && !isBuzzerState(state)) return { error: "INVALID_STATE" };
-      if (input.type === "move") return { error: "INVALID_INPUT" };
+      if (input.type === "move" || input.type === "light") return { error: "INVALID_INPUT" };
       return project(buzzerRules, buzzerRules.step(state, input, ctx));
     case "dribble":
       if (state !== null && !isDribbleState(state)) return { error: "INVALID_STATE" };
-      if (input.type === "buzz" || input.type === "answer" || input.type === "bot") return { error: "INVALID_INPUT" };
+      if (input.type === "buzz" || input.type === "answer" || input.type === "bot" || input.type === "light") return { error: "INVALID_INPUT" };
       return project(dribbleRules, dribbleRules.step(state, input, ctx));
+    case "firefly":
+      if (state !== null && !isFireflyState(state)) return { error: "INVALID_STATE" };
+      if (input.type === "buzz" || input.type === "answer" || input.type === "bot" || input.type === "move") return { error: "INVALID_INPUT" };
+      return project(fireflyRules, fireflyRules.step(state, input, ctx));
     default:
       return { error: "INVALID_INPUT" };
   }

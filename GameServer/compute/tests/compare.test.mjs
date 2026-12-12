@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { advanceBall } from "../../rules/dribble.ts";
+import { evaluate } from "../../rules/index.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -71,6 +72,70 @@ test("the Rust host admits only bounded, pinned batch computations", async (t) =
     assert.deepEqual(JSON.parse(result.stdout), expected);
     assert.equal(invoke(input).stdout, result.stdout);
     assert.deepEqual(JSON.parse(invoke(valid).stdout), [[108, 492]]);
+  });
+
+  await t.test("one complete dribble match agrees with the pinned batch at every 50 ms step", t => {
+    // Both players hold right. These positions are fixed independently of either implementation.
+    const rows = Array.from({ length: 48 }, (_, i) => [100 + 16 * i, 500, 2, 0]);
+    const input = JSON.stringify(rows);
+    const pin = digest(wasm);
+    const result = invoke(input, wasm, pin);
+    assert.equal(result.status, 0, result.stderr);
+    const actual = JSON.parse(result.stdout);
+    assert.equal(actual.length, 48);
+
+    let state = null;
+    let seq = 0;
+    function send(nowMs, seat, type, payload = {}) {
+      const next = evaluate({
+        game: "dribble", state, input: { seat, type, payload },
+        ctx: { seed: 42, seq: String(++seq), nowMs, config: {} },
+      });
+      assert.equal(next.error, undefined);
+      state = next.state;
+      return next;
+    }
+    send(0, "system", "init");
+    send(0, "p1", "start");
+    send(0, "p1", "move", { x: 1, y: -1 });
+    send(0, "p2", "move", { x: 1, y: 1 });
+    for (let tick = 1; tick <= 48; tick++) {
+      const frame = send(tick * 50, "system", "tick");
+      const expected = [100 + 16 * tick, 500];
+      const last = tick === 48;
+      assert.deepEqual(actual[tick - 1], expected, "WASM position at tick " + tick);
+      assert.equal(frame.winner, last ? "team" : undefined);
+      assert.deepEqual(frame.events, [{ type: last ? "finish" : "tick", tick }]);
+      for (const seat of ["p1", "p2", "spectator"]) {
+        const view = frame.views[seat];
+        assert.equal(view.tick, tick);
+        assert.deepEqual([view.ball.x, view.ball.y], actual[tick - 1], seat + " at tick " + tick);
+        assert.equal(view.phase, last ? "finished" : "playing");
+        assert.equal(view.winner, last ? "team" : null);
+      }
+    }
+
+    // Report separate costs. The CLI includes a new process, IPC, hash check, compilation
+    // and execution. The in-process TypeScript loop measures only the position kernel.
+    const samples = 9;
+    const ts = [], cli = [];
+    for (let i = 0; i < samples; i++) {
+      const start = performance.now();
+      const positions = rows.map(([x, y, dx, dy]) => advanceBall({ x, y }, { x: dx, y: dy }));
+      ts.push(performance.now() - start);
+      assert.deepEqual(positions.map(ball => [ball.x, ball.y]), actual);
+      const launch = performance.now();
+      const repeat = invoke(input, wasm, pin);
+      cli.push(performance.now() - launch);
+      assert.equal(repeat.status, 0, repeat.stderr);
+      assert.equal(repeat.stdout, result.stdout);
+    }
+    const medianMs = times => Number(times.toSorted((a, b) => a - b)[Math.floor(samples / 2)].toFixed(4));
+    t.diagnostic(JSON.stringify({
+      rows: rows.length, samples, moduleSha256: pin, moduleBytes: readFileSync(wasm).length,
+      inputBytes: Buffer.byteLength(input), outputBytes: Buffer.byteLength(result.stdout),
+      tsKernelMedianMs: medianMs(ts), wasmCliMedianMs: medianMs(cli),
+    }));
   });
 
   await t.test("authenticates bytes and bounds the protocol", () => {

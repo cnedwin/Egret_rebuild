@@ -19,8 +19,23 @@ id="$(node -p "require(process.argv[1]).sourceId" "$lab/plan.json")"
 ~~~
 
 - Each editable copy includes [project instructions](../authoring/AGENTS.md) under both `AGENTS.md` and `CLAUDE.md`. Deployment packages exclude them. Run the command arrays from `inspect` in the project directory. Read `publicContract` for legal actions and `egret` for client methods.
-- `plan` accepts only the four quiz parameters exposed by `inspect`. Check `diff`, `check` and `warnings` before writing. `BOT_ANSWER_WINDOW_TOO_SHORT` means the normal 100 ms clock leaves too few steps to buzz and answer. Increase the question duration or reduce the delay. Dribble and extended manifests keep manual editing.
+- `plan` accepts the four parameters of the active quiz or Firefly Relay template exposed by `inspect`. Check `diff`, `check` and `warnings` before writing. `BOT_ANSWER_WINDOW_TOO_SHORT` means the normal 100 ms clock leaves too few steps to buzz and answer. Increase the question duration or reduce the delay. Dribble and extended manifests keep manual editing.
 - `fork` rechecks the game, seed, settings and rules against `sourceId`, reruns the checks and writes only to a fresh directory. A stale ID requires a new plan. Client assets are outside this identity. Preserve custom files separately. The copy includes only the template files and fresh instructions.
+
+## Generate Firefly Relay
+
+~~~sh
+"$EGS_BIN" new "$lab/relay" --description "Firefly, 11 lights, 4 per turn, no repeats. Violet theme. Winning bot."
+cd "$lab/relay"
+"$EGS_BIN" inspect
+"$EGS_BIN" plan --patch '{"misere":true}'
+node --test rules/tests/*.test.mjs
+"$EGS_BIN" dev --port 0
+~~~
+
+With two players connected, p1 starts. Press a number or tap an available count to light that many fireflies. Turns alternate. With `noRepeat` enabled, the last count cannot be repeated unless only one light remains. By default the player who lights the last firefly wins. The plan above previews the reverse rule without applying it. Use `fork` to try it in another directory.
+
+Review the returned `writes` list. The generated client palette, TypeScript defaults, bot preference and tests are editable. Keep all four keys in `game.json` when planning a change. A fork preserves the generated defaults test and changes the selected settings. For a new variant, start from the original template. See [generation and validation](compute-and-models.md).
 
 ## Connect Wing over stdio
 
