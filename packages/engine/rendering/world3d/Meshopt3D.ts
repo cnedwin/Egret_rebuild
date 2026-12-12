@@ -22,7 +22,8 @@ function decodeVertices(source: Uint8Array, count: number, stride: number, out: 
   // The stream ends with a tail whose last `stride` bytes are the element before the first one.
   const tail = Math.max(stride, 32),
     end = source.length,
-    last = source.slice(end - stride, end);
+    // Prediction updates this row in place. A Node Buffer's slice would alias the input.
+    last = new Uint8Array(source.subarray(end - stride, end));
   const blockMax = Math.min(((8192 / stride) | 0) & ~15, 256),
     deltas = new Uint8Array(256);
   let at = 1;

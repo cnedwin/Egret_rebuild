@@ -2,6 +2,7 @@
 // Controlled clock/Canvas ports exercise native text budget and lifetime, not device performance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createEventType } from '@egret/engine';
 import { createBrowserGame } from '@egret/engine/web/game';
 import { createCanvasParagraphProvider } from '@egret/engine/web/paragraph';
 import { createParagraphCache } from '@egret/engine/paragraph';
@@ -427,6 +428,94 @@ test('ordinary atlas labels and built-in paragraphs share scheduled Canvas work'
     assert(para.metrics?.lines.length);
   } finally {
     await g.dispose();
+  }
+});
+
+test('atlas text replacement and page compaction do not grow the registrations on a long-lived scope', async t => {
+  const { game } = await fixture(t);
+  const scope = game.engine.createScope();
+  let registrations = 0;
+  // Count public registrations on this scope only. Every registration still goes to the real scope.
+  const use = scope.use.bind(scope);
+  scope.use = value => {
+    registrations++;
+    return use(value);
+  };
+  try {
+    const labels = [];
+    // Draw one page at a time. The seventeenth draw repacks the preceding pages.
+    for (let i = 0; i < 17; i++) {
+      const label = await game.createAtlasLabel({ scope, text: 'HP ' + i });
+      await label.ready;
+      labels.push(label);
+    }
+    await flush();
+    assert.equal(game.getLabelStatus().atlasLabels, labels.length);
+    assert.equal(game.getLabelStatus().atlasPages, 1);
+    const count = registrations;
+    assert.equal(count, labels.length, 'one display registration per label, even across page compaction');
+    const label = labels[0];
+    for (let i = 0; i < 32; i++) {
+      const old = label.display.getChildAt(0),
+        lease = old.textureLease;
+      label.text = 'HP ' + (100 + i);
+      await label.ready;
+      assert(old.isDisposed);
+      assert.throws(() => lease.value, { code: 'ASSET_LEASE_RELEASED' });
+      assert.equal(label.display.numChildren, 1);
+    }
+    assert.equal(registrations, count);
+    label.setRasterActive(false);
+    assert.equal(label.display.numChildren, 0);
+    label.setRasterActive(true);
+    await label.ready;
+    assert.equal(registrations, count);
+    label.text = 'pending';
+    const pending = label.ready;
+    await Promise.resolve();
+    assert(game.getLabelStatus().atlasPending > 0);
+    scope.dispose();
+    await pending;
+    await flush();
+    assert(labels.every(l => l.display.isDisposed));
+    assert.equal(game.getLabelStatus().atlasPages, 0);
+    assert.equal(game.getLabelStatus().atlasLabels, 0);
+    assert.equal(game.getLabelStatus().atlasPending, 0);
+  } finally {
+    scope.dispose();
+    await game.dispose();
+  }
+});
+
+test('hiding an atlas label inside old-picture cleanup cannot publish a stale replacement', async t => {
+  const { game } = await fixture(t);
+  try {
+    const label = await game.createAtlasLabel({ text: 'before' });
+    await label.ready;
+    const old = label.display.getChildAt(0);
+    // Retiring the bitmap detaches this listener. Its cancellation adapter may reenter the label.
+    old.on(createEventType('retire'), () => {}, {
+      signal: {
+        aborted: false,
+        addEventListener() {},
+        removeEventListener() {
+          label.setRasterActive(false);
+        }
+      }
+    });
+    label.text = 'after';
+    await label.ready;
+    await flush();
+    assert.equal(label.display.numChildren, 0);
+    assert.equal(game.getLabelStatus().atlasLabels, 0);
+    assert.equal(game.getLabelStatus().atlasPages, 0);
+    label.setRasterActive(true);
+    await label.ready;
+    assert.equal(label.display.numChildren, 1);
+    assert.equal(label.text, 'after');
+    label.dispose();
+  } finally {
+    await game.dispose();
   }
 });
 

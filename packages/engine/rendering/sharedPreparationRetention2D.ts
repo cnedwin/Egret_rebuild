@@ -216,8 +216,9 @@ export class SharedPreparationRetention2D {
   /**
    * The kept draw that has every input of this one, if the last frame had it at this place or up to two places
    * to either side of where the draw before it was found, so that a draw or two added or removed do not part
-   * every later draw from its result. After eight draws running that were not found, only this place is
-   * looked at until one is found again: a frame in which everything changed is not searched in vain.
+   * every later draw from its result. After eight misses, retry nearby places only every sixteen misses
+   * or where a small change in the command count predicts a stationary draw. A run of moving draws
+   * before a fixed panel can hide an insertion or removal. The count never stands in for sameDraw.
    * A kept draw answers one draw of a frame.
    */
   public find(
@@ -230,7 +231,13 @@ export class SharedPreparationRetention2D {
   ): RetainedSharedDraw2D | undefined {
     const kept = this.#kept,
       shift = this.#shift,
-      attempts = this.#unfound < 8 ? PLACES.length : 1;
+      tailShift = kept.length - this.#next!.length,
+      attempts =
+        this.#unfound < 8 ||
+        this.#unfound % 16 === 0 ||
+        (shift !== tailShift && Math.abs(shift - tailShift) <= 2 && kept[ordinal + tailShift]?.changes === 0)
+          ? PLACES.length
+          : 1;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const delta = shift + PLACES[attempt]!,
         candidate = kept[ordinal + delta];

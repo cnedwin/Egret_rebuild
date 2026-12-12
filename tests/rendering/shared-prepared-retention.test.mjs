@@ -310,6 +310,35 @@ test('RETAIN R03 a draw added or removed does not part the later draws from what
     );
   }));
 
+test('RETAIN R17 a flash before moving rain does not discard the fixed HUD after it', () =>
+  stage(({ engine, rect, bitmap }) => {
+    const flash = rect(0xff0000, { visible: false });
+    const rain = Array.from({ length: 38 }, (_, i) => bitmap(0, i % 8, { x: i * 4, y: i }));
+    for (let i = 0; i < 60; i++) bitmap(1, i % 8, { x: i * 3, y: 200 });
+    const tail = rect(0x0000ff, { visible: false });
+    const retention = new SharedPreparationRetention2D();
+    const draw = () => {
+      for (const drop of rain) drop.y += 1;
+      const geometry = polygons(both(engine.captureSharedFrame(SIZE), retention).kept);
+      assert.equal(geometry.length, 98 + Number(flash.visible) + Number(tail.visible));
+      const start = rain.length + Number(flash.visible);
+      return geometry.slice(start, start + 60);
+    };
+    const initial = draw();
+    for (const visible of [false, false, true, false, false, true, false]) {
+      flash.visible = visible;
+      const current = draw();
+      assert.equal(current.filter((geometry, i) => geometry === initial[i]).length, 60);
+    }
+    // No net change of length. The periodic neighbour search must still find the rest of the panel.
+    tail.visible = true;
+    const before = draw();
+    tail.visible = false;
+    flash.visible = true;
+    const after = draw();
+    assert(after.filter((geometry, i) => geometry === before[i]).length >= 60 - 16);
+  }));
+
 test('RETAIN R04 a draw that changes twice running is kept without its geometry until it has been the same once', () =>
   stage(({ engine, bitmap }) => {
     const still = bitmap(0, 0, { x: 10, y: 10 }),
