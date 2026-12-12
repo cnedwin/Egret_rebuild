@@ -54,10 +54,10 @@ See [the combined campaign and 100 process takeovers](deploy/verification.md) an
 
 ## M4
 
-**Validate independent deployment.** Supply source, release packages, documentation, deployment manifests and reproducible reports.
+**Validate independent deployment.** The [source kit and upgrade guide](release/README.md) covers the CLI distribution, compatibility, dependency review and private disclosure. Use [the study protocol](release/study.md) for five independent TypeScript developers, one complete deployment and ten human design reviews. The kit and automated rehearsal alone cannot establish these outcomes.
 
 - [ ] Have an external developer start from a clean environment, create and modify a game, deploy it, upgrade, recover and roll back without help.
 - [ ] Record time to first match and first rule edit. Track download time separately.
-- [ ] Review dependency and sample licenses, compatibility, upgrade instructions and the vulnerability reporting channel.
+- [x] Review dependency and sample licenses, compatibility, upgrade instructions and the vulnerability reporting channel.
 
 For the release review, collect a portable quiz project, a real multiplayer playtest record, a reproducible failure replay and onboarding times. Record versions, conditions, raw measurements and failed cases alongside the results.

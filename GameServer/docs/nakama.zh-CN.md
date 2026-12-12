@@ -21,3 +21,18 @@
 [客户端示例](../wing/README.zh-CN.md)使用 `createGameClient`、`GameRoom.sendCommand`、带类型的 `RoomEvent`、`event.payload` 和显式释放，遵循[公开 API 设计规范](../../knowledge-base/Cns/docs/公共API设计与命名规范.md)。引擎默认入口保持独立。Rust 负责调度、网络准入、部署校验和恢复。[独立工作进程](../worker.mjs)执行受信任的可编辑玩法。[模型与计算示例](compute-and-models.zh-CN.md)有独立的预算限制。
 
 Nakama 的[房间注册测试](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/match_registry_test.go)和[存储测试](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/core_storage_test.go)帮助确定了核对问题。[EGS 验收记录](../deploy/verification.zh-CN.md)只报告 EGS 自身运行结果。预览版不承诺 Nakama 线协议兼容、账号迁移或相对性能优势。目前支持邀请入场和每房间一次结算。社交服务、匹配队列、钱包、直播分发和外部发奖仍需单独集成。待投递表只记录需要履行的任务，外部接收方须按房间 ID 去重后再确认投递。
+
+## EGS 1.0 完成后，游戏还需哪些服务
+
+[首版设计](design.zh-CN.md)优先打通对局创作与恢复。需要长期账号和持续运营的项目，还应单独规划下列服务。对照依据为上文锁定的 Nakama 源码，预览示例只列实际覆盖范围。
+
+| 产品需求 | EGS 1.0 边界 | Nakama 对照 |
+| --- | --- | --- |
+| 换一台设备登录并恢复进度 | [大厅示例](../examples/lobby/README.zh-CN.md)把外部身份映射到单个席位。账号绑定、云存档和访问策略由游戏接入。 | [身份提供方](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_authenticate.go)和[存储对象](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_storage.go) |
+| 组队并保持联系 | 房间提供玩家和观众视图。好友关系、群组、私聊和离线通知需要额外服务。 | [好友](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_friend.go)、[群组](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_group.go)、[频道](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_channel.go)和[通知](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_notification.go) |
+| 按属性匹配队伍并运营赛季 | 示例队列可匹配两名玩家。单局赛果之外，仍需定义排名、赛季和锦标赛。 | [组队与属性匹配](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/matchmaker.go#L556)、[排行榜](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_leaderboard.go)和[锦标赛](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_tournament.go) |
+| 销售内容并管理余额 | [结算](../storage/schema.sql)记录一次结果与一条待投递任务。账本、商店验单、对账和订阅由应用接入。 | [钱包](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/core_wallet.go)、[购买](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_purchase.go)和[订阅](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/api_subscription.go) |
+| 处理玩家反馈和运营事故 | Wing 提供本地游戏体检。生产客服仍需分权操作、玩家查询和审计记录。 | [账号后台](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/console_account.go)和[审计后台](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/console_audit.go) |
+| 移植现有游戏 | EGS 面向白鹭 7、Wing、RSDK 和 TypeScript 规则。需分别验证客户端协议、数据迁移和服务端扩展。 | [客户端库](https://heroiclabs.com/docs/nakama/client-libraries/)、[Go](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/runtime_go.go)、[Lua](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/runtime_lua.go)和[JavaScript](https://github.com/heroiclabs/nakama/blob/69e3120d760e30f418a51f96a748bfdc7d8a794e/server/runtime_javascript.go) |
+
+小型游戏可先使用 [Agent 生成工程](agent-workflow.zh-CN.md)、独立用例、分席视图和可复现回放。跨会话保存进度时优先接入持久账号与存档。需要赛季或支付的项目应在上线前完成相应集成。源码对照无法证明吞吐量、成本、企业集群能力或协议兼容性。

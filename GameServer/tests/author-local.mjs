@@ -53,6 +53,7 @@ try {
     stdio: 'inherit',
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_BIN: process.env.EGS_BIN,
       EGS_AUTHOR_URL: 'http://127.0.0.1:' + adapter.address().port + '/v1/chat/completions',
+      EGS_REVIEW_OUTPUT: process.env.EGS_REVIEW_OUTPUT, EGS_AUTHOR_MODEL_SHA256: info.digest,
       EGS_AUTHOR_MODEL: model, EGS_EVALUATE_AUTHOR: '1' }
   });
   const [code] = await once(child, 'exit');

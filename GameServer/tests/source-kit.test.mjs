@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { acceptsSource, createSourceKit } from '../release/kit.mjs';
+
+const repository = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).trim());
+test('private study reports and unexpected data cannot enter a kit', () => {
+  for (const file of ['release/study.json', 'deploy/secret.yaml', 'release/people.md', 'generation/manifest.json',
+    'release/generation/3/rules/index.ts', 'tests/.env.mjs', 'dist/play.mjs', 'src/target/file.rs']) {
+    assert.equal(acceptsSource('GameServer/' + file), false);
+  }
+  assert.equal(acceptsSource('GameServer/release/study.md'), true);
+});
+
+test('the CLI source kit carries exact committed sources and does not replace artifacts', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'egs-release-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = join(dir, 'source.tar.gz');
+  const result = createSourceKit(repository, output);
+  assert.equal(result.files > 50, true);
+  assert.match(result.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(result.sha256, createSourceKit(repository, join(dir, 'copy.tar.gz')).sha256);
+  const names = execFileSync('tar', ['-tzf', output], { encoding: 'utf8' }).trim().split('\n');
+  for (const name of ['GameServer/Cargo.lock', 'GameServer/game.json', 'GameServer/authoring/AGENTS.md',
+    'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
+    'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/deploy/compose.yaml',
+    'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {
+    assert.ok(names.includes(name), name);
+    const bytes = execFileSync('tar', ['-xOzf', output, name], { maxBuffer: 4 * 1024 * 1024 });
+    assert.deepEqual(bytes, execFileSync('git', ['show', result.commit + ':' + name],
+      { cwd: repository, maxBuffer: 4 * 1024 * 1024 }));
+  }
+  assert.ok(!names.some(name => /(^|\/)(node_modules|target|\.git|\.env|work|dist)(\/|$)|\.(ipa|apk|wasm|exe|egs)$/.test(name)));
+  assert.throws(() => createSourceKit(repository, output), { code: 'EEXIST' });
+});
