@@ -4,10 +4,20 @@
 // examples/play/verify.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLAY_LOOKS_3D, play3d, PlayLamp3D, PlayThing3D } from '@egret/engine/webgl2/world3d';
-import { Mesh3D, Object3D, createBoxGeometry3D, createStandardMaterial3D } from '@egret/engine/world3d';
+import { createEngine } from '@egret/engine';
+import { host } from '../helpers/engine.mjs';
+import { createWorld3DView, PLAY_LOOKS_3D, play3d, PlayLamp3D, PlayThing3D } from '@egret/engine/webgl2/world3d';
+import {
+  createBoxGeometry3D,
+  createGpuParticles3D,
+  createStandardMaterial3D,
+  GpuParticles3D,
+  Mesh3D,
+  Object3D
+} from '@egret/engine/world3d';
 import {
   chosenLook3D,
+  createPlay3DSession,
   fovForAspect3D,
   modelBox3D,
   overlap3D,
@@ -407,3 +417,57 @@ test('P3D13 a look the world could not be shown by is refused, and the message s
     assert.match(error.cause.message, why);
   }
 });
+
+// UNIT: Play time can stop or run at a different rate from the renderer's independent clock.
+for (const withView of [true, false]) {
+  test(`Play weather advances only on the game clock ${withView ? 'with a World3D view' : 'on a custom surface'}`, async t => {
+    const engine = await createEngine({ host: host().adapter });
+    t.after(() => engine.dispose());
+    const scope = engine.createScope();
+    const flat = { scope, paused: false, browser: { loop: { state: 'running' } }, dispose() {} };
+    let step, view;
+    const app = {
+      engine,
+      show(scene, camera, options) {
+        view = createWorld3DView(engine, scope, {
+          ...options,
+          scene,
+          camera,
+          autoResize: false,
+          renderer: { canvas: { width: 64, height: 64 }, render: () => true }
+        });
+        return view;
+      },
+      dispose() {
+        view?.dispose();
+      }
+    };
+    const game = await createPlay3DSession(
+      {},
+      async hooks => {
+        step = hooks.update;
+        await hooks.setup(flat);
+        return flat;
+      },
+      () => (withView ? { ready: Promise.resolve(app) } : { show() {} })
+    );
+    t.after(() => game.dispose());
+    const automatic = createGpuParticles3D({ count: 4, lifetime: 2 });
+    t.after(() => automatic.dispose());
+    game.scene.addChild(automatic);
+    for (const kind of ['snow', 'rain']) {
+      game.weather(kind, { amount: 0.1 });
+      const weather = game.scene.children.find(node => node instanceof GpuParticles3D && node !== automatic);
+      assert.ok(weather);
+      flat.paused = false;
+      step(0.125);
+      view?.tick(0.25, 0.25);
+      assert.equal(weather.time, 0.125, kind + ' follows gameplay time once');
+      flat.paused = true;
+      step(0.125);
+      view?.tick(0.25, 0.5);
+      assert.equal(weather.time, 0.125, kind + ' stays still while paused');
+    }
+    assert.equal(automatic.time, withView ? 1 : 0, 'other emitters still follow their view');
+  });
+}

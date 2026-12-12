@@ -19,7 +19,6 @@ import {
   createHemisphereLight3D,
   createPointLight3D
 } from '../../rendering/world3d/Light3D.js';
-import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { createStandardMaterial3D, setColor3D } from '../../rendering/world3d/Material3D.js';
@@ -33,7 +32,7 @@ import { Raycaster3D } from '../../rendering/world3d/Raycast3D.js';
 import { mat4Identity, mat4Multiply, quatToEuler, vec3TransformMat4 } from '../../rendering/world3d/math3D.js';
 import { createWorld3DApp } from './app3D.js';
 import type { World3DApp } from './app3D.js';
-import { createWorld3DView } from './World3DView.js';
+import { createWorld3DView, PlayWeatherParticles3D } from './World3DView.js';
 import type { World3DView, World3DViewOptions } from './World3DView.js';
 import type { Renderer3D } from './frame3D.js';
 
@@ -958,7 +957,7 @@ export async function createPlay3DSession(
       }
     return (streak = new Texture3D({ width, height, data }, { wrapS: 'clamp', wrapT: 'clamp' }));
   };
-  let falling: GpuParticles3D | undefined,
+  let falling: PlayWeatherParticles3D | undefined,
     fallingKind: PlayWeather3D = 'none',
     fallingAmount = 1;
   const fall = (kind: PlayWeather3D, amount: number): void => {
@@ -971,7 +970,7 @@ export async function createPlay3DSession(
     if (kind === 'none' || amount === 0) return;
     const snow = kind === 'snow';
     // A box of sky over what is looked at; flakes are left where they fall as the camera moves.
-    falling = new GpuParticles3D({
+    falling = new PlayWeatherParticles3D({
       count: Math.max(1, Math.round((snow ? 1600 : 2400) * amount)),
       lifetime: snow ? [5, 7] : [0.9, 1.1],
       speed: snow ? [0.4, 0.9] : [16, 20],

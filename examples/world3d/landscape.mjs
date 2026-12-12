@@ -546,6 +546,8 @@ async function main() {
     scene,
     camera,
     controls,
+    // moveEffects steps all three emitters on the same capped clock as the trail.
+    updateParticles: false,
     onUpdate(deltaSeconds) {
       world.step(deltaSeconds);
       moveCrowd(Math.min(deltaSeconds, 0.1));
@@ -647,6 +649,8 @@ async function main() {
         under: water.isUnderwater(camera.position),
         trail: trail.pointCount,
         mist: mist.count,
+        effectTime: clock,
+        particleTimes: [mist.time, smoke.time, sparks.time],
         smoke: +smoke.time.toFixed(2),
         fog: air.fogDensity,
         sun: [...air.post.uniforms.subarray(8, 11)].map(v => +v.toFixed(2)),

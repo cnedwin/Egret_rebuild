@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Keep Play3D rain and snow on the game clock",
+    "body": "Rain and snow now advance once per gameplay step and freeze when the game pauses. The landscape example keeps mist, smoke and sparks on its own effects clock. Games that already step every emitter in a World3D view can set updateParticles to false to keep manual control."
+  },
+  "zh": {
+    "title": "让 Play3D 的雨雪跟随游戏时钟",
+    "body": "雨雪每个游戏步长只推进一次，暂停游戏时也会静止。山水示例中的雾气、烟雾和火花沿用示例自己的特效时钟。已手动推进视图内所有粒子发射器的游戏可将 World3DView 的 updateParticles 设为 false，保留手动控制。"
+  }
+}
