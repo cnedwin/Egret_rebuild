@@ -445,7 +445,8 @@ async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
         .max_frame_size(Some(crate::wire::VIEW_LIMIT));
     let (mut peer, _) = timeout(
         DEADLINE,
-        tokio_tungstenite::connect_async_with_config(req, Some(limits), false),
+        // Relay commands immediately, even when a previous frame is still unacknowledged.
+        tokio_tungstenite::connect_async_with_config(req, Some(limits), true),
     )
     .await??;
     timeout(DEADLINE, peer.send(Peer::Text(join.into()))).await??;
@@ -467,6 +468,30 @@ async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn game_listener(
+    listener: TcpListener,
+) -> impl axum::serve::Listener<Io = tokio::net::TcpStream, Addr = std::net::SocketAddr> {
+    use axum::serve::ListenerExt;
+    listener.tap_io(|socket| {
+        // A move publishes its view immediately followed by its receipt.
+        // Waiting for the peer's delayed ACK here stalls the next input.
+        if let Err(err) = socket.set_nodelay(true) {
+            eprintln!("Could not enable TCP_NODELAY on game socket: {err}");
+        }
+    })
+}
+
+#[tokio::test]
+async fn accepted_game_sockets_disable_nagle_before_the_first_view() -> Result<()> {
+    use axum::serve::Listener;
+    let mut listener = game_listener(TcpListener::bind("127.0.0.1:0").await?);
+    let client = tokio::net::TcpStream::connect(listener.local_addr()?).await?;
+    let (server, _) = listener.accept().await;
+    assert_eq!(server.peer_addr()?, client.local_addr()?);
+    assert!(server.nodelay()?);
     Ok(())
 }
 
@@ -639,6 +664,6 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         .route("/v1/socket", get(upgrade))
         .fallback(get(asset))
         .with_state(app);
-    axum::serve(listener, router).await?;
+    axum::serve(game_listener(listener), router).await?;
     Ok(())
 }
