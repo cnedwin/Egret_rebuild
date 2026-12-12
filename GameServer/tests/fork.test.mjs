@@ -55,3 +55,47 @@ test('fork applies a validated plan to a fresh project and detects intervening e
   assert.throws(()=>fork(proposal.sourceId));
   assert.equal(await readFile(config,'utf8'),original);
 });
+
+test('firefly fork keeps the original, records seat choices and replays a bounded match', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'egs-firefly-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const command = (...args) => JSON.parse(execFileSync(binary, args, {
+    stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }
+  }));
+  const original = join(root, 'original');
+  const target = join(root, 'variant');
+  const log = join(root, 'match.egs');
+  command('new', original, '--template', 'firefly');
+  const run = (...args) => command('--project', original, ...args);
+  const configPath = join(original, 'game.json');
+  const before = await readFile(configPath, 'utf8');
+  const config = { length: 13, maxStep: 4, noRepeat: true, misere: true };
+  const patch = JSON.stringify(config);
+  const plan = run('plan', '--patch', patch);
+  const apply = source => run('fork', '--source-id', source, '--patch', patch, '--output', target);
+  assert.throws(() => apply('stale'), /changed/);
+  await assert.rejects(access(target), { code: 'ENOENT' });
+  assert.deepEqual(apply(plan.sourceId).check, plan.check);
+  assert.equal(await readFile(configPath, 'utf8'), before);
+  const variant = (...args) => command('--project', target, ...args);
+  assert.deepEqual(variant('inspect').effectiveConfig, config);
+  assert.deepEqual(variant('test', '--games', '2').wins, plan.check.wins);
+  const match = variant('test', '--record', log);
+  const replay = variant('replay', log);
+  assert.equal(replay.steps, match.steps);
+  const actions = (await readFile(log, 'utf8')).trim().split('\n').slice(3).map(line => JSON.parse(line).input);
+  assert.ok(actions.length <= config.length);
+  let remaining = config.length;
+  let previous;
+  for (const [index, input] of actions.entries()) {
+    assert.equal(input.type, 'light');
+    assert.equal(input.seat, index % 2 === 0 ? 'p1' : 'p2');
+    const legal = [1, 2, 3, 4].filter(n => n <= remaining && (remaining === 1 || n !== previous));
+    const count = input.payload.count;
+    assert.equal(count, input.seat === 'p1' ? legal.at(-1) : legal[0]);
+    remaining -= count;
+    previous = count;
+  }
+  assert.equal(remaining, 0);
+  assert.equal(replay.winner, actions.at(-1).seat === 'p1' ? 'p2' : 'p1');
+});

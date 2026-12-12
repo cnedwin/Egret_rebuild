@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createGameClient, RoomEvent } from '../client/index.mjs';
-import { createBoard, createSteering, hint } from './board.mjs';
+import { createBoard, createSteering, fireflyPalette, hint } from './board.mjs';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -12,6 +12,9 @@ if (location.hash) history.replaceState(null, '', location.pathname + location.s
 
 const messages = {
   INVALID_TICKET: '试玩地址无效或已过期，请重新获取。',
+  NOT_YOUR_TURN: '还没轮到你，请等对方点亮。',
+  REPEATED_COUNT: '请选择与上一步不同的数量。',
+  INVALID_COUNT: '请按剩余数量重新选择。',
   INVALID_JOIN: '房间信息无效，请检查试玩地址。',
   INVALID_VERSION: '客户端和服务端协议版本不一致。',
   ROOM_FULL: '房间已满，请稍后重试。',
@@ -32,6 +35,8 @@ const directions = {
   KeyA: 'left', KeyW: 'up', KeyD: 'right', KeyS: 'down'
 };
 const quiz = game === 'buzzer';
+const relay = game === 'firefly';
+const lights = [...$('lights').children];
 const choices = [...$('choices').children];
 const pad = [...$('pad').children];
 const participants = new Map();
@@ -78,8 +83,19 @@ function updateActions(view) {
   $('choices').hidden = !quiz || !playing;
   $('buzz').hidden = !quiz || !playing || viewer;
   $('buzz').disabled = busy || !allowed('buzz');
-  $('pad').hidden = quiz || !playing || viewer;
+  $('pad').hidden = game !== 'dribble' || !playing || viewer;
   for (const key of pad) key.disabled = !allowed('move');
+  if (relay) {
+    $('relay').hidden = view.phase === 'waiting';
+    $('lights').hidden = !playing || viewer;
+    const previous = view.lastCount === null ? '' : '上一步点亮 ' + view.lastCount + ' 只 · ';
+    setText($('progress'), playing ? previous + '还剩 ' + (view.length - view.lit) + ' 只' : '全部点亮');
+    for (const button of lights) {
+      const count = Number(button.dataset.count);
+      button.hidden = count > view.maxStep;
+      button.disabled = busy || !allowed('light') || !view.choices.includes(count);
+    }
+  }
   if (quiz && playing) {
     choices.forEach((button, i) => {
       button.disabled = busy || !allowed('answer');
@@ -121,7 +137,12 @@ function releaseInputs() {
   steering.reset();
 }
 
+function light(count) {
+  if (allowed('light') && room.snapshot.view.choices.includes(count)) void command('light', { count });
+}
+
 function setupInput() {
+  for (const button of lights) button.onclick = () => light(Number(button.dataset.count));
   $('start').onclick = () => command('start');
   $('buzz').onclick = () => command('buzz');
   choices.forEach((button, choice) => { button.onclick = () => command('answer', { choice }); });
@@ -137,7 +158,10 @@ function setupInput() {
   window.addEventListener('keydown', event => {
     if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
     const { code } = event;
-    if (directions[code] && allowed('move')) {
+    if (relay && /^(Digit|Numpad)[1-4]$/.test(code) && allowed('light')) {
+      event.preventDefault();
+      if (!event.repeat) light(Number(code.at(-1)));
+    } else if (directions[code] && allowed('move')) {
       event.preventDefault();
       if (!event.repeat) steering.press(code, directions[code]);
     } else if (code === 'Space' && allowed('buzz') && event.target !== $('connection')) {
@@ -155,14 +179,15 @@ function setupInput() {
 function scoreboard(view) {
   for (const [seat, row] of participants) {
     const bot = view.bots.includes(seat);
-    const active = view.holder === seat || view.winner === seat;
+    const active = view.holder === seat || view.turn === seat || view.winner === seat;
     row.classList.toggle('current', view.seat === seat);
     row.classList.toggle('active', active);
     const icon = bot ? '#bot' : '#player';
     const image = row.querySelector('use');
     if (image.getAttribute('href') !== icon) image.setAttribute('href', icon);
     const description = bot ? '机器人' : seat === 'p1' ? '房主' : '玩家';
-    setText(row.querySelector('small'), active ? (view.winner ? '冠军' : '答题中') : description);
+    const current = view.winner ? '冠军' : relay ? '轮到点亮' : '答题中';
+    setText(row.querySelector('small'), active ? current : description);
     if (quiz) setText(row.querySelector('b'), view.scores[seat]);
   }
 }
@@ -190,6 +215,11 @@ function render({ view, epoch, seq, serverNowMs }) {
       $('clock').classList.remove('urgent');
       setText($('clock'), '目标 ' + view.targetScore + ' 分');
     }
+  } else if (relay) {
+    const phase = view.phase === 'playing' ? '第 ' + view.round + ' 回合' : view.phase === 'waiting' ? '等待开局' : '本局结束';
+    setText($('round'), phase);
+    setText($('clock'), '已点亮 ' + view.lit + ' / ' + view.length);
+    setText($('question'), '还剩 ' + (view.length - view.lit) + ' 只萤火虫');
   } else {
     setText($('round'), view.phase === 'playing' ? '运球中' : view.phase === 'waiting' ? '等待开局' : '挑战成功');
     setText($('clock'), (view.tick / 20).toFixed(1) + ' 秒');
@@ -224,16 +254,21 @@ async function drawBoard() {
 }
 
 function enter() {
-  const { seat } = room.snapshot;
+  const { seat, view } = room.snapshot;
   document.body.dataset.game = game;
   document.body.dataset.seat = seat;
-  document.title = (quiz ? '四人抢答' : '协作运球') + ' · 白鹭联机试玩';
-  $('title').textContent = quiz ? '四人抢答' : '协作运球';
-  $('intro').textContent = quiz ? '先抢答，再选答案。答对一题得一分。' : '两人合力，把球送到金色旗帜下。';
-  $('sideTitle').textContent = quiz ? '本局得分' : '本局队友';
+  const title = quiz ? '四人抢答' : relay ? '萤火接力' : '协作运球';
+  document.title = title + ' · 白鹭联机试玩';
+  $('title').textContent = title;
+  if (relay) {
+    document.body.dataset.palette = fireflyPalette;
+    $('intro').textContent = '每回合点亮 1–' + view.maxStep + ' 只，点亮最后一只的人' + (view.misere ? '输。' : '赢。')
+      + (view.noRepeat ? '不能与上一步同数，只剩一只时除外。' : '');
+  } else $('intro').textContent = quiz ? '先抢答，再选答案。答对一题得一分。' : '两人合力，把球送到金色旗帜下。';
+  $('sideTitle').textContent = quiz ? '本局得分' : relay ? '接力玩家' : '本局队友';
   $('role').textContent = seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家' + (seat === 'p1' ? ' · 房主' : '');
   $('roomId').textContent = roomId;
-  $('field').hidden = quiz;
+  $('field').hidden = game !== 'dribble';
   for (const id of quiz ? ['p1', 'p2', 'p3', 'p4'] : ['p1', 'p2']) {
     const row = $('participant').content.firstElementChild.cloneNode(true);
     row.dataset.player = id;
@@ -290,7 +325,7 @@ window.addEventListener('pagehide', event => {
 });
 window.addEventListener('pageshow', event => { if (event.persisted && room) void connect(); });
 
-if (ticket && roomId && (quiz || game === 'dribble')) void connect();
+if (ticket && roomId && (quiz || relay || game === 'dribble')) void connect();
 else {
   updateStatus('disconnected');
   $('connection').hidden = true;

@@ -130,6 +130,30 @@ pub fn solve(view: &Value) -> Option<usize> {
     let sum = left.parse::<u64>().ok()?.checked_add(right.parse().ok()?)?;
     view["choices"].as_array()?.iter().position(|v| *v == sum)
 }
+// Alternate which player takes the largest offered count across matches.
+// Only the current seat knows its choices. Never inspect the private state.
+fn light(frame: &Frame, greedy: &str) -> Result<Input> {
+    let seat = frame.views["spectator"]["turn"]
+        .as_str()
+        .filter(|seat| matches!(*seat, "p1" | "p2"))
+        .context("Expected an active turn")?;
+    let view = &frame.views[seat];
+    ensure!(view["actions"] == json!(["light"]), "Expected light");
+    let choices = view["choices"].as_array().context("Expected counts")?;
+    ensure!(
+        (1..=4).contains(&choices.len())
+            && choices.iter().all(|v| matches!(v.as_u64(), Some(1..=4))),
+        "Invalid light choices"
+    );
+    let counts = choices.iter().filter_map(Value::as_u64);
+    let count = if seat == greedy {
+        counts.max()
+    } else {
+        counts.min()
+    };
+    Ok(Input::new(seat, "light", json!({"count":count})))
+}
+
 pub async fn simulate(
     rules: &Rules,
     settings: &Settings,
@@ -141,9 +165,11 @@ pub async fn simulate(
         "Record exactly one game"
     );
     let profile = settings.profile()?;
-    let simulation_ms = match profile.kind {
-        Kind::Buzzer => 10,
-        Kind::Dribble => profile.tick_ms,
+    let (simulation_ms, limit) = match profile.kind {
+        Kind::Buzzer => (10, 2000),
+        Kind::Dribble => (profile.tick_ms, 2000),
+        // Two setup inputs, then at most one move per unlit cell.
+        Kind::Firefly => (profile.tick_ms, 2 + 48),
     };
     let mut log = path.map(|p| Trace::create(p, settings)).transpose()?;
     let mut worker = rules.spawn()?;
@@ -154,11 +180,12 @@ pub async fn simulate(
         settings.seed = settings.seed.wrapping_add(n);
         let mut last: Option<Frame> = None;
         let player = if n % 2 == 0 { "p1" } else { "p2" };
-        for seq in 1..=2000 {
+        for seq in 1..=limit {
             let now = (seq - 1) * simulation_ms;
             let input = match last.as_ref() {
                 None => Input::new("system", "init", json!({})),
                 Some(_) if seq == 2 => Input::new("p1", "start", json!({})),
+                Some(frame) if profile.kind == Kind::Firefly => light(frame, player)?,
                 Some(frame) if profile.kind == Kind::Dribble => {
                     let v = &frame.views[player];
                     if seq % 2 == 0 {
@@ -198,7 +225,7 @@ pub async fn simulate(
                 wins[winner] = json!(count + 1);
                 break;
             }
-            ensure!(seq < 2000, "Simulation step limit");
+            ensure!(seq < limit, "Simulation step limit");
             last = Some(frame);
         }
     }

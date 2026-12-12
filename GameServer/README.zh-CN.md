@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行四人抢答或双人协作运球。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
+**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行四人抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
 [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [Nakama 对照](docs/nakama.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
@@ -48,4 +48,4 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 
-本预览版聚焦两套模板与本地开发。外部开发者独立上手、生产加固、数据库高可用切换、真实模型评测和二进制分发审查仍待发布前完成。
+本预览版聚焦三套模板与本地开发。外部开发者独立上手、生产加固、数据库高可用切换、生成玩法的独立人工评审和二进制分发审查仍待发布前完成。

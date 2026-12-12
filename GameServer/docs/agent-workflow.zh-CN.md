@@ -19,8 +19,23 @@ id="$(node -p "require(process.argv[1]).sourceId" "$lab/plan.json")"
 ~~~
 
 - 每个可编辑副本的 `AGENTS.md` 和 `CLAUDE.md` 都包含同一份[工程指南](../authoring/AGENTS.zh-CN.md)，部署包排除这些文件。在工程目录执行 `inspect` 返回的命令数组。`publicContract` 列出允许的操作，`egret` 列出客户端方法。
-- `plan` 只接受 `inspect` 声明的四个抢答参数。写入前检查 `diff`、`check` 和 `warnings`。`BOT_ANSWER_WINDOW_TOO_SHORT` 表示按正常的 100 毫秒节拍，机器人没有足够的时间先抢答再作答。可增加题目时长或缩短延迟。运球和扩展清单仍可手动编辑。
+- `plan` 接受 `inspect` 为当前抢答或《萤火接力》模板声明的四个参数。写入前检查 `diff`、`check` 和 `warnings`。`BOT_ANSWER_WINDOW_TOO_SHORT` 表示按正常的 100 毫秒节拍，机器人没有足够的时间先抢答再作答。可增加题目时长或缩短延迟。运球和扩展清单仍可手动编辑。
 - `fork` 通过 `sourceId` 复核玩法、种子、配置和规则，重新执行验证，只写入新目录。标识过期后需重新规划。客户端资源不计入这个标识。副本只含模板清单内的文件和新生成的指南，自定义文件需另行保留。
+
+## 生成《萤火接力》
+
+~~~sh
+"$EGS_BIN" new "$lab/relay" --description "Firefly, 11 lights, 4 per turn, no repeats. Violet theme. Winning bot."
+cd "$lab/relay"
+"$EGS_BIN" inspect
+"$EGS_BIN" plan --patch '{"misere":true}'
+node --test rules/tests/*.test.mjs
+"$EGS_BIN" dev --port 0
+~~~
+
+两名玩家连接后，p1 开局。双方轮流按数字键或点按可用数量来点亮萤火虫。启用 `noRepeat` 后，除非只剩一只，否则不能重复上一次的数量。默认点亮最后一只的玩家获胜。上面的计划只预览反向胜负规则，运行 `fork` 可在新目录中试玩改动。
+
+检查返回的 `writes` 清单。客户端配色、TypeScript 规则默认值、机器人偏好和测试都可编辑。规划修改时保留 `game.json` 的四个配置项。派生副本沿用生成时的默认值测试，按选定的配置运行。如需生成另一种设计，请从原始模板开始。参见[生成与验证](compute-and-models.zh-CN.md)。
 
 ## 用 stdio 接入 Wing
 

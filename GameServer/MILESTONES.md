@@ -2,7 +2,7 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
-**Source preview 0.1.0.** Checks below cover the two bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. Section 10 still requires a combined fault campaign, independent onboarding and model quality review before v1.0.
+**Source preview 0.1.0.** Checks below cover the three bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. Section 10 still requires a combined fault campaign, independent onboarding and model quality review before v1.0.
 
 | Stage | Question to answer | Design sections |
 | --- | --- | --- |
@@ -38,9 +38,9 @@ On 2026-12-12 the [Wing browser test](wing/tests/browser.mjs) used Edge 158.0.43
 
 - [ ] Generate an editable client, rules, bots and tests. Run independent checks and review the rules against the original game description.
 - [x] Disconnect the model and finish a match using rule-based bots. Verify that a late model response cannot apply a second action.
-- [ ] Build the second template without changing the shared scheduler or gateway. Compare TypeScript and WASM results on identical inputs.
+- [x] Build the second template without changing the shared scheduler or gateway. Compare TypeScript and WASM results on identical inputs.
 
-Record the template changes, fallback decisions, comparison inputs and measured costs.
+[Firefly Relay](docs/agent-workflow.md) exercises the same scheduler and gateway after extraction of the quiz and dribble profiles. Only the closed registry, game logic and tooling need to know its commands. The [generation and WASM record](docs/compute-and-models.md) includes both failed attempts, ten final playable projects and 48 matching dribble steps. The [rules suite](rules/tests/rules.test.mjs) checks 4,752 matches across all relay settings and strategy pairs. The first item stays open for human review.
 
 ## M3
 

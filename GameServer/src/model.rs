@@ -27,11 +27,13 @@ const PLAYER: &str = "EGS_BOT";
 const MAX_RESPONSE: usize = 16 * 1024;
 #[cfg(feature = "model-http")]
 const SELECT_TEMPLATE: &str = r#"Select one Egret game template. Return only one JSON object with this shape:
-{"game":"dribble"} for cooperative dribbling, or
+{"game":"dribble"} for cooperative dribbling,
+{"game":"firefly","length":7,"maxStep":3,"noRepeat":false,"misere":false,"strategy":"highest","palette":"lagoon"} for a turn-based firefly relay (萤火接力), or
 {"game":"buzzer","targetScore":5,"questionSeconds":10,"lockOnWrong":false} for a buzzer quiz.
+For firefly: length = 5..48 lights (格), maxStep = 2..4 per turn (步), noRepeat means no repeats (禁重复), misere means last loses (最后点亮者输). Always include every field as in the example. Use strategy highest by default. Only change strategy if the user asks for lowest (取最少) or winning (求胜). Use palette lagoon by default or violet (紫色). The last light rule never changes strategy.
 Use integers 1..100 for score and 1..120 for seconds. The example gives defaults.
 Set lockOnWrong to true if a wrong answer locks the player out for that round.
-Return {} if neither template applies. Never emit code or file paths."#;
+Return {} if no template applies. Never emit code or file paths."#;
 #[cfg(feature = "model-http")]
 const PLAY: &str = r#"Play the indicated seat in a buzzer quiz. Select the single permitted action.
 For buzz return {"type":"buzz"}. For answer calculate the sum and return {"type":"answer","choice":0}
@@ -152,6 +154,22 @@ impl Endpoint {
     }
 }
 
+#[derive(Clone, Copy, Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Strategy {
+    #[default]
+    Highest,
+    Lowest,
+    Winning,
+}
+#[derive(Clone, Copy, Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Palette {
+    #[default]
+    Lagoon,
+    Violet,
+}
+
 #[derive(Deserialize)]
 #[serde(
     tag = "game",
@@ -161,6 +179,16 @@ impl Endpoint {
 )]
 enum Template {
     Dribble {},
+    Firefly {
+        length: u16,
+        max_step: u16,
+        no_repeat: bool,
+        misere: bool,
+        #[serde(default)]
+        strategy: Strategy,
+        #[serde(default)]
+        palette: Palette,
+    },
     Buzzer {
         target_score: u16,
         question_seconds: u16,
@@ -168,9 +196,43 @@ enum Template {
     },
 }
 
+pub struct Design {
+    pub manifest: Value,
+    pub style: Option<Value>,
+}
+
 impl Template {
+    fn design(self) -> Result<Design> {
+        let style = match &self {
+            Self::Firefly {
+                strategy, palette, ..
+            } => Some(json!({ "strategy":strategy, "palette":palette })),
+            _ => None,
+        };
+        Ok(Design {
+            manifest: self.manifest()?,
+            style,
+        })
+    }
+
     fn manifest(self) -> Result<Value> {
         match self {
+            Self::Firefly {
+                length,
+                max_step,
+                no_repeat,
+                misere,
+                ..
+            } => {
+                ensure!((5..=48).contains(&length), "Firefly length must be 5 to 48");
+                ensure!(
+                    (2..=4).contains(&max_step),
+                    "Firefly maxStep must be 2 to 4"
+                );
+                Ok(json!({"version":1,"game":"firefly","config":{
+                    "length":length,"maxStep":max_step,"noRepeat":no_repeat,"misere":misere
+                }}))
+            }
             Template::Dribble {} => Ok(json!({"version":1,"game":"dribble","config":{}})),
             Template::Buzzer {
                 target_score,
@@ -226,10 +288,47 @@ fn offline(description: &str) -> Result<Template> {
     let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
     let dribble = has(&["运球", "dribble", "dribbling"]);
     let quiz = has(&["抢答", "答题", "quiz", "buzzer", "trivia"]);
+    let firefly = has(&["萤火", "firefly", "fireflies"]);
     ensure!(
-        dribble != quiz,
-        "Select one template: buzzer quiz or cooperative dribble"
+        [dribble, quiz, firefly].into_iter().filter(|x| *x).count() == 1,
+        "Select one template: buzzer quiz, cooperative dribble or firefly relay"
     );
+    if firefly {
+        let lowest = has(&["取最少", "lowest"]);
+        let winning = has(&["求胜", "winning"]);
+        let highest = has(&["取最多", "highest"]);
+        ensure!(
+            [lowest, winning, highest]
+                .into_iter()
+                .filter(|x| *x)
+                .count()
+                <= 1,
+            "Select one firefly strategy"
+        );
+        let violet = has(&["紫色", "violet"]);
+        ensure!(
+            !violet || !has(&["湖色", "lagoon"]),
+            "Select one firefly palette"
+        );
+        return Ok(Template::Firefly {
+            length: amount(&text, &["格", "light"], 7)?,
+            max_step: amount(&text, &["步", "per turn"], 3)?,
+            no_repeat: has(&["不重复", "禁重复", "禁止重复", "不能重复", "no repeat"]),
+            misere: has(&["最后点亮者输", "最后输", "last loses", "misere"]),
+            strategy: if lowest {
+                Strategy::Lowest
+            } else if winning {
+                Strategy::Winning
+            } else {
+                Strategy::Highest
+            },
+            palette: if violet {
+                Palette::Violet
+            } else {
+                Palette::Lagoon
+            },
+        });
+    }
     if dribble {
         return Ok(Template::Dribble {});
     }
@@ -248,7 +347,7 @@ fn offline(description: &str) -> Result<Template> {
     })
 }
 
-async fn generate_with(description: &str, endpoint: Option<&Endpoint>) -> Result<Value> {
+async fn select(description: &str, endpoint: Option<&Endpoint>) -> Result<Design> {
     let description = description.trim();
     ensure!(
         (1..=2048).contains(&description.len()),
@@ -265,12 +364,17 @@ async fn generate_with(description: &str, endpoint: Option<&Endpoint>) -> Result
         }
         None => offline(description)?,
     };
-    template.manifest()
+    template.design()
 }
 
-pub async fn generate(description: &str) -> Result<Value> {
+pub fn preset(name: &str) -> Result<Design> {
+    ensure!(crate::games::find(name).is_some(), "Unknown game template");
+    offline(name)?.design()
+}
+
+pub async fn generate(description: &str) -> Result<Design> {
     let endpoint = Endpoint::read(AUTHOR, |key| std::env::var(key).ok())?;
-    generate_with(description, endpoint.as_ref()).await
+    select(description, endpoint.as_ref()).await
 }
 
 #[cfg(feature = "model-http")]

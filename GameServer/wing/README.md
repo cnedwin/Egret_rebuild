@@ -42,6 +42,56 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and start three real sessions on the new deployment, including a reconnect. The `sessions` summary verifies a fresh connection to the same match. The check rejects known private field names even in nested projections and verifies that the spectator has no actions. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
 
+## Play Firefly Relay
+
+After stopping the quiz, reuse the shell variables above. Create a separate project for each experiment.
+
+~~~sh
+node "$adapter" new "$workdir/relay" --template firefly
+node "$adapter" --project "$workdir/relay" preview --check
+~~~
+
+Wait for both players, then start as player 1. Take turns tapping a count or pressing a number key in the active pane. In the default game, try 2, 3, 2. Player 1 lights the seventh firefly and wins. The spectator follows the board without input controls. A bot can take over a disconnected seat. Rejoining restores the current turn and legal choices.
+
+| Setting | Default | Rule |
+| --- | --- | --- |
+| `length` | `7` | Use 5–48 fireflies. |
+| `maxStep` | `3` | Set the limit to 2–4 per turn. Light at least one, up to the remaining count. |
+| `noRepeat` | `false` | When enabled, the count must differ from the previous move unless only one firefly remains. |
+| `misere` | `false` | When enabled, the player lighting the last firefly loses. |
+
+### Create a variant from a description
+
+With no authoring service configured, the following example uses local presets. It selects the violet scene and a bot that looks for a winning move. A configured authoring service receives the description. Keep credentials out of it.
+
+~~~sh
+node "$adapter" new "$workdir/violet" --description 'Firefly, 11 lights, 4 per turn, no repeats. Violet theme. Winning bot.'
+node --test "$workdir/violet/rules/tests/generated.test.mjs"
+node "$adapter" --project "$workdir/violet" check
+~~~
+
+Both `new` and `wing_egs_create` report `game`, `check` and, for this template, `design` and `writes`. The palette is `lagoon` or `violet`. The fallback strategy is `highest`, `lowest` or `winning`. The five entries in `writes` identify the customized parts of the copy, including its generated test.
+
+- `game.json` and `rules/firefly.ts` set the game parameters and rule defaults.
+- `rules/agents/firefly.ts` selects the bot strategy, and `play/board.mjs` selects the Egret scene palette.
+- `rules/tests/generated.test.mjs` checks that the defaults, bot and scene agree with the requested design.
+
+### Change rules through Wing MCP
+
+In a separate [Wing MCP workspace](../docs/agent-workflow.md), call `wing_egs_create` with `{"projectId":"relay","template":"firefly"}`. For a custom design, replace `template` with `description`. Use `wing_egs_inspect` to see the project contract. The following `tools/call` parameters simulate a change without editing the original.
+
+~~~json
+{
+  "name": "wing_egs_plan",
+  "arguments": {
+    "projectId": "relay",
+    "patch": { "length": 5, "maxStep": 4, "noRepeat": true, "misere": true }
+  }
+}
+~~~
+
+Pass the same arguments plus the returned `sourceId` and a fresh `newProjectId` such as `reverse-relay` to `wing_egs_fork`. Only the four settings in the table can be patched for this game. Choose the palette and bot strategy when creating a project. Run `wing_egs_check` and `wing_egs_preview` on the new project. After opening the launch page, try 1, 2, 1, 1. Player 2 may repeat 1 to finish and loses under the reverse rule. Stop the preview with `wing_egs_stop` using its `sessionId`. Use the returned `recordingId` and the new project ID with `wing_egs_compare` to verify the recorded match.
+
 ## Authorize one seat after login
 
 Use `dev` and the Wing preview for local play with fixed one-hour tickets. Neither provides renewable sessions. For signed-in players run `serve` behind a trusted TLS endpoint. Serve the browser game and its HTTPS and WSS routes on the same host and port. Preserve the public Host header on WebSocket upgrades. EGS checks the browser Origin against it.
@@ -80,7 +130,7 @@ The browser provider omits cookies and referrers and refuses redirects. It check
 
 `joinRoom` resolves after the first immutable snapshot. Read it once and subscribe to subsequent changes. `off()` removes just this listener and is safe to repeat. `GameRoom` extends Egret's `EventDispatcher`. The descriptors `RoomEvent.CHANGE`, `STATE_CHANGE`, `RECEIPT` and `ERROR` carry a snapshot, state string, receipt and `EgretError` respectively. Listeners are synchronous and support `priority`, `once` and `signal`. Disposing the scope disposes the client and its rooms. A standalone caller must call `client.dispose()`.
 
-Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('start')`, `room.sendCommand('buzz')`, `room.sendCommand('answer', { choice: 0 })` or `room.sendCommand('move', { x: 1, y: 0 })` when allowed. Choices are zero-based. Movement components are −1, 0 or 1. Send zero on both axes when releasing input. Spectators are read-only.
+Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('start')`, `room.sendCommand('buzz')`, `room.sendCommand('answer', { choice: 0 })` or `room.sendCommand('move', { x: 1, y: 0 })` when allowed. Quiz choices are zero-based. Movement components are −1, 0 or 1. Send zero on both axes when releasing input. For Firefly Relay, send `room.sendCommand('light', { count: 2 })` only when `actions` includes `light` and `view.choices` includes 2. The `turn` field identifies the active seat and `lit` counts the lights. Spectators are read-only.
 
 ## Pause, recover and retry
 
@@ -103,7 +153,7 @@ All frames carry `version: 1`. Counters `seq`, `epoch` and `turnOrTick` are deci
 
 ## Verify
 
-After building the SDK and EGS as above, set `EGS_BROWSER` to a local Chromium-based browser executable for the last command. Set `EGS_EVIDENCE` to an existing private directory to retain screenshots. Browser tests launch headless instances and close their sessions on exit.
+After building the SDK and EGS as above, set `EGS_BROWSER` to a local Chromium-based browser executable before running the tests to include the MCP browser checks. Set `EGS_EVIDENCE` to an existing private directory to retain screenshots. Browser tests launch headless instances and close their sessions on exit.
 
 ~~~sh
 node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
@@ -112,4 +162,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites separately exercise both templates and the Wing stage, including the three Egret canvases, reconnection and focus switching. These checks do not measure device performance or certify a production deployment.
+The Node suites cover transport, controls, copy isolation, replay divergence, public file rejection and real loopback services. The browser suites exercise all three templates on local services, including the three Egret canvases, reconnection and focus switching. The Firefly Relay checks use keyboard and touch input in Chromium and replay a reverse game from a Wing MCP preview. These checks do not measure device performance or certify a production deployment.

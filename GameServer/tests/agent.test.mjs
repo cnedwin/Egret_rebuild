@@ -6,7 +6,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { binary } from './support.mjs';
+import { binary, connect, request, server } from './support.mjs';
 
 function invoke(args) {
   const result = spawnSync(binary, args, {
@@ -64,6 +64,7 @@ test('inspection reveals the Egret contract without reading out private project 
   assert.equal(first.parameters.targetScore.maximum, 100);
   assert.equal(first.parameters.botDelayMs.lessThan, 'questionMs');
   assert.equal(first.publicContract.actions.answer.payload.choice.maximum, 3);
+  assert.equal(first.publicContract.actions.answer.maxLag, 0);
   assert.ok(first.egret.events.includes('RoomEvent.CHANGE'));
   assert.ok(first.commands.fork.includes(first.sourceId));
   assert.equal(first.capabilities.plan, true);
@@ -195,7 +196,105 @@ test('dribble advertises its own commands and never pretends quiz parameters tun
   assert.equal(info.publicContract.tickMs, 50);
   assert.equal(info.protocol.turnOrTick, 'tick');
   assert.equal(info.publicContract.actions.move.payload.x.minimum, -1);
+  assert.equal(info.publicContract.actions.move.maxLag, 8);
   assert.ok(!Object.hasOwn(info.publicContract.actions, 'answer'));
   assert.ok(!Object.hasOwn(info.commands, 'fork'));
   game.reject('{"targetScore":3}');
+});
+
+test('firefly exposes a bounded turn contract and validates exactly four scalar settings', async t => {
+  const game = await project(t, 'firefly');
+  const before = await fingerprints(game.root);
+  const info = game.inspect();
+  assert.equal(info.game, 'firefly');
+  assert.deepEqual(info.effectiveConfig, { length: 7, maxStep: 3, noRepeat: false, misere: false });
+  assert.deepEqual(Object.keys(info.parameters).sort(), ['length', 'maxStep', 'misere', 'noRepeat']);
+  assert.deepEqual(info.parameters.length, { type: 'integer', minimum: 5, maximum: 48, default: 7 });
+  assert.deepEqual(info.parameters.maxStep, { type: 'integer', minimum: 2, maximum: 4, default: 3 });
+  assert.equal(info.publicContract.tickMs, 100);
+  assert.equal(info.protocol.turnOrTick, 'round');
+  assert.deepEqual(info.publicContract.bots, []);
+  assert.deepEqual(Object.keys(info.publicContract.actions).sort(), ['light', 'start']);
+  assert.equal(info.publicContract.actions.light.maxLag, 0);
+  assert.equal(info.publicContract.actions.light.payload.count.maximum, 4);
+  assert.deepEqual(JSON.parse(info.commands.plan.at(-1)), { noRepeat: true });
+  assert.equal(info.capabilities.fork, true);
+  assert.ok(info.assertions.includes('turnOrder'));
+  const patch = { length: 48, maxStep: 4, noRepeat: true, misere: true };
+  const result = game.plan(patch);
+  assert.deepEqual(result.after, { version: 1, game: 'firefly', config: patch });
+  assert.deepEqual(result.diff.map(row => row.path), Object.keys(patch).sort().map(key => '/config/' + key));
+  assert.deepEqual(result.check.assertions, info.assertions);
+  assert.deepEqual(result.warnings, []);
+  assert.equal((result.check.wins.p1 ?? 0) + (result.check.wins.p2 ?? 0), 2);
+  assert.ok(result.check.steps <= 100);
+  assert.equal(game.plan({ length: 5, maxStep: 2 }).check.games, 2);
+  for (const patch of ['{}', '{"length":4}', '{"length":49}', '{"maxStep":1}', '{"maxStep":5}',
+    '{"length":6.5}', '{"misere":1}', '{"noRepeat":"true"}', '{"length":6,"length":7}',
+    '{"targetScore":4}', '{"maxStep":4,"path":"private-fixture"}', '{"config":{"length":5}}']) {
+    game.reject(patch);
+  }
+  assert.deepEqual(await fingerprints(game.root), before);
+});
+
+test('a broken repeat rule fails the firefly proposal even when a game can finish', async t => {
+  const game = await project(t, 'firefly');
+  const rules = join(game.path, 'rules', 'fireflyCounts.ts');
+  const source = await readFile(rules, 'utf8');
+  const changed = source.replace('!noRepeat ||', 'true ||');
+  assert.notEqual(source, changed);
+  await writeFile(rules, changed);
+  game.reject('{"noRepeat":true}');
+});
+
+test('the registered action and turn limits also apply to live firefly commands', async t => {
+  const game = await project(t, 'firefly');
+  const host = await server(t, ['--project', game.path]);
+  const [first, other, witness] = await Promise.all(
+    ['p1', 'p2', 'spectator'].map(seat => connect(t, host, seat)));
+  assert.ok((await first.send(request(first, 'start'))).accepted);
+  await other.until(row => row.view.phase === 'playing');
+  for (const type of ['system', 'control', 'tick', 'bot', 'init', 'buzz', 'answer', 'move']) {
+    assert.equal((await first.send(request(first, type))).error, 'FORBIDDEN');
+  }
+  const light = player => request(player, 'light', { count: 1 });
+  assert.equal((await witness.send(light(witness))).error, 'FORBIDDEN');
+  assert.equal((await other.send(light(other))).error, 'NOT_YOUR_TURN');
+  const late = light(other);
+  const command = light(first);
+  const receipt = await first.send(command);
+  assert.ok(receipt.accepted);
+  assert.deepEqual(await first.send(command), receipt);
+  await other.until(row => row.view.turn === 'p2');
+  assert.equal((await other.send(late)).error, 'STALE_TURN');
+  assert.ok((await other.send(light(other))).accepted);
+});
+
+test('a generated firefly copy never substitutes stock defaults for missing manifest keys', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'egs-missing-key-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'generated');
+  const generated = spawnSync(binary, ['new', path, '--description',
+    'Firefly, 11 lights, 4 per turn, no repeats, last loses'], {
+    encoding: 'utf8', timeout: 12000, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }
+  });
+  assert.equal(generated.status, 0, generated.stderr);
+  const file = join(path, 'game.json');
+  const manifest = JSON.parse(await readFile(file));
+  const options = ['--project', path];
+  assert.deepEqual(run(...options, 'inspect').effectiveConfig,
+    { length: 11, maxStep: 4, noRepeat: true, misere: true });
+  for (const missing of Object.keys(manifest.config)) {
+    const config = { ...manifest.config };
+    delete config[missing];
+    const original = JSON.stringify({ ...manifest, config });
+    await writeFile(file, original);
+    for (const args of [['inspect'], ['plan', '--patch', '{"length":8}']]) {
+      const result = invoke([...options, ...args]);
+      assert.notEqual(result.status, 0, missing);
+      assert.match(result.stderr, /length, maxStep, noRepeat and misere/);
+      assert.equal(result.stdout, '');
+    }
+    assert.equal(await readFile(file, 'utf8'), original);
+  }
 });

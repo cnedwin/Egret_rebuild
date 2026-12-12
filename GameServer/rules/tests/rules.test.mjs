@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { evaluate } from '../index.ts';
+import { chooseFireflyAction, evaluate } from '../index.ts';
 
 // Exercise the same JSON boundary as the runner, including the restoration of saved room state.
 function room(game = 'buzzer', config = {}, seed = 42) {
@@ -234,4 +234,189 @@ test('disconnect steering is released when a human takes back a dribble seat', (
   assert.equal(send(50, 'system', 'tick').views.spectator.ball.x, 108);
   send(70, 'system', 'control', { seat: 'p1', bot: false });
   assert.equal(send(100, 'system', 'tick').views.spectator.ball.x, 108);
+});
+
+// Keep the protocol fixtures stable when a new project selects different defaults.
+function relay(config = {}) {
+  return room('firefly', { length: 7, maxStep: 3, noRepeat: false, misere: false, ...config });
+}
+
+test('firefly alternates players and adjudicates the same final light under both win conditions', () => {
+  for (const misere of [false, true]) {
+    const { init, start, send } = relay({ misere });
+    const waiting = init().views;
+    assert.deepEqual(waiting.p1.actions, ['start']);
+    assert.equal(waiting.p1.round, 0);
+    assert.equal(waiting.p1.turn, null);
+    send(0, 'p2', 'start', {}, 'FORBIDDEN');
+    send(0, 'p1', 'light', { count: 2 }, 'NOT_STARTED');
+    const first = start().views;
+    assert.equal(first.p1.length, 7);
+    assert.equal(first.p1.maxStep, 3);
+    assert.equal(first.p1.noRepeat, false);
+    assert.equal(first.p1.lastCount, null);
+    assert.equal(first.p1.turn, 'p1');
+    assert.deepEqual(first.p1.actions, ['light']);
+    assert.deepEqual(first.p1.choices, [1, 2, 3]);
+    for (const seat of ['p2', 'p3', 'p4', 'spectator']) {
+      assert.deepEqual(first[seat].actions, []);
+      assert.deepEqual(first[seat].choices, []);
+    }
+    send(1, 'p2', 'light', { count: 2 }, 'NOT_YOUR_TURN');
+    const second = send(2, 'p1', 'light', { count: 2 }).views;
+    assert.equal(second.spectator.lit, 2);
+    assert.equal(second.p2.round, 2);
+    assert.equal(second.p2.turn, 'p2');
+    assert.deepEqual(second.p2.choices, [1, 2, 3]);
+    send(2, 'p1', 'light', { count: 2 }, 'NOT_YOUR_TURN');
+    const third = send(3, 'p2', 'light', { count: 3 }).views;
+    assert.deepEqual(third.p1.choices, [1, 2]);
+    assert.equal(third.p1.lastCount, 3);
+    send(4, 'p1', 'light', { count: 3 }, 'INVALID_COUNT');
+    const final = send(5, 'p1', 'light', { count: 2 });
+    assert.equal(final.winner, misere ? 'p2' : 'p1');
+    assert.deepEqual(final.events.map(e => e.type), ['light', 'finish']);
+    for (const view of Object.values(final.views)) {
+      assert.equal(view.phase, 'finished');
+      assert.equal(view.lit, 7);
+      assert.equal(view.round, 4);
+      assert.equal(view.winner, final.winner);
+      assert.equal(view.turn, null);
+      assert.deepEqual(view.choices, []);
+      assert.deepEqual(view.actions, []);
+    }
+    send(6, 'p1', 'light', { count: 1 }, 'FINISHED');
+    send(7, 'system', 'tick', {}, 'IDLE');
+  }
+});
+
+test('firefly refuses repeats but never blocks the only remaining light', () => {
+  const { init, start, send } = relay({ length: 5, maxStep: 2, noRepeat: true });
+  init();
+  start();
+  send(1, 'p1', 'light', { count: 3 }, 'INVALID_COUNT');
+  assert.deepEqual(send(1, 'p1', 'light', { count: 1 }).views.p2.choices, [2]);
+  send(2, 'p2', 'light', { count: 1 }, 'REPEATED_COUNT');
+  assert.deepEqual(send(3, 'p2', 'light', { count: 2 }).views.p1.choices, [1]);
+  assert.deepEqual(send(4, 'p1', 'light', { count: 1 }).views.p2.choices, [1]);
+  assert.equal(send(5, 'p2', 'light', { count: 1 }).winner, 'p2');
+});
+
+test('firefly rejects forged actions, malformed settings and impossible snapshots', () => {
+  for (const config of [{ length: 4 }, { length: 49 }, { maxStep: 1 }, { maxStep: 5 }, { noRepeat: 1 },
+      { misere: 'true' }, { maxStep: 2.5 }, { length: '8' }, { score: 3 }]) {
+    room('firefly', config).send(0, 'system', 'init', {}, 'INVALID_CONFIG');
+  }
+  const { init, start, send } = relay();
+  init();
+  const { state } = start();
+  for (const payload of [null, {}, [], { count: 0 }, { count: 5 }, { count: -1 }, { count: '1' },
+      { count: 1.5 }, { count: 2, seat: 'p2' }, { count: 3, winner: 'p1' }]) {
+    send(1, 'p1', 'light', payload, 'INVALID_INPUT');
+  }
+  for (const seat of ['p3', 'p4', 'spectator', 'system']) send(1, seat, 'light', { count: 1 }, 'FORBIDDEN');
+  send(1, 'p1', 'buzz', {}, 'INVALID_INPUT');
+  send(1, 'p1', 'move', { x: 1, y: 1 }, 'INVALID_INPUT');
+  send(1, 'system', 'bot', { seat: 'p1', type: 'buzz' }, 'INVALID_INPUT');
+  for (const game of ['buzzer', 'dribble']) {
+    const other = room(game);
+    other.init();
+    other.send(1, 'p1', 'light', { count: 1 }, 'INVALID_INPUT');
+  }
+  for (const patch of [{ lit: 7 }, { lit: -1 }, { round: 0 }, { round: 3 }, { lastCount: 1 }, { bots: ['p4'] }]) {
+    assert.deepEqual(evaluate({
+      game: 'firefly', state: { ...state, ...patch }, input: { type: 'tick', seat: 'system', payload: {} },
+      ctx: { nowMs: 1, seed: 42, seq: '3', config: {} },
+    }), { error: 'INVALID_STATE' });
+  }
+});
+
+test('firefly bot strategies read a seat view and return control before the next tick', () => {
+  for (const misere of [false, true]) {
+    const { init, start, send } = relay({ length: 6, misere });
+    init();
+    const { p1, p2, spectator } = start().views;
+    assert.equal(chooseFireflyAction(spectator), null);
+    assert.equal(chooseFireflyAction(p2), null);
+    assert.equal(chooseFireflyAction(p1, 'lowest').payload.count, 1);
+    assert.equal(chooseFireflyAction(p1, 'highest').payload.count, 3);
+    assert.equal(chooseFireflyAction(p1, 'winning').payload.count, misere ? 1 : 2);
+    const bot = send(1, 'system', 'control', { seat: 'p1', bot: true });
+    assert.deepEqual(bot.views.p1.choices, []);
+    send(2, 'p1', 'light', { count: 2 }, 'FORBIDDEN');
+    const played = send(100, 'system', 'tick');
+    assert.equal(played.views.p2.turn, 'p2');
+    assert.equal(played.views.p2.lit, chooseFireflyAction(p1).payload.count);
+    send(101, 'system', 'control', { seat: 'p1', bot: false });
+    send(102, 'p2', 'light', { count: 1 });
+    send(200, 'system', 'tick', {}, 'IDLE');
+    send(201, 'p1', 'light', { count: 1 });
+  }
+});
+
+test('firefly fallback finishes at the largest board size without a model', () => {
+  for (const noRepeat of [false, true]) for (const misere of [false, true]) {
+    const { init, start, send } = room('firefly', { length: 48, maxStep: 4, noRepeat, misere });
+    init();
+    start();
+    for (const seat of ['p1', 'p2']) send(0, 'system', 'control', { seat, bot: true });
+    let result;
+    for (let i = 1; i <= 48 && !result?.winner; i++) {
+      const next = send(i * 100, 'system', 'tick');
+      assert.ok(next.state.lit > (result?.state.lit ?? 0));
+      if (noRepeat && next.state.lastCount === result?.state.lastCount) assert.equal(result.state.lit, 47);
+      result = next;
+    }
+    assert.ok(['p1', 'p2'].includes(result.winner));
+    assert.equal(result.state.lit, 48);
+  }
+});
+
+test('all firefly settings finish and winning moves agree with an independent table', () => {
+  const strategies = ['lowest', 'highest', 'winning'];
+  for (const maxStep of [2, 3, 4]) for (const noRepeat of [false, true]) for (const misere of [false, true]) {
+    // Compute the winning replies bottom up, independently of both rules and agent helpers.
+    const table = [];
+    for (let left = 1; left <= 48; left++) {
+      table[left] = [];
+      for (let prior = 0; prior <= maxStep; prior++) {
+        const legal = [1, 2, 3, 4].filter(n => n <= maxStep && n <= left && (!noRepeat || n !== prior || left === 1));
+        const wins = legal.filter(n => n === left ? !misere : !table[left - n][n].wins.length);
+        table[left][prior] = { legal, wins };
+      }
+    }
+    for (let length = 5; length <= 48; length++) for (const p1 of strategies) for (const p2 of strategies) {
+      const config = { length, maxStep, noRepeat, misere };
+      let state = null;
+      let seq = 0;
+      function apply(input) {
+        const ctx = { seq: String(++seq), seed: 42, nowMs: seq, config };
+        const frame = evaluate({ game: 'firefly', state, input, ctx });
+        assert.equal(frame.error, undefined);
+        state = frame.state;
+        return frame;
+      }
+      apply({ type: 'init', seat: 'system', payload: {} });
+      let frame = apply({ type: 'start', seat: 'p1', payload: {} });
+      let left = length;
+      let prior = 0;
+      for (let turn = 1; left > 0; turn++) {
+        const seat = turn % 2 ? 'p1' : 'p2';
+        const strategy = seat === 'p1' ? p1 : p2;
+        const { legal, wins } = table[left][prior];
+        const view = frame.views[seat];
+        assert.deepEqual(view.choices, legal);
+        const action = chooseFireflyAction(view, strategy);
+        const count = action.payload.count;
+        if (strategy === 'winning' && wins.length) assert.ok(wins.includes(count));
+        else assert.equal(count, strategy === 'lowest' ? legal[0] : legal.at(-1));
+        frame = apply(action);
+        prior = count;
+        left -= count;
+        assert.equal(frame.views.spectator.lit, length - left);
+        const opponent = seat === 'p1' ? 'p2' : 'p1';
+        assert.equal(frame.winner, left > 0 ? undefined : misere ? opponent : seat);
+      }
+    }
+  }
 });

@@ -22,6 +22,7 @@ const publicFiles = new Set([
 const planFailures = new Map([
   ['No parameter changes', 'EGS_PLAN_UNCHANGED'],
   ['botDelayMs must be lower than questionMs', 'EGS_INVALID_BOT_DELAY'],
+  ['This rules package has no supported parameter changes', 'EGS_UNSUPPORTED_PLAN'],
   ['This rules package has no supported quiz parameter changes', 'EGS_UNSUPPORTED_PLAN'],
   ['Project changed since the plan', 'EGS_SOURCE_CHANGED'],
   ['Proposed game failed a rule assertion', 'EGS_RULE_ASSERTION_FAILED'],

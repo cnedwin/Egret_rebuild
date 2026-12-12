@@ -7,6 +7,10 @@ export function hint(view) {
   if (view.phase === 'waiting') {
     return view.actions.includes('start') ? '你是房主，准备好就开始吧' : '等待房主开始游戏';
   }
+  if (view.game === 'firefly') {
+    if (view.actions.includes('light')) return '轮到你了，点按数量或按数字键 ' + view.choices.join('、');
+    return (view.seat === 'spectator' ? '观战中 · ' : '') + '等待 ' + view.turn.slice(1) + ' 号玩家点亮';
+  }
   if (view.seat === 'spectator') return '观战中 · 仅查看本局进展';
   if (view.game === 'dribble') return '按住方向键或 WASD 移动，松开停止';
   if (view.actions.includes('answer')) return '抢到啦！请选择答案';
@@ -39,6 +43,101 @@ export function createSteering(send) {
 
 export function projectPoint({ x, y }) {
   return { x: 36 + 648 * x / 1000, y: 36 + 288 * y / 1000 };
+}
+
+// An editable visual preset. It does not change the game rules or the replay.
+export const fireflyPalette = 'lagoon';
+
+const skies = {
+  lagoon: { night: 0x071a37, dusk: 0x217682, hill: 0x11405c, reeds: 0x062334, wing: 0x74f3de, glow: 0xffdc65 },
+  violet: { night: 0x211740, dusk: 0x9c5483, hill: 0x503868, reeds: 0x251f45, wing: 0xe3c2ff, glow: 0xffb866 }
+};
+
+// A serpentine path uses the same start and direction across the 5–48 light boards.
+export function fireflyPath(length) {
+  const rows = Math.ceil(length / 12);
+  const columns = Math.ceil(length / rows);
+  const radius = Math.min(22, 204 / columns, 64 / rows);
+  return Array.from({ length }, (_, i) => {
+    const row = Math.floor(i / columns);
+    const col = row % 2 ? columns - 1 - i % columns : i % columns;
+    const x = 65 + 590 * col / (columns - 1);
+    const y = rows === 1 ? 185 - 32 * Math.sin(col * 1.4)
+      : 92 + 178 * row / (rows - 1) + 6 * Math.sin(col * 1.3);
+    return { x, y, radius };
+  });
+}
+
+function marsh(g, sky, moonX) {
+  g.beginRadialGradientFill(360, 350, 425, [
+    { offset: 0, color: sky.dusk }, { offset: 1, color: sky.night }
+  ]).drawRect(0, 0, 720, 360).endFill();
+  for (let i = 1; i <= 60; i++) {
+    g.beginFill(sky.wing, 0.25 + (i % 4) * 0.15)
+      .drawCircle(i * 293 % 720, i * 137 % 260, 0.8 + i % 3 * 0.55).endFill();
+  }
+  // Crescent, distant hills, ripples and paired reed beds.
+  g.beginFill(sky.glow, 0.09).drawCircle(moonX, 40, 39).endFill()
+    .beginFill(0xffefbf).drawCircle(moonX, 40, 19).endFill()
+    .beginFill(sky.night).drawCircle(moonX + 7, 35, 17).endFill()
+    .beginFill(sky.hill).moveTo(0, 236).lineTo(90, 272).lineTo(182, 256)
+    .lineTo(364, 311).lineTo(486, 258).lineTo(582, 282).lineTo(720, 218)
+    .lineTo(720, 308).lineTo(0, 308).endFill()
+    .beginFill(sky.night, 0.6).drawRect(0, 308, 720, 52).endFill();
+  for (let i = 0; i < 17; i++) {
+    g.beginFill(i % 3 ? sky.wing : sky.glow, 0.35)
+      .drawRoundRect(90 + i * 157 % 520, 312 + i * 29 % 44, 8 + i * 13 % 36, 2, 2).endFill();
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 24; i++) {
+      const x = 360 + side * (360 - 7 * i);
+      const y = 360 - (120 - 4 * i) * (0.4 + i % 5 / 6);
+      g.beginFill(sky.reeds).moveTo(x - 13, 360).lineTo(x + side * (i % 2 ? 14 : -25), y)
+        .lineTo(x + 13, 360).endFill();
+    }
+  }
+}
+
+function firefly(g, { x, y, radius: r }, sky, lit) {
+  if (lit) {
+    g.beginFill(sky.glow, 0.09).drawCircle(x, y, r * 2.1).endFill()
+      .beginFill(sky.glow, 0.28).drawCircle(x, y, r * 1.3).endFill();
+  }
+  for (const side of [-1, 1]) {
+    g.beginFill(lit ? 0xfff4ba : sky.wing, lit ? 0.88 : 0.5)
+      .drawEllipse(x + r * (side < 0 ? -1.4 : 0.15), y - r * 1.14, r * 1.25, r * 0.84).endFill();
+  }
+  g.beginFill(lit ? sky.glow : sky.wing).drawCircle(x, y, r).endFill()
+    .beginFill(lit ? 0xfffbd4 : sky.hill).drawCircle(x, y, r * 0.85).endFill()
+    .beginFill(sky.reeds).drawCircle(x, y - r * 0.95, r * 0.57).endFill();
+  for (const side of [-1, 1]) {
+    g.beginFill(0xffffff).drawCircle(x + side * r * 0.19, y - r, r * 0.09).endFill();
+  }
+}
+
+function relay(game, initial) {
+  const sky = skies[fireflyPalette];
+  const path = fireflyPath(initial.length);
+  game.sprite(g => {
+    marsh(g, sky, path.length <= 12 ? 590 : 689);
+    g.lineStyle(3, sky.wing, 0.42).moveTo(path[0].x, path[0].y);
+    for (const point of path.slice(1)) g.lineTo(point.x, point.y);
+    g.lineStyle();
+    for (const point of path) firefly(g, point, sky, false);
+  });
+  const lit = path.map(point => game.sprite(g => firefly(g, point, sky, true)));
+  const pointer = game.sprite(g => {
+    g.beginFill(sky.glow).moveTo(-10, 0).lineTo(10, 0).lineTo(0, 10).endFill();
+  });
+  return view => {
+    for (const [i, light] of lit.entries()) light.visible = i < view.lit;
+    const next = path[view.lit];
+    pointer.visible = view.phase === 'playing' && !!next;
+    if (next) {
+      pointer.x = next.x;
+      pointer.y = next.y - next.radius * 1.6 - 16;
+    }
+  };
 }
 
 const navy = 0x102954;
@@ -133,7 +232,7 @@ export async function createBoard(canvas, initial, onError) {
   const game = await play({
     canvas, width: 720, height: 360, background: navy, renderMode: 'on-demand', audio: false,
     setup(g) {
-      draw = initial.game === 'buzzer' ? quiz(g) : court(g, initial);
+      draw = initial.game === 'buzzer' ? quiz(g) : initial.game === 'firefly' ? relay(g, initial) : court(g, initial);
       draw(initial);
     },
     onError

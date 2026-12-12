@@ -26,7 +26,8 @@ struct Cli {
 }
 #[derive(Args)]
 struct Game {
-    #[arg(long)]
+    /// Play another registered game with its default rules.
+    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(games::names()))]
     game: Option<String>,
     #[arg(long, default_value_t = 42)]
     seed: u32,
@@ -75,10 +76,15 @@ enum Command {
         output: PathBuf,
     },
     /// Copy an editable project, including the browser runtime and rule tests.
+    #[command(
+        after_help = "Examples\n  egs new relay --template firefly\n  egs new night --description \"Firefly, 11 lights, 3 per turn, no repeats\""
+    )]
     New {
         directory: PathBuf,
-        #[arg(long, conflicts_with = "description")]
+        /// Start from a registered template. Defaults to buzzer.
+        #[arg(long, conflicts_with = "description", value_parser = clap::builder::PossibleValuesParser::new(games::names()))]
         template: Option<String>,
+        /// Select a template with a short description, such as "firefly".
         #[arg(long)]
         description: Option<String>,
     },

@@ -39,6 +39,13 @@ test('the real Wing stage exposes a fixed project and no credentials or server m
   await assert.rejects(fetch(entry));
 });
 
+test('the stage accepts a complete Firefly Relay invitation and refuses mixed games', () => {
+  const relay = Object.fromEntries(seats.map(seat => [seat, links()[seat].replace('buzzer', 'firefly')]));
+  const hash = entries => '#' + new URLSearchParams(entries);
+  assert.deepEqual(parseInvitations(hash(relay)), relay);
+  assert.throws(() => parseInvitations(hash({ ...relay, spectator: links().spectator })), /Invalid local/);
+});
+
 test('the stage rejects mixed rooms, missing seats and navigation away from the same loopback service', () => {
   const hash = overrides => '#' + new URLSearchParams(links(overrides));
   for (const p1 of [

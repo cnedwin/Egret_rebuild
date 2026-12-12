@@ -5,7 +5,7 @@ import { checkWingProject, runEgs, verifyPublicBuild } from './health.mjs';
 import { createWingPreview } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
-  new <copy> [--template buzzer|dribble | --description <text>]
+  new <copy> [--template buzzer|dribble|firefly | --description <text>]
   preview [--record-dir <private-directory>] [--check] [--stdio]
   check [--record <private.egs>]
   compare <private.egs>

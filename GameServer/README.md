@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Source preview 0.1.0.** Run a four-player buzzer quiz or a two-player dribbling game with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
+**Source preview 0.1.0.** Run a four-player buzzer quiz, cooperative dribble or the turn-based Firefly Relay with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
 [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Nakama review](docs/nakama.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
@@ -48,4 +48,4 @@ The build writes only to a new directory. It copies eight explicit browser files
 - Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
 - The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.
 
-The preview covers two templates and local development. Independent onboarding, production hardening, high-availability database failover, live model evaluation and binary distribution review remain release work.
+The preview covers three templates and local development. Independent onboarding, production hardening, high-availability database failover, independent review of generated designs and binary distribution review remain release work.

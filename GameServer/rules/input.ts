@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BuzzerInput, DribbleInput, HumanSeat, MatchState, PlayerSeat, Rejection, StepContext } from "./GameRules.ts";
+import type { BuzzerInput, DribbleInput, FireflyInput, HumanSeat, MatchState, PlayerSeat, Rejection, StepContext } from "./GameRules.ts";
 
 export const SEATS: readonly PlayerSeat[] = Object.freeze(["p1", "p2", "p3", "p4"] as const);
 
@@ -27,7 +27,7 @@ export function isContext(ctx: unknown): ctx is StepContext {
 }
 
 export function isMatchState(value: Record<string, unknown>): value is MatchState & Record<string, unknown> {
-  return (value.game === "buzzer" || value.game === "dribble") &&
+  return (value.game === "buzzer" || value.game === "dribble" || value.game === "firefly") &&
     (value.phase === "waiting" || value.phase === "playing" || value.phase === "finished") &&
     integer(value.nowMs, 0, Number.MAX_SAFE_INTEGER) &&
     Array.isArray(value.bots) && value.bots.length <= 4 && value.bots.every(isPlayerSeat) &&
@@ -44,7 +44,7 @@ export function setController(
   return SEATS.filter(id => id === seat ? bot : bots.includes(id));
 }
 
-export function parseInput(value: unknown): BuzzerInput | DribbleInput | Rejection {
+export function parseInput(value: unknown): BuzzerInput | DribbleInput | FireflyInput | Rejection {
   if (!isRecord(value)) return { error: "INVALID_INPUT" };
   const { seat, type, payload } = value;
   if (seat !== "system" && !isPlayerSeat(seat)) return { error: "FORBIDDEN" };
@@ -84,6 +84,12 @@ export function parseInput(value: unknown): BuzzerInput | DribbleInput | Rejecti
       if (seat === "system") return { error: "FORBIDDEN" };
       if (isRecord(payload) && Object.keys(payload).length === 1 && integer(payload.choice, 0, 3)) {
         return { type, seat, payload: { choice: payload.choice } };
+      }
+      break;
+    case "light":
+      if (!isHumanSeat(seat)) return { error: "FORBIDDEN" };
+      if (isRecord(payload) && Object.keys(payload).length === 1 && integer(payload.count, 1, 4)) {
+        return { type, seat, payload: { count: payload.count } };
       }
       break;
     case "move":

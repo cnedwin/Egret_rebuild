@@ -2,7 +2,7 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
-**源码预览版 0.1.0。** 下列验收覆盖两套内置游戏。可查阅[浏览器与 Wing 测试](wing/README.zh-CN.md)、[模型与 WASM 对照](docs/compute-and-models.zh-CN.md)、[进程故障实测](deploy/verification.zh-CN.md)和 [CI 命令](../.github/workflows/game-server.yml)。首轮模拟从种子 42 开始，完成 10,000 局抢答、120,000 次变更，交替操作的两名脚本玩家各胜 5,000 局。数据库故障单独验证。按设计第 10 节，v1.0 前还需完成组合故障测试、外部开发者独立上手和模型质量评审。
+**源码预览版 0.1.0。** 下列验收覆盖三套内置游戏。可查阅[浏览器与 Wing 测试](wing/README.zh-CN.md)、[模型与 WASM 对照](docs/compute-and-models.zh-CN.md)、[进程故障实测](deploy/verification.zh-CN.md)和 [CI 命令](../.github/workflows/game-server.yml)。首轮模拟从种子 42 开始，完成 10,000 局抢答、120,000 次变更，交替操作的两名脚本玩家各胜 5,000 局。数据库故障单独验证。按设计第 10 节，v1.0 前还需完成组合故障测试、外部开发者独立上手和模型质量评审。
 
 | 阶段 | 要验证的问题 | 设计稿章节 |
 | --- | --- | --- |
@@ -38,9 +38,9 @@
 
 - [ ] 生成可编辑的客户端、规则、机器人和测试。运行独立用例，对照原始玩法说明人工检查规则。
 - [x] 断开模型连接，由规则机器人完成对局。确认模型迟到的回复不能再次触发动作。
-- [ ] 在保持通用调度器和网关不变的前提下完成第二款模板。用同一组输入比较 TypeScript 和 WASM 的结果。
+- [x] 在保持通用调度器和网关不变的前提下完成第二款模板。用同一组输入比较 TypeScript 和 WASM 的结果。
 
-记录模板改动、回退决策、对比输入和实测成本。
+提取抢答和运球的注册信息后，[《萤火接力》](docs/agent-workflow.zh-CN.md)复用了同一套调度器和网关。只有封闭的注册表、玩法和相关工具需要了解新命令。[生成与 WASM 实测](docs/compute-and-models.zh-CN.md)保留前两轮失败、最终十份可玩工程和运球 48 步对照结果。[规则测试](rules/tests/rules.test.mjs)覆盖全部接力参数和策略组合，共 4,752 局。首项仍待人工评审。
 
 ## M3
 
