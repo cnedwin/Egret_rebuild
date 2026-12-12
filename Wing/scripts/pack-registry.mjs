@@ -169,6 +169,16 @@ export async function packSnapshot(source, provenance, output, stage) {
     const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
     assert.equal(packed.integrity, integrity);
     assert.ok(bytes.length < 256_000_000, 'Compressed npm archive exceeds the Wing upload budget');
+    if (name === '@egret/wing') {
+      const { readWingNpmUpdate } = await load('server/desktop-runtime.mjs');
+      const update = readWingNpmUpdate(bytes, manifest.version);
+      for (const file of [...payload, 'package.json']) {
+        assert.ok(
+          update.get(file)?.equals(fs.readFileSync(path.join(stage, file))),
+          'Desktop update mismatch: ' + file
+        );
+      }
+    }
     // Read back each archive. Every non-manifest file must equal the shared stage byte for byte.
     const inspection = fs.mkdtempSync(path.join(path.dirname(stage), 'readback-'));
     execFileSync('tar', ['-xzf', path.join(output, packed.filename), '-C', inspection]);

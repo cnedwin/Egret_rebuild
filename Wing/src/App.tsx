@@ -944,8 +944,11 @@ export default function App() {
   // P2-6: Native Desktop Shell, OS Dialogs, Crash Watchdog & OTA Hot-Update state
   const [desktopModal, setDesktopModal] = useState<boolean>(false);
   const [desktopStatus, setDesktopStatus] = useState<any>(null);
-  const [otaChannel, setOtaChannel] = useState<'stable' | 'beta'>('stable');
-  const [otaFeedDraft, setOtaFeedDraft] = useState<string>('');
+  // Refreshing desktop status must not overwrite an in-progress edit or restore an old feed.
+  const [otaChannelDraft, setOtaChannel] = useState<'stable' | 'beta'>();
+  const [otaFeedDraft, setOtaFeedDraft] = useState<string>();
+  const otaChannel = otaChannelDraft ?? (desktopStatus?.ota?.channel === 'beta' ? 'beta' : 'stable');
+  const [rollingBack, setRollingBack] = useState(false);
   const [otaCheckState, setOtaCheckState] = useState<{
     loading?: boolean;
     applying?: boolean;
@@ -953,13 +956,14 @@ export default function App() {
     error?: string;
   } | null>(null);
   const [otaProgress, setOtaProgress] = useState<{ phase: string; percent: number; detail: string } | null>(null);
+  const otaBusy = Boolean(otaCheckState?.loading || otaCheckState?.applying || rollingBack);
   const otaWritesEnabled = desktopStatus?.ota?.writesEnabled === true;
   const canApplyOta =
     otaWritesEnabled &&
     otaCheckState?.info?.updateAvailable === true &&
     Boolean(otaCheckState.info.patchUrl) &&
-    !otaCheckState.applying;
-  const canRollbackOta = otaWritesEnabled && desktopStatus?.ota?.hasRollback === true && !otaCheckState?.applying;
+    !otaBusy;
+  const canRollbackOta = otaWritesEnabled && desktopStatus?.ota?.hasRollback === true && !otaBusy;
   const [pickingFolder, setPickingFolder] = useState<string | null>(null);
 
   // Stage & Direct Canvas Editor state
@@ -1510,8 +1514,6 @@ export default function App() {
     setByokStatus(data.byokStatus || null);
     if (data.desktopStatus) {
       setDesktopStatus(data.desktopStatus);
-      setOtaChannel(data.desktopStatus.ota?.channel === 'beta' ? 'beta' : 'stable');
-      setOtaFeedDraft(data.desktopStatus.ota?.updateFeedUrl || '');
     }
     syncDraftFromByokStatus(data.byokStatus || null);
     setMcpEndpoint(data.mcpEndpoint || '');
@@ -1880,7 +1882,6 @@ export default function App() {
       .then(r => r.json())
       .then(data => {
         setDesktopStatus(data);
-        if (data?.ota?.updateFeedUrl) setOtaFeedDraft(data.ota.updateFeedUrl);
       })
       .catch(() => {});
   }, [desktopModal]);
@@ -1924,7 +1925,7 @@ export default function App() {
   }
 
   async function handleCheckOtaUpdate() {
-    if (otaCheckState?.loading) return;
+    if (otaBusy) return;
     setOtaCheckState({ loading: true });
     try {
       const res = await fetch('/api/desktop/check-update', {
@@ -1932,7 +1933,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           channel: otaChannel,
-          customFeedUrl: otaFeedDraft.trim() || undefined
+          customFeedUrl: otaFeedDraft?.trim() || undefined
         })
       });
       const data = await res.json();
@@ -1975,7 +1976,7 @@ export default function App() {
     if (!canApplyOta) return;
     const info = otaCheckState?.info;
     setOtaCheckState(prev => ({ ...prev, applying: true, error: undefined }));
-    setOtaProgress({ phase: 'downloading', percent: 8, detail: '正在准备增量热更新槽位…' });
+    setOtaProgress({ phase: 'downloading', percent: 8, detail: '正在准备更新目录…' });
     try {
       const res = await fetch('/api/desktop/apply-update', {
         method: 'POST',
@@ -2006,10 +2007,10 @@ export default function App() {
           currentVersion: data.installedVersion,
           notes: data.restartDeferred
             ? `已就绪 v${data.installedVersion}（${data.restartDeferredReason}）`
-            : `已更新至 v${data.installedVersion}（增量写入 ${data.updatedFileCount} 个应用层文件，免重下底座）`
+            : `已准备 v${data.installedVersion}（共 ${data.updatedFileCount} 个文件，重启 Wing 后生效）`
         }
       });
-      notify(`已增量热更新至 v${data.installedVersion}`);
+      notify(`v${data.installedVersion} 已就绪，重启 Wing 后生效`);
     } catch (err: any) {
       setOtaProgress(null);
       setOtaCheckState(prev => ({ ...prev, applying: false, error: err?.message || '热更新失败' }));
@@ -2019,6 +2020,7 @@ export default function App() {
 
   async function handleRollbackOtaUpdate() {
     if (!canRollbackOta) return;
+    setRollingBack(true);
     try {
       const res = await fetch('/api/desktop/rollback-update', {
         method: 'POST',
@@ -2027,6 +2029,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '回滚失败');
+      setOtaCheckState(null);
       if (data.restarting) {
         notify(`已切换回稳定版 v${data.restoredVersion}，正在重启服务…`);
         await waitForHotRestartAndReload();
@@ -2037,6 +2040,8 @@ export default function App() {
       notify(`已成功回滚至上一稳定版本 v${data.restoredVersion}！`);
     } catch (err: any) {
       notify(`${err?.message || '回滚失败'}`);
+    } finally {
+      setRollingBack(false);
     }
   }
 
@@ -7727,7 +7732,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Section 1: Zero-Environment Standalone Desktop Installer (.exe / .dmg) */}
+            {/* Section 1: Standalone Windows installer and desktop build configurations */}
             <div className="publish-card featured" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
               <div
                 style={{
@@ -7740,9 +7745,7 @@ export default function App() {
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 400px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>
-                      免环境独立桌面安装包 (Windows .exe & macOS .dmg)
-                    </strong>
+                    <strong style={{ fontSize: 14, color: 'var(--emerald-ok)' }}>独立桌面安装包（Windows x64）</strong>
                     <span
                       className="cap-badge"
                       style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)' }}
@@ -7754,7 +7757,7 @@ export default function App() {
                         className="cap-badge"
                         style={{ borderColor: 'rgba(101,220,209,0.45)', color: 'var(--accent-text)' }}
                       >
-                        增量热更新槽位（底座 v{desktopStatus.baseVersion}）
+                        已从更新目录启动（原始安装 v{desktopStatus.baseVersion}）
                       </span>
                     )}
                     {!desktopStatus?.runningFromOtaSlot && desktopStatus?.pendingRestart && (
@@ -7812,9 +7815,7 @@ export default function App() {
                 >
                   <div style={{ fontWeight: 700, color: 'var(--accent-text)' }}>Tauri v2 跨平台原生壳</div>
                   <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>
-                    {desktopStatus?.artifacts?.tauriConfigured
-                      ? '已就绪 · 支持 Win NSIS / macOS Universal .dmg'
-                      : '未配置'}
+                    {desktopStatus?.artifacts?.tauriConfigured ? '已配置 Windows 和 macOS 构建目标' : '未配置'}
                   </div>
                 </div>
                 <div
@@ -7890,7 +7891,11 @@ export default function App() {
                     className="field-input"
                     style={{ width: 132, padding: '5px 8px', fontSize: 11.5 }}
                     value={otaChannel}
-                    onChange={e => setOtaChannel(e.target.value as 'stable' | 'beta')}
+                    disabled={otaBusy}
+                    onChange={e => {
+                      setOtaChannel(e.target.value as 'stable' | 'beta');
+                      setOtaCheckState(null);
+                    }}
                   >
                     <option value="stable">Stable 正式版</option>
                     <option value="beta">Beta 先锋版</option>
@@ -7899,7 +7904,7 @@ export default function App() {
                     type="button"
                     data-testid="btn-check-ota"
                     className="btn-primary"
-                    disabled={Boolean(otaCheckState?.loading)}
+                    disabled={otaBusy}
                     onClick={() => void handleCheckOtaUpdate()}
                     style={{ whiteSpace: 'nowrap', padding: '6px 12px', fontSize: 12 }}
                   >
@@ -7921,7 +7926,7 @@ export default function App() {
                     aria-describedby={otaWritesEnabled ? undefined : 'ota-write-status'}
                     onClick={() => void handleRollbackOtaUpdate()}
                   >
-                    回滚上一快照
+                    回滚到上一版本
                   </button>
                 </div>
               </div>
@@ -7988,9 +7993,13 @@ export default function App() {
                 type="text"
                 className="field-input"
                 style={{ fontSize: 11.5, padding: '6px 9px', fontFamily: 'ui-monospace, monospace' }}
-                value={otaFeedDraft}
-                onChange={e => setOtaFeedDraft(e.target.value)}
-                placeholder="热更新清单地址 (Manifest URL)"
+                value={otaFeedDraft ?? desktopStatus?.ota?.updateFeedUrl ?? ''}
+                disabled={otaBusy}
+                onChange={e => {
+                  setOtaFeedDraft(e.target.value);
+                  setOtaCheckState(null);
+                }}
+                placeholder="更新源地址（留空使用默认源）"
               />
 
               {otaCheckState?.info && (

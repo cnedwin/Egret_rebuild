@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Wing 1.0.4",
+    "body": "Wing includes Engine 7.2.3, improves Spine and atlas import and adds portrait UI prefabs. Full registry updates validate the packaged files and refresh bundled templates while preserving personal projects."
+  },
+  "zh": {
+    "title": "Egret Wing 1.0.4",
+    "body": "Wing 内置白鹭引擎 7.2.3，改进 Spine 和图集导入，新增竖屏 UI 预制件。通过注册表更新整包时校验包内文件并刷新内置模板，保留个人工程。"
+  }
+}

@@ -83,7 +83,7 @@
 ## 客户端 SDK 与已有包
 
 - [客户端适配器](../client/engine.mjs)导入 [`@egret/engine`](../../packages/engine/package.json) 公开入口。该工作区中这个包、[`@egret/runtime`](../../packages/runtime/package.json) 和 [`@egret/contracts`](../../packages/contracts/package.json) 均为私有版本 `0.0.0`。第一方代码采用仓库的 [Apache-2.0 许可](../../LICENSE)。
-- 对于仓库自带的工程，[资源收集器](../src/project.rs)将 Wing 中 [`@egret/2d` 7.2.2](../../Wing/vendor/egret2d/package.json) 的 ES 模块作为 `client/engine.mjs` 提供，许可为 Apache-2.0。[构建记录](../../Wing/vendor/studio-engine.json)标明源提交为 `a435f715473fed83d0d019b8b3e79f7bc1b3fb33`，打包工具为 [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md)（MIT）。实际模块的 SHA-256 与 `5c8043434e4bba450c1fcfd0fcb33dc063d6a9bdb9ec0c19a3b8712cbf5fae6b` 一致。本次检查了现有模块，未重新构建该发行版。
+- 对于仓库自带的工程，[资源收集器](../src/project.rs)将 Wing 中 [`@egret/2d` 7.2.3](../../Wing/vendor/egret2d/package.json) 的 ES 模块作为 `client/engine.mjs` 提供，许可为 Apache-2.0。[构建记录](../../Wing/vendor/studio-engine.json)标明源提交为 `93a54abf3f71eff4d2aaa33be1959139d93105f6`，打包工具为 [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md)（MIT）。实际模块的 SHA-256 与 `b8763915118fd58394c8848106867c3d3da5c1270734bdf9b9fab61a8fcba8be` 一致。已与 [7.2.3 正式发行版](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.3)核对该模块。
 - 2D 模块包含 [robust-predicates 3.0.3](https://github.com/mourner/robust-predicates)，采用 [Unlicense](../../third-party/robust-predicates-3.0.3.LICENSE)。仓库 [NOTICE](../../NOTICE) 也提到项目工具使用的 [jsonc-parser 3.3.1](https://github.com/microsoft/node-jsonc-parser)，采用 [MIT](../../third-party/jsonc-parser-3.3.1.LICENSE)。EGS 客户端没有直接导入该解析器。仓库保留的两个第三方许可文件均与本机已安装包中的文件字节一致。根目录的 LICENSE、NOTICE 和 robust-predicates 许可也与构建记录一致。
 
 ## 交付范围
