@@ -384,6 +384,42 @@ The ring appears during an owned touch. The first eligible touch keeps steering 
 
 Build the workspace, then run `node examples/play/verify-floating-stick.mjs <absolute Playwright index.mjs> <new absolute output directory> <absolute Chromium executable> [webgl2|webgpu]`. The fixture uses Chromium's touch input protocol to check the CSS dead zone on a scaled canvas, ownership, capture outside the canvas, pause and resume, and stationary touch retirement when a modal or menu opens.
 
+### A touch pad for custom controls
+
+For a game that draws its own stick and buttons, `createPlayTouchPad` reads the existing pointer stream. This example uses a 960 × 480 stage. Check that `game.browser.pointer` is present when using a browser game with optional pointer input. The pad observes touch sessions only. It leaves picking, other listeners and `game.keys.axis()` unchanged. Avoid assigning a second handler to the same action.
+
+```js
+import { createPlayTouchPad, replayPlayTouchTrace } from '@egret/engine/play';
+
+const pad = game.scope.use(createPlayTouchPad(game.browser.pointer, {
+  radius: 48,
+  deadZone: 8,
+  handoff: 12,
+  pinch: true,
+  pick(x, y) {
+    if (y < 60) return undefined;
+    if (x < 400) return 'stick';
+    if (x > 740 && y > 280) return { button: 'skill' };
+    return 'field';
+  }
+}));
+
+const stop = pad.record();
+function update() {
+  const { x, y, origin, pressed, held, scale } = pad.read();
+  hero.move(x, y);
+  if (pressed.includes('skill')) hero.cast();
+  camera.zoom *= scale;
+}
+```
+
+- `pick` assigns a role at touch down in stage coordinates. Return `undefined` for unrelated UI. A stick starts at that point and `origin` gives its centre for drawing the ring. The defaults are 8 stage units of dead zone and another 48 to reach full speed. Positive y points down. `held` contains current button names. Each read consumes `pressed` and the incremental zoom factor `scale`.
+- Both gestures are opt-in. With `handoff: 12`, a second stick finger must drag 12 stage units to take over while the first is down. With `pinch: true`, a field touch can zoom with another field touch or with a stick still inside its dead zone. When the field finger lifts, the surviving stick resumes at neutral around its current point. An active drag keeps steering and a separate button can stay held.
+- While waiting for assets, call `pad.setLoading(true)` and pair it with `pad.setLoading(false)` in `finally`. Reads stay neutral during the wait. The stick follows movement, release and cancellation, including a new stick touch. No queued skill or zoom is replayed afterward. For an explicit pause, level change or modal, call `pad.reset()` and return `undefined` from `pick` until play resumes. Leave disposal to the scope or call `pad.dispose()`.
+- Recording is optional. Start on an idle pad with no active pointers. Call the returned `stop()` after the session. The JSON trace contains stage positions, logical and signed device IDs, contact times, chosen roles, cancellation reasons, loading transitions, resets and read boundaries. `replayPlayTouchTrace(trace)` gives the sequence of frames without calling `pick` again or issuing browser events. This checks control logic only. The default limit is 4096 steps, configurable from 1 to 65536. When `trace.truncated` is true only the retained prefix can be replayed.
+
+Run `node --test tests/input/play-touch-pad.test.mjs` after building. The floating-stick browser fixture above also sends simultaneous touches, samples the pad and checks the replay against those samples.
+
 ## Chance and saves
 
 `game.random` gives numbers that repeat for the same `seed`: `int(1, 6)`, `range(0, 1)`, `chance(0.25)`, `pick(list)`, and `shuffle(list)`, which gives a new list and leaves the one it was given.

@@ -36,7 +36,7 @@ export async function createFloatingStickServer() {
 
 export async function verifyFloatingStick(page, backend = 'webgl2') {
   await page.evaluate(async backend => {
-    const { play } = await import('@egret/engine/play');
+    const { play, createPlayTouchPad, replayPlayTouchTrace } = await import('@egret/engine/play');
     const width = 640,
       height = 360;
     const cssWidth = Math.min(innerWidth - 42, 320);
@@ -117,6 +117,7 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
         pause: level(236, 124),
         fresh: level(147, 264),
         beacon: level(128, 160),
+        skill: level(594, 286),
         confirm: level(548, 128)
       };
     };
@@ -141,7 +142,21 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
       'lostpointercapture'
     ];
     for (const type of types) window.addEventListener(type, listen);
+    let pad, finish;
     globalThis.__egretFloatingStickFixture = {
+      startPad() {
+        pad = game.scope.use(createPlayTouchPad(game.browser.pointer, {
+          radius: 48, deadZone: 8, handoff: 16, pinch: true,
+          pick: (x, y) => x < 340 ? 'stick' : y < 255 ? 'field' : { button: 'skill' }
+        }));
+        finish = pad.record();
+      },
+      readPad: () => pad.read(),
+      loading: value => pad.setLoading(value),
+      replay() {
+        const trace = JSON.parse(JSON.stringify(finish()));
+        return { trace, frames: replayPlayTouchTrace(trace) };
+      },
       pos,
       events,
       state: () => ({
@@ -211,7 +226,7 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
   const finger = (id, point) => ({ ...point, id });
   const at = (event, point) => Math.abs(event.x - point.x) < 2 && Math.abs(event.y - point.y) < 2;
   try {
-    const { start, second, outside, mark, pause, fresh, beacon, confirm, bounds } = await page.evaluate(() =>
+    const { start, second, outside, mark, pause, fresh, beacon, skill, confirm, bounds } = await page.evaluate(() =>
       globalThis.__egretFloatingStickFixture.pos()
     );
     report.cssCanvas = bounds;
@@ -461,6 +476,49 @@ export async function verifyFloatingStick(page, backend = 'webgl2') {
     await touch('touchMove', shifted(e, 39, 0));
     await check('old contact stays neutral after control removal', neutral);
     await touch('touchEnd');
+    // The built-in stick is gone. Observe the same browser stream as a game with custom controls.
+    await page.evaluate(() => globalThis.__egretFloatingStickFixture.startPad());
+    const samples = [];
+    const sample = async () => {
+      const frame = await page.evaluate(() => globalThis.__egretFloatingStickFixture.readPad());
+      samples.push(frame);
+      return frame;
+    };
+    const first = finger(71, start), replacement = finger(72, second), action = finger(73, skill);
+    await touch('touchStart', first);
+    await touch('touchStart', first, replacement);
+    const drag = shifted(replacement, -40, 0);
+    await touch('touchMove', first, drag);
+    await touch('touchStart', first, drag, action);
+    const cast = await sample();
+    assert.equal(cast.x, -1);
+    assert.deepEqual(cast.pressed, ['skill']);
+    await touch('touchEnd', first);
+    await page.evaluate(() => globalThis.__egretFloatingStickFixture.loading(true));
+    await touch('touchEnd', action);
+    await touch('touchStart', drag, action);
+    assert.deepEqual((await sample()).pressed, []);
+    await page.evaluate(() => globalThis.__egretFloatingStickFixture.loading(false));
+    const resumed = await sample();
+    assert.equal(resumed.x, -1);
+    assert.deepEqual(resumed.held, []);
+    assert.deepEqual(resumed.pressed, []);
+    await touch('touchEnd');
+    const left = finger(81, second), right = finger(82, outside), spread = shifted(right, 32, 0);
+    await touch('touchStart', left);
+    await touch('touchStart', left, right);
+    await touch('touchMove', left, spread);
+    assert((await sample()).scale > 1.1);
+    await touch('touchEnd', spread);
+    assert.equal((await sample()).x, 0);
+    await touch('touchMove', shifted(left, -40, 0));
+    assert.equal((await sample()).x, -1);
+    await touch('touchCancel');
+    assert.equal((await sample()).x, 0);
+    const recording = await page.evaluate(() => globalThis.__egretFloatingStickFixture.replay());
+    assert.equal(recording.trace.truncated, false);
+    assert.deepEqual(recording.frames, samples);
+    report.pad = recording;
     report.pointerEvents = await observedEvents();
     return report;
   } finally {
@@ -478,7 +536,7 @@ async function main() {
   assert(['webgl2', 'webgpu'].includes(backend));
   await mkdir(output);
   const { server, origin } = await createFloatingStickServer();
-  const receipt = { input: 'Chromium CDP-injected touch on Windows', backend, passing: false };
+  const receipt = { input: 'Chromium CDP-injected touch on ' + process.platform, backend, passing: false };
   let browser, context;
   try {
     const { chromium } = await import(pathToFileURL(playwright).href);

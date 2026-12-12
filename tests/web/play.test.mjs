@@ -17,7 +17,7 @@ const refusal = async run => {
   return undefined;
 };
 
-test('PL01 the entry gives play, the text class, the bar, the sound effect parts, the word wrapping and the vertical rows', () => {
+test('PL01 the entry gives play, touch controls and replay, the text class, the bar, the sound effect parts, the word wrapping and the vertical rows', () => {
   assert.deepEqual(Object.keys(entry).sort(), [
     'MUSIC_MOODS',
     'MUSIC_PARTS',
@@ -25,9 +25,11 @@ test('PL01 the entry gives play, the text class, the bar, the sound effect parts
     'PlayText',
     'SFX_PRESETS',
     'composeMusic',
+    'createPlayTouchPad',
     'isSfxRecipe',
     'musicMix',
     'play',
+    'replayPlayTouchTrace',
     'synthesizeSfx',
     'verticalPlayWords',
     'wrapPlayWords'

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Keep steering across touch changes and asset waits",
+    "body": "For custom controls, Play's optional createPlayTouchPad lets a second drag take over a stick and lets a remaining thumb steer after a pinch. An asset wait keeps live stick input while discarding button presses and zoom. Record a bounded trace and compare the frames with replayPlayTouchTrace. Existing touchStick behavior stays unchanged."
+  },
+  "zh": {
+    "title": "触屏摇杆支持换手、缩放后续拖和加载后恢复",
+    "body": "自绘触控界面可选用 Play 的 createPlayTouchPad，允许第二根手指拖动接管摇杆，双指缩放后留下的拇指可继续操控。等待资源时保留有效方向，丢弃按钮和缩放操作。可录制有长度上限的轨迹，再用 replayPlayTouchTrace 比对各帧。原有 touchStick 行为保持不变。"
+  }
+}

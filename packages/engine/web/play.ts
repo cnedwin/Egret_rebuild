@@ -39,6 +39,15 @@ export { SFX_PRESETS, isSfxRecipe, synthesizeSfx } from './play/playSfx.js';
 export { MUSIC_MOODS, MUSIC_PARTS, composeMusic, musicMix } from './play/playMusic.js';
 export type { MusicMood, MusicOptions, MusicPart, MusicPiece } from './play/playMusic.js';
 export type { PlayFloatingStickOptions, PlayStickOptions, PlayTouchButtonOptions } from './play/playTouch.js';
+export { createPlayTouchPad, replayPlayTouchTrace } from './play/playTouchPad.js';
+export type {
+  PlayTouchFrame,
+  PlayTouchPad,
+  PlayTouchPadOptions,
+  PlayTouchRole,
+  PlayTouchStep,
+  PlayTouchTrace
+} from './play/playTouchPad.js';
 export type { SfxRecipe, SfxTone, SfxWave } from './play/playSfx.js';
 
 export type { PlayViewEditOptions, PlaySelectChoice, PlaySelectOptions } from './play/playView.js';
