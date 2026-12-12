@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! In-memory, whole-party matching behind the lobby's authenticated session.
+//! Whole-party matching behind the lobby's authenticated session.
+use crate::registry::Key;
 use crate::{
     seats::{Layout, provided},
     state::Store,
 };
 use axum::http::StatusCode as Status;
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -20,7 +21,7 @@ struct Lookup {
     party_id: Option<String>,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
     request_id: String,
@@ -71,15 +72,16 @@ impl Request {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Serialize, Deserialize)]
 struct Pool {
     region: Option<String>,
     mode: Option<String>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Party {
     members: Vec<String>,
-    code: String,
+    code: [u8; 16],
     pool: Option<Pool>,
     room: Option<String>,
     matched_order: u64,
@@ -91,7 +93,7 @@ impl Party {
         self.members.iter().any(|id| id == player)
     }
 
-    fn describe(&self, store: &Store, id: &str, player: &str) -> Reply {
+    fn describe(&self, store: &Store, id: &str, player: &str, key: &Key) -> Reply {
         let leader = self.members[0] == player;
         let mut result = json!({"partyId":id, "leader":leader, "size":self.members.len(), "expiresAt":self.expires});
         if let Some(room) = &self.room {
@@ -111,26 +113,28 @@ impl Party {
         } else {
             result["status"] = "forming".into();
             if leader {
-                result["code"] = json!(self.code);
+                result["code"] = json!(key.party(&self.code));
             }
         }
         Ok(result)
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct Receipt {
     expires: u64,
-    action: String,
-    request: Request,
+    fingerprint: String,
     party: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Parties {
+    #[serde(skip)]
+    pub key: Key,
     host: Option<Layout>,
     matches: u64,
     parties: HashMap<String, Party>,
-    receipts: HashMap<(String, String), Receipt>,
+    receipts: HashMap<String, Receipt>,
     failures: HashMap<String, (u64, u8)>,
 }
 
@@ -142,13 +146,24 @@ impl Parties {
         }
     }
 
-    fn code(&self) -> String {
+    fn code(&self) -> [u8; 16] {
         loop {
-            let code = format!("{:016X}", rand::random::<u64>());
-            if self.parties.values().all(|p| p.code != code) {
-                return code;
+            let nonce = rand::random();
+            let code = self.key.party(&nonce);
+            if self
+                .parties
+                .values()
+                .all(|p| self.key.party(&p.code) != code)
+            {
+                return nonce;
             }
         }
+    }
+
+    pub fn expire(&mut self, now: u64) {
+        self.parties.retain(|_, p| now < p.expires);
+        self.receipts.retain(|_, r| now < r.expires);
+        self.failures.retain(|_, (end, _)| now < *end);
     }
 
     fn current(&self, player: &str) -> Option<(&String, &Party)> {
@@ -175,9 +190,7 @@ impl Parties {
         if !ACTIONS.contains(&action) {
             return Err(Status::NOT_FOUND);
         }
-        self.parties.retain(|_, p| now < p.expires);
-        self.receipts.retain(|_, r| now < r.expires);
-        self.failures.retain(|_, (end, _)| now < *end);
+        self.expire(now);
 
         if action == "partyStatus" {
             let request: Lookup = read(body)?;
@@ -187,25 +200,31 @@ impl Parties {
                     .get(&id)
                     .filter(|p| p.includes(player))
                     .ok_or(Status::FORBIDDEN)?;
-                return party.describe(store, &id, player);
+                return party.describe(store, &id, player, &self.key);
             }
             return match self.current(player) {
-                Some((id, party)) => party.describe(store, id, player),
+                Some((id, party)) => party.describe(store, id, player, &self.key),
                 None => Ok(json!({"status":"idle"})),
             };
         }
 
         let req: Request = read(body)?;
         req.validate(action)?;
-        let key = (player.to_owned(), req.request_id.clone());
+        let key = self.key.receipt(player, &req.request_id);
+        let fingerprint = self.key.fingerprint(&(action, &req))?;
         if let Some(previous) = self.receipts.get(&key) {
-            if previous.action != action || previous.request != req {
+            if previous.fingerprint != fingerprint {
                 return Err(Status::CONFLICT);
             }
             return self.reply(store, player, action, &previous.party);
         }
         if self.receipts.len() >= 4096
-            || self.receipts.keys().filter(|(p, _)| p == player).count() >= 128
+            || self
+                .receipts
+                .keys()
+                .filter(|s| s.split_once('.').is_some_and(|(owner, _)| owner == player))
+                .count()
+                >= 128
         {
             return Err(Status::TOO_MANY_REQUESTS);
         }
@@ -225,8 +244,7 @@ impl Parties {
             key,
             Receipt {
                 expires: now + 3600,
-                request: req,
-                action: action.into(),
+                fingerprint,
                 party: id,
             },
         );
@@ -243,7 +261,7 @@ impl Parties {
         // A late retry can neither recover a departed member's access nor
         // reproduce an invitation invalidated by roster changes.
         if let Some(party) = self.parties.get(id).filter(|p| p.includes(player)) {
-            return party.describe(store, id, player);
+            return party.describe(store, id, player, &self.key);
         }
         Ok(json!({"partyId":id,"status":"closed"}))
     }
@@ -265,7 +283,7 @@ impl Parties {
                 return Err(Status::TOO_MANY_REQUESTS);
             }
             for (id, p) in &mut self.parties {
-                if p.code == code
+                if self.key.party(&p.code) == code
                     && p.pool.is_none()
                     && p.room.is_none()
                     && p.members.len() < capacity

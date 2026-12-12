@@ -3,14 +3,18 @@
 //! maps that verified identity to a player and redeems a short-lived code.
 use anyhow::{Result, ensure};
 use axum::http::StatusCode as Status;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, env};
+use std::{
+    collections::{BTreeMap, HashMap},
+    env,
+    sync::Arc,
+};
 
 const LIFETIME: u64 = 60;
 
-#[derive(Deserialize, Hash, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Hash, Clone, PartialEq, Eq, Ord, PartialOrd)]
 #[serde(deny_unknown_fields)]
 pub struct Identity {
     provider: String,
@@ -25,17 +29,46 @@ struct Link {
     player_id: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Logins {
-    identities: HashMap<Identity, String>,
-    pending: HashMap<[u8; 32], (String, u64)>,
+    #[serde(skip)]
+    identities: Arc<BTreeMap<Identity, String>>,
+    pending: HashMap<String, (String, u64)>,
 }
 
-fn key(code: &str) -> [u8; 32] {
-    Sha256::digest(code.as_bytes()).into()
+fn key(code: &str) -> String {
+    format!("{:x}", Sha256::digest(code.as_bytes()))
+}
+
+impl Identity {
+    pub fn new(provider: String, subject: String) -> Self {
+        Self { provider, subject }
+    }
 }
 
 impl Logins {
+    pub fn attach(&mut self, source: &Self) {
+        self.identities = source.identities.clone();
+    }
+
+    pub fn bindings(&self) -> Vec<(&Identity, &String)> {
+        self.identities.iter().collect()
+    }
+
+    pub fn expire(&mut self, now: u64) {
+        self.pending.retain(|_, (_, end)| now < *end);
+    }
+
+    // Resolve the account before waiting on its local gate. Consumption and
+    // rotation happen together only after the claim is checked a second time.
+    pub fn peek(&self, code: &str, now: u64) -> Result<String, Status> {
+        self.pending
+            .get(&key(code))
+            .filter(|(_, end)| now < *end)
+            .map(|(id, _)| id.clone())
+            .ok_or(Status::UNAUTHORIZED)
+    }
+
     pub fn load(active: impl Fn(&str) -> bool) -> Result<Self> {
         match env::var("EGS_LOBBY_PROVIDERS") {
             Ok(text) => Self::configured(&text, active),
@@ -44,7 +77,7 @@ impl Logins {
         }
     }
 
-    fn configured(text: &str, active: impl Fn(&str) -> bool) -> Result<Self> {
+    pub(crate) fn configured(text: &str, active: impl Fn(&str) -> bool) -> Result<Self> {
         let links: Vec<Link> = serde_json::from_str(text)
             .map_err(|_| anyhow::anyhow!("Invalid login configuration"))?;
         ensure!(
@@ -66,9 +99,8 @@ impl Logins {
                     && (1..=128).contains(&subject.len())
                     && subject.bytes().all(|b| b.is_ascii_graphic())
                     && active(&player_id)
-                    && logins
-                        .identities
-                        .insert(Identity { provider, subject }, player_id)
+                    && Arc::make_mut(&mut logins.identities)
+                        .insert(Identity::new(provider, subject), player_id)
                         .is_none(),
                 "Invalid or duplicate login mapping"
             );

@@ -21,32 +21,23 @@ async function launch(t, env, refuse = false) {
     if (child.exitCode === null && !child.signalCode) child.kill();
     await exit;
   });
+  const ready = once(createInterface({ input: child.stdout }), 'line');
   if (refuse) {
-    assert.equal((await exit)[0], 1);
+    const [code] = await Promise.race([exit, ready]);
+    assert.equal(code, 1, 'Invalid gateway advertised a multiplayer lobby');
     return;
   }
-  const [line] = await Promise.race([once(createInterface({ input: child.stdout }), 'line'),
+  const [line] = await Promise.race([ready,
     exit.then(() => { throw Error('Unexpected process exit'); })]);
   return JSON.parse(line).port;
 }
 
-export async function setup(t, count, teams = false) {
-  // Run with the generated client so the standalone kit requires no workspace packages.
-  const tmp = mkdtempSync(join(realpathSync(tmpdir()), 'egs-team-'));
-  t.after(() => rmSync(tmp, { recursive: true, force: true }));
-  const project = join(tmp, 'quiz');
-  execFileSync(binary, ['new', project, '--template', 'buzzer', '--players', String(count)], { stdio: 'pipe' });
-  const entry = name => pathToFileURL(join(project, 'client', name)).href;
-  const { createGameClient, createGameTicketProvider } = await import(entry('index.mjs'));
-  const { createGameCloud } = await import(entry('cloud.mjs'));
-  const { admin, url: gateway } = await startService(t, 'buzzer', proof(), {}, [
-    '--players', String(count), ...(teams ? ['--teams', '2'] : [])
-  ]);
-  const port = new URL(gateway).port;
+export async function openLobby(t, count, port, { admin = proof(), refuse = false } = {}) {
   const ids = Array.from({ length: count + 3 }, (_, i) => ({ playerId: 'user' + i, credential: proof() }));
   const env = { EGS_PORT: String(port), EGS_ADMIN_KEY: admin,
     EGS_LOBBY_IDENTITIES: JSON.stringify(ids), EGS_LOBBY_PLAYERS: String(count) };
   if (count === 12) await launch(t, { ...env, EGS_LOBBY_PLAYERS: '10' }, true);
+  if (refuse) return launch(t, env, true);
   const lobbyPort = await launch(t, env);
   const url = 'http://127.0.0.1:' + lobbyPort + '/lobby/';
   async function post(token, route, body, expected = 200) {
@@ -60,9 +51,30 @@ export async function setup(t, count, teams = false) {
   }
   const login = i => post(ids[i].credential, 'login', {});
   const sessions = await Promise.all(ids.map(async (_, i) => (await login(i)).session));
+  return { url, ids, post, login, sessions };
+}
+
+export async function setup(t, count, teams = false, game = 'buzzer') {
+  // Run with the generated client so the standalone kit requires no workspace packages.
+  const tmp = mkdtempSync(join(realpathSync(tmpdir()), 'egs-team-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const project = join(tmp, game);
+  execFileSync(binary, ['new', project, '--template', game, '--players', String(count)], { stdio: 'pipe' });
+  const entry = name => pathToFileURL(join(project, 'client', name)).href;
+  const { createGameClient, createGameTicketProvider } = await import(entry('index.mjs'));
+  const { createGameCloud } = await import(entry('cloud.mjs'));
+  const { admin, url: gateway } = await startService(t, game, proof(), {}, [
+    '--players', String(count), ...(teams ? ['--teams', '2'] : [])
+  ]);
+  const port = new URL(gateway).port;
+  const { url, ids, post, login, sessions } = await openLobby(t, count, port, { admin });
   async function enter(token, roomId, expected) {
-    const grant = await post(token, 'grant', { roomId });
+    return enterWithGrant(await post(token, 'grant', { roomId }), roomId, expected);
+  }
+  async function enterWithGrant(grant, roomId, expected) {
+    assert.equal(grant.roomId, roomId);
     assert.equal(grant.seat, expected);
+    assert.equal(grant.game, game);
     const getTicket = createGameTicketProvider({ ...grant, url: 'https://game.example.invalid/v1/session',
       async request(_, key, signal) {
         const r = await fetch('http://127.0.0.1:' + port + '/v1/session', {
@@ -85,5 +97,5 @@ export async function setup(t, count, teams = false) {
     const { rooms } = await cloud.login(ids[i].credential);
     return { cloud, rooms };
   }
-  return { post, sessions, login, enter, recover };
+  return { post, sessions, login, enter, enterWithGrant, recover };
 }

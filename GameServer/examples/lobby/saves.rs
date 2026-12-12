@@ -3,12 +3,14 @@
 //! the namespace and authenticated owner. Room settlement uses separate tables.
 mod devices;
 mod ranks;
+mod shared;
 mod social;
 
+use crate::state::Access;
 use anyhow::{Result, ensure};
 use axum::http::StatusCode as Status;
 use serde_json::{Map, Value, json};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{Mutex, Semaphore},
     time::timeout,
@@ -19,11 +21,14 @@ const LIMIT: Duration = Duration::from_secs(3);
 const UNAVAILABLE: Status = Status::SERVICE_UNAVAILABLE;
 type Data = Map<String, Value>;
 
+#[derive(Clone)]
 pub struct Saves {
     namespace: String,
     config: Config,
-    capacity: Semaphore,
-    idle: Mutex<Vec<Client>>,
+    capacity: Arc<Semaphore>,
+    idle: Arc<Mutex<Vec<Client>>>,
+    shared: Option<Arc<shared::Shared>>,
+    session: Option<(String, String, Access)>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -53,8 +58,10 @@ impl Saves {
         let saves = Self {
             namespace: namespace.into(),
             config,
-            capacity: Semaphore::new(4),
-            idle: Mutex::default(),
+            capacity: Arc::new(Semaphore::new(4)),
+            idle: Arc::default(),
+            shared: None,
+            session: None,
         };
         // Serialize concurrent first boots. Encoded JSON text preserves escaped
         // NUL characters, which PostgreSQL cannot materialize in a jsonb string.
@@ -101,7 +108,7 @@ impl Saves {
     // clients must read the committed version before deciding what to save.
     async fn run<T>(
         &self,
-        action: impl AsyncFnOnce(&mut Client) -> Result<T>,
+        action: impl AsyncFnOnce(&mut tokio_postgres::Transaction<'_>) -> Result<T>,
     ) -> Result<T, Status> {
         timeout(LIMIT, async {
             let _permit = self.capacity.acquire().await.map_err(|_| UNAVAILABLE)?;
@@ -124,7 +131,21 @@ impl Saves {
                     client
                 }
             };
-            let result = action(&mut client).await.map_err(|_| UNAVAILABLE)?;
+            // READ COMMITTED observes the preceding writer after a lock wait.
+            // Inner transactions on this handle become PostgreSQL savepoints.
+            let mut tx = client
+                .build_transaction()
+                .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+                .start()
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            if !self.current_session(&tx).await.map_err(|_| UNAVAILABLE)? {
+                tx.rollback().await.map_err(|_| UNAVAILABLE)?;
+                self.idle.lock().await.push(client);
+                return Err(Status::UNAUTHORIZED);
+            }
+            let result = action(&mut tx).await.map_err(|_| UNAVAILABLE)?;
+            tx.commit().await.map_err(|_| UNAVAILABLE)?;
             self.idle.lock().await.push(client);
             Ok(result)
         })
@@ -149,13 +170,7 @@ impl Saves {
         active: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<Value, Status> {
         self.run(async |client| {
-            // Statements following a wait on a membership or season lock must see
-            // the preceding commit, even if the database defaults to a fixed snapshot.
-            let tx = client
-                .build_transaction()
-                .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
-                .start()
-                .await?;
+            let tx = client.transaction().await?;
             let namespace = &self.namespace;
             let response = if let Some((player, device)) = identity {
                 if !Self::player_action(action) || !active(player) {
@@ -287,9 +302,16 @@ impl Saves {
                 // waiting for a database connection when another lobby deletes the device.
                 let index = i16::from(slot);
                 let Some(id) = device else {
-                    return Self::change(client, &self.namespace, player, index, version, &payload)
-                        .await
-                        .map(Some);
+                    return Self::change(
+                        client.client(),
+                        &self.namespace,
+                        player,
+                        index,
+                        version,
+                        &payload,
+                    )
+                    .await
+                    .map(Some);
                 };
                 let tx = client.transaction().await?;
                 if tx

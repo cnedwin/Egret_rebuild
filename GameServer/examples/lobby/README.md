@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 This standalone Rust example adds identity, invitations and matchmaking beside [EGS](../../README.md). A game can keep its own account system. The lobby decides who owns each seat. EGS still authenticates socket admission and commits match actions. The default path needs no database. The optional save store reuses the existing PostgreSQL driver.
 
-See [player services](../../docs/player-services.md) for login through a trusted provider, whole-party matching, friends, guilds, messages, notifications, seasonal leaderboards and tournaments. The server and SDK share one session per player in this process.
+See [player services](../../docs/player-services.md) for login through a trusted provider, whole-party matching, friends, guilds, messages, notifications, seasonal leaderboards and tournaments. By default each lobby manages its own sessions. See [shared lobbies, GitHub sign-in and live updates](../../docs/live-lobby.md) for cross-process admission and subscriptions.
 
 ## Run the complete example
 
@@ -24,14 +24,14 @@ To connect your own local game, run `egs serve` and `cargo run --locked --featur
 | `EGS_PORT` | Port of the trusted EGS service on `127.0.0.1` |
 | `EGS_ADMIN_KEY` | Same strong administrator credential as the service. The lobby does not need `EGS_SECRET`. |
 | `EGS_LOBBY_IDENTITIES` | JSON array of 1–128 objects with a unique `playerId` and `credential`. Use an ASCII ID of 1–64 letters, digits, underscores or hyphens and a separate random 32-byte credential encoded as 64 hex characters. Optional `deviceCredentials` supplies up to seven additional distinct credentials for the same stable ID. |
-| `EGS_LOBBY_PLAYERS` | For a configurable buzzer host, set its exact `playerCount` from 2 through 16. Omit the variable for the original two-player host. |
+| `EGS_LOBBY_PLAYERS` | For a configurable buzzer or Quest host, set its exact `playerCount` from 2 through 16. Omit the variable for the original two-player host. |
 | `EGS_LOBBY_PORT` | Optional loopback port, default 0 for automatic selection |
 
 Keep the administrator credential and account table out of builds, logs, URLs and browser storage. For an application, replace [IdentityProvider](service.rs) with a verifier that maps trusted login proofs to stable account IDs and access levels and checks active accounts. The local account table illustrates that boundary. Use TLS for public traffic and expose only player routes, EGS session exchange and sockets through a trusted reverse proxy. Keep `issueLogin`, `createSeason`, `recordScore` and `closeSeason` internal.
 
 ## Configure a multiplayer lobby
 
-Run `egs serve --game buzzer --players 12 --min-players 10` first. Set `EGS_PORT` to the port it prints and start the lobby with `EGS_LOBBY_PLAYERS=12`. With this setting the lobby reads the loopback host's `/healthz` when it starts. An unavailable service, missing room settings or incompatible capacity prevents startup. Use one lobby per host configuration. Start a fresh lobby when changing the configuration. A 5v5 game uses `egs serve --game buzzer --players 10 --teams 2` and `EGS_LOBBY_PLAYERS=10`. Odd seats belong to `teamA` and even seats to `teamB`.
+Run `egs serve --game buzzer --players 12 --min-players 10` first. Set `EGS_PORT` to the port it prints and start the lobby with `EGS_LOBBY_PLAYERS=12`. With this setting the lobby reads the loopback host's `/healthz` when it starts. An unavailable service, missing room settings or incompatible capacity prevents startup. Use one lobby per host configuration. Start a fresh lobby when changing the configuration. Quest accepts individual scores only and disables whole-party matchmaking. A 5v5 quiz uses `egs serve --game buzzer --players 10 --teams 2` and `EGS_LOBBY_PLAYERS=10`. Odd seats belong to `teamA` and even seats to `teamB`.
 
 For a private invitation, each member can obtain a grant immediately. The host decides whether enough players are connected to start. In the twelve-seat example, ten players can start and bots cover the vacant seats. Automatic matching waits for all twelve distinct members before issuing any grants. The lobby's `matched` status means all player seats are assigned. A participant may still need to connect. Spectators never consume a player seat.
 
@@ -117,7 +117,7 @@ export async function saveCheckpoint(credential, nextLevel) {
 }
 ~~~
 
-On `SAVE_CONFLICT` (409), reload and reconcile the user's intent. A timeout or 503 can leave the commit outcome unknown. Read again before writing. A successful `login` returns only `playerId`, `expiresAt` and room summaries. Use `getRoomGrant(roomId)` on the same client to obtain a single private seat grant. `logout()` forgets the session locally and requests server revocation. `dispose()` cancels local work only. Session rotation and logout apply to a single lobby process. Separate instances share save versions, not sessions.
+On `SAVE_CONFLICT` (409), reload and reconcile the user's intent. A timeout or 503 can leave the commit outcome unknown. Read again before writing. A successful `login` returns only `playerId`, `expiresAt` and room summaries. Use `getRoomGrant(roomId)` on the same client to obtain a single private seat grant. `logout()` forgets the session locally and requests server revocation. `dispose()` cancels local work only. Session rotation and logout affect a single lobby by default and all compatible replicas with `EGS_LOBBY_SHARED=1`.
 
 Run the [PostgreSQL checks](../../tests/cloud.test.mjs) with disposable test data. Set `EGS_TEST_DATABASE_URL` to the loopback database. Run from the complete checkout after the builds above. An optional `EGS_BROWSER` path enables the browser test with Wing's Playwright installation. It routes a test origin to the local lobby.
 
@@ -144,4 +144,4 @@ The [device integration tests](../../tests/devices.test.mjs) use two independent
 
 ## Limits
 
-This sample holds at most 128 rooms for one hour each, 16 created rooms per player, 4,096 request receipts in total and 128 per player. Membership, queue state and receipts are local to one process. The first result read opens a short-lived spectator connection and checks the exact match ID. A different match returns 409. An observed final result stays cached until the lobby forgets that room. A match already evicted from an in-memory EGS service may be unavailable. For durable settlement, read the committed results in [PostgreSQL](../../deploy/README.md) and persist membership and idempotency keys in the business service.
+This sample holds at most 128 rooms for one hour each, 16 created rooms per player, 4,096 request receipts in total and 128 per player. Membership, queue state and receipts are local unless sharing is enabled. The spectator limit is 60 minus the configured player capacity, leaving four connections for transient readers. The first result read opens a short-lived spectator connection and checks the exact match ID. A different match returns 409. An observed final result stays cached until the lobby forgets that room. A match already evicted from an in-memory EGS service may be unavailable. For durable settlement, read the committed results in [PostgreSQL](../../deploy/README.md) and persist membership and idempotency keys in the business service.

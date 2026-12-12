@@ -238,11 +238,16 @@ export class GameRoom extends EventDispatcher {
     if (this.#state === 'disposed') throw new EgretError('ROOM_DISPOSED');
   }
 
+  // Listener failures must not escape into the native transport's receive loop.
+  #dispatch(type, payload, code) {
+    try { this.dispatchEvent(new Event(type, payload)); }
+    catch (cause) { return new EgretError(code, { cause }); }
+  }
+
   #setState(state) {
     if (this.#state === state) return;
     this.#state = state;
-    try { this.dispatchEvent(new Event(RoomEvent.STATE_CHANGE, state)); }
-    catch (cause) { return new EgretError('ROOM_STATE_CHANGE_FAILED', { cause }); }
+    return this.#dispatch(RoomEvent.STATE_CHANGE, state, 'ROOM_STATE_CHANGE_FAILED');
   }
 
   #report(error) {
@@ -363,7 +368,9 @@ export class GameRoom extends EventDispatcher {
       this.#endConnection();
       this.#report(this.#setState('ready'));
     }
-    if (this.#state === 'ready') this.dispatchEvent(new Event(RoomEvent.CHANGE, frame));
+    if (this.#state === 'ready') {
+      this.#report(this.#dispatch(RoomEvent.CHANGE, frame, 'ROOM_CHANGE_LISTENER_FAILED'));
+    }
   }
 
   #receipt(frame) {
@@ -373,7 +380,7 @@ export class GameRoom extends EventDispatcher {
       this.#pending.delete(frame.commandId);
       pending.resolve(frame);
     } else if (!this.#unconfirmed.delete(frame.commandId)) return;
-    this.dispatchEvent(new Event(RoomEvent.RECEIPT, frame));
+    this.#report(this.#dispatch(RoomEvent.RECEIPT, frame, 'ROOM_RECEIPT_LISTENER_FAILED'));
   }
 
   #detach() {

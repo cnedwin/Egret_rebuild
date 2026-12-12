@@ -7,6 +7,8 @@ mod identity;
 #[cfg(feature = "model-http")]
 mod parties;
 #[cfg(feature = "model-http")]
+mod registry;
+#[cfg(feature = "model-http")]
 mod saves;
 #[cfg(feature = "model-http")]
 #[path = "../../src/seats.rs"]

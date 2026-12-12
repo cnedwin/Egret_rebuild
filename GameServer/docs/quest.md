@@ -14,7 +14,7 @@ egs --project market replay market.egs
 egs --project market dev --port 0
 ```
 
-For multiplayer Quest use direct EGS invitations or a trusted ticket service. Open the local invitations for p1 and p2. Start as p1. Use the buttons or A–D. Stop the preview before exporting with `egs --project market build --output deployment`. The server keeps the graph private. Only distribute the public subtree to players. Recordings and invitations are private.
+For multiplayer Quest use direct EGS invitations, or set `EGS_LOBBY_PLAYERS` to the gateway capacity in the [lobby](../examples/lobby/README.md). Party and team requests are disabled for Quest. Open the local invitations for p1 and p2. Start as p1. Use the buttons or A–D. Stop the preview before exporting with `egs --project market build --output deployment`. The server keeps the graph private. Only distribute the public subtree to players. Recordings and invitations are private.
 
 ## Design contract
 

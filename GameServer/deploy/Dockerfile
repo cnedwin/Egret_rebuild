@@ -8,9 +8,11 @@ COPY GameServer/authoring/ authoring/
 COPY GameServer/storage/schema.sql storage/schema.sql
 RUN cargo build --release --locked --bin egs
 
-FROM node:26.7.0-bookworm-slim@sha256:4db36457f406501e6f608802e5da617e5fbd0e80b75901b6a09de1ae5a667d32
+FROM node:26.7.0-bookworm-slim@sha256:4db36457f406501e6f608802e5da617e5fbd0e80b75901b6a09de1ae5a667d32 AS runtime
 WORKDIR /app
 COPY --from=compiler /src/GameServer/target/release/egs /usr/local/bin/egs
+
+FROM runtime AS package
 COPY LICENSE NOTICE ./
 COPY third-party/robust-predicates-3.0.3.LICENSE third-party/jsonc-parser-3.3.1.LICENSE third-party/
 COPY Wing/vendor/egret2d/egret2d.mjs Wing/vendor/egret2d/egret2d.mjs
@@ -18,6 +20,11 @@ COPY GameServer/game.json GameServer/worker.mjs GameServer/
 COPY GameServer/rules/ GameServer/rules/
 COPY GameServer/client/ GameServer/client/
 COPY GameServer/play/ GameServer/play/
+USER node
+RUN egs --project /app/GameServer build --output /tmp/egs-package
+
+FROM runtime
+COPY --from=package /tmp/egs-package/ GameServer/
 USER node
 EXPOSE 8787
 ENTRYPOINT ["/usr/local/bin/egs", "--project", "/app/GameServer"]

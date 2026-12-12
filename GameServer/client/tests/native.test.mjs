@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createPlayerNetwork} from '../../../runtime-sdk/project/network.mjs';
 import {createNativeGameTransport} from '../native.mjs';
-import {createGameClient} from '../index.mjs';
+import {createGameClient,RoomEvent} from '../index.mjs';
 
 const url='wss://game.example.invalid/v1/socket';
 const ok={webSocket:true,webSocketRedirects:'reject'};
@@ -59,6 +59,51 @@ test('actual RSDK adapter serializes text sends, acknowledges each read and rele
   client.dispose();
   await wait(5);
   assert.equal(calls.filter(x=>x==='close').length,1);
+});
+
+test('throwing room observers report their causes without interrupting the native read loop',async t=>{
+  let pending,opens=0,closes=0;
+  const emit=frame=>pending.resolve({done:false,text:JSON.stringify(frame)});
+  const view={version:1,type:'view',roomId:'session',game:'buzzer',matchId:'m',seat:'p1',
+    epoch:'1',seq:'1',view:{phase:'waiting',actions:['start'],round:0}};
+  const transport=await createNativeGameTransport({
+    capabilities:async()=>ok,
+    async connect(){
+      opens++;
+      return {
+        receiveText(){pending=Promise.withResolvers();return pending.promise;},
+        async sendText(text){
+          const command=JSON.parse(text);
+          if(command.type==='join') emit(view);
+          else emit({version:1,type:'receipt',commandId:command.commandId,epoch:'1',seq:'3',accepted:true});
+        },
+        async close(){closes++;pending?.resolve({done:true});}
+      };
+    }
+  },url);
+  const client=createGameClient(transport);
+  t.after(()=>client.dispose());
+  const room=await client.joinRoom(invitation);
+  const errors=[];
+  const change=new Error('change failed'),receipt=new Error('receipt failed');
+  room.on(RoomEvent.ERROR,event=>{errors.push(event.payload);});
+  room.on(RoomEvent.CHANGE,()=>{throw change;},{once:true});
+  room.on(RoomEvent.RECEIPT,()=>{throw receipt;},{once:true});
+  emit({...view,seq:'2'});
+  await wait(0);
+  assert.equal(room.state,'ready');
+  assert.equal(room.snapshot.seq,'2');
+  assert.equal((await room.sendCommand('start',{}, {commandId:'start'})).accepted,true);
+  await wait(0);
+  assert.equal(room.state,'ready');
+  assert.deepEqual(errors.map(error=>error.code),['ROOM_CHANGE_LISTENER_FAILED','ROOM_RECEIPT_LISTENER_FAILED']);
+  assert.equal(errors[0].cause,change);
+  assert.equal(errors[1].cause,receipt);
+  emit({...view,seq:'4'});
+  await wait(0);
+  assert.equal(room.snapshot.seq,'4');
+  assert.equal(opens,1);
+  assert.equal(closes,0);
 });
 
 test('late native handshake closes after scene disposal without sending a ticket',async()=>{

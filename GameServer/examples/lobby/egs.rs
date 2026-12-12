@@ -12,9 +12,10 @@ use tokio_tungstenite::{client_async, tungstenite::Message};
 
 pub struct Egs {
     address: SocketAddr,
+    bound_game: Option<String>,
     admin: String,
     http: Client,
-    room: Option<Layout>,
+    host: Option<(&'static str, Layout)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,7 +52,8 @@ impl Egs {
         Ok(Self {
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             admin,
-            room: None,
+            host: None,
+            bound_game: None,
             http: Client::builder()
                 .no_proxy()
                 .redirect(Policy::none())
@@ -60,9 +62,7 @@ impl Egs {
         })
     }
 
-    // The extra check is opt-in so a two-player deployment can still
-    // start the lobby before its gateway. Only the configured host sets limits.
-    pub async fn verify_layout(&mut self, expected: u8) -> Result<()> {
+    pub async fn health(&self) -> Result<Value> {
         let response = self
             .http
             .get(format!("http://{}/healthz", self.address))
@@ -74,20 +74,39 @@ impl Egs {
         );
         let health: Value = response.json().await?;
         ensure!(
-            health["version"] == 1 && health["game"] == "buzzer",
-            "Expected a buzzer host"
+            health["version"] == 1 && health["game"].as_str().is_some_and(|name| !name.is_empty()),
+            "Invalid EGS health"
         );
+        Ok(health)
+    }
+
+    // Local, fixed-size lobbies can still start before their gateway.
+    // Bind dynamic grants to the game and capacity verified together here.
+    pub async fn verify_layout(&mut self, expected: u8) -> Result<Value> {
+        let health = self.health().await?;
         let layout: Layout = serde_json::from_value(health["room"].clone())?;
+        let game = match health["game"].as_str() {
+            Some("quest") if layout.team_count == 0 => "quest",
+            Some("buzzer") => "buzzer",
+            _ => anyhow::bail!("Unsupported multiplayer game or team settings"),
+        };
         ensure!(
             layout.validate()?.player_count == expected,
             "Lobby and host room settings disagree"
         );
-        self.room = Some(layout);
-        Ok(())
+        self.host = Some((game, layout));
+        Ok(health)
     }
 
     pub fn layout(&self) -> Option<Layout> {
-        self.room
+        self.host.map(|(_, layout)| layout)
+    }
+
+    pub fn bind_game(&mut self, game: &str) {
+        self.bound_game = Some(game.to_owned());
+    }
+    pub fn is_quest(&self) -> bool {
+        matches!(self.host, Some(("quest", _)))
     }
 
     fn valid_winner(room: Option<Layout>, winner: &str) -> bool {
@@ -121,7 +140,11 @@ impl Egs {
             grant.seat == seat
                 && grant.room_id == id
                 && !grant.game.is_empty()
-                && (self.room.is_none() || grant.game == "buzzer"),
+                && self.host.is_none_or(|(game, _)| grant.game == game)
+                && self
+                    .bound_game
+                    .as_ref()
+                    .is_none_or(|game| game == &grant.game),
             "Grant scope"
         );
         Ok(grant)

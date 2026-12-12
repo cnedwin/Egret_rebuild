@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Share sessions, sign in and follow social updates in EGS",
+    "body": "EGS 0.3.0-beta.1 adds shared PostgreSQL lobbies, optional GitHub sign-in, authorized social updates and multiplayer Quest invitations. Server images use verified deployment packages. Listener exceptions and save conflicts stay separate from transport failures."
+  },
+  "zh": {
+    "title": "EGS 支持共享大厅、账号登录和实时社交",
+    "body": "EGS 0.3.0-beta.1 支持跨进程共享大厅、可选 GitHub 登录、按权限接收社交更新和多人分支玩法邀请。服务镜像使用带校验清单的部署包，监听器异常和存档冲突不再与网络故障混淆。"
+  }
+}

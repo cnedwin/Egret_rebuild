@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { test as nodeTest } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { setup } from './lobby-fixture.mjs';
+import { openLobby, setup } from './lobby-fixture.mjs';
 
 const test = process.env.EGS_TEST_LOBBY === '1' ? nodeTest : nodeTest.skip;
 
@@ -135,4 +137,79 @@ test('one lobby reserves distinct private layouts and matches only compatible ro
     assert.equal(new Set([x.roomId, y.roomId, z.roomId]).size, 3);
     assert.equal((await queue(d, four)).roomId, x.roomId);
     assert.equal((await queue(e, { playerCount: 4, minPlayers: 2 })).roomId, z.roomId);
+  });
+
+test('a twelve-seat quest accepts individual turns, restores p12 and reports a late winner',
+  { timeout: 30000 }, async t => {
+    const { post, sessions, enter, enterWithGrant, recover } = await setup(t, 12, false, 'quest');
+    const [host] = sessions;
+    const room = { playerCount: 12, teamCount: 2 };
+    for (const route of ['create', 'match']) {
+      await post(host, route, { requestId: 'island', room }, 400);
+    }
+    await post(host, 'createParty', { requestId: 'party' }, 400);
+    const { roomId, joinCode, watchCode } = await post(host, 'create', { requestId: 'island' });
+    const players = sessions.slice(0, 12);
+    for (let i = 1; i < players.length; i++) {
+      const joined = await post(players[i], 'join', { requestId: 'join', code: joinCode });
+      assert.equal(joined.seat, 'p' + (i + 1));
+    }
+    const { cloud, rooms } = await recover(11);
+    assert.deepEqual(rooms, [{ roomId, seat: 'p12', status: 'matched' }]);
+    const grant = await cloud.getRoomGrant(roomId);
+    assert.equal(grant.game, 'quest');
+    assert.equal(grant.seat, 'p12');
+    await post(sessions[11], 'grant', { roomId }, 401);
+    const spectator = sessions[12];
+    await post(spectator, 'watch', { requestId: 'watch', code: watchCode });
+    const viewer = await enter(spectator, roomId, 'spectator');
+    const clients = await Promise.all(players.map((token, i) => i === 11
+      ? enterWithGrant(grant, roomId, 'p12')
+      : enter(token, roomId, 'p' + (i + 1))));
+    assert.ok((await clients[0].sendCommand('start')).accepted);
+    for (const [i, client] of clients.entries()) {
+      for (let n = 0; n < 200 && !client.snapshot.view.actions.includes('choose'); n++) await wait(10);
+      const { view } = client.snapshot;
+      assert.equal(view.turn, client.snapshot.seat);
+      assert.ok(view.choices.length > 0);
+      assert.deepEqual(viewer.snapshot.view.choices, []);
+      // Rest at the lighthouse until the last seat sails for three points.
+      assert.ok((await client.sendCommand('choose', { choice: i === 11 ? 0 : 1 })).accepted);
+    }
+    const { matchId, seq } = clients[11].snapshot;
+    assert.deepEqual(await post(host, 'result', { roomId, matchId }),
+      { roomId, matchId, seq, phase: 'finished', winner: 'p12' });
+  });
+
+test('dynamic lobbies refuse incompatible hosts and never pass grants for another game',
+  { timeout: 15000 }, async t => {
+    let game = 'dribble';
+    const room = { playerCount: 4, minPlayers: 4, teamCount: 0 };
+    let grantGame;
+    const server = createServer(async (req, res) => {
+      if (req.url === '/healthz') return res.end(JSON.stringify({ version: 1, game, room }));
+      if (req.url !== '/v1/grants') return res.writeHead(404).end();
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { roomId, seat } = JSON.parse(body);
+      res.end(JSON.stringify({ roomId, seat, game: grantGame, grant: 'fixture', expiresAt: 2000000000 }));
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const { port } = server.address();
+    await openLobby(t, 4, port, { refuse: true });
+    game = 'quest';
+    room.teamCount = 2;
+    await openLobby(t, 4, port, { refuse: true });
+    room.teamCount = 0;
+    for (const name of ['quest', 'buzzer']) {
+      game = name;
+      const { sessions: [host], post } = await openLobby(t, 4, port);
+      const { roomId } = await post(host, 'create', { requestId: 'create' });
+      grantGame = game === 'quest' ? 'buzzer' : 'quest';
+      await post(host, 'grant', { roomId }, 502);
+      grantGame = game;
+      assert.equal((await post(host, 'grant', { roomId })).game, game);
+    }
   });

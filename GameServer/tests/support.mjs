@@ -8,8 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 export const binary=process.env.EGS_BIN || fileURLToPath(new URL('../../work/cargo-target/debug/egs'+(process.platform==='win32'?'.exe':''),import.meta.url));
 
-export async function startService(t, game = 'buzzer', secret = randomBytes(32).toString('hex'), env = {}, args = []) {
-  const admin = randomBytes(32).toString('hex');
+export async function startService(t, game = 'buzzer', secret = randomBytes(32).toString('hex'), env = {}, args = [], admin = randomBytes(32).toString('hex')) {
   const child = spawn(binary, ['serve', '--port', '0', '--game', game, ...args], {
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env, EGS_SECRET: secret, EGS_ADMIN_KEY: admin },
     stdio: ['ignore', 'pipe', 'inherit']

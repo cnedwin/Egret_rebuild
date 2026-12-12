@@ -68,7 +68,10 @@ test('inspection reveals the Egret contract without reading out private project 
   assert.ok(services.competition.includes('leaderboard'));
   assert.ok(services.serverOnly.competition.includes('recordScore'));
   assert.ok(!services.competition.includes('recordScore'));
-  assert.deepEqual(services.requiresDatabase, ['saves', 'devices', 'social', 'competition']);
+  assert.deepEqual(services.requiresDatabase, ['saves', 'devices', 'social', 'competition','live']);
+  assert.deepEqual(services.live, ['watchSocial']);
+  assert.equal(services.authProviders.github.claim, 'claimLogin');
+  assert.equal(services.sharedLobby.optional,true);
   assert.equal(typeof first.capabilities.modelHttp, 'boolean');
   assert.equal(first.parameters.targetScore.maximum, 100);
   assert.equal(first.parameters.botDelayMs.lessThan, 'questionMs');

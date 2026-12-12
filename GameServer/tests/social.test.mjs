@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { test as nodeTest } from 'node:test';
 import { fixture, url } from './cloud-fixture.mjs';
 
@@ -14,6 +17,86 @@ async function login(lobby, secret) {
   const { session } = await lobby.post(secret, 'login', {});
   return (action, body = {}, expected) => lobby.post(session, action, body, expected);
 }
+
+// Attach only after setup. A prior write must not satisfy the next visibility check.
+async function changes(t, lobby, secret) {
+  const { session } = await lobby.post(secret, 'login', {});
+  const ws = new WebSocket(lobby.liveURL);
+  t.after(() => ws.close());
+  let count = 0;
+  ws.addEventListener('message', event => { if (event.data === 'changed') ++count; });
+  await once(ws, 'open');
+  const ready = once(ws, 'message');
+  ws.send(JSON.stringify({ session }));
+  assert.equal((await ready)[0].data, 'ready');
+  return async (run, expected = true) => {
+    const before = count;
+    await run();
+    if (!expected) await wait(350);
+    else for (let attempt = 0; attempt < 200 && count === before; ++attempt) await wait(15);
+    assert.equal(ws.readyState, WebSocket.OPEN);
+    assert.equal(count > before, expected, 'refresh only affected live readers');
+  };
+}
+
+test('a former guild author can hide and restore read history without notifying departed readers',
+  { timeout: 20000 }, async t => {
+    const { start, a, b } = await fixture(t);
+    const left = await start(), right = await start();
+    const alice = await login(left, a), bob = await login(right, b);
+    const guild = await alice('createGuild', { name: 'Harbor', requestId: 'club' });
+    await bob('joinGuild', guild);
+    const sent = await bob('sendMessage', { ...guild, text: 'Sail', requestId: 'hello' });
+    await alice('readNotification', { id: (await alice('inbox')).items[0].id });
+    await bob('leaveGuild', guild);
+    assert.deepEqual(await alice('inbox'), empty);
+    const watchAlice = await changes(t, right, a);
+    const watchBob = await changes(t, left, b);
+    await watchAlice(() => bob('blockPlayer', toA));
+    assert.deepEqual(await alice('messages', guild), empty);
+    await watchAlice(() => bob('unblockPlayer', toA));
+    assert.equal((await alice('messages', guild)).items[0].id, sent.id);
+    await watchBob(() => alice('blockPlayer', toB), false);
+    await watchBob(() => alice('unblockPlayer', toB), false);
+    await bob('messages', guild, 403);
+  });
+
+test('sender retention invalidates prior inbox and chat readers across channels',
+  { timeout: 20000, skip: process.env.EGS_PG_AUDIT !== '1' && 'requires psql on a disposable local database' }, async t => {
+    const { start, a, b } = await fixture(t);
+    const ns = randomUUID();
+    const left = await start(ns), right = await start(ns);
+    const alice = await login(left, a), bob = await login(right, b);
+    const club = await bob('createGuild', { name: 'Harbor', requestId: 'club' });
+    const privateClub = await alice('createGuild', { name: 'Solo', requestId: 'solo' });
+    await alice('joinGuild', club);
+    await alice('friendRequest', toB);
+    await bob('friendAccept', toA);
+    const send = (channel, requestId) => alice('sendMessage', { ...channel, requestId, text: 'Hello' });
+    const first = await send(toB, 'direct');
+    const second = await send(club, 'old-club');
+    await bob('readNotification', { id: (await bob('inbox')).items[0].id });
+    await alice('leaveGuild', club);
+    // Fill this test's private channel to the retention boundary without changing the rate limiter.
+    const pg = new URL(process.env.EGS_TEST_DATABASE_URL);
+    assert.ok(pg.hostname === '127.0.0.1' && !pg.search && !pg.hash && /^\/[a-zA-Z0-9_-]+$/.test(pg.pathname));
+    assert.match(privateClub.guildId, decimal);
+    const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PGHOST: '127.0.0.1',
+      PGPORT: pg.port || '5432', PGUSER: decodeURIComponent(pg.username), PGPASSWORD: decodeURIComponent(pg.password),
+      PGDATABASE: pg.pathname.slice(1), PGCONNECT_TIMEOUT: '3' };
+    execFileSync('psql', ['-XAtqw', '-v', 'ON_ERROR_STOP=1'], { env, timeout: 6000, stdio: 'pipe',
+      input: `INSERT INTO public.egs_chat(namespace, sender, guild, request_id, body)
+        SELECT '${ns}', 'a', ${privateClub.guildId}, 'fill' || n, 'ok' FROM generate_series(1,1022) n;` });
+    assert.equal((await bob('inbox')).items[0].messageId, first.id);
+    assert.equal((await bob('messages', club)).items[0].id, second.id);
+    const watchBob = await changes(t, left, b);
+    await watchBob(() => send(privateClub, 'retire-direct'));
+    assert.deepEqual(await bob('inbox'), empty);
+    assert.deepEqual(await bob('messages', toA), empty);
+    await watchBob(() => send(privateClub, 'retire-guild'));
+    assert.deepEqual(await bob('messages', club), empty);
+    await watchBob(() => send(privateClub, 'retire-unrelated'), false);
+  });
 
 test('social actions require a live session, a real target and an explicit response to a friend request',
   { timeout: 20000 }, async t => {

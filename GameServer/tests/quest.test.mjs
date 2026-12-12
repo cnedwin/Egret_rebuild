@@ -78,6 +78,9 @@ test('a private graph produces playable rules, a test and a forkable multiplayer
   assert.match(String(evidence),/# pass 1/);
   const out = join(dir,'deploy');
   cli('build','--output',out);
+  const deployment = run('--project',out,'inspect');
+  assert.equal(deployment.capabilities.fork,false);
+  assert.throws(()=>run('--project',out,'new',join(dir,'from-package')),/source kit/);
   assert.match(await readFile(join(root,'rules/questDesign.ts'),'utf8'),/海岛邮差/);
   for (const path of (await readdir(join(out,'public'),{recursive:true})).filter(s=>s.includes('.'))) {
     assert.doesNotMatch(await readFile(join(out,'public',path),'utf8'),/邮差|抄近道/);

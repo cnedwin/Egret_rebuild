@@ -103,3 +103,19 @@ export async function playTogether(scope: Scope, loginCode: string, request: Gam
     if (!status.leader) status.code;
   }
 }
+
+export function watch(scope: Scope, request: GameCloudRequest) {
+  const cloud = scope.use(createGameCloud({ url: 'https://game.example.invalid/lobby', request }));
+  const subscription = scope.use(cloud.watchSocial({
+    onChange({ reason, items, next }) {
+      if (reason === 'resumed' && next) void cloud.inbox({ before: next });
+      for (const notice of items) {
+        if (notice.kind === 'guildMessage') void cloud.messages({ guildId: notice.guildId });
+      }
+    },
+    onError(error) { void error.code; }
+  }));
+  // @ts-expect-error The subscription cannot authenticate another player's session.
+  cloud.watchSocial({ session: 'other', onChange() {} });
+  subscription.dispose();
+}

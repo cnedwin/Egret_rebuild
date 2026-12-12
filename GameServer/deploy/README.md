@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md) · [Recovery verification](verification.md)
 
-Use Docker Engine with BuildKit, Docker Compose v2 or later, OpenSSL and Node.js 26.7.0. Run the shell examples from the repository root. The first build needs access to Docker Hub and crates.io. The Dockerfile compiles the locked Rust 1.100.0 project and packages the server, Node.js 26.7.0, TypeScript rules, the sample client, Egret 2D and license notices. A Dockerfile-specific allowlist excludes local builds, recordings and credentials from the context.
+Use Docker Engine with BuildKit, Docker Compose v2 or later, OpenSSL and Node.js 26.7.0. Run the shell examples from the repository root. The first build needs access to Docker Hub and crates.io. The Dockerfile compiles the locked Rust 1.100.0 project and packages the server, Node.js 26.7.0, TypeScript rules, the sample client, Egret 2D and license notices. A separate stage runs `egs build` with the locked CLI and Node.js. The final runtime receives the deployment package with its manifest and verifies the listed files at startup. For `egs new` and `egs fork` use the editable source kit. A Dockerfile-specific allowlist excludes local builds, recordings and credentials from the context.
 
 ## Start the cluster
 

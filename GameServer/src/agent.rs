@@ -280,7 +280,9 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
                 "devices":["linkDevice","claimDevice","listDevices","revokeDevice"],
                 "party":crate::services::PARTY,"social":crate::services::SOCIAL,
                 "competition":crate::services::COMPETITION,
-                "requiresDatabase":["saves","devices","social","competition"],
+                "live":["watchSocial"],"requiresDatabase":["saves","devices","social","competition","live"],
+                "authProviders":{"github":{"endpoints":["/lobby/github/start","/lobby/github/callback","/lobby/github/finish"],"claim":"claimLogin","optional":true}},
+                "sharedLobby":{"optional":true,"requires":"PostgreSQL","setting":"EGS_LOBBY_SHARED"},
                 "partySize":{"minimum":2,"maximum":8,"requires":"multiplayerBuzzer"},
                 "serverOnly":{"identity":["issueLogin"],"competition":crate::services::COMPETITION_ADMIN}
             },
