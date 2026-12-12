@@ -101,7 +101,15 @@ pub struct Hub {
     pub settings: Settings,
     pub database: Option<Cluster>,
     pub recordings: Option<PathBuf>,
-    pub actors: Mutex<HashMap<String, Actor>>,
+    pub actors: Mutex<Directory>,
+}
+
+pub const ROOM_LIMIT: usize = 64;
+
+#[derive(Default)]
+pub struct Directory {
+    actors: HashMap<String, Actor>,
+    draining: bool,
 }
 // Serialize admission and the empty-inbox check under one short lock.
 // A retiring actor stays registered while its lease is released. Only its
@@ -120,6 +128,41 @@ impl Actor {
 }
 
 impl Hub {
+    // The drain switch and admission of the first message share the lock.
+    // A previously issued ticket cannot create a new actor after drain returns.
+    pub async fn capacity(
+        &self,
+        drain: Option<bool>,
+        managed: bool,
+    ) -> (bool, usize, usize, Option<Vec<String>>) {
+        let mut registry = self.actors.lock().await;
+        if let Some(value) = drain {
+            registry.draining = value;
+        }
+        registry.actors.retain(|_, actor| actor.active());
+        let queued = registry
+            .actors
+            .values()
+            .map(|actor| match actor {
+                Actor::Live(tx) => tx.max_capacity() - tx.capacity(),
+                Actor::Releasing(_) => 0,
+            })
+            .sum();
+        // Only the supervisor reconciles provisional reservations against identifiers.
+        // Capture them with the count so concurrent joins cannot escape accounting.
+        let routes = managed.then(|| registry.actors.keys().cloned().collect());
+        (registry.draining, registry.actors.len(), queued, routes)
+    }
+
+    pub async fn admits(&self, id: &str) -> bool {
+        let mut registry = self.actors.lock().await;
+        if !registry.draining && registry.actors.len() >= ROOM_LIMIT {
+            registry.actors.retain(|_, actor| actor.active());
+        }
+        !registry.draining && registry.actors.len() < ROOM_LIMIT
+            || matches!(registry.actors.get(id), Some(Actor::Live(tx)) if !tx.is_closed())
+    }
+
     pub async fn enter(
         self: &Arc<Self>,
         id: &str,
@@ -127,7 +170,11 @@ impl Hub {
         join: Message,
     ) -> Option<mpsc::Sender<Message>> {
         loop {
-            let mut rooms = self.actors.lock().await;
+            let mut registry = self.actors.lock().await;
+            let Directory {
+                actors: rooms,
+                draining,
+            } = &mut *registry;
             rooms.retain(|_, actor| actor.active());
             match rooms.get(id) {
                 Some(Actor::Live(tx)) => {
@@ -136,11 +183,11 @@ impl Hub {
                 }
                 Some(Actor::Releasing(done)) => {
                     let mut done = done.clone();
-                    drop(rooms);
+                    drop(registry);
                     let _ = done.changed().await;
                 }
                 None => {
-                    if rooms.len() >= 64 {
+                    if *draining || rooms.len() >= ROOM_LIMIT {
                         return None;
                     }
                     let (tx, rx) = mpsc::channel(128);
@@ -170,7 +217,7 @@ impl Hub {
             return None;
         }
         let (guard, done) = tokio::sync::watch::channel(());
-        rooms.insert(id.into(), Actor::Releasing(done));
+        rooms.actors.insert(id.into(), Actor::Releasing(done));
         Some(guard)
     }
 }
@@ -772,7 +819,11 @@ async fn run(
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{
                 if !room.sessions.is_empty(){active=Instant::now();}
-                if active.elapsed()>Duration::from_secs(120)
+                // A persisted result can be read back after releasing its idle actor.
+                // Without durable state retain the ordinary reconnect window.
+                let completed=hub.database.is_some() && room.sessions.is_empty()
+                    && room.snapshot.frame.as_ref().is_some_and(|f|f.views["spectator"]["phase"]=="finished");
+                if (completed || active.elapsed()>Duration::from_secs(120))
                     && let Some(guard)=hub.retire(id,&rx).await {
                     if let Some(db)=&hub.database {db.release(id,epoch).await?;}
                     drop(guard);
@@ -800,6 +851,7 @@ async fn retirement_cannot_discard_a_pending_join_or_route_one_to_the_old_actor(
     hub.actors
         .lock()
         .await
+        .actors
         .insert("idle".into(), Actor::Live(old.clone()));
     let join = || {
         let (output, reader) = output::channel();

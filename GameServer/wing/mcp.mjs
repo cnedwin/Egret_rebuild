@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional local stdio adapter. Tool arguments never choose an executable, command line, absolute path or model URL.
+import { CapacityError, readCapacity } from './capacity.mjs';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -67,8 +68,8 @@ const tools = [
       description: { type: 'string', maxLength: 2048 }, design, brief: { type: 'string', maxLength: 2048 } },
     ['projectId']),
   tool('inspect',
-    'Reads the Egret API, seat contract, editable parameters and source identity of a registered EGS project. 读取已登记工程的白鹭接口、席位契约、可调参数和源码标识。',
-    project),
+    'Reads the Egret API, seat contract, editable parameters and source identity of a registered EGS project. Set includeCapacity for a read-only snapshot of local fleet reservations, node health and scaling advice. 读取已登记工程的白鹭接口、席位契约、可调参数和源码标识。按需只读查看本地集群容量预留、节点健康状况和扩缩容建议。',
+    { ...project, includeCapacity: { type: 'boolean' } }, ['projectId']),
   tool('plan',
     'Simulates a quiz, quest or Firefly Relay change and returns a diff and sourceId without writing files. 模拟抢答、冒险或萤火接力参数变更，返回差异与源码标识，不写入工程。',
     { ...project, patch }),
@@ -288,7 +289,11 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       return { projectId, game, check, ...(result.room && { room: result.room }), ...(design && { design, writes }) };
     }
     const options = { binary, project: existing(projectId) };
-    if (toolName === 'wing_egs_inspect') return { projectId, ...await runEgs(options, ['inspect']) };
+    if (toolName === 'wing_egs_inspect') {
+      const info = await runEgs(options, ['inspect']);
+      if (args.includeCapacity) info.capacity = await readCapacity(info.game);
+      return { projectId, ...info };
+    }
     if (toolName === 'wing_egs_plan') return { projectId, ...await runEgs(options, ['plan', '--patch', JSON.stringify(args.patch)]) };
     if (toolName === 'wing_egs_fork') {
       const target = fresh(args.newProjectId);
@@ -350,7 +355,7 @@ export function createGameServerTools({ binary, workspace, projects = '' }) {
       if (closed) return Promise.resolve({ ok: false, error: 'EGS_SESSION_CLOSED' });
       queue = queue.then(async () => {
         try { return { ok: true, ...await invoke(toolName, args) }; }
-        catch (error) { return { ok: false, error: error instanceof ToolError || error instanceof PlanFailure ? error.message : 'EGS_OPERATION_FAILED' }; }
+        catch (error) { return { ok: false, error: error instanceof ToolError || error instanceof PlanFailure || error instanceof CapacityError ? error.message : 'EGS_OPERATION_FAILED' }; }
       });
       return queue;
     },

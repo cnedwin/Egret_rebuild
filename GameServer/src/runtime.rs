@@ -19,6 +19,7 @@ pub fn digest(bytes: impl AsRef<[u8]>) -> String {
 pub struct Rules {
     dir: Arc<tempfile::TempDir>,
     pool: Option<Arc<pool::Pool>>,
+    load: Arc<pool::Meter>,
     pub hash: String,
     pub paths: Vec<String>,
 }
@@ -72,6 +73,7 @@ impl Rules {
         Ok(Self {
             dir: Arc::new(dir),
             pool: None,
+            load: Arc::default(),
             hash: digest(serde_json::to_vec(&hashes)?),
             paths: hashes.into_iter().map(|(p, _)| p).collect(),
         })

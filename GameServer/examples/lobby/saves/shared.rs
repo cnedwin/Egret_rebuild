@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS public.egs_lobby_registry (
 pub(super) struct Shared {
     key: Key,
     logins: Logins,
+    limits: crate::limits::Admission,
 }
 
 impl Shared {
@@ -41,6 +42,7 @@ impl Shared {
         );
         let mut state: Registry = serde_json::from_slice(payload)?;
         state.attach(&self.key, &self.logins);
+        state.store.limits = self.limits;
         // Never use a process clock or the transaction start time for admission.
         let now: i64 = tx
             .query_one(
@@ -72,6 +74,7 @@ impl Saves {
         let shared = Shared {
             key,
             logins: state.logins.clone(),
+            limits: state.store.limits,
         };
         self.run(async |tx| {
             tx.batch_execute(SCHEMA).await?;

@@ -8,16 +8,16 @@
 
 核对范围包括[服务端清单](../Cargo.toml)及其[锁文件](../Cargo.lock)、[可选计算示例清单](../compute/Cargo.toml)及其[锁文件](../compute/Cargo.lock)。服务端启动 Node.js 工作进程。独立的计算宿主使用 Wasmtime。示例 [WebAssembly 模块](../compute/guest.rs)由 `rustc` 直接编译，使用 `core`，自身没有 Cargo 依赖。
 
-下表与许可统计覆盖启用 `model-http` 的完整服务端依赖。默认构建省去 `reqwest` 及其 TLS 依赖，沿用同一份锁文件。全平台解析包含 13 个直接、146 个间接、共 159 个外部包 ID。在 macOS 27.2.1 arm64 上，用 Rust 1.100.0 对同一份开发中源码执行 `cargo build --locked --release`，默认程序为 5,745,552 字节，启用 `--features model-http` 后为 9,020,672 字节。默认构建缩小了 36.31%。这些大小仅对应本次本机构建。
+下表与许可统计覆盖启用 `model-http` 的完整服务端依赖。默认构建省去 `reqwest` 及其 TLS 依赖，沿用同一份锁文件。全平台解析包含 15 个直接、146 个间接、共 161 个外部包 ID。本机节点池直接使用锁文件中已有的 `hyper` 与 `hyper-util` 进行回环 HTTP/1 通信，默认构建增加两个包 ID，完整依赖图没有新增包。下列程序大小在本次变更前测得。在 macOS 27.2.1 arm64 上，用 Rust 1.100.0 对同一份开发中源码执行 `cargo build --locked --release`，默认程序为 5,745,552 字节，启用 `--features model-http` 后为 9,020,672 字节。默认构建缩小了 36.31%。这些大小仅对应本次本机构建。
 
 可选的 `model-http` 特性同时为大厅存档启用 `serde_json/float_roundtrip`。9/37 的回归用例发现读回数值偏离一个浮点精度单位。该特性在解析时保留原 JavaScript 数值，没有新增依赖包，也不改变默认构建。
 
 | 范围 | 直接 | 间接 | 外部包 ID 总数 | 锁文件 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
-| 服务端 | 14 | 208 | 222 | `bed257782febb6c67d07be81a54622606e7abc9d67b446b28c0212db070603f7` |
+| 服务端 | 16 | 206 | 222 | `e3fcedb14727abe66e3f0a97f60fa69fa1f9d0718feb926039a7268bb9f5577b` |
 | 计算示例 | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
 
-所有外部包均解析到 crates.io。两个依赖图重合 48 个包 ID，去重后共 281 个 ID。同一 crate 的不同版本分别计数。本地缓存的 `.crate` 原始归档逐项匹配锁文件中的 SHA-256。所有解包后的 Cargo 清单均声明了与元数据一致的许可。15 个不同的直接依赖在下载的源码中均有许可文件。
+所有外部包均解析到 crates.io。两个依赖图重合 48 个包 ID，去重后共 281 个 ID。同一 crate 的不同版本分别计数。本地缓存的 `.crate` 原始归档逐项匹配锁文件中的 SHA-256。所有解包后的 Cargo 清单均声明了与元数据一致的许可。17 个不同的直接依赖在下载的源码中均有许可文件。
 
 ### 直接依赖版本
 
@@ -30,6 +30,8 @@
 | [clap](https://crates.io/crates/clap/4.6.10) | `4.6.10` | 服务端 | `MIT OR Apache-2.0` | [clap-rs/clap](https://github.com/clap-rs/clap) |
 | [futures-util](https://crates.io/crates/futures-util/0.3.34) | `0.3.34` | 服务端 | `MIT OR Apache-2.0` | [rust-lang/futures-rs](https://github.com/rust-lang/futures-rs) |
 | [hmac](https://crates.io/crates/hmac/0.12.1) | `0.12.1` | 服务端 | `MIT OR Apache-2.0` | [RustCrypto/MACs](https://github.com/RustCrypto/MACs) |
+| [hyper](https://crates.io/crates/hyper/1.13.1) | `1.13.1` | 服务端 | `MIT` | [hyperium/hyper](https://github.com/hyperium/hyper) |
+| [hyper-util](https://crates.io/crates/hyper-util/0.1.22) | `0.1.22` | 服务端 | `MIT` | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
 | [rand](https://crates.io/crates/rand/0.9.5) | `0.9.5` | 服务端 | `MIT OR Apache-2.0` | [rust-random/rand](https://github.com/rust-random/rand) |
 | [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | 服务端（`model-http`） | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
 | [serde](https://crates.io/crates/serde/1.0.230) | `1.0.230` | 服务端 | `MIT OR Apache-2.0` | [serde-rs/serde](https://github.com/serde-rs/serde) |
@@ -48,7 +50,7 @@
 | 许可表达式 | 服务端 | 计算示例 |
 | --- | ---: | ---: |
 | `MIT OR Apache-2.0` | 115 | 53 |
-| `MIT` | 28 | 4 |
+| `MIT` | 26 | 4 |
 | `Apache-2.0 WITH LLVM-exception` | 0 | 26 |
 | `Apache-2.0 OR MIT` | 12 | 6 |
 | `Unicode-3.0` | 18 | 0 |
@@ -106,4 +108,4 @@ cargo metadata --locked --format-version 1 --manifest-path GameServer/compute/Ca
 
 使用 Cargo 1.100.0，排除 `resolve.root`，取根节点的 `dependencies` 作为直接依赖 ID，其余外部 ID 计入间接依赖。添加 `--filter-platform aarch64-apple-darwin` 后，两个依赖图分别含 184 和 102 个外部 ID。`aarch64-unknown-linux-gnu` 和 `x86_64-unknown-linux-gnu` 均为 183 和 103。`x86_64-pc-windows-msvc` 为 185 和 102。这些数值只反映目标平台的依赖解析情况，尚未据此核验跨平台构建、漏洞或取得独立法律审查结论。
 
-去掉服务端命令中的 `--features model-http` 即可核对默认配置。该配置在 `aarch64-apple-darwin` 上解析到 133 个外部 ID，在上述两个 Linux 目标和 Windows 目标上均为 132 个。
+去掉服务端命令中的 `--features model-http` 即可核对默认配置。该配置在 `aarch64-apple-darwin` 上解析到 135 个外部 ID，在上述两个 Linux 目标和 Windows 目标上均为 134 个。

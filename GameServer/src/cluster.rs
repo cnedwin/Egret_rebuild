@@ -10,6 +10,7 @@ use tokio::{
 };
 use tokio_postgres::{Client, Config, NoTls, Transaction};
 
+pub mod discovery;
 mod receipts;
 
 type Outcome<'a> = (Option<&'a str>, Option<(&'a str, &'a Value)>);
@@ -108,6 +109,17 @@ impl Cluster {
         Ok(self.allocation(room, create).await?.map(|row| row.layout))
     }
 
+    // Admission waits for a concurrent creator's unique-key decision. The
+    // next statement must see its commit, even when a deployment defaults to
+    // REPEATABLE READ. Claims still lock the row before checking database time.
+    async fn admission(client: &mut Client) -> Result<Transaction<'_>> {
+        Ok(client
+            .build_transaction()
+            .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+            .start()
+            .await?)
+    }
+
     // The first allocator wins even when two nodes create the same room.
     // Read its settings identity and live owner in the same snapshot as its layout.
     pub async fn allocation(
@@ -116,7 +128,7 @@ impl Cluster {
         create: Option<(&str, crate::seats::Layout)>,
     ) -> Result<Option<Allocation>> {
         self.run(async |client| {
-            let tx = client.transaction().await?;
+            let tx = Self::admission(client).await?;
             if let Some((build, layout)) = create {
                 let count = tx
                     .execute(
@@ -196,7 +208,7 @@ impl Cluster {
 
     pub async fn claim(&self, room: &str, build: &str) -> Result<Option<Lease>> {
         self.run(async |client| {
-            let tx = client.transaction().await?;
+            let tx = Self::admission(client).await?;
             tx.execute(
                 "INSERT INTO egs_rooms (room_id, build_hash, owner) VALUES ($1, $2, $3)
                  ON CONFLICT (room_id) DO NOTHING",
@@ -449,4 +461,52 @@ async fn validate(tx: &Transaction<'_>, room: &str, restore: bool) -> Result<Val
         "inconsistent room snapshot, event log or settlement"
     );
     Ok(row.try_get(1)?)
+}
+
+// Exercise a nondefault PostgreSQL setting on these two private clients only.
+// A competing allocator must see the first layout and a competing claimant
+// must lose its lease without turning either conflict into a storage error.
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires EGS_TEST_DATABASE_URL"]
+async fn concurrent_admission_ignores_repeatable_read_session_defaults() -> Result<()> {
+    let url = std::env::var("EGS_TEST_DATABASE_URL")?;
+    let a = Cluster::connect(&url, "left").await?;
+    let b = Cluster::connect(&url, "right").await?;
+    for node in [&a, &b] {
+        node.run(async |client| {
+            client
+                .batch_execute("SET default_transaction_isolation = 'repeatable read'")
+                .await?;
+            Ok(())
+        })
+        .await?;
+    }
+    let id = format!("test-{:032x}", rand::random::<u128>());
+    let layout = |count| crate::seats::Layout {
+        player_count: count,
+        min_players: 2,
+        team_count: 0,
+    };
+    let (one, two) = tokio::try_join!(
+        a.layout(&id, Some(("rules", layout(6)))),
+        b.layout(&id, Some(("rules", layout(8))))
+    )?;
+    assert!(one == Some(layout(6)) || one == Some(layout(8)));
+    assert_eq!(one, two);
+    let (left, right) = tokio::try_join!(a.claim(&id, "rules"), b.claim(&id, "rules"))?;
+    assert_ne!(left.is_some(), right.is_some());
+    let (owner, other) = if left.is_some() { (&a, &b) } else { (&b, &a) };
+    assert!(other.release(&id, 1).await.is_err());
+    owner.release(&id, 1).await?;
+    a.run(async |client| {
+        assert_eq!(
+            client
+                .execute("DELETE FROM egs_rooms WHERE room_id=$1", &[&id])
+                .await?,
+            1
+        );
+        Ok(())
+    })
+    .await
 }

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/deploy/party-capacity.mjs",
+      "originRole": "First-party Egret Game Server loopback party load rehearsal and JSON percentile report. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/capacity_tests.rs",
+      "originRole": "First-party Egret Game Server lobby capacity and durable receipt regression tests. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/limits.rs",
+      "originRole": "First-party Egret Game Server limits for active rooms, parties, sessions and receipts in the lobby example. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/cluster/discovery.rs",
+      "originRole": "First-party Egret Game Server bounded PostgreSQL registration for local game processes. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/capacity.rs",
+      "originRole": "First-party Egret Game Server authenticated node health counters and draining controls. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/discovery.rs",
+      "originRole": "First-party Egret Game Server signed loopback peer discovery and connection proof. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/fleet/node.rs",
+      "originRole": "First-party Egret Game Server local worker lifecycle and bounded loopback HTTP transport. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/fleet/scheduler.rs",
+      "originRole": "First-party Egret Game Server room reservations, admission estimates and local resizing policy. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway/fleet.rs",
+      "originRole": "First-party Egret Game Server local game process supervisor, credential routing and operator CLI. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/fleet.test.mjs",
+      "originRole": "First-party Egret Game Server local routing, reservation, recovery and scaling regressions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/lobby-capacity.test.mjs",
+      "originRole": "First-party Egret Game Server multi-lobby admission, round turnover and session reuse regressions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/node-capacity.test.mjs",
+      "originRole": "First-party Egret Game Server authenticated metrics, local discovery, slow storage and process failure regressions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/capacity.mjs",
+      "originRole": "First-party Egret Game Server read-only capacity summary and validation for Wing and agents. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

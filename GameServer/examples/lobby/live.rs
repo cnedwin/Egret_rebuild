@@ -37,7 +37,7 @@ impl Drop for Live {
 }
 
 impl Live {
-    pub(super) fn start(config: Config) -> Self {
+    pub(super) fn start(config: Config, slots: usize) -> Self {
         let routes = Routes::default();
         let targets = routes.clone();
         let (state, connected) = watch::channel(false);
@@ -51,7 +51,7 @@ impl Live {
         Self {
             routes,
             connected,
-            slots: Arc::new(Semaphore::new(128)),
+            slots: Arc::new(Semaphore::new(slots)),
             worker,
         }
     }
@@ -177,6 +177,10 @@ async fn stream(lobby: &Lobby, socket: &mut WebSocket) -> Result<(), Status> {
         .subscribe(key)
         .await
         .ok_or(Status::SERVICE_UNAVAILABLE)?;
+    // Session rotation on another process may race the listener handshake.
+    if lobby.check_session(&session).await? != player {
+        return Err(Status::UNAUTHORIZED);
+    }
     send(socket, "ready").await?;
     let mut tick = interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);

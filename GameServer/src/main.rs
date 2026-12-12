@@ -110,6 +110,12 @@ enum Command {
     Dev(gateway::Listen),
     /// Serve a configured game. Issue tickets through the admin endpoint.
     Serve(gateway::Listen),
+    /// Start a loopback router and a bounded group of local game processes.
+    Fleet(gateway::fleet::Options),
+    /// Read current room and connection headroom from a local fleet.
+    Capacity(gateway::fleet::Target),
+    /// Set a local fleet's desired size. Occupied nodes drain first.
+    Scale(gateway::fleet::Scale),
     /// Simulate matches using only the players' views.
     Test {
         #[command(flatten)]
@@ -166,6 +172,11 @@ fn parse_patch(text: &str) -> Result<Value> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    match &cli.command {
+        Command::Capacity(target) => return target.call(None).await,
+        Command::Scale(scale) => return scale.target.call(Some(scale.nodes)).await,
+        _ => {}
+    }
     let root = cli
         .project
         .unwrap_or_else(|| {
@@ -233,6 +244,11 @@ async fn main() -> Result<()> {
             project::create(&root, &rules, &directory, source, room).await?
         }
         Command::Build { output } => project::build(&root, &rules, &output).await?,
+        Command::Capacity(_) | Command::Scale(_) => unreachable!(),
+        Command::Fleet(options) => {
+            drop(rules);
+            return gateway::fleet::run(root, options).await;
+        }
         Command::Dev(args) => return gateway::serve(&root, rules, args, true).await,
         Command::Serve(args) => return gateway::serve(&root, rules, args, false).await,
         Command::Test {

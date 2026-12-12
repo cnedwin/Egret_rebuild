@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Admission binds every socket to one signed seat before locating the room.
+mod capacity;
 mod credentials;
+mod discovery;
+pub mod fleet;
 mod layouts;
 use crate::layout::{LEGACY, Layout};
 
@@ -57,6 +60,9 @@ pub struct Listen {
     node_id: String,
     #[arg(long)]
     peer: Vec<String>,
+    /// Discover signed peers on this IPv4 loopback host using PostgreSQL.
+    #[arg(long)]
+    discover: bool,
     /// Limit shared processes for bundled pure rules. Zero isolates every room.
     #[arg(long)]
     rule_workers: Option<usize>,
@@ -74,6 +80,7 @@ pub struct Listen {
 }
 
 struct Gateway {
+    managed: bool,
     rule_workers: usize,
     hub: Arc<Hub>,
     port: u16,
@@ -82,6 +89,8 @@ struct Gateway {
     node: String,
     peers: HashMap<String, String>,
     capacity: Arc<Semaphore>,
+    rejected: std::sync::atomic::AtomicU64,
+    discovery: Option<discovery::Directory>,
     assets: std::collections::BTreeMap<String, Bytes>,
     policy: String,
     layout: Option<Layout>,
@@ -163,16 +172,21 @@ async fn admin_body<T: serde::de::DeserializeOwned>(
     app: &Gateway,
     request: Request,
 ) -> Result<T, StatusCode> {
-    let actual = bearer(request.headers())?;
-    let expected = app.admin.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
-    if !app.credentials(None).admin_matches(expected, actual) {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
+    authorize(app, request.headers())?;
     let bytes = timeout(DEADLINE, to_bytes(request.into_body(), 1024))
         .await
         .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)
+}
+
+fn authorize(app: &Gateway, headers: &HeaderMap) -> Result<(), StatusCode> {
+    let actual = bearer(headers)?;
+    let expected = app.admin.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
+    if !app.credentials(None).admin_matches(expected, actual) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(())
 }
 
 async fn create(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
@@ -208,10 +222,14 @@ async fn grant(State(app): State<Shared>, request: Request) -> Result<Json<Value
         return Err(StatusCode::BAD_REQUEST);
     }
     let layout = app.reserve(&room_id, room).await?;
-    app.credentials(layout)
+    let mut grant = app
+        .credentials(layout)
         .grant(&room_id, &seat, now_seconds())
-        .map(Json)
-        .ok_or(StatusCode::BAD_REQUEST)
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    if app.managed {
+        grant["managedLayout"] = json!(layout);
+    }
+    Ok(Json(grant))
 }
 
 async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
@@ -248,16 +266,25 @@ async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Va
     if !admission.available {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    app.admit_room(id).await?;
     Ok(Json(ticket))
 }
 
+const DEFAULT_POLICY: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
 async fn asset(State(app): State<Shared>, uri: Uri) -> Response {
+    asset_response(&app.assets, &app.policy, uri)
+}
+fn asset_response(
+    assets: &std::collections::BTreeMap<String, Bytes>,
+    policy: &str,
+    uri: Uri,
+) -> Response {
     let path = if uri.path() == "/" {
         "play/index.html"
     } else {
         uri.path().trim_start_matches('/')
     };
-    let Some(bytes) = app.assets.get(path) else {
+    let Some(bytes) = assets.get(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mime = if path.ends_with(".mjs") {
@@ -273,14 +300,14 @@ async fn asset(State(app): State<Shared>, uri: Uri) -> Response {
             (header::CACHE_CONTROL, "no-store"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::REFERRER_POLICY, "no-referrer"),
-            (header::CONTENT_SECURITY_POLICY, app.policy.as_str()),
+            (header::CONTENT_SECURITY_POLICY, policy),
         ],
         bytes.clone(),
     )
         .into_response()
 }
 
-async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+fn same_origin(headers: &HeaderMap) -> bool {
     if let Some(origin) = headers.get(header::ORIGIN) {
         let host = headers
             .get(header::HOST)
@@ -291,22 +318,48 @@ async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpg
                 .iter()
                 .any(|p| origin == format!("{p}://{host}").as_str())
         {
-            return StatusCode::FORBIDDEN.into_response();
+            return false;
         }
     }
+    true
+}
+async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if !same_origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let Ok(permit) = app.capacity.clone().try_acquire_owned() else {
+        app.rejected();
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let forwarded = headers.contains_key("x-egs-forwarded");
-    ws.max_frame_size(CAP)
-        .max_message_size(CAP)
-        .on_upgrade(move |mut socket| async move {
-            let _permit = permit;
-            if let Err(code) = session(&app, &mut socket, forwarded).await {
-                let _ = send(&mut socket, error(code)).await;
-            }
-            let _ = timeout(DEADLINE, socket.close()).await;
-        })
+    let proof = app.relay_proof(&headers);
+    let local_proof = if app.managed {
+        headers
+            .get(header::SEC_WEBSOCKET_KEY)
+            .map(|key| fleet::proof(app.admin.as_deref().unwrap(), key))
+    } else {
+        None
+    };
+    let mut response =
+        ws.max_frame_size(CAP)
+            .max_message_size(CAP)
+            .on_upgrade(move |mut socket| async move {
+                let _permit = permit;
+                if let Err(code) = session(&app, &mut socket, forwarded).await {
+                    if code == "ROOM_UNAVAILABLE" {
+                        app.rejected();
+                    }
+                    let _ = send(&mut socket, error(code)).await;
+                }
+                let _ = timeout(DEADLINE, socket.close()).await;
+            });
+    if let Some(tag) = local_proof {
+        response.headers_mut().insert("x-egs-local", tag);
+    }
+    if let Some(tag) = proof {
+        response.headers_mut().insert("x-egs-proof", tag);
+    }
+    response
 }
 
 #[derive(Deserialize)]
@@ -359,10 +412,14 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
             if forwarded {
                 return Err("ROOM_UNAVAILABLE");
             }
-            let target = app.peers.get(node).ok_or("ROOM_UNAVAILABLE")?;
-            return relay(ws, target, text.to_string())
-                .await
-                .map_err(|_| "ROOM_UNAVAILABLE");
+            let (target, proof) = app.target(&owner).ok_or("ROOM_UNAVAILABLE")?;
+            return match proof {
+                None => relay(ws, &target, text.to_string(), true).await,
+                Some(proof) => {
+                    relay_checked(ws, &target, text.to_string(), true, Some(proof), None).await
+                }
+            }
+            .map_err(|_| "ROOM_UNAVAILABLE");
         }
     }
     // The original owner may have released its lease after admission.
@@ -435,20 +492,48 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     result
 }
 
-// A peer address comes only from the operator's map. The owner authenticates
+// Explicit peers take precedence over signed local discoveries. The owner authenticates
 // the original join again. No peer is allowed to forward a second time.
-async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
+pub(crate) async fn relay(
+    ws: &mut WebSocket,
+    target: &str,
+    join: String,
+    forwarded: bool,
+) -> Result<()> {
+    relay_checked(ws, target, join, forwarded, None, None).await
+}
+
+async fn relay_checked(
+    ws: &mut WebSocket,
+    target: &str,
+    join: String,
+    forwarded: bool,
+    proof: Option<discovery::Proof<'_>>,
+    managed_key: Option<&str>,
+) -> Result<()> {
     let mut req = format!("ws://{target}/v1/socket").into_client_request()?;
-    req.headers_mut().insert("x-egs-forwarded", "1".parse()?);
+    if forwarded {
+        req.headers_mut().insert("x-egs-forwarded", "1".parse()?);
+    }
+    let key = req.headers()[header::SEC_WEBSOCKET_KEY].clone();
     let limits = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
         .max_message_size(Some(crate::wire::VIEW_LIMIT))
         .max_frame_size(Some(crate::wire::VIEW_LIMIT));
-    let (mut peer, _) = timeout(
+    let (mut peer, response) = timeout(
         DEADLINE,
         // Relay commands immediately, even when a previous frame is still unacknowledged.
         tokio_tungstenite::connect_async_with_config(req, Some(limits), true),
     )
     .await??;
+    if let Some(proof) = proof {
+        proof.check(&key, response.headers())?;
+    }
+    if let Some(local_key) = managed_key {
+        ensure!(
+            response.headers().get("x-egs-local") == Some(&fleet::proof(local_key, &key)),
+            "Local node changed"
+        );
+    }
     timeout(DEADLINE, peer.send(Peer::Text(join.into()))).await??;
     loop {
         tokio::select! {
@@ -497,6 +582,10 @@ async fn accepted_game_sockets_disable_nagle_before_the_first_view() -> Result<(
 
 pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Result<()> {
     ensure!(!dev || args.bind.is_loopback(), "dev must use loopback");
+    ensure!(
+        !args.discover || (!dev && args.bind == std::net::Ipv4Addr::LOCALHOST),
+        "--discover requires serve on 127.0.0.1"
+    );
     ensure!(
         valid_id(&args.node_id) && valid_id(&args.room_id),
         "Invalid identifier"
@@ -612,9 +701,23 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         rules,
         database,
         recordings: args.record_dir,
-        actors: Mutex::new(HashMap::new()),
+        actors: Mutex::default(),
     });
+    let managed = std::env::var("EGS_MANAGED_CHILD").as_deref() == Ok("1");
+    let (parent, disconnected) = tokio::sync::oneshot::channel();
+    if managed {
+        ensure!(
+            !dev && args.bind == std::net::Ipv4Addr::LOCALHOST,
+            "Invalid managed child"
+        );
+        // The parent alone owns the input pipe. Its disappearance also stops children on Windows.
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            let _ = parent.send(());
+        });
+    }
     let app = Arc::new(Gateway {
+        managed,
         rule_workers,
         hub,
         port,
@@ -622,12 +725,17 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         admin,
         node: args.node_id,
         peers,
-        capacity: Arc::new(Semaphore::new(512)),
+        capacity: Arc::new(Semaphore::new(capacity::SOCKET_LIMIT)),
+        rejected: Default::default(),
+        discovery: args.discover.then(discovery::Directory::default),
         policy,
         layout,
         rooms: Mutex::default(),
         assets,
     });
+    if args.discover {
+        app.start_discovery().await?;
+    }
     if dev {
         if layout.is_some() {
             let stored = app
@@ -656,6 +764,8 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         );
     }
     let router = Router::new()
+        .route("/v1/admin/capacity", get(capacity::read))
+        .route("/v1/admin/drain", post(capacity::drain))
         .route("/v1/rooms", post(create))
         .route("/v1/grants", post(grant))
         .route("/v1/session", post(exchange))
@@ -664,6 +774,11 @@ pub async fn serve(root: &Path, mut rules: Rules, args: Listen, dev: bool) -> Re
         .route("/v1/socket", get(upgrade))
         .fallback(get(asset))
         .with_state(app);
-    axum::serve(game_listener(listener), router).await?;
+    // Return through main on EOF so the runtime drops room tasks, workers and
+    // their private rule snapshot even when the supervisor crashed.
+    tokio::select! {
+        result = axum::serve(game_listener(listener), router) => result?,
+        _ = disconnected, if managed => {}
+    }
     Ok(())
 }

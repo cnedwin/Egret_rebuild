@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Run a local EGS fleet and rehearse 100 party rooms",
+    "body": "Start game processes with egs fleet. Inspect headroom in the CLI, Wing or an agent, route new rooms by load and drain nodes before stopping them. The example lobby reclaims completed rooms. The optional PostgreSQL rehearsal measures admissions, spectating, reconnects and receipts over successive waves."
+  },
+  "zh": {
+    "title": "在本机管理 EGS 节点并演练 100 个派对房间",
+    "body": "通过 egs fleet 启动游戏进程，在 CLI、Wing 或 Agent 中查看余量。新房按负载分配，节点在退出前先排空。示例大厅会回收已确认完局的房间。可选的 PostgreSQL 压测覆盖连续换局、入场、观战、重连和回执延迟。"
+  }
+}

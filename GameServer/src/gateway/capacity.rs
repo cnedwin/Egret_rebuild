@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Operator-only node metrics. Room identifiers and player data stay private.
+use super::*;
+use std::sync::atomic::Ordering;
+
+pub(super) const SOCKET_LIMIT: usize = 512;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Drain {
+    draining: bool,
+}
+
+pub(super) async fn read(
+    State(app): State<Shared>,
+    request: Request,
+) -> Result<Json<Value>, StatusCode> {
+    authorize(&app, request.headers())?;
+    if request.uri().query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    timeout(DEADLINE, to_bytes(request.into_body(), 0))
+        .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(app.sample(None).await)
+}
+
+pub(super) async fn drain(
+    State(app): State<Shared>,
+    request: Request,
+) -> Result<Json<Value>, StatusCode> {
+    if request.uri().query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let Drain { draining } = admin_body(&app, request).await?;
+    Ok(app.sample(Some(draining)).await)
+}
+
+impl Gateway {
+    pub(super) fn rejected(&self) {
+        self.rejected.fetch_add(1, Ordering::Relaxed);
+    }
+
+    // Reservations and grants stay usable for live rooms during drain,
+    // including a room on another owner. Hub::enter enforces the final limit.
+    pub(super) async fn admit_room(&self, id: &str) -> Result<(), StatusCode> {
+        if self.hub.admits(id).await {
+            return Ok(());
+        }
+        if let Some(db) = &self.hub.database
+            && let Ok(Some(owner)) = db.owner(id).await
+            && self.target(&owner).is_some()
+        {
+            return Ok(());
+        }
+        self.rejected();
+        Err(StatusCode::SERVICE_UNAVAILABLE)
+    }
+
+    async fn sample(&self, drain: Option<bool>) -> Json<Value> {
+        let (draining, rooms, queued, routes) = self.hub.capacity(drain, self.managed).await;
+        let free = self.capacity.available_permits();
+        let load = self.hub.rules.load_sample();
+        let mut sample = json!({
+            "version":1,"nodeId":self.node,"game":self.hub.settings.game,"buildHash":self.hub.settings.id(),"port":self.port,
+            "draining":draining,"activeRooms":rooms,"roomLimit":room::ROOM_LIMIT,
+            "availableRooms":if draining || free == 0 {0} else {room::ROOM_LIMIT - rooms},
+            "connections":SOCKET_LIMIT - free,"connectionLimit":SOCKET_LIMIT,"availableConnections":free,
+            "queuedMessages":queued,"rejected":self.rejected.load(Ordering::Relaxed),
+            "ruleWorkers":self.rule_workers,"rulesBusy":load.busy,"rulesQueued":load.queued,
+            "ruleCalls":load.calls,"ruleFailures":load.failures,
+            "ruleLatencyUs":load.total_us.checked_div(load.calls).unwrap_or(0),"ruleMaxLatencyUs":load.max_us,
+        });
+        if let Some(routes) = routes {
+            sample["managedRoutes"] = json!(routes);
+        }
+        if let Some(layout) = self.layout {
+            sample["room"] = json!(layout);
+        }
+        if let Some(discovery) = &self.discovery {
+            sample["peers"] = discovery.peers(self);
+        }
+        Json(sample)
+    }
+}
