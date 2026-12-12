@@ -61,6 +61,26 @@ test('template settings, simulations, recordings and seat hashes agree', { timeo
   }
 });
 
+test('quest refuses teams before reserving an ID and fills empty seats with deterministic bots',async t=>{
+  const host = await startService(t,'quest',key(),{},options);
+  const roomId = randomUUID();
+  await post(host,'grants',{roomId,room:layout,seat:'p1'},400);
+  await post(host,'rooms',{roomId,room:layout},400);
+  const created = await post(host,'rooms',{roomId,room:{playerCount:12,minPlayers:2}});
+  const run = {...created,url:host.url};
+  const first = await connect(t,run,'p1');
+  const last = await connect(t,run,'p12');
+  const spectator = await connect(t,run,'spectator');
+  assert.ok((await first.send(request(first,'start'))).accepted);
+  await last.until(f=>f.view.phase==='playing');
+  assert.equal(last.current.view.bots.length,10);
+  assert.deepEqual(last.current.view.choices,[]);
+  assert.ok((await first.send(request(first,'choose',{choice:0}))).accepted);
+  await last.until(f=>f.view.round>=3);
+  assert.equal(last.current.view.scores.p2,4);
+  assert.deepEqual(spectator.current.view.choices,[]);
+});
+
 test('one deployment isolates room sizes and pins the first valid allocation', { timeout: 25000 }, async t => {
   const secret = key();
   const host = await startService(t, game, secret, {}, options);

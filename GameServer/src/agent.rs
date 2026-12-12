@@ -20,6 +20,7 @@ fn assertions(kind: Kind) -> &'static [&'static str] {
             "questionTimeout",
             "twoWinners",
         ],
+        Kind::Quest => &["privateChoices", "sampledMoves", "boundedTurns"],
         Kind::Dribble => &["spectatorReadOnly", "fixedStep50Ms", "teamFinish"],
         Kind::Firefly => &[
             "spectatorReadOnly",
@@ -48,6 +49,13 @@ fn parameters(kind: Kind) -> Value {
             "maxStep":{"type":"integer","minimum":2,"maximum":4,"default":3},
             "noRepeat":{"type":"boolean","default":false},
             "misere":{"type":"boolean","default":false}
+        }),
+        Kind::Quest => json!({
+        "targetScore":{"type":"integer","minimum":1,"maximum":100,"default":7},
+        "turnLimit":{"type":"integer","minimum":2,"maximum":128,"default":12},
+        "playerCount":{"type":"integer","minimum":2,"maximum":16},
+        "minPlayers":{"type":"integer","minimum":2,"maximum":16},
+        "teamCount":{"type":"integer","minimum":0,"maximum":0}
         }),
         Kind::Dribble => json!({}),
     }
@@ -87,6 +95,12 @@ fn validate(config: &Value, schema: &Value) -> Result<Value> {
             effective["teamCount"] = layout.team_count.into();
         }
     }
+    if schema.get("turnLimit").is_some()
+        && let Some(layout) = crate::layout::Layout::parse("quest", config)?
+    {
+        effective["minPlayers"] = layout.min_players.into();
+        effective["teamCount"] = 0.into();
+    }
     Ok(effective)
 }
 
@@ -116,6 +130,19 @@ fn public_contract(profile: &Profile, layout: Option<crate::layout::Layout>) -> 
                 "choices"
             ]);
             contract["playerOnly"] = json!(["lastChoice"]);
+        }
+        Kind::Quest => {
+            contract["actions"]["choose"] = json!({"seat":"turn","choicesFrom":"view.choices[].choice","payload":{"choice":{"type":"integer","minimum":0,"maximum":3}}});
+            contract["gameView"] = json!([
+                "title",
+                "scene",
+                "round",
+                "turn",
+                "scores",
+                "targetScore",
+                "turnLimit"
+            ]);
+            contract["playerOnly"] = json!(["energy", "choices"]);
         }
         Kind::Dribble => {
             let axis = json!({"type":"integer","minimum":-1,"maximum":1});
@@ -208,7 +235,12 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
         } else {
             "noRepeat"
         };
-        let example = json!({(flag): effective[flag] == false}).to_string();
+        let example = if profile.kind == Kind::Quest {
+            json!({"targetScore":if effective["targetScore"]==8{7}else{8}})
+        } else {
+            json!({(flag): effective[flag] == false})
+        }
+        .to_string();
         commands["plan"] = json!(["egs", "plan", "--patch", example]);
         if can_fork {
             commands["fork"] = json!([
@@ -256,7 +288,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             "scene":"joinGameRoom","nativeTransport":"createNativeGameTransport","wing":"wing_egs_check",
             "events":["RoomEvent.CHANGE","RoomEvent.STATE_CHANGE","RoomEvent.RECEIPT","RoomEvent.ERROR"],
             "eventData":"event.payload","command":"GameRoom.sendCommand","retry":"GameRoom.retryCommand",
-            "rules":["GameRules.step","GameRules.view"],
+            "rules":if profile.kind==Kind::Quest{json!(["evaluateQuest"])}else{json!(["GameRules.step","GameRules.view"])},
             "conventions":["Read the first snapshot on join.","Render only the seat view.",
                 "Send only actions in the current view.","Retry the original command ID after an ambiguous receipt.",
                 "Dispose the room and client when the scene closes."]
@@ -531,6 +563,7 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
         Kind::Firefly => probe_firefly(rules, &proposed, &effective)
             .await
             .map_err(check_error)?,
+        Kind::Quest => {}
         Kind::Dribble => unreachable!("No editable parameters"),
     }
     let check = replay::simulate(rules, &proposed, 2, None)

@@ -7,7 +7,7 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
 // Login summaries omit the game name. The grant identifies its template.
 const seatName = (seat, game) => seat === 'p1' || seat === 'p2' || seat === 'spectator'
-  || ((game === undefined || game === 'buzzer') && typeof seat === 'string' && /^p(?:[3-9]|1[0-6])$/.test(seat));
+  || ((game === undefined || game === 'buzzer' || game === 'quest') && typeof seat === 'string' && /^p(?:[3-9]|1[0-6])$/.test(seat));
 const deviceKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const deviceId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const expiry = value => Number.isSafeInteger(value) && value > 0;

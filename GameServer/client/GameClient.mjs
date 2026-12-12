@@ -79,7 +79,7 @@ function checkOutbound(data) {
 
 function validProjection({ seat, game, view }) {
   if (!object(view) || !text(seat) || !text(game)) return false;
-  if (['buzzer', 'dribble', 'firefly'].includes(game) && !ticketSeat(game, seat)) return false;
+  if (['buzzer', 'dribble', 'firefly', 'quest'].includes(game) && !ticketSeat(game, seat)) return false;
   if (view.seat !== undefined && seat !== view.seat) return false;
   if (view.game !== undefined && game !== view.game) return false;
   const turn = game === 'buzzer' ? view.round : game === 'dribble' ? view.tick : view.round ?? view.tick ?? 0;
@@ -100,11 +100,11 @@ function decode(data) {
   if (frame.type === 'view' && text(frame.matchId) && validProjection(frame)) return freezeFrame(frame);
 }
 
-// Numbered seats above p2 are admitted only by configurable quiz rooms.
+// Numbered seats above p2 are admitted only by configurable rooms.
 // The server verifies that the seat is allocated and within that room's actual capacity.
 function ticketSeat(game, seat) {
   return seat === 'spectator' || seat === 'p1' || seat === 'p2'
-    || (game === 'buzzer' && text(seat) && /^p(?:[3-9]|1[0-6])$/.test(seat));
+    || ((game === 'buzzer' || game === 'quest') && text(seat) && /^p(?:[3-9]|1[0-6])$/.test(seat));
 }
 
 const bearer = value => text(value) && /^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(value);

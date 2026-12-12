@@ -33,17 +33,44 @@ const planFailures = new Map([
   ['Proposed game failed the two-player scoring check', 'EGS_SCORING_FAILED']
 ]);
 
+// Both entry points reject common credential markers before creating a file or contacting an author.
+const sensitive = /[\0\r\n]|(?:ticket|grant|loginCode|token|secret|password|api[_-]?key)\s*[:=]|bearer\s|EGS_(?:SECRET|ADMIN_KEY|AUTHOR_[A-Z_]+|DATABASE_URL|LOBBY_[A-Z_]+)|(?:p(?:1[0-6]|[1-9])|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}|(?:gh[pousr]_|github_pat_|sk-)\w{10,}/i;
+
+export function creationSource(values) {
+  const keys = ['template', 'description', 'design', 'brief'].filter(key => Object.hasOwn(values, key));
+  if (keys.length > 1) return null;
+  const key = keys[0] ?? 'template';
+  if (key === 'template') return ['--template', values.template ?? 'buzzer'];
+  const value = values[key];
+  if (key === 'design') {
+    const source = typeof value === 'string' ? value : JSON.stringify(value);
+    if (Buffer.byteLength(source) > 4096) return null;
+    try {
+      const parsed = JSON.parse(source, (_, field) => {
+        if (typeof field === 'string' && sensitive.test(field)) throw new Error('Invalid design field');
+        return field;
+      });
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    } catch { return null; }
+    return ['--design', source];
+  }
+  const text = value.trim();
+  if (!text || text.startsWith('-') || Buffer.byteLength(value) > 2048 || sensitive.test(value)) return null;
+  return ['--' + key, text];
+}
+
 export class PlanFailure extends Error {}
 
 export async function runEgs({ binary, project }, args) {
   const env = localEnvironment();
-  if (args[0] === 'new' && args.includes('--description')) {
+  const source = args[0] === 'new' ? args[2] : undefined;
+  if (source === '--description' || source === '--brief') {
     for (const key of ['EGS_AUTHOR_URL', 'EGS_AUTHOR_MODEL', 'EGS_AUTHOR_KEY']) {
       if (process.env[key]) env[key] = process.env[key];
     }
   }
   try {
-    const { stdout } = await execute(binary, ['--project', project, ...args], { env, timeout: 30000 });
+    const { stdout } = await execute(binary, ['--project', project, ...args], { env, timeout: source === '--brief' ? 35000 : 30000 });
     return JSON.parse(stdout);
   } catch (error) {
     // Never forward child argv, prompts or full diagnostics into the health record.
@@ -78,7 +105,7 @@ export function verifyPublicBuild(deployment) {
       if (manifest.files[name] !== digest.sha256) throw new Error('Public hash mismatch in ' + name);
       const text = readFileSync(path, 'utf8');
       if (/sourceMappingURL\s*=|(?:p(?:1[0-6]|[1-9])|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}/.test(text)
-          || /(?:^|\/)rules\/|chooseBuzzerAction|lastChoices|botReadyMs|EGS_(?:SECRET|ADMIN_KEY|DATABASE_URL)/.test(text)) {
+          || /(?:^|\/)rules\/|chooseBuzzerAction|chooseQuestAction|questDesign|lastChoices|botReadyMs|EGS_(?:SECRET|ADMIN_KEY|DATABASE_URL)/.test(text)) {
         throw new Error('Private data marker in ' + name);
       }
       names.push(name);
@@ -91,11 +118,16 @@ export function verifyPublicBuild(deployment) {
 
 // Inspect received projections only. Never include a rejected field value in a diagnostic.
 function hasPrivateField({ seat, view }) {
+  if (view.game === 'quest' && (!Array.isArray(view.choices)
+      || (seat === 'spectator' ? view.energy !== null : !Number.isInteger(view.energy))
+      || ((view.turn !== seat || view.phase !== 'playing') && view.choices.length))) return true;
   const stack = [view];
   while (stack.length) {
     const object = stack.pop();
     for (const [key, value] of Object.entries(object)) {
       if (['seed', 'answer', 'lastChoices', 'botReadyMs', 'state', 'ticket', 'grant'].includes(key)
+          || (view.game === 'quest' && (['scenes', 'next', 'strategy'].includes(key)
+            || (object !== view && (key === 'choices' || (seat === 'spectator' && key === 'energy')))))
           || (key === 'lastChoice' && seat === 'spectator')) return true;
       if (value && typeof value === 'object') stack.push(value);
     }
@@ -121,6 +153,11 @@ async function exerciseSessions(options) {
     const before = guest.snapshot;
     const receipt = await owner.sendCommand('start');
     if (!receipt.accepted) throw new Error('Opening command was rejected');
+    if (game === 'quest') {
+      const choice = owner.snapshot.view.choices?.[0]?.choice;
+      if (!Number.isInteger(choice) || !owner.snapshot.view.actions.includes('choose')
+          || !(await owner.sendCommand('choose', { choice })).accepted) throw new Error('Quest choice was rejected');
+    }
     guest.disconnect();
     await guest.reconnect();
     for (let attempt = 0; attempt < 100 && observer.snapshot.view.phase === 'waiting'; attempt++) await wait(20);

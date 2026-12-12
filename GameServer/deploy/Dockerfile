@@ -3,6 +3,7 @@ FROM rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf324871604
 WORKDIR /src/GameServer
 COPY GameServer/Cargo.lock GameServer/Cargo.toml ./
 COPY GameServer/src/ src/
+COPY GameServer/rules/questDesign.ts rules/questDesign.ts
 COPY GameServer/authoring/ authoring/
 COPY GameServer/storage/schema.sql storage/schema.sql
 RUN cargo build --release --locked --bin egs

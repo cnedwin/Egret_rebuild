@@ -112,6 +112,19 @@ impl Endpoint {
         tokens: u16,
         timeout: Duration,
     ) -> Result<T> {
+        let content = self.content(prompt, input, tokens, timeout, 512).await?;
+        serde_json::from_str(&content)
+            .map_err(|_| anyhow::anyhow!("Model reply did not match the expected schema"))
+    }
+
+    async fn content(
+        &self,
+        prompt: &str,
+        input: &str,
+        tokens: u16,
+        timeout: Duration,
+        limit: usize,
+    ) -> Result<String> {
         let mut response = self
             .client
             .post(self.url.clone())
@@ -146,11 +159,10 @@ impl Endpoint {
             .as_str()
             .context("Missing model reply")?;
         ensure!(
-            content.len() <= 512,
+            content.len() <= limit,
             "Model content exceeds the byte budget"
         );
-        serde_json::from_str(content)
-            .map_err(|_| anyhow::anyhow!("Model reply did not match the expected schema"))
+        Ok(content.to_owned())
     }
 }
 
@@ -369,7 +381,47 @@ async fn select(description: &str, endpoint: Option<&Endpoint>) -> Result<Design
 
 pub fn preset(name: &str) -> Result<Design> {
     ensure!(crate::games::find(name).is_some(), "Unknown game template");
+    if name == "quest" {
+        return Ok(Design {
+            manifest: json!({"version":1,"game":"quest","config":{"playerCount":2,"targetScore":7,"turnLimit":12}}),
+            style: None,
+        });
+    }
     offline(name)?.design()
+}
+
+pub async fn compose(brief: &str) -> Result<Design> {
+    ensure!(
+        (1..=2048).contains(&brief.trim().len()) && brief.len() <= 2048,
+        "Provide a game brief up to 2048 bytes"
+    );
+    let endpoint = Endpoint::read(AUTHOR, |key| std::env::var(key).ok())?
+        .context("Configure an author model or pass --design")?;
+    #[cfg(not(feature = "model-http"))]
+    match endpoint {}
+    #[cfg(feature = "model-http")]
+    {
+        let mut prompt = String::from(
+            r#"Create a turn-based game as one JSON object. Use exactly these keys
+{"title":"海岛邮差","targetScore":7,"turnLimit":12,"energy":2,"palette":"ocean","strategy":"greedy","scenes":[{"name":"灯塔","moves":[{"label":"扬帆","energy":-2,"points":3,"next":1},{"label":"补给","energy":2,"points":1,"next":0}]},{"name":"礁湾","moves":[{"label":"送信","energy":0,"points":2,"next":0},{"label":"抄近道","energy":-1,"points":4,"next":1}]}]}
+Write original labels in the user's language, 1..24 characters. Use 1..8 uniquely named scenes, all reachable from index 0. Each scene offers 2..4 distinct moves. The acting player gains points (0..9) and changes their energy by -9..9 (capped at 9, negative balances forbidden). Include at least one nonnegative energy change per scene. next is a zero-based shared scene index. Initial energy 0..9, targetScore 1..100, turnLimit 2..128. Use ocean or ember for palette, greedy or reserve for strategy. Integers only. No code or extra keys."#,
+        );
+        for attempt in 0..3 {
+            let data = endpoint
+                .content(&prompt, brief, 1600, Duration::from_secs(10), 4096)
+                .await?;
+            match crate::quest::parse(&data) {
+                Ok(design) => return Ok(design),
+                Err(e) if attempt < 2 => {
+                    prompt.push_str(&format!(
+                        "\nGenerate a fresh complete object. Previous validation failed ({e})."
+                    ));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!()
+    }
 }
 
 pub async fn generate(description: &str) -> Result<Design> {

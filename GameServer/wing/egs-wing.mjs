@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { checkWingProject, runEgs, verifyPublicBuild } from './health.mjs';
+import { checkWingProject, creationSource, runEgs, verifyPublicBuild } from './health.mjs';
 import { createWingPreview } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
-  new <copy> [--template buzzer|dribble|firefly | --description <text>] [--players N] [--min-players M] [--teams 0|2]
+  new <copy> [--template buzzer|dribble|firefly|quest | --description <text> | --design <json> | --brief <text>] [--players N] [--min-players M] [--teams 0|2]
   preview [--record-dir <private-directory>] [--check] [--stdio]
   check [--record <private.egs>]
   compare <private.egs>
@@ -41,7 +41,7 @@ async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      egs: string, project: string, template: string, description: string, output: string,
+      egs: string, project: string, template: string, description: string, design: string, brief: string, output: string,
       players: string, 'min-players': string, teams: string,
       record: string, 'record-dir': string, check: flag, stdio: flag, help: flag
     }
@@ -53,7 +53,7 @@ async function main() {
   };
   const [command, path] = positionals;
   const accepted = {
-    new: ['template', 'description', 'players', 'min-players', 'teams'], preview: ['record-dir', 'check', 'stdio'],
+    new: ['template', 'description', 'design', 'brief', 'players', 'min-players', 'teams'], preview: ['record-dir', 'check', 'stdio'],
     check: ['record'], compare: [], build: ['output']
   };
   if (!Object.hasOwn(accepted, command)
@@ -63,8 +63,8 @@ async function main() {
   if (command === 'preview') return preview(options, values);
   let result;
   if (command === 'new') {
-    if (values.template && values.description) throw new Error(usage);
-    const game = values.description ? ['--description', values.description] : ['--template', values.template ?? 'buzzer'];
+    const game = creationSource(values);
+    if (!game) throw new Error(usage);
     for (const key of ['players', 'min-players', 'teams']) {
       if (values[key] === undefined) continue;
       if (!/^\d{1,2}$/.test(values[key])) throw new Error(usage);

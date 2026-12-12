@@ -30,6 +30,8 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/client/cloud-native.mjs', 'GameServer/client/cloud-native.d.mts',
     'GameServer/client/cloud.mjs', 'GameServer/client/cloud.d.mts', 'GameServer/examples/lobby/saves.rs',
     'GameServer/examples/lobby/saves/devices.rs', 'GameServer/tests/devices.test.mjs',
+    'GameServer/docs/quest.md', 'GameServer/docs/quest.zh-CN.md', 'GameServer/src/quest.rs',
+    'GameServer/rules/quest.ts', 'GameServer/rules/questDesign.ts', 'GameServer/rules/agents/quest.ts',
     'GameServer/docs/multiplayer.md', 'GameServer/docs/multiplayer.zh-CN.md',
     'GameServer/tests/multiplayer.test.mjs', 'GameServer/tests/lobby-multi.test.mjs',
     'GameServer/docs/player-services.md', 'GameServer/docs/player-services.zh-CN.md',

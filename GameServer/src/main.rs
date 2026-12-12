@@ -6,6 +6,7 @@ mod gateway;
 mod layout;
 mod model;
 mod project;
+mod quest;
 mod replay;
 mod room;
 mod runtime;
@@ -92,6 +93,12 @@ enum Command {
         /// Select a template with a short description, such as "firefly".
         #[arg(long)]
         description: Option<String>,
+        /// Generate a turn-based game from a JSON scene graph, offline.
+        #[arg(long, conflicts_with_all=["description","template","brief"])]
+        design: Option<String>,
+        /// Ask the configured author model for a validated scene graph.
+        #[arg(long, conflicts_with_all=["description","template"])]
+        brief: Option<String>,
     },
     /// Validate a project and emit a new deployment package.
     Build {
@@ -202,8 +209,24 @@ async fn main() -> Result<()> {
             directory,
             template,
             description,
+            design,
+            brief,
             room,
-        } => project::create(&root, &rules, &directory, template, description, room).await?,
+        } => {
+            let source = if let Some(data) = design {
+                quest::parse(&data)?
+            } else if let Some(prompt) = brief {
+                let mut config = json!({"playerCount":2});
+                room.apply(&mut config);
+                layout::Layout::parse("quest", &config)?;
+                model::compose(&prompt).await?
+            } else if let Some(text) = description {
+                model::generate(&text).await?
+            } else {
+                model::preset(template.as_deref().unwrap_or("buzzer"))?
+            };
+            project::create(&root, &rules, &directory, source, room).await?
+        }
         Command::Build { output } => project::build(&root, &rules, &output).await?,
         Command::Dev(args) => return gateway::serve(&root, rules, args, true).await,
         Command::Serve(args) => return gateway::serve(&root, rules, args, false).await,

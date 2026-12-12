@@ -234,20 +234,65 @@ pub async fn create(
     root: &Path,
     rules: &Rules,
     dir: &Path,
-    template: Option<String>,
-    description: Option<String>,
+    design: crate::model::Design,
     room: crate::layout::Options,
 ) -> Result<Value> {
-    let design = if let Some(text) = description {
-        crate::model::generate(&text).await?
-    } else {
-        crate::model::preset(template.as_deref().unwrap_or("buzzer"))?
-    };
     let mut game = design.manifest;
     room.apply(&mut game["config"]);
     let mut files = editable(root, rules, &game)?;
     if let Some(style) = &design.style {
-        customize(&mut files, &game["config"], style)?;
+        if game["game"] == "quest" {
+            let strategy = &style["strategy"];
+            let palette = &style["palette"];
+            let graph =
+                json!({"title":style["title"],"energy":style["energy"],"scenes":style["scenes"]});
+            replace(
+                &mut files,
+                "rules/questDesign.ts",
+                include_str!("../rules/questDesign.ts"),
+                format!(
+                    "// SPDX-License-Identifier: Apache-2.0\nexport const questDesign = {} as const;\n",
+                    serde_json::to_string_pretty(&graph)?
+                ),
+            )?;
+            replace(
+                &mut files,
+                "rules/agents/quest.ts",
+                r#"export const strategy: Strategy = "greedy";"#,
+                format!("export const strategy: Strategy = {strategy};"),
+            )?;
+            replace(
+                &mut files,
+                "play/board.mjs",
+                "export const questPalette = 'ocean';",
+                format!("export const questPalette = {palette};"),
+            )?;
+            let test = format!(
+                r#"// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import {{ test }} from 'node:test';
+import {{ evaluate }} from '../index.ts';
+import {{ strategy }} from '../agents/quest.ts';
+import {{ questPalette }} from '../../play/board.mjs';
+test('the opening turn matches the design and keeps the other player private', () => {{
+  const ctx = {{ seq:'1', nowMs:0, seed:42, config:{{}} }};
+  const init = evaluate({{ game:'quest', state:null, ctx, input:{{seat:'system',type:'init',payload:{{}}}} }});
+  const frame = evaluate({{ game:'quest', state:init.state, ctx:{{ ...ctx, seq:'2' }}, input:{{seat:'p1',type:'start',payload:{{}}}} }});
+  assert.equal(strategy, {strategy});
+  assert.equal(questPalette, {palette});
+  assert.equal(frame.views.p1.scene, {});
+  assert.equal(frame.views.p1.energy, {});
+  assert.ok(frame.views.p1.choices.length);
+  assert.deepEqual(frame.views.p2.choices, []);
+  assert.deepEqual(frame.views.spectator.choices, []);
+}});
+"#,
+                style["scenes"][0]["name"], style["energy"]
+            );
+            files.insert(GENERATED.into(), test.into());
+        } else {
+            customize(&mut files, &game["config"], style)?;
+        }
     }
     // Simulate the exact snapshot to be exported, including generated TypeScript.
     let scratch = tempfile::tempdir()?;
@@ -266,6 +311,17 @@ pub async fn create(
         result["room"] = json!(layout);
     }
     if let Some(style) = design.style {
+        if game["game"] == "quest" {
+            result["design"] = json!({"scenes":style["scenes"].as_array().unwrap().len(),"strategy":style["strategy"],"palette":style["palette"]});
+            result["writes"] = json!([
+                "game.json",
+                "play/board.mjs",
+                "rules/questDesign.ts",
+                "rules/agents/quest.ts",
+                GENERATED
+            ]);
+            return Ok(result);
+        }
         result["design"] = style;
         result["writes"] = json!([
             "game.json",

@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.2.0-beta.1** adds [custom game graphs](docs/quest.md) with authoring, validation, multiplayer preview and replay. The 0.1 developer preview is frozen at `c1a91eb4`. This source beta does not qualify unreviewed games for production.
+
 **Source preview 0.1.0.** Checks below cover the three bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. The later combined fault runs are described under M3. Section 10 still requires independent onboarding and human review of generated games before v1.0.
 
 | Stage | Question to answer | Design sections |

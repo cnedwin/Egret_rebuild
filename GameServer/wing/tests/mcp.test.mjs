@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { request } from 'node:http';
@@ -146,6 +146,57 @@ test('an agent creates a 12-seat party and forks a balanced team game for Wing',
   assert.deepEqual(teams.publicContract.room, { ...created.room, playerCount: 10, teamCount: 2 });
   assert.equal(teams.publicContract.players.length, 10);
   assert.equal((await session.call('inspect', game)).sourceId, original.sourceId);
+});
+
+test('quest creation keeps designs private through inspect, fork, live checks, replay and export', testOptions, async t => {
+  const root = workspace(t);
+  const session = start(t, root);
+  const game = { projectId: 'island' };
+  const design = {
+    title: 'Island Post', energy: 2, turnLimit: 12, targetScore: 7, palette: 'ocean', strategy: 'greedy',
+    scenes: [{ name: 'Port', moves: [
+      { label: 'Sail', energy: -1, points: 2, next: 0 }, { label: 'Rest', energy: 1, points: 1, next: 0 }
+    ] }]
+  };
+  const schema = (await session.list()).find(tool => tool.name === 'wing_egs_create').inputSchema.properties;
+  assert.ok(schema.template.enum.includes('quest'));
+  assert.equal(schema.design.properties.scenes.items.properties.moves.items.properties.next.maximum, 7);
+  assert.equal(schema.brief.maxLength, 2048);
+  for (const args of [
+    { design, template: 'quest' }, { design, brief: 'trip' }, { brief: 'trip', description: 'quiz' },
+    { brief: 'Bearer private' }, { brief: '航'.repeat(683) }, { brief: 'EGS_AUTHOR_KEY=value' },
+    { brief: 'p12.12.' + 'a'.repeat(32) + '.' + 'f'.repeat(64) },
+    { design: { ...design, title: 'token=private' } }, { design: { ...design, scenes: [] } },
+    { design: { ...design, scenes: [{ ...design.scenes[0], script: 'run' }] } }
+  ]) assert.equal((await session.call('create', { ...game, ...args }, false)).error, 'EGS_INVALID_ARGUMENT');
+  const unconfigured = await session.call('create', { ...game, brief: 'Create an island mail route' }, false);
+  assert.equal(unconfigured.error, 'EGS_OPERATION_FAILED');
+  assert.ok(!existsSync(join(root, game.projectId)));
+  const result = await session.call('create', { ...game, design, playerCount: 12, minPlayers: 2 });
+  assert.equal(result.game, 'quest');
+  assert.equal(result.design.scenes, 1);
+  assert.doesNotMatch(JSON.stringify(result), /Island Post|Sail/);
+  const before = await session.call('inspect', game);
+  assert.equal(before.publicContract.actions.choose.payload.choice.maximum, 3);
+  assert.equal(before.publicContract.players.at(-1), 'p12');
+  assert.equal(before.parameters.turnLimit.maximum, 128);
+  await session.call('plan', { ...game, patch: { turnLimit: 129 } }, false);
+  const patch = { turnLimit: 4, targetScore: 9 };
+  const plan = await session.call('plan', { ...game, patch });
+  assert.equal(plan.sourceId, before.sourceId);
+  const edited = { projectId: 'short' };
+  await session.call('fork', { ...game, patch, sourceId: plan.sourceId, newProjectId: edited.projectId });
+  assert.equal((await session.call('inspect', edited)).config.turnLimit, 4);
+  assert.equal((await session.call('inspect', game)).config.turnLimit, 12);
+  const check = await session.call('check', edited);
+  assert.deepEqual(check.sessions, { players: 12, spectators: 1, sameMatch: true, newConnection: true });
+  assert.equal((await session.call('compare', { ...edited, recordingId: check.recordingId })).matched, true);
+  assert.equal((await session.call('export', { ...edited, outputId: 'deploy' })).buildHash, check.buildHash);
+  assert.equal((await session.call('create', { projectId: 'builtin', template: 'quest' })).game, 'quest');
+  const cli = fileURLToPath(new URL('../egs-wing.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, '--egs', binary, 'new', join(root, 'cli'),
+    '--design', JSON.stringify(design), '--players', '4'], { stdio: 'pipe' });
+  assert.equal(JSON.parse(output).room.playerCount, 4);
 });
 
 test('Firefly Relay keeps parameter edits scoped to a new project', testOptions, async t => {

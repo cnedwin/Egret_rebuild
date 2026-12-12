@@ -5,6 +5,7 @@ pub enum Kind {
     Buzzer,
     Dribble,
     Firefly,
+    Quest,
 }
 
 pub struct Profile {
@@ -55,7 +56,16 @@ const FIREFLY: Profile = Profile {
     model: false,
 };
 
-const GAMES: &[Profile] = &[BUZZER, DRIBBLE, FIREFLY];
+const QUEST: Profile = Profile {
+    name: "quest",
+    kind: Kind::Quest,
+    tick_ms: 100,
+    counter: "round",
+    bots: &[],
+    actions: &[("start", 0), ("choose", 0)],
+    model: false,
+};
+const GAMES: &[Profile] = &[BUZZER, DRIBBLE, FIREFLY, QUEST];
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     GAMES.iter().map(|game| game.name)

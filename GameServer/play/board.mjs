@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+export const questPalette = 'ocean';
 export function hint(view) {
   if (view.phase === 'finished') {
     if (view.winner === 'team') return '配合成功！球已进入目标区';
@@ -10,6 +11,10 @@ export function hint(view) {
   }
   if (view.phase === 'waiting') {
     return view.actions.includes('start') ? '你是房主，准备好就开始吧' : '等待房主开始游戏';
+  }
+  if (view.game === 'quest') {
+    const supply = view.energy === null ? '观战中' : '体力 ' + view.energy + ' / 9';
+    return supply + (view.actions.includes('choose') ? ' · 请选择行动' : ' · 等待 ' + view.turn.slice(1) + ' 号玩家');
   }
   if (view.game === 'firefly') {
     if (view.actions.includes('light')) return '轮到你了，点按数量或按数字键 ' + view.choices.join('、');
@@ -148,6 +153,52 @@ const navy = 0x102954;
 const cyan = 0x65eddf;
 const gold = 0xffda58;
 
+// The route follows the highest score. The energy row belongs to the viewer.
+function quest(game) {
+  const ember = questPalette === 'ember';
+  const accent = ember ? 0xffaf64 : cyan;
+  const base = ember ? 0x401d3c : 0x0c284b;
+  game.sprite(g => {
+    g.beginRadialGradientFill(370, 300, 470, [
+      { offset: 0, color: ember ? 0x983833 : 0x136879 }, { offset: 1, color: base }
+    ]).drawRect(0, 0, 720, 360).endFill();
+    for (let i = 0; i < 48; i++) {
+      g.beginFill(0xffffff, 0.24 + (i % 4) / 10).drawCircle(i * 103 % 710, i * i * 37 % 144, 1 + i % 2).endFill();
+    }
+    g.beginFill(gold, 0.12).drawCircle(597, 85, 56).endFill()
+      .beginFill(gold).drawCircle(597, 85, 39).endFill();
+    for (let i = 0; i < 10; i++) {
+      const x = 83 * i;
+      g.beginFill(base, 0.47).moveTo(x - 115, 210).lineTo(x, 93 + i * 37 % 64)
+        .lineTo(x + 115, 210).endFill();
+    }
+    g.beginFill(base, 0.72).drawRect(0, 210, 720, 150).endFill();
+    for (let i = 0; i <= 24; i++) {
+      g.beginFill(accent, 0.6).drawCircle(72 + 24 * i, 245, i % 6 ? 2 : 6).endFill();
+    }
+  });
+  const marker = game.sprite(g => {
+    g.beginFill(accent).moveTo(-19, -9).lineTo(19, -9).lineTo(10, 1).lineTo(-10, 1).endFill()
+      .beginFill(0xffffff).moveTo(0, -14).lineTo(0, -43).lineTo(16, -14).endFill()
+      .beginFill(gold).moveTo(-4, -14).lineTo(-4, -34).lineTo(-16, -14).endFill();
+  });
+  marker.y = 245;
+  const label = size => game.text('', { x: 360, y: 107, size, color: 0xffffff, align: 'center', baseline: 'middle', bold: true });
+  const large = label(46);
+  const small = label(21);
+  const caption = game.text('', { x: 360, y: 305, size: 23, color: accent, align: 'center', baseline: 'middle', bold: true });
+  return view => {
+    const leader = Math.max(...Object.values(view.scores));
+    marker.x = 72 + 576 * Math.min(1, leader / view.targetScore);
+    const title = view.phase === 'finished' ? hint(view) : view.scene;
+    large.visible = Array.from(title).length <= 10;
+    small.visible = !large.visible;
+    (large.visible ? large : small).text = title;
+    caption.text = view.phase === 'waiting' ? '目标 ' + view.targetScore + ' 分' : '最高分 ' + leader +
+      (view.energy === null ? '' : '    ·    体力 ' + view.energy + ' / 9');
+  };
+}
+
 function quiz(game) {
   game.sprite(g => {
     g.beginRadialGradientFill(360, 180, 415, [
@@ -236,7 +287,7 @@ export async function createBoard(canvas, initial, onError) {
   const game = await play({
     canvas, width: 720, height: 360, background: navy, renderMode: 'on-demand', audio: false,
     setup(g) {
-      draw = initial.game === 'buzzer' ? quiz(g) : initial.game === 'firefly' ? relay(g, initial) : court(g, initial);
+      draw = initial.game === 'quest' ? quest(g) : initial.game === 'buzzer' ? quiz(g) : initial.game === 'firefly' ? relay(g, initial) : court(g, initial);
       draw(initial);
     },
     onError

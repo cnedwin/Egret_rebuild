@@ -30,7 +30,7 @@ export function hasMatchFields<S extends string>(
   value: Record<string, unknown>,
   seats: readonly S[],
 ): value is MatchState<S, string> & Record<string, unknown> {
-  return (value.game === "buzzer" || value.game === "dribble" || value.game === "firefly") &&
+  return (value.game === "buzzer" || value.game === "dribble" || value.game === "firefly" || value.game === "quest") &&
     (value.phase === "waiting" || value.phase === "playing" || value.phase === "finished") &&
     integer(value.nowMs, 0, Number.MAX_SAFE_INTEGER) &&
     Array.isArray(value.bots) && value.bots.length <= seats.length && value.bots.every(id => seats.includes(id)) &&

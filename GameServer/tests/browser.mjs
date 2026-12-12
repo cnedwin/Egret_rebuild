@@ -24,7 +24,7 @@ async function relay(one, two, watcher) {
   await one.keyboard.press('Digit2');
 }
 
-for (const game of ['buzzer', 'dribble', 'firefly']) {
+for (const game of ['buzzer', 'dribble', 'firefly', 'quest']) {
   test('two independent players and spectator in ' + game, { timeout: 45000 }, async t => {
     const run = await server(t, ['--game', game]);
     const browser = await chromium.launch({ executablePath:process.env.EGS_BROWSER, headless:true });
@@ -33,7 +33,7 @@ for (const game of ['buzzer', 'dribble', 'firefly']) {
       const [one, two, watcher] = await Promise.all(['p1','p2','spectator'].map(async seat => {
         const page = await browser.newPage({
           viewport:seat==='p2'?{width:390,height:844}:{width:1200,height:820},
-          hasTouch:game==='firefly' && seat==='p2'
+          hasTouch:(game==='firefly'||game==='quest') && seat==='p2'
         });
         page.on('pageerror',error => errors.push(error.message));
         page.on('console', ev => { if (ev.type()==='error') errors.push(ev.text().replace(/#ticket=\S+/g, '')); });
@@ -67,6 +67,18 @@ for (const game of ['buzzer', 'dribble', 'firefly']) {
           await one.click('[data-choice="'+choice+'"]');
           await watcher.waitForFunction(n=>document.querySelector('#players [data-player="p1"] b').textContent===String(n),n);
         }
+      }else if(game==='quest'){
+        assert.ok(await watcher.isHidden('#choices'));
+        await one.keyboard.press('KeyA');
+        await two.waitForSelector('#choices button:enabled');
+        await two.waitForSelector('#scene.egret canvas');
+        assert.match(await two.textContent('#question'),/礁湾/);
+        if (process.env.EGS_EVIDENCE) await two.screenshot({path:join(process.env.EGS_EVIDENCE,'quest.png'),fullPage:true});
+        await two.tap('[data-choice="1"]');
+        await one.click('[data-choice="0"]');
+        await two.tap('[data-choice="1"]');
+        await one.click('[data-choice="1"]');
+        await two.tap('[data-choice="0"]');
       }else if(game==='firefly'){
         await relay(one, two, watcher);
       }else{

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createGameClient, RoomEvent } from '../client/index.mjs';
-import { createBoard, createSteering, fireflyPalette, hint } from './board.mjs';
+import { createBoard, createSteering, fireflyPalette, questPalette, hint } from './board.mjs';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -34,6 +34,7 @@ const directions = {
   ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down',
   KeyA: 'left', KeyW: 'up', KeyD: 'right', KeyS: 'down'
 };
+const quest = game === 'quest';
 const quiz = game === 'buzzer';
 const relay = game === 'firefly';
 const lights = [...$('lights').children];
@@ -80,7 +81,18 @@ function updateActions(view) {
   const viewer = view.seat === 'spectator';
   $('start').hidden = !view.actions.includes('start');
   $('start').disabled = busy || !allowed('start');
-  $('choices').hidden = !quiz || !playing;
+  $('choices').hidden = quest ? !view.choices.length : !quiz || !playing;
+  if (quest) {
+    choices.forEach((button, i) => {
+      const option = view.choices.find(move => move.choice === i);
+      button.hidden = !option;
+      button.disabled = busy || !option || !allowed('choose');
+      setText(button.querySelector('span'), option?.label ?? '');
+      setText(button.querySelector('small'), option
+        ? String.fromCharCode(65 + i) + ' · +' + option.points + ' 分 · 体力 ' + (option.energy >= 0 ? '+' : '') + option.energy
+        : '');
+    });
+  }
   $('buzz').hidden = !quiz || !playing || viewer;
   $('buzz').disabled = busy || !allowed('buzz');
   $('pad').hidden = game !== 'dribble' || !playing || viewer;
@@ -145,7 +157,7 @@ function setupInput() {
   for (const button of lights) button.onclick = () => light(Number(button.dataset.count));
   $('start').onclick = () => command('start');
   $('buzz').onclick = () => command('buzz');
-  choices.forEach((button, choice) => { button.onclick = () => command('answer', { choice }); });
+  choices.forEach((button, choice) => { button.onclick = () => command(quest ? 'choose' : 'answer', { choice }); });
   for (const key of pad) {
     key.onpointerdown = event => {
       if (!allowed('move') || event.button !== 0) return;
@@ -167,6 +179,8 @@ function setupInput() {
     } else if (code === 'Space' && allowed('buzz') && event.target !== $('connection')) {
       event.preventDefault();
       if (!event.repeat) void command('buzz');
+    } else if (!event.repeat && allowed('choose') && /^Key[A-D]$/.test(code)) {
+      choices[code.charCodeAt(3) - 65].click();
     } else if (!event.repeat && allowed('answer') && /^Key[A-D]$/.test(code)) {
       void command('answer', { choice: code.charCodeAt(3) - 65 });
     }
@@ -184,17 +198,17 @@ function scoreboard(view) {
   for (const [seat, row] of participants) {
     const bot = view.bots.includes(seat);
     const won = view.winner === seat || (view.teams && view.winner === view.teams[seat]);
-    const active = !!won || view.holder === seat || view.turn === seat;
+    const active = !!won || (view.phase === 'playing' && (view.holder === seat || view.turn === seat));
     row.classList.toggle('current', view.seat === seat);
     row.classList.toggle('active', active);
     const icon = bot ? '#bot' : '#player';
     const image = row.querySelector('use');
     if (image.getAttribute('href') !== icon) image.setAttribute('href', icon);
     const description = bot ? '机器人' : seat === 'p1' ? '房主' : '玩家';
-    const current = won ? '冠军' : relay ? '轮到点亮' : '答题中';
+    const current = won ? '冠军' : quest ? '行动中' : relay ? '轮到点亮' : '答题中';
     const team = view.teams?.[seat];
     setText(row.querySelector('small'), (team ? team.slice(-1) + ' 队 · ' : '') + (active ? current : description));
-    if (quiz) setText(row.querySelector('b'), view.scores[seat]);
+    if (quiz || quest) setText(row.querySelector('b'), view.scores[seat]);
   }
 }
 
@@ -221,6 +235,11 @@ function render({ view, epoch, seq, serverNowMs }) {
       $('clock').classList.remove('urgent');
       setText($('clock'), '目标 ' + view.targetScore + ' 分');
     }
+  } else if (quest) {
+    setText($('round'), view.phase === 'waiting' ? '等待开局' : view.phase === 'finished' ? '本局结束' :
+      '第 ' + view.round + ' / ' + view.turnLimit + ' 回合');
+    setText($('clock'), '目标 ' + view.targetScore + ' 分');
+    setText($('question'), view.scene);
   } else if (relay) {
     const phase = view.phase === 'playing' ? '第 ' + view.round + ' 回合' : view.phase === 'waiting' ? '等待开局' : '本局结束';
     setText($('round'), phase);
@@ -264,19 +283,23 @@ function enter() {
   document.body.dataset.game = game;
   document.body.dataset.seat = seat;
   // JSON object order is not seat order (p10 may precede p2).
-  const seats = quiz ? Object.keys(view.scores).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) : ['p1', 'p2'];
+  const seats = quiz || quest ? Object.keys(view.scores).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) : ['p1', 'p2'];
   const quizTitle = view.teams ? (seats.length / 2) + 'v' + (seats.length / 2) + ' 抢答'
     : seats.length === 4 ? '四人抢答' : seats.length + ' 人抢答';
-  const title = quiz ? quizTitle : relay ? '萤火接力' : '协作运球';
+  const title = quest ? view.title : quiz ? quizTitle : relay ? '萤火接力' : '协作运球';
   document.title = title + ' · 白鹭联机试玩';
   $('title').textContent = title;
-  if (relay) {
+  if (quest) {
+    document.body.dataset.palette = questPalette;
+    $('intro').textContent = '轮流选择行动，先得 ' + view.targetScore + ' 分获胜。'
+      + view.turnLimit + ' 回合后按分数排名，同分时座次靠前者胜。';
+  } else if (relay) {
     document.body.dataset.palette = fireflyPalette;
     $('intro').textContent = '每回合点亮 1–' + view.maxStep + ' 只，点亮最后一只的人' + (view.misere ? '输。' : '赢。')
       + (view.noRepeat ? '不能与上一步同数，只剩一只时除外。' : '');
   } else $('intro').textContent = quiz ? '先抢答，再选答案。答对一题得一分。' : '两人合力，把球送到金色旗帜下。';
   if (view.teams) $('intro').textContent = '答对一题为本队加一分，先得 ' + view.targetScore + ' 分的队伍获胜。';
-  $('sideTitle').textContent = view.teams ? '队员得分' : quiz ? '本局得分' : relay ? '接力玩家' : '本局队友';
+  $('sideTitle').textContent = view.teams ? '队员得分' : quiz || quest ? '本局得分' : relay ? '接力玩家' : '本局队友';
   $('teams').hidden = !view.teams;
   $('players').classList.toggle('compact', seats.length > 4 || !!view.teams);
   $('role').textContent = seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家' + (seat === 'p1' ? ' · 房主' : '');
@@ -339,7 +362,7 @@ window.addEventListener('pagehide', event => {
 });
 window.addEventListener('pageshow', event => { if (event.persisted && room) void connect(); });
 
-if (ticket && roomId && (quiz || relay || game === 'dribble')) void connect();
+if (ticket && roomId && (quiz || relay || quest || game === 'dribble')) void connect();
 else {
   updateStatus('disconnected');
   $('connection').hidden = true;

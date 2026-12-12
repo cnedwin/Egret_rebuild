@@ -28,6 +28,20 @@ function room(game = 'buzzer', config = {}, seed = 42) {
   return { send, init: () => send(0, 'system', 'init'), start: () => send(0, 'p1', 'start') };
 }
 
+test('a quest opens with a legal move and advances without showing the other seats any options', () => {
+  const game = room('quest');
+  game.init();
+  const opening = game.start();
+  const { choice } = opening.views.p1.choices[0];
+  assert.deepEqual(opening.views.p2.choices, []);
+  assert.deepEqual(opening.views.spectator.choices, []);
+  game.send(1, 'p2', 'choose', { choice }, 'NOT_YOUR_TURN');
+  game.send(1, 'p1', 'choose', { choice:4 }, 'INVALID_INPUT');
+  const moved = game.send(1, 'p1', 'choose', { choice });
+  assert.equal(moved.views.p1.choices.length, 0);
+  assert.ok(moved.winner || moved.views.p2.choices.length > 0);
+});
+
 function solve(view) {
   const match = /^(\d+) \+ (\d+) = \?$/.exec(view.question);
   assert.ok(match);
