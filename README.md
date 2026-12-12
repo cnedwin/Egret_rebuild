@@ -52,7 +52,7 @@ Check [supported features and device results](knowledge-base/en/docs/rsdk-native
 | [Egret Engine 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | Adds touch handoff and replay, region streaming, layered animation, contact shadows and frame diagnostics. |
 | [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | All 12 built-in templates use Engine 7.2.4. Existing projects keep their selected engine. |
 | [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | Retires replaced atlas images safely during native label updates. |
-| [Egret Game Server 0.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1) | [Install the CLI and client](GameServer/release/README.md), create a game and run two matches. |
+| [Egret Game Server 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | [Install the CLI and client](GameServer/release/README.md), create a game and run two matches. |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | Project inspection and migration reports for Egret 5 Web 2D games. |
 
 The five products are versioned independently. [Changelog archive](knowledge-base/en/CHANGELOG.md) · [中文更新日志](knowledge-base/Cns/CHANGELOG.md) · [Earlier preview milestones](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)

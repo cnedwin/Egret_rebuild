@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -99,6 +99,7 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
     const pkg = join(directory, 'package');
     const manifest = json(pkg, 'package.json');
     assert.equal(manifest.version, version);
+    assert.equal(manifest.sourceCommit, commit);
     assert.equal(manifest.name, row.name);
     assert.equal(manifest.license, 'Apache-2.0');
     assert.equal(manifest.scripts, undefined);
@@ -111,7 +112,7 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
       assert.doesNotMatch(guide, /\]\((?!https?:|#)/);
     }
     if (row.name.endsWith('-client')) {
-      assert.deepEqual(manifest.dependencies, { '@egret/engine': '7.2.3' });
+      assert.deepEqual(manifest.dependencies, { '@egret/engine': json(repo, 'Wing/vendor/egret2d/package.json').version });
       assert.equal(manifest.bin, undefined);
       assert.deepEqual(Object.keys(manifest.exports), ['.', './native', './scene', './cloud', './cloud-native']);
       for (const [key, entry] of Object.entries(manifest.exports)) {
@@ -167,6 +168,31 @@ async function play(entry, cwd, env) {
   await assert.rejects(fetch(base + '/healthz', { signal: AbortSignal.timeout(2000) }), TypeError);
 }
 
+async function checkFleet(entry, cwd, env) {
+  const admin = { ...env, EGS_SECRET: randomBytes(32).toString('hex'), EGS_ADMIN_KEY: randomBytes(32).toString('hex') };
+  const child = spawn(entry, ['fleet', '--port', '0', '--game', 'buzzer', '--players', '12', '--nodes', '1', '--max-nodes', '2'],
+    { cwd, env: admin, stdio: ['ignore', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: child.stdout });
+  const exited = once(child, 'exit');
+  let health;
+  try {
+    const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(20000) });
+    const { port } = JSON.parse(line);
+    health = 'http://127.0.0.1:' + port + '/healthz';
+    const command = (...args) => JSON.parse(run(entry, [...args, '--port', String(port), '--json'], cwd,
+      { env: admin, timeout: 20000 }));
+    assert.equal(command('capacity').nodes.length, 1);
+    assert.equal(command('scale', '--nodes', '2').nodes.length, 2);
+    assert.equal(command('scale', '--nodes', '1').desiredNodes, 1);
+    assert.equal((await fetch(health, { signal: AbortSignal.timeout(5000) })).status, 200);
+  } finally {
+    lines.close();
+    child.kill('SIGTERM');
+    await exited;
+  }
+  await assert.rejects(fetch(health, { signal: AbortSignal.timeout(2000) }), TypeError);
+}
+
 test('a read-only npm CLI builds in the user cache and runs from an unrelated Rust workspace', {
   skip: process.env.EGS_TEST_RELEASE_CLI !== '1'
 }, async t => {
@@ -195,7 +221,10 @@ test('a read-only npm CLI builds in the user cache and runs from an unrelated Ru
     assert.equal(JSON.parse(cli(cwd, '--project', 'sample game', 'test', '--games', '2')).wins.team, 2);
     assert.equal(JSON.parse(cli(join(cwd, 'sample game'), 'inspect')).game, 'dribble');
     assert.equal(JSON.parse(cli(cwd, '--project=sample game', 'inspect')).game, 'dribble');
-    if (process.platform !== 'win32') await play(entry[0], cwd, env);
+    if (process.platform !== 'win32') {
+      await play(entry[0], cwd, env);
+      await checkFleet(entry[0], cwd, env);
+    }
     assert.deepEqual(readdirSync(cwd).sort(), [...before, 'cache', 'sample game'].sort());
     assert.equal(readdirSync(cache, { recursive: true }).filter(name => /(?:^|[\\/])egs(?:\.exe)?$/.test(name)).length, 1);
   } finally {

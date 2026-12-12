@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Game Server 0.4.2",
+    "body": "Run a local game fleet with capacity-aware room routing and optional automatic scaling. The example lobby releases active slots after verified matches. The CLI, Wing and agents share capacity diagnostics. The client uses Egret Engine 7.2.4 to match the bundled 2D runtime. Rebuild editable projects in new directories and keep existing matches on their original server."
+  },
+  "zh": {
+    "title": "白鹭游戏服务器 0.4.2",
+    "body": "本机节点池按容量分配房间，可选择自动扩缩。示例大厅核实完局后释放活跃名额。CLI、Wing 和 Agent 共用容量诊断。客户端依赖白鹭引擎 7.2.4，与内置 2D 运行时版本一致。升级时请用可编辑工程重新构建到新目录，已有对局继续使用原服务。"
+  }
+}

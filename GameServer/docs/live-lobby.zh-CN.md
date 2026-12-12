@@ -30,7 +30,7 @@ cargo run --locked --features model-http --example lobby
 - PostgreSQL 以每个游戏一行有容量上限的记录串行处理大厅变更，获得锁后再读取数据库时间，在写入和启动时清除过期记录。业务写入在各自事务内重新验证会话。调用网关时不持有大厅锁。即使提高入场限额，快照上限仍为 8 MiB。该方案适用于小规模部署，未分发游戏模拟，也无法恢复网关内存中已丢失的对局。
 - 会话令牌和登录码仅保存摘要。服务端根据随机数及仅在服务端持有的 HMAC 密钥为有权查看的玩家恢复邀请码。回执保存带密钥的请求摘要。经完整性校验的快照仍含玩家标识和成员信息，应限制数据库及备份的访问权限。更换密钥、账号表、身份映射、网关构建、房间配置或入场限额前，应先停止分发新请求，等待现有请求结束并协调迁移共享记录。更换命名空间也会分离存档、设备和玩家服务。
 
-当前源码将 `EGS_LOBBY_MAX_ROOMS`、`EGS_LOBBY_MAX_PARTIES` 和 `EGS_LOBBY_MAX_RECEIPTS` 与共享记录绑定。默认值保留 EGS 0.4.1 的签名。修改这些值需要统一规划迁移。若需重新读取已有命名空间，请按原值重启。`EGS_LOBBY_MAX_ACCOUNTS` 和 `EGS_LOBBY_MAX_STREAMS` 分进程生效，实际载入的账号表仍需完全相同。可配置范围和调用 `/lobby/result` 的时机见[大厅限额](../examples/lobby/README.zh-CN.md#范围)。
+EGS 0.4.2 将 `EGS_LOBBY_MAX_ROOMS`、`EGS_LOBBY_MAX_PARTIES` 和 `EGS_LOBBY_MAX_RECEIPTS` 与共享记录绑定。默认值保留 EGS 0.4.1 的签名。修改这些值需要统一规划迁移。若需重新读取已有命名空间，请按原值重启。`EGS_LOBBY_MAX_ACCOUNTS` 和 `EGS_LOBBY_MAX_STREAMS` 分进程生效，实际载入的账号表仍需完全相同。可配置范围和调用 `/lobby/result` 的时机见[大厅限额](../examples/lobby/README.zh-CN.md#范围)。
 
 在 `GameServer/` 下运行以下命令，先将 `EGS_TEST_DATABASE_URL` 指向可丢弃的本地 PostgreSQL 测试库。
 
