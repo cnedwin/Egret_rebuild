@@ -216,3 +216,35 @@ test('clearing native text cannot resolve a newer request made by an old bitmap 
     assert.ok(label.bounds.width>0);
   } finally {atlas.dispose();scope.dispose();await engine.dispose();}
 });
+
+test('a new native atlas page survives a sibling being hidden during the same commit',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:1,maxPages:1,firstSlot:240,lastSlot:241});
+  try {
+    const [a,b]=await Promise.all(['a','b'].map(text=>atlas.createAtlasLabel({text})));
+    await Promise.all([a.ready,b.ready]);
+    const old=b.display.getChildAt(0),prior=old.textureLease;
+    assert.equal(a.display.getChildAt(0).textureLease,prior);
+    old.on(createEventType('retire'),()=>{},{
+      // A has adopted the new page. B has yet to adopt it when the old picture is retired.
+      signal:{aborted:false,addEventListener(){},removeEventListener(){a.setRasterActive(false);}}
+    });
+    a.text='aa';b.text='bb';
+    await Promise.all([a.ready,b.ready]);
+    assert.ok(old.isDisposed);
+    assert.throws(()=>prior.value,{code:'ASSET_LEASE_RELEASED'});
+    assert.equal(a.display.numChildren,0);
+    assert.equal(b.display.numChildren,1);
+    assert.equal(atlas.pages.length,1);
+    const current=b.display.getChildAt(0).textureLease;
+    assert.equal(current.value.imageData,atlas.pages[0].source);
+    b.setRasterActive(false);
+    assert.equal(atlas.pages.length,0);
+    assert.throws(()=>current.value,{code:'ASSET_LEASE_RELEASED'});
+    // Both slots can still be reused after the interrupted batch.
+    a.setRasterActive(true);b.setRasterActive(true);
+    await Promise.all([a.ready,b.ready]);
+    assert.equal(atlas.pages.length,1);
+    assert.equal(a.display.getChildAt(0).textureLease,b.display.getChildAt(0).textureLease);
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});

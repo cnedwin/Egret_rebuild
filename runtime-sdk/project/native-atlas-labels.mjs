@@ -129,7 +129,8 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
     if(next.length!==snapshot.length||next.some((page,i)=>page!==snapshot[i]))snapshot=Object.freeze(next);
   }
   function releasePage(page) {
-    if(page.rows.size||!resident.delete(page))return;
+    // A listener may hide an earlier row before a later row adopts the same page.
+    if(page.staging||page.rows.size||!resident.delete(page))return;
     page.lease.release();
   }
   function releaseRow(row) {
@@ -197,7 +198,7 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
         try{lease=await engine.assets.acquire(ref,{signal:scope.signal});}
         finally{awaiting.delete(ref.id);}
         const descriptor=Object.freeze({slot,source:image,width,height,pixels(){return copyImageData2DPixels(image);}});
-        created.push({descriptor,lease,rows:new Set(),placed});
+        created.push({descriptor,lease,rows:new Set(),placed,staging:true});
       }
       return created;
     } catch(error) {
@@ -265,6 +266,7 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
       // publication. Old descriptors stay alive for the prior captured frame.
       for(const {row,bitmap} of pictures)if(row.picture!==bitmap&&!bitmap.isDisposed)bitmap.dispose();
       for(const page of created) {
+        page.staging=false;
         if(resident.has(page))releasePage(page);
         else page.lease.release();
       }
