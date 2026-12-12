@@ -597,3 +597,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     assert_eq!(room.view("spectator", 2)["view"]["holder"], "p2");
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "cluster/campaign.rs"]
+mod campaign;

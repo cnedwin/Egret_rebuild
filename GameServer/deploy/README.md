@@ -86,4 +86,22 @@ node --test GameServer/tests/cluster.test.mjs
 EGS_RECOVERY_SAMPLES=100 node --test --test-name-pattern="measure recovery" GameServer/tests/cluster.test.mjs
 ```
 
-The first two test commands cover concurrent claims and settlement, process crashes, database connection loss, a settings rollback and replay for both games. The last command runs 100 independent three-process drills, up to three at a time. Each terminates a random owner during a quiz. Timing includes reconnection, checking the original receipt and confirming the first new score. The test reports P95, P99 and maximum time in milliseconds. It fails if a recovery fails or if P95 exceeds ten seconds. Database primary failover and host outages need separate drills.
+The first two test commands cover concurrent claims and settlement, process crashes, database connection loss, a settings rollback and replay for both games. The last command runs 100 independent three-process drills, up to three at a time. Each terminates a random owner during a quiz. Timing includes reconnection, checking the original receipt and confirming the first new score. The test reports P95, P99 and maximum time in milliseconds. It fails if a recovery fails or if P95 exceeds ten seconds. See the separate [PostgreSQL primary failover drill](postgres-failover.md). Host outages require another environment.
+
+## Cross-check a match after a failure
+
+Use the disposable database and build from the previous section. Install the PostgreSQL client `psql` on `PATH`. Use a simple `postgresql` URL with a numeric IPv4 loopback host, port and database name. The independent reader rejects URL options and fragments. Keep the URL private. If using a custom Cargo output directory, set `EGS_BIN` to that build's executable.
+
+~~~sh
+cargo test --locked --manifest-path GameServer/Cargo.toml --bin egs combined_room_faults -- --ignored --nocapture
+EGS_PG_AUDIT=1 node --test GameServer/tests/cluster.test.mjs
+EGS_FAULT_GAMES=10000 cargo test --locked --manifest-path GameServer/Cargo.toml --bin egs combined_room_faults -- --ignored --nocapture
+~~~
+
+The first command runs all four combinations of arrival order and failure timing. The last command runs the longer [room campaign](../src/cluster/campaign.rs) with seeds 42–10041. `EGS_FAULT_GAMES` accepts multiples of four from 4 through 10,000. Each game uses actual room commands, TypeScript rules and PostgreSQL transactions. The test controls lease release and receipt delivery inside the process. It checks duplicate delivery against a temporary consumer keyed by room ID. Production still requires an idempotent consumer of the outbox.
+
+The middle command enables a separate [read-only SQL audit](cluster-audit.mjs) in the three-process tests. It matches each quiz receipt to a stored action or refusal and checks settlement after a reply is lost. The dribble test captures the last committed snapshot after the owner exits, then independently applies later events and checks each seat and the final state. EGS saves the entire snapshot on every commit. The extra reconstruction runs in the test reader.
+
+To inspect a single run, point the local PostgreSQL client at that same disposable database using private client settings. Set `CAMPAIGN` to the `campaign-…` identifier in the `room campaign` line. Run `psql -X -v campaign="$CAMPAIGN" -f GameServer/deploy/cluster-summary.sql` for a [read-only summary](cluster-summary.sql). Check `games` against the requested count. A missing or invalid identifier cannot establish a pass.
+
+Use [the verification record](verification.md) to distinguish the controlled room runs, process crashes and database checks. Inspect records only inside the private test environment, then retire the disposable database.

@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { test as nodeTest } from 'node:test';
+import { binary, startService } from './support.mjs';
+import { createGameClient, createGameTicketProvider } from '../client/index.mjs';
+
+const test = process.env.EGS_TEST_LOBBY === '1' ? nodeTest : nodeTest.skip;
+const lobby = join(dirname(binary), 'examples', process.platform === 'win32' ? 'lobby.exe' : 'lobby');
+const proof = () => randomBytes(32).toString('hex');
+
+async function start(t, upstream) {
+  const egs = upstream ?? await startService(t);
+  const identities = ['alice', 'bob', 'cam', 'dan'].map(playerId => ({ playerId, credential: proof() }));
+  const child = spawn(lobby, [], { stdio: ['ignore', 'pipe', 'inherit'], env: {
+    PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: egs.admin,
+    EGS_LOBBY_IDENTITIES: JSON.stringify(identities), EGS_PORT: new URL(egs.url).port,
+  } });
+  const exit = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await exit;
+  });
+  const [line] = await Promise.race([once(createInterface({ input: child.stdout }), 'line'),
+    exit.then(() => { throw Error('Lobby failed to start'); })]);
+  assert.deepEqual(Object.keys(JSON.parse(line)), ['port']);
+  const base = 'http://127.0.0.1:' + JSON.parse(line).port + '/lobby/';
+  async function post(token, route, data = {}, expected = 200) {
+    const res = await fetch(base + route, {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(data)
+    });
+    if (Array.isArray(expected)) assert.ok(expected.includes(res.status), route + ' ' + res.status);
+    else assert.equal(res.status, expected, route);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const body = await res.text();
+    assert.ok(!body.includes(egs.admin) && !identities.some(id => body.includes(id.credential)));
+    if (res.status !== 200) return assert.equal(body, '');
+    const parsed = JSON.parse(body);
+    if (route !== 'grant') assert.ok(!body.includes('"grant"'));
+    return parsed;
+  }
+  async function login(index) {
+    const id = identities[index];
+    const session = await post(id.credential, 'login');
+    assert.equal(session.playerId, id.playerId);
+    return session.session;
+  }
+  async function enter(token, roomId, seat) {
+    const login = await post(token, 'grant', { roomId });
+    assert.deepEqual(Object.keys(login).sort(), ['expiresAt', 'game', 'grant', 'roomId', 'seat']);
+    assert.equal(login.seat, seat);
+    const getTicket = createGameTicketProvider({
+      ...login, url: 'https://game.example.invalid/v1/session',
+      async request(_, grant, signal) {
+        const response = await fetch(egs.url + '/v1/session', {
+          method: 'POST', headers: { authorization: 'Bearer ' + grant }, signal
+        });
+        return { status: response.status, data: await response.json() };
+      }
+    });
+    const client = createGameClient({ url: egs.url.replace('http:', 'ws:') + '/v1/socket' });
+    t.after(() => client.dispose());
+    const room = await client.joinRoom({ roomId, game: egs.game, getTicket });
+    assert.equal(room.snapshot.seat, seat);
+    return room;
+  }
+  const sessions = await Promise.all(identities.map((_, i) => login(i)));
+  return { post, login, enter, sessions, egs };
+}
+
+test('lobby keeps identity and authority separate and reads only committed spectator fields',
+  { timeout: 20000 }, async t => {
+    const { post, login, enter, sessions: [a, b, c, d], egs } = await start(t);
+    const create = { requestId: 'create' };
+    await post(egs.admin, 'login', {}, 401);
+    await post(a, 'create', { ...create, playerId: 'bob' }, 400);
+    await post(a, 'create?secret=ignored', create, 400);
+    const [first, second] = await Promise.all([post(a, 'create', create), post(a, 'create', create)]);
+    assert.deepEqual(first, second);
+    const { roomId, joinCode, watchCode } = first;
+    assert.match(joinCode, /^[0-9A-F]{10}$/);
+    assert.notEqual(joinCode, watchCode);
+    await post(a, 'match', create, 409);
+    const payload = { requestId: 'join', code: joinCode };
+    await post(a, 'join', payload, 403);
+    await post(d, 'join', { ...payload, code: watchCode }, 403);
+    const joined = await post(b, 'join', payload);
+    assert.deepEqual(joined, await post(b, 'join', payload));
+    assert.equal(joined.seat, 'p2');
+    assert.equal(joined.roomId, roomId);
+    assert.ok(!joined.joinCode && !joined.watchCode);
+    await post(d, 'join', payload, 403);
+    const watched = await post(c, 'watch', { requestId: 'watch', code: watchCode });
+    assert.equal(watched.seat, 'spectator');
+    await post(c, 'grant', { roomId, seat: 'p1' }, 400);
+    await post(d, 'grant', { roomId }, 403);
+    const host = await enter(a, roomId, 'p1');
+    const guest = await enter(b, roomId, 'p2');
+    const viewer = await enter(c, roomId, 'spectator');
+    const query = { roomId, matchId: host.snapshot.matchId };
+    await post(d, 'result', query, 403);
+    await post(c, 'result', { ...query, matchId: '0'.repeat(32) }, 409);
+    assert.equal((await post(c, 'result', query)).phase, 'waiting');
+    await assert.rejects(viewer.sendCommand('start'), { code: 'ROOM_READ_ONLY' });
+    assert.ok((await host.sendCommand('start')).accepted);
+    guest.disconnect();
+    const refreshed = await login(1);
+    await post(b, 'grant', { roomId }, 401);
+    const again = await enter(refreshed, roomId, 'p2');
+    assert.equal(again.snapshot.matchId, query.matchId);
+    for (let i = 0; i < 5; i++) {
+      assert.ok((await again.sendCommand('buzz')).accepted);
+      const view = again.snapshot.view;
+      const sum = view.question.match(/\d+/g).map(Number).reduce((x, y) => x + y);
+      assert.ok((await again.sendCommand('answer', { choice: view.choices.indexOf(sum) })).accepted);
+    }
+    const result = await post(a, 'result', query);
+    assert.deepEqual(result, { ...query, phase: 'finished', winner: 'p2', seq: again.snapshot.seq });
+    assert.deepEqual(await post(c, 'result', query), result);
+    await post(d, 'result', query, 403);
+  });
+
+test('simultaneous invitations admit one player and login rotation does not reset guessing limits',
+  { timeout: 10000 }, async t => {
+    const { post, login, sessions: [a, b, c, d] } = await start(t);
+    const { roomId, joinCode, watchCode } = await post(a, 'create', { requestId: 'private' });
+    const body = { requestId: 'play', code: joinCode };
+    const results = await Promise.all([b, c].map(token => post(token, 'join', body, [200, 403])));
+    assert.equal(results.filter(Boolean).length, 1);
+    const [winner, rejected] = results[0] ? [b, c] : [c, b];
+    assert.equal((await post(winner, 'grant', { roomId })).seat, 'p2');
+    await post(rejected, 'grant', { roomId }, 403);
+    const watch = { requestId: 'watch', code: watchCode };
+    await post(winner, 'watch', watch, 403);
+    for (let i = 0; i < 5; i++) await post(d, 'join', { ...body, code: 'WRONG' }, 403);
+    const restored = await login(3);
+    await post(restored, 'watch', watch, 429);
+    await post(d, 'watch', watch, 401);
+    await post(a, 'create', { requestId: 'x'.repeat(600) }, 413);
+  });
+
+test('login rotation discards a grant still in flight and wrong-seat upstream replies fail closed',
+  { timeout: 10000 }, async t => {
+    const admin = proof();
+    const blocked = Promise.withResolvers();
+    let reply;
+    const gateway = createServer(async (req, res) => {
+      let data = '';
+      for await (const chunk of req) data += chunk;
+      if (reply) res.end(JSON.stringify(reply));
+      else blocked.resolve({ req, data, res });
+    });
+    gateway.listen(0, '127.0.0.1');
+    await once(gateway, 'listening');
+    t.after(() => {
+      gateway.close();
+      gateway.closeAllConnections();
+    });
+    const { post, login, sessions: [a] } = await start(t, {
+      admin, url: 'http://127.0.0.1:' + gateway.address().port
+    });
+    const { roomId } = await post(a, 'create', { requestId: 'pending' });
+    const pending = post(a, 'grant', { roomId }, 401);
+    const { req, data, res } = await blocked.promise;
+    assert.equal(req.url, '/v1/grants');
+    assert.ok(req.headers.authorization === 'Bearer ' + admin);
+    assert.deepEqual(JSON.parse(data), { roomId, seat: 'p1' });
+    const replacement = await login(0);
+    reply = { roomId, seat: 'p1', game: 'buzzer', grant: 'test.grant', expiresAt: 9999999999 };
+    res.end(JSON.stringify(reply));
+    await pending;
+    reply.seat = 'p2';
+    await post(replacement, 'grant', { roomId }, 502);
+  });
+
+test('match cancellation cannot evict another player or silently enter another queue',
+  { timeout: 15000 }, async t => {
+    const { post, sessions: [a, b, c, d] } = await start(t);
+    const args = { requestId: 'first' };
+    const waiting = await post(a, 'match', args);
+    const room = { roomId: waiting.roomId };
+    assert.equal(waiting.status, 'waiting');
+    await post(a, 'grant', room, 409);
+    await post(a, 'match', { requestId: 'another' }, 409);
+    await post(b, 'cancel', room, 403);
+    const cancelled = await post(a, 'cancel', room);
+    assert.equal(cancelled.status, 'cancelled');
+    assert.deepEqual(await post(a, 'match', args), cancelled);
+    assert.deepEqual(await post(a, 'cancel', room), cancelled);
+    await post(a, 'grant', room, 409);
+    const [p, q] = await Promise.all([post(b, 'match', args), post(c, 'match', args)]);
+    assert.equal(p.roomId, q.roomId);
+    assert.notEqual(p.roomId, room.roomId);
+    assert.deepEqual([p.seat, q.seat].sort(), ['p1', 'p2']);
+    assert.equal((await post(b, 'match', args)).status, 'matched');
+    await post(p.seat === 'p1' ? b : c, 'cancel', { roomId: p.roomId }, 409);
+    const other = await post(d, 'match', args);
+    assert.notEqual(other.roomId, p.roomId);
+    assert.equal(other.status, 'waiting');
+    assert.equal((await post(b, 'grant', { roomId: p.roomId })).seat, p.seat);
+  });

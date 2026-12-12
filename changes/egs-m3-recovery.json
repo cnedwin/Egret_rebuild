@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Audit EGS room recovery and try the optional multiplayer adapters",
+    "body": "Verify stored receipts, replay a live dribble checkpoint, and exercise PostgreSQL promotion separately. A standalone Rust lobby adds room codes and matchmaking. TypeScript examples cover a text host, spectator voting and dedicated server handoff."
+  },
+  "zh": {
+    "title": "核对 EGS 房间恢复并试用可选联机适配器",
+    "body": "核对持久化回执，从运球快照回放后续事件，单独演练 PostgreSQL 主备切换。独立 Rust 大厅提供房间码与匹配，TypeScript 示例覆盖文字主持、观众投票和专用服交接。"
+  }
+}

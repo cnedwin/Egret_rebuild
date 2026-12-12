@@ -2,7 +2,7 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
-**Source preview 0.1.0.** Checks below cover the three bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. Section 10 still requires a combined fault campaign, independent onboarding and model quality review before v1.0.
+**Source preview 0.1.0.** Checks below cover the three bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. The later combined fault runs are described under M3. Section 10 still requires independent onboarding and human review of generated games before v1.0.
 
 | Stage | Question to answer | Design sections |
 | --- | --- | --- |
@@ -47,10 +47,10 @@ On 2026-12-12 the [Wing browser test](wing/tests/browser.mjs) used Edge 158.0.43
 **Recover rooms across nodes.** Exercise leases, event logs, snapshots, settlement and staged rollouts on three nodes with PostgreSQL.
 
 - [x] Stop the gateway and the room owner separately. While the database is unreachable, verify that the server withholds durable acknowledgements and suspends new settlements. Reconnect the old owner after its lease expires and check that stale writes fail.
-- [ ] Match every successful turn-based receipt to a committed action. Restore real-time rooms from a complete snapshot and apply subsequent irreversible records. Check that a retried result awards points once.
+- [x] Match every successful turn-based receipt to a committed action. Restore real-time rooms from a complete snapshot and apply subsequent irreversible records. Check that a retried result awards points once.
 - [x] Route new rooms to a new build, roll back the routing change and recover existing rooms with their original build.
 
-Compare client receipts, database events, seat views and final scores. Report takeover times and failures. Test database failover separately from process failures on a single host.
+See [the combined campaign and 100 process takeovers](deploy/verification.md) and [separate PostgreSQL promotion](deploy/postgres-failover.md). Each commit contains a complete snapshot. The audit replays later events independently from the observed checkpoint. The deployment test does not cover multiple physical machines. The [lobby](examples/lobby/README.md) and [optional service examples](extensions/README.md) exercise first-release integration points separately.
 
 ## M4
 
