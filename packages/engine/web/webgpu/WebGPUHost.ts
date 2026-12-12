@@ -122,6 +122,21 @@ import type { SubmissionBufferLease, SubmissionBufferRequest } from './webgpuBuf
 import { createWebGPUBindingCache } from './webgpuBindingCache.js';
 import type { DrawBindingCandidate, DrawBindingKey } from './webgpuBindingCache.js';
 
+/** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
+interface SharedPreparationSample2D {
+  readonly cacheHits: number;
+  readonly cacheMisses: number;
+  readonly cacheMissAbsent: number;
+  readonly cacheMissTransform: number;
+  readonly cacheMissClip: number;
+  readonly cacheMissChanged: number;
+  readonly cacheMissDynamic: number;
+  readonly cacheMissBudget: number;
+  readonly rebuiltVertices: number;
+  readonly batches: number;
+  readonly reusedBatches: number;
+}
+
 /** Where a WebGPU host is: new, starting, active, stopped, failed, closing or closed. */
 export type WebGPUHostState = 'new' | 'starting' | 'active' | 'stopped' | 'failed' | 'closing' | 'closed';
 /** What went wrong in a WebGPU host. */
@@ -298,7 +313,7 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   /** Draw calls of the last frame encoded: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
   /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
-  observeSharedPreparation?(): () => SharedHostResourceStatus['preparation'];
+  observeSharedPreparation?(): () => SharedPreparationSample2D | undefined;
   /** A new kept layer, empty until its first update. The Host must be made with `enableLayers: true`. */
   createSharedLayer2D(): SharedWebGPULayer2D;
   /** Draw a frame over kept layers: the layers in painter order over the frame's clear, then the frame. */
@@ -697,7 +712,7 @@ class WebGPUHostImplementation {
         enumerable: true
       },
       observeSharedPreparation: {
-        value: (): (() => SharedHostResourceStatus['preparation']) => this.retention.observe()
+        value: (): (() => SharedPreparationSample2D | undefined) => this.retention.observe()
       },
       getFrameDrawCalls: {
         value: (): number => this.frameDrawCalls,
@@ -919,7 +934,6 @@ class WebGPUHostImplementation {
   /** Read-only logical observations; no native call, callback or state transition. */
   private resourceStatus(): SharedHostResourceStatus {
     return sharedResourceStatus({
-      preparation: this.retention.completed,
       pending: this.resourcePending(),
       images: this.resourceImages(),
       cpu: this.resourceCpu,

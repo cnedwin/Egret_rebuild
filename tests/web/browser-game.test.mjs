@@ -545,7 +545,7 @@ test('BrowserGame afterFrame follows submission and retained display turns exact
     assert.ok(samples.some(s => s.outcome === 'retained'));
     const preparation = samples[0].preparation;
     assert.equal(preparation, game.getFrameUsage().preparation);
-    assert.equal(preparation, game.host.getSharedStatus().resources.preparation);
+    assert.equal(preparation, game.host.observeSharedPreparation?.()());
     assert.ok(Object.isFrozen(preparation));
     assert.equal(preparation.cacheMissAbsent, 1);
     assert.equal(preparation.rebuiltVertices, 6);
@@ -1198,7 +1198,7 @@ test('BG11 with backend auto, a WebGPU that works draws the game, and the device
       assert.ok(game.drawFrame(game.frame));
       const warm = game.getFrameUsage().preparation;
       assert.notEqual(cold, warm);
-      assert.equal(warm, game.host.getSharedStatus().resources.preparation);
+      assert.equal(warm, game.host.observeSharedPreparation?.()());
       assert.equal(cold.cacheHits, 0);
       assert.equal(warm.cacheHits, 2);
       assert.equal(warm.reusedBatches, 1);

@@ -170,9 +170,6 @@ function startMeasurement() {
 export class SharedPreparationRetention2D {
   #measuring = false;
   #completed: Readonly<ReturnType<typeof startMeasurement>> | undefined;
-  public get completed(): Readonly<ReturnType<typeof startMeasurement>> | undefined {
-    return this.#completed;
-  }
   public measurement: ReturnType<typeof startMeasurement> | undefined;
   /** The reader sees only finished batch plans, never a mutable count from a frame in progress. */
   public observe(): () => Readonly<ReturnType<typeof startMeasurement>> | undefined {

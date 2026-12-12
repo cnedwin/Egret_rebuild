@@ -20,21 +20,6 @@ export interface SharedDeviceSessionStatus<Failure> {
   readonly generationFailure: Failure | null;
 }
 
-/** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
-interface SharedPreparationSample2D {
-  readonly cacheHits: number;
-  readonly cacheMisses: number;
-  readonly cacheMissAbsent: number;
-  readonly cacheMissTransform: number;
-  readonly cacheMissClip: number;
-  readonly cacheMissChanged: number;
-  readonly cacheMissDynamic: number;
-  readonly cacheMissBudget: number;
-  readonly rebuiltVertices: number;
-  readonly batches: number;
-  readonly reusedBatches: number;
-}
-
 /** Logical ownership gauges. Credits and overlapping subsets are not additive memory. */
 interface SharedHostResourceCurrent {
   readonly pending: {
@@ -70,8 +55,6 @@ interface SharedHostResourceCurrent {
 }
 /** Fresh immutable data; reads do no native work. Lifetime maxima may peak at different times. */
 export interface SharedHostResourceStatus {
-  /** Last ordinary batch plan completed by the Host while observing 2D preparation. */
-  readonly preparation?: SharedPreparationSample2D;
   readonly current: SharedHostResourceCurrent;
   readonly highWater: SharedHostResourceCurrent;
   readonly totals: {

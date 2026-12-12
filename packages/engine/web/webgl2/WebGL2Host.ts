@@ -509,7 +509,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   /** Read-only logical observations; no native call, callback or state transition. */
   private resourceStatus(): SharedHostResourceStatus {
     return sharedResourceStatus({
-      preparation: this.retention.completed,
       pending: this.resourcePending(),
       images: this.resourceImages(),
       cpu: this.resourceCpu,
@@ -3010,7 +3009,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       cleanupOutcome: this.cleanupOutcome
     });
   }
-  public observeSharedPreparation(): () => SharedHostResourceStatus['preparation'] {
+  public observeSharedPreparation(): ReturnType<SharedPreparationRetention2D['observe']> {
     return this.retention.observe();
   }
   public getFrameDrawCalls(): number {
