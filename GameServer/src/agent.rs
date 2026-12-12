@@ -227,7 +227,8 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
     let mut commands = json!({
         "inspect":["egs","inspect"],"test":["egs","test","--games","2"],
         "play":["egs","dev","--port","0"],"build":["egs","build","--output","<new-directory>"],
-        "replay":["egs","replay","<recording>"]
+        "replay":["egs","replay","<recording>"],
+        "capacity":["egs","capacity","--port","<fleet-port>","--json"]
     });
     if can_plan {
         let flag = if profile.kind == Kind::Buzzer {
@@ -276,6 +277,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             }else{Value::Null}
         },
         "egret":{
+            "fleet":{"optional":true,"diagnostic":"wing_egs_inspect","parameter":"includeCapacity","readOnly":true},
             "services":{
                 "optional":true,
                 "client":"createGameCloud","nativeClient":"createNativeGameCloud",

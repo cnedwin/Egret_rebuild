@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+import { readCapacity } from './capacity.mjs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { checkWingProject, creationSource, runEgs, verifyPublicBuild } from './health.mjs';
 import { createWingPreview } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
+  capacity [--json]  (EGS_FLEET_PORT and EGS_ADMIN_KEY from the operator environment only)
   new <copy> [--template buzzer|dribble|firefly|quest | --description <text> | --design <json> | --brief <text>] [--players N] [--min-players M] [--teams 0|2]
   preview [--record-dir <private-directory>] [--check] [--stdio]
   check [--record <private.egs>]
@@ -43,10 +45,14 @@ async function main() {
     options: {
       egs: string, project: string, template: string, description: string, design: string, brief: string, output: string,
       players: string, 'min-players': string, teams: string,
-      record: string, 'record-dir': string, check: flag, stdio: flag, help: flag
+      record: string, 'record-dir': string, check: flag, stdio: flag, json: flag, help: flag
     }
   });
   if (values.help) return console.log(usage);
+  if (positionals[0] === 'capacity') {
+    if (positionals.length !== 1 || Object.keys(values).some(name => name !== 'json')) throw new Error(usage);
+    return console.log(JSON.stringify(await readCapacity()));
+  }
   const options = {
     binary: values.egs ?? process.env.EGS_BIN ?? 'egs',
     project: values.project ?? fileURLToPath(new URL('../', import.meta.url))

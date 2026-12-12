@@ -29,7 +29,7 @@ impl Gateway {
                 return false;
             };
             if node != self.node {
-                return self.peers.contains_key(node);
+                return self.target(owner).is_some();
             }
             // Restarting a node does not transfer its previous process's lease.
             if !self
@@ -58,6 +58,7 @@ impl Gateway {
         id: &str,
         request: Option<Request>,
     ) -> Result<Option<Layout>, StatusCode> {
+        self.admit_room(id).await?;
         let Some(host) = self.layout else {
             if request.is_some() {
                 return Err(StatusCode::BAD_REQUEST);

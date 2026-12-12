@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Business membership is independent of socket ownership, tickets and connections.
+use crate::limits::Admission;
 use crate::registry::Key;
 use crate::seats::{Layout, PLAYERS};
 use axum::http::StatusCode as Status;
@@ -12,6 +13,10 @@ type Reply = Result<Value, Status>;
 const SESSION: u64 = 600;
 const INVITE: u64 = 300;
 const ROOM: u64 = 3600;
+// Retire active capacity immediately but preserve the original recovery window.
+// Keep a second hard bound even for party pairings that need no room receipt.
+const HISTORY: usize = 512;
+const MEMBERSHIPS: usize = 128;
 
 #[derive(Serialize)]
 pub enum Action {
@@ -43,8 +48,12 @@ impl Room {
             .find(|seat| !self.members.values().any(|taken| taken == seat))
     }
 
+    fn active(&self) -> bool {
+        !self.cancelled && self.result.is_none()
+    }
+
     fn queued(&self) -> bool {
-        self.join.is_none() && !self.cancelled && self.vacancy().is_some()
+        self.join.is_none() && self.active() && self.vacancy().is_some()
     }
 
     fn describe(&self, room: &str, player: &str, now: u64, key: &Key) -> Value {
@@ -63,10 +72,10 @@ impl Room {
         if let Some(layout) = self.layout {
             reply["room"] = json!(layout);
         }
-        if seat == "p1" && !self.cancelled && !self.queued() && now < self.created + INVITE {
+        if seat == "p1" && self.active() && !self.queued() && now < self.created + INVITE {
             reply["watchCode"] = key.room(&self.watch).into();
             reply["codeExpiresAt"] = (self.created + INVITE).into();
-            if self.vacancy().is_some() && self.result.is_none() {
+            if self.vacancy().is_some() {
                 reply["joinCode"] = json!(self.join.map(|n| key.room(&n)));
             }
         }
@@ -96,6 +105,8 @@ struct Session {
 pub struct Store {
     #[serde(skip)]
     pub key: Key,
+    #[serde(skip)]
+    pub limits: Admission,
     sessions: HashMap<String, Session>,
     rooms: HashMap<String, Room>,
     receipts: HashMap<String, (String, String)>,
@@ -123,6 +134,9 @@ impl Store {
             .collect();
         if members.len() != usize::from(count) {
             return Err(Status::CONFLICT);
+        }
+        if !members.keys().all(|member| self.can_join(member)) {
+            return Err(Status::TOO_MANY_REQUESTS);
         }
         let id = self.create(&a[0], true, Some(layout), now)?;
         self.rooms.get_mut(&id).expect("fresh room").members = members;
@@ -191,8 +205,29 @@ impl Store {
         }
     }
 
+    pub fn active(&self, id: &str) -> bool {
+        self.rooms.get(id).is_some_and(Room::active)
+    }
+
+    // The SDK recovers at most 128 memberships on login, including results.
+    pub fn can_join(&self, player: &str) -> bool {
+        self.rooms
+            .values()
+            .filter(|r| !r.cancelled && r.members.contains_key(player))
+            .count()
+            < MEMBERSHIPS
+    }
+
     pub fn can_create(&self, player: &str) -> bool {
-        self.rooms.len() < 128 && self.rooms.values().filter(|r| r.creator == player).count() < 16
+        self.rooms.len() < self.limits.rooms + HISTORY
+            && self.rooms.values().filter(|r| r.active()).count() < self.limits.rooms
+            && self
+                .rooms
+                .values()
+                .filter(|r| r.active() && r.creator == player)
+                .count()
+                < 16
+            && self.can_join(player)
     }
 
     fn create(
@@ -246,7 +281,7 @@ impl Store {
             return Err(Status::TOO_MANY_REQUESTS);
         }
         for (id, room) in &mut self.rooms {
-            if room.cancelled || room.queued() || now >= room.created + INVITE {
+            if !room.active() || room.queued() || now >= room.created + INVITE {
                 continue;
             }
             let expected = if watch {
@@ -312,7 +347,8 @@ impl Store {
             }
             return Ok(self.rooms[id].describe(id, player, now, &self.key));
         }
-        if self.receipts.len() >= 4096
+        if !self.can_join(player)
+            || self.receipts.len() >= self.limits.receipts
             || self
                 .receipts
                 .keys()
@@ -383,6 +419,16 @@ impl Store {
         Ok((seat, room.layout))
     }
 
+    // A retired room remains readable by its original members. Never mint a
+    // fresh grant that could reopen its ID after an in-memory gateway evicts it.
+    pub fn grant(&self, player: &str, id: &str) -> Result<(String, Option<Layout>), Status> {
+        let seat = self.seat(player, id)?;
+        if !self.active(id) {
+            return Err(Status::CONFLICT);
+        }
+        Ok(seat)
+    }
+
     pub fn result(&self, id: &str, match_id: &str) -> Result<Option<Value>, Status> {
         let room = self.rooms.get(id).ok_or(Status::FORBIDDEN)?;
         if let Some(value) = &room.result
@@ -407,6 +453,10 @@ impl Store {
         Ok(value)
     }
 }
+
+#[cfg(test)]
+#[path = "capacity_tests.rs"]
+mod capacity_tests;
 
 #[cfg(test)]
 mod tests {

@@ -42,6 +42,29 @@ Wing opens player 1, player 2 and the spectator first. Clients without a UI join
 
 For Wing MCP, pass `playerCount`, `minPlayers` and `teamCount` directly to `wing_egs_create`, for example `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`. To change the room, pass `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}` to `wing_egs_plan`. Use the same flat fields in `patch` for `wing_egs_fork` and supply the returned `sourceId` and a fresh `newProjectId`.
 
+## Read a local fleet snapshot
+
+This optional diagnostic requires an operator-managed EGS fleet service on the same computer. Set `EGS_FLEET_PORT` to its listening port and supply `EGS_ADMIN_KEY` privately to the trusted CLI or Wing stdio process. Use a separate key of 32–4096 printable ASCII characters without spaces. Keep the key out of projects, command arguments, prompts and checked-in MCP settings. Only configure a local port that the operator controls. For a normal preview leave these variables unset.
+
+~~~sh
+node GameServer/wing/egs-wing.mjs capacity --json
+~~~
+
+In an existing [stdio session](../docs/agent-workflow.md) with these variables, request `wing_egs_inspect` with `{"projectId":"quiz","includeCapacity":true}`. The normal inspection skips this request. Wing contacts only the configured loopback fleet endpoint, never follows redirects and accepts no key, address or port from the tool call. The command returns a version 1 report. The inspection puts it under `capacity` and rejects a different game. Compare the fleet's `buildHash` with your intended deployment separately.
+
+Read `activeRooms` and `connections` alongside pending reservations (`reservedRooms`). Reservations already consume capacity. Use `availableRooms`, `availableConnections` and `estimatedRooms` to estimate how many more rooms of the configured size can start. Check each node's `ready` and `draining` flags, queues, `rejected` and `ruleFailures` before acting. Earlier reports may omit these fields. Treat a missing value as unknown. Verify sustained throughput with a separate load test.
+
+Compare `recommendedNodes` with the target `desiredNodes` and ceiling `maxNodes`. A fleet started with `egs fleet --auto` reports `auto: true` and may resize after a delay. For example, an idle two-node fleet can recommend one node while both still run. Wing only reads the snapshot and leaves the health score unchanged.
+
+| `reason` | What to check |
+| --- | --- |
+| `capacity` or `workers` | The fleet recommends more nodes. Check room and connection headroom or rule worker pressure. |
+| `spare` or `steady` | The fleet recommends fewer nodes or keeping the target. |
+| `limit` | Demand has reached the configured ceiling. Review the limit and host resources. |
+| `unavailable` or `draining` | Check unready nodes and ongoing room drain before changing the target. |
+
+If Wing reports `EGS_CAPACITY_UNCONFIGURED`, check the trusted process environment. For `EGS_CAPACITY_UNAVAILABLE`, verify the service, port, authentication and running nodes. For `EGS_CAPACITY_INVALID`, check the fleet response version and game. A single gateway's report lacks the fleet summary.
+
 ## Edit, compare and export
 
 1. Play a wrong answer once and stop the preview. The host writes a private `.egs` file under the specified recording directory.

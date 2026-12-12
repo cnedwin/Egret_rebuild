@@ -23,7 +23,8 @@ To connect your own local game, run `egs serve` and `cargo run --locked --featur
 | --- | --- |
 | `EGS_PORT` | Port of the trusted EGS service on `127.0.0.1` |
 | `EGS_ADMIN_KEY` | Same strong administrator credential as the service. The lobby does not need `EGS_SECRET`. |
-| `EGS_LOBBY_IDENTITIES` | JSON array of 1–128 objects with a unique `playerId` and `credential`. Use an ASCII ID of 1–64 letters, digits, underscores or hyphens and a separate random 32-byte credential encoded as 64 hex characters. Optional `deviceCredentials` supplies up to seven additional distinct credentials for the same stable ID. |
+| `EGS_LOBBY_IDENTITIES` | JSON array of accounts (1–128 by default) with a unique `playerId` and `credential`. Use an ASCII ID of 1–64 letters, digits, underscores or hyphens and a separate random 32-byte credential encoded as 64 hex characters. Optional `deviceCredentials` supplies up to seven additional distinct credentials for the same stable ID. |
+| `EGS_LOBBY_IDENTITIES_FILE` | Alternatively supply the same JSON in a private regular file. Choose exactly one input, up to 2 MiB. A file avoids platform limits on environment variable size. |
 | `EGS_LOBBY_PLAYERS` | For a configurable buzzer or Quest host, set its exact `playerCount` from 2 through 16. Omit the variable for the original two-player host. |
 | `EGS_LOBBY_PORT` | Optional loopback port, default 0 for automatic selection |
 
@@ -144,4 +145,18 @@ The [device integration tests](../../tests/devices.test.mjs) use two independent
 
 ## Limits
 
-This sample holds at most 128 rooms for one hour each, 16 created rooms per player, 4,096 request receipts in total and 128 per player. Membership, queue state and receipts are local unless sharing is enabled. The spectator membership limit is 60 minus the configured player capacity. Multiple tabs count as separate live connections. Since 0.4, the first result read uses a spectator ticket and a single `observe` frame on `/v1/socket`. The owner sends one committed public view and closes the socket without taking a live seat. The lobby shares overlapping reads of the same room, layout and match within one process. Each caller still needs membership and the exact match ID. Node socket, room inbox and lobby request limits still apply. If an older gateway rejects this frame with `INVALID_JOIN`, the lobby retries once with a temporary spectator join, which requires a free spectator slot. A different match returns 409. An observed final result stays cached until the lobby forgets that room. A match already evicted from an in-memory EGS service may be unavailable. For durable settlement, read the committed results in [PostgreSQL](../../deploy/README.md) and persist membership and idempotency keys in the business service.
+EGS 0.4.1 counts all 128 retained rooms against one limit. The current source counts active rooms separately. Set the following optional limits at startup using positive decimal integers without leading zeros. Invalid settings prevent startup.
+
+| Variable | Default | Maximum | Scope |
+| --- | ---: | ---: | --- |
+| `EGS_LOBBY_MAX_ROOMS` | 128 | 512 | Active rooms, including open queues |
+| `EGS_LOBBY_MAX_PARTIES` | 128 | 512 | Active parties |
+| `EGS_LOBBY_MAX_RECEIPTS` | 4096 | 8192 | Room entry receipts |
+| `EGS_LOBBY_MAX_ACCOUNTS` | 128 | 2048 | Accounts loaded by this process |
+| `EGS_LOBBY_MAX_STREAMS` | 128 | 2048 | Live social sockets on this process, up to two per account |
+
+After a match ends, have one member call `/lobby/result` with the original room and match IDs. When the lobby verifies a committed `finished` result, it releases active capacity for that room, its creator and its matched parties. Closing sockets alone does not release it. A cancelled queue also frees its active slot. New grants for a retired room return 409 and its invitations stop working. Existing grants and tickets follow their original lifetimes. Original members can recover the result. Retry the original request ID for the same assignment, or use a fresh ID to start another room.
+
+Rooms and entry receipts expire one hour after creation of the room. Matched parties remain available for five minutes after matching. Each registry caps total retained rooms and parties separately at its corresponding active limit plus 512. Each player may create up to 16 active rooms and retain up to 128 memberships and 128 room receipts. Party operations have a separate 4096-receipt budget with 128 per player. Exhausting a budget can still return 429. Shared registries require identical admission settings and retain the [8 MiB snapshot limit](../../docs/live-lobby.md).
+
+Membership, queue state and receipts are local unless sharing is enabled. The spectator membership limit is 60 minus the configured player capacity. Multiple tabs count as separate live connections. Since 0.4, the first result read uses a spectator ticket and a single `observe` frame on `/v1/socket`. The owner sends one committed public view and closes the socket without taking a live seat. The lobby shares overlapping reads of the same room, layout and match within one process. Each caller still needs membership and the exact match ID. Node socket, room inbox and lobby request limits still apply. If an older gateway rejects this frame with `INVALID_JOIN`, the lobby retries once with a temporary spectator join, which requires a free spectator slot. A different match returns 409. An observed final result stays cached until the lobby forgets that room. A match already evicted from an in-memory EGS service may be unavailable. For durable settlement, read the committed results in [PostgreSQL](../../deploy/README.md) and persist membership and idempotency keys in the business service.

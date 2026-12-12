@@ -233,6 +233,7 @@ impl Parties {
             id.clone()
         } else {
             self.enter(
+                store,
                 player,
                 req.code.as_deref(),
                 usize::from(host.player_count / 2),
@@ -268,6 +269,7 @@ impl Parties {
 
     fn enter(
         &mut self,
+        store: &Store,
         player: &str,
         code: Option<&str>,
         capacity: usize,
@@ -295,7 +297,16 @@ impl Parties {
             *misses += 1;
             return Err(Status::FORBIDDEN);
         }
-        if self.parties.len() >= 128 {
+        // Keep matched party IDs for status and retry, outside the active
+        // quota once the lobby has verified their room's final result.
+        if self.parties.len() >= store.limits.parties + 512
+            || self
+                .parties
+                .values()
+                .filter(|p| p.room.as_ref().is_none_or(|id| store.active(id)))
+                .count()
+                >= store.limits.parties
+        {
             return Err(Status::TOO_MANY_REQUESTS);
         }
         let id = format!("{:032x}", rand::random::<u128>());
@@ -367,7 +378,9 @@ impl Parties {
                 }) {
                     // The waiting captain may have used the last room slot
                     // after queuing. Release that team and keep the pool moving.
-                    if !store.can_create(&waiting.members[0]) {
+                    if !store.can_create(&waiting.members[0])
+                        || !waiting.members.iter().all(|member| store.can_join(member))
+                    {
                         let first = other.clone();
                         let code = self.code();
                         let stale = self.parties.get_mut(&first).expect("waiting party");

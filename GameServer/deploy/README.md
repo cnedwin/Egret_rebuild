@@ -59,10 +59,68 @@ These short tests exclude lobby admission, spectators, forwarding, public networ
 1. Start with one node for a small trial. Enable PostgreSQL from the start if rooms must survive a restart. Check readiness with a disposable join and a committed action. `/healthz` alone does not check database health.
 2. To add a node, give it a unique ID and private endpoint, the same build and compatible settings, keys and database. Update the explicit `--peer` mappings on the affected nodes. Plan any required restart after active rooms finish. The bundled Compose file has fixed identities and port mappings, so duplicating a service with `--scale` alone will not configure the cluster.
 3. Have the admission service assign new rooms to gateways with available capacity. Route a room's players and reconnects to its owner when possible. Stop assigning new rooms before removing a node, wait for existing matches to finish and verify recovery before changing routes. For more machines use protected private connectivity and test loss of a host and its database path.
-4. Budget separately for the [example lobby](../examples/lobby/README.md). It retains up to 128 rooms for an hour and limits each creator to 16. Repeated short matches can exhaust the registry even below 100 simultaneous rooms. The live notification service has 128 stream slots per process. Validate repeated creation, cleanup, login and subscriptions before enabling those features for all players.
+4. Size the [example lobby](../examples/lobby/README.md#limits) separately. EGS 0.4.1 limits the registry to 128 retained rooms and each process to 128 social streams. With the current source, call `/lobby/result` after each match to release the room's active slot once the result is verified. Size the account and stream limits for players and spectators. Retained history, receipts and shared snapshot size still bound turnover.
 5. Before launch, sustain the target mix with real rules and reconnects. Record active rooms, sockets, queued messages, worker CPU and memory, database latency, P95/P99 receipt time and failed admissions. Repeat with a draining node and a slow database. Set your scale-out thresholds from the measured latency budget and reserve capacity for failures.
 
-EGS 0.4.1 uses static peer configuration. Node discovery, capacity-aware placement, automatic draining, cloud provisioning and a built-in `egs scale` command are outside this release. Adding a node does not automatically rebalance live rooms.
+## Local fleet
+
+Use a build from the current checkout for this section. The published 0.4.1 CLI and the three-node Compose example use static peers. A fleet is a loopback router plus local `serve` processes. It never orders machines, changes firewall rules or moves a live match. Multiple hosts still need private routing, provisioning and database recovery plans.
+
+Set two different random secrets privately before starting. `EGS_SECRET` needs at least 32 bytes. Use 32–4096 printable ASCII characters without spaces for `EGS_ADMIN_KEY`. Keep the same game secret, build and database across restarts. Omit `EGS_DATABASE_URL` only for disposable games. For persistent play supply a PostgreSQL URL whose only host is `127.0.0.1`. The application role needs permission to initialize its tables. The router and children share the host network namespace.
+
+Build from the repository root, then start the stock quiz in a private terminal.
+
+~~~sh
+cargo build --manifest-path GameServer/Cargo.toml --locked --release --bin egs
+./work/cargo-target/release/egs fleet --port 8787 --game buzzer --players 12 --min-players 4 --rule-workers 2 --nodes 1 --max-nodes 4 --auto
+~~~
+
+Point the trusted lobby at port 8787. Only proxy public game routes to players. Keep `/v1/admin/*`, `/v1/rooms` and `/v1/grants` private. The child ports are temporary and private. Use another trusted terminal with the same admin key to inspect or change the pool.
+
+~~~sh
+./work/cargo-target/release/egs capacity --port 8787 --json
+./work/cargo-target/release/egs scale --port 8787 --nodes 3 --json
+./work/cargo-target/release/egs scale --port 8787 --nodes 1 --json
+~~~
+
+- The default is one node with a ceiling of four. Choose a ceiling from 1 to 16 per local supervisor. Omit `--auto` for manual control. In automatic mode a manual target can change again. Use `--rooms-per-node` (1–64) to lower admission limits for more expensive games. A ceiling limits process count, not CPU or RAM.
+- New rooms prefer nodes with spare room slots, connections and rules workers. A reservation counts the requested player seats and one spectator for 60 seconds while awaiting a first join. Reissuing a valid credential for the same live room keeps its route. An expired reservation must compete for capacity again. Hold extra headroom for observers and reconnects. Insufficient capacity returns HTTP 503. Retry with backoff and the same room ID.
+- Read `activeRooms`, `reservedRooms` and `connections` together. `estimatedRooms` applies the default room size and one spectator to each node's remaining slots and connection budget. It is an estimate before measuring CPU and latency. `recommendedNodes` is a target count. Compare with `desiredNodes` and `maxNodes`. `reason` explains pressure on room or socket capacity (`capacity`), worker queues (`workers`), the configured ceiling (`limit`), unused capacity (`spare`), drainage (`draining`), unavailability (`unavailable`) or stable load (`steady`).
+- The router samples about once per second. It can add one node when average room or socket pressure reaches 80% or worker pressure reaches 85%, with a two-second interval between proactive additions. A full pool can add a node on demand up to its ceiling. After 90 seconds below 35% of the remaining pool's capacity with idle workers, it can drain one node. Watch for a falling node count. Unused reservations, active rooms and sockets delay exit. Repeating the scale-up command can cancel a drain. Stopping the supervisor stops the pool, so wait for matches to finish before shutting it down.
+- With PostgreSQL, signed local registrations in `public.egs_local_nodes` refresh every two seconds and expire after six. Room leases remain authoritative. After process loss reconnect with the original grant and allow for lease expiry. In-memory matches cannot recover from process loss. For independently launched processes on this host use `serve --discover` with distinct node IDs. Their authenticated `GET /v1/admin/capacity` and `POST /v1/admin/drain` with `{"draining":true}` or `false` control one node. A fleet manages only its own children.
+
+[Wing and Agent diagnostics](../wing/README.md) read the same summary with `EGS_FLEET_PORT` and the operator-supplied admin key. The optional `includeCapacity` field of `wing_egs_inspect` is read-only. The normal project inspection makes no network requests. Keep operator credentials out of project files, model input and logs.
+
+## Rehearse two waves of 100 rooms
+
+Use the current checkout, Node.js 26.7.0 and a disposable local PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to a PostgreSQL URL on `127.0.0.1` without a query or fragment. Allow sufficient open files for all clients, the router and game processes. From the repository root with the default Cargo target directory, choose a new report path outside source control.
+
+```sh
+cargo build --manifest-path GameServer/Cargo.toml --locked --release --features model-http --bin egs --example lobby
+EGS_BIN="$PWD/work/cargo-target/release/egs" node GameServer/deploy/party-capacity.mjs --fleet --auto --nodes 4 --rooms 100 --players mixed --waves 2 --seconds 8 --out work/party-report.json
+```
+
+The [driver](party-capacity.mjs) starts four shared lobbies. `--fleet --auto` starts one game node and allows up to `--nodes` (1–16). With only `--fleet` the pool has a fixed size. Omit both flags to start individual gateways. To use an existing local buzzer fleet configured with `--players 12 --min-players 4`, omit both flags and privately set `EGS_ADMIN_KEY` and `EGS_CAPACITY_PORTS`. Supply one comma-separated port per lobby. Repeating the fleet port is valid.
+
+Each wave admits all rooms before play. A 100-room mixed wave has 800 players in groups of 4–12, one spectator per room and one player reconnect per room. Set `--players` to a fixed count from 4 to 12, `--spectators 0` or `--reconnect 0` to vary the workload. Choose 1–100 rooms and 1–5 waves. `--seconds` spaces five questions per wave over a target total play time of 0–35 seconds per wave, excluding admission and settlement. The first question races all players. The winner answers five questions to finish. A second lobby checks the result when available.
+
+By default each wave signs in again. Add `--reuse-sessions` to keep the original ten-minute lobby sessions for later waves. Every seat, including a reconnect, still needs a fresh grant, ticket and socket. The report records `plan.reuseSessions` and `sessionsReused`. An expired session fails the run.
+
+The JSON report includes P95/P99 for successful operations, the fraction of measured operations that failed, unfinished waves and, for a managed fleet, peak node, room and connection counts sampled at phase boundaries. Expected lost buzzes and grant refusals after settlement count as successful checks. Check `ok` and the exit status too. A failed assertion or startup may fail the run before a measured operation fails. The driver closes its sockets and stops only its own processes. The database retains test data. This loopback test excludes public network delay, TLS, voice, social streams and long-term load.
+
+### Local fleet measurements
+
+On 13 December 2026, the Mac above ran a development build of the fleet with four shared lobbies and PostgreSQL 16.16. Each wave had 100 rooms with 12 players, one spectator and one reconnect per room. With `--fleet --auto --nodes 4 --rooms 100 --players 12 --waves 3 --seconds 90 --reuse-sessions` the fleet grew from one to four nodes and peaked at 1,300 game connections. Admission took 32.83, 29.34 and 33.65 seconds. The run lasted 194.84 seconds including about 90 seconds of play. It completed 25,300 measured operations in 300 distinct matches without unexpected failures. Sessions were reused 2,600 times with 4,200 ticket exchanges and socket connections.
+
+| Operation | P95 (ms) | P99 (ms) |
+| --- | ---: | ---: |
+| Lobby login | 710.8 | 879.7 |
+| Grant | 847.2 | 984.3 |
+| Ticket exchange | 19.0 | 28.9 |
+| Game connection | 43.6 | 91.6 |
+| Buzz receipt | 237.3 | 258.2 |
+
+A separate run used four lobbies on the same host and a separately started fleet. Signing in again each wave produced 18,600 measured operations across two waves without unexpected failures. Admission rose from 20.12 to 40.99 seconds. The example lobby serializes shared snapshot updates per namespace and retains history and receipts. Measure logins, grants and snapshot writes separately. Host load varied between runs. These results establish neither a general speedup nor all-day stability.
 
 ## Prepare the local deployment
 
