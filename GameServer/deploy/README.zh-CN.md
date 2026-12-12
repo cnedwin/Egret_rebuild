@@ -1,6 +1,39 @@
-# 在本地运行三个白鹭游戏服务器节点
+# 部署白鹭游戏服务器与本地三节点演练
 
 [English](README.md) | 简体中文 · [白鹭游戏服务器](../README.zh-CN.md) · [故障恢复验收](verification.zh-CN.md)
+
+## 选择服务器与端口
+
+只安装 CLI 或客户端不会注册系统服务、常驻监听端口或修改防火墙。运行 `egs serve` 后，Rust 网关启动 Node.js 26.7.0 子进程执行规则。首次编译所需的 Rust 工具见[源码和 CLI 指南](../release/README.zh-CN.md)。最终容器镜像已包含编译好的程序和 Node.js。
+
+| 部署场景 | Linux 起步配置建议 | 运行的进程 |
+| --- | --- | --- |
+| 10–12 人抢答房间小规模内测 | 2 核、4 GB 内存、40 GB SSD | 单个 EGS 网关和规则进程。纯内存房间在重启后消失。 |
+| 多房间、持久化与大厅同机 | 4 核、8 GB 内存、80 GB SSD | 网关、规则进程、PostgreSQL 和可选的[大厅](../examples/lobby/README.zh-CN.md)，大厅负责登录、邀请和匹配。 |
+| 下文的本地恢复演练 | 为三组规则进程和共享数据库预留资源 | 三个网关和 PostgreSQL 16.16。示例不会启动大厅或 TLS 代理。 |
+
+上述配置是选型估算。生产部署前请按[容量验收](../docs/stability.zh-CN.md)和实际游戏持续压测，测量内存、尾部延迟和数据库增长量，另为备份预留空间。每节点 64 个房间、512 条连接是准入上限。修改过的游戏规则每个房间单独启动规则进程。示例无需 Redis、消息队列或 Kubernetes。
+
+| TCP 端口 | 访问范围与用途 |
+| --- | --- |
+| 443 | 建议由 TLS 代理提供公网 HTTPS 和 WSS 入口。为 `/v1/socket` 转发 WebSocket 升级请求。只放行客户端所需路由，`/v1/rooms` 和 `/v1/grants` 仅限内部访问。 |
+| 80 | 可选，仅在代理需要 HTTP 跳转或证书验证时开放。 |
+| 8787 | `dev` 和 `serve` 默认监听 `127.0.0.1`，HTTP 和 WebSocket 共用。用 `--port 0` 自动选择可用端口。`/healthz` 仅供内部监测。 |
+| 8788、8789 | 本示例第二、第三个节点在宿主机上的回环端口。容器内部各自监听 8787。 |
+| 5432 | 仅供私网 PostgreSQL 连接。Compose 不映射数据库端口到宿主机。 |
+| `EGS_LOBBY_PORT` | 可选大厅监听回环地址，默认值 0 会自动选端口。接入代理时可固定端口，并将 `EGS_PORT` 指向网关端口。 |
+
+游戏网关无需 UDP 端口。若另接语音服务，请单独规划其网络。运行 `serve` 时通过 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 传入两个不同的随机密钥，每个至少 32 字节。持久化房间或启用节点转发时设置 `EGS_DATABASE_URL`。节点间通信使用私网。下文示例的内部连接使用明文。
+
+## 哪些步骤自动执行
+
+`egs build` 生成带文件清单的游戏包。[CI 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/game-server.yml)启动临时 Compose 集群，验证三个网关对同一房间与唯一抢答胜者的判断一致，随后删除测试卷。故障恢复另行验证。发行标签不会配置用户服务器、安装反向代理、迁移运行中的数据库或切换玩家流量。下方命令将自带示例部署到所选 Docker 主机。持久化数据卷不得沿用 CI 的删卷步骤。
+
+### 实测示例
+
+2026 年 12 月 13 日，在 Apple M4 Pro、macOS 27.2.1 和 Node.js 26.7.0 下使用 [4b399137](https://github.com/cnedwin/Egret_rebuild/commit/4b3991371ab8d03c5a24c2518b0539ecd7089f43) 的 0.4.1 默认发行构建运行 `node deploy/capacity.mjs`。单个 12 人抢答房间中，网关与规则进程常驻内存（RSS）之和的最大采样值在内存模式为 111.9 MiB，接入 PostgreSQL 时为 108.1 MiB。64 个双人运球房间运行 5 秒时，分别为 442.4 和 435.9 MiB。这是本机短时采样，RSS 可能重复统计共享页，采样也可能错过峰值。数据不含客户端、代理、数据库和大厅。
+
+## 准备本地部署
 
 需要启用 BuildKit 的 Docker Engine、Docker Compose v2 或更高版本、OpenSSL 和 Node.js 26.7.0。在仓库根目录执行以下命令。首次构建需要访问 Docker Hub 和 crates.io。Dockerfile 用 Rust 1.100.0 按锁文件编译服务端，将程序、Node.js 26.7.0、TypeScript 规则、示例客户端、白鹭 2D 和许可声明打入镜像。单独的构建阶段用锁定的 CLI 和 Node.js 执行 `egs build`。最终运行镜像接收带清单的部署包，启动时核验其中列出的文件。运行 `egs new` 和 `egs fork` 请使用可编辑的源码套件。专用的构建文件白名单会排除本地产物、对局录像和凭据。
 

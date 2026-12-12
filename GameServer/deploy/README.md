@@ -1,6 +1,39 @@
-# Run three Egret Game Server nodes locally
+# Deploy Egret Game Server and run three nodes locally
 
 English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md) · [Recovery verification](verification.md)
+
+## Size a host and choose ports
+
+Installing the CLI or client alone creates no system service, persistent listener or firewall rule. Start the Rust gateway with `egs serve`. It runs Node.js 26.7.0 child processes for the rules. The [source and CLI guide](../release/README.md) lists the Rust build tools. The final container already contains the compiled executable and Node.js.
+
+| Deployment | Suggested starting point on Linux | Processes |
+| --- | --- | --- |
+| Small trial with a 10–12 seat quiz room | 2 vCPU, 4 GB RAM, 40 GB SSD | One EGS gateway and its workers. In-memory rooms do not survive restart. |
+| Multiple rooms with persistent state and local lobby | 4 vCPU, 8 GB RAM, 80 GB SSD | Gateway, workers, PostgreSQL and the optional [lobby](../examples/lobby/README.md) for sign-in, invitations and matchmaking. |
+| Local recovery exercise below | Size for three worker pools and a shared database | Three gateways and PostgreSQL 16.16. The example does not start the lobby or a TLS proxy. |
+
+These are planning estimates. Use the [capacity checks](../docs/stability.md) and a sustained test of your own game to measure memory, tail latency and database growth before selecting a production host. Reserve separate space for backups. The 64 rooms and 512 sockets per node are admission limits. Edited rules run a separate worker per room. Redis, a message broker and Kubernetes are optional infrastructure outside the example.
+
+| TCP port | Reachability and purpose |
+| --- | --- |
+| 443 | Suggested public HTTPS and WSS entry on a TLS proxy. Forward WebSocket upgrades for `/v1/socket`. Allow only client routes. Keep `/v1/rooms` and `/v1/grants` private. |
+| 80 | Optional HTTP redirect or certificate validation when required by the proxy. |
+| 8787 | Default `127.0.0.1` HTTP and WebSocket listener for both `dev` and `serve`. Use `--port 0` to choose an available port. Keep `/healthz` internal. |
+| 8788, 8789 | Additional loopback mappings for nodes two and three in this example. Each container listens on 8787. |
+| 5432 | Private PostgreSQL connection only. No host port is published by Compose. |
+| `EGS_LOBBY_PORT` | Optional lobby on loopback. The default 0 picks an available port. Set a fixed port for the proxy and set `EGS_PORT` to the gateway port. |
+
+The game gateway needs no UDP port. If using a separate voice service, size its network independently. Provide two distinct random secrets of at least 32 bytes each through `EGS_SECRET` and `EGS_ADMIN_KEY` for `serve`. Set `EGS_DATABASE_URL` for persistent rooms or peer routing. Use a private network for node traffic. The example below uses plaintext internally.
+
+## What runs automatically
+
+`egs build` creates a game package with a file manifest. The [CI workflow](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/game-server.yml) starts a disposable Compose stack, checks that the three gateways agree on one room and one winning buzz, then removes the test volume. Recovery runs separately. A release tag does not configure your server, install a proxy, migrate a running database or switch player traffic. The commands below deploy the bundled sample to the Docker host you choose. Never use the CI volume cleanup on persistent data.
+
+### Example measurements
+
+On 13 December 2026, the default 0.4.1 release build from [4b399137](https://github.com/cnedwin/Egret_rebuild/commit/4b3991371ab8d03c5a24c2518b0539ecd7089f43) ran `node deploy/capacity.mjs` on an Apple M4 Pro with macOS 27.2.1 and Node.js 26.7.0. The largest sampled sum of gateway and worker RSS for one 12-player quiz was 111.9 MiB in memory and 108.1 MiB with PostgreSQL. For 64 two-player Dribble rooms over five seconds it was 442.4 and 435.9 MiB respectively. These are short local snapshots. RSS can count shared pages more than once and sampling can miss peaks. The measurements exclude clients, proxy, database and lobby.
+
+## Prepare the local deployment
 
 Use Docker Engine with BuildKit, Docker Compose v2 or later, OpenSSL and Node.js 26.7.0. Run the shell examples from the repository root. The first build needs access to Docker Hub and crates.io. The Dockerfile compiles the locked Rust 1.100.0 project and packages the server, Node.js 26.7.0, TypeScript rules, the sample client, Egret 2D and license notices. A separate stage runs `egs build` with the locked CLI and Node.js. The final runtime receives the deployment package with its manifest and verifies the listed files at startup. For `egs new` and `egs fork` use the editable source kit. A Dockerfile-specific allowlist excludes local builds, recordings and credentials from the context.
 
