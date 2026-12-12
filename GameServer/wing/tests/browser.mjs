@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium } from '../../../Wing/node_modules/playwright-core/index.mjs';
 import { binary } from '../../tests/support.mjs';
 import { createWingPreview } from '../preview.mjs';
+import { runEgs } from '../health.mjs';
 
 // Observe the actual browser sockets without changing the guest SDK or saving join credentials.
 function observe(page) {
@@ -149,3 +152,69 @@ test('Wing keeps one match and private views through bot takeover and a player r
   t.diagnostic(`Browser ${browser.version()}, one match, four connections, spectator read-only`);
   t.diagnostic(`p2 bot takeover at seq ${bot}, human return at seq ${human}, score 1–1 at seq ${scores}`);
 });
+
+test('Wing opens a late seat on demand and keeps that player in the same quiz after switching away',
+  { timeout: 40000 }, async t => {
+    const root = mkdtempSync(join(realpathSync(tmpdir()), 'egs-party-browser-'));
+    let manager, browser;
+    t.after(async () => {
+      try { await browser?.close(); } finally {
+        try { await manager?.dispose(); } finally { rmSync(root, { recursive: true, force: true }); }
+      }
+    });
+    const project = join(root, 'party');
+    const template = fileURLToPath(new URL('../../', import.meta.url));
+    await runEgs({ binary, project: template }, ['new', project, '--template', 'buzzer', '--players', '12']);
+    manager = await createWingPreview({ binary, project });
+    browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+    const page = await browser.newPage({ viewport: { width: 1400, height: 940 } });
+    page.setDefaultTimeout(9000);
+    const errors = [], sessions = observe(page);
+    page.on('pageerror', error => errors.push(error.name));
+    try { await page.goto(manager.url); } catch { throw new Error('Wing navigation failed'); }
+    const screen = id => page.frameLocator('iframe[data-seat="' + id + '"]');
+    const ready = id => screen(id).locator('body[data-state="ready"][data-seat="' + id + '"]').waitFor();
+    await Promise.all(['p1', 'p2', 'spectator'].map(ready));
+    assert.equal(await page.locator('iframe').count(), 3);
+    const choice = page.getByRole('combobox', { name: '切换其他玩家视角' });
+    assert.deepEqual(await choice.locator('option').evaluateAll(rows => rows.map(row => row.value)),
+      ['', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12']);
+    await screen('p1').locator('#start').click();
+    await screen('spectator').locator('body[data-phase="playing"]').waitFor();
+    await choice.selectOption('p12');
+    await ready('p12');
+    const wrong = ((await buzz(screen('p12'))) + 1) % 4;
+    await choice.selectOption('p10');
+    await ready('p10');
+    await choice.selectOption('p12');
+    await screen('p12').locator('[data-choice="' + wrong + '"]:enabled').click();
+    await screen('p12').locator('[data-choice].wrong').waitFor();
+    await choice.selectOption('p10');
+    const correct = await buzz(screen('p10'));
+    await screen('p10').locator('[data-choice="' + correct + '"]').click();
+    await page.getByRole('button', { name: '1、2 号和观众' }).click();
+    await screen('spectator').locator('[data-player="p10"] b').filter({ hasText: /^1$/ }).waitFor();
+    assert.equal(await page.locator('iframe:visible').count(), 3);
+    assert.equal(await page.locator('iframe').count(), 5);
+    assert.equal(await page.locator('iframe[data-seat="p12"]').isVisible(), false);
+    assert.deepEqual(sessions.map(s => s.views[0]?.seat).sort(), ['p1', 'p10', 'p12', 'p2', 'spectator']);
+    const { matchId } = sessions[0].views[0];
+    for (const { views, sent, closed } of sessions) {
+      assert.ok(!closed && views.every(row => row.matchId === matchId));
+      const seat = views[0].seat;
+      if (seat === 'spectator') {
+        assert.deepEqual(sent, ['join']);
+        assert.ok(views.every(({ view }) => view.actions.length === 0 && !('lastChoice' in view)));
+      } else if (seat === 'p12') {
+        assert.ok(views.some(({ view }) => view.lastChoice === wrong));
+      } else {
+        assert.ok(views.every(({ view }) => view.lastChoice === null));
+      }
+      assert.ok(views.every(({ view }) => !('lastChoices' in view)));
+    }
+    assert.ok(page.frames().every(frame => !new URL(frame.url()).hash));
+    assert.ok(!/ticket=/.test(await page.content()));
+    assert.deepEqual(errors, []);
+    if (process.env.EGS_EVIDENCE) await page.screenshot({ path: join(process.env.EGS_EVIDENCE, 'wing-party.png') });
+    t.diagnostic('Wing browser ' + browser.version() + ', 12 players, 3 initial screens, 2 seats opened on demand');
+  });

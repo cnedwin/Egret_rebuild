@@ -327,3 +327,26 @@ test('failed claims cannot invalidate an active login, expose proof or bypass ca
   held.resolve(ok(linked));
   assert.deepEqual(await cloud.listDevices(), []);
 });
+
+test('multi-player login and grants preserve numbered seats across device changes', async t => {
+  let seat = 'p16', game = 'buzzer';
+  const cloud = createGameCloud({ url, async request(path) {
+    if (path === url + '/login') return ok({ ...login, rooms: [{ roomId: 'quiz', seat, status: 'matched' }] });
+    return ok({ game, roomId: 'quiz', seat, grant: 'quiz.login', expiresAt: 200 });
+  } });
+  t.after(() => cloud.dispose());
+  const current = await cloud.login(credential);
+  assert.equal(current.rooms[0].seat, seat);
+  current.rooms[0].seat = 'p1';
+  assert.equal((await cloud.getRoomGrant('quiz')).seat, 'p16');
+  seat = 'p1';
+  await assert.rejects(cloud.getRoomGrant('quiz'), code('INVALID_CLOUD_RESPONSE'));
+  seat = 'p10';
+  await cloud.login(credential);
+  assert.equal((await cloud.getRoomGrant('quiz')).seat, seat);
+  game = 'dribble';
+  await assert.rejects(cloud.getRoomGrant('quiz'), code('INVALID_CLOUD_RESPONSE'));
+  for (seat of ['p0', 'p01', 'p17', 'P11', 'p10 ', 'teamA', 10, ['p12']]) {
+    await assert.rejects(cloud.login(credential), code('INVALID_CLOUD_RESPONSE'));
+  }
+});

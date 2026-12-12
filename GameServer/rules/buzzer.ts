@@ -1,38 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 import type {
-  BuzzerInput, GameRules, MatchState, MatchView, PlayerSeat, StepContext, Transition, Viewer,
+  BuzzerInput, BuzzerSeat, BuzzerTeam, BuzzerViewer, GameRules, MatchState, MatchView, StepContext, Transition,
 } from "./GameRules.ts";
-import { integer, isHumanSeat, isMatchState, isPlayerSeat, isRecord, SEATS, setController } from "./input.ts";
+import { hasMatchFields, integer, isHumanSeat, isRecord, SEATS } from "./input.ts";
 
-type BySeat<T> = Readonly<Record<PlayerSeat, T>>;
+type BySeat<T> = Readonly<Partial<Record<BuzzerSeat, T>>>;
+type BuzzerWinner = BuzzerSeat | BuzzerTeam;
+const ALL: readonly BuzzerSeat[] = [...SEATS, "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16"];
+
+export function buzzerSeats(count: number | undefined): readonly BuzzerSeat[] {
+  return count === undefined ? SEATS : ALL.slice(0, count);
+}
+
+function bySeat<T>(seats: readonly BuzzerSeat[], value: T): BySeat<T> {
+  return Object.fromEntries(seats.map(seat => [seat, value]));
+}
 
 interface BuzzerOptions {
   readonly targetScore: number;
   readonly questionMs: number;
   readonly lockOnWrong: boolean;
   readonly botDelayMs: number;
+  readonly playerCount?: number;
+  readonly minPlayers?: number;
+  readonly teamCount?: 0 | 2;
 }
 
-export interface BuzzerState extends MatchState {
+export interface BuzzerState extends MatchState<BuzzerSeat, BuzzerWinner> {
   readonly game: "buzzer";
-  readonly winner: PlayerSeat | null;
   readonly options: BuzzerOptions;
   readonly seed: number;
   readonly round: number;
   readonly deadlineMs: number;
   readonly botReadyMs: number;
-  readonly holder: PlayerSeat | null;
+  readonly holder: BuzzerSeat | null;
   readonly scores: BySeat<number>;
   readonly lastChoices: BySeat<number | null>;
 }
 
-export interface BuzzerView extends MatchView {
+export interface BuzzerView extends MatchView<BuzzerSeat, BuzzerWinner> {
   readonly game: "buzzer";
-  readonly winner: PlayerSeat | null;
+  readonly teams?: BySeat<BuzzerTeam>;
+  readonly teamScores?: Readonly<Record<BuzzerTeam, number>>;
   readonly round: number;
   readonly deadlineMs: number;
   readonly targetScore: number;
-  readonly holder: PlayerSeat | null;
+  readonly holder: BuzzerSeat | null;
   readonly scores: BySeat<number>;
   readonly question: string;
   readonly choices: readonly number[];
@@ -45,35 +58,60 @@ function options(config: StepContext["config"]): BuzzerOptions | null {
       typeof lockOnWrong !== "boolean") return null;
   const { botDelayMs = Math.floor(questionMs * 0.4) } = config;
   if (!integer(botDelayMs, 0, questionMs - 1)) return null;
-  return { targetScore, questionMs, lockOnWrong, botDelayMs };
+  const quiz = { targetScore, questionMs, lockOnWrong, botDelayMs };
+  if (!Object.hasOwn(config, "playerCount")) {
+    return Object.hasOwn(config, "minPlayers") || Object.hasOwn(config, "teamCount") ? null : quiz;
+  }
+  const { playerCount, minPlayers = playerCount, teamCount = 0 } = config;
+  if (!integer(playerCount, 2, ALL.length) || !integer(minPlayers, 2, playerCount) ||
+      !(teamCount === 0 || (teamCount === 2 && playerCount >= 4 && playerCount % 2 === 0))) return null;
+  return { ...quiz, playerCount, minPlayers, teamCount };
 }
 
-function seatRecord(value: unknown, valid: (field: unknown) => boolean): boolean {
-  return isRecord(value) && Object.keys(value).length === 4 && SEATS.every(id => valid(value[id]));
+function seatRecord<T>(
+  seats: readonly BuzzerSeat[], value: unknown, valid: (field: unknown) => field is T,
+): value is BySeat<T> {
+  return isRecord(value) && Object.keys(value).length === seats.length &&
+    seats.every(id => Object.hasOwn(value, id) && valid(value[id]));
 }
 
-export function isBuzzerState(value: unknown): value is BuzzerState {
-  if (!isRecord(value) || !isMatchState(value) || value.game !== "buzzer" ||
-      !isRecord(value.options) || Object.keys(value.options).length !== 4) return false;
-  const config = options(value.options);
-  return config !== null && Object.keys(config).every(k => Object.hasOwn(value.options as object, k)) &&
-    integer(value.seed, 0, Number.MAX_SAFE_INTEGER) && integer(value.round, 0, Number.MAX_SAFE_INTEGER - 1) &&
-    integer(value.deadlineMs, 0, Number.MAX_SAFE_INTEGER) && integer(value.botReadyMs, 0, Number.MAX_SAFE_INTEGER) &&
-    (value.holder === null || isPlayerSeat(value.holder)) && value.winner !== "team" &&
-    value.bots.includes("p3") && value.bots.includes("p4") &&
-    seatRecord(value.scores, x => integer(x, 0, config.targetScore)) &&
-    seatRecord(value.lastChoices, x => x === null || integer(x, 0, 3));
+// Derive the team projection from personal scores. No second score ledger is stored in the snapshot.
+function standings(seats: readonly BuzzerSeat[], scores: BySeat<number>) {
+  const teams: Partial<Record<BuzzerSeat, BuzzerTeam>> = {};
+  const teamScores = { teamA: 0, teamB: 0 };
+  for (const [index, id] of seats.entries()) {
+    const team = index % 2 === 0 ? "teamA" : "teamB";
+    teams[id] = team;
+    teamScores[team] += scores[id]!;
+  }
+  return { teams, teamScores };
 }
 
-function clearChoices(): BySeat<null> {
-  return { p1: null, p2: null, p3: null, p4: null };
+export function isBuzzerState(value: unknown, expected?: StepContext["config"]): value is BuzzerState {
+  if (!isRecord(value) || value.game !== "buzzer" || !isRecord(value.options)) return false;
+  const saved = value.options;
+  const config = options(expected ?? saved);
+  if (!config || Object.keys(config).length !== Object.keys(saved).length ||
+      !Object.entries(config).every(([k, v]) => saved[k] === v)) return false;
+  const seats = buzzerSeats(config.playerCount);
+  if (!hasMatchFields(value, seats) || (config.playerCount === undefined &&
+      (!value.bots.includes("p3") || !value.bots.includes("p4"))) ||
+      !integer(value.seed, 0, Number.MAX_SAFE_INTEGER) || !integer(value.round, 0, Number.MAX_SAFE_INTEGER - 1) ||
+      !integer(value.deadlineMs, 0, Number.MAX_SAFE_INTEGER) || !integer(value.botReadyMs, 0, Number.MAX_SAFE_INTEGER) ||
+      !(value.holder === null || seats.some(id => id === value.holder)) ||
+      !seatRecord(seats, value.scores, (x): x is number => integer(x, 0, config.targetScore)) ||
+      !seatRecord(seats, value.lastChoices, (x): x is number | null => x === null || integer(x, 0, 3))) return false;
+  const scores = config.teamCount === 2 ? standings(seats, value.scores).teamScores : value.scores;
+  return Object.entries(scores).every(([id, score]) =>
+    id === value.winner ? score === config.targetScore : score < config.targetScore) &&
+    (value.winner === null || Object.hasOwn(scores, value.winner));
 }
 
 function nextQuestion(current: BuzzerState, nowMs: number): BuzzerState {
   return {
     ...current, phase: "playing", round: current.round + 1, nowMs, holder: null,
     deadlineMs: nowMs + current.options.questionMs, botReadyMs: nowMs + current.options.botDelayMs,
-    lastChoices: clearChoices(),
+    lastChoices: bySeat(buzzerSeats(current.options.playerCount), null),
   };
 }
 
@@ -89,25 +127,27 @@ function question(state: BuzzerState) {
   return { question: `${left} + ${right} = ?`, choices, answer };
 }
 
-function locked(state: BuzzerState, seat: PlayerSeat): boolean {
+function locked(state: BuzzerState, seat: BuzzerSeat): boolean {
   return state.options.lockOnWrong && state.lastChoices[seat] !== null;
 }
 
-function available(state: BuzzerState, seat: Viewer): string[] {
+function available(state: BuzzerState, seat: BuzzerViewer): string[] {
   if (seat === "spectator" || state.phase === "finished") return [];
   if (state.phase === "waiting") return seat === "p1" && !state.bots.includes(seat) ? ["start"] : [];
   if (state.holder !== null) return state.holder === seat ? ["answer"] : [];
   return locked(state, seat) ? [] : ["buzz"];
 }
 
-function view(state: BuzzerState, seat: Viewer): BuzzerView {
+function view(state: BuzzerState, seat: BuzzerViewer): BuzzerView {
   const { game, phase, nowMs, winner, bots, holder, scores, round, deadlineMs } = state;
+  if (seat !== "spectator" && !Object.hasOwn(scores, seat)) throw new RangeError("Unknown buzzer seat");
   const item = phase === "playing" ? question(state) : { question: "", choices: [] };
   // Only the requesting player can see their last attempted answer. Never spread server state into this view.
   return {
     game, phase, nowMs, winner, bots: [...bots], holder, scores: { ...scores }, round, deadlineMs,
     seat, actions: available(state, seat), targetScore: state.options.targetScore,
     question: item.question, choices: item.choices,
+    ...(state.options.teamCount === 2 ? standings(buzzerSeats(state.options.playerCount), scores) : {}),
     ...(seat === "spectator" ? {} : { lastChoice: state.lastChoices[seat] }),
   };
 }
@@ -145,7 +185,7 @@ function play(state: BuzzerState, input: PlayerAction, nowMs: number): Transitio
       ...state, nowMs, holder: null, lastChoices: { ...state.lastChoices, [seat]: choice },
       botReadyMs: Math.min(state.deadlineMs - 1, nowMs + options.botDelayMs),
     };
-    if (SEATS.every(id => locked(updated, id))) {
+    if (buzzerSeats(options.playerCount).every(id => locked(updated, id))) {
       return {
         state: nextQuestion(updated, nowMs),
         events: [{ type: "incorrect", seat, round }, { type: "question", round: round + 1 }],
@@ -153,12 +193,16 @@ function play(state: BuzzerState, input: PlayerAction, nowMs: number): Transitio
     }
     return { state: updated, events: [{ type: "incorrect", seat, round }] };
   }
-  const scores = { ...state.scores, [seat]: state.scores[seat] + 1 };
-  if (scores[seat] === options.targetScore) {
+  const scores = { ...state.scores, [seat]: state.scores[seat]! + 1 };
+  const table = options.teamCount === 2 ? standings(buzzerSeats(options.playerCount), scores) : null;
+  const team = table?.teams[seat];
+  const total = team && table ? table.teamScores[team] : scores[seat];
+  if (total === options.targetScore) {
+    const winner = team ?? seat;
     return {
-      state: { ...state, phase: "finished", winner: seat, nowMs, holder: null, deadlineMs: 0, scores },
+      state: { ...state, phase: "finished", winner, nowMs, holder: null, deadlineMs: 0, scores },
       events: [{ type: "score", seat, round }, { type: "finish", seat, round }],
-      winner: seat,
+      winner,
     };
   }
   return {
@@ -192,11 +236,13 @@ function step(state: BuzzerState | null, input: BuzzerInput, ctx: StepContext): 
     if (state !== null) return { error: "ALREADY_STARTED" };
     const config = options(ctx.config);
     if (!config) return { error: "INVALID_CONFIG" };
+    const seats = buzzerSeats(config.playerCount);
     return {
       state: {
-        game: "buzzer", options: config, seed, nowMs, phase: "waiting", winner: null, bots: ["p3", "p4"],
-        scores: { p1: 0, p2: 0, p3: 0, p4: 0 }, round: 0, deadlineMs: 0, botReadyMs: 0,
-        holder: null, lastChoices: clearChoices(),
+        game: "buzzer", options: config, seed, nowMs, phase: "waiting", winner: null,
+        bots: config.playerCount === undefined ? ["p3", "p4"] : [],
+        scores: bySeat(seats, 0), round: 0, deadlineMs: 0, botReadyMs: 0,
+        holder: null, lastChoices: bySeat(seats, null),
       },
       events: [{ type: "init" }],
     };
@@ -205,16 +251,23 @@ function step(state: BuzzerState | null, input: BuzzerInput, ctx: StepContext): 
   if (nowMs < state.nowMs || seed !== state.seed) return { error: "INVALID_CONTEXT" };
   if (input.type === "tick") return tick(state, nowMs);
   if (state.phase === "finished") return { error: "FINISHED" };
+  const seats = buzzerSeats(state.options.playerCount);
+  const delegated = input.type === "control" || input.type === "bot" ? input.payload.seat : null;
+  if (delegated && (!seats.includes(delegated) ||
+      (state.options.playerCount === undefined && !isHumanSeat(delegated)))) return { error: "FORBIDDEN" };
   if (input.type === "control") {
     const { seat, bot } = input.payload;
     if (state.bots.includes(seat) === bot) return { error: "IDLE" };
     return {
-      state: { ...state, nowMs, bots: setController(state.bots, seat, bot) },
+      state: { ...state, nowMs, bots: seats.filter(id => id === seat ? bot : state.bots.includes(id)) },
       events: [{ type: "control", seat, bot }],
     };
   }
   if (input.type === "bot" && !state.bots.includes(input.payload.seat)) return { error: "FORBIDDEN" };
-  if (isHumanSeat(input.seat) && state.bots.includes(input.seat)) return { error: "FORBIDDEN" };
+  if (input.seat !== "system" && (!seats.includes(input.seat) ||
+      ((state.options.playerCount !== undefined || isHumanSeat(input.seat)) && state.bots.includes(input.seat)))) {
+    return { error: "FORBIDDEN" };
+  }
   if (input.type === "start") {
     if (state.phase !== "waiting") return { error: "ALREADY_STARTED" };
     return { state: nextQuestion(state, nowMs), events: [{ type: "question", round: 1 }] };
@@ -229,4 +282,4 @@ function step(state: BuzzerState | null, input: BuzzerInput, ctx: StepContext): 
   return play(state, input, nowMs);
 }
 
-export const buzzerRules: GameRules<BuzzerState, BuzzerInput, BuzzerView> = Object.freeze({ step, view });
+export const buzzerRules: GameRules<BuzzerState, BuzzerInput, BuzzerView, BuzzerViewer> = Object.freeze({ step, view });

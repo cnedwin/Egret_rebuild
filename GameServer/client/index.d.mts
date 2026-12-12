@@ -38,7 +38,8 @@ interface RoomIdentity {
 export interface GameTicketOptions extends RoomIdentity {
   /** Trusted HTTPS endpoint ending in /v1/session. */
   readonly url: string;
-  readonly seat: 'p1' | 'p2' | 'spectator';
+  /** The server assigns one playable seat within the selected template or a read-only spectator role. */
+  readonly seat: `p${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16}` | 'spectator';
   /** Single-seat credential supplied by the authenticated business backend. */
   readonly grant: string;
 }

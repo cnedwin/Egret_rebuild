@@ -128,12 +128,12 @@
       "originRole": "First-party Egret Game Server developer documentation and research references (dependencies.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
     },
     {
-      "path": "GameServer/docs/nakama.md",
-      "originRole": "First-party Egret Game Server developer documentation and research references (nakama.md). Independently authored with AI assistance. Apache-2.0."
+      "path": "GameServer/docs/multiplayer.md",
+      "originRole": "First-party Egret Game Server multiplayer room guide (multiplayer.md). Independently authored with AI assistance. Apache-2.0."
     },
     {
-      "path": "GameServer/docs/nakama.zh-CN.md",
-      "originRole": "First-party Egret Game Server developer documentation and research references (nakama.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+      "path": "GameServer/docs/multiplayer.zh-CN.md",
+      "originRole": "First-party Egret Game Server multiplayer room guide (multiplayer.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "GameServer/game.json",
@@ -360,8 +360,8 @@
       "zh": "GameServer/docs/dependencies.zh-CN.md"
     },
     {
-      "en": "GameServer/docs/nakama.md",
-      "zh": "GameServer/docs/nakama.zh-CN.md"
+      "en": "GameServer/docs/multiplayer.md",
+      "zh": "GameServer/docs/multiplayer.zh-CN.md"
     },
     {
       "en": "GameServer/wing/README.md",

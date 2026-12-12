@@ -38,7 +38,10 @@ fn parameters(kind: Kind) -> Value {
             "questionMs":{"type":"integer","minimum":100,"maximum":120000,"default":10000},
             "botDelayMs":{"type":"integer","minimum":0,"maximum":119999,"lessThan":"questionMs",
                 "defaultFormula":"floor(questionMs * 0.4)"},
-            "lockOnWrong":{"type":"boolean","default":false}
+            "lockOnWrong":{"type":"boolean","default":false},
+            "playerCount":{"type":"integer","minimum":2,"maximum":16},
+            "minPlayers":{"type":"integer","minimum":2,"maximum":16,"requires":"playerCount","defaultFormula":"playerCount"},
+            "teamCount":{"type":"integer","minimum":0,"maximum":2,"enum":[0,2],"requires":"playerCount"}
         }),
         Kind::Firefly => json!({
             "length":{"type":"integer","minimum":5,"maximum":48,"default":7},
@@ -79,11 +82,15 @@ fn validate(config: &Value, schema: &Value) -> Result<Value> {
         let delay = config["botDelayMs"].as_u64().unwrap_or(duration * 2 / 5);
         ensure!(delay < duration, "botDelayMs must be lower than questionMs");
         effective["botDelayMs"] = delay.into();
+        if let Some(layout) = crate::layout::Layout::parse("buzzer", config)? {
+            effective["minPlayers"] = layout.min_players.into();
+            effective["teamCount"] = layout.team_count.into();
+        }
     }
     Ok(effective)
 }
 
-fn public_contract(profile: &Profile) -> Value {
+fn public_contract(profile: &Profile, layout: Option<crate::layout::Layout>) -> Value {
     let mut contract = json!({
         "players":["p1","p2"], "spectator":"spectator", "bots":[],
         "phases":["waiting","playing","finished"],
@@ -131,6 +138,18 @@ fn public_contract(profile: &Profile) -> Value {
                 "lastCount",
                 "choices"
             ]);
+        }
+    }
+    if let Some(layout) = layout {
+        contract["players"] = json!(layout.players());
+        contract["bots"] = json!([]);
+        contract["room"] = json!(layout);
+        contract["actions"]["start"] =
+            json!({"seat":"p1","minPlayers":layout.min_players,"payload":{}});
+        if layout.team_count == 2 {
+            let fields = contract["gameView"].as_array_mut().unwrap();
+            fields.extend([json!("teams"), json!("teamScores")]);
+            contract["teams"] = json!({"teamA":"odd","teamB":"even"});
         }
     }
     for &(action, lag) in profile.actions {
@@ -210,7 +229,7 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
         "capabilities":{"offline":true,"modelHttp":cfg!(feature = "model-http"),"plan":can_plan,"fork":can_fork,"replay":true,"spectator":true},
         "editableFiles":if can_fork {vec!["game.json"]} else {vec![]},
         "parameters":schema,"assertions":assertions(profile.kind),"commands":commands,"commandCwd":"projectRoot",
-        "publicContract":public_contract(profile),
+        "publicContract":public_contract(profile,settings.layout()?),
         "protocol":{
             "version":1,"transport":"WebSocket","endpoint":"/v1/socket",
             "viewFields":["version","type","roomId","matchId","game","seat","epoch","seq","serverNowMs","connectionId","view"],
@@ -253,7 +272,11 @@ async fn bot_can_answer(
         .map_err(|_| anyhow!("Bot did not buzz"))?;
     let seat = buzz.views["spectator"]["holder"]
         .as_str()
-        .filter(|seat| BUZZER.bots.contains(seat))
+        .filter(|seat| {
+            frame.views["spectator"]["bots"]
+                .as_array()
+                .is_some_and(|bots| bots.iter().any(|bot| bot == *seat))
+        })
         .context("Bot did not take the question")?;
     match worker.step(settings, Some(&buzz), &tick, 6, last).await? {
         Ok(scored) => {
@@ -292,10 +315,20 @@ async fn probe_quiz(rules: &Rules, settings: &Settings, effective: &Value) -> Re
             json!({})
         };
         let input = Input::new(seat, kind, payload);
-        let next = worker
-            .step(settings, frame.as_ref(), &input, i as u64 + 1, now)
+        let dynamic = settings.layout()?.is_some();
+        let seq = i as u64 + 1 + u64::from(dynamic && i > 0);
+        let mut next = worker
+            .step(settings, frame.as_ref(), &input, seq, now)
             .await?
             .map_err(|_| anyhow!("Probe action refused"))?;
+        if dynamic && kind == "init" {
+            // Exercise delegated control even for a full-human launch profile.
+            let control = Input::new("system", "control", json!({"seat":"p2","bot":true}));
+            next = worker
+                .step(settings, Some(&next), &control, 2, 0)
+                .await?
+                .map_err(|_| anyhow!("Control refused"))?;
+        }
         let player = &next.views["p1"];
         let audience = &next.views["spectator"];
         ensure!(
@@ -333,9 +366,11 @@ async fn probe_quiz(rules: &Rules, settings: &Settings, effective: &Value) -> Re
             }
             "tick" if now == delay => {
                 ensure!(
-                    audience["holder"]
-                        .as_str()
-                        .is_some_and(|seat| BUZZER.bots.contains(&seat)),
+                    audience["holder"].as_str().is_some_and(|seat| if dynamic {
+                        seat == "p2"
+                    } else {
+                        BUZZER.bots.contains(&seat)
+                    }),
                     "Bot fallback"
                 );
             }
@@ -448,7 +483,7 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
                 .iter()
                 .all(|(key, v)| allowed.contains_key(key) && (v.is_boolean() || v.is_u64()))
             && serde_json::to_vec(&patch)?.len() <= 1024,
-        "Expected 1 to 4 supported scalar parameters"
+        "Expected supported scalar parameters"
     );
     validate(&settings.config, &schema)?;
     let mut config = settings.config.clone();
@@ -490,8 +525,13 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
         .map_err(|_| anyhow!("Proposed game failed simulation"))?;
     if kind == Kind::Buzzer {
         let steps = 4 + 4 * effective["targetScore"].as_u64().unwrap();
+        let wins = if proposed.layout()?.is_some_and(|r| r.team_count == 2) {
+            json!({"teamA":1,"teamB":1})
+        } else {
+            json!({"p1":1,"p2":1})
+        };
         ensure!(
-            check["wins"] == json!({"p1":1,"p2":1}) && check["steps"] == steps,
+            check["wins"] == wins && check["steps"] == steps,
             "Proposed game failed the two-player scoring check"
         );
     }

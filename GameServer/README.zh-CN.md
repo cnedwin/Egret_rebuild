@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行四人抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
+**源码预览版 0.1.0。** 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
-[源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [Nakama 对照](docs/nakama.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
+[源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
 ## 试玩第一局
 
@@ -41,14 +41,14 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 接入游戏服务
 
-[双人大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、双人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。PostgreSQL 持久化存档与设备登记，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
+[游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。PostgreSQL 持久化存档与设备登记，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
 
 ## 运行与恢复
 
 - `dev` 只监听回环地址，签发固定邀请。授权与换票接口仅在 `serve` 模式下可用。未设置 `EGS_DATABASE_URL` 时，回执和状态保存在内存里。本地记录可供回放，重启该模式会开启新局。
-- `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。业务登录后，受信业务后端调用 `POST /v1/grants` 授权一个席位。每次尝试建立 WSS 连接时，客户端先通过 HTTPS 调用 `POST /v1/session`，用该授权换取新票据。独立管理接口 `POST /v1/rooms` 一次返回三张邀请，完整响应应保密。参见[会话协议](wing/README.zh-CN.md)和[白鹭与 RSDK 示例](docs/agent-workflow.zh-CN.md)。
+- `serve` 要求 `EGS_SECRET` 和 `EGS_ADMIN_KEY` 各至少 32 字节且互不相同。随机生成密钥并放在项目外。业务登录后，受信业务后端调用 `POST /v1/grants` 授权一个席位。每次尝试建立 WSS 连接时，客户端先通过 HTTPS 调用 `POST /v1/session`，用该授权换取新票据。独立管理接口 `POST /v1/rooms` 一次返回玩家和观众的全部邀请，完整响应应保密。参见[会话协议](wing/README.zh-CN.md)和[白鹭与 RSDK 示例](docs/agent-workflow.zh-CN.md)。
 - 首位获准加入的客户端创建房间。每局使用唯一房间 ID，再来一局时更换 ID。`GET /healthz` 返回进程和游戏身份，不检查数据库连通性。此处 `buildHash` 标识游戏、配置、种子和规则，清单中的 `buildHash` 覆盖全部列出的包文件。发布时分别核对两者。
-- 接入 PostgreSQL 后，房间拥有者在每次有效变更时提交完整快照和事件，包括实时步进。换主会提升代次，已成功的操作和玩法拒绝的回执均可在接管后查询。预览版每局最多接受 4,096 条玩家命令，每名玩家最多保存 1,024 条拒绝回执，达到拒绝上限后该席位无法再发新命令。每个房间支持两名玩家和最多 62 名观众。单节点最多 64 个房间、512 条连接，转发连接也占名额。
+- 接入 PostgreSQL 后，房间拥有者在每次有效变更时提交完整快照和事件，包括实时步进。换主会提升代次，已成功的操作和玩法拒绝的回执均可在接管后查询。预览版每局最多接受 4,096 条玩家命令，每名玩家最多保存 1,024 条拒绝回执，达到拒绝上限后该席位无法再发新命令。每个房间为每个可玩席位预留一个连接，玩家与观众合计最多 64 个连接。单节点最多 64 个房间、512 条连接，转发连接也占名额。
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Configure multiplayer rooms in EGS and Wing",
+    "body": "Set up a buzzer quiz with 2–16 playable seats, a minimum start count and optional two-team scoring. The lobby, Egret client, Wing preview and replay share the same seat assignments."
+  },
+  "zh": {
+    "title": "在 EGS 和 Wing 中配置多人房间",
+    "body": "抢答模板支持 2 至 16 个可玩席位，可设置最低开局人数和双队计分。大厅、白鹭客户端、Wing 预览和回放共用同一套席位分配。"
+  }
+}

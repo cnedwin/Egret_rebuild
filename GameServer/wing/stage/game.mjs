@@ -10,6 +10,8 @@ style.textContent = `
   #egs-wing { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); color: #dbefef; }
   #egs-wing nav { display: flex; gap: 8px; padding: 12px; align-items: center; flex-wrap: wrap; }
   #egs-wing strong { margin-right: auto; padding-left: 6px; }
+  #egs-wing select { color: inherit; background: #183347; border: 1px solid #4c7185; border-radius: 8px;
+    padding: 8px; font: inherit; cursor: pointer; }
   #egs-wing button { background: #183347; border: 0; border-radius: 8px; font: inherit;
     color: inherit; padding: 9px 16px; cursor: pointer; }
   #egs-wing [aria-pressed="true"] { color: #10344b; background: #61e4cf; }
@@ -34,24 +36,47 @@ root.append(nav, screens);
 document.body.append(root);
 
 function launch(links) {
-  for (const [seat, label] of Object.entries({ all: '全部视角', p1: '1 号玩家', p2: '2 号玩家', spectator: '观众' })) {
-    const button = document.createElement('button');
-    button.textContent = label;
-    button.setAttribute('aria-pressed', String(seat === 'all'));
-    button.onclick = () => {
-      for (const item of nav.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item === button));
-      for (const frame of screens.children) frame.hidden = seat !== 'all' && frame.dataset.seat !== seat;
-    };
-    nav.append(button);
-    if (seat === 'all') continue;
+  const initial = ['p1', 'p2', 'spectator'];
+  const frames = new Map();
+  const extra = Object.keys(links).filter(seat => !initial.includes(seat));
+  const selector = document.createElement('select');
+  const label = seat => seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家';
+  function open(seat) {
+    if (frames.has(seat)) return;
     const frame = document.createElement('iframe');
-    frame.title = label;
+    frame.title = label(seat);
     frame.dataset.seat = seat;
     frame.referrerPolicy = 'no-referrer';
+    frames.set(seat, frame);
     screens.append(frame);
     // Keep the per-seat secrets out of HTML attributes and the parent URL.
     frame.contentWindow.location.replace(links[seat]);
   }
+  function show(seat) {
+    if (seat !== 'all') open(seat);
+    for (const item of nav.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.seat === seat));
+    selector.value = extra.includes(seat) ? seat : '';
+    // Keep a visited frame's connection and private state when switching perspectives.
+    for (const [id, frame] of frames) frame.hidden = seat === 'all' ? !initial.includes(id) : id !== seat;
+  }
+  for (const seat of ['all', ...initial]) {
+    const button = document.createElement('button');
+    button.dataset.seat = seat;
+    button.textContent = seat === 'all' ? (extra.length ? '1、2 号和观众' : '全部视角') : label(seat);
+    button.onclick = () => show(seat);
+    nav.append(button);
+  }
+  if (extra.length) {
+    selector.setAttribute('aria-label', '切换其他玩家视角');
+    const placeholder = new Option('其他玩家视角', '');
+    placeholder.disabled = true;
+    selector.append(placeholder);
+    for (const seat of extra) selector.append(new Option(label(seat), seat));
+    selector.onchange = () => show(selector.value);
+    nav.append(selector);
+  }
+  initial.forEach(open);
+  show('all');
 }
 
 if (fragment) {

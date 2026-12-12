@@ -5,14 +5,14 @@ import { checkWingProject, runEgs, verifyPublicBuild } from './health.mjs';
 import { createWingPreview } from './preview.mjs';
 
 const usage = `node GameServer/wing/egs-wing.mjs [--egs <binary>] [--project <project>] <command>
-  new <copy> [--template buzzer|dribble|firefly | --description <text>]
+  new <copy> [--template buzzer|dribble|firefly | --description <text>] [--players N] [--min-players M] [--teams 0|2]
   preview [--record-dir <private-directory>] [--check] [--stdio]
   check [--record <private.egs>]
   compare <private.egs>
   build --output <new-directory>
 
-The preview URL grants access to all three local seats. Keep it private.
-试玩地址包含三个本地席位的权限，请勿分享。`;
+The preview URL grants access to all local seats. Keep it private.
+试玩地址包含全部本地席位的权限，请勿分享。`;
 
 async function preview(options, values) {
   const stopped = Promise.withResolvers();
@@ -42,6 +42,7 @@ async function main() {
     allowPositionals: true,
     options: {
       egs: string, project: string, template: string, description: string, output: string,
+      players: string, 'min-players': string, teams: string,
       record: string, 'record-dir': string, check: flag, stdio: flag, help: flag
     }
   });
@@ -52,7 +53,7 @@ async function main() {
   };
   const [command, path] = positionals;
   const accepted = {
-    new: ['template', 'description'], preview: ['record-dir', 'check', 'stdio'],
+    new: ['template', 'description', 'players', 'min-players', 'teams'], preview: ['record-dir', 'check', 'stdio'],
     check: ['record'], compare: [], build: ['output']
   };
   if (!Object.hasOwn(accepted, command)
@@ -64,6 +65,11 @@ async function main() {
   if (command === 'new') {
     if (values.template && values.description) throw new Error(usage);
     const game = values.description ? ['--description', values.description] : ['--template', values.template ?? 'buzzer'];
+    for (const key of ['players', 'min-players', 'teams']) {
+      if (values[key] === undefined) continue;
+      if (!/^\d{1,2}$/.test(values[key])) throw new Error(usage);
+      game.push('--' + key, values[key]);
+    }
     result = await runEgs(options, ['new', path, ...game]);
   } else if (command === 'check') result = await checkWingProject({ ...options, record: values.record });
   else if (command === 'compare') result = await runEgs(options, ['replay', path, '--compare']);

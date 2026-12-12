@@ -2,6 +2,10 @@
 export function hint(view) {
   if (view.phase === 'finished') {
     if (view.winner === 'team') return '配合成功！球已进入目标区';
+    if (view.winner === 'teamA' || view.winner === 'teamB') {
+      const winner = view.winner.slice(-1) + ' 队赢下本局';
+      return view.teams[view.seat] === view.winner ? '你所在的 ' + winner : winner;
+    }
     return view.winner === view.seat ? '恭喜你，赢下本局！' : view.winner.slice(1) + ' 号玩家赢下本局';
   }
   if (view.phase === 'waiting') {

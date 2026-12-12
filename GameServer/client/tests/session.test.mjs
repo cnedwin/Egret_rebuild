@@ -298,3 +298,20 @@ test('a disconnected listener failure cannot hide a rejected grant or strand rec
   await resumed;
   assert.equal(room.state, 'ready');
 });
+
+test('a ticket for a larger quiz is still bound to its exact assigned seat', async () => {
+  for (const seat of ['p3', 'p9', 'p10', 'p12', 'p16', 'spectator']) {
+    const provider = egs.createGameTicketProvider({ ...session, game: 'buzzer', seat,
+      request: async () => ({ status: 200, data: { ...issued, game: 'buzzer', seat } }) });
+    assert.equal(await provider(new AbortController().signal), issued.ticket);
+  }
+  for (const seat of ['p0', 'p01', 'p010', 'p17', 'p100', 'P11', 'p10 ', 'teamA', 10, ['p12']]) {
+    assert.throws(() => egs.createGameTicketProvider({ ...session, game: 'buzzer', seat }), code('INVALID_SESSION'));
+  }
+  for (const game of ['dribble', 'firefly']) {
+    assert.throws(() => egs.createGameTicketProvider({ ...session, game, seat: 'p3' }), code('INVALID_SESSION'));
+  }
+  const provider = egs.createGameTicketProvider({ ...session, game: 'buzzer', seat: 'p10',
+    request: async () => ({ status: 200, data: { ...issued, game: 'buzzer', seat: 'p1' } }) });
+  await assert.rejects(provider(new AbortController().signal), code('INVALID_TICKET'));
+});

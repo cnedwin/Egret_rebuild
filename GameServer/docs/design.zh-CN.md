@@ -16,7 +16,7 @@ EGS 计划为外部开发者提供可自托管的开源多人游戏服务器。�
 |---|---|---|
 | 品牌 | Egret Game Server，简称 EGS | 对外使用完整名称，工程和命令使用 EGS 或 egs |
 | 产品定位 | 通用引擎，开发者接入体验优先 | 用外部开发者独立完成任务衡量交付 |
-| 与 Nakama 的关系 | 独立 Rust 引擎，按真实项目兼容必要接口 | 自主启动、部署和演进。兼容层独立维护 |
+| 房间规模 | 由玩法模板声明席位、最低到场人数和队伍数 | 让编辑器、服务端与回放使用同一套规则 |
 | 首批用户 | 外部开发者，开源、自部署 | 源码、安装包、文档、示例及自动化验收一起发布 |
 | 玩法语言 | 标准 TypeScript 优先，独立 JS 执行环境 | 普通项目可以全程使用 TS，高性能部分可换成 Rust/WASM |
 | 首发接入 | 深度集成 Egret Engine 与 Egret Wing | 先做好一个完整的开发体验，协议和 CLI 可独立使用 |
@@ -234,11 +234,11 @@ interface GameRules<State, Input, View> {
 | 骑砍联机 Mod | 定义外部专用服申请、就绪、入场票和赛果回传接口，提供模拟接入 | 先让现有专用服负责模拟，再实测 10 人各带 50 名 AI 士兵时的帧耗时和同步带宽 |
 | LiveGame | 支持一位主持人和七位玩家的主桌模型、独立只读观众视图、可聚合投票事件 | 独立观众网关负责广播，分片聚合投票，验证万人同时入场和截止前投票峰值。音视频走独立媒体服务 |
 
-### 对 Nakama 的取舍
+### 从工程到房间
 
-以真实接入项目的调用记录驱动兼容。原生 SDK 首先支持短期会话、基础身份接入、建房、邀请码、简单匹配、消息、观战、重连和结果查询。持久玩家 ID 通过可替换的身份提供方映射。好友、公会、钱包、复杂赛事和运营后台采取外部服务接口，按项目需求增加。
+编辑器和命令行共用工程配置。以[多人抢答](multiplayer.zh-CN.md)为例，个人赛可以设置 12 个席位和 8 人开局。双队赛可以设置 10 个席位、两支队伍和满员开局。开发者可用同一份规则先模拟，再让玩家和观众分别接入。
 
-若出现迁移项目，先锁定 SDK 版本、实际调用、错误码、时序和旧数据样本。能升级的客户端优先使用 EGS SDK。必须零改动的客户端独立验证协议适配器。数据迁移用导出、校验、试切及回退演练。原 Go 插件需单独移植或在原环境继续运行。对外只公布通过回归的版本和能力清单。
+受信任的大厅按玩法选择房间配置，在首次分配时固定。客户端领取单席授权。重连、节点接管和回放必须保留原始席位与计分方式。新配置只分配给新房间。
 
 ## 10　交付顺序与验收
 
@@ -267,7 +267,7 @@ interface GameRules<State, Input, View> {
 
 ### 如何验证 Rust 的价值
 
-在同一台机器、相同消息分布、相同持久化和错误率约束下对比 Nakama/Go 与 EGS 两个完整方案。若要独立归因于语言，再增加相同调度与协议的 Go 小型对照。压测涵盖空闲房、同步操作峰值、慢客户端、重连风暴和模型失联。记录每千活跃房间成本、P99 操作延迟、CPU、内存、队列深度和数据库写入量，以最先超出目标的指标决定下一轮优化。
+在同一台机器、相同消息分布、持久化和错误率约束下，对比 EGS 不同版本在相同人数下的表现，再逐步增加每房玩家数。压测涵盖空闲房、同步操作峰值、慢客户端、重连风暴和模型失联。记录每千活跃房间成本、P99 操作延迟、CPU、内存、队列深度和数据库写入量，以最先超出目标的指标决定下一轮优化。
 
 **公开首版应产出的证据**是一份可迁出的四人抢答工程、一次多人真实试玩记录、一条可重复的故障回放和一份外部开发者上手计时。先测出 TS 执行、跨进程复制和数据库确认的开销，再定服务器成本、容量及研发排期。
 
@@ -280,6 +280,5 @@ interface GameRules<State, Input, View> {
 | [Wing 项目说明](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/README.md) · [版本和命令](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/package.json) · [引擎说明](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/README.md) | Egret Engine 7.2.2、Wing 1.0.3、模板和现有工具入口 |
 | [玩法基因](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/docs/GAMEPLAY-GENES.md) · [创作编排](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/agent-orchestrator.mjs) · [工作区](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/workspace-manager.mjs) | 在副本中试做规则、保留现有创作流程 |
 | [预览](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/play-preview.mjs) · [游戏体检](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/game-health.mjs) · [MCP](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/mcp-server.mjs) · [发布工具](https://github.com/cnedwin/Egret_rebuild/blob/fd7c595da9c1174bf937f5034d2793e014cc0858/Wing/server/release-kit.mjs) | 可扩展的接入位置，私有目录与公开包边界 |
-| [Nakama 架构](https://heroiclabs.com/docs/nakama/getting-started/architecture/) · [权威对局](https://heroiclabs.com/docs/nakama/concepts/multiplayer/authoritative/) · [专用服](https://heroiclabs.com/docs/nakama/concepts/multiplayer/session-based/) · [Go 插件](https://heroiclabs.com/docs/nakama/server-framework/go-runtime/go-dependencies/) | 房间归属、客户端协议、集群职责、外部服接入和插件依赖 |
 | [Node 权限](https://nodejs.org/api/permissions.html) · [Node VM](https://nodejs.org/api/vm.html) · [Wasmtime 资源配置](https://docs.wasmtime.dev/api/wasmtime/struct.Config.html) · [确定性执行](https://docs.wasmtime.dev/examples-deterministic-wasm-execution.html) | 可信脚本范围、隔离、资源限制及跨节点回放约束 |
 | [PostgreSQL 行锁](https://www.postgresql.org/docs/current/explicit-locking.html) · [同步复制](https://www.postgresql.org/docs/current/warm-standby.html) · [专用服 Mod 文档](https://moddocs.bannerlord.com/multiplayer/custom_game_mode/) | 所有者更新串行化、持久化承诺、专用服适配范围 |

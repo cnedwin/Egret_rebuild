@@ -96,9 +96,9 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 ## Use the RSDK network
 
-The [native quiz](../native/game.mjs) draws four score bars with four touch regions. Complete application login before scene startup. The embedding application supplies the synchronous `globalThis.takeGameLogin()` hook, which returns `{roomId, grant}` for `p1` from memory. The sample assumes the application has already authorized that seat. Package network support and replace both example origins in the code and the [version 2 network profile](../native/network-profile.json). The provider must support HTTPS POST with an authorization header and WSS with redirects rejected.
+The [native quiz](../native/game.mjs) adapts its score bars to the player count and shows team totals in team mode. The four answer regions stay in place. Complete application login before scene startup. The embedding application supplies the synchronous `globalThis.takeGameLogin()` hook, which returns `{roomId, grant, seat}` from memory. Supply the seat authorized by the grant, such as `p10`. Omitting `seat` keeps the original `p1` default. Package network support and replace both example origins in the code and the [version 2 network profile](../native/network-profile.json). The provider must support HTTPS POST with an authorization header and WSS with redirects rejected.
 
-The optional [cloud save path](../examples/lobby/README.md#cloud-saves) also accepts `{roomId, credential}` from the same hook. The native quiz uses `createNativeGameCloud` with the packaged network to authenticate, restore the `theme` from slot 0, request a quiz host grant and sign out before joining. The theme `星光🌌` changes the first frame's background. No score is restored from player data. The application controls trusted credential storage. The packaging test uses controlled mailboxes, without a physical device.
+The optional [cloud save path](../examples/lobby/README.md#cloud-saves) also accepts `{roomId, credential}` from the same hook. The native quiz uses `createNativeGameCloud` with the packaged network to authenticate, restore the `theme` from slot 0, request the player's current room grant and sign out before joining with the seat in that grant. The theme `星光🌌` changes the first frame's background. No score is restored from player data. The application controls trusted credential storage. The packaging test uses controlled mailboxes, without a physical device.
 
 The following excerpt assumes an Egret `scope` and RSDK `services`. Use the full sample for startup cancellation and cleanup.
 
@@ -107,11 +107,11 @@ import { createPlayerNetwork } from '@egret/native-player-network';
 import { createNativeGameTicketProvider, createNativeGameTransport } from './client/native.mjs';
 import { createGameClient } from './client/index.mjs';
 
-const { roomId, grant } = globalThis.takeGameLogin();
+const { roomId, grant, seat = 'p1' } = globalThis.takeGameLogin();
 const network = createPlayerNetwork(services.host);
 const game = 'buzzer';
 const getTicket = createNativeGameTicketProvider(network, {
-  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat: 'p1'
+  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat
 });
 const transport = await createNativeGameTransport(network, 'wss://game.example.invalid/v1/socket');
 const client = scope.use(createGameClient(transport));

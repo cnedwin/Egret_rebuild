@@ -27,7 +27,7 @@ function describe(view: BuzzerView, zh: boolean): [Cue, string] {
     const start = round === 1 ? (zh ? "抢答开始！" : "Game on! ") : "";
     return ["question", start + (zh ? `第 ${round} 题，${question}` : `Question ${round}. ${question}`)];
   }
-  if (phase === "finished" && round > 0 && typeof winner === "string" && /^p[1-4]$/.test(winner)) {
+  if (phase === "finished" && round > 0 && typeof winner === "string" && /^(?:p(?:[1-9]|1[0-6])|team[AB])$/.test(winner)) {
     return ["winner", zh ? `${winner} 获胜！` : `${winner} wins!`];
   }
   throw new Error("INVALID_SPECTATOR_VIEW");

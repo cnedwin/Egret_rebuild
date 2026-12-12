@@ -3,11 +3,13 @@ mod agent;
 mod cluster;
 mod games;
 mod gateway;
+mod layout;
 mod model;
 mod project;
 mod replay;
 mod room;
 mod runtime;
+mod seats;
 
 use anyhow::{Result, ensure};
 use clap::{Args, Parser, Subcommand};
@@ -81,6 +83,8 @@ enum Command {
     )]
     New {
         directory: PathBuf,
+        #[command(flatten)]
+        room: layout::Options,
         /// Start from a registered template. Defaults to buzzer.
         #[arg(long, conflicts_with = "description", value_parser = clap::builder::PossibleValuesParser::new(games::names()))]
         template: Option<String>,
@@ -101,6 +105,8 @@ enum Command {
     Test {
         #[command(flatten)]
         options: Game,
+        #[command(flatten)]
+        room: layout::Options,
         #[arg(long, default_value_t = 1)]
         games: u32,
         #[arg(long)]
@@ -116,6 +122,8 @@ enum Command {
     ExportReplay {
         #[command(flatten)]
         options: Game,
+        #[command(flatten)]
+        room: layout::Options,
         #[arg(long)]
         room_id: String,
         #[arg(long)]
@@ -193,18 +201,20 @@ async fn main() -> Result<()> {
             directory,
             template,
             description,
-        } => project::create(&root, &rules, &directory, template, description).await?,
+            room,
+        } => project::create(&root, &rules, &directory, template, description, room).await?,
         Command::Build { output } => project::build(&root, &rules, &output).await?,
         Command::Dev(args) => return gateway::serve(&root, rules, args, true).await,
         Command::Serve(args) => return gateway::serve(&root, rules, args, false).await,
         Command::Test {
             options,
+            room,
             games,
             record,
         } => {
             replay::simulate(
                 &rules,
-                &options.settings(&root, &rules)?,
+                &room.configure(options.settings(&root, &rules)?)?,
                 games,
                 record.as_deref(),
             )
@@ -224,13 +234,18 @@ async fn main() -> Result<()> {
         }
         Command::ExportReplay {
             options,
+            room,
             room_id,
             output,
         } => {
             ensure!(room::valid_id(&room_id), "Invalid room ID");
-            let settings = options.settings(&root, &rules)?;
+            let settings = room.configure(options.settings(&root, &rules)?)?;
             let db =
                 cluster::Cluster::connect(&std::env::var("EGS_DATABASE_URL")?, "export").await?;
+            let settings = match db.layout(&room_id, None).await? {
+                Some(layout) => settings.with_layout(layout)?,
+                None => settings,
+            };
             db.check_build(&room_id, &settings.id()).await?;
             let records = db.history(&room_id).await?;
             ensure!(!records.is_empty(), "No committed records");

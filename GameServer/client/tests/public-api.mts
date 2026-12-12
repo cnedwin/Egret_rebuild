@@ -41,3 +41,11 @@ export async function login(scope: Scope, options: GameTicketOptions) {
   await client.joinRoom({ roomId, game });
   return room;
 }
+
+export function multiplayerTicket(options: GameTicketOptions) {
+  createGameTicketProvider({ ...options, game: 'buzzer', seat: 'p16' });
+  // @ts-expect-error Player identifiers are bounded and use canonical decimal notation.
+  createGameTicketProvider({ ...options, game: 'buzzer', seat: 'p17' });
+  // @ts-expect-error Teams cannot become ticket holders.
+  createGameTicketProvider({ ...options, game: 'buzzer', seat: 'teamB' });
+}

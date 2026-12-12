@@ -82,7 +82,11 @@ pub struct Hub {
     pub actors: Mutex<HashMap<String, mpsc::Sender<Message>>>,
 }
 impl Hub {
-    pub async fn enter(self: &Arc<Self>, id: &str) -> Option<mpsc::Sender<Message>> {
+    pub async fn enter(
+        self: &Arc<Self>,
+        id: &str,
+        settings: Settings,
+    ) -> Option<mpsc::Sender<Message>> {
         let mut rooms = self.actors.lock().await;
         rooms.retain(|_, tx| !tx.is_closed());
         if let Some(tx) = rooms.get(id) {
@@ -97,7 +101,7 @@ impl Hub {
         let name = id.to_owned();
         let inbox = tx.clone();
         tokio::spawn(async move {
-            if let Err(e) = run(hub, &name, inbox, rx).await {
+            if let Err(e) = run(hub, &name, settings, inbox, rx).await {
                 eprintln!("Room {name} suspended: {e}");
             }
         });
@@ -108,6 +112,7 @@ impl Hub {
 struct Room<'a> {
     id: &'a str,
     hub: &'a Hub,
+    settings: &'a Settings,
     profile: &'static crate::games::Profile,
     seq: u64,
     epoch: u64,
@@ -145,7 +150,7 @@ impl Room<'_> {
     fn view(&self, seat: &str, connection: u128) -> Value {
         let frame = self.snapshot.frame.as_ref().unwrap();
         json!({"version":1,"type":"view","roomId":self.id,"matchId":self.snapshot.match_id,
-            "seq":self.seq.to_string(),"epoch":self.epoch.to_string(),"game":self.hub.settings.game,
+            "seq":self.seq.to_string(),"epoch":self.epoch.to_string(),"game":self.settings.game,
             "seat":seat,"connectionId":format!("{connection:032x}"),"serverNowMs":self.now_ms(),"view":frame.views[seat]})
     }
     async fn join(
@@ -154,13 +159,18 @@ impl Room<'_> {
         seat: String,
         output: mpsc::Sender<Value>,
     ) -> Result<()> {
+        let seats = self.settings.layout()?.unwrap_or(crate::layout::LEGACY);
+        if !seats.invitations().any(|s| s == seat) {
+            let _ = output.try_send(error("FORBIDDEN"));
+            return Ok(());
+        }
         if seat == "spectator"
             && self
                 .sessions
                 .values()
                 .filter(|s| s.seat == "spectator")
                 .count()
-                >= 62
+                >= 64 - seats.players().len()
         {
             let _ = output.try_send(error("ROOM_FULL"));
             return Ok(());
@@ -208,7 +218,7 @@ impl Room<'_> {
         let frame = match self
             .worker
             .step(
-                &self.hub.settings,
+                self.settings,
                 self.snapshot.frame.as_ref(),
                 &input,
                 next,
@@ -260,7 +270,12 @@ impl Room<'_> {
         {
             return Some("INVALID_COMMAND");
         }
-        if !matches!(seat, "p1" | "p2") {
+        let seats = self
+            .settings
+            .layout()
+            .expect("validated room layout")
+            .unwrap_or(crate::layout::LEGACY);
+        if !seats.players().contains(&seat) {
             return Some("FORBIDDEN");
         }
         let Some(max_lag) = self.profile.max_lag(&c.r#type) else {
@@ -281,7 +296,14 @@ impl Room<'_> {
         if sent.to_string() != c.turn_or_tick || sent > turn || turn - sent > max_lag {
             return Some("STALE_TURN");
         }
-        if c.r#type == "start" && !self.sessions.values().any(|s| s.seat == "p2") {
+        if c.r#type == "start"
+            && self
+                .sessions
+                .values()
+                .filter(|s| s.seat != "spectator" && !s.output.is_closed())
+                .count()
+                < usize::from(seats.min_players)
+        {
             return Some("NEED_PLAYERS");
         }
         None
@@ -326,6 +348,25 @@ impl Room<'_> {
             Some(code.to_string())
         } else {
             remember = true;
+            // Transfer unoccupied seats explicitly, so recovery and replay apply
+            // the same ordered changes even when a client returns mid-round.
+            if c.r#type == "start"
+                && seat == "p1"
+                && (c.payload.is_null() || c.payload.as_object().is_some_and(|o| o.is_empty()))
+                && self.snapshot.frame.as_ref().unwrap().views["spectator"]["phase"] == "waiting"
+                && let Some(layout) = self.settings.layout()?
+            {
+                for &id in layout.players() {
+                    if !self
+                        .sessions
+                        .values()
+                        .any(|s| s.seat == id && !s.output.is_closed())
+                    {
+                        self.control(id, true).await?;
+                        self.vacant.remove(id);
+                    }
+                }
+            }
             let code = self
                 .apply(
                     Input::new(&seat, &c.r#type, c.payload),
@@ -425,12 +466,13 @@ impl Room<'_> {
 async fn run(
     hub: Arc<Hub>,
     id: &str,
+    settings: Settings,
     inbox: mpsc::Sender<Message>,
     mut rx: mpsc::Receiver<Message>,
 ) -> Result<()> {
     let (epoch, seq, saved, refusals) = if let Some(db) = &hub.database {
         let lease = db
-            .claim(id, &hub.settings.id())
+            .claim(id, &settings.id())
             .await?
             .context("Room on another node")?;
         (
@@ -454,15 +496,16 @@ async fn run(
     let trace = if let Some(dir) = &hub.recordings {
         Some(Trace::create(
             &dir.join(format!("{}.egs", snapshot.match_id)),
-            &hub.settings,
+            &settings,
         )?)
     } else {
         None
     };
-    let profile = hub.settings.profile()?;
+    let profile = settings.profile()?;
     let mut room = Room {
         id,
         hub: &hub,
+        settings: &settings,
         profile,
         epoch,
         seq,
@@ -482,7 +525,11 @@ async fn run(
         );
     } else {
         ensure!(room.snapshot.frame.is_some(), "Missing committed frame");
-        for seat in ["p1", "p2"] {
+        for &seat in settings
+            .layout()?
+            .unwrap_or(crate::layout::LEGACY)
+            .players()
+        {
             room.vacant.insert(seat.into(), Instant::now());
         }
     }
@@ -505,13 +552,19 @@ async fn run(
             && last_request.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(100))
         {
             let view = view.clone();
+            let delegated = settings.layout()?.is_some();
             let adapter = bot.clone();
             let inbox = inbox.clone();
             requested = room.seq;
             budget -= 1;
             last_request = Some(Instant::now());
             decisions.spawn(async move {
-                if let Some(input) = adapter.decide(&view).await {
+                if let Some(mut input) = adapter.decide(&view).await {
+                    if delegated && input.seat == "p3" {
+                        input.payload["type"] = input.r#type.into();
+                        input.payload["seat"] = input.seat.into();
+                        input = Input::new("system", "bot", input.payload);
+                    }
                     // Queue behind any pending rejoin. A full inbox leaves the rule bot in charge.
                     let _ = inbox.try_send(Message::Bot {
                         epoch,
@@ -556,6 +609,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
         id: "demo",
         hub: &hub,
         profile: hub.settings.profile()?,
+        settings: &hub.settings,
         epoch: 2,
         seq: 0,
         snapshot: Snapshot {

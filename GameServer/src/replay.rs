@@ -21,8 +21,11 @@ pub struct Record {
 }
 impl Record {
     pub fn new(seq: u64, now_ms: u64, input: Input, frame: &Frame) -> Self {
-        let views = SEATS
-            .into_iter()
+        let views = frame
+            .views
+            .as_object()
+            .expect("validated frame")
+            .keys()
             .map(|id| {
                 (
                     id.to_string(),
@@ -84,6 +87,7 @@ pub async fn replay(path: &Path, rules: &Rules, comparison: Option<Settings>) ->
             settings
         }
     };
+    let layout = settings.layout()?;
     let mut worker = rules.spawn()?;
     let mut last: Option<Frame> = None;
     let (mut steps, mut now) = (0, 0);
@@ -101,12 +105,16 @@ pub async fn replay(path: &Path, rules: &Rules, comparison: Option<Settings>) ->
             .await?
             .map_err(|code| anyhow::anyhow!("Rejected at sequence {steps}: {code}"))?;
         let actual = Record::new(steps, now, row.input.clone(), &next);
-        for seat in SEATS {
+        for seat in crate::layout::projections(layout) {
             ensure!(
                 row.views[seat] == actual.views[seat],
                 "View differs at sequence {steps} for {seat}"
             );
         }
+        ensure!(
+            row.views == actual.views,
+            "View differs at sequence {steps}"
+        );
         ensure!(
             row.events_hash == actual.events_hash,
             "Ruling differs at sequence {steps}"

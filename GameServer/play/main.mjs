@@ -20,7 +20,7 @@ const messages = {
   ROOM_FULL: '房间已满，请稍后重试。',
   ROOM_CONNECT_TIMEOUT: '连接超时，请确认服务已启动。',
   SESSION_REPLACED: '这个席位已在其他窗口登录。',
-  NEED_PLAYERS: '还少一位玩家，请在另一个窗口打开 2 号玩家的地址。',
+  NEED_PLAYERS: '开局人数不足，请邀请更多玩家进入房间。',
   BUZZ_TAKEN: '其他玩家先抢到了。',
   LOCKED: '本题已锁定，请等下一题。',
   NOT_HOLDER: '请先抢答。',
@@ -177,17 +177,23 @@ function setupInput() {
 }
 
 function scoreboard(view) {
+  if (view.teamScores) {
+    setText($('teamA'), view.teamScores.teamA);
+    setText($('teamB'), view.teamScores.teamB);
+  }
   for (const [seat, row] of participants) {
     const bot = view.bots.includes(seat);
-    const active = view.holder === seat || view.turn === seat || view.winner === seat;
+    const won = view.winner === seat || (view.teams && view.winner === view.teams[seat]);
+    const active = !!won || view.holder === seat || view.turn === seat;
     row.classList.toggle('current', view.seat === seat);
     row.classList.toggle('active', active);
     const icon = bot ? '#bot' : '#player';
     const image = row.querySelector('use');
     if (image.getAttribute('href') !== icon) image.setAttribute('href', icon);
     const description = bot ? '机器人' : seat === 'p1' ? '房主' : '玩家';
-    const current = view.winner ? '冠军' : relay ? '轮到点亮' : '答题中';
-    setText(row.querySelector('small'), active ? current : description);
+    const current = won ? '冠军' : relay ? '轮到点亮' : '答题中';
+    const team = view.teams?.[seat];
+    setText(row.querySelector('small'), (team ? team.slice(-1) + ' 队 · ' : '') + (active ? current : description));
     if (quiz) setText(row.querySelector('b'), view.scores[seat]);
   }
 }
@@ -257,7 +263,11 @@ function enter() {
   const { seat, view } = room.snapshot;
   document.body.dataset.game = game;
   document.body.dataset.seat = seat;
-  const title = quiz ? '四人抢答' : relay ? '萤火接力' : '协作运球';
+  // JSON object order is not seat order (p10 may precede p2).
+  const seats = quiz ? Object.keys(view.scores).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) : ['p1', 'p2'];
+  const quizTitle = view.teams ? (seats.length / 2) + 'v' + (seats.length / 2) + ' 抢答'
+    : seats.length === 4 ? '四人抢答' : seats.length + ' 人抢答';
+  const title = quiz ? quizTitle : relay ? '萤火接力' : '协作运球';
   document.title = title + ' · 白鹭联机试玩';
   $('title').textContent = title;
   if (relay) {
@@ -265,13 +275,17 @@ function enter() {
     $('intro').textContent = '每回合点亮 1–' + view.maxStep + ' 只，点亮最后一只的人' + (view.misere ? '输。' : '赢。')
       + (view.noRepeat ? '不能与上一步同数，只剩一只时除外。' : '');
   } else $('intro').textContent = quiz ? '先抢答，再选答案。答对一题得一分。' : '两人合力，把球送到金色旗帜下。';
-  $('sideTitle').textContent = quiz ? '本局得分' : relay ? '接力玩家' : '本局队友';
+  if (view.teams) $('intro').textContent = '答对一题为本队加一分，先得 ' + view.targetScore + ' 分的队伍获胜。';
+  $('sideTitle').textContent = view.teams ? '队员得分' : quiz ? '本局得分' : relay ? '接力玩家' : '本局队友';
+  $('teams').hidden = !view.teams;
+  $('players').classList.toggle('compact', seats.length > 4 || !!view.teams);
   $('role').textContent = seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家' + (seat === 'p1' ? ' · 房主' : '');
   $('roomId').textContent = roomId;
   $('field').hidden = game !== 'dribble';
-  for (const id of quiz ? ['p1', 'p2', 'p3', 'p4'] : ['p1', 'p2']) {
+  for (const id of seats) {
     const row = $('participant').content.firstElementChild.cloneNode(true);
     row.dataset.player = id;
+    if (view.teams) row.dataset.team = view.teams[id];
     row.querySelector('strong').textContent = id.slice(1) + ' 号' + (id === seat ? ' · 我' : '');
     participants.set(id, row);
     $('players').append(row);

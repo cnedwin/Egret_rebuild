@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { chromium } from '../../../Wing/node_modules/playwright-core/index.mjs';
-import { server, startService } from '../../tests/support.mjs';
+import { connect, request, server, startService } from '../../tests/support.mjs';
 
 test('Play scenes render two seats on demand and release their own connections', { timeout: 45000 }, async t => {
   const run = await server(t, ['--game', 'buzzer']);
@@ -152,3 +152,56 @@ test('browser fetch renews a single seat after a foreground transition', { timeo
     await Promise.all(sockets.filter(socket => !socket.isClosed()).map(socket => socket.waitForEvent('close')));
   } finally { await browser.close(); }
 });
+
+for (const count of [10, 16]) {
+  const teams = count === 10;
+  test('Play scores and settles a quiz from p' + count + (teams ? ' in 5v5' : ''), { timeout: 45000 }, async t => {
+    const run = await server(t, ['--game', 'buzzer', '--players', String(count), '--teams', teams ? '2' : '0']);
+    const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+    const errors = [];
+    try {
+      const seats = Array.from({ length: count }, (_, i) => 'p' + (i + 1));
+      const peers = await Promise.all(seats.slice(0, -1).map(seat => connect(t, run, seat)));
+      const [player, observer] = await Promise.all([seats.at(-1), 'spectator'].map(async seat => {
+        const touch = seat !== 'spectator';
+        const page = await browser.newPage({ hasTouch: touch, viewport: touch
+          ? { width: 375, height: 812 } : { width: 1240, height: 850 } });
+        page.setDefaultTimeout(8000);
+        page.on('pageerror', error => errors.push(error.name));
+        try { await page.goto(run.links[seat]); } catch { throw Error('Cannot open ' + seat + ' preview'); }
+        await page.waitForSelector('body[data-state="ready"] #scene.egret canvas');
+        assert.equal(new URL(page.url()).hash, '');
+        assert.equal(await page.locator('#teams').isVisible(), teams);
+        assert.deepEqual(await page.locator('#players li').evaluateAll(rows => rows.map(row => row.dataset.player)), seats);
+        return page;
+      }));
+      assert.equal(await player.getAttribute('#players .current', 'data-player'), seats.at(-1));
+      assert.ok((await peers[0].send(request(peers[0], 'start'))).accepted);
+      for (let n = 1; n <= 5; n++) {
+        await player.tap('#buzz');
+        await player.waitForSelector('[data-choice]:enabled');
+        const sum = (await player.textContent('#question')).match(/\d+/g).map(Number).reduce((a, b) => a + b);
+        const options = await player.locator('[data-choice] span').allTextContents();
+        const choice = options.indexOf(String(sum));
+        assert.ok(choice >= 0);
+        await player.tap('[data-choice="' + choice + '"]');
+        await observer.waitForFunction(n => document.querySelector('#players li:last-child b').textContent === String(n), n);
+      }
+      for (const [index, page] of [player, observer].entries()) {
+        await page.waitForSelector('body[data-phase="finished"]');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await page.locator('#players li.active').count(), teams ? 5 : 1);
+        if (teams) {
+          assert.equal(await page.textContent('#teamA'), '0');
+          assert.equal(await page.textContent('#teamB'), '5');
+          assert.match(await page.textContent('#hint'), /B 队赢下本局/);
+        } else if (index) assert.match(await page.textContent('#hint'), /16 号玩家赢/);
+        if (process.env.EGS_EVIDENCE) {
+          await page.screenshot({ path: join(process.env.EGS_EVIDENCE, 'quiz-' + count + (index ? '-observer' : '-player') + '.png'), fullPage: true });
+        }
+      }
+      assert.ok(await observer.isHidden('#buzz'));
+      assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}

@@ -184,9 +184,12 @@ function networkHost(run, pull, deliver, stalled, ackNext) {
   };
 }
 
-async function exercise(t, platform, output, cancelOnOpen = false, account = null) {
+async function exercise(t, platform, output, { cancelOnOpen = false, account, teams = false } = {}) {
   const stalled = cancelOnOpen ? Promise.withResolvers() : null;
-  const { url, admin } = account?.egs ?? await startService(t);
+  const seat = teams ? 'p10' : 'p1';
+  const other = teams ? 'p1' : 'p2';
+  const { url, admin } = account?.egs ?? await startService(t, 'buzzer', undefined, {},
+    teams ? ['--players', '10', '--teams', '2'] : []);
   let roomId = 'mobile', lobby, linkedCredential;
   if (account) {
     lobby = await account.start();
@@ -201,8 +204,9 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
     assert.equal(result.status, 200);
     return result.json();
   };
-  const run = { url, lobby, actions: [], ...await post('/v1/rooms', { roomId }), ...await post('/v1/grants', { roomId, seat: 'p1' }) };
-  const peer = stalled ? null : await connect(t, run, 'p2');
+  const run = { url, lobby, actions: [], ...await post('/v1/rooms', { roomId }), ...await post('/v1/grants', { roomId, seat }) };
+  const peer = stalled ? null : await connect(t, run, other);
+  if (teams) await Promise.all(Array.from({ length: 8 }, (_, i) => connect(t, run, 'p' + (i + 2))));
   const ready = Promise.withResolvers();
   const timers = new Map();
   let scene;
@@ -230,7 +234,7 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
   });
   const context = vm.createContext({
     EgretNativePlayer: bridge, ...(android ? {} : { EgretApple: bridge }),
-    takeGameLogin: () => ({ roomId, ...(account ? { credential: linkedCredential } : { grant: run.grant }), onLoginRequired: () => loginRequired++ }),
+    takeGameLogin: () => ({ roomId, ...(account ? { credential: linkedCredential } : { grant: run.grant, ...(teams ? { seat } : {}) }), onLoginRequired: () => loginRequired++ }),
   });
   const bootstrap = android ? join(sdk, 'android/player/v8/project-bootstrap.js') : join(output, 'bootstrap.js');
   const script = await readFile(join(output, android ? 'game.js' : 'scene.js'), 'utf8');
@@ -271,6 +275,13 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
     assert.equal(first.readUInt32LE(8), 320);
     assert.equal(first.readUInt32LE(12), 120);
     assert.equal(first.readUInt32LE(16), account ? 0x192140ff : 0x111f31ff);
+    assert.equal(host.received[0].seat, seat);
+    if (teams) {
+      const initial = host.received[0].view;
+      assert.equal(Object.keys(initial.scores).length, 10);
+      assert.equal(initial.teams.p10, 'teamB');
+      assert.deepEqual(initial.teamScores, { teamA: 0, teamB: 0 });
+    }
     const connectionId = host.received[0].connectionId;
     assert.match(connectionId, /^[0-9a-f]{32}$/);
     async function tap(x, count) {
@@ -285,28 +296,35 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
       }
       assert.fail('Native command did not receive a receipt');
     }
-    await tap(20, 1);
+    if (teams) {
+      assert.ok((await peer.send(command(peer, 'start'))).accepted);
+      for (let i = 0; i < 200 && host.received.at(-1).view?.phase !== 'playing'; i++) await wait(10);
+      assert.equal(host.received.at(-1).view.phase, 'playing');
+    } else await tap(20, 1);
     await peer.until(row => row.view.phase === 'playing');
-    await tap(20, 2);
-    const { view } = await peer.until(row => row.view.holder === 'p1');
+    await tap(20, teams ? 1 : 2);
+    const { view } = await peer.until(row => row.view.holder === seat);
+    assert.notDeepEqual(packet().subarray(24), first.subarray(24));
     const [a, b] = view.question.match(/\d+/g).map(Number);
     const choice = view.choices.indexOf(a + b);
     assert.notEqual(choice, -1);
-    await tap(choice * 80 + 40, 3);
-    await peer.until(row => row.view.scores.p1 === 1);
+    await tap(choice * 80 + 40, teams ? 2 : 3);
+    await peer.until(row => row.view.scores[seat] === 1);
+    if (teams) assert.deepEqual(peer.current.view.teamScores, { teamA: 0, teamB: 1 });
     assert.equal(host.acknowledgements, host.received.length);
-    assert.deepEqual(host.commands.map(row => row.type), ['join', 'start', 'buzz', 'answer']);
-    assert.deepEqual(host.commands.slice(1).map(row => row.commandId), [1, 2, 3].map(n => connectionId + '-' + n));
+    const actions = teams ? ['buzz', 'answer'] : ['start', 'buzz', 'answer'];
+    assert.deepEqual(host.commands.map(row => row.type), ['join', ...actions]);
+    assert.deepEqual(host.commands.slice(1).map(row => row.commandId), actions.map((_, i) => connectionId + '-' + (i + 1)));
     assert.notDeepEqual(packet().subarray(24), first.subarray(24));
     assert.equal(host.loginCount, 1);
     scene.pause();
     await host.closed();
     const oldCount = host.received.length;
     assert.ok((await peer.send(command(peer, 'buzz'))).accepted);
-    const held = await peer.until(row => row.view.holder === 'p2');
+    const held = await peer.until(row => row.view.holder === other);
     const sum = held.view.question.match(/\d+/g).map(Number).reduce((a, b) => a + b);
     assert.ok((await peer.send(command(peer, 'answer', { choice: held.view.choices.indexOf(sum) }))).accepted);
-    await peer.until(row => row.view.scores.p2 === 1);
+    await peer.until(row => row.view.scores[other] === 1);
     assert.equal(host.received.length, oldCount);
     scene.resume();
     for (let i = 0; i < 250 && host.received.length === oldCount; i++) await wait(10);
@@ -314,7 +332,10 @@ async function exercise(t, platform, output, cancelOnOpen = false, account = nul
     const restored = host.received[oldCount];
     assert.notEqual(restored.connectionId, connectionId);
     assert.equal(restored.matchId, host.received[0].matchId);
-    assert.equal(restored.view.scores.p2, 1);
+    assert.equal(restored.seat, seat);
+    assert.equal(restored.view.scores[other], 1);
+    assert.equal(restored.view.scores[seat], 1);
+    if (teams) assert.deepEqual(restored.view.teamScores, { teamA: 1, teamB: 1 });
     assert.equal(host.commands.filter(row => row.type === 'answer').length, 1);
     // Expiry during an automatic reconnect also hands control back to business login.
     for (let i = 0; i < 150 && host.acknowledgements < host.received.length; i++) await wait(10);
@@ -351,11 +372,13 @@ for (const platform of ['ios', 'android']) {
       await prepare(platform, output);
       await exercise(t, platform, output);
       await t.test('closing during the handshake cancels admission before sending a ticket',
-        child => exercise(child, platform, output, true));
+        child => exercise(child, platform, output, { cancelOnOpen: true }));
+      await t.test('p10 scores for team B and recovers both team totals after suspension',
+        child => exercise(child, platform, output, { teams: true }));
       if (process.env.EGS_TEST_LOBBY === '1' && process.env.EGS_TEST_DATABASE_URL) {
         await t.test('the second device restores a theme and obtains p1 with the same session', async child => {
           const { fixture } = await import('../tests/cloud-fixture.mjs');
-          await exercise(child, platform, output, false, await fixture(child));
+          await exercise(child, platform, output, { account: await fixture(child) });
         });
       }
     });

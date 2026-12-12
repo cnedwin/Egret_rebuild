@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BuzzerInput, DribbleInput, FireflyInput, HumanSeat, MatchState, PlayerSeat, Rejection, StepContext } from "./GameRules.ts";
+import type { BuzzerInput, BuzzerSeat, DribbleInput, FireflyInput, HumanSeat, MatchState, PlayerSeat, Rejection, StepContext } from "./GameRules.ts";
 
 export const SEATS: readonly PlayerSeat[] = Object.freeze(["p1", "p2", "p3", "p4"] as const);
 
@@ -26,13 +26,21 @@ export function isContext(ctx: unknown): ctx is StepContext {
     (ctx.seq.length < 20 || ctx.seq <= "18446744073709551615");
 }
 
-export function isMatchState(value: Record<string, unknown>): value is MatchState & Record<string, unknown> {
+export function hasMatchFields<S extends string>(
+  value: Record<string, unknown>,
+  seats: readonly S[],
+): value is MatchState<S, string> & Record<string, unknown> {
   return (value.game === "buzzer" || value.game === "dribble" || value.game === "firefly") &&
     (value.phase === "waiting" || value.phase === "playing" || value.phase === "finished") &&
     integer(value.nowMs, 0, Number.MAX_SAFE_INTEGER) &&
-    Array.isArray(value.bots) && value.bots.length <= 4 && value.bots.every(isPlayerSeat) &&
+    Array.isArray(value.bots) && value.bots.length <= seats.length && value.bots.every(id => seats.includes(id)) &&
     new Set(value.bots).size === value.bots.length &&
-    (value.phase === "finished" ? isPlayerSeat(value.winner) || value.winner === "team" : value.winner === null);
+    (value.phase === "finished" ? typeof value.winner === "string" : value.winner === null);
+}
+
+export function isMatchState(value: Record<string, unknown>): value is MatchState & Record<string, unknown> {
+  return hasMatchFields(value, SEATS) &&
+    (value.winner === null || isPlayerSeat(value.winner) || value.winner === "team");
 }
 
 export function setController(
@@ -44,10 +52,16 @@ export function setController(
   return SEATS.filter(id => id === seat ? bot : bots.includes(id));
 }
 
-export function parseInput(value: unknown): BuzzerInput | DribbleInput | FireflyInput | Rejection {
+export function parseInput(value: unknown): BuzzerInput<HumanSeat> | DribbleInput | FireflyInput | Rejection;
+export function parseInput(value: unknown, seats: readonly BuzzerSeat[]): BuzzerInput | DribbleInput | FireflyInput | Rejection;
+export function parseInput(
+  value: unknown, seats?: readonly BuzzerSeat[],
+): BuzzerInput | DribbleInput | FireflyInput | Rejection {
   if (!isRecord(value)) return { error: "INVALID_INPUT" };
   const { seat, type, payload } = value;
-  if (seat !== "system" && !isPlayerSeat(seat)) return { error: "FORBIDDEN" };
+  const member = (id: unknown): id is BuzzerSeat => seats ? seats.some(s => s === id) : isPlayerSeat(id);
+  const controllable = seats ? member : isHumanSeat;
+  if (seat !== "system" && !member(seat)) return { error: "FORBIDDEN" };
   const empty = payload === null || (isRecord(payload) && Object.keys(payload).length === 0);
   switch (type) {
     case "init":
@@ -58,13 +72,13 @@ export function parseInput(value: unknown): BuzzerInput | DribbleInput | Firefly
     case "control":
       if (seat !== "system") return { error: "FORBIDDEN" };
       if (isRecord(payload) && Object.keys(payload).length === 2 &&
-          isHumanSeat(payload.seat) && typeof payload.bot === "boolean") {
+          controllable(payload.seat) && typeof payload.bot === "boolean") {
         return { type, seat, payload: { seat: payload.seat, bot: payload.bot } };
       }
       break;
     case "bot":
       if (seat !== "system") return { error: "FORBIDDEN" };
-      if (!isRecord(payload) || !isHumanSeat(payload.seat)) break;
+      if (!isRecord(payload) || !controllable(payload.seat)) break;
       if (payload.type === "buzz" && Object.keys(payload).length === 2) {
         return { type, seat, payload: { seat: payload.seat, type: "buzz" } };
       }

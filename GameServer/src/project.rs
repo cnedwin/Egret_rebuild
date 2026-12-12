@@ -236,13 +236,15 @@ pub async fn create(
     dir: &Path,
     template: Option<String>,
     description: Option<String>,
+    room: crate::layout::Options,
 ) -> Result<Value> {
     let design = if let Some(text) = description {
         crate::model::generate(&text).await?
     } else {
         crate::model::preset(template.as_deref().unwrap_or("buzzer"))?
     };
-    let game = design.manifest;
+    let mut game = design.manifest;
+    room.apply(&mut game["config"]);
     let mut files = editable(root, rules, &game)?;
     if let Some(style) = &design.style {
         customize(&mut files, &game["config"], style)?;
@@ -260,6 +262,9 @@ pub async fn create(
     let check = replay::simulate(&generated, &settings, 1, None).await?;
     save(dir, files)?;
     let mut result = json!({"project":dir,"game":game["game"],"check":check});
+    if let Some(layout) = settings.layout()? {
+        result["room"] = json!(layout);
+    }
     if let Some(style) = design.style {
         result["design"] = style;
         result["writes"] = json!([

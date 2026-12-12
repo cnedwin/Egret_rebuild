@@ -20,6 +20,9 @@ const publicFiles = new Set([
 
 // Only known host diagnostics can cross the stdio boundary. Rule output is private.
 const planFailures = new Map([
+  ['Expected 2 <= minPlayers <= playerCount <= 16', 'EGS_INVALID_ROOM'],
+  ['Two teams require an even playerCount of at least four', 'EGS_INVALID_ROOM'],
+  ['Set playerCount before choosing minPlayers or teamCount', 'EGS_INVALID_ROOM'],
   ['No parameter changes', 'EGS_PLAN_UNCHANGED'],
   ['botDelayMs must be lower than questionMs', 'EGS_INVALID_BOT_DELAY'],
   ['This rules package has no supported parameter changes', 'EGS_UNSUPPORTED_PLAN'],
@@ -49,7 +52,7 @@ export async function runEgs({ binary, project }, args) {
       const code = planFailures.get(error.stderr?.trim().replace(/^Error: /, ''));
       if (code) throw new PlanFailure(code);
     }
-    const ruling = error.stderr?.match(/(?:View differs|Ruling differs|State differs|Rejected) at sequence \d+(?: for (?:p[1-4]|spectator))?/);
+    const ruling = error.stderr?.match(/(?:View differs|Ruling differs|State differs|Rejected) at sequence \d+(?: for (?:p(?:1[0-6]|[1-9])|spectator))?/);
     throw new Error(ruling?.[0] ?? 'EGS ' + args[0] + ' failed');
   }
 }
@@ -74,7 +77,7 @@ export function verifyPublicBuild(deployment) {
       const digest = fingerprintFile(root, name);
       if (manifest.files[name] !== digest.sha256) throw new Error('Public hash mismatch in ' + name);
       const text = readFileSync(path, 'utf8');
-      if (/sourceMappingURL\s*=|(?:p[1-4]|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}/.test(text)
+      if (/sourceMappingURL\s*=|(?:p(?:1[0-6]|[1-9])|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}/.test(text)
           || /(?:^|\/)rules\/|chooseBuzzerAction|lastChoices|botReadyMs|EGS_(?:SECRET|ADMIN_KEY|DATABASE_URL)/.test(text)) {
         throw new Error('Private data marker in ' + name);
       }
@@ -105,9 +108,11 @@ async function exerciseSessions(options) {
   const { roomId, game, port, tickets } = host.room;
   const client = createGameClient({ url: 'ws://127.0.0.1:' + port + '/v1/socket' });
   try {
-    const seats = ['p1', 'p2', 'spectator'];
+    const count = host.room.room?.playerCount ?? 2;
+    if (!Number.isInteger(count) || count < 2 || count > 16) throw new Error('Invalid player count');
+    const seats = [...Array.from({ length: count }, (_, i) => 'p' + (i + 1)), 'spectator'];
     const rooms = await Promise.all(seats.map(seat => client.joinRoom({ roomId, game, ticket: tickets[seat] })));
-    const [owner, guest, observer] = rooms;
+    const owner = rooms[0], guest = rooms[count - 1], observer = rooms[count];
     let leaked = false;
     for (const room of rooms) {
       leaked ||= hasPrivateField(room.snapshot);
@@ -122,7 +127,7 @@ async function exerciseSessions(options) {
     const after = guest.snapshot;
     const newConnection = Boolean(before.connectionId && after.connectionId && before.connectionId !== after.connectionId);
     const sameMatch = before.matchId === after.matchId;
-    if (!newConnection || !sameMatch || after.view.bots?.includes('p2')) {
+    if (!newConnection || !sameMatch || after.view.bots?.includes(seats[count - 1])) {
       throw new Error('The returning player did not recover the original seat');
     }
     if (leaked) throw new Error('A session exposed a private field');
@@ -135,10 +140,13 @@ async function exerciseSessions(options) {
     }
     const visible = observer.snapshot.view;
     if (!Array.isArray(visible.actions) || visible.actions.length) throw new Error('Unexpected spectator privilege');
-    if (game === 'buzzer' && !['p3', 'p4'].every(seat => visible.bots.includes(seat))) {
+    if (game === 'buzzer' && !host.room.room && !['p3', 'p4'].every(seat => visible.bots.includes(seat))) {
       throw new Error('Missing buzzer bot');
     }
-    return { players: 2, spectators: 1, newConnection, sameMatch };
+    if (host.room.room && (visible.bots.length || Object.keys(visible.scores).length !== count)) {
+      throw new Error('Unexpected multiplayer roster');
+    }
+    return { players: count, spectators: 1, newConnection, sameMatch };
   } finally {
     try { client.dispose(); } finally { await host.dispose(); }
   }

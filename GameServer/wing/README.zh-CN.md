@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 · [Egret Game Server](../README.zh-CN.md)
 
-这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，同时显示两名玩家和一名观众。抢答模板还有两名服务端机器人。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，可从终端启动，也可以启用[可选的 Wing MCP 工具](../docs/agent-workflow.zh-CN.md)。桌面菜单保持不变。
+这个适配器使用仓库中的 [Wing 实时舞台](../../Wing/server/play-preview.mjs)，支持多人联机试玩。默认抢答模板有两名玩家、两名服务端机器人和一名观众。每个视角独立建立 WebSocket 连接，只收到本席位可见的数据。切换视角时，其他会话保持连接。适配器复用 Wing 的预览服务和体检记录，可从终端启动，也可以启用[可选的 Wing MCP 工具](../docs/agent-workflow.zh-CN.md)。桌面菜单保持不变。
 
 ## 在工程副本中试玩
 
@@ -22,7 +22,25 @@ node "$adapter" --project "$workdir/quiz" preview --check --record-dir "$workdir
 
 在本机打开返回的 `url`。等两名玩家都连上后，由 1 号玩家开始游戏。按空格或点按**抢答**，再选 A 到 D 的答案。先达到目标分数者获胜。体验第二款游戏时，换用新目录和 `--template dribble`。按住方向键或 WASD，把球送到金色旗帜下。两人的方向输入会合并。
 
-**试玩地址属于访问凭据。** 地址片段包含三个席位的短期开发票据。每个页面都会从自己的当前历史记录中移除地址片段。再次打开时请使用终端给出的原始链接。公开报告中不要出现启动 JSON、原始录制文件和私人路径。按 Ctrl+C 可停止两个本地服务。外部启动器可传入 `--stdio`，通过关闭标准输入停止服务。预览使用内存宿主和新票据，不继承部署密钥和数据库设置。
+**试玩地址属于访问凭据。** 地址片段包含所有席位的短期开发票据。每个页面都会从自己的当前历史记录中移除地址片段。再次打开时请使用终端给出的原始链接。公开报告中不要出现启动 JSON、原始录制文件和私人路径。按 Ctrl+C 可停止两个本地服务。外部启动器可传入 `--stdio`，通过关闭标准输入停止服务。预览使用内存宿主和新票据，不继承部署密钥和数据库设置。
+
+## 试玩 12 人抢答或分队赛
+
+按 Ctrl+C 停止上一个预览。沿用前面的终端变量，创建两个独立的工程副本。
+
+~~~sh
+node GameServer/wing/egs-wing.mjs new "$workdir/party" --template buzzer --players 12 --min-players 10
+node GameServer/wing/egs-wing.mjs new "$workdir/teams" --template buzzer --players 10 --teams 2
+node "$adapter" --project "$workdir/party" preview --check
+~~~
+
+- 抢答模板可用 `--players` 开放 2 到 16 个玩家席位。省略此参数时，仍为两名玩家和两名服务端机器人。运球与《萤火接力》保留双人规则。
+- `--min-players` 指定开局人数，最少 2 人，最多为席位总数，默认满员开局。第一个副本有 10 名玩家连上时，1 号玩家就可以开局。开局时，宿主安排机器人补齐空位。
+- `--teams 2` 要求席位数为偶数且至少 4 人。奇数席位进入 A 队，偶数席位进入 B 队。队员得分之和先达到目标的队伍获胜。个人得分公开，作答选项仅本人可见。默认使用个人赛规则（`--teams 0`）。
+
+Wing 先显示 1 号、2 号和观众视角，其余席位由无界面客户端入场，方便直接开局。用 1 号玩家开局，在**其他玩家视角**中选择 12 号，抢答后切到别的席位，再切回来作答。首次选中其他席位时才加载对应页面，隐藏的页面保持连接。点击 **1、2 号和观众** 返回初始视角。要试玩分队赛，停止预览后运行 `node "$adapter" --project "$workdir/teams" preview --check`。
+
+使用 Wing MCP 时，`wing_egs_create` 直接接收 `playerCount`、`minPlayers` 和 `teamCount`，例如 `{"projectId":"party","template":"buzzer","playerCount":12,"minPlayers":10}`。要调整房间参数，向 `wing_egs_plan` 传入 `{"projectId":"party","patch":{"playerCount":10,"minPlayers":10,"teamCount":2}}`。调用 `wing_egs_fork` 时，在 `patch` 中平铺同样的字段，再提供方案返回的 `sourceId` 和未使用的 `newProjectId`。
 
 ## 修改、比较与导出
 
@@ -40,7 +58,7 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `new` 还可以用 `--description <text>` 替代 `--template`，从已支持的模板中选择玩法和配置。需要接入可选创作服务时，先用 `--features model-http` 构建，再设置 `EGS_AUTHOR_URL`、`EGS_AUTHOR_MODEL` 和服务需要的 `EGS_AUTHOR_KEY`。配置后，玩法描述会发送给该服务。不要在描述中填写凭据。
 
-`check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并在新部署包上建立三个真实会话，验证断线重连。`sessions` 摘要会核对新连接是否恢复原对局。体检还会拒绝嵌套投影中已知的私有字段名，核实观众没有可用动作。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
+`check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并将每个玩家席位和一名观众接入新部署包，验证断线重连。`sessions` 摘要会核对新连接是否恢复原对局。体检还会拒绝嵌套投影中已知的私有字段名，核实观众没有可用动作。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
 
 ## 试玩《萤火接力》
 
@@ -102,7 +120,7 @@ node "$adapter" --project "$workdir/violet" check
 | 浏览器或原生客户端 | 每次建立连接前，通过 HTTPS 调用 `POST /v1/session`，携带 `Authorization: Bearer <grant>`，不附带请求体和查询参数。 | 将 `{roomId, game, seat, ticket, expiresAt}` 与当前授权核对。每次签发新票，有效期最多 120 秒，且不晚于授权到期时间。 |
 | 客户端 SDK | 通过 WSS 连接 `/v1/socket`，加入帧中的凭据只用入场票据。 | EGS 在入场时验票并发送该席位的视图。已连接期间无需定时换票。 |
 
-每次请求只发送一个 Authorization 头。两个接口均返回 `Cache-Control: no-store`。到期时间按服务端时钟计算，单位为 Unix 秒。房间 ID 长度为 1 到 64 个字符，只能包含 ASCII 字母、数字、下划线或连字符。席位可选 `p1`、`p2` 和 `spectator`。账号登录和席位分配由业务方负责。两个服务地址均取自可信配置。授权凭据仅保留在内存中，不写入 URL 或日志。独立的管理接口 `POST /v1/rooms` 返回全部三张邀请，完整响应应留在后端。单席位授权无需先调用这个接口。
+每次请求只发送一个 Authorization 头。两个接口均返回 `Cache-Control: no-store`。到期时间按服务端时钟计算，单位为 Unix 秒。房间 ID 长度为 1 到 64 个字符，只能包含 ASCII 字母、数字、下划线或连字符。玩家人数设为 N 时，席位可选 `p1` 到 `pN` 以及 `spectator`。默认可选 `p1`、`p2` 和 `spectator`。账号登录和席位分配由业务方负责。两个服务地址均取自可信配置。授权凭据仅保留在内存中，不写入 URL 或日志。独立的管理接口 `POST /v1/rooms` 返回房间的全部邀请，完整响应应留在后端。单席位授权无需先调用这个接口。
 
 ## 脱离 Wing 使用 SDK
 
@@ -162,4 +180,4 @@ node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target e
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs
 ~~~
 
-Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证三个模板，检查三块白鹭画布、重连和视角切换。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。
+Node 测试覆盖传输、操作控件、副本隔离、回放分歧、公开文件拒绝和真实本地服务。浏览器测试通过本地服务验证三个模板，检查三块白鹭画布、重连和视角切换。12 人抢答测试检查 12 号玩家在抢答后切走、返回作答，核对观众无法看到该玩家的选择。《萤火接力》还在 Chromium 中测试键盘与触控输入，并回放通过 Wing MCP 预览录制的反向对局。设备性能与正式部署仍需单独验证。

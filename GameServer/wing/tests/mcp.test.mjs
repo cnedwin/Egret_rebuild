@@ -122,6 +122,30 @@ test('stdio discovers complete bilingual tools and preserves trusted projects ac
   assert.equal((await resumed.call('inspect', { projectId: 'locked' })).config.lockOnWrong, true);
 });
 
+test('an agent creates a 12-seat party and forks a balanced team game for Wing', testOptions, async t => {
+  const session = start(t, workspace(t));
+  const game = { projectId: 'party' };
+  const created = await session.call('create', { ...game, playerCount: 12, minPlayers: 10 });
+  assert.deepEqual(created.room, { playerCount: 12, minPlayers: 10, teamCount: 0 });
+  const original = await session.call('inspect', game);
+  assert.equal(original.publicContract.players.at(-1), 'p12');
+  assert.equal(original.parameters.playerCount.maximum, 16);
+  assert.deepEqual(original.publicContract.bots, []);
+  const check = await session.call('check', game);
+  assert.deepEqual(check.sessions, { players: 12, spectators: 1, sameMatch: true, newConnection: true });
+  await session.call('plan', { ...game, patch: { teamCount: 1 } }, false);
+  const invalid = await session.call('plan', { ...game, patch: { playerCount: 11, teamCount: 2 } }, false);
+  assert.equal(invalid.error, 'EGS_INVALID_ROOM');
+  const patch = { playerCount: 10, teamCount: 2, targetScore: 2 };
+  const plan = await session.call('plan', { ...game, patch });
+  assert.deepEqual(plan.check.wins, { teamA: 1, teamB: 1 });
+  await session.call('fork', { ...game, patch, sourceId: plan.sourceId, newProjectId: 'teams' });
+  const teams = await session.call('inspect', { projectId: 'teams' });
+  assert.deepEqual(teams.publicContract.room, { ...created.room, playerCount: 10, teamCount: 2 });
+  assert.equal(teams.publicContract.players.length, 10);
+  assert.equal((await session.call('inspect', game)).sourceId, original.sourceId);
+});
+
 test('Firefly Relay keeps parameter edits scoped to a new project', testOptions, async t => {
   const session = start(t, workspace(t));
   const game = { projectId: 'relay' };

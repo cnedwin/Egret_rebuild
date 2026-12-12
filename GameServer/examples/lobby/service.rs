@@ -2,6 +2,7 @@
 use crate::{
     egs::Egs,
     saves::Saves,
+    seats::{Layout, Request as RoomRequest, provided},
     state::{Access, Action, Store},
 };
 use anyhow::{Context, Result, ensure};
@@ -127,6 +128,17 @@ struct Empty {}
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Intent {
     request_id: String,
+    #[serde(default, deserialize_with = "provided")]
+    room: Option<RoomRequest>,
+}
+
+impl Intent {
+    fn resolve(&self, host: Option<Layout>) -> Result<Option<Layout>, Status> {
+        let Some(request) = &self.room else {
+            return Ok(host);
+        };
+        request.validate(host.ok_or(Status::BAD_REQUEST)?).map(Some)
+    }
 }
 
 #[derive(Deserialize)]
@@ -371,10 +383,11 @@ async fn route(
     let value = match action.as_str() {
         "create" | "match" => {
             let req: Intent = parse(&bytes)?;
+            let layout = req.resolve(lobby.egs.layout())?;
             let op = if action == "create" {
-                Action::Create
+                Action::Create(layout)
             } else {
-                Action::Match
+                Action::Match(layout)
             };
             store.enter(&player, req.request_id, op, now)?
         }
@@ -390,7 +403,7 @@ async fn route(
         "cancel" => store.cancel(&player, &parse::<Room>(&bytes)?.room_id, now)?,
         "grant" => {
             let id = parse::<Room>(&bytes)?.room_id;
-            let seat = store.seat(&player, &id)?;
+            let (seat, layout) = store.seat(&player, &id)?;
             drop(store);
             let _slot = lobby
                 .calls
@@ -398,7 +411,7 @@ async fn route(
                 .map_err(|_| Status::TOO_MANY_REQUESTS)?;
             let grant = lobby
                 .egs
-                .grant(&id, seat)
+                .grant(&id, seat, layout)
                 .await
                 .map_err(|_| Status::BAD_GATEWAY)?;
             drop(confirm(&lobby, proof, &id).await?);
@@ -409,7 +422,7 @@ async fn route(
                 room_id: id,
                 match_id,
             } = parse(&bytes)?;
-            store.seat(&player, &id)?;
+            let (_, layout) = store.seat(&player, &id)?;
             if let Some(final_view) = store.result(&id, &match_id)? {
                 return Ok(Json(final_view));
             }
@@ -418,7 +431,7 @@ async fn route(
                 .calls
                 .try_acquire()
                 .map_err(|_| Status::TOO_MANY_REQUESTS)?;
-            let result = timeout(Duration::from_secs(4), lobby.egs.result(&id))
+            let result = timeout(Duration::from_secs(4), lobby.egs.result(&id, layout))
                 .await
                 .map_err(|_| Status::GATEWAY_TIMEOUT)?
                 .map_err(|_| Status::BAD_GATEWAY)?;
@@ -442,7 +455,11 @@ async fn no_store(mut response: Response) -> Response {
 pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
     let accounts = Box::new(Accounts::load(&admin)?);
-    let egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin)?;
+    let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin)?;
+    if let Some(count) = env::var_os("EGS_LOBBY_PLAYERS") {
+        egs.verify_layout(count.to_str().context("Invalid lobby size")?.parse()?)
+            .await?;
+    }
     let saves = match (
         env::var("EGS_LOBBY_DATABASE_URL"),
         env::var("EGS_LOBBY_NAMESPACE"),
