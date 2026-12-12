@@ -232,19 +232,25 @@ export function createNativeAtlasLabels({engine,scope,raster,pixelRatio=2,sampli
       for(const page of created)for(const {record,x,y} of page.placed) {
         const {row,revision,metrics,width,height}=record;
         if(!eligible(record))continue;
-        const bitmap=row.owner.use(new Bitmap(page.lease));
+        // The stable display is scope-owned. Staging and releaseRow own each
+        // replaceable picture so an old glyph cannot accumulate in the scope.
+        const bitmap=new Bitmap(page.lease);
+        pictures.push({row,record,bitmap,page});
         bitmap.sourceRect={x,y,width,height};
         bitmap.x=metrics.raster.x;bitmap.y=metrics.raster.y;
         bitmap.scaleX=metrics.raster.logicalWidth/width;
         bitmap.scaleY=metrics.raster.logicalHeight/height;
-        pictures.push({row,record,bitmap,page});
       }
       check();
       for(const page of created)resident.add(page);
       for(const {row,record,bitmap,page} of pictures) {
         if(!eligible(record)){bitmap.dispose();continue;}
+        const before=row.revision;
         row.display.addChild(bitmap);
-        releaseRow(row);row.picture=bitmap;row.record=record;row.page=page;page.rows.add(row);
+        releaseRow(row);
+        // Detaching an old Bitmap listener may synchronously hide or retire this row.
+        if(!current(row,before)){if(!bitmap.isDisposed)bitmap.dispose();continue;}
+        row.picture=bitmap;row.record=record;row.page=page;page.rows.add(row);
         row.bounds=Object.freeze({...record.metrics.contentBounds});
         if(changes.get(row)===record)settle(row);
       }

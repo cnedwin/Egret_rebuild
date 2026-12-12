@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createEngine,createImageData2D,createSharedMaterial2D,Sprite} from '@egret/engine';
+import {createEventType,createEngine,createImageData2D,createSharedMaterial2D,Sprite} from '@egret/engine';
 import {createNativeAtlasLabels} from './native-atlas-labels.mjs';
 import {captureHost} from '../scene/scene.mjs';
 import {encodeProjectFrame} from '../scene/project-frame.mjs';
@@ -121,4 +121,42 @@ test('native atlas labels opt in to region-clamped linear sampling without chang
     } finally {scope.dispose();await engine.dispose();}
   }
   for(const outcome of outcomes.slice(1))assert.deepEqual(outcome,outcomes[0]);
+});
+
+test('replacing native damage text retires pictures without accumulating scope registrations',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),owner=engine.createScope();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:raster(),pixelRatio:1});
+  let registrations=0;
+  const use=owner.use.bind(owner);
+  owner.use=value=>{registrations++;return use(value);};
+  try {
+    const label=await atlas.createAtlasLabel({scope:owner,text:'HP 500'});
+    await label.ready;
+    for(let i=0;i<48;i++){
+      const old=label.display.getChildAt(0);
+      label.set({text:'HP '+(499-i)});
+      await label.ready;
+      assert.ok(old.isDisposed);
+      assert.equal(label.display.numChildren,1);
+      assert.equal(atlas.pages.length,1);
+    }
+    assert.equal(registrations,1);
+    const picture=label.display.getChildAt(0);
+    picture.on(createEventType('retire'),()=>{},{
+      signal:{aborted:false,addEventListener(){},removeEventListener(){label.setRasterActive(false);}}
+    });
+    label.set({text:'HP 1'});
+    await label.ready;
+    assert.equal(label.display.numChildren,0);
+    assert.equal(atlas.pages.length,0);
+    label.setRasterActive(true);await label.ready;
+    assert.equal(label.display.numChildren,1);
+    label.set({text:'HP 0'});
+    const waiting=label.ready;
+    owner.dispose();
+    await waiting;
+    assert.equal(label.display.isDisposed,true);
+    assert.equal(atlas.pages.length,0);
+    assert.equal(atlas.snapshot().labels,0);
+  } finally {owner.dispose();atlas.dispose();scope.dispose();await engine.dispose();}
 });
