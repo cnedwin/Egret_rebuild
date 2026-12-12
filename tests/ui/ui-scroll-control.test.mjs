@@ -494,3 +494,51 @@ test('SR14 with crossAxis a sideways list scrolls by an ordinary up-and-down whe
       coded('UI_CONTROL_OPTIONS')
     );
   }));
+
+test('SR15 a thumb inside a scaled or rotated UI container drags by its track local coordinates', async () =>
+  fixture(({ engine, scope, input, down, drag, up }) => {
+    const uiRoot = scope.use(new DisplayObjectContainer());
+    uiRoot.scaleX = 2;
+    uiRoot.scaleY = 2;
+    engine.stage.addChild(uiRoot);
+
+    const scaledThumb = scope.use(new DisplayObjectContainer());
+    scaledThumb.x = 10;
+    scaledThumb.y = 0;
+    scaledThumb.hitArea = { x: 0, y: 0, width: 10, height: 100 };
+    scaledThumb.touchEnabled = true;
+    uiRoot.addChild(scaledThumb);
+
+    const scroll = createScrollControl({
+      viewportLength: 100,
+      contentLength: 400,
+      thumb: { input, target: scaledThumb, trackLength: 100 }
+    });
+    // Track length is 100 logical units (200 global pixels at scaleY=2), thumb length is 25, travel is 75 logical units.
+    // Dragging 20 global pixels = 10 logical units -> 10 / 75 * 300 = 40 offset, even when onScroll moves thumb.y!
+    const session = down(25, 10);
+    scaledThumb.y = 10;
+    drag(session, 25, 30);
+    assert.equal(scroll.offset, 40);
+    up(session, 25, 30);
+    scroll.dispose();
+
+    // Rotated 90 degrees clockwise: local +Y points along global -X.
+    uiRoot.scaleX = 1;
+    uiRoot.scaleY = 1;
+    uiRoot.x = 150;
+    uiRoot.y = 10;
+    uiRoot.rotation = 90;
+    const rotated = createScrollControl({
+      viewportLength: 100,
+      contentLength: 400,
+      thumb: { input, target: scaledThumb, trackLength: 100 }
+    });
+    const startGlobal = scaledThumb.localToGlobal(5, 5);
+    const rotSession = down(startGlobal.x, startGlobal.y, 9);
+    const movedGlobal = scaledThumb.localToGlobal(5, 15);
+    drag(rotSession, movedGlobal.x, movedGlobal.y);
+    assert.ok(Math.abs(rotated.offset - 40) < 1e-4, `rotated offset=${rotated.offset}`);
+    up(rotSession, movedGlobal.x, movedGlobal.y);
+    rotated.dispose();
+  }));

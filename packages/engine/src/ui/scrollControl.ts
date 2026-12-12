@@ -470,18 +470,33 @@ export function createScrollControl(options: ScrollControlOptions): ScrollContro
   if (thumb !== undefined) {
     const { input, target } = thumb;
     const owns = (contact: PointerContact): boolean => drag !== undefined && contact.session === drag.session;
+    const thumbAlong = (contact: PointerContact): number | undefined => {
+      const space = target.parent ?? target;
+      if (typeof space.globalToLocal !== 'function') return along(contact);
+      try {
+        const point = space.globalToLocal(contact.globalX, contact.globalY);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return undefined;
+        return axis === 'y' ? point.y : point.x;
+      } catch {
+        return undefined;
+      }
+    };
     subscriptions.push(
       target.on(input.events.begin, event => {
         // One contact drags the thumb. A second is refused rather than taking over, as is one while the content pans.
         if (closed || !enabled || drag !== undefined || panned !== undefined) return;
+        const origin = thumbAlong(event.payload);
+        if (origin === undefined) return;
         stopGlide();
-        setDragging({ session: event.payload.session, origin: along(event.payload), from: offset });
+        setDragging({ session: event.payload.session, origin, from: offset });
       }),
       target.on(input.events.move, event => {
         if (closed || !owns(event.payload)) return;
+        const current = thumbAlong(event.payload);
+        if (current === undefined) return;
         const travel = trackLength - thumbLength();
         // A thumb that fills its track has nowhere to go.
-        if (travel > 0) move(drag!.from + ((along(event.payload) - drag!.origin) * range()) / travel);
+        if (travel > 0) move(drag!.from + ((current - drag!.origin) * range()) / travel);
       }),
       target.on(input.events.end, event => {
         if (!closed && owns(event.payload)) setDragging(undefined);

@@ -163,13 +163,17 @@ export function normalizeSlot(slot, mode = '2d') {
   if (!slot || typeof slot !== 'object') return slot;
   const { type, description, ...rest } = slot;
   const id = String(slot.id ?? '');
+  const rawAudio =
+    slot.kind === 'audio' ||
+    type === 'audio' ||
+    (typeof slot.url === 'string' && /\.(?:mp3|wav|ogg|m4a)(?:[?#].*)?$/i.test(slot.url));
   const kind =
     [slot.kind, type].find(value => SLOT_KINDS.includes(value)) ??
-    (/-bgm$/.test(id)
+    (/-bgm$/.test(id) || (rawAudio && /bgm|music|theme|loop|配乐|背景音/i.test(`${id} ${slot.label ?? ''}`))
       ? 'audio_bgm'
       : /^voice-/.test(id)
         ? 'audio_voice'
-        : Array.isArray(slot.sounds) || /^sfx-|-sfx$/.test(id)
+        : rawAudio || Array.isArray(slot.sounds) || /^sfx-|-sfx$/.test(id)
           ? 'audio_sfx'
           : mode === '3d'
             ? 'model3d'

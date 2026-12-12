@@ -1465,3 +1465,48 @@ test('a bitmap label measures transparent advances, clears on font retirement an
     await game.dispose();
   }
 });
+
+test('callback-style RES.getResAsync failure delivers null to callback without unhandled rejection while preserving reject(null)', async () => {
+  const { sdk, canvas } = host();
+  let res;
+  canvas.ownerDocument.defaultView.fetch = async () => new Response('', { status: 404 });
+  const unhandled = [];
+  const onUnhandled = reason => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 120,
+    height: 80,
+    projectId: 'p_callback_only_async',
+    resources: {
+      configUrl: 'manifest',
+      root: '',
+      resources: [{ name: 'broken', url: 'broken.json', type: 'json' }],
+      groups: []
+    },
+    async createMain({ egret, RES }) {
+      res = RES;
+      await res.loadConfig('manifest', '');
+      return new egret.Sprite();
+    }
+  });
+  try {
+    const callbacks = [];
+    // Fire-and-forget callback style without .catch() must not emit unhandledRejection.
+    res.getResAsync('broken', (val, key) => callbacks.push([val, key]));
+    res.getResAsync('nonexistent', (val, key) => callbacks.push([val, key]));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(callbacks.length, 2);
+    assert.ok(callbacks.some(([val, key]) => val === null && key === 'broken'));
+    assert.ok(callbacks.some(([val, key]) => val === null && key === 'nonexistent'));
+    assert.deepEqual(unhandled, []);
+    // Promise-awaiting callers still observe the classic null rejection when a callback is supplied.
+    await assert.rejects(
+      res.getResAsync('broken', () => {}),
+      err => err === null
+    );
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    await game.dispose();
+  }
+});

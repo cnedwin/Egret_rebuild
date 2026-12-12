@@ -83,6 +83,13 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
       if (virtualPointer && Object.prototype.hasOwnProperty.call(virtualPointer, prop)) {
         return virtualPointer[prop];
       }
+      if (
+        (prop === 'pressed' || prop === 'down' || prop === 'justPressed' || prop === 'released') &&
+        typeof runtime.isPointerConsumedByUi === 'function' &&
+        runtime.isPointerConsumedByUi(target)
+      ) {
+        return false;
+      }
       const val = target[prop];
       return typeof val === 'function' ? val.bind(target) : val;
     }
@@ -2907,7 +2914,8 @@ function createWingController(mode, initialConfig, kit = null) {
             g.remove(rootNode);
             return;
           }
-          player.play(player.clips.includes('idle') ? 'idle' : player.clips[0], { mix: 0 });
+          const idleClip = player.clips.find(c => /^(idle|stand|wait|rest)/i.test(c)) ?? player.clips[0];
+          if (idleClip) player.play(idleClip, { mix: 0 });
           clearMountedVisuals();
           holder.spineRig = { spineDoc, rootNode, rigScale, player, animTime: 0 };
           if (holder.fallbackSprite) holder.fallbackSprite.visible = false;
@@ -4760,6 +4768,7 @@ function createWingController(mode, initialConfig, kit = null) {
     const h = Number(spec.height) || 44;
     const dw = runtime.designWidth || 960;
     const dh = runtime.designHeight || 540;
+    const narrow = dw < 620;
     const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || {
       top: 0,
       right: 0,
@@ -4768,38 +4777,82 @@ function createWingController(mode, initialConfig, kit = null) {
     };
     const anchor = spec.anchor || 'free';
     if (anchor === 'top-left-safe') {
-      return { x: Math.round(18 + insets.left + w * 0.5), y: Math.round(16 + insets.top + h * 0.5) };
+      const marginX = narrow ? 12 : 18;
+      const marginY = narrow ? 14 : 16;
+      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(marginY + insets.top + h * 0.5) };
     }
     if (anchor === 'top-center-safe') {
-      return { x: Math.round(dw * 0.5), y: Math.round(16 + insets.top + h * 0.5) };
+      // On narrow portrait screens (e.g. 450x800), stack top-center below the left currency pill & right capsule row so HUD bars never collide.
+      const rowY = narrow ? 66 + Math.max(insets.top, 4) : 16 + insets.top;
+      return { x: Math.round(dw * 0.5), y: Math.round(rowY + h * 0.5) };
     }
     if (anchor === 'top-right-capsule-safe') {
-      // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button!
+      // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button while keeping clear of top-left HUD on portrait screens!
+      if (narrow) {
+        const rightEdge = dw - 102;
+        const minLeft = 166 + insets.left;
+        if (rightEdge - w >= minLeft) {
+          return { x: Math.round(rightEdge - w * 0.5), y: Math.round(14 + Math.max(insets.top, 4) + h * 0.5) };
+        }
+        return {
+          x: Math.round(dw - 14 - insets.right - w * 0.5),
+          y: Math.round(66 + Math.max(insets.top, 4) + h * 0.5)
+        };
+      }
       return { x: Math.round(dw - 116 - w * 0.5), y: Math.round(16 + Math.max(insets.top, 6) + h * 0.5) };
     }
     if (anchor === 'bottom-left-safe') {
-      return { x: Math.round(20 + insets.left + w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      const marginX = narrow ? 12 : 20;
+      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
     }
     if (anchor === 'bottom-right-safe') {
-      return { x: Math.round(dw - 20 - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      const marginX = narrow ? 12 : 20;
+      return { x: Math.round(dw - marginX - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
     }
     if (anchor === 'center') {
       return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
     }
     return {
-      x: Math.round(Number(spec.x ?? dw * 0.5)),
-      y: Math.round(Number(spec.y ?? dh * 0.5))
+      x: Math.round(Math.max(w * 0.5 + 6, Math.min(dw - w * 0.5 - 6, Number(spec.x ?? dw * 0.5)))),
+      y: Math.round(Math.max(h * 0.5 + 6, Math.min(dh - h * 0.5 - 6, Number(spec.y ?? dh * 0.5))))
     };
   }
 
+  function hitTestUiWidget(uw, px, py) {
+    if (!uw?.container || uw.container.removed || uw.container.visible === false) return false;
+    const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
+    const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
+    return Math.abs(px - uw.container.x) <= halfW && Math.abs(py - uw.container.y) <= halfH;
+  }
+
+  runtime.isPointerConsumedByUi = ptr => {
+    if (!ptr || runtime.pausedByStudio || spawnedUiWidgets.length === 0) return false;
+    // Any open modal popup blocks pointer clicks from leaking onto the underlying game board.
+    if (
+      spawnedUiWidgets.some(
+        uw => uw.spec.kind === 'popup-panel' && uw.container && !uw.container.removed && uw.container.visible !== false
+      )
+    ) {
+      return true;
+    }
+    const px = Number(ptr.x);
+    const py = Number(ptr.y);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
+    return spawnedUiWidgets.some(uw => hitTestUiWidget(uw, px, py));
+  };
+
   function spawnUiWidgetOnStage(widgetSpec) {
     const g = runtime.rawGame;
-    if (!g || runtime.mode !== '2d') return null;
+    if (!g || (runtime.mode !== '2d' && !g.ui)) return null;
     if (widgetSpec.sceneId && activeSceneId && widgetSpec.sceneId !== activeSceneId) return null;
+
+    const dw = runtime.designWidth || 960;
+    const dh = runtime.designHeight || 540;
+    const narrow = dw < 620;
 
     const defaults = {
       'currency-bar': {
-        width: 176,
+        width: narrow ? 148 : 176,
         height: 38,
         label: '顶部资源胶囊',
         text: '星币',
@@ -4808,7 +4861,7 @@ function createWingController(mode, initialConfig, kit = null) {
         badge: '+'
       },
       'hp-bar': {
-        width: 220,
+        width: narrow ? Math.min(220, dw - 28) : 220,
         height: 28,
         label: '九宫格血条/进度条',
         text: '能量充能 100%',
@@ -4817,8 +4870,8 @@ function createWingController(mode, initialConfig, kit = null) {
         badge: ''
       },
       'scale9-btn': {
-        width: 144,
-        height: 46,
+        width: narrow ? 132 : 144,
+        height: 44,
         label: '九宫格红点按钮',
         text: '🎁 每日抽奖',
         anchor: 'top-right-capsule-safe',
@@ -4826,7 +4879,7 @@ function createWingController(mode, initialConfig, kit = null) {
         badge: '免费'
       },
       'popup-panel': {
-        width: 344,
+        width: narrow ? Math.min(344, dw - 28) : 344,
         height: 228,
         label: '九宫格背包/福利弹窗',
         text: '🎒 勇者补给箱 · 每日福利',
@@ -4835,7 +4888,7 @@ function createWingController(mode, initialConfig, kit = null) {
         badge: ''
       }
     }[widgetSpec.kind] || {
-      width: 144,
+      width: narrow ? 132 : 144,
       height: 44,
       label: 'UI 组件',
       text: 'UI 按钮',
@@ -4844,7 +4897,8 @@ function createWingController(mode, initialConfig, kit = null) {
       badge: ''
     };
 
-    const w = Number(widgetSpec.width) || defaults.width;
+    const rawW = Number(widgetSpec.width) || defaults.width;
+    const w = Math.min(rawW, Math.max(96, dw - 20));
     const h = Number(widgetSpec.height) || defaults.height;
     widgetSpec.width = w;
     widgetSpec.height = h;
@@ -4894,6 +4948,10 @@ function createWingController(mode, initialConfig, kit = null) {
           .endFill();
         gr.lineStyle(1.5, 0x65dcd1, 0.8).drawRoundRect(-w / 2, -h / 2, w, h, 8);
       } else if (widgetSpec.kind === 'popup-panel') {
+        // Full-stage modal dim backdrop preventing visual & pointer bleed-through on narrow screens
+        gr.beginFill(0x050a0e, 0.56)
+          .drawRect(-dw, -dh, dw * 2, dh * 2)
+          .endFill();
         // Nine-slice modal backdrop & header ribbon
         gr.beginFill(0x0b141b, 0.96)
           .drawRoundRect(-w / 2, -h / 2, w, h, 12)
@@ -4902,11 +4960,11 @@ function createWingController(mode, initialConfig, kit = null) {
           .drawRoundRect(-w / 2, -h / 2, w, 38, 12)
           .endFill();
         gr.lineStyle(2, 0x65dcd1, 0.92).drawRoundRect(-w / 2, -h / 2, w, h, 12);
-        // 2x3 Backpack / Gacha Item Slots
+        // 2x3 Backpack / Gacha Item Slots (responsive to narrow portrait modal width)
         const cols = 3;
-        const slotW = 86;
+        const gapX = w < 310 ? 8 : 12;
+        const slotW = Math.min(86, Math.max(56, Math.floor((w - 32 - (cols - 1) * gapX) / cols)));
         const slotH = 54;
-        const gapX = 12;
         const startX = -((cols * slotW + (cols - 1) * gapX) / 2);
         const itemColors = [0x65dcd1, 0xfbbf24, 0xfb7185, 0x34d399, 0xa78bfa, 0x38bdf8];
         for (let r = 0; r < 2; r++) {
@@ -5472,7 +5530,24 @@ function createWingController(mode, initialConfig, kit = null) {
           const rig = h.spineRig;
           rig.animTime += stepDt;
           const anims = rig.spineDoc.animations || {};
-          const pickAnim = names => names.map(n => anims[n]).find(Boolean) || null;
+          const animKeys = Object.keys(anims);
+          const matchClipKey = (list, names) => {
+            for (const want of names) {
+              const lower = want.toLowerCase();
+              const exact = list.find(k => k.toLowerCase() === lower);
+              if (exact) return exact;
+            }
+            for (const want of names) {
+              const re = new RegExp('^' + want + '(?:$|[_\\-0-9A-Z])', 'i');
+              const pref = list.find(k => re.test(k));
+              if (pref) return pref;
+            }
+            return undefined;
+          };
+          const pickAnim = names => {
+            const key = matchClipKey(animKeys, names);
+            return key ? anims[key] : null;
+          };
           const activeAnim =
             h.hurtTimer > 0
               ? pickAnim(['hit', 'hurt', 'damage']) || pickAnim(['idle'])
@@ -5489,7 +5564,7 @@ function createWingController(mode, initialConfig, kit = null) {
           // A skeleton on the official runtime picks the same clip by name and cross-fades to it; a reaction plays once.
           if (rig.player) {
             const clips = rig.player.clips;
-            const pick = names => names.find(name => clips.includes(name));
+            const pick = names => matchClipKey(clips, names);
             const reacting = h.hurtTimer > 0 || h.actionTimer > 0;
             const name = reacting
               ? h.hurtTimer > 0
@@ -5688,22 +5763,26 @@ function createWingController(mode, initialConfig, kit = null) {
       }
     }
 
-    // Step Interactive Commercial 2D UI Widgets (Scale9 Buttons, Currency Bars, Popup Modals!)
-    if (runtime.mode === '2d' && spawnedUiWidgets.length > 0) {
+    // Step Interactive Commercial UI Widgets (Scale9 Buttons, Currency Bars, Popup Modals!)
+    if ((runtime.mode === '2d' || runtime.rawGame?.ui) && spawnedUiWidgets.length > 0) {
       const curCoins = wing.save.get('coins', 100);
       const ptr = runtime.rawGame?.pointer;
       const justClicked = Boolean(ptr?.pressed && !runtime.pausedByStudio && !runtime.modalPaused);
-
-      for (const uw of spawnedUiWidgets) {
-        if (!uw.container || uw.container.removed) continue;
-        if (uw.spec.kind === 'currency-bar' && uw.labelNode && curCoins !== uw.lastCoins) {
-          uw.lastCoins = curCoins;
-          uw.labelNode.text = `${uw.spec.text || '星币'}: ${curCoins}`;
-        }
-        if (justClicked && uw.container.visible !== false) {
-          const halfW = (Number(uw.spec.width) || 140) * Math.abs(uw.container.scaleX || 1) * 0.5;
-          const halfH = (Number(uw.spec.height) || 44) * Math.abs(uw.container.scaleY || 1) * 0.5;
-          if (Math.abs(ptr.x - uw.container.x) <= halfW && Math.abs(ptr.y - uw.container.y) <= halfH) {
+      const openModal = spawnedUiWidgets.find(
+        m => m.spec.kind === 'popup-panel' && m.container && !m.container.removed && m.container.visible !== false
+      );
+      if (justClicked && openModal && !hitTestUiWidget(openModal, ptr.x, ptr.y)) {
+        // Clicking outside the modal card on its dim backdrop dismisses the modal without clicking the game beneath.
+        openModal.container.visible = false;
+      } else {
+        for (const uw of spawnedUiWidgets) {
+          if (!uw.container || uw.container.removed) continue;
+          if (uw.spec.kind === 'currency-bar' && uw.labelNode && curCoins !== uw.lastCoins) {
+            uw.lastCoins = curCoins;
+            uw.labelNode.text = `${uw.spec.text || '星币'}: ${curCoins}`;
+          }
+          if (openModal && uw !== openModal) continue;
+          if (justClicked && uw.container.visible !== false && hitTestUiWidget(uw, ptr.x, ptr.y)) {
             wing.juice.squash(uw.container, 1.12, 0.88, 0.16);
             try {
               runtime.rawGame?.sfx?.play('pop');
@@ -5983,7 +6062,7 @@ function createWingController(mode, initialConfig, kit = null) {
       return { layout: JSON.parse(JSON.stringify(layout)), boxes: getEntityScreenBoxes() };
     },
     addUiWidget(kind, extra = {}) {
-      if (runtime.mode !== '2d') return null;
+      if (runtime.mode !== '2d' && !runtime.rawGame?.ui) return null;
       const spec = {
         id: `ui_${kind.replace(/[^a-z0-9]/gi, '_')}_${Date.now().toString(36)}`,
         kind,

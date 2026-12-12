@@ -58,6 +58,7 @@ export class OrbitControls3D implements Disposable {
   readonly #pointers = new Map<number, { x: number; y: number }>();
   #pinch = 0;
   #disposed = false;
+  readonly #previousTouchAction: string;
   readonly #listeners: [string, EventListener, AddEventListenerOptions | undefined][];
 
   constructor(camera: Camera3D, element: HTMLElement, options: OrbitControlsOptions3D = {}) {
@@ -90,7 +91,8 @@ export class OrbitControls3D implements Disposable {
     for (const [type, listener, listenerOptions] of this.#listeners)
       element.addEventListener(type, listener, listenerOptions);
     // Stop the browser from scrolling or zooming the page during a drag.
-    element.style.touchAction = 'none';
+    this.#previousTouchAction = element.style?.touchAction ?? '';
+    if (element.style) element.style.touchAction = 'none';
   }
   /** Recompute the orbit parameters after moving the camera or target directly. */
   syncFromCamera(): void {
@@ -128,6 +130,7 @@ export class OrbitControls3D implements Disposable {
       dy = event.clientY - previous.y;
     previous.x = event.clientX;
     previous.y = event.clientY;
+    if (this.#pointers.size > 2) return;
     const height = Math.max(this.element.clientHeight, 1);
     if (this.#pointers.size === 2) {
       // Two contacts: each moves the view by half its motion, and their spacing zooms.
@@ -206,6 +209,9 @@ export class OrbitControls3D implements Disposable {
     this.#disposed = true;
     for (const [type, listener, listenerOptions] of this.#listeners)
       this.element.removeEventListener(type, listener, listenerOptions);
+    if (this.element.style && this.element.style.touchAction === 'none') {
+      this.element.style.touchAction = this.#previousTouchAction;
+    }
     this.#pointers.clear();
   }
 }
