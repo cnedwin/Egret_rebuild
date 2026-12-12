@@ -52,7 +52,7 @@ npm start
 | [白鹭引擎 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | 支持触控换手与回放、分区加载、角色分层动作、接触阴影和逐帧性能分析。 |
 | [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | 12 个内置模板均使用白鹭引擎 7.2.4。已有项目保留原先的引擎选择。 |
 | [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | 原生图集文字批量更新时安全释放被替换的图片。 |
-| [白鹭游戏服务器 0.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1) | [安装 CLI 和客户端](GameServer/release/README.zh-CN.md)，创建游戏并运行两局。 |
+| [白鹭游戏服务器 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | [安装 CLI 和客户端](GameServer/release/README.zh-CN.md)，创建游戏并运行两局。 |
 | [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | 提供白鹭 5 Web 2D 工程检查和迁移报告。 |
 
 五款产品独立发布，各自维护版本号。[历史更新日志](knowledge-base/Cns/CHANGELOG.md) · [English changelog](knowledge-base/en/CHANGELOG.md) · [早期预览版记录](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)

@@ -2,19 +2,19 @@
 
 English | [简体中文](README.zh-CN.md) · [EGS](../README.md) · [External study](study.md) · [0.4 storage migration](../docs/stability.md)
 
-The 0.4.1 source kit contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
+The 0.4.2 source kit contains the Rust CLI, editable games, the pinned Egret 2D browser module, runtime source, license files and deployment example. Use the full repository for Wing, RSDK, the generation compiler suite and optional browser checks. Keep local archives, builds, invitations, study data and recordings out of Git and CI artifacts.
 
-## Install 0.4.1
+## Install 0.4.2
 
-Choose one pair from the [0.4.1 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.1). The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
+Choose one pair from the [0.4.2 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2). The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
 
-- **Release archives.** Download the seven assets into an empty directory. Compare the GitHub digest of `egs-release.json` with the local SHA-256 and check its `sourceCommit` against the tag. Run `shasum -a 256 -c SHA256SUMS`. In a fresh project replace the package names in the install command below with the paths to `egret-egs-0.4.1.tgz` and `egret-egs-client-0.4.1.tgz`. The client pulls Engine 7.2.3 from npm. To build without installing npm packages, extract `egret-egs-0.4.1-source.tar.gz` into an empty directory and follow the Cargo steps below.
-- **npm.** Once both packages are available, run these commands in an empty directory. Expect version 0.4.1, two team wins and a function export.
-- **GitHub Packages.** With package read access, map only `@cnedwin` to `https://npm.pkg.github.com`. Use `@cnedwin/egret-egs@0.4.1` and `@cnedwin/egret-egs-client@0.4.1` and change the import accordingly. Keep credentials outside the project.
+- **Release archives.** Download the seven assets into an empty directory. Compare the GitHub digest of `egs-release.json` with the local SHA-256 and check its `sourceCommit` against the tag. Run `shasum -a 256 -c SHA256SUMS`. In a fresh project replace the package names in the install command below with the paths to `egret-egs-0.4.2.tgz` and `egret-egs-client-0.4.2.tgz`. The client pulls Engine 7.2.4 from npm. To build without installing npm packages, extract `egret-egs-0.4.2-source.tar.gz` into an empty directory and follow the Cargo steps below.
+- **npm.** Once both packages are available, run these commands in an empty directory. Expect version 0.4.2, two team wins and a function export.
+- **GitHub Packages.** With package read access, map only `@cnedwin` to `https://npm.pkg.github.com`. Use `@cnedwin/egret-egs@0.4.2` and `@cnedwin/egret-egs-client@0.4.2` and change the import accordingly. Keep credentials outside the project.
 
 ~~~sh
 npm init -y
-npm install --ignore-scripts --save-exact @egret/egs@0.4.1 @egret/egs-client@0.4.1
+npm install --ignore-scripts --save-exact @egret/egs@0.4.2 @egret/egs-client@0.4.2
 ./node_modules/.bin/egs --version
 ./node_modules/.bin/egs new sample --template dribble
 ./node_modules/.bin/egs --project sample test --games 2
@@ -23,20 +23,26 @@ node --input-type=module -e 'import { createGameClient } from "@egret/egs-client
 
 Use the root client entry for rooms, `/scene` for Egret scenes, `/cloud` for player services and `/native` or `/cloud-native` with the RSDK network adapter. The [client guide](../docs/agent-workflow.md) covers Wing and native projects.
 
+## Upgrade from 0.4.1
+
+Rebuild the editable project into a new directory with 0.4.2. The deployment manifest records the EGS version, so loading a 0.4.1 deployment directly fails verification. Keep the original manifest and server until existing rooms finish. Shared lobbies preserve the original signature at default limits. Keep [capacity settings](../docs/live-lobby.md) consistent across replicas and plan a migration before changing shared limits.
+
+Use `egs fleet` to start game processes on one machine. Read headroom with `egs capacity --json` and resize with `egs scale --nodes 2 --json`. Follow the [local fleet guide](../deploy/README.md) to set separate game and admin secrets before starting. Automatic resizing requires `--auto`.
+
 ## Rehearse, publish and recover
 
 From a clean repository checkout, confirm the version in both Cargo files, run the [server tests](../../.github/workflows/game-server.yml) and rehearse the exact release.
 
 ~~~sh
 out="$(mktemp -d)/release"
-node GameServer/release/pack.mjs --version 0.4.1 --out "$out"
+node GameServer/release/pack.mjs --version 0.4.2 --out "$out"
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
 node tools/publish-registry.mjs --product egs --release "$out" --dry-run
 ~~~
 
-1. After the pull request and main checks pass, tag the reviewed main commit `egs-v0.4.1`. The [release workflow](../../.github/workflows/egs-release.yml) builds from the committed bytes, tests both pairs in new directories and checks the source build. Only a tag publishes GitHub assets and GitHub Packages. The latter are checked by package name, version, repository and integrity. Check their visibility separately.
-2. Download the release and verify its seven assets. For new npm names, a maintainer with publish rights can run the same registry command against **that download** without `--dry-run` after signing in and checking the account and registry. Complete npm authentication in the official client. Configure each package for `cnedwin/Egret_rebuild`, `npm-publish.yml`, environment `npm`, with publish and dist-tag permissions.
-3. Run the [npm workflow](../../.github/workflows/npm-publish.yml) from main with `tag`, the full `source_commit` and the 64 hex digits of the GitHub asset digest for `egs-release.json` as `manifest_sha256`. Select `tags_only` for an already published pair. The workflow checks the exact bytes, installs by name and runs the sample before reconciling `next`. Check both packages with `node tools/check-npm-next.mjs --plan egs-v0.4.1`.
+1. After the pull request and main checks pass, tag the reviewed main commit `egs-v0.4.2`. The [release workflow](../../.github/workflows/egs-release.yml) builds from the committed bytes, tests both pairs in new directories and checks the source build. Only a tag publishes GitHub assets and GitHub Packages. The latter are checked by package name, version, repository and integrity. Check their visibility separately.
+2. Download the release and verify its seven assets. Check that each npm package trusts `cnedwin/Egret_rebuild`, `npm-publish.yml`, environment `npm`, with publish and dist-tag permissions.
+3. Run the [npm workflow](../../.github/workflows/npm-publish.yml) from main with `tag`, the full `source_commit` and the 64 hex digits of the GitHub asset digest for `egs-release.json` as `manifest_sha256`. Keep `tags_only=false` for a new version so GitHub Actions publishes with OIDC. Use `tags_only=true` only when both versions are already published with matching bytes. The workflow checks the exact bytes, installs by name and runs the sample before reconciling `next`. Check both packages with `node tools/check-npm-next.mjs --plan egs-v0.4.2`. After a clean installation, run `npm audit signatures` and check both provenance statements against the workflow run and archive digests.
 4. If interrupted, compare every published digest and rerun the failed job for the same tag. Keep matching packages. Stop on different bytes, incomplete release assets or a newer stable version. Investigate before issuing a new patch. Never move a released tag. Archive the commit, asset digests, registry integrity and test results privately.
 
 ## Build from a known commit

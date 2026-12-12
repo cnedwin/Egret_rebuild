@@ -11,7 +11,7 @@ import { canonicalTextBytes, fingerprintFile, ownerRelativePath } from '../../to
 import { createSourceKit } from './kit.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
-const engine = '7.2.3';
+const engine = '7.2.4';
 const entries = ['index', 'native', 'scene', 'cloud', 'cloud-native'];
 const launcher = 'GameServer/release/launcher.mjs';
 const hash = (data, algorithm = 'sha256', format = 'hex') => createHash(algorithm).update(data).digest(format);

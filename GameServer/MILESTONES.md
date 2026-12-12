@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.4.2** adds [local fleets](deploy/README.md#local-fleet) to the CLI. New rooms follow available capacity. Running matches keep their node. Operators can inspect capacity, drain nodes or enable automatic resizing. The example lobby releases active slots after verifying finished matches.
+
 **0.4.1** distributes a [source kit, CLI and client](release/README.md) from one commit. Each registry has separate, checksummed archives. A fresh consumer creates a project and plays two automated matches. The [0.4 migration rules](docs/stability.md) still apply.
 
 **0.4.0-beta.1** adds [wire limits, a direction window and pooling for built-in rules](docs/stability.md). Successful receipts use separate storage. Back up the database before upgrading and finish converted rooms on 0.4.
