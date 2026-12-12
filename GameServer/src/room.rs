@@ -52,6 +52,12 @@ pub enum Message {
     },
     Input(u128, Command),
     Leave(u128),
+    Bot {
+        epoch: u64,
+        seq: u64,
+        seat: &'static str,
+        input: Input,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -89,8 +95,9 @@ impl Hub {
         rooms.insert(id.into(), tx.clone());
         let hub = self.clone();
         let name = id.to_owned();
+        let inbox = tx.clone();
         tokio::spawn(async move {
-            if let Err(e) = run(hub, &name, rx).await {
+            if let Err(e) = run(hub, &name, inbox, rx).await {
                 eprintln!("Room {name} suspended: {e}");
             }
         });
@@ -353,6 +360,38 @@ impl Room<'_> {
         self.send(connection, ack);
         Ok(())
     }
+    fn bot_view(&self, seat: &str) -> Option<&Value> {
+        if self.hub.settings.game != "buzzer" || self.sessions.values().any(|s| s.seat == seat) {
+            return None;
+        }
+        let view = &self.snapshot.frame.as_ref()?.views[seat];
+        (view["bots"].as_array()?.iter().any(|bot| bot == seat)
+            && !view["actions"].as_array()?.is_empty())
+        .then_some(view)
+    }
+    async fn dispatch(&mut self, message: Message) -> Result<()> {
+        match message {
+            Message::Join {
+                connection,
+                seat,
+                output,
+            } => self.join(connection, seat, output).await?,
+            Message::Input(id, input) => self.command(id, input).await?,
+            Message::Leave(id) => self.leave(id),
+            Message::Bot {
+                epoch,
+                seq,
+                seat,
+                input,
+            } => {
+                // Each control transfer advances seq, even within one question.
+                if epoch == self.epoch && seq == self.seq && self.bot_view(seat).is_some() {
+                    self.apply(input, None).await?;
+                }
+            }
+        }
+        Ok(())
+    }
     async fn tick(&mut self) -> Result<()> {
         for id in self
             .sessions
@@ -386,7 +425,12 @@ impl Room<'_> {
     }
 }
 
-async fn run(hub: Arc<Hub>, id: &str, mut rx: mpsc::Receiver<Message>) -> Result<()> {
+async fn run(
+    hub: Arc<Hub>,
+    id: &str,
+    inbox: mpsc::Sender<Message>,
+    mut rx: mpsc::Receiver<Message>,
+) -> Result<()> {
     let (epoch, seq, saved, refusals) = if let Some(db) = &hub.database {
         let lease = db
             .claim(id, &hub.settings.id())
@@ -456,38 +500,36 @@ async fn run(hub: Arc<Hub>, id: &str, mut rx: mpsc::Receiver<Message>) -> Result
     let mut requested = 0;
     let mut budget = 64;
     let mut last_request = None;
-    // Never await inference in the room. Any intervening transition retires the request.
-
+    // Never await inference in the room. At most one request can be outstanding.
     loop {
+        let _ = decisions.try_join_next();
         if budget > 0
             && decisions.is_empty()
             && requested != room.seq
             && let Some(bot) = hub.bot.as_ref()
-            && hub.settings.game == "buzzer"
-            && let Some(frame) = room.snapshot.frame.as_ref()
-            && frame.views["p3"]["actions"]
-                .as_array()
-                .is_some_and(|actions| !actions.is_empty())
+            && let Some(view) = room.bot_view(bot.seat)
             && last_request.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(100))
         {
-            let view = frame.views["p3"].clone();
+            let view = view.clone();
             let adapter = bot.clone();
+            let inbox = inbox.clone();
             requested = room.seq;
             budget -= 1;
             last_request = Some(Instant::now());
-            decisions.spawn(async move { (epoch, requested, adapter.decide(&view).await) });
+            decisions.spawn(async move {
+                if let Some(input) = adapter.decide(&view).await {
+                    // Queue behind any pending rejoin. A full inbox leaves the rule bot in charge.
+                    let _ = inbox.try_send(Message::Bot {
+                        epoch,
+                        seq: requested,
+                        seat: adapter.seat,
+                        input,
+                    });
+                }
+            });
         }
         tokio::select! {
-            Some(result)=decisions.join_next(),if !decisions.is_empty()=>{
-                if let Ok((generation,seq,Some(input)))=result && generation==room.epoch && seq==room.seq{
-                    room.apply(input,None).await?;
-                }
-            }
-            Some(msg)=rx.recv()=>match msg{
-                Message::Join{connection,seat,output}=>room.join(connection,seat,output).await?,
-                Message::Input(id,input)=>room.command(id,input).await?,
-                Message::Leave(id)=>room.leave(id)
-            },
+            Some(msg)=rx.recv()=>room.dispatch(msg).await?,
             _=tick.tick()=>room.tick().await?,
             _=heartbeat.tick()=>{
                 if !room.sessions.is_empty(){active=Instant::now();}
@@ -499,5 +541,64 @@ async fn run(hub: Arc<Hub>, id: &str, mut rx: mpsc::Receiver<Message>) -> Result
     if let Some(db) = &hub.database {
         db.release(id, epoch).await?;
     }
+    Ok(())
+}
+
+// Exercise delayed delivery directly. The live model timeout is intentionally
+// shorter than a second absence grace period, so sleeping cannot cover this case.
+#[cfg(test)]
+#[tokio::test]
+async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
+    let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
+    let hub = Hub {
+        bot: None,
+        settings: Settings::new("buzzer", 42, json!({}), &rules)?,
+        rules,
+        database: None,
+        recordings: None,
+        actors: Mutex::default(),
+    };
+    let mut room = Room {
+        id: "demo",
+        hub: &hub,
+        epoch: 2,
+        seq: 0,
+        snapshot: Snapshot {
+            match_id: "quiz".into(),
+            started_ms: milliseconds(),
+            frame: None,
+            receipts: BTreeMap::new(),
+        },
+        worker: hub.rules.spawn()?,
+        trace: None,
+        sessions: HashMap::new(),
+        vacant: HashMap::new(),
+        refusals: BTreeMap::new(),
+    };
+    for (seat, action) in [("system", "init"), ("p1", "start")] {
+        let input = Input::new(seat, action, json!({}));
+        assert!(room.apply(input, None).await?.is_none());
+    }
+    room.control("p2", true).await?;
+    let first = room.seq;
+    let buzz = |epoch, seq| Message::Bot {
+        epoch,
+        seq,
+        seat: "p2",
+        input: Input::new("system", "bot", json!({"seat":"p2","type":"buzz"})),
+    };
+    let (output, _reader) = mpsc::channel(4);
+    room.join(1, "p2".into(), output).await?;
+    assert!(room.bot_view("p2").is_none());
+    room.leave(1);
+    room.control("p2", true).await?;
+    let current = room.seq;
+    assert_eq!(current, first + 2);
+    room.dispatch(buzz(room.epoch, first)).await?;
+    room.dispatch(buzz(room.epoch - 1, current)).await?;
+    assert_eq!(room.seq, current);
+    room.dispatch(buzz(room.epoch, current)).await?;
+    assert_eq!(room.seq, current + 1);
+    assert_eq!(room.view("spectator", 2)["view"]["holder"], "p2");
     Ok(())
 }

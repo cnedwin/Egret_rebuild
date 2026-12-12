@@ -164,7 +164,7 @@ async fn only_the_current_player_action_and_visible_question_can_cross_the_bound
         ),
     ] {
         let (endpoint, mut requests) = mock("EGS_BOT", reply, Duration::ZERO).await;
-        let bot = BotAdapter::new(endpoint);
+        let bot = BotAdapter::new(endpoint, "p3");
         for (key, value) in [
             ("seat", json!("p2")),
             ("game", json!("dribble")),
@@ -207,7 +207,7 @@ async fn refusal_timeout_and_budget_exhaustion_leave_the_rule_bot_in_control() {
     ] {
         let (endpoint, _requests) = mock("EGS_BOT", bad, Duration::ZERO).await;
         assert!(
-            BotAdapter::new(endpoint)
+            BotAdapter::new(endpoint, "p3")
                 .decide(&view(true))
                 .await
                 .is_none()
@@ -215,7 +215,7 @@ async fn refusal_timeout_and_budget_exhaustion_leave_the_rule_bot_in_control() {
     }
     let (endpoint, mut requests) =
         mock("EGS_BOT", r#"{"type":"buzz"}"#, Duration::from_millis(1000)).await;
-    let bot = BotAdapter::new(endpoint);
+    let bot = BotAdapter::new(endpoint, "p3");
     let held = bot.slots.try_acquire_many(4).unwrap();
     assert!(bot.clone().decide(&view(false)).await.is_none());
     assert!(requests.try_recv().is_err());
@@ -234,7 +234,7 @@ async fn refusal_timeout_and_budget_exhaustion_leave_the_rule_bot_in_control() {
     .unwrap();
     drop(listener);
     assert!(
-        BotAdapter::new(endpoint)
+        BotAdapter::new(endpoint, "p3")
             .decide(&view(false))
             .await
             .is_none()

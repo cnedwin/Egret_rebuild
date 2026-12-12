@@ -213,6 +213,7 @@ function step(state: BuzzerState | null, input: BuzzerInput, ctx: StepContext): 
       events: [{ type: "control", seat, bot }],
     };
   }
+  if (input.type === "bot" && !state.bots.includes(input.payload.seat)) return { error: "FORBIDDEN" };
   if (isHumanSeat(input.seat) && state.bots.includes(input.seat)) return { error: "FORBIDDEN" };
   if (input.type === "start") {
     if (state.phase !== "waiting") return { error: "ALREADY_STARTED" };
@@ -220,6 +221,11 @@ function step(state: BuzzerState | null, input: BuzzerInput, ctx: StepContext): 
   }
   if (state.phase !== "playing") return { error: "NOT_STARTED" };
   if (nowMs >= state.deadlineMs) return { error: "EXPIRED" };
+  if (input.type === "bot") {
+    const action = input.payload;
+    return play(state, action.type === "buzz" ? action :
+      { seat: action.seat, type: "answer", payload: { choice: action.choice } }, nowMs);
+  }
   return play(state, input, nowMs);
 }
 

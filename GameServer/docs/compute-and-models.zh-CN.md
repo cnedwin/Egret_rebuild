@@ -2,7 +2,7 @@
 
 [English](compute-and-models.md) | 简体中文 · [项目](../README.zh-CN.md) · [M2 验收](../MILESTONES.zh-CN.md#m2)
 
-四人抢答和协作运球都能离线运行。可选的创作模型负责挑选可编辑的模板。单独配置的玩家模型可为抢答席位 `p3` 提议动作。协作运球另有一条命令演示 Wasmtime 批量计算。房间默认执行 TypeScript 规则。
+四人抢答和协作运球都能离线运行。可选的创作模型负责挑选可编辑的模板。单独配置的玩家模型可为一个抢答席位提议动作。协作运球另有一条命令演示 Wasmtime 批量计算。房间默认执行 TypeScript 规则。
 
 ## 离线创建游戏
 
@@ -42,7 +42,8 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 未配置角色的 URL 时，该角色关闭模型功能。仅在对应进程配置 URL 和模型 ID。端点必须是以 `/chat/completions` 结尾的完整 HTTPS 地址。回环服务还可在 `127.0.0.1`、`[::1]` 或 `localhost` 上使用 HTTP，例如 `http://127.0.0.1:8080/v1/chat/completions`。客户端禁用重定向、代理发现、URL 凭据、查询串和片段。HTTP 响应体上限为 16 KiB，返回的消息正文上限为 512 字节。
 
 - **创作**只发送去除首尾空白的描述（1–2048 个 UTF-8 字节）和固定的模板选择指令。服务可以返回 `{"game":"dribble"}` 或 `{"game":"buzzer","targetScore":7,"questionSeconds":12,"lockOnWrong":true}`。宿主核对取值范围、将秒换算为毫秒，并复制本地工程文件。已配置的模型不能使用或回复不合法时，创建失败。取消设置 `EGS_AUTHOR_URL` 即可使用离线选择器。
-- **在线对局**只从进行中的 `p3` 视图选取 `seat`、`actions`、`question`、`choices`，附带固定的角色指令。合法回复形如 `{"type":"buzz"}` 和 `{"type":"answer","choice":1}`。选项下标为 0–3。宿主固定席位，检查当前允许的动作，应用普通游戏规则前再次检查房间代次和序号。其间只要发生了新的提交，原动作就失效，即使此时该动作仍然合法。
+- **席位控制**默认使用 `p3`。启用玩家模型后，可在服务端设置 `EGS_BOT_SEAT=p1` 或 `p2` 代管断线玩家。只有服务端将该席位交给机器人后才可请求模型，收到回复时还会复核控制权。玩家接回席位后，之前的提议失效，即使再次断线也不会生效。已采纳的代管动作以系统输入录制，玩家不能自行提交。
+- **在线对局**只从当前代管席位的对局视图选取 `seat`、`actions`、`question`、`choices`，附带固定的角色指令。合法回复形如 `{"type":"buzz"}` 和 `{"type":"answer","choice":1}`。选项下标为 0–3。宿主固定席位，检查当前允许的动作，应用普通游戏规则前再次检查房间代次和序号。其间只要发生了新的提交，原动作就失效，即使此时该动作仍然合法。
 - **回退**时推理不会阻塞房间。每个房间拥有者最多保留 1 个进行中的请求，每次接管期间最多尝试 64 次，发起间隔至少 100 毫秒。一个服务端适配器最多并发 4 次调用。遇到超时、断线、并发额度耗尽或回复非法，原有定时器继续驱动规则机器人。新拥有者会重新获得尝试预算。这些限制不能替代账户级费用上限。
 
 描述和题面会交给所选服务处理，其中请勿放入个人数据、密钥或私有素材。凭据应放入服务端密钥存储，避免写进游戏文件、URL、回放和浏览器代码。服务提供方可能按自身政策保留请求。本地试玩链接授予席位访问权。回放包含已采纳的输入（包括答案）和各视图哈希。请限制链接和回放的访问范围。
@@ -72,7 +73,8 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
 cargo test --locked --manifest-path GameServer/Cargo.toml model::tests
 cargo test --locked --manifest-path GameServer/Cargo.toml --features model-http model::tests
 cargo build --locked --manifest-path GameServer/Cargo.toml --features model-http
-node --test GameServer/tests/models.test.mjs
+cargo test --locked --manifest-path GameServer/Cargo.toml a_new_delegation_does_not_revive_an_old_decision
+EGS_TEST_MODEL_HTTP=1 node --test GameServer/tests/models.test.mjs
 node --test GameServer/rules/tests/rules.test.mjs
 node --test GameServer/compute/tests/compare.test.mjs
 ```

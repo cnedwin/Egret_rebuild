@@ -38,6 +38,9 @@ export type RoomInput =
 
 export type BuzzerInput =
   | RoomInput
+  | { readonly seat: "system"; readonly type: "bot"; readonly payload:
+      | { readonly seat: HumanSeat; readonly type: "buzz" }
+      | { readonly seat: HumanSeat; readonly type: "answer"; readonly choice: number } }
   | { readonly type: "buzz"; readonly seat: PlayerSeat }
   | { readonly type: "answer"; readonly seat: PlayerSeat; readonly payload: { readonly choice: number } };
 

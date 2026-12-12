@@ -7,14 +7,92 @@ import { chromium } from '../../../Wing/node_modules/playwright-core/index.mjs';
 import { binary } from '../../tests/support.mjs';
 import { createWingPreview } from '../preview.mjs';
 
-test('Wing live stage preserves three Egret views when changing focus and reconnecting', { timeout: 40000 }, async t => {
+// Observe the actual browser sockets without changing the guest SDK or saving join credentials.
+function observe(page) {
+  const sessions = [];
+  page.on('websocket', socket => {
+    const session = { views: [], sent: [], accepted: [], closed: false };
+    sessions.push(session);
+    socket.on('framesent', ({ payload }) => session.sent.push(JSON.parse(payload).type));
+    socket.on('framereceived', ({ payload }) => {
+      const frame = JSON.parse(payload);
+      if (frame.type === 'view') session.views.push(frame);
+      if (frame.type === 'receipt') session.accepted.push(frame.accepted);
+    });
+    socket.on('close', () => { session.closed = true; });
+  });
+  return sessions;
+}
+
+function verifySessions(sessions, wrong) {
+  const seats = sessions.map(s => s.views[0]?.seat);
+  assert.deepEqual([...seats].sort(), ['p1', 'p2', 'p2', 'spectator']);
+  const [before, after] = sessions.filter((_, i) => seats[i] === 'p2');
+  const audience = sessions[seats.indexOf('spectator')];
+  assert.deepEqual(audience.views[0].view.bots, ['p3', 'p4']);
+  const takeover = audience.views.find(row => row.view.bots.includes('p2'));
+  assert.ok(takeover && BigInt(takeover.seq) > BigInt(before.views.at(-1).seq));
+  assert.ok(BigInt(after.views[0].seq) > BigInt(takeover.seq));
+  assert.ok(!after.views[0].view.bots.includes('p2'));
+  assert.equal(after.views[0].view.lastChoice, wrong);
+  assert.equal(after.views[0].view.holder, 'p1');
+  assert.equal(new Set(sessions.map(s => s.views[0].connectionId)).size, 4);
+  const { roomId, matchId } = audience.views[0];
+  assert.ok(roomId && matchId);
+  const secrets = ['seed', 'answer', 'lastChoices', 'botReadyMs', 'state', 'ticket', 'grant'];
+  const commands = { p1: ['join', 'start', 'buzz', 'answer'], p2: ['join', 'buzz', 'answer'], spectator: ['join'] };
+  for (const session of sessions) {
+    const { views, sent, accepted, closed } = session;
+    assert.equal(closed, session === before);
+    const { seat, connectionId } = views[0];
+    assert.ok(connectionId);
+    for (const row of views) {
+      assert.ok(row.matchId === matchId && row.roomId === roomId && row.connectionId === connectionId);
+      assert.ok(row.seat === seat && row.view.seat === seat);
+      assert.ok(!secrets.some(key => key in row || key in row.view));
+      if (seat === 'spectator') {
+        assert.deepEqual(row.view.actions, []);
+        assert.ok(!('lastChoice' in row.view));
+      }
+      if (seat === 'p1') assert.equal(row.view.lastChoice, null);
+    }
+    assert.deepEqual(sent, commands[seat]);
+    assert.deepEqual(accepted, sent.slice(1).map(() => true));
+    if (!closed) {
+      assert.equal(views.at(-1).seq, audience.views.at(-1).seq);
+      const { scores } = views.at(-1).view;
+      assert.equal(scores.p1, 1);
+      assert.equal(scores.p2, 1);
+    }
+  }
+  return [takeover.seq, after.views[0].seq, audience.views.at(-1).seq];
+}
+
+async function buzz(player) {
+  await player.locator('#buzz').click();
+  await player.locator('[data-choice="0"]:enabled').waitFor();
+  const question = await player.locator('#question').textContent();
+  const sum = question.match(/\d+/g).reduce((total, n) => total + Number(n), 0);
+  const choices = await player.locator('[data-choice] span').allTextContents();
+  const correct = choices.indexOf(String(sum));
+  assert.ok(correct >= 0);
+  return correct;
+}
+
+test('Wing keeps one match and private views through bot takeover and a player return', { timeout: 40000 }, async t => {
   const project = fileURLToPath(new URL('../../', import.meta.url));
   const preview = await createWingPreview({ binary, project });
-  t.after(() => preview.dispose());
-  const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
-  t.after(() => browser.close());
+  let browser;
+  t.after(async () => {
+    try { await browser?.close(); } finally { await preview.dispose(); }
+  });
+  browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
   page.setDefaultTimeout(10000);
+  const sessions = observe(page);
+  const capture = async file => {
+    if (process.env.EGS_EVIDENCE) await page.screenshot({ path: join(process.env.EGS_EVIDENCE, file) });
+  };
   const errors = [];
   page.on('pageerror', error => errors.push(error.name));
   page.on('console', msg => { if (msg.type() === 'error') errors.push('console error'); });
@@ -22,22 +100,52 @@ test('Wing live stage preserves three Egret views when changing focus and reconn
   try { await page.goto(preview.url); } catch { throw new Error('Wing navigation failed'); }
   const [one, two, viewer] = await Promise.all(['p1', 'p2', 'spectator'].map(async seat => {
     const frame = page.frameLocator('iframe[data-seat="' + seat + '"]');
-    await frame.locator('body[data-state="ready"][data-seat="' + seat + '"] #scene.egret').waitFor();
+    await frame.locator('body[data-state="ready"][data-seat="' + seat + '"] #scene.egret canvas').waitFor();
     return frame;
   }));
   assert.ok(page.frames().every(frame => !new URL(frame.url()).hash));
   assert.ok(!/ticket=/.test(await page.content()));
   await one.locator('#start').click();
   await viewer.locator('body[data-phase="playing"]').waitFor();
-  await one.locator('#buzz').click();
-  if (process.env.EGS_EVIDENCE) await page.screenshot({ path: join(process.env.EGS_EVIDENCE, 'wing.png') });
+  assert.ok(await viewer.locator('#buzz').isHidden());
+  assert.ok(await viewer.locator('#start').isHidden());
+  assert.equal(await viewer.locator('[data-choice]:disabled').count(), 4);
+  await viewer.locator('#scene').click();
+  await page.keyboard.press('Space');
+
+  // Keep p2's wrong answer private across takeover. Holding the question as p1
+  // prevents the bots from answering while the second player is offline.
+  const wrong = (await buzz(two) + 1) % 4;
+  const marker = '[data-choice="' + wrong + '"].wrong';
+  await two.locator('[data-choice="' + wrong + '"]').click();
+  await two.locator(marker).waitFor();
+  const first = await buzz(one);
   await page.getByRole('button', { name: '2 号玩家' }).click();
   await two.locator('#connection').click();
   await two.locator('body[data-state="disconnected"]').waitFor();
-  await two.locator('#connection').click();
-  await two.locator('body[data-state="ready"]').waitFor();
   await page.getByRole('button', { name: '全部视角' }).click();
-  for (const frame of [one, two, viewer]) await frame.locator('#scene.egret').waitFor();
-  assert.ok(await viewer.locator('#buzz').isHidden());
+  await viewer.locator('[data-player="p2"] use[href="#bot"]').waitFor({ state: 'attached' });
+  await capture('wing-bot.png');
+
+  await two.locator('#connection').click();
+  await two.locator('body[data-state="ready"] ' + marker).waitFor();
+  await viewer.locator('[data-player="p2"] use[href="#player"]').waitFor({ state: 'attached' });
+  for (const frame of [one, viewer]) assert.equal(await frame.locator('[data-choice].wrong').count(), 0);
+  await capture('wing.png');
+
+  await one.locator('[data-choice="' + first + '"]').click();
+  await two.locator('[data-player="p1"] b').filter({ hasText: /^1$/ }).waitFor();
+  const second = await buzz(two);
+  await two.locator('[data-choice="' + second + '"]').click();
+  for (const frame of [one, two, viewer]) {
+    await frame.locator('[data-player="p2"] b').filter({ hasText: /^1$/ }).waitFor();
+    await frame.locator('#scene.egret canvas').waitFor();
+  }
+  await two.locator('#buzz:enabled').waitFor();
+  await capture('wing-scores.png');
+
   assert.deepEqual(errors, []);
+  const [bot, human, scores] = verifySessions(sessions, wrong);
+  t.diagnostic(`Browser ${browser.version()}, one match, four connections, spectator read-only`);
+  t.diagnostic(`p2 bot takeover at seq ${bot}, human return at seq ${human}, score 1–1 at seq ${scores}`);
 });
