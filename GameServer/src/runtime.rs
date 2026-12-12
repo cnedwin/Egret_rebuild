@@ -3,12 +3,11 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{path::Path, process::Stdio, time::Duration};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdout, Command},
-    time::timeout,
-};
+use std::{path::Path, sync::Arc, time::Duration};
+use tokio::time::timeout;
+
+mod pool;
+pub use pool::Worker;
 
 pub const LIMIT: usize = 256 * 1024;
 
@@ -18,7 +17,8 @@ pub fn digest(bytes: impl AsRef<[u8]>) -> String {
 
 // Read each source exactly once. A replay must never pick up a later edit mid-match.
 pub struct Rules {
-    dir: tempfile::TempDir,
+    dir: Arc<tempfile::TempDir>,
+    pool: Option<Arc<pool::Pool>>,
     pub hash: String,
     pub paths: Vec<String>,
 }
@@ -70,7 +70,8 @@ impl Rules {
             ));
         }
         Ok(Self {
-            dir,
+            dir: Arc::new(dir),
+            pool: None,
             hash: digest(serde_json::to_vec(&hashes)?),
             paths: hashes.into_iter().map(|(p, _)| p).collect(),
         })
@@ -78,39 +79,6 @@ impl Rules {
     pub fn directory(&self) -> &Path {
         self.dir.path()
     }
-    pub fn spawn(&self) -> Result<Worker> {
-        let mut command = Command::new("node");
-        command.env_clear();
-        for key in ["PATH", "SystemRoot", "WINDIR"] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        let mut child = command
-            .current_dir(self.dir.path())
-            .args([
-                "--permission",
-                "--max-old-space-size=64",
-                "--disallow-code-generation-from-strings",
-            ])
-            .arg(format!(
-                "--allow-fs-read={}",
-                self.dir.path().canonicalize()?.display()
-            ))
-            .arg("worker.mjs")
-            .kill_on_drop(true)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .context("Node.js 26.7.0 is required for TypeScript rules")?;
-        let output = BufReader::new(child.stdout.take().unwrap());
-        Ok(Worker { child, output })
-    }
-}
-
-pub struct Worker {
-    child: Child,
-    output: BufReader<ChildStdout>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -168,27 +136,6 @@ impl Settings {
     }
 }
 impl Worker {
-    async fn exchange(&mut self, request: Value) -> Result<Value> {
-        let mut bytes = serde_json::to_vec(&request)?;
-        ensure!(bytes.len() <= LIMIT, "Request limit");
-        bytes.push(b'\n');
-        self.child
-            .stdin
-            .as_mut()
-            .context("Worker closed")?
-            .write_all(&bytes)
-            .await?;
-        bytes.clear();
-        (&mut self.output)
-            .take(LIMIT as u64)
-            .read_until(b'\n', &mut bytes)
-            .await?;
-        ensure!(
-            bytes.last() == Some(&b'\n'),
-            "Rules closed or exceeded output limit"
-        );
-        Ok(serde_json::from_slice(&bytes)?)
-    }
     pub async fn step(
         &mut self,
         settings: &Settings,
@@ -199,7 +146,8 @@ impl Worker {
     ) -> Result<Result<Frame, String>> {
         let request = json!({"game":settings.game,"input":input,"state":last.map(|v|&v.state),
             "ctx":{"seed":settings.seed,"config":settings.config,"nowMs":now,"seq":seq.to_string()}});
-        let result = timeout(Duration::from_secs(2), self.exchange(request))
+        // Bound queueing plus execution below a four-second ownership lease.
+        let result = timeout(Duration::from_secs(3), self.exchange(request))
             .await
             .context("Rule deadline")??;
         if let Some(error) = result["error"].as_str() {
@@ -232,6 +180,9 @@ impl Worker {
                 (view["phase"] == "finished") == frame.winner.is_some(),
                 "Invalid final state"
             );
+            if !crate::wire::View::projection(&settings.game, seat, view).fits()? {
+                return Ok(Err("VIEW_TOO_LARGE".into()));
+            }
         }
         ensure!(
             frame.views["spectator"]["actions"] == json!([]),

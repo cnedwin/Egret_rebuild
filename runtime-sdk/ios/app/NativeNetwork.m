@@ -211,7 +211,7 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
 // may retry the immediately preceding ACK without consuming a second head.
 - (BOOL)acknowledge:(id)value socket:(EgretSocketJob *)socket request:(uint32_t)request combined:(BOOL)combined {
     uint32_t sequence=0;
-    if(combined && socket.failure){[self reject:request reason:socket.failure];return NO;}
+    if(combined && socket.failure && !socket.messages.count){[self reject:request reason:socket.failure];return NO;}
     if(!number(value,&sequence) || (combined && !socket.allowText)){
         [self reject:request reason:@"NETWORK_STALE_PACKET"];return NO;
     }
@@ -423,11 +423,15 @@ static NSDictionary *headers(id source,NSArray<NSString *> *allowed,BOOL filter)
     [socket.task cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
 }
 - (void)releaseSocket:(EgretSocketJob *)socket reason:(NSString *)reason {
-    if(socket.ended && socket.failure)return;
+    if(socket.ended && socket.failure && !socket.messages.count)return;
+    // A queued terminal message can outlive its transport. Only an established
+    // transport failure may drain admitted packets and accept their remaining ACKs.
+    BOOL drain=socket.connected && !socket.closing && [reason isEqual:@"NETWORK_SOCKET_FAILED"];
     socket.ended=YES;socket.connected=NO;socket.closing=NO;socket.failure=reason;
     uint32_t open=socket.opening;socket.opening=0;
     if(open)[self reject:open reason:reason];
-    [socket.messages removeAllObjects];[self finishSender:socket reason:reason];[self offer:socket];
+    if(!drain)[socket.messages removeAllObjects];
+    [self finishSender:socket reason:reason];[self offer:socket];
     [self finishClosers:socket reason:reason];
     [socket.task cancel];
 }

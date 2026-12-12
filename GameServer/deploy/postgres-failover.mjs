@@ -200,6 +200,8 @@ async function resume({ room, old, second, receipts }) {
 const state = [
   'SELECT json_agg(json_build_array(room_id,seq,snapshot,winner,',
   '(SELECT json_agg(e ORDER BY e.seq) FROM egs_events e WHERE e.room_id=r.room_id),',
+  '(SELECT json_agg(a ORDER BY a.command_key) FROM egs_receipts a WHERE a.room_id=r.room_id),',
+  '(SELECT json_agg(f ORDER BY f.command_key) FROM egs_refusals f WHERE f.room_id=r.room_id),',
   '(SELECT json_agg(json_build_array(winner,points)) FROM egs_results WHERE room_id=r.room_id),',
   '(SELECT count(*) FROM egs_outbox WHERE room_id=r.room_id)) ORDER BY room_id) FROM egs_rooms r'
 ].join(' ');
@@ -245,8 +247,8 @@ async function drill() {
   await until(async () => await standby.sql("SELECT pg_last_wal_replay_lsn() >= '" + lsn + "'::pg_lsn") === 't');
   const before = JSON.parse(await primary.sql(state));
   assert.deepEqual(JSON.parse(await standby.sql(state)), before);
-  assert.deepEqual(before.map(row => [row[0], row[1], ...row.slice(5)]), [
-    ['completed', 12, [['p1', 1]], 1], ['live', 11, null, 0]
+  assert.deepEqual(before.map(row => [row[0], row[1], row[5].length, row[6], ...row.slice(7)]), [
+    ['completed', 12, 11, null, [['p1', 1]], 1], ['live', 11, 10, null, null, 0]
   ]);
   stage = 'stop primary and wait for all old sessions to close';
   assert.equal(await primary.stop(), 0);
@@ -281,10 +283,12 @@ async function drill() {
   assert.deepEqual(last.event.input, { seat: 'p1', type: 'answer', payload: final.payload });
   assert.equal(after[1][3], 'p1');
   assert.equal(after[1][1], 12);
-  assert.deepEqual(after[1].slice(5), [[['p1', 1]], 1]);
+  assert.deepEqual(after[1][5].filter(row => row.command_key !== 'p1:' + final.commandId), before[1][5]);
+  assert.equal(after[1][5].length, 11);
+  assert.deepEqual(after[1].slice(6), [null, [['p1', 1]], 1]);
   return { version, lsn, replayedReceipts: pending.receipts.length + settled.receipts.length,
     originalEpoch: pending.old.epoch, recoveredEpoch: ack.epoch,
-    sequences: after.map(row => row[1]), points: after.map(row => row[5][0][1]), outbox: after.map(row => row[6]) };
+    sequences: after.map(row => row[1]), points: after.map(row => row[7][0][1]), outbox: after.map(row => row[8]) };
 }
 
 try {

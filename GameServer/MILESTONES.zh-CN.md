@@ -2,6 +2,8 @@
 
 [English](MILESTONES.md) | 简体中文 · [项目首页](README.zh-CN.md) · [设计稿](docs/design.zh-CN.md)
 
+**0.4.0-beta.1** 新增[视图预算校验、方向输入窗口和内置规则进程池](docs/stability.zh-CN.md)。成功回执独立存放。升级前备份数据库，已转换的房间由 0.4 完成。
+
 **0.3.0-beta.1** 新增[跨进程入房、GitHub 登录与实时通知](docs/live-lobby.zh-CN.md)。共享记录适用于小规模部署。登录协议使用模拟平台验证，外部账号、生产故障切换、持续负载与真机仍需单独验收。
 
 **0.2.0-beta.1** 新增[自定义玩法图](docs/quest.zh-CN.md)的创作、校验、多人预览和回放。0.1 开发者预览冻结于 `c1a91eb4`。生成游戏上线前仍需独立评审。
@@ -54,7 +56,7 @@
 - [x] 逐条核对回合制成功回执与已提交操作。从完整快照恢复实时房间，应用后续不可撤销记录。核对重试结算只发一次积分。
 - [x] 给新房间分配新版本，再回退分配策略，验证已有房间仍能使用原版本恢复。
 
-参见[组合故障与 100 次进程接管](deploy/verification.zh-CN.md)和[单独的 PostgreSQL 主备切换演练](deploy/postgres-failover.zh-CN.md)。每次提交都保存完整快照。审计工具从观测到的快照独立回放后续事件。部署测试尚未覆盖多台物理机器。[大厅](examples/lobby/README.zh-CN.md)和[可选服务示例](extensions/README.zh-CN.md)单独验证首版接入接口。
+参见[组合故障与 100 次进程接管](deploy/verification.zh-CN.md)和[单独的 PostgreSQL 主备切换演练](deploy/postgres-failover.zh-CN.md)。每次提交都保存完整的游戏状态快照。自 0.4 开始，普通命令成功回执独立存放。审计工具从观测到的快照独立回放后续事件。部署测试尚未覆盖多台物理机器。[大厅](examples/lobby/README.zh-CN.md)和[可选服务示例](extensions/README.zh-CN.md)单独验证首版接入接口。
 
 ## M4
 

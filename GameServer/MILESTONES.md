@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.4.0-beta.1** adds [wire limits, a direction window and pooling for built-in rules](docs/stability.md). Successful receipts use separate storage. Back up the database before upgrading and finish converted rooms on 0.4.
+
 **0.3.0-beta.1** adds [shared admission, GitHub login and live notifications](docs/live-lobby.md). The shared registry targets small deployments. A simulated provider covers the protocol. External sign-in, production failover, sustained load and physical devices require separate checks.
 
 **0.2.0-beta.1** adds [custom game graphs](docs/quest.md) with authoring, validation, multiplayer preview and replay. The 0.1 developer preview is frozen at `c1a91eb4`. This source beta does not qualify unreviewed games for production.
@@ -54,7 +56,7 @@ On 2026-12-12 the [Wing browser test](wing/tests/browser.mjs) used Edge 158.0.43
 - [x] Match every successful turn-based receipt to a committed action. Restore real-time rooms from a complete snapshot and apply subsequent irreversible records. Check that a retried result awards points once.
 - [x] Route new rooms to a new build, roll back the routing change and recover existing rooms with their original build.
 
-See [the combined campaign and 100 process takeovers](deploy/verification.md) and [separate PostgreSQL promotion](deploy/postgres-failover.md). Each commit contains a complete snapshot. The audit replays later events independently from the observed checkpoint. The deployment test does not cover multiple physical machines. The [lobby](examples/lobby/README.md) and [optional service examples](extensions/README.md) exercise first-release integration points separately.
+See [the combined campaign and 100 process takeovers](deploy/verification.md) and [separate PostgreSQL promotion](deploy/postgres-failover.md). Each commit contains a complete game state snapshot. Since 0.4, successful ordinary command receipts are stored separately. The audit replays later events independently from the observed checkpoint. The deployment test does not cover multiple physical machines. The [lobby](examples/lobby/README.md) and [optional service examples](extensions/README.md) exercise first-release integration points separately.
 
 ## M4
 

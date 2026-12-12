@@ -520,7 +520,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             if (reader != null) { reply.reject("NETWORK_READ_PENDING"); return null; }
             // ACK and registration happen under the same lock, before a new packet can arrive.
             if (ack != null) {
-                if (failure != null) { reply.reject(failure); return null; }
+                if (failure != null && pending.isEmpty()) { reply.reject(failure); return null; }
                 if (!allowText || !(ack instanceof Number) || ((Number) ack).longValue() != ((Number) ack).doubleValue()) {
                     reply.reject("NETWORK_STALE_PACKET");
                     return null;
@@ -565,18 +565,22 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
 
         void finishReader() {
             if (reader == null) return;
+            if (!pending.isEmpty()) { offerHead(); return; }
             if (failure == null) reader.resolve("{\"done\":true,\"code\":" + closeCode + "}");
             else reader.reject(failure);
             reader = null;
         }
 
         void release(String reason) {
+            // A failed transport may have already delivered a terminal message.
+            // Keep admitted packets and their ACKs only after an established read failure.
+            boolean drain = opening == null && !closing && reason.equals("NETWORK_SOCKET_FAILED");
             ended = true;
             failure = reason;
             if (deadline != null) deadline.cancel(false);
             if (opening != null) { opening.reject(reason); opening = null; }
             if (closing) finishClose(reason);
-            pending.clear();
+            if (!drain) pending.clear();
             finishReader();
             stopTransport();
         }

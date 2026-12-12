@@ -2,19 +2,19 @@
 
 [English](dependencies.md) | 简体中文 · [项目](../README.zh-CN.md) · [模型与 WebAssembly](compute-and-models.zh-CN.md)
 
-**2026 年 12 月 12 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.3.0-beta.1 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则没有 npm 依赖。
+**2026 年 12 月 12 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.4.0-beta.1 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则没有 npm 依赖。
 
 ## Rust 依赖包
 
 核对范围包括[服务端清单](../Cargo.toml)及其[锁文件](../Cargo.lock)、[可选计算示例清单](../compute/Cargo.toml)及其[锁文件](../compute/Cargo.lock)。服务端启动 Node.js 工作进程。独立的计算宿主使用 Wasmtime。示例 [WebAssembly 模块](../compute/guest.rs)由 `rustc` 直接编译，使用 `core`，自身没有 Cargo 依赖。
 
-下表与许可统计覆盖启用 `model-http` 的完整服务端依赖。默认构建省去 `reqwest` 及其 TLS 依赖，沿用同一份锁文件。全平台解析包含 13 个直接、146 个间接、共 159 个外部包 ID。在 macOS 27.2.1 arm64 上，用 Rust 1.100.0 对同一份开发中源码执行 `cargo build --locked --release`，默认程序为 5,200,352 字节，启用 `--features model-http` 后为 8,459,280 字节。默认构建缩小了 38.52%。这些大小仅对应本次本机构建。
+下表与许可统计覆盖启用 `model-http` 的完整服务端依赖。默认构建省去 `reqwest` 及其 TLS 依赖，沿用同一份锁文件。全平台解析包含 13 个直接、146 个间接、共 159 个外部包 ID。在 macOS 27.2.1 arm64 上，用 Rust 1.100.0 对同一份开发中源码执行 `cargo build --locked --release`，默认程序为 5,725,536 字节，启用 `--features model-http` 后为 8,977,456 字节。默认构建缩小了 36.22%。这些大小仅对应本次本机构建。
 
 可选的 `model-http` 特性同时为大厅存档启用 `serde_json/float_roundtrip`。9/37 的回归用例发现读回数值偏离一个浮点精度单位。该特性在解析时保留原 JavaScript 数值，没有新增依赖包，也不改变默认构建。
 
 | 范围 | 直接 | 间接 | 外部包 ID 总数 | 锁文件 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
-| 服务端 | 14 | 208 | 222 | `b9d016255d26d20d038d94574cbd66a0252e6061d7ead37960ffa0e31e4e772c` |
+| 服务端 | 14 | 208 | 222 | `cf6dbd05cd9b4e6d987bf14cc5e724ff486910577102cf074239fbfa5383e171` |
 | 计算示例 | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
 
 所有外部包均解析到 crates.io。两个依赖图重合 48 个包 ID，去重后共 281 个 ID。同一 crate 的不同版本分别计数。本地缓存的 `.crate` 原始归档逐项匹配锁文件中的 SHA-256。所有解包后的 Cargo 清单均声明了与元数据一致的许可。15 个不同的直接依赖在下载的源码中均有许可文件。

@@ -25,12 +25,12 @@ fn command(room: &Room<'_>, id: &str, kind: &str, payload: Value) -> Value {
         "type":kind,"payload":payload})
 }
 
-type Mailbox = mpsc::Receiver<Value>;
+type Mailbox = output::Reader;
 
 async fn join(room: &mut Room<'_>) -> Result<Vec<Mailbox>> {
     let mut mail = Vec::new();
     for (id, seat) in SEATS.iter().enumerate() {
-        let (tx, rx) = mpsc::channel(16);
+        let (tx, rx) = output::channel();
         room.join(id as u128, seat.to_string(), tx).await?;
         mail.push(rx);
     }
@@ -75,13 +75,21 @@ async fn audit(
         .query_one(
             "SELECT r.snapshot,r.winner,res.points,
          (SELECT jsonb_agg(jsonb_build_array(e.seq,e.epoch,e.event) ORDER BY e.seq)
-           FROM egs_events e WHERE e.room_id=r.room_id)
+           FROM egs_events e WHERE e.room_id=r.room_id),
+         (SELECT jsonb_object_agg(command_key,receipt) FROM egs_receipts WHERE room_id=r.room_id)
          FROM egs_rooms r JOIN egs_results res USING(room_id) JOIN egs_outbox o USING(room_id)
          WHERE r.room_id=$1 AND r.seq=4 AND r.winner=res.winner AND o.delivered_at IS NULL",
             &[&room],
         )
         .await?;
-    let snapshot: Snapshot = serde_json::from_value(row.get(0))?;
+    let mut raw: Value = row.get(0);
+    assert!(raw.get("receipts").is_none());
+    assert_eq!(
+        raw.as_object_mut().unwrap().remove("receiptCount"),
+        Some(json!(accepted.len()))
+    );
+    raw["receipts"] = row.get(4);
+    let snapshot: Snapshot = serde_json::from_value(raw)?;
     assert_eq!(row.get::<_, String>(1), winner);
     assert_eq!(row.get::<_, i32>(2), 1);
     let log: Value = row.get(3);
@@ -225,9 +233,16 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         (restored.epoch, restored.seq),
         (2, if before { 3 } else { 4 })
     );
-    let snapshot = restored.snapshot.unwrap();
+    let snapshot: Snapshot = serde_json::from_value(restored.snapshot.unwrap())?;
     let stale = previous
-        .commit(id, 1, restored.seq, &snapshot, &json!({}), None)
+        .commit_step(
+            id,
+            1,
+            restored.seq,
+            &snapshot.compact()?,
+            &json!({}),
+            (None, None),
+        )
         .await
         .unwrap_err();
     assert!(
@@ -250,7 +265,7 @@ async fn play(a: &Hub, b: &Hub, db: &Client, worker: Worker, id: &str, i: u32) -
         seq: restored.seq,
         worker: room.worker,
         trace: None,
-        snapshot: serde_json::from_value(snapshot)?,
+        snapshot,
         refusals: serde_json::from_value(restored.refusals)?,
         sessions: HashMap::new(),
         vacant: HashMap::new(),

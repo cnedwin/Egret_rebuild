@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/deploy/capacity.mjs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (capacity.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/stability.md",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (stability.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/stability.zh-CN.md",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (stability.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/src/cluster/receipts.rs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (receipts.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/room/input.rs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (input.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/room/output.rs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (output.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/runtime/pool.rs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (pool.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/wire.rs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (wire.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/stability.test.mjs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (stability.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/workers.test.mjs",
+      "originRole": "First-party Egret Game Server stability, delivery and capacity controls (workers.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/stability.md",
+      "zh": "GameServer/docs/stability.zh-CN.md"
+    }
+  ]
+}

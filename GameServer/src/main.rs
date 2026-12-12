@@ -12,6 +12,7 @@ mod room;
 mod runtime;
 mod seats;
 mod services;
+mod wire;
 
 use anyhow::{Result, ensure};
 use clap::{Args, Parser, Subcommand};

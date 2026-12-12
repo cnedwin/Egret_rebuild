@@ -181,6 +181,7 @@ test('only a compatible build or a gateway with a live owner route issues multip
     const route = 'stable=' + new URL(stable.url).host;
     const replacement = ['--players', '12', '--seed', '43'];
     const canary = await startService(t, game, secret, env, [...replacement, '--node-id', 'canary', '--peer', route]);
+    const small = await startService(t, game, secret, env, ['--players','8','--node-id','small','--peer',route]);
     const isolated = await startService(t, game, secret, env, [...replacement, '--node-id', 'isolated']);
     const same = await startService(t, game, secret, env, [...options, '--node-id', 'same']);
     const reboot = await startService(t, game, secret, env, [...options, '--node-id', 'stable']);
@@ -213,6 +214,12 @@ test('only a compatible build or a gateway with a live owner route issues multip
     const response = await exchange(forwarded.grant);
     assert.equal(response.status, 200);
     const { ticket } = await response.json();
+    // A small gateway can authenticate and relay an existing allocation, never take it over.
+    assert.equal((await exchange(grant.grant,small)).status,200);
+    assert.equal((await exchange(grant.grant+'x',small)).status,401);
+    const relayed = await connect(t,{...original,url:small.url},'p12');
+    assert.equal(relayed.current.matchId,owner.current.matchId);
+    await post(small,'rooms',{roomId},409);
     const guest = await connect(t, { ...routed, tickets: { p12: ticket }, url: canary.url }, 'p12');
     assert.equal(guest.current.seat, 'p12');
     assert.equal(guest.current.matchId, owner.current.matchId);
@@ -222,6 +229,8 @@ test('only a compatible build or a gateway with a live owner route issues multip
     await wait(4350);
     await post(canary, 'grants', grantBody, 409);
     assert.equal((await exchange(forwarded.grant)).status, 503);
+    assert.equal((await exchange(grant.grant,small)).status,503);
+    assert.equal((await connect(t,{...original,url:small.url},'p12')).current.error,'ROOM_UNAVAILABLE');
     const unavailable = await connect(t, { ...routed, url: canary.url }, 'p12');
     assert.equal(unavailable.current.error, 'ROOM_UNAVAILABLE');
     const recovered = await post(same, 'grants', grantBody);

@@ -1,0 +1,41 @@
+# EGS 0.4 stability and capacity
+
+English | [简体中文](stability.zh-CN.md) · [Game Server](../README.md) · [Multiplayer](multiplayer.md)
+
+This source beta changes admission, direction input and storage. Upgrade the server before relying on the new direction window. The browser, Wing and native RSDK can use the same Egret client. Package the matching native network implementation to get the Android and iOS receive fixes.
+
+## Design a view that can be delivered
+
+The server checks every player projection and the spectator projection before accepting a transition. The 65,536 byte limit covers the complete UTF-8 JSON message, including escaping. It reserves the longest valid room, match, connection, time and counter fields so a later owner can still send the view. The 16 KiB client command limit and 256 KiB rule response limit apply separately.
+
+Keep large assets outside the view. Run `egs test` and `egs build` and exercise the largest reachable data set with all seats. Simulations cover only the transitions visited. If an action would exceed the view limit, it receives `VIEW_TOO_LARGE` without a successful transition or a new snapshot. A legacy snapshot that already exceeds the budget can prevent a seat joining. Preserve its history and investigate the old rule version before moving players to a fresh match.
+
+## Stop and resume movement
+
+For Dribble, use `room.setDirection(x, y)` with each axis in `-1, 0, 1`. Release the control with `room.setDirection(0, 0)`. Read `egs inspect` under `protocol.directionInput` and check the current view's actions. The preview keeps only the last unsent direction while waiting for a receipt. When a player leaves or a new socket takes over, the server records a neutral move if that seat still has a nonzero direction.
+
+- A server advertising `room.snapshot.inputWindow` keeps the most recent 32 direction receipts for each live connection. The SDK uses the server-issued `connectionId` as a prefix and appends an increasing number. A duplicate returns the original receipt inside this window. Different content with the same number is a conflict. Old connections, superseded numbers and evicted entries receive `STALE_INPUT`. Read the current view and send the player's current intent. Never replay a held direction after resume.
+- The movement itself still enters the normal authoritative event log with PostgreSQL. Its short-lived acknowledgement does not become a durable command receipt. Older hosts without the field use the normal `move` command. If a movement needs a durable receipt, use `room.sendCommand('move', { x, y })` explicitly.
+- Keep important actions such as starting a match on `sendCommand`. If a receipt is lost, use `retryCommand` on the original room object. A match can store 4,096 successes, or 65,536 for Dribble, and 1,024 recorded refusals per seat. These limits still apply to the normal command path.
+- Under pressure, adjacent Dribble tick and movement views may share one outbound position. The initial view, receipts, controller changes, final views and errors remain ordered barriers. Exhausting the bounded queue can still disconnect a slow reader. After an established transport fails, Android and iOS drain already queued messages before reporting a read failure. Explicit closure, protocol refusal and queue overflow retain their cancellation rules. A network failure can still prevent a message from arriving.
+
+## Deploy and recover
+
+The host pools only the reviewed built-in rule sources, identified by their complete rules hash. A startup check warms one Node process. Additional processes start on demand up to the number of available processors or four, whichever is smaller. `--rule-workers 1` through `64` sets the bound. Use `--rule-workers 0` to isolate every room. A modified rule module or worker always uses a private process. `/healthz` reports the configured pool limit as `ruleWorkers`, with zero for isolation. Each exchange runs exclusively. A timeout or broken pipe retires the child. An affected room may require recovery. Review every rule for mutable module state before updating the built-in hash in Rust.
+
+With PostgreSQL, successful ordinary receipts move to `egs_receipts`. Each transition still commits its snapshot, event, applicable receipt and settlement in one transaction. The snapshot carries a receipt count. Claim and export validate the event history, snapshot and stored success receipts. Recovery cost still depends on history length.
+
+**Back up the database before upgrading.** Prefer draining older rooms first. Deployment manifests pin the EGS version. Rebuild from the original editable project with 0.4 into a new directory and keep the game, rule hash, seed and effective configuration identical. Never edit an old manifest to change the version. A compatible 0.4 owner converts a validated 0.3 snapshot during the first claim under the room lock. This conversion is one-way. A 0.3 node cannot reclaim that room. For rollback, keep converted rooms on 0.4 until they finish and route new room IDs to the previous build. Do not restore an older database over later acknowledged moves.
+
+A configurable gateway may relay an existing larger room to its current owner with a shared database, matching game and key, and a configured peer. It cannot allocate or take over a room above its capacity. If the route disappears, authenticated players may retry after a compatible owner returns. The legacy ticket domain stays separate. During idle retirement, joins to that room wait for lease release without blocking unrelated rooms.
+
+## Exercise capacity locally
+
+Run these commands from the built `GameServer` directory with Node.js 26.7.0. Use the normal debug binary or set `EGS_BIN` to the candidate under test. For database coverage, repeat with `EGS_TEST_DATABASE_URL` pointing to a disposable PostgreSQL instance at `127.0.0.1` without URL options. The database run leaves test history in that instance.
+
+```sh
+node --test tests/stability.test.mjs tests/workers.test.mjs
+node deploy/capacity.mjs
+```
+
+The capacity check connects 12 and 16 separate players, races buzzes, then runs 64 active two-player rooms. It verifies distinct matches, seat projections, acknowledgements and forward progress. The reported times include the local harness. This is a short functional check. Measure sustained load, tail latency and memory on the intended deployment before choosing a worker count.

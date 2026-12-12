@@ -72,6 +72,8 @@ export interface RoomSnapshot {
   /** Current room time on delivery. The replayed projection retains its original transition time. */
   readonly serverNowMs?: number;
   readonly connectionId?: string;
+  /** Recent direction receipts retained for this connection. */
+  readonly inputWindow?: number;
   /** Only the game-specific projection for this seat is available. */
   readonly view: Readonly<Record<string, unknown>>;
 }
@@ -112,6 +114,8 @@ export declare class GameRoom extends EventDispatcher {
   readonly snapshot: RoomSnapshot;
   /** Returns an authoritative receipt even when the rules reject the command. */
   sendCommand(type: string, payload?: object, options?: RoomCommandOptions): Promise<RoomReceipt>;
+  /** Dribble only. Use (0, 0) to stop. Old connections cannot steer after a resume. */
+  setDirection(x: -1 | 0 | 1, y: -1 | 0 | 1): Promise<RoomReceipt>;
   /** Replay the original envelope after an ambiguous failure carrying commandId. Retains the last 32. */
   retryCommand(commandId: string): Promise<RoomReceipt>;
   /** Suspend automatic retries and close the current connection on backgrounding. */
