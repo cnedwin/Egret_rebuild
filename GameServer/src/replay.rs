@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use crate::runtime::*;
+use crate::{games::Kind, runtime::*};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -140,6 +140,11 @@ pub async fn simulate(
         (1..=100000).contains(&games) && (path.is_none() || games == 1),
         "Record exactly one game"
     );
+    let profile = settings.profile()?;
+    let simulation_ms = match profile.kind {
+        Kind::Buzzer => 10,
+        Kind::Dribble => profile.tick_ms,
+    };
     let mut log = path.map(|p| Trace::create(p, settings)).transpose()?;
     let mut worker = rules.spawn()?;
     let mut steps = 0;
@@ -150,11 +155,11 @@ pub async fn simulate(
         let mut last: Option<Frame> = None;
         let player = if n % 2 == 0 { "p1" } else { "p2" };
         for seq in 1..=2000 {
-            let now = (seq - 1) * if settings.game == "buzzer" { 10 } else { 50 };
+            let now = (seq - 1) * simulation_ms;
             let input = match last.as_ref() {
                 None => Input::new("system", "init", json!({})),
                 Some(_) if seq == 2 => Input::new("p1", "start", json!({})),
-                Some(frame) if settings.game == "dribble" => {
+                Some(frame) if profile.kind == Kind::Dribble => {
                     let v = &frame.views[player];
                     if seq % 2 == 0 {
                         Input::new("system", "tick", json!({}))

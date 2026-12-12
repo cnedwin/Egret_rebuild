@@ -150,7 +150,7 @@ pub struct Settings {
 impl Settings {
     pub fn new(game: &str, seed: u32, config: Value, rules: &Rules) -> Result<Self> {
         ensure!(
-            matches!(game, "buzzer" | "dribble") && config.is_object(),
+            crate::games::find(game).is_some() && config.is_object(),
             "Invalid game/config"
         );
         Ok(Self {
@@ -159,6 +159,9 @@ impl Settings {
             config,
             build_hash: rules.hash.clone(),
         })
+    }
+    pub fn profile(&self) -> Result<&'static crate::games::Profile> {
+        crate::games::find(&self.game).context("Unknown game profile")
     }
     pub fn id(&self) -> String {
         digest(serde_json::to_vec(self).unwrap())

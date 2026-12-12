@@ -388,7 +388,7 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         );
     }
     let settings = args.options.settings(root, &rules)?;
-    let bots = if settings.game == "buzzer" { 2 } else { 0 };
+    let bots = u8::try_from(settings.profile()?.bots.len())?;
     ensure!(
         args.players == 2 && args.spectators == 1 && args.bots.unwrap_or(bots) == bots,
         "The selected template supports two players, {bots} bots and one spectator invitation"

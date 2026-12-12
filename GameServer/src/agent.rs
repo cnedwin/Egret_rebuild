@@ -2,7 +2,8 @@
 //! A local, read-only description and a checked configuration proposal.
 //! All returned fields come from the template contract or validated scalar values.
 use crate::{
-    QUIZ_TICK_MS, project, replay,
+    games::{BUZZER, Kind, Profile},
+    project, replay,
     runtime::{Frame, Input, Rules, Settings, Worker},
 };
 use anyhow::{Context, Result, anyhow, ensure};
@@ -60,7 +61,7 @@ fn validate(config: &Value) -> Result<Value> {
     Ok(effective)
 }
 
-fn public_contract(quiz: bool) -> Value {
+fn public_contract(profile: &Profile) -> Value {
     let mut contract = json!({
         "players":["p1","p2"], "spectator":"spectator", "bots":[],
         "phases":["waiting","playing","finished"],
@@ -68,9 +69,9 @@ fn public_contract(quiz: bool) -> Value {
         "commonView":["game","phase","seat","actions","nowMs","bots","winner"],
         "playerOnly":[]
     });
-    if quiz {
-        contract["bots"] = json!(["p3", "p4"]);
-        contract["tickMs"] = json!(QUIZ_TICK_MS);
+    contract["bots"] = json!(profile.bots);
+    contract["tickMs"] = profile.tick_ms.into();
+    if profile.kind == Kind::Buzzer {
         contract["actions"]["buzz"] = json!({"payload":{}});
         contract["actions"]["answer"] = json!({
             "requiresHolder":true, "payload":{"choice":{"type":"integer","minimum":0,"maximum":3}}
@@ -89,7 +90,9 @@ fn public_contract(quiz: bool) -> Value {
         let axis = json!({"type":"integer","minimum":-1,"maximum":1});
         contract["actions"]["move"] = json!({"payload":{"x":axis,"y":axis}});
         contract["gameView"] = json!(["tick", "ball", "goal", "radius"]);
-        contract["tickMs"] = json!(50);
+    }
+    for &(action, lag) in profile.actions {
+        contract["actions"][action]["maxLag"] = lag.into();
     }
     contract
 }
@@ -109,7 +112,8 @@ fn template_manifest(root: &Path, rules: &Rules, settings: &Settings) -> Result<
 
 pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value> {
     let template = template_manifest(root, rules, settings)?;
-    let quiz = settings.game == "buzzer";
+    let profile = settings.profile()?;
+    let quiz = profile.kind == Kind::Buzzer;
     let mut config = json!({});
     let mut schema = json!({});
     if quiz {
@@ -157,12 +161,12 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
         "capabilities":{"offline":true,"modelHttp":cfg!(feature = "model-http"),"plan":can_plan,"fork":can_fork,"replay":true,"spectator":true},
         "editableFiles":if can_fork {vec!["game.json"]} else {vec![]},
         "parameters":schema,"assertions":assertions,"commands":commands,"commandCwd":"projectRoot",
-        "publicContract":public_contract(quiz),
+        "publicContract":public_contract(profile),
         "protocol":{
             "version":1,"transport":"WebSocket","endpoint":"/v1/socket",
             "viewFields":["version","type","roomId","matchId","game","seat","epoch","seq","serverNowMs","connectionId","view"],
             "commandFields":["version","roomId","matchId","commandId","epoch","turnOrTick","type","payload"],
-            "counterEncoding":"unsigned decimal string","turnOrTick":if quiz {"round"} else {"tick"},
+            "counterEncoding":"unsigned decimal string","turnOrTick":profile.counter,
             "receiptFields":["version","type","commandId","accepted","epoch","seq"],
             "rejectionField":"error","authority":"server"
         },
@@ -188,8 +192,8 @@ async fn bot_can_answer(
     delay: u64,
     deadline: u64,
 ) -> Result<bool> {
-    let first = delay.max(1).div_ceil(QUIZ_TICK_MS) * QUIZ_TICK_MS;
-    let last = (deadline - 1) / QUIZ_TICK_MS * QUIZ_TICK_MS;
+    let first = delay.max(1).div_ceil(BUZZER.tick_ms) * BUZZER.tick_ms;
+    let last = (deadline - 1) / BUZZER.tick_ms * BUZZER.tick_ms;
     if first >= last {
         return Ok(false);
     }
@@ -200,7 +204,7 @@ async fn bot_can_answer(
         .map_err(|_| anyhow!("Bot did not buzz"))?;
     let seat = buzz.views["spectator"]["holder"]
         .as_str()
-        .filter(|seat| matches!(*seat, "p3" | "p4"))
+        .filter(|seat| BUZZER.bots.contains(seat))
         .context("Bot did not take the question")?;
     match worker.step(settings, Some(&buzz), &tick, 6, last).await? {
         Ok(scored) => {
@@ -280,7 +284,9 @@ async fn probe(rules: &Rules, settings: &Settings, effective: &Value) -> Result<
             }
             "tick" if now == delay => {
                 ensure!(
-                    matches!(audience["holder"].as_str(), Some("p3" | "p4")),
+                    audience["holder"]
+                        .as_str()
+                        .is_some_and(|seat| BUZZER.bots.contains(&seat)),
                     "Bot fallback"
                 );
             }
@@ -297,7 +303,7 @@ async fn probe(rules: &Rules, settings: &Settings, effective: &Value) -> Result<
 
 pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value) -> Result<Value> {
     ensure!(
-        settings.game == "buzzer" && template_manifest(root, rules, settings)?,
+        settings.profile()?.kind == Kind::Buzzer && template_manifest(root, rules, settings)?,
         "This rules package has no supported quiz parameter changes"
     );
     let fields = patch
@@ -330,7 +336,7 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
     }
     ensure!(!diff.is_empty(), "No parameter changes");
     let effective = validate(&config)?;
-    let proposed = Settings::new("buzzer", settings.seed, config, rules)?;
+    let proposed = Settings::new(&settings.game, settings.seed, config, rules)?;
     let can_answer = probe(rules, &proposed, &effective)
         .await
         .map_err(|_| anyhow!("Proposed game failed a rule assertion"))?;
@@ -348,9 +354,9 @@ pub async fn plan(root: &Path, rules: &Rules, settings: &Settings, patch: Value)
         "Proposed game failed the two-player scoring check"
     );
     Ok(json!({
-        "version":1,"game":"buzzer","rulesHash":rules.hash,"sourceId":settings.id(),
-        "before":{"version":1,"game":"buzzer","config":settings.config},
-        "after":{"version":1,"game":"buzzer","config":proposed.config},
+        "version":1,"game":settings.game,"rulesHash":rules.hash,"sourceId":settings.id(),
+        "before":{"version":1,"game":settings.game,"config":settings.config},
+        "after":{"version":1,"game":settings.game,"config":proposed.config},
         "diff":diff,"writes":[],"warnings":warnings,
         "check":{"games":2,"steps":check["steps"],"wins":check["wins"],"assertions":QUIZ_CHECKS}
     }))

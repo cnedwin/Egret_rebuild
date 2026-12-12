@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 mod agent;
 mod cluster;
+mod games;
 mod gateway;
 mod model;
 mod project;
@@ -13,8 +14,6 @@ use clap::{Args, Parser, Subcommand};
 use runtime::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-
-const QUIZ_TICK_MS: u64 = 100;
 
 #[derive(Parser)]
 #[command(version, about = "Egret Game Server")]
@@ -41,7 +40,7 @@ impl Game {
         let manifest: Value = serde_json::from_slice(bytes)?;
         ensure!(
             manifest["version"] == 1
-                && matches!(manifest["game"].as_str(), Some("buzzer" | "dribble"))
+                && manifest["game"].as_str().and_then(games::find).is_some()
                 && manifest["config"].is_object(),
             "Expected EGS project version 1 with game and config"
         );

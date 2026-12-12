@@ -108,6 +108,7 @@ impl Hub {
 struct Room<'a> {
     id: &'a str,
     hub: &'a Hub,
+    profile: &'static crate::games::Profile,
     seq: u64,
     epoch: u64,
     snapshot: Snapshot,
@@ -259,10 +260,12 @@ impl Room<'_> {
         {
             return Some("INVALID_COMMAND");
         }
-        if seat == "spectator" || !matches!(c.r#type.as_str(), "buzz" | "answer" | "start" | "move")
-        {
+        if !matches!(seat, "p1" | "p2") {
             return Some("FORBIDDEN");
         }
+        let Some(max_lag) = self.profile.max_lag(&c.r#type) else {
+            return Some("FORBIDDEN");
+        };
         if self.epoch.to_string() != c.epoch {
             return Some("STALE_EPOCH");
         }
@@ -271,17 +274,11 @@ impl Room<'_> {
         }
         let frame = self.snapshot.frame.as_ref().unwrap();
         let view = &frame.views[seat];
-        let turn = view["round"]
-            .as_u64()
-            .or_else(|| view["tick"].as_u64())
-            .unwrap_or(0);
+        let turn = view[self.profile.counter].as_u64().unwrap_or(0);
         let Ok(sent) = c.turn_or_tick.parse::<u64>() else {
             return Some("INVALID_COMMAND");
         };
-        if sent.to_string() != c.turn_or_tick
-            || sent > turn
-            || (sent != turn && (c.r#type != "move" || turn - sent > 8))
-        {
+        if sent.to_string() != c.turn_or_tick || sent > turn || turn - sent > max_lag {
             return Some("STALE_TURN");
         }
         if c.r#type == "start" && !self.sessions.values().any(|s| s.seat == "p2") {
@@ -361,7 +358,7 @@ impl Room<'_> {
         Ok(())
     }
     fn bot_view(&self, seat: &str) -> Option<&Value> {
-        if self.hub.settings.game != "buzzer" || self.sessions.values().any(|s| s.seat == seat) {
+        if !self.profile.model || self.sessions.values().any(|s| s.seat == seat) {
             return None;
         }
         let view = &self.snapshot.frame.as_ref()?.views[seat];
@@ -462,9 +459,11 @@ async fn run(
     } else {
         None
     };
+    let profile = hub.settings.profile()?;
     let mut room = Room {
         id,
         hub: &hub,
+        profile,
         epoch,
         seq,
         snapshot,
@@ -487,12 +486,7 @@ async fn run(
             room.vacant.insert(seat.into(), Instant::now());
         }
     }
-    let mut tick =
-        tokio::time::interval(Duration::from_millis(if hub.settings.game == "dribble" {
-            50
-        } else {
-            crate::QUIZ_TICK_MS
-        }));
+    let mut tick = tokio::time::interval(Duration::from_millis(profile.tick_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(1));
     let mut active = Instant::now();
@@ -552,7 +546,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     let rules = Rules::load(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
     let hub = Hub {
         bot: None,
-        settings: Settings::new("buzzer", 42, json!({}), &rules)?,
+        settings: Settings::new(crate::games::BUZZER.name, 42, json!({}), &rules)?,
         rules,
         database: None,
         recordings: None,
@@ -561,6 +555,7 @@ async fn a_new_delegation_does_not_revive_an_old_decision() -> Result<()> {
     let mut room = Room {
         id: "demo",
         hub: &hub,
+        profile: hub.settings.profile()?,
         epoch: 2,
         seq: 0,
         snapshot: Snapshot {
