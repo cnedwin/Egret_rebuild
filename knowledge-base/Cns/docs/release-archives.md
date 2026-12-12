@@ -153,7 +153,7 @@ npm install --save-exact @cnedwin/egret-browser@7.2.2
 
 ## 制作一个发行版
 
-在准备发行的提交上创建并推送 `v<版本>` 标签。发行工作流从该标签取号，编译这一提交，用同一编号生成浏览器单文件、npm 归档和入门工程，再把全部文件附到同一份 GitHub Release。带预发行标识的版本在 GitHub 上标为候选版。
+发布引擎时，在准备发行的提交上创建并推送 `v<版本>` 标签。`wing-vX.Y.Z` 标签使用 [Wing 正式版的 npm 发布流程](#将-wing-正式版发布到-npm)。发行工作流从该标签取号，编译这一提交，用同一编号生成浏览器单文件、npm 归档和入门工程，再把全部文件附到同一份 GitHub Release。带预发行标识的版本在 GitHub 上标为候选版。
 
 GitHub Release 发布后，把 `release.json` 和五个 `npm-*.tgz` 归档下载到一个新目录，用有权向 `@egret` 发布的 npm 账号运行 `node tools/publish-registry.mjs --release <目录>`。它逐个核对归档与 `release.json` 的记录，按依赖顺序发布：候选版用 `next` 标签，不带预发行标识的版本用 `latest`。发布后再从注册表读回每个包的完整性校验值并比对。注册表上已有且字节相同的包会跳过，所以中断后可以重新运行。加 `--dry-run` 只显示 npm 将要上传的内容。`7.0.1-rc.3` 发布后，维护者单独将 `latest` 标签移到了该版本。
 
@@ -179,6 +179,22 @@ node tools/publish-registry.mjs --release ../release --dry-run
 ```
 
 安装检查另打一套使用本地文件地址的归档，以便在发布前运行。它还会把五个注册表归档一起装进第二个工程，确认各包能按版本号找到彼此。npm 会下载第三方依赖，检查脚本会将安装包内容与发行归档逐一比较。
+
+## 将 Wing 正式版发布到 npm
+
+此流程适用于已包含公共 npm 发布作业和安装检查作业的 `wing.yml`。
+
+**一次性配置。** 在 npmjs.com 的 `@egret/wing` 包设置中，为这个包添加 GitHub Actions 受信任发布者。仓库填 `cnedwin/Egret_rebuild`，工作流文件名填 `wing.yml`，环境填 `npm`。启用 **Allow npm publish** 以允许直接发布，让 **Allow npm dist-tag** 保持关闭。发布命令上传归档时就会设置 `latest`。[npm 受信任发布者设置](https://docs.npmjs.com/trusted-publishers/)
+
+1. 正式版标签 `wing-vX.Y.Z` 直接触发 `wing.yml`。等 GitHub Release 上有了 Windows 安装包和 `SHA256SUMS.txt`，工作流便将标签及其对应的源码提交传给可复用工作流 `wing-packages.yml`。
+2. 可复用工作流从该提交构建两个注册表各自的归档，在 Linux、Windows 和 macOS 上分别测试两份归档，然后向 GitHub Packages 发布并验证 `@cnedwin/egret-wing`。`wing.yml` 中的公共 npm 发布作业从同一次运行的不可变制品中取出已测试的 `@egret/wing` 归档，按打包记录核对完整性。
+3. 发布作业在 `npm` 环境中通过 OIDC 将这份归档原样发布到公共 npm，参数为 `--tag latest`。随后，独立作业不使用注册表凭据，也没有发布权限。它在空工程中运行 `npm install @egret/wing`，启动刚安装的 `egret-wing --no-open --port=0`，确认 `/api/health` 返回 HTTP 200，且 `appVersion` 与标签中的版本号一致。
+
+**失败恢复。** 如果公共 npm 上缺少该版本，重跑原正式版标签工作流中失败的作业，或手动运行 `wing.yml`，选择该发行版的确切标签作为运行来源，并将两个输入框都留空。只有在发行标签上运行的工作流才能上传新的 npm 版本，这样 npm 来源证明记录的就是该标签指向的提交 SHA。
+
+如需从 `main` 恢复，可手动运行 `wing.yml`，将已有正式版的标签填入 `tag`，将该标签指向的完整 40 位提交 SHA 填入 `source_commit`。如果 GitHub Packages 上缺少该版本，这次运行可以继续发布。在公共 npm 上，它只能验证已发布的版本。作业先核对注册表中的归档与测试过的归档是否一致，再在空工程中匿名运行 `npm install @egret/wing`，启动已安装的 CLI 并检查 `/api/health`。
+
+Wing 的发布和恢复流程须串行执行，直到最后的 CLI 健康检查结束，以免后续运行在验证期间改动 `latest`。[Wing 工作流运行记录](https://github.com/cnedwin/Egret_rebuild/actions/workflows/wing.yml)
 
 ## 从发行资产打包浏览器 npm 包
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Publish stable Wing tags to public npm and verify the default installation",
+    "body": "The maintainer guide covers the one-time trust settings for @egret/wing, how wing.yml publishes the tested tarball under latest after GitHub Packages verification, and how to recover an interrupted release. Verification requires an anonymous npm install by name and a health check against the installed CLI."
+  },
+  "zh": {
+    "title": "Wing 正式版标签自动发布到公共 npm 并验证默认安装",
+    "body": "维护者指南说明如何为 @egret/wing 一次性配置发布权限，如何由 wing.yml 在 GitHub Packages 验证后将已测试的归档发布到 latest，以及发布中断后如何恢复。验收时需匿名按包名从公共 npm 安装，启动已安装的 CLI 并核对健康检查结果。"
+  }
+}

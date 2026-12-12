@@ -153,7 +153,7 @@ Each modular package is packed twice. `egret-<name>-<version>.tgz` pins its depe
 
 ## Make a release
 
-Create and push a `v<version>` tag on the commit to distribute. The release workflow reads that tag, builds the tagged commit, and uses the same version for the browser files, package archives and starter. GitHub marks versions with a prerelease suffix as prereleases.
+For the engine, create and push a `v<version>` tag on the commit to distribute. For a `wing-vX.Y.Z` tag, follow [the stable Wing procedure](#publish-a-stable-wing-release-to-npm). The release workflow reads that tag, builds the tagged commit, and uses the same version for the browser files, package archives and starter. GitHub marks versions with a prerelease suffix as prereleases.
 
 Once the GitHub release is published, download `release.json` and the five `npm-*.tgz` archives into a new directory, and run `node tools/publish-registry.mjs --release <directory>` with an npm login that may publish to `@egret`. It holds each archive to `release.json`, publishes the packages in dependency order under `next`, or `latest` for a version without a prerelease suffix, and reads each package's integrity back from the registry. A package already on the registry with the same bytes is left as it is, so the command can be run again after an interruption. `--dry-run` shows what npm would send. For `7.0.1-rc.3`, the `latest` tag was moved separately after publication.
 
@@ -179,6 +179,22 @@ node tools/publish-registry.mjs --release ../release --dry-run
 ```
 
 The install check uses a second set of archives with local file URLs so it can run before publication. It also installs the five registry archives together into a second project, where each finds the others by version. npm downloads third-party dependencies, and the check compares the package payloads against the release archives.
+
+## Publish a stable Wing release to npm
+
+Use this procedure with a revision of `wing.yml` that includes both the public npm publish job and its install check.
+
+**One-time setup.** In the npmjs.com settings for `@egret/wing` only, add a GitHub Actions trusted publisher for repository `cnedwin/Egret_rebuild`, workflow filename `wing.yml` and environment `npm`. Enable **Allow npm publish** for direct publishing and leave **Allow npm dist-tag** disabled. The publish command sets `latest` when it uploads the tarball. [npm trusted publisher settings](https://docs.npmjs.com/trusted-publishers/)
+
+1. A stable `wing-vX.Y.Z` tag triggers `wing.yml` directly. Once the GitHub Release contains the Windows installer and `SHA256SUMS.txt`, the workflow calls `wing-packages.yml` with the tag and its exact source commit.
+2. The reusable workflow builds both registry tarballs from that commit, tests each on Linux, Windows and macOS, then publishes and verifies `@cnedwin/egret-wing` on GitHub Packages. The public npm job in `wing.yml` takes the tested `@egret/wing` tarball from the same immutable workflow artifact and checks its integrity against the packaging receipt.
+3. The publish job runs in the `npm` environment and uses OIDC to publish those exact bytes to public npm with `--tag latest`. A separate job with no registry credentials or publish permission runs `npm install @egret/wing` in an empty project. It launches the installed `egret-wing --no-open --port=0` and checks that `/api/health` returns HTTP 200 with `appVersion` equal to the tagged version.
+
+**Recovery.** If the version is missing from public npm, rerun the failed jobs in the original stable tag run, or dispatch `wing.yml` with that exact release tag selected as the workflow ref and leave both inputs empty. Only a run on the release tag can upload a new npm version. This ensures npm provenance identifies the tagged commit SHA.
+
+For recovery from `main`, dispatch `wing.yml` with the existing stable release tag as `tag` and its full 40-character commit SHA as `source_commit`. This run can resume a missing GitHub Packages publication. On public npm it can only verify an already-published version. It checks the tarball against the tested archive, runs `npm install @egret/wing` anonymously in an empty project, then starts the installed CLI and checks `/api/health`.
+
+Keep Wing release and recovery runs serialized through the final CLI health check so a later run cannot move `latest` during verification. [Wing workflow runs](https://github.com/cnedwin/Egret_rebuild/actions/workflows/wing.yml)
 
 ## Package the browser distributions from release assets
 

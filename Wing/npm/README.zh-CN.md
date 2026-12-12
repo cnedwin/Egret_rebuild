@@ -7,7 +7,7 @@
 **公共 npm**
 
 ```sh
-npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
+npm install @egret/wing
 ```
 
 **GitHub Packages**
@@ -15,7 +15,7 @@ npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
 在消费工程的 `.npmrc` 中设置 `@cnedwin:registry=https://npm.pkg.github.com`，并使用对这个包有读取权限的账号或工作流。
 
 ```sh
-npm install --save-exact @cnedwin/egret-wing@1.0.3
+npm install @cnedwin/egret-wing
 ```
 
 保留 npm 可选依赖，让 esbuild 和 TypeScript 安装适合当前系统的二进制。Wing 使用本机的 Node。运行下面的命令，然后在浏览器打开终端输出的本机地址。

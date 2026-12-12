@@ -105,7 +105,7 @@ jobs:
             echo 'Download both archives and the receipt for this run:'
             echo "\`gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY --name wing-registry-archives --dir wing-registry-archives\`"
             jq -r '.packages[] | "- " + .file + " (" + (.bytes | tostring) + " bytes): " + .integrity' "$receipt"
-            echo 'Use the public tarball from this artifact after the install matrix passes.'
+            echo 'The Wing release workflow uses this public tarball after GitHub Packages verification.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   install:
