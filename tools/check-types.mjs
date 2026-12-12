@@ -842,8 +842,12 @@ try{
     return bytes;
   };
   const nsInventoryBytes = nsRead(frozen), nsInventory = JSON.parse(nsInventoryBytes.toString('utf8'));
-  if (nsInventory.schemaVersion !== 1 || nsInventory.compiler?.version !== '7.0.2' || nsInventory.compiler.platform !== process.platform
-    || nsInventory.compiler.arch !== process.arch || !Array.isArray(nsInventory.positive?.diagnostics) || nsInventory.positive.diagnostics.length !== 0)
+  // Keep the Windows observations immutable. The only additional host uses its own
+  // native files from the lockfile-verified 7.0.2 archive and the same complete diagnostics.
+  const nsDarwin = process.platform === 'darwin' && process.arch === 'arm64';
+  const nsRecorded = nsInventory.compiler?.platform === process.platform && nsInventory.compiler?.arch === process.arch;
+  if (nsInventory.schemaVersion !== 1 || nsInventory.compiler?.version !== '7.0.2' || !(nsRecorded || nsDarwin)
+    || !Array.isArray(nsInventory.positive?.diagnostics) || nsInventory.positive.diagnostics.length !== 0)
     throw Error('NS1 types: observed strict compiler/positive inventory missing');
   if (JSON.stringify(nsInventory.compiler.wrapperPins?.map(pin => pin.path)) !== JSON.stringify(['node_modules/typescript/package.json', 'node_modules/typescript/bin/tsc', 'node_modules/typescript/lib/tsc.js', 'node_modules/typescript/lib/getExePath.js'])) throw Error('NS1 types: canonical compiler wrapper inventory mismatch');
   for (const pin of nsInventory.compiler.wrapperPins) nsRead(pin);
@@ -852,9 +856,20 @@ try{
   const nsPlatformName = '@typescript/typescript-' + process.platform + '-' + process.arch;
   const nsPlatformMetadata = nsRequire.resolve(nsPlatformName + '/package.json');
   const nsNative = nsPath.join(nsPath.dirname(nsPlatformMetadata), 'lib', process.platform === 'win32' ? 'tsc.exe' : 'tsc');
-  for (const [file, pin] of [[nsPlatformMetadata, nsInventory.compiler.nativePlatform.package], [nsNative, nsInventory.compiler.nativePlatform.executable]]) {
-    const bytes = nsFs.readFileSync(file); if (bytes.length !== pin.bytes || nsHash(bytes) !== pin.sha256) throw Error('NS1 types: actual native compiler owner changed');
+  const nsPins = nsDarwin ? {
+    package: { path: '@typescript/typescript-darwin-arm64/package.json', bytes: 1048, sha256: 'e88558e22e3db6c4da920e15a60eb2bbea801732b94aedb67e972be2a7f485b8' },
+    executable: { path: '@typescript/typescript-darwin-arm64/lib/tsc', bytes: 23653616, sha256: 'a82f731365ad69d5c4c15f5e18fba4584bf3b7b839960172a76c3462b5114bf2' }
+  } : nsInventory.compiler.nativePlatform;
+  function verifyNativeCompiler() {
+    const owner = nsFs.realpathSync(nsPath.dirname(nsPlatformMetadata));
+    for (const [file, pin] of [[nsPlatformMetadata, nsPins.package], [nsNative, nsPins.executable]]) {
+      const relative = ownerRelativePath(owner, nsFs.realpathSync(file));
+      const actual = fingerprintFile(owner, relative);
+      if (nsPlatformName + '/' + relative !== pin.path || actual.bytes !== pin.bytes || actual.sha256 !== pin.sha256)
+        throw Error('NS1 types: actual native compiler owner changed');
+    }
   }
+  verifyNativeCompiler();
   const nsMetadata = JSON.parse(nsFs.readFileSync(nsPlatformMetadata, 'utf8'));
   if (nsMetadata.name !== nsPlatformName || nsMetadata.version !== '7.0.2') throw Error('NS1 types: native compiler platform/version mismatch');
   const nsConfigPaths = ['tsconfig.base.json', 'tests/types/tsconfig.json', 'tests/types/tsconfig.dom-free.json', 'tests/types/tsconfig.web.json'];
@@ -923,6 +938,7 @@ try{
     if (remaining.size) throw Error('NS1 types: duplicate or unassigned diagnostics');
     console.log('NS1 ' + trial.name + ' exact unsuppressed complete diagnostic receipts: ' + JSON.stringify(receipts));
   }
+  verifyNativeCompiler();
   console.log('NS1 types PASS: original DOM-free positive and complete ordinary/optional-route diagnostics including continuations. Runtime/browser acceptance is separate.');
 })(nsFrozenInventory, nsTools);
 }

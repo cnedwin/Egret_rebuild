@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync,readdirSync,writeFileSync} from 'node:fs';
+import {readFileSync,existsSync,readdirSync,writeFileSync,realpathSync,statSync} from 'node:fs';
 import path from 'node:path';
+import {ownerRelativePath} from '../../tools/lib/file-identity.mjs';
 import {repository,run,isolated,prepareTypeFixture} from '../helpers/project-fixture.mjs';
 
 const values=['DEFAULT_PROJECT_LIMITS','createProjectStore','openProjectHistory','parseProjectSnapshot','parseProjectTransaction','serializeProjectSnapshot'];
@@ -98,6 +99,39 @@ test('strict public project consumers and unsuppressed diagnostic locations run 
   assert.ok(moved>300,'every emitted declaration was rewritten: '+moved);
   const again=run(['tools/check-types.mjs'],fixture.root);assert.ifError(again.error);assert.equal(again.status,0,again.stdout+again.stderr);
   for(const line of [/Project type fixtures PASS: 29 type-only exports/,/SpriteSheet types PASS/,/Shared WebGL2 strict negative PASS/,/Resource recovery types PASS/])assert.match(again.stdout,line);
+}));
+
+test('strict native compiler identity rejects a same-size metadata edit without changing compiler selection',()=>isolated(fixture=>{
+  prepareTypeFixture(fixture);
+  const {root}=fixture;
+  const native='@typescript/typescript-'+process.platform+'-'+process.arch;
+  const relative='node_modules/'+native+'/package.json',file=path.join(root,relative);
+  assert.equal(ownerRelativePath(realpathSync(root),realpathSync(file)),relative);
+  assert.equal(statSync(file).nlink,1);
+  const healthy=()=>{
+    const result=run(['tools/check-types.mjs'],root);
+    assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
+    assert.match(result.stdout,/NS1 types PASS/);
+    assert.match(result.stdout,/Resource recovery types PASS/);
+  };
+  healthy();
+  // Change one whitespace byte of the owned copy only. The package, version and executable stay the same.
+  const original=readFileSync(file),changed=Buffer.from(original),space=changed.indexOf(0x20);
+  assert.ok(space>=0);changed[space]=0x09;
+  assert.deepEqual(JSON.parse(changed),JSON.parse(original));
+  const early=process.platform==='win32'&&process.arch==='x64'&&existsSync(path.join(root,'packages/engine/dist/web/sharedB1.d.ts'));
+  const refusal=early?'S3D1 M1.3 compiler input changed: '+native+'/package.json':'NS1 types: actual native compiler owner changed';
+  try{
+    writeFileSync(file,changed);
+    const result=run(['tools/check-types.mjs'],root);
+    assert.ifError(result.error);assert.equal(result.status,1,result.stdout+result.stderr);
+    assert.ok(result.stderr.split(/\r?\n/).includes('Error: '+refusal),result.stderr);
+    assert.doesNotMatch(result.stdout,/NS1 types PASS/);
+  }finally{
+    writeFileSync(file,original);
+    assert.deepEqual(readFileSync(file),original);
+    healthy();
+  }
 }));
 
 test('real compiler negatives with unchanged error count reject incorrect expected code and location',t=>isolated(({root,write})=>{

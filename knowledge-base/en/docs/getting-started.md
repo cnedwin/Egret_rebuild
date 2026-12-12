@@ -37,6 +37,8 @@ For a first code edit, change a displayed heading in `examples/mobile/index.html
 4. Open a draft PR with the problem, behavior, verification, compatibility and sources/AI assistance. English or Chinese drafts are accepted. Maintainers help complete bilingual content and current ledgers; historical evidence is never regenerated.
 5. Before public delivery/Main merge, complete `pnpm check:merge`, bilingual review and any affected real-browser verification. The push hook checks a clean committed snapshot and publication structure; complete engine checks remain the protected merge requirement.
 
+The push hook runs `node tools/check-push.mjs --committed`. Its nine-slice bitmap type check (NS1) verifies the byte count and SHA-256 of the native TypeScript 7.0.2 compiler executable and its package metadata against separate records for macOS (`darwin/arm64`) and Windows (`win32/x64`). Both platforms run the same positive case and must match all 41 ordinary diagnostics and 26 import diagnostics by file, line, column, error code and full message. The protected Windows CI requirements for merging remain unchanged.
+
 ## Review and current boundaries
 
 Edwin (`@cnedwin`) is the current integration contact. CODEOWNERS routes review requests; it is not evidence of independent approval. AI reviews are labeled separately from human approval. Core changes without independent technical review remain pending. Triage happens as maintainer capacity permits; if delayed, the maintainer records the blocker and next step instead of promising an unstaffed response time.
