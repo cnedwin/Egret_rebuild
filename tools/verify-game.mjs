@@ -177,7 +177,7 @@ export function frameIntervals(times, budget = {}) {
   const at = p => sorted[Math.ceil(p * sorted.length) - 1] ?? null;
   const stats = { p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1), consecutiveSlow };
   const exceeded = names.filter(k => budget[k] !== undefined && (!sorted.length || stats[k] > budget[k]));
-  return { ...stats, intervalsMs, exceeded, pass: exceeded.length === 0 };
+  return { ...stats, intervalsMs, exceeded, pass: sorted.length > 0 && exceeded.length === 0 };
 }
 
 /** What a page is told to count before any of its scripts runs. */
@@ -223,17 +223,20 @@ export function counters(insets) {
   const frame = window.requestAnimationFrame.bind(window);
   const ticks = [];
   let count = 0,
-    last;
+    last,
+    measurement;
   Object.defineProperty(verify, 'frameTimes', {
-    value: reset => {
+    value: (reset, id) => {
+      const dropped = count - ticks.length;
       const pos = count % 4097;
       const values = ticks.slice(pos).concat(ticks.slice(0, pos));
       if (reset) {
+        measurement = id;
         ticks.length = 0;
         count = 0;
         last = undefined;
       }
-      return { values, dropped: count - ticks.length };
+      return { values, dropped, measurement };
     }
   });
   window.requestAnimationFrame = callback =>
@@ -1162,12 +1165,17 @@ export async function verifyGame({
         let rejections;
         try {
           if (script.frameBudget !== undefined && fixedClock) throw new Error('frameBudget requires a real clock');
-          if (script.frameBudget !== undefined) await tab.evaluate(() => window.__verify.frameTimes(true));
+          // Page navigation or a counter reset loses all earlier slow frames.
+          const measurement = script.frameBudget === undefined ? undefined : globalThis.crypto.randomUUID();
+          if (measurement) await tab.evaluate(id => window.__verify.frameTimes(true, id), measurement);
           await script.default(game);
           if (script.frameBudget !== undefined) {
-            const { values, dropped } = await tab.evaluate(() => window.__verify.frameTimes(false));
-            played.frameTiming = { ...frameIntervals(values, script.frameBudget), dropped };
-            if (!played.frameTiming.pass || dropped)
+            const { values, dropped, measurement: seen } = await tab.evaluate(() => window.__verify.frameTimes(false));
+            if (!measurement || measurement !== seen) throw new Error('Frame samples require one continuous document');
+            const stats = frameIntervals(values, script.frameBudget);
+            played.frameTiming = { ...stats, dropped, pass: stats.pass && !dropped };
+            if (!stats.intervalsMs.length) throw new Error('No frame intervals observed');
+            if (!played.frameTiming.pass)
               throw new Error(
                 dropped
                   ? 'Frame trace exceeded 4096 intervals'
@@ -1351,7 +1359,10 @@ export async function verifyGame({
     }
     // Network and error observers stay active through scripted play; decide every flag from their final values.
     const checks = gameChecks(seen);
-    if (sampled?.values) checks.keepsRunning.timing = { ...frameIntervals(sampled.values), dropped: sampled.dropped };
+    if (sampled?.values) {
+      const stats = frameIntervals(sampled.values);
+      checks.keepsRunning.timing = { ...stats, dropped: sampled.dropped, pass: stats.pass && !sampled.dropped };
+    }
     if (scripted !== undefined) checks.played = scripted;
     const engineWarnings =
       scriptedStartup?.pass === false

@@ -1011,3 +1011,22 @@ test('self-contained browser bundle declarations typecheck strict consumers unde
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('script timing cannot pass on an empty measurement, a reset or an intervening navigation', async () => {
+  for (const action of ['empty', 'reset', 'navigate']) {
+    const report = await verifyGame({
+      ...observedBrowser(),
+      scriptOnly: true,
+      script: {
+        frameBudget: {},
+        async default(player) {
+          if (action === 'reset') await player.read(() => window.__verify.frameTimes(true));
+          if (action === 'navigate') await player.page.goto('http://localhost/test');
+        }
+      }
+    });
+    const check = report.checks.played;
+    assert.equal(check.pass, false, action);
+    assert.match(check.diagnostic.message, action === 'empty' ? /No frame intervals/ : /continuous document/);
+  }
+});

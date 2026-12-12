@@ -216,7 +216,12 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
       delete r.controller;
     }
     // A retry from onError must see an empty old queue and a free slot.
-    if (failure) report(r.id, failure.cause);
+    if (failure) {
+      // One failed fetch can leave other parts of the same model in flight.
+      // Detach the attempt first: an abort listener may start its replacement.
+      controller.abort();
+      report(r.id, failure.cause);
+    }
   }
   function pump(): number {
     open();

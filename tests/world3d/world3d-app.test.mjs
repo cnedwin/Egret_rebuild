@@ -612,3 +612,38 @@ test('WA a late fallback never replaces a re-entered region and failed fallback 
   assert.deepEqual(retired, ['late', 'primary']);
   assert.throws(() => webgl2.createRegionStream3D({ retryDelayMs: -1, load: async () => 0, dispose() {} }));
 });
+
+test('WA failure aborts sibling fetches before reporting and permits retry from an abort listener', async () => {
+  const events = [];
+  let s;
+  s = webgl2.createRegionStream3D({
+    onError() {
+      events.push('report');
+    },
+    async load(id, context) {
+      if (events.length) return context.schedule('upload', () => 42);
+      const sibling = new Promise((resolve, reject) =>
+        context.signal.addEventListener(
+          'abort',
+          () => {
+            events.push('abort');
+            reject(context.signal.reason);
+            s.retry(id);
+            s.pump();
+          },
+          { once: true }
+        )
+      );
+      return Promise.all([Promise.reject(Error('404')), sibling]);
+    },
+    dispose() {}
+  });
+  s.focus([{ id: 'x', x: 0, z: 0 }], { x: 0, z: 0 });
+  s.pump();
+  await flushRegion();
+  assert.deepEqual(events, ['abort', 'report']);
+  s.pump();
+  await flushRegion();
+  assert.equal(s.get('x'), 42);
+  s.dispose();
+});
