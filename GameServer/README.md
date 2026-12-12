@@ -39,6 +39,10 @@ Edit `game.json` and [the rules](rules/index.ts) in the copy. For example, delib
 
 The build writes only to a new directory. It copies eight explicit browser files under `public/`, keeps rules and configuration outside it and hashes the package files in `manifest.json`. The host checks these hashes on load. Retain the package and its digest separately for rollback. Check all public source changes before distributing them. A file allowlist cannot prevent an author from putting private data into a public script. Only run trusted games. The restricted Node worker and input limits do not provide isolation for hostile code.
 
+## Connect a game service
+
+The [two-player lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a two-player queue, grants one seat at a time and reads a match result. It keeps lobby state in one process. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
+
 ## Run and recover
 
 - `dev` binds to loopback and issues fixed invitations. Grant and session endpoints require `serve`. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.

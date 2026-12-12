@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/deploy/cluster-audit.mjs",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (cluster-audit.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/cluster-summary.sql",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (cluster-summary.sql). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/postgres-failover.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (postgres-failover.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/postgres-failover.mjs",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (postgres-failover.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/deploy/postgres-failover.zh-CN.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (postgres-failover.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/recovery-current.json",
+      "originRole": "First-party measurements from 100 local EGS process takeovers. Ordered projection of timing, jitter and node identity from the development run documented in the verification record."
+    },
+    {
+      "path": "GameServer/deploy/recovery-m3.json",
+      "originRole": "First-party measurements from 100 local EGS process takeovers. Ordered projection of timing, jitter and node identity from the development run documented in the verification record."
+    },
+    {
+      "path": "GameServer/deploy/recovery-precheck.json",
+      "originRole": "First-party measurements from 100 local EGS process takeovers. Ordered projection of timing, jitter and node identity from the development run documented in the verification record."
+    },
+    {
+      "path": "GameServer/examples/lobby/README.md",
+      "originRole": "First-party Egret Game Server optional lobby example (README.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server optional lobby example (README.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/egs.rs",
+      "originRole": "First-party Egret Game Server optional lobby example (egs.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/main.rs",
+      "originRole": "First-party Egret Game Server optional lobby example (main.rs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/service.rs",
+      "originRole": "First-party Egret Game Server optional lobby example (service.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/state.rs",
+      "originRole": "First-party Egret Game Server optional lobby example (state.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/extensions/README.md",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (README.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (README.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/bounds.ts",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (bounds.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/dedicatedServer.ts",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (dedicatedServer.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/gameHost.ts",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (gameHost.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/extensions/liveGame.ts",
+      "originRole": "First-party Egret Game Server optional TypeScript service adapters (liveGame.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/src/cluster/campaign.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (campaign.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/extensions.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (extensions.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/lobby.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (lobby.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/deploy/postgres-failover.md",
+      "zh": "GameServer/deploy/postgres-failover.zh-CN.md"
+    },
+    {
+      "en": "GameServer/examples/lobby/README.md",
+      "zh": "GameServer/examples/lobby/README.zh-CN.md"
+    },
+    {
+      "en": "GameServer/extensions/README.md",
+      "zh": "GameServer/extensions/README.zh-CN.md"
+    }
+  ]
+}

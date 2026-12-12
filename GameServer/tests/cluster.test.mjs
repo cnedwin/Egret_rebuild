@@ -13,8 +13,11 @@ import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { binary, connect, request, server } from './support.mjs';
+import { evaluate } from '../rules/index.ts';
+import { auditDribble, auditReceipts, readRoom } from '../deploy/cluster-audit.mjs';
 
 const database = process.env.EGS_TEST_DATABASE_URL;
+const audit = process.env.EGS_PG_AUDIT === '1';
 const options = { timeout: 40000, skip: !database && 'requires EGS_TEST_DATABASE_URL' };
 const host = '127.0.0.1';
 const leaseExpiry = 4300;
@@ -24,6 +27,8 @@ const run = promisify(execFile);
 // only the connections passing through this test's dedicated database relay.
 async function relay(t, target) {
   const sockets = new Set();
+  const pairs = new Map();
+  let droppedBytes = 0;
   const listener = createServer(client => {
     if (!target) return client.destroy();
     const upstream = createConnection(target);
@@ -33,10 +38,12 @@ async function relay(t, target) {
       socket.on('error', () => socket.destroy());
       socket.on('close', () => {
         sockets.delete(socket);
+        pairs.delete(upstream);
         client.destroy();
         upstream.destroy();
       });
     }
+    pairs.set(upstream, client);
     client.pipe(upstream).pipe(client);
   });
   listener.listen(0, host);
@@ -49,7 +56,18 @@ async function relay(t, target) {
     route(null);
     await new Promise(resolve => listener.close(resolve));
   });
-  return { port: listener.address().port, route };
+  return {
+    port: listener.address().port, route,
+    blockReplies() {
+      assert.equal(pairs.size, 1);
+      for (const [upstream, client] of pairs) {
+        upstream.unpipe(client);
+        upstream.on('data', data => { droppedBytes += data.length; });
+        upstream.resume();
+      }
+    },
+    get droppedBytes() { return droppedBytes; }
+  };
 }
 
 async function cluster(t, ids, game = 'buzzer') {
@@ -350,6 +368,98 @@ test('two project builds serve distinct rooms and roll new admissions back witho
   assert.deepEqual(settings.config, stable.config);
 });
 
+test('verify each receipt through isolation, lost replies and two process failures', {
+  ...options, skip: !audit && 'set EGS_PG_AUDIT=1 with a disposable loopback database and psql'
+}, async t => {
+  assert.ok(database, 'Set EGS_TEST_DATABASE_URL');
+  const boot = await cluster(t, ['a', 'b', 'c']);
+  const a = await boot('a');
+  const b = await boot('b');
+  const c = await boot('c');
+  const player = await connect(t, a, 'p1');
+  const other = await connect(t, b, 'p2');
+  const observer = await connect(t, c, 'spectator');
+  const receipts = [];
+  async function submit(peer, command, reason) {
+    const seat = peer.current.seat;
+    const ack = await peer.send(command);
+    assert.equal(ack.error, reason);
+    assert.equal(ack.accepted, !reason);
+    receipts.push([seat, command, ack]);
+    return ack;
+  }
+  await submit(player, request(player, 'start'));
+  for (let i = 1; i <= 5; i++) {
+    await submit(player, request(player, 'buzz'));
+    await other.until(row => row.view.round === i && row.view.holder === 'p1');
+    await submit(other, request(other, 'buzz'), 'BUZZ_TAKEN');
+    if (i < 5) await submit(player, request(player, 'answer', answerFor(player.current.view)));
+  }
+  const matchPoint = request(player, 'answer', answerFor(player.current.view));
+  const checkpoint = await readRoom(database, a.roomId);
+  auditReceipts(checkpoint, receipts, null);
+  const closed = once(player.ws, 'close');
+  a.disconnectDatabase();
+  player.ws.send(JSON.stringify(matchPoint));
+  await closed;
+  assert.ok(!player.frames.some(row => row.commandId === matchPoint.commandId && row.accepted));
+  assert.ok(!observer.frames.some(row => row.view?.phase === 'finished'));
+  const isolated = await readRoom(database, a.roomId);
+  auditReceipts(isolated, receipts, null);
+  assert.equal(isolated.seq, checkpoint.seq);
+  await wait(leaseExpiry);
+
+  const owner = await connect(t, c, 'p1');
+  assert.equal(owner.current.seq, String(checkpoint.seq));
+  assert.equal((await owner.send(matchPoint)).error, 'STALE_EPOCH');
+  a.reconnectDatabase();
+  const watch = await connect(t, a, 'spectator');
+  const gate = await relay(t, { host, port: b.port });
+  const sender = await connect(t, { ...b, url: 'http://' + host + ':' + gate.port }, 'p1');
+  const final = request(sender, 'answer', answerFor(sender.current.view));
+  gate.blockReplies();
+  sender.ws.send(JSON.stringify(final));
+  await watch.until(frame => frame.view.winner === 'p1');
+  for (let attempt = 0; attempt < 100 && !gate.droppedBytes; attempt++) await wait(10);
+  assert.ok(gate.droppedBytes > 0);
+  assert.ok(!sender.frames.some(row => row.commandId === final.commandId));
+
+  // The observer saw a committed finish, but the player received no reply.
+  // Kill both the gateway and the owner before resending the identical envelope.
+  await b.crash();
+  await c.crash();
+  const committed = await readRoom(database, a.roomId);
+  assert.equal(committed.seq, checkpoint.seq + 1);
+  await wait(leaseExpiry);
+  const resumed = await connect(t, a, 'p1');
+  assert.ok(BigInt(resumed.current.epoch) > BigInt(final.epoch));
+  assert.equal(resumed.current.matchId, matchPoint.matchId);
+  const ack = await submit(resumed, final);
+  assert.equal(ack.epoch, final.epoch);
+  assert.deepEqual(await resumed.send(final), ack);
+  const guest = await connect(t, a, 'p2');
+  const [, race, denied] = receipts.find(([, , row]) => !row.accepted);
+  assert.deepEqual(await guest.send(race), denied);
+  const saved = await readRoom(database, a.roomId);
+  auditReceipts(committed, receipts, 'p1');
+  auditReceipts(saved, receipts, 'p1');
+  // Counterexamples use private in-memory copies, leaving the database untouched.
+  const wrongSeat = structuredClone(saved);
+  wrongSeat.log.at(-1).event.input.seat = 'p2';
+  assert.throws(() => auditReceipts(wrongSeat, receipts, 'p1'), /Wrong committed command/);
+  const missing = structuredClone(saved);
+  delete missing.snapshot.receipts['p1:' + final.commandId];
+  assert.throws(() => auditReceipts(missing, receipts, 'p1'), /Missing durable receipt/);
+  const unexpected = { ...saved.refusals, unexpected: [] };
+  assert.throws(() => auditReceipts({ ...saved, refusals: unexpected }, receipts, 'p1'), /Unaccounted refusal/);
+  assert.throws(() => auditReceipts({ ...saved, awards: [['p1', 2]] }, receipts, 'p1'), /Award differs/);
+  assert.equal(saved.seq, committed.seq);
+  await checkReplay(t, a.roomId, saved.seq);
+  t.diagnostic(JSON.stringify({ success: receipts.filter(([, , r]) => r.accepted).length,
+    refused: receipts.filter(([, , r]) => !r.accepted).length, droppedBytes: gate.droppedBytes,
+    before: checkpoint.seq, committed: committed.seq, recovered: saved.seq, points: saved.awards[0][1] }));
+});
+
 test('20 Hz dribble keeps the ball and clock moving forward across a live takeover', options, async t => {
   const boot = await cluster(t, ['a', 'b', 'c'], 'dribble');
   const a = await boot('a');
@@ -357,16 +467,29 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   const c = await boot('c');
   const first = await connect(t, a, 'p1');
   const second = await connect(t, b, 'p2');
-  assert.ok((await first.send(request(first, 'start'))).accepted);
+  const receipts = [];
+  async function submit(peer, command) {
+    const seat = peer.current.seat;
+    const ack = await peer.send(command);
+    assert.ok(ack.accepted);
+    receipts.push([seat, command, ack]);
+    return ack;
+  }
+  await submit(first, request(first, 'start'));
   await second.until(frame => frame.view.phase === 'playing');
   const right = { x: 1, y: 0 };
   const move = request(first, 'move', right);
-  const receipt = await first.send(move);
-  assert.ok(receipt.accepted);
-  assert.ok((await second.send(request(second, 'move', right))).accepted);
+  const receipt = await submit(first, move);
+  await submit(second, request(second, 'move', right));
   const checkpoint = await first.until(frame => frame.view.tick >= 8 && frame.view.ball.x >= 220);
   assert.equal(checkpoint.view.phase, 'playing');
   await a.crash();
+  const cut = audit && await readRoom(database, a.roomId);
+  if (cut) {
+    auditReceipts(cut, receipts, null);
+    assert.ok(cut.seq >= Number(checkpoint.seq));
+    assert.ok(cut.snapshot.frame.state.tick >= checkpoint.view.tick);
+  }
   await wait(leaseExpiry);
 
   const resumed = await connect(t, c, 'p1', { ticket: a.tickets.p1 });
@@ -378,8 +501,8 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   assert.deepEqual(await resumed.send(move), receipt);
   const partner = await connect(t, b, 'p2');
   const watcher = await connect(t, b, 'spectator');
-  assert.ok((await resumed.send(request(resumed, 'move', right))).accepted);
-  assert.ok((await partner.send(request(partner, 'move', right))).accepted);
+  await submit(resumed, request(resumed, 'move', right));
+  await submit(partner, request(partner, 'move', right));
   const final = await resumed.until(frame => frame.view.winner === 'team');
   for (const peer of [partner, watcher]) {
     await peer.until(frame => frame.seq === final.seq);
@@ -404,6 +527,14 @@ test('20 Hz dribble keeps the ball and clock moving forward across a live takeov
   const point = frame => ({ tick: frame.view.tick, x: frame.view.ball.x, y: frame.view.ball.y });
   t.diagnostic(JSON.stringify({ before: point(checkpoint), recovered: point(recovered), final: point(final) }));
   await checkReplay(t, a.roomId, final.seq, 'dribble');
+  if (cut) {
+    const saved = await readRoom(database, a.roomId);
+    auditReceipts(saved, receipts, 'team');
+    t.diagnostic(JSON.stringify(auditDribble(cut, saved, recovered, evaluate)));
+    const corrupt = structuredClone(cut);
+    corrupt.snapshot.frame.state.ball.y++;
+    assert.throws(() => auditDribble(corrupt, saved, recovered, evaluate), /Projection mismatch/);
+  }
 });
 
 async function measureRecovery(t) {

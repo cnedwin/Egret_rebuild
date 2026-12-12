@@ -86,4 +86,22 @@ node --test GameServer/tests/cluster.test.mjs
 EGS_RECOVERY_SAMPLES=100 node --test --test-name-pattern="measure recovery" GameServer/tests/cluster.test.mjs
 ```
 
-前两条测试命令覆盖并发争抢房间与结算、进程崩溃、数据库连接中断、配置回滚及两款游戏的回放。最后一条命令独立运行 100 次三进程演练，最多同时运行三组。每次在抢答中随机选定的房间拥有者进程上注入崩溃。计时包含重连、核对原始回执和确认首次新得分。测试以毫秒报告 P95、P99 和最长耗时。任何一次恢复失败或 P95 超过十秒，测试都会失败。数据库主库切换与宿主机宕机需另行演练。
+前两条测试命令覆盖并发争抢房间与结算、进程崩溃、数据库连接中断、配置回滚及两款游戏的回放。最后一条命令独立运行 100 次三进程演练，最多同时运行三组。每次在抢答中随机选定的房间拥有者进程上注入崩溃。计时包含重连、核对原始回执和确认首次新得分。测试以毫秒报告 P95、P99 和最长耗时。任何一次恢复失败或 P95 超过十秒，测试都会失败。另见 [PostgreSQL 主备切换演练](postgres-failover.zh-CN.md)。宿主机宕机需在其他环境验证。
+
+## 故障后核对整局数据
+
+使用上一节构建的程序和临时数据库。确保可从 `PATH` 运行 PostgreSQL 的 `psql` 客户端。通过私密配置提供 `postgresql` 连接地址，主机填写 `127.0.0.1`，并指定端口和数据库名。独立读取工具拒绝查询参数和片段。若修改了 Cargo 输出目录，请把 `EGS_BIN` 设为对应的可执行文件。
+
+~~~sh
+cargo test --locked --manifest-path GameServer/Cargo.toml --bin egs combined_room_faults -- --ignored --nocapture
+EGS_PG_AUDIT=1 node --test GameServer/tests/cluster.test.mjs
+EGS_FAULT_GAMES=10000 cargo test --locked --manifest-path GameServer/Cargo.toml --bin egs combined_room_faults -- --ignored --nocapture
+~~~
+
+第一条命令覆盖两种到达顺序和两种故障时机的四种组合。最后一条命令使用种子 42–10041 运行完整的[房间测试](../src/cluster/campaign.rs)。`EGS_FAULT_GAMES` 接受 4 到 10,000 之间的 4 的倍数。每局执行实际的房间命令、TypeScript 规则与 PostgreSQL 事务。测试在进程内控制租约释放和回执交付，并使用以房间 ID 为键的临时消费者核对重复投递。生产使用时仍需为发件箱接入幂等消费者。
+
+第二条命令在三进程测试中启用独立的[只读 SQL 核对](cluster-audit.mjs)。测试逐条比对抢答回执与已提交动作或拒绝记录，并在应答丢失后核对结算。协作运球测试在房主进程退出后读取最后提交的快照，再独立应用后续事件，核对各席位视图与终局状态。EGS 每次提交都保存完整快照，额外的重建由测试读取工具执行。
+
+若要查看单批汇总，通过私密的客户端配置让本机 PostgreSQL 客户端连接同一临时库。将 `CAMPAIGN` 设为 `room campaign` 输出行里的 `campaign-…` 标识符，运行 `psql -X -v campaign="$CAMPAIGN" -f GameServer/deploy/cluster-summary.sql` 获取[只读汇总](cluster-summary.sql)。请核对 `games` 与计划局数。缺少标识符或标识符无效时不能判定通过。
+
+[验收记录](verification.zh-CN.md)分别列出受控房间测试、进程骤停和数据库核对的结果。仅在隔离的测试环境内检查记录，用完后停用临时库。
