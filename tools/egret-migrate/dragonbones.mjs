@@ -95,7 +95,7 @@ function convertAtlas(raw) {
   if ((atlas.scale ?? 1) !== 1) failure(path + '.scale', 'only pixel-scale atlases are admitted');
   const width = integer(atlas.width, path + '.width', 1, 8192);
   const height = integer(atlas.height, path + '.height', 1, 8192);
-  const regions = list(atlas.SubTexture, path + '.SubTexture', 2048).map((raw, i) => {
+  const regions = list(atlas.SubTexture, path + '.SubTexture', 8192).map((raw, i) => {
     const key = path + '.SubTexture[' + i + ']';
     const region = record(raw, key, [
       'name',

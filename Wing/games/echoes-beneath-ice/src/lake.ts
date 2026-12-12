@@ -1,13 +1,34 @@
-import { Mesh3D, createGeometry3D, createUnlitMaterial3D, type Play3DGame } from '@egret/3d';
+import { Mesh3D, Texture3D, createGeometry3D, createUnlitMaterial3D, type Play3DGame } from '@egret/3d';
 import {printPlate} from './woodcut.ts';
 
 type P=[number,number,number];
 function rgb(c:number){return [c>>16,(c>>8)&255,c&255].map(n=>{const v=n/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});}
+function mixHex(a:number,b:number,t:number){
+  const u=Math.max(0,Math.min(1,t));
+  const ch=(s:number)=>Math.round(((a>>s)&255)*(1-u)+((b>>s)&255)*u);
+  return (ch(16)<<16)|(ch(8)<<8)|ch(0);
+}
+let mistGradient:Texture3D|undefined;
+function softMistTexture():Texture3D{
+  if(mistGradient)return mistGradient;
+  const w=8,h=64,data=new Uint8Array(w*h*4);
+  for(let y=0;y<h;y++){
+    const v=(y+.5)/h;
+    const alpha=Math.round(255*Math.pow(Math.sin(Math.PI*v),1.85));
+    for(let x=0;x<w;x++){
+      const o=(y*w+x)*4;
+      data[o]=data[o+1]=data[o+2]=255;
+      data[o+3]=alpha;
+    }
+  }
+  mistGradient=new Texture3D({width:w,height:h,data},{wrapS:'repeat',wrapT:'clamp',mipmaps:false});
+  return mistGradient;
+}
 function batch(){
   const positions:number[]=[],colors:number[]=[];
   return {tri(a:P,b:P,c:P,ca:number,cb=ca,cc=ca){
     positions.push(...a,...b,...c);colors.push(...rgb(ca),...rgb(cb),...rgb(cc));
-  },finish(name:string,printed=false){
+  },finish(name:string,printed=false,useFog=false){
     const uvs:number[]=[];
     if(printed)for(let i=0;i<positions.length;i+=9){
       const angle=Math.atan2(positions[i],positions[i+2]);
@@ -17,22 +38,55 @@ function batch(){
       }
     }
     const geometry=createGeometry3D({positions,colors,uvs:printed?uvs:undefined});
-    const material=createUnlitMaterial3D({vertexColors:true,side:'double',fog:false,map:printed?printPlate('mountain'):undefined});
+    const material=createUnlitMaterial3D({vertexColors:true,side:'double',fog:useFog,map:printed?printPlate('mountain'):undefined});
     const mesh=new Mesh3D(geometry,material);mesh.name=name;mesh.receiveShadow=false;mesh.castShadow=false;
     return {mesh,dispose(){mesh.removeFromParent();geometry.dispose();material.dispose();}};
   }};
 }
 const tau=Math.PI*2;
+const SUN_YAW=Math.atan2(6.2,-3.6);
 function ringPoint(r:number,a:number,y:number):P{return [r*Math.sin(a),y,r*Math.cos(a)];}
+function horizonMist(shoreHorizon:number){
+  const positions:number[]=[],colors:number[]=[],uvs:number[]=[];
+  const segments=64;
+  for(const [r,yLo,yHi,strength] of [[36,-1.1,3.2,.78],[48,-1.3,5.4,.94]] as const){
+    for(let i=0;i<segments;i++){
+      const a0=i*tau/segments,a1=(i+1)*tau/segments;
+      const warm0=Math.pow(Math.max(0,Math.cos(a0-SUN_YAW)),2.6)*.38;
+      const warm1=Math.pow(Math.max(0,Math.cos(a1-SUN_YAW)),2.6)*.38;
+      const baseFog=mixHex(0x1f3644,shoreHorizon,.42*strength);
+      const c0=mixHex(baseFog,0xd4a884,warm0),c1=mixHex(baseFog,0xd4a884,warm1);
+      const bl=ringPoint(r,a0,yLo),br=ringPoint(r,a1,yLo),tl=ringPoint(r,a0,yHi),tr=ringPoint(r,a1,yHi);
+      positions.push(...bl,...br,...tr, ...bl,...tr,...tl);
+      colors.push(...rgb(c0),...rgb(c1),...rgb(c1), ...rgb(c0),...rgb(c1),...rgb(c0));
+      uvs.push(0,0, 1,0, 1,1, 0,0, 1,1, 0,1);
+    }
+  }
+  const geometry=createGeometry3D({positions,colors,uvs});
+  const material=createUnlitMaterial3D({
+    vertexColors:true,map:softMistTexture(),side:'double',fog:false,
+    alphaMode:'blend',depthWrite:false,opacity:.58
+  });
+  const mesh=new Mesh3D(geometry,material);
+  mesh.name='水天寒霭渐融层';mesh.receiveShadow=false;mesh.castShadow=false;
+  return {mesh,dispose(){mesh.removeFromParent();geometry.dispose();material.dispose();}};
+}
 export function winterAir(game:Play3DGame,shoreIndex:number){
  const sky=batch();
- const horizonColors=[0x758fa8,0x697a9a,0x536783,0x796b7b,0x415471,0xbd8675];
+ const horizonColors=[0x58768c,0x526987,0x465d78,0x675f73,0x394f6b,0x9e7266];
  const hour=Math.max(0,shoreIndex)%horizonColors.length;
- const bands:[number,number][]=[[-20,0x39494a],[0,horizonColors[hour]],[5,0x4d6894],[15,0x273e65],[30,0x192e51],[60,0x102448],[110,0x0a1835]];
+ const baseHorizon=horizonColors[hour];
+ const bands:[number,number][]=[[-20,0x182a34],[-2.2,0x1f3542],[0,baseHorizon],[3.6,0x466387],[12,0x273f63],[28,0x182d4f],[58,0x0f2242],[110,0x09162e]];
  for(let j=1;j<bands.length;j++)for(let i=0;i<64;i++){
    const a=i*tau/64,b=(i+1)*tau/64,[lo,c]=bands[j-1],[hi,d]=bands[j];
+   const dawnLo=lo>=-3&&lo<=12?Math.pow(Math.max(0,Math.cos(a-SUN_YAW)),2.6)*(lo===0?.42:.18):0;
+   const dawnLoB=lo>=-3&&lo<=12?Math.pow(Math.max(0,Math.cos(b-SUN_YAW)),2.6)*(lo===0?.42:.18):0;
+   const dawnHi=hi>=-3&&hi<=12?Math.pow(Math.max(0,Math.cos(a-SUN_YAW)),2.6)*(hi===0?.42:.18):0;
+   const dawnHiB=hi>=-3&&hi<=12?Math.pow(Math.max(0,Math.cos(b-SUN_YAW)),2.6)*(hi===0?.42:.18):0;
+   const cA=mixHex(c,0xe6b48a,dawnLo),cB=mixHex(c,0xe6b48a,dawnLoB);
+   const dA=mixHex(d,0xe6b48a,dawnHi),dB=mixHex(d,0xe6b48a,dawnHiB);
    const bl=ringPoint(70,a,lo),br=ringPoint(70,b,lo),tl=ringPoint(70,a,hi),tr=ringPoint(70,b,hi);
-   sky.tri(bl,br,tr,c,c,d);sky.tri(bl,tr,tl,c,d,d);
+   sky.tri(bl,br,tr,cA,cB,dB);sky.tri(bl,tr,tl,cA,dB,dA);
  }
  // 月轮与薄云同在远方。没有镜头定位的平面背景，沿湖任意绕行仍可见连续地平线。
  const moon:P=[-19+hour*3.5,9.9+hour*.65,-60], radius=3.06;
@@ -58,7 +112,11 @@ export function winterAir(game:Play3DGame,shoreIndex:number){
  const peaks=[2.1,3.0,2.6,6.8,4.5,3.2,2.9,5.5,4.3,3.1,3.3,6.4,4.2,5.1,3.3,2.4,4.1,4.7,3.2,8.4,5.7,4.0,7.2,5.8,3.6,5,3.3,2.8,4.7,3.8,2.7,3.4];
  for(let layer=0;layer<3;layer++){
    const n=peaks.length*9,r=58-layer*9;
-   const light=[0x88989d,0x778b90,0x60747a][layer],mist=[0x6d7f85,0x586e75,0x425963][layer],dark=[0x576b74,0x455b65,0x314851][layer];
+   const hazeShare=[.52,.32,.16][layer];
+   const light=mixHex([0xa8bcc2,0x8ea6ad,0x748d94][layer],baseHorizon,hazeShare*.55);
+   const mist=mixHex([0x6b838c,0x556f79,0x425b66][layer],0x223a48,hazeShare);
+   const dark=mixHex([0x435c68,0x344d59,0x263d49][layer],0x182a34,.38+hazeShare*.45);
+   const footMist=mixHex(0x1c323f,baseHorizon,.24*(3-layer));
    const sample=(i:number)=>{
      const j=(i+n)%n,x=j/9,frac=x%1,k=(Math.floor(x)+layer*7+hour*2)%peaks.length;
      const a=(j+layer*2.85+hour*.9)*tau/n;
@@ -80,20 +138,20 @@ export function winterAir(game:Play3DGame,shoreIndex:number){
      };
      const near=tone(i),far=tone(i+1);
      skyline.tri(left,right,ridge,near,far,mist);skyline.tri(right,ridge2,ridge,far,mist,mist);
-     skyline.tri(ridge,ridge2,foot,mist,mist,dark);skyline.tri(ridge2,foot2,foot,mist,dark,dark);
-     // 雪有明确的积雪坡和背风墨线。沿山腹刻连续的斜折带，避免山脊退成光滑的剪影。
-     if((i*59%47)<12&&q.y>=p.y-.16){
-       const edgeColor=[0xb3b7ae,0x9ba59f,0x778783][layer],shadeColor=[0x657270,0x515f60,0x3d4c4c][layer];
+     skyline.tri(ridge,ridge2,foot,mist,mist,footMist);skyline.tri(ridge2,foot2,foot,mist,footMist,footMist);
+     // 山脊背风雪肩柔和衔接山腹色调，避免生硬等距斜杠。
+     if((i*59%47)<7&&q.y>=p.y-.08&&p.y>4.6){
+       const edgeColor=mixHex(light,0xc2d1d4,.32),shadeColor=mixHex(mist,dark,.45);
        const run=.019+.013*(.5+.5*Math.sin(i*.67));
-       const heights=[.91,.78,.69,.56,.51,.38],bends=[0,.58,.73,1.35,1.20,1.76];
+       const heights=[.92,.81,.71,.60],bends=[0,.48,.78,1.15];
        for(let h=1;h<heights.length;h++){
          const mark=(j:number,edge:number)=>{
-           const angle=p.a+run*bends[j]+edge*(.0009+.00054*Math.sin(i+h));
-           return ringPoint(r-3.20,angle,p.y*heights[j]+(edge>0?.042:0));
+           const angle=p.a+run*bends[j]+edge*(.0011+.0005*Math.sin(i+h));
+           return ringPoint(r-3.10,angle,p.y*heights[j]+(edge>0?.035:0));
          };
-         const a=mark(h-1,0),b=mark(h,0),c=mark(h-1,h%2?3:1.6),d=mark(h,h%2?1.7:.45);
-         skyline.tri(a,b,c,edgeColor);skyline.tri(c,b,d,edgeColor);
-         skyline.tri(a,mark(h-1,-2),b,shadeColor);
+         const a=mark(h-1,0),b=mark(h,0),c=mark(h-1,h%2?2.6:1.5),d=mark(h,h%2?1.5:.5);
+         skyline.tri(a,b,c,edgeColor,mist,mist);skyline.tri(c,b,d,mist,mist,mist);
+         skyline.tri(a,mark(h-1,-1.6),b,shadeColor,mist,shadeColor);
        }
      }
      if(q.y>p.y+.24&&i%7===0){
@@ -172,7 +230,7 @@ export function winterAir(game:Play3DGame,shoreIndex:number){
    const v=.03+((i*23)%35)/100;
    line(x,z,x+v,z-.17*v,.004+(i%4)*.002,[0x477079,0x62838a,0x345a65][i%3],.009);
  }
- const entries=[sky.finish('湖天渐层'),skyline.finish('套色木刻 · 远近三重雪脊',true),features.finish('冰中留痕')];
+ const entries=[sky.finish('湖天渐层'),skyline.finish('套色木刻 · 远近三重雪脊',true,true),horizonMist(baseHorizon),features.finish('冰中留痕',false,true)];
  entries.forEach(e=>game.scene.addChild(e.mesh));
- return {onIce:entries[2].mesh,dispose(){entries.forEach(e=>e.dispose());}};
+ return {onIce:entries[3].mesh,dispose(){entries.forEach(e=>e.dispose());}};
 }

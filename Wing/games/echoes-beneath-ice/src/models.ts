@@ -35,7 +35,7 @@ function figure(m:ModelBuilder,pole:boolean) {
     const foreTo:Vec3=pole?joints[`hand${side}`]:[s*.62,1.105,.22];
     const upper=bind(`arm${side}`,'袖',m.limb(armFrom,armTo,pole?.046:.069,pole?0x354246:side==='R'?ink:vermilion,{end:pole?.049:.052}));
     bind(`elbow${side}`,'小臂',m.limb(armTo,foreTo,pole?.042:.044,pole?0x715039:0x6b5148,{end:pole?.045:.040}));
-    bind(`hand${side}`,'掌',m.ball(pole?.050:.051,pole?0xb67b48:0xf0c393,1).scale(pole?1:1.8,pole?1:.82,pole?1:.85).at(...joints[`hand${side}`]));
+    bind(`hand${side}`,'掌',m.ball(pole?.050:.051,pole?0xb67b48:0xf0c393,pole?0:1).scale(pole?1:1.8,pole?1:.82,pole?1:.85).at(...joints[`hand${side}`]));
     if(pole){
       bind(`thigh${side}`,'芦芯',m.limb([s*.18,.84,.07],[s*.19,.46,.08],.042,reedLight,{sides:5}));
       bind(`arm${side}`,'篙节',m.prism(.068,.035,reedBlack,6).on(upper).sink(.066));
@@ -88,18 +88,45 @@ function figure(m:ModelBuilder,pole:boolean) {
     bind('root','右侧长衣',m.extrude([[-.08,.30],[.15,.31],[.17,.04],[.12,-.24],[.04,-.34],[-.06,-.27],[-.15,-.18],[-.16,.08]],.27,0x394249).turn(3,-5,-4).at(-.13,.79,-.035));
     bind('head','眉',m.box(.066,.014,.014,ink).at(-.060,1.695,.152));
     bind('head','另一眉',m.box(.066,.014,.014,ink).at(.060,1.695,.152));
-    bind('handR','缠柄',m.limb([-.55,1.07,.10],[-.55,1.16,.365],.034,leather)).held();
-    bind('handR','并钉剑镡',m.box(.208,.049,.061,brass,{bevel:.015}).at(-.55,1.155,.319)).held();
-    bind('handR','剑身',m.limb([-.55,1.155,.322],[-.55,1.49,1.23],.060,0xb8c7c1,{end:.007,sides:4}).material('metal')).held();
-    bind('handR','剑脊',m.limb([-.594,1.169,.343],[-.558,1.48,1.18],.016,0xf4dfb6,{end:.005,sides:4}).glow()).held();
+    // 双面菱脊寒铁佩剑：青铜剑首与微垂朱穗、交错缠绳剑柄、双钉吞口剑格护手与分段菱脊寒刃。
+    const swordPt=(t:number,xOff=0,nOff=0):Vec3=>[-.55+xOff,1.156+.3452*t+.9385*nOff,.322+.9385*t-.3452*nOff];
+    const diamondSection=(t:number,w:number,h:number):Vec3[]=>[
+      swordPt(t,-w,0),swordPt(t,w,0),swordPt(t,0,h),swordPt(t,0,-h)
+    ];
+    bind('handR','乌木柄芯',m.limb(swordPt(-.252),swordPt(-.010),.021,0x36241e,{end:.024,sides:10}).scale(1.24,.88,1)).held();
+    for(const [idx,t] of [-.228,-.188,-.056,-.022].entries()){
+      bind('handR','缠绳柄箍'+idx,m.limb(swordPt(t-.011),swordPt(t+.011),.027,idx%2?0x6f4838:0x523428,{sides:10}).scale(1.22,.88,1)).held();
+    }
+    bind('handR','剑首束箍',m.limb(swordPt(-.268),swordPt(-.242),.029,0xb47a46,{end:.025,sides:10}).material('metal')).held();
+    bind('handR','青铜剑首',m.limb(swordPt(-.294),swordPt(-.264),.043,0xd4965a,{end:.034,sides:10}).scale(1.16,.92,1).material('metal')).held();
+    const pommelTip=swordPt(-.298);
+    bind('handR','剑首尾环',m.ball(.022,0xebc189,1).at(...pommelTip).material('metal')).held();
+    const knotAt:Vec3=[pommelTip[0],pommelTip[1]-.018,pommelTip[2]-.012];
+    bind('handR','剑穗丝结',m.ball(.020,0xa8382b,1).at(...knotAt)).held();
+    bind('handR','微垂主剑穗',m.limb(knotAt,[knotAt[0]-.016,knotAt[1]-.108,knotAt[2]-.026],.014,0x9e3226,{end:.023,sides:8})).held();
+    bind('handR','微垂副剑穗',m.limb(knotAt,[knotAt[0]+.015,knotAt[1]-.094,knotAt[2]-.036],.012,0xbc4736,{end:.019,sides:8})).held();
+    bind('handR','吞口剑镡盘',m.hull([
+      ...diamondSection(-.022,.072,.029),
+      swordPt(-.010,-.084,.018),swordPt(-.010,.084,.018),swordPt(-.010,-.084,-.018),swordPt(-.010,.084,-.018),
+      ...diamondSection(.022,.068,.026)
+    ],brass).material('metal')).held();
+    for(const s of [-1,1]){
+      bind('handR','船钉护翼'+s,m.limb(swordPt(.002,s*.056,0),swordPt(.016,s*.132,.004),.021,0xe2a96e,{end:.009,sides:6}).material('metal')).held();
+      bind('handR','护翼铜座'+s,m.box(.024,.034,.036,0x9e683b,{bevel:.006}).at(...swordPt(.002,s*.068,0)).material('metal')).held();
+    }
+    bind('handR','雕纹吞口',m.hull([...diamondSection(.016,.050,.022),...diamondSection(.082,.038,.017)],0xdca165).material('metal')).held();
+    bind('handR','寒铁剑根',m.hull([...diamondSection(.074,.036,.016),...diamondSection(.445,.032,.0145)],0xc6d8de).material('metal')).held();
+    bind('handR','寒铁剑腹',m.hull([...diamondSection(.437,.032,.0145),...diamondSection(.785,.024,.011)],0xdbeaf0).material('metal')).held();
+    bind('handR','寒铁剑锋',m.hull([...diamondSection(.777,.024,.011),swordPt(.968)],0xebf6fa).material('metal')).held();
+    bind('handR','玄铁血槽',m.hull([...diamondSection(.080,.009,.0178),...diamondSection(.510,.004,.0152)],0x4e646e).material('metal')).held();
   }else{
     // 蓑衣由两个错开的裙摆构成。湿青内衬露在流苏间，近处的芦束保留宽的受光脊。
     bind('spine','湿青布衬',m.taper(.28,.15,.24,0x293e40,9).scale(1,1,.76).at(0,1.415,0));
     // A continuous inner skirt closes the oversized gaps between the separate straw bundles.
-    bind('root','蓑裙内衬',m.lathe([[.22,.50],[.27,.65],[.24,.87],[.18,1.13]],reedBlack,10).scale(1,1,.72).at(0,.795,0));
+    bind('root','蓑裙内衬',m.lathe([[.22,.50],[.27,.65],[.24,.87],[.18,1.13]],reedBlack,8).scale(1,1,.72).at(0,.795,0));
     const colors=[[0x625942,0x766147,0x413e33],[0xb3976d,0x917654,0xa58560]];
     for(let tier=0;tier<2;tier++){
-      const bundles=tier?16:18;
+      const bundles=tier?14:16;
       for(let i=0;i<bundles;i++){
         const a=(i+tier*.5)*Math.PI*2/bundles,x=Math.cos(a),z=Math.sin(a);
         const h=tier?1.72:1.15,lo=(tier?1.36:.44)+.055*Math.sin(i*2.3);
@@ -115,7 +142,7 @@ function figure(m:ModelBuilder,pole:boolean) {
     for(const s of [-1,1]){
       bind('spine','肩缆'+s,m.tube([[s*.23,1.49,-.12],[s*.34,1.46,.015],[s*.26,1.40,.19],[s*.05,1.32,.251]],.032,0xa95436,5));
     }
-    bind('spine','系结',m.ball(.077,0xbe6841,1).scale(1.07,.89,.66).at(0,1.32,.259));
+    bind('spine','系结',m.ball(.077,0xbe6841,0).scale(1.07,.89,.66).at(0,1.32,.259));
     bind('spine','束腰绳',m.prism(.175,.062,0xa46747,9).scale(1,1,.78).at(0,1.04,0));
     bind('head','芦颈',m.prism(.169,.31,reedBlack,7).scale(1,1,.92).at(0,1.565,0));
     bind('head','面壳',m.taper(.091,.185,.294,0x253231,8).scale(.95,1,.83).at(0,1.66,.028));
@@ -125,30 +152,62 @@ function figure(m:ModelBuilder,pole:boolean) {
     }
     bind('head','芦结',m.tube([[.097,1.61,.10],[.15,1.58,.15],[.12,1.55,.19],[.087,1.58,.16],[.097,1.61,.10]],.022,0xac8056,5));
     // 青箬面、淡色径骨与黑帽沿组成三段明度。宽檐压在眉上，面具的嘴部留出整块暗面。
-    bind('head','宽蓑帽',m.taper(.40,.04,.23,0x76654c,14).scale(1,1,.815).at(0,2.015,-.018));
+    bind('head','宽蓑帽',m.taper(.40,.04,.23,0x76654c,12).scale(1,1,.815).at(0,2.015,-.018));
     bind('head','湿帽顶',m.taper(.055,.03,.075,0xba875b,8).at(0,2.159,-.018));
     const band=(radius:number,y:number,color:number,thick:number,name:string)=>{
-      const pts=Array.from({length:15},(_,j):Vec3=>[radius*Math.cos(j*Math.PI/7),y,-.018+.815*radius*Math.sin(j*Math.PI/7)]);
+      const pts=Array.from({length:11},(_,j):Vec3=>[radius*Math.cos(j*Math.PI/5),y,-.018+.815*radius*Math.sin(j*Math.PI/5)]);
       for(let j=1;j<pts.length;j++)bind('head',name+j,m.limb(pts[j-1],pts[j],thick,color,{sides:4}));
     };
     band(.40,1.90,0x313c3b,.021,'深箬帽沿');
     // 横箍贴着帽面：帽身在 y=1.99 处半径约 .259，前后同帽身一样压成 .815。
     band(.262,1.99,0x977052,.017,'横箍');
     for(const [i,z] of [-.10,-.16].entries())bind('head','帽后飘带'+i,m.hull([[.04,2.12-i*.03,z],[.20,2.07-i*.02,z],[.34,2.02-i*.06,z-.04],[.46-i*.04,1.98-i*.04,z-.07],[.27,2.035-i*.04,z-.035]],i?reedBlack:0xa95436));
-    for(let i=0;i<14;i++){
-      const a=i*Math.PI/7,x=Math.cos(a),z=Math.sin(a);
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI/5,x=Math.cos(a),z=Math.sin(a);
       const rim:Vec3=[.40*x,1.90,-.018+.326*z];
       bind('head','帽篾'+i,m.limb([.040*x,2.13,-.018+.038*z],rim,.018,i%3===0?0x725b44:0xc3a576,{end:.024,sides:4}));
       bind('head','草梢'+i,m.limb(rim,[rim[0]+.028*x,1.87-(i%3)*.012,rim[2]+.028*z],.023,i%2?0xaf946a:0x564e3c,{end:.005,sides:4}));
     }
-    // 深色桨叶斜立，沿侧缘嵌一条铜片。即使近乎侧视，桨面也保有可辨的宽度。
+    // 圆润曲木长桨、双层铆钉铜箍、流线弧面分水桨叶与晶莹冰凌挂饰。
     const [gx,gy,gz]=polePivots.handR;
     const blade=(t:number,cross=0,thick=0):Vec3=>[gx+.45*cross+thick,gy+t*.18+cross,gz+t];
-    bind('handR','桨柄',m.limb(blade(-.81),blade(.79),.046,0x493c33,{sides:6})).held();
-    const edge=[blade(.63),blade(.81,.102),blade(1.21,.144),blade(1.48,.084),blade(1.42,-.057),blade(.96,-.100)];
-    bind('handR','通桨',m.hull([...edge,blade(.99,.02,.046),blade(1.02,0,-.041)],0x4d3e34)).held();
-    for(let i=1;i<4;i++)bind('handR','桨叶铜缘'+i,m.limb(edge[i-1],edge[i],.022,0xe4ae74,{end:.017,sides:4}).material('metal')).held();
-    for(const t of [.51,.61])bind('handR','桨箍'+t,m.limb(blade(t),blade(t+.046),.061,0xc68b57,{sides:7}).material('metal')).held();
+    const shaftArch=(t:number):Vec3=>{
+      const arch=.016*Math.sin(((t+.82)/1.48)*Math.PI);
+      return blade(t,arch*.7,-arch*.45);
+    };
+    bind('handR','桨尾圆头',m.ball(.054,0x5a473a,1).scale(1.28,.95,.88).at(...shaftArch(-.82))).held();
+    bind('handR','桨尾铜帽',m.limb(shaftArch(-.81),shaftArch(-.75),.048,0xc48a54,{end:.044,sides:9}).material('metal')).held();
+    bind('handR','后段曲木桨杆',m.limb(shaftArch(-.76),shaftArch(-.24),.042,0x4c3d33,{end:.045,sides:9})).held();
+    bind('handR','中段曲木桨杆',m.limb(shaftArch(-.25),shaftArch(.26),.045,0x534237,{end:.044,sides:9})).held();
+    bind('handR','前段曲木桨杆',m.limb(shaftArch(.25),blade(.67),.044,0x493a30,{end:.041,sides:9})).held();
+    bind('handR','握把熟麻绳',m.limb(shaftArch(-.07),shaftArch(.11),.049,0x9d835d,{sides:9})).held();
+    for(const [idx,t] of [-.10,.50,.61].entries()){
+      const p0=t<.3?shaftArch(t):blade(t),p1=t<.3?shaftArch(t+.048):blade(t+.048);
+      bind('handR','桨杆铜箍'+idx,m.limb(p0,p1,.058,0xd69c63,{sides:9}).material('metal')).held();
+    }
+    const charmRoot=blade(.525,-.052,-.012);
+    bind('handR','挂饰铜扣',m.ball(.021,0xd89e66,0).at(...charmRoot).material('metal')).held();
+    bind('handR','主冰凌挂坠',m.limb(charmRoot,[charmRoot[0]-.012,charmRoot[1]-.148,charmRoot[2]+.016],.020,0xc6f3fc,{end:.004,sides:6}).material('gem')).held();
+    bind('handR','副冰凌挂坠',m.limb(charmRoot,[charmRoot[0]+.018,charmRoot[1]-.104,charmRoot[2]-.014],.015,0x8fd9ec,{end:.004,sides:6}).material('gem')).held();
+    bind('handR','分水桨脊',m.limb(blade(.64),blade(1.19,.014),.039,0x5a473b,{end:.015,sides:8})).held();
+    const wingSec=(t:number,up:number,down:number,halfThick:number):Vec3[]=>[
+      blade(t,up,0),blade(t,down,0),
+      blade(t,(up+down)*.52,halfThick),blade(t,(up+down)*.52,-halfThick)
+    ];
+    bind('handR','弧面桨叶后段',m.hull([
+      ...wingSec(.63,.038,-.036,.028),
+      ...wingSec(.84,.108,-.082,.024),
+      ...wingSec(1.08,.148,-.104,.020)
+    ],0x4d3e34)).held();
+    bind('handR','弧面桨叶前锋',m.hull([
+      ...wingSec(1.06,.148,-.104,.020),
+      ...wingSec(1.31,.128,-.086,.014),
+      blade(1.48,.082,0),blade(1.45,.012,.009),blade(1.45,.012,-.009),blade(1.41,-.055,0)
+    ],0x42352c)).held();
+    const upperEdge=[blade(.64,.038),blade(.84,.108),blade(1.08,.148),blade(1.31,.128),blade(1.48,.082),blade(1.41,-.055)];
+    for(let i=1;i<upperEdge.length;i++){
+      bind('handR','桨叶包铜刃'+i,m.limb(upperEdge[i-1],upperEdge[i],i===upperEdge.length-1?.016:.019,0xe4ae74,{end:.015,sides:6}).material('metal')).held();
+    }
   }
   carving[pole?'pole':'hero']=m.partsOf();
 }
@@ -157,46 +216,85 @@ export const poleModel=defineModel('boss-pole',m=>figure(m,true));
 
 export const dockModel=defineModel('dock',m=>{
   for(const x of [-.83,.83]){
-    const post=m.prism(.115,.81,0x55493e,7).ground().move(x,0,1.7).name('水浸桥脚');
-    m.copy(post).move(0,0,-3.4).name('后桥脚');
-    m.box(.19,.22,4.23,0x635345).on(post,{z:-1.7}).sink(.15).name('桥枋');
+    const post=m.taper(.128,.112,.82,0x55493e,8).ground().move(x,0,1.7).name('水浸桥脚');
+    m.taper(.162,.122,.16,0xaecfdb,8).on(post).sink(.74).name('水线冻冰圈');
+    const backPost=m.taper(.128,.112,.82,0x55493e,8).ground().move(x,0,-1.7).name('后桥脚');
+    m.taper(.162,.122,.16,0xaecfdb,8).on(backPost).sink(.74).name('后脚冻冰圈');
+    m.box(.19,.22,4.25,0x635345,{bevel:.022}).on(post,{z:-1.7}).sink(.15).name('纵桥枋');
   }
-  m.row(13,[0,0,.321],i=>m.box(2.05+(i%3)*.045,.105,.309,i===0?0xb9aa8e:[0x867465,0x907d68,0x80705f][i%3],{bevel:.012}).at(0,.93,0).name('横板'+i));
-  for(const z of [-1.7,1.7]){
-    const bitt=m.taper(.127,.11,.69,0x675444,7).at(-.83,1.27,z).name('系船短柱');
-    m.prism(.136,.074,0xa78860,7).on(bitt).sink(.11).name('缚桩熟麻');
-  }
-  for(const side of [-1,1]){
-    for(let i=0;i<9;i++){
-      const z=(i-4)*.439;
-      m.box(.066+.054*Math.cos(i*9),.023,.37,0xc7dfeb)
-        .at(side*.98,.994,z).name('桥沿积雪'+side+'-'+i);
-      m.prism(.024,.019,0x5c4733,5).at(side*.73,.988,z).material('metal').name('桥钉'+side+'-'+i);
+  for(const z of [-1.7,0,1.7]){
+    const tie=m.box(2.04,.15,.16,0x5a4a3c).at(0,.77,z).name('穿枋横梁'+z);
+    for(const side of [-1,1]){
+      m.box(.11,.09,.10,0x745e4b).beside(tie,side>0?'right':'left').sink(.03).name('出头榫头'+z+'-'+side);
+      m.box(.032,.13,.036,0x8f7358).at(side*1.03,.78,z).name('锁榫木楔'+z+'-'+side);
     }
   }
-  for(const z of [-1.7,1.7]){
-    const lantern=m.taper(.103,.132,.32,0xff7636,8).at(-.83,1.79,z).glow().name('渡头朱灯');
-    const crown=m.prism(.165,.045,0x542e29,8).on(lantern).name('罩檐');
-    m.taper(.171,.057,.09,0xdeeff2,8).on(crown).name('灯上新雪');
-    for(let j=0;j<3;j++)m.prism(.135,.012,0xffc06a,8).at(-.83,1.69+.092*j,z).name('灯箍'+j);
-    m.taper(.08,.11,.23,0xa13e31,5).at(-.83,1.3,z).move(.137,0,0).name('渡缨');
+  m.row(13,[0,0,.321],i=>m.box(2.06+(i%3)*.042,.102,.292,i===0?0xbcae93:[0x877566,0x93806b,0x7d6d5c,0x8b7968][i%4],{bevel:i%4===0?.016:0}).at(0,.93,0).name('倒角横板'+i));
+  for(const z of [-1.26,1.26]){
+    const bitt=m.taper(.122,.104,.46,0x675444,8).at(.82,1.16,z).name('系船缆桩'+z);
+    const cap=m.dome(.112,0xdcebf2,8).on(bitt).sink(.03).name('桩顶积雪'+z);
+    m.prism(.134,.072,0xa78860,8).on(bitt).sink(.16).name('缚桩盘麻'+z);
+    m.prism(.058,.026,0xc48f58,8).turn(0,0,90).at(.94,1.22,z).material('metal').name('系缆铜环'+z);
+    void cap;
   }
-  m.tube([[-.83,1.52,-1.7],[-.84,1.37,-.7],[-.85,1.33,0],[-.84,1.37,.7],[-.83,1.52,1.7]],.030,0xb69262,5).name('湿缆扶手');
+  for(const z of [-1.7,1.7]){
+    const lampPost=m.taper(.125,.108,.68,0x5f4d3f,8).at(-.83,1.27,z).name('立灯短柱'+z);
+    m.prism(.136,.074,0xa78860,8).on(lampPost).sink(.12).name('灯柱熟麻'+z);
+  }
+  for(const side of [-1,1]){
+    m.box(.09,.055,4.16,0x58473a).at(side*.97,.975,0).name('护边压木'+side);
+    for(let i=1;i<8;i++){
+      const z=(i-4)*.439;
+      m.box(.085+.052*Math.cos(i*9),.028,.36,0xd5e8f2)
+        .at(side*.97,1.012,z).name('桥沿覆雪'+side+'-'+i);
+      m.prism(.025,.022,0x96734f,6).at(side*.68,.986,z).material('metal').name('桥板铜钉'+side+'-'+i);
+    }
+  }
+  for(const [k,[sx,sz,sw,sd]] of [[-.44,-1.45,.44,.48],[.36,.22,.52,.60],[-.40,1.38,.44,.44]].entries()){
+    m.box(sw,.022,sd,0xd9ecf4).at(sx,.988,sz).name('板面薄雪'+k);
+  }
+  for(const z of [-1.7,1.7]){
+    const lantern=m.taper(.105,.134,.32,0xff823d,8).at(-.83,1.79,z).glow().name('渡头朱灯');
+    const crown=m.taper(.195,.135,.058,0x542e29,8).on(lantern).sink(.012).name('挑角罩檐');
+    m.cone(.185,.105,0xe2f1f6,8).on(crown).sink(.022).name('灯檐覆雪');
+    for(let j=0;j<3;j++)m.prism(.138,.014,0xc88d52,8).at(-.83,1.69+.092*j,z).material('metal').name('灯笼铜箍'+j);
+    for(let f=0;f<4;f++){
+      const a=f*Math.PI/2;
+      m.box(.016,.31,.018,0x492620).at(-.83+Math.sin(a)*.128,1.79,z+Math.cos(a)*.128).name('朱灯立棂'+z+'-'+f);
+    }
+    m.taper(.076,.106,.22,0xa63e30,6).at(-.695,1.30,z).name('渡头垂缨');
+  }
+  m.tube([[-.83,1.52,-1.7],[-.84,1.37,-.7],[-.85,1.33,0],[-.84,1.37,.7],[-.83,1.52,1.7]],.030,0xb69262,6).name('湿缆扶手');
 });
 export const postModel=defineModel('reed-post',m=>{
-  const footing=m.taper(.28,.215,.30,0x61615a,6).ground().name('石墩');
-  const shaft=m.taper(.148,.112,1.31,0x786447,7).on(footing).sink(.059).name('篙柱');
-  const collar=m.prism(.158,.072,0xb98546,7).on(shaft).sink(.085).name('束箍');
-  const lamp=m.taper(.158,.17,.26,0xff9c48,8).on(collar).sink(.012).glow().name('漆隙灯');
-  const roof=m.cone(.24,.161,0x573228,6).on(lamp).sink(.012).name('雨帽');
-  m.cone(.21,.149,0xe4edf2,6).on(roof).sink(.115).name('雪笠');
+  const plinth=m.prism(.31,.11,0x585c57,8).ground().name('八角须弥底石');
+  const waist=m.taper(.27,.22,.11,0x4b514e,8).on(plinth).sink(.015).name('雕花束腰石');
+  const lotus=m.taper(.255,.195,.11,0x6b706a,8).on(waist).sink(.015).name('覆莲柱础');
+  const shaft=m.taper(.146,.112,1.28,0x786447,10).on(lotus).sink(.045).name('圆木篙柱');
+  m.prism(.156,.044,0xb88448,10).on(shaft).sink(.64).material('metal').name('中段铜束箍');
+  const collar=m.prism(.164,.076,0xc58e50,10).on(shaft).sink(.082).material('metal').name('承灯青铜托座');
+  const lampLower=m.taper(.148,.162,.09,0xe87b2e,8).on(collar).sink(.014).glow().name('下段琥珀灯肚');
+  const lampCore=m.prism(.165,.11,0xffdf9a,8).on(lampLower).sink(.010).glow().name('暖金透光灯芯');
+  const lamp=m.taper(.162,.152,.09,0xe87b2e,8).on(lampCore).sink(.010).glow().name('上段琥珀灯肚');
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    m.box(.022,.25,.024,0x4e2b1d).at(Math.sin(a)*.172,1.69,Math.cos(a)*.172).name('镂空灯立棂'+i);
+  }
+  for(const y of [1.61,1.74]){
+    m.prism(.178,.016,0x5c3322,8).at(0,y,0).name('镂空窗横格'+y);
+  }
+  const eaveSkirt=m.taper(.285,.175,.068,0x4d2c24,6).on(lamp).sink(.012).name('攒尖飞檐裙');
+  const roof=m.cone(.205,.135,0x5b352a,6).on(eaveSkirt).sink(.018).name('攒尖小檐帽');
+  m.taper(.272,.165,.042,0xdcebf2,6).on(eaveSkirt).sink(.022).turn(0,30,0).name('檐面新雪');
+  const snowCap=m.cone(.178,.105,0xe8f3f8,6).on(roof).sink(.075).turn(0,30,0).name('攒尖雪笠');
+  m.ball(.034,0xd49a5a,1).on(snowCap).sink(.012).material('metal').name('铜宝珠顶');
   for(const side of [-1,1]){
-    m.box(.028,.32,.028,0x824723).on(collar,{x:.16*side}).name('灯棂');
-    m.box(.22,.047,.24,0xd7e6e8).on(footing,{x:side*.122}).name('墩边雪');
+    m.box(.18,.046,.22,0xd7e8ef).on(plinth,{x:side*.21,z:.06}).sink(.012).name('础肩积雪'+side);
+    m.limb([side*.24,1.81,.04],[side*.245,1.73,.042],.014,0xbcecf7,{end:.003,sides:6}).material('gem').name('檐角冰凌'+side);
   }
   for(let i=0;i<4;i++){
     const a=i*1.8, dx=Math.cos(a),dz=Math.sin(a);
-    m.limb([dx*.086,.31,dz*.086],[dx*(.14+.024*i),.77+.12*i,dz*(.13+.022*i)],.020,0xb6a478,{end:.008,sides:4}).name('束中芦茎'+i);
+    m.limb([dx*.105,.31,dz*.105],[dx*(.145+.022*i),.79+.12*i,dz*(.135+.020*i)],.020,0xb6a478,{end:.008,sides:6}).name('束中芦茎'+i);
   }
 });
 export const hallModel=defineModel('bell-hall',m=>{

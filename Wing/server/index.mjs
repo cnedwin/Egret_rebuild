@@ -293,7 +293,14 @@ export async function createWingServer(options = {}) {
   const protectTemplates = options.protectTemplates ?? isDefaultGamesRoot;
   const homeDir = options.homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
-  const desktop = createDesktopRuntimeManager({ rootDir: ROOT_DIR, homeDir });
+  const desktop = createDesktopRuntimeManager({
+    rootDir: ROOT_DIR,
+    baseRootDir: options.baseRootDir || process.env.EGRET_WING_BASE_DIR || ROOT_DIR,
+    homeDir,
+    trustedPublicKeys: options.trustedPublicKeys,
+    trustedNpmOrigins: options.trustedNpmOrigins,
+    onProgress: evt => broadcast('ota-progress', evt)
+  });
   // The engine each game runs on: the releases this home keeps, one copy of each, and where new ones are read from.
   // Every step of a download is told to the open workbenches.
   const engines = new EngineVersions({
@@ -805,7 +812,53 @@ export async function createWingServer(options = {}) {
         req.method === 'POST' &&
         (pathname === '/api/desktop/apply-update' || pathname === '/api/desktop/rollback-update')
       ) {
-        sendJson(res, 403, { ok: false, code: 'UPDATE_WRITES_DISABLED', error: desktop.otaWriteDisabledReason });
+        const body = await readBodyJson(req);
+        try {
+          const out =
+            pathname === '/api/desktop/apply-update'
+              ? await desktop.applyHotUpdate({
+                  expectedSha256: body.expectedSha256 || '',
+                  targetVersion: body.targetVersion || ''
+                })
+              : desktop.rollbackHotUpdate();
+
+          const wantRestart = body.restart === true;
+          const activeBuildsRunning = Boolean(jobs.list()?.builds?.some(b => RUNNING_BUILD.has(b.state)));
+          const canTriggerRestart =
+            wantRestart && (process.env.EGRET_WING_DESKTOP_SHELL === '1' || typeof options.onRestart === 'function');
+
+          if (canTriggerRestart && activeBuildsRunning && !body.forceRestart) {
+            sendJson(res, 200, {
+              ...out,
+              restarting: false,
+              restartRequired: true,
+              restartDeferred: true,
+              restartDeferredReason: '当前有正在执行的游戏构建任务，新版本槽位已就绪，将在构建完成或下次重启时生效。'
+            });
+            return;
+          }
+
+          if (canTriggerRestart) {
+            sendJson(res, 200, { ...out, restarting: true, restartRequired: false });
+            setTimeout(() => {
+              if (typeof options.onRestart === 'function') {
+                void options.onRestart(appHandle);
+              } else {
+                void appHandle.close().finally(() => process.exit(0));
+              }
+            }, 160);
+            return;
+          }
+
+          sendJson(res, 200, { ...out, restarting: false, restartRequired: true });
+        } catch (err) {
+          const status = Number(err?.statusCode) || 400;
+          sendJson(res, status, {
+            ok: false,
+            code: err?.code || 'UPDATE_FAILED',
+            error: err?.message || String(err)
+          });
+        }
         return;
       }
 
@@ -2453,7 +2506,8 @@ export async function createWingServer(options = {}) {
   });
 
   const boundPort = server.address().port;
-  return {
+  desktop.markBootVerified();
+  const appHandle = {
     server,
     wss,
     port: boundPort,
@@ -2464,6 +2518,7 @@ export async function createWingServer(options = {}) {
     orchestrator,
     jobs,
     films,
+    desktop,
     async close() {
       jobs.close();
       films.close();
@@ -2473,6 +2528,7 @@ export async function createWingServer(options = {}) {
       await Promise.all([localPreview.close(), lanPreview?.close()]);
     }
   };
+  return appHandle;
 }
 
 // Direct CLI execution support

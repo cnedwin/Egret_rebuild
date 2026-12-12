@@ -1,15 +1,15 @@
 import {raceShowcase} from './showcase.ts';
-import { type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
+import { type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, createStandardMaterial3D, createWater3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
-import {angleDelta, clamp, sampleCourse, type Course} from './course.ts';
+import {angleDelta, buildCourse, clamp, sampleCourse, type Course} from './course.ts';
 import { session } from './session.ts';
 import type {LakeLanding} from './race-features.ts';
 import {wetSurface,tyreFootprint,featuresFor,sampleBranch,sampleLake,sampleRoute} from './course-features.ts';
 import {personalKite,releasedKite,reedClump,personalLivery,barrierModel,forkFlag,prizeTail,wheelTally} from './festival-models.ts';
 import type {CarState} from './state.ts';
-import {carModel, ferryModel, steerWheelModel, plainModel, finModel, braceModel, driverModel, foldedModel, gateModel, firGate, lanternGate, dockModel, shedModel, firModel, willowModel} from './models.ts';
+import {carModel, ferryModel, steerWheelModel, rearWheelModel, plainModel, finModel, braceModel, driverModel, gateModel, firGate, lanternGate, dockModel, shedModel, firModel, willowModel} from './models.ts';
 import {createBanks} from './banks.ts';
-import {createLandscape,lakeLevelY} from './landscape.ts';
+import {createLandscape,lakeLevelY,paintSky} from './landscape.ts';
 import {createSilkWake} from './silk-wake.ts';
 import {tileGate,shuttleGate,cloudGate,roofKiln,ridgeWinch,inletBeacon} from './dusk-landmarks.ts';
 
@@ -18,7 +18,21 @@ import {obscures,framePair,chaseAimHeight,packClearance,underKart,type SceneryBo
 
 const DEG=180/Math.PI;
 type Wing=WingContext<Play3DGame>;
-/** 车架、可动作的车手和折起的纸鸢分别占槽。锚点跟随车身俯仰，替换外形不用改驾驶规则。 */
+
+/** 开启全场景级联实时方向光阴影，使赛车、门架、树木、染坊与渡亭在霞光路面上投下柔和斜长投影。 */
+export function enableDuskShadows(game:Play3DGame):void {
+  game.app.renderer.shadowsEnabled=true;
+  game.sun.castShadow=true;
+  game.sun.shadow.mapSize=2048;
+  game.sun.shadow.cascades=2;
+  game.sun.shadow.radius=2.2;
+  game.sun.shadow.bias=-0.0004;
+  game.sun.shadow.normalBias=0.035;
+  game.sun.shadow.near=0.5;
+  game.sun.shadow.far=165;
+}
+
+/** 车架、四只独立自转车轮、联动握盘车手和随风呼吸的纸鸢分别装配。 */
 export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=session.data.vehicles[0].id,partId=session.data.parts[0].id,inspection=false,marked=inspection){
   const driverArt=session.data.drivers.find(row=>row.id===driverId)?.art??session.data.drivers[0].art;
   const frameArt=session.data.vehicles.find(row=>row.id===vehicleId)?.art;
@@ -30,6 +44,8 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   const frontWheels=[-1,1].map(side=>({side,wheel:wing.slot3d('kart-front-wheel',{
     width:.38,height:.64,depth:.64,fallback:()=>steerWheelModel.add(game)
   })}));
+  const rearModel=rearWheelModel(ferry);
+  const rearWheels=[-1,1].map(side=>({side,wheel:rearModel.add(game)}));
   const part=partArt==='fin'
     ? wing.slot3d('part-fin',{width:2.20,height:.88,depth:.36,fallback:()=>finModel.add(game)})
     : partArt==='brace'
@@ -42,7 +58,8 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   open.visible=false;
   const ribbon=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon && session.loadout.driverId===driverId);
   const tail=ribbon?wing.slot3d('ribbon-tail-'+ribbon.art,{width:.23,height:.11,depth:.78,fallback:()=>prizeTail(ribbon.id,parseInt(ribbon.color.slice(1),16)).add(game)}):undefined;
-  function pose(x:number,y:number,z:number,yaw:number,lean=0,pitch=0,spread=0,steerDeg=0){
+
+  function pose(x:number,y:number,z:number,yaw:number,lean=0,pitch=0,spread=0,steerDeg=0,spins?:readonly number[],flutterPhase=0,speedMps=0){
     const sx=Math.sin(yaw),cz=Math.cos(yaw);
     chassis.x=x;chassis.y=y;chassis.z=z;chassis.rotationY=yaw*DEG;chassis.rotationZ=lean;chassis.rotationX=pitch;
     function mount(thing:PlayThing3D,along:number,up:number,across=0){
@@ -52,26 +69,60 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       thing.y=y+tiltedUp*Math.cos(pitch/DEG)-along*Math.sin(pitch/DEG);
       thing.rotationY=yaw*DEG;thing.rotationZ=lean;thing.rotationX=pitch;
     }
-    for(const {wheel,side} of frontWheels){
-      mount(wheel,.81,0,side*.91);
+    const frontR=.32;
+    frontWheels.forEach(({wheel,side},idx)=>{
+      mount(wheel,.81,frontR,side*.89);
       wheel.rotationY+=steerDeg;
-    }
-    mount(driver,-.18,ferry?.625:.72);
+      const spinAngle=spins?.[idx]??0;
+      if(spinAngle!==0)wheel.node.rotateOnAxis([1,0,0],spinAngle);
+      // Shift grounded slot origin (0,0,0) so rotation pivots around the true axle centre (0, frontR, 0)
+      const q=wheel.node.quaternion;
+      const qx=q[0]!,qy=q[1]!,qz=q[2]!,qw=q[3]!;
+      const dx=-frontR*2*(qx*qy-qw*qz);
+      const dy=-frontR*(1-2*(qx*qx+qz*qz));
+      const dz=-frontR*2*(qy*qz+qw*qx);
+      wheel.node.setPosition(wheel.x+dx,wheel.y+dy,wheel.z+dz);
+    });
+    rearWheels.forEach(({wheel,side},idx)=>{
+      mount(wheel,-1.03,.365,side*.94);
+      const spinAngle=spins?.[idx+2]??0;
+      if(spinAngle!==0)wheel.node.rotateOnAxis([1,0,0],spinAngle);
+    });
+    // Seat driver so outstretched hands wrap directly onto steering wheel rim, leaning & looking into corner apex!
+    mount(driver,-.18,ferry?.56:.58);
+    const steerNorm=clamp(steerDeg/28,-1.2,1.2);
+    driver.rotationZ+=steerNorm*6.5;
+    driver.rotationY+=steerDeg*.38;
+
     mount(livery,-1.28,ferry?.38:.41);
-    mount(kite,-.90,ferry?.80:.88,inspection?.46:.36);
-    kite.rotationZ-=inspection?11:14;
-    kite.rotationY+=inspection?36:11;
-    kite.rotationX-=inspection?14:12;
+    const windTremor=game.reducedMotion?0:Math.sin(flutterPhase*(3.6+speedMps*.24))*(1.6+Math.min(4.2,speedMps*.13));
+    const windPitch=game.reducedMotion?0:Math.cos(flutterPhase*(2.7+speedMps*.18))*(1.2+Math.min(2.8,speedMps*.08));
+    mount(kite,-.90,ferry?.80:.86,inspection?.44:.34);
+    kite.rotationZ-=(inspection?11:14)+windTremor+steerNorm*4.5;
+    kite.rotationY+=(inspection?36:11)+steerNorm*5.2;
+    kite.rotationX-=(inspection?14:12)+windPitch;
+    // 赛道上收拢的纸鸢斜绑在座后、贴近尾箱平放：追尾镜头里不再挡住车手与车身。
+    if(!inspection){
+      mount(kite,-1.02,ferry?.66:.70,.30);
+      kite.rotationX=pitch-62-windPitch*.6;
+      kite.rotationZ=lean-8-windTremor*.5-steerNorm*3;
+      kite.scale=.74;
+    }
     open.visible=spread>.01;kite.visible=!open.visible;
     if(open.visible){
-      mount(open,-.88,.90+.16*spread,.36*(1-spread));
-      open.rotationX=pitch*.3;open.scale=.31+.69*spread;open.rotationZ-=13*(1-spread);
+      mount(open,-.88,.90+.16*spread,.34*(1-spread));
+      open.rotationX=pitch*.3+windPitch*.45;
+      open.scale=.31+.69*spread;
+      open.rotationZ-=13*(1-spread)-windTremor*.55-steerNorm*4;
     }
-    if(tail)mount(tail,-1.22,.75);
+    if(tail){
+      mount(tail,-1.22,.75);
+      tail.rotationY+=windTremor*2.2;
+    }
     mount(part,-1.32,ferry?.71:.77);
     if(tally)mount(tally,-1.61,.54);
   }
-  const body=[chassis,driver,livery,part,...frontWheels.map(f=>f.wheel)];
+  const body=[chassis,driver,livery,part,...frontWheels.map(f=>f.wheel),...rearWheels.map(r=>r.wheel)];
   const tally=marked?wing.slot3d('wheel-tally',{
     width:2,height:.54,depth:.42,fallback:()=>wheelTally.add(game)
   }):undefined;
@@ -116,10 +167,148 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   };
 }
 
+/**
+ * 标题页实时 3D 霞渡金霞展台场景：
+ * 金霞潋滟江湾、临江重檐渡亭、晒绢染坊、轻拂堤柳、群鸢凌空，以及停在青石渡阶旁随风呼吸的主角竹木飞鸢赛车。
+ */
+export function createTitleShowcase(game:Play3DGame,wing:Wing){
+  game.look({background:0xf49d43,sky:0xffebca,ground:0x1d434e,light:.82,
+    sun:0xffcc78,sunIntensity:2.12,sunFrom:[-.78,.36,.52],fog:.0015});
+  worldLook(game,{bloom:.22,occlusion:.45,vignette:.07,saturation:1.10,contrast:1.12});
+  enableDuskShadows(game);
+  game.camera.node.far=580;
+
+  const refCourse=session.course ?? buildCourse(session.data.tracks[0]!);
+  const sky=paintSky(refCourse);
+  sky.mesh.setRotation(0,.62,0);
+  game.scene.addChild(sky.mesh);
+
+  const waterY=-.78;
+  const water=createWater3D({width:420,depth:420,segments:32,roughness:.52,
+    amplitude:.016,rippleStrength:.020,wavelength:7.5,speed:.52,clarity:0,reflectionSize:512});
+  const mirrorMat=Array.isArray(water.material)?water.material[0]!:water.material;
+  mirrorMat.color.set([.86,.78,.70]);
+  mirrorMat.metallic=.96;
+  mirrorMat.reflectionDistortion=.005;
+  mirrorMat.reflectionStrength=.74;
+  water.setPosition(0,waterY,0);
+  game.scene.addChild(water);
+
+  // Sculpted bluestone quay terrace & waterfront stone steps
+  const quayGeo=createGeometry3D({
+    positions:[
+      // Top stone terrace (-18..14, y=0, -14..4.2)
+      -18,0,-14, -18,0,4.2, 14,0,4.2, -18,0,-14, 14,0,4.2, 14,0,-14,
+      // Quay front riser & two steps down into water (z=4.2..5.8)
+      -18,0,4.2, -18,-.28,4.2, 14,-.28,4.2, -18,0,4.2, 14,-.28,4.2, 14,0,4.2,
+      -18,-.28,4.2, -18,-.28,4.95, 14,-.28,4.95, -18,-.28,4.2, 14,-.28,4.95, 14,-.28,4.2,
+      -18,-.28,4.95, -18,-.58,4.95, 14,-.58,4.95, -18,-.28,4.95, 14,-.58,4.95, 14,-.28,4.95,
+      -18,-.58,4.95, -18,-.58,5.7, 14,-.58,5.7, -18,-.58,4.95, 14,-.58,5.7, 14,-.58,4.95,
+      -18,-.58,5.7, -18,-1.3,5.7, 14,-1.3,5.7, -18,-.58,5.7, 14,-1.3,5.7, 14,-.58,5.7
+    ],
+    normals:[
+      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
+      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1,
+      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
+      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1,
+      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
+      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1
+    ]
+  });
+  const quayMat=createStandardMaterial3D({color:0x9c7b5c,roughness:.88,metallic:.02,side:'double'});
+  const quayMesh=new Mesh3D(quayGeo,quayMat);
+  quayMesh.receiveShadow=true;
+  game.scene.addChild(quayMesh);
+
+  const props:PlayThing3D[]=[];
+  const addProp=(thing:PlayThing3D,x:number,y:number,z:number,rotY=0,scale=1)=>{
+    thing.x=x;thing.y=y;thing.z=z;thing.rotationY=rotY;thing.scale=scale;props.push(thing);return thing;
+  };
+
+  // Double-eave ferry pavilion overhanging the river edge + silk-drying workshop behind
+  addProp(wing.slot3d('dock-house',{width:7.45,height:5.14,depth:4.73,fallback:()=>dockModel.add(game)}),6.4,-.44,2.8,-24,1.02);
+  addProp(wing.slot3d('shed-silk',{width:7.45,height:5.14,depth:4.73,fallback:()=>shedModel.add(game)}),-5.6,0,-5.4,26,.96);
+
+  // Swaying waterfront weeping willows, river firs & golden shoreline reeds
+  const willows=[
+    addProp(wing.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)}),-7.6,0,5.2,18,1.18),
+    addProp(wing.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)}),11.2,0,-.8,-42,1.26)
+  ];
+  addProp(wing.slot3d('tree-fir',{width:2.7,height:5.1,depth:2.7,fallback:()=>firModel.add(game)}),-10.5,0,-3.2,12,1.15);
+  addProp(wing.slot3d('tree-fir',{width:2.7,height:5.1,depth:2.7,fallback:()=>firModel.add(game)}),-8.4,0,-7.6,68,1.32);
+  for(const [rx,rz,rot] of [[-4.8,5.5,15],[-1.9,5.8,-22],[9.8,5.4,35]] as const){
+    addProp(wing.slot3d('reeds-bank',{width:1.3,height:1.64,depth:1.15,fallback:()=>reedClump.add(game)}),rx,waterY+.06,rz,rot,.95);
+  }
+
+  // Hero refined bamboo kite-kart parked on the sunlit right-center quay with unfolded breathing swallow kite!
+  const loadout=session.loadout;
+  const heroKart=createKart(game,wing,loadout.driverId,loadout.vehicleId,loadout.partId,true,true);
+  const rivalDriver=session.data.drivers.find(d=>d.id!==loadout.driverId)?.id??session.data.drivers[1]!.id;
+  const rivalKart=createKart(game,wing,rivalDriver,session.data.vehicles[1]?.id??loadout.vehicleId,session.data.parts[1]?.id??loadout.partId,false,false);
+  rivalKart.pose(3.4,0,-1.2,.72,0,0,0,-10,[0,0,0,0],0,0);
+
+  // Soaring backlit swallow kites high over the dusk river bay
+  const skyKites=['sui','yan','lin','ge','cen'].map((art,i)=>{
+    const k=wing.slot3d('festival-sail-'+art,{width:3.5,height:3.3,depth:.22,fallback:()=>releasedKite(art).add(game)});
+    const bx=-8+i*6.8, by=7.4+(i%3)*2.1, bz=24+(i%2)*8;
+    k.x=bx;k.y=by;k.z=bz;k.scale=.76+(i%3)*.12;
+    props.push(k);
+    return {kite:k,bx,by,bz,phase:i*1.4};
+  });
+
+  let age=0, frame=0;
+  function step(dt:number){
+    age+=dt; frame++;
+    const calm=game.reducedMotion;
+    const breath=calm?.36:.34+.06*Math.sin(age*1.35);
+    // Hero kart sits in the open right-center bay; the left third stays clear for the title scroll card.
+    heroKart.pose(-2.55,0,1.75,2.52,calm?0:Math.sin(age*1.1)*.6,0,breath,16,[.3,.3,.2,.2],age,6);
+
+    if(!calm){
+      willows.forEach((w,i)=>{w.rotationZ=Math.sin(age*1.3+i*1.8)*1.8;});
+      skyKites.forEach(({kite,bx,by,bz,phase})=>{
+        kite.x=bx+Math.sin(age*.65+phase)*.55;
+        kite.y=by+Math.cos(age*.9+phase)*.38;
+        kite.z=bz+Math.sin(age*.45+phase)*.35;
+        kite.node.lookAt(1.2,1.6,-4.5);
+        kite.node.rotateOnAxis([0,0,1],Math.sin(age*1.1+phase)*.11);
+      });
+    } else {
+      skyKites.forEach(({kite})=>kite.node.lookAt(1.2,1.6,-4.5));
+    }
+
+    // Gentle cinematic orbit framing the hero kart on right-center & glowing river bay + mountains behind!
+    const orbit=calm?0:Math.sin(age*.28)*.08 + game.keys.axis().x*.05;
+    const lift=calm?0:Math.cos(age*.22)*.06;
+    const camX=-.9+Math.sin(-.34+orbit)*5.6;
+    const camZ=1.1-Math.cos(-.34+orbit)*5.6;
+    const camY=1.62+lift;
+    const aimX=-.55, aimY=1.05, aimZ=3.1;
+    game.camera.x=camX;game.camera.y=camY;game.camera.z=camZ;game.camera.fov=54;
+    game.camera.lookAt(aimX,aimY,aimZ);
+    game.camera.node.setPosition(camX,camY,camZ);
+    game.camera.node.lookAt(aimX,aimY,aimZ);
+
+    water.update(Math.max(0,dt));
+    if(frame===1||frame%4===0)water.renderReflection(game.app.renderer,game.scene,game.camera.node);
+  }
+  step(0);
+  return {
+    step,
+    dispose(){
+      heroKart.dispose();rivalKart.dispose();
+      for(const p of props)game.remove(p);
+      for(const m of [sky.mesh,quayMesh,water])m.removeFromParent();
+      sky.dispose();quayGeo.dispose();quayMat.dispose();water.dispose();
+    }
+  };
+}
+
 export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:CarState[]){
   game.look({background:0xf6ab49,sky:0xffedce,ground:0x214954,light:.79,
     sun:0xffcc7b,sunIntensity:2.02,sunFrom:[-.86,.33,.32],fog:.0013});
   worldLook(game,{bloom:.19,occlusion:.46,vignette:.055,saturation:1.08,contrast:1.12});
+  enableDuskShadows(game);
   game.camera.node.far=595;
   const landscape=createLandscape(game,course);
   const banks=createBanks(game,wing,course,landscape.height);
@@ -135,7 +324,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     scenery.push({actor,box:{x:actor.x,y:actor.y,z:actor.z,radius:radius*actor.scale,height:height*actor.scale}});
   }
   const gates={'gate-fir':firGate,'gate-lantern':lanternGate,'gate-tile':tileGate,'gate-shuttle':shuttleGate,'gate-cloud':cloudGate};
-  const gate=gates[course.track.gateModel]??gateModel;
+  const gate=gates[course.track.gateModel!]??gateModel;
   for(const f of course.track.gates) {
     const [width,height,depth]=gate.size;
     const arch=wing.slot3d(course.track.gateModel??'gate-sails',{width,height,depth,fallback:()=>gate.add(game)});
@@ -145,7 +334,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   const sites=course.track.theme==='town' ? [...placements,...placements.map(p=>({...p,station:(p.station+.034)%1,offset:p.offset+2.3}))] :
     course.track.theme==='hill'?placements.filter((_,i)=>i%3===0):placements;
   const landmarks=session.data.duskSites.filter(site=>site.track===course.track.id);
-  const buildings={'roof-kiln':roofKiln,'ridge-winch':ridgeWinch,'inlet-beacon':inletBeacon,'shed-silk':shedModel,'dock-house':dockModel};
+  const buildings:Record<string,typeof shedModel>={'roof-kiln':roofKiln,'ridge-winch':ridgeWinch,'inlet-beacon':inletBeacon,'shed-silk':shedModel,'dock-house':dockModel};
   for(const site of landmarks){
     const model=buildings[site.site]??shedModel;
     const [width,height,depth]=model.size;
@@ -206,7 +395,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   const festival:{kite:PlayThing3D;x:number;y:number;z:number;delay:number;rise:number;bank:number}[]=[];
   const finishEye=sampleCourse(course,-7,-10),finishAim=sampleCourse(course,15,0);
   const riseRate=wing.tune('festivalLift',session.tuning.festivalLift);
-  let celebration=0, lakeFraming=0;
+  let celebration=0, lakeFraming=0, worldClock=0;
   const exhaust=session.data.driftTiers.flatMap(row=>[-1,1].map(wheel=>{
     const color=parseInt(row.color.slice(1),16);
     const trail=createTrail3D({width:.23,endWidth:.035,lifetime:.17,color,endColor:color,opacity:1,endOpacity:.17,blending:'normal'});
@@ -215,7 +404,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     return {trail,color,tier:row.tier,wheel};
   }));
   const wakeLine=createSilkWake();
-  // 世界空间的 GPU 粒子留在生成处。近处每辆车有自己的后轴发射器，远车停发。
   const wheelEffects=cars.map((_,i)=>{
     const mist=Array.from({length:4},()=>createGpuParticles3D({count:i===0?14:6,lifetime:[.15,.5],speed:[1.2,4],direction:[0,1,0],spread:1.2,
       shape:'box',extents:[.12,.02,.10],gravity:[0,-5,0],startSize:[.06,.16],startColor:0xc8f1ef,endColor:0x76aabe,endOpacity:0,space:'world'}));
@@ -228,14 +416,12 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   const team=cars.map((c,i)=>createKart(game,wing,c.driverId,c.vehicleId,c.partId,false,i===0));
   const sightRay=new Raycaster3D();
   wing.tag(team[0]!.chassis,{id:'player-kart',label:session.data.vehicles.find(row=>row.id===cars[0].vehicleId)?.[wing.language],role:'player',tunableKeys:['chaseFov','cameraDistance']});
-  // A feathered contact patch keeps the wheels planted on both shadow-capable and low-quality renderers.
   const positions:number[]=[];
   for(let i=0;i<20;i++){
     const a=i*Math.PI/10,b=(i+1)*Math.PI/10;
     positions.push(0,0,0,Math.cos(a)*1.08,0,Math.sin(a)*1.47,Math.cos(b)*1.08,0,Math.sin(b)*1.47);
   }
-  const shadowGeometry=createGeometry3D({positions}),shadowMaterial=createUnlitMaterial3D({color:0x20243a,side:'double',opacity:.24,alphaMode:'blend',depthWrite:false});
-  // A hollow landing sight leaves the timber and its centre marks visible through it.
+  const shadowGeometry=createGeometry3D({positions}),shadowMaterial=createUnlitMaterial3D({color:0x1b2030,side:'double',opacity:.20,alphaMode:'blend',depthWrite:false});
   const sightVertices:number[]=[];
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2,b=(i+1)*Math.PI/2;
@@ -250,35 +436,74 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
   outline.castShadow=false;outline.setScale(1.23,1,1.23);outline.setPosition(0,-.022,0);
   sight.addChild(outline);
   const shadows=team.map(()=>{const mesh=new Mesh3D(shadowGeometry,shadowMaterial);mesh.castShadow=false;game.scene.addChild(mesh);return mesh;});
+
   let packLift=0;
-  let fresh=true, cameraYaw=0, fov=54, sparks=0;
+  let fresh=true, cameraYaw=0, fov=54, sparks=0, camElastic=0;
   const kick=cars.map(()=>0);
+  // Spring-damped chassis roll (lean), squat/dive pitch, longitudinal accel & integrated wheel spin per kart
+  const smoothLean=cars.map(()=>0);
+  const smoothPitch=cars.map(()=>0);
+  const prevSpeed=cars.map(c=>c.speedMps);
+  const smoothAccel=cars.map(()=>0);
+  const wheelSpins=cars.map(()=>[0,0,0,0]);
   let seenRelease=cars[0].feature.driftReleased,lastX=cars[0].x,lastZ=cars[0].z;
   const launched=cars.map(c=>c.feature.lastLaunchLap);
+
   function render(now:CarState[],dt:number,realDt=dt,look=0,landing?:LakeLanding){
+    worldClock+=Math.max(0,realDt);
     const race=session.race,show=raceShowcase(race,game.reducedMotion);
     const lift=race.rampRaisedAtS===undefined?0:clamp((race.elapsedS-race.rampRaisedAtS)/1.15,0,1);
     const deckY=landscape.raiseRamp(game.reducedMotion?Number(race.rampRaisedAtS!==undefined):lift*lift*(3-2*lift));
     for(const {flag,y} of lakeFlags){flag.y=y+deckY;flag.visible=lift>0;}
+    const safeDt=Math.max(0,Math.min(dt,.1));
+    const attitudeAlpha=fresh?1:1-Math.exp(-safeDt*11);
+    const pitchAlpha=fresh?1:1-Math.exp(-safeDt*9.5);
+
     now.forEach((c,i)=>{
       const f=c.feature;
-      if(f.gliding&&launched[i]!==f.lastLaunchLap)wing.act(team[i].driver,'jump');
+      if(f.gliding&&launched[i]!==f.lastLaunchLap)wing.act(team[i]!.driver,'jump');
       launched[i]=f.lastLaunchLap;
       const road=f?sampleRoute(course,f,c.stationM):sampleCourse(course,c.stationM);
-      // Sample on the same board as the tyres; a look-ahead across the lip would point the nose at the water.
       const behindLip=layout.ramp-(c.stationM%course.lengthM);
       const step=f.lake&&behindLip>=0&&behindLip<.85?-.8:.8;
       const ahead=sampleRoute(course,f,c.stationM+step,c.offsetM);
       const groundHere=sampleRoute(course,f,c.stationM,c.offsetM);
       const slope=Math.atan2((ahead.y-groundHere.y)*Math.sign(step),Math.max(.1,Math.hypot(ahead.x-groundHere.x,ahead.z-groundHere.z)))*DEG;
       const compression=c.wheels.reduce((v,w)=>v+w.compression,0)/Math.max(1,c.wheels.length);
-      const lean=f?.chargeS>0 ? Math.sign(c.steer)*Math.min(9,3+6*Math.abs(c.steer)):c.steer*clamp(c.speedMps*.16,0,4.3);
+
+      // Measure longitudinal acceleration for Squat (launch/boost nose-up) & Dive (heavy brake nose-down)
+      const rawAcc=safeDt>1e-4?clamp((c.speedMps-prevSpeed[i]!)/safeDt,-24,24):0;
+      prevSpeed[i]=c.speedMps;
+      smoothAccel[i]!+=(rawAcc-smoothAccel[i]!)*(fresh?1:1-Math.exp(-safeDt*7.5));
+
+      // Smooth damped roll (lean) — eliminates 1-frame 9-degree snap on drift entry/exit!
+      const driftDir=f?.chargeS>0?(f.driftSide||Math.sign(c.steer)):0;
+      const targetLean=driftDir
+        ? driftDir*(4.2+3.8*Math.abs(c.steer))
+        : c.steer*clamp(Math.abs(c.speedMps)*.20,0,4.8);
+      smoothLean[i]!+=(targetLean-smoothLean[i]!)*attitudeAlpha;
+
+      const squatDive=f.gliding?0:clamp(-smoothAccel[i]!*.22,-2.6,3.2);
+      const rules=session.data.raceRules[0];
+      const targetPitch=f.gliding
+        ? -Math.atan2(rules.glideKick-rules.glideGravity*f.airS,Math.max(1,Math.abs(c.speedMps)))*DEG
+        : -slope+squatDive;
+      smoothPitch[i]!+=(targetPitch-smoothPitch[i]!)*pitchAlpha;
+
+      // Four-wheel true angular spin: use suspension physics spins when live, else integrate wheel speed!
+      const spins=wheelSpins[i]!;
+      if(c.suspension && Array.isArray(c.suspension.spins) && c.suspension.spins.length===4){
+        for(let w=0;w<4;w++)spins[w]=-c.suspension.spins[w]!;
+      }else{
+        const dFront=(c.speedMps/.32)*safeDt, dRear=(c.speedMps/.365)*safeDt;
+        spins[0]+=dFront;spins[1]+=dFront;spins[2]+=dRear;spins[3]+=dRear;
+      }
+
       const bounce=Math.sin(kick[i]!*39)*kick[i]!*.13;
       const y=Math.max(road.y-.05,c.y)+(0.06-compression)*.45+bounce;
       const spin=session.race.items?.seats[i]?.spinS??0;
-      const rules=session.data.raceRules[0];
-      const fx=wheelEffects[i],near=Math.hypot(c.x-now[0].x,c.z-now[0].z)<34;
-      const ground=near&&!f.gliding&&c.speedMps>3&&c.wheels.some(w=>w.grounded);
+      const fx=wheelEffects[i]!,near=Math.hypot(c.x-now[0]!.x,c.z-now[0]!.z)<34;
+      const ground=near&&!f.gliding&&Math.abs(c.speedMps)>3&&c.wheels.some(w=>w.grounded);
       const wake=near&&f.gliding&&f.lake&&f.airS>rules.glideKick/rules.glideGravity&&
         c.y-lakeLevelY<3.2&&landscape.height(-c.x,c.z)<lakeLevelY;
       function emit(emitter:typeof fx.dust,active:boolean,x:number,y:number,z:number){
@@ -293,17 +518,29 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       fx.mist.forEach((plume,index)=>{
         if(!ground&&!wake){plume.visible=false;return;}
         const foot=tyreFootprint(index,rules.wheelbase,c.yaw-road.yaw);
-        const wet=ground&&!f.lake&&c.wheels[index].grounded&&
+        const wet=ground&&!f.lake&&c.wheels[index]!.grounded&&
           wetSurface(course,c.stationM+foot.along,c.offsetM+foot.across,f.branch);
         const x=c.x+foot.along*road.tx+foot.across*road.rx,z=c.z+foot.along*road.tz+foot.across*road.rz;
         emit(plume,wet||wake&&index>=2,-x,wake?lakeLevelY+.07:c.y+.10,z);
       });
-      const pitch=f.gliding?-Math.atan2(rules.glideKick-rules.glideGravity*f.airS,Math.max(1,c.speedMps))*DEG:-slope;
-      team[i]!.pose(-c.x,f.gliding?c.y:y,c.z,-c.yaw+(spin>0?spin/rules.itemSpinS*2*Math.PI:0),lean+kick[i]!*Math.sin(kick[i]!*33)*6,pitch,f.wingOpen,-c.steer*c.turn);
+      team[i]!.pose(
+        -c.x,
+        f.gliding?c.y:y,
+        c.z,
+        -c.yaw+(spin>0?spin/rules.itemSpinS*2*Math.PI:0),
+        smoothLean[i]!+kick[i]!*Math.sin(kick[i]!*33)*5,
+        smoothPitch[i]!,
+        f.wingOpen,
+        -c.steer*c.turn,
+        spins,
+        worldClock+i*1.3,
+        Math.abs(c.speedMps)
+      );
       const shade=shadows[i]!;shade.visible=!(f.gliding&&f.lake);shade.setPosition(-c.x,road.y+.055,c.z);shade.setRotation(-slope/DEG,-c.yaw,0);
       kick[i]=Math.max(0,kick[i]!-dt*2.4);
     });
-    const c=now[0]!,speed=clamp(c.speedMps/c.top,0,1.15);
+
+    const c=now[0]!,speed=clamp(Math.abs(c.speedMps)/c.top,0,1.15);
     const full=show.speedLines, flying=!!c.feature?.gliding;
     obstacles.forEach((o,i)=>{
       const broken=session.race.brokenObstacles.includes(layout.obstacles[i]!.id);
@@ -340,8 +577,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       const rim=wheel*(.76+.16*(tier-1));
       const x=-c.x-sy*1.39+cy*rim,z=c.z-cy*1.39-sy*rim,y=c.y+.29+.043*tier;
       if(full){
-        // Feed the entire fan even on the ignition frame or a batched autoplay frame.
-        // Keep the three inks separate as they fan out from each tyre.
         trail.clear();trail.width=.29;trail.endWidth=.095;trail.endOpacity=.52;
         const length=3.45+.36*tier;
         for(let j=9;j>=0;j--){
@@ -373,14 +608,13 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         const lift=1-Math.exp(-age*riseRate);
         kite.y=y-rise*(1-lift)+.12*Math.sin(age*1.4+i);
         kite.x=x+.14*Math.sin(i+age*.8);kite.z=z+.11*Math.sin(age+i*.9);
-        // A released sail hangs from its line and rolls in its own plane. Aim the printed face at the finish bank.
         kite.node.lookAt(-finishEye.x,finishEye.y+4,finishEye.z);
         kite.node.rotateOnAxis([0,1,0],.055*Math.sin(age*.93+i));
         kite.node.rotateOnAxis([0,0,1],(bank+(1-lift)*9+3*Math.sin(i+age))/DEG);
       });
     }
-    const a=fresh?1:1-Math.exp(-Math.max(0,dt)*10);
-    // 从临水侧后方追拍。瞄点沿实际着陆木台插值，给横向修正和水中倒影同时留白。
+
+    const a=fresh?1:1-Math.exp(-Math.max(0,dt)*8.5);
     const lakeShot=show.finalLake;
     const local=((c.stationM%course.lengthM)+course.lengthM)%course.lengthM;
     const approachingLake=c.finishMs===null && c.completedLaps===session.race.lapGoal-1 && local<layout.ramp;
@@ -388,40 +622,53 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const framing=!show.lakeCamera?0:approachingLake?approach:lakeShot&&(flying||c.feature.lastLaunchLap!==c.completedLaps)?1:0;
     lakeFraming+=(framing-lakeFraming)*(fresh?1:1-Math.exp(-Math.max(0,dt)*5.5));
     const descent=clamp((c.feature.airS-.9)/.75,0,1);
-    // Anchor the orbit to the two banks so the curved landing boards never swing it back into the road.
     const others=now.slice(1),warning=!!race.items?.seats[0]?.warnings?.length;
     const desiredLift=packClearance(c,others,warning);
-    packLift+=(desiredLift-packLift)*(fresh||skipped?1:1-Math.exp(-dt*(desiredLift>packLift?(warning?14:7):2.5)));
+    packLift+=(desiredLift-packLift)*(fresh||skipped?1:1-Math.exp(-dt*(desiredLift>packLift?(warning?12:6):2.5)));
     const crowded=packLift*(1-lakeFraming);
-    const route=sampleRoute(course,c.feature,c.stationM+2);
-    const chaseHeading=-c.yaw+angleDelta(-route.yaw,-c.yaw)*crowded*.60;
+
+    // Camera horizontal azimuth tracks the kart's ACTUAL velocity vector so drift slip angles shine without whip!
+    const route=sampleRoute(course,c.feature,c.stationM+3);
+    const wxVel=Math.sin(-c.yaw)*c.speedMps-Math.cos(-c.yaw)*c.sideSpeed;
+    const wzVel=Math.cos(-c.yaw)*c.speedMps+Math.sin(-c.yaw)*c.sideSpeed;
+    const velBlend=clamp((c.speedMps-2.2)/4.5,0,1);
+    const velHeading=c.speedMps>2.2?Math.atan2(wxVel,wzVel):-c.yaw;
+    const baseHeading=-c.yaw+angleDelta(velHeading,-c.yaw)*velBlend*.82;
+    const chaseHeading=baseHeading+angleDelta(-route.yaw,baseHeading)*(crowded*.38+.14*velBlend);
     const heading=chaseHeading+angleDelta(pierYaw,chaseHeading)*lakeFraming;
     cameraYaw+=angleDelta(heading+look*(game.reducedMotion?.35:.78),cameraYaw)*(skipped?1:a);
-    // Stay behind the pilot but clear the ramp edge so its boards do not mask the moving reflection.
+
+    // Elastic camera pull-back under acceleration/boost & slight push-in under heavy braking
+    const targetElastic=game.reducedMotion?0:clamp(smoothAccel[0]!*.048,-.42,.56)+(releasing?.32:0);
+    camElastic+=(targetElastic-camElastic)*(fresh?1:1-Math.exp(-safeDt*6.5));
+
     const lipReveal=clamp((local-layout.ramp+9)/9,0,1);
     const shoreArm=-(6.4+8*lipReveal)*lakeFraming;
     const pastPier=Math.max(0,(c.x-deckNose.x)*deckNose.tx+(c.z-deckNose.z)*deckNose.tz);
-    const distance=wing.tune('cameraDistance',session.tuning.cameraDistance)+(game.reducedMotion?0:.69*speed+(full?1.05:flying?1.1:0))+(3.5+pastPier*.22)*lakeFraming+2.35*crowded;
+    const distance=wing.tune('cameraDistance',session.tuning.cameraDistance)+camElastic+(game.reducedMotion?0:.48*speed+(full?.72:flying?.85:0))+(3.5+pastPier*.22)*lakeFraming+.95*crowded;
     const sx=Math.sin(cameraYaw),cz=Math.cos(cameraYaw);
     const eyeX=-c.x-sx*distance+cz*shoreArm;
     const eyeZ=c.z-cz*distance-sx*shoreArm;
-    const chaseY=c.y+3.48+.60*speed+4.25*packLift;
+    // Low-slung high-speed chase camera at c.y + 1.82m (packLift capped <= 0.85m!)
+    const chaseY=c.y+1.82+.24*speed+.82*packLift;
     const eyeY=chaseY*(1-lakeFraming)+(c.y+7.4-.6*descent)*lakeFraming;
-    // Follow the live chassis through each batched replay step. Damp the orbit above,
-    // not the player's world position: the two can advance tens of metres in one update.
+
     const follow=skipped?1:lakeFraming+a*(1-lakeFraming);
     if(!fresh){game.camera.x+=moveX;game.camera.z+=moveZ;}
     game.camera.x+=(eyeX-game.camera.x)*follow;game.camera.y+=(eyeY-game.camera.y)*follow;game.camera.z+=(eyeZ-game.camera.z)*follow;
-    // Lift the boom above a rising bank, including the ground between the eye and the cockpit.
     for(let i=1;i<=6;i++){
       const t=i/6,x=-c.x+(game.camera.x+c.x)*t,z=c.z+(game.camera.z-c.z)*t;
-      const floor=landscape.height(x,z)+.45;
-      game.camera.y=Math.max(game.camera.y,c.y+1.25+(floor-c.y-1.25)/t);
+      const floor=landscape.height(x,z)+.42;
+      game.camera.y=Math.max(game.camera.y,c.y+1.12+(floor-c.y-1.12)/t);
     }
-    const targetFov=wing.tune('chaseFov',session.tuning.chaseFov)+(game.reducedMotion?0:19*clamp(c.speedMps/34,0,1)+(full?10:flying?6:0));
+
+    // Clamp max sprint FOV <= 72 degrees to eliminate fisheye distortion!
+    const rawFov=wing.tune('chaseFov',session.tuning.chaseFov)+(game.reducedMotion?0:10.5*clamp(Math.abs(c.speedMps)/33,0,1)+(full?5.2:releasing?3.2:flying?4:0));
+    const targetFov=clamp(rawFov,48,72);
     const framedFov=targetFov+(68-targetFov)*lakeFraming;
     fov+=(framedFov-fov)*a;
-    const aimDistance=4.25+speed-2.6*lakeFraming-1.10*crowded;
+
+    const aimDistance=5.2+1.25*speed-2.6*lakeFraming-.75*crowded;
     const pier=sampleLake(course,layout.landingStart+1.5,clamp(c.offsetM,-2.7,2.7));
     const land=landing?.kind==='deck'?landing:pier;
     const onLip=local<=layout.ramp+session.data.raceRules[0].wheelbase &&
@@ -434,10 +681,9 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     const deckMix=lakeFraming*Math.min(.40,5/Math.max(1,Math.hypot(c.x-land.x,c.z-land.z)));
     let aimX=(-c.x+sx*aimDistance)*(1-deckMix)-land.x*deckMix;
     const mirrorFraming=lakeFraming*lipReveal;
-    let aimY=c.y+1.02-clamp((c.y+.57-lakeLevelY)*.58,0,3.4)*mirrorFraming;
+    let aimY=c.y+1.16-clamp((c.y+.57-lakeLevelY)*.58,0,3.4)*mirrorFraming;
     let aimZ=(c.z+cz*aimDistance)*(1-deckMix)+land.z*deckMix;
-    const pilot={x:-c.x,y:c.y+1.4+c.feature.wingOpen*.45,z:c.z};
-    // Use the nearer rear corner on turns. Keep the existing lake and finish shots.
+    const pilot={x:-c.x,y:c.y+1.35+c.feature.wingOpen*.45,z:c.z};
     if (c.finishMs === null && lakeFraming < 1) {
       const eye = game.camera;
       const rearX = pilot.x + Math.sin(c.yaw) * 1.54;
@@ -454,8 +700,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       const pair=framePair(game.camera,pilot,nosePoint);
       aimX+=(pair.x-aimX)*lakeFraming;aimY+=(pair.y-aimY)*lakeFraming;aimZ+=(pair.z-aimZ)*lakeFraming;
       if(flying){
-        // Keep the reflected kite above the bottom driving controls on high ridge launches.
-        // Hold the bearing on the pier and reserve headroom for the real sail.
         const eye=game.camera,range=Math.max(.1,Math.hypot(pilot.x-eye.x,pilot.z-eye.z));
         const pitchTo=(height:number)=>Math.atan2(height-eye.y,range);
         const aimRange=Math.max(.1,Math.hypot(aimX-eye.x,aimZ-eye.z));
@@ -467,7 +711,6 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     }
     game.camera.fov=fov;
     if(festival.length){
-      // After the headline clears, hand the camera back to the kart coasting into its bay.
       const t=clamp((celebration-session.data.raceRules[0].finishShotS)/1.2,0,1),follow=game.reducedMotion?0:t*t*(3-2*t),fixed=1-follow;
       game.camera.x=-finishEye.x*fixed+eyeX*follow;
       game.camera.y=(finishEye.y+4)*fixed+eyeY*follow;
@@ -476,23 +719,20 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       aimX=-finishAim.x*fixed+aimX*follow;aimY=(finishAim.y+6)*fixed+aimY*follow;aimZ=finishAim.z*fixed+aimZ*follow;
     }
     game.camera.lookAt(aimX,aimY,aimZ);
-    const line=sampleRoute(course,c.feature,c.stationM+Math.max(10,c.speedMps*.7),c.offsetM*.30);
+    const line=sampleRoute(course,c.feature,c.stationM+Math.max(10,Math.abs(c.speedMps)*.7),c.offsetM*.30);
     const targets=[pilot,lakeShot?nosePoint:{x:-line.x,y:line.y+.85,z:line.z}];
     for(const {actor,box} of scenery)actor.visible=!targets.some(p=>obscures(game.camera,p,box));
-    banks.clearView(game.camera,targets);
-    // PlayCamera applies its target at the end of the stage update. Synchronise the
-    // native camera before Water3D draws this frame's racers into its planar target.
+    banks.clearView(game.camera,targets,realDt,{x:-c.x,z:c.z});
     game.camera.node.setPosition(game.camera.x,game.camera.y,game.camera.z);
     game.camera.node.lookAt(aimX,aimY,aimZ);
     game.app.renderer.postProcess.bloomIntensity=roadBloom*(1-lakeFraming);
-    // The mirror sees the whole pack, even when a kart crosses the main camera's near field.
-    for(let i=1;i<now.length;i++)team[i].showSolid();
+    for(let i=1;i<now.length;i++)team[i]!.showSolid();
     const showSight=sight.visible;
     sight.visible=false;
     landscape.update(Math.max(0,dt),lakeFraming);
     sight.visible=showSight;
     if(!festival.length){
-      const actor=team[0],wingTip=actor.open.visible?actor.open:actor.kite;
+      const actor=team[0]!,wingTip=actor.open.visible?actor.open:actor.kite;
       const protectedPoints=[pilot,...actor.rearTargets(),
         {x:actor.livery.x,y:actor.livery.y+.19,z:actor.livery.z},
         {x:wingTip.x,y:wingTip.y+.64,z:wingTip.z}];
@@ -510,23 +750,22 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         }
       }
       for(let i=1;i<now.length;i++){
-        const other=now[i];
+        const other=now[i]!;
         const envelope={x:-other.x,y:other.y-.20,z:other.z,radius:1.95+other.feature.wingOpen,height:3+other.feature.wingOpen};
         const nearRays=protectedPoints.filter(point=>obscures(game.camera,point,envelope,.1));
-        if(nearRays.length)team[i].yieldSight(game.camera,nearRays,sightRay);
+        if(nearRays.length)team[i]!.yieldSight(game.camera,nearRays,sightRay);
         const roadRays=lanePoints.filter(point=>obscures(game.camera,point,envelope,.1));
-        if(roadRays.length)team[i].yieldSight(game.camera,roadRays,sightRay,true);
+        if(roadRays.length)team[i]!.yieldSight(game.camera,roadRays,sightRay,true);
       }
     }
     fresh=false;
   }
   render(cars,0);
-  return {render,get showingFinish(){return festival.length>0&&celebration<session.data.raceRules[0].finishShotS;},cast(index:number){wing.act(team[index].driver,'attack');},
+  return {render,get showingFinish(){return festival.length>0&&celebration<session.data.raceRules[0].finishShotS;},cast(index:number){wing.act(team[index]!.driver,'attack');},
     hit(index:number){if(!team[index])return;kick[index]=1;wing.act(team[index]!.driver,'hit');},
     finish(index:number){
       if(team[index])wing.act(team[index]!.driver,'cheer');
       if(festival.length||!raceShowcase(session.race,game.reducedMotion).festival)return;
-      // Two banks send a flight of paper over the road; leave a window in the middle for the finish banner.
       const axisX=finishEye.x-finishAim.x,axisZ=finishAim.z-finishEye.z;
       const span=Math.hypot(axisX,axisZ),fx=axisX/span,fz=axisZ/span;
       const skyline=(finishAim.y+2-finishEye.y)/span;

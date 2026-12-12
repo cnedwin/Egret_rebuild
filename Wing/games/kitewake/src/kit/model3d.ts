@@ -1042,14 +1042,16 @@ interface Shading {
 }
 
 const UNSHADED: Shading = { shade: 0, foot: 0, height: 1 };
+const CREASE_COS = Math.cos((46.5 * Math.PI) / 180);
 
-/** One mesh's arrays from parts: corners, flat normals and colours, each corner darker the nearer the foot. */
+/** One mesh's arrays from parts: corners, crease-smoothed normals and colours, each corner darker the nearer the foot. */
 function arrays(
   parts: readonly PartData[],
   shading: Shading = UNSHADED
 ): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
   const total = parts.reduce((sum, part) => sum + part.points.length, 0);
   const positions = new Float32Array(total);
+  const faceNormals = new Float32Array(total);
   const normals = new Float32Array(total);
   const colors = new Float32Array(total);
   const lit = (y: number): number => {
@@ -1060,6 +1062,7 @@ function arrays(
   for (const part of parts) {
     const rgb = linear(part.color);
     const p = part.points;
+    const buckets = new Map<string, number[]>();
     for (let i = 0; i < p.length; i += 9) {
       const ux = p[i + 3]! - p[i]!;
       const uy = p[i + 4]! - p[i + 1]!;
@@ -1074,16 +1077,50 @@ function arrays(
       [nx, ny, nz] = [nx / l, ny / l, nz / l];
       for (let corner = 0; corner < 3; corner++) {
         const o = at + i + corner * 3;
-        positions[o] = p[i + corner * 3]!;
-        positions[o + 1] = p[i + corner * 3 + 1]!;
-        positions[o + 2] = p[i + corner * 3 + 2]!;
-        normals[o] = nx;
-        normals[o + 1] = ny;
-        normals[o + 2] = nz;
-        const light = lit(p[i + corner * 3 + 1]!);
+        const px = p[i + corner * 3]!;
+        const py = p[i + corner * 3 + 1]!;
+        const pz = p[i + corner * 3 + 2]!;
+        positions[o] = px;
+        positions[o + 1] = py;
+        positions[o + 2] = pz;
+        faceNormals[o] = nx;
+        faceNormals[o + 1] = ny;
+        faceNormals[o + 2] = nz;
+        const key = `${Math.round(px * 1e4)},${Math.round(py * 1e4)},${Math.round(pz * 1e4)}`;
+        const list = buckets.get(key);
+        if (list) list.push(o);
+        else buckets.set(key, [o]);
+        const light = lit(py);
         colors[o] = rgb[0] * light;
         colors[o + 1] = rgb[1] * light;
         colors[o + 2] = rgb[2] * light;
+      }
+    }
+    for (const list of buckets.values()) {
+      for (let a = 0; a < list.length; a++) {
+        const oa = list[a]!;
+        const ax = faceNormals[oa]!;
+        const ay = faceNormals[oa + 1]!;
+        const az = faceNormals[oa + 2]!;
+        let sx = ax;
+        let sy = ay;
+        let sz = az;
+        for (let b = 0; b < list.length; b++) {
+          if (a === b) continue;
+          const ob = list[b]!;
+          const bx = faceNormals[ob]!;
+          const by = faceNormals[ob + 1]!;
+          const bz = faceNormals[ob + 2]!;
+          if (ax * bx + ay * by + az * bz >= CREASE_COS) {
+            sx += bx;
+            sy += by;
+            sz += bz;
+          }
+        }
+        const sl = Math.hypot(sx, sy, sz) || 1;
+        normals[oa] = sx / sl;
+        normals[oa + 1] = sy / sl;
+        normals[oa + 2] = sz / sl;
       }
     }
     at += p.length;

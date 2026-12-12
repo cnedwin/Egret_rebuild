@@ -1003,8 +1003,9 @@ class ModelBuilder {
   tube(points: readonly Vec3[], radius: number, color: number, sides = 5): ModelPiece {
     if (!Array.isArray(points) || points.length < 2) fail('a tube needs two points or more');
     const pieces: ModelPiece[] = [];
+    const jointDetail = sides >= 8 ? 1 : 0;
     for (let i = 0; i + 1 < points.length; i++) pieces.push(this.limb(points[i]!, points[i + 1]!, radius, color, { sides }));
-    for (let i = 1; i + 1 < points.length; i++) pieces.push(this.ball(radius, color, 0).at(...points[i]!));
+    for (let i = 1; i + 1 < points.length; i++) pieces.push(this.ball(radius, color, jointDetail).at(...points[i]!));
     return this.group(...pieces).name('tube');
   }
 
@@ -1089,14 +1090,101 @@ interface Shading {
 
 const UNSHADED: Shading = { shade: 0, foot: 0, height: 1 };
 
-/** One mesh's arrays from parts: corners, flat normals and colours, each corner darker the nearer the foot. */
+/**
+ * Area-weighted smooth vertex normals across shared positions whose face normals meet within a ~47° crease angle
+ * (`cos(47°) ≈ 0.682`). Preserves crisp hard architectural edges while making octagons, spheres, lathes, frustums and
+ * curved hulls catch smooth specular highlights.
+ */
+function smoothNormals(positions: ArrayLike<number>, creaseCos = 0.682): Float32Array {
+  const vertexCount = Math.floor(positions.length / 3);
+  const triCount = Math.floor(vertexCount / 3);
+  const normals = new Float32Array(positions.length);
+  const wx = new Float32Array(triCount);
+  const wy = new Float32Array(triCount);
+  const wz = new Float32Array(triCount);
+  const ux = new Float32Array(triCount);
+  const uy = new Float32Array(triCount);
+  const uz = new Float32Array(triCount);
+  const buckets = new Map<string, number[]>();
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 9;
+    const ax = positions[i + 3]! - positions[i]!;
+    const ay = positions[i + 4]! - positions[i + 1]!;
+    const az = positions[i + 5]! - positions[i + 2]!;
+    const bx = positions[i + 6]! - positions[i]!;
+    const by = positions[i + 7]! - positions[i + 1]!;
+    const bz = positions[i + 8]! - positions[i + 2]!;
+    const cx = ay * bz - az * by;
+    const cy = az * bx - ax * bz;
+    const cz = ax * by - ay * bx;
+    const len = Math.hypot(cx, cy, cz);
+    wx[t] = cx;
+    wy[t] = cy;
+    wz[t] = cz;
+    if (len > 1e-12) {
+      ux[t] = cx / len;
+      uy[t] = cy / len;
+      uz[t] = cz / len;
+    } else {
+      uy[t] = 1;
+    }
+    for (let c = 0; c < 3; c++) {
+      const v = t * 3 + c;
+      const o = v * 3;
+      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(v);
+      else buckets.set(key, [v]);
+    }
+  }
+  for (let t = 0; t < triCount; t++) {
+    const nx0 = ux[t]!;
+    const ny0 = uy[t]!;
+    const nz0 = uz[t]!;
+    for (let c = 0; c < 3; c++) {
+      const v = t * 3 + c;
+      const o = v * 3;
+      const key = `${Math.round(positions[o]! * 1e4)},${Math.round(positions[o + 1]! * 1e4)},${Math.round(positions[o + 2]! * 1e4)}`;
+      const bucket = buckets.get(key);
+      if (!bucket || bucket.length <= 1) {
+        normals[o] = nx0;
+        normals[o + 1] = ny0;
+        normals[o + 2] = nz0;
+        continue;
+      }
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      for (let k = 0; k < bucket.length; k++) {
+        const t1 = (bucket[k]! / 3) | 0;
+        if (t1 === t || nx0 * ux[t1]! + ny0 * uy[t1]! + nz0 * uz[t1]! >= creaseCos) {
+          sx += wx[t1]!;
+          sy += wy[t1]!;
+          sz += wz[t1]!;
+        }
+      }
+      const sl = Math.hypot(sx, sy, sz);
+      if (sl > 1e-12) {
+        normals[o] = sx / sl;
+        normals[o + 1] = sy / sl;
+        normals[o + 2] = sz / sl;
+      } else {
+        normals[o] = nx0;
+        normals[o + 1] = ny0;
+        normals[o + 2] = nz0;
+      }
+    }
+  }
+  return normals;
+}
+
+/** One mesh's arrays from parts: corners, crease-smoothed normals and colours, each corner darker the nearer the foot. */
 function arrays(
   parts: readonly PartData[],
   shading: Shading = UNSHADED
 ): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
   const total = parts.reduce((sum, part) => sum + part.points.length, 0);
   const positions = new Float32Array(total);
-  const normals = new Float32Array(total);
   const colors = new Float32Array(total);
   const lit = (y: number): number => {
     const up = Math.max(0, Math.min(1, (y - shading.foot) / shading.height));
@@ -1106,35 +1194,19 @@ function arrays(
   for (const part of parts) {
     const rgb = linear(part.color);
     const p = part.points;
-    for (let i = 0; i < p.length; i += 9) {
-      const ux = p[i + 3]! - p[i]!;
-      const uy = p[i + 4]! - p[i + 1]!;
-      const uz = p[i + 5]! - p[i + 2]!;
-      const vx = p[i + 6]! - p[i]!;
-      const vy = p[i + 7]! - p[i + 1]!;
-      const vz = p[i + 8]! - p[i + 2]!;
-      let nx = uy * vz - uz * vy;
-      let ny = uz * vx - ux * vz;
-      let nz = ux * vy - uy * vx;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      [nx, ny, nz] = [nx / l, ny / l, nz / l];
-      for (let corner = 0; corner < 3; corner++) {
-        const o = at + i + corner * 3;
-        positions[o] = p[i + corner * 3]!;
-        positions[o + 1] = p[i + corner * 3 + 1]!;
-        positions[o + 2] = p[i + corner * 3 + 2]!;
-        normals[o] = nx;
-        normals[o + 1] = ny;
-        normals[o + 2] = nz;
-        const light = lit(p[i + corner * 3 + 1]!);
-        colors[o] = rgb[0] * light;
-        colors[o + 1] = rgb[1] * light;
-        colors[o + 2] = rgb[2] * light;
-      }
+    for (let i = 0; i < p.length; i += 3) {
+      const o = at + i;
+      positions[o] = p[i]!;
+      positions[o + 1] = p[i + 1]!;
+      positions[o + 2] = p[i + 2]!;
+      const light = lit(p[i + 1]!);
+      colors[o] = rgb[0] * light;
+      colors[o + 1] = rgb[1] * light;
+      colors[o + 2] = rgb[2] * light;
     }
     at += p.length;
   }
-  return { positions, normals, colors };
+  return { positions, normals: smoothNormals(positions), colors };
 }
 
 /** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
@@ -1830,7 +1902,7 @@ function worldLook(game: Play3DGame, look: WorldLook): void {
   if (contrast !== undefined) post.contrast = contrast;
 }
 
-return { ModelPiece, ModelBuilder, ModelKind, defineModel, worldLook };
+return { ModelPiece, ModelBuilder, ModelKind, defineModel, worldLook, smoothNormals };
 })();
 
 /** A part of a model, or several parts moved as one. */
@@ -1846,3 +1918,5 @@ export type ModelKind = InstanceType<typeof MODEL3D_KIT.ModelKind>;
 export const defineModel = MODEL3D_KIT.defineModel;
 /** Draws the world with a look taken from the style picture: see the top of this file. */
 export const worldLook = MODEL3D_KIT.worldLook;
+/** Computes crease-angle area-weighted smooth vertex normals for triangle position arrays. */
+export const smoothNormals = MODEL3D_KIT.smoothNormals;

@@ -1682,9 +1682,9 @@ test('a programmatic layout can be changed live and scripted touch follows the r
       [0, 38]
     ]);
     assert.deepEqual(state.layoutObservation.trace, [
-      [1, 10, 7, true],
+      [1, 200, 7, true],
       [2, 10, 7, true],
-      [3, 10, 7, true]
+      [3, 200, 7, true]
     ]);
     board.advance();
     assert.deepEqual(state.layoutObservation.tiles, [

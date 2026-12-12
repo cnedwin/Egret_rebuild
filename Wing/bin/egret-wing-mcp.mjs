@@ -4,15 +4,36 @@
  * Stdio MCP entrypoint for external Claude Code / Codex / WorkBuddy clients.
  */
 import readline from 'node:readline';
-import { engineVersions } from '../server/engine-versions.mjs';
-import { prepareWechat, prepareDouyin } from '../server/weapp-delivery.mjs';
 import path from 'node:path';
-import { ROOT_DIR } from '../server/index.mjs';
-import { WorkspaceManager } from '../server/workspace-manager.mjs';
-import { MemoryEngine } from '../server/memory-engine.mjs';
-import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
-import { AgentOrchestrator } from '../server/agent-orchestrator.mjs';
-import { createMcpDispatcher } from '../server/mcp-server.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveBootWingRoot } from '../server/desktop-runtime.mjs';
+
+const BASE_ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (!process.env.EGRET_WING_BASE_DIR) {
+  process.env.EGRET_WING_BASE_DIR = BASE_ROOT_DIR;
+}
+const { activeRootDir } = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
+const importFromActive = rel => import(pathToFileURL(path.join(activeRootDir, 'server', rel)).href);
+
+const [
+  { engineVersions },
+  { prepareWechat, prepareDouyin },
+  { ROOT_DIR },
+  { WorkspaceManager },
+  { MemoryEngine },
+  { MultimodalByokHub },
+  { AgentOrchestrator },
+  { createMcpDispatcher }
+] = await Promise.all([
+  importFromActive('engine-versions.mjs'),
+  importFromActive('weapp-delivery.mjs'),
+  importFromActive('index.mjs'),
+  importFromActive('workspace-manager.mjs'),
+  importFromActive('memory-engine.mjs'),
+  importFromActive('multimodal-byok.mjs'),
+  importFromActive('agent-orchestrator.mjs'),
+  importFromActive('mcp-server.mjs')
+]);
 
 const gamesRoot = path.join(ROOT_DIR, 'games');
 const workspace = new WorkspaceManager({ templatesRoot: gamesRoot });

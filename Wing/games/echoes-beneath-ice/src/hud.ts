@@ -25,9 +25,11 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     root.touchChildren = false;
     const sprite = (parent: Sprite) => game.sprite(undefined, parent);
     const boss = sprite(root), tell = sprite(root);
-    function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false) {
-        return game.text(text, { x, y, size: Math.max(23, size), color, bold, align, baseline: 'middle', layer: parent,
+    function words(parent: Sprite, text: string, x: number, y: number, size: number, color: number, align: 'left' | 'center' | 'right' = 'left', bold = false, compactOnly = false) {
+        const label = game.text(text, { x, y, size: Math.max(17, size), color, bold, align, baseline: 'middle', layer: parent,
             locale: wing.language, retainLastText: true, fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif' });
+        if (!compactOnly && !controls.compactLayout) label.size = Math.max(14, size);
+        return label;
     }
     function rect(parent: Sprite, x: number, y: number, w: number, h: number, color: number, alpha = 1) {
         const r = game.rect(x + w / 2, y + h / 2, w, h, color, parent);
@@ -35,11 +37,11 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         return r;
     }
     function plate(parent: Sprite, w: number, h: number) {
-        parent.graphics.beginFill(hudInk, .89).moveTo(0, 7).lineTo(7, 0).lineTo(w - 3, 0)
+        parent.graphics.beginFill(hudInk, .80).moveTo(0, 7).lineTo(7, 0).lineTo(w - 3, 0)
             .lineTo(w, 3).lineTo(w, h - 7).lineTo(w - 7, h).lineTo(0, h).lineTo(0, 7).endFill()
-            .lineStyle(1, 0xbf9f72, .88).moveTo(5, h - 1).lineTo(w - 8, h - 1).lineTo(w - 1, h - 8)
-            .lineStyle(2, hudCopper, .85).moveTo(1, 21).lineTo(1, 8).lineTo(8, 1).lineTo(39, 1)
-            .lineStyle(1, ice, .53).moveTo(42, 1).lineTo(w-10, 1)
+            .lineStyle(1, 0xbf9f72, .72).moveTo(5, h - 1).lineTo(w - 8, h - 1).lineTo(w - 1, h - 8)
+            .lineStyle(1.6, hudCopper, .82).moveTo(1, 20).lineTo(1, 8).lineTo(8, 1).lineTo(38, 1)
+            .lineStyle(1, ice, .45).moveTo(41, 1).lineTo(w-10, 1)
             .moveTo(w-8, 4).lineTo(w-4, 8).lineTo(w-8, 12).lineTo(w-12, 8).lineTo(w-8, 4);
     }
     function meter(parent: Sprite, x: number, y: number, w: number, h: number, color: number) {
@@ -69,50 +71,49 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     // 一条生命线上两段相连，中刻标出不可跨越的换相点。
     // English keeper and move names run longer ("Cup-Swallow Crone", "Temper the Glaze"): the plate widens for them.
     const english=wing.language==='en';
-    const plateWidth=english?530:410, bossBarWidth=plateWidth-265;
-    plate(boss, plateWidth, 86);
-    portrait(boss, wing.asset('portrait-'+initial.bossId), 'portrait-'+initial.bossId, 32, 32, 49);
-    words(boss, names(bossFor(initial.bossId)), 70, 19, 24, fg, 'left', true);
-    const moveName=words(boss, wing.text('phaseOne'), plateWidth-14, 18, 16, muted, 'right');
-    words(boss,wing.text('duelVital'),70,42,19,fg);
-    const bossHp = meter(boss, 136, 39, bossBarWidth, 7, 0xff9472);
+    const plateWidth=english?516:396, bossBarWidth=plateWidth-242;
+    plate(boss, plateWidth, 82);
+    portrait(boss, wing.asset('portrait-'+initial.bossId), 'portrait-'+initial.bossId, 32, 33, 47);
+    words(boss, names(bossFor(initial.bossId)), 68, 19, 23, fg, 'left', true);
+    const moveName=words(boss, wing.text('phaseOne'), plateWidth-14, 19, 15, muted, 'right');
+    words(boss,wing.text('duelVital'),68,43,16,muted);
+    const bossHp = meter(boss, 126, 40, bossBarWidth, 6, 0xff9472);
     // 中央刻痕与换相裁决共用生命比例。
     const split=phaseFor(initial.bossId,1).hpFraction;
-    rect(boss,136+bossBarWidth*split-1,37,3,11,0xffe1aa);
-    const health = words(boss, '', plateWidth-13, 42, 18, muted, 'right');
-    words(boss, wing.text('poiseLabel'), 70, 68, 19, hudCopper);
-    const poise = meter(boss,136,65,bossBarWidth,6,hudCopper);
-    const poiseValue=words(boss,'',plateWidth-13,68,18,hudCopper,'right');
+    rect(boss,126+bossBarWidth*split-1,38,2,10,0xffe1aa);
+    const health = words(boss, '', plateWidth-13, 43, 17, fg, 'right');
+    words(boss, wing.text('poiseLabel'), 68, 66, 16, hudCopper);
+    const poise = meter(boss,126,63,bossBarWidth,5,hudCopper);
+    const poiseValue=words(boss,'',plateWidth-13,66,17,hudCopper,'right');
     // 横屏上沿只占一行；生命和架势的细线放在各自读数下方。
     // In English the name and move take more of the rail, and life and poise sit closer to their readings.
     const rail=sprite(root);
     const phone=compactDuelLayout(english,0,0,540);
     const [moveRight,lifeX,lifeWidth,poiseX,poiseWidth]=english?[455,471,148,635,174]:[380,400,190,614,200];
     plate(rail,phone.meters.width,phone.meters.height);
-    words(rail,names(bossFor(initial.bossId)),12,18,24,fg,'left',true);
-    const railMove=words(rail,'',moveRight,18,23,muted,'right');
-    words(rail,wing.text('duelVital'),lifeX,17,23,fg);
-    const railHealth=words(rail,'',lifeX+lifeWidth,17,23,fg,'right');
+    words(rail,names(bossFor(initial.bossId)),12,18,22,fg,'left',true,true);
+    const railMove=words(rail,'',moveRight,18,17,muted,'right',false,true);
+    words(rail,wing.text('duelVital'),lifeX,17,17,muted,'left',false,true);
+    const railHealth=words(rail,'',lifeX+lifeWidth,17,18,fg,'right',false,true);
     const railHp=meter(rail,lifeX,32,lifeWidth,4,0xff9472);
     rect(rail,lifeX-1+lifeWidth*split,30,2,8,0xffe1aa);
-    words(rail,wing.text('poiseLabel'),poiseX,17,23,hudCopper);
-    const railPosture=words(rail,'',poiseX+poiseWidth,17,23,hudCopper,'right');
+    words(rail,wing.text('poiseLabel'),poiseX,17,17,hudCopper,'left',false,true);
+    const railPosture=words(rail,'',poiseX+poiseWidth,17,18,hudCopper,'right',false,true);
     const railPoise=meter(rail,poiseX,32,poiseWidth,4,hudCopper);
     function vitals(compact:boolean) {
         const hero=sprite(root);
-        const width=compact?phone.vitals.width:302, height=compact?phone.vitals.height:114;
-        const headX=compact?47:65, rowX=compact?10:65, right=width-(compact?10:15);
-        const resourceSize=compact?phone.vitals.resourceSize:21;
+        const width=compact?phone.vitals.width:288, height=compact?phone.vitals.height:108;
+        const headX=compact?47:64, rowX=compact?10:64, right=width-(compact?10:14);
+        const resourceSize=compact?Math.max(18,phone.vitals.resourceSize-4):15;
         plate(hero,width,height);
-        portrait(hero,wing.asset('portrait-hero'),'portrait-hero',compact?24:32,compact?19:36,compact?29:49);
-        words(hero,names(catalog.playerStats[0]),headX,17,23,fg,'left',true);
-        const heroHp=words(hero,'',right,17,23,fg,'right');
-        const hpBar=meter(hero,headX,compact?30:33,right-headX,compact?4:7,0xff7051);
-        const staBar=meter(hero,rowX,compact?60:66,right-rowX,5,hudCopper);
-        const qiBar=meter(hero,rowX,compact?89:101,right-rowX,5,ice);
-        const staLabel=words(hero,wing.text('duelEndure'),rowX,compact?46:52,resourceSize,hudCopper);
-        const qiLabel=words(hero,wing.text('duelQi'),rowX,compact?76:87,resourceSize,ice);
-        staLabel.size=qiLabel.size=resourceSize;
+        portrait(hero,wing.asset('portrait-hero'),'portrait-hero',compact?24:31,compact?19:35,compact?29:47);
+        words(hero,names(catalog.playerStats[0]),headX,18,compact?20:21,fg,'left',true,compact);
+        const heroHp=words(hero,'',right,18,18,fg,'right',false,compact);
+        const hpBar=meter(hero,headX,compact?30:33,right-headX,compact?4:6,0xff7051);
+        const staBar=meter(hero,rowX,compact?60:63,right-rowX,5,hudCopper);
+        const qiBar=meter(hero,rowX,compact?89:95,right-rowX,5,ice);
+        const staLabel=words(hero,wing.text('duelEndure'),rowX,compact?46:50,resourceSize,hudCopper,'left',false,compact);
+        const qiLabel=words(hero,wing.text('duelQi'),rowX,compact?76:82,resourceSize,ice,'left',false,compact);
         return {hero,heroHp,hpBar,staBar,qiBar,staLabel,qiLabel};
     }
     const desktopVitals=vitals(false),phoneVitals=vitals(true);
@@ -123,8 +124,8 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
     plate(tell,tellWidth,phone.cue.height);
     const sign = sprite(tell);
     sign.x = 19;
-    sign.y = 16;
-    const cueLabel=words(tell,'',39,15,18,hudCopper,'left',true);
+    sign.y = 17;
+    const cueLabel=words(tell,'',39,16,16,hudCopper,'left',true);
     const clock = meter(tell, 38, 32, tellWidth-50, 2, hudCopper);
     let tellKey = '';
     function changeSign(key: string) {
@@ -160,28 +161,28 @@ export function createHud(game: Play3DGame, wing: WingContext<Play3DGame>, initi
         { action: t('duelHintDodge'), key: 'space', pad: 'b', touch: t('duelSwipe') }
     ];
     const voice=sprite(root);
-    plate(voice,232,38);
-    words(voice,t('firstVoice'),116,19,23,fg,'center');
-    const contactTip=sprite(root),contactWidth=wing.language==='en'?480:390;
-    plate(contactTip,contactWidth,36);
-    const contactLabel=words(contactTip,'',contactWidth/2,18,22,ice,'center');
+    plate(voice,216,36);
+    words(voice,t('firstVoice'),108,18,18,fg,'center');
+    const contactTip=sprite(root),contactWidth=wing.language==='en'?460:360;
+    plate(contactTip,contactWidth,34);
+    const contactLabel=words(contactTip,'',contactWidth/2,17,17,ice,'center');
     const hints = game.hints([]);
     const water=sprite(root);
     // "Leave the ripples · Seek still ice" needs a wider plate than its Chinese.
-    const waterWidth=english?384:246;
-    plate(water,waterWidth,37);
-    const waterText=words(water,'',waterWidth/2,18,18,ice,'center',true);
+    const waterWidth=english?372:236;
+    plate(water,waterWidth,35);
+    const waterText=words(water,'',waterWidth/2,17,16,ice,'center',true);
     let lesson = -1, priorDevice: typeof controls.inputDevice | undefined;
     const tipPlate=sprite(root);
-    const tipWidth = wing.language==='en' ? 292 : 192;
-    plate(tipPlate,tipWidth,38);
-    const touchTip=words(tipPlate,'',tipWidth/2,18,25,fg,'center',true);
+    const tipWidth = wing.language==='en' ? 276 : 184;
+    plate(tipPlate,tipWidth,36);
+    const touchTip=words(tipPlate,'',tipWidth/2,18,19,fg,'center',true,true);
     // Centred under the vitals in Chinese; the longer English ("Qi full · RB for Crossing Note") starts at their left edge.
-    const readyText=words(root,'',0,0,20,hudCopper,english?'left':'center',true);
+    const readyText=words(root,'',0,0,17,hudCopper,english?'left':'center',true);
     // Show resolved health deltas, including phase caps. Never display a predicted hit.
     const wounds=[0,1].map(i=>{
         const node=sprite(root);
-        const label=words(node,'',0,0,26,i?0xffe4a6:0xffbaa2,'center',true);
+        const label=words(node,'',0,0,24,i?0xffe4a6:0xffbaa2,'center',true);
         node.graphics.beginFill(hudInk,.9).moveTo(-42,15).lineTo(-29,-16).lineTo(45,-16)
           .lineTo(32,15).endFill().lineStyle(2,i?hudCopper:0xfa7958).moveTo(-42,15).lineTo(29,15);
         node.visible=false;

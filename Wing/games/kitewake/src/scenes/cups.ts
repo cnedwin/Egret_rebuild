@@ -313,10 +313,38 @@ export function registerCups(wing:Wing) {
       const painting=picture(w,'back-podium');
       if(painting)await g.image(painting,{x:265,y:208,width:482,height:271,layer:g.ui}).catch(()=>undefined);
       if(screen.aborted)return;
+      // Ceremonial Gold / Silver / Bronze laurel & rank plaque pedestals anchored directly onto the three podium steps!
+      const podiumX=[281,196,366], podiumFloor=[256,274,278], podiumSize=[122,102,98];
+      const medalColors=[0xffd26e,0xd6e6ec,0xe09a63], plaqueFill=[0x3a2416,0x1d313a,0x33221c];
+      const plaques=g.sprite(pen=>{
+        // Gilded frame around the podium painting
+        pen.lineStyle(2,gold,.55).drawRoundRect(23,72,484,273,8);
+        rows.slice(0,3).forEach((_,i)=>{
+          const cx=podiumX[i]!, fy=podiumFloor[i]!, sz=podiumSize[i]!;
+          const medal=medalColors[i]!, bg=plaqueFill[i]!;
+          const pw=i===0?96:80, ph=26;
+          // Soft warm pedestal shadow + laurel crown riser under portrait cloud-scroll base
+          pen.lineStyle().beginFill(0x0c181e,.58).drawEllipse(cx,fy-4,pw*.56,9).endFill();
+          // Ceremonial name & rank plaque draped over the front of each wooden podium step
+          pen.beginFill(bg,.94).drawRoundRect(cx-pw/2,fy-2,pw,ph,7).endFill();
+          pen.lineStyle(1.8,medal,.92).drawRoundRect(cx-pw/2,fy-2,pw,ph,7);
+          // Rank sash ribbon tabs flanking the plaque
+          pen.lineStyle().beginFill(medal,.88)
+            .moveTo(cx-16,fy+ph-2).lineTo(cx-10,fy+ph+12).lineTo(cx-3,fy+ph-2)
+            .moveTo(cx+3,fy+ph-2).lineTo(cx+10,fy+ph+12).lineTo(cx+16,fy+ph-2).endFill();
+          // Subtle golden halo ring behind top-3 half-body portrait
+          pen.lineStyle(1.6,medal,i===0?.75:.48).drawCircle(cx,fy-sz*.48,sz*.43);
+        });
+      },g.ui);
+      plaques.touchEnabled=false;
       const portraits=rows.slice(0,3).map(async (row,i)=>{
-        const x=[300,214,389][i],floor=[259,278,290][i],size=[94,79,74][i];
-        const portrait=await image('portrait-'+session.data.drivers.find(d=>d.id===row.driverId)!.art,x,floor-size/2,size,size);
-        if(portrait)portrait.name=session.data.drivers.find(d=>d.id===row.driverId)![w.language];
+        const x=podiumX[i]!,floor=podiumFloor[i]!,size=podiumSize[i]!;
+        const driver=session.data.drivers.find(d=>d.id===row.driverId)!;
+        const portrait=await image('portrait-'+driver.art,x,floor-size*.48,size,size);
+        if(portrait)portrait.name=driver[w.language];
+        g.text((i+1)+' · '+driver[w.language],{
+          x,y:floor+2,size:17,color:medalColors[i]!,bold:true,align:'center',retainLastText:true
+        });
       });
       label(g,w.text('cup.history'),28,358,18,gold,true);
       session.data.cups.forEach((c,i)=>{

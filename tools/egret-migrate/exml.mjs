@@ -113,7 +113,9 @@ const controlBooleans = {
   Group: fields('enabled scrollEnabled'),
   ViewStack: fields('enabled'),
   Panel: fields('enabled'),
-  Rect: fields('enabled')
+  Rect: fields('enabled'),
+  Image: fields('smoothing'),
+  BitmapLabel: fields('smoothing')
 };
 const controlStrings = {
   Scroller: fields('scrollPolicyH scrollPolicyV skinName'),
@@ -326,9 +328,13 @@ function readXml(source, path) {
     const [prefix, local] = name.includes(':') ? name.split(':') : ['', name];
     const namespace = namespaces.get(prefix);
     const customNamespace = namespace === '*' || (namespace?.endsWith('.*') && isIdentifier(namespace.slice(0, -2)));
+    const insideWingDeclarations = stack.some(
+      ancestor => ancestor.namespace === wingNamespace && ancestor.local === 'Declarations'
+    );
     if (
+      !insideWingDeclarations &&
       namespace !== euiNamespace &&
-      !(namespace === wingNamespace && local === 'Config') &&
+      !(namespace === wingNamespace && (local === 'Config' || local === 'Declarations')) &&
       !(customNamespace && isIdentifier(local) && !local.includes('.'))
     )
       exmlFailure(
@@ -350,6 +356,22 @@ function readXml(source, path) {
   }
   if (stack.length || !root) exmlFailure(path, cursor, 'Incomplete EXML document.', {}, text);
   return root;
+}
+
+function parseColorLiteral(value, path, offset, key, sourceText) {
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return Number.parseInt(value.slice(1), 16);
+  if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+    const r = value[1],
+      g = value[2],
+      b = value[3];
+    return Number.parseInt(r + r + g + g + b + b, 16);
+  }
+  if (/^0[xX][0-9a-fA-F]{1,6}$/.test(value)) return Number.parseInt(value.slice(2), 16);
+  if (/^\d+$/.test(value)) {
+    const num = Number(value);
+    if (Number.isSafeInteger(num) && num >= 0 && num <= 0xffffff) return num;
+  }
+  exmlFailure(path, offset, 'Expected a valid RGB color.', { property: key }, sourceText);
 }
 
 function literalNumber(value, path, offset, key, sourceText) {
@@ -500,9 +522,7 @@ function readProperties(node, path, ids, layout = false) {
         exmlFailure(path, node.offset, 'Expected a literal boolean.', { property: key }, src);
       properties.set(key, value === 'true');
     } else if (!layout && controlColors[type]?.has(key)) {
-      if (!/^(?:#|0x)[0-9a-fA-F]{6}$/.test(value))
-        exmlFailure(path, node.offset, 'Expected a six-digit RGB color.', { property: key }, src);
-      properties.set(key, Number.parseInt(value.replace(/^(?:#|0x)/, ''), 16));
+      properties.set(key, parseColorLiteral(value, path, node.offset, key, src));
     } else if (
       layout ? layoutStrings.has(key) : commonStrings.has(key) || controlStrings[type]?.has(key) || customProperty
     ) {
@@ -571,8 +591,25 @@ function compileNode(node, path, ids, knownStates = []) {
   const children = [];
   let layout;
   for (const child of node.children) {
-    // Wing stores preview dimensions alongside the editor ID. They do not describe a display node.
+    // Wing stores preview dimensions and non-visual declarations alongside the editor ID.
     if (child.namespace === wingNamespace) {
+      if (child.local === 'Declarations') {
+        if (node.local !== 'Skin' || child.attributes.size)
+          exmlFailure(path, child.offset, 'Unsupported Wing Declarations block.', {}, src);
+        const checkDeclIds = items => {
+          for (const item of items) {
+            if (item.attributes.has('id')) {
+              const declId = item.attributes.get('id');
+              if (!isIdentifier(declId) || declId.includes('.') || ids.has(declId))
+                exmlFailure(path, item.offset, 'Expected a unique safe declaration ID.', { id: declId }, src);
+              ids.add(declId);
+            }
+            if (item.children.length) checkDeclIds(item.children);
+          }
+        };
+        checkDeclIds(child.children);
+        continue;
+      }
       if (
         node.local !== 'Skin' ||
         child.children.length ||

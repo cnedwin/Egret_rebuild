@@ -20,6 +20,35 @@ export function tabWidths(preferred, available) {
 export const Direction = Object.freeze({ LTR: 'ltr', RTL: 'rtl', TTB: 'ttb', BTT: 'btt' });
 
 export function progressClass(Component, game) {
+  const slidingBars = new Set();
+  let sharedClockSub;
+
+  function ensureSharedClock() {
+    if (sharedClockSub || slidingBars.size === 0 || game.scope?.signal?.aborted) return;
+    sharedClockSub = game.engine.clock.onTick(game.scope, frame => {
+      for (const bar of [...slidingBars]) {
+        if (bar.isDisposed || !bar.stage) {
+          bar.stopSlide();
+          continue;
+        }
+        bar._advanceSlide(frame.deltaSeconds * 1000);
+      }
+      if (slidingBars.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
+    });
+  }
+  game.scope?.signal?.addEventListener?.(
+    'abort',
+    () => {
+      slidingBars.clear();
+      sharedClockSub?.dispose();
+      sharedClockSub = undefined;
+    },
+    { once: true }
+  );
+
   return class ProgressBar extends Component {
     #minimum = 0;
     #maximum = 100;
@@ -29,7 +58,7 @@ export function progressClass(Component, game) {
     #snap = 1;
     #direction = Direction.LTR;
     #label;
-    #tick;
+    #slide = null;
     #target = 0;
     constructor() {
       super();
@@ -57,28 +86,36 @@ export function progressClass(Component, game) {
     set value(number) {
       const next = this.#snapped(finite(number));
       if (next === this.#value) return;
-      const start = this.#tick ? this.#target : this.#shown;
-      this.#tick?.dispose();
-      this.#tick = undefined;
+      const start = this.#slide ? this.#target : this.#shown;
+      this.#slide = null;
+      slidingBars.delete(this);
       this.#target = this.#value = next;
-      const duration = (this.#duration * Math.abs(start - next)) / (this.#maximum - this.#minimum);
+      const span = this.#maximum - this.#minimum;
+      const duration = span > 0 ? (this.#duration * Math.abs(start - next)) / span : 0;
       if (!this.stage || !(duration > 0) || !Number.isFinite(duration)) {
         this.stopSlide();
         return;
       }
-      let elapsed = 0;
       this.#shown = start;
       this.refreshProgress();
-      this.#tick = game.engine.clock.onTick(game.scope, frame => {
-        elapsed += frame.deltaSeconds * 1000;
-        if (elapsed >= duration) {
-          this.stopSlide();
-          return;
-        }
-        const fraction = (1 - Math.cos((Math.PI * elapsed) / duration)) / 2;
-        this.#shown = this.#snapped(start + (next - start) * fraction);
-        this.refreshProgress();
-      });
+      this.#slide = { start, next, duration, elapsed: 0 };
+      slidingBars.add(this);
+      ensureSharedClock();
+    }
+    _advanceSlide(deltaMs) {
+      const slide = this.#slide;
+      if (!slide) {
+        slidingBars.delete(this);
+        return;
+      }
+      slide.elapsed += deltaMs;
+      if (slide.elapsed >= slide.duration) {
+        this.stopSlide();
+        return;
+      }
+      const fraction = (1 - Math.cos((Math.PI * slide.elapsed) / slide.duration)) / 2;
+      this.#shown = this.#snapped(slide.start + (slide.next - slide.start) * fraction);
+      this.refreshProgress();
     }
     get snapInterval() {
       return this.#snap;
@@ -128,17 +165,22 @@ export function progressClass(Component, game) {
       return this.#label ? this.#label(value, maximum) : value + ' / ' + maximum;
     }
     stopSlide() {
-      this.#tick?.dispose();
-      this.#tick = undefined;
+      this.#slide = null;
+      slidingBars.delete(this);
+      if (slidingBars.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
       this.#shown = this.#target = this.#value;
-      this.refreshProgress();
+      if (!this.isDisposed) this.refreshProgress();
     }
     refreshProgress() {
       const target = this.thumb;
       if (target && !target.isDisposed) {
         const w = target.width,
           h = target.height;
-        const ratio = this.#maximum ? Math.max(0, Math.min(1, this.#shown / this.#maximum)) : 0;
+        const span = this.#maximum - this.#minimum;
+        const ratio = span > 0 ? Math.max(0, Math.min(1, (this.#shown - this.#minimum) / span)) : 0;
         const horizontal = this.#direction === Direction.LTR || this.#direction === Direction.RTL;
         const width = horizontal ? Math.round(w * ratio) : w,
           height = horizontal ? h : Math.round(h * ratio);
@@ -154,8 +196,12 @@ export function progressClass(Component, game) {
       }
     }
     dispose() {
-      this.#tick?.dispose();
-      this.#tick = undefined;
+      this.#slide = null;
+      slidingBars.delete(this);
+      if (slidingBars.size === 0 && sharedClockSub) {
+        sharedClockSub.dispose();
+        sharedClockSub = undefined;
+      }
       super.dispose();
     }
   };

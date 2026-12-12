@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Wing applies signed hot updates and polishes its 3D templates",
+    "body": "Wing applies application-layer updates of about 1.3 MB without downloading the full installer. An update comes from an Ed25519-signed `wing-ota.json` or from the official npm registry with its SHA-512 integrity, is staged in a versioned slot under the Wing home that shares the installed runtime and templates, and becomes active on the next start. A slot that fails to start twice is rolled back to the previous version automatically, and `/api/desktop/rollback-update` restores it by hand. `npm run pack:ota` builds the archive. A 3D slot no longer shows its code-built stand-in while its model loads, and a loaded model stays warm across scenes. Echoes Beneath Ice shows its high-detail figures from the first frame, and Kitewake has new title, portrait, model and driving refinements."
+  },
+  "zh": {
+    "title": "Wing 支持签名增量热更新，并精修 3D 模板",
+    "body": "Wing 可以只下载约 1.3 MB 的应用层更新，无需重新下载完整安装包。更新来自 Ed25519 签名的 `wing-ota.json` 或带 SHA-512 完整性校验的官方 npm 注册表，先写入 Wing 主目录下按版本区分的槽位，复用已安装的运行时与模板，下次启动时生效。新版本连续两次未能启动时自动回滚到上一版本，也可通过 `/api/desktop/rollback-update` 手动回滚。`npm run pack:ota` 生成更新包。3D 资产槽在模型加载期间不再先显示代码搭建的占位模型，已加载的模型在切换场景后继续复用。《冰下还声》从第一帧起显示高精度角色，《霞渡放鸢》精修了标题页、立绘、模型与驾驶手感。"
+  }
+}

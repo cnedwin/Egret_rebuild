@@ -10,9 +10,10 @@ function size(value) {
 }
 
 function inputBytes(value) {
+  if (value instanceof ByteArray) return value._sliceValidBytes();
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (value instanceof Uint8Array) return value;
-  throw new TypeError('Expected an ArrayBuffer or Uint8Array.');
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  throw new TypeError('Expected an ArrayBuffer, TypedArray, or ByteArray.');
 }
 
 // Bare V8 has no browser TextEncoder or TextDecoder. Use Unicode scalar values on all hosts.
@@ -155,11 +156,15 @@ export class ByteArray {
     this.#length = value;
     this.#position = Math.min(this.#position, value);
   }
+  _sliceValidBytes() {
+    return this.#bytes.subarray(0, this.#length);
+  }
+
   get readAvailable() {
-    return this.#length - this.#position;
+    return Math.max(0, this.#length - this.#position);
   }
   get bytesAvailable() {
-    return this.#capacity - this.#position;
+    return Math.max(0, this.#length - this.#position);
   }
   get buffer() {
     return this.#bytes.slice(0, this.#length).buffer;

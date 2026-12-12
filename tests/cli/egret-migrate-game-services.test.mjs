@@ -83,7 +83,13 @@ test('legacy timelines share one game clock and release callbacks on pause, over
   h.tick(25);
   assert.equal(target.x, 11.25);
   assert.equal(chain.position, 25);
-  assert.throws(() => h.api.Tween.get(target, { useTicks: true }), { code: 'LEGACY_TWEEN_UNSUPPORTED' });
+  const tickHost = host(),
+    tickTarget = { y: 0 };
+  const tickTween = tickHost.api.Tween.get(tickTarget, { useTicks: true }).to({ y: 10 }, 4);
+  tickHost.tick(500);
+  assert.equal(tickTarget.y, 2.5);
+  assert.equal(tickTween.position, 1);
+  tickHost.close();
   h.close();
   assert.equal(h.count(), 0);
   h.tick(1000);

@@ -2,16 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { createWingServer, ROOT_DIR } from '../server/index.mjs';
-import { engineSourcesFromEnvironment } from '../server/engine-versions.mjs';
+import { exec, spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveBootWingRoot, recordBootFailureAndRollback } from '../server/desktop-runtime.mjs';
 
-const distIndex = path.join(ROOT_DIR, 'dist', 'index.html');
-if (!fs.existsSync(distIndex)) {
-  console.log('🪽 首次启动正在构建前端静态资源...');
-  const { build } = await import('vite');
-  await build({ root: ROOT_DIR, logLevel: 'warn' });
+const ENTRY_SCRIPT_PATH = fileURLToPath(import.meta.url);
+const BASE_ROOT_DIR = path.resolve(path.dirname(ENTRY_SCRIPT_PATH), '..');
+if (!process.env.EGRET_WING_BASE_DIR) {
+  process.env.EGRET_WING_BASE_DIR = BASE_ROOT_DIR;
 }
 
 const args = process.argv.slice(2);
@@ -19,9 +17,57 @@ const noOpen = args.includes('--no-open');
 const portArg = args.find(a => a.startsWith('--port='));
 const port = portArg ? Number(portArg.split('=')[1]) : Number(process.env.PORT || 4777);
 
-// The engine's releases are read from npm, and from GitHub when npm cannot be reached (`EGRET_WING_ENGINE_OFFLINE=1`
-// reads neither).
-const app = await createWingServer({ port, engineSources: engineSourcesFromEnvironment() });
+async function bootFromRoot(targetRootDir) {
+  const distIndex = path.join(targetRootDir, 'dist', 'index.html');
+  if (!fs.existsSync(distIndex)) {
+    console.log('🪽 首次启动正在构建前端静态资源...');
+    const { build } = await import('vite');
+    await build({ root: targetRootDir, logLevel: 'warn' });
+  }
+  const serverMod = await import(pathToFileURL(path.join(targetRootDir, 'server', 'index.mjs')).href);
+  const engineMod = await import(pathToFileURL(path.join(targetRootDir, 'server', 'engine-versions.mjs')).href);
+  // The engine's releases are read from npm, and from GitHub when npm cannot be reached (`EGRET_WING_ENGINE_OFFLINE=1`
+  // reads neither).
+  return serverMod.createWingServer({
+    port,
+    baseRootDir: BASE_ROOT_DIR,
+    engineSources: engineMod.engineSourcesFromEnvironment(),
+    async onRestart(activeServer) {
+      const boundPort = activeServer.port;
+      await activeServer.close();
+      if (process.env.EGRET_WING_DESKTOP_SHELL !== '1') {
+        const child = spawn(process.execPath, [ENTRY_SCRIPT_PATH, '--no-open', `--port=${boundPort}`], {
+          cwd: BASE_ROOT_DIR,
+          env: process.env,
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+      }
+      process.exit(0);
+    }
+  });
+}
+
+const boot = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
+if (boot.autoRolledBack) {
+  console.warn(`⚠️ ${boot.autoRolledBack.reason}`);
+}
+
+let app;
+try {
+  app = await bootFromRoot(boot.activeRootDir);
+} catch (err) {
+  if (boot.isOtaSlot) {
+    const safeDir = recordBootFailureAndRollback({ baseRootDir: BASE_ROOT_DIR, error: err });
+    console.warn(`⚠️ 热更新槽位启动异常，已自动回退至稳定底座: ${err?.message || err}`);
+    app = await bootFromRoot(safeDir);
+  } else {
+    throw err;
+  }
+}
+
 console.log(`\n========================================================`);
 console.log(`🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏工作台已就绪`);
 console.log(`   本机浏览器打开: ${app.url}`);

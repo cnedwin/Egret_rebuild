@@ -952,6 +952,7 @@ export default function App() {
     info?: any;
     error?: string;
   } | null>(null);
+  const [otaProgress, setOtaProgress] = useState<{ phase: string; percent: number; detail: string } | null>(null);
   const otaWritesEnabled = desktopStatus?.ota?.writesEnabled === true;
   const canApplyOta =
     otaWritesEnabled &&
@@ -1950,10 +1951,31 @@ export default function App() {
     }
   }
 
+  async function waitForHotRestartAndReload() {
+    setOtaProgress({
+      phase: 'restarting',
+      percent: 100,
+      detail: '正在无缝热切换服务，工作台即将自动刷新…'
+    });
+    await new Promise(r => setTimeout(r, 650));
+    for (let i = 0; i < 30; i++) {
+      try {
+        const pong = await fetch('/api/health', { cache: 'no-store' });
+        if (pong.ok) {
+          window.location.reload();
+          return;
+        }
+      } catch {}
+      await new Promise(r => setTimeout(r, 300));
+    }
+    setOtaProgress(null);
+  }
+
   async function handleApplyOtaUpdate() {
     if (!canApplyOta) return;
     const info = otaCheckState?.info;
-    setOtaCheckState(prev => ({ ...prev, applying: true }));
+    setOtaCheckState(prev => ({ ...prev, applying: true, error: undefined }));
+    setOtaProgress({ phase: 'downloading', percent: 8, detail: '正在准备增量热更新槽位…' });
     try {
       const res = await fetch('/api/desktop/apply-update', {
         method: 'POST',
@@ -1961,11 +1983,18 @@ export default function App() {
         body: JSON.stringify({
           patchUrl: info.patchUrl,
           expectedSha256: info.sha256 || '',
-          targetVersion: info.latestVersion || ''
+          targetVersion: info.latestVersion || '',
+          restart: Boolean(desktopStatus?.isDesktopShell)
         })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '应用热更新失败');
+      if (data.restarting) {
+        notify(`已准备 v${data.installedVersion}，正在无缝热切换…`);
+        await waitForHotRestartAndReload();
+        return;
+      }
+      setOtaProgress(null);
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
       if (fresh) setDesktopStatus(fresh);
       setOtaCheckState({
@@ -1975,11 +2004,14 @@ export default function App() {
           ...info,
           updateAvailable: false,
           currentVersion: data.installedVersion,
-          notes: `已更新至 v${data.installedVersion}（${data.updatedFileCount} 个文件）`
+          notes: data.restartDeferred
+            ? `已就绪 v${data.installedVersion}（${data.restartDeferredReason}）`
+            : `已更新至 v${data.installedVersion}（增量写入 ${data.updatedFileCount} 个应用层文件，免重下底座）`
         }
       });
-      notify(`已更新至 v${data.installedVersion}`);
+      notify(`已增量热更新至 v${data.installedVersion}`);
     } catch (err: any) {
+      setOtaProgress(null);
       setOtaCheckState(prev => ({ ...prev, applying: false, error: err?.message || '热更新失败' }));
       notify(`${err?.message || '热更新失败'}`);
     }
@@ -1991,10 +2023,15 @@ export default function App() {
       const res = await fetch('/api/desktop/rollback-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}'
+        body: JSON.stringify({ restart: Boolean(desktopStatus?.isDesktopShell) })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '回滚失败');
+      if (data.restarting) {
+        notify(`已切换回稳定版 v${data.restoredVersion}，正在重启服务…`);
+        await waitForHotRestartAndReload();
+        return;
+      }
       const fresh = await (await fetch('/api/desktop/status')).json().catch(() => null);
       if (fresh) setDesktopStatus(fresh);
       notify(`已成功回滚至上一稳定版本 v${data.restoredVersion}！`);
@@ -2232,50 +2269,76 @@ export default function App() {
     };
   }, [activeId, bundle?.project?.revision, previewOrigin]);
 
-  // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent Progress!
+  // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {
     if (!previewOrigin) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/ws`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      if (activeIdRef.current) {
-        ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
-      }
-    };
-    ws.onmessage = ev => {
-      try {
-        const msg = JSON.parse(ev.data);
-        const curId = activeIdRef.current;
-        if (msg.event === 'project-created') {
-          void loadBootstrap();
-        } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
-          void loadBootstrap().then(() => setActiveId(msg.forked.id));
-        } else if (msg.event === 'project-updated' && msg.projectId === curId) {
-          void loadProject(curId, msg.reason !== 'tuning-updated');
-        } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
-          postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
-        } else if (msg.event === 'engine-progress' && msg.job?.version) {
-          setEngineEvent({ job: msg.job, at: Date.now() });
-        } else if (msg.event === 'build-updated' && msg.build?.id) {
-          // Where every build is: its view here, the topbar's sign, the hub's cards. A new game another window or an
-          // earlier page started is told when it is made.
-          const build: BuildSnapshot = msg.build;
-          takeBuild(build);
-          const mine = Object.values(pendingRef.current).some(entry => entry?.id === build.id);
-          if (!RUNNING_STATES.has(build.state)) {
-            setHealthKey(key => key + 1);
-            if (!mine && build.kind === 'create' && build.state === 'done' && build.projectId) {
-              void loadBootstrap();
-              notify(`《${build.title || '新游戏'}》做好了，可以在项目主页打开`, 8000);
+    let unmounted = false;
+    let reconnectTimer: number | null = null;
+    let currentWs: WebSocket | null = null;
+
+    const connect = () => {
+      if (unmounted) return;
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      currentWs = ws;
+      wsRef.current = ws;
+      ws.onopen = () => {
+        if (activeIdRef.current) {
+          ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
+        }
+      };
+      ws.onmessage = ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          const curId = activeIdRef.current;
+          if (msg.event === 'project-created') {
+            void loadBootstrap();
+          } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
+            void loadBootstrap().then(() => setActiveId(msg.forked.id));
+          } else if (msg.event === 'project-updated' && msg.projectId === curId) {
+            void loadProject(curId, msg.reason !== 'tuning-updated');
+          } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
+            postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
+          } else if (msg.event === 'engine-progress' && msg.job?.version) {
+            setEngineEvent({ job: msg.job, at: Date.now() });
+          } else if (msg.event === 'ota-progress' && msg.detail) {
+            setOtaProgress({
+              phase: String(msg.phase || 'updating'),
+              percent: Number(msg.percent) || 0,
+              detail: String(msg.detail)
+            });
+          } else if (msg.event === 'build-updated' && msg.build?.id) {
+            // Where every build is: its view here, the topbar's sign, the hub's cards. A new game another window or an
+            // earlier page started is told when it is made.
+            const build: BuildSnapshot = msg.build;
+            takeBuild(build);
+            const mine = Object.values(pendingRef.current).some(entry => entry?.id === build.id);
+            if (!RUNNING_STATES.has(build.state)) {
+              setHealthKey(key => key + 1);
+              if (!mine && build.kind === 'create' && build.state === 'done' && build.projectId) {
+                void loadBootstrap();
+                notify(`《${build.title || '新游戏'}》做好了，可以在项目主页打开`, 8000);
+              }
             }
           }
+        } catch {}
+      };
+      ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        if (!unmounted) {
+          reconnectTimer = window.setTimeout(connect, 1200);
         }
-      } catch {}
+      };
     };
+
+    connect();
     return () => {
-      if (wsRef.current === ws) wsRef.current = null;
-      ws.close();
+      unmounted = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (currentWs) {
+        if (wsRef.current === currentWs) wsRef.current = null;
+        currentWs.close();
+      }
     };
   }, [previewOrigin]);
 
@@ -7686,6 +7749,22 @@ export default function App() {
                     >
                       {desktopStatus?.appVersion ? 'v' + desktopStatus.appVersion : 'Egret Wing'}
                     </span>
+                    {desktopStatus?.runningFromOtaSlot && (
+                      <span
+                        className="cap-badge"
+                        style={{ borderColor: 'rgba(101,220,209,0.45)', color: 'var(--accent-text)' }}
+                      >
+                        增量热更新槽位（底座 v{desktopStatus.baseVersion}）
+                      </span>
+                    )}
+                    {!desktopStatus?.runningFromOtaSlot && desktopStatus?.pendingRestart && (
+                      <span
+                        className="cap-badge"
+                        style={{ borderColor: 'rgba(251,191,36,0.45)', color: 'var(--gold-text)' }}
+                      >
+                        新版本槽位已就绪（重启生效）
+                      </span>
+                    )}
                   </div>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                     无需目标电脑安装 Node.js 或敲任何命令行——内置便携运行时、白鹭 {bundledVersion}
@@ -7850,6 +7929,58 @@ export default function App() {
                 <p id="ota-write-status" style={{ margin: 0, fontSize: 12 }}>
                   {desktopStatus?.ota?.writeDisabledReason || '当前服务仅可检查版本，应用更新和回滚已禁用。'}
                 </p>
+              )}
+              {desktopStatus?.ota?.lastAutoRollback?.reason && (
+                <div
+                  data-testid="ota-auto-rollback-notice"
+                  style={{
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    fontSize: 11.5,
+                    background: 'rgba(251, 191, 36, 0.12)',
+                    border: '1px solid rgba(251, 191, 36, 0.42)',
+                    color: 'var(--gold-text)'
+                  }}
+                >
+                  启动自愈回滚保护已生效：{desktopStatus.ota.lastAutoRollback.reason}
+                </div>
+              )}
+              {otaProgress && (
+                <div
+                  data-testid="ota-progress-bar"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: 11.5
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--accent-text)' }}>
+                    <span>{otaProgress.detail}</span>
+                    <span>{otaProgress.percent}%</span>
+                  </div>
+                  <div
+                    style={{
+                      height: 5,
+                      borderRadius: 999,
+                      background: 'rgba(255,255,255,0.08)',
+                      overflow: 'hidden'
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${Math.max(4, Math.min(100, otaProgress.percent))}%`,
+                        height: '100%',
+                        background: 'var(--emerald-ok)',
+                        transition: 'width 180ms ease'
+                      }}
+                    />
+                  </div>
+                </div>
               )}
               {otaCheckState?.error && <p role="alert">{otaCheckState.error}</p>}
 

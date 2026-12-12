@@ -3,6 +3,8 @@ import { Attribute3D, Texture3D, type Geometry3D } from '@egret/3d';
 // 用固定刻刀方向制版。材质在世界／骨骼局部坐标取样，角色转身、冰板翻起时版纹跟着物件走。
 type Plate='ice'|'cloth'|'reed'|'mountain';
 const plates=new Map<Plate,Texture3D>();
+let iceNormals:Texture3D|undefined;
+let iceHeightCanvas:HTMLCanvasElement|undefined;
 let mountainSource='';
 /** 从本作原画的无人雪岭取套色，不带地图的路线与建筑。源图尚未解码时，山体仍使用程序刻版。 */
 export function landscapePigment(source:string|null){
@@ -35,21 +37,36 @@ export function printPlate(kind:Plate){
   const ctx=canvas.getContext('2d')!;
   let seed=kind==='ice'?42:kind==='cloth'?85:103;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  ctx.fillStyle=kind==='ice'?'#d3dedc':kind==='mountain'?'#d3d3bf':kind==='reed'?'#e4d5b5':'#f3e9d8';
+  ctx.fillStyle=kind==='ice'?'#c7dadf':kind==='mountain'?'#d3d3bf':kind==='reed'?'#e4d5b5':'#f3e9d8';
   ctx.fillRect(0,0,s,s);
+  if(kind==='ice'){
+    // 深层幽蓝冻水脉络，衬托表层清透霜花与裂纹层次。
+    for(let k=0;k<18;k++){
+      const gx=rand()*s,gy=rand()*s,gr=70+rand()*110;
+      for(const dx of [-s,0,s])for(const dy of [-s,0,s]){
+        const xx=gx+dx,yy=gy+dy;
+        if(xx<-gr||xx>s+gr||yy<-gr||yy>s+gr)continue;
+        const grad=ctx.createRadialGradient(xx,yy,4,xx,yy,gr);
+        grad.addColorStop(0,k%2?'rgba(46,92,118,0.34)':'rgba(198,228,236,0.28)');
+        grad.addColorStop(1,'rgba(120,164,180,0)');
+        ctx.fillStyle=grad;
+        ctx.fillRect(xx-gr,yy-gr,gr*2,gr*2);
+      }
+    }
+  }
   // 每组刀痕有共同的曲率、入刀端和散开的尾梢。复制越界笔画以保持板间连续。
-  const groups=kind==='ice'?39:kind==='mountain'?38:49;
+  const groups=kind==='ice'?46:kind==='mountain'?38:49;
   for(let i=0;i<groups;i++){
     const ox=rand()*s,oy=rand()*s;
-    const angle=kind==='ice'?-.18+.25*Math.sin(oy*.023):kind==='mountain'?1.12+.49*Math.sin(ox*.047):kind==='reed'?1.52+.12*Math.sin(ox*.025):.98+.27*Math.sin(ox*.025);
-    const len=(kind==='ice'?46:25)+rand()*(kind==='mountain'?143:82);
-    const lines=3+Math.floor(rand()*9),pitch=2.7+rand()*4.5,arc=(rand()-.47)*(kind==='ice'?38:49);
+    const angle=kind==='ice'?-.18+.32*Math.sin(oy*.023+i*.4):kind==='mountain'?1.12+.49*Math.sin(ox*.047):kind==='reed'?1.52+.12*Math.sin(ox*.025):.98+.27*Math.sin(ox*.025);
+    const len=(kind==='ice'?52:25)+rand()*(kind==='mountain'?143:86);
+    const lines=3+Math.floor(rand()*9),pitch=2.7+rand()*4.5,arc=(rand()-.47)*(kind==='ice'?36:49);
     for(let j=0;j<lines;j++){
       const x=ox+(rand()-.50)*22,y=oy+j*pitch;
-      const length=len*(.45+.66*rand()),width=(kind==='ice'?1.25:1.6)+rand()*2.9;
+      const length=len*(.45+.66*rand()),width=(kind==='ice'?1.15:1.6)+rand()*2.6;
       const dark=rand()<.53;
-      ctx.fillStyle=kind==='ice'?(dark?'#919f98':'#fbfcf4'):kind==='reed'?(dark?'#786f51':'#fff0cb'):dark?'#706f66':'#fff2d7';
-      ctx.globalAlpha=kind==='cloth'?.50:kind==='mountain'?.69:.8;
+      ctx.fillStyle=kind==='ice'?(dark?'#5f8596':'#f3fbfd'):kind==='reed'?(dark?'#786f51':'#fff0cb'):dark?'#706f66':'#fff2d7';
+      ctx.globalAlpha=kind==='cloth'?.50:kind==='mountain'?.69:kind==='ice'?.68:.8;
       for(const dx of [-s,0,s])for(const dy of [-s,0,s]){
         const xx=x+dx,yy=y+dy;
         if(xx < -180||xx>s+160||yy< -180||yy>s+160)continue;
@@ -62,24 +79,78 @@ export function printPlate(kind:Plate){
     }
   }
   if(kind==='ice'){
-    // 细霜脉以整张版的宽度衔接，低对比冷白与招式的高亮预兆分开。
+    // 深浅交织的冰裂网络与细密霜晶簇，赋予冰面通透层次而不过亮抢戏。
     const vein=[[0,185],[82,156],[143,164],[216,123],[287,144],[350,127],[429,169],[512,185]];
-    const strokes=[vein,[[143,164],[122,206],[80,229]],[[287,144],[321,102],[328,78]]];
-    ctx.strokeStyle='#f3eee0';ctx.globalAlpha=.62;
+    const subVein=[[0,392],[74,368],[156,388],[244,352],[336,374],[426,348],[512,392]];
+    const strokes=[vein,subVein,[[143,164],[122,206],[80,229]],[[287,144],[321,102],[328,78]],[[244,352],[214,308],[182,292]],[[336,374],[368,418],[402,436]]];
     for(const points of strokes){
-      ctx.lineWidth=points===vein?3:1.5;
+      const major=points===vein||points===subVein;
+      ctx.strokeStyle='#2f556b';ctx.globalAlpha=.44;ctx.lineWidth=major?4.2:2.4;
+      ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]+1.5);
+      for(const [x,y] of points.slice(1))ctx.lineTo(x,y+1.5);
+      ctx.stroke();
+      ctx.strokeStyle='#eef9fc';ctx.globalAlpha=.74;ctx.lineWidth=major?2.1:1.15;
       ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);
       for(const [x,y] of points.slice(1))ctx.lineTo(x,y);
       ctx.stroke();
     }
+    // 六瓣霜花微晶散布于冰面暗处。
+    ctx.strokeStyle='#e8f6fa';
+    for(let f=0;f<28;f++){
+      const fx=rand()*s,fy=rand()*s,fr=4+rand()*7,fa=rand()*Math.PI;
+      ctx.globalAlpha=.22+rand()*.24;ctx.lineWidth=.9;
+      for(const dx of [-s,0,s])for(const dy of [-s,0,s]){
+        const xx=fx+dx,yy=fy+dy;
+        if(xx<-20||xx>s+20||yy<-20||yy>s+20)continue;
+        for(let b=0;b<3;b++){
+          const a=fa+b*Math.PI/3;
+          ctx.beginPath();
+          ctx.moveTo(xx-Math.cos(a)*fr,yy-Math.sin(a)*fr);
+          ctx.lineTo(xx+Math.cos(a)*fr,yy+Math.sin(a)*fr);
+          ctx.stroke();
+        }
+      }
+    }
   }
-  ctx.globalAlpha=.36;
+  ctx.globalAlpha=kind==='ice'?.28:.36;
   for(let i=0;i<6000;i++){
-    ctx.fillStyle=i%3?'#edf0d9':'#34454c';
+    ctx.fillStyle=kind==='ice'?(i%3?'#eef9fb':'#2d4d5c'):(i%3?'#edf0d9':'#34454c');
     ctx.fillRect(rand()*s,rand()*s,rand()*2.9+.6,rand()*1.45+.4);
   }
+  if(kind==='ice')iceHeightCanvas=canvas;
   const texture=new Texture3D(canvas,{wrapS:'repeat',wrapT:'repeat',mipmaps:true,anisotropy:4,colorSpace:'srgb'});
   plates.set(kind,texture);return texture;
+}
+
+/** 从冰版裂纹与霜晶纹路派生的无缝切线空间法线贴图，让破晓低角度侧逆光在冰裂边缘切出细腻冰晶高光。 */
+export function iceNormalPlate():Texture3D{
+  if(iceNormals)return iceNormals;
+  if(!iceHeightCanvas)printPlate('ice');
+  const source=iceHeightCanvas!,s=source.width;
+  const pixels=source.getContext('2d')!.getImageData(0,0,s,s).data;
+  const height=new Float32Array(s*s);
+  for(let i=0;i<s*s;i++){
+    height[i]=(pixels[i*4]*.299+pixels[i*4+1]*.587+pixels[i*4+2]*.114)/255;
+  }
+  const out=new Uint8Array(s*s*4);
+  const strength=2.35;
+  for(let y=0;y<s;y++){
+    const ym=((y-1+s)%s)*s,yc=y*s,yp=((y+1)%s)*s;
+    for(let x=0;x<s;x++){
+      const xm=(x-1+s)%s,xp=(x+1)%s;
+      const dx=(height[ym+xp]+2*height[yc+xp]+height[yp+xp])-(height[ym+xm]+2*height[yc+xm]+height[yp+xm]);
+      const dy=(height[yp+xm]+2*height[yp+x]+height[yp+xp])-(height[ym+xm]+2*height[ym+x]+height[ym+xp]);
+      const nx=-dx*strength,ny=-dy*strength,nz=1;
+      const inv=1/Math.hypot(nx,ny,nz);
+      const o=(yc+x)*4;
+      out[o]=Math.round((nx*inv*.5+.5)*255);
+      out[o+1]=Math.round((ny*inv*.5+.5)*255);
+      out[o+2]=Math.round((nz*inv*.5+.5)*255);
+      out[o+3]=255;
+    }
+  }
+  iceNormals=new Texture3D({width:s,height:s,data:out},{wrapS:'repeat',wrapT:'repeat',mipmaps:true,anisotropy:4});
+  return iceNormals;
 }
 
 export function groundPrintUVs(geometry:Geometry3D,cx:number,cz:number){

@@ -13,6 +13,7 @@
     "start": "node bin/egret-wing.mjs",
     "build": "vite build",
     "build:desktop": "node scripts/build-desktop.mjs",
+    "pack:ota": "node scripts/pack-ota.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "verify:browser": "node tests/verify-browser.mjs"

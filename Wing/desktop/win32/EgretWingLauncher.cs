@@ -170,6 +170,7 @@ namespace EgretWingDesktop
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.EnvironmentVariables["EGRET_WING_DESKTOP_SHELL"] = "1";
+                psi.EnvironmentVariables["EGRET_WING_BASE_DIR"] = _appDir;
                 psi.EnvironmentVariables["EGRET_WING_WATCHDOG_RESTARTS"] = restartCount.ToString();
                 return Process.Start(psi);
             }

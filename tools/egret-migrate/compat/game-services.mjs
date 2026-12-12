@@ -119,27 +119,40 @@ function properties(input) {
 }
 
 function timeline(target, options, activate, deactivate, closed, notifyChange) {
-  const entries = [],
-    initial = new Map(),
-    queued = new Map();
+  const entries = [];
   let length = 0,
-    elapsed = 0,
-    before = -1,
+    position = 0,
+    started = false,
     paused = true;
-  function append(fields) {
-    for (const [name, value] of fields) {
-      if (!initial.has(name)) initial.set(name, target[name] ?? null);
-      queued.set(name, value);
-    }
-  }
+
   function write(fields, receiver) {
     for (const [name, value] of fields) {
-      if (closed()) return;
+      if (paused || closed()) return;
       receiver[name] = value;
     }
   }
   function action(callback) {
-    entries.push({ at: length, callback });
+    entries.push({ kind: 'action', at: length, callback });
+  }
+  function interpolateSegment(seg, pos) {
+    if (paused || closed() || seg.passive || seg.fields.length === 0) return false;
+    if (!seg.from) {
+      seg.from = new Map();
+      for (const [key] of seg.fields) {
+        seg.from.set(key, target[key] ?? null);
+      }
+    }
+    const span = seg.until - seg.at;
+    const fraction = span > 0 ? Math.max(0, Math.min(1, (pos - seg.at) / span)) : 1;
+    const ratio = seg.curve(fraction, 0, 1, 1);
+    let wrote = false;
+    for (const [key, b] of seg.fields) {
+      if (paused || closed()) return wrote;
+      const a = seg.from.get(key);
+      target[key] = ratio === 1 ? b : typeof a === 'number' && typeof b === 'number' ? a + (b - a) * ratio : a;
+      wrote = true;
+    }
+    return wrote;
   }
 
   const handle = {
@@ -147,7 +160,7 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
       return length;
     },
     get position() {
-      return Math.max(0, before);
+      return position;
     },
     get paused() {
       return paused;
@@ -172,16 +185,31 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
     to(values, duration = 0, curve) {
       if (curve !== undefined && curve !== null && typeof curve !== 'function')
         unsupported('Expected an easing function.');
-      const fields = properties(values),
-        from = new Map(queued);
-      append(fields);
+      const fields = properties(values);
       const ms = Number(duration) || 0;
       if (!Number.isFinite(ms)) unsupported('Expected a finite tween duration.');
       if (ms > 0) {
-        entries.push({ at: length, until: length + ms, from, to: new Map(queued), curve: curve || unchanged });
+        const seg = {
+          kind: 'segment',
+          at: length,
+          until: length + ms,
+          fields,
+          from: null,
+          curve: curve || unchanged,
+          passive: false
+        };
+        entries.push(seg);
         length += ms;
+        action(() => {
+          if (!seg.from) {
+            seg.from = new Map();
+            for (const [key] of seg.fields) seg.from.set(key, target[key] ?? null);
+          }
+          write(fields, target);
+        });
+      } else {
+        action(() => write(fields, target));
       }
-      action(() => write(fields, target));
       return this;
     },
     wait(duration, passive = false) {
@@ -189,12 +217,13 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
       if (!Number.isFinite(duration)) unsupported('Expected a finite wait duration.');
       if (duration > 0) {
         entries.push({
+          kind: 'segment',
           at: length,
           until: length + duration,
-          from: new Map(queued),
-          to: new Map(queued),
+          fields: [],
+          from: null,
           curve: unchanged,
-          passive
+          passive: Boolean(passive)
         });
         length += duration;
       }
@@ -208,48 +237,103 @@ function timeline(target, options, activate, deactivate, closed, notifyChange) {
     },
     set(values, receiver = target) {
       const fields = properties(values);
-      append(fields);
       action(() => write(fields, receiver || target));
       return this;
     }
   };
+
+  function runCrossedActions(fromExclusive, toInclusive, snapshot) {
+    let mutated = false;
+    for (const entry of snapshot) {
+      if (paused || closed()) return mutated;
+      if (entry.kind === 'action' && entry.at > fromExclusive && entry.at <= toInclusive) {
+        entry.callback();
+        mutated = true;
+        if (paused || closed()) return mutated;
+      }
+    }
+    return mutated;
+  }
+
   const record = {
     target,
     handle,
-    advance(ms) {
-      if (paused || closed()) return;
-      elapsed += ms;
+    useTicks: options.useTicks === true,
+    advance(step) {
+      if (paused || closed() || !(step >= 0)) return;
+      const snapshot = entries.slice();
       const repeat = options.loop === true && length > 0;
-      const position = repeat && elapsed > length ? elapsed % length || length : Math.min(elapsed, length);
-      if (position === before) return;
-      const previous = before;
-      before = position;
-      if (!repeat && elapsed >= length) handle.setPaused(true);
-      const current = entries.find(
-        entry => entry.until !== undefined && entry.at <= position && position <= entry.until
-      );
       let mutated = false;
-      for (const entry of entries.slice()) {
-        if (closed()) return;
-        if (entry.callback) {
-          const crossed =
-            position < previous
-              ? entry.at > previous || entry.at <= position
-              : entry.at > previous && entry.at <= position;
-          if (crossed) {
-            entry.callback();
-            mutated = true;
+
+      if (length === 0) {
+        if (!started) {
+          started = true;
+          position = 0;
+          if (runCrossedActions(-1, 0, snapshot)) mutated = true;
+          if (paused || closed()) return;
+        }
+        if (options.loop !== true) handle.setPaused(true);
+        if (mutated && !closed()) notifyChange?.(handle);
+        return;
+      }
+
+      if (step === 0 && started) return;
+
+      if (!repeat) {
+        const prev = started ? position : -1;
+        started = true;
+        const nextPos = Math.min(length, position + step);
+        if (nextPos === prev) return;
+        position = nextPos;
+        if (runCrossedActions(prev, nextPos, snapshot)) mutated = true;
+        if (paused || closed()) return;
+        if (nextPos < length) {
+          const current = snapshot.find(
+            entry => entry.kind === 'segment' && entry.at <= nextPos && nextPos < entry.until
+          );
+          if (current && interpolateSegment(current, nextPos)) mutated = true;
+          if (paused || closed()) return;
+        } else {
+          handle.setPaused(true);
+        }
+        if (mutated && !closed()) notifyChange?.(handle);
+        return;
+      }
+
+      let remaining = step;
+      let prev = started ? position : -1;
+      started = true;
+      let maxCycles = 1024;
+      if (remaining / length > maxCycles) {
+        const skipCycles = Math.floor(remaining / length) - maxCycles;
+        remaining -= skipCycles * length;
+      }
+      while (remaining > 0 && !paused && !closed()) {
+        if (position >= length) {
+          position = 0;
+          prev = -1;
+        }
+        const toEnd = length - position;
+        if (remaining >= toEnd) {
+          position = length;
+          if (runCrossedActions(prev, length, snapshot)) mutated = true;
+          if (paused || closed()) return;
+          remaining -= toEnd;
+          if (remaining > 0) {
+            position = 0;
+            prev = -1;
           }
-        } else if (entry === current && !entry.passive) {
-          const fraction = (position - entry.at) / (entry.until - entry.at);
-          const ratio = entry.curve(fraction, 0, 1, 1);
-          for (const [key, first] of initial) {
-            if (closed()) return;
-            const a = entry.from.has(key) ? entry.from.get(key) : first;
-            const b = entry.to.has(key) ? entry.to.get(key) : a;
-            target[key] = ratio === 1 ? b : typeof a === 'number' && typeof b === 'number' ? a + (b - a) * ratio : a;
-            mutated = true;
-          }
+        } else {
+          const nextPos = position + remaining;
+          position = nextPos;
+          remaining = 0;
+          if (runCrossedActions(prev, nextPos, snapshot)) mutated = true;
+          if (paused || closed()) return;
+          const current = snapshot.find(
+            entry => entry.kind === 'segment' && entry.at <= nextPos && nextPos < entry.until
+          );
+          if (current && interpolateSegment(current, nextPos)) mutated = true;
+          if (paused || closed()) return;
         }
       }
       if (mutated && !closed()) notifyChange?.(handle);
@@ -290,7 +374,7 @@ export function createLegacyGameServices(game, resolveKnown, now = Date.now, eve
     active.add(record);
     timer ??= game.engine.clock.onTick(scope, tick => {
       // Egret 5 gives the most recently started tween the first update on this target.
-      for (const item of [...active].reverse()) item.advance(tick.deltaSeconds * 1000);
+      for (const item of [...active].reverse()) item.advance(item.useTicks ? 1 : tick.deltaSeconds * 1000);
     });
   }
   function removeTweens(target) {
@@ -402,7 +486,6 @@ export function createLegacyGameServices(game, resolveKnown, now = Date.now, eve
         const options = settings ?? {};
         if (
           pluginData != null ||
-          options.useTicks === true ||
           Object.keys(options).some(key => !allowedTweenOptions.has(key)) ||
           (options.onChange !== undefined && typeof options.onChange !== 'function')
         )

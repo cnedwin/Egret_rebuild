@@ -33,9 +33,12 @@ export function bitmapFontResources(sdk, HashObject = class {}) {
     has: value => fonts.has(value),
     async load(source, pageUrls, openImage) {
       if (!sdk.parseBitmapFont || !sdk.createBitmapText)
-        throw Object.assign(new Error('Build the browser engine with --with bitmapfont.'), {
-          code: 'LEGACY_BITMAP_FONT_PROFILE_REQUIRED'
-        });
+        throw Object.assign(
+          new Error('Build the browser engine with pack-single-file.mjs --with migrate-full (or --with bitmapfont).'),
+          {
+            code: 'LEGACY_BITMAP_FONT_PROFILE_REQUIRED'
+          }
+        );
       validateClassicBitmapFont(source);
       const font = sdk.parseBitmapFont(source);
       const urls = Array.isArray(pageUrls) ? pageUrls : [pageUrls];
@@ -100,11 +103,36 @@ export function classicBitmapTextClass(Container, fonts) {
     #width;
     #height;
     #smoothing = false;
+    #autoHitArea;
 
     constructor() {
       super();
       this.addEventListener('addedToStage', this.#sync, this);
       this.addEventListener('removedFromStage', this.#drop, this);
+    }
+    #syncHitArea() {
+      if (this.isDisposed) return;
+      if (this.hitArea !== undefined && this.hitArea !== this.#autoHitArea) return;
+      let w = 0;
+      let h = 0;
+      if (this.#active) {
+        const view = this.#active.text;
+        w = Math.max(this.#width ?? 0, view.width);
+        h = Math.max(this.#height ?? 0, (view.display?.y ?? 0) + view.height);
+      } else if (this.#font) {
+        const measured = this.#measureLayout();
+        w = Math.max(this.#width ?? 0, measured.width);
+        h = Math.max(this.#height ?? 0, measured.height);
+      } else {
+        w = this.#width ?? 0;
+        h = this.#height ?? 0;
+      }
+      try {
+        this.hitArea = w > 0 && h > 0 ? { x: 0, y: 0, width: w, height: h } : undefined;
+        this.#autoHitArea = this.hitArea;
+      } catch {
+        // Engine may already be closing during resource teardown.
+      }
     }
     get font() {
       return this.#font;
@@ -115,6 +143,7 @@ export function classicBitmapTextClass(Container, fonts) {
       if (this.#font === value) return;
       this.#font = value ?? null;
       this.#sync();
+      this.#syncHitArea();
     }
     get text() {
       return this.#text;
@@ -124,7 +153,10 @@ export function classicBitmapTextClass(Container, fonts) {
       if (this.#active) {
         this.#active.text.text = this.#text;
         this.#place();
-      } else this.#sync();
+      } else {
+        this.#sync();
+        this.#syncHitArea();
+      }
     }
     #measureLayout() {
       if (this.#active) return this.#active.text;
@@ -144,7 +176,7 @@ export function classicBitmapTextClass(Container, fonts) {
       if (this.#active) {
         this.#active.text.maxWidth = this.#width;
         this.#place();
-      }
+      } else this.#syncHitArea();
     }
     get height() {
       return this.#height ?? this.#measureLayout().height;
@@ -152,6 +184,7 @@ export function classicBitmapTextClass(Container, fonts) {
     set height(value) {
       this.#height = Number.isNaN(value) ? undefined : Math.max(0, Number(value) || 0);
       this.#place();
+      this.#syncHitArea();
     }
     get textWidth() {
       return this.#measureLayout().width;
@@ -203,15 +236,17 @@ export function classicBitmapTextClass(Container, fonts) {
     set smoothing(value) {
       this.#smoothing = Boolean(value);
     }
-    #drop() {
+    #drop(syncHit = true) {
       this.#active?.dispose();
       this.#active = undefined;
+      if (syncHit) this.#syncHitArea();
     }
     #place() {
       const view = this.#active?.text;
       if (!view) return;
       const extra = Math.max(0, (this.#height ?? 0) - view.height);
       view.display.y = this.#vertical === 'middle' ? Math.round(extra / 2) : this.#vertical === 'bottom' ? extra : 0;
+      this.#syncHitArea();
     }
     #sync() {
       this.#drop();
@@ -228,11 +263,13 @@ export function classicBitmapTextClass(Container, fonts) {
         () => this.#drop()
       );
       this.#active = active;
+      active.text.display.touchEnabled = false;
+      if ('touchChildren' in active.text.display) active.text.display.touchChildren = false;
       this.addChild(active.text.display);
       this.#place();
     }
     dispose() {
-      this.#drop();
+      this.#drop(false);
       super.dispose();
     }
   };
@@ -251,6 +288,7 @@ export function bitmapLabelClass(Base, RES, fonts, observe, invalidate, layoutSi
     #letterSpacing = 0;
     #width;
     #height;
+    #smoothing = false;
     constructor(text = '') {
       super();
       this.#text = String(text);
@@ -393,6 +431,12 @@ export function bitmapLabelClass(Base, RES, fonts, observe, invalidate, layoutSi
         this.#active.text.letterSpacing = value;
         this.#place();
       }
+    }
+    get smoothing() {
+      return this.#smoothing;
+    }
+    set smoothing(value) {
+      this.#smoothing = Boolean(value);
     }
     dispose() {
       this.#leave();
