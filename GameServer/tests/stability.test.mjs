@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { binary, connect, request, server } from './support.mjs';
-import { createGameClient } from '../client/index.mjs';
+import { pathToFileURL } from 'node:url';
 
 test('a private view that exceeds the wire budget cannot pass simulation or commit', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'egs-budget-'));
@@ -67,7 +67,14 @@ test('movement has a bounded connection window and cannot revive an older direct
 });
 
 test('SDK direction input remains playable past the old room limit and survives reconnect', {timeout:60000}, async t=>{
-  const game = await server(t,['--game','dribble']);
+  // An extracted kit has no workspace packages. Exercise the same public
+  // client and bundled engine that a newly authored game will load.
+  const temp=await mkdtemp(join(tmpdir(),'egs-direction-'));
+  t.after(()=>rm(temp,{recursive:true,force:true}));
+  const project=join(temp,'game');
+  execFileSync(binary,['new',project,'--template','dribble'],{stdio:'pipe'});
+  const {createGameClient}=await import(pathToFileURL(join(project,'client/index.mjs')).href);
+  const game = await server(t,['--project',project]);
   const client = createGameClient({url:game.url.replace('http','ws')+'/v1/socket'});
   t.after(()=>client.dispose());
   const args = {roomId:game.roomId,game:'dribble'};
