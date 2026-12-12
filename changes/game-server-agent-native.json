@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Develop multiplayer games with Wing agents, Egret 7 scenes and RSDK",
+    "body": "Inspect a game, simulate quiz changes, create a checked copy and compare recordings through the EGS CLI or optional Wing MCP tools. Generated projects include Codex and Claude Code guides. Egret scenes and RSDK players share room events and command receipts. Model HTTP is now opt-in."
+  },
+  "zh": {
+    "title": "用 Wing Agent 工具、白鹭 7 场景和 RSDK 开发联机游戏",
+    "body": "通过 EGS 命令行或可选 Wing MCP 工具检查工程、模拟抢答规则变更、生成验证过的副本并对比录制。新工程自带 Codex 与 Claude Code 指南。白鹭场景和 RSDK 播放器共用房间事件与命令回执。模型 HTTP 改为按需启用。"
+  }
+}

@@ -1,0 +1,21 @@
+# The context is the repository root. Send only the files needed by this build.
+**
+!LICENSE
+!NOTICE
+!third-party/robust-predicates-3.0.3.LICENSE
+!third-party/jsonc-parser-3.3.1.LICENSE
+!Wing/vendor/egret2d/egret2d.mjs
+!GameServer/Cargo.lock
+!GameServer/Cargo.toml
+!GameServer/src/**/*.rs
+!GameServer/authoring/AGENTS.md
+!GameServer/authoring/AGENTS.zh-CN.md
+!GameServer/storage/schema.sql
+!GameServer/game.json
+!GameServer/worker.mjs
+!GameServer/rules/**/*.ts
+GameServer/rules/**/tests/
+!GameServer/client/*.mjs
+!GameServer/play/*.mjs
+!GameServer/play/*.css
+!GameServer/play/index.html

@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+use crate::runtime::*;
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+};
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Record {
+    pub seq: String,
+    pub now_ms: u64,
+    pub input: Input,
+    pub hash: String,
+    pub views: Value,
+    pub events_hash: String,
+}
+impl Record {
+    pub fn new(seq: u64, now_ms: u64, input: Input, frame: &Frame) -> Self {
+        let views = SEATS
+            .into_iter()
+            .map(|id| {
+                (
+                    id.to_string(),
+                    json!(digest(serde_json::to_vec(&frame.views[id]).unwrap())),
+                )
+            })
+            .collect();
+        Self {
+            seq: seq.to_string(),
+            now_ms,
+            input,
+            events_hash: digest(serde_json::to_vec(&frame.events).unwrap()),
+            hash: digest(serde_json::to_vec(frame).unwrap()),
+            views,
+        }
+    }
+}
+pub struct Trace(File);
+impl Trace {
+    pub fn create(path: &Path, settings: &Settings) -> Result<Self> {
+        let mut options = File::options();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path)?;
+        writeln!(file, "{}", json!({"version":1,"settings":settings}))?;
+        Ok(Self(file))
+    }
+    pub fn push(&mut self, r: &Record) -> Result<()> {
+        writeln!(self.0, "{}", serde_json::to_string(r)?)?;
+        Ok(())
+    }
+}
+
+pub async fn replay(path: &Path, rules: &Rules, comparison: Option<Settings>) -> Result<Value> {
+    let file = File::open(path)?;
+    ensure!(
+        file.metadata()?.len() <= 64 * 1024 * 1024,
+        "Recording too large"
+    );
+    let mut rows = BufReader::new(file).lines();
+    let header: Value = serde_json::from_str(&rows.next().context("No header")??)?;
+    ensure!(header["version"] == 1, "Unknown recording version");
+    let settings: Settings = serde_json::from_value(header["settings"].clone())?;
+    let comparing = comparison.is_some();
+    let settings = match comparison {
+        Some(mut current) => {
+            current.seed = settings.seed;
+            current
+        }
+        None => {
+            ensure!(
+                rules.hash == settings.build_hash,
+                "Recording requires a different rules package"
+            );
+            settings
+        }
+    };
+    let mut worker = rules.spawn()?;
+    let mut last: Option<Frame> = None;
+    let (mut steps, mut now) = (0, 0);
+    for line in rows {
+        steps += 1;
+        let row: Record = serde_json::from_str(&line?)
+            .with_context(|| format!("Bad record at sequence {steps}"))?;
+        ensure!(
+            row.seq == steps.to_string() && row.now_ms >= now,
+            "Invalid order at sequence {steps}"
+        );
+        now = row.now_ms;
+        let next = worker
+            .step(&settings, last.as_ref(), &row.input, steps, now)
+            .await?
+            .map_err(|code| anyhow::anyhow!("Rejected at sequence {steps}: {code}"))?;
+        let actual = Record::new(steps, now, row.input.clone(), &next);
+        for seat in SEATS {
+            ensure!(
+                row.views[seat] == actual.views[seat],
+                "View differs at sequence {steps} for {seat}"
+            );
+        }
+        ensure!(
+            row.events_hash == actual.events_hash,
+            "Ruling differs at sequence {steps}"
+        );
+        ensure!(
+            comparing || row == actual,
+            "State differs at sequence {steps}"
+        );
+        last = Some(next);
+    }
+    let result = last.context("Empty recording")?;
+    Ok(json!({"steps":steps,"winner":result.winner,"hash":digest(serde_json::to_vec(&result)?)}))
+}
+
+// Resolve from the player's visible question, without reading the private answer key.
+pub fn solve(view: &Value) -> Option<usize> {
+    let (left, right) = view["question"]
+        .as_str()?
+        .strip_suffix(" = ?")?
+        .split_once(" + ")?;
+    let sum = left.parse::<u64>().ok()?.checked_add(right.parse().ok()?)?;
+    view["choices"].as_array()?.iter().position(|v| *v == sum)
+}
+pub async fn simulate(
+    rules: &Rules,
+    settings: &Settings,
+    games: u32,
+    path: Option<&Path>,
+) -> Result<Value> {
+    ensure!(
+        (1..=100000).contains(&games) && (path.is_none() || games == 1),
+        "Record exactly one game"
+    );
+    let mut log = path.map(|p| Trace::create(p, settings)).transpose()?;
+    let mut worker = rules.spawn()?;
+    let mut steps = 0;
+    let mut wins = json!({});
+    for n in 0..games {
+        let mut settings = settings.clone();
+        settings.seed = settings.seed.wrapping_add(n);
+        let mut last: Option<Frame> = None;
+        let player = if n % 2 == 0 { "p1" } else { "p2" };
+        for seq in 1..=2000 {
+            let now = (seq - 1) * if settings.game == "buzzer" { 10 } else { 50 };
+            let input = match last.as_ref() {
+                None => Input::new("system", "init", json!({})),
+                Some(_) if seq == 2 => Input::new("p1", "start", json!({})),
+                Some(frame) if settings.game == "dribble" => {
+                    let v = &frame.views[player];
+                    if seq % 2 == 0 {
+                        Input::new("system", "tick", json!({}))
+                    } else {
+                        let axis = |key: &str| {
+                            (v["goal"][key].as_i64().unwrap_or_default()
+                                - v["ball"][key].as_i64().unwrap_or_default())
+                            .signum()
+                        };
+                        Input::new(player, "move", json!({"x":axis("x"),"y":axis("y")}))
+                    }
+                }
+                Some(frame) => {
+                    let view = &frame.views[player];
+                    if view["holder"] == player {
+                        Input::new(
+                            player,
+                            "answer",
+                            json!({"choice":solve(view).context("Question shape")?}),
+                        )
+                    } else {
+                        Input::new(player, "buzz", json!({}))
+                    }
+                }
+            };
+            let frame = worker
+                .step(&settings, last.as_ref(), &input, seq, now)
+                .await?
+                .map_err(|code| anyhow::anyhow!("Game {n} step {seq}: {code}"))?;
+            if let Some(trace) = log.as_mut() {
+                trace.push(&Record::new(seq, now, input, &frame))?;
+            }
+            steps += 1;
+            if let Some(winner) = &frame.winner {
+                let count = wins[winner].as_u64().unwrap_or(0);
+                wins[winner] = json!(count + 1);
+                break;
+            }
+            ensure!(seq < 2000, "Simulation step limit");
+            last = Some(frame);
+        }
+    }
+    Ok(json!({"games":games,"steps":steps,"seed":settings.seed,"wins":wins}))
+}

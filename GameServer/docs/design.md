@@ -8,7 +8,7 @@ Egret Game Server (EGS) is a proposed open-source multiplayer game server that d
 
 Three questions will determine whether the first release succeeds. How long does it take to make a first multiplayer game? How much can the developer reuse for a second game? If a node fails, can the server preserve acknowledged player actions and confirmed results?
 
-> **Decision status** · The ten decisions below define the product scope for the first release. The technology choices, command names, templates and numerical targets are proposals to revisit after measuring the prototype. EGS is at the design stage. No implementation or load test results are available yet.
+> **Decision status** · The ten decisions below define the product scope for the first release. The technology choices, command names, templates and numerical targets are proposals to revisit after measuring the prototype. This document preserves the original proposal. See the [current preview](../README.md) and [measured recovery results](../deploy/verification.md) for implemented behavior.
 
 ## 01 Ten product decisions
 
@@ -65,7 +65,7 @@ The proposal adds a separate `@egret/egs-client` package. Egret Engine handles i
 
 ### Proposed tools
 
-These commands are interface drafts. They are not yet available to run. Wing, the CLI and MCP would share an implementation so developers and coding assistants could reproduce the same results.
+These commands describe the target interfaces. The [preview CLI](../README.md) implements creation, play, simulation, replay and packaging. The [Wing adapter](../wing/README.md) uses this CLI. [Wing MCP tools](agent-workflow.md) cover creation, local validation, preview and export. The deployment command remains future work.
 
 | Action | CLI draft | Output |
 |---|---|---|

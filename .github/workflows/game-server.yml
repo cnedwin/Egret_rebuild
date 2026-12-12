@@ -1,0 +1,93 @@
+name: Egret Game Server
+on:
+  pull_request:
+    paths: ['GameServer/**', '.github/workflows/game-server.yml', 'Wing/vendor/egret2d/egret2d.mjs', 'Wing/server/play-preview.mjs', 'Wing/server/game-health.mjs', 'Wing/server/mcp-server.mjs', 'Wing/bin/egret-wing-mcp.mjs', 'runtime-sdk/project/**', 'runtime-sdk/ios/prepare.mjs', 'runtime-sdk/android/player/export-project.mjs']
+  push:
+    branches: [main]
+    paths: ['GameServer/**', '.github/workflows/game-server.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Rules, Rust host, Wing and recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      database:
+        image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+        env:
+          POSTGRES_DB: egs_test
+          POSTGRES_PASSWORD: disposable
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      EGS_TEST_DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/egs_test
+      EGS_BROWSER: /usr/bin/google-chrome
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Prepare the public SDK and locked toolchains
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          npm install --global pnpm@11.25.0 --ignore-scripts
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build
+          pnpm --dir integrations install --frozen-lockfile --ignore-scripts
+          npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
+      - name: Verify Rust and PostgreSQL
+        working-directory: GameServer
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked -- --include-ignored
+          cargo build --locked
+          node --test tests/agent.test.mjs tests/fork.test.mjs
+          cargo clippy --all-targets --locked --features model-http -- -D warnings
+          cargo test --locked --features model-http -- --include-ignored
+          cargo build --locked --features model-http
+      - name: Check client contracts, game behavior and recovery
+        working-directory: GameServer
+        run: |
+          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 --allowImportingTsExtensions rules/index.ts client/tests/public-api.mts
+          node ../node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM client/tests/browser-types.mts client/tests/scene-api.mts client/tests/native-api.mts
+          EGS_TEST_MODEL_HTTP=1 node --test client/tests/*.test.mjs rules/tests/*.test.mjs play/tests/*.test.mjs wing/tests/*.test.mjs tests/*.test.mjs
+          node --test --test-concurrency=1 tests/browser.mjs wing/tests/browser.mjs client/tests/scene-browser.mjs
+          EGRET_PLAYER_ESBUILD="$PWD/../integrations/node_modules/esbuild" node --test native/native.test.mjs
+      - name: Compare TypeScript and Rust WASM
+        working-directory: GameServer/compute
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo build --locked
+          node --test tests/compare.test.mjs
+  deploy:
+    name: Three-node Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Build once, exercise all three ports and remove the test volume
+        run: |
+          set -euo pipefail
+          for key in EGS_SECRET EGS_ADMIN_KEY EGS_DB_BOOTSTRAP EGS_DB_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            export "$key=$value"
+          done
+          export COMPOSE_FILE=GameServer/deploy/compose.yaml
+          trap 'docker compose down -v' EXIT
+          docker compose config --quiet
+          docker compose build node1
+          docker compose up -d --wait --no-build
+          node --test GameServer/tests/compose.mjs

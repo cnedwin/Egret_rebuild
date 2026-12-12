@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Admission binds every socket to one signed seat before locating the room.
+use crate::{
+    Game,
+    cluster::Cluster,
+    room::{self, Hub, Message, error, valid_id},
+    runtime::*,
+};
+use anyhow::{Context, Result, ensure};
+use axum::{
+    Json, Router,
+    body::{Bytes, to_bytes},
+    extract::{
+        Request, State,
+        ws::{Message as Ws, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use futures_util::{SinkExt, StreamExt};
+use hmac::{Hmac, Mac};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::Sha256;
+use std::{
+    collections::HashMap,
+    net::IpAddr,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    net::TcpListener,
+    sync::{Mutex, Semaphore, mpsc},
+    time::timeout,
+};
+use tokio_tungstenite::tungstenite::{Message as Peer, client::IntoClientRequest};
+
+const CAP: usize = 16384;
+const DEADLINE: Duration = Duration::from_secs(4);
+
+#[derive(clap::Args)]
+pub struct Listen {
+    #[command(flatten)]
+    options: Game,
+    #[arg(long, default_value = "127.0.0.1")]
+    bind: IpAddr,
+    #[arg(long, default_value_t = 8787)]
+    port: u16,
+    #[arg(long, default_value = "demo")]
+    room_id: String,
+    #[arg(long, default_value = "local")]
+    node_id: String,
+    #[arg(long)]
+    peer: Vec<String>,
+    #[arg(long)]
+    record_dir: Option<PathBuf>,
+    /// Permit one local Wing stage to embed the playtest.
+    #[arg(long)]
+    wing_origin: Option<String>,
+    #[arg(long, default_value_t = 2)]
+    players: u8,
+    #[arg(long)]
+    bots: Option<u8>,
+    #[arg(long, default_value_t = 1)]
+    spectators: u8,
+}
+
+struct Gateway {
+    hub: Arc<Hub>,
+    port: u16,
+    secret: String,
+    admin: Option<String>,
+    node: String,
+    peers: HashMap<String, String>,
+    capacity: Arc<Semaphore>,
+    assets: std::collections::BTreeMap<String, Bytes>,
+    policy: String,
+}
+impl Gateway {
+    fn mac(&self, room: &str, claims: &str) -> Hmac<Sha256> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes()).unwrap();
+        mac.update(format!("egs-v1/{}/{room}/{claims}", self.hub.settings.game).as_bytes());
+        mac
+    }
+    fn issue(&self, id: &str) -> Value {
+        let mut tickets = json!({});
+        for seat in ["p1", "p2", "spectator"] {
+            let claims = format!(
+                "{seat}.{}.{:032x}",
+                room::milliseconds() / 1000 + 3600,
+                rand::random::<u128>()
+            );
+            let signature = self.mac(id, &claims).finalize().into_bytes();
+            tickets[seat] = format!("{claims}.{signature:x}").into();
+        }
+        json!({"roomId":id,"game":self.hub.settings.game,"tickets":tickets,"port":self.port})
+    }
+    fn verify(&self, id: &str, ticket: &str) -> Option<String> {
+        let (claims, signature) = ticket.rsplit_once('.')?;
+        if signature.len() != 64 || !signature.is_ascii() {
+            return None;
+        }
+        let mut bytes = [0; 32];
+        for (n, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&signature[n * 2..n * 2 + 2], 16).ok()?;
+        }
+        self.mac(id, claims).verify_slice(&bytes).ok()?;
+        let mut fields = claims.split('.');
+        let seat = fields.next()?;
+        let expiry = fields.next()?.parse::<u64>().ok()?;
+        if !matches!(seat, "p1" | "p2" | "spectator") || expiry <= room::milliseconds() / 1000 {
+            return None;
+        }
+        Some(seat.to_string())
+    }
+}
+type Shared = Arc<Gateway>;
+
+async fn health(State(app): State<Shared>) -> Json<Value> {
+    Json(
+        json!({"version":1,"game":app.hub.settings.game,"buildHash":app.hub.settings.id(),"nodeId":app.node}),
+    )
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Create {
+    room_id: String,
+}
+async fn create(State(app): State<Shared>, request: Request) -> Result<Response, StatusCode> {
+    let deny = StatusCode::UNAUTHORIZED;
+    let actual = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or(deny)?;
+    let expected = app.admin.as_ref().ok_or(deny)?;
+    if app
+        .mac("admin", expected)
+        .verify_slice(&app.mac("admin", actual).finalize().into_bytes())
+        .is_err()
+    {
+        return Err(deny);
+    }
+    let bytes = to_bytes(request.into_body(), 1024)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let id = serde_json::from_slice::<Create>(&bytes)
+        .map_err(|_| StatusCode::BAD_REQUEST)?
+        .room_id;
+    if !valid_id(&id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(app.issue(&id))).into_response())
+}
+
+async fn asset(State(app): State<Shared>, uri: Uri) -> Response {
+    let path = if uri.path() == "/" {
+        "play/index.html"
+    } else {
+        uri.path().trim_start_matches('/')
+    };
+    let Some(bytes) = app.assets.get(path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mime = if path.ends_with(".mjs") {
+        "text/javascript"
+    } else if path.ends_with(".css") {
+        "text/css"
+    } else {
+        "text/html; charset=utf-8"
+    };
+    (
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CONTENT_SECURITY_POLICY, app.policy.as_str()),
+        ],
+        bytes.clone(),
+    )
+        .into_response()
+}
+
+async fn upgrade(State(app): State<Shared>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        let host = headers
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        if host.is_empty()
+            || !["https", "http"]
+                .iter()
+                .any(|p| origin == format!("{p}://{host}").as_str())
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    let Ok(permit) = app.capacity.clone().try_acquire_owned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let forwarded = headers.contains_key("x-egs-forwarded");
+    ws.max_frame_size(CAP)
+        .max_message_size(CAP)
+        .on_upgrade(move |mut socket| async move {
+            let _permit = permit;
+            if let Err(code) = session(&app, &mut socket, forwarded).await {
+                let _ = send(&mut socket, error(code)).await;
+            }
+            let _ = timeout(DEADLINE, socket.close()).await;
+        })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Join {
+    version: u8,
+    r#type: String,
+    room_id: String,
+    game: String,
+    ticket: String,
+}
+type Admission = Result<(), &'static str>;
+async fn send(socket: &mut WebSocket, data: Value) -> Admission {
+    timeout(DEADLINE, socket.send(Ws::Text(data.to_string().into())))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("SLOW_CLIENT")
+}
+async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission {
+    let Ok(Some(Ok(Ws::Text(text)))) = timeout(DEADLINE, ws.next()).await else {
+        return Err("INVALID_JOIN");
+    };
+    let join: Join = serde_json::from_str(&text).map_err(|_| "INVALID_JOIN")?;
+    let id = &join.room_id;
+    if !valid_id(id)
+        || join.version != 1
+        || join.r#type != "join"
+        || join.game != app.hub.settings.game
+    {
+        return Err("INVALID_JOIN");
+    }
+    let seat = app.verify(id, &join.ticket).ok_or("INVALID_TICKET")?;
+    if let Some(db) = &app.hub.database
+        && let Some(owner) = db.owner(id).await.map_err(|_| "ROOM_UNAVAILABLE")?
+    {
+        let (node, _) = owner.split_once('@').ok_or("ROOM_UNAVAILABLE")?;
+        if node != app.node {
+            if forwarded {
+                return Err("ROOM_UNAVAILABLE");
+            }
+            let target = app.peers.get(node).ok_or("ROOM_UNAVAILABLE")?;
+            return relay(ws, target, text.to_string())
+                .await
+                .map_err(|_| "ROOM_UNAVAILABLE");
+        }
+    }
+    let inbox = app.hub.enter(id).await.ok_or("ROOM_UNAVAILABLE")?;
+    let (output, mut rx) = mpsc::channel(32);
+    let connection = rand::random();
+    inbox
+        .try_send(Message::Join {
+            connection,
+            seat,
+            output,
+        })
+        .map_err(|_| "ROOM_UNAVAILABLE")?;
+    let result=async{
+        loop {
+            tokio::select!{
+                message=rx.recv()=>{
+                    let value=message.ok_or("ROOM_UNAVAILABLE")?;
+                    let last=value["type"]=="error";
+                    send(ws,value).await?;
+                    if last{return Ok(())}
+                }
+                message=ws.next()=>match message{
+                    Some(Ok(Ws::Text(s)))=>{
+                        let input=serde_json::from_str(&s).map_err(|_|"INVALID_COMMAND")?;
+                        inbox.try_send(Message::Input(connection,input)).map_err(|_|"ROOM_UNAVAILABLE")?;
+                    },
+                    Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
+                    Some(Ok(Ws::Binary(_)))=>return Err("INVALID_COMMAND"),
+                    _=>return Ok(()),
+                }
+            }
+        }
+    }.await;
+    let _ = inbox.try_send(Message::Leave(connection));
+    result
+}
+
+// A peer address comes only from the operator's map. The owner authenticates
+// the original join again. No peer is allowed to forward a second time.
+async fn relay(ws: &mut WebSocket, target: &str, join: String) -> Result<()> {
+    let mut req = format!("ws://{target}/v1/socket").into_client_request()?;
+    req.headers_mut().insert("x-egs-forwarded", "1".parse()?);
+    let limits = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(64 * 1024))
+        .max_frame_size(Some(64 * 1024));
+    let (mut peer, _) = timeout(
+        DEADLINE,
+        tokio_tungstenite::connect_async_with_config(req, Some(limits), false),
+    )
+    .await??;
+    timeout(DEADLINE, peer.send(Peer::Text(join.into()))).await??;
+    loop {
+        tokio::select! {
+            message=ws.next()=>match message{
+                Some(Ok(Ws::Text(s)))=>timeout(DEADLINE,peer.send(Peer::Text(s.to_string().into()))).await??,
+                Some(Ok(Ws::Ping(_)|Ws::Pong(_)))=>{},
+                _=>break,
+            },
+            message=peer.next()=>match message{
+                Some(Ok(Peer::Text(s)))=>timeout(DEADLINE,ws.send(Ws::Text(s.to_string().into()))).await??,
+                Some(Ok(Peer::Ping(_)|Peer::Pong(_)))=>{},
+                _=>break,
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result<()> {
+    ensure!(!dev || args.bind.is_loopback(), "dev must use loopback");
+    ensure!(
+        valid_id(&args.node_id) && valid_id(&args.room_id),
+        "Invalid identifier"
+    );
+    let mut peers = HashMap::new();
+    for entry in &args.peer {
+        let (key, address) = entry
+            .split_once('=')
+            .context("Expected peer id=host:port")?;
+        let authority = address.parse::<axum::http::uri::Authority>()?;
+        ensure!(
+            valid_id(key)
+                && key != args.node_id
+                && !address.contains('@')
+                && authority.port_u16().is_some()
+                && peers.insert(key.to_owned(), address.to_owned()).is_none(),
+            "Invalid peer"
+        );
+    }
+    let settings = args.options.settings(root, &rules)?;
+    let bots = if settings.game == "buzzer" { 2 } else { 0 };
+    ensure!(
+        args.players == 2 && args.spectators == 1 && args.bots.unwrap_or(bots) == bots,
+        "The selected template supports two players, {bots} bots and one spectator invitation"
+    );
+    let ancestor = args.wing_origin.as_deref().unwrap_or("'none'");
+    if args.wing_origin.is_some() {
+        ensure!(
+            dev && ancestor
+                .strip_prefix("http://127.0.0.1:")
+                .and_then(|v| v.parse::<u16>().ok())
+                .is_some_and(|port| port > 0),
+            "Invalid Wing preview origin"
+        );
+    }
+    let policy = format!(
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {ancestor}; base-uri 'none'"
+    );
+    let mut worker = rules.spawn()?;
+    worker
+        .step(
+            &settings,
+            None,
+            &Input::new("system", "init", json!({})),
+            1,
+            0,
+        )
+        .await?
+        .map_err(|code| anyhow::anyhow!("Invalid game: {code}"))?;
+    drop(worker);
+    let secret = match std::env::var("EGS_SECRET") {
+        Ok(v) => v,
+        Err(_) if dev => format!(
+            "{:032x}{:032x}",
+            rand::random::<u128>(),
+            rand::random::<u128>()
+        ),
+        _ => String::new(),
+    };
+    ensure!(
+        secret.len() >= 32,
+        "Provide a strong EGS_SECRET (32 bytes minimum)"
+    );
+    let admin = if dev {
+        None
+    } else {
+        let key = std::env::var("EGS_ADMIN_KEY")?;
+        ensure!(
+            key.len() >= 32 && key != secret,
+            "Use a separate EGS_ADMIN_KEY (32 bytes minimum)"
+        );
+        Some(key)
+    };
+    let database = match std::env::var("EGS_DATABASE_URL") {
+        Ok(url) => Some(
+            Cluster::connect(
+                &url,
+                &format!("{}@{:032x}", args.node_id, rand::random::<u128>()),
+            )
+            .await?,
+        ),
+        Err(_) => None,
+    };
+    ensure!(
+        database.is_some() || peers.is_empty(),
+        "Peer routing requires EGS_DATABASE_URL"
+    );
+    if let Some(dir) = &args.record_dir {
+        ensure!(
+            database.is_none(),
+            "Use export-replay for database-backed rooms"
+        );
+        std::fs::create_dir_all(dir)?;
+    }
+    let listener = TcpListener::bind((args.bind, args.port)).await?;
+    let address = listener.local_addr()?;
+    let port = address.port();
+    let assets = crate::project::assets(root)?;
+    let hub = Arc::new(Hub {
+        bot: crate::model::BotAdapter::from_env()?,
+        settings,
+        rules,
+        database,
+        recordings: args.record_dir,
+        actors: Mutex::new(HashMap::new()),
+    });
+    let app = Arc::new(Gateway {
+        hub,
+        port,
+        secret,
+        admin,
+        node: args.node_id,
+        peers,
+        capacity: Arc::new(Semaphore::new(512)),
+        policy,
+        assets,
+    });
+    if dev {
+        let mut issued = app.issue(&args.room_id);
+        for seat in ["p1", "p2", "spectator"] {
+            let ticket = issued["tickets"][seat].as_str().unwrap();
+            issued["links"][seat] = format!(
+                "http://{address}/?roomId={}&game={}#ticket={ticket}",
+                args.room_id, app.hub.settings.game
+            )
+            .into();
+        }
+        println!("{issued}");
+    } else {
+        println!(
+            "{}",
+            json!({"version":1,"port":port,"nodeId":app.node,"game":app.hub.settings.game})
+        );
+    }
+    let router = Router::new()
+        .route("/healthz", get(health))
+        .route("/v1/rooms", post(create))
+        .route("/v1/socket", get(upgrade))
+        .fallback(get(asset))
+        .with_state(app);
+    axum::serve(listener, router).await?;
+    Ok(())
+}

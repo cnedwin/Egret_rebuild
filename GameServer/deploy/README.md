@@ -1,0 +1,89 @@
+# Run three Egret Game Server nodes locally
+
+English | [简体中文](README.zh-CN.md) · [Egret Game Server](../README.md) · [Recovery verification](verification.md)
+
+Use Docker Engine with BuildKit, Docker Compose v2 or later, OpenSSL and Node.js 26.7.0. Run the shell examples from the repository root. The first build needs access to Docker Hub and crates.io. The Dockerfile compiles the locked Rust 1.100.0 project and packages the server, Node.js 26.7.0, TypeScript rules, the sample client, Egret 2D and license notices. A Dockerfile-specific allowlist excludes local builds, recordings and credentials from the context.
+
+## Start the cluster
+
+Generate four independent secrets once, outside the checkout. Keep the same file when restarting with the same volume. The database image uses the bootstrap password and [init.sql](init.sql) only on first initialization. Application nodes connect as the dedicated `egs` role. Changing the file alone cannot rotate an existing database password. Use hexadecimal database passwords so they are safe in the connection URL.
+
+```sh
+unset EGS_SECRET EGS_ADMIN_KEY EGS_DB_PASSWORD EGS_DB_BOOTSTRAP
+keys="$HOME/.config/egret/egs-local.env"
+if [ ! -f "$keys" ]; then
+  (
+    set -euC
+    umask 077
+    mkdir -p "$HOME/.config/egret"
+    for key in EGS_SECRET EGS_ADMIN_KEY EGS_DB_PASSWORD EGS_DB_BOOTSTRAP; do
+      value="$(openssl rand -hex 32)"
+      printf '%s=%s\n' "$key" "$value"
+    done > "$keys"
+  )
+fi
+egs_compose() {
+  docker compose --env-file "$keys" -f GameServer/deploy/compose.yaml "$@"
+}
+egs_compose config --quiet &&
+  egs_compose build node1 &&
+  egs_compose up -d --wait --no-build
+egs_compose ps
+```
+
+All three nodes reuse the image built by `node1`. They publish HTTP and WebSocket on loopback ports 8787, 8788 and 8789. PostgreSQL 16.16 has no published port. One database stores room ownership, snapshots, ordered events, results and pending settlement records. A unique room ID identifies one match. Use a fresh ID for the next game.
+
+## Join through separate nodes
+
+Run this in a private terminal. It checks the three builds, creates a room and prints a separate link for each seat. Open the two player links in separate tabs before starting the quiz as player one. The third link is read-only. Each fragment contains a bearer ticket. Keep the full URLs private and close the tabs after testing.
+
+```sh
+node --env-file="$keys" --input-type=module <<'JS'
+const ports = [8787, 8788, 8789];
+const urls = ports.map(port => 'http://127.0.0.1:' + port);
+const nodes = await Promise.all(urls.map(async url => {
+  const response = await fetch(url + '/healthz');
+  if (!response.ok) throw Error('Unhealthy node');
+  return response.json();
+}));
+if (new Set(nodes.map(n => n.buildHash)).size !== 1) throw Error('Mixed builds');
+console.table(nodes);
+const response = await fetch(urls[0] + '/v1/rooms', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer ' + process.env.EGS_ADMIN_KEY,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({ roomId: 'demo-' + crypto.randomUUID() })
+});
+if (!response.ok) throw Error('Room creation failed ' + response.status);
+const { roomId, game, tickets } = await response.json();
+const query = new URLSearchParams({ roomId, game });
+for (const [i, seat] of ['p1', 'p2', 'spectator'].entries()) {
+  console.log(seat, urls[i] + '/?' + query + '#ticket=' + encodeURIComponent(tickets[seat]));
+}
+JS
+```
+
+## Stop and restart
+
+```sh
+egs_compose down
+```
+
+The named volume keeps match data. Run the startup block again to restore the stack. A room remains tied to its original rules, game, seed and configuration. Restore that build and its settings before reopening an older room.
+
+This setup assumes a trusted host and private container network. Administrators with Docker access can inspect environment variables. Keep the key file and full Compose configuration out of logs and version control. The HTTP, WebSocket, inter-node and PostgreSQL connections here use plaintext. For any wider network, terminate HTTPS and WSS at a trusted gateway, restrict administrative routes and protect internal traffic, including the database connection, with authenticated encrypted tunnels. The single database remains a single point of failure.
+
+## Exercise recovery on the host
+
+Use Node.js 26.7.0, Rust 1.100.0 and a separate disposable PostgreSQL database. Set `EGS_TEST_DATABASE_URL` privately to its PostgreSQL URL with host `127.0.0.1`. Keep the Compose database private. The tests start their own host processes on ephemeral ports and leave match data in the test database for inspection.
+
+```sh
+cargo build --locked --manifest-path GameServer/Cargo.toml --bin egs
+cargo test --locked --manifest-path GameServer/Cargo.toml --bin egs cluster::tests -- --ignored
+node --test GameServer/tests/cluster.test.mjs
+EGS_RECOVERY_SAMPLES=100 node --test --test-name-pattern="measure recovery" GameServer/tests/cluster.test.mjs
+```
+
+The first two test commands cover concurrent claims and settlement, process crashes, database connection loss, a settings rollback and replay for both games. The last command runs 100 independent three-process drills, up to three at a time. Each terminates a random owner during a quiz. Timing includes reconnection, checking the original receipt and confirming the first new score. The test reports P95, P99 and maximum time in milliseconds. It fails if a recovery fails or if P95 exceeds ten seconds. Database primary failover and host outages need separate drills.

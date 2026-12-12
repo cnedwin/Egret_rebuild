@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+import { execFile } from 'node:child_process';
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { recordBuild } from '../../Wing/server/game-health.mjs';
+import { fingerprintFile, ownerRelativePath, samePhysicalPath } from '../../tools/lib/file-identity.mjs';
+import { createGameClient } from '../client/index.mjs';
+import { localEnvironment, startLocalGame } from './preview.mjs';
+
+const execute = promisify(execFile);
+const template = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+const publicFiles = new Set([
+  'public/play/index.html', 'public/play/style.css', 'public/play/main.mjs', 'public/play/board.mjs',
+  'public/client/GameClient.mjs', 'public/client/scene.mjs', 'public/client/index.mjs', 'public/client/engine.mjs'
+]);
+
+// Only known host diagnostics can cross the stdio boundary. Rule output is private.
+const planFailures = new Map([
+  ['No parameter changes', 'EGS_PLAN_UNCHANGED'],
+  ['botDelayMs must be lower than questionMs', 'EGS_INVALID_BOT_DELAY'],
+  ['This rules package has no supported quiz parameter changes', 'EGS_UNSUPPORTED_PLAN'],
+  ['Project changed since the plan', 'EGS_SOURCE_CHANGED'],
+  ['Proposed game failed a rule assertion', 'EGS_RULE_ASSERTION_FAILED'],
+  ['Proposed game failed simulation', 'EGS_SIMULATION_FAILED'],
+  ['Proposed game failed the two-player scoring check', 'EGS_SCORING_FAILED']
+]);
+
+export class PlanFailure extends Error {}
+
+export async function runEgs({ binary, project }, args) {
+  const env = localEnvironment();
+  if (args[0] === 'new' && args.includes('--description')) {
+    for (const key of ['EGS_AUTHOR_URL', 'EGS_AUTHOR_MODEL', 'EGS_AUTHOR_KEY']) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+  }
+  try {
+    const { stdout } = await execute(binary, ['--project', project, ...args], { env, timeout: 30000 });
+    return JSON.parse(stdout);
+  } catch (error) {
+    // Never forward child argv, prompts or full diagnostics into the health record.
+    if (error.code === 'ENOENT') throw new Error('EGS binary not found. Set EGS_BIN or pass --egs.');
+    if (args[0] === 'plan' || args[0] === 'fork') {
+      const code = planFailures.get(error.stderr?.trim().replace(/^Error: /, ''));
+      if (code) throw new PlanFailure(code);
+    }
+    const ruling = error.stderr?.match(/(?:View differs|Ruling differs|State differs|Rejected) at sequence \d+(?: for (?:p[1-4]|spectator))?/);
+    throw new Error(ruling?.[0] ?? 'EGS ' + args[0] + ' failed');
+  }
+}
+
+/** Check exact public identities and common source, credential and private-rule markers. */
+export function verifyPublicBuild(deployment) {
+  const root = realpathSync(deployment);
+  fingerprintFile(root, 'manifest.json');
+  const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+  const names = [];
+  function visit(dir) {
+    const stat = lstatSync(dir);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Unexpected public directory');
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const name = ownerRelativePath(root, path);
+      if (name === 'public/client' || name === 'public/play') {
+        visit(path);
+        continue;
+      }
+      if (!publicFiles.has(name)) throw new Error('Unexpected public file');
+      const digest = fingerprintFile(root, name);
+      if (manifest.files[name] !== digest.sha256) throw new Error('Public hash mismatch in ' + name);
+      const text = readFileSync(path, 'utf8');
+      if (/sourceMappingURL\s*=|(?:p[1-4]|spectator)\.\d+\.[0-9a-f]{32}\.[0-9a-f]{64}/.test(text)
+          || /(?:^|\/)rules\/|chooseBuzzerAction|lastChoices|botReadyMs|EGS_(?:SECRET|ADMIN_KEY|DATABASE_URL)/.test(text)) {
+        throw new Error('Private data marker in ' + name);
+      }
+      names.push(name);
+    }
+  }
+  visit(join(root, 'public'));
+  if (names.length !== publicFiles.size) throw new Error('Missing public file');
+  return names.sort();
+}
+
+async function exerciseSessions(options) {
+  const host = await startLocalGame(options);
+  const { roomId, game, port, tickets } = host.room;
+  const client = createGameClient({ url: 'ws://127.0.0.1:' + port + '/v1/socket' });
+  try {
+    const seats = ['p1', 'p2', 'spectator'];
+    const rooms = await Promise.all(seats.map(seat => client.joinRoom({ roomId, game, ticket: tickets[seat] })));
+    const [owner, guest, observer] = rooms;
+    const receipt = await owner.sendCommand('start');
+    if (!receipt.accepted) throw new Error('Opening command was rejected');
+    guest.disconnect();
+    await guest.reconnect();
+    for (let attempt = 0; attempt < 100 && observer.snapshot.view.phase === 'waiting'; attempt++) await wait(20);
+    for (const [index, room] of rooms.entries()) {
+      const { seat, view, matchId } = room.snapshot;
+      if (seat !== seats[index] || view.seat !== seat || matchId !== owner.snapshot.matchId
+          || view.phase === 'waiting' || ['seed', 'answer', 'lastChoices', 'botReadyMs'].some(key => key in view)) {
+        throw new Error('The server returned an unexpected view');
+      }
+    }
+    const visible = observer.snapshot.view;
+    if (visible.actions.length || 'lastChoice' in visible) throw new Error('Unexpected spectator privilege');
+    if (game === 'buzzer' && !['p3', 'p4'].every(seat => visible.bots.includes(seat))) {
+      throw new Error('Missing buzzer bot');
+    }
+  } finally {
+    try { client.dispose(); } finally { await host.dispose(); }
+  }
+}
+
+function saveHealth(project, passed, failure) {
+  // Never modify the checkout template or follow a symlink into another project's health record.
+  if (samePhysicalPath(project, template) || lstatSync(join(project, 'manifest.json'), { throwIfNoEntry: false })) return;
+  const folder = lstatSync(join(project, '.wing'), { throwIfNoEntry: false });
+  if (folder && !folder.isDirectory()) throw new Error('Invalid Wing directory');
+  const file = lstatSync(join(project, '.wing/health.json'), { throwIfNoEntry: false });
+  if (file && (!file.isFile() || file.nlink !== 1)) throw new Error('Invalid Wing record');
+  const tests = { files: ['game.json', 'rules/index.ts'], passed: passed.length, failed: failure ? [{ name: failure }] : [] };
+  recordBuild(project, { engineUsed: 'EGS', kind: 'check', outcome: { tests, worked: passed } });
+}
+
+export async function checkWingProject({ binary, project, record }) {
+  project = realpathSync(project);
+  // A misspelled project path must never create metadata in an unrelated directory.
+  for (const file of ['game.json', 'rules/index.ts', 'worker.mjs']) fingerprintFile(project, file);
+  const work = mkdtempSync(join(realpathSync(tmpdir()), 'egs-health-'));
+  const recording = record ?? join(work, 'private.egs');
+  const output = join(work, 'dist');
+  const passed = [];
+  let step;
+  try {
+    const options = { binary, project };
+    step = 'simulation';
+    const simulation = await runEgs(options, ['test', '--record', recording]);
+    passed.push(step);
+    step = 'replay';
+    const replay = await runEgs(options, ['replay', recording]);
+    if (!replay.winner || replay.steps !== simulation.steps) throw new Error('Replay did not reach the same result');
+    passed.push(step);
+    step = 'public files';
+    const { buildHash, game } = await runEgs(options, ['build', '--output', output]);
+    const files = verifyPublicBuild(output);
+    passed.push(step);
+    step = 'local sessions';
+    await exerciseSessions({ binary, project: output });
+    passed.push(step);
+    step = undefined;
+    return { game, buildHash, simulation, replay, files, passed };
+  } finally {
+    try { saveHealth(project, passed, step); }
+    finally { rmSync(work, { recursive: true, force: true }); }
+  }
+}

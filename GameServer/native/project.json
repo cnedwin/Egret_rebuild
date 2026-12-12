@@ -1,0 +1,14 @@
+{
+  "name": "Egret Game Server native client",
+  "width": 320,
+  "height": 120,
+  "orientation": "landscape",
+  "entry": "index.html",
+  "script": "main.mjs",
+  "portableEntry": "game.mjs",
+  "pages": [],
+  "assets": [],
+  "nativeCapabilities": {
+    "required": ["ui", "input.touch", "network"]
+  }
+}

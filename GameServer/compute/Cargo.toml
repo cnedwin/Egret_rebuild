@@ -1,0 +1,15 @@
+[package]
+name = "egret-dribble-compute"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+sha2 = "0.10"
+wasmtime = { version = "=51.0.1", default-features = false, features = ["anyhow", "cranelift", "runtime", "std"] }
+
+[profile.dev]
+debug = 0

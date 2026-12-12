@@ -2,7 +2,7 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
-**All five milestones are planned.** M0–M2 cover developer previews. Public v1.0 also requires cluster recovery, AI-assisted game generation, runtime fallback, independent onboarding and open-source delivery. Section 10 of the design lists the proposed measurement targets. No benchmark results are available yet.
+**Source preview 0.1.0.** Checks below cover the two bundled games. See [browser and Wing checks](wing/README.md), [model and WASM controls](docs/compute-and-models.md), [process failures](deploy/verification.md) and [CI commands](../.github/workflows/game-server.yml). The initial simulation with seed 42 ran 10,000 quizzes and 120,000 transitions, with 5,000 wins per alternating scripted player. Database faults were exercised separately. Section 10 still requires a combined fault campaign, independent onboarding and model quality review before v1.0.
 
 | Stage | Question to answer | Design sections |
 | --- | --- | --- |
@@ -16,9 +16,9 @@ English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design
 
 **Run the four-player buzzer quiz.** Start with a versioned protocol, a Rust host, a separate TypeScript rules process, a CLI and one template.
 
-- [ ] Pin the rules package and parameters. Record the initial state, ordered inputs, logical time, random seed and accepted external results. Replay in two fresh processes with live inference and reward delivery disabled. Compare state hashes and seat messages at each step, then compare the final result.
-- [ ] Send two valid buzzes together. Check that only the first accepted player gets to answer. Retry after a lost acknowledgement and verify that the score changes once.
-- [ ] Inspect the messages delivered to each player. Neither player may see the other seat’s private fields or the server’s answer key.
+- [x] Pin the rules package and parameters. Record the initial state, ordered inputs, logical time, random seed and accepted external results. Replay in two fresh processes with live inference and reward delivery disabled. Compare state hashes and seat messages at each step, then compare the final result.
+- [x] Send two valid buzzes together. Check that only the first accepted player gets to answer. Retry after a lost acknowledgement and verify that the score changes once.
+- [x] Inspect the messages delivered to each player. Neither player may see the other seat’s private fields or the server’s answer key.
 
 Save the replay input and both traces. If they differ, identify the first sequence number and the affected view.
 
@@ -26,9 +26,9 @@ Save the replay input and both traces. If they differ, identify the first sequen
 
 **Play in Wing.** Connect the Egret client SDK to two independent player sessions, two bots and a read-only spectator. Add multiplayer checks to Wing.
 
-- [ ] Copy the template, play a match, change the wrong-answer rule and replay the same inputs to locate the first changed ruling.
+- [x] Copy the template, play a match, change the wrong-answer rule and replay the same inputs to locate the first changed ruling.
 - [ ] Disconnect and reconnect. Check the spectator’s view and reject a late bot action after a human takes the seat back.
-- [ ] Run the checks, export the project and build it outside Wing. Inspect the public package and source maps for private rules, answers and test credentials.
+- [x] Run the checks, export the project and build it outside Wing. Inspect the public package and source maps for private rules, answers and test credentials.
 
 Keep a playtest record and the steps for rebuilding the exported project.
 
@@ -37,7 +37,7 @@ Keep a playtest record and the steps for rebuilding the exported project.
 **Generate and reuse a game.** Add natural-language creation, model adapters, Co-op Dribble and a batched WASM example.
 
 - [ ] Generate an editable client, rules, bots and tests. Run independent checks and review the rules against the original game description.
-- [ ] Disconnect the model and finish a match using rule-based bots. Verify that a late model response cannot apply a second action.
+- [x] Disconnect the model and finish a match using rule-based bots. Verify that a late model response cannot apply a second action.
 - [ ] Build the second template without changing the shared scheduler or gateway. Compare TypeScript and WASM results on identical inputs.
 
 Record the template changes, fallback decisions, comparison inputs and measured costs.
@@ -46,9 +46,9 @@ Record the template changes, fallback decisions, comparison inputs and measured 
 
 **Recover rooms across nodes.** Exercise leases, event logs, snapshots, settlement and staged rollouts on three nodes with PostgreSQL.
 
-- [ ] Stop the gateway and the room owner separately. While the database is unreachable, verify that the server withholds durable acknowledgements and suspends new settlements. Reconnect the old owner after its lease expires and check that stale writes fail.
+- [x] Stop the gateway and the room owner separately. While the database is unreachable, verify that the server withholds durable acknowledgements and suspends new settlements. Reconnect the old owner after its lease expires and check that stale writes fail.
 - [ ] Match every successful turn-based receipt to a committed action. Restore real-time rooms from a complete snapshot and apply subsequent irreversible records. Check that a retried result awards points once.
-- [ ] Route new rooms to a new build, roll back the routing change and recover existing rooms with their original build.
+- [x] Route new rooms to a new build, roll back the routing change and recover existing rooms with their original build.
 
 Compare client receipts, database events, seat views and final scores. Report takeover times and failures. Test database failover separately from process failures on a single host.
 

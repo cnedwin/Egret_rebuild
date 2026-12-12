@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": ".github/workflows/game-server.yml",
+      "originRole": "First-party Egret Game Server continuous integration (game-server.yml). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/.gitignore",
+      "originRole": "First-party Egret Game Server project and rule worker (.gitignore). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/Cargo.lock",
+      "originRole": "Cargo-generated dependency lock for the EGS project and rule worker. Registry packages retain their upstream licenses."
+    },
+    {
+      "path": "GameServer/Cargo.toml",
+      "originRole": "First-party Egret Game Server project and rule worker (Cargo.toml). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/GameClient.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (GameClient.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/engine.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (engine.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/index.d.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (index.d.mts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/client/index.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (index.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/browser-types.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (browser-types.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/gameClient.test.mjs",
+      "originRole": "First-party Egret Game Server Egret client SDK (gameClient.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/client/tests/public-api.mts",
+      "originRole": "First-party Egret Game Server Egret client SDK (public-api.mts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/compute/Cargo.lock",
+      "originRole": "Cargo-generated dependency lock for the EGS bounded Wasmtime dribble example. Registry packages retain their upstream licenses."
+    },
+    {
+      "path": "GameServer/compute/Cargo.toml",
+      "originRole": "First-party Egret Game Server bounded Wasmtime dribble example (Cargo.toml). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/compute/guest.rs",
+      "originRole": "First-party Egret Game Server bounded Wasmtime dribble example (guest.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/compute/src/main.rs",
+      "originRole": "First-party Egret Game Server bounded Wasmtime dribble example (main.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/compute/tests/compare.test.mjs",
+      "originRole": "First-party Egret Game Server bounded Wasmtime dribble example (compare.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/compute/tests/fixtures/refusal.rs",
+      "originRole": "First-party Egret Game Server bounded Wasmtime dribble example (refusal.rs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/Dockerfile",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (Dockerfile). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/Dockerfile.dockerignore",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (Dockerfile.dockerignore). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/README.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (README.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (README.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/compose.yaml",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (compose.yaml). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/init.sql",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (init.sql). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/recovery.json",
+      "originRole": "First-party measurements from 100 local EGS process takeovers. Ordered projection of timing, jitter and node identity from the development run documented in the verification record."
+    },
+    {
+      "path": "GameServer/deploy/verification.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (verification.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/deploy/verification.zh-CN.md",
+      "originRole": "First-party Egret Game Server cluster deployment and acceptance (verification.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/compute-and-models.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (compute-and-models.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/compute-and-models.zh-CN.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (compute-and-models.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/dependencies.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (dependencies.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/dependencies.zh-CN.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (dependencies.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/nakama.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (nakama.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/nakama.zh-CN.md",
+      "originRole": "First-party Egret Game Server developer documentation and research references (nakama.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/game.json",
+      "originRole": "First-party Egret Game Server project and rule worker (game.json). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/play/board.mjs",
+      "originRole": "First-party Egret Game Server Egret 2D client sample (board.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/play/index.html",
+      "originRole": "First-party Egret Game Server Egret 2D client sample (index.html). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/play/main.mjs",
+      "originRole": "First-party Egret Game Server Egret 2D client sample (main.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/play/style.css",
+      "originRole": "First-party Egret Game Server Egret 2D client sample (style.css). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/play/tests/board.test.mjs",
+      "originRole": "First-party Egret Game Server Egret 2D client sample (board.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/rules/GameRules.ts",
+      "originRole": "First-party Egret Game Server TypeScript rules (GameRules.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/rules/buzzer.ts",
+      "originRole": "First-party Egret Game Server TypeScript rules (buzzer.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/dribble.ts",
+      "originRole": "First-party Egret Game Server TypeScript rules (dribble.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/index.ts",
+      "originRole": "First-party Egret Game Server TypeScript rules (index.ts). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/rules/input.ts",
+      "originRole": "First-party Egret Game Server TypeScript rules (input.ts). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/rules/tests/rules.test.mjs",
+      "originRole": "First-party Egret Game Server TypeScript rules (rules.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/cluster.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (cluster.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/gateway.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (gateway.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/main.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (main.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/model.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (model.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/model/tests.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (tests.rs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/src/project.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (project.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/replay.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (replay.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/room.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (room.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/runtime.rs",
+      "originRole": "First-party Egret Game Server Rust authoritative host (runtime.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/storage/schema.sql",
+      "originRole": "First-party Egret Game Server PostgreSQL lease, persistence and settlement (schema.sql). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/storage/tests.rs",
+      "originRole": "First-party Egret Game Server PostgreSQL lease, persistence and settlement (tests.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/browser.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (browser.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/cluster.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (cluster.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/commands.rs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (commands.rs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/compose.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (compose.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/models.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (models.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/network.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (network.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/project.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (project.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/serve.test.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (serve.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/support.mjs",
+      "originRole": "First-party Egret Game Server end-to-end acceptance (support.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/README.md",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (README.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/README.zh-CN.md",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (README.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/egs-wing.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (egs-wing.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/health.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (health.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/wing/preview.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (preview.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/wing/stage.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (stage.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/stage/game.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (game.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/stage/invitations.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (invitations.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/tests/browser.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (browser.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/wing/tests/check.test.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (check.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/tests/cli.test.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (cli.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/tests/preview.test.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (preview.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/wing/tests/stage.test.mjs",
+      "originRole": "First-party Egret Game Server Wing stage and health check integration (stage.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/worker.mjs",
+      "originRole": "First-party Egret Game Server project and rule worker (worker.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/deploy/README.md",
+      "zh": "GameServer/deploy/README.zh-CN.md"
+    },
+    {
+      "en": "GameServer/deploy/verification.md",
+      "zh": "GameServer/deploy/verification.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/compute-and-models.md",
+      "zh": "GameServer/docs/compute-and-models.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/dependencies.md",
+      "zh": "GameServer/docs/dependencies.zh-CN.md"
+    },
+    {
+      "en": "GameServer/docs/nakama.md",
+      "zh": "GameServer/docs/nakama.zh-CN.md"
+    },
+    {
+      "en": "GameServer/wing/README.md",
+      "zh": "GameServer/wing/README.zh-CN.md"
+    }
+  ]
+}

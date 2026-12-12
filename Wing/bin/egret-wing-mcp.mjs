@@ -23,7 +23,7 @@ const [
   { MemoryEngine },
   { MultimodalByokHub },
   { AgentOrchestrator },
-  { createMcpDispatcher }
+  { createMcpDispatcher, loadGameServerTools }
 ] = await Promise.all([
   importFromActive('engine-versions.mjs'),
   importFromActive('weapp-delivery.mjs'),
@@ -62,7 +62,9 @@ function projectPreparer(prepare) {
     );
   };
 }
+const gameServer = await loadGameServerTools?.();
 const mcp = createMcpDispatcher({
+  gameServer,
   prepareWechatProject: projectPreparer(prepareWechat),
   prepareDouyinProject: projectPreparer(prepareDouyin),
   workspace,
@@ -72,6 +74,16 @@ const mcp = createMcpDispatcher({
 });
 
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
+if (gameServer) {
+  const stop = () => rl.close();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  rl.once('close', () => {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    void gameServer.dispose();
+  });
+}
 rl.on('line', async line => {
   if (!line.trim()) return;
   try {

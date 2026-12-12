@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createGameClient, RoomEvent } from '../client/index.mjs';
+import { createBoard, createSteering, hint } from './board.mjs';
+
+const $ = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const game = query.get('game');
+const roomId = query.get('roomId');
+const ticket = new URLSearchParams(location.hash.slice(1)).get('ticket');
+// Keep the invitation in this tab's memory only. Neither HTTP requests nor the address bar retain it.
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+
+const messages = {
+  INVALID_TICKET: '试玩地址无效或已过期，请重新获取。',
+  INVALID_JOIN: '房间信息无效，请检查试玩地址。',
+  INVALID_VERSION: '客户端和服务端协议版本不一致。',
+  ROOM_FULL: '房间已满，请稍后重试。',
+  ROOM_CONNECT_TIMEOUT: '连接超时，请确认服务已启动。',
+  SESSION_REPLACED: '这个席位已在其他窗口登录。',
+  NEED_PLAYERS: '还少一位玩家，请在另一个窗口打开 2 号玩家的地址。',
+  BUZZ_TAKEN: '其他玩家先抢到了。',
+  LOCKED: '本题已锁定，请等下一题。',
+  NOT_HOLDER: '请先抢答。',
+  EXPIRED: '本题已超时。',
+  STALE_TURN: '对局已更新，请重试。',
+  STALE_EPOCH: '房间已恢复，请重试。',
+  ROOM_RECEIPT_TIMEOUT: '未收到回执，请以最新画面为准。'
+};
+const statuses = { connecting: '连接中', ready: '已连接', disconnected: '已断开', reconnecting: '重连中' };
+const directions = {
+  ArrowLeft: 'left', ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down',
+  KeyA: 'left', KeyW: 'up', KeyD: 'right', KeyS: 'down'
+};
+const quiz = game === 'buzzer';
+const choices = [...$('choices').children];
+const pad = [...$('pad').children];
+const participants = new Map();
+const client = createGameClient({ url: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/socket' });
+let room;
+let board;
+let busy = false;
+let deadline;
+let timer;
+let failed = false;
+
+function setText(element, value) {
+  if (element.textContent !== String(value)) element.textContent = value;
+}
+
+function showError(code) {
+  $('error').hidden = !code;
+  if (code) setText($('error'), messages[code] ?? '操作失败，请确认连接后重试。');
+}
+
+function updateStatus(state) {
+  document.body.dataset.state = state;
+  setText($('status'), statuses[state]);
+  $('connection').hidden = false;
+  $('connection').textContent = state === 'disconnected' ? '重新连接' : '断开连接';
+  $('connection').disabled = state === 'connecting';
+  if (state !== 'ready') {
+    releaseInputs();
+    clearInterval(timer);
+  }
+  showError();
+  if (room) updateActions(room.snapshot.view);
+}
+
+function allowed(type) {
+  return room?.state === 'ready' && room.snapshot.seat !== 'spectator' && room.snapshot.view.actions.includes(type);
+}
+
+function updateActions(view) {
+  const playing = view.phase === 'playing';
+  const viewer = view.seat === 'spectator';
+  $('start').hidden = !view.actions.includes('start');
+  $('start').disabled = busy || !allowed('start');
+  $('choices').hidden = !quiz || !playing;
+  $('buzz').hidden = !quiz || !playing || viewer;
+  $('buzz').disabled = busy || !allowed('buzz');
+  $('pad').hidden = quiz || !playing || viewer;
+  for (const key of pad) key.disabled = !allowed('move');
+  if (quiz && playing) {
+    choices.forEach((button, i) => {
+      button.disabled = busy || !allowed('answer');
+      button.classList.toggle('wrong', view.lastChoice === i);
+      setText(button.querySelector('span'), view.choices[i]);
+    });
+  }
+  setText($('hint'), room.state === 'ready' ? hint(view) : '连接已中断，恢复后可继续游戏');
+}
+
+async function command(type, payload) {
+  const move = type === 'move';
+  if (!allowed(type) || (!move && busy)) return;
+  if (!move) {
+    busy = true;
+    updateActions(room.snapshot.view);
+  }
+  showError();
+  try {
+    const receipt = await room.sendCommand(type, payload);
+    if (!receipt.accepted && room.state === 'ready') showError(receipt.error);
+  } catch (error) {
+    if (room.state === 'ready') showError(error.code);
+  } finally {
+    if (!move) {
+      busy = false;
+      updateActions(room.snapshot.view);
+    }
+  }
+}
+
+const steering = createSteering(({ x, y }) => {
+  const held = { left: x < 0, right: x > 0, up: y < 0, down: y > 0 };
+  for (const key of pad) key.classList.toggle('held', held[key.dataset.direction]);
+  void command('move', { x, y });
+});
+
+function releaseInputs() {
+  steering.reset();
+}
+
+function setupInput() {
+  $('start').onclick = () => command('start');
+  $('buzz').onclick = () => command('buzz');
+  choices.forEach((button, choice) => { button.onclick = () => command('answer', { choice }); });
+  for (const key of pad) {
+    key.onpointerdown = event => {
+      if (!allowed('move') || event.button !== 0) return;
+      key.setPointerCapture(event.pointerId);
+      steering.press(event.pointerId, key.dataset.direction);
+    };
+    key.onpointerup = key.onpointercancel = key.onlostpointercapture = event => steering.release(event.pointerId);
+    key.oncontextmenu = event => event.preventDefault();
+  }
+  window.addEventListener('keydown', event => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+    const { code } = event;
+    if (directions[code] && allowed('move')) {
+      event.preventDefault();
+      if (!event.repeat) steering.press(code, directions[code]);
+    } else if (code === 'Space' && allowed('buzz') && event.target !== $('connection')) {
+      event.preventDefault();
+      if (!event.repeat) void command('buzz');
+    } else if (!event.repeat && allowed('answer') && /^Key[A-D]$/.test(code)) {
+      void command('answer', { choice: code.charCodeAt(3) - 65 });
+    }
+  });
+  window.addEventListener('keyup', event => steering.release(event.code));
+  window.addEventListener('blur', releaseInputs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseInputs(); });
+}
+
+function scoreboard(view) {
+  for (const [seat, row] of participants) {
+    const bot = view.bots.includes(seat);
+    const active = view.holder === seat || view.winner === seat;
+    row.classList.toggle('current', view.seat === seat);
+    row.classList.toggle('active', active);
+    const icon = bot ? '#bot' : '#player';
+    const image = row.querySelector('use');
+    if (image.getAttribute('href') !== icon) image.setAttribute('href', icon);
+    const description = bot ? '机器人' : seat === 'p1' ? '房主' : '玩家';
+    setText(row.querySelector('small'), active ? (view.winner ? '冠军' : '答题中') : description);
+    if (quiz) setText(row.querySelector('b'), view.scores[seat]);
+  }
+}
+
+function updateClock() {
+  const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+  setText($('clock'), seconds + ' 秒');
+  $('clock').classList.toggle('urgent', seconds <= 3);
+  if (!seconds) clearInterval(timer);
+}
+
+function render({ view, epoch, seq, serverNowMs }) {
+  document.body.dataset.phase = view.phase;
+  setText($('revision'), epoch + ' · ' + seq);
+  if (quiz) {
+    const playing = view.phase === 'playing';
+    setText($('round'), playing ? '第 ' + view.round + ' 题' : view.phase === 'waiting' ? '等待开局' : '本局结束');
+    setText($('question'), playing ? view.question : view.phase === 'waiting' ? '准备抢答' : '本局结束');
+    clearInterval(timer);
+    if (playing) {
+      deadline = performance.now() + Math.max(0, view.deadlineMs - (serverNowMs ?? view.nowMs));
+      timer = setInterval(updateClock, 200);
+      updateClock();
+    } else {
+      $('clock').classList.remove('urgent');
+      setText($('clock'), '目标 ' + view.targetScore + ' 分');
+    }
+  } else {
+    setText($('round'), view.phase === 'playing' ? '运球中' : view.phase === 'waiting' ? '等待开局' : '挑战成功');
+    setText($('clock'), (view.tick / 20).toFixed(1) + ' 秒');
+    for (const [id, point] of [['flag', view.goal], ['ball', view.ball]]) {
+      $(id).style.left = point.x / 10 + '%';
+      $(id).style.top = point.y / 10 + '%';
+    }
+    if (view.phase === 'finished') releaseInputs();
+  }
+  if (board) {
+    try { board.update(view); } catch { fallback(); }
+  }
+  scoreboard(view);
+  updateActions(view);
+}
+
+function fallback() {
+  failed = true;
+  $('scene').classList.remove('egret');
+  void board?.dispose();
+  board = undefined;
+}
+
+async function drawBoard() {
+  try {
+    const result = await createBoard(document.querySelector('canvas'), room.snapshot.view, fallback);
+    if (failed || client.isDisposed) return void result.dispose();
+    board = result;
+    board.update(room.snapshot.view);
+    $('scene').classList.add('egret');
+  } catch { fallback(); }
+}
+
+function enter() {
+  const { seat } = room.snapshot;
+  document.body.dataset.game = game;
+  document.body.dataset.seat = seat;
+  document.title = (quiz ? '四人抢答' : '协作运球') + ' · 白鹭联机试玩';
+  $('title').textContent = quiz ? '四人抢答' : '协作运球';
+  $('intro').textContent = quiz ? '先抢答，再选答案。答对一题得一分。' : '两人合力，把球送到金色旗帜下。';
+  $('sideTitle').textContent = quiz ? '本局得分' : '本局队友';
+  $('role').textContent = seat === 'spectator' ? '观众' : seat.slice(1) + ' 号玩家' + (seat === 'p1' ? ' · 房主' : '');
+  $('roomId').textContent = roomId;
+  $('field').hidden = quiz;
+  for (const id of quiz ? ['p1', 'p2', 'p3', 'p4'] : ['p1', 'p2']) {
+    const row = $('participant').content.firstElementChild.cloneNode(true);
+    row.dataset.player = id;
+    row.querySelector('strong').textContent = id.slice(1) + ' 号' + (id === seat ? ' · 我' : '');
+    participants.set(id, row);
+    $('players').append(row);
+  }
+  $('welcome').hidden = true;
+  $('match').hidden = false;
+  setupInput();
+  room.on(RoomEvent.ERROR, event => { showError(event.payload.code); });
+  room.on(RoomEvent.STATE_CHANGE, event => {
+    updateStatus(event.payload);
+    if (event.payload === 'ready' && allowed('move')) void command('move', { x: 0, y: 0 });
+  });
+  room.on(RoomEvent.CHANGE, event => { render(event.payload); });
+  updateStatus(room.state);
+  render(room.snapshot);
+  void drawBoard();
+}
+
+async function connect() {
+  try {
+    if (room) await room.reconnect();
+    else {
+      updateStatus('connecting');
+      room = await client.joinRoom({ roomId, game, ticket });
+      enter();
+    }
+  } catch (error) {
+    if (client.isDisposed || room) return;
+    updateStatus('disconnected');
+    $('welcomeTitle').textContent = '无法加入房间';
+    $('welcomeText').textContent = messages[error.code] ?? '请检查服务状态和试玩地址。';
+  }
+}
+
+$('connection').onclick = () => {
+  if (!room || room.state === 'disconnected') void connect();
+  else {
+    releaseInputs();
+    room.disconnect();
+  }
+};
+
+window.addEventListener('pagehide', event => {
+  releaseInputs();
+  clearInterval(timer);
+  if (event.persisted && room) room.disconnect();
+  else {
+    client.dispose();
+    void board?.dispose();
+  }
+});
+window.addEventListener('pageshow', event => { if (event.persisted && room) void connect(); });
+
+if (ticket && roomId && (quiz || game === 'dribble')) void connect();
+else {
+  updateStatus('disconnected');
+  $('connection').hidden = true;
+  $('welcomeTitle').textContent = '请使用试玩地址进入';
+  $('welcomeText').textContent = '在终端启动 EGS 服务，把 1 号、2 号玩家和观众的完整地址分别放到不同窗口打开。';
+}

@@ -237,7 +237,25 @@ export const WING_MCP_TOOLS = [
   ...(await checkoutDefinitions())
 ];
 
+/** The stdio entry alone opts in. Only this checkout's own adapter can add tools to that session. */
+export async function loadGameServerTools() {
+  const { EGS_BIN: binary, EGS_WORKSPACE: workspace, EGS_PROJECTS: projects } = process.env;
+  if (!binary || !workspace) return;
+  try {
+    const root = ownCheckout(fileURLToPath(import.meta.url));
+    if (!root || !engineCommandsFile()) return;
+    const file = path.join(fs.realpathSync.native(root), 'GameServer', 'wing', 'mcp.mjs');
+    if (!fs.lstatSync(file).isFile() || fs.realpathSync.native(file) !== file) return;
+    const { createGameServerTools } = await import(pathToFileURL(file).href);
+    return createGameServerTools({ binary, workspace, projects });
+  } catch {
+    // A partial installation or invalid local configuration must leave ordinary Wing tools available.
+    return undefined;
+  }
+}
+
 export function createMcpDispatcher({
+  gameServer,
   prepareWechatProject,
   prepareDouyinProject,
   workspace,
@@ -248,6 +266,7 @@ export function createMcpDispatcher({
   loadEngineCommands: loadCommands = loadEngineCommands,
   loadEngineGuide: loadGuide = loadEngineGuide
 }) {
+  const tools = gameServer ? [...WING_MCP_TOOLS, ...gameServer.tools] : WING_MCP_TOOLS;
   /** The egret command's functions; a Wing without its checkout answers EGRET_CLI_CHECKOUT_REQUIRED. */
   async function engineCommands() {
     let commands;
@@ -476,18 +495,22 @@ export function createMcpDispatcher({
           return null;
         }
         if (method === 'tools/list') {
-          return { jsonrpc: '2.0', id, result: { tools: WING_MCP_TOOLS } };
+          return { jsonrpc: '2.0', id, result: { tools } };
         }
         if (method === 'tools/call') {
-          const data = await callTool(params?.name, params?.arguments || {});
+          const online = gameServer?.tools.some(tool => tool.name === params?.name);
+          const data = online
+            ? await gameServer.call(params.name, params.arguments)
+            : await callTool(params?.name, params?.arguments || {});
           // A result object of the egret command that did not succeed is a tool error the client should read.
-          const failed = RESULT_TOOLS.has(params?.name) && data?.ok === false;
+          const failed = (online || RESULT_TOOLS.has(params?.name)) && data?.ok === false;
           return {
             jsonrpc: '2.0',
             id,
             result: {
               // The guide's cards and an explanation are text, given as the command prints them.
               content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
+              ...(online ? { structuredContent: data } : {}),
               ...(failed ? { isError: true } : {})
             }
           };

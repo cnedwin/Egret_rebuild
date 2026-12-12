@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createEngine, EgretError, Sprite } from '@egret/engine';
+import { GameRoom, RoomEvent } from '../index.mjs';
+import { joinGameRoom } from '../scene.mjs';
+
+const hasCode = code => error => error instanceof EgretError && error.code === code;
+const invitation = { game: 'dribble', roomId: 'court', ticket: 'fixture' };
+
+class Socket {
+  bufferedAmount = 0;
+  closed = 0;
+  sent = [];
+  send(bytes) { this.sent.push(JSON.parse(bytes)); }
+  close() { this.closed++; }
+  view(tick, x, epoch = '1') {
+    this.onmessage?.({ data: JSON.stringify({
+      version: 1, type: 'view', roomId: 'court', matchId: 'match', game: 'dribble',
+      seat: 'p1', epoch, seq: String(tick + 1), view: { tick, ball: { x, y: 50 } }
+    }) });
+  }
+}
+
+async function fixture(t) {
+  const engine = await createEngine({ host: {
+    surface: {}, stop() {}, async close() {},
+    setTimeout(cb, ms) { const id = setTimeout(cb, ms); return () => clearTimeout(id); }
+  } });
+  t.after(() => engine.dispose());
+  const scope = engine.createScope();
+  const ball = scope.use(new Sprite());
+  const updates = [];
+  const sockets = [];
+  const scene = { scope, invalidate() { assert.equal(this, scene); updates.push(ball.x); } };
+  const options = {
+    ...invitation,
+    url: 'ws://127.0.0.1:8787/v1/socket',
+    createSocket() {
+      const socket = new Socket();
+      sockets.push(socket);
+      return socket;
+    },
+    draw(view, room) {
+      assert.ok(room instanceof GameRoom);
+      assert.equal(view, room.snapshot.view);
+      assert.ok(Object.isFrozen(view.ball));
+      if (view.ball.x === ball.x) return false;
+      ball.x = view.ball.x;
+    }
+  };
+  return { scene, scope, options, sockets, updates };
+}
+
+test('Egret scene draws the first projection and subsequent changes, including after reconnect', async t => {
+  const { scene, scope, options, sockets, updates } = await fixture(t);
+  const joining = joinGameRoom(scene, options);
+  const [socket] = sockets;
+  socket.onopen();
+  assert.deepEqual(socket.sent, [{ version: 1, type: 'join', ...invitation }]);
+  socket.view(0, 10);
+  const room = await joining;
+  assert.deepEqual(updates, [10]);
+  socket.view(1, 20);
+  socket.view(1, 90);
+  socket.view(2, 20);
+  assert.deepEqual(updates, [10, 20]);
+  assert.equal(room.snapshot.view.tick, 2);
+  room.disconnect();
+  const restored = room.reconnect();
+  sockets[1].onopen();
+  sockets[1].view(3, 30, '2');
+  await restored;
+  assert.deepEqual(updates, [10, 20, 30]);
+  const command = room.sendCommand('move', { x: 1, y: 0 });
+  scope.dispose();
+  await assert.rejects(command, hasCode('ROOM_DISPOSED'));
+  assert.equal(room.state, 'disposed');
+  assert.equal(sockets[1].onmessage, null);
+  assert.deepEqual(sockets.map(s => s.closed), [1, 1]);
+  sockets[1].view(4, 40, '2');
+  assert.deepEqual(updates, [10, 20, 30]);
+});
+
+test('a plain scene can dispose one binding without stopping the other', async t => {
+  const { scope, options, sockets } = await fixture(t);
+  const values = [];
+  const attach = () => joinGameRoom({ scope }, { ...options, draw(view) { values.push(view.tick); } });
+  const first = attach();
+  const second = attach();
+  sockets[0].view(1, 10);
+  sockets[1].view(2, 20);
+  const [a, b] = await Promise.all([first, second]);
+  a.dispose();
+  a.dispose();
+  sockets[0].view(3, 30);
+  sockets[1].view(4, 40);
+  assert.deepEqual(values, [1, 2, 4]);
+  assert.equal(b.state, 'ready');
+  scope.dispose();
+  assert.deepEqual(sockets.map(s => s.closed), [1, 1]);
+});
+
+test('scope closure during join or between the first frame and promise continuation never paints', async t => {
+  for (const delivered of [true, false]) {
+    const { scene, scope, options, sockets, updates } = await fixture(t);
+    const joining = joinGameRoom(scene, options);
+    if (delivered) sockets[0].view(0, 10);
+    scope.dispose();
+    await assert.rejects(joining, hasCode('ROOM_DISPOSED'));
+    sockets[0].view(1, 20);
+    assert.deepEqual(updates, []);
+    assert.equal(sockets[0].closed, 1);
+    await assert.rejects(joinGameRoom(scene, options), hasCode('SCOPE_CLOSED'));
+    assert.equal(sockets.length, 1);
+  }
+});
+
+test('reentrant scope disposal inside a socket factory closes the returned transport', async t => {
+  for (const reconnect of [false, true]) {
+    const { scene, scope, options, sockets } = await fixture(t);
+    const create = options.createSocket;
+    options.createSocket = () => {
+      if (!reconnect || sockets.length) scope.dispose();
+      return create();
+    };
+    const joining = joinGameRoom(scene, options);
+    if (reconnect) {
+      sockets[0].view(0, 10);
+      const room = await joining;
+      room.disconnect();
+      await assert.rejects(room.reconnect(), hasCode('ROOM_DISPOSED'));
+      assert.equal(room.state, 'disposed');
+    } else await assert.rejects(joining, hasCode('ROOM_DISPOSED'));
+    assert.equal(sockets.at(-1).closed, 1);
+    assert.equal(sockets.at(-1).onmessage, undefined);
+  }
+});
+
+test('a socket factory cannot overwrite a newer connection with an abandoned attempt', async t => {
+  const { scene, options, sockets, updates } = await fixture(t);
+  const create = options.createSocket;
+  let replacement;
+  options.createSocket = () => {
+    const socket = create();
+    if (sockets.length === 2) {
+      room.disconnect();
+      replacement = room.reconnect();
+    }
+    return socket;
+  };
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  room.disconnect();
+  await assert.rejects(room.reconnect(), hasCode('ROOM_DISCONNECTED'));
+  assert.equal(sockets[1].closed, 1);
+  sockets[1].view(9, 90);
+  sockets[2].view(2, 20);
+  await replacement;
+  assert.equal(room.state, 'ready');
+  assert.deepEqual(updates, [10, 20]);
+});
+
+test('invalid callbacks and failed joins leave no live socket or listener', async t => {
+  const { scene, options, sockets } = await fixture(t);
+  await assert.rejects(joinGameRoom(scene, { ...options, draw: null }), hasCode('INVALID_GAME_SCENE'));
+  await assert.rejects(joinGameRoom({}, options), hasCode('INVALID_GAME_SCENE'));
+  await assert.rejects(joinGameRoom({ ...scene, invalidate: 4 }, options), hasCode('INVALID_GAME_SCENE'));
+  assert.equal(sockets.length, 0);
+  const joining = joinGameRoom(scene, options);
+  sockets[0].onmessage({ data: JSON.stringify({ version: 1, type: 'error', error: 'INVALID_TICKET' }) });
+  await assert.rejects(joining, hasCode('INVALID_TICKET'));
+  assert.equal(sockets[0].closed, 1);
+});
+
+test('first draw rejects on disposal, synchronous failure or an async event handler', async t => {
+  const cause = new Error('fixture failure');
+  const cases = [
+    [(_view, room) => room.dispose(), hasCode('ROOM_DISPOSED')],
+    [() => { throw cause; }, error => hasCode('ROOM_DRAW_FAILED')(error) && error.cause === cause],
+    [async () => { throw cause; }, error => hasCode('ROOM_DRAW_FAILED')(error) && hasCode('ASYNC_EVENT_HANDLER')(error.cause)]
+  ];
+  for (const [draw, expected] of cases) {
+    const { scene, options, sockets, updates } = await fixture(t);
+    const joining = joinGameRoom(scene, { ...options, draw });
+    sockets[0].view(0, 10);
+    await assert.rejects(joining, expected);
+    assert.deepEqual(updates, []);
+    assert.equal(sockets[0].closed, 1);
+  }
+});
+
+test('a later draw failure reaches RoomEvent.ERROR and ends only this room', async t => {
+  const { scene, scope, options, sockets } = await fixture(t);
+  const joining = joinGameRoom(scene, options);
+  sockets[0].view(0, 10);
+  const room = await joining;
+  const cause = new Error('invalidation failed');
+  scene.invalidate = () => { throw cause; };
+  const errors = [];
+  room.on(RoomEvent.ERROR, event => { errors.push(event.payload); });
+  sockets[0].view(1, 20);
+  assert.equal(errors.length, 1);
+  assert.ok(hasCode('ROOM_DRAW_FAILED')(errors[0]));
+  assert.equal(errors[0].cause, cause);
+  assert.equal(room.state, 'disposed');
+  assert.equal(sockets[0].closed, 1);
+  assert.equal(scope.state, 'open');
+});
+
+test('asynchronous invalidation fails the first draw and releases the transport', async t => {
+  const { scope, options, sockets } = await fixture(t);
+  const joining = joinGameRoom({ scope, async invalidate() {} }, options);
+  sockets[0].view(0, 10);
+  await assert.rejects(joining, error => hasCode('ROOM_DRAW_FAILED')(error) && hasCode('ASYNC_EVENT_HANDLER')(error.cause));
+  assert.equal(sockets[0].closed, 1);
+});

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+name: egret-game-server
+
+x-node: &node
+  image: egret-game-server:local
+  pull_policy: never
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 1024
+  environment:
+    EGS_DATABASE_URL: "postgresql://egs:${EGS_DB_PASSWORD:?Set EGS_DB_PASSWORD}@db:5432/egs?sslmode=disable"
+    EGS_SECRET: "${EGS_SECRET:?Set EGS_SECRET}"
+    EGS_ADMIN_KEY: "${EGS_ADMIN_KEY:?Set EGS_ADMIN_KEY}"
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz', {signal: AbortSignal.timeout(2000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+    interval: 10s
+    timeout: 4s
+    start_period: 10s
+    retries: 5
+
+services:
+  db:
+    image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+    environment:
+      POSTGRES_DB: egs
+      POSTGRES_PASSWORD: "${EGS_DB_BOOTSTRAP:?Set EGS_DB_BOOTSTRAP}"
+      EGS_DB_PASSWORD: "${EGS_DB_PASSWORD:?Set EGS_DB_PASSWORD}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-egs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'PGPASSWORD="$${EGS_DB_PASSWORD}" psql -h 127.0.0.1 -U egs -d egs -c "SELECT 1" >/dev/null']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  node1:
+    <<: *node
+    build:
+      context: ../..
+      dockerfile: GameServer/deploy/Dockerfile
+    ports: ["127.0.0.1:8787:8787"]
+    command: ["serve", "--bind", "0.0.0.0", "--port", "8787", "--node-id", "node1", "--peer", "node2=node2:8787", "--peer", "node3=node3:8787"]
+
+  node2:
+    <<: *node
+    ports: ["127.0.0.1:8788:8787"]
+    command: ["serve", "--bind", "0.0.0.0", "--port", "8787", "--node-id", "node2", "--peer", "node1=node1:8787", "--peer", "node3=node3:8787"]
+
+  node3:
+    <<: *node
+    ports: ["127.0.0.1:8789:8787"]
+    command: ["serve", "--bind", "0.0.0.0", "--port", "8787", "--node-id", "node3", "--peer", "node1=node1:8787", "--peer", "node2=node2:8787"]
+
+volumes:
+  pgdata:

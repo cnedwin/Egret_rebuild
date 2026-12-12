@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Play and replay two multiplayer games with Egret Game Server",
+    "body": "The EGS 0.1.0 source preview adds a Rust host, editable TypeScript quiz and dribble projects, a Wing multiplayer stage and a client using Egret events. Record a match, compare a rule change and build a portable package. PostgreSQL examples cover handoff, replay and settlement. Optional model adapters and a Rust WebAssembly example have separate checks."
+  },
+  "zh": {
+    "title": "使用 Egret Game Server 试玩和回放两款多人游戏",
+    "body": "EGS 0.1.0 源码预览版提供 Rust 宿主、可编辑的 TypeScript 抢答与运球工程、Wing 联机舞台以及使用白鹭事件的客户端。可录制对局、对比规则变化并构建可迁移的游戏包。PostgreSQL 示例覆盖换主、回放和结算。可选模型适配器和 Rust WebAssembly 示例分别验收。"
+  }
+}

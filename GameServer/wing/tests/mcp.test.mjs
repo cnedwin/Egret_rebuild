@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { WING_MCP_TOOLS } from '../../../Wing/server/mcp-server.mjs';
+import { createGameClient } from '../../client/index.mjs';
+import { binary } from '../../tests/support.mjs';
+import { parseInvitations } from '../stage/invitations.mjs';
+
+const entry = fileURLToPath(new URL('../../../Wing/bin/egret-wing-mcp.mjs', import.meta.url));
+const testOptions = { timeout: 45000 };
+
+function workspace(t) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'wing-mcp-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+// Use the shipped stdio entry and real host. No test bypass for the command or workspace boundary.
+function start(t, root, env = {}) {
+  const child = spawn(process.execPath, [entry], {
+    env: {
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: root, USERPROFILE: root,
+      EGRET_WING_HOME: join(root, 'home'), EGS_WORKSPACE: root, EGS_BIN: realpathSync(binary), ...env
+    },
+    stdio: ['pipe', 'pipe', 'pipe']
+  });
+  const done = once(child, 'close');
+  const lines = createInterface({ input: child.stdout });
+  let errors = '';
+  child.stderr.on('data', bytes => { errors += bytes; });
+  let id = 0;
+  async function rpc(method, params) {
+    const next = once(lines, 'line');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
+    const [line] = await Promise.race([next, done.then(() => { throw new Error('Wing exited before answering'); })]);
+    assert.ok(!line.includes(root) && !line.includes(binary) && !/ticket=|Bearer |(?:p[12]|spectator)\.\d+\./.test(line));
+    const response = JSON.parse(line);
+    assert.equal(response.id, id);
+    assert.ok(!response.error);
+    return response.result;
+  }
+  async function close() {
+    if (!child.stdin.writableEnded) child.stdin.end();
+    assert.equal((await done)[0], 0);
+    assert.ok(!/ticket=|Bearer |(?:p[12]|spectator)\.\d+\./.test(errors));
+  }
+  t.after(close);
+  return {
+    close,
+    list: async () => (await rpc('tools/list')).tools,
+    async call(action, args, expected = true) {
+      const result = await rpc('tools/call', { name: 'wing_egs_' + action, arguments: args });
+      assert.equal(Boolean(result.isError), !expected, action);
+      assert.equal(result.structuredContent?.ok, expected, action);
+      assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+      return result.structuredContent;
+    }
+  };
+}
+
+test('Wing keeps its original inventory when the optional adapter is unavailable', testOptions, async t => {
+  const root = workspace(t);
+  for (const env of [{ EGS_BIN: '' }, { EGS_WORKSPACE: '' }, { EGS_BIN: join(root, 'missing') }]) {
+    const session = start(t, root, env);
+    assert.deepEqual(await session.list(), WING_MCP_TOOLS);
+    await session.close();
+  }
+});
+
+test('stdio discovers complete bilingual tools and preserves trusted projects across explicit registrations', testOptions, async t => {
+  const root = workspace(t);
+  const session = start(t, root);
+  const tools = await session.list();
+  assert.deepEqual(tools.slice(0, WING_MCP_TOOLS.length), WING_MCP_TOOLS);
+  const extra = tools.slice(WING_MCP_TOOLS.length);
+  assert.equal(extra.length, 9);
+  for (const tool of extra) {
+    assert.match(tool.name, /^wing_egs_/);
+    assert.match(tool.description, /^[A-Z].{59,}\. [㐀-鿿]/);
+    assert.equal(tool.inputSchema.additionalProperties, false);
+  }
+  const game = { projectId: 'quiz' };
+  assert.equal((await session.call('create', { ...game, description: '抢答 7 分' })).game, 'buzzer');
+  const path = join(root, 'quiz/game.json');
+  const initial = readFileSync(path);
+  await session.call('create', game, false);
+  await session.call('inspect', { projectId: 'outside' }, false);
+  const inspect = await session.call('inspect', game);
+  assert.equal(inspect.config.targetScore, 7);
+  const unchanged = await session.call('plan', { ...game, patch: { targetScore: 7 } }, false);
+  assert.equal(unchanged.error, 'EGS_PLAN_UNCHANGED');
+  const timing = await session.call('plan', { ...game, patch: { questionMs: 500, botDelayMs: 500 } }, false);
+  assert.equal(timing.error, 'EGS_INVALID_BOT_DELAY');
+  const patch = { targetScore: 3, lockOnWrong: true };
+  const plan = await session.call('plan', { ...game, patch });
+  assert.equal(plan.sourceId, inspect.sourceId);
+  assert.deepEqual(plan.writes, []);
+  assert.equal(plan.after.config.targetScore, 3);
+  const fork = { ...game, patch, newProjectId: 'locked' };
+  await session.call('fork', { ...fork, sourceId: 'a'.repeat(64) }, false);
+  assert.ok(!existsSync(join(root, 'locked')));
+  const created = await session.call('fork', { ...fork, sourceId: plan.sourceId });
+  assert.deepEqual(created.writes, ['game.json']);
+  assert.deepEqual(readFileSync(path), initial);
+  const check = await session.call('check', game);
+  assert.equal(check.passed.length, 4);
+  assert.ok((await session.call('compare', { ...game, recordingId: check.recordingId })).matched);
+  const output = await session.call('export', { ...game, outputId: 'deployment' });
+  assert.equal(output.buildHash, check.buildHash);
+  await session.call('export', { ...game, outputId: 'deployment' }, false);
+  await session.close();
+  const resumed = start(t, root, { EGS_PROJECTS: 'locked' });
+  await resumed.call('inspect', game, false);
+  assert.equal((await resumed.call('inspect', { projectId: 'locked' })).config.lockOnWrong, true);
+});
+
+test('no path, extra switch, unregistered file, renamed target or symlink can select a project', testOptions, async t => {
+  const root = workspace(t);
+  const session = start(t, root);
+  for (const projectId of ['../escaped', './game', '/home', 'hidden/file', 'x\\y', '--version', 'con', 'x:y', '']) {
+    await session.call('create', { projectId }, false);
+  }
+  const game = { projectId: 'ball' };
+  await session.call('create', { ...game, template: 'dribble', command: 'ignored' }, false);
+  await session.call('create', { ...game, description: '--output' }, false);
+  await session.call('create', { ...game, template: 'dribble' });
+  await session.call('create', { ...game, projectId: 'other', description: 'quiz #ticket=private' }, false);
+  await session.call('plan', { ...game, patch: { script: 'run' } }, false);
+  await session.call('plan', { ...game, patch: { questionMs: -1 } }, false);
+  await session.call('export', { ...game, outputId: '../escape' }, false);
+  await session.call('compare', { ...game, recordingId: '../private.egs' }, false);
+  const target = join(root, 'unrelated');
+  mkdirSync(target);
+  const link = join(root, 'ball', '.wing');
+  symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+  await session.call('check', game, false);
+  assert.ok(!existsSync(join(target, 'health.json')));
+  unlinkSync(link);
+  const alias = join(root, 'alias');
+  symlinkSync(join(root, 'ball'), alias, process.platform === 'win32' ? 'junction' : 'dir');
+  await session.call('export', { ...game, outputId: 'alias' }, false);
+  const another = start(t, root, { EGS_WORKSPACE: alias });
+  assert.deepEqual(await another.list(), WING_MCP_TOOLS);
+  renameSync(join(root, 'ball'), join(root, 'renamed'));
+  mkdirSync(join(root, 'ball'));
+  const stale = await session.call('inspect', game, false);
+  assert.equal(stale.error, 'EGS_PROJECT_NOT_REGISTERED');
+});
+
+function activate(launchUrl) {
+  const origin = new URL(launchUrl).origin;
+  return new Promise((resolve, reject) => {
+    const req = request(new URL('/open', origin), {
+      method: 'POST', headers: { origin, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-User': '?1' }
+    }, response => {
+      response.resume();
+      if (response.statusCode !== 303) reject(new Error('Local activation failed'));
+      else resolve(parseInvitations(new URL(response.headers.location).hash));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('preview requires local activation, records one match and stops on request or stdio close', testOptions, async t => {
+  const root = workspace(t);
+  const session = start(t, root);
+  const game = { projectId: 'quiz' };
+  await session.call('create', game);
+  const preview = await session.call('preview', game);
+  const url = new URL(preview.launchUrl);
+  assert.equal(url.hostname, '127.0.0.1');
+  assert.equal(url.search + url.hash, '');
+  const landing = await fetch(url);
+  assert.equal(landing.status, 200);
+  assert.equal(landing.headers.get('referrer-policy'), 'same-origin');
+  assert.ok(!/ticket|p1\./.test(await landing.text()));
+  assert.equal((await fetch(new URL('/open', url), { method: 'POST' })).status, 403);
+  await session.call('stop', { sessionId: 'invalid' }, false);
+  const links = await activate(url);
+  const p1 = new URL(links.p1);
+  const client = createGameClient({ url: 'ws://' + p1.host + '/v1/socket' });
+  t.after(() => client.dispose());
+  const [owner] = await Promise.all([links.p1, links.p2].map(link => {
+    const play = new URL(link);
+    return client.joinRoom({
+      roomId: play.searchParams.get('roomId'), game: play.searchParams.get('game'),
+      ticket: new URLSearchParams(play.hash.slice(1)).get('ticket')
+    });
+  }));
+  assert.ok((await owner.sendCommand('start')).accepted);
+  assert.ok((await owner.sendCommand('buzz')).accepted);
+  const { question, choices } = owner.snapshot.view;
+  const [a, b] = question.match(/\d+/g).map(Number);
+  const choice = choices.findIndex(option => option !== a + b);
+  assert.ok((await owner.sendCommand('answer', { choice })).accepted);
+  const sequence = owner.snapshot.seq;
+  client.dispose();
+  const stopped = await session.call('stop', { sessionId: preview.sessionId });
+  await assert.rejects(fetch(p1.origin));
+  const patch = { lockOnWrong: true };
+  const { sourceId } = await session.call('plan', { ...game, patch });
+  await session.call('fork', { ...game, patch, newProjectId: 'locked', sourceId });
+  const comparison = await session.call('compare', { projectId: 'locked', recordingId: stopped.recordingId });
+  assert.equal(comparison.matched, false);
+  assert.equal(comparison.difference.sequence, sequence);
+  const next = await session.call('preview', game);
+  await session.close();
+  await assert.rejects(fetch(next.launchUrl));
+});
+
+test('an unavailable workspace cannot prevent a running preview from being stopped', testOptions, async t => {
+  const root = workspace(t);
+  const active = join(root, 'projects');
+  mkdirSync(active);
+  const session = start(t, root, { EGS_WORKSPACE: active });
+  const project = { projectId: 'live' };
+  await session.call('create', project);
+  const preview = await session.call('preview', project);
+  renameSync(active, join(root, 'renamed'));
+  const result = await session.call('stop', { sessionId: preview.sessionId });
+  assert.equal(result.recordingId, null);
+  await assert.rejects(fetch(preview.launchUrl));
+});
+
+if (process.env.EGS_BROWSER) test('a user click in Chromium opens all three Wing canvases from the loopback page', testOptions, async t => {
+  const { chromium } = await import('../../../Wing/node_modules/playwright-core/index.mjs');
+  const session = start(t, workspace(t));
+  const game = { projectId: 'live' };
+  await session.call('create', game);
+  const preview = await session.call('preview', game);
+  const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 880 } });
+    page.setDefaultTimeout(10000);
+    await page.goto(preview.launchUrl);
+    await page.locator('button').click();
+    await Promise.all(['p1', 'p2', 'spectator'].map(seat => {
+      const frame = page.frameLocator('iframe[data-seat="' + seat + '"]');
+      return frame.locator('body[data-state="ready"] #scene.egret').waitFor();
+    }));
+    assert.ok(page.frames().every(frame => !new URL(frame.url()).hash));
+    assert.ok(!/ticket=/.test(await page.content()));
+  } finally {
+    await browser.close();
+  }
+  const result = await session.call('stop', { sessionId: preview.sessionId });
+  assert.ok(result.recordingId);
+});
