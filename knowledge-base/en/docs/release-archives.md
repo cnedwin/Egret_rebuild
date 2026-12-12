@@ -192,7 +192,7 @@ Use this procedure with a revision of `wing.yml` that includes both the public n
 
 **Recovery.** If the version is missing from public npm, rerun the failed jobs in the original stable tag run, or dispatch `wing.yml` with that exact release tag selected as the workflow ref and leave both inputs empty. Only a run on the release tag can upload a new npm version. This ensures npm provenance identifies the tagged commit SHA.
 
-For recovery from `main`, dispatch `wing.yml` with the existing stable release tag as `tag` and its full 40-character commit SHA as `source_commit`. This run can resume a missing GitHub Packages publication. On public npm it can only verify an already-published version. It checks the tarball against the tested archive, runs `npm install @egret/wing` anonymously in an empty project, then starts the installed CLI and checks `/api/health`.
+For recovery from `main`, dispatch `wing.yml` with the existing stable release tag as `tag` and its full 40-character commit SHA as `source_commit`. This run can resume a missing GitHub Packages publication. On public npm it can verify an already-published version while that version still holds the `latest` tag. It checks the tarball against the tested archive, runs `npm install @egret/wing` anonymously in an empty project, then starts the installed CLI and checks `/api/health`.
 
 Keep Wing release and recovery runs serialized through the final CLI health check so a later run cannot move `latest` during verification. [Wing workflow runs](https://github.com/cnedwin/Egret_rebuild/actions/workflows/wing.yml)
 

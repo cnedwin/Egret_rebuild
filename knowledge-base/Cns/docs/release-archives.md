@@ -192,7 +192,7 @@ node tools/publish-registry.mjs --release ../release --dry-run
 
 **失败恢复。** 如果公共 npm 上缺少该版本，重跑原正式版标签工作流中失败的作业，或手动运行 `wing.yml`，选择该发行版的确切标签作为运行来源，并将两个输入框都留空。只有在发行标签上运行的工作流才能上传新的 npm 版本，这样 npm 来源证明记录的就是该标签指向的提交 SHA。
 
-如需从 `main` 恢复，可手动运行 `wing.yml`，将已有正式版的标签填入 `tag`，将该标签指向的完整 40 位提交 SHA 填入 `source_commit`。如果 GitHub Packages 上缺少该版本，这次运行可以继续发布。在公共 npm 上，它只能验证已发布的版本。作业先核对注册表中的归档与测试过的归档是否一致，再在空工程中匿名运行 `npm install @egret/wing`，启动已安装的 CLI 并检查 `/api/health`。
+如需从 `main` 恢复，可手动运行 `wing.yml`，将已有正式版的标签填入 `tag`，将该标签指向的完整 40 位提交 SHA 填入 `source_commit`。如果 GitHub Packages 上缺少该版本，这次运行可以继续发布。在公共 npm 上，此项验收适用于已发布且仍为 `latest` 的版本。作业先核对注册表中的归档与测试过的归档是否一致，再在空工程中匿名运行 `npm install @egret/wing`，启动已安装的 CLI 并检查 `/api/health`。
 
 Wing 的发布和恢复流程须串行执行，直到最后的 CLI 健康检查结束，以免后续运行在验证期间改动 `latest`。[Wing 工作流运行记录](https://github.com/cnedwin/Egret_rebuild/actions/workflows/wing.yml)
 
