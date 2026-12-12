@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Renew EGS seat tickets and resume a match on mobile",
+    "body": "After login, a trusted backend can grant one seat. Egret 7 and RSDK clients exchange the grant for a short-lived ticket on each connection. Pause a room in the background and resume from its latest authoritative view. On iOS and Android, the next text read can acknowledge the previous packet without a separate bridge call."
+  },
+  "zh": {
+    "title": "EGS 支持单席位续票和移动端对局恢复",
+    "body": "登录后，业务后端可以为玩家授权一个席位。白鹭 7 和 RSDK 客户端在每次连接时换取短期入场票。进入后台时暂停房间，回到前台时从服务端最新快照恢复。iOS 和 Android 可在读取下一条文本消息时确认上一条，省去一次跨语言调用。"
+  }
+}

@@ -75,3 +75,92 @@ test('production HTTP admits only declared methods and application headers', asy
   ]) await assert.rejects(network.request('https://unit.invalid', options), TypeError);
   assert.equal(calls.length, 2);
 });
+
+test('text-only reads consume an ordered stream with one bridge request per packet', async () => {
+  for (const combined of [false, true]) {
+    let calls = 0, next = 1;
+    const network = createPlayerNetwork({ async call(_, value) {
+      if (value.op === 'open') return null;
+      calls++;
+      if (!combined && value.op === 'ack') {
+        assert.equal(value.sequence, next++);
+        return null;
+      }
+      assert.equal(value.op, 'receive');
+      if (combined && calls > 1) assert.equal(value.ackSequence, next++);
+      else assert.equal(value.ackSequence, undefined);
+      return next <= 100 ? { done:false, sequence:next, text:'白鹭🪶' + next, ...(combined ? {ackNext:true} : {}) }
+        : {done:true, code:1000};
+    }});
+    const socket = await network.connect('wss://test.invalid', {allowText:true});
+    for (let i = 1; i <= 100; i++) {
+      assert.deepEqual(await socket.receiveText(), {done:false, text:'白鹭🪶' + i});
+    }
+    assert.deepEqual(await socket.receiveText(), {done:true, code:1000});
+    assert.equal(calls, combined ? 101 : 201);
+  }
+});
+
+test('cancel before or after native admission retries the same ACK and retains the new head', async () => {
+  for (const admitted of [false,true]) {
+    let seq = 1;
+    const calls = [];
+    const controller = new AbortController();
+    const network = createPlayerNetwork({ async call(_, value, signal) {
+      if (value.op === 'open') return null;
+      calls.push(value);
+      if (value.op === 'ack') { assert.equal(value.sequence, 3); return null; }
+      if (value.ackSequence === seq && (signal !== controller.signal || admitted)) seq++;
+      if (signal === controller.signal) {
+        await Promise.resolve();
+        controller.abort();
+        throw signal.reason;
+      }
+      if (seq === 3) return {done:false,sequence:seq,body:'AP8='};
+      return {done:false,sequence:seq,text:'packet' + seq,ackNext:true};
+    }});
+    const socket = await network.connect('wss://test.invalid', {allowText:true});
+    assert.deepEqual(await socket.receiveText(), {done:false, text:'packet1'});
+    const interrupted = socket.receiveText(controller.signal);
+    await assert.rejects(socket.receive(), /NETWORK_READ_PENDING/);
+    await assert.rejects(interrupted, {name:'AbortError'});
+    assert.deepEqual(await socket.receiveText(), {done:false, text:'packet2'});
+    assert.equal(calls[1].ackSequence, 1);
+    assert.deepEqual(calls[1], calls[2]);
+    await assert.rejects(socket.receiveText(), /NETWORK_TEXT_REQUIRED/);
+    assert.deepEqual(await socket.receive(), {done:false,bytes:Uint8Array.of(0,255)});
+    assert.equal(calls.at(-1).op, 'ack');
+  }
+});
+
+test('legacy providers use immediate ACKs and invalid text never advances a sequence', async () => {
+  const calls = [];
+  let head;
+  const network = createPlayerNetwork({ async call(_, value) {
+    calls.push(value);
+    if (value.op === 'receive') return head;
+    return null;
+  }});
+  const binary = await network.connect('wss://test.invalid');
+  await assert.rejects(binary.receiveText(), TypeError);
+  const socket = await network.connect('wss://test.invalid', {allowText:true});
+  head = {done:false, sequence:1, text:'兼容'};
+  assert.deepEqual(await socket.receiveText(), {done:false, text:'兼容'});
+  assert.deepEqual(calls.at(-1), {op:'ack',id:calls[1].id,sequence:1});
+  for (const text of ['\ud800','\udc00','白'.repeat(87382)]) {
+    head = {done:false, sequence:2, text, ackNext:true};
+    await assert.rejects(socket.receiveText());
+    assert.deepEqual(calls.at(-1), {op:'receive',id:calls[1].id});
+  }
+  head = {done:false,sequence:2,text:'🪶'.repeat(65536),ackNext:true};
+  assert.equal((await socket.receiveText()).text,head.text);
+  for (const sequence of [2, 4]) {
+    head = {done:false,sequence,text:'out of order',ackNext:true};
+    await assert.rejects(socket.receiveText(), /NETWORK_STALE_PACKET/);
+    assert.equal(calls.at(-1).ackSequence,2);
+  }
+  head = {done:false,sequence:3,text:'read'};
+  assert.deepEqual(await socket.receive(), {done:false,bytes:Uint8Array.of(114,101,97,100),text:'read'});
+  assert.equal(calls.at(-2).ackSequence,2);
+  assert.equal(calls.at(-1).sequence,3);
+});

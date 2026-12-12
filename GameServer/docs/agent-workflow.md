@@ -49,33 +49,73 @@ Use lowercase project IDs starting with a letter and containing up to 48 letters
 
 Keep launch links, private recordings in `.egs-records-*` and credentials out of chat and source control. The tool returns a local activation page so the agent does not need seat invitations.
 
+## Choose how a player joins
+
+- **Local preview.** Use `dev` or Wing and pass one matching `ticket` to the scene. These links are for loopback testing. The development server rejects grant and session requests.
+- **Signed-in player.** Use `serve` behind a trusted HTTPS/WSS endpoint. The application authenticates the player. Its backend decides the room and seat, then calls `POST /v1/grants` privately. Pass only that player's grant and room metadata to the client in memory. The client exchanges the grant at `POST /v1/session` before each socket attempt. The [SDK guide](../wing/README.md) gives the exact request and response fields.
+
+Keep `EGS_SECRET` on the server and `EGS_ADMIN_KEY` within the trusted services. Never give the agent a live credential or the full set of invitations from `/v1/rooms`. Keep grants and tickets out of prompts, logs, screenshots, project files and packages. For unattended checks, use the local tests below. They create their own credentials.
+
 ## Join from Egret 7
 
-In a client module next to the `client` directory, pass the Play game or another scene with a scope, an invitation and a synchronous drawing function. The first draw completes before the promise resolves. Returning `false` skips invalidation. Disposing the scope also closes pending connections.
+In a client module next to `client/`, pass an Egret Play game or another scene with a scope, the login result for this quiz and a synchronous drawing function. Replace the example host with the trusted host serving the game. Keep endpoint selection independent of player input.
 
 ~~~js
+import { createGameTicketProvider } from './client/index.mjs';
 import { joinGameRoom } from './client/scene.mjs';
 
-const room = await joinGameRoom(game, {
-  url, roomId, game: 'buzzer', ticket,
-  draw(view) { updateScoreboard(view); }
-});
-if (room.snapshot.view.actions.includes('buzz')) await room.sendCommand('buzz');
+export function joinQuiz(scene, login, updateScoreboard) {
+  const { roomId, seat, grant } = login;
+  const game = 'buzzer';
+  const getTicket = createGameTicketProvider({
+    url: 'https://game.example.invalid/v1/session', roomId, game, seat, grant
+  });
+  return joinGameRoom(scene, {
+    url: 'wss://game.example.invalid/v1/socket', roomId, game, getTicket,
+    draw(view) { updateScoreboard(view); }
+  });
+}
 ~~~
+
+`await joinQuiz(scene, login, updateScoreboard)` returns the room after the first draw. Returning `false` from `draw` skips invalidation. Disposing the scope also cancels a pending join. For local preview, skip provider creation, use the loopback socket URL and pass the invitation's `ticket` instead of `getTicket`. Supplying both fails with `INVALID_JOIN`.
 
 ## Use the RSDK network
 
-The [native sample](../native/game.mjs) renders four score bars and accepts four touch regions. Complete login before scene startup. Provide a synchronous `globalThis.takeGameInvitation()` that returns `{roomId, ticket}` for seat `p1` from memory. Configure the same trusted WSS origin in the app and [network profile](../native/network-profile.json). The sample address is a placeholder. The provider must support WebSocket and reject redirects. The game uses the same room, actions and receipts as the browser.
+The [native quiz](../native/game.mjs) draws four score bars with four touch regions. Complete application login before scene startup. The embedding application supplies the synchronous `globalThis.takeGameLogin()` hook, which returns `{roomId, grant}` for `p1` from memory. The sample assumes the application has already authorized that seat. Package network support and replace both example origins in the code and the [version 2 network profile](../native/network-profile.json). The provider must support HTTPS POST with an authorization header and WSS with redirects rejected.
+
+The following excerpt assumes an Egret `scope` and RSDK `services`. Use the full sample for startup cancellation and cleanup.
 
 ~~~js
 import { createPlayerNetwork } from '@egret/native-player-network';
-import { createNativeGameTransport } from './client/native.mjs';
+import { createNativeGameTicketProvider, createNativeGameTransport } from './client/native.mjs';
 import { createGameClient } from './client/index.mjs';
 
+const { roomId, grant } = globalThis.takeGameLogin();
 const network = createPlayerNetwork(services.host);
+const game = 'buzzer';
+const getTicket = createNativeGameTicketProvider(network, {
+  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat: 'p1'
+});
 const transport = await createNativeGameTransport(network, 'wss://game.example.invalid/v1/socket');
 const client = scope.use(createGameClient(transport));
-const room = await client.joinRoom({ roomId, ticket, game: 'buzzer' });
+const room = await client.joinRoom({ roomId, game, getTicket });
 ~~~
 
-The [packaging test](../native/native.test.mjs) runs the iOS and Android exporters and tests their JavaScript output with controlled native mailboxes connected to a local server. It also checks refusal without network permission. Device TLS, signing, installation and GPU rendering require separate acceptance.
+The adapters use the [RSDK player network](../../knowledge-base/en/docs/native-network-production.md) for HTTPS and WSS without browser `fetch`, `WebSocket` or `TextDecoder`. They prefer `receiveText()` to avoid a second byte array and fall back to `receive()` on older channels. On channels that return `ackNext: true`, the next read carries the acknowledgement for the last decoded text packet. Other channels acknowledge it separately. Only the game receipt tells you whether a command succeeded.
+
+## Handle interruptions and verify the integration
+
+1. Call `room.pause()` on backgrounding. On return, await `room.resume()` and redraw the authoritative view before enabling input. Check `room.state === 'ready'` and `room.snapshot.view.actions` before sending an action.
+2. If the grant expires, `INVALID_TICKET` stops recovery. After admission the native sample calls the optional `onLoginRequired` callback from `takeGameLogin()` once, including on automatic reconnect. Return to application login, create a provider with the new grant and join again. A new room object has no retry history.
+3. If a command failed with a `commandId`, decide whether to retry it after the original room object recovers. Use `room.retryCommand(commandId)` to preserve the original bytes. Never submit a second answer just because its receipt is missing.
+4. Dispose the scene on exit even if a check failed. Report the step, state and error code, without the session data.
+
+After the [SDK and EGS build](../wing/README.md), run these checks from the repository root. The integration dependencies supply esbuild 0.28.2.
+
+~~~sh
+node --test GameServer/tests/session.test.mjs GameServer/client/tests/session.test.mjs
+pnpm --dir integrations install --frozen-lockfile --ignore-scripts
+EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameServer/native/native.test.mjs
+~~~
+
+The [packaging test](../native/native.test.mjs) runs both iOS and Android exporters. It connects their JavaScript output to a local server through controlled native mailboxes, checks for a new ticket and the other player's updated score after resume, and covers missing network permission and closure during admission. Device TLS, signing, installation and GPU rendering require separate acceptance.

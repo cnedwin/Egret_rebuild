@@ -11,7 +11,7 @@ English | [简体中文](README.zh-CN.md)
 Use Node.js 26.7.0 and Rust 1.100.0 with Cargo and a native linker. Run the POSIX shell examples from the repository root. The first build fetches the [locked crates](Cargo.lock). The bundled [Egret 2D module](../Wing/vendor/egret2d/README.md) lets the CLI preview run without installing Wing or npm packages.
 
 ~~~sh
-unset EGS_SECRET EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
+unset EGS_SECRET EGS_ADMIN_KEY EGS_DATABASE_URL EGS_BOT_URL EGS_AUTHOR_URL
 cargo build --locked --manifest-path GameServer/Cargo.toml
 export EGS_BIN="$PWD/work/cargo-target/debug/egs"
 lab="$(mktemp -d)"
@@ -41,8 +41,9 @@ The build writes only to a new directory. It copies eight explicit browser files
 
 ## Run and recover
 
-- `dev` binds to loopback. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.
-- `serve` requires distinct `EGS_SECRET` and `EGS_ADMIN_KEY` values of at least 32 bytes. Generate random keys and keep them outside the project. An authenticated `POST /v1/rooms` issues invitations. The first admitted client creates the room. Use a unique room ID per match and a new ID for a rematch. `GET /healthz` reports process and game identity. It does not probe the database. Here `buildHash` identifies the game, configuration, seed and rules. The manifest’s `buildHash` covers all listed package files. Verify both when rolling out a version.
+- `dev` binds to loopback and issues fixed invitations. Grant and session endpoints require `serve`. Without `EGS_DATABASE_URL`, receipts and game state live in memory. A local trace supports replay. Restarting this mode creates a fresh match.
+- `serve` requires distinct `EGS_SECRET` and `EGS_ADMIN_KEY` values of at least 32 bytes. Generate random keys and keep them outside the project. After application login, the trusted backend calls `POST /v1/grants` to authorize one seat. The client exchanges that grant over HTTPS at `POST /v1/session` for a new ticket on each WSS connection attempt. The separate admin call `POST /v1/rooms` returns all three invitations. Keep that response private. See the [session protocol](wing/README.md) and [Egret and RSDK examples](docs/agent-workflow.md).
+- The first admitted client creates the room. Use a unique room ID per match and a new ID for a rematch. `GET /healthz` reports process and game identity. It does not probe the database. Here `buildHash` identifies the game, configuration, seed and rules. The manifest’s `buildHash` covers all listed package files. Verify both when rolling out a version.
 - With PostgreSQL, the owner commits a complete snapshot and event at every accepted transition, including real-time steps. A change of ownership increments the epoch. Original successful receipts and gameplay refusals survive takeover. The preview limits accepted player commands to 4,096 per match and stored refusals to 1,024 per player. A full refusal budget blocks new commands from that seat. Each room accepts two players and up to 62 spectators. The node admits up to 64 rooms and 512 sockets, including forwarded connections.
 - Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
 - The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.

@@ -299,7 +299,7 @@ Metal 使用场景线性 RGBA16Float 世界附件与对应不透明、普通透�
 
 Mac Metal 夹具核对旧路径与场景线性普通/叠加像素解析值、调色、边缘平滑、对象之外的泛光、高级 HUD 不变、目标分配复用、关闭重启、大小调整及同帧字节一致恢复，稳态无几何或实例上传。夹具并不证明实体 iPhone 性能或完整原游戏画面一致。
 
-## 可选原生 HTTPS 与二进制 WSS
+## 可选原生 HTTPS 与 WSS
 
 应用默认离线。仅在需要时，使用明确网络源配置准备同一个游戏：
 
@@ -313,7 +313,9 @@ node runtime-sdk/ios/prepare.mjs --project "$GAME" --esbuild "$BUNDLER" --networ
 
 签名 IPA 工具 `package-game.py` 同样接收 `--network`；准备阶段生成严格的规范配置，签名归档检查核对实际打包字节。源码导出仅在选择配置时报告 `network`，运行时再检查实际原生提供者版本及唤醒、关闭回调。iOS 对版本 1、2 的输入均严格拒绝 WSS 跳转。使用 `@egret/native-player-network` 的 `createPlayerNetwork`，传入原有 `host.host` 和生命周期信号，协议限制见[共享 HTTP 与 WSS 契约](../../knowledge-base/Cns/docs/native-network-production.md)。
 
-原生提供者为临时 Foundation NSURLSession，使用系统 TLS 信任，不保存 Cookie、凭据或缓存。HTTPS 返回状态及允许的响应头元数据，拒绝自动跳转；原始请求及响应数据不超过 32 KiB、同时最多四个 HTTP 请求、12 秒截止。WSS 支持二进制数据，八个分包的有界队列、一个活跃逻辑套接字、确认后消费、独立取消及正常 1000 关闭（2 秒截止）。HTTPS/WSS 都拒绝不在打包源配置的协议、主机或端口。Apple 任务委托在 WebSocket 握手完成前拒绝所有跳转，即使目标也是许可源。不引入浏览器 fetch、WebView 或自定义 TLS 信任。
+临时 Foundation NSURLSession 使用系统 TLS 信任，不保存 Cookie、凭据或缓存。HTTPS 返回状态和允许的响应头，同时最多四个在途请求，超时为 12 秒，每个请求或响应正文上限为 4 MiB。最多同时使用四条 WSS 连接，每条连接可排队 64 条消息，同时只允许一个等待读取，正常关闭码 1000 的截止时间为 2 秒。单条二进制消息上限为 1 MiB，UTF-8 文本消息上限为 256 KiB。队列溢出会关闭连接。两种传输都检查打包配置指定的协议、主机和端口，即使跳转目标也在许可列表内，仍会拒绝跳转。
+
+使用 UTF-8 文本时，给 `network.connect` 传入 `{allowText:true, signal}`。通过 `sendText(text, signal)` 和 `receiveText(signal)` 按序收发文本，省去额外字节数组。支持合并确认的宿主会在下次读取时一并确认上一条消息，旧宿主仍单独确认。`receiveText()` 拒绝二进制消息后，可用 `receive()` 读取原消息。用完后应关闭连接。桥接确认只释放队列空间，游戏操作是否生效须以应用层回执为准。
 
 Node 测试核对共享请求邮箱、实际开启与离线拒绝的导出。iOS CI 还编译生产 Foundation 提供者并执行受控原生检查：NSURLProtocol 驱动 HTTPS 响应、取消和上限；受控 WebSocket 任务驱动真实所有者及跳转委托、确认消费、正常关闭和迟到回调。此检查未连接真实 TLS 服务，也不等于已签名 iPhone 验收。实际 TLS/WSS 握手、跳转目标零访问和设备生命周期仍待受控真机运行。[Apple WebSocket 任务契约](https://developer.apple.com/documentation/foundation/urlsessionwebsockettask) · [跳转委托](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:))。
 

@@ -253,8 +253,11 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
                 return null;
             }
             if (current == null || current.explicitlyClosed) { reply.reject("NETWORK_STALE_SOCKET"); return null; }
-            if (op.equals("receive")) return current.receive(reply);
-            if (op.equals("ack")) { current.acknowledge(value.getLong("sequence"), reply); return null; }
+            if (op.equals("receive")) return current.receive(value.opt("ackSequence"), reply);
+            if (op.equals("ack")) {
+                if (current.acknowledge(value.getLong("sequence"), false, reply)) reply.resolve("null");
+                return null;
+            }
             if (op.equals("send")) {
                 byte[] payload = decode(value.getString("body"), WS_BYTE_LIMIT);
                 if (current.ended || current.closing || !current.isOpen()) reply.reject("NETWORK_SOCKET_CLOSED");
@@ -380,7 +383,7 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
         Reply opening, reader;
         final ArrayDeque<Reply> closeReplies = new ArrayDeque<>();
         ScheduledFuture<?> deadline, closeDeadline;
-        boolean ended, closing, explicitlyClosed;
+        boolean textOffered, ended, closing, explicitlyClosed;
         int closeCode = 1006;
         long headSequence = 1;
         String failure;
@@ -512,9 +515,18 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             }
         }
 
-        Runnable receive(Reply reply) {
+        Runnable receive(Object ack, Reply reply) {
             if (closing) { reply.reject("NETWORK_SOCKET_CLOSED"); return null; }
             if (reader != null) { reply.reject("NETWORK_READ_PENDING"); return null; }
+            // ACK and registration happen under the same lock, before a new packet can arrive.
+            if (ack != null) {
+                if (failure != null) { reply.reject(failure); return null; }
+                if (!allowText || !(ack instanceof Number) || ((Number) ack).longValue() != ((Number) ack).doubleValue()) {
+                    reply.reject("NETWORK_STALE_PACKET");
+                    return null;
+                }
+                if (!acknowledge(((Number) ack).longValue(), true, reply)) return null;
+            }
             reader = reply;
             if (!pending.isEmpty()) { offerHead(); return null; }
             if (ended) { finishReader(); return null; }
@@ -526,7 +538,10 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             QueuedMessage head = pending.element();
             if (head.text != null) {
                 try {
-                    reader.resolve(new JSONObject().put("done", false).put("sequence", headSequence).put("text", head.text).toString());
+                    String packet = new JSONObject().put("done", false).put("sequence", headSequence)
+                        .put("text", head.text).put("ackNext", true).toString();
+                    textOffered = true;
+                    reader.resolve(packet);
                 } catch (JSONException invalid) {
                     reader.reject("NETWORK_SOCKET_FAILED");
                 }
@@ -536,15 +551,16 @@ public final class PlayerNetwork implements ProjectHostServices.Handler, AutoClo
             reader = null;
         }
 
-        void acknowledge(long sequence, Reply reply) {
-            if (sequence == headSequence && !pending.isEmpty()) {
-                pending.remove();
-                headSequence++;
-            } else if (sequence <= 0 || sequence != headSequence - 1) {
+        boolean acknowledge(long sequence, boolean combined, Reply reply) {
+            if (sequence > 0 && sequence == headSequence - 1) return true;
+            if (sequence != headSequence || pending.isEmpty() || (combined && !textOffered)) {
                 reply.reject("NETWORK_STALE_PACKET");
-                return;
+                return false;
             }
-            reply.resolve("null");
+            pending.remove();
+            textOffered = false;
+            headSequence++;
+            return true;
         }
 
         void finishReader() {

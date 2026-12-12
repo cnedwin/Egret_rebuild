@@ -42,16 +42,32 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` and `preview --check` run a simulation, replay it, inspect the deployment's public files and start three real sessions on the new deployment, including a reconnect. Copies retain the result in `.wing/health.json`. The checkout template stays unchanged. The public check compares exact paths and SHA-256 values for eight browser files and scans for source maps, ticket formats and selected private rule markers. Review custom data and game-specific leakage separately. Serve the game through EGS. Keep the full deployment, its rules and manifest private.
 
+## Authorize one seat after login
+
+Use `dev` and the Wing preview for local play with fixed one-hour tickets. Neither provides renewable sessions. For signed-in players run `serve` behind a trusted TLS endpoint. Serve the browser game and its HTTPS and WSS routes on the same host and port. Preserve the public Host header on WebSocket upgrades. EGS checks the browser Origin against it.
+
+| Caller | Request | Result |
+| --- | --- | --- |
+| Trusted application backend | After authenticating the player, choose the room and permitted seat. Send `POST /v1/grants` with `Authorization: Bearer <EGS_ADMIN_KEY>` and only `{"roomId":"quiz_1","seat":"p1"}` as JSON. | The response contains `{roomId, game, seat, grant, expiresAt}`. The grant is valid for one hour for this game, room and seat. Return only this player's data over the authenticated channel. |
+| Browser or native client | Before opening each socket, send `POST /v1/session` over HTTPS with `Authorization: Bearer <grant>`, no body and no query string. | Check `{roomId, game, seat, ticket, expiresAt}` against the authorized session. Each request issues a fresh ticket valid for at most 120 seconds, capped by the grant expiry. |
+| Client SDK | Open `/v1/socket` over WSS and send only the ticket as the credential in the join frame. | EGS verifies the ticket on admission and sends the seat's view. No periodic exchange is necessary while connected. |
+
+Use one Authorization header per request. Both endpoints return `Cache-Control: no-store`. Expiry times are Unix seconds on the server clock. Room IDs contain 1–64 ASCII letters, digits, underscores or hyphens. Allowed seats are `p1`, `p2` and `spectator`. The application owns account login and seat assignment. Use trusted service configuration for both URLs. Keep grants in memory and out of URLs and logs. The separate admin endpoint `POST /v1/rooms` returns all three invitations. Keep that response on the backend. A grant needs no prior call to that endpoint.
+
 ## Use the SDK without Wing
 
-The [module](../client/index.mjs) and [declarations](../client/index.d.mts) are local project files. In the checkout, Node and bundlers use the public `@egret/engine` entry. For browsers, EGS serves the bundled Egret module as `/client/engine.mjs`. The following example sits next to the `client/` directory. Supply an Egret scope, an absolute `ws:` or `wss:` socket URL ending in `/v1/socket`, a room ID, a game name, **one** matching invitation and a synchronous drawing function.
+The [module](../client/index.mjs) and [declarations](../client/index.d.mts) are local project files. In the checkout, Node and bundlers use the public `@egret/engine` entry. For browsers, EGS serves the bundled Egret module as `/client/engine.mjs`. The following example sits next to `client/`. Pass an Egret scope, the login result from the application backend and a synchronous drawing function. Replace the example host with your trusted host.
 
 ~~~js
-import { createGameClient, RoomEvent } from './client/index.mjs';
+import { createGameClient, createGameTicketProvider, RoomEvent } from './client/index.mjs';
 
-export async function attachGame(scope, url, roomId, game, ticket, draw) {
-  const client = scope.use(createGameClient({ url }));
-  const room = await client.joinRoom({ roomId, game, ticket });
+export async function attachGame(scope, login, draw) {
+  const { roomId, game, seat, grant } = login;
+  const getTicket = createGameTicketProvider({
+    url: 'https://game.example.invalid/v1/session', roomId, game, seat, grant
+  });
+  const client = scope.use(createGameClient({ url: 'wss://game.example.invalid/v1/socket' }));
+  const room = await client.joinRoom({ roomId, game, getTicket });
   const off = room.on(RoomEvent.CHANGE, event => {
     draw(event.payload.view);
   });
@@ -60,9 +76,19 @@ export async function attachGame(scope, url, roomId, game, ticket, draw) {
 }
 ~~~
 
+The browser provider omits cookies and referrers and refuses redirects. It checks the game's name, room and seat in each response. A custom `getTicket(signal)` must return a promise for a ticket string and respect cancellation. For local preview use the loopback `ws:` URL ending in `/v1/socket` and call `client.joinRoom({ roomId, game, ticket })` with one invitation. Pick exactly one of `ticket` and `getTicket`. The same choice applies to [Egret scenes and RSDK](../docs/agent-workflow.md).
+
 `joinRoom` resolves after the first immutable snapshot. Read it once and subscribe to subsequent changes. `off()` removes just this listener and is safe to repeat. `GameRoom` extends Egret's `EventDispatcher`. The descriptors `RoomEvent.CHANGE`, `STATE_CHANGE`, `RECEIPT` and `ERROR` carry a snapshot, state string, receipt and `EgretError` respectively. Listeners are synchronous and support `priority`, `once` and `signal`. Disposing the scope disposes the client and its rooms. A standalone caller must call `client.dispose()`.
 
-Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('start')`, `room.sendCommand('buzz')`, `room.sendCommand('answer', { choice: 0 })` or `room.sendCommand('move', { x: 1, y: 0 })` when allowed. Choices are zero-based. Movement components are −1, 0 or 1. Send zero on both axes when releasing input. Spectators are read-only. Treat `accepted: false` as an authoritative rejection. A lost receipt or disconnect rejects the promise with a `commandId`. After recovery, `room.retryCommand(commandId)` resends the original bytes. The client retains up to 32 unconfirmed commands and never automatically replays an intent.
+Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('start')`, `room.sendCommand('buzz')`, `room.sendCommand('answer', { choice: 0 })` or `room.sendCommand('move', { x: 1, y: 0 })` when allowed. Choices are zero-based. Movement components are −1, 0 or 1. Send zero on both axes when releasing input. Spectators are read-only.
+
+## Pause, recover and retry
+
+- **Background.** Call `room.pause()` to enter `paused`, close the socket, cancel ticket requests and stop automatic retries. Pending commands reject with `ROOM_PAUSED` and their `commandId`. This pauses the client only. The match can advance.
+- **Foreground.** Wait for `await room.resume()` before enabling input. It resolves on a valid view for the same match and seat. Concurrent calls share the attempt. An older epoch or a lower sequence in the same epoch fails recovery with `ROOM_STALE_SNAPSHOT`. A new epoch can restore an earlier sequence. Use `room.disconnect()` and `room.reconnect()` for manual disconnection. Calling `reconnect()` while paused rejects with `ROOM_PAUSED`.
+- **Network loss.** Socket loss, `ROOM_UNAVAILABLE`, failed requests and exchange statuses 408, 429 or 5xx trigger exponential backoff from 200 ms up to 2 seconds. Each join or recovery has one overall `reconnectTimeoutMs` budget, 10 seconds by default, including ticket exchange. Each attempt calls `getTicket` again or reuses the fixed invitation. On `ROOM_CONNECT_TIMEOUT`, offer a manual retry.
+- **Access denied.** An expired grant, a 401 or 403 response or invalid session data stops retries with `INVALID_TICKET`. Check the configuration and obtain a fresh grant from the authenticated backend before joining again. On `SESSION_REPLACED`, another connection took this seat. Ask the player whether to reclaim it.
+- **Missing receipt.** Each command waits up to `commandTimeoutMs` (5 seconds by default). A timeout or interruption can leave its outcome unknown. Keep the error's `commandId`. Once the same room is ready, call `room.retryCommand(commandId)` only if that intent still applies. It resends the original bytes. The client keeps at most 32 unconfirmed commands until resolved, evicted or disposed. It never resends them automatically. A receipt with `accepted: false` is a final rejection of that command.
 
 ## Protocol v1
 
@@ -73,14 +99,14 @@ Use `room.snapshot.view.actions` to enable controls. Send `room.sendCommand('sta
 | Command | The SDK adds `roomId`, `matchId`, `commandId`, `epoch` and `turnOrTick` to the action `type` and `payload`. A caller-supplied command ID uses 1–64 ASCII letters, digits, underscores or hyphens. Use one ID per intent. |
 | Result | `type: 'receipt'` carries `commandId`, `accepted`, `seq`, `epoch` and an error code on rejection. A connection error uses `type: 'error'` and `error`. |
 
-All frames carry `version: 1`. Counters `seq`, `epoch` and `turnOrTick` are decimal strings. The client caps outbound JSON at 16 KiB of UTF-8 and incoming JSON at 64 KiB. A command waits 5 seconds by default. Network loss starts exponential reconnect attempts with the existing ticket and a 10-second overall budget. Use `room.disconnect()` to pause and `await room.reconnect()` to resume. Invalid credentials and a replaced session require an explicit decision before rejoining.
+All frames carry `version: 1`. Counters `seq`, `epoch` and `turnOrTick` are decimal strings. The client caps outbound JSON at 16 KiB of UTF-8 and incoming JSON at 64 KiB.
 
 ## Verify
 
 After building the SDK and EGS as above, set `EGS_BROWSER` to a local Chromium-based browser executable for the last command. Set `EGS_EVIDENCE` to an existing private directory to retain screenshots. Browser tests launch headless instances and close their sessions on exit.
 
 ~~~sh
-node --test GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
+node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs

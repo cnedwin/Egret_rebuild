@@ -16,7 +16,7 @@ const responseNames = new Set(['content-type','content-length','content-language
   'location','retry-after','www-authenticate']);
 const mime = /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+(?:;[ ]*[A-Za-z0-9.+-]+=[A-Za-z0-9.+-]+)*$/;
 
-function encodeUtf8(text, maxBytes) {
+function textLength(text) {
   if (typeof text !== 'string') throw new TypeError('Expected a UTF-8 WebSocket text message');
   let length = 0;
   for (let i = 0; i < text.length; i++) {
@@ -31,9 +31,13 @@ function encodeUtf8(text, maxBytes) {
     } else if (code >= 0xdc00 && code <= 0xdfff) {
       throw new TypeError('Invalid unpaired surrogate in WebSocket text');
     } else length += 3;
-    if (length > maxBytes) throw new RangeError('WebSocket text exceeds 256 KiB');
+    if (length > wsTextLimit) throw new RangeError('WebSocket text exceeds 256 KiB');
   }
-  const bytes = new Uint8Array(length);
+  return length;
+}
+
+function encodeUtf8(text) {
+  const bytes = new Uint8Array(textLength(text));
   let offset = 0;
   for (let i = 0; i < text.length; i++) {
     let code = text.charCodeAt(i);
@@ -84,7 +88,7 @@ function encode(bytes, maxBytes) {
 }
 
 function encodeText(text) {
-  encodeUtf8(text, wsTextLimit);
+  textLength(text);
   return text;
 }
 
@@ -141,31 +145,49 @@ export function createPlayerNetwork(host) {
         throw error;
       }
       let reading = false;
+      let ackSequence;
+      async function read(textOnly, readSignal) {
+        if (reading) throw new Error('NETWORK_READ_PENDING');
+        if (textOnly && !allowText) throw new TypeError('WebSocket text mode was not enabled at connect()');
+        reading = true;
+        try {
+          const request = {op:'receive', id};
+          // Carry only a successfully decoded packet's ACK. If cancellation races
+          // with native admission, the next read repeats the same idempotent ACK.
+          if (ackSequence !== undefined) request.ackSequence = ackSequence;
+          const result = await call(request, readSignal);
+          if (result.done) { ackSequence = undefined; return result; }
+          if (ackSequence !== undefined && result.sequence !== ackSequence + 1) throw new Error('NETWORK_STALE_PACKET');
+          if (textOnly) {
+            if (typeof result.text !== 'string') throw new Error('NETWORK_TEXT_REQUIRED');
+            textLength(result.text);
+            if (result.ackNext === true) {
+              if (!Number.isSafeInteger(result.sequence) || result.sequence < 1) throw new Error('NETWORK_STALE_PACKET');
+              ackSequence = result.sequence;
+            } else {
+              await call({op:'ack', id, sequence:result.sequence});
+              ackSequence = undefined;
+            }
+            return {done:false, text:result.text};
+          }
+          const packet = allowText && typeof result.text === 'string'
+            ? {done:false, bytes:encodeUtf8(result.text), text:result.text}
+            : {done:false, bytes:decode(result.body, wsLimit)};
+          await call({op:'ack', id, sequence:result.sequence});
+          ackSequence = undefined;
+          return packet;
+        } finally {
+          reading = false;
+        }
+      }
       return Object.freeze({
         async send(bytes, sendSignal) { return call({op:'send', id, body:encode(bytes, wsLimit)}, sendSignal); },
         async sendText(text, sendSignal) {
           if (!allowText) throw new TypeError('WebSocket text mode was not enabled at connect()');
           return call({op:'sendText', id, text:encodeText(text)}, sendSignal);
         },
-        async receive(readSignal) {
-          if (reading) throw new Error('NETWORK_READ_PENDING');
-          reading = true;
-          try {
-            const result = await call({op:'receive', id}, readSignal);
-            if (result.done) return result;
-            if (allowText && typeof result.text === 'string') {
-              const textBytes = encodeUtf8(result.text, wsTextLimit);
-              await call({op:'ack', id, sequence:result.sequence});
-              return {done:false, bytes:textBytes, text:result.text};
-            }
-            const bytes = decode(result.body, wsLimit);
-            // The host keeps this packet until JS has actually received and decoded the reply.
-            await call({op:'ack', id, sequence:result.sequence});
-            return {done:false, bytes};
-          } finally {
-            reading = false;
-          }
-        },
+        receive(readSignal) { return read(false, readSignal); },
+        receiveText(readSignal) { return read(true, readSignal); },
         close() { return call({op:'close', id}); }
       });
     }

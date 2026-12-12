@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Admission binds every socket to one signed seat before locating the room.
+mod credentials;
+
 use crate::{
     Game,
     cluster::Cluster,
@@ -18,11 +20,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use credentials::{Credentials, LOGIN_SECONDS};
 use futures_util::{SinkExt, StreamExt};
-use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::Sha256;
 use std::{
     collections::HashMap,
     net::IpAddr,
@@ -79,43 +80,27 @@ struct Gateway {
     policy: String,
 }
 impl Gateway {
-    fn mac(&self, room: &str, claims: &str) -> Hmac<Sha256> {
-        let mut mac = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes()).unwrap();
-        mac.update(format!("egs-v1/{}/{room}/{claims}", self.hub.settings.game).as_bytes());
-        mac
+    fn credentials(&self) -> Credentials<'_> {
+        Credentials {
+            secret: &self.secret,
+            game: &self.hub.settings.game,
+        }
     }
+
     fn issue(&self, id: &str) -> Value {
         let mut tickets = json!({});
+        let expiry = now_seconds() + LOGIN_SECONDS;
         for seat in ["p1", "p2", "spectator"] {
-            let claims = format!(
-                "{seat}.{}.{:032x}",
-                room::milliseconds() / 1000 + 3600,
-                rand::random::<u128>()
-            );
-            let signature = self.mac(id, &claims).finalize().into_bytes();
-            tickets[seat] = format!("{claims}.{signature:x}").into();
+            tickets[seat] = self.credentials().ticket(id, seat, expiry).into();
         }
         json!({"roomId":id,"game":self.hub.settings.game,"tickets":tickets,"port":self.port})
     }
-    fn verify(&self, id: &str, ticket: &str) -> Option<String> {
-        let (claims, signature) = ticket.rsplit_once('.')?;
-        if signature.len() != 64 || !signature.is_ascii() {
-            return None;
-        }
-        let mut bytes = [0; 32];
-        for (n, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&signature[n * 2..n * 2 + 2], 16).ok()?;
-        }
-        self.mac(id, claims).verify_slice(&bytes).ok()?;
-        let mut fields = claims.split('.');
-        let seat = fields.next()?;
-        let expiry = fields.next()?.parse::<u64>().ok()?;
-        if !matches!(seat, "p1" | "p2" | "spectator") || expiry <= room::milliseconds() / 1000 {
-            return None;
-        }
-        Some(seat.to_string())
-    }
 }
+
+fn now_seconds() -> u64 {
+    room::milliseconds() / 1000
+}
+
 type Shared = Arc<Gateway>;
 
 async fn health(State(app): State<Shared>) -> Json<Value> {
@@ -128,32 +113,85 @@ async fn health(State(app): State<Shared>) -> Json<Value> {
 struct Create {
     room_id: String,
 }
-async fn create(State(app): State<Shared>, request: Request) -> Result<Response, StatusCode> {
-    let deny = StatusCode::UNAUTHORIZED;
-    let actual = request
-        .headers()
-        .get(header::AUTHORIZATION)
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Grant {
+    room_id: String,
+    seat: String,
+}
+
+async fn no_store(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+fn bearer(headers: &HeaderMap) -> Result<&str, StatusCode> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let key = values
+        .next()
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
-        .ok_or(deny)?;
-    let expected = app.admin.as_ref().ok_or(deny)?;
-    if app
-        .mac("admin", expected)
-        .verify_slice(&app.mac("admin", actual).finalize().into_bytes())
-        .is_err()
-    {
-        return Err(deny);
+        .filter(|s| !s.is_empty() && values.next().is_none())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    Ok(key)
+}
+
+async fn admin_body<T: serde::de::DeserializeOwned>(
+    app: &Gateway,
+    request: Request,
+) -> Result<T, StatusCode> {
+    let actual = bearer(request.headers())?;
+    let expected = app.admin.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
+    if !app.credentials().admin_matches(expected, actual) {
+        return Err(StatusCode::UNAUTHORIZED);
     }
-    let bytes = to_bytes(request.into_body(), 1024)
+    let bytes = timeout(DEADLINE, to_bytes(request.into_body(), 1024))
         .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
-    let id = serde_json::from_slice::<Create>(&bytes)
-        .map_err(|_| StatusCode::BAD_REQUEST)?
-        .room_id;
-    if !valid_id(&id) {
+    serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)
+}
+
+async fn create(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
+    let Create { room_id } = admin_body(&app, request).await?;
+    if !valid_id(&room_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(app.issue(&id))).into_response())
+    Ok(Json(app.issue(&room_id)))
+}
+
+async fn grant(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
+    if request.uri().query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let Grant { room_id, seat } = admin_body(&app, request).await?;
+    app.credentials()
+        .grant(&room_id, &seat, now_seconds())
+        .map(Json)
+        .ok_or(StatusCode::BAD_REQUEST)
+}
+
+async fn exchange(State(app): State<Shared>, request: Request) -> Result<Json<Value>, StatusCode> {
+    // Only the grant carries authority. No client-provided room, seat or lifetime is accepted.
+    let (parts, body) = request.into_parts();
+    let credential = bearer(&parts.headers)?;
+    if app.admin.is_none() || credential.len() > 512 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if parts.uri.query().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    timeout(DEADLINE, to_bytes(body, 0))
+        .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    app.credentials()
+        .exchange(credential, now_seconds())
+        .map(Json)
+        .ok_or(StatusCode::UNAUTHORIZED)
 }
 
 async fn asset(State(app): State<Shared>, uri: Uri) -> Response {
@@ -244,7 +282,10 @@ async fn session(app: &Shared, ws: &mut WebSocket, forwarded: bool) -> Admission
     {
         return Err("INVALID_JOIN");
     }
-    let seat = app.verify(id, &join.ticket).ok_or("INVALID_TICKET")?;
+    let seat = app
+        .credentials()
+        .admit(id, &join.ticket, now_seconds())
+        .ok_or("INVALID_TICKET")?;
     if let Some(db) = &app.hub.database
         && let Some(owner) = db.owner(id).await.map_err(|_| "ROOM_UNAVAILABLE")?
     {
@@ -462,8 +503,11 @@ pub async fn serve(root: &Path, rules: Rules, args: Listen, dev: bool) -> Result
         );
     }
     let router = Router::new()
-        .route("/healthz", get(health))
         .route("/v1/rooms", post(create))
+        .route("/v1/grants", post(grant))
+        .route("/v1/session", post(exchange))
+        .route_layer(axum::middleware::map_response(no_store))
+        .route("/healthz", get(health))
         .route("/v1/socket", get(upgrade))
         .fallback(get(asset))
         .with_state(app);

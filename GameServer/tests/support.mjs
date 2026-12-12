@@ -3,9 +3,27 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 export const binary=process.env.EGS_BIN || fileURLToPath(new URL('../../work/cargo-target/debug/egs'+(process.platform==='win32'?'.exe':''),import.meta.url));
+
+export async function startService(t, game = 'buzzer', secret = randomBytes(32).toString('hex')) {
+  const admin = randomBytes(32).toString('hex');
+  const child = spawn(binary, ['serve', '--port', '0', '--game', game], {
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_SECRET: secret, EGS_ADMIN_KEY: admin },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const exit = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await exit;
+  });
+  const [line] = await Promise.race([once(createInterface({ input: child.stdout }), 'line'),
+    exit.then(() => { throw new Error('EGS failed to start'); })]);
+  assert.ok(!/grant|secret|ticket|admin/i.test(line), 'Unexpected credential field on startup');
+  return { url: 'http://127.0.0.1:' + JSON.parse(line).port, game, admin };
+}
 
 export async function server(t,args=[],env={}) {
   const child=spawn(binary,['dev','--port','0',...args],{stdio:['ignore','pipe','inherit'],

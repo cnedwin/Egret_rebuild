@@ -199,11 +199,51 @@ int main(void){
         [provider URLSession:dummy task:timeoutTask didCompleteWithError:nil];
         [provider dispatchJobs:@[job(20,@{@"op":@"open",@"id":@5,@"url":@"wss://unit.example/open"})]];
         ControlledSocket *late=provider.latest;
+
+        [provider dispatchJobs:@[job(21,@{@"op":@"open",@"id":@6,@"url":@"wss://unit.example/stream",@"allowText":@YES})]];
+        ControlledSocket *text=provider.latest;
+        NSURLSessionWebSocketTask *stream=(NSURLSessionWebSocketTask *)(id)text;
+        [provider URLSession:dummy webSocketTask:stream didOpenWithProtocol:nil];
+        [provider dispatchJobs:@[job(22,@{@"op":@"receive",@"id":@6})]];
+        [text deliver:[[NSURLSessionWebSocketMessage alloc] initWithString:@"白鹭🪶"]];
+        CHECK(waitFor(^BOOL{return replies[@22]!=nil;}) && [decoded(replies[@22])[@"ackNext"] isEqual:@YES] &&
+              [decoded(replies[@22])[@"text"] isEqual:@"白鹭🪶"],@"text packet offers combined ACK");
+        NSDictionary *nextText=@{@"op":@"receive",@"id":@6,@"ackSequence":@1};
+        [provider dispatchJobs:@[job(23,nextText),job(24,nextText)]];
+        CHECK(!replies[@23] && outcome(replies[@24],NO,@"NETWORK_READ_PENDING"),@"acknowledge and wait once");
+        [provider dispatchJobs:@[@{@"id":@23,@"cancel":@YES}]];
+        [text deliver:[[NSURLSessionWebSocketMessage alloc] initWithString:@"next"]];
+        CHECK(waitFor(^BOOL{return text.receive!=nil;}),@"next text queued");
+        [provider dispatchJobs:@[job(29,@{@"op":@"receive",@"id":@6,@"ackSequence":@2})]];
+        CHECK(outcome(replies[@29],NO,@"NETWORK_STALE_PACKET"),@"cannot skip a queued but unoffered head");
+        [provider dispatchJobs:@[job(25,@{@"op":@"receive",@"id":@6,@"ackSequence":@3}),
+                                 job(26,@{@"op":@"receive",@"id":@6,@"ackSequence":@YES}),job(27,nextText)]];
+        CHECK(!replies[@23] && outcome(replies[@25],NO,@"NETWORK_STALE_PACKET") &&
+              outcome(replies[@26],NO,@"NETWORK_STALE_PACKET") &&
+              [decoded(replies[@27])[@"text"] isEqual:@"next"] && [decoded(replies[@27])[@"sequence"] isEqual:@2],
+              @"canceled next read leaves the head for an idempotent retry");
+        [provider URLSession:dummy webSocketTask:stream didCloseWithCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+        [provider dispatchJobs:@[job(28,@{@"op":@"receive",@"id":@6,@"ackSequence":@2})]];
+        CHECK([decoded(replies[@28])[@"done"] boolValue] && [decoded(replies[@28])[@"code"] isEqual:@1000],@"ACK drains to close");
+        [provider dispatchJobs:@[job(30,@{@"op":@"open",@"id":@7,@"url":@"wss://unit.example/full",@"allowText":@YES})]];
+        ControlledSocket *full=provider.latest;
+        [provider URLSession:dummy webSocketTask:(NSURLSessionWebSocketTask *)(id)full didOpenWithProtocol:nil];
+        [provider dispatchJobs:@[job(31,@{@"op":@"receive",@"id":@7})]];
+        NSURLSessionWebSocketMessage *frame=[[NSURLSessionWebSocketMessage alloc] initWithString:@"retained"];
+        for(int i=0;i<64;i++){
+            [full deliver:frame];
+            CHECK(waitFor(^BOOL{return full.receive!=nil;}),@"64 frames including the unacknowledged head fit");
+        }
+        CHECK([decoded(replies[@31])[@"sequence"] isEqual:@1],@"oldest delivered text retains its slot");
+        [full deliver:frame];
+        CHECK(waitFor(^BOOL{return full.canceled;}),@"overflow retires the transport");
+        [provider dispatchJobs:@[job(32,@{@"op":@"receive",@"id":@7,@"ackSequence":@1})]];
+        CHECK(outcome(replies[@32],NO,@"NETWORK_BACKPRESSURE"),@"late ACK preserves overflow failure");
         [provider close];
         [provider URLSession:dummy webSocketTask:(NSURLSessionWebSocketTask *)(id)late didOpenWithProtocol:nil];
         spin();
         CHECK(late.canceled && !replies[@20],@"close retires handshake and late callback");
-        printf("Controlled Foundation HTTPS, binary socket owner, redirect refusal, cancellation and close passed\n");
+        printf("Controlled Foundation HTTPS, binary and text sockets, ACK retry, overflow, redirect refusal, cancellation and close passed\n");
     }
     return 0;
 }

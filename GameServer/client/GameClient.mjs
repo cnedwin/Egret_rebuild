@@ -2,11 +2,15 @@
 import { EgretError, Event, EventDispatcher, createEventType } from './engine.mjs';
 
 // The RSDK bootstrap can run without the browser URL constructor.
-export function isNativeGameEndpoint(url) {
+function endpoint(url, protocol, path) {
   if (typeof url !== 'string' || url.length > 280) return false;
-  const match = /^wss:\/\/([a-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?\/v1\/socket$/.exec(url);
-  if (!match || Number(match[2] ?? 443) > 65535) return false;
-  return match[1].split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+  const match = /^(wss|https):\/\/([a-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?\/v1\/(socket|session)$/.exec(url);
+  if (!match || match[1] !== protocol || match[4] !== path || Number(match[3] ?? 443) > 65535) return false;
+  return match[2].split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+}
+
+export function isNativeGameEndpoint(url) {
+  return endpoint(url, 'wss', 'socket');
 }
 
 export const RoomEvent = Object.freeze({
@@ -95,6 +99,47 @@ function decode(data) {
   if (frame.type === 'view' && text(frame.matchId) && validProjection(frame)) return freezeFrame(frame);
 }
 
+const bearer = value => text(value) && /^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/.test(value);
+
+async function exchangeTicket(url, grant, signal) {
+  const reply = await fetch(url, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + grant }, signal,
+    redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer'
+  });
+  if (reply.status !== 200) return { status: reply.status };
+  // A network interruption while reading the body is a transient failure.
+  const body = await reply.text();
+  if (body.length <= 4096) {
+    try { return { status: 200, data: JSON.parse(body) }; } catch { /* Reject malformed sessions. */ }
+  }
+  return { status: 200 };
+}
+
+// Credentials stay inside the provider. Only the current seat ticket enters a join frame.
+export function createGameTicketProvider({ url, roomId, game, seat, grant, request = exchangeTicket }) {
+  if (!endpoint(url, 'https', 'session')
+      || !text(roomId) || !COMMAND_ID.test(roomId) || !text(game) || !COMMAND_ID.test(game)
+      || !['p1', 'p2', 'spectator'].includes(seat) || !bearer(grant) || typeof request !== 'function') {
+    throw new EgretError('INVALID_SESSION');
+  }
+  return async signal => {
+    if (signal.aborted) throw new EgretError('SESSION_CANCELLED');
+    let reply;
+    try { reply = await request(url, grant, signal); }
+    catch { throw new EgretError(signal.aborted ? 'SESSION_CANCELLED' : 'SESSION_UNAVAILABLE'); }
+    if (signal.aborted) throw new EgretError('SESSION_CANCELLED');
+    const { status, data } = reply ?? {};
+    if (status === 408 || status === 429 || status >= 500) throw new EgretError('SESSION_UNAVAILABLE');
+    // Expiry uses the authority's clock. A device may have an unrelated local time.
+    if (status !== 200 || !object(data) || Object.keys(data).length !== 5
+        || data.roomId !== roomId || data.game !== game || data.seat !== seat
+        || !Number.isSafeInteger(data.expiresAt) || data.expiresAt < 1 || !bearer(data.ticket)) {
+      throw new EgretError('INVALID_TICKET');
+    }
+    return data.ticket;
+  };
+}
+
 export function createGameClient(options) {
   return new GameClient(options);
 }
@@ -124,12 +169,15 @@ export class GameClient {
 
   get isDisposed() { return this.#disposed; }
 
-  async joinRoom({ roomId, game, ticket }) {
+  async joinRoom({ roomId, game, ticket, getTicket }) {
     if (this.#disposed) throw new EgretError('GAME_CLIENT_DISPOSED');
-    if (!text(roomId) || !COMMAND_ID.test(roomId) || !text(game) || !text(ticket)) throw new EgretError('INVALID_JOIN');
+    if (!text(roomId) || !COMMAND_ID.test(roomId) || !text(game)
+        || (getTicket === undefined ? !text(ticket) : typeof getTicket !== 'function' || ticket !== undefined)) {
+      throw new EgretError('INVALID_JOIN');
+    }
     const join = { version: VERSION, type: 'join', roomId, game, ticket };
     checkOutbound(JSON.stringify(join));
-    const room = new GameRoom(ROOM_OWNER, this.#options, join, () => this.#rooms.delete(room));
+    const room = new GameRoom(ROOM_OWNER, this.#options, join, getTicket, () => this.#rooms.delete(room));
     this.#rooms.add(room);
     try {
       await room.reconnect();
@@ -153,6 +201,7 @@ export class GameClient {
 
 export class GameRoom extends EventDispatcher {
   #join;
+  #getTicket;
   #options;
   #release;
   #socket;
@@ -165,10 +214,11 @@ export class GameRoom extends EventDispatcher {
   #pending = new Map();
   #unconfirmed = new Map();
 
-  constructor(owner, options, join, release) {
+  constructor(owner, options, join, getTicket, release) {
     super();
     if (owner !== ROOM_OWNER) throw new EgretError('GAME_CLIENT_REQUIRED');
     this.#join = join;
+    this.#getTicket = getTicket;
     this.#options = options;
     this.#release = release;
   }
@@ -183,11 +233,20 @@ export class GameRoom extends EventDispatcher {
   #setState(state) {
     if (this.#state === state) return;
     this.#state = state;
-    this.dispatchEvent(new Event(RoomEvent.STATE_CHANGE, state));
+    try { this.dispatchEvent(new Event(RoomEvent.STATE_CHANGE, state)); }
+    catch (cause) { return new EgretError('ROOM_STATE_CHANGE_FAILED', { cause }); }
+  }
+
+  #report(error) {
+    if (!error || this.#state === 'disposed') return;
+    // A failing error observer cannot replace the original connection outcome.
+    try { this.dispatchEvent(new Event(RoomEvent.ERROR, error)); }
+    catch (cause) { globalThis.reportError?.(cause); }
   }
 
   reconnect() {
     if (this.#state === 'disposed') return Promise.reject(new EgretError('ROOM_DISPOSED'));
+    if (this.#state === 'paused') return Promise.reject(new EgretError('ROOM_PAUSED'));
     if (this.#state === 'ready') return Promise.resolve();
     if (this.#connection) return this.#connection.promise;
     return this.#begin(false);
@@ -197,21 +256,51 @@ export class GameRoom extends EventDispatcher {
     const connection = deferred();
     this.#connection = connection;
     this.#delay = 200;
-    this.#deadline = setTimeout(() => this.#stop('ROOM_CONNECT_TIMEOUT'), this.#options.reconnectTimeoutMs);
-    if (retry) this.#later();
-    else this.#connect();
-    if (this.#connection === connection) this.#setState(this.#snapshot ? 'reconnecting' : 'connecting');
+    this.#deadline = setTimeout(() => {
+      if (this.#connection === connection) this.#stop('ROOM_CONNECT_TIMEOUT');
+    }, this.#options.reconnectTimeoutMs);
+    const failure = this.#setState(this.#snapshot ? 'reconnecting' : 'connecting');
+    // A listener may already have paused, replaced or disposed this attempt.
+    if (this.#connection === connection) {
+      if (failure) {
+        this.#state = 'disconnected';
+        this.#endConnection(failure);
+      } else if (retry) this.#later();
+      else this.#connect(connection);
+    }
+    this.#report(failure);
     return connection.promise;
   }
 
   #later() {
-    this.#timer = setTimeout(() => this.#connect(), this.#delay);
+    const connection = this.#connection;
+    this.#timer = setTimeout(() => {
+      if (this.#connection === connection) this.#connect(connection);
+    }, this.#delay);
     this.#delay = Math.min(2000, this.#delay * 2);
   }
 
-  #connect() {
-    const connection = this.#connection;
-    if (!connection) return;
+  async #connect(connection) {
+    const getTicket = this.#getTicket;
+    let ticket = this.#join.ticket;
+    if (getTicket) {
+      const request = new AbortController();
+      connection.request = request;
+      try {
+        ticket = await getTicket(request.signal);
+      } catch (error) {
+        if (this.#connection !== connection) return;
+        if (error instanceof EgretError && error.code === 'INVALID_TICKET') this.#stop('INVALID_TICKET');
+        else this.#later();
+        return;
+      } finally {
+        connection.request = undefined;
+      }
+      if (this.#connection !== connection) return;
+      if (!text(ticket)) return this.#stop('INVALID_TICKET');
+    }
+    const frame = JSON.stringify({ ...this.#join, ticket });
+    if (tooLarge(frame, MAX_OUTBOUND_BYTES)) return this.#stop('ROOM_FRAME_TOO_LARGE');
     let socket;
     try {
       socket = this.#options.createSocket(this.#options.url);
@@ -227,7 +316,8 @@ export class GameRoom extends EventDispatcher {
     this.#socket = socket;
     socket.onopen = () => {
       if (this.#socket !== socket) return;
-      try { socket.send(JSON.stringify(this.#join)); } catch { this.#lost(); }
+      socket.onopen = null;
+      try { socket.send(frame); } catch { if (this.#socket === socket) this.#lost(); }
     };
     socket.onmessage = event => {
       if (this.#socket !== socket) return;
@@ -263,7 +353,7 @@ export class GameRoom extends EventDispatcher {
     this.#snapshot = frame;
     if (this.#connection) {
       this.#endConnection();
-      this.#setState('ready');
+      this.#report(this.#setState('ready'));
     }
     if (this.#state === 'ready') this.dispatchEvent(new Event(RoomEvent.CHANGE, frame));
   }
@@ -289,38 +379,47 @@ export class GameRoom extends EventDispatcher {
   #endConnection(error) {
     clearTimeout(this.#deadline);
     clearTimeout(this.#timer);
-    if (error) this.#connection?.reject(error);
-    else this.#connection?.resolve();
+    const connection = this.#connection;
     this.#connection = undefined;
+    if (error) connection?.reject(error);
+    else connection?.resolve();
+    return connection?.request;
   }
 
   // A custom transport can throw on close. Finish settling the room before
   // notifying listeners. Explicit disposal still aggregates failures directly.
   #detachForTransition() {
+    const state = this.#state;
+    const connection = this.#connection;
+    let cleanup;
     try { this.#detach(); }
-    catch (cause) { return new EgretError('ROOM_CLEANUP_FAILED', { cause }); }
+    catch (cause) { cleanup = new EgretError('ROOM_CLEANUP_FAILED', { cause }); }
+    // A synchronous close callback can replace even a reconnecting attempt.
+    return { superseded: this.#state !== state || this.#connection !== connection, cleanup };
   }
 
   #lost() {
-    const cleanup = this.#detachForTransition();
-    if (this.#state === 'disposed') return;
+    const { superseded, cleanup } = this.#detachForTransition();
+    if (superseded || this.#state === 'disposed' || this.#state === 'paused') return;
     this.#cancelCommands('ROOM_DISCONNECTED');
     if (this.#connection) this.#later();
     else this.#begin(true).catch(() => {});
-    if (cleanup && this.#state !== 'disposed') this.dispatchEvent(new Event(RoomEvent.ERROR, cleanup));
+    this.#report(cleanup);
   }
 
   #stop(code) {
     const error = new EgretError(code);
-    const cleanup = this.#detachForTransition();
-    if (this.#state === 'disposed') return;
-    this.#endConnection(error);
+    const { superseded, cleanup } = this.#detachForTransition();
+    if (superseded || this.#state === 'disposed') return;
+    const request = this.#endConnection(error);
     this.#cancelCommands(code);
-    this.#setState('disconnected');
-    if (code !== 'ROOM_DISCONNECTED' && this.#state === 'disconnected') {
-      this.dispatchEvent(new Event(RoomEvent.ERROR, error));
+    const failure = this.#setState(code === 'ROOM_PAUSED' ? 'paused' : 'disconnected');
+    request?.abort();
+    if (code !== 'ROOM_DISCONNECTED' && code !== 'ROOM_PAUSED' && this.#state === 'disconnected') {
+      this.#report(error);
     }
-    if (cleanup && this.#state !== 'disposed') this.dispatchEvent(new Event(RoomEvent.ERROR, cleanup));
+    this.#report(failure);
+    this.#report(cleanup);
   }
 
   #unresolved(id, code) {
@@ -367,19 +466,29 @@ export class GameRoom extends EventDispatcher {
   }
 
   #write(id, bytes) {
-    if (this.#state !== 'ready') throw new EgretError('ROOM_DISCONNECTED');
+    const socket = this.#socket;
+    if (this.#state !== 'ready' || !socket) throw new EgretError('ROOM_DISCONNECTED');
     if (this.#snapshot.seat === 'spectator') throw new EgretError('ROOM_READ_ONLY');
     if (this.#pending.has(id)) throw new EgretError('ROOM_COMMAND_PENDING');
-    if (this.#pending.size >= MAX_PENDING || this.#socket.bufferedAmount >= MAX_BUFFER) {
+    if (this.#pending.size >= MAX_PENDING || socket.bufferedAmount >= MAX_BUFFER) {
       throw new EgretError('ROOM_SEND_QUEUE_FULL');
     }
+    if (this.#socket !== socket) throw new EgretError('ROOM_DISCONNECTED');
     checkOutbound(bytes);
     const pending = deferred();
     const timer = setTimeout(() => this.#unresolved(id, 'ROOM_RECEIPT_TIMEOUT'), this.#options.commandTimeoutMs);
     this.#pending.set(id, { ...pending, timer, bytes });
     this.#unconfirmed.delete(id);
-    try { this.#socket.send(bytes); } catch { this.#lost(); }
+    try { socket.send(bytes); } catch { if (this.#socket === socket) this.#lost(); }
     return pending.promise;
+  }
+
+  pause() {
+    if (this.#state !== 'disposed' && this.#state !== 'paused') this.#stop('ROOM_PAUSED');
+  }
+
+  resume() {
+    return this.#state === 'paused' ? this.#begin(false) : this.reconnect();
   }
 
   disconnect() {
@@ -390,8 +499,8 @@ export class GameRoom extends EventDispatcher {
     if (this.#state === 'disposed') return;
     this.#state = 'disposed';
     this.#release();
-    this.#release = this.#join = undefined;
-    this.#endConnection(new EgretError('ROOM_DISPOSED'));
+    this.#release = this.#join = this.#getTicket = undefined;
+    this.#endConnection(new EgretError('ROOM_DISPOSED'))?.abort();
     this.#cancelCommands('ROOM_DISPOSED');
     this.#unconfirmed.clear();
     try { this.#detach(); } finally { this.clearListeners(); }

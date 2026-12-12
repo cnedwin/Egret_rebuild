@@ -42,16 +42,32 @@ node "$adapter" --project "$workdir/quiz" build --output "$workdir/deploy"
 
 `check` 与 `preview --check` 会模拟一局、回放同一局、检查部署包公开文件，并在新部署包上建立三个真实会话，验证断线重连。工程副本将结果保存在 `.wing/health.json`，仓库模板保持不变。公开文件检查核对八个浏览器文件的完整路径和 SHA-256，并扫描源码映射、票据格式及部分私有规则特征。自定义数据和玩法特有的泄漏风险需要另行复核。请通过 EGS 提供游戏服务，完整部署目录、规则和清单应保持私有。
 
+## 业务登录后授权一个席位
+
+`dev` 和 Wing 预览使用一小时有效的固定票据进行本机试玩，均不提供续票服务。接入业务登录时，在可信 TLS 入口后运行 `serve`。浏览器游戏、HTTPS 和 WSS 路由使用同一主机和端口。转发 WebSocket 升级请求时保留对外的 Host 请求头，EGS 会据此检查浏览器的 Origin。
+
+| 调用方 | 请求 | 结果 |
+| --- | --- | --- |
+| 受信业务后端 | 认证玩家后选定房间和获准使用的席位。调用 `POST /v1/grants`，携带 `Authorization: Bearer <EGS_ADMIN_KEY>`，JSON 请求体只包含 `{"roomId":"quiz_1","seat":"p1"}` 这两个字段。 | 响应为 `{roomId, game, seat, grant, expiresAt}`。授权有效期一小时，限定当前游戏、房间和席位。通过已认证的通道只向该玩家返回本人的数据。 |
+| 浏览器或原生客户端 | 每次建立连接前，通过 HTTPS 调用 `POST /v1/session`，携带 `Authorization: Bearer <grant>`，不附带请求体和查询参数。 | 将 `{roomId, game, seat, ticket, expiresAt}` 与当前授权核对。每次签发新票，有效期最多 120 秒，且不晚于授权到期时间。 |
+| 客户端 SDK | 通过 WSS 连接 `/v1/socket`，加入帧中的凭据只用入场票据。 | EGS 在入场时验票并发送该席位的视图。已连接期间无需定时换票。 |
+
+每次请求只发送一个 Authorization 头。两个接口均返回 `Cache-Control: no-store`。到期时间按服务端时钟计算，单位为 Unix 秒。房间 ID 长度为 1 到 64 个字符，只能包含 ASCII 字母、数字、下划线或连字符。席位可选 `p1`、`p2` 和 `spectator`。账号登录和席位分配由业务方负责。两个服务地址均取自可信配置。授权凭据仅保留在内存中，不写入 URL 或日志。独立的管理接口 `POST /v1/rooms` 返回全部三张邀请，完整响应应留在后端。单席位授权无需先调用这个接口。
+
 ## 脱离 Wing 使用 SDK
 
-[模块](../client/index.mjs)和[类型声明](../client/index.d.mts)随本地工程提供。在仓库中，Node 和打包工具通过公开入口 `@egret/engine` 使用引擎。浏览器从 EGS 的 `/client/engine.mjs` 获取打包好的白鹭引擎模块。下例所在文件与 `client/` 目录同级。调用时传入白鹭作用域、以 `/v1/socket` 结尾的 `ws:` 或 `wss:` 绝对地址、房间 ID、游戏名、**一个**对应席位的票据和同步绘制函数。
+[模块](../client/index.mjs)和[类型声明](../client/index.d.mts)随本地工程提供。在仓库中，Node 和打包工具通过公开入口 `@egret/engine` 使用引擎。浏览器从 EGS 的 `/client/engine.mjs` 获取打包好的白鹭引擎模块。下例所在文件与 `client/` 目录同级。传入白鹭作用域、业务后端返回的登录结果和同步绘制函数。将示例主机替换为可信主机。
 
 ~~~js
-import { createGameClient, RoomEvent } from './client/index.mjs';
+import { createGameClient, createGameTicketProvider, RoomEvent } from './client/index.mjs';
 
-export async function attachGame(scope, url, roomId, game, ticket, draw) {
-  const client = scope.use(createGameClient({ url }));
-  const room = await client.joinRoom({ roomId, game, ticket });
+export async function attachGame(scope, login, draw) {
+  const { roomId, game, seat, grant } = login;
+  const getTicket = createGameTicketProvider({
+    url: 'https://game.example.invalid/v1/session', roomId, game, seat, grant
+  });
+  const client = scope.use(createGameClient({ url: 'wss://game.example.invalid/v1/socket' }));
+  const room = await client.joinRoom({ roomId, game, getTicket });
   const off = room.on(RoomEvent.CHANGE, event => {
     draw(event.payload.view);
   });
@@ -60,9 +76,19 @@ export async function attachGame(scope, url, roomId, game, ticket, draw) {
 }
 ~~~
 
+浏览器换票时不发送 Cookie 和来源页地址，拒绝重定向，并核对每次响应中的游戏名、房间和席位。自定义 `getTicket(signal)` 应返回以票据字符串兑现的 Promise，并响应取消信号。本机预览时，使用以 `/v1/socket` 结尾的回环 `ws:` 地址，通过 `client.joinRoom({ roomId, game, ticket })` 传入一张邀请。`ticket` 和 `getTicket` 必须二选一。[白鹭场景与 RSDK](../docs/agent-workflow.zh-CN.md)也遵循这一约定。
+
 `joinRoom` 收到首份不可变快照后完成。读取首份快照，并订阅后续变化。`off()` 只取消这次监听，可重复调用。`GameRoom` 继承白鹭的 `EventDispatcher`。事件描述符 `RoomEvent.CHANGE`、`STATE_CHANGE`、`RECEIPT` 和 `ERROR` 分别传递快照、状态字符串、回执和 `EgretError`。监听器同步执行，支持 `priority`、`once` 和 `signal`。释放作用域时，客户端及其房间一并释放。未使用作用域时，应主动调用 `client.dispose()`。
 
-按 `room.snapshot.view.actions` 启用控件。允许对应操作后，可调用 `room.sendCommand('start')`、`room.sendCommand('buzz')`、`room.sendCommand('answer', { choice: 0 })` 或 `room.sendCommand('move', { x: 1, y: 0 })`。答案下标从零开始。移动向量的每个分量可取 −1、0 或 1，松开时两轴都发零。观众只读。`accepted: false` 表示服务端明确拒绝。回执丢失或断线时，尚未完成的命令会以带有 `commandId` 的错误结束。恢复后可用 `room.retryCommand(commandId)` 重发原始字节。客户端最多保留 32 条未确认命令，由调用者决定是否重发。
+按 `room.snapshot.view.actions` 启用控件。允许对应操作后，可调用 `room.sendCommand('start')`、`room.sendCommand('buzz')`、`room.sendCommand('answer', { choice: 0 })` 或 `room.sendCommand('move', { x: 1, y: 0 })`。答案下标从零开始。移动向量的每个分量可取 −1、0 或 1，松开时两轴都发零。观众只读。
+
+## 暂停、恢复与重试
+
+- **退到后台。** 调用 `room.pause()` 进入 `paused`，关闭连接、取消换票并停止自动重试。待确认命令会以带有 `commandId` 的 `ROOM_PAUSED` 错误结束。只有本客户端暂停，对局仍可继续。
+- **回到前台。** 执行 `await room.resume()`，收到同一对局、同一席位的有效视图后再启用输入。并发调用共用一次恢复过程。恢复时若收到旧代次或同代次内更小的序号，会触发 `ROOM_STALE_SNAPSHOT`。新代次可从较早的序号恢复。手动断开和重连可用 `room.disconnect()` 和 `room.reconnect()`。暂停时调用 `reconnect()` 会触发 `ROOM_PAUSED`。
+- **网络中断。** 连接中断、`ROOM_UNAVAILABLE`、请求失败或换票返回 408、429、5xx 时，按指数退避重试，间隔从 200 毫秒起，最长 2 秒。每次加入或恢复共用一个 `reconnectTimeoutMs` 总时限，默认 10 秒，含换票时间。每次尝试都会重新调用 `getTicket`，固定邀请模式则复用原票据。遇到 `ROOM_CONNECT_TIMEOUT` 时可提供手动重试入口。
+- **访问被拒。** 授权过期、返回 401 或 403、会话数据无效都会触发 `INVALID_TICKET` 并停止重试。核对配置，通过已认证的业务后端重新取得授权后再加入。遇到 `SESSION_REPLACED` 表示另一条连接已接管该席位，由玩家决定是否取回控制权。
+- **回执丢失。** 每条命令等待回执的时限为 `commandTimeoutMs`，默认 5 秒。超时或中断时结果可能未知。保留错误中的 `commandId`，等原房间就绪且操作仍有必要时，再调用 `room.retryCommand(commandId)` 重发原始字节。客户端最多保留 32 条未确认命令，直到收到回执、超出容量被淘汰或房间释放。客户端不会自动重发。`accepted: false` 表示服务端已明确拒绝该命令。
 
 ## 协议 v1
 
@@ -73,14 +99,14 @@ export async function attachGame(scope, url, roomId, game, ticket, draw) {
 | 命令 | SDK 在动作 `type`、`payload` 之外补入 `roomId`、`matchId`、`commandId`、`epoch` 和 `turnOrTick`。自定义命令 ID 长度为 1 到 64 个字符，只能包含 ASCII 字母、数字、下划线或连字符。每个新意图使用新 ID。 |
 | 结果 | `type: 'receipt'` 携带 `commandId`、`accepted`、`seq` 和 `epoch`，拒绝时附带错误码。连接错误使用 `type: 'error'` 和 `error`。 |
 
-所有帧均携带 `version: 1`。计数器 `seq`、`epoch` 和 `turnOrTick` 使用十进制字符串。客户端按 UTF-8 字节限制 JSON 大小，发送上限为 16 KiB，接收上限为 64 KiB。命令默认等待 5 秒。网络中断后，客户端用原票据按指数退避重连，默认总时限为 10 秒。调用 `room.disconnect()` 主动断开，调用 `await room.reconnect()` 恢复。票据无效或被其他会话替换后，由调用者决定是否重新加入。
+所有帧均携带 `version: 1`。计数器 `seq`、`epoch` 和 `turnOrTick` 使用十进制字符串。客户端按 UTF-8 字节限制 JSON 大小，发送上限为 16 KiB，接收上限为 64 KiB。
 
 ## 验收
 
 按照前文完成 SDK 和 EGS 构建。运行最后一条命令前，将 `EGS_BROWSER` 设为本机 Chromium 系浏览器的可执行文件路径。要保留截图，可将 `EGS_EVIDENCE` 指向已有私有目录。浏览器测试使用无头实例，退出时关闭测试会话。
 
 ~~~sh
-node --test GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
+node --test GameServer/tests/session.test.mjs GameServer/client/tests/*.test.mjs GameServer/play/tests/*.test.mjs GameServer/wing/tests/*.test.mjs
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023 GameServer/client/tests/public-api.mts
 node node_modules/typescript/bin/tsc --ignoreConfig --strict --noEmit --target es2023 --module nodenext --moduleResolution nodenext --lib ES2023,DOM GameServer/client/tests/browser-types.mts GameServer/client/tests/scene-api.mts GameServer/client/tests/native-api.mts
 node --test --test-concurrency=1 GameServer/tests/browser.mjs GameServer/wing/tests/browser.mjs GameServer/client/tests/scene-browser.mjs

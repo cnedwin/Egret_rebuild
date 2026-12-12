@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-游戏可通过 HTTPS 获取区服目录，通过 WSS 收发原有二进制协议。每个启用网络的播放器视图独立管理连接和在途请求。离线播放器无需联网权限和网络 JAR。
+游戏可通过 HTTPS 获取区服目录，通过 WSS 收发二进制或 UTF-8 文本消息。每个启用网络的播放器视图独立管理连接和在途请求。离线播放器无需联网权限和网络 JAR。
 
 ## 导出工程
 
@@ -56,7 +56,9 @@ try {
 }
 ```
 
-`request` 支持 GET、HEAD、POST、PUT、DELETE、OPTIONS。POST、PUT 可提供 `bytes: Uint8Array` 和 `application/json` 等 MIME 类型。响应包含 HTTP 状态和原始字节，包括 HTTP 错误正文及限定的响应头。严格配置、请求头白名单与能力查询参见[原生 HTTP 与 WSS 策略](../../../knowledge-base/Cns/docs/native-network-production.md)。每个正文或消息上限为 32 KiB。每个会话最多同时处理四个 HTTPS 请求、一个活动 WSS 连接、八个待取接收帧和一个等待读取。前一发送帧仍在缓冲时，新发送会收到背压错误。接收队列溢出会关闭当前连接，防止静默丢包或乱序。
+`request` 支持 GET、HEAD、POST、PUT、DELETE、OPTIONS。POST、PUT 可提供 `bytes: Uint8Array` 和 `application/json` 等 MIME 类型。响应包含 HTTP 状态和原始字节，包括 HTTP 错误正文及限定的响应头。严格配置、请求头白名单与能力查询参见[原生 HTTP 与 WSS 策略](../../../knowledge-base/Cns/docs/native-network-production.md)。每个 HTTP 请求或响应正文上限为 4 MiB。每个播放器视图最多同时处理四个 HTTPS 请求和四条活动 WSS 连接。每条连接可排队 64 条消息，同时只允许一个等待读取。单条二进制消息上限为 1 MiB，UTF-8 文本消息上限为 256 KiB。前一发送未完成时可能触发背压。接收队列溢出会关闭当前连接，以保持消息顺序。
+
+使用 UTF-8 文本时，给 `network.connect` 传入 `{allowText:true, signal}`。通过 `sendText(text, signal)` 和 `receiveText(signal)` 按序收发文本，省去额外字节数组。支持合并确认的宿主会在下次读取时一并确认上一条消息，旧宿主仍单独确认。`receiveText()` 拒绝二进制消息后，可用 `receive()` 读取原消息。用完后应关闭连接。桥接确认只释放队列空间，游戏操作是否生效须以应用层回执为准。
 
 取消尚在等待的读取会撤销该次等待。宿主会保留队首消息，直到 JavaScript 收到消息并确认序号。取消与到包同时发生时，下次读取仍能取到这条消息。重新连接会得到新句柄，旧句柄无法通过新连接发送。关闭视图会回收全部在途工作。Android 已建立 WSS 的显式关闭在 UI 线程之外发起 1000 正常协议关闭，等待对应关闭回调，超过 2 秒则拒绝并强制回收传输。仍在建连、取消或关闭会话的套接字仍可强制回收。发送成功表示已进入本地发送队列；背包、支付等业务仍由原游戏的服务端确认。
 

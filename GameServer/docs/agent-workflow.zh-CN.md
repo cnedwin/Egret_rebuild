@@ -49,33 +49,73 @@ id="$(node -p "require(process.argv[1]).sourceId" "$lab/plan.json")"
 
 启动链接、`.egs-records-*` 中的私有录制和凭据均不应进入聊天或源码库。工具返回本机启动页，Agent 无需接收席位邀请。
 
+## 选择入房方式
+
+- **本地预览。** 使用 `dev` 或 Wing，将对应席位的一张 `ticket` 传给场景。邀请链接只供本机回环测试。开发服务器拒绝授权和换票请求。
+- **业务登录。** 在可信 HTTPS/WSS 入口后运行 `serve`。应用先认证玩家，业务后端决定房间和席位，再通过内部接口调用 `POST /v1/grants`。客户端只在内存中接收本席位的授权凭据和房间信息。每次尝试连接 WebSocket 前，先调用 `POST /v1/session` 换取入场票据。具体请求和响应字段见 [SDK 指南](../wing/README.zh-CN.md)。
+
+`EGS_SECRET` 仅保存在服务端，`EGS_ADMIN_KEY` 仅供受信服务使用。不要把实际凭据或 `/v1/rooms` 返回的整组邀请交给 Agent。授权凭据和入场票据均不得进入提示词、日志、截图、工程文件和安装包。无人值守验证时，使用下方会自行创建凭据的本地测试。
+
 ## 在白鹭 7 中加入房间
 
-在与 `client` 目录同级的客户端模块中传入 Play 游戏或带作用域的场景、邀请和同步绘制函数。首次绘制完成后 Promise 才会兑现。返回 `false` 可跳过刷新。释放作用域也会关闭尚在建立的连接。
+在与 `client/` 目录同级的客户端模块中，传入白鹭 Play 游戏或带作用域的场景、本局抢答的登录结果和同步绘制函数。将示例主机替换为提供游戏的可信主机。服务地址由应用配置，避免由玩家输入决定。
 
 ~~~js
+import { createGameTicketProvider } from './client/index.mjs';
 import { joinGameRoom } from './client/scene.mjs';
 
-const room = await joinGameRoom(game, {
-  url, roomId, game: 'buzzer', ticket,
-  draw(view) { updateScoreboard(view); }
-});
-if (room.snapshot.view.actions.includes('buzz')) await room.sendCommand('buzz');
+export function joinQuiz(scene, login, updateScoreboard) {
+  const { roomId, seat, grant } = login;
+  const game = 'buzzer';
+  const getTicket = createGameTicketProvider({
+    url: 'https://game.example.invalid/v1/session', roomId, game, seat, grant
+  });
+  return joinGameRoom(scene, {
+    url: 'wss://game.example.invalid/v1/socket', roomId, game, getTicket,
+    draw(view) { updateScoreboard(view); }
+  });
+}
 ~~~
+
+`await joinQuiz(scene, login, updateScoreboard)` 在首次绘制完成后返回房间。`draw` 返回 `false` 可跳过刷新。释放作用域也会取消正在进行的入房请求。本机预览时，跳过换票函数的创建，使用回环 WebSocket 地址，将 `getTicket` 替换为邀请中的 `ticket`。同时传入两项会触发 `INVALID_JOIN`。
 
 ## 使用 RSDK 网络层
 
-[原生示例](../native/game.mjs)绘制四条分数条，提供四个触摸区域。在场景启动前完成登录。宿主提供同步的 `globalThis.takeGameInvitation()`，从内存返回席位 `p1` 的 `{roomId, ticket}`。在应用和[网络配置](../native/network-profile.json)中指定同一个可信 WSS 来源。示例地址是占位符。网络提供方须支持 WebSocket 并拒绝重定向。房间、动作和回执与浏览器端共用。
+[原生抢答示例](../native/game.mjs)绘制四条分数条，提供四个触摸区域。先完成业务登录，再启动场景。接入应用提供同步函数 `globalThis.takeGameLogin()`，从内存返回席位 `p1` 的 `{roomId, grant}`。示例约定应用已取得该席位的授权。打包时启用网络能力，并在代码和[第 2 版网络配置](../native/network-profile.json)中同时替换两处示例来源。网络提供方须支持带授权头的 HTTPS POST，并在 WSS 连接时拒绝重定向。
+
+下例假定已取得白鹭作用域 `scope` 和 RSDK 服务 `services`。启动期间的取消与收尾逻辑见完整示例。
 
 ~~~js
 import { createPlayerNetwork } from '@egret/native-player-network';
-import { createNativeGameTransport } from './client/native.mjs';
+import { createNativeGameTicketProvider, createNativeGameTransport } from './client/native.mjs';
 import { createGameClient } from './client/index.mjs';
 
+const { roomId, grant } = globalThis.takeGameLogin();
 const network = createPlayerNetwork(services.host);
+const game = 'buzzer';
+const getTicket = createNativeGameTicketProvider(network, {
+  url: 'https://game.example.invalid/v1/session', roomId, grant, game, seat: 'p1'
+});
 const transport = await createNativeGameTransport(network, 'wss://game.example.invalid/v1/socket');
 const client = scope.use(createGameClient(transport));
-const room = await client.joinRoom({ roomId, ticket, game: 'buzzer' });
+const room = await client.joinRoom({ roomId, game, getTicket });
 ~~~
 
-[打包测试](../native/native.test.mjs)调用 iOS 与 Android 导出器，让实际导出的 JavaScript 通过受控原生消息接口连接本地服务，同时验证缺少网络权限时拒绝打包。设备 TLS、签名、安装和 GPU 渲染需另行验收。
+适配器通过 [RSDK 原生网络层](../../knowledge-base/Cns/docs/native-network-production.md)访问 HTTPS 和 WSS，无需浏览器的 `fetch`、`WebSocket` 或 `TextDecoder`。接收时优先使用 `receiveText()`，省去额外的字节数组。旧通道可回退到 `receive()`。通道返回 `ackNext: true` 时，下一次读取会捎带对上一条已解码文本消息的确认。其他通道单独发送确认。只有游戏回执才能判定命令是否成功。
+
+## 处理中断并验证接入
+
+1. 退到后台时调用 `room.pause()`。回到前台后等待 `room.resume()` 完成，按服务端视图重绘后再启用输入。发送动作前检查 `room.state === 'ready'` 和 `room.snapshot.view.actions`。
+2. 授权过期时，`INVALID_TICKET` 会停止恢复。首次入房后，原生示例会调用 `takeGameLogin()` 返回的可选回调 `onLoginRequired` 一次，自动重连时也会通知。返回业务登录流程，取得新授权后重新创建换票函数并入房。新的房间对象不保留重试记录。
+3. 如果命令失败时带有 `commandId`，在原房间对象恢复后决定是否重试。使用 `room.retryCommand(commandId)` 重发原始字节。不能仅因缺少回执就再次提交答案。
+4. 退出时释放场景，测试失败也要执行。报告只保留步骤、状态和错误码，排除会话数据。
+
+按 [SDK 和 EGS 构建说明](../wing/README.zh-CN.md)准备后，从仓库根目录运行以下检查。集成依赖提供 esbuild 0.28.2。
+
+~~~sh
+node --test GameServer/tests/session.test.mjs GameServer/client/tests/session.test.mjs
+pnpm --dir integrations install --frozen-lockfile --ignore-scripts
+EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameServer/native/native.test.mjs
+~~~
+
+[打包测试](../native/native.test.mjs)调用 iOS 与 Android 导出器，让实际导出的 JavaScript 通过受控原生消息接口连接本地服务，检查恢复后是否使用新票据、能否看到另一位玩家更新的分数，并覆盖缺少网络权限和入房期间关闭场景的情况。设备 TLS、签名、安装和 GPU 渲染需另行验收。
