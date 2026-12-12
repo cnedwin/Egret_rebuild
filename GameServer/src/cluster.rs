@@ -158,6 +158,10 @@ impl Cluster {
         .await
     }
 
+    pub fn owns_lease(&self, owner: &str) -> bool {
+        self.node == owner
+    }
+
     pub async fn owner(&self, room: &str) -> Result<Option<String>> {
         self.run(async |client| {
             let row = client

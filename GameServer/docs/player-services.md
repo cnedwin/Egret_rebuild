@@ -8,7 +8,7 @@ The [optional Rust lobby](../examples/lobby/README.md) adds player services with
 
 Run `egs inspect` or `wing_egs_inspect` and read `egret.services`. It lists the optional SDK methods, database requirements and server-only operations. This is an offline API description. Check that the deployed lobby has the corresponding features enabled. The [TypeScript declarations](../client/cloud.d.mts) define input and result shapes. Keep administrative credentials outside the game, prompts and client logs.
 
-Import `createGameCloud` from `client/cloud.mjs`. A native game can call `createNativeGameCloud(network, { url })` from `client/cloud-native.mjs` with the RSDK network adapter and use the same methods. The following example assumes a configured game URL, a one-time login code, an existing season and a game-provided render function. Keep the client alive between screens if they share one session.
+Include `client/cloud.mjs` in the application bundle and import `createGameCloud` from it. The built-in Play server excludes this optional entry. A native game can call `createNativeGameCloud(network, { url })` from `client/cloud-native.mjs` with the RSDK network adapter and use the same methods. The following example assumes a configured game URL, a one-time login code, an existing season and a game-provided render function. Keep the client alive between screens if they share one session.
 
 ~~~js
 const cloud = createGameCloud({ url: "https://game.example.invalid/lobby" })
@@ -108,7 +108,7 @@ Use the administrator bearer only on the backend. New scores require a configure
 
 ## Exercise the example
 
-From `GameServer/` with the [build prerequisites](../README.md), set `EGS_TEST_DATABASE_URL` to a disposable loopback PostgreSQL database. The integration tests start local services and stop them after use. Verify that the database cases ran.
+From `GameServer/` with the [build prerequisites](../README.md), export `EGS_TEST_DATABASE_URL` for a disposable PostgreSQL database with host `127.0.0.1`. The integration tests start local services and stop them after use. Verify that the database cases ran.
 
 ~~~sh
 cargo build --locked --features model-http --bin egs --example lobby

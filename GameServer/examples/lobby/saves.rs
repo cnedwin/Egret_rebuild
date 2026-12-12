@@ -149,7 +149,13 @@ impl Saves {
         active: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<Value, Status> {
         self.run(async |client| {
-            let tx = client.transaction().await?;
+            // Statements following a wait on a membership or season lock must see
+            // the preceding commit, even if the database defaults to a fixed snapshot.
+            let tx = client
+                .build_transaction()
+                .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+                .start()
+                .await?;
             let namespace = &self.namespace;
             let response = if let Some((player, device)) = identity {
                 if !Self::player_action(action) || !active(player) {

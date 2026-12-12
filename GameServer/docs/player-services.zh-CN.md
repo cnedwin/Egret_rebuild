@@ -8,7 +8,7 @@
 
 执行 `egs inspect` 或 `wing_egs_inspect`，读取 `egret.services`。这里列出可选 SDK 方法、数据库要求以及仅限服务端的操作。这是离线接口说明，部署时还要检查大厅是否启用了对应功能。输入和返回结构见 [TypeScript 声明](../client/cloud.d.mts)。管理凭据不得进入游戏、提示词或客户端日志。
 
-从 `client/cloud.mjs` 导入 `createGameCloud`。原生游戏可以从 `client/cloud-native.mjs` 导入 `createNativeGameCloud(network, { url })`，传入 RSDK 网络适配器，使用同一组方法。示例假设已配置实际游戏地址、一次性登录码、已有赛季和游戏提供的渲染函数。多个界面共用会话时，在切换期间保持客户端存活。
+将 `client/cloud.mjs` 打进应用包，从中导入 `createGameCloud`。内置 Play 服务不提供此可选入口。原生游戏可以从 `client/cloud-native.mjs` 导入 `createNativeGameCloud(network, { url })`，传入 RSDK 网络适配器，使用同一组方法。示例假设已配置实际游戏地址、一次性登录码、已有赛季和游戏提供的渲染函数。多个界面共用会话时，在切换期间保持客户端存活。
 
 ~~~js
 const cloud = createGameCloud({ url: "https://game.example.invalid/lobby" })
@@ -108,7 +108,7 @@ ID 由 1 至 64 个 ASCII 字母、数字、下划线或连字符组成。每个
 
 ## 验证示例
 
-按照[构建要求](../README.zh-CN.md)准备环境，进入 `GameServer/`，将 `EGS_TEST_DATABASE_URL` 设为可丢弃的本机回环 PostgreSQL 数据库。集成测试会启动本地服务并在结束时停止。请确认数据库用例实际执行。
+按照[构建要求](../README.zh-CN.md)准备环境，进入 `GameServer/`，用 `export` 设置 `EGS_TEST_DATABASE_URL`，指向可丢弃的 PostgreSQL 数据库，主机名使用 `127.0.0.1`。集成测试会启动本地服务并在结束时停止。请确认数据库用例实际执行。
 
 ~~~sh
 cargo build --locked --features model-http --bin egs --example lobby

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { createGameClient, createGameTicketProvider } from '../client/index.mjs';
-import { createGameCloud } from '../client/cloud.mjs';
 import { binary, startService } from './support.mjs';
 
 const lobby = join(dirname(binary), 'examples', process.platform === 'win32' ? 'lobby.exe' : 'lobby');
@@ -30,6 +31,14 @@ async function launch(t, env, refuse = false) {
 }
 
 export async function setup(t, count, teams = false) {
+  // Run with the generated client so the standalone kit requires no workspace packages.
+  const tmp = mkdtempSync(join(realpathSync(tmpdir()), 'egs-team-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const project = join(tmp, 'quiz');
+  execFileSync(binary, ['new', project, '--template', 'buzzer', '--players', String(count)], { stdio: 'pipe' });
+  const entry = name => pathToFileURL(join(project, 'client', name)).href;
+  const { createGameClient, createGameTicketProvider } = await import(entry('index.mjs'));
+  const { createGameCloud } = await import(entry('cloud.mjs'));
   const { admin, url: gateway } = await startService(t, 'buzzer', proof(), {}, [
     '--players', String(count), ...(teams ? ['--teams', '2'] : [])
   ]);

@@ -162,9 +162,11 @@ test('only a compatible build or a gateway with a live owner route issues multip
     const replacement = ['--players', '12', '--seed', '43'];
     const canary = await startService(t, game, secret, env, [...replacement, '--node-id', 'canary', '--peer', route]);
     const isolated = await startService(t, game, secret, env, [...replacement, '--node-id', 'isolated']);
+    const same = await startService(t, game, secret, env, [...options, '--node-id', 'same']);
+    const reboot = await startService(t, game, secret, env, [...options, '--node-id', 'stable']);
     const grantBody = { roomId, seat: 'p12' };
     const grant = await post(stable, 'grants', { ...grantBody, room: layout });
-    const exchange = token => fetch(canary.url + '/v1/session', {
+    const exchange = (token, host = canary) => fetch(host.url + '/v1/session', {
       method: 'POST', headers: { authorization: 'Bearer ' + token }
     });
 
@@ -179,6 +181,12 @@ test('only a compatible build or a gateway with a live owner route issues multip
     const owner = await connect(t, { ...original, url: stable.url }, 'p1');
     assert.equal(owner.current.seat, 'p1');
     await post(isolated, 'grants', grantBody, 409);
+    // The correct build is insufficient while another node holds the lease.
+    await post(reboot, 'grants', grantBody, 409);
+    await post(same, 'grants', grantBody, 409);
+    await post(same, 'rooms', { roomId }, 409);
+    assert.equal((await exchange(grant.grant, same)).status, 503);
+    assert.equal((await exchange(grant.grant + 'x', same)).status, 401);
     const routed = await post(canary, 'rooms', { roomId });
     assert.deepEqual(routed.room, layout);
     const forwarded = await post(canary, 'grants', grantBody);
@@ -196,4 +204,8 @@ test('only a compatible build or a gateway with a live owner route issues multip
     assert.equal((await exchange(forwarded.grant)).status, 503);
     const unavailable = await connect(t, { ...routed, url: canary.url }, 'p12');
     assert.equal(unavailable.current.error, 'ROOM_UNAVAILABLE');
+    const recovered = await post(same, 'grants', grantBody);
+    assert.equal((await exchange(recovered.grant, same)).status, 200);
+    const local = await connect(t, { ...original, url: same.url }, 'p12');
+    assert.equal(local.current.matchId, owner.current.matchId);
   });

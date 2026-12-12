@@ -24,15 +24,27 @@ impl Gateway {
     // The room may be smaller than this host's default. A different build
     // can still relay to the current owner during a rolling deployment.
     fn can_serve(&self, row: &Allocation) -> bool {
+        if let Some(owner) = &row.owner {
+            let Some((node, _)) = owner.split_once('@') else {
+                return false;
+            };
+            if node != self.node {
+                return self.peers.contains_key(node);
+            }
+            // Restarting a node does not transfer its previous process's lease.
+            if !self
+                .hub
+                .database
+                .as_ref()
+                .is_some_and(|db| db.owns_lease(owner))
+            {
+                return false;
+            }
+        }
         self.hub
             .settings
             .with_layout(row.layout)
             .is_ok_and(|s| s.id() == row.build_hash)
-            || row
-                .owner
-                .as_deref()
-                .and_then(|owner| owner.split_once('@'))
-                .is_some_and(|(node, _)| self.peers.contains_key(node))
     }
 
     pub(super) async fn reserve(
