@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/tests/live.test.mjs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (live.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/live-lobby.md",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (live-lobby.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/live-lobby.zh-CN.md",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (live-lobby.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/live.rs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (live.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/oauth.rs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (oauth.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/oauth_tests.rs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (oauth_tests.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/registry.rs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (registry.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/saves/shared.rs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (shared.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/distributed.test.mjs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (distributed.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/live.test.mjs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (live.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/oauth-browser.test.mjs",
+      "originRole": "First-party Egret Game Server shared lobby, browser sign-in and live social updates (oauth-browser.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/live-lobby.md",
+      "zh": "GameServer/docs/live-lobby.zh-CN.md"
+    }
+  ]
+}

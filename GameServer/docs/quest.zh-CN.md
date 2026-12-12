@@ -14,7 +14,7 @@ egs --project market replay market.egs
 egs --project market dev --port 0
 ```
 
-多人分支玩法使用 EGS 直连邀请或可信领票服务。分别打开 p1 和 p2 的本地邀请链接，由 p1 开局。点击按钮或按 A–D 操作。关闭预览后，执行 `egs --project market build --output deployment`。完整玩法图留在服务端，只向玩家分发公开子目录。录像和邀请链接均属私有数据。
+多人分支玩法可用 EGS 直连邀请，或在[大厅](../examples/lobby/README.zh-CN.md)配置与网关人数上限一致的 `EGS_LOBBY_PLAYERS`。分支玩法不支持组队和团队赛。分别打开 p1 和 p2 的本地邀请链接，由 p1 开局。点击按钮或按 A–D 操作。关闭预览后，执行 `egs --project market build --output deployment`。完整玩法图留在服务端，只向玩家分发公开子目录。录像和邀请链接均属私有数据。
 
 ## 设计约束
 

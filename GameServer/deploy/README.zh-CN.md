@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文 · [白鹭游戏服务器](../README.zh-CN.md) · [故障恢复验收](verification.zh-CN.md)
 
-需要启用 BuildKit 的 Docker Engine、Docker Compose v2 或更高版本、OpenSSL 和 Node.js 26.7.0。在仓库根目录执行以下命令。首次构建需要访问 Docker Hub 和 crates.io。Dockerfile 用 Rust 1.100.0 按锁文件编译服务端，将程序、Node.js 26.7.0、TypeScript 规则、示例客户端、白鹭 2D 和许可声明打入镜像。专用的构建文件白名单会排除本地产物、对局录像和凭据。
+需要启用 BuildKit 的 Docker Engine、Docker Compose v2 或更高版本、OpenSSL 和 Node.js 26.7.0。在仓库根目录执行以下命令。首次构建需要访问 Docker Hub 和 crates.io。Dockerfile 用 Rust 1.100.0 按锁文件编译服务端，将程序、Node.js 26.7.0、TypeScript 规则、示例客户端、白鹭 2D 和许可声明打入镜像。单独的构建阶段用锁定的 CLI 和 Node.js 执行 `egs build`。最终运行镜像接收带清单的部署包，启动时核验其中列出的文件。运行 `egs new` 和 `egs fork` 请使用可编辑的源码套件。专用的构建文件白名单会排除本地产物、对局录像和凭据。
 
 ## 启动集群
 

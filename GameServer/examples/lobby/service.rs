@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+#[path = "live.rs"]
+mod live;
+#[path = "oauth.rs"]
+mod oauth;
 use crate::{
     egs::Egs,
-    identity::Logins,
-    parties::{self, Parties},
+    identity::{Identity, Logins},
+    parties,
+    registry::{Auth, Key, Registry},
     saves::Saves,
     seats::{Layout, Request as RoomRequest, provided},
-    state::{Access, Action, Store},
+    state::{Access, Action},
 };
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -14,12 +19,12 @@ use axum::{
     extract::{Path, Request, State},
     http::{HeaderValue, StatusCode as Status, header},
     response::Response,
-    routing::post,
+    routing::{get, post},
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     env,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -114,11 +119,12 @@ impl IdentityProvider for Accounts {
     }
 }
 
-struct Lobby {
+pub(crate) struct Lobby {
+    github: Option<oauth::GitHub>,
+    live: Option<live::Live>,
     accounts: Box<dyn IdentityProvider>,
-    store: Mutex<Store>,
-    logins: Mutex<Logins>,
-    parties: Mutex<Parties>,
+    local: Option<Mutex<Registry>>,
+    gates: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     saves: Option<Saves>,
     egs: Egs,
     calls: Semaphore,
@@ -200,50 +206,65 @@ fn seconds() -> Result<u64, Status> {
         .as_secs())
 }
 
-// A linked session contains an ID, never a reusable device credential. Recheck
-// the shared registry on every request and after upstream room operations.
-async fn active(lobby: &Lobby, player: &str, access: &Access) -> Result<(), Status> {
-    if let Access::Device(id) = access {
-        lobby
-            .saves
-            .as_ref()
-            .ok_or(Status::UNAUTHORIZED)?
-            .check_device(player, id)
-            .await?;
+impl Lobby {
+    // Every transition is synchronous with respect to the registry. No network
+    // call to the gateway can hold either the local mutex or the database lock.
+    async fn apply<T>(
+        &self,
+        auth: Auth<'_>,
+        write: bool,
+        op: impl FnOnce(&mut Registry, u64) -> Result<T, Status>,
+    ) -> Result<T, Status> {
+        let Some(local) = &self.local else {
+            return self
+                .saves
+                .as_ref()
+                .ok_or(Status::SERVICE_UNAVAILABLE)?
+                .transition(auth, write, op)
+                .await;
+        };
+        let mut state = local.lock().await;
+        let mut now = seconds()?;
+        if let Some((player, Access::Device(id))) = auth.resolve(&state, now)? {
+            drop(state);
+            self.saves
+                .as_ref()
+                .ok_or(Status::UNAUTHORIZED)?
+                .check_device(&player, &id)
+                .await?;
+            state = local.lock().await;
+            now = seconds()?;
+            auth.resolve(&state, now)?;
+        }
+        state.expire(now);
+        op(&mut state, now)
     }
-    Ok(())
-}
 
-async fn authorized<'a>(
-    lobby: &'a Lobby,
-    token: &str,
-) -> Result<tokio::sync::MutexGuard<'a, Store>, Status> {
-    let (player, access) = lobby.store.lock().await.identity(token, seconds()?)?;
-    active(lobby, &player, &access).await?;
-    let store = lobby.store.lock().await;
-    if store.player(token, seconds()?)? != player {
-        return Err(Status::UNAUTHORIZED);
+    pub(crate) async fn check_session(&self, token: &str) -> Result<String, Status> {
+        self.apply(Auth::Session(token), false, |state, now| {
+            state.store.player(token, now)
+        })
+        .await
     }
-    Ok(store)
+
+    // Only a trusted backend may supply a verified provider and subject.
+    pub(crate) async fn issue(&self, identity: &Identity) -> Result<Value, Status> {
+        self.apply(Auth::Public, true, |state, now| {
+            state.logins.issue(identity, now)
+        })
+        .await
+    }
+
+    async fn room(&self, token: &str, id: &str) -> Result<(String, Option<Layout>), Status> {
+        self.apply(Auth::Session(token), false, |state, now| {
+            state.store.seat(&state.store.player(token, now)?, id)
+        })
+        .await
+    }
 }
 
-// A concurrent login retires the previous session, including calls which
-// were awaiting an upstream response. Never hold the store lock over I/O.
-async fn confirm<'a>(
-    lobby: &'a Lobby,
-    token: &str,
-    room: &str,
-) -> Result<tokio::sync::MutexGuard<'a, Store>, Status> {
-    let mut store = authorized(lobby, token).await?;
-    let now = seconds()?;
-    store.expire(now);
-    let player = store.player(token, now)?;
-    store.seat(&player, room)?;
-    Ok(store)
-}
-
-// Session rotation and saves for one player are ordered without blocking other accounts
-// on PostgreSQL. Recheck the token after waiting, before starting any database operation.
+// Local ordering avoids competing requests from one account. Shared mode
+// also checks the session inside every save and player-service transaction.
 async fn account(
     lobby: &Lobby,
     action: &str,
@@ -258,49 +279,74 @@ async fn account(
             .await
             .map(Json);
     }
-    let (player, access) = if action == "claimLogin" {
-        parse::<Empty>(bytes)?;
-        let player = lobby.logins.lock().await.claim(proof, seconds()?)?;
-        if !lobby.accounts.active(&player) {
-            return Err(Status::UNAUTHORIZED);
+    let admission = match action {
+        "claimLogin" => {
+            parse::<Empty>(bytes)?;
+            let who = lobby
+                .apply(Auth::Public, false, |state, now| {
+                    state.logins.peek(proof, now)
+                })
+                .await?;
+            Some((who, Access::Configured))
         }
-        (player, Access::Configured)
-    } else if action == "login" {
-        parse::<Empty>(bytes)?;
-        if let Some(identity) = lobby.accounts.verify(proof) {
-            identity
-        } else {
-            let saves = lobby.saves.as_ref().ok_or(Status::UNAUTHORIZED)?;
-            let (player, id) = saves.identify_device(proof).await?;
-            if !lobby.accounts.active(&player) {
-                return Err(Status::UNAUTHORIZED);
+        "login" => {
+            parse::<Empty>(bytes)?;
+            if let Some(identity) = lobby.accounts.verify(proof) {
+                Some(identity)
+            } else {
+                let saves = lobby.saves.as_ref().ok_or(Status::UNAUTHORIZED)?;
+                let (who, id) = saves.identify_device(proof).await?;
+                Some((who, Access::Device(id)))
             }
-            (player, Access::Device(id))
         }
-    } else {
-        lobby.store.lock().await.identity(proof, seconds()?)?
+        _ => None,
     };
-    let gate = lobby.store.lock().await.gate(&player);
+    let player = match &admission {
+        Some((who, _)) => who.clone(),
+        None => lobby.check_session(proof).await?,
+    };
+    if !lobby.accounts.active(&player) {
+        return Err(Status::UNAUTHORIZED);
+    }
+    let gate = lobby
+        .gates
+        .lock()
+        .await
+        .entry(player.clone())
+        .or_default()
+        .clone();
     let _turn = timeout(Duration::from_secs(3), gate.lock())
         .await
         .map_err(|_| Status::TOO_MANY_REQUESTS)?;
-    active(lobby, &player, &access).await?;
-    let mut store = lobby.store.lock().await;
-    let now = seconds()?;
-    store.expire(now);
-    if matches!(action, "login" | "claimLogin") {
-        return Ok(Json(store.login(&player, access, now)));
-    }
-    if store.player(proof, now)? != player {
-        return Err(Status::UNAUTHORIZED);
+    if let Some((_, access)) = admission {
+        return lobby
+            .apply(Auth::Login(&player, &access), true, |state, now| {
+                if action == "claimLogin" && state.logins.claim(proof, now)? != player {
+                    return Err(Status::UNAUTHORIZED);
+                }
+                Ok(Json(state.store.login(&player, access.clone(), now)))
+            })
+            .await;
     }
     if action == "logout" {
         parse::<Empty>(bytes)?;
-        store.logout(proof);
-        return Ok(Json(json!({"ok":true})));
+        return lobby
+            .apply(Auth::Session(proof), true, |state, _| {
+                state.store.logout(proof);
+                Ok(Json(json!({"ok":true})))
+            })
+            .await;
     }
-    drop(store);
-    let saves = lobby.saves.as_ref().ok_or(Status::NOT_FOUND)?;
+    let (_, access) = lobby
+        .apply(Auth::Session(proof), false, |state, now| {
+            state.store.identity(proof, now)
+        })
+        .await?;
+    let saves = lobby
+        .saves
+        .as_ref()
+        .ok_or(Status::NOT_FOUND)?
+        .for_session(proof, &player, &access);
     if matches!(action, "linkDevice" | "devices" | "revokeDevice") {
         if access != Access::Primary {
             return Err(Status::FORBIDDEN);
@@ -389,12 +435,7 @@ async fn route(
     if admin {
         if action == "issueLogin" {
             let identity = parse(&bytes)?;
-            return lobby
-                .logins
-                .lock()
-                .await
-                .issue(&identity, seconds()?)
-                .map(Json);
+            return lobby.issue(&identity).await.map(Json);
         }
         return lobby
             .saves
@@ -420,81 +461,102 @@ async fn route(
     {
         return account(&lobby, &action, proof, &bytes).await;
     }
-    let mut store = authorized(&lobby, proof).await?;
-    let now = seconds()?;
-    store.expire(now);
-    let player = store.player(proof, now)?;
-    if parties::ACTIONS.contains(&action.as_str()) {
-        return lobby
-            .parties
-            .lock()
+    if action == "grant" {
+        let id = parse::<Room>(&bytes)?.room_id;
+        let (seat, layout) = lobby.room(proof, &id).await?;
+        let _slot = lobby
+            .calls
+            .try_acquire()
+            .map_err(|_| Status::TOO_MANY_REQUESTS)?;
+        let grant = lobby
+            .egs
+            .grant(&id, &seat, layout)
             .await
-            .handle(&mut store, &player, &action, &bytes, now)
-            .map(Json);
+            .map_err(|_| Status::BAD_GATEWAY)?;
+        // Suppress late replies if any peer rotated the session or revoked the device.
+        if lobby.room(proof, &id).await? != (seat, layout) {
+            return Err(Status::CONFLICT);
+        }
+        return Ok(Json(grant));
     }
-    let value = match action.as_str() {
-        "create" | "match" => {
-            let req: Intent = parse(&bytes)?;
-            let layout = req.resolve(lobby.egs.layout())?;
-            let op = if action == "create" {
-                Action::Create(layout)
-            } else {
-                Action::Match(layout)
-            };
-            store.enter(&player, req.request_id, op, now)?
+    if action == "result" {
+        let Query {
+            room_id: id,
+            match_id,
+        } = parse(&bytes)?;
+        let (layout, cached) = lobby
+            .apply(Auth::Session(proof), false, |state, now| {
+                let (_, layout) = state.store.seat(&state.store.player(proof, now)?, &id)?;
+                Ok((layout, state.store.result(&id, &match_id)?))
+            })
+            .await?;
+        if let Some(result) = cached {
+            return Ok(Json(result));
         }
-        "join" | "watch" => {
-            let req: Invitation = parse(&bytes)?;
-            let op = if action == "join" {
-                Action::Join(req.code)
-            } else {
-                Action::Watch(req.code)
-            };
-            store.enter(&player, req.request_id, op, now)?
+        let _slot = lobby
+            .calls
+            .try_acquire()
+            .map_err(|_| Status::TOO_MANY_REQUESTS)?;
+        let result = timeout(Duration::from_secs(4), lobby.egs.result(&id, layout))
+            .await
+            .map_err(|_| Status::GATEWAY_TIMEOUT)?
+            .map_err(|_| Status::BAD_GATEWAY)?;
+        if result["matchId"] != match_id {
+            return Err(Status::CONFLICT);
         }
-        "cancel" => store.cancel(&player, &parse::<Room>(&bytes)?.room_id, now)?,
-        "grant" => {
-            let id = parse::<Room>(&bytes)?.room_id;
-            let (seat, layout) = store.seat(&player, &id)?;
-            drop(store);
-            let _slot = lobby
-                .calls
-                .try_acquire()
-                .map_err(|_| Status::TOO_MANY_REQUESTS)?;
-            let grant = lobby
-                .egs
-                .grant(&id, seat, layout)
-                .await
-                .map_err(|_| Status::BAD_GATEWAY)?;
-            drop(confirm(&lobby, proof, &id).await?);
-            grant
-        }
-        "result" => {
-            let Query {
-                room_id: id,
-                match_id,
-            } = parse(&bytes)?;
-            let (_, layout) = store.seat(&player, &id)?;
-            if let Some(final_view) = store.result(&id, &match_id)? {
-                return Ok(Json(final_view));
-            }
-            drop(store);
-            let _slot = lobby
-                .calls
-                .try_acquire()
-                .map_err(|_| Status::TOO_MANY_REQUESTS)?;
-            let result = timeout(Duration::from_secs(4), lobby.egs.result(&id, layout))
-                .await
-                .map_err(|_| Status::GATEWAY_TIMEOUT)?
-                .map_err(|_| Status::BAD_GATEWAY)?;
-            if result["matchId"] != match_id {
-                return Err(Status::CONFLICT);
-            }
-            confirm(&lobby, proof, &id).await?.finish(&id, result)?
-        }
-        _ => return Err(Status::NOT_FOUND),
-    };
-    Ok(Json(value))
+        return lobby
+            .apply(Auth::Session(proof), true, |state, now| {
+                state.store.seat(&state.store.player(proof, now)?, &id)?;
+                state.store.finish(&id, result).map(Json)
+            })
+            .await;
+    }
+    lobby
+        .apply(
+            Auth::Session(proof),
+            action != "partyStatus",
+            |state, now| {
+                let store = &mut state.store;
+                let player = store.player(proof, now)?;
+                if parties::ACTIONS.contains(&action.as_str()) {
+                    if lobby.egs.is_quest() {
+                        return Err(Status::BAD_REQUEST);
+                    }
+                    return state
+                        .parties
+                        .handle(store, &player, &action, &bytes, now)
+                        .map(Json);
+                }
+                let value = match action.as_str() {
+                    "create" | "match" => {
+                        let req: Intent = parse(&bytes)?;
+                        let layout = req.resolve(lobby.egs.layout())?;
+                        if lobby.egs.is_quest() && layout.is_some_and(|r| r.team_count != 0) {
+                            return Err(Status::BAD_REQUEST);
+                        }
+                        let op = if action == "create" {
+                            Action::Create(layout)
+                        } else {
+                            Action::Match(layout)
+                        };
+                        store.enter(&player, req.request_id, op, now)?
+                    }
+                    "join" | "watch" => {
+                        let req: Invitation = parse(&bytes)?;
+                        let op = if action == "join" {
+                            Action::Join(req.code)
+                        } else {
+                            Action::Watch(req.code)
+                        };
+                        store.enter(&player, req.request_id, op, now)?
+                    }
+                    "cancel" => store.cancel(&player, &parse::<Room>(&bytes)?.room_id, now)?,
+                    _ => return Err(Status::NOT_FOUND),
+                };
+                Ok(Json(value))
+            },
+        )
+        .await
 }
 
 async fn no_store(mut response: Response) -> Response {
@@ -508,12 +570,16 @@ pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
     let accounts = Box::new(Accounts::load(&admin)?);
     let logins = Logins::load(|id| accounts.active(id))?;
-    let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin)?;
-    if let Some(count) = env::var_os("EGS_LOBBY_PLAYERS") {
-        egs.verify_layout(count.to_str().context("Invalid lobby size")?.parse()?)
-            .await?;
-    }
-    let saves = match (
+    let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin.clone())?;
+    let verified = if let Some(count) = env::var_os("EGS_LOBBY_PLAYERS") {
+        Some(
+            egs.verify_layout(count.to_str().context("Invalid lobby size")?.parse()?)
+                .await?,
+        )
+    } else {
+        None
+    };
+    let mut saves = match (
         env::var("EGS_LOBBY_DATABASE_URL"),
         env::var("EGS_LOBBY_NAMESPACE"),
     ) {
@@ -521,24 +587,69 @@ pub async fn run() -> Result<()> {
         (Ok(url), Ok(namespace)) => Some(Saves::connect(&url, &namespace).await?),
         _ => anyhow::bail!("Set both lobby database URL and namespace, or omit both"),
     };
+    let registry = Registry::new(egs.layout(), logins);
+    let local = match env::var("EGS_LOBBY_SHARED").as_deref() {
+        Err(env::VarError::NotPresent) | Ok("0") => Some(Mutex::new(registry)),
+        Ok("1") => {
+            let db = saves
+                .as_mut()
+                .context("Shared lobby requires PostgreSQL and a namespace")?;
+            let proofs: BTreeMap<_, _> = accounts.proofs.iter().collect();
+            let health = match verified {
+                Some(value) => value,
+                None => egs.health().await?,
+            };
+            egs.bind_game(health["game"].as_str().context("Missing game identity")?);
+            let build = health["buildHash"]
+                .as_str()
+                .context("Missing gateway identity")?;
+            ensure!(
+                build.len() == 64 && build.bytes().all(|c| c.is_ascii_hexdigit()),
+                "Invalid gateway identity"
+            );
+            ensure!(
+                health["room"] == json!(egs.layout()),
+                "Set EGS_LOBBY_PLAYERS for a configurable shared gateway"
+            );
+            let config = (
+                env::var("EGS_LOBBY_NAMESPACE")?,
+                &health["game"],
+                build,
+                egs.layout(),
+                proofs,
+                registry.logins.bindings(),
+            );
+            db.enable_shared(Key::derive(&admin, &config)?, &registry)
+                .await?;
+            None
+        }
+        _ => anyhow::bail!("Expected EGS_LOBBY_SHARED=0 or 1"),
+    };
     let port = env::var("EGS_LOBBY_PORT")
         .unwrap_or_else(|_| "0".into())
         .parse::<u16>()?;
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
         .await
         .context("Lobby bind")?;
-    let app = Router::new()
-        .route("/lobby/{action}", post(route))
-        .layer(axum::middleware::map_response(no_store))
-        .with_state(Arc::new(Lobby {
-            parties: Mutex::new(Parties::new(egs.layout())),
-            logins: Mutex::new(logins),
-            accounts,
-            saves,
-            egs,
-            store: Mutex::default(),
-            calls: Semaphore::new(16),
-        }));
+    let live = saves
+        .as_ref()
+        .map(|s| live::Live::start(s.listener_config()));
+    let app = oauth::routes(
+        Router::new()
+            .route("/lobby/live", get(live::upgrade))
+            .route("/lobby/{action}", post(route)),
+    )
+    .layer(axum::middleware::map_response(no_store))
+    .with_state(Arc::new(Lobby {
+        live,
+        github: oauth::GitHub::load()?,
+        local,
+        gates: Mutex::default(),
+        accounts,
+        saves,
+        egs,
+        calls: Semaphore::new(16),
+    }));
     println!("{}", json!({"port":listener.local_addr()?.port()}));
     axum::serve(listener, app).await?;
     Ok(())

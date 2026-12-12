@@ -2,7 +2,7 @@
 
 English | [简体中文](player-services.zh-CN.md)
 
-The [optional Rust lobby](../examples/lobby/README.md) adds player services without changing the game worker. Login and parties run in one process. Saves, linked devices, social features and competition records share the lobby's PostgreSQL connection pool and game namespace. Use one namespace per game. Sessions and unclaimed login codes expire on restart.
+The [optional Rust lobby](../examples/lobby/README.md) adds player services without changing the game worker. Login and parties default to a single process. Saves, linked devices, social features and competition records share the lobby's PostgreSQL connection pool and game namespace. Use one namespace per game. See [shared lobbies, sign-in and social subscriptions](live-lobby.md) to retain active sessions and unclaimed codes across restarts.
 
 ## Connect an Egret game
 
@@ -25,8 +25,8 @@ try {
 ## Sign in with an external identity
 
 1. Configure `EGS_LOBBY_PROVIDERS` privately as a JSON array such as `[{"provider":"studio","subject":"user-17","playerId":"alice"}]`. The player must already exist in `EGS_LOBBY_IDENTITIES`. A provider name is a case-sensitive alias for one trusted issuer and audience. Use 1–32 ASCII letters, digits, hyphens or underscores. The subject is the stable verified user ID, 1–128 visible ASCII bytes. Up to 512 unique pairs are allowed. Omitting the setting disables issuance.
-2. The application backend verifies the platform login, including issuer, audience, expiry and request binding. It derives the provider and subject from that verified result. Only this backend may send `{"provider":"studio","subject":"user-17"}` to `POST /lobby/issueLogin` using the administrator bearer from `EGS_ADMIN_KEY`. Keep that path and the three competition management paths private. The lobby has no platform token verifier.
-3. Deliver the returned `loginCode` privately to the game. Call `claimLogin(loginCode)` within 60 seconds on the same lobby process. The SDK sends an empty object to `POST /lobby/claimLogin` with the code as bearer. Each player has one pending code. New issuance replaces it. A successful login retires the previous session in that process. This session cannot manage linked devices. If redemption times out, obtain a fresh code. Keep codes out of URLs and storage.
+2. The application backend verifies the platform login, including issuer, audience, expiry and request binding. It derives the provider and subject from that verified result. Only this backend may send `{"provider":"studio","subject":"user-17"}` to `POST /lobby/issueLogin` using the administrator bearer from `EGS_ADMIN_KEY`. Keep that path and the three competition management paths private. For a dedicated browser integration see [GitHub sign-in](live-lobby.md#github-login-for-browser-games).
+3. Deliver the returned `loginCode` privately to the game. Call `claimLogin(loginCode)` within 60 seconds on the issuing lobby or a shared replica. The SDK sends an empty object to `POST /lobby/claimLogin` with the code as bearer. Each player has one pending code. New issuance replaces it. A successful login retires the previous session in that lobby or shared group. This session cannot manage linked devices. If redemption times out, obtain a fresh code. Keep codes out of URLs and storage.
 
 ## Match two parties in the optional lobby
 
@@ -46,7 +46,7 @@ Members see `partyId`, `leader` (whether they lead), `size`, `expiresAt` and `st
 
 Use a distinct `requestId` per mutation and retry the same intent with the same ID. A retry reads current status, or `closed` after access ends. Leave and disband retries return `left` or `disbanded` without changing a later roster. Region and mode are case-sensitive labels of 1–32 ASCII letters, digits, underscores or hyphens. An omitted label matches only another omission. These labels partition the queue locally and do not select a network endpoint.
 
-This single-process example keeps at most 128 parties. Formation and queueing share a five-minute deadline. Match status remains available for five more minutes after pairing. Existing room membership lasts independently and can be recovered at login. Five incorrect invitation attempts in one minute temporarily block further attempts for that account. Up to 4,096 party receipts (128 per account) are kept for one hour. Restarting the lobby clears in-memory state.
+The lobby keeps at most 128 parties. Formation and queueing share a five-minute deadline. Match status remains available for five more minutes after pairing. Existing room membership lasts independently and can be recovered at login. Five incorrect invitation attempts in one minute temporarily block further attempts for that account. Up to 4,096 party receipts (128 per account) are kept for one hour. With sharing disabled, restarting the lobby clears in-memory state.
 
 If the captain already has 16 rooms, joining the queue returns 429. If that quota fills while waiting, the next matching attempt returns the waiting team to formation with a fresh code and queues its opponent.
 

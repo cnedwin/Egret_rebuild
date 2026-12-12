@@ -213,6 +213,10 @@ async fn main() -> Result<()> {
             brief,
             room,
         } => {
+            ensure!(
+                !root.join("manifest.json").exists(),
+                "Use an editable project or the source kit to create a game"
+            );
             let source = if let Some(data) = design {
                 quest::parse(&data)?
             } else if let Some(prompt) = brief {

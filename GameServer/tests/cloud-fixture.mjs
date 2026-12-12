@@ -16,7 +16,7 @@ const proof = () => randomBytes(32).toString('hex');
 export const url = 'https://game.example.invalid/lobby';
 
 // Reuse the same disposable accounts across lobby restarts. Never forward a production environment.
-export async function fixture(t) {
+export async function fixture(t, shared = false) {
   const pg = new URL(database);
   assert.ok(pg.hostname === '127.0.0.1' && !['host', 'hostaddr', 'port'].some(k => pg.searchParams.has(k)));
   // Use the actual editable project so a clean CLI kit needs no workspace SDK installation.
@@ -34,7 +34,7 @@ export async function fixture(t) {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, EGS_ADMIN_KEY: egs.admin,
       EGS_PORT: new URL(egs.url).port, EGS_LOBBY_IDENTITIES: JSON.stringify(identities.filter(row => row.playerId !== excludedPlayer)),
       ...(providers ? { EGS_LOBBY_PROVIDERS: JSON.stringify(providers) } : {}),
-      EGS_LOBBY_DATABASE_URL: database, EGS_LOBBY_NAMESPACE: game
+      EGS_LOBBY_SHARED: shared ? '1' : '0', EGS_LOBBY_DATABASE_URL: database, EGS_LOBBY_NAMESPACE: game
     } });
     const exit = once(child, 'exit');
     async function stop() {
@@ -70,7 +70,7 @@ export async function fixture(t) {
       t.after(() => cloud.dispose());
       return cloud;
     }
-    return { stop, post, request, client };
+    return { stop, post, request, client, liveURL: base.replace('http:', 'ws:') + 'live' };
   }
   return { start, a, phone, b, egs, project };
 }

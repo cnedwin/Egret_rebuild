@@ -12,6 +12,12 @@ pub(crate) use crate::services::SOCIAL as ACTIONS;
 
 // One ordering for joins, chat and cursors lets a new membership exclude earlier history.
 pub(super) const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS public.egs_live_targets (
+    namespace text COLLATE "C" NOT NULL,
+    player text COLLATE "C" NOT NULL,
+    signal text COLLATE "C" NOT NULL UNIQUE,
+    PRIMARY KEY (namespace, player)
+);
 CREATE SEQUENCE IF NOT EXISTS public.egs_social_id;
 CREATE TABLE IF NOT EXISTS public.egs_contacts (
     namespace text COLLATE "C" NOT NULL,
@@ -246,13 +252,17 @@ impl Social<'_, '_> {
             "sendMessage" => return self.send(parse(body)?).await,
             "readNotification" => {
                 let notice = id(&parse::<Read>(body)?.id)?;
-                self.tx
+                let removed = self
+                    .tx
                     .execute(
                         "DELETE FROM public.egs_inbox WHERE namespace = $1 AND recipient = $2
                         AND id = $3",
                         &[&self.ns, &self.me, &notice],
                     )
                     .await?;
+                if removed != 0 {
+                    self.notify(None, None, None).await?;
+                }
             }
             "friendRequest" | "friendAccept" | "friendRemove" | "blockPlayer" | "unblockPlayer" => {
                 self.contact(action, &parse::<Peer>(body)?.player_id)
@@ -296,43 +306,75 @@ impl Social<'_, '_> {
             .is_some())
     }
 
+    // The author can leave while a reader still sees their earlier messages.
+    // Only a current reader can gain or lose that history. A reciprocal block
+    // keeps it hidden regardless of the author's own block list.
+    async fn visibility(&self, other: &str, linked: bool) -> Result<()> {
+        let affected = linked
+            || self
+                .tx
+                .query_opt(
+                    "SELECT 1 FROM public.egs_members reader
+                    JOIN public.egs_chat m USING (namespace, guild)
+                    WHERE reader.namespace = $1 AND reader.player = $3 AND NOT reader.removed
+                    AND m.sender = $2 AND m.id > reader.id
+                    AND NOT EXISTS (SELECT 1 FROM public.egs_contacts c WHERE c.namespace = $1
+                        AND c.player = $3 AND c.peer = $2 AND c.state = 'blocked') LIMIT 1",
+                    &[&self.ns, &self.me, &other],
+                )
+                .await?
+                .is_some();
+        self.notify(affected.then_some(other), None, None).await
+    }
+
     async fn contact(&self, action: &str, other: &str) -> Result<()> {
         let (tx, ns, me) = (self.tx, self.ns, self.me);
         if !valid_id(other) || other == me {
             return Err(BAD);
         }
         if action == "unblockPlayer" {
-            tx.execute(
+            let removed = tx.execute(
                 "DELETE FROM public.egs_contacts WHERE namespace = $1 AND player = $2 AND peer = $3
                 AND state = 'blocked'",
                 &[&ns, &me, &other],
             )
             .await?;
+            if removed != 0 {
+                self.visibility(other, false).await?;
+            }
             return Ok(());
         }
         if action == "friendRemove" || action == "blockPlayer" {
             if action == "blockPlayer" {
                 self.peer(other)?
             }
-            tx.execute(
-                "DELETE FROM public.egs_contacts WHERE namespace = $1 AND state <> 'blocked'
+            let changed = tx
+                .execute(
+                    "DELETE FROM public.egs_contacts WHERE namespace = $1 AND state <> 'blocked'
                 AND ((player = $2 AND peer = $3) OR (player = $3 AND peer = $2))",
-                &[&ns, &me, &other],
-            )
-            .await?;
-            tx.execute(
-                "DELETE FROM public.egs_inbox WHERE namespace = $1 AND (guild IS NULL OR $4)
-                AND ((sender = $2 AND recipient = $3) OR (sender = $3 AND recipient = $2))",
-                &[&ns, &me, &other, &(action == "blockPlayer")],
-            )
-            .await?;
-            if action == "blockPlayer" {
-                tx.execute(
-                    "INSERT INTO public.egs_contacts(namespace, player, peer, state)
-                    VALUES ($1, $2, $3, 'blocked') ON CONFLICT DO NOTHING",
                     &[&ns, &me, &other],
                 )
                 .await?;
+            let notices = tx
+                .execute(
+                    "DELETE FROM public.egs_inbox WHERE namespace = $1 AND (guild IS NULL OR $4)
+                AND ((sender = $2 AND recipient = $3) OR (sender = $3 AND recipient = $2))",
+                    &[&ns, &me, &other, &(action == "blockPlayer")],
+                )
+                .await?;
+            let mut blocked = false;
+            if action == "blockPlayer" {
+                blocked = tx
+                    .execute(
+                        "INSERT INTO public.egs_contacts(namespace, player, peer, state)
+                    VALUES ($1, $2, $3, 'blocked') ON CONFLICT DO NOTHING",
+                        &[&ns, &me, &other],
+                    )
+                    .await?
+                    != 0;
+            }
+            if changed != 0 || blocked || notices != 0 {
+                self.visibility(other, changed != 0 || notices != 0).await?;
             }
             return Ok(());
         }
@@ -378,7 +420,7 @@ impl Social<'_, '_> {
             _ => return Err(CONFLICT),
         }
         tx.execute("INSERT INTO public.egs_inbox(namespace, recipient, sender, kind) VALUES($1, $3, $2, $4)", &[&ns, &me, &other, &action]).await?;
-        Ok(())
+        self.notify(Some(other), None, None).await
     }
 
     async fn capacity(&self) -> Result<()> {
@@ -429,6 +471,7 @@ impl Social<'_, '_> {
             &[&ns, &me, &guild],
         )
         .await?;
+        self.notify(None, None, None).await?;
         Ok(json!({"guildId":guild.to_string()}))
     }
 
@@ -493,7 +536,7 @@ impl Social<'_, '_> {
             &[&ns, &me, &guild],
         )
         .await?;
-        Ok(())
+        self.notify(None, Some(guild), None).await
     }
 
     async fn leave(&self, guild: i64, player: &str) -> Result<()> {
@@ -542,7 +585,7 @@ impl Social<'_, '_> {
             )
             .await?;
         }
-        Ok(())
+        self.notify(Some(player), Some(guild), None).await
     }
 
     async fn channel(&self, peer: Option<&str>, guild: Option<&str>) -> Result<Option<i64>> {
@@ -623,14 +666,33 @@ impl Social<'_, '_> {
             )
             .await?;
         }
-        // Retain the last 1024 messages per sender, including their retry receipts.
-        tx.execute(
-            "DELETE FROM public.egs_chat WHERE namespace = $1 AND sender = $2 AND id <= (SELECT id
-            FROM public.egs_chat WHERE namespace = $1 AND sender = $2
-            ORDER BY id DESC OFFSET 1024 LIMIT 1)",
+        // Retention spans all channels. A different audience can lose an old
+        // message, even if they already acknowledged its inbox item. Match the
+        // same current friendship, join boundary and blocks as messages().
+        tx.query(
+            "WITH expired AS (
+                DELETE FROM public.egs_chat WHERE namespace = $1 AND sender = $2 AND id <= (
+                    SELECT id FROM public.egs_chat WHERE namespace = $1 AND sender = $2
+                    ORDER BY id DESC OFFSET 1024 LIMIT 1)
+                RETURNING id, recipient, guild
+            )
+            SELECT pg_notify('egs_social_v1', t.signal) FROM public.egs_live_targets t
+            WHERE t.namespace = $1 AND t.player <> $2 AND EXISTS (
+                SELECT 1 FROM expired e WHERE
+                    (e.recipient = t.player AND EXISTS (
+                        SELECT 1 FROM public.egs_contacts c WHERE c.namespace = $1
+                        AND c.player = t.player AND c.peer = $2 AND c.state = 'friend'))
+                    OR (EXISTS (
+                        SELECT 1 FROM public.egs_members m WHERE m.namespace = $1
+                        AND m.guild = e.guild AND m.player = t.player AND NOT m.removed AND m.id < e.id)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM public.egs_contacts c WHERE c.namespace = $1 AND c.state = 'blocked'
+                        AND ((c.player = $2 AND c.peer = t.player) OR (c.player = t.player AND c.peer = $2))))
+            )",
             &[&ns, &me],
         )
         .await?;
+        self.notify(None, None, Some(message)).await?;
         Ok(json!({"id":message.to_string()}))
     }
 
@@ -692,5 +754,60 @@ impl Social<'_, '_> {
             _ => return Err(BAD),
         };
         page(rows, usize::from(limit))
+    }
+}
+
+// PostgreSQL delivers notifications only on commit. The payload is a random
+// routing value, never an account ID, namespace, session or message. Offline
+// players need no subscription row until their first authenticated socket.
+impl super::Saves {
+    pub fn listener_config(&self) -> tokio_postgres::Config {
+        self.config.clone()
+    }
+
+    pub async fn live_route(&self, player: &str) -> std::result::Result<String, Status> {
+        self.run(async |client| {
+            let key = format!("{:032x}", rand::random::<u128>());
+            client
+                .execute(
+                    "INSERT INTO public.egs_live_targets(namespace, player, signal)
+                 VALUES ($1, $2, $3) ON CONFLICT (namespace, player) DO NOTHING",
+                    &[&self.namespace, &player, &key],
+                )
+                .await?;
+            let row = client
+                .query_one(
+                    "SELECT signal FROM public.egs_live_targets WHERE namespace=$1 AND player=$2",
+                    &[&self.namespace, &player],
+                )
+                .await?;
+            Ok(row.try_get(0)?)
+        })
+        .await
+    }
+}
+
+impl Social<'_, '_> {
+    async fn notify(
+        &self,
+        other: Option<&str>,
+        guild: Option<i64>,
+        message: Option<i64>,
+    ) -> Result<()> {
+        // Chat fan-out follows the inbox insert, including its membership and
+        // block filters. Roster changes go to members and the affected player.
+        self.tx
+            .query(
+                "SELECT pg_notify('egs_social_v1', t.signal)
+             FROM public.egs_live_targets t WHERE t.namespace=$1 AND (
+                t.player=$2 OR t.player=$3 OR
+                EXISTS (SELECT 1 FROM public.egs_members m WHERE m.namespace=$1
+                        AND m.guild=$4 AND m.player=t.player AND NOT m.removed) OR
+                EXISTS (SELECT 1 FROM public.egs_inbox i WHERE i.namespace=$1
+                        AND i.message=$5 AND i.recipient=t.player))",
+                &[&self.ns, &self.me, &other, &guild, &message],
+            )
+            .await?;
+        Ok(())
     }
 }

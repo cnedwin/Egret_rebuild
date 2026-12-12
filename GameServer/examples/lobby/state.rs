@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Business membership is independent of socket ownership, tickets and connections.
+use crate::registry::Key;
 use crate::seats::{Layout, PLAYERS};
 use axum::http::StatusCode as Status;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::Arc};
-use tokio::sync::Mutex;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 
 type Reply = Result<Value, Status>;
 const SESSION: u64 = 600;
 const INVITE: u64 = 300;
 const ROOM: u64 = 3600;
 
-#[derive(PartialEq)]
+#[derive(Serialize)]
 pub enum Action {
     Create(Option<Layout>),
     Match(Option<Layout>),
@@ -19,14 +21,15 @@ pub enum Action {
     Watch(String),
 }
 
+#[derive(Serialize, Deserialize)]
 struct Room {
     created: u64,
     creator: String,
     layout: Option<Layout>,
-    withdrawn: HashMap<String, &'static str>,
-    join: Option<String>,
-    watch: String,
-    members: HashMap<String, &'static str>,
+    withdrawn: HashMap<String, String>,
+    join: Option<[u8; 16]>,
+    watch: [u8; 16],
+    members: HashMap<String, String>,
     cancelled: bool,
     result: Option<Value>,
 }
@@ -44,11 +47,11 @@ impl Room {
         self.join.is_none() && !self.cancelled && self.vacancy().is_some()
     }
 
-    fn describe(&self, room: &str, player: &str, now: u64) -> Value {
+    fn describe(&self, room: &str, player: &str, now: u64, key: &Key) -> Value {
         if let Some(seat) = self.withdrawn.get(player) {
             return json!({"roomId":room, "seat":seat, "status":"cancelled"});
         }
-        let seat = self.members[player];
+        let seat = self.members[player].as_str();
         let status = if self.cancelled {
             "cancelled"
         } else if self.vacancy().is_none() {
@@ -61,35 +64,41 @@ impl Room {
             reply["room"] = json!(layout);
         }
         if seat == "p1" && !self.cancelled && !self.queued() && now < self.created + INVITE {
-            reply["watchCode"] = self.watch.clone().into();
+            reply["watchCode"] = key.room(&self.watch).into();
             reply["codeExpiresAt"] = (self.created + INVITE).into();
             if self.vacancy().is_some() && self.result.is_none() {
-                reply["joinCode"] = json!(self.join);
+                reply["joinCode"] = json!(self.join.map(|n| key.room(&n)));
             }
         }
         reply
     }
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub enum Access {
     Primary,
     Configured,
     Device(String),
 }
 
+fn session_key(token: &str) -> String {
+    format!("{:x}", Sha256::digest(token.as_bytes()))
+}
+
+#[derive(Serialize, Deserialize)]
 struct Session {
     player: String,
     access: Access,
     expires: u64,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Store {
-    accounts: HashMap<String, Arc<Mutex<()>>>,
+    #[serde(skip)]
+    pub key: Key,
     sessions: HashMap<String, Session>,
     rooms: HashMap<String, Room>,
-    receipts: HashMap<(String, String), (Action, String)>,
+    receipts: HashMap<String, (String, String)>,
     failures: HashMap<String, (u64, u8)>,
 }
 
@@ -110,7 +119,7 @@ impl Store {
             .zip(b)
             .flat_map(|(odd, even)| [odd, even])
             .cloned()
-            .zip(layout.players().iter().copied())
+            .zip(layout.players().iter().map(|s| s.to_string()))
             .collect();
         if members.len() != usize::from(count) {
             return Err(Status::CONFLICT);
@@ -133,20 +142,15 @@ impl Store {
             .retain(|_, (_, room)| self.rooms.contains_key(room));
     }
 
-    // Only configured, verified players can reserve a gate. The account table is bounded.
-    pub fn gate(&mut self, player: &str) -> Arc<Mutex<()>> {
-        self.accounts.entry(player.into()).or_default().clone()
-    }
-
     pub fn logout(&mut self, token: &str) {
-        self.sessions.remove(token);
+        self.sessions.remove(&session_key(token));
     }
 
     pub fn login(&mut self, player: &str, access: Access, now: u64) -> Value {
         self.sessions.retain(|_, entry| entry.player != player);
         let token = format!("{:032x}", rand::random::<u128>());
         self.sessions.insert(
-            token.clone(),
+            session_key(&token),
             Session {
                 player: player.into(),
                 access,
@@ -157,14 +161,14 @@ impl Store {
             .rooms
             .iter()
             .filter(|(_, room)| !room.cancelled && room.members.contains_key(player))
-            .map(|(id, room)| room.describe(id, player, now))
+            .map(|(id, room)| room.describe(id, player, now, &self.key))
             .collect();
         json!({"session":token, "expiresAt":now+SESSION, "playerId":player, "rooms":rooms})
     }
 
     pub fn identity(&self, token: &str, now: u64) -> Result<(String, Access), Status> {
         self.sessions
-            .get(token)
+            .get(&session_key(token))
             .filter(|s| now < s.expires)
             .map(|s| (s.player.clone(), s.access.clone()))
             .ok_or(Status::UNAUTHORIZED)
@@ -174,15 +178,15 @@ impl Store {
         self.identity(token, now).map(|(id, _)| id)
     }
 
-    fn code(&self) -> String {
+    fn code(&self) -> [u8; 16] {
         loop {
-            let code = format!("{:010X}", rand::random::<u64>() >> 24);
-            if self
-                .rooms
-                .values()
-                .all(|room| room.watch != code && room.join.as_ref() != Some(&code))
-            {
-                return code;
+            let nonce = rand::random();
+            let code = self.key.room(&nonce);
+            if self.rooms.values().all(|room| {
+                self.key.room(&room.watch) != code
+                    && room.join.is_none_or(|n| self.key.room(&n) != code)
+            }) {
+                return nonce;
             }
         }
     }
@@ -207,7 +211,7 @@ impl Store {
             None
         } else {
             let mut code = self.code();
-            while code == watch {
+            while self.key.room(&code) == self.key.room(&watch) {
                 code = self.code();
             }
             Some(code)
@@ -221,7 +225,7 @@ impl Store {
                 withdrawn: HashMap::new(),
                 join,
                 watch,
-                members: HashMap::from([(player.into(), "p1")]),
+                members: HashMap::from([(player.into(), "p1".into())]),
                 cancelled: false,
                 result: None,
             },
@@ -246,36 +250,44 @@ impl Store {
                 continue;
             }
             let expected = if watch {
-                Some(room.watch.as_str())
+                Some(self.key.room(&room.watch))
             } else {
-                room.join.as_deref()
+                room.join.map(|nonce| self.key.room(&nonce))
             };
-            if expected != Some(code) {
+            if expected.as_deref() != Some(code) {
                 continue;
             }
             if room.withdrawn.contains_key(player) {
-                break;
+                return Err(Status::FORBIDDEN);
             }
-            if let Some(&current) = room.members.get(player) {
+            if let Some(current) = room.members.get(player) {
                 if current != "p1" && (current == "spectator") == watch {
                     return Ok(id.clone());
                 }
-                break;
+                return Err(Status::FORBIDDEN);
             }
             let seat = if watch {
-                if room.members.len() >= 60 {
-                    break;
+                // Reserve all player seats and four connections for transient readers.
+                let players = room.layout.map_or(2, |layout| layout.players().len());
+                if room
+                    .members
+                    .values()
+                    .filter(|s| s.as_str() == "spectator")
+                    .count()
+                    >= 60 - players
+                {
+                    return Err(Status::FORBIDDEN);
                 }
                 "spectator"
             } else if let Some(seat) = room.vacancy().filter(|_| room.result.is_none()) {
                 seat
             } else if room.layout.is_none() {
                 // Preserve the original two-player invitation response.
-                break;
+                return Err(Status::FORBIDDEN);
             } else {
                 return Err(Status::CONFLICT);
             };
-            room.members.insert(player.into(), seat);
+            room.members.insert(player.into(), seat.into());
             return Ok(id.clone());
         }
         *count += 1;
@@ -292,15 +304,21 @@ impl Store {
         {
             return Err(Status::BAD_REQUEST);
         }
-        let key = (player.to_owned(), request);
+        let key = self.key.receipt(player, &request);
+        let fingerprint = self.key.fingerprint(&action)?;
         if let Some((previous, id)) = self.receipts.get(&key) {
-            if previous != &action {
+            if previous != &fingerprint {
                 return Err(Status::CONFLICT);
             }
-            return Ok(self.rooms[id].describe(id, player, now));
+            return Ok(self.rooms[id].describe(id, player, now, &self.key));
         }
         if self.receipts.len() >= 4096
-            || self.receipts.keys().filter(|(id, _)| id == player).count() >= 128
+            || self
+                .receipts
+                .keys()
+                .filter(|s| s.split_once('.').is_some_and(|(owner, _)| owner == player))
+                .count()
+                >= 128
         {
             return Err(Status::TOO_MANY_REQUESTS);
         }
@@ -318,7 +336,7 @@ impl Store {
                         return Err(Status::CONFLICT);
                     }
                     let seat = room.vacancy().ok_or(Status::CONFLICT)?;
-                    room.members.insert(player.into(), seat);
+                    room.members.insert(player.into(), seat.into());
                     id.clone()
                 } else {
                     self.create(player, true, *layout, now)?
@@ -327,17 +345,17 @@ impl Store {
             Action::Join(code) => self.invite(player, code, false, now)?,
             Action::Watch(code) => self.invite(player, code, true, now)?,
         };
-        let reply = self.rooms[&id].describe(&id, player, now);
-        self.receipts.insert(key, (action, id));
+        let reply = self.rooms[&id].describe(&id, player, now, &self.key);
+        self.receipts.insert(key, (fingerprint, id));
         Ok(reply)
     }
 
     pub fn cancel(&mut self, player: &str, id: &str, now: u64) -> Reply {
         let room = self.rooms.get_mut(id).ok_or(Status::FORBIDDEN)?;
         if room.withdrawn.contains_key(player) {
-            return Ok(room.describe(id, player, now));
+            return Ok(room.describe(id, player, now, &self.key));
         }
-        let seat = *room.members.get(player).ok_or(Status::FORBIDDEN)?;
+        let seat = room.members.get(player).ok_or(Status::FORBIDDEN)?.clone();
         if !room.queued() && !room.cancelled {
             return Err(if seat == "p1" {
                 Status::CONFLICT
@@ -350,15 +368,15 @@ impl Store {
         room.members.remove(player);
         room.withdrawn.insert(player.into(), seat);
         room.cancelled |= room.members.is_empty();
-        Ok(room.describe(id, player, now))
+        Ok(room.describe(id, player, now, &self.key))
     }
 
-    pub fn seat(&self, player: &str, id: &str) -> Result<(&'static str, Option<Layout>), Status> {
+    pub fn seat(&self, player: &str, id: &str) -> Result<(String, Option<Layout>), Status> {
         let room = self.rooms.get(id).ok_or(Status::FORBIDDEN)?;
         if room.withdrawn.contains_key(player) {
             return Err(Status::CONFLICT);
         }
-        let seat = *room.members.get(player).ok_or(Status::FORBIDDEN)?;
+        let seat = room.members.get(player).ok_or(Status::FORBIDDEN)?.clone();
         if room.cancelled || room.queued() {
             return Err(Status::CONFLICT);
         }
@@ -394,6 +412,75 @@ impl Store {
 mod tests {
     use super::*;
 
+    #[test]
+    fn known_room_codes_do_not_spend_the_unknown_code_budget() {
+        let mut store = Store::default();
+        let first = store
+            .enter("owner", "first".into(), Action::Create(None), 0)
+            .unwrap();
+        let second = store
+            .enter("another", "second".into(), Action::Create(None), 0)
+            .unwrap();
+        let join = |room: &Value| Action::Join(room["joinCode"].as_str().unwrap().into());
+        store
+            .enter("friend", "join".into(), join(&first), 1)
+            .unwrap();
+        for _ in 0..5 {
+            for who in ["owner", "late"] {
+                assert_eq!(
+                    store.enter(who, "full".into(), join(&first), 1),
+                    Err(Status::FORBIDDEN)
+                );
+            }
+        }
+        store
+            .enter("late", "join".into(), join(&second), 2)
+            .unwrap();
+        store
+            .enter(
+                "owner",
+                "watch".into(),
+                Action::Watch(second["watchCode"].as_str().unwrap().into()),
+                2,
+            )
+            .unwrap();
+    }
+    #[test]
+    fn early_spectators_leave_space_for_players_and_result_readers() {
+        let mut store = Store::default();
+        let room = store
+            .enter(
+                "owner",
+                "create".into(),
+                Action::Create(Some(Layout {
+                    player_count: 16,
+                    min_players: 2,
+                    team_count: 0,
+                })),
+                0,
+            )
+            .unwrap();
+        let watch = || Action::Watch(room["watchCode"].as_str().unwrap().into());
+        for i in 0..44 {
+            store
+                .enter(&format!("viewer{i}"), "watch".into(), watch(), 1)
+                .unwrap();
+        }
+        assert_eq!(
+            store.enter("extra", "watch".into(), watch(), 1),
+            Err(Status::FORBIDDEN)
+        );
+        for i in 1..16 {
+            store
+                .enter(
+                    &format!("p{i}"),
+                    "join".into(),
+                    Action::Join(room["joinCode"].as_str().unwrap().into()),
+                    2,
+                )
+                .unwrap();
+        }
+    }
     #[test]
     fn expire_sessions_codes_queue_and_receipts_and_preserve_identity_limits() {
         let mut store = Store::default();

@@ -2,7 +2,7 @@
 
 [English](dependencies.md) | 简体中文 · [项目](../README.zh-CN.md) · [模型与 WebAssembly](compute-and-models.zh-CN.md)
 
-**2026 年 12 月 12 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.2.0-beta.1 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则没有 npm 依赖。
+**2026 年 12 月 12 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.3.0-beta.1 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则没有 npm 依赖。
 
 ## Rust 依赖包
 

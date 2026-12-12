@@ -4,7 +4,7 @@
 
 这个独立的 Rust 示例在 [EGS](../../README.zh-CN.md) 旁提供身份接入、邀请和匹配。游戏可以沿用自己的账号体系。大厅决定席位归属，EGS 负责验证入场票和提交对局操作。默认模式无需数据库，可选存档复用现有 PostgreSQL 驱动。
 
-接入可信身份提供方、整队匹配、好友、公会、聊天、通知、赛季榜和锦标赛，请参阅[玩家服务](../../docs/player-services.zh-CN.md)。同一进程内服务端与 SDK 为每名玩家共用一个会话。
+接入可信身份提供方、整队匹配、好友、公会、聊天、通知、赛季榜和锦标赛，请参阅[玩家服务](../../docs/player-services.zh-CN.md)。各进程默认独立管理会话。跨进程入房和订阅见[共享大厅、GitHub 登录与实时社交](../../docs/live-lobby.zh-CN.md)。
 
 ## 运行完整示例
 
@@ -24,14 +24,14 @@ EGS_TEST_LOBBY=1 node --test tests/lobby.test.mjs tests/lobby-multi.test.mjs
 | `EGS_PORT` | 受信 EGS 服务在 `127.0.0.1` 上的端口 |
 | `EGS_ADMIN_KEY` | 与服务端一致的高强度管理员凭据。大厅无需 `EGS_SECRET`。 |
 | `EGS_LOBBY_IDENTITIES` | 包含 1 到 128 个对象的 JSON 数组，每项包含唯一的 `playerId` 和 `credential`。ID 使用 1 到 64 个 ASCII 字母、数字、下划线或连字符。凭据独立生成 32 个随机字节，用 64 个十六进制字符表示。可选的 `deviceCredentials` 可为同一稳定 ID 增加最多七份互不重复的设备凭据。 |
-| `EGS_LOBBY_PLAYERS` | 使用可配置人数的抢答宿主时，填写与 `playerCount` 相同的 2 到 16 之间的整数。使用原来的双人宿主时省略该变量。 |
+| `EGS_LOBBY_PLAYERS` | 使用可配置人数的抢答或分支玩法宿主时，填写与 `playerCount` 相同的 2 到 16 之间的整数。使用原来的双人宿主时省略该变量。 |
 | `EGS_LOBBY_PORT` | 可选回环端口，默认 0 表示自动选择 |
 
 管理员凭据和账号表不得写入安装包、日志、网址或浏览器存储。实际项目可替换 [IdentityProvider](service.rs)，从可信登录证明解析出稳定的账号 ID 和权限等级，并核对账号是否启用。本地账号表仅用于演示这一边界。公网使用 TLS，并通过可信反向代理只开放玩家接口、EGS 换票和对局连接所需的路由。`issueLogin`、`createSeason`、`recordScore` 和 `closeSeason` 仅供内部使用。
 
 ## 配置多人大厅
 
-先运行 `egs serve --game buzzer --players 12 --min-players 10`，把输出端口填入 `EGS_PORT`，再用 `EGS_LOBBY_PLAYERS=12` 启动大厅。设置该变量后，大厅启动时读取回环地址上宿主的 `/healthz`。服务不可用、缺少房间配置或席位数量不符时拒绝启动。每套宿主配置使用独立大厅，切换配置时重新启动大厅。5v5 可使用 `egs serve --game buzzer --players 10 --teams 2` 和 `EGS_LOBBY_PLAYERS=10`。奇数席属于 `teamA`，偶数席属于 `teamB`。
+先运行 `egs serve --game buzzer --players 12 --min-players 10`，把输出端口填入 `EGS_PORT`，再用 `EGS_LOBBY_PLAYERS=12` 启动大厅。设置该变量后，大厅启动时读取回环地址上宿主的 `/healthz`。服务不可用、缺少房间配置或席位数量不符时拒绝启动。每套宿主配置使用独立大厅，切换配置时重新启动大厅。分支玩法仅支持个人赛，禁用整队匹配。5v5 抢答可使用 `egs serve --game buzzer --players 10 --teams 2` 和 `EGS_LOBBY_PLAYERS=10`。奇数席属于 `teamA`，偶数席属于 `teamB`。
 
 私人邀请房的成员可以立即申请授权，宿主根据已连接的玩家人数判断能否开局。上面的十二人房示例允许十人开局，空位由机器人补齐。自动匹配则要等十二名不同成员全部入座后才能申请授权。大厅状态 `matched` 表示玩家席位已全部分配，成员可能仍需连接。观众不占玩家席位。
 
@@ -117,7 +117,7 @@ export async function saveCheckpoint(credential, nextLevel) {
 }
 ~~~
 
-收到 `SAVE_CONFLICT`（409）后重新读取，并按玩家意图处理冲突。超时或 503 时提交结果可能未知，再次写入前请读档核对。`login` 成功后仅返回 `playerId`、`expiresAt` 和房间摘要。用同一客户端的 `getRoomGrant(roomId)` 获取单席私有授权。`logout()` 清除本地会话并请求服务端撤销。`dispose()` 仅取消本地工作。会话轮换与退出登录在单个大厅进程内生效，独立运行的大厅共享存档版本，各自管理会话。
+收到 `SAVE_CONFLICT`（409）后重新读取，并按玩家意图处理冲突。超时或 503 时提交结果可能未知，再次写入前请读档核对。`login` 成功后仅返回 `playerId`、`expiresAt` 和房间摘要。用同一客户端的 `getRoomGrant(roomId)` 获取单席私有授权。`logout()` 清除本地会话并请求服务端撤销。`dispose()` 仅取消本地工作。会话轮换与退出登录默认在单个大厅进程内生效。开启 `EGS_LOBBY_SHARED=1` 后会对共享的兼容实例生效。
 
 请使用临时测试数据运行 [PostgreSQL 检查](../../tests/cloud.test.mjs)。将 `EGS_TEST_DATABASE_URL` 设为回环数据库地址。在完整仓库中完成上方构建后运行。可选的 `EGS_BROWSER` 路径会启用 Wing 的 Playwright 浏览器测试，将测试来源转到本机大厅。
 
@@ -144,4 +144,4 @@ EGS_TEST_LOBBY=1 node --test tests/devices.test.mjs tests/cloud.test.mjs client/
 
 ## 范围
 
-示例最多保留 128 个房间，每个房间保留一小时，每位玩家最多创建 16 个。请求回执总量上限为 4096 条，每名玩家最多 128 条。成员关系、排队状态和回执仅保存在当前进程。首次查询结果时，大厅会短暂建立只读观战连接，核对对局 ID。对局不一致时返回 409。已观察到的终局结果会缓存至大厅移除该房间。若内存版 EGS 已回收对局，原结果可能无法读取。需要持久化结算时，可读取 [PostgreSQL](../../deploy/README.zh-CN.md) 中已提交的结果，并在业务服务中持久化成员关系和幂等键。
+示例最多保留 128 个房间，每个房间保留一小时，每位玩家最多创建 16 个。请求回执总量上限为 4096 条，每名玩家最多 128 条。成员关系、排队状态和回执默认保存在当前进程，启用共享后可跨进程恢复。观众上限为 60 减去配置的玩家容量，另留四条连接供临时读取使用。首次查询结果时，大厅会短暂建立只读观战连接，核对对局 ID。对局不一致时返回 409。已观察到的终局结果会缓存至大厅移除该房间。若内存版 EGS 已回收对局，原结果可能无法读取。需要持久化结算时，可读取 [PostgreSQL](../../deploy/README.zh-CN.md) 中已提交的结果，并在业务服务中持久化成员关系和幂等键。

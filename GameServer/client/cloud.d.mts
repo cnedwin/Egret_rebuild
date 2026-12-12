@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { CancellationSignal } from '@egret/engine';
-import type { GameTicketOptions } from './index.mjs';
+import type { CancellationSignal, EgretError } from '@egret/engine';
+import type { GameSocket, GameTicketOptions } from './index.mjs';
 
 type CloudSignal = typeof globalThis extends { AbortController: new () => { readonly signal: infer S } }
   ? S : CancellationSignal;
@@ -14,6 +14,8 @@ export interface GameCloudOptions {
   /** Trusted HTTPS lobby root, for example https://game.example.invalid/lobby. */
   readonly url: string;
   readonly request?: GameCloudRequest;
+  /** Trusted transport returning a fresh WSS socket. Only used by watchSocial. */
+  readonly createSocket?: (url: string) => GameSocket;
   /** Per-call deadline in milliseconds, 1–60000. Defaults to 5000. */
   readonly timeoutMs?: number;
 }
@@ -138,6 +140,16 @@ export type GameCloudParty = Party & {
 
 type PartyResult = GameCloudParty | (Party & { readonly status: 'closed' });
 
+export interface GameSocialUpdate extends GameCloudPage<GameCloudNotification> {
+  /** Re-read any visible chat using messages(). Results can repeat across refreshes. */
+  readonly reason: 'ready' | 'changed' | 'resumed';
+}
+
+export interface GameSocialSubscription {
+  readonly isDisposed: boolean;
+  dispose(): void;
+}
+
 export interface GameCloud {
   readonly isDisposed: boolean;
   /** Replace the local session. The server controls the expiry time in Unix seconds. */
@@ -158,6 +170,11 @@ export interface GameCloud {
   guildMembers(input: Guild & Cursor): Promise<GameCloudPage<Player & { readonly id: string }>>;
   sendMessage(input: Intent & Channel & { readonly text: string }): Promise<{ readonly id: string }>;
   messages(input: Channel & Cursor): Promise<GameCloudPage<GameCloudMessage>>;
+  /** One live subscription per client. Gets a fresh authorized inbox after each reconnect. */
+  watchSocial(options: {
+    readonly onChange: (update: GameSocialUpdate) => void;
+    readonly onError?: (error: EgretError) => void;
+  }): GameSocialSubscription;
   inbox(input: Cursor): Promise<GameCloudPage<GameCloudNotification>>;
   readNotification(input: { readonly id: string }): Acknowledged;
   seasons(input: Board & Page): Promise<{ readonly seasons: readonly GameCloudSeason[]; readonly total: number }>;

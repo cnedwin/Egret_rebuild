@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-**源码测试版 0.2.0-beta.1。** 可以离线或借助创作模型[设计分支玩法](docs/quest.zh-CN.md)，再用 Wing 联调 2–16 个席位。 使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
+**源码测试版 0.3.0-beta.1。** 可以离线或借助创作模型[设计分支玩法](docs/quest.zh-CN.md)，再用 Wing 联调 2–16 个席位。使用 Rust 服务端、可编辑的 TypeScript 玩法规则和白鹭 2D 客户端，运行人数可调的抢答、双人协作运球或回合制《萤火接力》。单机可以离线运行。[三节点示例](deploy/README.zh-CN.md)使用 PostgreSQL 管理房间归属、恢复和结算。
 
 [源码套件与升级](release/README.zh-CN.md) · [Agent 工作流、白鹭 7 与 RSDK](docs/agent-workflow.zh-CN.md) · [Wing 与客户端 API](wing/README.zh-CN.md) · [模型与 WASM](docs/compute-and-models.zh-CN.md) · [多人房间](docs/multiplayer.zh-CN.md) · [玩家服务](docs/player-services.zh-CN.md) · [依赖清单](docs/dependencies.zh-CN.md) · [实测记录](deploy/verification.zh-CN.md) · [里程碑](MILESTONES.zh-CN.md) · [v1.0 方案](docs/design.zh-CN.md)
 
@@ -41,7 +41,7 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 
 ## 接入游戏服务
 
-[游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。[玩家服务](docs/player-services.zh-CN.md)支持可信后端签发一次性登录码、整队匹配、好友、公会、聊天、通知、排行榜和锦标赛。PostgreSQL 持久化存档、设备登记、社交数据和赛季记录，会话和房间成员关系仍保存在单个大厅进程中。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
+[游戏大厅](examples/lobby/README.zh-CN.md)是独立的 Rust 示例，将已有玩家身份映射到会话，提供房间码、多人排队、单席授权与赛果查询。可选的[云存档客户端](examples/lobby/README.zh-CN.md#云存档)通过版本校验跨设备恢复个人进度。使用主凭据登录后可以[绑定新设备或撤销绑定](examples/lobby/README.zh-CN.md#绑定新设备)。[玩家服务](docs/player-services.zh-CN.md)支持可信后端签发一次性登录码、整队匹配、好友、公会、聊天、通知、排行榜和锦标赛。PostgreSQL 持久化存档、设备登记、社交数据和赛季记录，可按需接入[共享大厅、GitHub 登录与实时社交](docs/live-lobby.zh-CN.md)。[可选 TypeScript 示例](extensions/README.zh-CN.md)提供文字主持、一名主持与七名玩家的主桌、独立观众投票和模拟专用服。这些适配器不增加默认运行时依赖。
 
 ## 运行与恢复
 
@@ -52,4 +52,4 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 
-本预览版聚焦三套模板与本地开发。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待发布前完成。
+本测试版覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待发布前完成。

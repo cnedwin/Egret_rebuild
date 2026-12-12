@@ -257,41 +257,39 @@ const services = {
 };
 
 function failure(status, action) {
-  if (Object.hasOwn(services, action) || action === 'claimLogin') {
-    if (status === 400 || status === 413) return 'INVALID_CLOUD_REQUEST';
-    if (status === 404) return 'CLOUD_NOT_FOUND';
-    if (status === 409) return 'CLOUD_CONFLICT';
-  }
-  if (status === 400) return 'INVALID_SAVE';
+  const save = action === 'readSave' || action === 'writeSave';
+  if (status === 400) return save ? 'INVALID_SAVE' : 'INVALID_CLOUD_REQUEST';
   if (status === 401) return 'CLOUD_UNAUTHORIZED';
   if (status === 403) return 'CLOUD_FORBIDDEN';
-  if (status === 409) return 'SAVE_CONFLICT';
-  if (status === 413) return 'SAVE_TOO_LARGE';
+  if (status === 404 && (Object.hasOwn(services, action) || action === 'claimLogin')) return 'CLOUD_NOT_FOUND';
+  if (status === 409) return save ? 'SAVE_CONFLICT' : 'CLOUD_CONFLICT';
+  if (status === 413) return save ? 'SAVE_TOO_LARGE' : 'INVALID_CLOUD_REQUEST';
   if (status === 429) return 'CLOUD_BUSY';
   if (status === 404 || status === 408 || status >= 500) return 'CLOUD_UNAVAILABLE';
   return 'INVALID_CLOUD_RESPONSE';
 }
 
 export function createGameCloud(options) {
-  const { url, timeoutMs = 5000, request = post } = options ?? {};
+  const { url, timeoutMs = 5000, request = post, createSocket = address => new WebSocket(address) } = options ?? {};
   if (!endpoint(url) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000
-      || typeof request !== 'function') throw new EgretError('INVALID_CLOUD_OPTIONS');
+      || typeof request !== 'function' || typeof createSocket !== 'function') throw new EgretError('INVALID_CLOUD_OPTIONS');
 
   const pending = new Set();
-  let owner, session, memberships, disposed = false, generation = 0;
+  let stopWatch, owner, session, memberships, disposed = false, generation = 0;
   function check(current = generation) {
     if (disposed) throw new EgretError('CLOUD_DISPOSED');
     if (current !== generation) throw new EgretError('CLOUD_CANCELLED');
   }
-  function retire() {
+  function retire(unauthorized = false) {
     const current = ++generation;
     owner = session = memberships = undefined;
     for (const cancel of [...pending]) cancel(disposed ? 'CLOUD_DISPOSED' : 'CLOUD_CANCELLED');
+    stopWatch?.(unauthorized ? 'CLOUD_UNAUTHORIZED' : undefined);
     return current;
   }
 
   // Invalidate by generation even when an injected adapter ignores abort or returns a late success.
-  async function call(action, key, body, current, accept) {
+  async function call(action, key, body, current, accept, signal) {
     check(current);
     if (!key) throw new EgretError('CLOUD_UNAUTHORIZED');
     if (pending.size >= 16) throw new EgretError('CLOUD_BUSY');
@@ -305,6 +303,8 @@ export function createGameCloud(options) {
       };
     });
     pending.add(cancel);
+    const aborted = () => cancel('CLOUD_CANCELLED');
+    signal?.addEventListener('abort', aborted, { once: true });
     const timer = setTimeout(() => cancel('CLOUD_TIMEOUT'), timeoutMs);
     try {
       const attempt = async () => {
@@ -319,7 +319,7 @@ export function createGameCloud(options) {
         // Claim authenticates a one-time code independently of the current session.
         if (reply.error === 'CLOUD_UNAUTHORIZED' && action !== 'claimDevice') {
           pending.delete(cancel);
-          retire();
+          retire(true);
         }
         throw new EgretError(reply.error);
       }
@@ -329,6 +329,7 @@ export function createGameCloud(options) {
       return accept(result);
     } finally {
       pending.delete(cancel);
+      signal?.removeEventListener('abort', aborted);
       clearTimeout(timer);
     }
   }
@@ -381,7 +382,8 @@ export function createGameCloud(options) {
     });
   }
 
-  const methods = Object.entries(services).map(([action, [validate, accept]]) => [action, async input => {
+  async function service(action, input, signal) {
+    const [validate, accept] = services[action];
     const current = generation;
     check(current);
     // Service requests contain only scalar fields. A shallow copy keeps reply
@@ -401,12 +403,137 @@ export function createGameCloud(options) {
         memberships.set(result.roomId, result.seat);
       }
       return result;
-    });
-  }]);
+    }, signal);
+  }
 
+  function watchSocial(options) {
+    check();
+    if (!session) throw new EgretError('CLOUD_UNAUTHORIZED');
+    if (stopWatch) throw new EgretError('CLOUD_BUSY');
+    const callback = value => typeof value === 'function';
+    if (!shape({ onChange: callback }, { onError: callback })(options)) {
+      throw new EgretError('INVALID_CLOUD_REQUEST');
+    }
+    const { onChange, onError } = options;
+    const current = generation;
+    let active, retryTimer, closed = false, retryMs = 250;
+    let watermark;
+    function report(code) {
+      try { onError?.(new EgretError(code)); } catch { /* No application error escapes a socket callback. */ }
+    }
+    function disconnect() {
+      const previous = active;
+      active = undefined;
+      if (!previous) return;
+      clearTimeout(previous.timer);
+      previous.controller.abort();
+      const ws = previous.socket;
+      if (!ws) return;
+      try {
+        ws.onopen = ws.onclose = ws.onerror = ws.onmessage = null;
+        ws.close();
+      } catch { /* A retired connection cannot issue a callback. */ }
+    }
+    function stop(reason) {
+      if (closed) return;
+      closed = true;
+      stopWatch = undefined;
+      clearTimeout(retryTimer);
+      disconnect();
+      if (reason) report(reason);
+    }
+    function failed(link, code) {
+      if (active !== link) return;
+      if (code === 'CLOUD_UNAUTHORIZED') { retire(true); return; }
+      if (['INVALID_CLOUD_RESPONSE', 'NATIVE_GAME_WSS_UNAVAILABLE', 'CLOUD_FORBIDDEN', 'CLOUD_NOT_FOUND'].includes(code)) {
+        stop(code);
+        return;
+      }
+      disconnect();
+      if (closed) return;
+      retryTimer = setTimeout(connect, retryMs);
+      retryMs = Math.min(retryMs * 2, 8000);
+      report(code);
+    }
+
+    // One reader per connection. A second invalidation sets one dirty bit.
+    // Always reload after reconnect, even when no newer item exists: a block,
+    // membership change or acknowledgement may have removed earlier results.
+    async function refresh(link) {
+      link.dirty = true;
+      if (link.reading) return;
+      link.reading = true;
+      try {
+        while (link.dirty && active === link) {
+          link.dirty = false;
+          const reason = link.reason;
+          link.reason = 'changed';
+          let before, newest;
+          for (let page = 0; page < 4; ++page) {
+            const query = before ? { before, limit: 50 } : { limit: 50 };
+            const data = await service('inbox', query, link.controller.signal);
+            if (active !== link || generation !== current) return;
+            if (!before) newest = BigInt(data.items[0]?.id ?? '0');
+            const next = data.next;
+            try { onChange({ reason, ...data }); } catch { /* The next update is independent. */ }
+            if (active !== link || !next || watermark === undefined || BigInt(next) <= watermark) break;
+            before = next;
+          }
+          if (active !== link) return;
+          if (watermark === undefined || newest > watermark) watermark = newest;
+          retryMs = 250;
+        }
+      } catch (error) {
+        failed(link, error instanceof EgretError ? error.code : 'CLOUD_UNAVAILABLE');
+      } finally { link.reading = false; }
+    }
+
+    function connect() {
+      if (closed || current !== generation) return;
+      const link = { controller: new AbortController(), reason: watermark === undefined ? 'ready' : 'resumed' };
+      active = link;
+      const deadline = delay => {
+        clearTimeout(link.timer);
+        link.timer = setTimeout(() => failed(link, 'CLOUD_TIMEOUT'), delay);
+      };
+      try {
+        const ws = createSocket('wss:' + url.slice(6) + '/live');
+        if (active !== link) { ws.close(); return; }
+        link.socket = ws;
+        deadline(timeoutMs);
+        ws.onopen = () => {
+          if (active !== link || link.sent) return;
+          link.sent = true;
+          try { ws.send(JSON.stringify({ session })); }
+          catch { failed(link, 'CLOUD_UNAVAILABLE'); }
+        };
+        ws.onerror = error => failed(link, error instanceof EgretError && error.code === 'NATIVE_GAME_WSS_UNAVAILABLE'
+          ? error.code : 'CLOUD_UNAVAILABLE');
+        ws.onclose = () => failed(link, 'CLOUD_UNAVAILABLE');
+        ws.onmessage = ({ data }) => {
+          if (active !== link) return;
+          if (data === 'unauthorized') { failed(link, 'CLOUD_UNAUTHORIZED'); return; }
+          if (!link.sent || (link.ready ? !['changed', 'ping'].includes(data) : data !== 'ready')) {
+            failed(link, 'INVALID_CLOUD_RESPONSE');
+            return;
+          }
+          link.ready = true;
+          deadline(15000);
+          if (data !== 'ping') void refresh(link);
+        };
+      } catch { failed(link, 'CLOUD_UNAVAILABLE'); }
+    }
+
+    stopWatch = stop;
+    connect();
+    return Object.freeze({ get isDisposed() { return closed; }, dispose() { stop(); } });
+  }
+
+  const methods = Object.keys(services).map(action => [action, input => service(action, input)]);
   return Object.freeze({
     get isDisposed() { return disposed; },
     ...Object.fromEntries(methods),
+    watchSocial,
     login: credential => authenticate('login', credential),
     claimLogin: loginCode => authenticate('claimLogin', loginCode),
     linkDevice() {

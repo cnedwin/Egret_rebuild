@@ -303,6 +303,36 @@ test('device credentials and IDs have distinct, closed shapes and bounded listin
   }
 });
 
+test('only save routes report save errors and disabled services keep their 404 semantics', async t => {
+  for (const [status, general, save] of [
+    [400, 'INVALID_CLOUD_REQUEST', 'INVALID_SAVE'],
+    [409, 'CLOUD_CONFLICT', 'SAVE_CONFLICT'],
+    [413, 'INVALID_CLOUD_REQUEST', 'SAVE_TOO_LARGE'],
+    [404, 'CLOUD_UNAVAILABLE', 'CLOUD_UNAVAILABLE']
+  ]) {
+    let signedIn = false;
+    const cloud = createGameCloud({ url, async request(path) {
+      if (!signedIn && path === url + '/login') {
+        signedIn = true;
+        return ok(login);
+      }
+      return { status };
+    } });
+    t.after(() => cloud.dispose());
+    await cloud.login(credential);
+    await assert.rejects(cloud.getRoomGrant('queued'), code(general));
+    await assert.rejects(cloud.linkDevice(), code(general));
+    await assert.rejects(cloud.claimDevice(linkCode), code(general));
+    await assert.rejects(cloud.listDevices(), code(general));
+    await assert.rejects(cloud.revokeDevice(device.deviceId), code(general));
+    await assert.rejects(cloud.readSave(0), code(save));
+    await assert.rejects(cloud.writeSave(0, '0', {}), code(save));
+    await assert.rejects(cloud.logout(), code(general));
+    await assert.rejects(cloud.login(credential), code(general));
+    await assert.rejects(cloud.claimLogin(linkCode), code(status === 404 ? 'CLOUD_NOT_FOUND' : general));
+  }
+});
+
 test('failed claims cannot invalidate an active login, expose proof or bypass cancellation', async t => {
   const held = Promise.withResolvers();
   let signal, status = 401;
