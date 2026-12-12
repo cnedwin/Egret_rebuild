@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 **Source preview 0.1.0.** Run a configurable buzzer quiz, cooperative dribble or the turn-based Firefly Relay with a Rust server, editable TypeScript rules and an Egret 2D client. A single host can run offline. The [three-node example](deploy/README.md) uses PostgreSQL for ownership, recovery and settlement.
 
-[Source kit and upgrades](release/README.md) · [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Multiplayer rooms](docs/multiplayer.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
+[Source kit and upgrades](release/README.md) · [Agent workflow, Egret 7 and RSDK](docs/agent-workflow.md) · [Wing and client API](wing/README.md) · [Models and WASM](docs/compute-and-models.md) · [Multiplayer rooms](docs/multiplayer.md) · [Player services](docs/player-services.md) · [Dependencies](docs/dependencies.md) · [Measurements](deploy/verification.md) · [Milestones](MILESTONES.md) · [v1.0 proposal](docs/design.md)
 
 ## Play the first match
 
@@ -41,7 +41,7 @@ The build writes only to a new directory. It copies eight explicit browser files
 
 ## Connect a game service
 
-The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a configurable queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. A primary login can [link and revoke devices](examples/lobby/README.md#link-another-device). PostgreSQL persists saves and device registrations. Lobby sessions and room membership stay in one process. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
+The [game lobby](examples/lobby/README.md) is a separate Rust example. It maps an existing player identity to a session, offers room codes and a configurable queue, grants one seat at a time and reads a match result. An optional [cloud client](examples/lobby/README.md#cloud-saves) restores personal progress across devices with optimistic version checks. A primary login can [link and revoke devices](examples/lobby/README.md#link-another-device). [Player services](docs/player-services.md) add one-time login through a trusted backend, whole-party matching, friends, guilds, messages, an inbox, leaderboards and tournaments. PostgreSQL persists saves, device registrations, social data and season records. Lobby sessions and room membership stay in one process. The [optional TypeScript examples](extensions/README.md) add text hosting, a host and seven main players with separate spectator voting, and a simulated dedicated server. These adapters add no default runtime dependency.
 
 ## Run and recover
 

@@ -46,3 +46,60 @@ export async function resume(scope: Scope, credential: string, request: GameClou
   await cloud.logout();
   return player.playerId;
 }
+
+export async function playTogether(scope: Scope, loginCode: string, request: GameCloudRequest) {
+  const api = scope.use(createGameCloud({ url: 'https://game.example.invalid/lobby', request }));
+  const account = await api.claimLogin(loginCode);
+  // @ts-expect-error The single-use login also keeps the session private.
+  account.session;
+  const friend = { playerId: 'friend' };
+  await api.friendRequest(friend);
+  await api.friendAccept(friend);
+  const page = await api.friends({ limit: 10 });
+  if (page.next) await api.friends({ before: page.next });
+  const guild = await api.createGuild({ requestId: 'open', name: 'Stars' });
+  await api.joinGuild(guild);
+  await api.guildMembers(guild);
+  await api.guilds({});
+  await api.sendMessage({ ...friend, requestId: 'invite', text: 'Join?' });
+  await api.messages(guild);
+  const notices = await api.inbox({});
+  for (const item of notices.items) {
+    if (item.kind === 'guildMessage') await api.messages({ guildId: item.guildId });
+    await api.readNotification({ id: item.id });
+  }
+  await api.removeGuildMember({ ...guild, ...friend });
+  await api.leaveGuild(guild);
+  await api.friendRemove(friend);
+  await api.blockPlayer(friend);
+  await api.unblockPlayer(friend);
+  // @ts-expect-error A message has exactly one destination.
+  await api.messages({ ...friend, ...guild });
+  // @ts-expect-error A message requires a destination.
+  await api.sendMessage({ requestId: 'chat', text: 'Hi' });
+  const { seasons } = await api.seasons({ boardId: 'stars' });
+  for (const { boardId, seasonId } of seasons) {
+    await api.joinTournament({ boardId, seasonId });
+    const { mine } = await api.leaderboard({ boardId, seasonId, offset: 1 });
+    if (mine) Math.max(0, mine.score);
+    // @ts-expect-error Awarding points is reserved to the trusted backend.
+    await api.recordScore({ playerId: account.playerId, boardId, seasonId, score: 100 });
+  }
+  const party = await api.createParty({ requestId: 'team' });
+  if (party.status === 'forming' && party.leader) {
+    await api.joinParty({ requestId: 'join', code: party.code });
+  }
+  const status = await api.partyStatus({});
+  if (status.status === 'matched') {
+    const grant = await api.getRoomGrant(status.roomId);
+    if (grant.seat !== status.seat) throw new Error('Wrong party seat');
+  } else if (status.status !== 'idle') {
+    const { partyId } = status;
+    await api.matchParty({ requestId: 'match', partyId, mode: 'ranked', region: 'asia' });
+    await api.cancelParty({ requestId: 'cancel', partyId });
+    await api.leaveParty({ requestId: 'leave', partyId });
+    await api.disbandParty({ requestId: 'disband', partyId });
+    // @ts-expect-error Only a forming party's leader receives a code.
+    if (!status.leader) status.code;
+  }
+}

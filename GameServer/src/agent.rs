@@ -239,6 +239,19 @@ pub fn inspect(root: &Path, rules: &Rules, settings: &Settings) -> Result<Value>
             "rejectionField":"error","authority":"server"
         },
         "egret":{
+            "services":{
+                "optional":true,
+                "client":"createGameCloud","nativeClient":"createNativeGameCloud",
+                "declarations":"client/cloud.d.mts",
+                "session":["login","claimLogin","getRoomGrant","logout","dispose"],
+                "saves":["readSave","writeSave","deleteSave"],
+                "devices":["linkDevice","claimDevice","listDevices","revokeDevice"],
+                "party":crate::services::PARTY,"social":crate::services::SOCIAL,
+                "competition":crate::services::COMPETITION,
+                "requiresDatabase":["saves","devices","social","competition"],
+                "partySize":{"minimum":2,"maximum":8,"requires":"multiplayerBuzzer"},
+                "serverOnly":{"identity":["issueLogin"],"competition":crate::services::COMPETITION_ADMIN}
+            },
             "client":"createGameClient","join":"GameClient.joinRoom","snapshot":"GameRoom.snapshot.view",
             "scene":"joinGameRoom","nativeTransport":"createNativeGameTransport","wing":"wing_egs_check",
             "events":["RoomEvent.CHANGE","RoomEvent.STATE_CHANGE","RoomEvent.RECEIPT","RoomEvent.ERROR"],

@@ -94,6 +94,32 @@ pub struct Store {
 }
 
 impl Store {
+    // Validate both sides before allocation. Reuse the usual room quota and grant checks.
+    pub fn pair(&mut self, a: &[String], b: &[String], now: u64) -> Result<String, Status> {
+        if a.len() != b.len() || !(2..=8).contains(&a.len()) {
+            return Err(Status::BAD_REQUEST);
+        }
+        let count = (2 * a.len()) as u8;
+        let layout = Layout {
+            player_count: count,
+            min_players: count,
+            team_count: 2,
+        };
+        let members: HashMap<_, _> = a
+            .iter()
+            .zip(b)
+            .flat_map(|(odd, even)| [odd, even])
+            .cloned()
+            .zip(layout.players().iter().copied())
+            .collect();
+        if members.len() != usize::from(count) {
+            return Err(Status::CONFLICT);
+        }
+        let id = self.create(&a[0], true, Some(layout), now)?;
+        self.rooms.get_mut(&id).expect("fresh room").members = members;
+        Ok(id)
+    }
+
     pub fn expire(&mut self, now: u64) {
         self.sessions.retain(|_, entry| now < entry.expires);
         self.failures.retain(|_, (end, _)| now < *end);
@@ -161,6 +187,10 @@ impl Store {
         }
     }
 
+    pub fn can_create(&self, player: &str) -> bool {
+        self.rooms.len() < 128 && self.rooms.values().filter(|r| r.creator == player).count() < 16
+    }
+
     fn create(
         &mut self,
         player: &str,
@@ -168,9 +198,7 @@ impl Store {
         layout: Option<Layout>,
         now: u64,
     ) -> Result<String, Status> {
-        if self.rooms.len() >= 128
-            || self.rooms.values().filter(|r| r.creator == player).count() >= 16
-        {
+        if !self.can_create(player) {
             return Err(Status::TOO_MANY_REQUESTS);
         }
         let id = format!("{:032x}", rand::random::<u128>());

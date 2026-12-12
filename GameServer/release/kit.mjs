@@ -21,7 +21,7 @@ const data = new Set([
   'GameServer/deploy/recovery.json', 'GameServer/deploy/recovery-m3.json',
   'GameServer/deploy/recovery-current.json', 'GameServer/deploy/recovery-precheck.json'
 ]);
-const guides = /^(?:MILESTONES|README|authoring\/AGENTS|deploy\/(?:README|postgres-failover|verification)|docs\/(?:agent-workflow|compute-and-models|dependencies|design|multiplayer)|examples\/lobby\/README|extensions\/README|release\/(?:README|study)|wing\/README)(?:\.zh-CN)?\.md$/;
+const guides = /^(?:MILESTONES|README|authoring\/AGENTS|deploy\/(?:README|postgres-failover|verification)|docs\/(?:agent-workflow|compute-and-models|dependencies|design|multiplayer|player-services)|examples\/lobby\/README|extensions\/README|release\/(?:README|study)|wing\/README)(?:\.zh-CN)?\.md$/;
 const code = /^(?:worker\.mjs|(?:client|compute|deploy|examples\/lobby|extensions|native|play|release|rules|src|storage|tests|wing)\/[a-zA-Z0-9_./-]+\.(?:rs|sql|ts|mts|mjs|html|css))$/;
 
 export function acceptsSource(path) {

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "GameServer/client/tests/services.test.mjs",
+      "originRole": "First-party Egret Game Server player services (services.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/player-services.md",
+      "originRole": "First-party Egret Game Server player services (player-services.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/docs/player-services.zh-CN.md",
+      "originRole": "First-party Egret Game Server player services (player-services.zh-CN.md). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/examples/lobby/identity.rs",
+      "originRole": "First-party Egret Game Server player services (identity.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/parties.rs",
+      "originRole": "First-party Egret Game Server player services (parties.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/saves/ranks.rs",
+      "originRole": "First-party Egret Game Server player services (ranks.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/examples/lobby/saves/social.rs",
+      "originRole": "First-party Egret Game Server player services (social.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/src/services.rs",
+      "originRole": "First-party Egret Game Server player services (services.rs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "GameServer/tests/identity.test.mjs",
+      "originRole": "First-party Egret Game Server player services (identity.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/lobby-fixture.mjs",
+      "originRole": "First-party Egret Game Server player services (lobby-fixture.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/parties.test.mjs",
+      "originRole": "First-party Egret Game Server player services (parties.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/ranks.test.mjs",
+      "originRole": "First-party Egret Game Server player services (ranks.test.mjs). Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "GameServer/tests/social.test.mjs",
+      "originRole": "First-party Egret Game Server player services (social.test.mjs). Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "GameServer/docs/player-services.md",
+      "zh": "GameServer/docs/player-services.zh-CN.md"
+    }
+  ]
+}

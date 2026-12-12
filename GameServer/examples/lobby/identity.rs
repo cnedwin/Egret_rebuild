@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The application backend verifies the provider's assertion. Only the lobby
+//! maps that verified identity to a player and redeems a short-lived code.
+use anyhow::{Result, ensure};
+use axum::http::StatusCode as Status;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{collections::HashMap, env};
+
+const LIFETIME: u64 = 60;
+
+#[derive(Deserialize, Hash, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Identity {
+    provider: String,
+    subject: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Link {
+    provider: String,
+    subject: String,
+    player_id: String,
+}
+
+#[derive(Default)]
+pub struct Logins {
+    identities: HashMap<Identity, String>,
+    pending: HashMap<[u8; 32], (String, u64)>,
+}
+
+fn key(code: &str) -> [u8; 32] {
+    Sha256::digest(code.as_bytes()).into()
+}
+
+impl Logins {
+    pub fn load(active: impl Fn(&str) -> bool) -> Result<Self> {
+        match env::var("EGS_LOBBY_PROVIDERS") {
+            Ok(text) => Self::configured(&text, active),
+            Err(env::VarError::NotPresent) => Ok(Self::default()),
+            Err(_) => anyhow::bail!("Invalid login configuration"),
+        }
+    }
+
+    fn configured(text: &str, active: impl Fn(&str) -> bool) -> Result<Self> {
+        let links: Vec<Link> = serde_json::from_str(text)
+            .map_err(|_| anyhow::anyhow!("Invalid login configuration"))?;
+        ensure!(
+            (1..=512).contains(&links.len()),
+            "Expected 1 to 512 login mappings"
+        );
+        let mut logins = Self::default();
+        for Link {
+            provider,
+            subject,
+            player_id,
+        } in links
+        {
+            ensure!(
+                (1..=32).contains(&provider.len())
+                    && provider
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                    && (1..=128).contains(&subject.len())
+                    && subject.bytes().all(|b| b.is_ascii_graphic())
+                    && active(&player_id)
+                    && logins
+                        .identities
+                        .insert(Identity { provider, subject }, player_id)
+                        .is_none(),
+                "Invalid or duplicate login mapping"
+            );
+        }
+        Ok(logins)
+    }
+
+    pub fn issue(&mut self, identity: &Identity, now: u64) -> Result<Value, Status> {
+        let player = self.identities.get(identity).ok_or(Status::NOT_FOUND)?;
+        // One outstanding code per configured player, bounded by the account table.
+        self.pending
+            .retain(|_, (id, expiry)| now < *expiry && id != player);
+        let [a, b]: [u128; 2] = rand::random();
+        let code = format!("{a:032x}{b:032x}");
+        let expiry = now + LIFETIME;
+        self.pending.insert(key(&code), (player.clone(), expiry));
+        Ok(json!({"loginCode":code,"expiresAt":expiry}))
+    }
+
+    pub fn claim(&mut self, code: &str, now: u64) -> Result<String, Status> {
+        let (player, expiry) = self
+            .pending
+            .remove(&key(code))
+            .ok_or(Status::UNAUTHORIZED)?;
+        if now >= expiry {
+            return Err(Status::UNAUTHORIZED);
+        }
+        Ok(player)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn provider_subject_is_unique_and_codes_expire_at_the_deadline() {
+        let row = r#"{"provider":"play","subject":"01","playerId":"a"}"#;
+        let config = format!("[{row}]");
+        assert!(Logins::configured(&config, |_| false).is_err());
+        assert!(Logins::configured(&format!("[{row},{row}]"), |_| true).is_err());
+        let mut logins = Logins::configured(&config, |id| id == "a").unwrap();
+        let identity = Identity {
+            provider: "play".into(),
+            subject: "01".into(),
+        };
+        let issued = logins.issue(&identity, 100).unwrap();
+        assert_eq!(issued["expiresAt"], 160);
+        let code = issued["loginCode"].as_str().unwrap();
+        assert_eq!(logins.claim(code, 160), Err(Status::UNAUTHORIZED));
+        assert_eq!(logins.claim(code, 159), Err(Status::UNAUTHORIZED));
+    }
+}

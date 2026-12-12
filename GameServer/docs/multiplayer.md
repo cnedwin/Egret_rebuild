@@ -2,7 +2,7 @@
 
 English | [简体中文](multiplayer.zh-CN.md)
 
-Use the buzzer template for a 12-seat party or a 5v5 match. Dribble and Firefly Relay keep their original rosters. To try a party locally, put the [EGS executable](../README.md) on PATH and run these commands in a fresh directory.
+Use the buzzer template for a 12-seat party or a 5v5 match. Dribble and Firefly Relay keep their original rosters. To try a party locally, put the [EGS executable](../README.md) on PATH and run these commands from the repository root. Choose an unused name for the new `quiz` directory.
 
 ~~~sh
 egs new quiz --template buzzer --players 12 --min-players 8

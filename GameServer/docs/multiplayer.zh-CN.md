@@ -2,7 +2,7 @@
 
 [English](multiplayer.md) | 简体中文
 
-抢答模板支持 12 人派对和 5v5 对战。协作运球和《萤火接力》保留原席位。在本地试运行派对时，先把 [EGS 可执行文件](../README.zh-CN.md)加入 PATH，再到空目录运行以下命令。
+抢答模板支持 12 人派对和 5v5 对战。协作运球和《萤火接力》保留原席位。在本地试运行派对时，先把 [EGS 可执行文件](../README.zh-CN.md)加入 PATH，再从仓库根目录运行以下命令。为新工程 `quiz` 选择未使用的目录名。
 
 ~~~sh
 egs new quiz --template buzzer --players 12 --min-players 8

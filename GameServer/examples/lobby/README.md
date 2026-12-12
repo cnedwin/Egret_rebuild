@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 This standalone Rust example adds identity, invitations and matchmaking beside [EGS](../../README.md). A game can keep its own account system. The lobby decides who owns each seat. EGS still authenticates socket admission and commits match actions. The default path needs no database. The optional save store reuses the existing PostgreSQL driver.
 
+See [player services](../../docs/player-services.md) for login through a trusted provider, whole-party matching, friends, guilds, messages, notifications, seasonal leaderboards and tournaments. The server and SDK share one session per player in this process.
+
 ## Run the complete example
 
 From `GameServer/`, use the [server prerequisites](../../README.md). The integration tests start an EGS service and a separate lobby on ephemeral loopback ports, generate disposable identities, play through the public GameClient and stop the processes. The example reuses the optional HTTP client enabled by `model-http`. It never calls a model.

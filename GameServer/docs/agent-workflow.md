@@ -19,7 +19,8 @@ id="$(node -p "require(process.argv[1]).sourceId" "$lab/plan.json")"
 ~~~
 
 - Each editable copy includes [project instructions](../authoring/AGENTS.md) under both `AGENTS.md` and `CLAUDE.md`. Deployment packages exclude them. Run the command arrays from `inspect` in the project directory. Read `publicContract` for legal actions and `egret` for client methods.
-- `plan` accepts the four parameters of the active quiz or Firefly Relay template exposed by `inspect`. Check `diff`, `check` and `warnings` before writing. `BOT_ANSWER_WINDOW_TOO_SHORT` means the normal 100 ms clock leaves too few steps to buzz and answer. Increase the question duration or reduce the delay. Dribble and extended manifests keep manual editing.
+- Read `egret.services` to discover the optional [player services](player-services.md). Use the declared client methods, keep `serverOnly` on a trusted backend and check the lobby configuration before testing.
+- `plan` accepts the parameters of the active quiz or Firefly Relay template exposed by `inspect`. Check `diff`, `check` and `warnings` before writing. `BOT_ANSWER_WINDOW_TOO_SHORT` means the normal 100 ms clock leaves too few steps to buzz and answer. Increase the question duration or reduce the delay. Dribble and extended manifests keep manual editing.
 - `fork` rechecks the game, seed, settings and rules against `sourceId`, reruns the checks and writes only to a fresh directory. A stale ID requires a new plan. Client assets are outside this identity. Preserve custom files separately. The copy includes only the template files and fresh instructions.
 
 ## Generate Firefly Relay

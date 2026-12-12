@@ -32,7 +32,12 @@ test('the CLI source kit carries exact committed sources and does not replace ar
     'GameServer/examples/lobby/saves/devices.rs', 'GameServer/tests/devices.test.mjs',
     'GameServer/docs/multiplayer.md', 'GameServer/docs/multiplayer.zh-CN.md',
     'GameServer/tests/multiplayer.test.mjs', 'GameServer/tests/lobby-multi.test.mjs',
-    'GameServer/src/layout.rs', 'GameServer/src/seats.rs', 'GameServer/src/gateway/layouts.rs',
+    'GameServer/docs/player-services.md', 'GameServer/docs/player-services.zh-CN.md',
+    'GameServer/examples/lobby/parties.rs', 'GameServer/examples/lobby/identity.rs',
+    'GameServer/examples/lobby/saves/social.rs', 'GameServer/examples/lobby/saves/ranks.rs',
+    'GameServer/tests/lobby-fixture.mjs', 'GameServer/tests/identity.test.mjs',
+    'GameServer/tests/social.test.mjs', 'GameServer/tests/parties.test.mjs', 'GameServer/tests/ranks.test.mjs',
+    'GameServer/src/services.rs', 'GameServer/src/layout.rs', 'GameServer/src/seats.rs', 'GameServer/src/gateway/layouts.rs',
     'GameServer/src/main.rs', 'GameServer/release/kit.mjs', 'GameServer/release/study.mjs',
     'GameServer/rules/agents/firefly.ts', 'GameServer/storage/schema.sql', 'GameServer/deploy/compose.yaml',
     'LICENSE', 'NOTICE', 'Wing/vendor/egret2d/egret2d.mjs', 'third-party/robust-predicates-3.0.3.LICENSE']) {

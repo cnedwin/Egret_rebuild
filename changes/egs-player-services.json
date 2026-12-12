@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "en": {
+    "title": "Add EGS player services and SDK discovery",
+    "body": "Exchange trusted login codes, match full parties and use friends, guilds, chat, notifications, seasonal leaderboards and tournaments in the optional Rust lobby. Egret clients and Wing share the player API. The lobby reuses existing dependencies."
+  },
+  "zh": {
+    "title": "在 EGS 中接入玩家服务与 SDK 接口发现",
+    "body": "可选 Rust 大厅支持兑换可信后端签发的登录码、整队匹配、好友、公会、聊天、通知、赛季榜和锦标赛。白鹭客户端与 Wing 共用玩家接口，大厅复用现有依赖。"
+  }
+}

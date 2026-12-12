@@ -25,6 +25,12 @@ pub struct Lease {
     pub refusals: Value,
 }
 
+pub struct Allocation {
+    pub layout: crate::seats::Layout,
+    pub build_hash: String,
+    pub owner: Option<String>,
+}
+
 pub struct Cluster {
     node: String,
     config: Config,
@@ -90,13 +96,21 @@ impl Cluster {
         .context("room storage timed out")?
     }
 
-    // The first allocator wins even when two nodes create the same room.
-    // Layout and build are committed together before any invitations leave.
     pub async fn layout(
         &self,
         room: &str,
         create: Option<(&str, crate::seats::Layout)>,
     ) -> Result<Option<crate::seats::Layout>> {
+        Ok(self.allocation(room, create).await?.map(|row| row.layout))
+    }
+
+    // The first allocator wins even when two nodes create the same room.
+    // Read its settings identity and live owner in the same snapshot as its layout.
+    pub async fn allocation(
+        &self,
+        room: &str,
+        create: Option<(&str, crate::seats::Layout)>,
+    ) -> Result<Option<Allocation>> {
         self.run(async |client| {
             let tx = client.transaction().await?;
             if let Some((build, layout)) = create {
@@ -114,19 +128,30 @@ impl Cluster {
                     )
                     .await?;
                     tx.commit().await?;
-                    return Ok(Some(layout));
+                    return Ok(Some(Allocation {
+                        layout,
+                        build_hash: build.to_owned(),
+                        owner: None,
+                    }));
                 }
             }
             let row = tx
                 .query_opt(
-                    "SELECT layout FROM egs_room_layouts WHERE room_id=$1",
+                    "SELECT layout, build_hash,
+                            CASE WHEN lease_until > clock_timestamp() THEN owner END
+                     FROM egs_room_layouts JOIN egs_rooms USING (room_id) WHERE room_id=$1",
                     &[&room],
                 )
                 .await?;
             tx.commit().await?;
             row.map(|r| {
-                serde_json::from_value::<crate::seats::Layout>(r.try_get::<_, Value>(0)?)?
-                    .validate()
+                let layout =
+                    serde_json::from_value::<crate::seats::Layout>(r.try_get::<_, Value>(0)?)?;
+                Ok(Allocation {
+                    layout: layout.validate()?,
+                    build_hash: r.try_get(1)?,
+                    owner: r.try_get(2)?,
+                })
             })
             .transpose()
         })
