@@ -18,6 +18,8 @@ Use the unchanged `source.tar.gz` and trusted `kit.json` emitted by [kit.mjs](ki
 
 Start at the root of the clean, full Git checkout matching the kit commit, with the locked TypeScript compiler installed. Set `STUDY` to the absolute private directory containing `kit.json` and `source.tar.gz`. Rebuild the model-enabled debug CLI here and reset `EGS_BIN` even if you already built a release CLI. The [local model driver](../tests/author-local.mjs) passes the output path and the installed model digest to its test process. Use the dedicated model service port.
 
+Finish any Wing MCP session using this binary before rebuilding it. On macOS a second Cargo build replaced the file even though its SHA-256 stayed the same. Wing rejected the next preview with `EGS_INVALID_PATH`. Starting a fresh session after the build restored the preview. For parallel runs, give each process its own stable copy of the CLI.
+
 ~~~sh
 set -eu
 unset CARGO_TARGET_DIR

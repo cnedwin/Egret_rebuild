@@ -18,6 +18,8 @@
 
 从与打包提交一致的干净、完整 Git 工作区根目录开始，先安装锁定版本的 TypeScript 编译器。将 `STUDY` 设为存放 `kit.json` 和 `source.tar.gz` 的私有目录绝对路径。即使已构建发布版 CLI，也要在此重新构建启用模型的调试版并重设 `EGS_BIN`。[本机模型驱动](../tests/author-local.mjs)将输出目录和本机模型摘要传给测试进程。请使用专用模型服务端口。
 
+重新构建前，先结束正在使用该文件的 Wing MCP 会话。在 macOS 实测中，第二次 Cargo 构建替换了可执行文件，SHA-256 保持不变。Wing 在下一次预览时返回 `EGS_INVALID_PATH`。构建完成后新建会话，预览恢复正常。并行运行时，请让各进程分别使用独立、固定的 CLI 副本。
+
 ~~~sh
 set -eu
 unset CARGO_TARGET_DIR
