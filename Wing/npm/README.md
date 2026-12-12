@@ -7,7 +7,7 @@ Use Node.js 26.7.0 with npm. From a project folder, install one distribution. Bo
 **Public npm**
 
 ```sh
-npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
+npm install @egret/wing
 ```
 
 **GitHub Packages**
@@ -15,7 +15,7 @@ npm install --save-exact @egret/wing@1.0.3 --registry=https://registry.npmjs.org
 Set `@cnedwin:registry=https://npm.pkg.github.com` in the consumer project's `.npmrc`. Use an account or workflow with read access to the package.
 
 ```sh
-npm install --save-exact @cnedwin/egret-wing@1.0.3
+npm install @cnedwin/egret-wing
 ```
 
 Keep npm's optional dependencies enabled so esbuild and TypeScript install the binaries for your system. Wing uses the installed Node runtime. Start the studio and open the local URL it prints.

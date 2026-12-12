@@ -7,11 +7,35 @@ on:
     tags: ['wing-v*']
     paths: ['Wing/**', '.github/workflows/wing.yml']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable Wing tag for registry recovery (leave empty for normal checks)
+        type: string
+      source_commit:
+        description: Full source SHA of the existing tag for registry recovery
+        type: string
 permissions:
   contents: read
+concurrency:
+  group: wing-${{ (github.ref_type == 'tag' || inputs.tag) && 'stable-release' || github.run_id }}
+  queue: max
 jobs:
+  validate-recovery:
+    if: github.event_name == 'workflow_dispatch' && (inputs.tag || inputs.source_commit)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require an existing stable tag and full commit for recovery from main
+        env:
+          TAG: ${{ inputs.tag }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TAG" =~ ^wing-v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ && "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+
   test:
-    if: github.ref_type != 'tag'
+    if: github.ref_type != 'tag' && !inputs.tag && !inputs.source_commit
     name: Wing tests (${{ matrix.os }}, part ${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
@@ -53,12 +77,15 @@ jobs:
       - run: node scripts/test-shard.mjs ${{ matrix.part }}/4
 
   windows-installer:
-    if: github.ref_type != 'tag' || github.repository == 'cnedwin/Egret_rebuild'
+    if: (github.ref_type != 'tag' || github.repository == 'cnedwin/Egret_rebuild') && !inputs.tag && !inputs.source_commit
     name: Wing Windows x64 installer
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      sha256: ${{ steps.installer.outputs.sha256 }}
+      existing: ${{ steps.installer.outputs.existing }}
     defaults:
       run:
         shell: pwsh
@@ -79,7 +106,7 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           "WING_VERSION=$version" >> $env:GITHUB_ENV
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            if ($env:GITHUB_REF_NAME -ne "wing-v$version") { throw "Wing tag does not match package version $version" }
+            if ($version -cnotmatch '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$' -or $env:GITHUB_REF_NAME -cne "wing-v$version") { throw "Wing tag does not match package version $version" }
             git merge-base --is-ancestor HEAD origin/main
             if ($LASTEXITCODE) { throw 'Wing release source must be on main' }
             $env:WING_VERSION = $version
@@ -106,9 +133,10 @@ jobs:
           $process = Start-Process -FilePath $env:WING_SETUP -ArgumentList '--silent', "--dir=`"$install`"" -PassThru -Wait
           if ($process.ExitCode) { throw "Wing setup failed ($($process.ExitCode))" }
           $env:WING_INSTALLED = $install
+          $env:WING_ENGINE_VERSION = (Get-Content vendor/studio-engine.json -Raw | ConvertFrom-Json).version
           node --input-type=module -e "import { verifyInstalledTemplates } from './scripts/build-desktop.mjs'; console.log(verifyInstalledTemplates(process.env.WING_INSTALLED, process.env.WING_SETUP), 'installed files verified')"
           if ($LASTEXITCODE) { throw 'Installed Wing templates or installer size differ' }
-          node --input-type=module -e "import { verifyDesktopEngine } from './scripts/verify-desktop-engine.mjs'; console.log(verifyDesktopEngine(process.env.WING_INSTALLED, '7.2.2', true))"
+          node --input-type=module -e "import { verifyDesktopEngine } from './scripts/verify-desktop-engine.mjs'; console.log(verifyDesktopEngine(process.env.WING_INSTALLED, process.env.WING_ENGINE_VERSION, true))"
           if ($LASTEXITCODE) { throw 'Installed engine files differ from the Studio build' }
           $env:EGRET_WING_HOME = Join-Path $env:RUNNER_TEMP 'wing-acceptance-home'
           $check = @'
@@ -125,7 +153,7 @@ jobs:
             assert.equal(process.version, 'v' + manifest.engines.node);
             assert.equal(process.arch, 'x64');
             assert.ok(fs.statSync('EgretWing.exe').size > 0);
-            const engineVersion = '7.2.2';
+            const engineVersion = process.env.WING_ENGINE_VERSION;
             assert.equal(builtinEngineVersion(), engineVersion);
             for (const mode of ['2d', '3d']) {
               const vendor = JSON.parse(fs.readFileSync('vendor/egret' + mode + '/package.json', 'utf8'));
@@ -225,51 +253,165 @@ jobs:
           } finally {
             Pop-Location
           }
-      - name: Publish the verified Wing release
-        if: github.ref_type == 'tag' && github.repository == 'cnedwin/Egret_rebuild'
+      - name: Record the installed tag binary
+        id: installer
+        if: github.ref_type == 'tag'
+        run: |
+          $name = Split-Path $env:WING_SETUP -Leaf
+          if ($name -cne "EgretWing-Setup-$env:WING_VERSION-x64.exe") { throw 'Unexpected installer name' }
+          $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "existing=$env:WING_EXISTING_RELEASE" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.ref_type == 'tag' && steps.installer.outputs.existing != 'true'
+        with:
+          name: wing-verified-installer
+          path: ${{ env.WING_SETUP }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+
+  github-release:
+    name: Publish the verified Windows installer
+    needs: windows-installer
+    if: github.repository == 'cnedwin/Egret_rebuild' && github.ref_type == 'tag' && startsWith(github.ref_name, 'wing-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.windows-installer.outputs.existing != 'true'
+        with:
+          name: wing-verified-installer
+          path: ${{ runner.temp }}/release
+      - name: Verify the tag and publish or confirm the exact release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.windows-installer.outputs.sha256 }}
+          EXISTING: ${{ needs.windows-installer.outputs.existing }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          $repo = $env:GITHUB_REPOSITORY
-          $commit = git rev-parse HEAD
-          $tagged = gh api "repos/$repo/commits/$tag" --jq .sha
-          if ($LASTEXITCODE -or $tagged -ne $commit) { throw 'Wing release tag identity differs from the installed source' }
-          $setupName = Split-Path $env:WING_SETUP -Leaf
-          $checksum = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
-          if ($env:WING_EXISTING_RELEASE -eq 'true') {
-            Write-Output "Published installer for $tag passed installation and export acceptance"
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#wing-v}"
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ && "$version" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          exe="EgretWing-Setup-$version-x64.exe"
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          printf '%s  %s\n' "$EXPECTED" "$exe" > SHA256SUMS.txt
+          status=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o release.json -w "%{http_code}" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          if [[ "$status" == 200 ]]; then
+            jq -e --arg t "$tag" --arg e "$exe" --arg h "sha256:$EXPECTED" '
+              .tag_name == $t and .draft == false and .prerelease == false and
+              any(.assets[]; .name == $e and .state == "uploaded" and .digest == $h)' release.json
+            mkdir published
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir published
+            test "$(tr -d '\r' <published/SHA256SUMS.txt)" = "$(cat SHA256SUMS.txt)"
             exit 0
-          }
-          $hash = (Get-FileHash $env:WING_SETUP -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $setupName" | Set-Content -Encoding ascii $checksum
-          @'
-          ## Egret Wing 1.0.3
+          fi
+          test "$status" = 404
+          test "$EXISTING" != true
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<EOF
+          ## Egret Wing $version
 
-          Wing 1.0.3 ships Egret Engine 7.2.2 with all 12 offline templates. Restoring a project snapshot recovers its TypeScript modules, and multiple actors using the same 2D art slot follow changes to that slot.
+          Download the Windows x64 installer and verify it with \`SHA256SUMS.txt\`. Once npm verification passes, install this release with \`npm install @egret/wing@$version\`. [Setup and requirements](https://github.com/$GITHUB_REPOSITORY/blob/$tag/Wing/README.md)
 
-          On Windows x64, download `EgretWing-Setup-1.0.3-x64.exe` and verify its SHA-256 against `SHA256SUMS.txt`. The installer includes Node.js and is unsigned. On macOS, open the tagged source with Node.js 26.7.0 and run `npm ci --ignore-scripts` and `npm start` in `Wing`.
+          ## 白鹭创作工具 Egret Wing $version
 
-          [Wing setup](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.3/Wing/README.md)
-
-          ## 白鹭创作工具 Egret Wing 1.0.3
-
-          Wing 1.0.3 为 12 款离线模板内置白鹭引擎 7.2.2。恢复工程快照时会还原其中的 TypeScript 模块，同一个 2D 素材槽位的多个角色也会一起响应换图。
-
-          Windows x64 用户下载 `EgretWing-Setup-1.0.3-x64.exe`，用 `SHA256SUMS.txt` 核对 SHA-256。安装包内置 Node.js，尚未签名。macOS 用户使用 Node.js 26.7.0，在标签源码的 `Wing` 目录依次运行 `npm ci --ignore-scripts` 和 `npm start`。
-
-          [Wing 使用说明](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.0.3/Wing/README.zh-CN.md)
-          '@ | gh release create $tag $env:WING_SETUP $checksum --repo $repo --verify-tag --latest=false --title "Egret Wing $env:WING_VERSION" --notes-file -
-          if ($LASTEXITCODE) { throw 'Wing GitHub release publication failed' }
+          下载 Windows x64 安装包后，用 \`SHA256SUMS.txt\` 核对文件。公共 npm 验收通过后，可运行 \`npm install @egret/wing@$version\` 安装本版。[安装与环境要求](https://github.com/$GITHUB_REPOSITORY/blob/$tag/Wing/README.zh-CN.md)
+          EOF
+          gh release create "$tag" "$exe" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "Egret Wing $version" --notes-file notes.md
 
   github-package:
     name: Wing registry packages
-    needs: windows-installer
-    if: github.repository == 'cnedwin/Egret_rebuild' && github.ref_type == 'tag' && startsWith(github.ref_name, 'wing-v')
+    needs: [github-release, validate-recovery]
+    if: >-
+      !cancelled() && github.repository == 'cnedwin/Egret_rebuild' &&
+      ((github.ref_type == 'tag' && startsWith(github.ref_name, 'wing-v') && needs.github-release.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.validate-recovery.result == 'success'))
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/wing-packages.yml
     with:
-      tag: ${{ github.ref_name }}
-      source_commit: ${{ github.sha }}
+      tag: ${{ inputs.tag || github.ref_name }}
+      source_commit: ${{ inputs.source_commit || github.sha }}
+
+  publish-npm:
+    name: Publish the verified Wing archive to public npm
+    needs: github-package
+    if: ${{ !cancelled() && needs.github-package.result == 'success' && github.repository == 'cnedwin/Egret_rebuild' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wing-registry-archives
+          path: ${{ runner.temp }}/wing-packages
+      - name: Check archive identity and the existing public version
+        id: plan
+        run: node Wing/scripts/public-registry.mjs plan "$RUNNER_TEMP/wing-packages" "$TAG" "$SOURCE_COMMIT"
+      - name: Publish the tested tarball using GitHub's OIDC identity
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/tags/$TAG" || "$GITHUB_SHA" != "$SOURCE_COMMIT" ]]; then
+            echo "Publish a missing npm version from its exact release tag so provenance identifies the source." >&2
+            exit 1
+          fi
+          npm publish "$RUNNER_TEMP/wing-packages/egret-wing-${TAG#wing-v}.tgz" --registry=https://registry.npmjs.org --access=public --tag=latest --provenance --ignore-scripts
+
+  verify-public-npm:
+    name: Install the default npm version and start Wing
+    needs: publish-npm
+    if: ${{ !cancelled() && needs.publish-npm.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+      REGISTRY: https://registry.npmjs.org
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.7.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wing-registry-archives
+          path: ${{ runner.temp }}/wing-packages
+      - name: Wait for the public default version and its tarball
+        run: node Wing/scripts/public-registry.mjs wait "$RUNNER_TEMP/wing-packages" "$TAG" "$SOURCE_COMMIT"
+      - name: Install by name in an empty project and start its own CLI
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+          NPM_CONFIG_CACHE: ${{ runner.temp }}/public-cache
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/public-consumer"
+          receipt="$RUNNER_TEMP/wing-packages/wing-packages.json"
+          mkdir "$dest"
+          cd "$dest"
+          npm init -y >/dev/null
+          npm install @egret/wing --registry="$REGISTRY" --no-audit --no-fund --prefer-online
+          integrity=$(jq -er '.packages[] | select(.name == "@egret/wing").integrity' "$receipt")
+          node "$GITHUB_WORKSPACE/Wing/scripts/check-registry-install.mjs" "$dest" '@egret/wing' "${TAG#wing-v}" "$(jq -er .payloadSha256 "$receipt")" "$integrity" "$REGISTRY"
+          printf 'Public npm default install and running Wing verified: %s from %s (%s).\n' "$TAG" "$SOURCE_COMMIT" "$integrity" >> "$GITHUB_STEP_SUMMARY"
