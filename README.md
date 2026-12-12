@@ -3,77 +3,87 @@
 English · [简体中文](README.zh-CN.md)
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Wing/public/brand/png/egret7-horizontal-en-reverse.png">
-    <img src="Wing/public/brand/png/egret7-horizontal-en.png" width="360" alt="Egret Engine">
-  </picture>
+  <a href="Wing/public/brand/png/egret7-horizontal-en.png#gh-light-mode-only"><img src="Wing/public/brand/png/egret7-horizontal-en.png" width="420" alt="Egret Engine 7"></a>
+  <a href="Wing/public/brand/png/egret7-horizontal-en-reverse.png#gh-dark-mode-only"><img src="Wing/public/brand/png/egret7-horizontal-en-reverse.png" width="420" alt="Egret Engine 7"></a>
 </p>
 
-**Build 2D and 3D games in TypeScript.** Egret combines animated characters, interactive UI and real-time 3D in the browser with WebGPU and WebGL2. Start from a playable template in Wing, write code directly, or work with a coding agent.
+**Egret is an open-source TypeScript engine for 2D and 3D games.** Combine skeletal animation, interactive 2D interfaces and real-time 3D scenes in the browser with WebGPU or WebGL2. Start with a playable template in Wing or write your own game in code.
 
-**[Play the games](https://cnedwin.github.io/PortedGamesEgret/)** · [Get started](#get-started) · [Egret Wing](Wing/README.md) · [Native packaging](#egret-runtime-sdk-rsdk) · [Documentation](DOCUMENTATION.md) · [Website](https://www.egret.com/english/)
+**[Play the games](https://cnedwin.github.io/PortedGamesEgret/)** · [Game source code](https://github.com/cnedwin/PortedGamesEgret) · [Get started](#get-started) · [Native builds](#egret-runtime-sdk-rsdk) · [Docs](DOCUMENTATION.md) · [Releases](#releases-and-changelog) · [Website](https://www.egret.com/english/)
 
 ## Get started
 
-**Start with a game.** [Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/EgretWing-Setup-1.0.5-x64.exe) or [run Wing from source](Wing/README.md). The installer is unsigned. Check its [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/SHA256SUMS.txt) before running it. Pick one of 12 templates, make your own copy and change a rule while you play. Explore [the games behind the showcase](https://github.com/cnedwin/PortedGamesEgret) for larger projects. Wing is also available on [npm](https://www.npmjs.com/package/@egret/wing) and [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/pkgs/npm/egret-wing).
+### Play a template in Egret Wing
 
-**Start with code.** Download and extract the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip). With Node.js 26.7.0, run these commands in the extracted directory.
+[Download Wing for Windows x64](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/EgretWing-Setup-1.0.5-x64.exe) and check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/SHA256SUMS.txt) before running the unsigned installer. To use npm, run these commands in an empty folder with Node.js 26.7.0, then open the local URL Wing prints.
+
+```sh
+npm install --ignore-scripts @egret/wing
+npx --no-install egret-wing --no-open
+```
+
+Pick one of 12 games and play a round. Open **Chat → Gameplay genes** (对话 → 玩法基因), choose **Try on a copy** (在副本试做) and let a configured coding agent change one rule. Switch between the two versions to decide which plays better. [Wing guide](Wing/README.md) · [Gameplay genes](Wing/docs/GAMEPLAY-GENES.md) · [Packages and MCP setup](Wing/npm/README.md)
+
+### Start with code
+
+Download and unzip the [editable starter](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip). With Node.js 26.7.0, run the following in the folder containing `package.json`.
 
 ```sh
 npm install
 npm start
 ```
 
-Open [localhost:8000](http://127.0.0.1:8000) and click the gold square. Change `STEP` from 32 to 64 in `main.mjs` and reload to double the distance it moves.
+Open [the game](http://127.0.0.1:8000) and press **Space** or click the gold square. Change `STEP` from `32` to `64` in `main.mjs` and reload. The square now moves twice as far.
 
-**Already have a project?** Install the engine modules with `npm install @egret/engine`. For a [single browser bundle](knowledge-base/en/docs/release-archives.md), choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-browser.zip).
+Already have a project? Run `npm install @egret/engine` for modules. For a single script, choose `@egret/2d` or `@egret/3d`, or [download the browser files and licences](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-browser.zip).
 
 ## Build with Egret
 
-| Goal | Where to start |
+| I want to… | Start here |
 | --- | --- |
-| Build a 2D game | [`play`](knowledge-base/en/docs/play.md) for sprites, drawing, text, input and animation. Browse the [examples](examples/README.md). |
-| Combine 3D and UI | [`play3d`](knowledge-base/en/docs/play3d.md) for World3D scenes with glTF models, lights, shadows and a 2D overlay. |
-| Host a multiplayer game | [Egret Game Server](GameServer/README.md) combines a Rust host, TypeScript rules and a Wing multiplayer preview. |
-| Work with a coding agent | Start with [llms.txt](llms.txt) for API discovery, examples and playable checks. |
-| Export a WeChat or Douyin Mini Game | Follow the [Wing guide](Wing/README.md) to check startup assets, split stages and open the target tools. See the [WeChat host guide](knowledge-base/en/docs/wechat-minigame.md) for platform limits. |
-| Bring over an Egret 5 game | Run [Egret Migrate](tools/egret-migrate/README.md) on a Web 2D project to identify unsupported APIs before converting. |
+| Make a 2D game | [`play`](knowledge-base/en/docs/play.md) sets up the canvas and game loop. Try input, collisions and sound in the [examples](examples/README.md). |
+| Combine 3D and UI | Use [`play3d`](knowledge-base/en/docs/play3d.md) for a playable scene. Explore [World3D](knowledge-base/en/docs/world3d.md) for glTF models, lighting and shadows. |
+| Work with a coding agent | Point it to [llms.txt](llms.txt) and the [first playable interaction](guide/cards/game/first-playable-world.txt). Ask it to show what changes when the player acts. |
+| Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
+| Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
+| Build a native mobile app | Start with the [Egret Runtime SDK](#egret-runtime-sdk-rsdk) for Android, iOS or HarmonyOS. |
+| Migrate an Egret 5 game | Use [Egret Migrate](tools/egret-migrate/README.md) to inspect a Web 2D project, review unsupported APIs and compare the converted game with the original. |
 
 ## Egret Runtime SDK (RSDK)
 
-[Prepare a portable game entry](knowledge-base/en/docs/native-portable-project.md) to share game logic and assets across native builds. The [RSDK build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md) provides separate kits for Android, iOS and HarmonyOS. Each platform needs its own build tools and signing credentials.
+Start with the **Wind Pennant** example in the [build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md). Each kit includes the game and platform source. Use the target toolchain and your signing credentials to build an [Android APK or AAB](knowledge-base/en/docs/android-project-player.md), an [iOS app](runtime-sdk/ios/README.md) or a [HarmonyOS HAP](runtime-sdk/harmonyos/README.md).
 
-Check [supported features and device results](knowledge-base/en/docs/rsdk-native-full-runtime.md) before choosing a target. Browser-specific APIs and rendering effects can require platform work.
+For an existing game, move shared rules and assets into a [portable game entry](knowledge-base/en/docs/native-portable-project.md). Check [rendering support and device results](knowledge-base/en/docs/rsdk-native-full-runtime.md) for the effects you use, and adapt browser-specific APIs to the target host.
 
 ## Releases and changelog
 
-| Product | Release highlights |
+Each product has its own release cycle. Select a version to get its files.
+
+| Release | Highlights |
 | --- | --- |
-| [Egret Engine 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | Adds touch handoff and replay, region streaming, layered animation, contact shadows and frame diagnostics. |
-| [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | All 12 built-in templates use Engine 7.2.4. Existing projects keep their selected engine. |
-| [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | Retires replaced atlas images safely during native label updates. |
-| [Egret Game Server 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | [Install the CLI and client](GameServer/release/README.md), create a game and run two matches. |
-| [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | Project inspection and migration reports for Egret 5 Web 2D games. |
+| [Egret Engine 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | Touch handoff and replay, region streaming, layered animation, contact shadows and frame diagnostics. |
+| [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | All 12 templates use Engine 7.2.4. Existing projects keep their selected engine. |
+| [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | Updating native text frees old atlas images while keeping other labels on the page visible. |
+| [Egret Game Server 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
+| [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | A migration CLI, a coding-agent skill and compatibility adapters for supported Egret 5 projects. |
 
-The five products are versioned independently. [Changelog archive](knowledge-base/en/CHANGELOG.md) · [中文更新日志](knowledge-base/Cns/CHANGELOG.md) · [Earlier preview milestones](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)
+[All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
-[Releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Archives and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
+[Changelog](knowledge-base/en/CHANGELOG.md) · [中文更新日志](knowledge-base/Cns/CHANGELOG.md) · [Earlier preview milestones](https://github.com/cnedwin/Egret_rebuild/blob/ab2527359e475f2f24f6758538d925abcce53846/README.md)
 
 ## Contribute
 
-Start with the [contributor guide](CONTRIBUTING.md) and [current capabilities](knowledge-base/en/docs/core-progress.md). Find an [issue](https://github.com/cnedwin/Egret_rebuild/issues) or follow the [project board](https://github.com/users/cnedwin/projects/2).
+Browse [open issues](https://github.com/cnedwin/Egret_rebuild/issues) and the [project board](https://github.com/users/cnedwin/projects/2). The [contributor guide](CONTRIBUTING.md) covers code, examples, device reports and translations.
 
 ### Work on the engine
 
-Clone this repository with Git. Use **Node.js 26.7.0** and **pnpm 11.25.0** from the repository root.
+After installing the [prerequisites](knowledge-base/en/docs/getting-started.md), run these commands in the cloned repository with Node.js 26.7.0 and pnpm 11.25.0.
 
 ```sh
 pnpm setup:dev
 pnpm check:quick
 pnpm example:browser
 ```
-
-Copy the [starter](examples/starter/README.md), browse [examples](examples/README.md), or follow the [contributor setup guide](knowledge-base/en/docs/getting-started.md).
 
 ## A note from Edwin / 创始人寄语
 

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/getting-started.md) | 中文
 
-本仓库是面向复杂 2D 界面、动画及后续轻量 3D 的工程预览。完整 Spine、自动 UI 布局和原生 SDK 尚未完成。
+本页介绍如何从源码构建引擎、运行示例和提交改动。想先做一款游戏，可以[下载可编辑示例](release-archives.md)，或从[首页](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#快速上手)安装 Wing，用模板开始。
 
 ## 准备环境
 
