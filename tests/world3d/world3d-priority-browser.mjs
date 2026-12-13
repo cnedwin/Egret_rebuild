@@ -74,7 +74,8 @@ async function verifyPlayPriority3D(backend) {
     const surface = keep(createStandardMaterial3D());
     surface.reflectionMap = mirror.texture;
     const ground = scene.addChild(new Mesh3D(cube, surface)).setScale(1, 0.01, 1);
-    const reflected = scene.addChild(new Mesh3D(cube, fine)).setPosition(0, 0.75, 0);
+    const shape = keep(createBoxGeometry3D());
+    const reflected = scene.addChild(new Mesh3D(shape, fine)).setPosition(0, 0.75, 0);
     camera.setPosition(0, 3, 6).lookAt(0, 0, 0);
     const snap = async () => {
       const { reflections } = renderer.measureFrame(() => {
@@ -85,6 +86,16 @@ async function verifyPlayPriority3D(backend) {
       return { ...reflections, hash: Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') };
     };
     result.mirrors = [await snap(), await snap()];
+    // Only a vertex stream changes. Its original bounds still contain the narrower box.
+    const position = shape.getAttribute('position');
+    const shapeVersion = shape.version;
+    for (let i = 0; i < position.data.length; i += 3) position.data[i] *= 0.5;
+    position.touch();
+    result.animation = [await snap(), await snap()];
+    for (let i = 0; i < position.data.length; i += 3) position.data[i] *= 2;
+    position.touch();
+    if (shape.version !== shapeVersion) throw Error('Unexpected geometry revision');
+    result.animation.push(await snap());
     reflected.setPosition(1, 0.75, 0);
     result.mirrors.push(await snap());
     scene.overrideMaterial = coarse;
@@ -190,6 +201,10 @@ try {
       assert.deepEqual(result.mirrors.map(m => m.reused), [0, 1, 0, 0, 0, 0]);
       const hashes = result.mirrors.map(m => m.hash);
       assert.equal(hashes[0], hashes[1]);
+      assert.deepEqual(result.animation.map(m => m.rendered), [1, 0, 1]);
+      assert.notEqual(result.animation[0].hash, hashes[1]);
+      assert.equal(result.animation[0].hash, result.animation[1].hash);
+      assert.equal(result.animation[2].hash, hashes[1]);
       assert.notEqual(hashes[1], hashes[2]);
       assert.notEqual(hashes[2], hashes[3]);
       assert.equal(hashes[2], hashes[4]);

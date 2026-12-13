@@ -12,7 +12,7 @@ import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { Material3D, createCustomShader3D, createStandardMaterial3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import { type Object3D, type Scene3D, transformPending3D } from './Object3D.js';
-import { RenderTarget3D, TEXTURE3D_LIMITS } from './Texture3D.js';
+import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS } from './Texture3D.js';
 import { colorFromHex, mat4Multiply, mat4Invert, quatFromRotationMatrix } from './math3D.js';
 
 /** Output and inclusion settings shared by reflection draws and program preparation. */
@@ -90,6 +90,10 @@ function secondaryReceiver(mesh: Mesh3D, camera: Camera3D): boolean {
   return (right - left) * (top - bottom) < 1;
 }
 
+// Only these streams reach an unskinned built-in draw. A game can attach any
+// number of unrelated attributes, so never enumerate them or inspect pixel or vertex data.
+const mirrorStreams = ['position', 'normal', 'uv', 'tangent', 'color', 'uv1'] as const;
+
 // Capture in the ordinary mirror list walk, including the roots of skipped subtrees.
 // A reuse attempt compares only these bounded records. Never search a scene for a receiver.
 class ReflectionGuard3D {
@@ -124,6 +128,12 @@ class ReflectionGuard3D {
     else if (this.values[this.at++] !== value) this.valid = false;
   }
 
+  private color(value: ArrayLike<number>): void {
+    this.check(value[0]);
+    this.check(value[1]);
+    this.check(value[2]);
+  }
+
   observe(node: Object3D): void {
     if (!this.valid) return;
     if (!this.checking) {
@@ -144,9 +154,14 @@ class ReflectionGuard3D {
     if (node === this.scene) {
       const scene = this.scene;
       this.check(scene.background);
+      if (scene.background instanceof CubeTexture3D) {
+        this.check(scene.background.version);
+        this.check(scene.background.isDisposed);
+      } else if (scene.background) this.color(scene.background);
       this.check(scene.backgroundIntensity);
       this.check(scene.environment);
       this.check(scene.environment?.version);
+      this.check(scene.environment?.isDisposed);
       this.check(scene.environmentIntensity);
       if (scene.fog || scene.clippingPlanes.length) this.valid = false;
     }
@@ -156,9 +171,21 @@ class ReflectionGuard3D {
       this.check(node.range);
       this.check(node.angle);
       this.check(node.penumbra);
-      this.check(node.color[0]);
-      this.check(node.color[1]);
-      this.check(node.color[2]);
+      this.color(node.color);
+      if (node.lightType === 'hemisphere') this.color(node.groundColor);
+      if (this.pass.shadows && node.castShadow) {
+        const shadow = node.shadow;
+        this.check(shadow.mapSize);
+        this.check(shadow.bias);
+        this.check(shadow.normalBias);
+        this.check(shadow.near);
+        this.check(shadow.far);
+        this.check(shadow.extent);
+        this.check(shadow.radius);
+        this.check(shadow.cascades);
+        this.check(shadow.cascadeDistance);
+        this.check(shadow.cascadeLambda);
+      }
     }
     if (!(node instanceof Mesh3D)) return;
     const material = node.material,
@@ -176,8 +203,12 @@ class ReflectionGuard3D {
       material.metallicRoughnessMap ||
       material.lightMap ||
       material.occlusionMap ||
+      (material.reflectionMap && node !== this.pass.hidden[0]) ||
       (material.map &&
-        (material.map.hasTransform || 'videoWidth' in material.map.source || 'getContext' in material.map.source)) ||
+        (material.map.hasTransform ||
+          material.map.source instanceof RenderTarget3D ||
+          'videoWidth' in material.map.source ||
+          'getContext' in material.map.source)) ||
       node.isInstanced ||
       node.skeleton ||
       geometry.morphTargets.length ||
@@ -198,26 +229,52 @@ class ReflectionGuard3D {
         this.valid = false;
       this.receiver = true;
     }
+    this.check(node.cullDistance);
+    this.check(node.frustumCulled);
     this.check(geometry);
+    this.check(geometry.topology);
     this.check(geometry.version);
+    // Attribute.touch() changes the stream revision without touching the geometry layout.
+    this.check(geometry.index?.version);
+    for (const name of mirrorStreams) this.check(geometry.getAttribute(name)?.version);
     this.check(geometry.boundsVersion);
     this.check(geometry.isDisposed);
     this.check(material);
     this.check(material.visible);
     this.check(material.version);
     this.check(material.isDisposed);
-    this.check(material.color[0]);
-    this.check(material.color[1]);
-    this.check(material.color[2]);
+    this.color(material.color);
     this.check(material.opacity);
-    this.check(material.roughness);
-    this.check(material.metallic);
+    this.check(material.depthTest);
+    this.check(material.depthWrite);
+    this.check(material.toneMapped);
+    this.check(material.wireframe);
+    this.check(material.polygonOffset?.[0]);
+    this.check(material.polygonOffset?.[1]);
+    if (geometry.topology === 'points') this.check(material.pointSize);
     this.check(material.emissiveIntensity);
-    this.check(material.emissive[0]);
-    this.check(material.emissive[1]);
-    this.check(material.emissive[2]);
+    this.color(material.emissive);
     this.check(material.map);
-    this.check(material.map?.version);
+    if (material.map) {
+      this.check(material.map.version);
+      this.check(material.map.isDisposed);
+    }
+    // Scalar and colour edits take effect without a material revision.
+    if (material.shading === 'standard') {
+      this.check(material.roughness);
+      this.check(material.metallic);
+      this.check(material.environmentIntensity);
+      this.check(material.clearcoat);
+      if (material.clearcoat) this.check(material.clearcoatRoughness);
+      this.check(material.sheen);
+      if (material.sheen) {
+        this.check(material.sheenRoughness);
+        this.color(material.sheenColor);
+      }
+    } else if (material.shading === 'phong') {
+      this.check(material.shininess);
+      this.color(material.specular);
+    } else if (material.shading === 'toon') this.check(material.toonSteps);
   }
 
   stable(): boolean {

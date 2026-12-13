@@ -1032,6 +1032,26 @@ for (const [backend, api] of [
       const override = createStandardMaterial3D();
       try {
         assert.deepEqual([draw(), draw()], [1, 0]);
+        const uv = box.geometry.getAttribute('uv');
+        const geometryVersion = box.geometry.version,
+          materialVersion = material.version;
+        uv.data[0] += 0.125;
+        uv.touch();
+        assert.equal(box.geometry.version, geometryVersion);
+        assert.deepEqual([draw(), draw()], [1, 0], 'a changed attribute expires the static reflection');
+        box.geometry.index.touch();
+        assert.deepEqual([draw(), draw()], [1, 0], 'index updates are independent of layout revisions');
+        material.environmentIntensity = 0.25;
+        assert.equal(material.version, materialVersion);
+        assert.deepEqual([draw(), draw()], [1, 0], 'scalar edits do not need a material touch');
+        material.sheen = 0.5;
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        material.sheenColor[1] = 0.5;
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        scene.background = [0.1, 0.1, 0.1];
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        scene.background[0] = 0.3;
+        assert.deepEqual([draw(), draw()], [1, 0]);
         box.setPosition(0.2, 0, 0);
         assert.deepEqual([draw(), draw()], [1, 0]);
         material.touch();
