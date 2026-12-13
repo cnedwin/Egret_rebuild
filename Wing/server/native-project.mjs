@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+// Compile the selected game, never run its code on the workstation. The native
+// exporter bundles a single engine instance from the selected RSDK source kit.
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parse } from 'acorn';
+import { engineVersionOfDir } from './engine-versions.mjs';
+import { prepareEffects } from './native-effects.mjs';
+import { mobileSettings } from './mobile-project.mjs';
+import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
+import { projectBoot, projectSlots, publicModule, validSegment } from './play-preview.mjs';
+import { slotLevels } from './slot-lod.mjs';
+import { projectUsesSpine } from './spine-runtime.mjs';
+
+const json = value => Buffer.from(JSON.stringify(value) + '\n');
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const portableName = value => value.split('/').every(part => validSegment(part) && /^[a-zA-Z0-9_][\w.-]*$/.test(part));
+
+// Direct imports (music banks, custom mesh data) may be absent from slots.
+// Package media and data files only. No links, editor backups or project code.
+function packagedAssets(root, entries) {
+  const names = new Set();
+  const assets = Object.create(null);
+  const read = (dir, depth) => {
+    const source = path.join(root, dir);
+    const stat = fs.lstatSync(source, { throwIfNoEntry: false });
+    if (!stat) return;
+    if (!stat.isDirectory() || depth > 12) throw new Error('请检查原生资源目录 ' + dir);
+    for (const item of fs
+      .readdirSync(source, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      if (item.name.startsWith('.')) continue;
+      const file = dir + '/' + item.name;
+      if (file.length > 1024 || !validSegment(item.name) || item.isSymbolicLink())
+        throw new Error('不支持链接或无效资源名 ' + file);
+      if (item.isDirectory()) {
+        if (!/^(?:private|node_modules|backups)$/i.test(item.name)) read(file, depth + 1);
+        continue;
+      }
+      const ext = /\.(png|jpg|jpeg|webp|wav|mp3|m4a|aac|ogg|glb|bin|json|atlas|txt|fnt|skel|rgba)$/i.exec(file)?.[0];
+      if (!ext || !item.isFile()) continue;
+      const key = portableName(file) && file.length <= 512 ? file : 'assets/' + sha(file) + ext;
+      if (names.has(key.toLowerCase())) throw new Error('原生资源文件重名 ' + file);
+      names.add(key.toLowerCase());
+      entries[key] = fs.readFileSync(path.join(root, file));
+      assets[file] = key;
+      assets[key] = key;
+    }
+  };
+  read('assets', 0);
+  return assets;
+}
+
+export function validateMetadata(dir) {
+  for (const name of [
+    'wing.project.json',
+    'wing.game.json',
+    'release.json',
+    'tables.json',
+    'tuning.json',
+    'layout.json',
+    'slots.json'
+  ]) {
+    const full = path.join(dir, name);
+    const stat = fs.lstatSync(full, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || !fs.readdirSync(dir).includes(name)))
+      throw new Error('请在工程内使用普通文件 ' + name);
+  }
+}
+
+async function portableBoot(dir, id, version, assets, entries, mode) {
+  const boot = projectBoot(dir, id);
+  const prefix = '/games-live/' + encodeURIComponent(id) + '/';
+  const resolve = value => {
+    if (typeof value !== 'string') return undefined;
+    const raw = value.split(/[?#]/, 1)[0];
+    const name = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw.replace(/^\.\//, '');
+    if (Object.hasOwn(assets, name)) return assets[name];
+    return assets[decodeURIComponent(name)];
+  };
+  for (const slot of projectSlots(dir, id).slots) {
+    if (!slot.id || (!boot.slots[slot.id] && !slot.file)) continue;
+    const file = resolve(boot.slots[slot.id]) ?? resolve(slot.file);
+    if (!file) throw new Error('原生资源必须随包提供，请检查资源槽 ' + slot.id);
+    boot.slots[slot.id] = file;
+  }
+  return {
+    ...boot,
+    assetBase: './',
+    version,
+    layout: JSON.parse(JSON.stringify(boot.layout), (_, value) =>
+      typeof value === 'string' && value.startsWith(prefix) ? (resolve(value) ?? value) : value
+    ),
+    ...(mode === '3d' && (await slotLevels(boot.slots, (_, url) => entries[url])))
+  };
+}
+
+// Native readText is bounded to 256 KiB per request. Preserve large tuning
+// tables and prepared model levels without splitting a UTF-8 character.
+function storeBoot(boot, entries) {
+  const text = JSON.stringify(boot) + '\n';
+  const limit = 256 * 1024;
+  if (Buffer.byteLength(text) <= limit) {
+    entries['wing-boot.json'] = Buffer.from(text);
+    return ['wing-boot.json'];
+  }
+  const names = [];
+  let part = '',
+    bytes = 0;
+  function flush() {
+    const name = 'wing-boot-' + names.length + '.txt';
+    names.push(name);
+    entries[name] = Buffer.from(part);
+    part = '';
+    bytes = 0;
+  }
+  for (const character of text) {
+    const size = Buffer.byteLength(character);
+    if (bytes + size > limit) flush();
+    part += character;
+    bytes += size;
+  }
+  if (bytes) flush();
+  return names;
+}
+
+const portNames =
+  'window, globalThis, document, navigator, localStorage, location, CustomEvent, URL, URLSearchParams, Audio, Image, ImageData, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
+
+// Each open creates a fresh lexical scope. Nothing is installed on the JS VM's
+// global object and all imported game modules share this one Wing controller.
+function launchModule(source, settings, tuningSpec, bootFiles) {
+  const result =
+    [
+      "import {openWingGame} from './wing-session.mjs';",
+      "import {createWingPorts} from './wing-ports.mjs';",
+      ...(tuningSpec ? ["import {startTuning} from './rsdk-tuning-runtime.mjs';"] : []),
+      'async function run({' + portNames + '}) {',
+      source,
+      '}',
+      'export async function openGame(host, options) {',
+      "  let text = '';",
+      '  for (const part of ' + JSON.stringify(bootFiles) + ') text += await host.assets.readText(part,host.signal);',
+      '  const boot = JSON.parse(text);',
+      ...(tuningSpec ? ['  startTuning(host,' + JSON.stringify(tuningSpec) + ',boot.tuning);'] : []),
+      '  const project = ' + JSON.stringify(settings) + ';',
+      '  return openWingGame(host, { ...project, start: async session => run(await createWingPorts(session, boot, project)) }, options);',
+      '}'
+    ].join('\n') + '\n';
+  parse(result, { sourceType: 'module', ecmaVersion: 'latest' });
+  return Buffer.from(result);
+}
+
+export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVersion, rsdkRoot, tuningSpec }, target) {
+  if (!['ios', 'android', 'harmonyos'].includes(target)) throw new Error('未知移动平台');
+  const dir = fs.realpathSync.native(projectDir);
+  const runtime = path.join(rsdkRoot ?? path.resolve(import.meta.dirname, '../..'), 'runtime-sdk/project');
+  const modules = [
+    'wing-profile.mjs',
+    'wing-session.mjs',
+    'wing-assets.mjs',
+    'wing-world.mjs',
+    'wing-vector.mjs',
+    'wing-textures.mjs',
+    'wing-palette.mjs'
+  ];
+  const entries = Object.create(null);
+  for (const file of modules) {
+    const full = path.join(runtime, file);
+    if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile() || !fs.readdirSync(runtime).includes(file))
+      throw new Error('请安装含 Wing 原生运行时的 RSDK 构建套件。缺少 ' + file);
+    entries[file] = fs.readFileSync(full);
+  }
+  validateMetadata(dir);
+  const { wingCapabilities } = await import(pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href);
+  const entry = publicModule(dir, 'src/main.ts') || publicModule(dir, 'game.mjs');
+  if (!entry) throw new Error('原生打包需要 src/main.ts 或 game.mjs 游戏入口。');
+  if (projectUsesSpine(dir)) throw new Error('含 Spine 插件的 Wing 项目请提供原生骨骼入口。');
+  const {
+    id,
+    width,
+    height,
+    mode: declared
+  } = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
+  if (!id || typeof id !== 'string' || ![width, height].every(x => Number.isInteger(x) && x > 0 && x <= 4096))
+    throw new Error('请在工程中提供游戏 ID 和 1 至 4096 的舞台宽高。');
+  const mode = playableProjectIs3d(dir, declared) ? '3d' : '2d';
+  const engineModulePath = path.join(vendorDir, 'egret' + mode, 'egret' + mode + '.mjs');
+  const assets = packagedAssets(dir, entries);
+  const { name, orientation, version } = mobileSettings(dir);
+  const boot = await portableBoot(dir, id, version, assets, entries, mode);
+  const bootFiles = storeBoot(boot, entries);
+  const effects = await prepareEffects(boot.tables);
+  entries[effects.path] = effects.bytes;
+  const assetNames = [...new Set([...Object.values(assets), ...bootFiles, effects.path])].sort();
+  const required = wingCapabilities(mode);
+  const code = await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true });
+  const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
+  entries['project.json'] = json({
+    name,
+    width,
+    height,
+    orientation,
+    entry: 'main.mjs',
+    script: 'main.mjs',
+    portableEntry: 'game.mjs',
+    ...(requiredV8Features.length && { requiredV8Features }),
+    pages: [],
+    assets: assetNames,
+    nativeCapabilities: { required }
+  });
+  entries['game.mjs'] = launchModule(
+    code,
+    { width, height, mode, assets, ranges: effects.ranges },
+    tuningSpec,
+    bootFiles
+  );
+  entries['main.mjs'] = Buffer.from(
+    [
+      "import {installAndroidPortableProject} from '@egret/android-player-portable';",
+      "import {openGame} from './game.mjs';",
+      'installAndroidPortableProject({width:' +
+        width +
+        ',height:' +
+        height +
+        ',openGame:host=>openGame(host,{state:value=>globalThis.EgretNativePlayer.state(JSON.stringify(value))})});',
+      ''
+    ].join('\n')
+  );
+  entries['wing-ports.mjs'] = fs.readFileSync(new URL('./native-ports.mjs', import.meta.url));
+  entries['native-surface.mjs'] = fs.readFileSync(new URL('./native-surface.mjs', import.meta.url));
+  const inventory = Object.keys(entries)
+    .sort()
+    .map(file => [file, entries[file].length, sha(entries[file])]);
+  return {
+    entries,
+    receipt: {
+      schema: 1,
+      target,
+      runtime: 'native',
+      engine: engineVersion || engineVersionOfDir(vendorDir),
+      entry: 'game.mjs',
+      mode,
+      width,
+      height,
+      assets: assetNames.length,
+      effectCues: effects.ranges.length,
+      sha256: sha(json(inventory)),
+      bytes: inventory.reduce((n, row) => n + row[1], 0)
+    }
+  };
+}

@@ -2,15 +2,29 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-用 **发布与测试 → 移动应用** 打包已保存的可信 Wing 游戏。游戏运行在 Android WebView、iOS WKWebView 或鸿蒙 ArkWeb 内，沿用项目选定的本地引擎和独立网页的资源、布局与数值表，3D 游戏会带上 3D 引擎。若选定了下载版引擎，先确保本地可用。离线应用禁用商店跳转和外部请求。依赖服务器的游戏需要另行验证。WebGL、音频、存储、输入法和设备表现仍由系统浏览器能力决定。
+在 **发布与测试 → 移动应用** 选择已保存且可信的游戏。面板和 CLI 默认使用 **原生发行**。Wing 将入口、模块、布局、素材、调参值和数据表打进可移植的 RSDK 工程。iOS 使用 JavaScriptCore 和 Metal，Android 使用 V8 和 OpenGL ES，鸿蒙使用 JSVM 和 OpenGL ES。原生构建失败时会报错停止，不会自动切换到网页容器。
 
-具备 RSDK 便携入口和 `project.json` 的项目可用[原生构建套件](rsdk-developer-preview.md)，或在[完整的引擎检出目录](engine-command-line.md)中用 Wing MCP 工具 `wing_export_project` 选择对应平台。离线应用不会把 DOM 代码转换为 Metal 或 Vulkan。
+依赖浏览器接口的离线游戏可选 **H5 快速打包** 或 `--runtime h5`。导出的 IDE 工程使用 Android WebView、iOS WKWebView 或鸿蒙 ArkWeb 加载本地网页，沿用选定的本地引擎。网页禁用外部请求和商店跳转。请在相应系统浏览器内验证 WebGL、输入、存储和音频。
+
+## 准备原生套件
+
+使用配套引擎源码，或包含 `runtime-sdk/project/wing-session.mjs` 的[原生构建套件](rsdk-developer-preview.md)。解压后先校验，再安装工具。将 `EGRET_RSDK_ROOT` 设为套件根目录的绝对路径，或者放到 `~/.egret-wing/rsdk/<target>` 或 `~/.egret-wing/rsdk`。Wing 所在的完整源码目录优先于后两个位置。显式指定的根目录优先级最高。工程引擎和套件版本需一致。旧版套件可能尚未包含 Wing 适配器。
+
+在该根目录执行一次以下命令。使用 Node 26.7.0、pnpm 11.25.0 和 Rust 1.100.0。按套件说明安装目标平台所需的 Rust 编译目标和 SDK。
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
+```
+
+已有 esbuild 时，可将 `EGRET_RSDK_ESBUILD` 指向模块目录的绝对路径。Android 播放器面向 arm64-v8a，需要 NDK r27c 和指定版本的 V8。iOS 播放器面向 iOS 16.4 或以上，需要 CMake 3.24 或以上，鸿蒙 HAP 需要原生工具链和 DevEco Studio。游戏工程不能选择编译器、签名工具或套件。
 
 ## 安装与构建
 
 1. 在 Windows x64 上选择新目录或已有的 Wing 安装目录。升级前从托盘退出 Wing。安装器在单独目录验证文件，保留上一版安装的同级备份。把游戏放在安装目录外的工作区。在 Windows 上运行 Wing 1.0.6 或更高版本的完整安装器即可获得 Rust 构建助手。旧版通过热更新可以导出工程，但启动器与构建助手不会随之更新。旧版安装目录要在本机构建，可安装 Rust 或运行新版安装器。在 Mac 上使用完整源码和 Node 26.7.0，在 Wing 下执行 `npm ci --ignore-scripts`，双击 `Start-Egret-Wing.command`。必要时将 `EGRET_WING_NODE` 设为 Node 的绝对路径。CLI 或源码版未内置助手时，本机构建需要 PATH 上有 Rust。单独导出工程无需 Rust。
 2. 点 **编辑上架信息**，保存应用标识、名称、版本号和整数构建号。自动生成的 `org.example` 标识仅供开发。更新已发布应用时维持登记的标识和签名身份，并递增构建号。在图标槽放入不透明的 1024 × 1024 PNG 可共用移动应用图标。其他格式请在 IDE 中检查默认图标。网页仍保留游戏原图标。离线单页上限为 128 MiB。
-3. **导出工程** 可直接下载对应 IDE 的 ZIP，包含说明、游戏和页面摘要，无需签名。桌面版还会检查所选格式。根据缺项提示准备环境，点 **重新检测**，再点 **本机构建**。核对操作系统的确认框后继续。构建期间请保持 Wing 运行。网页表单不接收密钥或任意命令，普通浏览器会话不能发起签名构建。
+3. **导出工程** 可下载 ZIP，包含可移植游戏或离线 IDE 工程、说明和内容摘要，无需签名。桌面版还会检查所选格式。根据缺项提示准备环境，点 **重新检测**，再点 **本机构建**。核对操作系统的确认框后继续。构建期间请保持 Wing 运行。网页表单不接收密钥或任意命令，普通浏览器会话不能发起签名构建。
 4. 点 **打开输出目录** 进入 Wing 用户目录下 `packages` 的新文件夹。分发前检查产物及 `wing-build.json`。开发签名通过不代表已获商店许可或已通过真机验收。
 
 ## 工具链和本机签名
@@ -21,7 +35,7 @@
 | iOS | 在 Mac 安装 Xcode，用 `simulator` 生成模拟器应用。 | `ipa` 需要已有的 Apple 开发证书、匹配的团队、描述文件、应用标识及已登记设备。正式分发请用 Xcode Organizer。 |
 | 鸿蒙 | 在 DevEco Studio 打开工程，`hap` 生成未签名测试包。 | `signed-hap` 需要可用的本机签名配置及 SDK 验签工具。 |
 
-启动 Wing 前在本地环境配置工具路径和签名，修改环境变量后重启。密钥和密码不要写入工程、共享命令、截图或日志。也可以导出工程后在 IDE 内签名。构建时下载 SDK 依赖可能需要联网。
+启动 Wing 前在本地环境配置工具路径和签名，修改环境变量后重启。密钥和密码不要写入工程、共享命令、截图或日志。也可导出 H5 工程后在 IDE 内签名。构建时下载 SDK 依赖可能需要联网。
 
 - Android 使用 `JAVA_HOME`、`ANDROID_HOME` 和 `GRADLE_HOME`。正式签名请在私有环境提供密钥库绝对路径 `EGRET_ANDROID_KEYSTORE`、`EGRET_ANDROID_KEY_ALIAS`、`EGRET_ANDROID_STORE_PASSWORD`、`EGRET_ANDROID_KEY_PASSWORD`。
 - Mac 配置 `APPLE_TEAM_ID`。先在 Xcode 设好证书和描述文件。CLI 不会注册设备或创建描述文件。
@@ -42,6 +56,40 @@ egret-wing mobile sync android "./game" --out "./native-android"
 egret-wing mobile build android "./game" --format release-apk --out "./android-42"
 egret-wing mobile build ios "./game" --format ipa --out "./ios-42"
 egret-wing mobile build harmonyos "./game" --format signed-hap --out "./harmony-42"
+egret-wing mobile build ios "./game" --format archive --out "./organizer-42"
+egret-wing mobile build android "./native-android" --format apk --out "./test-apk"
+egret-wing mobile export ios "./game" --runtime h5 --out "./web-ios"
 ```
 
-目标可选 `android`、`ios` 或 `harmonyos`。游戏路径指向含 `wing.project.json` 的目录。`export` 和 `build` 的输出路径要选父目录已存在的新目录。可在 Android Studio 或 DevEco Studio 的外部工具、Xcode Scheme 的预操作中对已导出的工程调用 `sync`，再执行编译。请在 IDE 内使用绝对路径，并给操作授予导出目录的访问权。同步只更新游戏页面与回执。更改应用标识、名称、方向、图标、版本或构建号后，重新导出到新目录，再比对原生工程改动。页面有手改或文件为符号链接时会停止同步。编译前请用 `sync`，在编译时再调用 `build` 可能引起重复构建。
+在已有的父目录下选择新输出目录。可在 Android Studio、DevEco 的外部工具或 Xcode 的预操作中，使用绝对路径对已导出的目录调用 `sync`。原生模式更新 `game/` 和回执，H5 模式更新网页和回执，两者都保留同级 IDE 文件。内容有手工改动或文件为链接时停止同步。更改应用标识、名称、版本、构建号、方向、图标、引擎或调参范围时请重新导出。在上述编译步骤之外调用 `build`。
+
+可信的 RSDK 可移植目录含 `project.json` 时，可以直接调用 `build`，对这类输入可设 `--app-id`、`--version`、`--version-code` 和 `--icon`。Wing 工程请在发布面板保存相应字段。原生 iOS 的 `archive` 需要正式应用标识和不透明的 1024 × 1024 PNG。在 Organizer 中打开生成的开发归档，验证并重新签名分发。Wing 不会上传应用。
+
+使用[完整版《山海·夺天》源码](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai)时，单独检出指定提交。在引擎根目录执行以下命令，在本机适配原游戏流程与资源。游戏版权及发行授权与引擎许可分开核对。
+
+```sh
+node runtime-sdk/examples/shanhai/prepare.mjs ../PortedGamesEgret/Shanhai ../shan-game
+egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
+```
+
+## 发布前验证
+
+逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL、浏览器插件和实时合成配乐需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。可查看原生会话上的 `game.adaptations`，并对照实机画面。
+
+原生构建压缩应用脚本，默认不内嵌源码映射。工程 ZIP 内含可读的构建输入，请妥善保存。用实际玩法、资源、交互和审核备注说明产品价值。Wing 不添加随机代码或针对审核改变行为。核对 [Apple 审核指南](https://developer.apple.com/cn/app-store/review/guidelines/) 中的 2.5.2、4.2、4.3 和 4.7 的单独适用条件。使用原生包不能保证通过审核。
+
+## 可选的数值更新
+
+仅为已发行的游戏设置固定的数值参数，参考 [Firebase Remote Config](https://firebase.google.com/docs/remote-config) 的本地默认值设计，无需引入 Firebase 依赖。Wing 默认不发送调参请求。启用时，在构建前将 `mobile-tuning.json` 放在 `tuning.json` 同级。
+
+```json
+{"url":"https://config.example.org/tidelight.json","keys":["glowWidth"]}
+```
+
+用 HTTPS 为确切的应用和构建号提供完整快照。启用后，Android 构建会从 Maven Central 获取两个经 RSDK 固定摘要校验的网络 JAR，也可通过 `EGRET_ANDROID_MAVEN_REPO` 读取本地仓库。其他两端使用原生网络接口。
+
+```json
+{"appId":"com.example.tidelight","version":"1.0.0","versionCode":42,"revision":3,"values":{"glowWidth":16}}
+```
+
+地址不能带凭据、查询或片段。最多选择 64 个已声明范围和步长的数值字段。响应限 8192 个 ASCII 字节。含未知字段、步长错误、修订号过旧或构建不符时整份丢弃。上次有效快照在下次冷启动时生效。用更高修订号和空 `values` 恢复包内默认值。修改逻辑或功能请发布新版本，不要通过数值开放未经审核的能力。额外的大型资源可另行评估 [Apple 托管资源包](https://developer.apple.com/help/app-store-connect/manage-asset-packs/overview-of-apple-hosted-asset-packs/)。

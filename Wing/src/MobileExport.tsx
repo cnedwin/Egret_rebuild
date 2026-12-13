@@ -17,6 +17,13 @@ const targets = {
   }
 };
 type Target = keyof typeof targets;
+type Runtime = 'native' | 'h5';
+const graphics = { android: 'V8 · OpenGL ES 3', ios: 'JavaScriptCore · Metal', harmonyos: 'JSVM · OpenGL ES 3' };
+function runtimeFormats(target: Target, runtime: Runtime) {
+  const formats: Record<string, string> = { ...targets[target].formats };
+  if (target === 'ios' && runtime === 'native') formats.archive = '商店归档 · Xcode';
+  return formats;
+}
 type Config = {
   name: string;
   appId: string;
@@ -37,7 +44,7 @@ type Result = {
     versionCode: number;
     out: string;
     artifactSha256?: string;
-    signature: 'verified' | 'debug' | 'unsigned' | 'simulator';
+    signature: 'organizer' | 'verified' | 'debug' | 'unsigned' | 'simulator';
   };
 };
 type Check = {
@@ -55,9 +62,18 @@ function edit() {
     drawer.scrollIntoView({ block: 'start' });
   }
 }
-const labels = { verified: '签名验证通过', unsigned: '未签名', debug: '调试签名', simulator: '仅模拟器' };
+const labels = {
+  organizer: '待 Organizer 分发签名',
+  verified: '签名验证通过',
+  unsigned: '未签名',
+  debug: '调试签名',
+  simulator: '仅模拟器'
+};
 
 export function MobileExport({ project, desktop, revision }: { project: string; desktop: boolean; revision: number }) {
+  const [runtime, setRuntime] = useState<Runtime>('native');
+  const native = runtime === 'native';
+  const query = '?runtime=' + runtime;
   const [target, setTarget] = useState<Target>('android');
   const [format, setFormat] = useState('apk');
   const [config, setConfig] = useState<Config>();
@@ -67,6 +83,16 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const [pending, setPending] = useState(false);
   const [copied, copy] = useState<string>();
   const entry = targets[target];
+  const formats = runtimeFormats(target, runtime);
+  function change(newTarget: Target, newRuntime: Runtime) {
+    if (newTarget === target && newRuntime === runtime) return;
+    setRuntime(newRuntime);
+    setTarget(newTarget);
+    setFormat(Object.keys(runtimeFormats(newTarget, newRuntime))[0]);
+    setCheck(undefined);
+    setProblem('');
+    copy(undefined);
+  }
   const cmd =
     (check?.cli?.prefix || 'egret-wing') +
     ' mobile ' +
@@ -75,7 +101,9 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     target +
     ' "." ' +
     (desktop ? '--format ' + format + ' ' : '') +
-    '--out "../' +
+    '--runtime ' +
+    runtime +
+    ' --out "../' +
     target +
     '-' +
     (desktop ? format : 'project') +
@@ -83,7 +111,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     (config?.versionCode || 1) +
     '"';
   const route = '/api/projects/' + encodeURIComponent(project) + '/export/';
-  const task = '/api/desktop/mobile/' + encodeURIComponent(project) + '/' + target + '/' + format;
+  const task = '/api/desktop/mobile/' + encodeURIComponent(project) + '/' + target + '/' + format + query;
   useEffect(() => {
     let active = true;
     let timer: number;
@@ -123,7 +151,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
     try {
       const res =
         kind === 'project'
-          ? await fetch(route + target + '.zip')
+          ? await fetch(route + target + '.zip' + query)
           : kind === 'show'
             ? await fetch('/api/desktop/reveal', {
                 method: 'POST',
@@ -136,7 +164,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
         const link = document.createElement('a');
         const url = URL.createObjectURL(await res.blob());
         link.href = url;
-        link.download = project + '-' + target + '.zip';
+        link.download = project + '-' + target + '-' + runtime + '.zip';
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       } else if (kind === 'build') refresh(n => n + 1);
@@ -149,7 +177,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const job = check?.job?.target === target && check.job.format === format ? check.job : undefined;
   const result = job?.result;
   const needsId =
-    config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
+    config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'archive', 'signed-hap'].includes(format);
   const missing = [...(needsId ? ['请先填写已注册的应用标识。'] : []), ...(check?.missing || [])];
   const ready = !!config && check?.ready && !missing.length && !check.busy;
   return (
@@ -163,15 +191,25 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
               key={id}
               disabled={pending}
               aria-pressed={id === target}
-              onClick={() => {
-                setTarget(id);
-                setFormat(Object.keys(targets[id].formats)[0]);
-              }}
+              onClick={() => change(id, runtime)}
             >
               {targets[id].label}
             </button>
           ))}
         </div>
+      </div>
+      <div className="mobile-row">
+        <div className="mobile-platforms" role="group" aria-label="游戏运行方式">
+          <button type="button" aria-pressed={native} disabled={pending} onClick={() => change(target, 'native')}>
+            原生发行
+          </button>
+          <button type="button" aria-pressed={!native} disabled={pending} onClick={() => change(target, 'h5')}>
+            H5 快速打包
+          </button>
+        </div>
+        <span className="mobile-detail">
+          {native ? 'RSDK · ' + graphics[target] : '离线 ' + entry.loader + ' · ' + entry.ide}
+        </span>
       </div>
       <div className="mobile-row">
         <span className="mobile-detail">
@@ -192,7 +230,11 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <div className="mobile-row">
         <span className="mobile-detail">
-          离线 {entry.loader} · {entry.ide} 工程
+          {native
+            ? target === 'ios' && format === 'archive'
+              ? '归档后请用 Xcode Organizer 验证和分发。'
+              : '使用游戏源码与本地资源。部分光影效果会简化，请在目标设备上核对。'
+            : '游戏在系统网页容器中离线运行。'}
         </span>
         <div className="mobile-actions">
           <button type="button" disabled={!config || pending} onClick={() => act('project')}>
@@ -201,7 +243,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           {desktop && (
             <>
               <select aria-label="构建格式" value={format} disabled={pending} onChange={e => setFormat(e.target.value)}>
-                {Object.entries(entry.formats).map(([key, value]) => (
+                {Object.entries(formats).map(([key, value]) => (
                   <option key={key} value={key}>
                     {value}
                   </option>
@@ -221,7 +263,9 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <div role="status" className="mobile-detail">
         {!desktop
-          ? '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
+          ? native
+            ? '导出 RSDK 游戏工程，在 Wing 桌面版或通过命令行构建。'
+            : '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
           : check?.busy
             ? '正在构建，请留意系统确认窗口。可以关闭面板。'
             : check && !missing.length
@@ -229,7 +273,9 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
               : null}
         {desktop && !!missing.length && (
           <div className="mobile-prereq">
-            <span>{missing[0]} 仍可导出工程。</span>
+            <span>
+              {missing[0]} {native ? '缺少签名时仍可导出工程。没有配套 RSDK 时可选 H5 快速打包。' : '仍可导出工程。'}
+            </span>
             <button className="mobile-link" type="button" onClick={() => refresh(n => n + 1)}>
               重新检测
             </button>
@@ -258,6 +304,11 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       </div>
       <details className="mobile-guide">
         <summary>签名准备与命令行</summary>
+        {native && (
+          <p>
+            使用配套 RSDK，导出包包含 game 目录和构建回执。正式发布请核对图标、隐私政策和真机体验。开发证书仅用于测试。
+          </p>
+        )}
         <p>
           {target === 'android'
             ? '测试可选调试 APK。发布前在 Android Studio 生成或选用原有密钥库，配置路径、别名和本机密码。商店一般使用 AAB。'
@@ -290,8 +341,9 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
         </div>
         <code>{cmd}</code>
         <p>
-          离线包使用系统浏览器内核，不请求外部资源。已编写 RSDK 原生入口的项目可用 egret export 或 Wing 的
-          wing_export_project。
+          {native
+            ? '原生包使用 RSDK。要构建已有的可移植工程，请在 CLI 的 mobile build 命令中指定 project.json 所在目录。'
+            : 'H5 快速打包使用系统浏览器内核，不请求外部资源。'}
         </p>
       </details>
       {(problem || job?.error) && <div role="alert">{problem || job?.error}</div>}

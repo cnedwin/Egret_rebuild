@@ -38,6 +38,11 @@ import { createWorld3DView, PlayWeatherParticles3D } from './World3DView.js';
 import type { World3DView, World3DViewOptions } from './World3DView.js';
 import type { Renderer3D } from './frame3D.js';
 
+// The RSDK session adapter reuses the same controls and pure game helpers. These stay internal.
+export { createPlaySession } from '../play/BrowserPlay.js';
+export { wrapPlayWords, synthesizeSfx } from '../play.js';
+export { createGestures } from '../gestures.js';
+
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new TypeError(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const above = (value: unknown): value is number => finite(value) && value > 0;
@@ -1240,7 +1245,7 @@ export async function createPlay3DSession(
     }
     try {
       // World3DApp is a synchronous Disposable. Its Engine owns the shared asynchronous close result.
-      await app?.engine.dispose();
+      if (app && app.engine !== flatGame?.engine) await app.engine.dispose();
     } catch (cause) {
       failures.push(cause);
     }

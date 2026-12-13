@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/native-effects.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-ports.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-project.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/native-surface.mjs",
+      "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rsdk-build.mjs",
+      "originRole": "First-party Wing desktop and CLI integration with locally installed RSDK toolchains. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rsdk-ios.mjs",
+      "originRole": "First-party Wing desktop and CLI integration with locally installed RSDK toolchains. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rsdk-project.mjs",
+      "originRole": "First-party Wing desktop and CLI integration with locally installed RSDK toolchains. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rsdk-tuning-runtime.mjs",
+      "originRole": "First-party Opt-in numeric overrides tied to the installed app and build, with local bounds and storage. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/rsdk-tuning.mjs",
+      "originRole": "First-party Opt-in numeric overrides tied to the installed app and build, with local bounds and storage. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-rsdk-ios.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-rsdk.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/native-project.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/wing-rsdk-native.json",
+      "originRole": "First-party Bilingual release note for Wing native publishing and optional numeric updates. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/shanhai/materials.mjs",
+      "originRole": "First-party Build adapter for the independently checked PortedGamesEgret Shanhai revision f35ed3d0a020043eade3468389523bcc8cb8e002. Game scripts and assets are external inputs. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/examples/shanhai/prepare.mjs",
+      "originRole": "First-party Build adapter for the independently checked PortedGamesEgret Shanhai revision f35ed3d0a020043eade3468389523bcc8cb8e002. Game scripts and assets are external inputs. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-assets.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-palette.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-palette.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-profile.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-session.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-session.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-textures.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-textures.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-vector.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-world.mjs",
+      "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

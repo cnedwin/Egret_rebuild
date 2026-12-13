@@ -9,7 +9,7 @@ import {workspaceModules} from '../../tools/pack-single-file.mjs';
 import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
-const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
+const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
 if (values['observe-project'] && !values.project) throw Error('A QA checkpoint requires --project');
 if (values.entry && values.project) throw Error('Supply either --entry or --project, not both');
 if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-directory> --out <new-directory>');
@@ -23,6 +23,27 @@ catch(error) { if(error.code!=='ENOENT') throw error; }
 await mkdir(path.dirname(target), {recursive:true});
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-ios-'));
 try {
+  if (values['app-icon']) {
+    const file = values['app-icon'];
+    const stat = await lstat(file);
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) throw Error('Expected a local PNG icon up to 8 MiB');
+    const png = await readFile(file);
+    if (png.length < 33 || png.readUInt32BE(16) !== 1024 || png.readUInt32BE(20) !== 1024)
+      throw Error('Expected a 1024 × 1024 AppIcon PNG');
+    const { PNG } = await import('pngjs');
+    const image = PNG.sync.read(png);
+    for (let i = 3; i < image.data.length; i += 4)
+      if (image.data[i] !== 255) throw Error('The iOS app icon must be opaque');
+    // Even an all-opaque RGBA source must not leave an alpha channel in the marketing icon.
+    const catalog = path.join(stage, 'Assets.xcassets');
+    const icons = path.join(catalog, 'AppIcon.appiconset');
+    const info = { author:'xcode', version:1 };
+    const images = [{ idiom:'universal', platform:'ios', size:'1024x1024', filename:'Icon.png' }];
+    await mkdir(icons, {recursive:true});
+    await writeFile(path.join(catalog, 'Contents.json'), JSON.stringify({info}) + '\n');
+    await writeFile(path.join(icons, 'Contents.json'), JSON.stringify({info, images}) + '\n');
+    await writeFile(path.join(icons, 'Icon.png'), PNG.sync.write(image, {colorType:2}));
+  }
   const esbuild = createRequire(import.meta.url)(path.resolve(values.esbuild));
   if (esbuild.version !== '0.28.2') throw Error('Prepare requires esbuild 0.28.2.');
   const modules = workspaceModules(root);

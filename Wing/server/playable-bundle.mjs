@@ -77,7 +77,7 @@ function namesWingPlay3d(code) {
 /** Older modular projects may omit the mode and start Wing's 3D runtime from an imported module. */
 export function playableProjectIs3d(projectDir, mode) {
   if (mode === '2d' || mode === '3d') return mode === '3d';
-  const pending = [entryModule];
+  const pending = [publicModule(projectDir, entryModule) ? entryModule : 'game.mjs'];
   const visited = new Set();
   while (pending.length) {
     const ownerPath = pending.pop();
@@ -106,12 +106,19 @@ export function playableProjectIs3d(projectDir, mode) {
 }
 
 /** Bundle the reachable game modules for inline HTML or for the static site in the source ZIP. */
-export async function bundlePlayableProject({ projectDir, engineModulePath, sdkPath, externalEngineUrl }) {
+export async function bundlePlayableProject({
+  projectDir,
+  engineModulePath,
+  sdkPath,
+  externalEngineUrl,
+  native = false
+}) {
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {
     throw new TypeError('Unsupported source ZIP engine module URL');
   }
   // Only a game with a Spine 4.3 character carries the official Spine runtime, and says so at the head of its bundle.
   const spine = projectUsesSpine(projectDir);
+  const entry = native && !publicModule(projectDir, entryModule) ? 'game.mjs' : entryModule;
   const result = await build({
     ...(spine
       ? {
@@ -125,8 +132,10 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
         }
       : {}),
     bundle: true,
-    entryPoints: [entryModule],
+    entryPoints: [entry],
     format: 'esm',
+    minify: native,
+    sourcemap: false,
     platform: 'browser',
     legalComments: 'inline',
     logLevel: 'silent',
@@ -137,7 +146,8 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
         name: 'wing-playable-project',
         setup({ onResolve, onLoad }) {
           onResolve({ filter: /.*/ }, ({ path: specifier, importer, namespace, kind }) => {
-            if (kind === 'entry-point') return { path: entryModule, namespace: 'wing-project' };
+            if (kind === 'entry-point' && native) return { path: entry, namespace: 'wing-start' };
+            if (kind === 'entry-point' || namespace === 'wing-start') return { path: entry, namespace: 'wing-project' };
             if (namespace === 'wing-engine' && externalEngineUrl && specifier === externalEngineUrl) {
               return { path: externalEngineUrl, external: true };
             }
@@ -161,10 +171,28 @@ export async function bundlePlayableProject({ projectDir, engineModulePath, sdkP
             return local || { errors: [{ text: `Unsupported Wing export import ${JSON.stringify(specifier)}` }] };
           });
 
+          // Native startup needs only the module's side effects. Its exports
+          // belong to the game, not the surrounding per-session factory.
+          onLoad({ filter: /.*/, namespace: 'wing-start' }, () => ({
+            contents: 'import ' + JSON.stringify(entry) + ';',
+            loader: 'js'
+          }));
           onLoad({ filter: /.*/, namespace: 'wing-project' }, ({ path: ownerPath }) => {
             const file = publicModule(projectDir, ownerPath);
             if (!file) return { errors: [{ text: `Unavailable project module ${JSON.stringify(ownerPath)}` }] };
-            return { contents: fs.readFileSync(file, 'utf8'), loader: projectLoader(ownerPath) };
+            const contents = fs.readFileSync(file, 'utf8');
+            const loader = projectLoader(ownerPath);
+            // RSDK has no page URL. Preserve the authored module directory for relative asset references.
+            if (native && contents.includes('import.meta'))
+              return {
+                contents: transformSync(contents, {
+                  loader,
+                  sourcefile: ownerPath,
+                  define: { 'import.meta.url': JSON.stringify('/' + ownerPath) }
+                }).code,
+                loader: 'js'
+              };
+            return { contents, loader };
           });
 
           onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({

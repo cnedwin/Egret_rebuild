@@ -69,7 +69,7 @@ test('IDE export and reimport preserve native edits, detect stale pages and reje
     assert.ok(!(result.stdout + result.stderr).includes('test-secret'));
     return JSON.parse(status === 1 ? result.stderr : result.stdout);
   };
-  const args = ['ios', game, '--out', out];
+  const args = ['ios', game, '--runtime', 'h5', '--out', out];
   const first = invoke(0, 'export', ...args);
   assert.match(first.engine, /^\d+\.\d+\.\d+/);
   assert.equal(first.target, 'ios');

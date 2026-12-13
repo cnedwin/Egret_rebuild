@@ -327,10 +327,10 @@ struct Index {
             return;
           }
           const chunk: Uint8Array = await context.resourceManager.getRawFileContent(prefix + '-' + part.toString() + '.data');
-          const slice: ArrayBuffer = chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
-            ? chunk.buffer
-            : chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength);
-          fs.writeSync(file.fd, slice);
+          // ArkTS distinguishes ArrayBufferLike from the owned ArrayBuffer accepted by writeSync.
+          const slice: ArrayBuffer = new ArrayBuffer(chunk.byteLength);
+          new Uint8Array(slice).set(chunk);
+          if (fs.writeSync(file.fd, slice) !== chunk.byteLength) throw new Error('Incomplete audio chunk');
           written += chunk.byteLength;
           part++;
         }

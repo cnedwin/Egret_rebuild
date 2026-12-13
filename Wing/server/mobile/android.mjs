@@ -72,11 +72,11 @@ export function androidTools({ format, env }) {
   return { ready: missing.length === 0, missing };
 }
 
-export async function buildAndroid({ cwd, format, env, run }) {
+export async function buildAndroid({ cwd, format, env, run, rsdk = false }) {
   const { missing, java, jdk, launcher, apksigner, jarsigner, keytool, sdk } = toolchain(format, env);
   if (missing.length) throw new Error(missing.join(' '));
   const [task, output] = variants.get(format);
-  const artifact = path.join(cwd, 'build/outputs', output);
+  const artifact = path.join(cwd, 'build/outputs', rsdk ? output.replace('WingGame-', 'EgretGame-') : output);
   const store = env.EGRET_ANDROID_KEYSTORE;
   const alias = env.EGRET_ANDROID_KEY_ALIAS;
   const signing = format !== 'apk';

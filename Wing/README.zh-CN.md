@@ -7,7 +7,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 打开[玩法基因](docs/GAMEPLAY-GENES.zh-CN.md)，在副本里试一条新规则，对照原作试玩，或为下一款游戏提炼经验。
 
-用发布面板或 IDE 任务[打包移动游戏](../knowledge-base/Cns/docs/wing-mobile-builds.md)。导出 Android、iOS、鸿蒙离线应用工程，检查本机 SDK，使用项目之外的本机签名材料。
+从发布面板或 IDE 任务[打包移动游戏](../knowledge-base/Cns/docs/wing-mobile-builds.md)。Android、iOS 和鸿蒙默认使用配套 RSDK 原生构建。依赖浏览器接口的离线游戏可选「H5 快速打包」。签名材料保存在项目外。
 
 ---
 
@@ -168,7 +168,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 独立实现时参考了[抖音开发指南](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game)、[分包加载](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic)、[网络规则](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network)、[Cocos Creator 的资源分组](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html)和 [LayaAir 的启动顺序](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html)。
 
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
-- **Windows 安装包。** `npm run build:desktop` 使用 Rust 1.100.0 编译移动构建助手。x64 安装包内置该助手和 Node.js，使用者无需另装这两套工具。仓库也提供 Tauri 和 Electron 桌面构建配置。
+- **Windows 安装包。** `npm run build:desktop` 使用 Rust 1.100.0 编译移动构建助手。x64 安装包内置该助手和 Node.js，可运行 Wing 并打包 H5。RSDK 原生构建还需安装 Rust 及目标平台的标准库。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
 - **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.0.6。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。若更新要求更换 Node.js 主版本，请使用完整安装包。
 

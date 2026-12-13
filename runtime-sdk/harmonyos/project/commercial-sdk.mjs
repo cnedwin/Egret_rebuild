@@ -9,7 +9,7 @@ export async function commercialTools(studio) {
   const root = await realpath(studio);
   const tools = path.join(root, 'tools');
   const node = process.platform === 'win32' ? path.join(tools, 'node/node.exe') : path.join(tools, 'node/bin/node');
-  const java = path.join(root, 'jbr');
+  const java = process.platform === 'darwin' ? path.join(root, 'jbr/Contents/Home') : path.join(root, 'jbr');
   const sdk = path.join(root, 'sdk');
   const hvigor = path.join(tools, 'hvigor/bin/hvigorw.js');
   const ohpm = path.join(tools, 'ohpm/bin/pm-cli.js');

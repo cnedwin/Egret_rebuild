@@ -14,6 +14,7 @@ const common = new Set([
   'packages/contracts/schema/project-format.schema.json',
   'packages/engine/tsconfig.web.json', 'packages/engine/tsconfig.rendering.json',
   'knowledge-base/en/docs/rsdk-developer-preview.md', 'knowledge-base/Cns/docs/rsdk-developer-preview.md',
+  'runtime-sdk/examples/shanhai/prepare.mjs', 'runtime-sdk/examples/shanhai/materials.mjs',
   'runtime-sdk/examples/portable-skin/source.mjs', 'examples/play/roll3d.mjs',
   'runtime-sdk/native/Cargo.toml', 'runtime-sdk/native/Cargo.lock',
   'runtime-sdk/native/src/world_water_vertex.glsl', 'runtime-sdk/native/src/world_water_normal.glsl', 'runtime-sdk/native/src/world_water_fragment.glsl',
@@ -66,6 +67,7 @@ for (const file of ['commands', 'host', 'project-clips', 'project-effects', 'pro
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
   'portable-model-format', 'portable-model-lod', 'portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource','world-texture-residency', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-metal-source','world3d-depth-post','world3d-scene-scale','world3d-ibl','world3d-advanced-shadows','world3d-uv-transform','world3d-billboard','world3d-fog-sky','world3d-fog-sky-probe','world3d-fog-sky-fixtures','world3d-water','world3d-water-probe','world3d-water-fixtures','world3d-thin-transmission','world3d-thin-transmission-probe','world3d-thin-transmission-fixtures','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host','native-game-views','native-view-confirm','native-paragraph-provider',
+  'wing-session', 'wing-world', 'wing-vector', 'wing-assets', 'wing-profile', 'wing-palette', 'wing-textures',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
   'portable-engine-project', 'native-asset-reader', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network', 'network-profile', 'network-mailbox'])
   common.add('runtime-sdk/project/' + file + '.mjs');

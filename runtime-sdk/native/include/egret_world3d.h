@@ -205,6 +205,8 @@ const EgretWorldPost *egret_world3d_get_post(const EgretWorld3D *world);
 /* Explicit trusted MSL profile; old and GLES decoders refuse this dialect. */
 uint32_t egret_world3d_metal_hooks_version(void);
 uint32_t egret_world3d_metal_post_version(void);
+/* Returns 1 and writes two dimensions only if the frame needs a smaller Metal drawable. */
+int32_t egret_world3d_fit_metal_target(const uint8_t*,size_t,uint32_t,uint32_t,uint32_t extent[2]);
 int32_t egret_world3d_decode_composable_metal_resident(EgretWorld3D*,EgretFrame2D*,const EgretLayerCache2D*,const uint8_t*,size_t,uint32_t,uint32_t,EgretDecoded3D*);
 typedef struct { uint32_t program,variant; float uniforms[16]; } EgretMetalHookDraw3D;
 size_t egret_world3d_get_metal_hook_count(const EgretWorld3D*);

@@ -101,6 +101,12 @@ fn publish(source: &Path, output: &Path) -> io::Result<()> {
     )?;
     if source.extension().is_some_and(|x| x == "app") {
         require(source.is_dir() && source.join("Info.plist").is_file())?;
+    } else if source.extension().is_some_and(|x| x == "xcarchive") {
+        require(
+            source.is_dir()
+                && source.join("Info.plist").is_file()
+                && source.join("Products/Applications/EgretPlayer.app/Info.plist").is_file(),
+        )?;
     } else {
         require(matches!(
             source.extension().and_then(|x| x.to_str()),
@@ -157,6 +163,19 @@ mod tests {
             std::os::unix::fs::symlink(&source, &link).unwrap();
             assert!(publish(&link, &area.join("linked.apk")).is_err());
         }
+        let archive = area.join("Game.xcarchive");
+        let app = archive.join("Products/Applications/EgretPlayer.app");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(archive.join("Info.plist"), b"archive").unwrap();
+        let destination = area.join("Copy.xcarchive");
+        assert!(publish(&archive, &destination).is_err());
+        fs::write(app.join("Info.plist"), b"app").unwrap();
+        publish(&archive, &destination).unwrap();
+        assert_eq!(
+            fs::read(destination.join("Products/Applications/EgretPlayer.app/Info.plist")).unwrap(),
+            b"app"
+        );
+        assert!(publish(&archive, &destination).is_err());
         fs::remove_dir_all(&area).unwrap();
     }
 }

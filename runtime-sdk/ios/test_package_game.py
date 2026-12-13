@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -64,6 +65,56 @@ else:
         self.assertTrue(all("-allowProvisioningUpdates" not in args for args in calls))
         digest = hashlib.sha256((self.export / "Small Game.ipa").read_bytes()).hexdigest()
         self.assertIn(digest + "  Small Game.ipa", (self.export / "SHA256SUMS.txt").read_text())
+
+    def test_organizer_archive_never_exports_or_uploads(self):
+        self.env["XCODE_EXPORT_REFUSAL"] = "yes"
+        result = subprocess.run(["/bin/bash", str(IOS / "package-device.sh"), str(self.project),
+                                 str(self.archive), "--archive-only"], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertEqual([args[0] for args in calls], ["archive"])
+        self.assertIn("Release", calls[0])
+        self.assertNotIn("-allowProvisioningUpdates", calls[0])
+        self.assertTrue(self.archive.is_dir())
+        self.assertFalse(self.export.exists())
+
+    def test_release_identity_requires_icon_and_checks_emitted_metadata(self):
+        spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        args = SimpleNamespace(format="archive", team_id="EXAMPLE123", display_name="山海 & 海岸",
+                               version="2.1.0", build_number=42, orientation="portrait",
+                               bundle_id="dev.test.adventure", app_icon=None)
+        with self.assertRaisesRegex(ValueError, "icon"):
+            module.validate_options(args)
+        args.app_icon = self.root / "icon.png"
+        module.validate_options(args)
+        module.stage_metadata(args, self.project)
+        settings = (self.project / "app-settings.xml").read_bytes()
+        fields = plistlib.loads(b'<plist version="1.0"><dict>' + settings + b'</dict></plist>')
+        self.assertEqual(fields["CFBundleDisplayName"], args.display_name)
+        app = self.root / "Player.app"
+        app.mkdir()
+        (self.project / "Assets.xcassets").mkdir()
+        info = dict(fields, CFBundleIdentifier=args.bundle_id, UISupportedInterfaceOrientations=[
+            "UIInterfaceOrientationPortrait"], CFBundleIcons={"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}})
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
+        def verify():
+            return module.verify_identity(app, args.bundle_id, self.project, args.display_name, True,
+                                          args.version, args.build_number)
+        with self.assertRaisesRegex(ValueError, "icon"):
+            verify()
+        (app / "Assets.car").write_bytes(b"fixture")
+        self.assertEqual(verify()[1], args.display_name)
+        args.build_number = 43
+        with self.assertRaisesRegex(ValueError, "build number"):
+            verify()
+        args.orientation = "landscape"
+        with self.assertRaisesRegex(ValueError, "orientation"):
+            module.stage_metadata(args, self.project)
+        args.display_name = "$(PRODUCT_NAME)"
+        with self.assertRaisesRegex(ValueError, "display name"):
+            module.validate_options(args)
 
     def test_shell_only_adds_updates_when_requested_and_retains_export_failure(self):
         self.env.update(EGRET_ALLOW_PROVISIONING_UPDATES="1", XCODE_EXPORT_REFUSAL="yes")

@@ -4,6 +4,27 @@ use crate::frame::{Batch, ProjectEffect, EFFECT_ENTER, EFFECT_EXIT};
 
 const WORKING_SET_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Try the requested resolution first, then find the largest admitted uniform
+/// scale in 1/64 steps. The existing byte checks remain the sole authority.
+/// Avoid unbounded retries or shrinking past a quarter of either dimension.
+pub(crate) fn fit_target<T>(physical: [u32; 2], admit: impl Fn([u32; 2]) -> Option<T>) -> Option<([u32; 2], T)> {
+    if !physical.iter().all(|v| (1..=crate::frame::MAX_DIMENSION).contains(v)) { return None; }
+    if let Some(plan) = admit(physical) { return Some((physical, plan)); }
+    let mut best = None;
+    let (mut low, mut high) = (16, 63);
+    while low <= high {
+        let step = (low + high) / 2;
+        let extent = physical.map(|value| (value * step / 64).max(1));
+        if let Some(plan) = admit(extent) {
+            best = Some((extent, plan));
+            low = step + 1;
+        } else {
+            high = step - 1;
+        }
+    }
+    best
+}
+
 /// Return the required and maximum cacheable auxiliary color planes. After the last
 /// child has finished, its slot can be reused as scratch for the enclosing group.
 #[cfg(test)]
@@ -109,6 +130,31 @@ pub(crate) fn capacity_with_scene_readback(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scene_target_fit_keeps_the_full_hud_and_charges_hdr_water_and_shadows() {
+        let post = crate::world_post::WorldPost {
+            flags: 3, levels: 4, exposure: 1., threshold: 0.8, knee: 0.5, intensity: 1.,
+            vignette: 0., brightness: 0., contrast: 1., saturation: 1.,
+        };
+        let screen = [2400, 1200];
+        for keep_hud in [false, true] {
+            let admit = |scene: [u32; 2]| {
+                let screen = if keep_hud { screen } else { scene };
+                let readback = 12 * u64::from(scene[0]) * u64::from(scene[1]);
+                capacity_with_scene_readback(screen, scene, true, 2048, Some([512, 512]),
+                    Some(&post), true, &[], &[], 0, readback)
+            };
+            assert!(admit(screen).is_none());
+            let (extent, plan) = fit_target(screen, admit).unwrap();
+            assert_eq!(admit(extent), Some(plan));
+            assert!(extent[0] < screen[0] && extent[0] >= screen[0] / 4);
+            assert!(extent[0].abs_diff(extent[1] * 2) <= 1);
+            assert_eq!(fit_target(extent, admit), Some((extent, plan)));
+        }
+        assert!(fit_target([0, 1], |_| Some(())).is_none());
+        assert!(fit_target(screen, |_| None::<()>).is_none());
+    }
+
     #[test]
     fn water_readback_is_charged_against_the_same_64_mib_limit(){
         let size=[2200,2200];

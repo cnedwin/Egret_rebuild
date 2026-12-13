@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Build Wing games with RSDK by default",
+    "body": "Package Wing games for native Android, iOS and HarmonyOS players, or explicitly choose the offline H5 route. The desktop and CLI share build checks, project sync and iOS archives for Xcode Organizer. Opt in to bounded numeric updates for a specific build."
+  },
+  "zh": {
+    "title": "Wing 默认使用 RSDK 原生打包",
+    "body": "可将 Wing 游戏打包到 Android、iOS 和鸿蒙原生播放器，也可明确选择离线 H5 路线。桌面版和 CLI 共用构建检查、工程同步与 Xcode Organizer 归档流程。可为指定构建开启限范围的数值更新。"
+  }
+}

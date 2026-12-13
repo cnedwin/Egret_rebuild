@@ -6,6 +6,18 @@ import { runInNewContext } from 'node:vm';
 
 const source = await readFile(new URL('./v8/project-bootstrap.js', import.meta.url), 'utf8');
 
+test('native text disposal reports AbortError and preserves existing implementations', () => {
+  const vm = {};
+  runInNewContext(source, vm);
+  const reason = new vm.DOMException('disposed', 'AbortError');
+  assert.equal(reason.message, 'disposed');
+  assert.equal(reason.name, 'AbortError');
+  assert.equal(new vm.DOMException().name, 'Error');
+  const provided = {DOMException};
+  runInNewContext(source, provided);
+  assert.equal(provided.DOMException, DOMException);
+});
+
 test('a pending project factory can finish on a native timer or abort before it fires', async () => {
   const timers = new Map();
   const failures = [];

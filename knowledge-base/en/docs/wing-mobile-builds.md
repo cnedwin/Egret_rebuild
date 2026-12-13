@@ -2,15 +2,29 @@
 
 English | [简体中文](../../Cns/docs/wing-mobile-builds.md)
 
-Use **发布与测试 → 移动应用** to package a trusted, saved Wing game. The game runs inside Android WebView, iOS WKWebView or HarmonyOS ArkWeb. It uses the selected local engine, including a 3D engine for a 3D game, and the same local assets, layout and tables as the standalone page. A downloaded engine must already be available. The offline app disables store redirects and external requests. Test games that depend on a server separately. WebGL, audio, storage, text input and device performance still depend on the system browser.
+Use **发布与测试 → 移动应用** with a saved game you trust. **原生发行** is the default in the panel and CLI. Wing bundles the selected entry, modules, layout, assets, tuning and tables into a portable RSDK game. iOS uses JavaScriptCore and Metal, Android uses V8 and OpenGL ES, and HarmonyOS uses JSVM and OpenGL ES. A failed native build stops with an error. It never switches to a web view automatically.
 
-Games with a portable RSDK entry and `project.json` can use [the native build kits](rsdk-developer-preview.md) or the Wing MCP tool `wing_export_project` in a [full engine checkout](engine-command-line.md) with the corresponding target. The offline app does not convert DOM code to Metal or Vulkan.
+For an offline game that needs browser APIs, choose **H5 快速打包** or `--runtime h5`. This exports an IDE project that loads the local page in Android WebView, iOS WKWebView or HarmonyOS ArkWeb. The page uses the selected local engine. External requests and store redirects are disabled. Test WebGL, input, storage and sound in that system browser.
+
+## Prepare the native kit
+
+Use a matching full engine checkout or a [native kit](rsdk-developer-preview.md) containing `runtime-sdk/project/wing-session.mjs`. Verify the extracted kit before installing tools. Set `EGRET_RSDK_ROOT` to its absolute root, or install it under `~/.egret-wing/rsdk/<target>` or `~/.egret-wing/rsdk`. A checkout next to Wing takes precedence over those two locations. An explicit root overrides all three. Use the same engine version in the project and kit. Older published kits may lack the Wing adapter.
+
+From that root, run the following once. Use Node 26.7.0, pnpm 11.25.0 and Rust 1.100.0. Install the relevant Rust targets and platform SDKs described in the kit.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node tools/build.mjs
+npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
+```
+
+If esbuild is already installed, set `EGRET_RSDK_ESBUILD` to its absolute module directory. The Android player targets arm64-v8a and needs NDK r27c and the pinned V8 build. The iOS player targets iOS 16.4 or later and needs CMake 3.24 or newer. Keep the HarmonyOS native toolchain and DevEco Studio available for HAP builds. The project cannot select the compiler, signer or kit.
 
 ## Install and build
 
 1. On Windows x64, install into a new folder or select an existing Wing installation. Exit Wing from the tray before upgrading. The installer checks the payload in a separate directory and keeps the previous installation as a sibling backup. Keep projects in your workspace outside the installation. On Windows, run the full installer for Wing 1.0.6 or later to get the Rust worker. In-app updates of earlier installations can export projects, but they leave the launcher and worker unchanged. For a local build on an older installation, install Rust or run the current installer. In a complete source checkout on macOS, use Node 26.7.0 and run `npm ci --ignore-scripts` in Wing. Double-click `Start-Egret-Wing.command`. Set `EGRET_WING_NODE` to the absolute Node executable if necessary. Building from the CLI or source requires Rust on PATH when the bundled worker is unavailable. Exporting the IDE project does not require Rust.
 2. Select **编辑上架信息**. Save the application ID, name, version and integer build number. The generated `org.example` ID is for development only. Keep the registered ID and signing identity across updates and increase the build number. For a shared native icon use an opaque 1024 × 1024 PNG in the icon slot. Otherwise check the platform default in the IDE. The HTML retains the web icon. The offline page limit is 128 MiB.
-3. **导出工程** downloads a ZIP for the selected IDE, including a README, the game and a page digest. No local signer is needed. The desktop also checks the selected format. Review missing items, check again with **重新检测**, then select **本机构建**. Inspect the OS confirmation before proceeding. Keep Wing running. The workbench never accepts signing keys or shell commands through the web form. A plain browser session cannot start a build.
+3. **导出工程** downloads a ZIP with the portable game or offline IDE project, a README and the content digest. No local signer is needed. The desktop also checks the selected format. Review missing items, check again with **重新检测**, then select **本机构建**. Inspect the OS confirmation before proceeding. Keep Wing running. The workbench never accepts signing keys or shell commands through the web form. A plain browser session cannot start a build.
 4. **打开输出目录** opens the new folder under the Wing home directory's `packages`. Verify the file and `wing-build.json` before distributing. A signed development package does not establish store eligibility or device acceptance.
 
 ## Toolchains and local signing
@@ -21,7 +35,7 @@ Games with a portable RSDK entry and `project.json` can use [the native build ki
 | iOS | Use `simulator` with Xcode on macOS for a simulator app. | `ipa` requires an existing Apple development certificate, matching team, profile, app ID and registered device. For distribution use Xcode Organizer. |
 | HarmonyOS | Open the project in DevEco Studio. `hap` builds an unsigned test archive. | `signed-hap` requires a working local signing configuration and the SDK verification tool. |
 
-Set tool locations and signing settings in the local environment **before** starting Wing. Restart after changing environment variables. Keep keys and passwords out of the project, shared commands, screenshots and logs. The IDE can also sign an exported project directly. SDK dependencies may need a network connection during the build.
+Set tool locations and signing settings in the local environment **before** starting Wing. Restart after changing environment variables. Keep keys and passwords out of the project, shared commands, screenshots and logs. An IDE can also sign an exported H5 project directly. SDK dependencies may need a network connection during the build.
 
 - Android uses `JAVA_HOME`, `ANDROID_HOME` and `GRADLE_HOME`. For release builds provide `EGRET_ANDROID_KEYSTORE` as an absolute path, `EGRET_ANDROID_KEY_ALIAS`, `EGRET_ANDROID_STORE_PASSWORD` and `EGRET_ANDROID_KEY_PASSWORD` from a private environment.
 - Set `APPLE_TEAM_ID` on the Mac. Configure the certificate and profile in Xcode first. The CLI does not register devices or create profiles.
@@ -42,6 +56,40 @@ egret-wing mobile sync android "./game" --out "./native-android"
 egret-wing mobile build android "./game" --format release-apk --out "./android-42"
 egret-wing mobile build ios "./game" --format ipa --out "./ios-42"
 egret-wing mobile build harmonyos "./game" --format signed-hap --out "./harmony-42"
+egret-wing mobile build ios "./game" --format archive --out "./organizer-42"
+egret-wing mobile build android "./native-android" --format apk --out "./test-apk"
+egret-wing mobile export ios "./game" --runtime h5 --out "./web-ios"
 ```
 
-Choose `android`, `ios` or `harmonyos`. The game path is the directory containing `wing.project.json`. For `export` and `build`, create the parent folder and choose a new output directory. In an Android Studio external tool, an Xcode scheme pre-action or a DevEco Studio external tool, call `sync` against the previously exported project before compiling. Use absolute paths in the IDE and give the action access to the exported folder. Sync refreshes the page and receipt only. For a changed ID, name, orientation, icon, version or build number export a new project and review native differences. A modified page or a linked file stops the sync. Calling `build` during a build could trigger a second compiler, so use `sync` for that step.
+Use a new output directory under an existing parent. Run `sync` on a previously exported directory in an Android Studio or DevEco external tool or an Xcode pre-action. Use absolute paths. Native sync updates `game/` and its receipt, and H5 sync updates the page and receipt. Both preserve sibling IDE files. A manual content edit or link stops the update. Export again for a different identity, version, orientation, icon, engine or tuning scope. Call `build` outside that compiler action.
+
+For a trusted portable RSDK directory with `project.json`, call `build` directly. Set `--app-id`, `--version`, `--version-code` and `--icon` for that input. For Wing projects save the same fields in the publish panel. Native iOS `archive` requires a registered ID and an opaque 1024 × 1024 PNG. Open the resulting development archive in Organizer to validate and sign for distribution. Wing uploads nothing.
+
+For the full [Shanhai source](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai), check out that revision separately. From the engine root, adapt the original campaign and assets locally. Keep game rights and distribution permissions separate from the engine license.
+
+```sh
+node runtime-sdk/examples/shanhai/prepare.mjs ../PortedGamesEgret/Shanhai ../shan-game
+egret-wing mobile build ios ../shan-game --format simulator --out ../shan-sim
+```
+
+## Verify the game before distribution
+
+Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL, browser plugins and live synthesized music need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. Inspect `game.adaptations` on the native session. Confirm the result visually.
+
+Wing minifies application scripts and omits inline source maps in these native builds. The export ZIP contains readable project inputs. Keep it private. Use the game’s actual mechanics, assets, user experience and review notes to explain its value. Wing does not add random code or change behavior during review. Review [Apple’s guidelines](https://developer.apple.com/app-store/review/guidelines/) including 2.5.2, 4.2, 4.3 and the separate conditions in 4.7. A native build cannot guarantee approval.
+
+## Optional balance updates
+
+Use a fixed set of numeric parameters for the shipped game, following the principle of local defaults in [Firebase Remote Config](https://firebase.google.com/docs/remote-config). No Firebase dependency is required. By default Wing adds no tuning request. To opt in, place `mobile-tuning.json` next to `tuning.json` before building.
+
+```json
+{"url":"https://config.example.org/tidelight.json","keys":["glowWidth"]}
+```
+
+Serve a complete snapshot for the exact app and build over HTTPS. Android builds with this option fetch the two checksum-pinned RSDK network JARs from Maven Central or use `EGRET_ANDROID_MAVEN_REPO`. The other targets use their native network providers.
+
+```json
+{"appId":"com.example.tidelight","version":"1.0.0","versionCode":42,"revision":3,"values":{"glowWidth":16}}
+```
+
+The URL cannot contain credentials, a query or a fragment. Select at most 64 keys with numeric bounds and steps. The entire response must fit in 8192 ASCII bytes. Unknown keys, invalid steps, an old revision or a mismatched build discard the update. The last valid snapshot applies on the next cold start. To restore local defaults, send a higher revision with empty `values`. Publish a new version for changes to logic or features. Do not use settings to unlock unreviewed capabilities. For additional large assets, consider [Apple-hosted asset packs](https://developer.apple.com/help/app-store-connect/manage-asset-packs/overview-of-apple-hosted-asset-packs/) separately.

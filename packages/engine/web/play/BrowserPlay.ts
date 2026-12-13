@@ -830,6 +830,7 @@ function codeOf(key: string): string {
 const SWIPE = 24;
 // A picture is smooth, and read from its smaller copies when drawn small; or sharp, every texel kept.
 const SMOOTH = createSharedMaterial2D({ filter: 'linear', mipmapFilter: 'linear' }),
+  LINEAR = createSharedMaterial2D({ filter: 'linear' }),
   SHARP = createSharedMaterial2D({});
 const PIECES = 256;
 // Where the pointer of each game of `play` last went down, on its stage.
@@ -849,8 +850,26 @@ export function playPressOrigin(game: PlayGame): { readonly x: number; readonly 
 }
 
 /** Starts a game in the page. See the guide `play.md`. */
-export async function play(options: PlayOptions): Promise<PlayGame> {
+export function play(options: PlayOptions): Promise<PlayGame> {
+  return createPlaySession(options);
+}
+
+/** Internal adaptation point. An injected host owns the frame pump, clock, input and texture pages. */
+interface PlaySessionHost {
+  readonly game: BrowserGame;
+  readonly surface: HTMLCanvasElement;
+  readonly events: Window;
+  readonly createLoop: typeof createBrowserFrameLoop;
+  readonly storage: PlaySaveStorage;
+  readonly mixer?: Parameters<typeof createPlayAudio>[0]['mixer'];
+  readonly measureTextInk?: Parameters<typeof createPlayTexts>[0]['measureTextInk'];
+}
+
+/** Shared game logic stays in Play. The public launcher always creates a browser host. */
+export async function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame> {
   if (options === null || typeof options !== 'object') throw invalid('play takes an object of options');
+  if (driver && (options.parent !== undefined || options.canvas !== undefined))
+    throw invalid('an injected Play session owns the drawing surface');
   const { width, height, background = 0, setup, update, onError, onFrameTiming } = options;
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0)
     throw invalid('width and height are whole numbers above 0');
@@ -930,14 +949,17 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   const blendSpace = options.blendSpace ?? 'srgb';
   if (blendSpace !== 'linear' && blendSpace !== 'srgb') throw invalid("blendSpace is 'srgb' or 'linear'");
   let fontFamily = options.fontFamily === undefined ? 'sans-serif' : playFontFamily(options.fontFamily);
-  const page = options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document;
-  if (page === undefined) throw invalid('play needs a page');
-  const win = page.defaultView ?? (globalThis as unknown as Window);
+  const page = driver
+    ? undefined
+    : (options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document);
+  if (!driver && page === undefined) throw invalid('play needs a page');
+  const win = driver?.events ?? page?.defaultView ?? (globalThis as unknown as Window);
   // Omitted audio is a convenience: a host without either native live audio constructor
   // still starts the game. Explicit true is a requirement and fails before owning page resources.
-  const audioAvailable =
-    typeof globalThis.AudioContext === 'function' ||
-    typeof (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext === 'function';
+  const audioAvailable = driver
+    ? driver.mixer !== undefined
+    : typeof globalThis.AudioContext === 'function' ||
+      typeof (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext === 'function';
   if (options.audio === true && !audioAvailable) throw new EgretError('AUDIO_HOST_UNAVAILABLE');
   const enableAudio = options.audio ?? audioAvailable;
   // Given, it is the game's; not given, it follows the system's setting.
@@ -950,8 +972,9 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   // The canvas: the caller's as it stands, or one of our own in a holder it is fitted into.
   const embedded = options.parent !== undefined || options.canvas !== undefined;
   let holder: HTMLElement | undefined,
-    canvas = options.canvas;
+    canvas = driver?.surface ?? options.canvas;
   if (canvas === undefined) {
+    if (page === undefined) throw invalid('play needs a drawing surface');
     holder = page.createElement('div');
     const parent = options.parent;
     holder.style.cssText =
@@ -972,37 +995,39 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   let api: PlayGame | undefined;
   const deviceDensity = Number(globalThis.devicePixelRatio);
   const playDensity = options.pixelRatio ?? (wholeScale ? 1 : deviceDensity > 0 ? Math.min(deviceDensity, 2) : 1);
-  const baseBrowser = await createBrowserGame({
-    canvas: surface,
-    width,
-    height,
-    clearColor: options.transparent === true ? 0 : background,
-    ...(options.transparent === true ? { clearAlpha: 0 } : {}),
-    blendSpace,
-    // Masks, glows, outlines, blurs and colour matrices are drawn, as Egret 5 code expects of them.
-    effects: true,
-    ...(options.staticLayers === undefined ? {} : { staticLayers: options.staticLayers }),
-    ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
-    autoStart: false,
-    renderMode,
-    keyboard: false,
-    ...(holder === undefined ? {} : { fit: fitAsked, fitTo: holder, ...(wholeScale ? { wholeScale } : {}) }),
-    ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
-    ...(options.insets === undefined ? {} : { insets: options.insets }),
-    ...(options.backend === undefined ? {} : { backend: options.backend }),
-    ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
-    ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
-    ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
-    ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
-    pixelRatio: playDensity,
-    ...(options.beforeRender === undefined ? {} : { beforeRender: options.beforeRender }),
-    ...(options.renderRetry === undefined ? {} : { renderRetry: options.renderRetry }),
-    ...(onError === undefined ? {} : { onError }),
-    ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning })
-  }).catch((cause: unknown) => {
-    holder?.remove();
-    throw cause;
-  });
+  const baseBrowser =
+    driver?.game ??
+    (await createBrowserGame({
+      canvas: surface,
+      width,
+      height,
+      clearColor: options.transparent === true ? 0 : background,
+      ...(options.transparent === true ? { clearAlpha: 0 } : {}),
+      blendSpace,
+      // Masks, glows, outlines, blurs and colour matrices are drawn, as Egret 5 code expects of them.
+      effects: true,
+      ...(options.staticLayers === undefined ? {} : { staticLayers: options.staticLayers }),
+      ...(options.measureSharedFrames === undefined ? {} : { measureSharedFrames: options.measureSharedFrames }),
+      autoStart: false,
+      renderMode,
+      keyboard: false,
+      ...(holder === undefined ? {} : { fit: fitAsked, fitTo: holder, ...(wholeScale ? { wholeScale } : {}) }),
+      ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
+      ...(options.insets === undefined ? {} : { insets: options.insets }),
+      ...(options.backend === undefined ? {} : { backend: options.backend }),
+      ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
+      ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
+      ...(options.textWorkBudgetMs === undefined ? {} : { textWorkBudgetMs: options.textWorkBudgetMs }),
+      ...(options.textWorkBudgetWhen === undefined ? {} : { textWorkBudgetWhen: options.textWorkBudgetWhen }),
+      pixelRatio: playDensity,
+      ...(options.beforeRender === undefined ? {} : { beforeRender: options.beforeRender }),
+      ...(options.renderRetry === undefined ? {} : { renderRetry: options.renderRetry }),
+      ...(onError === undefined ? {} : { onError }),
+      ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning })
+    }).catch((cause: unknown) => {
+      holder?.remove();
+      throw cause;
+    }));
   const { engine, scope, stage } = baseBrowser;
   const revision = renderMode === 'on-demand' ? engine.watchDisplayRevision(scope) : undefined;
   let lastFrame: BrowserGame['frame'] | undefined,
@@ -1021,7 +1046,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   let lastDrawAccepted = false;
   let lastPreparation: ReturnType<BrowserGame['getFrameUsage']>['preparation'];
   // Rendering keeps its wall-clock cadence; the real Engine clock advances only by gameplay time.
-  const playLoop = createBrowserFrameLoop({
+  const playLoop = (driver?.createLoop ?? createBrowserFrameLoop)({
     engine: {
       clock: engine.clock,
       advanceTime(source) {
@@ -1156,6 +1181,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   // What the player used last, for hints in the player's own words.
   let device: PlayGame['device'] = (() => {
     try {
+      if (driver) return 'touch';
       return win.matchMedia?.('(pointer: coarse)').matches === true ? 'touch' : 'keyboard';
     } catch {
       return 'keyboard';
@@ -1184,7 +1210,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     if (
       !widgets.asking &&
       !views.modalActive &&
-      (embedded || page.activeElement === surface || page.activeElement === page.body)
+      (embedded || !page || page.activeElement === surface || page.activeElement === page.body)
     ) {
       try {
         claimed = [...keyClaims].some(entry => entry.code === event.code && entry.when());
@@ -1243,7 +1269,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
       : undefined;
   let padSampled = false;
   const currentPad = (): PlayGamepad | undefined =>
-    !disposed && padActive && padSampled && page.visibilityState !== 'hidden' ? pads?.input.pads[0] : undefined;
+    !disposed && padActive && padSampled && page?.visibilityState !== 'hidden' ? pads?.input.pads[0] : undefined;
   const stick = (name: 'left' | 'right'): { x: number; y: number } => {
     const pad = currentPad();
     if (pad === undefined) return { x: 0, y: 0 };
@@ -1278,7 +1304,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   };
   // A consumed hardware press stays consumed until release, even if it resumed or restarted the game.
   const pollPadButtons = (): void => {
-    if (!padActive || page.visibilityState === 'hidden') return;
+    if (!padActive || page?.visibilityState === 'hidden') return;
     const pad = pads?.input.pads[0];
     if (padIndex !== pad?.index || padId !== pad?.id) {
       for (const name of padDown) releasePad(name);
@@ -1371,7 +1397,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   // This convenience view follows one drag; the shared UI router still receives every contact.
   let pointerOwner: number | undefined;
   let pointerKind: string | undefined;
-  const ownsLock = (): boolean => page.pointerLockElement === surface;
+  const ownsLock = (): boolean => page?.pointerLockElement === surface;
   const mouse = playMouseButtons(surface, ownsLock);
   const moved = (event: PointerEvent): void => {
     touch.move(event);
@@ -1389,7 +1415,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
         : event.pointerType === 'touch' || event.buttons !== 0
     )
       return;
-    if (seenMove || page.pointerLockElement === surface) {
+    if (seenMove || page?.pointerLockElement === surface) {
       if (finite(event.movementX)) point.dx += event.movementX;
       if (finite(event.movementY)) point.dy += event.movementY;
     }
@@ -1608,7 +1634,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   let lockListeners = true;
   const exitLock = (): void => {
     try {
-      if (ownsLock()) page.exitPointerLock?.();
+      if (ownsLock()) page?.exitPointerLock?.();
     } catch {
       /* browser refused */
     }
@@ -1616,8 +1642,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   const removeLockListeners = (): void => {
     if (!lockListeners) return;
     lockListeners = false;
-    page.removeEventListener('pointerlockchange', lockChange);
-    page.removeEventListener('pointerlockerror', lockError);
+    page?.removeEventListener('pointerlockchange', lockChange);
+    page?.removeEventListener('pointerlockerror', lockError);
   };
   const settleLock = (request: LockRequest, status: PlayPointerLockResult['status']): void => {
     if (lockRequest !== request) return;
@@ -1659,8 +1685,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     mouse.clear();
     exitLock();
   };
-  page.addEventListener('pointerlockchange', lockChange);
-  page.addEventListener('pointerlockerror', lockError);
+  page?.addEventListener('pointerlockchange', lockChange);
+  page?.addEventListener('pointerlockerror', lockError);
   const pointer: PlayPointer = {
     get x() {
       return point.x;
@@ -1786,8 +1812,10 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     [win, 'pointerup', pointerUp as EventListener],
     [win, 'pointercancel', pointerCancel as EventListener],
     [win, 'mousedown', mouse.mouse as EventListener],
-    [win, 'mouseup', mouse.mouse as EventListener],
-    [
+    [win, 'mouseup', mouse.mouse as EventListener]
+  ];
+  if (page)
+    listening.push([
       page,
       'visibilitychange',
       () => {
@@ -1797,11 +1825,10 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
           cancelPointerLock();
         }
       }
-    ]
-  ];
+    ]);
   if (embedded) listening.push([surface, 'blur', leaveCanvas]);
   let resizeObserver: ResizeObserver | undefined;
-  if (revision !== undefined) {
+  if (revision !== undefined && page) {
     // Input is observed after its ordinary dispatch. A burst of events requests only the next submitted frame.
     for (const [target, type] of [...listening]) listening.push([target, type, invalidate]);
     listening.push(
@@ -1830,7 +1857,13 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   for (const [target, type, listener] of listening) target.addEventListener(type, listener, { passive: false });
 
   // Sound effects and music, from the game's own mixer.
-  const audio = createPlayAudio({ enabled: enableAudio, scope, disposed: () => disposed, paused: () => paused });
+  const audio = createPlayAudio({
+    enabled: enableAudio,
+    scope,
+    disposed: () => disposed,
+    paused: () => paused,
+    ...(driver?.mixer && { mixer: driver.mixer })
+  });
   const { sfx, music } = audio;
 
   // Timers, in seconds of play.
@@ -1929,6 +1962,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
   const texts = createPlayTexts({
     browser,
     page,
+    ...(driver?.measureTextInk && { measureTextInk: driver.measureTextInk }),
     fontFamily: () => fontFamily,
     density: playDensity,
     scope,
@@ -2021,7 +2055,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     }
     const version = generation;
     padSampled = false;
-    if (pads !== undefined && padActive && page.visibilityState !== 'hidden') {
+    if (pads !== undefined && padActive && page?.visibilityState !== 'hidden') {
       try {
         pads.poll();
         padSampled = true;
@@ -2152,13 +2186,15 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     endFrame();
   }
 
-  const storage = ((): Storage | undefined => {
-    try {
-      return win.localStorage;
-    } catch {
-      return undefined;
-    }
-  })();
+  const storage =
+    driver?.storage ??
+    ((): Storage | undefined => {
+      try {
+        return win.localStorage;
+      } catch {
+        return undefined;
+      }
+    })();
   const saves = playSaves(
     storage,
     key => 'egret.play:' + (options.saveKey ?? win.location?.pathname ?? '') + ':' + key
@@ -2631,6 +2667,7 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
     keepAwake(on) {
       if (typeof on !== 'boolean') throw invalid('keepAwake takes true or false');
       if (disposed || (wake === undefined && !on)) return Promise.resolve<BrowserWakeLockStatus>('off');
+      if (!page) return Promise.resolve<BrowserWakeLockStatus>('off');
       wake ??= createBrowserWakeLock({ document: page, navigator: win.navigator ?? {} });
       return wake.keepAwake(on);
     },
@@ -2657,7 +2694,8 @@ export async function play(options: PlayOptions): Promise<PlayGame> {
         lease.release();
         throw cause;
       }
-      picture.sharedMaterial = o.smooth === false ? SHARP : SMOOTH;
+      // The portable atlas has only the base level. Keep linear sampling without requesting a mip chain.
+      picture.sharedMaterial = o.smooth === false ? SHARP : driver ? LINEAR : SMOOTH;
       const own = { width: picture.width, height: picture.height },
         w = finite(o.width) && o.width > 0 ? o.width : undefined,
         h = finite(o.height) && o.height > 0 ? o.height : undefined;

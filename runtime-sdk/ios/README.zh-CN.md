@@ -94,6 +94,34 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 CI 将本次生成的 arm64 旗帜示例归档的 SHA-256 写入任务摘要。要安装此示例，在自己的 Mac 上生成归档，再用应用所有者的开发签名身份和描述文件签名。
 
+## 为 Xcode Organizer 构建原生游戏
+
+准备包含 `project.json`、本地入口和资源的 RSDK 跨平台工程。以[《山海·夺天》](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai)为例，检出链接中的提交，把 `GAMES` 指向该仓库根目录，使用上文安装的工具在本地准备工程。
+
+```bash
+export IOS_WORK="$(mktemp -d)"
+node runtime-sdk/examples/shanhai/prepare.mjs "$GAMES/Shanhai" "$IOS_WORK/game"
+python3 runtime-sdk/ios/package-game.py --project "$IOS_WORK/game" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/simulator" \
+  --format simulator --bundle-id org.example.shanhai \
+  --display-name "山海·夺天" --version 1.0.0 --build-number 1 --orientation landscape
+```
+
+适配工具联合核对源码和资源，保留原作主线与触控，将原作音乐和音效预制为 PCM。浏览器入口、本地存档和生命周期改接原生服务。原生材质采用专门的光照和天气效果，部分材质共用着色程序。原生混音器使用固定播放速度。请在目标设备上逐场景检查画面和音频。游戏与资源沿用原权利人的相关条款。请在本地保留生成的工程和安装包。
+
+打包自己的游戏时，提供已配置签名的应用标识、1024 × 1024 的不透明 PNG 图标和已有开发团队。按工程选择屏幕方向，指定新的输出目录。
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/organizer" \
+  --format archive --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" \
+  --display-name "$GAME_NAME" --app-icon "$APP_ICON" --orientation landscape \
+  --version 1.0.0 --build-number 1
+open "$IOS_WORK/organizer/Game.xcarchive"
+```
+
+工具在本地生成 Release 归档并核验开发签名。上传前请在 Xcode Organizer 验证归档并选择发行签名。打包工具不会上传。回执中的 `distribution: "organizer"` 和 `distributionSigned: false` 标识这一步的状态。要为已登记设备导出开发版，请选择 `--format ipa`。本地构建结果不能代表 App 审核结论。
+
 ## 构建可在真机游玩的开发版 IPA
 
 在装有 Xcode 的 Mac 上，按上文的固定版本构建工作区，并安装 Rust 的 `aarch64-apple-ios` 目标。将 `EGRET_BUNDLE_ID` 设为已登记的应用标识，将 `APPLE_TEAM_ID` 设为对应的签名团队。Xcode 中需要已有开发证书和有效的描述文件，且描述文件覆盖该应用和要使用的 iPhone。打包工具使用 Xcode 的 **Debugging** 导出方式及已有签名材料。[Apple 开发设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)

@@ -39,17 +39,13 @@ export function mobileSettings(projectDir) {
 }
 
 // Native catalogs share one square PNG. A web icon in another format stays in the game.
-function nativeIcon(dir) {
+export function nativeIcon(dir) {
   const icon = gameIcon(dir);
-  const b = icon.bytes;
-  if (
-    icon.mime !== 'image/png' ||
-    b.length > 8 * 1024 * 1024 ||
-    b.length < 24 ||
-    b.readUInt32BE(16) !== 1024 ||
-    b.readUInt32BE(20) !== 1024
-  )
-    return;
+  if (icon.mime === 'image/png') return checkedIcon(icon.bytes);
+}
+
+export function checkedIcon(b) {
+  if (b.length > 8 * 1024 * 1024 || b.length < 24 || b.readUInt32BE(16) !== 1024 || b.readUInt32BE(20) !== 1024) return;
   try {
     const { width, height, data } = decodePng(b);
     if (width !== 1024 || height !== 1024) return;
@@ -80,6 +76,7 @@ export async function mobileProject(options, target) {
   if (!page || !entries[page].equals(Buffer.from(html))) throw new Error('离线页面未写入工程');
   const receipt = {
     schema: 1,
+    runtime: 'h5',
     target,
     ...settings,
     page,

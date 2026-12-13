@@ -8,6 +8,11 @@ const dependencies = new Map([
   ['slf4j-api-2.0.13.jar', 'e7c2a48e8515ba1f49fa637d57b4e2f590b3f5bd97407ac699c3aa5efb1204a9']
 ]);
 
+// The Wing builder uses the same two pins before staging the local channel.
+export function networkLibraries() {
+  return [...dependencies].map(([file,sha256])=>({file,sha256}));
+}
+
 /** Stage only reviewed local dependencies and origins into the Android consumer. The default player stays offline. */
 export async function installPlayerNetwork(project, activity, filename) {
   const origins = await readNetworkOrigins(filename);

@@ -57,8 +57,8 @@ Already have a project? Run `npm install @egret/engine` for modules. For a singl
 
 | Game | Choose this route |
 | --- | --- |
-| An offline Wing game that uses browser APIs | In **Publish & Test → Mobile apps** (发布与测试 → 移动应用), [export an IDE project](knowledge-base/en/docs/wing-mobile-builds.md). Android uses WebView, iOS uses WKWebView and HarmonyOS uses ArkWeb. The app blocks external requests. |
-| A game that needs a native renderer | Use [RSDK](#egret-runtime-sdk-rsdk) with a portable game entry. Check the effects and host APIs you need on each target. |
+| Ship a Wing game | In **Publish & Test → Mobile apps** (发布与测试 → 移动应用), use the default [native build](knowledge-base/en/docs/wing-mobile-builds.md). The matching [RSDK](#egret-runtime-sdk-rsdk) runs the game entry with its assets and tables. Verify lighting, sound and controls on each platform. |
+| An offline game needs browser APIs | Choose **H5 快速打包** to export an IDE project. Android uses WebView, iOS uses WKWebView and HarmonyOS uses ArkWeb. The app blocks external requests. |
 
 The browser can export a project ZIP without signing credentials. Wing Desktop checks local tools and signing material before building. To refresh game files from Android Studio, Xcode or DevEco Studio, use [`egret-wing mobile sync`](knowledge-base/en/docs/wing-mobile-builds.md#invoke-wing-from-an-ide).
 

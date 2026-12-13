@@ -57,8 +57,8 @@ npm start
 
 | 游戏需求 | 推荐路径 |
 | --- | --- |
-| 游戏来自 Wing，依赖浏览器接口，可以离线运行 | 在「发布与测试 → 移动应用」中[导出开发工具工程](knowledge-base/Cns/docs/wing-mobile-builds.md)。Android 使用 WebView，iOS 使用 WKWebView，HarmonyOS 使用 ArkWeb。应用会阻止外部网络请求。 |
-| 游戏需要原生渲染 | 使用 [RSDK](#白鹭原生打包方案-rsdk) 和可移植游戏入口，逐个平台核对需要的渲染效果与宿主接口。 |
+| 发布 Wing 游戏 | 在「发布与测试 → 移动应用」中选择默认的[原生发行](knowledge-base/Cns/docs/wing-mobile-builds.md)。使用配套 [RSDK](#白鹭原生打包方案-rsdk) 运行游戏入口、资源和数据表。在各端验证光影、音频和操作。 |
+| 离线游戏依赖浏览器接口 | 选择「H5 快速打包」导出开发工具工程。Android 使用 WebView，iOS 使用 WKWebView，HarmonyOS 使用 ArkWeb。应用会阻止外部请求。 |
 
 浏览器可以直接导出工程 ZIP，无需签名凭据。桌面版 Wing 会在构建前检查本机工具与签名材料。要在 Android Studio、Xcode 或 DevEco Studio 中同步游戏内容，可调用 [`egret-wing mobile sync`](knowledge-base/Cns/docs/wing-mobile-builds.md#从开发工具调用-wing)。
 

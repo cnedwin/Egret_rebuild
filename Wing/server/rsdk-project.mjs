@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { zipSync } from 'fflate';
+import { engineVersionOfDir } from './engine-versions.mjs';
+import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile-project.mjs';
+import { validateMobileIdentity } from './release-kit.mjs';
+import { nativeProject, validateMetadata } from './native-project.mjs';
+import { tuningSpec } from './rsdk-tuning.mjs';
+
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+const sdkFile = 'runtime-sdk/project/wing-session.mjs';
+
+export function mobileRuntime(value = 'native') {
+  if (value !== 'native' && value !== 'h5') throw new Error('请选择 --runtime native 或 --runtime h5');
+  return value;
+}
+
+export function installedKit(target, env) {
+  const home = env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const choices = env.EGRET_RSDK_ROOT
+    ? [env.EGRET_RSDK_ROOT]
+    : [path.resolve(import.meta.dirname, '../..'), path.join(home, 'rsdk', target), path.join(home, 'rsdk')];
+  // Never search inside the opened game for executable build tools.
+  const builder = {
+    android: 'android/player/build-aar.mjs',
+    ios: 'ios/package-game.py',
+    harmonyos: 'harmonyos/prepare.mjs'
+  }[target];
+  if (typeof builder !== 'string') return;
+  return choices.find(dir => {
+    if (
+      !path.isAbsolute(dir) ||
+      !fs.existsSync(path.join(dir, sdkFile)) ||
+      !fs.existsSync(path.join(dir, 'runtime-sdk', builder))
+    )
+      return false;
+    const manifest = path.join(dir, 'kit.json');
+    if (!fs.existsSync(manifest)) return true;
+    try {
+      return JSON.parse(fs.readFileSync(manifest, 'utf8')).platform === target;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export const needKit =
+  '找不到适用于 Wing 的 RSDK。请使用配套引擎源码，或将 EGRET_RSDK_ROOT 指向已解压的原生套件根目录。';
+
+// Bind the application identity and its tuning scope to the exported bytes.
+// This detects editing and mismatched kits. Only build projects you trust.
+function inventory(entries, receipt) {
+  const { schema, target, runtime, engine, appId, name, version, versionCode, orientation, iconSha256, tuning } =
+    receipt;
+  const identity = {
+    schema,
+    target,
+    runtime,
+    engine,
+    appId,
+    name,
+    version,
+    versionCode,
+    orientation,
+    iconSha256,
+    tuning
+  };
+  const rows = Object.keys(entries)
+    .sort()
+    .map(key => [key, entries[key].length, sha(entries[key])]);
+  return { sha256: sha(json({ identity, rows })), bytes: rows.reduce((size, row) => size + row[1], 0) };
+}
+
+function readFile(dir, name) {
+  const file = path.join(dir, name);
+  if (!fs.readdirSync(dir).includes(name) || !fs.lstatSync(file).isFile())
+    throw new Error('原生工程文件缺失或含链接：' + name);
+  return fs.readFileSync(file);
+}
+
+function validPath(key) {
+  return key
+    .split('/')
+    .every(
+      s =>
+        /^[A-Za-z0-9_][\w.-]*$/.test(s) &&
+        !s.endsWith('.') &&
+        !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)
+    );
+}
+
+function checkVersion(root, selected) {
+  const info = path.join(root, 'Wing/vendor/studio-engine.json');
+  const manifest = path.join(root, 'kit.json');
+  const version = fs.existsSync(manifest)
+    ? JSON.parse(fs.readFileSync(manifest, 'utf8')).engineVersion
+    : fs.existsSync(info) && JSON.parse(fs.readFileSync(info, 'utf8')).version;
+  if (!version || version !== selected) throw new Error('工程引擎与 RSDK 套件版本不匹配。请切换到配套版本后重试。');
+}
+
+function readGame(dir, includeNetwork, hasIcon) {
+  const entries = Object.create(null);
+  function collect(folder, base, depth) {
+    if (depth > 16 || !fs.lstatSync(folder).isDirectory()) throw new Error('原生工程目录不可包含链接');
+    for (const item of fs.readdirSync(folder, { withFileTypes: true })) {
+      if (!validPath(item.name)) throw new Error('无效的 RSDK 输出路径');
+      const name = base + '/' + item.name;
+      if (item.isDirectory()) collect(path.join(folder, item.name), name, depth + 1);
+      else if (item.isFile()) entries[name] = fs.readFileSync(path.join(folder, item.name));
+      else throw new Error('原生工程目录不可包含链接');
+    }
+  }
+  if (!fs.readdirSync(dir).includes('game')) throw new Error('缺少 RSDK game 目录');
+  collect(path.join(dir, 'game'), 'game', 0);
+  if (includeNetwork) entries['network.json'] = readFile(dir, 'network.json');
+  if (hasIcon) entries['icon.png'] = readFile(dir, 'icon.png');
+  return entries;
+}
+
+function settings({ name, appId, version, versionCode, orientation }) {
+  validateMobileIdentity({ appId, versionCode });
+  if (
+    !appId ||
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.length > 50 ||
+    /[\x00-\x1f\x7f$"\\]/.test(name) ||
+    typeof version !== 'string' ||
+    !/^[1-9]\d{0,3}(?:\.(?:0|[1-9]\d?)){2}$/.test(version) ||
+    !['landscape', 'portrait'].includes(orientation)
+  )
+    throw new Error('请检查原生游戏名称、版本、方向和应用标识');
+  return { name, appId, version, versionCode, orientation };
+}
+
+// CLI-only trusted input. Do not copy an arbitrary source tree into a ZIP or distribute
+// the surrounding IDE directory. RSDK validates and bundles the actual entry and assets.
+function portableInput({ projectDir, appId, version, versionCode, iconPath }, target, root) {
+  if (fs.existsSync(path.join(projectDir, 'wing-mobile.json'))) {
+    const record = JSON.parse(readFile(projectDir, 'wing-mobile.json'));
+    if (record.schema !== 2 || record.target !== target || record.runtime !== 'native')
+      throw new Error('请使用目标平台对应的 Wing 原生工程');
+    const entries = readGame(projectDir, !!record.tuning, !!record.iconSha256);
+    checkVersion(root, record.engine);
+    if (record.iconSha256 && (!checkedIcon(entries['icon.png']) || sha(entries['icon.png']) !== record.iconSha256))
+      throw new Error('原生工程图标已改变');
+    if (inventory(entries, record).sha256 !== record.sha256) throw new Error('导出的原生内容已改变，请重新导出');
+    settings(record);
+    return { entries, receipt: record };
+  }
+  const descriptor = readFile(projectDir, 'project.json');
+  const project = JSON.parse(descriptor);
+  const manifest = settings({
+    name: project.name,
+    appId: appId || 'org.example.game' + sha(descriptor).slice(0, 12),
+    version: version || '1.0.0',
+    versionCode: versionCode ?? 1,
+    orientation: project.orientation || (project.height > project.width ? 'portrait' : 'landscape')
+  });
+  const icon = iconPath ? readFile(path.dirname(iconPath), path.basename(iconPath)) : null;
+  if (icon && !checkedIcon(icon)) throw new Error('请提供 1024 × 1024 不透明 PNG 图标。');
+  return {
+    entries: icon ? { 'icon.png': icon } : {},
+    directDir: projectDir,
+    receipt: {
+      ...manifest,
+      schema: 2,
+      runtime: 'native',
+      target,
+      entry: project.portableEntry ?? project.script,
+      descriptorSha256: sha(descriptor),
+      iconSha256: icon ? sha(icon) : undefined
+    }
+  };
+}
+
+export async function releaseProject(options, target, runtime, env = process.env) {
+  if (mobileRuntime(runtime) === 'h5') return mobileProject(options, target);
+  const rsdkRoot = installedKit(target, env);
+  if (!rsdkRoot) throw new Error(needKit);
+  if (options.portable) return portableInput(options, target, rsdkRoot);
+  checkVersion(rsdkRoot, options.engineVersion || engineVersionOfDir(options.vendorDir));
+  validateMetadata(options.projectDir);
+  const meta = mobileSettings(options.projectDir);
+  const tuning = tuningSpec(options.projectDir, meta);
+  const game = await nativeProject({ ...options, rsdkRoot, tuningSpec: tuning }, target);
+  const icon = nativeIcon(options.projectDir);
+  const entries = Object.create(null);
+  for (const [key, value] of Object.entries(game.entries)) {
+    if (!validPath(key)) throw new Error('无效的 RSDK 输出路径');
+    entries['game/' + key] = value;
+  }
+  if (icon) entries['icon.png'] = icon;
+  if (tuning) {
+    entries['network.json'] = json({
+      schemaVersion: 2,
+      origins: [new URL(tuning.url).origin],
+      webSocketRedirects: 'reject'
+    });
+    entries['game/rsdk-tuning-runtime.mjs'] = fs.readFileSync(new URL('./rsdk-tuning-runtime.mjs', import.meta.url));
+    const manifest = JSON.parse(entries['game/project.json']);
+    if (!manifest.nativeCapabilities.required.includes('network')) manifest.nativeCapabilities.required.push('network');
+    entries['game/project.json'] = json(manifest);
+  }
+  const receipt = {
+    ...game.receipt,
+    ...meta,
+    schema: 2,
+    icon: icon ? 'project' : 'default',
+    iconSha256: icon ? sha(icon) : undefined,
+    ...(tuning && { tuning: { url: tuning.url, keys: Object.keys(tuning.limits) } })
+  };
+  Object.assign(receipt, inventory(entries, receipt));
+  entries['wing-mobile.json'] = json(receipt);
+  entries['README.md'] = Buffer.from(
+    '# Wing · RSDK\n\nThe game/ folder contains a portable RSDK project. Run this command from the extracted folder with a matching kit. Select the distribution format and signing team before shipping.\n\n在解压目录中使用配套 RSDK 构建。正式发布前请核对签名和构建格式。\n\n    egret-wing mobile build ' +
+      target +
+      ' . --runtime native --format ' +
+      { ios: 'simulator', android: 'apk', harmonyos: 'hap' }[target] +
+      ' --out ../output\n'
+  );
+  return { entries, receipt };
+}
+
+export async function releaseZip(options, target, runtime) {
+  const { entries } = await releaseProject(options, target, runtime);
+  return Buffer.from(zipSync(entries, { level: 6 }));
+}
+
+// The two owned paths move together or roll back. Changes to IDE siblings are retained.
+export function syncNative(dir, { entries, receipt }, writeNew) {
+  const base = fs.realpathSync.native(dir);
+  const meta = 'wing-mobile.json';
+  const old = JSON.parse(readFile(base, meta));
+  if (
+    [
+      'runtime',
+      'schema',
+      'target',
+      'appId',
+      'name',
+      'version',
+      'versionCode',
+      'orientation',
+      'iconSha256',
+      'engine'
+    ].some(key => old[key] !== receipt[key]) ||
+    JSON.stringify(old.tuning) !== JSON.stringify(receipt.tuning)
+  )
+    throw new Error('应用配置已改变，请导出到新目录');
+  const actual = inventory(readGame(base, !!old.tuning, !!old.iconSha256), old).sha256;
+  if (actual !== old.sha256) throw new Error('原生游戏文件已有手工修改，已保留原文件');
+  if (actual === receipt.sha256) return false;
+  const stage = fs.mkdtempSync(path.join(base, '.wing-stage-'));
+  const next = path.join(stage, 'next');
+  let keep = false;
+  const moved = [];
+  try {
+    writeNew(next, entries);
+    for (const name of ['game', meta]) {
+      const dest = path.join(base, name),
+        prev = path.join(stage, name);
+      fs.renameSync(dest, prev);
+      moved.push([dest, prev]);
+      fs.renameSync(path.join(next, name), dest);
+    }
+    return true;
+  } catch (error) {
+    keep = true;
+    for (const [dest, prev] of moved.reverse()) {
+      if (fs.existsSync(dest)) fs.renameSync(dest, path.join(next, path.basename(dest)));
+      fs.renameSync(prev, dest);
+    }
+    keep = false;
+    throw error;
+  } finally {
+    if (!keep) fs.rmSync(stage, { recursive: true, force: true });
+  }
+}

@@ -86,7 +86,7 @@ const temporary=mkdtempSync(path.join(tmpdir(),'egret-full-terrain-'));
 try {
   cpSync(path.join(project,'original'),path.join(temporary,'original'),{recursive:true});
   execFileSync(process.execPath,['--import',pathToFileURL(path.join(project,'vendor/node-register.mjs')).href,
-    path.join(here,'bake-yard.mjs'),temporary]);
+    path.join(here,'bake-yard.mjs'),temporary,path.join(project,'gate.bin')]);
   for (const name of ['yard-ground.bin','yard-props.bin','yard-coals.bin'])
     asset(name,fingerprintFile(realpathSync(temporary),name).sha256);
 } finally {rmSync(temporary,{recursive:true,force:true});}
