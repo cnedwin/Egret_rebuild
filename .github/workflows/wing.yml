@@ -119,7 +119,11 @@ jobs:
           }
       - name: Build the standalone installer
         if: env.WING_EXISTING_RELEASE != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.0
         run: |
+          rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal
+          if ($LASTEXITCODE) { throw "Wing mobile worker toolchain failed" }
           $version = $env:WING_VERSION
           npm run build
           if ($LASTEXITCODE) { throw 'Wing frontend build failed' }

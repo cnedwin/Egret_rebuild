@@ -1,10 +1,18 @@
-# Android, iOS and HarmonyOS RSDK 1.0.7 build toolkit
+# Android, iOS and HarmonyOS RSDK 1.0.8 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.0.7** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.0.8** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
 
-## What is included in 1.0.7
+## What is included in 1.0.8
+
+The three kits use the World3D sources prepared for Egret Engine 7.2.5. The [portable model builder](world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
+
+On Android and iOS, [automatic quality](rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. Compatible players can report frame targets and thermal state. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
+
+Compatible Android and iOS hosts can replace eligible [ETC2 textures](rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
+
+### Earlier 1.0.7 additions
 
 Replacing native atlas text releases the old images. If a callback hides one label during a batch update, the remaining labels on its page keep their new images. Cancellation discards late results.
 
@@ -51,9 +59,9 @@ The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_reb
 
 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) was published from [source commit `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) and verified on GitHub, public npm and GitHub Packages on 1 December 2026 (UTC). [RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) is published from [source commit `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) on 2 December 2026 (UTC), with all 10 release attachments and both GitHub Packages (`@cnedwin/egret-rsdk@1.0.3` and `@cnedwin/egret-rsdk-build-tools@1.0.3`) verified by empty-consumer installation; public npm `@egret/rsdk@1.0.3` and `@egret/rsdk-build-tools@1.0.3` are available on public npm. [RSDK 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4) was published from [source commit `e300d91f`](https://github.com/cnedwin/Egret_rebuild/commit/e300d91f4523a156f65f11978a3c67c97a7be62f) on 8 December 2026 (UTC) with 10 release attachments, and a public npm readback on 10 December 2026 listed `@egret/rsdk` and `@egret/rsdk-build-tools` at `latest=1.0.4`. Release artifact checks do not constitute new signed-app device or store acceptance.
 
-- Once [rsdk-v1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) is available on GitHub, download the three platform archives and `SHA256SUMS`.
-- When public npm lists 1.0.7, install the source archives with `npm install --save-exact @egret/rsdk@1.0.7`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.7`.
-- When GitHub Packages lists 1.0.7, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.7` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.7` for the launcher.
+- Once [rsdk-v1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) is available on GitHub, download the three platform archives and `SHA256SUMS`.
+- When public npm lists 1.0.8, install the source archives with `npm install --save-exact @egret/rsdk@1.0.8`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.8`.
+- When GitHub Packages lists 1.0.8, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.8` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.8` for the launcher.
 
 The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
 
@@ -83,7 +91,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.7.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.8.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

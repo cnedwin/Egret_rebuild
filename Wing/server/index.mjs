@@ -53,6 +53,9 @@ import {
 } from './gene-lab.mjs';
 import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
+import { engineVersionOfDir } from './engine-versions.mjs';
+import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
+import { mobileZip, mobileSettings } from './mobile-project.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
 import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
@@ -311,6 +314,10 @@ export async function createWingServer(options = {}) {
   const isDefaultGamesRoot = path.resolve(gamesRoot) === path.resolve(path.join(ROOT_DIR, 'games'));
   const protectTemplates = options.protectTemplates ?? isDefaultGamesRoot;
   const homeDir = options.homeDir || process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
+  const mobileDesktop =
+    process.env.EGRET_WING_DESKTOP_SHELL === '1'
+      ? desktopMobile({ homeDir, env: options.mobileEnv || reserveSigningEnvironment() })
+      : null;
   const workspace = new WorkspaceManager({ templatesRoot: gamesRoot, homeDir, protectTemplates });
   const desktop = createDesktopRuntimeManager({
     rootDir: ROOT_DIR,
@@ -931,7 +938,8 @@ export async function createWingServer(options = {}) {
               : desktop.rollbackHotUpdate();
 
           const wantRestart = body.restart === true;
-          const activeBuildsRunning = Boolean(jobs.list()?.builds?.some(b => RUNNING_BUILD.has(b.state)));
+          const activeBuildsRunning =
+            mobileDesktop?.busy || Boolean(jobs.list()?.builds?.some(b => RUNNING_BUILD.has(b.state)));
           const canTriggerRestart =
             wantRestart && (process.env.EGRET_WING_DESKTOP_SHELL === '1' || typeof options.onRestart === 'function');
 
@@ -2485,6 +2493,82 @@ export async function createWingServer(options = {}) {
           'Content-Disposition': `attachment; filename="${projectId}-playable.html"`
         });
         res.end(html);
+        return;
+      }
+
+      const nativeBuild = /^\/api\/desktop\/mobile\/([^/]+)\/(android|ios|harmonyos)\/([a-z-]+)$/.exec(pathname);
+      if (nativeBuild) {
+        if (!mobileDesktop) {
+          sendJson(res, 403, { error: '仅 Wing 桌面会话可以使用本机构建' });
+          return;
+        }
+        const [, id, target, format] = nativeBuild;
+        try {
+          const projectDir = resolveProjectDir(id);
+          if (req.method === 'GET') {
+            sendJson(res, 200, mobileDesktop.status(id, target, format));
+          } else if (
+            req.method === 'POST' &&
+            req.headers['x-wing-mobile'] === 'build' &&
+            req.headers.origin === 'http://' + req.headers.host
+          ) {
+            const engine = engines.resolveProject(projectDir);
+            if (engine.fallback) throw new Error(engine.fallback + '请先选择可用引擎再打包。');
+            sendJson(
+              res,
+              202,
+              mobileDesktop.start(
+                id,
+                {
+                  projectDir,
+                  vendorDir: engine.dir,
+                  engineVersion: engine.version,
+                  sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+                },
+                target,
+                format
+              )
+            );
+          } else sendJson(res, 403, { error: '请通过当前桌面工作台发起构建' });
+        } catch (error) {
+          sendJson(res, 400, { error: error.message });
+        }
+        return;
+      }
+      const mobile = /^\/api\/projects\/([^/]+)\/export\/(mobile|(?:android|ios|harmonyos)\.zip)$/.exec(pathname);
+      if (mobile && req.method === 'GET') {
+        const projectDir = resolveProjectDir(mobile[1]);
+        const engine = engines.resolveProject(projectDir);
+        if (engine.fallback) {
+          sendJson(res, 409, { error: engine.fallback + '请先选择可用引擎再打包。' });
+          return;
+        }
+        try {
+          if (mobile[2] === 'mobile') {
+            sendJson(res, 200, {
+              ...mobileSettings(projectDir),
+              engine: engine.version || engineVersionOfDir(engine.dir)
+            });
+            return;
+          }
+          const data = await mobileZip(
+            {
+              projectDir,
+              vendorDir: engine.dir,
+              engineVersion: engine.version,
+              sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
+            },
+            mobile[2].slice(0, -4)
+          );
+          res.writeHead(200, {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="wing-' + mobile[2] + '"',
+            'Cache-Control': 'no-store'
+          });
+          res.end(data);
+        } catch (error) {
+          sendJson(res, 400, { error: error.message });
+        }
         return;
       }
 

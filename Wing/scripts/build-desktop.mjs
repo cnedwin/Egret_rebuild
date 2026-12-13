@@ -178,6 +178,38 @@ export async function buildWindowsDesktopPackages() {
   const runtimeDir = path.join(stageDir, 'runtime');
   fs.mkdirSync(runtimeDir, { recursive: true });
   fs.copyFileSync(process.execPath, path.join(runtimeDir, 'node.exe'));
+  const sysroot = spawnSync('rustc.exe', ['--print', 'sysroot'], { encoding: 'utf8' });
+  if (sysroot.status !== 0) throw new Error('Rust 1.100.0 is required to package the mobile worker');
+  fs.copyFileSync(
+    path.join(sysroot.stdout.trim(), 'share/doc/rust/COPYRIGHT-library.html'),
+    path.join(runtimeDir, 'COPYRIGHT-library.html')
+  );
+  const workerTest = path.join(releaseDir, 'worker-test.exe');
+  if (
+    spawnSync(
+      'rustc.exe',
+      ['--edition', '2021', '--test', path.join(ROOT, 'server', 'mobile', 'worker.rs'), '-o', workerTest],
+      { stdio: 'inherit' }
+    ).status !== 0 ||
+    spawnSync(workerTest, [], { cwd: releaseDir, stdio: 'inherit' }).status !== 0
+  )
+    throw new Error('Wing mobile worker checks failed');
+  const worker = spawnSync(
+    'rustc.exe',
+    [
+      '--edition',
+      '2021',
+      '-C',
+      'opt-level=s',
+      '-C',
+      'strip=symbols',
+      path.join(ROOT, 'server', 'mobile', 'worker.rs'),
+      '-o',
+      path.join(runtimeDir, 'wing-mobile-v1.exe')
+    ],
+    { stdio: 'inherit' }
+  );
+  if (worker.status !== 0) throw new Error('Install the Rust toolchain to build the Wing mobile worker');
 
   fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(runtimeDir, 'LICENSE'));
 
@@ -190,6 +222,7 @@ export async function buildWindowsDesktopPackages() {
     csc,
     [
       '/nologo',
+      '/codepage:65001',
       '/optimize+',
       '/target:winexe',
       '/platform:x64',
@@ -224,6 +257,7 @@ export async function buildWindowsDesktopPackages() {
     csc,
     [
       '/nologo',
+      '/codepage:65001',
       '/optimize+',
       '/target:winexe',
       '/platform:x64',

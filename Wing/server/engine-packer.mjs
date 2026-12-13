@@ -352,6 +352,14 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
   const resolve = {
     name: 'egret-installed',
     setup(build) {
+      // A private module can be reached by both a # alias and a relative import. If one goes through
+      // esbuild's default resolver, scan order decides whether tsconfig adds a strict-mode directive.
+      const privateFiles = new Set();
+      for (const [name, file] of modules) if (name.startsWith('#')) privateFiles.add(file);
+      build.onResolve({ filter: /^\.\.?\//, namespace: 'file' }, wanted => {
+        const file = path.resolve(wanted.resolveDir, wanted.path);
+        if (privateFiles.has(file)) return { path: file };
+      });
       build.onResolve({ filter: /^(@egret\/|#)/ }, wanted => {
         const file = modules.get(wanted.path);
         if (file === undefined) throw refuse('ENGINE_PACK_IMPORT', 'No package of the engine gives ' + wanted.path);

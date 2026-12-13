@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/mobile-build.mjs",
+      "originRole": "First-party Shared desktop and CLI tool checks, signing separation and local execution. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile-cli.mjs",
+      "originRole": "First-party Non-interactive IDE integration for project creation, synchronization and verified application delivery. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile-project.mjs",
+      "originRole": "First-party Offline mobile project composition from a saved Wing game, including the runtime, local assets and notices. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile/android.mjs",
+      "originRole": "First-party Android WebView application generator with local Gradle builds and APK and AAB validation. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile/harmonyos.mjs",
+      "originRole": "First-party HarmonyOS ArkWeb Stage application generator and local DevEco builds and signing. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile/ios.mjs",
+      "originRole": "First-party iOS WKWebView application generator and local Xcode archive and development signature verification. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/mobile/worker.rs",
+      "originRole": "First-party Rust mobile build process and checked delivery worker using the standard library. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/MobileExport.tsx",
+      "originRole": "First-party Desktop packaging panel with toolchain guidance, build status and project downloads. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/installer-experience.test.mjs",
+      "originRole": "First-party tests for Windows installer usability and preservation checks. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mac-start.test.mjs",
+      "originRole": "First-party tests for macOS launch and restart checks. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-android.test.mjs",
+      "originRole": "First-party tests for Android WebView application generator with local Gradle builds and APK and AAB validation. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-cli.test.mjs",
+      "originRole": "First-party tests for Non-interactive IDE integration for project creation, synchronization and verified application delivery. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-desktop.test.mjs",
+      "originRole": "First-party tests for Desktop build origin, approval boundaries and project download controls. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-harmonyos.test.mjs",
+      "originRole": "First-party tests for HarmonyOS ArkWeb Stage application generator and local DevEco builds and signing. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-ios.test.mjs",
+      "originRole": "First-party tests for iOS WKWebView application generator and local Xcode archive and development signature verification. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/mobile-project.test.mjs",
+      "originRole": "First-party tests for Offline mobile project composition from a saved Wing game, including the runtime, local assets and notices. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/wing-mobile-builds.json",
+      "originRole": "First-party Bilingual Wing mobile packaging, IDE synchronization, installation and signing guidance. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/wing-mobile-builds.md",
+      "originRole": "First-party Bilingual Wing mobile packaging, IDE synchronization, installation and signing guidance. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/wing-mobile-builds.md",
+      "originRole": "First-party Bilingual Wing mobile packaging, IDE synchronization, installation and signing guidance. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/wing-mobile-builds.md",
+      "zh": "knowledge-base/Cns/docs/wing-mobile-builds.md"
+    }
+  ]
+}

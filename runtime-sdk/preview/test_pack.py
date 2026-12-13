@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.0.7"
+VERSION = "1.0.8"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -61,6 +61,13 @@ class PreviewKitTest(unittest.TestCase):
                     members = archive.namelist()
                     self.assertEqual(members, sorted(set(members)))
                     self.assertTrue(all("node_modules" not in p.split("/") for p in members))
+                    self.assertEqual(archive.read("README.md").splitlines()[0],
+                                     f"# Egret Runtime SDK build toolkit {VERSION}".encode("ascii"))
+                    for language in ("en", "Cns"):
+                        guide = f"knowledge-base/{language}/docs/"
+                        self.assertIn(VERSION.encode("ascii"), archive.read(guide + "rsdk-developer-preview.md").splitlines()[0])
+                        for name in ("world3d-offline-lod.md", "rsdk-native-adaptive-rendering.md"):
+                            self.assertIn(guide + name, members)
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
                     for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",

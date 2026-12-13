@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { unzipSync } from 'fflate';
+import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+
+const id = 'catch-the-moon';
+const mobile = '/api/desktop/mobile/' + id + '/';
+const exportRoute = '/api/projects/' + id + '/export/';
+const marker = 'private-test-setting';
+
+// The real workbench sees a private game, an offline engine and no usable signing profile.
+async function workbench(t, desktop) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mobile-desktop-'));
+  const gamesRoot = path.join(home, 'games');
+  const previous = new Map();
+  for (const [key, value] of Object.entries({
+    EGRET_WING_HOME: home,
+    EGRET_WING_DESKTOP_SHELL: desktop ? '1' : '0',
+    EGRET_WING_ENGINE_OFFLINE: '1'
+  })) {
+    previous.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  let app;
+  t.after(async () => {
+    try {
+      await app?.close();
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+  fs.cpSync(path.join(ROOT_DIR, 'tests/fixtures/games', id), path.join(gamesRoot, id), { recursive: true });
+  app = await createWingServer({
+    gamesRoot,
+    homeDir: home,
+    port: 0,
+    getLanHosts: () => [],
+    mobileEnv: { HOME: home, PATH: '', APPLE_TEAM_ID: marker, DEVECO_STUDIO_HOME: path.join(home, 'no-studio') }
+  });
+  return app.url;
+}
+
+test('a browser session can export mobile projects but cannot probe or invoke the signing tools', async t => {
+  const url = await workbench(t, false);
+  assert.equal((await fetch(url + exportRoute + 'mobile')).status, 200);
+  const endpoint = url + mobile + 'ios/ipa';
+  assert.equal((await fetch(endpoint)).status, 403);
+  const res = await fetch(endpoint, { method: 'POST', headers: { origin: url, 'x-wing-mobile': 'build' } });
+  assert.equal(res.status, 403);
+});
+
+test('a desktop build requires the workbench origin and header and refuses missing credentials before confirmation', async t => {
+  const url = await workbench(t, true);
+  const endpoint = url + mobile + 'ios/ipa';
+  const post = headers => fetch(endpoint, { method: 'POST', headers });
+  const header = { 'X-Wing-Mobile': 'build' };
+  for (const fields of [
+    header,
+    { origin: url },
+    { origin: 'null', ...header },
+    { origin: 'https://example.invalid', ...header },
+    { origin: url, 'X-Wing-Mobile': 'other' }
+  ]) {
+    assert.equal((await post(fields)).status, 403);
+  }
+  const result = await post({ origin: url, ...header });
+  assert.equal(result.status, 400);
+  const reason = await result.text();
+  assert.match(reason, /APPLE_TEAM_ID/);
+  assert.ok(!reason.includes(marker));
+  const status = await (await fetch(endpoint)).json();
+  assert.equal(status.ready, false);
+  assert.equal(status.cli.shell, process.platform === 'win32' ? 'PowerShell' : '终端');
+  assert.ok(status.cli.prefix.includes('egret-wing.mjs'));
+  assert.ok(status.cli.prefix.includes(path.basename(process.execPath)));
+  assert.equal(status.busy, false);
+  assert.equal(status.job, undefined);
+  assert.ok(!JSON.stringify(status).includes(marker));
+});
+
+const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to test the built workbench';
+test('mobile publishing keeps all three project downloads available without signing credentials', { skip }, async t => {
+  const url = await workbench(t, true);
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1360, height: 860 }, acceptDownloads: true });
+    const unexpected = [];
+    page.on('pageerror', err => unexpected.push(err.message));
+    // Never allow this UI test to prompt for a native build.
+    await page.route('**/api/desktop/mobile/**', route => {
+      const req = route.request();
+      if (req.method() === 'GET') return route.continue();
+      unexpected.push(req.method() + ' ' + req.url());
+      return route.abort();
+    });
+    await page.goto(url);
+    await page.frameLocator('[data-testid="main-stage-iframe"]').locator('canvas').first().waitFor();
+    await page.getByTestId('open-publish-modal').click();
+    const panel = page.getByTestId('mobile-export');
+    const button = name => panel.getByRole('button', { name, exact: true });
+    await panel.getByText(/^org\.example\.game[a-f0-9]+$/).waitFor();
+    await button('编辑上架信息').click();
+    const appId = 'com.example.moon';
+    const input = page.getByTestId('release-app-id');
+    await input.fill(appId);
+    await page.getByTestId('release-build-number').fill('75');
+    await page.getByTestId('btn-save-release').click();
+    await panel.getByText(appId, { exact: true }).waitFor();
+    // Both the mini-game and mobile sections refresh on save. A shared React key previously left a stale second panel.
+    assert.equal(await panel.count(), 1);
+    const select = panel.getByRole('combobox', { name: '构建格式' });
+    for (const [target, label, format, missing] of [
+      ['android', 'Android', 'release-apk', 'EGRET_ANDROID_KEYSTORE'],
+      ['ios', 'iOS', 'ipa', 'APPLE_TEAM_ID'],
+      ['harmonyos', 'HarmonyOS', 'signed-hap', 'WING_HARMONY_SIGN_DIR']
+    ]) {
+      await button(label).click();
+      const checked = page.waitForResponse(url + mobile + target + '/' + format);
+      await select.selectOption(format);
+      assert.equal((await checked).status(), 200);
+      await panel.getByText(missing, { exact: false }).first().waitFor({ state: 'attached' });
+      assert.ok(await button('本机构建').isDisabled());
+      const command = await panel.locator('.mobile-guide code').textContent();
+      assert.ok(command.includes("egret-wing.mjs' mobile build " + target + ' "." --format ' + format));
+      assert.ok(command.endsWith('/' + target + '-' + format + '-75"'));
+      assert.ok(!(await panel.textContent()).includes(marker));
+      const event = page.waitForEvent('download');
+      await button('导出工程').click();
+      const file = await event;
+      const archive = unzipSync(fs.readFileSync(await file.path()));
+      const receipt = JSON.parse(Buffer.from(archive['wing-mobile.json']).toString());
+      assert.equal(receipt.target, target);
+      assert.equal(receipt.appId, appId);
+      assert.equal(receipt.versionCode, 75);
+      assert.equal(createHash('sha256').update(archive[receipt.page]).digest('hex'), receipt.sha256);
+      await file.delete();
+    }
+    assert.deepEqual(unexpected, []);
+  } finally {
+    await browser.close();
+  }
+});

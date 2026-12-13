@@ -741,6 +741,26 @@ test('the gene panel remembers and forgets a rule without editing the Five Lante
   };
   const library = () => lab.locator('.gene-nav button').filter({ hasText: '提炼' }).click();
   const action = name => lab.getByRole('button', { name, exact: true });
+  const feedback = async (label, expected) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(app.url + '/api/projects/' + id + '/gene-feedback'),
+      action(label).click()
+    ]);
+    assert.equal(response.status(), 200);
+    assert.equal(response.request().method(), 'POST');
+    const { action: sent, geneId } = response.request().postDataJSON();
+    assert.equal(sent, expected);
+    assert.equal(geneId, 'pattern-clear-energy');
+  };
+  // The stage boots twice, competing with the editor for the renderer on software GPUs.
+  // Isolate only this preview document. Keep the template, workbench and notebook HTTP routes live.
+  await page.route(
+    url =>
+      url.origin === app.orchestrator.previewOrigin &&
+      url.pathname === '/stage.html' &&
+      url.searchParams.get('project') === id,
+    route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Editor fixture</title>' })
+  );
   await page.goto(app.url);
   await open();
   await lab.locator('.gene-nav button').filter({ hasText: '本作' }).click();
@@ -749,7 +769,7 @@ test('the gene panel remembers and forgets a rule without editing the Five Lante
     .first()
     .waitFor();
   await library();
-  await action('提炼').click();
+  await feedback('提炼', 'learn');
   await action('遗忘').waitFor();
   const saved = JSON.parse(fs.readFileSync(path.join(home, 'gene-notebook.json'), 'utf8'));
   assert.ok(saved.learned.includes('pattern-clear-energy'));
@@ -757,7 +777,7 @@ test('the gene panel remembers and forgets a rule without editing the Five Lante
   await page.reload();
   await open();
   await library();
-  await action('遗忘').click();
+  await feedback('遗忘', 'forget');
   await action('提炼').waitFor();
   const after = await project();
   assert.equal(after.code, before.code);

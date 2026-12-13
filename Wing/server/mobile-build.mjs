@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: Apache-2.0
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { mobileProject } from './mobile-project.mjs';
+import { androidTools, buildAndroid } from './mobile/android.mjs';
+import { iosTools, buildIos } from './mobile/ios.mjs';
+import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
+
+const platforms = new Map([
+  ['android', { formats: ['apk', 'release-apk', 'aab'], probe: androidTools, build: buildAndroid }],
+  ['ios', { formats: ['simulator', 'ipa'], probe: iosTools, build: buildIos }],
+  ['harmonyos', { formats: ['hap', 'signed-hap'], probe: harmonyosTools, build: buildHarmonyos }]
+]);
+
+const androidKeys = [
+  'EGRET_ANDROID_KEYSTORE',
+  'EGRET_ANDROID_KEY_ALIAS',
+  'EGRET_ANDROID_STORE_PASSWORD',
+  'EGRET_ANDROID_KEY_PASSWORD'
+];
+const signing = new Map([
+  ['aab', androidKeys],
+  ['release-apk', androidKeys],
+  ['ipa', ['APPLE_TEAM_ID']],
+  [
+    'signed-hap',
+    [
+      'WING_HARMONY_SIGN_DIR',
+      'WING_HARMONY_SIGN_NAME',
+      'WING_HARMONY_SIGN_MODE',
+      'WING_HARMONY_KEY_ALIAS',
+      'WING_HARMONY_KEY_PASSWORD',
+      'WING_HARMONY_STORE_PASSWORD'
+    ]
+  ]
+]);
+const keys = new Set([...signing.values()].flat());
+export function buildEnvironment(env, format) {
+  const keep = signing.get(format) || [];
+  const filtered = { ...env };
+  for (const key of Object.keys(filtered))
+    if (keys.has(key.toUpperCase()) && !keep.includes(key.toUpperCase())) delete filtered[key];
+  return filtered;
+}
+export function reserveSigningEnvironment() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (keys.has(key.toUpperCase())) delete process.env[key];
+  return env;
+}
+
+// Only the desktop status route supplies local paths. Never resolve a bare command in the game directory.
+function installedCli() {
+  const base = process.env.EGRET_WING_BASE_DIR || root;
+  const entry = path.join(base, 'bin', 'egret-wing.mjs');
+  const win = process.platform === 'win32';
+  if (!path.isAbsolute(base) || !fs.existsSync(path.join(base, 'server', 'mobile-cli.mjs')) || !fs.existsSync(entry))
+    return;
+  const files = [process.execPath, entry];
+  if (files.some(file => /[\r\n]/.test(file) || (win && /[\u2018-\u201f]/.test(file)))) return;
+  const args = files.map(file => "'" + file.replaceAll("'", win ? "''" : "'\\''") + "'").join(' ');
+  return { shell: win ? 'PowerShell' : '终端', prefix: (win ? '& ' : '') + args };
+}
+
+export function desktopMobile(options) {
+  const cli = installedCli();
+  let last;
+  const { env, homeDir } = options;
+  return {
+    get busy() {
+      return last?.state === 'running';
+    },
+    status(project, target, format) {
+      return {
+        ...mobileDoctor(target, format, env),
+        cli,
+        job: last?.project === project && last.target === target && last.format === format ? last : undefined,
+        busy: last?.state === 'running'
+      };
+    },
+    start(project, input, target, format) {
+      if (last?.state === 'running') throw new Error('正在执行另一项移动端构建');
+      const { missing } = mobileDoctor(target, format, env);
+      if (missing.length) throw new Error(missing.join(' '));
+      const folder = path.join(homeDir, 'packages');
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      const out = path.join(folder, target + '-' + Date.now());
+      const job = (last = { project, target, format, state: 'running' });
+      buildMobile(input, { target, format, out, env, confirm: confirmMobile }).then(
+        result => Object.assign(job, { state: 'complete', result }),
+        error => Object.assign(job, { state: 'failed', error: error.message })
+      );
+      return job;
+    }
+  };
+}
+
+const root = path.resolve(import.meta.dirname, '..');
+const installed = path.join(process.env.EGRET_WING_BASE_DIR || root, 'runtime', 'wing-mobile-v1.exe');
+function compiler(env) {
+  if (process.platform === 'win32' && fs.existsSync(installed)) return { worker: installed };
+  const exe = process.platform === 'win32' ? 'rustc.exe' : 'rustc';
+  for (const dir of [...(env.PATH || env.Path || '').split(path.delimiter), path.join(os.homedir(), '.cargo', 'bin')]) {
+    if (!path.isAbsolute(dir)) continue;
+    const rustc = path.join(dir, exe);
+    try {
+      fs.accessSync(rustc, fs.constants.X_OK);
+      if (fs.statSync(rustc).isFile()) return { rustc };
+    } catch {}
+  }
+  return {};
+}
+function backend(target, format) {
+  const platform = platforms.get(target);
+  if (!platform || (format !== undefined && !platform.formats.includes(format)))
+    throw new Error('请选择对应平台支持的格式');
+  return platform;
+}
+export function mobileDoctor(target, format, env = process.env) {
+  if (typeof format !== 'string') throw new Error('请指定构建格式');
+  const { probe } = backend(target, format);
+  const { worker, rustc } = compiler(env);
+  const { missing } = probe({ format, env });
+  if (!worker && !rustc)
+    missing.push(
+      process.platform === 'win32'
+        ? '请完整安装 Wing 1.0.6 或更高版本以获取构建助手，或安装 Rust 并将 rustc 加入 PATH。仅热更新不会安装构建助手。'
+        : '请安装 Rust 工具链，确保可从 PATH 运行 rustc。'
+    );
+  return { target, format, ready: missing.length === 0, missing };
+}
+
+function launch(exe, args, cwd, env) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(exe, args, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false });
+    let output = Buffer.alloc(0);
+    proc.stdout.on('data', chunk => {
+      output = Buffer.concat([output, chunk]).subarray(-262144);
+    });
+    const fail = () => reject(new Error('构建工具未能完成，请检查本机开发环境'));
+    proc.on('error', fail);
+    proc.on('close', code => (code === 0 ? resolve(output.toString('utf8')) : fail()));
+  });
+}
+
+function writeNew(dir, entries) {
+  fs.mkdirSync(dir, { mode: 0o700 });
+  try {
+    for (const [name, bytes] of Object.entries(entries)) {
+      const file = path.join(dir, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, bytes, { flag: 'wx' });
+    }
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
+}
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+function ownedFile(base, relative) {
+  let file = base;
+  for (const part of relative.split('/')) {
+    file = path.join(file, part);
+    if (fs.lstatSync(file).isSymbolicLink()) throw new Error('同步不接受符号链接');
+  }
+  if (!fs.statSync(file).isFile()) throw new Error('请先导出移动工程');
+  return file;
+}
+
+// Only two generated files are replaceable. An IDE's project, native edits and signing settings stay untouched.
+function syncGame(dir, { receipt, entries }) {
+  const base = fs.realpathSync(dir);
+  const manifest = ownedFile(base, 'wing-mobile.json');
+  const page = ownedFile(base, receipt.page);
+  const old = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  for (const key of [
+    'schema',
+    'target',
+    'page',
+    'appId',
+    'version',
+    'versionCode',
+    'orientation',
+    'name',
+    'icon',
+    'iconSha256'
+  ])
+    if (old[key] !== receipt[key]) throw new Error('应用配置已改变，请导出到新目录并检查原生工程差异');
+  const actual = hash(fs.readFileSync(page));
+  if (actual !== old.sha256 && actual !== receipt.sha256) throw new Error('目标游戏页面已有手工修改，已保留原文件');
+  if (actual === receipt.sha256 && old.sha256 === actual) return false;
+  const stage = fs.mkdtempSync(path.join(base, '.wing-sync-'));
+  try {
+    const next = path.join(stage, 'page'),
+      meta = path.join(stage, 'manifest');
+    fs.writeFileSync(next, entries[receipt.page]);
+    fs.writeFileSync(meta, entries['wing-mobile.json']);
+    fs.renameSync(next, page);
+    fs.renameSync(meta, manifest);
+    return true;
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+export async function exportMobile(options, { action, target, out }) {
+  backend(target);
+  const game = await mobileProject(options, target);
+  if (action === 'export') writeNew(out, game.entries);
+  else if (action === 'sync') return { ...game.receipt, out, changed: syncGame(out, game) };
+  else throw new Error('不支持的工程命令');
+  return { ...game.receipt, out };
+}
+
+export async function buildMobile(options, { target, format, out, env = process.env, confirm }) {
+  const { build } = backend(target, format);
+  if (!format) throw new Error('请选择构建格式');
+  const { missing } = mobileDoctor(target, format, env);
+  if (missing.length) throw new Error(missing.join(' '));
+  if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
+  const { entries, receipt } = await mobileProject(options, target);
+  if (['release-apk', 'aab', 'ipa', 'signed-hap'].includes(format) && receipt.appId.startsWith('org.example.'))
+    throw new Error('请先在上架信息中保存正式应用标识');
+  if (confirm) await confirm(receipt, format);
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-build-'));
+  const cwd = path.join(temp, 'game');
+  try {
+    writeNew(cwd, entries);
+    const clean = buildEnvironment(env);
+    const scoped = buildEnvironment(env, format);
+    const tools = compiler(clean);
+    const worker = tools.worker || path.join(temp, process.platform === 'win32' ? 'wing-mobile.exe' : 'wing-mobile');
+    if (!tools.worker)
+      await launch(
+        tools.rustc,
+        ['--edition', '2021', '-C', 'opt-level=s', '-o', worker, path.join(import.meta.dirname, 'mobile', 'worker.rs')],
+        temp,
+        clean
+      );
+    const run = (exe, args, extra = {}) => launch(worker, ['exec', exe, ...args], cwd, { ...scoped, ...extra });
+    const built = await build({ cwd, format, env: scoped, run });
+    const file = path.basename(built);
+    fs.mkdirSync(out, { mode: 0o700 });
+    try {
+      const dest = path.join(out, file);
+      await launch(worker, ['publish', built, dest], cwd, clean);
+      const info = {
+        ...receipt,
+        format,
+        file,
+        signature:
+          format === 'simulator' ? 'simulator' : format === 'hap' ? 'unsigned' : format === 'apk' ? 'debug' : 'verified'
+      };
+      if (fs.statSync(dest).isFile()) {
+        const digest = createHash('sha256');
+        for await (const chunk of fs.createReadStream(dest)) digest.update(chunk);
+        info.artifactSha256 = digest.digest('hex');
+        info.artifactBytes = fs.statSync(dest).size;
+      }
+      fs.writeFileSync(path.join(out, 'wing-build.json'), JSON.stringify(info, null, 2) + '\n', { flag: 'wx' });
+      return { ...info, out };
+    } catch (err) {
+      fs.rmSync(out, { recursive: true, force: true });
+      throw err;
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+// Always ask outside the renderer. Only fixed local tools can be invoked, and no user string is executable text.
+export async function confirmMobile(receipt, format) {
+  const message =
+    'Wing · ' +
+    format +
+    '  ' +
+    receipt.appId +
+    '\n' +
+    receipt.name +
+    '  ' +
+    receipt.version +
+    ' (' +
+    receipt.versionCode +
+    ')\nSHA-256 ' +
+    receipt.sha256.slice(0, 16) +
+    '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
+  const env = { ...process.env, WING_CONFIRM_BUILD: message };
+  try {
+    if (process.platform === 'darwin') {
+      await launch(
+        '/usr/bin/osascript',
+        [
+          '-e',
+          'display dialog (system attribute "WING_CONFIRM_BUILD") with title "Egret Wing" buttons {"取消", "构建"} default button "取消" cancel button "取消"'
+        ],
+        os.tmpdir(),
+        env
+      );
+    } else if (process.platform === 'win32') {
+      await launch(
+        path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show($env:WING_CONFIRM_BUILD,"Egret Wing","OKCancel","Question","Button2") -ne "OK") { exit 1 }'
+        ],
+        os.tmpdir(),
+        env
+      );
+    } else
+      await launch(
+        '/usr/bin/zenity',
+        ['--question', '--no-markup', '--default-cancel', '--text', message],
+        os.tmpdir(),
+        env
+      );
+  } catch {
+    throw new Error('未确认本机构建，已取消');
+  }
+}

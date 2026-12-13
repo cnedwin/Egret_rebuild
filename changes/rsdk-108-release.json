@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "RSDK 1.0.8 adds automatic World3D detail to native games",
+    "body": "All three source kits include the distant level builder for eligible static GLB models. Compatible Android and iOS players adapt detail to frame targets and heat, preserve important subjects and resize recoverable ETC2 textures under memory pressure."
+  },
+  "zh": {
+    "title": "RSDK 1.0.8 为原生游戏加入 World3D 自动画质",
+    "body": "三套源码包都包含适用于部分静态 GLB 模型的远景层级生成工具。兼容的 Android 和 iOS 播放器按目标帧率和热状态调整画质，保留重要对象的细节，并在内存紧张时缩小可恢复的 ETC2 纹理。"
+  }
+}

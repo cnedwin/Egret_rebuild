@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Egret Wing Standalone Zero-Environment Graphical Installer (`EgretWing-Setup-<version>-x64.exe`)
-// Extracts embedded `EgretWing.Payload.zip` (including portable `runtime/node.exe` + `EgretWing.exe`),
-// creates Desktop & Start Menu shortcuts, and launches Egret Wing with zero prerequisites!
-
+// This WinForms bootstrapper also serves unattended installs on Windows .NET Framework (C# 5).
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Egret Wing Setup")]
@@ -23,314 +22,620 @@ namespace EgretWingInstaller
 {
     internal sealed class SetupWizardForm : Form
     {
-        private readonly TextBox _dirBox;
-        private readonly CheckBox _chkDesktop;
-        private readonly CheckBox _chkLaunch;
-        private readonly ProgressBar _progress;
-        private readonly Label _statusLabel;
-        private readonly Button _installBtn;
-        private readonly Button _browseBtn;
+        private static readonly Color Accent = Color.FromArgb(101, 220, 209);
+        private static readonly Color Ink = Color.FromArgb(11, 20, 27);
+        private static readonly Color Hint = Color.FromArgb(185, 205, 215);
+        private readonly TextBox _path = new TextBox();
+        private readonly CheckBox _shortcuts = new CheckBox();
+        private readonly CheckBox _launch = new CheckBox();
+        private readonly Label _title = new Label();
+        private readonly Label _status = new Label();
+        private readonly ProgressBar _progress = new ProgressBar();
+        private readonly Button _install = new Button();
+        private readonly Button _browse = new Button();
+        private readonly Button _cancel = new Button();
+        private CancellationTokenSource _pending;
+        private bool _complete;
 
-        public SetupWizardForm()
+        private static void StyleButton(Button button, string text, bool primary)
         {
-            this.Text = "白鹭引擎 7 · Egret Wing 1.0.5 安装向导";
-            this.ClientSize = new Size(560, 340);
-            this.FormBorderStyle = FormBorderStyle.FixedDialog;
-            this.MaximizeBox = false;
-            this.StartPosition = FormStartPosition.CenterScreen;
-            this.BackColor = Color.FromArgb(11, 20, 27); // Deep Night #0B141B
-            this.ForeColor = Color.White;
+            button.Text = text;
+            button.AutoSize = true;
+            button.MinimumSize = new Size(primary ? 132 : 94, 38);
+            button.Padding = new Padding(9, 3, 9, 3);
+            button.FlatStyle = FlatStyle.Flat;
+            button.BackColor = primary ? Accent : Color.FromArgb(27, 44, 56);
+            button.ForeColor = primary ? Ink : Color.White;
+            button.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(79, 103, 115);
+            button.Cursor = Cursors.Hand;
+        }
+
+        // Use the bundled high-resolution artwork rather than scaling the shell's small icon.
+        private static Image BrandMark()
+        {
             try
             {
-                Icon ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                if (ico != null) this.Icon = ico;
-            }
-            catch { }
-
-            Label title = new Label();
-            title.Text = "白鹭引擎 7 · Egret Wing 桌面创作工作台";
-            title.Font = new Font("Microsoft YaHei UI", 14.5f, FontStyle.Bold);
-            title.ForeColor = Color.FromArgb(101, 220, 209); // Light Teal #65DCD1
-            title.Location = new Point(28, 24);
-            title.AutoSize = true;
-            this.Controls.Add(title);
-
-            Label subtitle = new Label();
-            subtitle.Text = "免 Node 环境独立桌面版 · 内置白鹭 7.2.4 运行时、AI 创游工作台与小游戏真机沙箱";
-            subtitle.Font = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular);
-            subtitle.ForeColor = Color.FromArgb(180, 198, 206);
-            subtitle.Location = new Point(30, 58);
-            subtitle.AutoSize = true;
-            this.Controls.Add(subtitle);
-
-            Label dirCaption = new Label();
-            dirCaption.Text = "目标安装文件夹：";
-            dirCaption.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
-            dirCaption.Location = new Point(30, 102);
-            dirCaption.AutoSize = true;
-            this.Controls.Add(dirCaption);
-
-            string defaultDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs",
-                "EgretWing"
-            );
-
-            _dirBox = new TextBox();
-            _dirBox.Text = defaultDir;
-            _dirBox.Font = new Font("Consolas", 9.5f);
-            _dirBox.BackColor = Color.FromArgb(16, 24, 32);
-            _dirBox.ForeColor = Color.White;
-            _dirBox.BorderStyle = BorderStyle.FixedSingle;
-            _dirBox.Location = new Point(30, 128);
-            _dirBox.Size = new Size(406, 26);
-            this.Controls.Add(_dirBox);
-
-            _browseBtn = new Button();
-            _browseBtn.Text = "浏览…";
-            _browseBtn.FlatStyle = FlatStyle.Flat;
-            _browseBtn.BackColor = Color.FromArgb(20, 34, 44);
-            _browseBtn.ForeColor = Color.White;
-            _browseBtn.Location = new Point(446, 126);
-            _browseBtn.Size = new Size(84, 28);
-            _browseBtn.Click += OnBrowseClick;
-            this.Controls.Add(_browseBtn);
-
-            _chkDesktop = new CheckBox();
-            _chkDesktop.Text = "创建桌面快捷方式与开始菜单图标（白鹭引擎 7 · Wing）";
-            _chkDesktop.Checked = true;
-            _chkDesktop.Font = new Font("Microsoft YaHei UI", 9.2f);
-            _chkDesktop.Location = new Point(30, 170);
-            _chkDesktop.AutoSize = true;
-            this.Controls.Add(_chkDesktop);
-
-            _chkLaunch = new CheckBox();
-            _chkLaunch.Text = "安装完成后立即启动 Egret Wing";
-            _chkLaunch.Checked = true;
-            _chkLaunch.Font = new Font("Microsoft YaHei UI", 9.2f);
-            _chkLaunch.Location = new Point(30, 198);
-            _chkLaunch.AutoSize = true;
-            this.Controls.Add(_chkLaunch);
-
-            _progress = new ProgressBar();
-            _progress.Location = new Point(30, 236);
-            _progress.Size = new Size(500, 18);
-            _progress.Minimum = 0;
-            _progress.Maximum = 100;
-            this.Controls.Add(_progress);
-
-            _statusLabel = new Label();
-            _statusLabel.Text = "准备就绪 — 无需管理员权限，点击右侧「立即安装」即可一键部署。";
-            _statusLabel.Font = new Font("Microsoft YaHei UI", 8.8f);
-            _statusLabel.ForeColor = Color.FromArgb(160, 180, 190);
-            _statusLabel.Location = new Point(30, 264);
-            _statusLabel.Size = new Size(340, 42);
-            this.Controls.Add(_statusLabel);
-
-            _installBtn = new Button();
-            _installBtn.Text = "立即安装";
-            _installBtn.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
-            _installBtn.FlatStyle = FlatStyle.Flat;
-            _installBtn.BackColor = Color.FromArgb(101, 220, 209); // #65DCD1
-            _installBtn.ForeColor = Color.FromArgb(16, 24, 32);    // #101820
-            _installBtn.Location = new Point(392, 274);
-            _installBtn.Size = new Size(138, 38);
-            _installBtn.Click += OnInstallClick;
-            this.Controls.Add(_installBtn);
-        }
-
-        private void OnBrowseClick(object sender, EventArgs e)
-        {
-            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
-            {
-                dlg.Description = "选择白鹭引擎 7 · Egret Wing 安装位置";
-                dlg.SelectedPath = _dirBox.Text;
-                if (dlg.ShowDialog(this) == DialogResult.OK)
+                using (Stream bytes = Assembly.GetExecutingAssembly().GetManifestResourceStream("EgretWing.Payload.zip"))
+                using (ZipArchive archive = new ZipArchive(bytes, ZipArchiveMode.Read))
                 {
-                    _dirBox.Text = dlg.SelectedPath;
+                    const string path = "public/brand/png/egret7-icon-dark-128.png";
+                    ZipArchiveEntry icon = archive.GetEntry(path) ?? archive.GetEntry(path.Replace('/', '\\'));
+                    if (icon == null) return null;
+                    using (Stream stream = icon.Open())
+                    using (Image image = Image.FromStream(stream))
+                        return new Bitmap(image);
                 }
             }
+            catch { return null; }
         }
 
-        private void OnInstallClick(object sender, EventArgs e)
+        public SetupWizardForm(string folder)
         {
-            string targetDir = _dirBox.Text.Trim();
-            if (String.IsNullOrEmpty(targetDir)) return;
+            SuspendLayout();
+            Text = "白鹭引擎 7 · Egret Wing 安装向导";
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Microsoft YaHei UI", 10f);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Ink;
+            ForeColor = Color.White;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            AutoScroll = true;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-            _installBtn.Enabled = false;
-            _browseBtn.Enabled = false;
-            _dirBox.ReadOnly = true;
-            bool makeShortcuts = _chkDesktop.Checked;
-            bool launchAfter = _chkLaunch.Checked;
+            TableLayoutPanel grid = new TableLayoutPanel();
+            grid.AutoSize = true;
+            grid.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            grid.Padding = new Padding(30, 24, 30, 24);
+            grid.ColumnCount = 2;
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            Controls.Add(grid);
 
+            TableLayoutPanel brand = new TableLayoutPanel();
+            brand.AutoSize = true;
+            brand.Margin = Padding.Empty;
+            brand.ColumnCount = 2;
+            grid.Controls.Add(brand, 0, 0);
+            grid.SetColumnSpan(brand, 2);
+            Image logo = BrandMark();
+            if (logo != null)
+            {
+                PictureBox mark = new PictureBox();
+                mark.Size = new Size(56, 56);
+                mark.SizeMode = PictureBoxSizeMode.Zoom;
+                mark.Image = logo;
+                mark.Disposed += delegate { logo.Dispose(); };
+                mark.Margin = new Padding(3, 2, 12, 7);
+                brand.Controls.Add(mark, 0, 0);
+                brand.SetRowSpan(mark, 2);
+            }
+            Label version = new Label();
+            version.Text = "白鹭引擎 7   ·   " + InstallerCore.Release.ToString(3) + "   ·   Windows x64";
+            version.ForeColor = Accent;
+            version.AutoSize = true;
+            brand.Controls.Add(version, 1, 0);
+
+            _title.Font = new Font(Font.FontFamily, 20f, FontStyle.Bold);
+            _title.Margin = new Padding(0, 5, 0, 7);
+            _title.AutoSize = true;
+            brand.Controls.Add(_title, 1, 1);
+
+            Label info = new Label();
+            info.Text = "仅为当前用户安装，已包含引擎和 Node.js 运行环境。";
+            info.AutoSize = true;
+            info.Margin = new Padding(3, 0, 0, 23);
+            info.ForeColor = Hint;
+            grid.Controls.Add(info, 0, 2);
+            grid.SetColumnSpan(info, 2);
+
+            Label caption = new Label();
+            caption.Text = "安装位置(&D)";
+            caption.AutoSize = true;
+            caption.TabIndex = 0;
+            grid.Controls.Add(caption, 0, 3);
+            _path.Text = folder;
+            _path.TabIndex = 1;
+            _path.AccessibleName = "安装文件夹";
+            _path.BackColor = Color.FromArgb(26, 42, 54);
+            _path.ForeColor = Color.White;
+            _path.BorderStyle = BorderStyle.FixedSingle;
+            _path.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _path.Margin = new Padding(3, 4, 12, 4);
+            _path.TextChanged += delegate { Inspect(); };
+            grid.Controls.Add(_path, 0, 4);
+            StyleButton(_browse, "浏览(&B)…", false);
+            _browse.TabIndex = 2;
+            _browse.Click += Browse;
+            grid.Controls.Add(_browse, 1, 4);
+
+            _shortcuts.Text = "创建桌面和开始菜单快捷方式(&S)";
+            _shortcuts.Checked = true;
+            _shortcuts.AutoSize = true;
+            _shortcuts.Margin = new Padding(3, 18, 0, 5);
+            _shortcuts.TabIndex = 3;
+            grid.Controls.Add(_shortcuts, 0, 5);
+            _launch.Text = "安装完成后启动 Egret Wing(&L)";
+            _launch.Checked = true;
+            _launch.AutoSize = true;
+            _launch.TabIndex = 4;
+            grid.Controls.Add(_launch, 0, 6);
+
+            Panel track = new Panel();
+            track.Dock = DockStyle.Fill;
+            track.Margin = new Padding(3, 20, 3, 6);
+            track.Height = 8;
+            _progress.Dock = DockStyle.Fill;
+            _progress.AccessibleName = "安装进度";
+            _progress.Visible = false;
+            track.Controls.Add(_progress);
+            grid.Controls.Add(track, 0, 7);
+            grid.SetColumnSpan(track, 2);
+            _status.UseMnemonic = false;
+            _status.AutoSize = true;
+            _status.Margin = new Padding(3, 5, 3, 15);
+            _status.MinimumSize = new Size(0, 44);
+            _status.MaximumSize = new Size(510, 0);
+            grid.Controls.Add(_status, 0, 8);
+            grid.SetColumnSpan(_status, 2);
+
+            FlowLayoutPanel actions = new FlowLayoutPanel();
+            actions.AutoSize = true;
+            actions.Anchor = AnchorStyles.Right;
+            actions.TabIndex = 5;
+            StyleButton(_cancel, "取消", false);
+            _cancel.TabIndex = 1;
+            _cancel.Click += delegate { Close(); };
+            StyleButton(_install, "安装(&I)", true);
+            _install.TabIndex = 0;
+            _install.Click += Install;
+            actions.Controls.Add(_cancel);
+            actions.Controls.Add(_install);
+            grid.Controls.Add(actions, 0, 9);
+            grid.SetColumnSpan(actions, 2);
+            AcceptButton = _install;
+            CancelButton = _cancel;
+            Inspect();
+            MaximumSize = Screen.FromPoint(Cursor.Position).WorkingArea.Size;
+            ResumeLayout(true);
+        }
+
+        private void Inspect()
+        {
+            _progress.Value = 0;
+            _title.Text = "安装 Egret Wing";
+            _install.Text = "安装(&I)";
+            try
+            {
+                string target = InstallerCore.Destination(_path.Text);
+                Version installed = InstallerCore.InstalledVersion(target);
+                _status.Text = "请选择空文件夹。已有游戏项目与个人设置保留在原工作区。";
+                if (installed != null)
+                {
+                    string action = installed == InstallerCore.Release ? "重新安装" : "更新";
+                    _title.Text = action + " Egret Wing";
+                    _install.Text = action + "(&I)";
+                    _status.Text = "检测到 Wing " + installed.ToString(3)
+                        + "。请从系统托盘退出 Wing。安装时将备份原目录。";
+                }
+                _status.ForeColor = Hint;
+                _install.Enabled = true;
+            }
+            catch (Exception ex)
+            {
+                _status.Text = ex.Message;
+                _status.ForeColor = Color.LightSalmon;
+                _install.Enabled = false;
+            }
+        }
+
+        private void Browse(object sender, EventArgs args)
+        {
+            if (_complete)
+            {
+                try { Process.Start(new ProcessStartInfo(_path.Text) { UseShellExecute = true }); }
+                catch (Exception ex) { _status.Text = ex.Message; }
+                return;
+            }
+            using (FolderBrowserDialog dialog = new FolderBrowserDialog())
+            {
+                dialog.Description = "选择安装文件夹。若选择其他非空目录，将在其中新建 EgretWing 子目录。";
+                if (Directory.Exists(_path.Text)) dialog.SelectedPath = _path.Text;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string selected = dialog.SelectedPath;
+                try { InstallerCore.InstalledVersion(InstallerCore.Destination(selected)); }
+                catch { selected = Path.Combine(selected, "EgretWing"); }
+                _path.Text = selected;
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_pending != null)
+            {
+                e.Cancel = true;
+                _pending.Cancel();
+                _cancel.Enabled = false;
+                _status.Text = "正在结束本次操作…";
+            }
+            base.OnFormClosing(e);
+        }
+
+        private void Install(object sender, EventArgs args)
+        {
+            if (_complete) { Launch(); return; }
+            if (_pending != null) return;
+            Inspect();
+            if (!_install.Enabled) return;
+            string target;
+            try { target = InstallerCore.Destination(_path.Text); }
+            catch (Exception ex) { _status.Text = ex.Message; return; }
+            _path.Text = target;
+            _path.ReadOnly = true;
+            _install.Enabled = _browse.Enabled = _shortcuts.Enabled = _launch.Enabled = false;
+            _progress.Visible = true;
+            _status.Text = "正在检查安装文件";
+            _pending = new CancellationTokenSource();
+            CancellationToken token = _pending.Token;
             Thread worker = new Thread(delegate()
             {
+                string backup = null;
+                Exception failure = null;
                 try
                 {
-                    InstallerCore.ExtractEmbeddedPayload(targetDir, delegate(int pct, string msg)
+                    backup = InstallerCore.ExtractEmbeddedPayload(target, delegate(int percent, string message)
                     {
-                        this.BeginInvoke((MethodInvoker)delegate
+                        BeginInvoke((MethodInvoker)delegate
                         {
-                            _progress.Value = Math.Min(100, Math.Max(0, pct));
-                            _statusLabel.Text = msg;
+                            if (token.IsCancellationRequested) return;
+                            _progress.Value = percent;
+                            _status.Text = message;
                         });
-                    });
-
-                    if (makeShortcuts)
-                    {
-                        InstallerCore.CreateShortcuts(targetDir);
-                    }
-
-                    this.BeginInvoke((MethodInvoker)delegate
-                    {
-                        _progress.Value = 100;
-                        _statusLabel.Text = "安装成功！正在启动 Egret Wing…";
-                        if (launchAfter)
-                        {
-                            string exe = Path.Combine(targetDir, "EgretWing.exe");
-                            if (File.Exists(exe))
-                            {
-                                try { Process.Start(exe); } catch { }
-                            }
-                        }
-                        this.Close();
-                    });
+                    }, token);
                 }
-                catch (Exception ex)
-                {
-                    this.BeginInvoke((MethodInvoker)delegate
-                    {
-                        _installBtn.Enabled = true;
-                        _browseBtn.Enabled = true;
-                        _dirBox.ReadOnly = false;
-                        MessageBox.Show(this, "安装失败: " + ex.Message, "Egret Wing Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    });
-                }
+                catch (Exception ex) { failure = ex; }
+                BeginInvoke((MethodInvoker)delegate { Finish(target, backup, failure); });
             });
-            worker.IsBackground = true;
             worker.Start();
+        }
+
+        private void Finish(string target, string backup, Exception failure)
+        {
+            _pending.Dispose();
+            _progress.Visible = false;
+            _pending = null;
+            _cancel.Enabled = _install.Enabled = _browse.Enabled = true;
+            if (failure != null)
+            {
+                _shortcuts.Enabled = _launch.Enabled = true;
+                _path.ReadOnly = false;
+                Inspect();
+                _status.Text = failure is OperationCanceledException
+                    ? "已取消安装。" : "未完成安装。" + failure.Message;
+                _status.ForeColor = Color.LightSalmon;
+                return;
+            }
+            _complete = true;
+            _title.Text = "安装完成";
+            _progress.Value = 100;
+            _browse.Text = "打开目录(&B)";
+            _install.Text = "启动 Wing(&L)";
+            _cancel.Text = "完成";
+            _shortcuts.Visible = _launch.Visible = false;
+            _status.Text = backup == null ? "可以开始创作了。" : "原安装已备份到 " + backup;
+            InstallerCore.RememberLocation(target);
+            if (_shortcuts.Checked)
+            {
+                try { InstallerCore.CreateShortcuts(target); }
+                catch { _status.Text += " 快捷方式创建失败，可从安装目录启动。"; return; }
+            }
+            if (_launch.Checked) Launch();
+            else { AcceptButton = _cancel; _cancel.Focus(); }
+        }
+
+        private void Launch()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(Path.Combine(_path.Text, "EgretWing.exe"))
+                    { WorkingDirectory = _path.Text, UseShellExecute = false });
+                Close();
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "已完成安装。启动失败，请从安装目录重试。" + ex.Message;
+            }
         }
     }
 
     internal static class InstallerCore
     {
-        private static void StopRunningTargetProcesses(string targetDir)
+        internal static readonly Version Release = Assembly.GetExecutingAssembly().GetName().Version;
+        private const string RegistryPath = @"Software\Egret\Wing";
+        private const string ShortcutName = "白鹭引擎 7 · Wing.lnk";
+
+        private static readonly string[] RequiredFiles = {
+            "EgretWing.exe", @"runtime\node.exe", @"bin\egret-wing.mjs",
+            @"server\index.mjs", @"dist\index.html", "package.json"
+        };
+
+        private static void CheckParents(string dir)
         {
+            for (DirectoryInfo current = new DirectoryInfo(dir); current != null; current = current.Parent)
+            {
+                if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("请选择本机文件夹，路径中不能包含链接或重解析点。");
+            }
+        }
+
+        public static string Destination(string input)
+        {
+            string raw = input.Trim().Replace('/', '\\');
+            if (raw.Length < 4 || raw[1] != ':' || raw[2] != '\\' || !Char.IsLetter(raw[0]))
+                throw new IOException("请输入本机磁盘上的完整安装路径。");
+            string target = Path.GetFullPath(raw).TrimEnd('\\');
+            if (target.Length <= 3 || File.Exists(target))
+                throw new IOException("请选择专用的安装文件夹。");
+            CheckParents(target);
+            return target;
+        }
+
+        // A launcher name alone must never authorize replacing another folder.
+        public static Version InstalledVersion(string target)
+        {
+            if (!Directory.Exists(target)) return null;
+            using (var files = Directory.EnumerateFileSystemEntries(target).GetEnumerator())
+            {
+                if (!files.MoveNext()) return null;
+            }
+            foreach (string name in RequiredFiles)
+            {
+                FileInfo part = new FileInfo(Path.Combine(target, name));
+                if (!part.Exists || part.Length == 0 || (part.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("此文件夹含有其他文件或安装不完整，请另选空文件夹。");
+                CheckParents(part.DirectoryName);
+            }
+            AssemblyName launcher = AssemblyName.GetAssemblyName(Path.Combine(target, "EgretWing.exe"));
+            if (launcher.Name != "EgretWing") throw new IOException("无法识别现有的 Wing 启动器。");
+            if (launcher.Version > Release) throw new IOException("已有更高版本，请保留现有安装或选择其他位置。");
+            return launcher.Version;
+        }
+
+        public static string DefaultLocation()
+        {
+            string standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "EgretWing");
             try
             {
-                string fullTarget = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                foreach (string procName in new string[] { "EgretWing", "node" })
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryPath))
                 {
-                    foreach (Process proc in Process.GetProcessesByName(procName))
-                    {
-                        try
-                        {
-                            if (proc.Id == Process.GetCurrentProcess().Id) continue;
-                            string modPath = proc.MainModule != null ? proc.MainModule.FileName : "";
-                            if (!String.IsNullOrEmpty(modPath) &&
-                                Path.GetFullPath(modPath).StartsWith(fullTarget, StringComparison.OrdinalIgnoreCase))
-                            {
-                                if (proc.CloseMainWindow()) proc.WaitForExit(1500);
-                                if (!proc.HasExited)
-                                {
-                                    proc.Kill();
-                                    proc.WaitForExit(2000);
-                                }
-                            }
-                        }
-                        catch { }
-                    }
+                    string location = key == null ? null : key.GetValue("InstallDir") as string;
+                    if (!String.IsNullOrEmpty(location) && InstalledVersion(Destination(location)) != null)
+                        return location;
                 }
             }
             catch { }
+            if (Directory.Exists(standard)) return standard;
+            // Older releases created shortcuts but did not remember a custom destination.
+            foreach (string link in ShortcutLocations())
+            {
+                if (!File.Exists(link)) continue;
+                try
+                {
+                    object shortcut = OpenShortcut(link);
+                    string exe = (string)shortcut.GetType().InvokeMember("TargetPath",
+                        BindingFlags.GetProperty, null, shortcut, null);
+                    string folder = Destination(Path.GetDirectoryName(exe));
+                    if (Path.GetFileName(exe).Equals("EgretWing.exe", StringComparison.OrdinalIgnoreCase)
+                        && InstalledVersion(folder) != null) return folder;
+                }
+                catch { }
+            }
+            return standard;
         }
 
-        public static void ExtractEmbeddedPayload(string targetDir, Action<int, string> onProgress)
+        public static void RememberLocation(string target)
         {
-            StopRunningTargetProcesses(targetDir);
-            Directory.CreateDirectory(targetDir);
-            Assembly asm = Assembly.GetExecutingAssembly();
-            using (Stream resStream = asm.GetManifestResourceStream("EgretWing.Payload.zip"))
+            try
             {
-                if (resStream == null) throw new Exception("安装包内未找到嵌入载荷 EgretWing.Payload.zip");
-                using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryPath))
+                    key.SetValue("InstallDir", target);
+            }
+            catch { } // Convenience only. A restricted account can still install and launch.
+        }
+
+        private static void RequireClosed(string target)
+        {
+            foreach (string relative in new string[] { "EgretWing.exe", @"runtime\node.exe", @"runtime\wing-mobile-v1.exe" })
+            {
+                string expected = Path.Combine(target, relative);
+                foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(relative)))
                 {
-                    int total = Math.Max(1, archive.Entries.Count);
-                    int done = 0;
+                    using (process)
+                    {
+                        string image;
+                        try { image = process.MainModule.FileName; }
+                        catch { continue; } // A protected or exiting process is not evidence of a match.
+                        if (String.Equals(image, expected, StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("请先保存工作，在系统托盘退出此版本的 Wing 后重试。");
+                    }
+                }
+            }
+        }
+
+        private static string EntryPath(string root, string name)
+        {
+            string relative = name.Replace('/', '\\');
+            if (relative.EndsWith("\\", StringComparison.Ordinal))
+                relative = relative.Substring(0, relative.Length - 1);
+            foreach (string component in relative.Split('\\'))
+            {
+                if (component.Length == 0 || component.EndsWith(".", StringComparison.Ordinal)
+                    || component.EndsWith(" ", StringComparison.Ordinal)
+                    || component.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new InvalidDataException("安装包内包含非法路径。");
+            }
+            string destination = Path.GetFullPath(Path.Combine(root, relative));
+            if (!destination.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("安装包内的路径越界。");
+            return destination;
+        }
+
+        private static void Unpack(string stage, Action<int, string> progress, CancellationToken token)
+        {
+            using (Stream bytes = Assembly.GetExecutingAssembly().GetManifestResourceStream("EgretWing.Payload.zip"))
+            {
+                if (bytes == null) throw new InvalidDataException("缺少 Wing 安装文件，请重新下载。");
+                using (ZipArchive archive = new ZipArchive(bytes, ZipArchiveMode.Read))
+                {
+                    long total = 0, done = 0;
+                    foreach (ZipArchiveEntry entry in archive.Entries) total = checked(total + entry.Length);
+                    if (new DriveInfo(Path.GetPathRoot(stage)).AvailableFreeSpace < total)
+                        throw new IOException("磁盘可用空间不足，请更换位置后重试。");
+                    int previous = -1;
                     foreach (ZipArchiveEntry entry in archive.Entries)
                     {
-                        done++;
-                        string relPath = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                        string fullDest = Path.GetFullPath(Path.Combine(targetDir, relPath));
-                        if (!fullDest.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase))
+                        token.ThrowIfCancellationRequested();
+                        string dest = EntryPath(stage, entry.FullName);
+                        if (entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
                         {
+                            Directory.CreateDirectory(dest);
                             continue;
                         }
-                        if (String.IsNullOrEmpty(entry.Name))
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                        entry.ExtractToFile(dest, false);
+                        if (new FileInfo(dest).Length != entry.Length)
+                            throw new InvalidDataException("安装文件不完整，请重新下载。");
+                        done += entry.Length;
+                        int percent = (int)(done * 95.0 / Math.Max(total, 1L));
+                        if (progress != null && percent != previous)
                         {
-                            Directory.CreateDirectory(fullDest);
-                            continue;
-                        }
-                        Directory.CreateDirectory(Path.GetDirectoryName(fullDest));
-                        entry.ExtractToFile(fullDest, true);
-                        if (onProgress != null && (done % 8 == 0 || done == total))
-                        {
-                            int pct = (int)Math.Round((done * 100.0) / total);
-                            onProgress(pct, String.Format("正在释放运行时组件 ({0}/{1}): {2}", done, total, entry.Name));
+                            progress(percent, "正在准备应用文件  " + percent + "%");
+                            previous = percent;
                         }
                     }
                 }
             }
+            if (InstalledVersion(stage) != Release)
+                throw new InvalidDataException("安装包版本不一致，请重新下载。");
         }
 
-        public static void CreateShortcuts(string targetDir)
+        // Both renames stay on the same volume. A failure after moving the old install
+        // restores it, or reports its exact surviving location if a new path has appeared.
+        private static void Activate(string stage, string target, string backup)
         {
-            try
+            if (backup != null) Directory.Move(target, backup);
+            try { Directory.Move(stage, target); }
+            catch
             {
-                string exePath = Path.Combine(targetDir, "EgretWing.exe");
-                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-                if (shellType == null) return;
-                object shell = Activator.CreateInstance(shellType);
-
-                string[] lnkLocations = new string[]
+                if (backup != null)
                 {
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "白鹭引擎 7 · Wing.lnk"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "白鹭引擎 7 · Wing.lnk")
-                };
+                    try { Directory.Move(backup, target); }
+                    catch { throw new IOException("切换版本失败，原安装仍保留在 " + backup); }
+                }
+                throw;
+            }
+        }
 
-                for (int i = 0; i < lnkLocations.Length; i++)
+        public static string ExtractEmbeddedPayload(string input, Action<int, string> progress, CancellationToken token)
+        {
+            string target = Destination(input);
+            string parent = Path.GetDirectoryName(target);
+            using (var gate = new Mutex(false, @"Local\EgretWingSetup"))
+            {
+                try
                 {
-                    object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkLocations[i] });
-                    Type scType = shortcut.GetType();
-                    scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exePath });
-                    scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { targetDir });
-                    scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "白鹭引擎 7 · Egret Wing AI-Native 游戏创作工作台" });
-                    scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { exePath + ",0" });
-                    scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+                    if (!gate.WaitOne(0)) throw new IOException("已有安装任务正在运行，请稍后重试。");
+                }
+                catch (AbandonedMutexException) { }
+                string stage = Path.Combine(parent, ".wing-stage-" + Guid.NewGuid().ToString("N"));
+                bool created = false;
+                try
+                {
+                    Version existing = InstalledVersion(target);
+                    if (existing != null) RequireClosed(target);
+                    Directory.CreateDirectory(stage);
+                    created = true;
+                    Unpack(stage, progress, token);
+                    if (progress != null) progress(98, "正在核对安装位置");
+                    if (Destination(input) != target || InstalledVersion(target) != existing)
+                        throw new IOException("安装期间目标目录已改变，请重新检查安装位置。");
+                    string backup = null;
+                    if (existing != null) RequireClosed(target);
+                    if (Directory.Exists(target))
+                        backup = Path.Combine(parent, "EgretWing-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")
+                            + "-" + Path.GetRandomFileName());
+                    token.ThrowIfCancellationRequested();
+                    Activate(stage, target, backup);
+                    created = false;
+                    return backup;
+                }
+                finally
+                {
+                    if (created)
+                    {
+                        try { Directory.Delete(stage, true); } catch { }
+                    }
+                    gate.ReleaseMutex();
                 }
             }
-            catch { }
         }
+
+        private static string[] ShortcutLocations()
+        {
+            return new string[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutName)
+            };
+        }
+
+        private static object OpenShortcut(string file)
+        {
+            Type shell = Type.GetTypeFromProgID("WScript.Shell", true);
+            return shell.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod,
+                null, Activator.CreateInstance(shell), new object[] { file });
+        }
+
+        public static void CreateShortcuts(string target)
+        {
+            string exe = Path.Combine(target, "EgretWing.exe");
+            foreach (string file in ShortcutLocations())
+            {
+                object shortcut = OpenShortcut(file);
+                Type type = shortcut.GetType();
+                type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exe });
+                type.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { "" });
+                type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { target });
+                type.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { exe + ",0" });
+                type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
 
         [STAThread]
         public static int Main(string[] args)
         {
             bool silent = false;
-            string customDir = "";
-            for (int i = 0; i < args.Length; i++)
+            string custom = null;
+            foreach (string arg in args)
             {
-                if (args[i] == "--silent" || args[i] == "/S") silent = true;
-                else if (args[i].StartsWith("--dir=")) customDir = args[i].Substring(6).Trim('"');
+                if (arg == "--silent" || arg == "/S") silent = true;
+                else if (arg.StartsWith("--dir=", StringComparison.Ordinal)) custom = arg.Substring(6).Trim('"');
             }
-
             if (silent)
             {
-                string target = !String.IsNullOrEmpty(customDir)
-                    ? Path.GetFullPath(customDir)
-                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "EgretWing");
                 try
                 {
-                    ExtractEmbeddedPayload(target, null);
+                    string target = custom == null
+                        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Programs", "EgretWing")
+                        : Path.GetFullPath(custom);
+                    ExtractEmbeddedPayload(target, null, CancellationToken.None);
                     return 0;
                 }
                 catch (Exception ex)
@@ -340,9 +645,10 @@ namespace EgretWingInstaller
                 }
             }
 
+            SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupWizardForm());
+            Application.Run(new SetupWizardForm(custom ?? DefaultLocation()));
             return 0;
         }
     }

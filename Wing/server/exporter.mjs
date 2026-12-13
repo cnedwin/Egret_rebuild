@@ -83,7 +83,7 @@ function browserSlotFile(slot, files) {
   );
 }
 
-export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
+export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offlineApp = false }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
   const tablesDoc = projectTables(projectDir);
@@ -173,7 +173,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     tables: tablesDoc,
     layout: layoutDoc,
     ...bootMeta(projectDir, slotsDoc.slots),
-    ...releaseBoot(release)
+    ...(offlineApp ? { version: release.version } : releaseBoot(release))
   };
 
   const icon = gameIcon(projectDir, release);
@@ -182,7 +182,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   return `<!doctype html>
 <html lang="${meta.lang}">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8" />${offlineApp ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data: blob:; worker-src blob:; connect-src data: blob:">` : ''}
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" type="${icon.mime}" href="data:${icon.mime};base64,${icon.bytes.toString('base64')}" />
   <title>${escapeHtml(meta.title)}</title>
@@ -209,13 +209,17 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   <script type="module">
     window.__WING_STANDALONE_EGRET__ = true;
     window.__WING_INLINE_BOOT__ = ${JSON.stringify(inlineBoot).replaceAll('<', '\\u003c')};
-    window.triggerPlayableCta = function(url = ${JSON.stringify(release.storeUrl).replaceAll('<', '\\u003c')}) {
+    ${
+      offlineApp
+        ? 'window.triggerPlayableCta = () => {};'
+        : `window.triggerPlayableCta = function(url = ${JSON.stringify(release.storeUrl).replaceAll('<', '\\u003c')}) {
       if (window.mraid?.open && url) window.mraid.open(url);
       else if (window.FbPlayableAd?.onCTAClick) window.FbPlayableAd.onCTAClick();
       else if (window.ExitApi?.exit) window.ExitApi.exit();
       else if (window.playableSDK?.openAppStore) window.playableSDK.openAppStore();
       else if (url) window.open(url, '_blank');
-    };
+    };`
+    }
     ${rawSdk}
     ${standaloneGameCode}
   </script>

@@ -13,6 +13,15 @@ if (!process.env.EGRET_WING_BASE_DIR) {
 }
 
 const args = process.argv.slice(2);
+// The active application may run from a newer OTA slot. Reserve its signing data before starting tooling.
+const mobileEnv = { ...process.env };
+for (const key of Object.keys(process.env))
+  if (
+    /^(EGRET_ANDROID_(KEYSTORE|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)|APPLE_TEAM_ID|WING_HARMONY_(SIGN_DIR|SIGN_NAME|SIGN_MODE|KEY_ALIAS|KEY_PASSWORD|STORE_PASSWORD))$/i.test(
+      key
+    )
+  )
+    delete process.env[key];
 const noOpen = args.includes('--no-open');
 const portArg = args.find(a => a.startsWith('--port='));
 const port = portArg ? Number(portArg.split('=')[1]) : Number(process.env.PORT || 4777);
@@ -31,6 +40,7 @@ async function bootFromRoot(targetRootDir) {
   return serverMod.createWingServer({
     port,
     baseRootDir: BASE_ROOT_DIR,
+    mobileEnv,
     engineSources: engineMod.engineSourcesFromEnvironment(),
     async onRestart(activeServer) {
       const boundPort = activeServer.port;
@@ -50,36 +60,48 @@ async function bootFromRoot(targetRootDir) {
   });
 }
 
-const boot = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
-if (boot.autoRolledBack) {
-  console.warn(`⚠️ ${boot.autoRolledBack.reason}`);
-}
-
-let app;
-try {
-  app = await bootFromRoot(boot.activeRootDir);
-} catch (err) {
-  if (boot.isOtaSlot) {
-    const safeDir = recordBootFailureAndRollback({ baseRootDir: BASE_ROOT_DIR, error: err });
-    console.warn(`⚠️ 热更新槽位启动异常，已自动回退至稳定底座: ${err?.message || err}`);
-    app = await bootFromRoot(safeDir);
-  } else {
-    throw err;
+if (args[0] === 'mobile') {
+  try {
+    // IDE tasks use the installed toolchain. Only the desktop can confirm an OTA boot.
+    const { mobileCli } = await import('../server/mobile-cli.mjs');
+    const result = await mobileCli(args.slice(1), mobileEnv);
+    process.stdout.write(JSON.stringify(result) + '\n');
+    if (result.ready === false) process.exitCode = 2;
+  } catch (error) {
+    process.stderr.write(JSON.stringify({ error: error.message }) + '\n');
+    process.exitCode = 1;
   }
-}
+} else {
+  const boot = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
+  if (boot.autoRolledBack) {
+    console.warn(`⚠️ ${boot.autoRolledBack.reason}`);
+  }
+  let app;
+  try {
+    app = await bootFromRoot(boot.activeRootDir);
+  } catch (err) {
+    if (boot.isOtaSlot) {
+      const safeDir = recordBootFailureAndRollback({ baseRootDir: BASE_ROOT_DIR, error: err });
+      console.warn(`⚠️ 热更新槽位启动异常，已自动回退至稳定底座: ${err?.message || err}`);
+      app = await bootFromRoot(safeDir);
+    } else {
+      throw err;
+    }
+  }
 
-console.log(`\n========================================================`);
-console.log(`🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏工作台已就绪`);
-console.log(`   本机浏览器打开: ${app.url}`);
-console.log(`   无感 MCP 端点 : ${app.url}/mcp`);
-console.log(`========================================================\n`);
+  console.log(`\n========================================================`);
+  console.log(`🪽 Egret Wing · 白鹭引擎 7 AI-Native 游戏工作台已就绪`);
+  console.log(`   本机浏览器打开: ${app.url}`);
+  console.log(`   无感 MCP 端点 : ${app.url}/mcp`);
+  console.log(`========================================================\n`);
 
-if (!noOpen) {
-  const openCmd =
-    process.platform === 'win32'
-      ? `start "" "${app.url}"`
-      : process.platform === 'darwin'
-        ? `open "${app.url}"`
-        : `xdg-open "${app.url}"`;
-  exec(openCmd);
+  if (!noOpen) {
+    const openCmd =
+      process.platform === 'win32'
+        ? `start "" "${app.url}"`
+        : process.platform === 'darwin'
+          ? `open "${app.url}"`
+          : `xdg-open "${app.url}"`;
+    exec(openCmd);
+  }
 }

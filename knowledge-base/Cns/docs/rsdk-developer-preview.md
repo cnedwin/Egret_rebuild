@@ -1,10 +1,18 @@
-# Android、iOS 和 HarmonyOS RSDK 1.0.7 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.0.8 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.0.7** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.0.8** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.0.7 包含的内容
+## 1.0.8 包含的内容
+
+三个套件采用为白鹭引擎 7.2.5 准备的 World3D 源码。[便携模型构建工具](world3d-offline-lod.md)可为符合条件的静态 GLB 模型生成远景索引缓冲。支持几何驻留的播放器可在远景切换到该缓冲，拾取仍使用原网格。旧播放器保留完整网格。
+
+Android 和 iOS 上的[自动画质](rsdk-native-full-runtime.md)依据已确认的帧区分绘制压力和游戏逻辑耗时。兼容播放器可以报告目标帧率和热状态。稳定运行在目标 30 帧/秒的游戏可以按该节奏恢复细节。设备降温后逐步解除热限制。游戏时钟和 HUD 分辨率保持不变。
+
+兼容的 Android 和 iOS 宿主可在内存紧张时缩小符合条件的 [ETC2 纹理](rsdk-native-compressed-etc2.md)分配，在需要高清晰度的视图中恢复原始细节。持续性能和温度仍需在目标设备上实测。HarmonyOS 沿用原有的帧率与纹理策略。
+
+### 历史 1.0.7 收录内容
 
 替换原生图集文字时会释放旧图片。同一页上多个标签一起更新时，即使回调隐藏了其中一个标签，其他标签仍能使用新图片。取消操作会丢弃迟到的结果。
 
@@ -51,9 +59,9 @@ Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检
 
 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 已在公共 npm 提供。[RSDK 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4) 已于 2026年12月8日（UTC）从 [源码提交 `e300d91f`](https://github.com/cnedwin/Egret_rebuild/commit/e300d91f4523a156f65f11978a3c67c97a7be62f) 发行，含 10 项发行附件；2026年12月10日的公共 npm 读回显示 `@egret/rsdk` 与 `@egret/rsdk-build-tools` 的 `latest=1.0.4`。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
-- [rsdk-v1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) 在 GitHub 上开放下载后，可获取三个平台归档和 `SHA256SUMS`。
-- 公共 npm 提供 1.0.7 后，运行 `npm install --save-exact @egret/rsdk@1.0.7` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.7` 安装启动工具。
-- GitHub Packages 提供 1.0.7 后，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.7` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.7` 安装启动工具。
+- [rsdk-v1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) 在 GitHub 上开放下载后，可获取三个平台归档和 `SHA256SUMS`。
+- 公共 npm 提供 1.0.8 后，运行 `npm install --save-exact @egret/rsdk@1.0.8` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.8` 安装启动工具。
+- GitHub Packages 提供 1.0.8 后，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.8` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.8` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 
@@ -83,7 +91,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.7.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.8.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

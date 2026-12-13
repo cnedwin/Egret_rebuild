@@ -1481,7 +1481,7 @@ export function packAppLayerHotUpdate(
 
   filesMap['package.json'] = Buffer.from(JSON.stringify({ ...pkg, version: targetVer }, null, 2) + '\n', 'utf8');
   walkFolder('bin', rel => rel.endsWith('.mjs'));
-  walkFolder('server', rel => /\.(?:mjs|ts|json)$/.test(rel));
+  walkFolder('server', rel => /\.(?:mjs|ts|json)$/.test(rel) || rel === 'server/mobile/worker.rs');
   addFile('dist/index.html');
   addFile('dist/runtime/wing-sdk.mjs');
   walkFolder('dist/assets', rel => /\.(?:js|css)$/.test(rel));
