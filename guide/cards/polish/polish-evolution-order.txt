@@ -1,0 +1,22 @@
+---
+id: polish-evolution-order
+title: Make an upgrade recipe work in either discovery order
+applies: [play, engine]
+phase: content
+genres: [survivors, rpg]
+triggers: ["upgrade only works in one order","collecting the passive first breaks evolution","completed recipe takes another slot","升级必须按固定顺序拿","先拿被动就没法进化","合成后多占一个格子"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/fogharbor-lamplighter/tests/evolutions.test.ts, line: 30, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Make an upgrade recipe work in either discovery order
+
+**Observed.** In Fogharbor Lamplighter, each of eight evolution recipes works whether the matching passive or the final equipment rank comes first. The upgrade stays in its original slot.
+
+**Design.** Before expanding the upgrade pool, list each pair and the slot it changes. Let either ingredient complete the recipe so an early discovery keeps its value.
+
+**Replay.** Take the two ingredients in opposite orders on identical runs. Both should produce the same single evolution with the same occupied slots. Replace the passive with an unrelated one and check that the item stays unchanged.
+
+**Limits.** If order itself is a crafting puzzle, tell the player how to discover the sequence and how to recover from a wrong step.

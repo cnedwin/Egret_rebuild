@@ -30,6 +30,9 @@ test('VG02 a game folder gets the files, an import map, a Node loader and SOURCE
     assert.equal(map.imports['@egret/engine/web/kit'], './vendor/engine/dist/web/kit.js');
     for (const file of Object.values(map.imports)) assert.ok(fs.existsSync(path.join(game, file)), file);
     assert.ok(fs.existsSync(path.join(vendor, 'LICENSE')));
+    const cases = path.join(vendor, 'egret', 'guide', 'cases.json');
+    const source = fs.readFileSync(new URL('../../guide/cases.json', import.meta.url));
+    assert.deepEqual(fs.readFileSync(cases), source);
     assert.match(
       fs.readFileSync(path.join(vendor, 'SOURCE.md'), 'utf8'),
       /Entries: `@egret\/engine`, `@egret\/engine\/kit`/
@@ -45,7 +48,9 @@ test('VG02 a game folder gets the files, an import map, a Node loader and SOURCE
     });
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout.trim(), /^\d+$/);
+    fs.writeFileSync(cases, '{}\n');
     const second = vendorGame(game, ['@egret/engine/kit']);
+    assert.deepEqual(fs.readFileSync(cases), source, 'refresh restores the case index');
     assert.ok(second.files < first.files);
     assert.equal(fs.existsSync(path.join(vendor, 'engine/dist/web/kit.js')), false, 'the browser half is taken away');
   } finally {

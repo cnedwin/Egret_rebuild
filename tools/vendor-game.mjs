@@ -132,7 +132,7 @@ export function planVendor(entries) {
   return { files, map, third: [...third.values()] };
 }
 
-/** Files of the agent kit: the command, the guide's tool and the guide's index, areas and cards. */
+/** Files of the agent kit: the command, the guide's tool and the guide's project index, areas and cards. */
 export function agentKitFiles() {
   const files = [
     ['tools/egret.mjs', 'egret/tools/egret.mjs'],
@@ -144,6 +144,7 @@ export function agentKitFiles() {
     ['tools/verify-screens.mjs', 'egret/tools/verify-screens.mjs'],
     ['tools/egret-new.mjs', 'egret/tools/egret-new.mjs'],
     ['guide/index.txt', 'egret/guide/index.txt'],
+    ['guide/cases.json', 'egret/guide/cases.json'],
     ['guide/resolved.json', 'egret/guide/resolved.json']
   ];
   for (const folder of ['areas', 'cards'])
@@ -186,6 +187,7 @@ function writeAgentKit(vendor) {
     '#!/usr/bin/env node\n' +
       "// The engine's command for an agent working in this game, copied by tools/vendor-game.mjs:\n" +
       '//   node vendor/egret.mjs guide <question>   the cards of the engine guide that answer\n' +
+      '//   node vendor/egret.mjs guide --case <name>   find a game or template by its title or id\n' +
       '//   node vendor/egret.mjs card <id>          one card;  list [<area> | all]  the areas or an area\n' +
       '//   node vendor/egret.mjs explain <CODE>     an engine error in English and Chinese, with its cards\n' +
       "//   node vendor/egret.mjs notes [--check]    which of this game's ENGINE-NOTES the engine copy has fixed\n" +

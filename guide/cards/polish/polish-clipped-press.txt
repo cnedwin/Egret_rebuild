@@ -1,0 +1,22 @@
+---
+id: polish-clipped-press
+title: Cancel a press when its row scrolls out of reach
+applies: [play, play3d, engine, web]
+phase: prototype
+genres: [deduction, story-sim, management, tactics-strategy, match-cards, rpg, tabletop]
+triggers: ["row moves during tap","partly hidden button activates","scroll releases a tap","列表滑动误触","按钮被裁切还能点","按下后界面移动"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/test/native-menu-text.test.mjs, line: 32, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Cancel a press when its row scrolls out of reach
+
+**Observed.** In Snow at the Mountain Temple, a menu row that becomes partly clipped during a press rejects the release even when the finger stays at its original position.
+
+**Design.** Specify when a row remains eligible to activate. On release, check the current row identity and visible bounds, then clear the pressed state even on rejection.
+
+**Replay.** Tap a fully visible row once. Press it again, shrink the visible list until the row is clipped and release at the same point. Expect one activation in total and no pressed row.
+
+**Limits.** This rule fits menus requiring a fully exposed control. A captured slider may need to keep tracking outside its box.

@@ -1,0 +1,22 @@
+---
+id: polish-market-reserve
+title: Keep automatic trade from consuming the next promotion
+applies: [play, engine]
+phase: content
+genres: [management, tactics-strategy]
+triggers: ["auto sell blocks upgrades","market sells required materials","promotion progress keeps slipping","自动出售卡住升级","市场卖掉晋升材料","攒不够下一等级的货物"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/test/rules.test.mjs, line: 97, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep automatic trade from consuming the next promotion
+
+**Observed.** In Magistrate of Peach Creek, a market can sell surplus silk while preserving the amount required for the next rank.
+
+**Design.** Before adding an automatic trader, list the goods that the next progression step requires. Set a reserve from that requirement so a profitable trade cannot quietly erase the player’s plan.
+
+**Replay.** Start once with exactly the required silk and again with 100 extra. Run the market for two hours without other consumption. Both balances must cover the promotion, and the second run must sell some surplus.
+
+**Limits.** If selling the reserve is an intended gamble, put that decision in the player’s hands and state the resulting shortfall.

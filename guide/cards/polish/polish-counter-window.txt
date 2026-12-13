@@ -1,0 +1,22 @@
+---
+id: polish-counter-window
+title: Give a successful dodge a tactical follow-up
+applies: [engine, world3d]
+phase: prototype
+genres: [rpg, side-scroller, action-3d]
+triggers: ["perfect dodge has no payoff","counter works from anywhere","counterattack triggers twice","完美闪避没有收益","离开范围还能反击","一次闪避触发两次反击"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: Shanhai/test/sim-relay.test.mjs, line: 50, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give a successful dodge a tactical follow-up
+
+**Observed.** In Shanhai, perfectly evading Kui’s lightning opens a short chance to return it. The player must stay in the pool and act in time to use that reply.
+
+**Design.** Choose one enemy pattern and define where the player can answer it, how long they have and what they give up by staying nearby. Give retreat and countering different advantages.
+
+**Replay.** Dodge the same lightning three times. Answer immediately inside the pool, leave before answering, then wait inside until the chance expires. Only the first attempt should produce a return, even when the player presses twice.
+
+**Limits.** This suits encounters with a deliberate choice of position. Check separately whether a new player can learn both conditions during play.

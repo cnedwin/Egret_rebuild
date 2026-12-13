@@ -1,0 +1,22 @@
+---
+id: polish-discovery-album
+title: Give the next journey a different discovery
+applies: [world3d, engine]
+phase: delivery
+genres: [action-3d, driving]
+triggers: ["every replay feels the same","collectibles repeat across runs","no reason to try another ending","二周目没有新发现","每局都收集同样的东西","多结局没有探索动力"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: OneScroll/test/album.test.mjs, line: 33, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give the next journey a different discovery
+
+**Observed.** In Huizhou in Ink, one journey adds the stele and reflection seals. Another can revisit the stele and add four new seals. A later, lower rank leaves the best rank intact.
+
+**Design.** Sketch two routes that share one landmark and lead to different discoveries. Give each missing entry a clue to a place or action so the collection suggests a reason to return.
+
+**Replay.** Finish one route, revisit a shared landmark and take the other ending. Count each shared discovery once, keep both endings and confirm a lower score can still add a new discovery.
+
+**Limits.** An album proves what the player found. Ask the player what they plan to try next to see whether its clues invite exploration.

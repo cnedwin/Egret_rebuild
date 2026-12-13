@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/areas/polish.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-boss-offer.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-boss-transition.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-build-slices.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-bundle-paths.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-clipped-press.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-color-signals.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-counter-type.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-counter-window.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-dialogue-skip.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-discovery-album.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-evolution-order.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-finale-camera.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-flight-save.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-font-coverage.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-foot-plant.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-hint-after-undo.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-late-claim.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-loop-seam.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-market-reserve.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-modal-stick.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-music-duck.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-nameplates.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-night-glow.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-old-course.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-opening-upkeep.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-page-return.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-protected-loot.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-puzzle-jam.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-quick-tap.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-range-fallback.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-replay-objective.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-reward-resume.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-rival-evidence.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-rival-lanes.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-save-salvage.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-score-order.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-shadow-motion.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-shared-buffer.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-stereo-turn.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-touch-switch.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-trail-palette.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cards/polish/polish-tutorial-detour.txt",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "guide/cases.json",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    },
+    {
+      "path": "tests/repository/guide-polish.test.mjs",
+      "originRole": "First-party game design checks, reference catalog and guide tests derived from the recorded Wing templates and public game examples."
+    }
+  ],
+  "documents": []
+}

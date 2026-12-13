@@ -1,0 +1,22 @@
+---
+id: polish-modal-stick
+title: Track a held thumb while a choice stops movement
+applies: [play, play3d, engine]
+phase: prototype
+genres: [rpg, action-3d, survivors]
+triggers: ["move while choosing upgrade","stick stuck after choice","second finger selects card","选卡时摇杆","升级后角色自己走","双指选技能"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/fogharbor-lamplighter/tests/draft-interaction.test.ts, line: 9, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Track a held thumb while a choice stops movement
+
+**Observed.** In Fogharbor Lamplighter, the player can move or lift the original thumb while another finger selects a card. Movement stays at zero during the choice.
+
+**Design.** Separate tracking a contact from applying its movement. If a menu preserves holds, keep tracking the original thumb so its release cannot disappear behind the menu.
+
+**Replay.** Hold right, open the choice, move left and choose with the other hand. Expect zero movement until dismissal, then left. Repeat with the first thumb lifted before confirmation and expect no movement.
+
+**Limits.** Use this only for menus that deliberately preserve holds. Losing focus or canceling the contact should still clear it.

@@ -1,0 +1,22 @@
+---
+id: polish-night-glow
+title: Keep silhouettes clear beside bright lights
+applies: [world3d, play3d]
+phase: content
+genres: [action-3d, driving, rpg]
+triggers: ["夜景看不清角色","泛光吞掉轮廓","亮部糊成一片","低画质雾太浓","hero lost in bloom","night scene looks washed out","fog hides the silhouette","lamps blow out highlights"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/test/scene-polish.test.mjs, line: 67, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep silhouettes clear beside bright lights
+
+**Observed.** In Snow at the Mountain Temple, the night look caps bloom intensity and uses fewer bloom levels on lower quality settings.
+
+**Design.** Choose a dark backdrop and the brightest light the player can cross before grading the scene. Establish a readable silhouette in both places, then add fog and glow around it.
+
+**Replay.** Freeze the same pose beside a lamp and in shade. Compare effects off and on at high and low settings. The facing direction and the gap between arm and torso should remain visible in every crop.
+
+**Limits.** A settings check cannot establish visibility on a dim phone. Review the final output on the target display.

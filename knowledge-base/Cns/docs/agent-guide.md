@@ -105,6 +105,21 @@ export default async function (player) {
 
 卡片的前置元数据记录检查所需的信息：`id`、`title`、`applies`、`triggers`（引擎名字、错误码、提示 id 和普通词语描述的症状）、`local`（属于某个游戏而不属于引擎的名字）、`evidence`（仓库、路径、行号、提交，以及该提交时游戏所用的引擎版本）、`engine`（核对这张卡片时引擎的提交），以及在适用时的 `stale`（总结经验之后发生了什么变化）。过时的卡片会连同警告一起打印，而不是被隐藏。
 
+## 复测一项设计决定
+
+做决定时选一项检查，改完后在新构建上重复同一个动作。例如，在下次规则更新前完成一次短按，数一数随后两次更新中动作启动了几次。短按应只启动一次。长按转向则需要连续输入。
+
+```sh
+node tools/egret-guide.mjs --phase prototype --genre rhythm --budget 800
+node tools/egret-guide.mjs --phase content --genre physics-puzzle "hint after undo is wrong"
+node tools/egret-guide.mjs --area polish "手柄连接后触屏按钮消失"
+node tools/egret-guide.mjs --case Tidelight
+```
+
+[42 项检查](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/areas/polish.txt)分别写明案例观察、设计选择、复测步骤和适用边界。按玩法和阶段最多选两项。原型期用 `prototype` 检查首次操作，扩充内容时用 `content`，交付前用 `delivery`。优先匹配具体症状。游戏没有对应机制就跳过。记录构建版本、输入、预期变化和实际结果。没有试玩的项目保持待验。
+
+游戏副本中用 `node vendor/egret.mjs guide` 开头，后面的参数相同。[本地目录](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cases.json)按完整中文名、英文名或标识查找 12 套 Wing 模板和 26 款案例游戏。只有打开源码链接才需要联网。固定版本的案例记录了一次设计选择。复用前要在目标构建上验证，并确认素材授权。
+
 ## 循环
 
 ```text

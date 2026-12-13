@@ -1,0 +1,22 @@
+---
+id: polish-rival-lanes
+title: Let racing rivals react to the road they share
+applies: [play3d, world3d]
+phase: prototype
+genres: [driving]
+triggers: ["rivals ignore lapped traffic","opponents dodge cars on another route","racing bots swerve at forks","套圈时对手不让路","赛车在岔路口乱躲","分道后对手还会挡路"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/kitewake/tests/rivals.test.ts, line: 27, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Let racing rivals react to the road they share
+
+**Observed.** In Kitewake, a car two metres ahead affects a rival’s steering even when they are a lap apart. Moving that car onto a separate branch removes the effect.
+
+**Design.** Mark the places where two routes share pavement before designing rival behaviour. Use physical proximity there so race position cannot turn nearby traffic invisible.
+
+**Replay.** Hold the rival’s speed and lane fixed. Put traffic just ahead, subtract one lap from its progress, then move it to a separate branch. The first two steering choices should agree. The last should match a clear road.
+
+**Limits.** At a merge, cars on separate branches may soon conflict. Test the shared exit as a separate encounter.

@@ -1,0 +1,22 @@
+---
+id: polish-nameplates
+title: Keep the selected nameplate clear of touch controls
+applies: [play3d, world3d, engine]
+phase: content
+genres: [action-3d, rpg]
+triggers: ["头顶名字重叠","摇杆挡住目标血条","选中单位标签消失","名字挤在一起看不清","unit nameplates overlap","touch controls cover health bars","selected label disappears","crowded labels hide the target"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: NineProvinces/test/battle-plate-layout.test.mjs, line: 37, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep the selected nameplate clear of touch controls
+
+**Observed.** In Nine Provinces Ablaze, a crowded projection test keeps the selected plate full and a possible target visible while other labels yield space around the interface.
+
+**Design.** Reserve space for controls before placing world labels. Rank the selected unit and current target first, then shorten or hide secondary labels so names stay close to their owners.
+
+**Replay.** Cluster units beside the movement control on a short screen and select two in turn. The active name remains readable, its target stays identifiable and no visible plate overlaps a control or another label.
+
+**Limits.** A clear rectangle can still point to the wrong unit. Check the association while the camera moves and units cross.

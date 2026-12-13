@@ -2,7 +2,7 @@
 id: save-update-callbacks
 title: Write save.update callbacks as blocks, not expression arrows
 applies: [engine, web, world3d, play, play3d]
-triggers: [createSaveStore, "save update", "save refused", "update returns false", "save not written", "validate save", "arrow function save", "存档没写进去", "存档更新", "存档被拒", "箭头函数", "update 返回 false"]
+triggers: [createSaveStore, "save update", "save refused", "update returns false", "save not written", "validate save", "arrow function save", "存档没写进去", "存档更新", "保存失败", "保存失败后不要退出", "存档被拒", "箭头函数", "update 返回 false"]
 local: [data, save, saved, showNotice]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/main.mjs, line: 117, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }

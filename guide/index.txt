@@ -16,6 +16,7 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 
 - [game](areas/game.txt) · 6 cards · The first action, feedback in the moving body, saves, two languages and balance.
 - [genre](areas/genre.txt) · 14 cards · Recipes by kind of game: loop, files, entries, cards to read first and what done means.
+- [polish](areas/polish.txt) · 42 cards · Replay a design decision at prototype, content or delivery. Use `--case <title>` to find a game.
 - [workflow](areas/workflow.txt) · 5 cards · Wing scene lifetime, Douyin export, portable RSDK, migration and EGS sessions.
 - [structure](areas/structure.txt) · 1 card · Rules apart from the picture.
 - [entries](areas/entries.txt) · 2 cards · Which entry to start from, and the engine copy in a game.

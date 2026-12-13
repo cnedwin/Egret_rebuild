@@ -1,0 +1,22 @@
+---
+id: polish-quick-tap
+title: Keep a quick tap between rule updates
+applies: [play, play3d, engine]
+phase: prototype
+genres: [rhythm, side-scroller, action-3d, survivors, driving]
+triggers: ["tap lost between frames","jump fires twice","holding repeats a tap","快点没反应","两帧之间丢输入","按住连跳"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/stitch-of-light/tests/input-edges.test.ts, line: 16, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep a quick tap between rule updates
+
+**Observed.** In A Stitch of Light, a complete tap between two rule updates produces a press followed by a release. A held attack produces only one press.
+
+**Design.** Decide which actions repeat while held. Preserve ordered changes for one-shot actions until the rules consume them, even if a display frame runs no rule update.
+
+**Replay.** Press and release between updates. Advance the rules twice and expect one action followed by a release. Now hold for three updates and count just one start.
+
+**Limits.** Use a continuous value for steering. A sampled input test cannot measure touchscreen latency.

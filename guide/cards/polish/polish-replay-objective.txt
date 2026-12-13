@@ -1,0 +1,22 @@
+---
+id: polish-replay-objective
+title: Give a familiar level a second solution to master
+applies: [engine, web]
+phase: content
+genres: [physics-puzzle, side-scroller]
+triggers: ["bonus goal repeats the star rating","level challenges all feel alike","replay challenge unlocks by accident","额外目标和三星重复","每关挑战都差不多","没按要求操作也解锁挑战"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/test/challenges.test.mjs, line: 36, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give a familiar level a second solution to master
+
+**Observed.** In Mechanism City, bouncing off the ground can earn three stars in the first level while leaving the direct arc challenge incomplete.
+
+**Design.** For each optional challenge, write down two winning approaches of equal quality. Reward a particular technique on one of them so a mastered level can teach something new.
+
+**Replay.** Win the same puzzle with a rebound and a direct arc, keeping the star count equal. Only the direct arc should earn its challenge. Repeat the direct path but miss the final lock and check that the challenge stays open.
+
+**Limits.** An optional technique needs a viable alternative. If every win already uses it, choose a different objective.

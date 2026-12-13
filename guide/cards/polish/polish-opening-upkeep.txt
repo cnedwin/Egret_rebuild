@@ -1,0 +1,22 @@
+---
+id: polish-opening-upkeep
+title: Check whether a small faction can afford its starting roster
+applies: [engine, world3d]
+phase: prototype
+genres: [tactics-strategy, management]
+triggers: ["starting faction goes bankrupt","upkeep drains the treasury immediately","small factions cannot afford a first move","开局就破产","俸禄掏空国库","小势力开局没钱行动"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: NineProvinces/test/opening-balance.test.mjs, line: 9, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Check whether a small faction can afford its starting roster
+
+**Observed.** In Nine Provinces Ablaze, Liu Bei’s one-town opening in 208 limits serving officers to 20 and the monthly coin deficit to 100 while leaving later recruits available.
+
+**Design.** Price the smallest starting faction first. Compare reliable income, unavoidable wages and the cost of a useful first order. Delay optional hires until the player can choose how to support them.
+
+**Replay.** Run one month without expansion with the intended roster, then with the later recruits added. Compare cash after wages. The intended start must stay inside its declared deficit limit and leave a useful order affordable.
+
+**Limits.** A siege scenario may deliberately start in debt. In that case, test that a player can reach the promised recovery route in time.

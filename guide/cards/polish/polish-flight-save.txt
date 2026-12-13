@@ -1,0 +1,22 @@
+---
+id: polish-flight-save
+title: Save a wave while a projectile is in flight
+applies: [play, play3d, engine, world3d]
+phase: content
+genres: [tower-defence]
+triggers: ["projectile disappears on load","resume during wave","wave reward repeats","飞行中存档","读档后箭矢消失","波次奖励重复"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/cloudlight-watch/tests/save.test.ts, line: 6, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Save a wave while a projectile is in flight
+
+**Observed.** In Cloudlight Watch, the test changes camera angle and speed, then saves with an arrow in flight. Play from that save reaches the same end state as uninterrupted play. Another step pays nothing extra.
+
+**Design.** Identify which pending effects can still change the rules. Save their remaining travel and target state, or use an equivalent deterministic reconstruction, to preserve future outcomes.
+
+**Replay.** Fork one seeded wave while an arrow is in the air. Continue one copy directly and reload the other through serialized data. Feed both the same inputs, compare the final states and advance again to check the reward stays fixed.
+
+**Limits.** Purely cosmetic particles can restart. Matching rule state alone cannot prove that the resumed picture is continuous.

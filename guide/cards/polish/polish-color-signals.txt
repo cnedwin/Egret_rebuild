@@ -1,0 +1,22 @@
+---
+id: polish-color-signals
+title: Give each color and each state a separate mark
+applies: [play, engine]
+phase: prototype
+genres: [match-cards, physics-puzzle, tabletop, tactics-strategy, tower-defence, rhythm, deduction]
+triggers: ["色盲分不清提示","只靠颜色区分","灰度下看不懂","红绿标记太像","color blind puzzle cues","status relies on color alone","grayscale hides the answer","red and green look alike","只靠颜色","色觉障碍"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/tidelight/src/scenes/spectrum-badge.ts, line: 47, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give each color and each state a separate mark
+
+**Observed.** In Tidelight, a dot, a bar and paired strokes identify light components. The badge changes fill for a received component and adds a cross for an extra one.
+
+**Design.** Before choosing a palette, sketch symbols for identities and separate marks for states. Combine them at gameplay scale so the player can see both which part changed and what it needs.
+
+**Replay.** Capture a puzzle with one correct, one missing and one extra component. Remove color from the capture. A reviewer should still identify all three components and say which one to add and which one to remove.
+
+**Limits.** Grayscale is one diagnostic. Test the marks at their final size with players who have different color vision.

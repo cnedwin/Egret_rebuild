@@ -306,7 +306,7 @@ A game built on the Egret engine, for ${t.name}. Catch the falling stars: ${t.in
 export function agentsMd({ title, target, recipe }) {
   const t = TARGETS[target];
   const kind = recipe
-    ? `\n## The kind of game: ${recipe.title}\n\nRead \`node vendor/egret.mjs card ${recipe.id}\` before anything else: the loop of this kind of game, the files it is split into, the entries it uses, the cards to read first and what done means for it. The star catcher here is only a start: replace its rules and picture with the recipe's, keeping the rules apart from the picture.\n`
+    ? `\n## The kind of game: ${recipe.title}\n\nRead \`node vendor/egret.mjs card ${recipe.id}\` before anything else: the loop of this kind of game, the files it is split into, the entries it uses, the cards to read first and what done means for it. The star catcher here is only a start: replace its rules and picture with the recipe's, keeping the rules apart from the picture.\n\nRun \`node vendor/egret.mjs guide --phase prototype --genre ${recipe.id.slice(6)}\`. Repeat with \`content\` and \`delivery\` as the game grows. Pick a relevant replay and record what actually happened.\n`
     : '';
   return `# ${title}: how to work on this game
 
