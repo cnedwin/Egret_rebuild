@@ -67,7 +67,9 @@ export function wingHost(host) {
 
 /** Packaged bytes only. No URL is forwarded to a network or a filesystem provider. */
 export function wingAssets(services, paths, spatial) {
-  const {engine, scope, assets, images, signal} = services;
+  // Play games may use a loaded lease in game.scope again. Match that owner
+  // so both the implicit lease and an authored scope.use retire with the UI.
+  const {engine, views:{scope}, assets, images, signal} = services;
   const uploads = new Map(), pending = new Map(), owned = new WeakMap();
   const index = new Map(Object.entries(paths));
   for (const [key, path] of index) {

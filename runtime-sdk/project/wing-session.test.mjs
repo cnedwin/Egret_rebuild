@@ -282,6 +282,24 @@ test('Wing Play3D renders the game scene and restores borrowed resources after s
   }
 });
 
+test('Wing Play accepts authored game.scope.use for packaged, inline and generated textures',async()=>{
+  const leases = [];
+  const {open,abort} = fixture('2d',async({play})=>{
+    await play({...design,async setup(game){
+      leases.push(game.scope.use(await game.browser.loadTexture('assets/a.png')));
+      leases.push(game.scope.use(await game.browser.loadTexture('data:image/png;base64,AQID')));
+      leases.push(game.scope.use(await game.browser.textureFromPixels(1,1,Uint8Array.of(45,90,30,255))));
+    }});
+  });
+  const game = await open();
+  try {
+    assert.equal(leases.length,3);
+    for (const lease of leases) assert.ok(lease.value);
+    abort();
+    for (const lease of leases) assert.throws(()=>lease.value,/ASSET_LEASE_RELEASED/);
+  } finally { await game.close(); }
+});
+
 test('Wing reads bounded inline PNG and JPEG through the native decoder without resolving a path',async()=>{
   const {open,reads} = fixture('2d',async({play})=>{
     await play({...design,async setup(game){
