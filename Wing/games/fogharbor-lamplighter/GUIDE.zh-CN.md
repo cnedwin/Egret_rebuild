@@ -189,7 +189,7 @@
 
 `runRules` 的列按用途分组：时钟与身体（`duration`、`hp`、`accelSeconds`、`brakeSeconds`、`heroRadius`、`contactGrace`、`hitFlash`、`knockback`、`eliteKnockback`、`bossKnockback`、`maxWalkSpeed`、`minCooldownFactor`），盐星与升级（`absorbRadius`、`gemStartSpeed`、`gemTopSpeed`、`gemAcceleration`、`gemCap`、`levelBase`、`levelStep`、`lateLevelStart`、`lateLevelStep`、`slowSeconds`、`slowFactor`、`weaponSlots`、`passiveSlots`），敌群（`foeCap`、`strongCap`、`spawnMargin`、`openingEnemy`、`openingX`、`openingY`、`formationReserveSeconds`、`formationTelegraph`、`formationSafeRadius`、`formationLaneHalfWidth`、`formationSpacing`、`netSpacing`、`bossEnrageFraction`），进化与放电（`evolutionZoomAt`、`evolutionZoom`、`evolutionSlow`、`evolutionReleaseAt`、`evolutionEnd`、`chargeThreshold`、`chargeStrongRange`、`chargeWindup`、`chargeSweep`、`pressureRadius`、`galaxySeconds`），金钱与救援（`winBonus`、`coinChance`、`dropCellSize`、`reviveHpFraction`、`reviveProtection`、`reviveRadius`），开场与自动试玩（`tutorialDistance`、`tourSeed`、`returnSeed`）。从 L 级升到下一级所需经验为 `levelBase + levelStep × (L − 1) + lateLevelStep × max(0, L − lateLevelStart)²`，即 6、10、14……直到 22 级，此后增长更快。
 
-各表的连接方式：借火人的 `starter` 指向一件兵器；兵器的各级就是它在 `weaponLevels` 中的行；一条超武配方指定一件兵器和一件被动；`waves.pattern`、`formationSlots.enemy`、`encounters.enemy` 和 `runRules.openingEnemy` 指向敌人；遭遇的 `bagId` 指向一种港币类拾取物；地标的 `map` 指向一座港；港的 `music` 指向 `scores` 的一行，`stepSound` 和兵器的 `sound` 一样指向 `soundEffects` 的一行；所有 `slot`、`sky`、`floor`、`chart` 指向图片槽，配乐的 `slot` 指向音乐槽，台词的 `slot` 指向语音槽。每件兵器和被动各自生成一张卡，`upgrades` 只存三种补给。每一列都会被读取，`strings` 和 `credits` 由 Wing 读取，用于 `wing.text` 和制作人员面板。署名写明了 AI，也提示创作者换上自己的名字。
+各表的连接方式：借火人的 `starter` 指向一件兵器；兵器的各级就是它在 `weaponLevels` 中的行；一条超武配方指定一件兵器和一件被动；`waves.pattern`、`formationSlots.enemy`、`encounters.enemy` 和 `runRules.openingEnemy` 指向敌人；遭遇的 `bagId` 指向一种港币类拾取物；地标的 `map` 指向一座港；港的 `music` 指向 `scores` 的一行，`stepSound` 和兵器的 `sound` 一样指向 `soundEffects` 的一行；所有 `slot`、`sky`、`floor`、`chart` 指向图片槽，配乐的 `slot` 指向音乐槽，台词的 `slot` 指向语音槽。每件兵器和被动各自生成一张卡，`upgrades` 只存三种补给。`strings` 和 `credits` 由 Wing 读取，用于 `wing.text` 和制作人员面板。署名写明了 AI，也提示创作者换上自己的名字。
 
 内容有误时 `loadData` 会拒绝加载，并在信息中点出出错的行：表为空；波次或环潮里出现未知敌人；阵位编号重复；超武配方的兵器或被动不存在，或一件兵器有两条配方；经验面值不含 1 或不是整数；港币概率不在 0～1 之间；遭遇的敌人等级不符或钱袋不是港币；兵器、被动、补给之间卡牌编号重复；补给少于三种；兵器等级有缺口；起手兵器不存在；地标超出所属港的圈数；出生旋转不是 90 度的倍数；来潮方向未知；借火人或港区编号重复、价格不合规。
 
@@ -200,7 +200,9 @@
 | `stickRadius` | 摇杆半径 | 48 | 32～72 |
 | `stickDeadZone` | 摇杆死区 | 0.12 | 0.04～0.28 |
 
-`loadData` 在游戏加载时经 `wing.tune` 读取这四项；其余数值都在 `tables.json`。
+`loadData` 经 `wing.tune` 读取这四项。游戏监听项目中的滑杆和配表变化，更新时保留已选的借火人和港区。修改 `runRules.hp` 后，开一趟新航次即可核对初始生命。续玩时使用存档里的剩余生命。
+
+**预录配乐。** 未设置全局替换曲目时，`scores.slot` 指定场景配乐。播放钟鲸配乐时会用到 `intensity`。`mood`、`tempo` 和 `seed` 记录乐曲信息，修改它们不会改变预录的循环音乐。
 
 **数据从哪里来。** `projectCatalog` 读取导出包里内嵌的表格和滑杆，或在工作室中读取该项目的 `boot.json`。随后 `loadData` 逐项向 `wing.table` 和 `wing.tune` 询问，Wing 没有编辑过的值时就用这份目录。测试通过 `tests/fixtures.ts` 直接读取 `tables.json` 和 `tuning.json`。
 

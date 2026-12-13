@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Review real game balance changes in Wing",
+    "body": "Compare a numeric column, adjust selected rows or request suggestions, and review changes before saving. Templates open a personal copy. Saved values reach previews and exports, with stale-edit checks to protect ongoing work."
+  },
+  "zh": {
+    "title": "在 Wing 对照并修改游戏数值",
+    "body": "对照整列、勾选调幅或请 Agent 提建议，逐项核对后再保存。内置模板另存到个人副本，预览和导出读取已保存的数值，并检查并发编辑冲突。"
+  }
+}

@@ -1,6 +1,28 @@
 {
   "drivers": {
     "label": "车手",
+    "columns": {
+      "top": {
+        "label": "基础极速",
+        "unit": "米/秒",
+        "description": "与车架和配件的极速加成相加，决定常规行驶的速度上限。"
+      },
+      "accel": {
+        "label": "基础加速度",
+        "unit": "米/秒²",
+        "description": "数值越高，起步或出弯后踩油门提速越快。"
+      },
+      "turn": {
+        "label": "基础转向角",
+        "unit": "度",
+        "description": "与车架和配件的转向角相加，影响打满方向时的转弯能力。"
+      },
+      "mass": {
+        "label": "基础质量",
+        "unit": "千克",
+        "description": "与车架和配件的质量相加，碰撞时较重的车被推开的距离较短。"
+      }
+    },
     "rows": [
       {
         "id": "sui",
@@ -133,6 +155,20 @@
   },
   "tracks": {
     "label": "赛道",
+    "columns": {
+      "laps": {
+        "label": "比赛圈数",
+        "unit": "圈",
+        "description": "按顺序通过全部检查门才计一圈，跑满指定圈数即可冲线完赛。",
+        "min": 1,
+        "step": 1
+      },
+      "timeLimitS": {
+        "label": "比赛限时",
+        "unit": "秒",
+        "description": "从发车倒计时结束后开始计时，到时仍未冲线就会落败。"
+      }
+    },
     "rows": [
       {
         "id": "silk",

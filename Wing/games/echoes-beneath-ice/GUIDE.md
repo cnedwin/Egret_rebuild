@@ -190,7 +190,7 @@ Each check key is sent every frame through `wing.state` by `main.ts:36–40`: `r
 | `rewards` | 6 | a shore's echo | `id`, `bossId`, `echoSound`, `instrumentZh`, `instrumentEn` | `playEcho`, `returnEchoes`, `rewardFor` (with the shore's forms and the next keeper) |
 | `inputFeel` | 1 | the feel of the controls | `stickRadius`, `stickDeadzone`, `swipeDistance`, `assistFrames`, `dragYaw`, `dragPitch`, `padYaw`, `padPitch`, `maxYaw`, `minPitch`, `maxPitch`, `restPitch`, `returnDelay`, `returnSpeed` | `createControls`, `scenes/arena.ts` |
 | `touchButtons` | 4 | a touch key | `id` (`light`, `heavy`, `dodge`, `guard`), `text` (a `strings` id), `x`, `y`, `r` | `createControls` |
-| `music` | 5 | a score | `id` (the `audio_bgm` slot), `mood`, `seed`, `tempo`, `bars`, `intensity` | `score` in `audio.ts` |
+| `music` | 5 | a score | `id` (the `audio_bgm` slot), `mood`, `seed`, `tempo`, `bars`, `intensity` | `score` in `audio.ts` checks the `id`. The other fields describe the score. To change the recorded loop, replace the audio in its `*-bgm` slot. |
 | `soundCues` | 46 | a synthesized sound | `id`, `recipe` (`wave`, `from`, `to`, `seconds`, `volume`, `noise`; a list for layered sounds) | `prepareAudio` |
 | `strings` | 132 | an interface word or line | `id`, `zh`, `en` | `wing.text` |
 | `credits` | 3 | a credits line | `id`, `role`, `name`, `roleZh`, `roleEn`, `nameZh`, `nameEn` | Wing's credits panel, the ending |

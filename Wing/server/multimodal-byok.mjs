@@ -1653,10 +1653,18 @@ export class MultimodalByokHub {
    * Multimodal Text & Egret 7 Code Generation across:
    * Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
    */
-  async generateMultimodalText({ systemPrompt, userPrompt, attachments = [], providerOverride = null }) {
+  async generateMultimodalText({
+    systemPrompt,
+    userPrompt,
+    attachments = [],
+    providerOverride = null,
+    strictProvider = false,
+    signal
+  }) {
     const cfg = this.loadRawConfig();
-    const provider = this.pickAvailableLlm(providerOverride);
-    if (!provider) return null;
+    // A selection sent for table advice is for one writer only, even if the settings have just changed.
+    const provider = strictProvider ? providerOverride : this.pickAvailableLlm(providerOverride);
+    if (!provider || (strictProvider && !cfg[provider]?.apiKey)) return null;
 
     if (provider === 'gemini') {
       const parts = [{ text: userPrompt }];
@@ -1671,6 +1679,7 @@ export class MultimodalByokHub {
       const url = `${cfg.gemini.baseUrl.replace(/\/$/, '')}/models/${encodeURIComponent(cfg.gemini.textModel)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
+        signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
@@ -1697,6 +1706,7 @@ export class MultimodalByokHub {
       content.push({ type: 'text', text: userPrompt });
       const res = await fetch(`${cfg.claude.baseUrl.replace(/\/$/, '')}/messages`, {
         method: 'POST',
+        signal,
         // Current models think before they answer, and the thinking counts toward `max_tokens`: 8192 could end a
         // game before its code. The API version of October 2026 takes no sampling parameters, and none are sent.
         headers: {
@@ -1754,6 +1764,7 @@ export class MultimodalByokHub {
 
       const res = await fetch(`${pCfg.baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
+        signal,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${pCfg.apiKey}`

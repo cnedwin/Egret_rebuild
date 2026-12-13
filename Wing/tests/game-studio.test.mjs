@@ -2750,6 +2750,95 @@ test('a milestone whose agent crashed is built again in a new session, and one t
   assert.equal(stopped.turns.filter(turn => turn.prompt.startsWith('MILESTONE')).length, 2);
 });
 
+test('studio tables distinguish absent defaults from a broken data file', t => {
+  const dir = tempDir(t, 'studio-tables');
+  const file = path.join(dir, 'tables.json');
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    "import { wingPlay } from '@egret/wing/runtime';\nawait wingPlay({ setup() {} });\n"
+  );
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), '{"title":"Tea room"}');
+  assert.deepEqual(readStudioResult(dir).spec.tables, {});
+  for (const broken of ['{', 'null', '[]', '{"tea":{"rows":false}}', '{"tea":[{"cost":1e999}]}']) {
+    fs.writeFileSync(file, broken);
+    assert.match(readStudioResult(dir).problem, /tables\.json/);
+  }
+  fs.writeFileSync(file, '{"tea":[{"cost":3}]}');
+  assert.deepEqual(readStudioResult(dir).spec.tables, { tea: [{ cost: 3 }] });
+});
+
+test('studio tables respect concurrent saves and deletions before applying any changed file', async t => {
+  const target = tempDir(t, 'studio-tables-target');
+  const dir = tempDir(t, 'studio-tables-edit');
+  const files = root => ({ tables: path.join(root, 'tables.json'), code: path.join(root, 'src', 'main.ts') });
+  const original = files(target);
+  const edited = files(dir);
+  const before = '{"tea":[{"cost":3}]}';
+  const creator = '{"tea":[{"cost":5}]}';
+  const agent = '{"tea":[{"cost":7}]}';
+  fs.mkdirSync(path.join(target, 'src'));
+  fs.writeFileSync(original.code, 'export const cost = 3;');
+  fs.writeFileSync(original.tables, before);
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Adjust the price' });
+  const apply = () => applyStudioEdit({ dir, target, ...ids });
+  const refused = () => {
+    assert.throws(apply, { code: 'TABLES_CONFLICT' });
+    assert.equal(fs.readFileSync(original.code, 'utf8'), 'export const cost = 3;');
+  };
+  fs.writeFileSync(edited.code, 'export const cost = 7;');
+  fs.writeFileSync(original.tables, creator);
+  fs.writeFileSync(edited.tables, agent);
+  refused();
+  assert.equal(fs.readFileSync(original.tables, 'utf8'), creator);
+  fs.rmSync(original.tables);
+  refused();
+  assert.ok(!fs.existsSync(original.tables));
+  fs.writeFileSync(original.tables, before);
+  fs.writeFileSync(edited.tables, '{"tea":{"rows":42}}');
+  refused();
+  fs.rmSync(edited.tables);
+  refused();
+  assert.equal(fs.readFileSync(original.tables, 'utf8'), before);
+  fs.writeFileSync(edited.tables, agent);
+  const backup = path.join(target, 'original.json');
+  fs.linkSync(original.tables, backup);
+  assert.ok(apply().changed.some(c => c.file === 'tables.json'));
+  assert.equal(fs.readFileSync(backup, 'utf8'), before);
+  assert.equal(fs.readFileSync(original.tables, 'utf8'), agent);
+  assert.equal(fs.readFileSync(original.code, 'utf8'), 'export const cost = 7;');
+
+  // A code-only edit keeps the creator's live numbers and does not restore a file they removed.
+  fs.writeFileSync(original.tables, creator);
+  fs.writeFileSync(edited.tables, before);
+  fs.writeFileSync(edited.code, 'export const cost = 5;');
+  assert.ok(!apply().changed.some(c => c.file === 'tables.json'));
+  assert.equal(fs.readFileSync(original.tables, 'utf8'), creator);
+  assert.equal(fs.readFileSync(original.code, 'utf8'), 'export const cost = 5;');
+  fs.rmSync(original.tables);
+  apply();
+  assert.ok(!fs.existsSync(original.tables));
+});
+
+test('studio tables add a first sheet, but recovered edits without a baseline cannot replace data', async t => {
+  const target = tempDir(t, 'studio-empty');
+  const dir = tempDir(t, 'studio-add');
+  const ids = { previewId: 'studio-copy', projectId: 'tea-room' };
+  await prepareStudioEdit({ dir, source: target, ...ids, request: 'Add prices' });
+  const apply = () => applyStudioEdit({ dir, target, ...ids });
+  const file = path.join(dir, 'tables.json');
+  const added = '{"tea":[{"cost":7}]}';
+  fs.writeFileSync(file, added);
+  apply();
+  assert.equal(fs.readFileSync(path.join(target, 'tables.json'), 'utf8'), added);
+  fs.rmSync(path.join(dir, STUDIO_DIR, 'edit-start.json'));
+  assert.ok(!apply().changed.some(c => c.file === 'tables.json'));
+  fs.writeFileSync(file, '{"tea":[]}');
+  assert.throws(apply, { code: 'TABLES_CONFLICT' });
+  assert.equal(fs.readFileSync(path.join(target, 'tables.json'), 'utf8'), added);
+});
+
 test('a Studio edit keeps the source engine for its stage, guide and declarations', async t => {
   const previous = engineVersions();
   const engines = new EngineVersions({ root: tempDir(t, 'studio-edit-engines') });

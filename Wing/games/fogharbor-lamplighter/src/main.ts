@@ -33,19 +33,13 @@ await wingPlay({
     if (!cachedCatalog) cachedCatalog = await projectCatalog();
     loadData(wing, cachedCatalog);
     if (!loaded) {
-      for (const key of ['hullMax', 'lampStart', 'fuelBurn', 'beamRange', 'boatSpeed', 'stormPush']) {
-        wing.onTune(key, () => {
-          if (cachedCatalog) {
-            loadData(wing, cachedCatalog);
-            configureInput(data.input.stickRadius, data.input.stickDeadZone);
-          }
-        });
-      }
-      for (const tbl of ['upgrades', 'hazards', 'stages', 'events', 'Hull', 'Lamp']) {
-        wing.onTable(tbl, () => {
-          if (cachedCatalog) loadData(wing, cachedCatalog);
-        });
-      }
+      const catalog = cachedCatalog;
+      const refresh = () => {
+        loadData(wing, catalog);
+        configureInput(data.input.stickRadius, data.input.stickDeadZone);
+      };
+      for (const key of Object.keys(catalog.tuning)) wing.onTune(key, refresh);
+      for (const id of Object.keys(catalog.tables)) wing.onTable(id, refresh);
       const emblem=wing.asset('icon');
       if(emblem && typeof document!=='undefined'){
         const icon=document.createElement('link');

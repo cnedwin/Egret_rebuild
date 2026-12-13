@@ -81,6 +81,54 @@
   },
   "cards": {
     "label": "阵牌",
+    "columns": {
+      "cost": {
+        "label": "出牌消耗",
+        "unit": "点能量",
+        "description": "出牌时消耗对应五行的能量，触发剑盾同源时可减费。",
+        "min": 0,
+        "step": 1
+      },
+      "value": {
+        "label": "每段基础伤害",
+        "unit": "点",
+        "description": "只影响攻击牌，每段伤害计入加成后向下取整，护盾量由格挡值决定。",
+        "onlyWhen": {
+          "kind": "attack"
+        }
+      },
+      "hits": {
+        "label": "攻击段数",
+        "unit": "次",
+        "description": "攻击牌按此次数逐段结算伤害，任一方倒下即停止。",
+        "min": 0,
+        "step": 1,
+        "onlyWhen": {
+          "kind": "attack"
+        }
+      },
+      "block": {
+        "label": "格挡值",
+        "unit": "点护盾",
+        "description": "出牌时先获得护盾，叠加后最多保留 18 点。",
+        "min": 0,
+        "step": 1
+      },
+      "pierce": {
+        "label": "破盾值",
+        "unit": "点护盾",
+        "description": "伤害结算前先移除对方的护盾，金系攻击打空已有护盾时可暴击。",
+        "min": 0,
+        "step": 1
+      },
+      "heal": {
+        "label": "回复生命",
+        "unit": "点",
+        "description": "出牌时回复自身生命，最多回到生命上限。",
+        "min": 0,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "spark",
@@ -479,6 +527,15 @@
   },
   "foes": {
     "label": "三关守关人",
+    "columns": {
+      "hp": {
+        "label": "守关人生命",
+        "unit": "点",
+        "description": "进入对应关卡时守关人满血登场，生命降至零即可过关。",
+        "min": 1,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "smith",

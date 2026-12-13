@@ -15,15 +15,22 @@ import path from 'node:path';
 const wing = path.resolve(import.meta.dirname, '..');
 const STUDIO = 'game-studio.test.mjs';
 
-/** Seconds a test file took on the Ubuntu runner for PR #702; a file not named here takes a few. */
+/** Approximate Ubuntu seconds from PRs #702 and #824. Keep costly browser and template suites apart. */
 const FILE_SECONDS = {
   'progress-and-cards.test.mjs': 29,
   'game-foundation.test.mjs': 22,
-  'model-kit.test.mjs': 21,
+  'model-kit.test.mjs': 55,
+  'model-look.test.mjs': 28,
+  'workbench-ui.test.mjs': 88,
+  'weapp-devtools.test.mjs': 45,
+  'weapp-official.test.mjs': 33,
+  'build-film.test.mjs': 18,
+  'data-driven-checks.test.mjs': 24,
+  'build-queue.test.mjs': 21,
   'ui-design.test.mjs': 19,
-  'templates.test.mjs': 15,
+  'templates.test.mjs': 205,
   'asset-slots.test.mjs': 12,
-  'wing-e2e.test.mjs': 12,
+  'wing-e2e.test.mjs': 38,
   // Estimated, not yet measured on the runner: two turns wait out the three seconds after their agent exits.
   'agent-processes.test.mjs': 11,
   // Estimated from a Windows run of 31 s: stand-in agents, engine checks, a JPEG decoded and two builds in the browser.
@@ -50,12 +57,12 @@ function studioTests() {
       // A 3D skeleton draws more: the Windows runner, which draws in software, showed it at 8 to 16 frames a second.
       seconds: name.endsWith('3d') ? 40 : 32
     })),
-    { name: 'replays', pattern: '^a game real Codex wrote is replayed through the studio', seconds: 60 },
+    { name: 'replays', pattern: '^a game real Codex wrote is replayed through the studio', seconds: 96 },
     { name: 'studio playtests', pattern: '^Wing plays the game an agent wrote, sends it the pictures', seconds: 80 },
     { name: 'edit playtest', pattern: '^Wing plays the changed copy of a game', seconds: 55 }
   ];
 }
-const STUDIO_REST_SECONDS = 85;
+const STUDIO_REST_SECONDS = 129;
 
 /** The parts, each a list of units: a whole file, or one or the rest of the studio's file. */
 export function planParts(total, files = fs.readdirSync(path.join(wing, 'tests'))) {

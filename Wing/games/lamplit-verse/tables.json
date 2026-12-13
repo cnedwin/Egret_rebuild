@@ -419,6 +419,27 @@
   },
   "patterns": {
     "label": "诗体",
+    "columns": {
+      "priority": {
+        "label": "诗体优先级",
+        "unit": "级",
+        "description": "同一句诗符合多种诗体时，优先选数值最大的一种，同级时选表中靠前的诗体。"
+      },
+      "base": {
+        "label": "诗体底分",
+        "unit": "分",
+        "description": "选中该诗体后，从此分数起算，再加上诗谱和字牌等带来的分数。",
+        "min": 0,
+        "step": 1
+      },
+      "multiplier": {
+        "label": "起始倍率",
+        "unit": "倍",
+        "description": "以此倍率起算，结算时将调整后的倍率与累计分数相乘。",
+        "min": 0,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "p01",
@@ -1882,6 +1903,22 @@
   },
   "encounters": {
     "label": "席次",
+    "columns": {
+      "target": {
+        "label": "过关分数",
+        "unit": "分",
+        "description": "本席累计得分达到这个数值就能过关。",
+        "min": 0,
+        "step": 1
+      },
+      "fee": {
+        "label": "基础润笔",
+        "unit": "文",
+        "description": "过关时先发这笔润笔，再按剩余出牌次数加发酬金。",
+        "min": 0,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "e01",

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TableEditor } from './TableEditor';
+import { mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
 import { WechatTestPanel } from './WechatTestPanel';
 import { ReleasePanel } from './ReleasePanel';
@@ -1268,7 +1270,21 @@ export default function App() {
   const mainIframeRef = useRef<HTMLIFrameElement>(null);
   const compareIframeRef = useRef<HTMLIFrameElement>(null);
   const tuningSaveTimer = useRef<number | null>(null);
-  const tablesSaveTimer = useRef<number | null>(null);
+  const [tableDrafts, setTableDrafts] = useState(() => new Map<string, Draft>());
+  const editableTables = useMemo(
+    () => ({ ...bundle?.discovered, ...bundle?.tables }),
+    [bundle?.discovered, bundle?.tables]
+  );
+  const [savingTables, setSavingTables] = useState(false);
+  useEffect(() => {
+    if (!tableDrafts.size) return;
+    const leave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener('beforeunload', leave);
+    return () => window.removeEventListener('beforeunload', leave);
+  }, [tableDrafts.size]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string>(activeId);
@@ -1794,11 +1810,19 @@ export default function App() {
     let data = geneSwitch.current;
     geneSwitch.current = null;
     if (data?.project?.id !== id) {
-      const res = await fetch('/api/projects/' + encodeURIComponent(id));
-      if (!res.ok) return;
-      data = await res.json();
+      try {
+        const res = await fetch('/api/projects/' + encodeURIComponent(id));
+        data = await res.json();
+        if (!res.ok || data?.project?.id !== id) throw Error(data?.error || '无法载入项目');
+      } catch (e) {
+        if (activeIdRef.current === id) {
+          setBundle((prev: any) => (prev?.project?.id === id ? prev : null));
+          notify(e instanceof Error ? e.message : '无法载入项目');
+        }
+        return false;
+      }
     }
-    if (activeIdRef.current !== id) return;
+    if (activeIdRef.current !== id) return false;
     setBundle(data);
     setBibleDraft(data.bible || '');
     const files: any[] = data.sourceFiles || [];
@@ -1840,6 +1864,7 @@ export default function App() {
     } else if (!loadedStageProjectRef.current) {
       loadedStageProjectRef.current = id;
     }
+    return true;
   }
 
   useEffect(() => {
@@ -2141,12 +2166,21 @@ export default function App() {
         if (Array.isArray(d.scenes)) setScenes(d.scenes);
         if (d.currentScene !== undefined) setCurrentScene(d.currentScene);
       } else if (d.type === 'tables-discovered') {
-        if (d.tables && typeof d.tables === 'object') {
+        if (!d.projectId || d.projectId === activeIdRef.current) {
           setBundle((prev: any) => {
-            if (!prev) return prev;
-            const existingKeys = Object.keys(prev.tables || {});
-            if (existingKeys.length > 0) return prev;
-            return { ...prev, tables: d.tables };
+            if (!prev || prev.project?.id !== activeIdRef.current) return prev;
+            const original = prev.tables ?? {};
+            let discovered = prev.discovered ?? {};
+            const entries = d.tableId
+              ? [[d.tableId, d.rows]]
+              : Object.entries(d.tables ?? {}).map(([name, t]: [string, any]) => [
+                  name,
+                  Array.isArray(t) ? t : t?.rows
+                ]);
+            for (const [name, rows] of entries)
+              if (typeof name === 'string' && !Object.hasOwn(original, name))
+                discovered = mergeDiscovered(discovered, name, rows);
+            return { ...prev, discovered };
           });
         }
       } else if (d.type === 'layout-updated') {
@@ -2300,7 +2334,9 @@ export default function App() {
           if (msg.event === 'project-created') {
             void loadBootstrap();
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
-            void loadBootstrap().then(() => setActiveId(msg.forked.id));
+            void loadBootstrap().then(() => {
+              if (activeIdRef.current === curId) setActiveId(msg.forked.id);
+            });
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             void loadProject(curId, msg.reason !== 'tuning-updated');
           } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
@@ -2735,61 +2771,45 @@ export default function App() {
     notify('已切换手感预设，电脑和手机上同时生效');
   }
 
-  function persistTablesToStageAndDisk(nextTables: Record<string, any>) {
-    setBundle((prev: any) => (prev ? { ...prev, tables: nextTables } : prev));
-    postToStage({ type: 'tables-patch', tables: nextTables });
-    if (tablesSaveTimer.current) window.clearTimeout(tablesSaveTimer.current);
-    tablesSaveTimer.current = window.setTimeout(() => {
-      const targetProjectId = activeIdRef.current || activeId;
-      fetch(`/api/projects/${encodeURIComponent(targetProjectId)}/tables`, {
+  function updateTablesDraft(id: string, draft?: Draft) {
+    setTableDrafts(previous => {
+      const next = new Map(previous);
+      if (draft) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }
+  async function applyTableDraft(id: string, tables: Tables, baseTables: Tables) {
+    if (activeIdRef.current !== id || savingTables || projectBusy) throw Error('项目已切换或仍在处理，草稿已保留');
+    setSavingTables(true);
+    try {
+      const response = await fetch('/api/projects/' + encodeURIComponent(id) + '/tables', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tables: nextTables })
-      })
-        .then(r => r.json())
-        .then(saved => {
-          syncAutoFork(saved);
-        })
-        .catch(() => {});
-    }, 240);
-  }
-
-  function handleTableCellChange(tableKey: string, rowIdx: number, colKey: string, rawVal: string) {
-    const curTables = JSON.parse(JSON.stringify(bundle?.tables || {}));
-    const entry = curTables[tableKey];
-    const rows: any[] = Array.isArray(entry) ? entry : entry?.rows || [];
-    if (!rows[rowIdx]) return;
-    const prevVal = rows[rowIdx][colKey];
-    const parsedVal =
-      typeof prevVal === 'number'
-        ? rawVal === '' || rawVal === '-'
-          ? 0
-          : Number.isNaN(Number(rawVal))
-            ? prevVal
-            : Number(rawVal)
-        : rawVal;
-    rows[rowIdx][colKey] = parsedVal;
-    if (Array.isArray(entry)) curTables[tableKey] = rows;
-    else curTables[tableKey] = { ...entry, rows };
-    persistTablesToStageAndDisk(curTables);
-  }
-
-  function handleAddTableRow(tableKey: string) {
-    const curTables = JSON.parse(JSON.stringify(bundle?.tables || {}));
-    const entry = curTables[tableKey];
-    const rows: any[] = Array.isArray(entry) ? entry : entry?.rows || [];
-    const template = rows[rows.length - 1] || { id: 'item_1', name: '新增条目', value: 50 };
-    const nextRow: Record<string, any> = {};
-    for (const [k, v] of Object.entries(template)) {
-      if (k === 'id') nextRow[k] = `${tableKey}_${rows.length + 1}`;
-      else if (k === 'name') nextRow[k] = `新条目 #${rows.length + 1}`;
-      else nextRow[k] = v;
+        body: JSON.stringify({ tables, baseTables })
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.tables || (!data.autoForked && data.projectId !== id)) {
+        const error = Error(data?.error || '保存失败，草稿已保留');
+        error.name = data?.code || 'SAVE_FAILED';
+        throw error;
+      }
+      updateTablesDraft(id);
+      if (activeIdRef.current !== id) {
+        if (Array.isArray(data.projects)) setProjects(data.projects);
+        notify('已保存上一项目的配表。');
+        return;
+      }
+      if (!syncAutoFork(data)) {
+        setBundle((prev: any) => (prev?.project?.id === id ? { ...prev, tables: data.tables, discovered: {} } : prev));
+        setStageReloadToken(t => t + 1);
+        setPaused(false);
+        setStageError('');
+        notify('配表已保存，正在重新启动预览');
+      }
+    } finally {
+      setSavingTables(false);
     }
-    rows.push(nextRow);
-    if (Array.isArray(entry)) curTables[tableKey] = rows;
-    else curTables[tableKey] = { ...(entry || { label: tableKey }), rows };
-    persistTablesToStageAndDisk(curTables);
-    notify('已在数值配表中新增一行并实时同步至舞台');
   }
 
   async function handleResetLayout() {
@@ -4401,6 +4421,7 @@ export default function App() {
                 onClick={() => setDockTab(key)}
               >
                 {label}
+                {key === 'tuning' && tableDrafts.has(activeId) ? ' •' : ''}
               </button>
             ))}
           </div>
@@ -4857,7 +4878,7 @@ export default function App() {
                     className={tuningSubTab === 'tables' ? 'active' : ''}
                     onClick={() => setTuningSubTab('tables')}
                   >
-                    数值配表 ({Object.keys(bundle?.tables || {}).length})
+                    数值配表 ({Object.keys(editableTables).length}){tableDrafts.has(activeId) ? ' · 待确认' : ''}
                   </button>
                 </div>
 
@@ -4920,67 +4941,20 @@ export default function App() {
                     ))}
                   </>
                 ) : (
-                  /* Spreadsheet-Like Commercial Data Table Editor (`tables.json`) */
-                  <>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      像填 Excel 表格一样直接修改怪物血量、金币掉落或装备升级价格，改完舞台立即生效 并自动保存至独立{' '}
-                      <code>tables.json</code>。
-                    </div>
-
-                    {Object.keys(bundle?.tables || {}).length === 0 ? (
-                      <div className="section-card" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        当前作品暂未挂载独立配表。官方模板都带有完整配表，可以克隆一个来看，或在导播台说“把怪物数值抽成独立配表”。
-                      </div>
-                    ) : (
-                      Object.entries<any>(bundle?.tables || {}).map(([tKey, tVal]) => {
-                        const rows: any[] = Array.isArray(tVal) ? tVal : tVal?.rows || [];
-                        const label = !Array.isArray(tVal) && tVal?.label ? tVal.label : `${tKey}`;
-                        const cols = rows.length > 0 ? Object.keys(rows[0]) : ['id', 'name', 'value'];
-                        return (
-                          <div key={tKey} className="section-card" data-testid={`table-card-${tKey}`}>
-                            <div className="section-title">
-                              <span>{label}</span>
-                              <button
-                                type="button"
-                                style={{ padding: '2px 8px', fontSize: 11 }}
-                                onClick={() => handleAddTableRow(tKey)}
-                              >
-                                + 新增一行
-                              </button>
-                            </div>
-                            <div className="data-table-wrap">
-                              <table className="data-table">
-                                <thead>
-                                  <tr>
-                                    {cols.map(c => (
-                                      <th key={c}>{c}</th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {rows.map((row, rIdx) => (
-                                    <tr key={rIdx}>
-                                      {cols.map(c => (
-                                        <td key={c}>
-                                          <input
-                                            type={typeof row[c] === 'number' ? 'number' : 'text'}
-                                            className="data-cell-input"
-                                            data-testid={`cell-${tKey}-${rIdx}-${c}`}
-                                            value={row[c] ?? ''}
-                                            onChange={e => handleTableCellChange(tKey, rIdx, c, e.target.value)}
-                                          />
-                                        </td>
-                                      ))}
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </>
+                  bundle?.project?.id === activeId && (
+                    <TableEditor
+                      key={activeId}
+                      projectId={activeId}
+                      template={Boolean(bundle.project.isTemplate)}
+                      blocked={projectBusy || savingTables}
+                      tables={editableTables}
+                      disk={bundle.tables ?? {}}
+                      draft={tableDrafts.get(activeId)}
+                      update={d => updateTablesDraft(activeId, d)}
+                      save={(tables, base) => applyTableDraft(activeId, tables, base)}
+                      reload={() => loadProject(activeId, true)}
+                    />
+                  )
                 )}
 
                 {/* Revisions & Split-Compare selector (Shown in Pro Mode or when >1 revisions exist) */}

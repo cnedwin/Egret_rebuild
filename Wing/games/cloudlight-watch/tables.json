@@ -1,6 +1,28 @@
 {
   "levels": {
     "label": "守岛航线",
+    "columns": {
+      "sand": {
+        "label": "起始晶砂",
+        "unit": "晶砂",
+        "description": "开局可用这笔晶砂建塔，研究带来的额外晶砂另计。"
+      },
+      "hp": {
+        "label": "晶核生命",
+        "unit": "点",
+        "description": "漏过敌人会扣减晶核生命，剩余生命影响过关星级。"
+      },
+      "strength": {
+        "label": "敌军强度",
+        "unit": "倍",
+        "description": "按此倍率调整本岛普通敌人的生命与护盾，负山鲸的生命单独设置。"
+      },
+      "bossHp": {
+        "label": "负山鲸生命",
+        "unit": "点",
+        "description": "决定本岛最后一波负山鲸的初始生命，数值越高越难拦住它。"
+      }
+    },
     "rows": [
       {
         "id": "cape",
@@ -3005,6 +3027,39 @@
   },
   "towerLevels": {
     "label": "塔等级",
+    "columns": {
+      "price": {
+        "label": "建造或升阶费用",
+        "unit": "晶砂",
+        "description": "一级是建塔费用，二、三级是升到该级的费用，升阶可享研究折扣。"
+      },
+      "damage": {
+        "label": "基础伤害",
+        "unit": "点",
+        "description": "决定攻击塔每次命中的基础伤害，支援塔不发动攻击。",
+        "onlyWhen": {
+          "tower": [
+            "arrow",
+            "cannon",
+            "tesla",
+            "ice"
+          ]
+        }
+      },
+      "reload": {
+        "label": "攻击间隔",
+        "unit": "秒",
+        "description": "间隔越短，攻击塔出手越快，支援塔无需装填。",
+        "onlyWhen": {
+          "tower": [
+            "arrow",
+            "cannon",
+            "tesla",
+            "ice"
+          ]
+        }
+      }
+    },
     "rows": [
       {
         "id": "arrow-1",

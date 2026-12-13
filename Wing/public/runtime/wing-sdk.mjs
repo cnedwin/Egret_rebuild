@@ -1133,6 +1133,9 @@ function createWingShell(deps) {
       }
     },
     text,
+    invalidateStrings() {
+      indexed = null;
+    },
     get language() {
       return values.language;
     },
@@ -1520,6 +1523,45 @@ function gameStopped(ctrl, error) {
   } catch {}
 }
 
+function tableRows(sheet) {
+  return Array.isArray(sheet) ? sheet : sheet?.rows;
+}
+
+/**
+ * Games keep the array, individual rows and even nested values from setup. Retain those references on a live
+ * patch. Unique ids follow a row through a reorder. A list without unique ids uses positions.
+ */
+function updateTableValue(previous, next) {
+  if (
+    !next ||
+    typeof next !== 'object' ||
+    !Object.isExtensible(previous) ||
+    Array.isArray(previous) !== Array.isArray(next)
+  )
+    return next;
+  if (Array.isArray(next)) {
+    const byId = new Map();
+    for (const row of previous) {
+      if (row?.id != null) byId.set(row.id, byId.has(row.id) ? null : row);
+    }
+    for (let i = 0; i < next.length; i++) {
+      const id = next[i]?.id;
+      const prior = id == null || byId.get(id) === null ? previous[i] : byId.get(id);
+      if (byId.get(id)) byId.delete(id);
+      previous[i] = updateTableValue(prior, next[i]);
+    }
+    previous.length = next.length;
+  } else {
+    if (previous.id !== next.id) return next;
+    for (const key of Object.keys(previous)) {
+      if (Object.hasOwn(next, key)) next[key] = updateTableValue(previous[key], next[key]);
+      else delete previous[key];
+    }
+    Object.defineProperties(previous, Object.getOwnPropertyDescriptors(next));
+  }
+  return previous;
+}
+
 function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
@@ -1528,7 +1570,7 @@ function createWingController(mode, initialConfig, kit = null) {
   const assetBase = initialConfig.assetBase === './' ? './' : `/games-live/${encodeURIComponent(projectId)}/`;
   const tuning = { ...(initialConfig.tuning || {}) };
   const slots = { ...(initialConfig.slots || {}) };
-  const tables = JSON.parse(JSON.stringify(initialConfig.tables || {}));
+  const tables = Object.assign(Object.create(null), JSON.parse(JSON.stringify(initialConfig.tables || {})));
   const layout = {
     overrides: { ...(initialConfig.layout?.overrides || {}) },
     props: Array.isArray(initialConfig.layout?.props) ? initialConfig.layout.props.map(p => ({ ...p })) : [],
@@ -4506,12 +4548,15 @@ function createWingController(mode, initialConfig, kit = null) {
     // COMMERCIAL SUBSYSTEM 1: Data-Driven Spreadsheet Tables (`tables.json`)
     // =========================================================================
     table(tableId, fallbackRows = []) {
-      const entry = tables[tableId];
-      if (Array.isArray(entry)) return entry;
-      if (entry && Array.isArray(entry.rows)) return entry.rows;
-      tables[tableId] = { label: tableId, rows: fallbackRows };
-      postToWorkbench('tables-discovered', { tables: JSON.parse(JSON.stringify(tables)) });
-      return fallbackRows;
+      const rows = tableRows(tables[tableId]);
+      if (Array.isArray(rows)) return rows;
+      // A patch must never rewrite the game's own defaults. Report just the sheet that was missing alongside
+      // the full snapshot older workbenches read.
+      const defaults = JSON.parse(JSON.stringify(fallbackRows));
+      tables[tableId] = { label: tableId, rows: defaults };
+      const snapshot = JSON.parse(JSON.stringify(tables));
+      postToWorkbench('tables-discovered', { projectId, tableId, rows: snapshot[tableId].rows, tables: snapshot });
+      return defaults;
     },
     onTable(tableId, listener, options) {
       return subscribe(tableListeners, tableId, listener, options);
@@ -5993,17 +6038,23 @@ function createWingController(mode, initialConfig, kit = null) {
       postToWorkbench('tuning-applied', { tuning: { ...tuning } });
     },
     patchTables(nextTables) {
-      if (!nextTables || typeof nextTables !== 'object') return;
-      for (const [k, v] of Object.entries(nextTables)) {
-        tables[k] = JSON.parse(JSON.stringify(v));
-        const rows = Array.isArray(tables[k]) ? tables[k] : tables[k]?.rows || [];
-        const set = tableListeners.get(k);
-        if (set)
-          set.forEach(fn => {
-            try {
-              fn(rows);
-            } catch {}
-          });
+      if (!nextTables || typeof nextTables !== 'object' || Array.isArray(nextTables)) return;
+      const entries = Object.entries(JSON.parse(JSON.stringify(nextTables)));
+      if (entries.some(([, sheet]) => !Array.isArray(tableRows(sheet)))) return;
+      // Every listener can consult any other sheet from the same edit, including the language index.
+      for (const [id, sheet] of entries) {
+        const rows = updateTableValue(tableRows(tables[id]), tableRows(sheet));
+        tables[id] = Array.isArray(sheet) ? rows : { ...sheet, rows };
+        if (id === 'strings') shell.invalidateStrings();
+      }
+      for (const [id] of entries) {
+        for (const notify of [...(tableListeners.get(id) || [])]) {
+          try {
+            notify(tableRows(tables[id]));
+          } catch (error) {
+            runtime.errors.push(String(error?.message || error));
+          }
+        }
       }
       postToWorkbench('tables-applied', { tables: JSON.parse(JSON.stringify(tables)) });
     },
@@ -6431,15 +6482,11 @@ async function fetchInitialProjectBoot() {
   const params = new URLSearchParams(window.location.search);
   const projectId = params.get('project');
   if (!projectId) return { tuning: {}, slots: {}, tables: {}, layout: {} };
-  try {
-    const revision = params.get('rev');
-    const query = revision ? `?rev=${encodeURIComponent(revision)}` : '';
-    const res = await fetch(`/games-live/${encodeURIComponent(projectId)}/boot.json${query}`, { cache: 'no-store' });
-    if (!res.ok) return { tuning: {}, slots: {}, tables: {}, layout: {} };
-    return await res.json();
-  } catch {
-    return { tuning: {}, slots: {}, tables: {}, layout: {} };
-  }
+  const revision = params.get('rev');
+  const query = revision ? `?rev=${encodeURIComponent(revision)}` : '';
+  const res = await fetch(`/games-live/${encodeURIComponent(projectId)}/boot.json${query}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`无法读取 boot.json (HTTP ${res.status})，请检查 tables.json 和项目配置。`);
+  return res.json();
 }
 
 export async function wingPlay(options) {

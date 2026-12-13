@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { agentFailure, answerMilestones, describeAgentCommand, readAgentEvent } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
@@ -200,6 +201,99 @@ test('the chosen local agent writes the game from the creator description', asyn
   const tuning = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'tuning.json'), 'utf8'));
   assert.deepEqual(tuning, { schemaVersion: 1, parameters: [], presets: [] });
 });
+
+test('a one-message game keeps its editable numbers and column labels and refuses malformed tables', async t => {
+  const agent = fakeAgent(t, 'game');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const tables = {
+    levels: {
+      label: '关卡',
+      columns: { duration: { label: '时长', unit: '秒', min: 1, step: 1 } },
+      rows: [{ id: 'first', duration: 30, stars: [10, 20, 30] }]
+    }
+  };
+  const gameMjs = `import { wingPlay } from '/runtime/wing-sdk.mjs';
+  let remaining;
+  await wingPlay({width:960,height:540,background:0,
+    setup(game,wing){remaining=wing.table('levels',[])[0].duration;},
+    update(dt,game,wing){remaining=Math.max(0,remaining-dt);wing.state({remaining});}
+  });`;
+  const create = async tables => {
+    fs.writeFileSync(agent.answerFile, JSON.stringify({ title: 'Countdown', gameMjs, tables, slots: [] }));
+    return wing.call('/api/projects/spark-create', { brief: '按关卡表倒计时' });
+  };
+  const created = await create(tables);
+  assert.equal(created.status, 200);
+  const given = agent.given();
+  assert.match(given.specification, /"tables":/);
+  assert.match(given.specification, /wing\.table\(/);
+  assert.match(given.specification, /"columns"/);
+  const dir = path.join(wing.gamesRoot, created.project.id);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8')), tables);
+  const before = wing.projects();
+  const refused = await create({ levels: { rows: 5 } });
+  assert.equal(refused.status, 502);
+  assert.match(refused.error, /tables/);
+  assert.deepEqual(wing.projects(), before);
+});
+
+for (const [id, mode] of [
+  ['codex', 'codex-events'],
+  ['claude', 'claude-events'],
+  ['codex', 'fail']
+]) {
+  test(`table advice uses a private read-only ${id} turn (${mode}) and leaves the project untouched`, async t => {
+    const agent = fakeAgent(t, mode, id);
+    const wing = await startWing(t, {
+      preferredBrain: 'local-cli',
+      preferredCli: id,
+      customCliPaths: { [id]: agent.bin }
+    });
+    const file = path.join(wing.gamesRoot, 'catch-the-moon', 'tables.json');
+    const before = JSON.stringify({ levels: [{ id: 'first', duration: 30, hidden: 'unselected' }] });
+    fs.writeFileSync(file, before);
+    const route = '/api/projects/catch-the-moon/table-advice';
+    const request = {
+      prompt: '加长第一关',
+      tableKey: 'levels',
+      cells: [{ id: 'c0', label: 'first · 时长 duration', value: 30 }]
+    };
+    const proposal = { changes: [{ id: 'c0', value: 35 }], summary: '多留五秒。' };
+    fs.writeFileSync(agent.answerFile, JSON.stringify(proposal));
+    assert.equal((await wing.call(route, { ...request, cells: [] })).status, 400);
+    const response = await wing.call(route, request);
+    if (mode === 'fail') assert.equal(response.status, 502);
+    else assert.deepEqual(response, { status: 200, ...proposal });
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    assert.equal(agent.calls().length, 1);
+    const { args, specification, cwd, pictures } = agent.given();
+    assert.deepEqual(pictures, []);
+    assert.ok(specification.includes(JSON.stringify(request)));
+    assert.doesNotMatch(specification, /unselected|catch-the-moon/);
+    // A Windows TEMP can use an 8.3 alias. Resolve both existing parents, after the private child is gone.
+    const actualParent = fs.realpathSync.native(path.dirname(cwd));
+    const temporaryRoot = fs.realpathSync.native(os.tmpdir());
+    assert.ok(samePhysicalPath(actualParent, temporaryRoot));
+    assert.match(path.basename(cwd), /^wing-table-advice-[a-zA-Z0-9]{6}$/);
+    assert.equal(fs.existsSync(cwd), false);
+    if (id === 'codex') {
+      assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+      assert.ok(args.includes('--ephemeral'));
+      assert.ok(args.includes('--ignore-user-config'));
+      assert.ok(args.includes('shell_tool'));
+      assert.equal(path.dirname(args[args.indexOf('--output-last-message') + 1]), cwd);
+    } else {
+      assert.equal(args[args.indexOf('--tools') + 1], '');
+      assert.ok(args.includes('--no-session-persistence'));
+      assert.ok(args.includes('--strict-mcp-config'));
+      assert.ok(!args.includes('acceptEdits'));
+    }
+  });
+}
 
 // What each agent's events read as: plain Chinese, a command described by what it does, and never the command itself.
 for (const [id, name, notes] of [

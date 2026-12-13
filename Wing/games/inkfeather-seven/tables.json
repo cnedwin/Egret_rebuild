@@ -1,6 +1,28 @@
 {
   "characters": {
     "label": "剑客",
+    "columns": {
+      "hp": {
+        "label": "初始生命",
+        "unit": "点",
+        "description": "剑客出征时以此值为基础，另加已解锁的生命加成。"
+      },
+      "speed": {
+        "label": "奔跑速度",
+        "unit": "米/秒",
+        "description": "决定剑客的基础移速，滑翔时还会乘以滑翔速度倍率。"
+      },
+      "accelSeconds": {
+        "label": "起步加速时间",
+        "unit": "秒",
+        "description": "时间越短，从静止加速到全速越快，转向也更灵敏。"
+      },
+      "brakeSeconds": {
+        "label": "松手减速时间",
+        "unit": "秒",
+        "description": "松开移动方向后，时间越短，剑客停得越快。"
+      }
+    },
     "rows": [
       {
         "id": "moyu",
@@ -1305,6 +1327,23 @@
   },
   "mobility": {
     "label": "墨羽机动",
+    "columns": {
+      "dashMeters": {
+        "label": "羽闪距离",
+        "unit": "米",
+        "description": "决定一次羽闪的目标位移，实际距离受岸线和障碍物限制。"
+      },
+      "rechargeSeconds": {
+        "label": "羽闪回充时间",
+        "unit": "秒",
+        "description": "每恢复一次羽闪所需的基础时间，习得「留风」可缩短回充时间。"
+      },
+      "glideSeconds": {
+        "label": "滑翔时长上限",
+        "unit": "秒",
+        "description": "持续按住展翅时，到达这个时长就会自动降落。"
+      }
+    },
     "rows": [
       {
         "id": "wing",

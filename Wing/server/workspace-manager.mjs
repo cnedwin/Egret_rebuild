@@ -93,7 +93,7 @@ function readJsonSafe(filePath, fallback) {
   return structuredClone(fallback);
 }
 
-function writeJsonAtomic(filePath, data) {
+export function writeJsonAtomic(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');

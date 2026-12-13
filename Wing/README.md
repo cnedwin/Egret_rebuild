@@ -18,6 +18,39 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 - **A game's health**: The 体检 tab shows readiness item by item, the last playtest on a phone, the reviewer's issues and the re-check, the rule tests, what the stores need and players' data; what is missing can be handed to the AI in one request. Each card of the project hub says how far its game is.
 - **Recycle bin**: A deleted project waits 30 days with its snapshots, after a confirmation, and can be restored from the hub.
 
+### Edit the numbers a game uses
+
+Open **手感与配表 → 数值配表**. Search a sheet for a character, row id or field. Open **多行对照** and choose a numeric column to compare current values with the draft. For example, exclude the boss, reduce enemy health by 10% and check the range and average. The percentage applies to the draft, including previous edits. An invalid value blocks saving. Undo an individual change or discard the draft.
+
+**Agent suggestions are optional.** Describe one goal, for example “Lower health in the first two encounters and leave the boss alone.” The selected Codex, Claude Code or configured model receives the request, sheet name and up to 100 selected numeric cells with identifying labels and limits. Review the proposed numbers, tick the ones to adopt and inspect the full draft. This uses the current model configuration and may incur model charges. You can also edit entirely by hand.
+
+**保存并重启预览** writes `tables.json` and starts a new run, including on connected preview pages for that same project. The first save from a built-in template creates a personal copy. Share that copy separately. Drafts stay in memory per project while Wing is open. Exports take the saved values. If another writer changed the file, keep a note of your proposed changes before discarding and reloading. A code-only studio edit leaves a newer table in place.
+
+A game can use `wing.table('enemies', [])` at setup to read the rows below. A bare array also works. Optional `columns` describe top-level fields. Give a unit, the effect on play and only the limits the rules enforce. Use `readOnly: true` for information such as the recording tempo of a pre-rendered score. The editor protects ids and read-only columns. Add `"onlyWhen": { "kind": "attack" }` to an attack column to exclude other kinds from manual edits, scaling and suggestions. A list of allowed values matches any one of them. Use strings for large identifiers. A cross-sheet name link only identifies a matching id. Check actual rules before changing relationships.
+
+```json
+{
+  "enemies": {
+    "label": "敌人",
+    "columns": {
+      "hp": {
+        "label": "开局生命",
+        "unit": "点",
+        "description": "决定开局时可承受的伤害",
+        "min": 1,
+        "step": 1
+      }
+    },
+    "rows": [
+      { "id": "scout", "zh": "斥候", "hp": 50 },
+      { "id": "guard", "zh": "守卫", "hp": 100 }
+    ]
+  }
+}
+```
+
+A new sheet has an effect only if the game reads it. For the example, use the row's `hp` to initialize health, change 50 to 45, restart, verify that the scout starts at 45 and the guard stays at 100, then repeat on an export. Ask the coding agent to add this check to the project's rule tests. A change to a recording's metadata cannot change the audio file.
+
 ### 2. Modular TypeScript Engineering & Surgical Diff Patching (P0-2)
 - **Four-Directory Modular Scaffolding**: Automatically structures projects into `src/scenes/stage.scene.ts`, `src/entities/actors.ts`, `src/ui/hud.ts`, `src/systems/gameplay.ts`, and `src/main.ts`, complete with `tsconfig.json` and `types/egret7-wing.d.ts`.
 - **2ms Live TS Transpilation & Surgical Diffs**: Server-side TypeScript transpilation and syntax validation gate keep live iteration fast while AI edits patch only relevant modules without disturbing unrelated systems or `@pinned` feel parameters.

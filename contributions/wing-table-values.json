@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/table-advice.mjs",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/TableEditor.tsx",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/table-editor.css",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/table-model.ts",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/table-advice.test.mjs",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/table-model.test.mjs",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/table-runtime.test.mjs",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/template-tables.test.mjs",
+      "originRole": "First-party Wing game table editing, optional model suggestions and regression tests. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

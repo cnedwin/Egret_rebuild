@@ -39,6 +39,7 @@ async function openWing(
     templates = [],
     games = ['catch-the-moon'],
     viewport,
+    deferStage = false,
     prepare
   } = {}
 ) {
@@ -64,9 +65,168 @@ async function openWing(
     else process.env.EGRET_WING_HOME = previousHome;
   });
   const page = await browser.newPage({ viewport: viewport ?? { width: 1440, height: 900 } });
+  const stageUrl = url => url.origin === app.orchestrator.previewOrigin && url.pathname === '/stage.html';
+  if (deferStage)
+    await page.route(stageUrl, route =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Editor fixture</title>' })
+    );
   await page.goto(app.url);
-  return { page, app, home, gamesRoot };
+  return { page, app, home, gamesRoot, resumeStage: () => page.unroute(stageUrl) };
 }
+
+test('table drafts preview typed changes, stay with the project and save only on confirmation', { skip }, async t => {
+  // Isolate editor actions from the games' render loops on software GPUs. Keep the real template
+  // files and HTTP server. At the end boot the saved game and verify the card value it actually reads.
+  const { page, home, gamesRoot, app, resumeStage } = await openWing(t, {
+    deferStage: true,
+    templates: ['five-lanterns', 'lantern-bay-market'],
+    games: []
+  });
+  // The browser and the workbench server share the test worker. The first save also copies and
+  // scaffolds a full game, so track its HTTP completion separately from a normal edit.
+  const get = id => page.getByTestId(id);
+  const select = get('project-select');
+  await get('project-hub').waitFor();
+  await select.selectOption('five-lanterns');
+  await get('project-hub').waitFor({ state: 'hidden' });
+  const open = async () => {
+    await get('dock-tab-tuning').click();
+    await get('subtab-tables').click();
+    await get('table-select').selectOption('cards');
+  };
+  await open();
+  const cell = get('cell-cards-0-value');
+  assert.equal(await cell.inputValue(), '6');
+  const source = path.join(gamesRoot, 'five-lanterns', 'tables.json');
+  const before = fs.readFileSync(source, 'utf8');
+  const saves = [];
+  page.on('request', r => {
+    if (r.url().endsWith('/tables') && r.method() === 'POST') saves.push(r.url());
+  });
+  await cell.fill('-');
+  assert.ok(await get('table-save').isDisabled());
+  await cell.fill('12');
+  await select.selectOption('lantern-bay-market');
+  await page.locator('[data-testid="table-select"] option[value="boardLayouts"]').waitFor({ state: 'attached' });
+  assert.equal(await get('table-diff').count(), 0);
+  await select.selectOption('five-lanterns');
+  await open();
+  assert.equal(await cell.inputValue(), '12');
+  await get('table-tools').locator('summary').click();
+  await get('table-column').selectOption(JSON.stringify(['value']));
+  assert.equal(await get('grid-value-0').inputValue(), '12');
+  assert.equal(await get('grid-value-1').inputValue(), '4');
+  assert.equal(await get('grid-value-3').count(), 0, 'a guard card has no attack damage');
+  assert.match(await get('table-summary').innerText(), /均值.*范围/);
+  await get('grid-value-0').fill('10');
+  assert.equal(await cell.inputValue(), '10');
+  await get('grid-value-0').fill('12');
+  await get('grid-check-1').uncheck();
+  // The review must have space of its own. A floating footer can cover the fieldset's controls on Windows.
+  const fields = await page.locator('.balance-editor fieldset').boundingBox();
+  const review = await get('table-diff').boundingBox();
+  assert.ok(fields.height > 0 && fields.y + fields.height <= review.y);
+  await get('table-scale').click();
+  assert.equal(await cell.inputValue(), '13.2');
+  assert.equal(await get('grid-value-1').inputValue(), '4');
+  await get('table-discard').click();
+  await cell.fill('12');
+  await get('table-search').fill('灯花');
+  await get('table-column').selectOption(JSON.stringify(['value']));
+  await get('table-percent').fill('50');
+  await get('table-scale').click();
+  assert.equal(await cell.inputValue(), '18');
+  assert.match(await get('table-diff').innerText(), /6\s*→\s*18/);
+  // Exercise the real HTTP endpoint. Substitute only the model, leaving browser networking alone.
+  const settings = app.byok.loadRawConfig();
+  app.byok.loadRawConfig = () => ({ ...settings, preferredBrain: 'openai', openai: { apiKey: 'fixture' } });
+  let sent;
+  app.byok.generateMultimodalText = async ({ userPrompt }) => {
+    sent = JSON.parse(userPrompt);
+    return { provider: 'fixture', text: JSON.stringify({ changes: [{ id: 'c0', value: 14 }], summary: '只调整灯花' }) };
+  };
+  await get('table-goal').fill('调整数值');
+  await get('table-suggest').click();
+  await page.getByText('只调整灯花').waitFor();
+  app.byok.loadRawConfig = () => settings;
+  assert.equal(sent.cells.length, 1);
+  assert.equal(sent.cells[0].value, 18);
+  assert.equal(await cell.inputValue(), '18');
+  assert.ok(await get('table-save').isDisabled());
+  await get('table-accept').click();
+  assert.equal(await cell.inputValue(), '14');
+  assert.deepEqual(saves, []);
+  // Measure dispatch, arrival and completion separately. This save switches the stage to a new project.
+  const started = Date.now();
+  const pathToSave = '/api/projects/five-lanterns/tables';
+  const received = (req, res) => {
+    if (req.url !== pathToSave || req.method !== 'POST') return;
+    t.diagnostic('Template save received after ' + (Date.now() - started) + ' ms');
+    res.once('finish', () =>
+      t.diagnostic('Template save finished after ' + (Date.now() - started) + ' ms, HTTP ' + res.statusCode)
+    );
+  };
+  app.server.prependListener('request', received);
+  const saveButton = get('table-save');
+  assert.ok(await saveButton.isEnabled());
+  const [saved] = await Promise.all([
+    page.waitForResponse(res => res.request().method() === 'POST' && res.url() === app.url + pathToSave, {
+      timeout: 60_000
+    }),
+    saveButton.click(),
+    page
+      .waitForRequest(req => req.method() === 'POST' && req.url() === app.url + pathToSave)
+      .then(() => t.diagnostic('Browser reported the save request after ' + (Date.now() - started) + ' ms'))
+  ]).finally(() => app.server.off('request', received));
+  assert.equal(saved.status(), 200);
+  const result = await saved.json();
+  assert.equal(result.autoForked, true);
+  assert.notEqual(result.projectId, 'five-lanterns');
+  await page.waitForFunction(
+    id => document.querySelector('[data-testid="project-select"]').value === id,
+    result.projectId,
+    { timeout: 60_000 }
+  );
+  const fork = await select.inputValue();
+  const target = path.join(home, 'projects', fork, 'tables.json');
+  assert.equal(fs.readFileSync(source, 'utf8'), before);
+  assert.equal(JSON.parse(fs.readFileSync(target)).cards.rows[0].value, 14);
+  await open();
+  assert.equal(await cell.inputValue(), '14');
+  await cell.fill('15');
+  const other = JSON.parse(fs.readFileSync(target));
+  other.cards.rows[0].value = 17;
+  fs.writeFileSync(target, JSON.stringify(other));
+  await get('table-save').click();
+  await page.getByText(/配表已在其他地方更改/).waitFor();
+  assert.equal(await cell.inputValue(), '15');
+  assert.ok(await get('table-save').isDisabled());
+  fs.writeFileSync(target, '{');
+  await get('table-discard').click();
+  await page.getByText(/重载失败，已保留草稿/).waitFor();
+  assert.equal(await cell.inputValue(), '15');
+  fs.writeFileSync(target, JSON.stringify(other));
+  await get('table-discard').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="cell-cards-0-value"]')?.value === '17');
+  await cell.fill('13');
+  await get('table-save').click();
+  await get('table-diff').waitFor({ state: 'hidden' });
+  assert.equal(JSON.parse(fs.readFileSync(target)).cards.rows[0].value, 13);
+  assert.equal(saves.length, 3);
+  await resumeStage();
+  await page.reload();
+  await select.selectOption(fork);
+  await open();
+  assert.equal(await cell.inputValue(), '13');
+  const game = await page.getByTestId('main-stage-iframe').elementHandle();
+  const frame = await game.contentFrame();
+  await frame.waitForFunction(
+    id => new URLSearchParams(location.search).get('project') === id && window.__wingController?.runtime.rawGame,
+    fork,
+    { timeout: 60_000 }
+  );
+  assert.equal(await frame.evaluate(() => window.__wingController.wing.table('cards')[0].value), 13);
+});
 
 /** A Codex stand-in that writes its plan at once, then takes a minute over each step, recording each call's process. */
 function slowStudioCodex(t, pids) {

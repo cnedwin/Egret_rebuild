@@ -138,7 +138,7 @@ export function loadData(wing:ContentHooks, defaults:Catalog):void {
   data.scores=table('scores');
   data.maps=table<HarborMap>('maps');data.characters=table<Character>('characters');
   data.allLandmarks=table<Landmark>('landmarks');
-  bindVoyage(data.characters[0].id,data.maps[0].id);
+  bindVoyage(data.character?.id ?? data.characters[0].id, data.map?.id ?? data.maps[0].id);
   data.enemies = table<Enemy>('enemies');
   enemiesById.clear();
   for (const enemy of data.enemies) enemiesById.set(enemy.id,enemy);

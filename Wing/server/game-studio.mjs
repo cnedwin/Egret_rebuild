@@ -42,7 +42,7 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
-import { slotCalls, slotReached, tableWords } from './play-preview.mjs';
+import { projectTables, slotCalls, slotReached, tableWords } from './play-preview.mjs';
 import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 import { noteCheckpoint, pauseBuild, throwIfStopped } from './build-jobs.mjs';
@@ -824,6 +824,9 @@ player) applies; their commands, test runs and project layout do not.
   read in code with \`wing.tune('key', default)\`. Labels in Chinese.
 - \`tables.json\` (when the game has content in rows: kinds of fish, levels, items):
   \`{ "<id>": { "label": "中文名", "rows": [{ "id": "...", ... }] } }\`, read with \`wing.table('<id>', defaultRows)\`.
+  Give key numeric fields a Chinese label and explain the effect of changing them in an optional sibling of rows,
+  e.g. \`"columns": { "hp": { "label": "开局生命", "unit": "点", "min": 1, "step": 1, "description": "决定开局可承受的伤害" } }\`.
+  Use only real rule limits. Mark informational fields readOnly. Replay one edited value through the rules.
 - \`wing.game.json\`, written with the first milestone and kept up to date:
   \`{ "title": "不超过 12 个字的中文名", "subtitle": "一句话", "controls": "操作说明", "summary": "一段话说明做了什么",
   "genre": "<a genre id from .wing/studio/genes.md>", "genes": [{ "id": "...", "why": "..." }], "slots": [...] }\`.
@@ -1351,6 +1354,7 @@ ${ENGINE_SECTION}
 - \`assets/\`: the pictures and sounds the game uses.
 - \`tuning.json\`: the numbers of the game's feel, as sliders the creator can move, read with \`wing.tune('key', default)\`.
 - \`tables.json\`: the game's content in rows, read with \`wing.table('<id>', defaultRows)\`.
+  Preserve stable row ids, existing column labels, readOnly flags and units. Explain key new numbers under columns.
 - \`wing.game.json\`: the game's slots, the pictures, models and sounds the creator can replace. Keep the slots that are
   there, and add one for each new picture (see Art).
 - \`design.md\`, when there is one: the game's design, its rules, content, screens, pictures, sounds and checks. Build
@@ -1385,8 +1389,35 @@ Reply with one line in Chinese that says what changed, as the player will see it
 /** What a copy of a game for an agent to change leaves out: Wing's records, the design folder and the task files. */
 const EDIT_LEFT_OUT = new Set(['.wing', 'design', 'node_modules', 'AGENTS.md', 'CLAUDE.md', 'wing.project.json']);
 
-/** Where a copy records, in its studio folder, the slots it showed the agent and the files of its `assets/`. */
+/** The original slots, assets and table identity of the agent's working copy. */
 const EDIT_START_FILE = 'edit-start.json';
+
+// A missing file is different from a file containing {}. Fingerprint exactly what was copied, before edits.
+function tableIdentity(dir) {
+  const file = path.join(dir, 'tables.json');
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })) return null;
+  projectTables(dir);
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function shouldApplyTables(dir, target, base) {
+  let edited, current;
+  try {
+    edited = tableIdentity(dir);
+    current = tableIdentity(target);
+  } catch (error) {
+    throw Object.assign(new Error('无法应用配表。' + error.message), { code: 'TABLES_CONFLICT' });
+  }
+  // A code-only edit leaves the creator's latest numbers alone, including a concurrent deletion.
+  if (edited === current || edited === base) return false;
+  // An older copy may have no recorded baseline. It cannot establish permission to overwrite a newer table.
+  if (edited === null || current !== base) {
+    throw Object.assign(new Error('配表已在其他地方更改或移除，无法安全应用本次修改。请重新载入后再试。'), {
+      code: 'TABLES_CONFLICT'
+    });
+  }
+  return true;
+}
 
 /**
  * The folders of a copy that are not the game's own code: Wing's records, the engine's declarations Wing writes into
@@ -1462,7 +1493,7 @@ export async function prepareStudioEdit({
   // What the copy held when the agent began, for `applyStudioEdit` to tell what it removed and whether it declared.
   fs.writeFileSync(
     path.join(studio, EDIT_START_FILE),
-    JSON.stringify({ game: shown, assets: filesUnder(dir, 'assets') }, null, 2)
+    JSON.stringify({ game: shown, assets: filesUnder(dir, 'assets'), tables: tableIdentity(dir) }, null, 2)
   );
   // The pictures already cut out are not cut again.
   const cut = {};
@@ -1568,7 +1599,16 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
     const text = TEXT_FILE.test(name);
     const delta = text ? lineDelta(existed ? lines(to) : [], lines(from)) : null;
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
+    if (name === 'tables.json') {
+      // Preserve the validated file's bytes, replacing even a hard-linked table without rewriting its other links.
+      const temp = to + '.' + crypto.randomUUID() + '.tmp';
+      fs.copyFileSync(from, temp, fs.constants.COPYFILE_EXCL);
+      try {
+        fs.renameSync(temp, to);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
+    } else fs.copyFileSync(from, to);
     changed.push({
       file: name,
       ...(delta || { addedLines: 0, removedLines: 0 }),
@@ -1579,6 +1619,9 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
           : '新增'
     });
   };
+  // Resolve the table edit before touching any other file. A conflict must not leave half the project updated.
+  const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
+  if (shouldApplyTables(dir, target, start?.tables)) take('tables.json');
   // The modules, the rule tests and every other folder of the game's own, as the scripts a template keeps under
   // `tools/` and `checks/`, come back as the copy holds them, a file removed there removed here. A template's agent had
   // repaired the browser checks of its `checks/` folder in the copy, and the game kept the broken ones.
@@ -1596,7 +1639,6 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
       changed.push({ file: name, addedLines: 0, removedLines, deltaSummary: '已删除' });
     }
   }
-  const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
   const assets = filesUnder(dir, 'assets');
   for (const name of assets) take(name);
   // A picture or sound the agent removed from its copy is removed from the game; one the creator added while the
@@ -1607,7 +1649,7 @@ export function applyStudioEdit({ dir, target, previewId, projectId }) {
     fs.rmSync(path.join(target, name), { force: true });
     changed.push({ file: name, addedLines: 0, removedLines: 0, deltaSummary: '已删除' });
   }
-  for (const name of ['tuning.json', 'tables.json', 'plan.json', 'design.md']) {
+  for (const name of ['tuning.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
   }
   // The slots the agent declared, changed or dropped come back to the game's own `wing.game.json`, which its code and
@@ -1788,7 +1830,12 @@ export function readStudioResult(dir, { starter = '' } = {}) {
     return { problem: 'wing.game.json is missing, or it has no title.' };
   }
   const tuning = readJson(path.join(dir, 'tuning.json'));
-  const tables = readJson(path.join(dir, 'tables.json'));
+  let tables;
+  try {
+    tables = projectTables(dir);
+  } catch (error) {
+    return { problem: error.message };
+  }
   const slots = (Array.isArray(meta.slots) ? meta.slots : [])
     .filter(slot => slot && typeof slot === 'object' && typeof slot.id === 'string' && slot.id.trim())
     .map(slot => {
@@ -1808,7 +1855,7 @@ export function readStudioResult(dir, { starter = '' } = {}) {
       genre: typeof meta.genre === 'string' ? meta.genre.trim() : '',
       genes: readGeneChoice(meta.genes),
       tuning: tuning && Array.isArray(tuning.parameters) ? tuning : { schemaVersion: 1, parameters: [], presets: [] },
-      tables: tables && typeof tables === 'object' && !Array.isArray(tables) ? tables : {},
+      tables,
       slots,
       code,
       mode: code.includes('wingPlay3d') ? '3d' : '2d'

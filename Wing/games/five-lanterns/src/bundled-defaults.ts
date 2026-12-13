@@ -6,7 +6,14 @@ export const bundledTables = {
     {"id":"water","index":3,"zh":"水","en":"Water","shapeZh":"水滴","shapeEn":"Drop","color":6412799,"generates":4,"overcomes":0,"slot":"tile-water","markZh":"潮","markEn":"Tide","dropCard":"shoal"},
     {"id":"wood","index":4,"zh":"木","en":"Wood","shapeZh":"双叶","shapeEn":"Leaves","color":8320921,"generates":0,"overcomes":1,"slot":"tile-wood","markZh":"芽","markEn":"Bud","dropCard":"rings"},
   ]},
-  cards: {label: "阵牌", rows: [
+  cards: {label: "阵牌", columns: {
+    cost: {"label":"出牌消耗","unit":"点能量","description":"出牌时消耗对应五行的能量，触发剑盾同源时可减费。","min":0,"step":1},
+    value: {"label":"每段基础伤害","unit":"点","description":"只影响攻击牌，每段伤害计入加成后向下取整，护盾量由格挡值决定。","onlyWhen":{"kind":"attack"}},
+    hits: {"label":"攻击段数","unit":"次","description":"攻击牌按此次数逐段结算伤害，任一方倒下即停止。","min":0,"step":1,"onlyWhen":{"kind":"attack"}},
+    block: {"label":"格挡值","unit":"点护盾","description":"出牌时先获得护盾，叠加后最多保留 18 点。","min":0,"step":1},
+    pierce: {"label":"破盾值","unit":"点护盾","description":"伤害结算前先移除对方的护盾，金系攻击打空已有护盾时可暴击。","min":0,"step":1},
+    heal: {"label":"回复生命","unit":"点","description":"出牌时回复自身生命，最多回到生命上限。","min":0,"step":1},
+  }, rows: [
     {"id":"spark","zh":"灯花","en":"Spark","elem":0,"cost":3,"value":6,"kind":"attack","hits":1,"pierce":0,"block":0,"counter":0,"chill":0,"growth":0,"heal":0,"targets":0,"growthFirst":false,"descZh":"造成6点伤害。","descEn":"Deal 6 damage.","slot":"card-spark","tag":"ember"},
     {"id":"embers","zh":"双烬","en":"Twin Embers","elem":0,"cost":3,"value":4,"kind":"attack","hits":2,"pierce":0,"block":0,"counter":0,"chill":0,"growth":0,"heal":0,"targets":0,"growthFirst":false,"descZh":"分两段各造成4点伤害。","descEn":"Hit twice for 4 each.","slot":"card-embers","tag":"ember"},
     {"id":"flare","zh":"烈照","en":"Flare","elem":0,"cost":5,"value":13,"kind":"attack","hits":1,"pierce":0,"block":0,"counter":0,"chill":0,"growth":0,"heal":0,"targets":0,"growthFirst":false,"descZh":"造成13点伤害。","descEn":"Deal 13 damage.","slot":"card-flare","tag":"ember"},
@@ -36,7 +43,9 @@ export const bundledTables = {
     {"id":"mason","zh":"砌关婆","en":"The Mason","elem":1,"slot":"actor-mason"},
     {"id":"boatman","zh":"听潮客","en":"The Tidekeeper","elem":3,"slot":"actor-boatman"},
   ]},
-  foes: {label: "三关守关人", rows: [
+  foes: {label: "三关守关人", columns: {
+    hp: {"label":"守关人生命","unit":"点","description":"进入对应关卡时守关人满血登场，生命降至零即可过关。","min":1,"step":1},
+  }, rows: [
     {"id":"smith","hp":24,"deck":["shear","shear","shear","spark","spark","rampart"],"combo":[],"priority":["spark","shear","rampart"]},
     {"id":"mason","hp":36,"deck":["rampart","rampart","echo","shear","shear","shoot","shoot","mountain"],"combo":["rampart","shear"],"priority":["mountain","echo","shoot","shear","rampart"]},
     {"id":"boatman","hp":46,"deck":["spring","spring","embers","embers","shoal","spark","sluice","mountain"],"combo":["spring","embers"],"priority":["sluice","mountain","shoal","embers","spring","spark"]},

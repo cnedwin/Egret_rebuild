@@ -100,6 +100,22 @@
   },
   "levels": {
     "label": "光路棋盘",
+    "columns": {
+      "order": {
+        "label": "章内顺序",
+        "unit": "关",
+        "description": "同一章内按数值从小到大排列，调整时请避免序号重复。",
+        "min": 1,
+        "step": 1
+      },
+      "par": {
+        "label": "三星步数",
+        "unit": "步",
+        "description": "在这一步数内通关可得三星，调整棋盘后请按最短解更新。",
+        "min": 1,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "01",
@@ -4612,6 +4628,13 @@
   },
   "spectra": {
     "label": "光谱",
+    "columns": {
+      "hz": {
+        "label": "光色提示音高",
+        "unit": "赫兹",
+        "description": "数值越大，这种光穿过潮门或点亮晶体时的提示音越高。"
+      }
+    },
     "rows": [
       {
         "mask": 1,
