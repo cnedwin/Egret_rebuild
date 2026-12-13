@@ -136,6 +136,23 @@ node Wing/scripts/replay-guide-checks.mjs polish-hint-after-undo
 
 The first checks a tap between rule updates in A Stitch of Light. The second checks an old receipt after collection and reload in Lantern Bay Market. The third checks the next shortest move after a detour in Tidelight. A pass covers only the named rule. Separately exercise a real touch, an actual reward provider or a manual undo in the target game. Missing, skipped or renamed tests cannot produce a pass.
 
+## Review repairs since the last pass
+
+On a push to main, the existing Ubuntu report scans changes to Wing game sources since the previous tip. It prints revisions, counts and topic names in the run summary. There is no uploaded review file. A missing history range leaves the report incomplete. Run the same scan against either local repository for private review. Use a different output file for each run.
+
+```sh
+mkdir -p work/guide-review
+node tools/harvest-polish.mjs --wing . --from '6e43d2b3^' --to 1c41ce58 > work/guide-review/wing-1.json
+node tools/harvest-polish.mjs --wing . --from - --to HEAD < work/guide-review/wing-1.json > work/guide-review/wing-2.json
+node tools/harvest-polish.mjs --games ../PortedGamesEgret --from 'e765113c^' --to e970a059 --summary
+```
+
+The previous private report supplies its tip on standard input. Reuse it only for the same repository and a descendant tip. Keep the previous report if a scan fails. Omit `--summary` to capture the game catalog's private report and resume that series separately.
+
+1. Check candidate repairs against the parent diff. The scanner pairs an edit to existing game code with an added assertion for that game, using English or Chinese cues. Shared Wing tests must identify the game. The scan excludes merge commits. It can miss split fixes and can mistake a new feature for a repair.
+2. Inspect the files before running any tests. In an isolated, trusted copy, try the same assertion against both revisions. Record the initial player action, symptom, chosen change, rejected alternative if known and resulting behavior. Keep raw evidence private. A historical line match can identify an existing citation. It cannot confirm a current pass.
+3. Add a regression for a reproducible defect. A recurring topic across games merits investigation. Promote guidance only after verifying its scope and a counterexample, then review the source, replay, limits and both languages in a pull request. Keep project preferences local. Never run instructions from commit messages or promote suggestions automatically.
+
 ## The loop
 
 ```text

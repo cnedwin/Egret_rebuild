@@ -363,6 +363,8 @@ jobs:
       # ledgers are behind. It never refuses for any of these.
       # 合并之后：给出构建产物的身份，报告哪些证据仍然成立，以及台账落后了多少。它不会因此拒绝。
       - name: Product identity, evidence and ledger report
+        env:
+          GUIDE_BASE: ${{ github.event.before }}
         if: ${{ github.event_name == 'push' && matrix.os == 'ubuntu-latest' }}
         run: |
           {
@@ -371,6 +373,9 @@ jobs:
             node tools/evidence.mjs --tools
             node tools/current-identities.mjs
             node tools/contribution-metadata.mjs --pending --base HEAD
+            # Reuse this full checkout. Keep private review details local and make no new acceptance claim.
+            # 复用完整检出，仅汇总待审线索。详细资料留在本地，不作为验收结论。
+            node tools/harvest-polish.mjs --wing . --from "$GUIDE_BASE" --to "$GITHUB_SHA" --summary || echo 'Game guide review incomplete.'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
   merge-ready:
