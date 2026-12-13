@@ -4,6 +4,7 @@
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
 import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
+import { TextureResidency3D, type TextureAllocation3D, type TextureReplacement3D } from './textureResidency3D.js';
 import { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { WebGPUMemory3D } from './webgpuMemory3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
@@ -188,7 +189,7 @@ interface InstanceGpu {
   packed: number;
   lastFrame: number;
 }
-interface TextureGpu {
+interface TextureGpu extends TextureAllocation3D {
   texture: GPUTexture;
   view: GPUTextureView;
   sampler: GPUSampler;
@@ -412,6 +413,11 @@ export class WebGPURenderer3D implements Renderer3D {
   #nextAttributeId = 0;
   readonly #instances = new Map<InstancedMesh3D, InstanceGpu>();
   readonly #textures = new Map<Texture3D | CubeTexture3D, TextureGpu>();
+  readonly #residency = new TextureResidency3D(
+    this,
+    (texture, source) => this.prepareChain(texture, source),
+    texture => this.releaseTexture(texture)
+  );
   readonly #targets = new Map<RenderTarget3D, TargetGpu>();
   readonly #materials = new Map<Material3D, MaterialGpu>();
   readonly #bones = new Map<Skeleton3D, BonesGpu>();
@@ -460,6 +466,7 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Use createWebGPURenderer3D(); the constructor needs an acquired device. */
   constructor(options: WebGPURenderer3DOptions, device: GPUDevice, ownsDevice: boolean) {
     this.#memory = new WebGPUMemoryTracker3D(options.memoryBudgetBytes);
+    this.info.textureResidency = this.#residency.info;
     this.#metrics = new WebGPUFrameRecorder3D(this.#memory);
     const canvas = options.canvas;
     const context = (canvas as HTMLCanvasElement).getContext('webgpu') as GPUCanvasContext | null;
@@ -594,6 +601,7 @@ export class WebGPURenderer3D implements Renderer3D {
    */
   private forgetDevice(): void {
     this.#metrics.reset(true);
+    this.#residency.clear(true);
     this.#memory.forgetDevice();
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
@@ -922,10 +930,10 @@ export class WebGPURenderer3D implements Renderer3D {
         sampler: this.#defaultSampler,
         version: -1,
         maxMip: 0,
-        unsubscribe: texture.onDispose(() => {
-          const current = this.#textures.get(texture);
-          if (current && this.#textures.delete(texture)) this.#memory.destroy(current.texture);
-        })
+        bytes: 0,
+        firstMip: 0,
+        revision: 0,
+        unsubscribe: texture.onDispose(() => this.releaseTexture(texture))
       };
       this.#textures.set(texture, (entry = created));
     }
@@ -933,7 +941,79 @@ export class WebGPURenderer3D implements Renderer3D {
     entry.sampler = this.sampler(texture);
     entry.maxMip = gpu.mipLevelCount - 1;
     entry.version = texture.version;
+    if (!(texture instanceof CubeTexture3D))
+      this.#residency.register(texture, entry, gpu.width, gpu.height, gpu.mipLevelCount);
     return entry;
+  }
+  private releaseTexture(texture: Texture3D | CubeTexture3D): void {
+    const entry = this.#textures.get(texture);
+    if (!entry) return;
+    this.#textures.delete(texture);
+    entry.unsubscribe();
+    if (!(texture instanceof CubeTexture3D)) this.#residency.release(texture, entry);
+    this.#memory.destroy(entry.texture);
+  }
+  private createCompressedTexture(texture: Texture3D, source: CompressedPixels3D): GPUTexture {
+    const format = this.compressedFormat(source.format, texture.colorSpace === 'srgb');
+    if (!format)
+      throw new World3DError(
+        'WORLD3D_RESOURCE_FAILED',
+        'compressed format ' + source.format + ' is not supported by this device'
+      );
+    // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
+    const gpu = this.#memory.texture(this.device, 'textures', {
+      size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
+      format,
+      mipLevelCount: source.levels.length,
+      usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+    });
+    this.writeCompressedChain(gpu, source, 0);
+    return gpu;
+  }
+  private prepareChain(texture: Texture3D, source: CompressedPixels3D): TextureReplacement3D {
+    const device = this.device;
+    const entry = this.#textures.get(texture)!;
+    // Close the scopes synchronously so a game's next draw is never captured. A late completion
+    // touches only this proof, including after disposal, cancellation or a device change.
+    let status: ReturnType<TextureReplacement3D['poll']> = 'pending';
+    const { gpu, view, sampler } = this.#memory.prepare(() => {
+      let scopes = 0;
+      const checks: Promise<GPUError | null | void>[] = [];
+      try {
+        for (const filter of ['validation', 'out-of-memory', 'internal'] as const) {
+          device.pushErrorScope(filter);
+          scopes++;
+        }
+        const gpu = this.createCompressedTexture(texture, source);
+        const view = gpu.createView();
+        const sampler = this.sampler(texture);
+        checks.push(device.queue.onSubmittedWorkDone());
+        return { gpu, view, sampler };
+      } finally {
+        while (scopes-- > 0) checks.push(device.popErrorScope());
+        void Promise.all(checks).then(
+          results => {
+            status = results.some(Boolean) ? 'failed' : 'ready';
+          },
+          () => {
+            status = 'failed';
+          }
+        );
+      }
+    });
+    return {
+      poll: () => status,
+      finish: commit => {
+        const previous = entry.texture;
+        if (commit) {
+          entry.texture = gpu;
+          entry.view = view;
+          entry.sampler = sampler;
+        }
+        // No encoder can be open here. WebGPU retains backing for submitted work after destroy().
+        this.#memory.destroy(commit ? previous : gpu);
+      }
+    };
   }
   /** GPU view and sampler for a 2D texture, uploading when its version changed. */
   private texture2d(texture: Texture3D, adaptive: boolean): { view: GPUTextureView; sampler: GPUSampler; key: string } {
@@ -959,20 +1039,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     const entry = this.textureEntry(texture, () => {
       if (isCompressedPixels3D(source)) {
-        const format = this.compressedFormat(source.format, texture.colorSpace === 'srgb');
-        if (!format)
-          throw new World3DError(
-            'WORLD3D_RESOURCE_FAILED',
-            'compressed format ' + source.format + ' is not supported by this device'
-          );
-        // WebGPU sizes a block-compressed texture in whole blocks, so the base is rounded up to them.
-        const gpu = this.#memory.texture(this.device, 'textures', {
-          size: [Math.ceil(source.width / 4) * 4, Math.ceil(source.height / 4) * 4],
-          format,
-          mipLevelCount: source.levels.length,
-          usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
-        });
-        this.writeCompressedChain(gpu, source, 0);
+        const gpu = this.createCompressedTexture(texture, source);
         return { texture: gpu, view: gpu.createView() };
       }
       const [width, height] = isTexturePixels3D(source) ? [source.width, source.height] : hostSize(source);
@@ -981,17 +1048,17 @@ export class WebGPURenderer3D implements Renderer3D {
       if (gpu.mipLevelCount > 1) this.generateMipmaps(gpu, 1);
       return { texture: gpu, view: gpu.createView() };
     });
-    // Reuse the upload and its complete mip chain. A sampler change invalidates the material bind group only.
+    // Sampling is relative to the first resident mip. A new view always invalidates cached material bindings.
     let minLod = 0;
     if (adaptive && detailTexture3D(texture)) {
       // A partial edge block rounds the GPU allocation up, but does not add any authored texels.
       const extent = isCompressedPixels3D(source) ? source : entry.texture;
-      minLod = detailMip3D(this, extent.width, extent.height, entry.maxMip);
+      minLod = Math.max(0, detailMip3D(this, extent.width, extent.height, entry.maxMip) - entry.firstMip);
     }
     return {
       view: entry.view,
       sampler: minLod ? this.sampler(texture, minLod) : entry.sampler,
-      key: texture.id + ':' + texture.version + ':' + minLod
+      key: texture.id + ':' + entry.revision + ':' + minLod
     };
   }
   /**
@@ -2706,6 +2773,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const drawShadows = !outlineMask && this.shadowsEnabled && (reflection?.shadows ?? true);
     setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
+    this.#residency.begin(list, !reflection && (!target || target === this.#post?.scene));
     this.#serial++;
     this.#objectCount = 0;
     info.frame = list.frame;
@@ -3280,6 +3348,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.resetPassState();
     this.#unsubscribeDeviceLoss();
     this.#metrics.reset(false);
+    this.#residency.clear(false);
     this.#list.clear();
     this.#post?.dispose();
     this.#post = undefined;

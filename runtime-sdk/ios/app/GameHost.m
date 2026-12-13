@@ -400,6 +400,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"worldComposableVersion"] = ^uint32_t { return MIN(20u,egret_world3d_composable_version()); };
     bridge[@"worldComposableMetalHooksVersion"] = ^uint32_t { GameHost *host=owner;return host&&host->_device?egret_world3d_metal_hooks_version():0; };
     bridge[@"worldComposableMetalPostVersion"] = ^uint32_t { GameHost *host=owner;return host&&host->_device?egret_world3d_metal_post_version():0; };
+    bridge[@"worldTextureResidencyVersion"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};
     bridge[@"worldCompressedEtc2Version"]=^uint32_t{GameHost *host=owner;return host&&[MetalFrame supportsCompressedEtc2:host->_device]?1:0;};
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
     // This host implements EGR7's per-draw and final-effect affine coverage.

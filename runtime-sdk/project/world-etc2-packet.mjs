@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Native world-only ETC2/EAC RGBA8 mip packet. No renderer or DOM import.
 const MAGIC=0x31504345,HEADER=20;
+// Only engine-captured packets can reproduce the original after dropping levels.
+const immutableChains = new WeakMap();
 export const MAX_ETC2_PACKET_BYTES=6*1024*1024;
 const dimension=n=>Number.isInteger(n)&&n>=1&&n<=4096;
 function refuse(detail){throw new RangeError('Native ETC2 RGBA8 page: '+detail);}
@@ -32,5 +34,25 @@ export function createPortableCompressedPage(slot,source,{worldColor=false,world
  const packet=new Uint8Array(HEADER+layout.payloadBytes),v=new DataView(packet.buffer);
  [MAGIC,layout.width,layout.height,layout.levelCount,Number(worldColor)|Number(worldData)<<1].forEach((n,i)=>v.setUint32(4*i,n,true));
  layout.levels.forEach((level,i)=>{const bytes=source.levels[i];if(!(bytes instanceof Uint8Array)||bytes.length!==level.bytes)refuse('invalid mip level length');packet.set(bytes,level.offset);});
- return Object.freeze({slot,source,width:layout.width,height:layout.height,compression:'etc2-rgba8',worldColor,worldData,pixels:()=>packet.slice()});
+ const page = Object.freeze({slot,source,width:layout.width,height:layout.height,compression:'etc2-rgba8',worldColor,worldData,pixels:()=>packet.slice()});
+ immutableChains.set(page,{layout,packet});
+ return page;
+}
+
+export function capturedEtc2Layout(page) { return immutableChains.get(page)?.layout; }
+
+/** Publish one complete ECP1 chain from the immutable capture, without decoding or copying discarded levels. */
+export function capturedEtc2Packet(page, first) {
+  const chain = immutableChains.get(page);
+  if (!chain || !Number.isInteger(first) || first < 0 || first > 2) refuse('missing captured level');
+  const {layout, packet} = chain, level = layout.levels[first];
+  if (!level || (first && Math.min(level.width, level.height) < 256)) refuse('invalid resident level');
+  if (!first) return packet.slice();
+  const tail = packet.slice(level.offset - HEADER);
+  tail.set(packet.subarray(0, HEADER));
+  const view = new DataView(tail.buffer);
+  view.setUint32(4, level.width, true);
+  view.setUint32(8, level.height, true);
+  view.setUint32(12, layout.levelCount - first, true);
+  return tail;
 }

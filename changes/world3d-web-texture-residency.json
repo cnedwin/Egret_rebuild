@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "World3D can shrink and restore static compressed textures",
+    "body": "Under texture memory pressure, automatic WebGL2 and WebGPU apps can upload a shorter mip chain and restore it when demand changes. The renderer reports logical cache bytes, upload cost and replacement counts through info.textureResidency."
+  },
+  "zh": {
+    "title": "World3D 可缩小并恢复静态压缩纹理",
+    "body": "纹理内存受压时，采用自动画质的 WebGL2 和 WebGPU 应用可上传更短的多级纹理链，并在需求变化时恢复。渲染器通过 info.textureResidency 提供缓存逻辑字节数、上传量和切换次数。"
+  }
+}

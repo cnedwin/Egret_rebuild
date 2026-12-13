@@ -1073,6 +1073,30 @@ public final class ProjectReplayTapeTest {
             byte[] bad=raw.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(change[0],change[1]);
             try {Etc2PagePacket.parse(bad);throw new AssertionError("Invalid compressed page accepted");}catch(IllegalArgumentException expected){}
         }
+        int size=20;
+        for(int edge=1024;edge>0;edge>>=1)size+=((edge+3)/4)*((edge+3)/4)*16;
+        ByteBuffer chain=ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
+        chain.putInt(0x31504345).putInt(1024).putInt(1024).putInt(11).putInt(3);
+        for(int edge=1024,marker=0;edge>0;edge>>=1,marker++){
+            int bytes=((edge+3)/4)*((edge+3)/4)*16;
+            for(int i=0;i<bytes;i++)chain.put((byte)marker);
+        }
+        PlayerGraphics.Page original=new PlayerGraphics.Page(1024,1024,chain.array(),3);
+        require(original.level(-1)==null&&original.level(3)==null&&original.level(0)==original);
+        require(new PlayerGraphics.Page(1,1,raw,3).level(1)==null);
+        require(new PlayerGraphics.Page(1,1,new byte[4]).level(0)==null);
+        PlayerGraphics.Page selected=original;
+        for(int first:new int[]{1,2,0}) {
+            selected=selected.level(first);
+            require(selected!=null&&selected==selected.level(first));
+            ByteBuffer packet=selected.etc2Packet().duplicate();
+            require(packet.isDirect());
+            byte[] copy=new byte[packet.remaining()];packet.get(copy);
+            Etc2PagePacket layout=Etc2PagePacket.parse(copy);
+            require(layout.width==(1024>>first)&&layout.height==layout.width&&layout.roles==3&&copy[20]==first);
+            require(copy[copy.length-1]==10 && selected.data==original.data && selected.chargedBytes==original.chargedBytes);
+            require(original.etc2Packet()==original.data&&original.data.position()==0&&original.data.get(20)==0);
+        }
         PlayerGraphics.Page page=new PlayerGraphics.Page(1,1,raw,3);
         ProjectReplayTape.Recorder tape=new ProjectReplayTape.Recorder(W,H);
         reject(()->tape.add(new PlayerGraphics.Frame(1,packet(0,0),Collections.singletonMap(9,page))));

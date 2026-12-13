@@ -250,6 +250,28 @@ function encodeSurfaceMaps(items,pages,dataPages,allowSamplers=false) {
   return bytes;
 }
 
+// ETC2 world pages have no automatic sampler floor. Take the finest demand across the
+// complete draw table, including shadow, mirror and shared colour/data consumers.
+function requestTextureLevel(requests, map, requested) {
+  if (!map) return;
+  const before = requests.get(map.source);
+  if (before === undefined || before === 0) return;
+  const first = requested && map.version === 1 && detailTexture3D(map) &&
+    map.wrapS === 'repeat' && map.wrapT === 'repeat' ? requested : 0;
+  requests.set(map.source, before < 0 ? first : Math.min(first, before));
+}
+function requestTextureLevels(requests, items, tier, list, mirrorList) {
+  const level = tier === 'low' ? 2 : tier === 'medium' ? 1 : 0;
+  for (const {material} of items) {
+    const first = level && detailMaterial3D(material, list, mirrorList) ? level : 0;
+    requestTextureLevel(requests, material.map, first);
+    requestTextureLevel(requests, material.normalMap, first);
+    requestTextureLevel(requests, material.metallicRoughnessMap, first);
+    requestTextureLevel(requests, material.occlusionMap, first);
+    requestTextureLevel(requests, material.emissiveMap, first);
+  }
+}
+
 // SMP1 is sparse and sorted: one immutable sampler state for each actual
 // texture semantic, even when two uses share the same resident image page.
 function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
@@ -728,6 +750,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     }
     if (auxiliary) { bytes.set(auxiliary, offset); offset += lightingBytes; }
     bytes.set(hud, offset);
+    if (sample?.textureDemand) requestTextureLevels(sample.textureDemand, items, tier, list, reflected?.mirrorList);
     previous = tracked ? {epoch, id: frameId, format: stream ? streamFormat : format, geometry: geometryBytes,
       timing, sceneId, controller, sampleMs: timing?.ms,
       streamDraw: stream ? bytes : undefined, batches, retained, instances:instanceGroups,

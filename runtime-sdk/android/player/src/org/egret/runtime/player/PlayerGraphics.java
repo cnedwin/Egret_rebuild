@@ -27,6 +27,9 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     private EGLContext context;
     private ByteBuffer commands;
     private Map<Integer, Page> uploaded = Collections.emptyMap();
+    private Map<Integer, Page> deferredLevels;
+    private long levelSync, levelRetry;
+    private java.util.WeakHashMap<Page, Long> refusedLevels;
     // A published page can have both sRGB color and linear material mip chains.
     private final Page[] worldViews = new Page[256];
     private final Page[] dataViews = new Page[256];
@@ -86,8 +89,12 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
     private void syncPages(Map<Integer,Page> pages){
         if(uploaded==pages)return;
+        ++levelSync;
+        if(deferredLevels==pages && levelSync<levelRetry)return;
+        deferredLevels=null;
+        long retry=Long.MAX_VALUE;
         Map<Integer,Page> live=new HashMap<>(uploaded);
-        boolean complete=false;
+        boolean complete=false, swapped=false;
         try{
             for(int id:uploaded.keySet())if(!pages.containsKey(id)){
                 check(PlayerGpu.release(handle,id),"release",id);live.remove(id);
@@ -95,8 +102,30 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             }
             for(Map.Entry<Integer,Page> entry:pages.entrySet()){
                 int id=entry.getKey();Page page=entry.getValue();
-                if(page==live.get(id))continue;
-                check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):PlayerGpu.uploadEtc2(handle,id,page.data),"upload",id);
+                Page previous=live.get(id);
+                if(page==previous)continue;
+                if(page.etc2Roles!=0 && previous!=null && previous.data==page.data) {
+                    // Both snapshots refer to exactly the same immutable ECP1 source. A refused
+                    // level change leaves its old GLES handles valid for the same draw and roles.
+                    if(previous.first==page.first){live.put(id,page);continue;}
+                    // Coalesced frames can contain multiple selections. Admit at most one per sync.
+                    Long due=refusedLevels==null?null:refusedLevels.get(page);
+                    if(due!=null&&levelSync<due){retry=Math.min(retry,due);continue;}
+                    if(swapped){retry=Math.min(retry,levelSync+1);continue;}
+                    swapped=true;
+                    int status;
+                    try { status=PlayerGpu.uploadEtc2(handle,id,page.etc2Packet()); }
+                    catch (OutOfMemoryError refused) { status=-1; }
+                    if(status!=0){
+                        if(refusedLevels==null)refusedLevels=new java.util.WeakHashMap<>();
+                        refusedLevels.put(page,levelSync+120);
+                        retry=Math.min(retry,levelSync+120);continue;
+                    }
+                    if(refusedLevels!=null)refusedLevels.remove(page);
+                } else {
+                    check(page.etc2Roles==0?PlayerGpu.upload(handle,id,page.width,page.height,page.data):
+                        PlayerGpu.uploadEtc2(handle,id,page.etc2Packet()),"upload",id);
+                }
                 worldViews[id]=dataViews[id]=null;
                 if(live.put(id,page)!=null)replacedPages++;else residentPages++;
                 uploads++;
@@ -105,7 +134,8 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
         }finally{
             // A layer source upload can be refused without taking down the
             // game. Keep accepted page operations coherent for the next retry.
-            uploaded=complete?pages:Collections.unmodifiableMap(live);
+            uploaded=complete&&retry==Long.MAX_VALUE?pages:Collections.unmodifiableMap(live);
+            if(complete&&retry!=Long.MAX_VALUE){deferredLevels=pages;levelRetry=retry;}
         }
     }
     // Snapshots share immutable pages. A frame always retains the page versions present
@@ -171,6 +201,18 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
             Map<Integer,Page> copy=new HashMap<>(current);copy.put(id,new Page(info.width,info.height,raw,info.roles));
             current=Collections.unmodifiableMap(copy);size=(int)nextSize;return true;
         }
+        synchronized boolean selectEtc2Level(int id,int first){
+            Page old=current.get(id);
+            if(retired||old==null)return false;
+            Page selected=old.level(first);
+            if(selected==null)return false;
+            if(selected==old)return true;
+            // Keep the full original charged and shared. Frames queued before this call retain their own level.
+            Map<Integer,Page> copy=new HashMap<>(current);
+            copy.put(id,selected);
+            current=Collections.unmodifiableMap(copy);
+            return true;
+        }
         synchronized void release(int id) {
             Page old = current.get(id);
             if (old == null) return;
@@ -185,18 +227,43 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
     }
 
     static final class Page {
-        final int width, height,etc2Roles,chargedBytes;
+        final int width, height,etc2Roles,chargedBytes,first;
         final ByteBuffer data;
         Page(int width,int height,byte[] bytes){this(width,height,bytes,0);}
         Page(int width,int height,byte[] bytes,int etc2Roles) {
             this.width = width;
             this.height = height;
-            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;
+            this.etc2Roles=etc2Roles;chargedBytes=width*height*4;first=0;
             data = ByteBuffer.allocateDirect(bytes.length);
             data.put(bytes).flip();
         }
+        Page level(int requested){
+            if(etc2Roles==0||requested<0||requested>2||
+                    (requested!=0&&((Math.min(width,height)>>requested)<256||
+                     (data.capacity()-20)*Integer.bitCount(etc2Roles)>(8<<20))))return null;
+            return first==requested?this:new Page(this,requested);
+        }
+        private Page(Page original,int first){
+            width=original.width;height=original.height;etc2Roles=original.etc2Roles;
+            chargedBytes=original.chargedBytes;data=original.data;this.first=first;
+        }
+        // Only the GL owner needs the short packet, and only until the synchronous native copy returns.
+        ByteBuffer etc2Packet(){
+            if(first==0)return data;
+            ByteBuffer input=data.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+            int start=20,w=width,h=height;
+            for(int level=0;level<first;level++){
+                start+=((w+3)/4)*((h+3)/4)*16;
+                w>>=1;h>>=1;
+            }
+            input.position(start);
+            ByteBuffer result=ByteBuffer.allocateDirect(20+input.remaining()).order(ByteOrder.LITTLE_ENDIAN);
+            result.putInt(0x31504345).putInt(w).putInt(h).putInt(input.getInt(12)-first).putInt(etc2Roles);
+            result.put(input).flip();
+            return result;
+        }
         Page(int width,int height,ByteBuffer source){
-            this.width=width;this.height=height;etc2Roles=0;chargedBytes=width*height*4;
+            this.width=width;this.height=height;etc2Roles=0;chargedBytes=width*height*4;first=0;
             data=ByteBuffer.allocateDirect(source.remaining());data.put(source.duplicate()).flip();
         }
     }
@@ -378,6 +445,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
 
     private void abandon() {
         surfaceStamp = new SurfaceStamp(0);
+        deferredLevels=null;refusedLevels=null;
         PlayerGpu.destroy(handle, false);
         handle = 0;
         abandoned++;
@@ -394,6 +462,7 @@ final class PlayerGraphics implements GLSurfaceView.Renderer, GLSurfaceView.EGLC
 
     void closeCurrent() {
         surfaceStamp = new SurfaceStamp(0);
+        deferredLevels=null;refusedLevels=null;
         pending.set(null);
         commands = null;
         sampledWorldResourceStats=null;resourceSamplingCountdown=0;

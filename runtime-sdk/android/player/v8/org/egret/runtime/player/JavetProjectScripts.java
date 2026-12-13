@@ -353,6 +353,8 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @V8Function public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
         @V8Function public int worldCompressedEtc2Version(){return PlayerGpu.worldCompressedEtc2Version();}
+        @V8Function public int worldTextureResidencyVersion(){return PlayerGpu.worldCompressedEtc2Version()==1?1:0;}
+        @V8Function public boolean pageEtc2Level(int id,int first){return pages.selectEtc2Level(id,first);}
         @V8Function public boolean pageEtc2(int id,String packet){
             if(PlayerGpu.worldCompressedEtc2Version()<1)return false;
             try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}

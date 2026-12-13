@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/project/world-texture-residency.mjs",
+      "originRole": "First-party World3D native ETC2 page demand, byte accounting and bounded replacement for Android and iOS, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world-texture-residency.test.mjs",
+      "originRole": "First-party controlled Android and iOS session regressions for automatic ETC2 residency, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-native-texture-residency.json",
+      "originRole": "First-party bilingual change entry for World3D Android and iOS texture residency, independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}
