@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-725-release.json",
+      "originRole": "First-party bilingual release entry for Egret Engine 7.2.5 automatic quality and resource residency. Independently authored with AI assistance from Egret source changes and regressions. Apache-2.0."
+    },
+    {
+      "path": "changes/rsdk-108-release.json",
+      "originRole": "First-party bilingual release entry for RSDK 1.0.8 native World3D adaptation and portable model preparation. Independently authored with AI assistance from Egret source changes and regressions. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Engine 7.2.5 adjusts World3D detail to workload",
+    "body": "Automatic quality distinguishes slow updates from drawing pressure and reverses ineffective changes. WebGL2 and WebGPU prioritize nearby subjects, reuse compatible static vertex buffers and restore detail on compressed textures as the view changes. Canvas dimensions no longer choose a quality tier."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.2.5 按负载调节 World3D 画质",
+    "body": "自动画质区分逻辑更新耗时和绘制压力，并撤回无效的调整。WebGL2 和 WebGPU 优先保留近景细节，复用兼容的静态顶点缓冲，随视图变化恢复压缩纹理精度。画布尺寸不再决定画质档位。"
+  }
+}
