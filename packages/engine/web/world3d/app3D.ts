@@ -12,6 +12,7 @@ import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Renderer3D, ToneMapping3D } from './frame3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
+import { AdaptiveFrame3D, adaptiveViews3D } from './adaptiveFrame3D.js';
 import { World3DView } from './World3DView.js';
 import { suspendProbePost3D } from './probe3D.js';
 import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
@@ -96,7 +97,7 @@ export interface World3DDeviceHints {
   readonly stored?: string | null;
   /** True when the main pointer is a finger. */
   readonly coarsePointer?: boolean;
-  /** The shorter side of the window, in CSS pixels. */
+  /** @deprecated Viewport dimensions no longer predict rendering capacity. Accepted for source compatibility. */
   readonly shortSide?: number;
   /** `navigator.deviceMemory`, in gigabytes, where the browser reports it. */
   readonly deviceMemory?: number;
@@ -115,7 +116,7 @@ const params = (query: string | URLSearchParams | undefined): URLSearchParams | 
 
 /**
  * The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software
- * rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise.
+ * rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise.
  */
 export function pickWorld3DQuality(hints: World3DDeviceHints = {}): World3DQuality {
   const asked = params(hints.query)?.get('quality');
@@ -123,15 +124,12 @@ export function pickWorld3DQuality(hints: World3DDeviceHints = {}): World3DQuali
   if (isQuality(hints.stored)) return hints.stored;
   const g = globalThis as {
     matchMedia?: (query: string) => { matches: boolean };
-    innerWidth?: number;
-    innerHeight?: number;
     navigator?: { deviceMemory?: number };
   };
   // Drawn by the processor, every effect is paid for many times over.
   if (hints.softwareRenderer === true) return 'low';
   const coarse = hints.coarsePointer ?? g.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const shortSide = hints.shortSide ?? Math.min(g.innerWidth ?? 1200, g.innerHeight ?? 800);
-  if (coarse || shortSide < 600) return 'low';
+  if (coarse) return 'low';
   const memory = hints.deviceMemory ?? g.navigator?.deviceMemory;
   if (typeof memory === 'number' && memory <= 4) return 'medium';
   return 'high';
@@ -412,8 +410,8 @@ export async function createWorld3DApp(
   const coarse = fixed === undefined && globalThis.matchMedia?.('(pointer: coarse)').matches === true;
   const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
   let quality = fixed ?? pickWorld3DQuality({ query: '', softwareRenderer: software, coarsePointer: coarse });
-  // Explicit choices, including a custom resolution controller, own their policy. A small window
-  // or a touch screen changes the initial level but does not, by itself, impose a permanent cap.
+  // Explicit settings own their policy. A touch screen starts conservatively.
+  // A small browser window says nothing about the speed of its graphics device.
   const useDisplayTime = options.dynamicResolution === undefined || options.dynamicResolution === true;
   const automatic = fixed === undefined && !software && useDisplayTime;
   const ceiling = typeof memory === 'number' && memory > 0 && memory <= 4 ? 'medium' : 'high';
@@ -426,6 +424,8 @@ export async function createWorld3DApp(
       ? undefined
       : resolutionTiming(options.dynamicResolution === true ? {} : options.dynamicResolution);
   const resolution = timing?.controller;
+  const costs = automatic ? new AdaptiveFrame3D() : undefined;
+  const scale = () => adaptation?.scale ?? resolution?.scale ?? 1;
 
   let backend: World3DBackend =
     asked === 'webgpu' && (await hasWebGPUAdapter(options.powerPreference)) ? 'webgpu' : 'webgl2';
@@ -585,7 +585,7 @@ export async function createWorld3DApp(
   };
   const resize = (camera: Camera3D): void => {
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * (resolution?.scale ?? 1);
+    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * scale();
     renderer.resizeToDisplaySize(ratio);
     const drawn = renderer.renderSize ?? renderer.canvas;
     if (drawn.height > 0) camera.aspect = drawn.width / drawn.height;
@@ -595,9 +595,16 @@ export async function createWorld3DApp(
   // split by time scaling. Pauses, device loss and changes of view break the sample window.
   let previous: number | undefined;
   let lastScene: Scene3D | undefined;
+  let lastCamera: Camera3D | undefined;
+  let lastWidth = 0,
+    lastHeight = 0,
+    lastUpdate = 0,
+    lastSubmit = 0;
   const interrupt = (): void => {
     previous = undefined;
     lastScene = undefined;
+    lastCamera = undefined;
+    costs?.reset();
     adaptation?.reset();
     timing?.interrupt();
   };
@@ -606,6 +613,7 @@ export async function createWorld3DApp(
     advanceTime(seconds: number): void {
       const current = view;
       const frame = renderer.info.frame;
+      costs?.begin();
       const tick = engine.advanceTime(seconds);
       if (
         !tick ||
@@ -614,17 +622,27 @@ export async function createWorld3DApp(
         current.paused ||
         !loop ||
         page?.hidden ||
+        (adaptation && !costs?.drawn) ||
         renderer.info.frame === frame
       ) {
         interrupt();
         return;
       }
-      if (lastScene !== current.scene) interrupt();
+      // Use the CSS presentation size only to discard resize transients.
+      // Reading the backing size here would also discard our own adjustments.
+      const width = 'clientWidth' in canvas ? canvas.clientWidth : 0;
+      const height = 'clientHeight' in canvas ? canvas.clientHeight : 0;
+      const update = costs?.updateMs ?? 0,
+        submit = costs?.submitMs ?? 0;
+      if (lastScene !== current.scene || lastCamera !== current.camera || width !== lastWidth || height !== lastHeight)
+        interrupt();
       if (previous !== undefined) {
         const delta = seconds - previous;
-        resolution?.update(delta);
-        if (adaptation) {
-          const next = adaptation.update(delta, resolution?.scale === 1);
+        if (!adaptation) resolution?.update(delta);
+        else {
+          // RAF spacing includes the work performed by the preceding frame.
+          const gpu = costs?.poll(renderer, seconds, adaptation.needsGpuSample);
+          const next = adaptation.update(delta, lastUpdate, lastSubmit, gpu);
           if (next !== quality) {
             quality = next;
             setDetailTier3D(renderer, quality);
@@ -633,6 +651,11 @@ export async function createWorld3DApp(
       }
       previous = seconds;
       lastScene = current.scene;
+      lastWidth = width;
+      lastHeight = height;
+      lastCamera = current.camera;
+      lastUpdate = update;
+      lastSubmit = submit;
     }
   };
 
@@ -646,7 +669,7 @@ export async function createWorld3DApp(
       return quality;
     },
     get resolutionScale() {
-      return resolution?.scale ?? 1;
+      return scale();
     },
     get view() {
       return view;
@@ -654,6 +677,7 @@ export async function createWorld3DApp(
     setQuality(next: World3DQuality): void {
       if (!isQuality(next)) throw new World3DError('WORLD3D_INPUT_INVALID', 'quality');
       interrupt();
+      if (view) adaptiveViews3D.delete(view);
       adaptation = undefined;
       setDetailTier3D(renderer, 'high');
       quality = next;
@@ -662,6 +686,7 @@ export async function createWorld3DApp(
     },
     show(scene: Scene3D, camera: Camera3D, show: World3DShowOptions = {}): World3DView {
       if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'app');
+      if (view) adaptiveViews3D.delete(view);
       view?.dispose();
       interrupt();
       resolution?.reset();
@@ -682,6 +707,7 @@ export async function createWorld3DApp(
           show.onUpdate?.(deltaSeconds, elapsedSeconds);
         }
       });
+      if (adaptation && costs) adaptiveViews3D.set(created, costs);
       view = created;
       app.start();
       return created;
@@ -708,6 +734,7 @@ export async function createWorld3DApp(
       disposed = true;
       setDetailTier3D(renderer, 'high');
       app.stop();
+      if (view) adaptiveViews3D.delete(view);
       view?.dispose();
       view = undefined;
       // Closing the Engine closes its scopes, which dispose the renderer.

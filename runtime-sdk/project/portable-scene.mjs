@@ -189,16 +189,19 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   // A timing window belongs to this foreground native session. The controller itself
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
   let worldTiming;
-  function sampleWorld(world, elapsedMs) {
+  function readCostClock(){
+    try {
+      const now=bridge.now?.();
+      if(Number.isFinite(now)&&now>=0)return now;
+    } catch { /* Some older hosts only expose elapsed presentation time. */ }
+  }
+  function sampleWorld(world, elapsedMs, started) {
     if (world.composableWorld3D !== true) return undefined;
     const apple = platform === 'iOS';
     if (bridge.diagnostics || (!apple && platform !== 'Android')) return undefined;
     // Android passes foreground milliseconds. Metal provides its monotonic clock on the bridge.
     let now = elapsedMs;
-    if (apple) {
-      // Clock support is optional even on a bridge that can render World3D.
-      try { now = bridge.now?.(); } catch { return undefined; }
-    }
+    if (apple) now=started??readCostClock();
     if (!Number.isFinite(now) || now < 0) return undefined;
     worldTiming ??= {profile:apple ? 'ios' : 'android',adaptiveSamplers:adaptiveSampling};
     worldTiming.mipEdges = adaptiveSampling ? atlas.mipEdges : undefined;
@@ -752,7 +755,9 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(dynamicViewport&&issuedFrame!==undefined)throw Error(platform+' previous frame not acknowledged');
       // A retained rejected capture must not replay audio work for that same tick.
       if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
+      const started=worldTiming && pendingCapture?.index!==index ? readCostClock():undefined;
       const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
+      const afterCapture=started===undefined?undefined:readCostClock();
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
       validateWorldProfile(world);
@@ -787,10 +792,18 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       if(coded)bytes=encodeCodedColorFrame(bytes,expectedAlpha);
       if (transparent) {
         const hud=layerPlanner?layerPlanner.encodePresentation(bytes,true):bytes;
-        const timing = sampleWorld(world,elapsedMs);
+        const timing = sampleWorld(world,elapsedMs,started);
+        const beforeEncode=timing && afterCapture!==undefined ? readCostClock():undefined;
         const packet=timing
           ? world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings,timing)
           : world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
+        if(timing){
+          const end=beforeEncode===undefined ? undefined:readCostClock();
+          // Record costs after encoding. They can only be consumed alongside
+          // the next acknowledgement of this exact frame, never on a retry.
+          timing.captureMs=afterCapture>=started ? afterCapture-started:undefined;
+          timing.encodeMs=end>=beforeEncode ? end-beforeEncode:undefined;
+        }
         const result=guardedWorldPacket(world,packet);if(dynamicViewport)issuedFrame=index;issued=true;return result;
       }
       const result=bridgeBuffer(layerPlanner?layerPlanner.encodePresentation(bytes):bytes);if(dynamicViewport)issuedFrame=index;issued=true;return result;

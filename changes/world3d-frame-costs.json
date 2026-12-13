@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "World3D keeps detail during slow game updates",
+    "body": "Automatic quality now separates update and rendering pressure, coordinates scene scale with detail and rolls back ineffective trials. Viewport dimensions no longer choose the initial tier. Android and iOS use available capture timings on acknowledged frames."
+  },
+  "zh": {
+    "title": "World3D 在游戏逻辑耗时过高时保留画面细节",
+    "body": "自动画质分开判断更新和绘制压力，协调绘制比例与细节，撤销无收益的试调。视口尺寸不再决定初始档位。Android 与 iOS 对连续确认的帧使用可用的采集计时。"
+  }
+}

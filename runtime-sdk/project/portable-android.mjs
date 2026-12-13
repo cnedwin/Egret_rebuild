@@ -47,6 +47,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const binaryPage=native.pageBinaryVersion?.()===1;
   if(binaryPage&&typeof native.pageBinary!=='function')throw new Error('Incomplete native binary page bridge');
   const bridge = {
+    // The embedded V8 host supplies monotonic time. WebView uses its page clock.
+    now:()=>typeof native.now==='function' ? native.now() : globalThis.performance?.now(),
     upload(slot,w,h,data) {
       // The Android renderer snapshots the page table and reuploads those pages
       // after an EGL generation changes; the JS game must not republish every frame.

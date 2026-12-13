@@ -41,7 +41,7 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 1. the address's `?quality=`;
 2. `storedQuality`, a choice the player made before;
-3. the device: `low` when WebGL is drawn by software (a headless browser, a virtual machine, a blocked graphics card), for a finger or for a window shorter than 600 pixels; `medium` for 4 GB of memory or less; `high` otherwise.
+3. Device hints select `low` for software rendering or a coarse pointer, `medium` for reported memory up to 4 GB and `high` otherwise. Neither the canvas nor the viewport dimensions select a tier. `shortSide` is accepted for compatibility and ignored.
 
 `pickWorld3DQuality(hints)` gives the same answer when its `softwareRenderer` hint is `isSoftwareRendered3D()`, which the app asks for you.
 
@@ -57,12 +57,14 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 The standard `createWorld3DApp` and browser `play3d` loops need no setup. The initial preset is a starting point. `app.quality` reports the current tier. The app measures the display intervals between drawn frames independently of simulation speed. Pauses, a hidden page, a clock restart, a different scene or frames refused during a device loss break the measurement window. Manual ticks do not switch tiers.
 
-| Browser profile | Sustained rate below 45 FPS to drop one tier | At least 57 FPS at full resolution scale to rise one tier |
+| Browser profile | Sustained draw pressure below 45 FPS to drop one tier | At least 57 FPS at full resolution scale to rise one tier |
 | --- | --- | --- |
 | Desktop, including a desktop web shell | 3 seconds | 8 seconds |
 | Coarse pointer or mobile Apple WebKit | 2 seconds | 10 seconds |
 
-These are policy thresholds measured in whole windows, not promised frame rates. Resolution can drop first. A promotion that fails within six windows delays another attempt for 30 windows. Software rendering stays at `low`. With reported memory of 4 GB or less, automatic selection stops at `medium`. The display size is constrained proportionally by the engine and graphics device limits, including after restoration.
+These are policy thresholds measured in whole windows, not promised frame rates. Automatic resolution and detail take turns. When most updates alone consume the 60 Hz budget, both stay put unless an independent GPU overrun is observed. CPU submission time is recorded separately. During pressure the app can request up to two asynchronous GPU samples per second through the existing renderer. Missing, late or disjoint samples carry no GPU evidence.
+
+For mixed work, uncertain timing or sustained rates from 45 to below 54 FPS, the app can try a single 0.1 reduction of scene scale. Two subsequent windows must improve mean frame time by at least 5% to keep the change. Otherwise the app restores the previous scale and suspends new scale trials for 30 windows. A later sustained severe draw load can still adjust the tier. Switching the camera or resizing the presentation starts a new observation window. A promotion that fails within six windows delays another attempt for 30 windows. Software rendering stays at `low`. With reported memory of 4 GB or less, automatic selection stops at `medium`. The display size is constrained proportionally by the engine and graphics device limits, including after restoration.
 
 An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
 
@@ -86,7 +88,7 @@ The standard WebGL2 and WebGPU apps use the same timing windows for scene detail
 
 ## Drawing resolution
 
-The drawing resolution follows the frame rate unless `dynamicResolution: false` is passed. When the smoothed rate stays below 45 frames a second for 1.5 seconds, the share of the pixel ratio drops by 0.15, down to 0.6. When it stays above 57 for 6 seconds, the share climbs back. `app.resolutionScale` gives the share in use. The thresholds are options of `dynamicResolution`. `createDynamicResolution3D(options)` gives the same controller to a page that drives its own loop: call `update(seconds)` each frame and multiply the pixel ratio by the share it returns.
+Fixed presets and standalone resolution controllers use the independent policy below. Passing `dynamicResolution: false` disables resolution changes. When the smoothed rate stays below 45 frames a second for 1.5 seconds, the share of the pixel ratio drops by 0.15, down to 0.6. When it stays above 57 for 6 seconds, the share climbs back. `app.resolutionScale` gives the share in use. The thresholds are options of `dynamicResolution`. `createDynamicResolution3D(options)` gives the same controller to a page that drives its own loop: call `update(seconds)` each frame and multiply the pixel ratio by the share it returns.
 
 On a page canvas in mobile Apple WebKit, the default `presentationResize: 'auto'` uses stable WebGL2 canvas presentation; adaptive drawing resolution remains enabled and changes `app.renderer.renderSize`. It does not force a fixed rendering resolution. The app uses that size for camera aspect, including orientation changes. Use `presentationResize: 'stable'` to request this policy on another host, or `presentationResize: 'direct'` to opt into backing-canvas resizes. WebGPU and OffscreenCanvas in auto mode are unchanged. See [World3D renderers](world3d.md#stable-webgl2-canvas-presentation) for its constraints and the extra GPU pass when the drawing size differs.
 

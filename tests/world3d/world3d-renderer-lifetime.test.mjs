@@ -1886,12 +1886,12 @@ test('compressed formats are offered per colour space, so an sRGB texture gets o
 
 for (const backend of ['webgl2', 'webgpu'])
   test(backend + ' automatic mirror reuse follows the current view, content and explicit settings', async t => {
-    const height = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight');
-    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 480 });
+    const height = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: true }) });
     t.after(() =>
       height
-        ? Object.defineProperty(globalThis, 'innerHeight', height)
-        : Reflect.deleteProperty(globalThis, 'innerHeight')
+        ? Object.defineProperty(globalThis, 'matchMedia', height)
+        : Reflect.deleteProperty(globalThis, 'matchMedia')
     );
 
     const fixture = backend === 'webgl2' ? shaderPreparationFixture({ parallel: false }) : webGPUFixture(t);

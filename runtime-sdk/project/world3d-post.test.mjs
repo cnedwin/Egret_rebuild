@@ -103,9 +103,9 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
   async function openGame(host) {
     const engine=await createEngine({host});
     return {width,height,pages:[],world3D:world,
-      capture:()=>engine.captureSharedFrame({width,height,clearAlpha:0}),close:()=>engine.dispose()};
+      capture:()=>{ms+=captureMs;return engine.captureSharedFrame({width,height,clearAlpha:0});},close:()=>engine.dispose()};
   }
-  let ms=5000,index=0,epoch=1;
+  let ms=5000,index=0,epoch=1,captureMs=0;
   const bridge={projectFrameVersion:()=>8,portableWorldVersion:()=>10,worldInstancingVersion:()=>1,
     worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>20,worldSceneScaleVersion:()=>1,
     diagnostics,...(!noClock&&{now(){
@@ -129,12 +129,12 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
     return {levels:word(bloom+8),size:shadow===undefined?0:word(shadow+8),shd2,hud:new Uint8Array(buffer,hudAt),batches:word(168)};
   };
   function next(delta=50,previous=index-1) {
-    ms+=delta;
+    ms+=delta-captureMs;
     const data=read(session.frame(android?(noClock?undefined:ms):index,epoch,previous));
     index++;
     return data;
   }
-  return {view,sun,post,next,session,advance(count,delta=50){
+  return {view,sun,post,next,session,setCapture(ms){captureMs=ms;},advance(count,delta=50){
     let frame;
     for(let i=0;i<count;i++)frame=next(delta);
     return frame;
@@ -143,6 +143,18 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
 }
 
 for (const platform of ['android','ios']) {
+  test(platform+' protects slow game capture and still responds to a slower renderer',async()=>{
+    const f=await nativeFixture(platform);
+    try {
+      f.setCapture(38);
+      assert.equal(f.advance(140,40).levels,4);
+      assert.equal(f.recover().size,2048);
+      f.setCapture(0);
+      assert.equal(f.advance(121,40).levels,2);
+      assert.equal(f.recover().size,512);
+    }finally{await f.close();}
+  });
+
   test(platform+' refits SHD2 cascades to the adaptive atlas and retries the captured low tier',async()=>{
     const {RenderList3D,planShadowAtlas3D}=await import('@egret/engine/world3d');
     const f=await nativeFixture(platform,{advanced:true});
