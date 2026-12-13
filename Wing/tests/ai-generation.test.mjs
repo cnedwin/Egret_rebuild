@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { agentFailure, answerMilestones, describeAgentCommand, readAgentEvent } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
@@ -273,7 +274,11 @@ for (const [id, mode] of [
     assert.deepEqual(pictures, []);
     assert.ok(specification.includes(JSON.stringify(request)));
     assert.doesNotMatch(specification, /unselected|catch-the-moon/);
-    assert.equal(path.dirname(cwd), fs.realpathSync(os.tmpdir()));
+    // A Windows TEMP can use an 8.3 alias. Resolve both existing parents, after the private child is gone.
+    const actualParent = fs.realpathSync.native(path.dirname(cwd));
+    const temporaryRoot = fs.realpathSync.native(os.tmpdir());
+    assert.ok(samePhysicalPath(actualParent, temporaryRoot));
+    assert.match(path.basename(cwd), /^wing-table-advice-[a-zA-Z0-9]{6}$/);
     assert.equal(fs.existsSync(cwd), false);
     if (id === 'codex') {
       assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
