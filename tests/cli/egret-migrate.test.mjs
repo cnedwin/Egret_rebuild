@@ -277,7 +277,7 @@ test('compatibility query separates version eligibility, conditional bindings an
   ]) {
     const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
     assert.equal(report.source.family, family);
-    assert.equal(report.target, '7.2.4');
+    assert.equal(report.target, '7.2.5');
     assert.equal(report.entries.length, 1);
     assert.equal(report.entries[0].status, 'binding');
   }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { hash } from './inspect.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -144,20 +145,35 @@ export function engineFeatures(bytes) {
   };
 }
 
-/** Discover `egret2d.mjs` from explicit flag, env `EGRET_MIGRATE_ENGINE`, `@egret/2d`, or nearby `egret2d.mjs` files. */
+export function engineInstallHint(explicitEngine) {
+  if (explicitEngine || process.env.EGRET_MIGRATE_ENGINE)
+    return 'Check the path to the selected browser bundle (--engine or EGRET_MIGRATE_ENGINE).';
+  return (
+    'No local Egret ' + TARGET_ENGINE_VERSION + ' browser bundle found. Run `npm install --save-exact @egret/2d@' +
+    TARGET_ENGINE_VERSION +
+    '` or copy the matching egret2d.mjs into the project. To select another build, pass --engine <egret2d.mjs>.'
+  );
+}
+
+/** Explicit selections may pin older releases. Automatic discovery only considers local target builds. */
 export function discoverEngineBundle(explicitEngine, cwd = process.cwd()) {
   if (explicitEngine) return inspectEngineBundle(path.resolve(cwd, explicitEngine));
   if (process.env.EGRET_MIGRATE_ENGINE) return inspectEngineBundle(process.env.EGRET_MIGRATE_ENGINE);
 
   for (const rel of ['egret2d.mjs', 'dist/egret2d.mjs', 'web/egret2d.mjs']) {
-    const p = path.resolve(cwd, rel);
-    const info = inspectEngineBundle(p);
-    if (info) return info;
+    const info = inspectEngineBundle(path.resolve(cwd, rel));
+    if (info?.version === TARGET_ENGINE_VERSION) return info;
   }
-  const pkg2d = discoverModulePath(undefined, '@egret/2d', undefined, cwd);
-  if (pkg2d) {
-    const info = inspectEngineBundle(pkg2d);
-    if (info) return info;
+  // A stale project dependency must not shadow a matching package installed beside the CLI.
+  const visited = new Set();
+  for (const start of [cwd, here]) {
+    for (let dir = path.resolve(start); !visited.has(dir); dir = path.dirname(dir)) {
+      visited.add(dir);
+      if (!fs.existsSync(path.join(dir, 'node_modules/@egret/2d/package.json'))) continue;
+      const file = tryResolveFrom(dir, '@egret/2d');
+      const info = file && inspectEngineBundle(file);
+      if (info?.version === TARGET_ENGINE_VERSION) return info;
+    }
   }
   return null;
 }
@@ -187,10 +203,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     recommendations.push(
       'Install esbuild (`npm i -D esbuild`) or pass `--esbuild <path>` for `convert` and `rebuild`.'
     );
-  if (!engineInfo)
-    recommendations.push(
-      'Install `@egret/2d` (`npm i -D @egret/2d`), download `egret2d.mjs` from GitHub Releases, or build with `node tools/pack-single-file.mjs --with migrate-full ...`.'
-    );
+  if (!engineInfo) recommendations.push(engineInstallHint(engine));
   else if (!engineInfo.version || !engineInfo.version.startsWith('7.'))
     recommendations.push(
       'Choose a versioned Egret 7 bundle. For an unmarked custom build, supply --engine-version explicitly.'

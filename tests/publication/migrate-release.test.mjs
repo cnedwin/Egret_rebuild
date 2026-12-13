@@ -23,6 +23,66 @@ function resolveEsbuildModule() {
   return null;
 }
 
+// Run the extracted CLI against a small, independently authored Egret 5 game.
+// Use a marker bundle so an accidental import during discovery fails the test.
+async function checkConversion(dir, bin, esbuild) {
+  const source = path.join(dir, 'original');
+  const out = path.join(dir, 'converted');
+  const write = (name, data) => {
+    const file = path.join(source, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  write('egretProperties.json', { engineVersion: '5.3.10', compilerVersion: '5.3.10', modules: [{ name: 'egret' }] });
+  write(
+    'index.html',
+    '<div class="egret-player" data-entry-class="Main" data-content-width="320" data-content-height="480"></div>'
+  );
+  write('manifest.json', { initial: ['libs/modules/egret/egret.js'], game: ['bin-debug/Main.js'] });
+  write('src/Main.ts', 'class Main extends egret.Sprite {}');
+  write('resource/default.res.json', { groups: [], resources: [] });
+  const old = '/*! Egret engine 7.2.4 */\nexport {};';
+  const current = '/*! Egret engine 7.2.5 */\nthrow new Error("must not run");';
+  write('egret2d.mjs', old);
+  write('node_modules/@egret/2d/package.json', {
+    name: '@egret/2d',
+    version: '7.2.5',
+    exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
+  });
+  write('node_modules/@egret/2d/egret2d.mjs', current);
+  const env = { ...process.env };
+  delete env.EGRET_MIGRATE_ENGINE;
+  const convert = destination => {
+    const result = spawnSync(
+      process.execPath,
+      [bin, 'convert', '--strict-api', '--source', source, '--esbuild', esbuild, '--out', destination],
+      { cwd: dir, env, encoding: 'utf8' }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const report = convert(out);
+  const read = name => JSON.parse(fs.readFileSync(path.join(out, name), 'utf8'));
+  assert.deepEqual(read('conversion.json'), report);
+  assert.deepEqual(report.target, { version: '7.2.5', sha256: sha(current) });
+  assert.equal(report.receipt.source.toolVersion, MIGRATE_VERSION);
+  const history = read('history.json');
+  assert.equal(history.baseline.versions.engineVersion, '7.2.5');
+  assert.equal(history.transactions[0].source.toolVersion, MIGRATE_VERSION);
+  assert.equal(read('web/project.json').versions.engineVersion, '7.2.5');
+  const web = path.join(out, 'web');
+  assert.equal(fs.readFileSync(path.join(web, 'egret2d.mjs'), 'utf8'), current);
+  assert.ok(report.browserFiles.includes('compat/versions.mjs'));
+  for (const file of report.browserFiles) assert.ok(fs.statSync(path.join(web, file)).isFile(), file);
+  const adapter = await import(pathToFileURL(path.join(web, 'legacy-web.mjs')).href);
+  assert.equal(typeof adapter.launchLegacyWeb, 'function');
+  const host = await import(pathToFileURL(path.join(web, 'compat/host-environment.mjs')).href);
+  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.2.5');
+  env.EGRET_MIGRATE_ENGINE = path.join(source, 'egret2d.mjs');
+  const pinned = convert(path.join(dir, 'explicit'));
+  assert.deepEqual(pinned.target, { version: '7.2.4', sha256: sha(old) });
+}
+
 test('source-bound Egret Migrate packages carry unified CLI, Agent skill and subpath bridges', async t => {
   const esbuild = resolveEsbuildModule();
   if (!esbuild) {
@@ -39,9 +99,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.1.0');
+    assert.equal(manifest.version, '1.1.1');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.1.0.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.1.1.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -82,7 +142,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
 
       const packageJson = JSON.parse(fs.readFileSync(path.join(extracted, 'package.json'), 'utf8'));
       assert.equal(packageJson.name, pkg.name);
-      assert.equal(packageJson.version, '1.1.0');
+      assert.equal(packageJson.version, manifest.version);
       assert.equal(packageJson.dependencies, undefined);
       if (pkg.registry === 'github') {
         assert.equal(packageJson.publishConfig?.registry, 'https://npm.pkg.github.com');
@@ -100,7 +160,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       const bin = path.join(extracted, 'bin.mjs');
       const ver = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
       assert.equal(ver.status, 0, ver.stderr);
-      assert.equal(ver.stdout.trim(), '1.1.0');
+      assert.equal(ver.stdout.trim(), manifest.version);
 
       const lookup = spawnSync(
         process.execPath,
@@ -109,7 +169,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       );
       assert.equal(lookup.status, 0, lookup.stderr);
       const { target, entries } = JSON.parse(lookup.stdout);
-      assert.equal(target, '7.2.4');
+      assert.equal(target, '7.2.5');
       assert.deepEqual(entries[0].requires, ['theme', 'textInput']);
       for (const edition of ['README.md', 'README.zh-CN.md']) {
         const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
@@ -117,9 +177,11 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.match(guide, /--typescript/);
       }
 
+      await checkConversion(fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)), bin, esbuild);
       const skillsOut = path.join(temp, 'skills-' + pkg.registry);
       const exportSkill = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });
       assert.equal(exportSkill.status, 0, exportSkill.stderr);
+      assert.equal(JSON.parse(exportSkill.stdout).version, manifest.version);
       assert.ok(fs.existsSync(path.join(skillsOut, 'egret-migrate/SKILL.md')));
       assert.ok(fs.existsSync(path.join(skillsOut, 'egret-migrate/SKILL.zh-CN.md')));
 

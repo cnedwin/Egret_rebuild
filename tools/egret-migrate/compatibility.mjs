@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
+
 // This inventory describes the Web adapter. Availability of a binding cannot prove gameplay parity.
 const SUPPORTED_EGRET_MEMBERS = new Set([
   'DisplayObject',
@@ -415,7 +417,7 @@ export function compatibilityReport({ sourceVersion, symbol } = {}) {
         );
   return {
     schemaVersion: 1,
-    target: '7.2.4',
+    target: TARGET_ENGINE_VERSION,
     host: 'web',
     scope:
       'Adapter names and selected known gaps only. Check actual declarations with inspect and the exact bundle with convert.',

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { TARGET_ENGINE_VERSION } from './versions.mjs';
+
 const StageScaleMode = Object.freeze({
   NO_SCALE: 'noScale',
   SHOW_ALL: 'showAll',
@@ -27,9 +29,7 @@ const classicFit = {
   fixedWide: 'fixedWide'
 };
 
-const defaultEngineVersion = '7.2.4';
-
-export function browserEnvironment(view, backend, fit, engineVersion = defaultEngineVersion) {
+export function browserEnvironment(view, backend, fit, engineVersion = TARGET_ENGINE_VERSION) {
   const nav = view?.navigator,
     ua = nav?.userAgent ?? '',
     platform = nav?.userAgentData?.platform ?? nav?.platform ?? '';
@@ -64,7 +64,7 @@ export function browserEnvironment(view, backend, fit, engineVersion = defaultEn
   };
 }
 
-export function androidEnvironment(logger, engineVersion = defaultEngineVersion) {
+export function androidEnvironment(logger, engineVersion = TARGET_ENGINE_VERSION) {
   // EgretPlayerView measures the surface with the smaller axis scale. Its GLES3 player draws a fixed design.
   return {
     runtimeType: 'native',
