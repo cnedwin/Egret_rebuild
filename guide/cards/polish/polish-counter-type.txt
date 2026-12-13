@@ -1,0 +1,22 @@
+---
+id: polish-counter-type
+title: Hold the caption still while the number changes
+applies: [play, engine]
+phase: content
+genres: [management, rhythm, match-cards, tower-defence, tabletop]
+triggers: ["倒计时文字跳动","数字变化把文案挤走","计时器单位被截断","计分牌左右晃动","countdown text jumps","changing numbers shift the label","timer units get clipped","score digits wobble"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/test/hud-text-gate.test.mjs, line: 28, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Hold the caption still while the number changes
+
+**Observed.** In Canal Watch, the interface separates the changing wave countdown and bonus values from their captions. Chinese and English put the time in different places.
+
+**Design.** Lay out the longest caption and widest value together before styling the counter. Give the number a stable edge and space for its sign or unit while respecting the reading order in each language.
+
+**Replay.** Run the timer from ten to nine and the bonus from two digits to three. Compare adjacent frames in each locale. The caption stays anchored, the units remain readable and the full value fits.
+
+**Limits.** Word order varies by language. A split that works for these two translations may fail with plural forms or a different script.

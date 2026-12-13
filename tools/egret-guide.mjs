@@ -204,6 +204,78 @@ const HAN = /[㐀-䶿一-鿿豈-﫿]/u;
  * Cards for a query, best first. `exact` is true when the whole query is a trigger or the id; `overlap` is the score
  * without that, which decides whether further cards are close enough to print.
  */
+const phases = ['prototype', 'content', 'delivery'];
+const isPolish = card => card.id.startsWith('polish-');
+
+function matchingChecks(cards, query) {
+  const wanted = normal(query);
+  if (!wanted) return [];
+  const words = ' ' + wanted.replace(/[^a-z0-9]+/g, ' ') + ' ';
+  const candidates = cards.filter(
+    card =>
+      isPolish(card) &&
+      card.triggers.some(value => {
+        const text = normal(String(value));
+        return HAN.test(text)
+          ? wanted.includes(text)
+          : words.includes(' ' + text.replace(/[^a-z0-9]+/g, ' ') + ' ') || text === wanted;
+      })
+  );
+  return candidates.length ? rank(candidates, query) : [];
+}
+
+/** Only ask for mechanics appropriate to this recipe. Explicit symptom matches come first. */
+export function recommendPolish(cards, { phase, genre, query = '' } = {}) {
+  if (!phases.includes(phase)) return [];
+  const group = genre?.replace(/^genre-/, '');
+  const pool = cards.filter(
+    card => isPolish(card) && card.meta.phase === phase && (!group || card.meta.genres.includes(group))
+  );
+  const chosen = matchingChecks(pool, query).map(result => result.card);
+  if (group) {
+    const defaults = pool
+      .filter(card => !chosen.includes(card))
+      .sort(
+        (a, b) =>
+          a.meta.genres.indexOf(group) - b.meta.genres.indexOf(group) || a.meta.genres.length - b.meta.genres.length
+      );
+    chosen.push(...defaults);
+  }
+  return chosen.slice(0, 2);
+}
+
+/** Only exact titles and known ids enter the local catalog. A title never becomes a file name. */
+export function caseGuide(title, guide = GUIDE) {
+  const key = value =>
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[《》\s·—–-]/gu, '');
+  const file = path.join(guide, 'cases.json');
+  if (!fs.existsSync(file)) return;
+  const entries = JSON.parse(fs.readFileSync(file, 'utf8')).projects;
+  const id = key(title);
+  const found = entries.filter(p => [p.id, p.title, p.en].some(value => key(value) === id));
+  if (!id || found.length !== 1) return;
+  const p = found[0];
+  return [
+    p.title + ' / ' + p.en + ' (' + p.kind + ')',
+    ...p.files.map(
+      f =>
+        '- ' +
+        f.label +
+        ' https://github.com/' +
+        p.repo +
+        '/blob/' +
+        p.commit +
+        '/' +
+        f.path +
+        (f.line ? '#L' + f.line : '')
+    ),
+    ''
+  ].join('\n');
+}
+
 export function search(cards, query) {
   const id = normal(query);
   const direct = cards.find(c => c.id === id);
@@ -212,19 +284,34 @@ export function search(cards, query) {
   // Never redirect a Douyin build to WeChat or interpret an unknown migration code as engine advice.
   const migrate = query.match(/\bMIGRATE_[A-Z0-9_]+\b/gi) ?? [];
   if (migrate.some(code => !/^MIGRATE_(ENGINE_FEATURES|RES_UNSUPPORTED)$/i.test(code))) return [];
+  const checks = matchingChecks(cards, query);
+  if (checks.length) return checks;
+  let host = query;
+  if (/微信|\bwechat\b/i.test(query) && /抖音|字节小游戏|\bdouyin\b/i.test(query)) {
+    const targets = [
+      ...query.matchAll(
+        /(?:\b(?:to|for|into|target)\b|迁到|迁移到|改成|转到|导出到|(?<!不)要|转向|→|->)\s*(微信(?:小游戏)?|抖音|字节小游戏|wechat\b|douyin\b)/gi
+      )
+    ];
+    if (targets.length !== 1) return [];
+    host = targets[0][1];
+  }
   const product = [
-    ['ship-wechat-minigame', /微信小游戏|\bwechat\b/i],
+    ['ship-wechat-minigame', /微信(?:小游戏)?|\bwechat\b/i],
     ['douyin-export', /抖音|字节小游戏|\bdouyin\b/i],
     ['migrate-web', /\begret[- ]migrate\b|\begret\s*5\b|白鹭\s*5|旧项目迁移|迁移报告|\bMIGRATE_/i],
     ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
     ['rsdk-portable', /\brsdk\b|\begret runtime sdk\b|原生打包|原生宿主/i],
     ['wing-scene', /\bwing\b.*(?:scene|scope|按钮|切场景)|场景作用域|界面切换重复/i]
-  ].find(([, pattern]) => pattern.test(query));
+  ].find(([, pattern]) => pattern.test(host));
   if (product) {
     const card = cards.find(c => c.id === product[0]);
     return card ? [{ card, score: 1000, overlap: 0, exact: false }] : [];
   }
-  return rank(cards, query);
+  return rank(
+    cards.filter(card => !isPolish(card)),
+    query
+  );
 }
 
 /** Explicit game-type selection uses the same ranking in a checkout and in Wing. */
@@ -376,6 +463,8 @@ function usage(command) {
   return [
     'Usage:',
     `  ${command} <words | API name | ERROR_CODE | hint-id> [--area <area>] [--budget <tokens>]`,
+    `  ${command} --phase prototype|content|delivery [--genre <kind>] [words] [--budget <tokens>]`,
+    `  ${command} --case <game title or id>`,
     `  ${command} --card <id>`,
     `  ${command} --list [<area> | all]`,
     `  ${command} --full [--out <file>]`,
@@ -398,10 +487,19 @@ export function run(args, cards, options = {}) {
     card,
     area,
     filter,
+    phase,
+    genre,
+    title,
     out;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--area') {
+    if (arg === '--phase' || arg === '--genre' || arg === '--case') {
+      const value = args[++i];
+      if (!value || value.startsWith('--')) return { code: 2, text: usage(command) };
+      if (arg === '--phase') phase = value;
+      else if (arg === '--genre') genre = value;
+      else title = value;
+    } else if (arg === '--area') {
       filter = args[++i];
       if (!filter || !listAreas(guide).includes(filter)) return { code: 2, text: 'Choose a guide area from --list.\n' };
     } else if (arg === '--budget') {
@@ -419,6 +517,25 @@ export function run(args, cards, options = {}) {
     else if (arg === '--help' || arg === '-h') return { code: 0, text: usage(command) };
     else if (arg.startsWith('--')) return { code: 2, text: 'Unknown option ' + arg + '\n' + usage(command) };
     else words.push(arg);
+  }
+  if (title || phase || genre) {
+    if (mode !== 'search' || filter || out !== undefined) return { code: 2, text: usage(command) };
+    if (title) {
+      if (phase || genre || words.length) return { code: 2, text: usage(command) };
+      const entry = caseGuide(title, guide);
+      if (!entry) return { code: 1, text: 'No unique game title or id matches.\n' };
+      return estimateTokens(entry) <= budget
+        ? { code: 0, text: entry }
+        : { code: 1, text: 'The case exceeds the budget.\n' };
+    }
+    if (!phases.includes(phase) || (!genre && !words.length)) return { code: 2, text: usage(command) };
+    const selected = recommendPolish(cards, { genre, phase, query: words.join(' ') });
+    let text = '';
+    for (const card of selected) {
+      const next = text + (text ? '\n' : '') + render(card);
+      if (estimateTokens(next) <= budget) text = next;
+    }
+    return text ? { code: 0, text } : { code: 1, text: 'No matching check for this phase.\n' };
   }
   if (filter && mode !== 'search') return { code: 2, text: '--area applies to a search only.\n' };
   if (mode === 'list') {

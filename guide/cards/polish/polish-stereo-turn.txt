@@ -1,0 +1,22 @@
+---
+id: polish-stereo-turn
+title: Check which side a sound comes from after a turn
+applies: [world3d, play3d, web]
+phase: delivery
+genres: [action-3d, driving]
+triggers: ["镜头转向声音反了","声源左右颠倒","转动镜头音量突变","拉远镜头环境音不变","audio pans the wrong way","sound flips when turning","camera rotation changes volume","distant sounds stay loud"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: Wulin/test/spatial-audio.test.mjs, line: 13, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Check which side a sound comes from after a turn
+
+**Observed.** In Wulin, a half turn reverses the forge’s stereo position at the same gain. Moving the view farther away reduces the gain.
+
+**Design.** Choose the camera or avatar as the listener before placing sounds. Use its facing for stereo placement and its distance for loudness so turning alone cannot silence the source.
+
+**Replay.** Stand beside one steady sound. Rotate the listener half a turn without changing range, then move away. On headphones the sound should swap sides at comparable loudness and grow quieter only as range increases.
+
+**Limits.** This comparison assumes a clear path and a symmetric source. Mono playback needs another directional cue.

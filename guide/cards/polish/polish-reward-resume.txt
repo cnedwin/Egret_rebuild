@@ -1,0 +1,22 @@
+---
+id: polish-reward-resume
+title: Recover the same unclaimed reward after a failed write
+applies: [play, play3d, engine]
+phase: delivery
+genres: [rpg, tower-defence, survivors, management, match-cards]
+triggers: ["reward rerolls on resume","victory save retry","lost reward after closing","奖励重进变了","胜利存档失败","读档后丢奖励","存档失败重试"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/echoes-beneath-ice/tests/journey.test.ts, line: 71, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Recover the same unclaimed reward after a failed write
+
+**Observed.** In Echoes Beneath the Ice, two refused saves leave the victorious duel waiting. After the write succeeds, one victory cue fires and reloading restores the same three unclaimed forms.
+
+**Design.** Decide what the save between earning and claiming contains. Keep the encounter result, pending choices and claim status together so retrying cannot reroll the offer.
+
+**Replay.** Record the choices, refuse two writes and attempt another action. Expect no new fight or victory signal. Allow one write, retry again and reopen. Expect one victory and exactly the original unclaimed choices.
+
+**Limits.** This covers a local checkpoint. A server-owned reward also needs confirmation against the server record.

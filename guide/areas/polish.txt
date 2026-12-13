@@ -1,0 +1,46 @@
+# Replay a design decision
+
+Choose a genre and a phase with `--genre rhythm --phase prototype`, or search for a specific problem. Adapt the replay to your game. Skip mechanics it does not use.
+
+- [polish-trail-palette](../cards/polish/polish-trail-palette.txt) · play3d world3d · Make the route readable without arrows.
+- [polish-night-glow](../cards/polish/polish-night-glow.txt) · world3d play3d · Keep silhouettes clear beside bright lights.
+- [polish-finale-camera](../cards/polish/polish-finale-camera.txt) · play3d world3d · Show the decisive motion before the wide reveal.
+- [polish-foot-plant](../cards/polish/polish-foot-plant.txt) · play3d world3d · Keep the planted foot on the ground mark.
+- [polish-loop-seam](../cards/polish/polish-loop-seam.txt) · world3d play3d · Remove the hitch where a motion loop repeats.
+- [polish-shadow-motion](../cards/polish/polish-shadow-motion.txt) · play engine · Let a moving light drive the shadows.
+- [polish-color-signals](../cards/polish/polish-color-signals.txt) · play engine · Give each color and each state a separate mark.
+- [polish-music-duck](../cards/polish/polish-music-duck.txt) · play play3d · Make space for a brief cue in the score.
+- [polish-stereo-turn](../cards/polish/polish-stereo-turn.txt) · world3d play3d web · Check which side a sound comes from after a turn.
+- [polish-font-coverage](../cards/polish/polish-font-coverage.txt) · engine web · Catch missing characters before shipping a font subset.
+- [polish-counter-type](../cards/polish/polish-counter-type.txt) · play engine · Hold the caption still while the number changes.
+- [polish-touch-switch](../cards/polish/polish-touch-switch.txt) · play3d play web · Keep touch controls available beside an idle gamepad.
+- [polish-nameplates](../cards/polish/polish-nameplates.txt) · play3d world3d engine · Keep the selected nameplate clear of touch controls.
+- [polish-dialogue-skip](../cards/polish/polish-dialogue-skip.txt) · engine web · Stop fast forward at the first unread line.
+- [polish-tutorial-detour](../cards/polish/polish-tutorial-detour.txt) · play engine · Keep the lesson useful after an unexpected move.
+- [polish-score-order](../cards/polish/polish-score-order.txt) · play engine · Show which scoring step makes order matter.
+- [polish-hint-after-undo](../cards/polish/polish-hint-after-undo.txt) · play engine · Offer one useful move from the current puzzle.
+- [polish-rival-lanes](../cards/polish/polish-rival-lanes.txt) · play3d world3d · Let racing rivals react to the road they share.
+- [polish-boss-transition](../cards/polish/polish-boss-transition.txt) · play engine · Give the player a fair first move in the next boss phase.
+- [polish-evolution-order](../cards/polish/polish-evolution-order.txt) · play engine · Make an upgrade recipe work in either discovery order.
+- [polish-protected-loot](../cards/polish/polish-protected-loot.txt) · play3d engine · Give a failed expedition one deliberate choice to carry forward.
+- [polish-discovery-album](../cards/polish/polish-discovery-album.txt) · world3d engine · Give the next journey a different discovery.
+- [polish-replay-objective](../cards/polish/polish-replay-objective.txt) · engine web · Give a familiar level a second solution to master.
+- [polish-opening-upkeep](../cards/polish/polish-opening-upkeep.txt) · engine world3d · Check whether a small faction can afford its starting roster.
+- [polish-market-reserve](../cards/polish/polish-market-reserve.txt) · play engine · Keep automatic trade from consuming the next promotion.
+- [polish-counter-window](../cards/polish/polish-counter-window.txt) · engine world3d · Give a successful dodge a tactical follow-up.
+- [polish-rival-evidence](../cards/polish/polish-rival-evidence.txt) · play engine · Give the strongest rival explanation a fair disproof.
+- [polish-puzzle-jam](../cards/polish/polish-puzzle-jam.txt) · engine web · Distinguish a crowded puzzle from a lost one.
+- [polish-quick-tap](../cards/polish/polish-quick-tap.txt) · play play3d engine · Keep a quick tap between rule updates.
+- [polish-modal-stick](../cards/polish/polish-modal-stick.txt) · play play3d engine · Track a held thumb while a choice stops movement.
+- [polish-clipped-press](../cards/polish/polish-clipped-press.txt) · play play3d engine web · Cancel a press when its row scrolls out of reach.
+- [polish-reward-resume](../cards/polish/polish-reward-resume.txt) · play play3d engine · Recover the same unclaimed reward after a failed write.
+- [polish-save-salvage](../cards/polish/polish-save-salvage.txt) · play play3d engine · Recover earned progress from a damaged run.
+- [polish-old-course](../cards/polish/polish-old-course.txt) · play play3d engine world3d · Resume the route the player actually started.
+- [polish-late-claim](../cards/polish/polish-late-claim.txt) · play play3d engine · Keep a late reward callback on its original receipt.
+- [polish-boss-offer](../cards/polish/polish-boss-offer.txt) · play play3d engine web · Let a boss leave while an upgrade opens.
+- [polish-flight-save](../cards/polish/polish-flight-save.txt) · play play3d engine world3d · Save a wave while a projectile is in flight.
+- [polish-page-return](../cards/polish/polish-page-return.txt) · play play3d web · Keep a cached page playable on return.
+- [polish-shared-buffer](../cards/polish/polish-shared-buffer.txt) · play3d world3d web · Wait for rendering to stop before releasing shared data.
+- [polish-build-slices](../cards/polish/polish-build-slices.txt) · play play3d engine web world3d · Give the loading screen time to respond during scene assembly.
+- [polish-range-fallback](../cards/polish/polish-range-fallback.txt) · play play3d engine web world3d · Bound extra downloads when a host ignores byte ranges.
+- [polish-bundle-paths](../cards/polish/polish-bundle-paths.txt) · play play3d web world3d · Check asset and worker paths from the packaged game.

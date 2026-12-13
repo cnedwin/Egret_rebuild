@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Replay game design decisions with the Egret guide",
+    "body": "Select a pair of checks by genre and development phase or find a specific problem in English or Chinese. Look up a Wing template or game by title for links to the exact files used."
+  },
+  "zh": {
+    "title": "用白鹭指南复测游戏设计",
+    "body": "按玩法类型和开发阶段选取最多两项检查，也可用中英文描述具体问题。按作品名查找 Wing 模板或案例游戏，定位到固定版本的源码。"
+  }
+}

@@ -1,0 +1,22 @@
+---
+id: polish-boss-offer
+title: Let a boss leave while an upgrade opens
+applies: [play, play3d, engine, web]
+phase: content
+genres: [survivors, tower-defence]
+triggers: ["upgrade freezes after boss","boss death opens menu","boss and level up together","首领退场卡住","击败首领同时升级","升级选择后无法继续","首领和升级同时发生"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/test/accept.mjs, line: 183, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Let a boss leave while an upgrade opens
+
+**Observed.** In Night Wardens, fast-forwarding past a boss skipped construction of its walking animation. The acceptance route waits for the live boss, keeps another enemy alive and triggers an upgrade as the boss falls.
+
+**Design.** Plan a test that reaches the overlap through the running view. Keep the boss cleanup and choice menu independent so closing the choice can resume the surviving enemies.
+
+**Replay.** Compare a normal boss exit with one just below the upgrade threshold. Let the boss appear, then trigger the exit and upgrade together. Expect the boss gone, one choice and advancing world time after selection.
+
+**Limits.** This case assumes combat continues after the boss. A final victory screen needs its own explicit priority.

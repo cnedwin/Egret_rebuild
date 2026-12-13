@@ -1,0 +1,22 @@
+---
+id: polish-foot-plant
+title: Keep the planted foot on the ground mark
+applies: [play3d, world3d]
+phase: prototype
+genres: [action-3d, rpg]
+triggers: ["走路脚底打滑","跑步像在滑冰","步幅跟不上速度","角色滑步怎么修","feet slide while walking","running looks like skating","stride does not match speed","foot drifts during contact","脚底打滑"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: OneScroll/test/travel-motion.test.mjs, line: 71, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep the planted foot on the ground mark
+
+**Observed.** In Huizhou in Ink, the walk and run test adds the traveler’s forward travel to the planted foot’s local displacement to measure drift along the lane.
+
+**Design.** Mark heel contact and toe release before tuning a walk cycle. Match the planted foot’s backward travel to the distance the body advances so the leg stays grounded as speed changes.
+
+**Replay.** Walk slowly over a marked floor, then run over it. Freeze on contact and again just before lift. In each pair the supporting foot should remain on the same mark while the body moves ahead.
+
+**Limits.** On a moving platform, measure against its surface. Intentional sliding needs a different expectation.

@@ -1,0 +1,22 @@
+---
+id: polish-dialogue-skip
+title: Stop fast forward at the first unread line
+applies: [engine, web]
+phase: delivery
+genres: [deduction, story-sim, rpg]
+triggers: ["快进跳过新剧情","已读跳过漏掉新台词","对话快进停不下来","新配音被跳过","skip read text skips new lines","fast forward misses dialogue","unread voice line skipped","story skip will not stop"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/test/story-reader.test.mjs, line: 118, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Stop fast forward at the first unread line
+
+**Observed.** In Love Elective, fast forward passes a familiar line, stops on the next unread line and starts its voice once. The reader waits for fresh input.
+
+**Design.** Before adding fast forward, separate text read on a previous visit from the line now appearing. Give revised lines a new identity so returning players can find changed content.
+
+**Replay.** Mark the first of two lines as read. Fast forward through it and keep waiting. The second line should stay visible until confirmation, with its voice starting once. Edit the first line and verify that fast forward now stops there.
+
+**Limits.** This applies to skipping previously read dialogue. Offer a separate, explicit choice if players may skip an entire scene.

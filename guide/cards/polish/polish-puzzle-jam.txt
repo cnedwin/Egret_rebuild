@@ -1,0 +1,22 @@
+---
+id: polish-puzzle-jam
+title: Distinguish a crowded puzzle from a lost one
+applies: [engine, web]
+phase: delivery
+genres: [physics-puzzle, match-cards]
+triggers: ["puzzle ends while a move is resolving","full tray causes an early loss","puzzle gets stuck without ending","还在合并就判失败","槽位一满就输","死局不结束"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/test/unpaint.test.mjs, line: 89, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Distinguish a crowded puzzle from a lost one
+
+**Observed.** In Sand Scroll, a full belt of different buckets jams when none can collect the available sand. Three matching buckets can merge and free two spaces.
+
+**Design.** List the automatic changes that can reopen a space before defining defeat. Resolve the last placement and its merges before deciding whether the player has run out of options.
+
+**Replay.** Fill the final space once with a third matching bucket and once with a distinct bucket that cannot collect any sand. The first position should free two spaces. The second should end after the belt has no way to advance.
+
+**Limits.** This local check covers immediate jams. A position with legal moves may still be impossible to finish.

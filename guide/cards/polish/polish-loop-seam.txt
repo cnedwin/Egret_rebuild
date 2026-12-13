@@ -1,0 +1,22 @@
+---
+id: polish-loop-seam
+title: Remove the hitch where a motion loop repeats
+applies: [world3d, play3d]
+phase: content
+genres: [action-3d, driving, rpg]
+triggers: ["待机动画接缝","循环动作抖一下","动画首尾跳帧","跑步循环突然抽动","idle animation pops","walk cycle skips a frame","animation loop seam","jerk when the clip repeats","动画接缝"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/test/locomotion-blend.test.mjs, line: 89, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Remove the hitch where a motion loop repeats
+
+**Observed.** In Imperial Arena, the gait test compares adjacent leg poses around the loop boundary to catch a jump moved one frame earlier by smoothing.
+
+**Design.** Choose matching start and end poses before blending. Reserve a short region around the join for correction so the stride in the middle keeps its character.
+
+**Replay.** Loop the original and revised clip from several starting offsets. Step through both sides of the join. The visible jump should shrink without a new spike nearby, and a middle pose should match the original.
+
+**Limits.** A one-shot gesture can end in a different pose. Check its transition into the next action separately.

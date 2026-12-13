@@ -1,0 +1,22 @@
+---
+id: polish-shared-buffer
+title: Wait for rendering to stop before releasing shared data
+applies: [play3d, world3d, web]
+phase: delivery
+genres: [action-3d, driving, rpg]
+triggers: ["shared mesh buffer released early","scene memory after restart","close during render","重启后内存上涨","网格共享缓冲区","渲染未结束就释放"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/test/prepare-station.test.mjs, line: 57, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Wait for rendering to stop before releasing shared data
+
+**Observed.** In Operation Cutoff, a shutdown test visits the same mesh twice. Its arrays remain readable until Play finishes closing and unrelated storage survives.
+
+**Design.** List which data belongs to the departing scene and which belongs to a shared cache. Track ownership by backing store and wait for the last reader before releasing anything.
+
+**Replay.** Share a buffer between two mesh references, keep an unrelated buffer alive and delay shutdown. Check both readers before close finishes. After close, expect one retirement for the owned buffer and unchanged data in the unrelated one.
+
+**Limits.** Leave engine-owned buffers to their owner. Logical release counts cannot establish physical memory recovery or graphics driver behavior.

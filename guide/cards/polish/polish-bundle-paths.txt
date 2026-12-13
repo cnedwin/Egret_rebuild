@@ -1,0 +1,22 @@
+---
+id: polish-bundle-paths
+title: Check asset and worker paths from the packaged game
+applies: [play, play3d, web, world3d]
+phase: delivery
+genres: [action-3d, driving, tower-defence]
+triggers: ["worker missing after bundling","subfolder deployment fails","assets load only in development","打包后找不到资源","子目录部署白屏","打包后工作线程加载失败"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/test/bundle.test.mjs, line: 38, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Check asset and worker paths from the packaged game
+
+**Observed.** In Imperial Arena, the bundle test compares the resolved addresses of character art, motion data, a material and a separate sky worker with their original module locations under a nested game path.
+
+**Design.** List resources resolved relative to source modules before choosing the bundle layout. Keep a test for each path base because moving a script can silently move its asset requests.
+
+**Replay.** Serve the packaged game under a non-root folder with an empty cache. Reach the first scene that uses each asset and worker. Compare requested paths with the package inventory and verify each response actually loads and runs.
+
+**Limits.** Address comparisons alone cannot confirm deployed files, response types or a browser’s permission to run workers.

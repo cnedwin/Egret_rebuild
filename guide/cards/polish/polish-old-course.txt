@@ -1,0 +1,22 @@
+---
+id: polish-old-course
+title: Resume the route the player actually started
+applies: [play, play3d, engine, world3d]
+phase: content
+genres: [driving, side-scroller]
+triggers: ["checkpoint moved after update","race resumes on wrong route","course layout changed","更新后检查点错位","续赛路线变了","读档障碍物重生"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/kitewake/tests/save.test.ts, line: 34, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Resume the route the player actually started
+
+**Observed.** In Kitewake, a resumed race retains its original gates, next checkpoint and broken barriers. A fresh race uses the current course layout.
+
+**Design.** Decide before editing content whether to keep an active route or migrate it. Save enough layout information to interpret progress against the original course.
+
+**Replay.** Save after breaking a barrier, move the next gate in the new content and resume. Cross the original gate once. Verify the counter advances once and the barrier stays broken. Start fresh and check the new gate location.
+
+**Limits.** If the original route can no longer run, define a safe restart point and tell players what progress carries over.

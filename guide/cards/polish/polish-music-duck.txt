@@ -1,0 +1,22 @@
+---
+id: polish-music-duck
+title: Make space for a brief cue in the score
+applies: [play, play3d]
+phase: content
+genres: [rhythm, side-scroller, rpg, story-sim, survivors]
+triggers: ["背景音乐盖住提示音","音效被配乐淹没","放完技能音乐一直很小","音乐压低后不恢复","music masks the sound effect","music stays quiet after a cue","sound effects buried in music","music ducking never recovers"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/thousand-doors/tests/soundscape.test.ts, line: 49, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Make space for a brief cue in the score
+
+**Observed.** In A Thousand Doors, a salvo briefly lowers the intensity of the boss music. The test checks the dip and the return to the previous level.
+
+**Design.** List the few cues that must stand out over a busy score. Give each a short dip in the accompaniment and a return to the current passage’s intensity so the music keeps its shape.
+
+**Replay.** Listen to the same passage alone, with one cue, then with two close together. Each cue should be distinct, the music should stay beneath the second cue and the original balance should return afterward.
+
+**Limits.** An intensity value cannot prove audibility. Listen on the intended speakers and keep essential cues visible when muted.

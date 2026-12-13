@@ -1,0 +1,22 @@
+---
+id: polish-page-return
+title: Keep a cached page playable on return
+applies: [play, play3d, web]
+phase: delivery
+genres: [rhythm, side-scroller, story-sim, tabletop, physics-puzzle, management]
+triggers: ["back button returns frozen game","page cache restore","hidden tab disposes game","浏览器后退黑屏","页面缓存恢复","切后台销毁场景"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/test/prepare-station.test.mjs, line: 41, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep a cached page playable on return
+
+**Observed.** In Operation Cutoff, hiding the page or entering the browser’s back and forward cache leaves the running instance intact. A final exit cancels work and closes Play once.
+
+**Design.** Distinguish temporary suspension from final teardown. A cached document may return with its original game, so reserve irreversible cleanup for a confirmed exit.
+
+**Replay.** Hide and show the page, then navigate away and return through a confirmed cache restore. Verify one playable instance responds. In a controlled test, signal final exit twice and count one cancellation followed by one close.
+
+**Limits.** Simulated page events check ordering. Confirm actual cache use in the target browser and test a cold reload separately.

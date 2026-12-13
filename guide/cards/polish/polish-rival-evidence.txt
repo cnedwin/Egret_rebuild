@@ -1,0 +1,22 @@
+---
+id: polish-rival-evidence
+title: Give the strongest rival explanation a fair disproof
+applies: [play, engine]
+phase: content
+genres: [deduction, story-sim]
+triggers: ["two suspects fit the evidence","deduction feels like guessing","clues cannot rule out another answer","两个嫌疑人都说得通","推理只能靠猜","线索排除不了另一个答案"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/test/cases.test.mjs, line: 20, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give the strongest rival explanation a fair disproof
+
+**Observed.** In The Inquest Scrolls, removing a fact that rules out a rival causes the case audit to fail. A word fitting two dossier blanks also fails the check.
+
+**Design.** Write the strongest alternative explanation beside the intended answer before drafting dialogue. Give the player a reachable observation that contradicts the alternative, then check which other deductions depend on it.
+
+**Replay.** Solve with the observation available and again with it hidden. The rival should remain plausible only in the second version. Restore the clue and ask a reader to name the contradiction in their own words.
+
+**Limits.** For an intentionally open ending, define which facts must hold under every accepted interpretation.

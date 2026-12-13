@@ -1,0 +1,22 @@
+---
+id: polish-save-salvage
+title: Recover earned progress from a damaged run
+applies: [play, play3d, engine]
+phase: delivery
+genres: [survivors, physics-puzzle, rpg, tactics-strategy]
+triggers: ["bad run erased profile","unknown upgrade on load","recover earned currency","坏档保留进度","读档道具不存在","单局异常清空账号"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/inkfeather-seven/tests/settlement.test.ts, line: 57, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Recover earned progress from a damaged run
+
+**Observed.** In Inkfeather Seven, an unknown upgrade in the current hand invalidates that run while a previously settled profile and its receipts survive.
+
+**Design.** Draw the boundary between a disposable run and earned progress. Validate each independently before replacing live state and retain the original save for recovery.
+
+**Replay.** Finish one run and start another. Reload a valid copy, then a copy with one unknown upgrade. Only the damaged run should become unavailable. Compare currency, prior receipts and unlocks with the valid copy.
+
+**Limits.** Preserve only independently valid records. If the profile itself fails validation, offer recovery without silently accepting its balances.

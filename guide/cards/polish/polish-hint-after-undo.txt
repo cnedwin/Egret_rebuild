@@ -1,0 +1,22 @@
+---
+id: polish-hint-after-undo
+title: Offer one useful move from the current puzzle
+applies: [play, engine]
+phase: content
+genres: [physics-puzzle]
+triggers: ["hint follows the original solution","hint after undo is wrong","puzzle hint makes no progress","提示只会照着标准答案走","撤销后提示错了","跟着提示还是解不开"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/tidelight/tests/hints.test.ts, line: 123, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Offer one useful move from the current puzzle
+
+**Observed.** In Tidelight, a player can put a mirror back in the tray on level 30. Acting on each new hint still brings the current board one move closer to a solution.
+
+**Design.** Choose a detour and an undo before writing hints. Solve from the resulting positions and reveal just one reachable step, leaving the move to the player.
+
+**Replay.** Take the detour, ask for a hint and undo the detour. Ask again. On a small board, independently measure the fewest moves remaining. Viewing each hint costs zero moves, and following it reduces the remaining distance by one.
+
+**Limits.** Shortest distance is useful when moves have equal cost. A puzzle scored by energy may reward a longer route.

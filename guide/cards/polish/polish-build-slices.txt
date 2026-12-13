@@ -1,0 +1,22 @@
+---
+id: polish-build-slices
+title: Give the loading screen time to respond during scene assembly
+applies: [play, play3d, engine, web, world3d]
+phase: prototype
+genres: [action-3d, driving, management, tactics-strategy, rpg, tower-defence]
+triggers: ["loading bar freezes during build","slow scene assembly","progress stops after download","下载完卡在加载页","场景组装卡顿","进度条不动"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/test/prepare-station.test.mjs, line: 6, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give the loading screen time to respond during scene assembly
+
+**Observed.** In Operation Cutoff, station assembly groups cheap steps and yields after expensive work. The test records when progress is reported and when the host can present a frame.
+
+**Design.** Identify the longest work after download. Divide scene construction into resumable steps and set a time budget so loading input and progress can run between groups.
+
+**Replay.** Use the same scene with many small steps and one expensive step. Compare the longest gap between presented frames, time to first action and total load time. Verify a cancel during a yield stops the next group.
+
+**Limits.** A clock fixture checks scheduling only. Measure actual stalls on the target device and split any individual step that exceeds the budget.

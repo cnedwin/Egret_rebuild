@@ -1,0 +1,22 @@
+---
+id: polish-touch-switch
+title: Keep touch controls available beside an idle gamepad
+applies: [play3d, play, web]
+phase: delivery
+genres: [action-3d, driving, rpg]
+triggers: ["连接手柄后触屏按钮消失","手柄闲置抢走操作","触摸和手柄切换异常","触屏布局来回跳","touch buttons vanish when gamepad connects","idle controller takes over","touch layout keeps switching","touch controls after gamepad use","手柄连接后触屏按钮消失"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/kitewake/src/touch-driving.ts, line: 15, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep touch controls available beside an idle gamepad
+
+**Observed.** In Kitewake, connecting a controller leaves the touch layout available. New driving input can take over when no touch is held, and touching the screen restores touch mode.
+
+**Design.** Define which deliberate input changes the control layout before drawing device hints. Keep an active touch target in place through the press so an idle controller cannot remove it under a finger.
+
+**Replay.** Pair an idle controller, hold a touch control and move the stick. The held target should stay put. Release both, use the controller, then tap again. Each deliberate change should switch the prompts once.
+
+**Limits.** This assumes one player can switch devices. Shared screens need separate ownership for each player.

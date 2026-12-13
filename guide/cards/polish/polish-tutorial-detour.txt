@@ -1,0 +1,22 @@
+---
+id: polish-tutorial-detour
+title: Keep the lesson useful after an unexpected move
+applies: [play, engine]
+phase: prototype
+genres: [match-cards, physics-puzzle, tabletop, tactics-strategy]
+triggers: ["tutorial points to a card I cannot afford","first move breaks the tutorial","tutorial forces the wrong swap","新手引导指向打不起的牌","第一步走错教学就卡住","换珠后引导还是原来那格"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/five-lanterns/tests/tutorial.test.ts, line: 34, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep the lesson useful after an unexpected move
+
+**Observed.** In Lanterns of the Five, a different opening swap still leads to a playable card or another legal swap. The guide checks the actual energy cost.
+
+**Design.** Write the lesson as a goal such as earning enough energy to play one card. List the legal ways to reach it so the player can experiment without losing the lesson.
+
+**Replay.** Repeat one opening board with each legal first swap. Follow the next suggestion. Every indicated swap must match, and every suggested card must be payable from the current hand and balance.
+
+**Limits.** A legal move can still be hard to understand. Ask a new player what the first swap made possible.

@@ -1,0 +1,22 @@
+---
+id: polish-protected-loot
+title: Give a failed expedition one deliberate choice to carry forward
+applies: [play3d, engine]
+phase: delivery
+genres: [action-3d, rpg]
+triggers: ["a failed run loses everything","insurance keeps the wrong item","nothing carries into the next expedition","撤离失败什么都没了","保险格保错物品","下一局没带回选中的东西"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/last-fogbell/tests/insurance.test.ts, line: 83, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give a failed expedition one deliberate choice to carry forward
+
+**Observed.** In The Last Fogbell, the player can protect one item before a defeat. The next expedition starts at full health with an empty bag and the protected item in the warehouse.
+
+**Design.** Decide what the player is willing to risk before designing the loot table. Give them a small protected space and a reason to choose between two useful finds.
+
+**Replay.** Collect two distinct items that each fit the protected slot. Protect one and lose the run, then repeat with the other protected. In each case only the chosen item should reach the warehouse, and the next bag should start empty.
+
+**Limits.** A protected slot changes the cost of failure. Check whether players still have a reason to leave early with ordinary loot.

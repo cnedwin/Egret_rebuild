@@ -1,0 +1,22 @@
+---
+id: polish-shadow-motion
+title: Let a moving light drive the shadows
+applies: [play, engine]
+phase: content
+genres: [side-scroller, physics-puzzle]
+triggers: ["灯摆了影子没动","光影动画不同步","投影晃动太乱","减弱摇晃后没有提示","shadow moves out of sync","light swings but shadows stay still","shadows wobble independently","reduced motion loses the cue"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/stitch-of-light/src/lamp-motion.ts, line: 3, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Let a moving light drive the shadows
+
+**Observed.** In A Stitch of Light, a single pendulum drives the lamp, light mask and projected figures. Reduced motion keeps an extended shadow at a fixed angle.
+
+**Design.** Sketch the light, object and shadow at rest and peak tilt. Drive all three from one swing to prevent drift. Choose a still pose that carries the same information.
+
+**Replay.** Trigger one gust twice. In normal mode check that light and shadow reverse together at each peak. In reduced motion the shadow should change shape once, remain still and signal the same event.
+
+**Limits.** This staging fits stylized shadows tied to a single light. Multiple moving sources need their own projection checks.

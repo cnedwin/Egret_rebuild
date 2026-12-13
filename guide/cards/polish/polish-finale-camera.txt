@@ -1,0 +1,22 @@
+---
+id: polish-finale-camera
+title: Show the decisive motion before the wide reveal
+applies: [play3d, world3d]
+phase: prototype
+genres: [action-3d, driving]
+triggers: ["结算挡住演出","首领倒下镜头切太快","胜利镜头拉远太早","结尾看不清发生了什么","results cover the finale","camera pulls back too soon","missed the final animation","victory shot feels rushed"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/cloudlight-watch/tests/combat-camera.test.ts, line: 63, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Show the decisive motion before the wide reveal
+
+**Observed.** In Cloudlight Watch, the camera stays close through the whale’s roll, then pulls back on the same bearing and holds the view of the lit coast.
+
+**Design.** Sketch two frames before building the finale. Show the action finishing in the first and its consequence in the second. Keep a landmark on the same side so the player can connect them.
+
+**Replay.** Record the final action and step through the last close view, first wide view and results panel. The motion finishes in frame and the changed landmark is visible before the panel covers it.
+
+**Limits.** For a game that stays under player control, keep the live camera and make the change visible from there.

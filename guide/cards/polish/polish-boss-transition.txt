@@ -1,0 +1,22 @@
+---
+id: polish-boss-transition
+title: Give the player a fair first move in the next boss phase
+applies: [play, engine]
+phase: content
+genres: [action-3d, rpg, side-scroller, survivors]
+triggers: ["boss skips the second phase","old attack hits during a phase change","second phase starts with unavoidable damage","首领直接跳过第二阶段","转阶段还会被上一招打中","首领换阶段就躲不开"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/stitch-of-light/tests/bosses-drum.test.ts, line: 17, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Give the player a fair first move in the next boss phase
+
+**Observed.** In A Stitch of Light, the drum boss stops at half health even after a huge hit. Old projectiles clear and the next attack begins its windup after 57 frames.
+
+**Design.** Decide whether every phase must play. For a required transition, specify which hazards end and when both sides can act again so the player has time to learn the new pattern.
+
+**Replay.** Cross the threshold once by a single point and once with an oversized hit while a hazard is active. Check for one transition, the same starting health, cleared hazards and a full warning before the next strike.
+
+**Limits.** For games that reward skipping a phase through a powerful build, preserve the shortcut and test it explicitly.

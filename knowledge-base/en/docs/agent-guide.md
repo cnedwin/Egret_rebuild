@@ -105,6 +105,21 @@ No file holds everything, because a developer pays for every token an agent read
 
 A card's front matter records what the checks need: `id`, `title`, `applies`, `triggers` (engine names, error codes, hint ids and symptoms in plain words), `local` (names that belong to a game, not the engine), `evidence` (repository, path, line, commit and the engine pin of the game at that commit), `engine` (the engine commit the card was checked against) and, when it applies, `stale` (what changed since the lesson was learnt). A stale card is printed with its warning, not withheld.
 
+## Replay a design decision
+
+Use one check while making a decision, then repeat the same action on the changed build. For example, release a tap before the next rule update. Count the starts of the action over two updates. A tap should start it once. Holding to steer needs a continuous value instead.
+
+```sh
+node tools/egret-guide.mjs --phase prototype --genre rhythm --budget 800
+node tools/egret-guide.mjs --phase content --genre physics-puzzle "hint after undo is wrong"
+node tools/egret-guide.mjs --area polish "手柄连接后触屏按钮消失"
+node tools/egret-guide.mjs --case Tidelight
+```
+
+The [42 checks](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/areas/polish.txt) separate an observation from a design choice, a replay and its limits. Select up to two by recipe and phase. Use `prototype` for the first action, `content` as variations arrive and `delivery` for release checks. An applicable symptom takes priority. Skip a check if its mechanic is absent. Record the build, input, expected change and observed result. Leave an unplayed check open.
+
+In a game copy, start the same command with `node vendor/egret.mjs guide`. The local [catalog](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cases.json) finds 12 Wing templates and 26 example games by complete English or Chinese title or id. Only opening a source link needs a network connection. A pinned example documents one decision. Verify it with the target build and check asset rights before reuse.
+
 ## The loop
 
 ```text

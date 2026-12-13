@@ -1,0 +1,1129 @@
+{
+  "schemaVersion": 1,
+  "projects": [
+    {
+      "id": "cloudlight-watch",
+      "title": "云灯守望",
+      "en": "Cloudlight Watch",
+      "kind": "3d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/cloudlight-watch/src/main.ts"
+        },
+        {
+          "label": "Rule tests for tower placement and construction costs",
+          "path": "Wing/games/cloudlight-watch/tests/construction.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/cloudlight-watch/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-tower-defence.txt"
+        }
+      ]
+    },
+    {
+      "id": "echoes-beneath-ice",
+      "title": "冰下还声",
+      "en": "Echoes Beneath the Ice",
+      "kind": "3d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/echoes-beneath-ice/src/main.ts"
+        },
+        {
+          "label": "Rule tests for guarding and dodge timing",
+          "path": "Wing/games/echoes-beneath-ice/tests/defense.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/echoes-beneath-ice/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-action-3d.txt"
+        }
+      ]
+    },
+    {
+      "id": "five-lanterns",
+      "title": "五行照夜",
+      "en": "Lanterns of the Five",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/five-lanterns/src/main.ts"
+        },
+        {
+          "label": "Rule tests for tile swaps and matching",
+          "path": "Wing/games/five-lanterns/tests/board.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/five-lanterns/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-match-cards.txt"
+        }
+      ]
+    },
+    {
+      "id": "fogharbor-lamplighter",
+      "title": "雾港借火人",
+      "en": "Fogharbor Lamplighter",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/fogharbor-lamplighter/src/main.ts"
+        },
+        {
+          "label": "Rule tests for upgrade selection and recovery",
+          "path": "Wing/games/fogharbor-lamplighter/tests/draft-interaction.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/fogharbor-lamplighter/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-survivors.txt"
+        }
+      ]
+    },
+    {
+      "id": "inkfeather-seven",
+      "title": "墨羽七斩",
+      "en": "Inkfeather Seven",
+      "kind": "3d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/inkfeather-seven/src/main.ts"
+        },
+        {
+          "label": "Rule tests for attack warnings and damage numbers",
+          "path": "Wing/games/inkfeather-seven/tests/battle-readability.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/inkfeather-seven/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-survivors.txt"
+        }
+      ]
+    },
+    {
+      "id": "kitewake",
+      "title": "霞渡放鸢",
+      "en": "Kitewake",
+      "kind": "3d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/kitewake/src/main.ts"
+        },
+        {
+          "label": "Rule tests for braking, grip and collisions",
+          "path": "Wing/games/kitewake/tests/driving.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/kitewake/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-driving.txt"
+        }
+      ]
+    },
+    {
+      "id": "lamplit-verse",
+      "title": "灯痕诗社",
+      "en": "Lamplit Verse",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/lamplit-verse/src/main.ts"
+        },
+        {
+          "label": "Rule tests for card scoring and seal order",
+          "path": "Wing/games/lamplit-verse/tests/scoring.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/lamplit-verse/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-tabletop.txt"
+        }
+      ]
+    },
+    {
+      "id": "lantern-bay-market",
+      "title": "灯湾夜市",
+      "en": "Lantern Bay Market",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/lantern-bay-market/src/main.ts"
+        },
+        {
+          "label": "Rule tests for offline earnings",
+          "path": "Wing/games/lantern-bay-market/tests/offline.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/lantern-bay-market/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-management.txt"
+        }
+      ]
+    },
+    {
+      "id": "last-fogbell",
+      "title": "雾钟末班",
+      "en": "The Last Fogbell",
+      "kind": "3d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/last-fogbell/src/main.ts"
+        },
+        {
+          "label": "Rule tests for extraction and item settlement",
+          "path": "Wing/games/last-fogbell/tests/settlement.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/last-fogbell/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-action-3d.txt"
+        }
+      ]
+    },
+    {
+      "id": "stitch-of-light",
+      "title": "一灯缀夜",
+      "en": "A Stitch of Light",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/stitch-of-light/src/main.ts"
+        },
+        {
+          "label": "Rule tests for checkpoints and level revisions",
+          "path": "Wing/games/stitch-of-light/tests/checkpoint.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/stitch-of-light/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-side-scroller.txt"
+        }
+      ]
+    },
+    {
+      "id": "thousand-doors",
+      "title": "一响千门",
+      "en": "A Thousand Doors",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/thousand-doors/src/main.ts"
+        },
+        {
+          "label": "Rule tests for level balance and simulated runs",
+          "path": "Wing/games/thousand-doors/tests/balance.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/thousand-doors/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-physics-puzzle.txt"
+        }
+      ]
+    },
+    {
+      "id": "tidelight",
+      "title": "潮光显影",
+      "en": "Tidelight",
+      "kind": "2d",
+      "repo": "cnedwin/Egret_rebuild",
+      "commit": "1c41ce58eeb4d1c4c590109fa42fc23d307b05bb",
+      "files": [
+        {
+          "label": "Game entry point",
+          "path": "Wing/games/tidelight/src/main.ts"
+        },
+        {
+          "label": "Rule tests for hints and undo",
+          "path": "Wing/games/tidelight/tests/hints.test.ts"
+        },
+        {
+          "label": "Template guide in Chinese",
+          "path": "Wing/games/tidelight/GUIDE.zh-CN.md"
+        },
+        {
+          "label": "Genre recipe",
+          "path": "guide/cards/genre/genre-physics-puzzle.txt"
+        }
+      ]
+    },
+    {
+      "id": "Shanhai",
+      "title": "山海·夺天",
+      "en": "Shanhai — The Stolen Heavens",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Reward tests after an interrupted write",
+          "path": "Shanhai/test/conquest.test.mjs",
+          "line": 105
+        },
+        {
+          "label": "Scene resource ownership and disposal",
+          "path": "Shanhai/src/environment.mjs",
+          "line": 274
+        },
+        {
+          "label": "Hero selection and separate campaigns",
+          "path": "Shanhai/src/origins.mjs"
+        },
+        {
+          "label": "Wing and tail animation",
+          "path": "Shanhai/src/actors/flight.mjs"
+        },
+        {
+          "label": "Terrain and lighting across ten realms",
+          "path": "Shanhai/src/environment.mjs"
+        },
+        {
+          "label": "Starfall and dragon breath",
+          "path": "Shanhai/src/actors/signals.mjs"
+        },
+        {
+          "label": "Bestiary and Realm Marks",
+          "path": "Shanhai/src/ui/conquest.mjs"
+        }
+      ]
+    },
+    {
+      "id": "FPS",
+      "title": "断流行动",
+      "en": "Operation Cutoff",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Station preparation and buffer cleanup",
+          "path": "FPS/src/prepare-station.mjs",
+          "line": 53
+        },
+        {
+          "label": "Cascaded shadows and tiled lights",
+          "path": "FPS/src/view.mjs"
+        },
+        {
+          "label": "Skinned soldiers and ragdolls",
+          "path": "FPS/src/soldier.mjs"
+        },
+        {
+          "label": "Wet ground and post-processing",
+          "path": "FPS/src/view.mjs"
+        },
+        {
+          "label": "Physics, navigation and a character motor",
+          "path": "FPS/src/sim.mjs"
+        },
+        {
+          "label": "WebGL2 and WebGPU",
+          "path": "FPS/src/main.mjs"
+        }
+      ]
+    },
+    {
+      "id": "SnowTemple",
+      "title": "风雪山神庙",
+      "en": "Snow at the Mountain Temple",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Skinned glTF characters",
+          "path": "SnowTemple/src/view/characters.mjs"
+        },
+        {
+          "label": "Wind-blown grass and shader effects",
+          "path": "SnowTemple/src/view/scenery.mjs"
+        },
+        {
+          "label": "Wet flagstones and tiled firelight",
+          "path": "SnowTemple/src/view/view.mjs"
+        },
+        {
+          "label": "Dynamic resolution",
+          "path": "SnowTemple/src/main.mjs"
+        },
+        {
+          "label": "Native 2D overlay",
+          "path": "SnowTemple/src/ui/host.mjs"
+        }
+      ]
+    },
+    {
+      "id": "FiveRegiments",
+      "title": "帝国竞技场",
+      "en": "Imperial Arena",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Native Play controls and input over World3D",
+          "path": "FiveRegiments/src/screens.mjs"
+        },
+        {
+          "label": "Motion capture and inverse kinematics",
+          "path": "FiveRegiments/src/view/figure.mjs"
+        },
+        {
+          "label": "Light and weather for five places",
+          "path": "FiveRegiments/src/view/stage.mjs"
+        },
+        {
+          "label": "Blade trails, sparks and live geometry",
+          "path": "FiveRegiments/src/view/effects.mjs"
+        },
+        {
+          "label": "Three detail levels for glTF models",
+          "path": "FiveRegiments/src/main.mjs"
+        }
+      ]
+    },
+    {
+      "id": "StarBanner",
+      "title": "星旗战记",
+      "en": "Starbanner Tactics",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Toon shading and ink outlines",
+          "path": "StarBanner/src/view/toon.mjs"
+        },
+        {
+          "label": "Rigged pieces on a floating diorama",
+          "path": "StarBanner/src/view/figures.mjs"
+        },
+        {
+          "label": "Tactics rules and a computer opponent",
+          "path": "StarBanner/src/sim/rules.mjs"
+        },
+        {
+          "label": "Tile picking and labels over pieces",
+          "path": "StarBanner/src/play.mjs"
+        },
+        {
+          "label": "Native overlay UI and semantics",
+          "path": "StarBanner/src/ui/host.mjs"
+        }
+      ]
+    },
+    {
+      "id": "NineProvinces",
+      "title": "九州烽烟",
+      "en": "Nine Provinces Ablaze",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Streamed hex terrain",
+          "path": "NineProvinces/src/view3d/terrain.mjs"
+        },
+        {
+          "label": "Cities built in code",
+          "path": "NineProvinces/src/view3d/cities.mjs"
+        },
+        {
+          "label": "Battles on the map itself",
+          "path": "NineProvinces/src/view3d/battle3d.mjs"
+        },
+        {
+          "label": "Sea, lakes and rivers",
+          "path": "NineProvinces/src/view3d/water.mjs"
+        },
+        {
+          "label": "Native overlay and shared clock",
+          "path": "NineProvinces/src/view3d/native-host.mjs"
+        }
+      ]
+    },
+    {
+      "id": "JY",
+      "title": "金庸群侠传",
+      "en": "A Tribute to Heroes of Jin Yong",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Native data views and screen stack",
+          "path": "JY/web/jyx2/ui/native/front-end.mjs"
+        },
+        {
+          "label": "3D scenes and model loading",
+          "path": "JY/web/jyx2/scene/native-inn-view.mjs"
+        },
+        {
+          "label": "Character skeletal animation",
+          "path": "JY/web/jyx2/scene/native-scene-actor.mjs"
+        },
+        {
+          "label": "Battlefield instancing and shader preparation",
+          "path": "JY/web/jyx2/scene/native-battle-terrain.mjs"
+        },
+        {
+          "label": "Fixed glyphs and sliced geometry preparation",
+          "path": "JY/web/jyx2/ui/native/fixed-labels.mjs"
+        }
+      ]
+    },
+    {
+      "id": "Rally",
+      "title": "锦绣飞车",
+      "en": "Jinxiu Rally",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Track water reflections",
+          "path": "Rally/src/scenery.mjs"
+        },
+        {
+          "label": "Merged and instanced grandstands",
+          "path": "Rally/src/grandstand.mjs"
+        },
+        {
+          "label": "glTF racers and track",
+          "path": "Rally/src/track-models.mjs"
+        },
+        {
+          "label": "Native overlay and safe areas",
+          "path": "Rally/src/ui/host.mjs"
+        },
+        {
+          "label": "Multi-touch driving and semantics",
+          "path": "Rally/src/ui/race-touch.mjs"
+        }
+      ]
+    },
+    {
+      "id": "FengshenChronicle",
+      "title": "封神 · 西岐战纪",
+      "en": "Fengshen Chronicle",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Native UI on the game canvas",
+          "path": "FengshenChronicle/src/main.mjs"
+        },
+        {
+          "label": "Atlases and depth sorting",
+          "path": "FengshenChronicle/src/view.mjs"
+        },
+        {
+          "label": "Vector graphics and shared materials",
+          "path": "FengshenChronicle/src/view.mjs"
+        },
+        {
+          "label": "Inventory and shops as views",
+          "path": "FengshenChronicle/src/native-rpg-ui.mjs"
+        }
+      ]
+    },
+    {
+      "id": "TeaHorseRoad",
+      "title": "茶马古道",
+      "en": "Tea Horse Road",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "WebKit first scene visibility findings",
+          "path": "docs/SAFARI-WEBKIT-20261128.md",
+          "line": 49
+        },
+        {
+          "label": "Six-wheel vehicle physics",
+          "path": "TeaHorseRoad/src/play/convoy.mjs"
+        },
+        {
+          "label": "Streamed terrain",
+          "path": "TeaHorseRoad/src/world/land.mjs"
+        },
+        {
+          "label": "Cloth, rope and ragdolls",
+          "path": "TeaHorseRoad/src/play/effects.mjs"
+        },
+        {
+          "label": "Bandits and wolves as a crowd",
+          "path": "TeaHorseRoad/src/play/threats.mjs"
+        },
+        {
+          "label": "Camps saved as scenes",
+          "path": "TeaHorseRoad/src/play/camp.mjs"
+        }
+      ]
+    },
+    {
+      "id": "Wulin",
+      "title": "武林天下",
+      "en": "Wulin",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Instanced realm map",
+          "path": "Wulin/src/view/realm.mjs"
+        },
+        {
+          "label": "Ray picking at the sect headquarters",
+          "path": "Wulin/src/view/seat.mjs"
+        },
+        {
+          "label": "Battle animation rigs",
+          "path": "Wulin/src/view/figure.mjs"
+        },
+        {
+          "label": "Light that follows the hour",
+          "path": "Wulin/src/view/stage.mjs"
+        },
+        {
+          "label": "Native management UI and shared 3D clock",
+          "path": "Wulin/src/ui/native-shell.mjs"
+        }
+      ]
+    },
+    {
+      "id": "jelly-pandas",
+      "title": "果冻熊猫",
+      "en": "Jelly Pandas",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Jelly deformation",
+          "path": "jelly-pandas/src/panda.mjs"
+        },
+        {
+          "label": "Character motor and rigid bodies",
+          "path": "jelly-pandas/src/sim.mjs"
+        },
+        {
+          "label": "Instanced horde and particles",
+          "path": "jelly-pandas/src/view.mjs"
+        },
+        {
+          "label": "Native 3D overlay UI",
+          "path": "jelly-pandas/src/hud.mjs"
+        },
+        {
+          "label": "Multi-touch and semantics",
+          "path": "jelly-pandas/src/ui/touch.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LanternShadows",
+      "title": "灯影·闹天宫",
+      "en": "Lantern Shadows",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Spine puppet rigs",
+          "path": "LanternShadows/src/puppets.mjs"
+        },
+        {
+          "label": "Animation tracks",
+          "path": "LanternShadows/src/puppets.mjs"
+        },
+        {
+          "label": "Tiled tile maps",
+          "path": "LanternShadows/src/main.mjs"
+        },
+        {
+          "label": "Particles and multiply blending",
+          "path": "LanternShadows/src/main.mjs"
+        },
+        {
+          "label": "Native UI and pointer sessions",
+          "path": "LanternShadows/src/native-ui.mjs"
+        }
+      ]
+    },
+    {
+      "id": "OneScroll",
+      "title": "墨印徽州",
+      "en": "Huizhou in Ink",
+      "kind": "3d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Drag tracking, cancellation and reversal",
+          "path": "OneScroll/src/framing.mjs",
+          "line": 45
+        },
+        {
+          "label": "Touch movement and release tests",
+          "path": "OneScroll/test/framing.test.mjs",
+          "line": 60
+        },
+        {
+          "label": "Reflections on water and wet stone",
+          "path": "OneScroll/src/world.mjs"
+        },
+        {
+          "label": "Native three-colour printing and seal album",
+          "path": "OneScroll/src/scroll-ui.mjs"
+        },
+        {
+          "label": "Walking figures and close-up portraits",
+          "path": "OneScroll/src/figures.mjs"
+        },
+        {
+          "label": "Draw a bridge or pinch to zoom",
+          "path": "OneScroll/src/main.mjs"
+        },
+        {
+          "label": "Music and mixing across three districts",
+          "path": "OneScroll/src/soundscape.mjs"
+        }
+      ]
+    },
+    {
+      "id": "FivePhases",
+      "title": "五行牌阵",
+      "en": "Five Phases",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Data views and screen reader access",
+          "path": "FivePhases/src/ui/hud.mjs"
+        },
+        {
+          "label": "Cards set as paragraphs",
+          "path": "FivePhases/src/ui/hud.mjs"
+        },
+        {
+          "label": "Pointer sessions",
+          "path": "FivePhases/src/main.mjs"
+        },
+        {
+          "label": "Texture atlases and bitmaps",
+          "path": "FivePhases/src/view/tile-atlas.mjs"
+        },
+        {
+          "label": "Layered portrait animation",
+          "path": "FivePhases/src/view/portrait.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LoveElective",
+      "title": "心动选修课",
+      "en": "Love Elective",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Layered parallax",
+          "path": "LoveElective/src/engine/world.mjs"
+        },
+        {
+          "label": "Layered wardrobe preview",
+          "path": "LoveElective/src/engine/world.mjs"
+        },
+        {
+          "label": "Dusk and night tints",
+          "path": "LoveElective/src/engine/stage.mjs"
+        },
+        {
+          "label": "Text revealed one character at a time",
+          "path": "LoveElective/src/engine/ui.mjs"
+        },
+        {
+          "label": "Semantics and native input",
+          "path": "LoveElective/src/engine/ui-semantics.mjs"
+        }
+      ]
+    },
+    {
+      "id": "MechanismCity",
+      "title": "千机巧匠",
+      "en": "Mechanism City",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "2D physics and ropes",
+          "path": "MechanismCity/src/sim/sim.mjs"
+        },
+        {
+          "label": "Tiled levels",
+          "path": "MechanismCity/src/play/level.mjs"
+        },
+        {
+          "label": "Camera, parallax and particles",
+          "path": "MechanismCity/src/play/level.mjs"
+        },
+        {
+          "label": "Native controls and keys",
+          "path": "MechanismCity/src/ui/kit.mjs"
+        },
+        {
+          "label": "One semantic tree",
+          "path": "MechanismCity/src/main.mjs"
+        }
+      ]
+    },
+    {
+      "id": "CanalWatch",
+      "title": "漕河守闸",
+      "en": "Canal Watch",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Starting a game with play",
+          "path": "CanalWatch/src/main.mjs"
+        },
+        {
+          "label": "Views for both orientations",
+          "path": "CanalWatch/src/native-ui.mjs"
+        },
+        {
+          "label": "Live graphics and landing preview",
+          "path": "CanalWatch/src/view.mjs"
+        },
+        {
+          "label": "Synthesized sound and music",
+          "path": "CanalWatch/src/sound.mjs"
+        }
+      ]
+    },
+    {
+      "id": "NezhaSea",
+      "title": "哪吒闹海",
+      "en": "Nezha Stirs the Sea",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Screen fitting and tablet layouts",
+          "path": "NezhaSea/src/ui-screens.mjs"
+        },
+        {
+          "label": "Views, tabs and confirmations",
+          "path": "NezhaSea/src/ui-market.mjs"
+        },
+        {
+          "label": "Floating stick and drag-to-merge",
+          "path": "NezhaSea/src/sea-stick.mjs"
+        },
+        {
+          "label": "Shared actor atlas and combat effects",
+          "path": "NezhaSea/src/view.mjs"
+        },
+        {
+          "label": "Rules a bot can play",
+          "path": "NezhaSea/src/sim/world.mjs"
+        }
+      ]
+    },
+    {
+      "id": "NightWardens",
+      "title": "镇邪司",
+      "en": "Night Wardens",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Atlas frames and a sequence controller",
+          "path": "NightWardens/src/view/field.mjs"
+        },
+        {
+          "label": "Particles and two-colour tints",
+          "path": "NightWardens/src/view/field.mjs"
+        },
+        {
+          "label": "Two-finger input and gamepad rumble",
+          "path": "NightWardens/src/main.mjs"
+        },
+        {
+          "label": "Synthesized effects on the mixer",
+          "path": "NightWardens/src/audio/sound.mjs"
+        },
+        {
+          "label": "Simulated play through three nights",
+          "path": "NightWardens/src/sim/world.mjs"
+        }
+      ]
+    },
+    {
+      "id": "TaiwanMahjong",
+      "title": "島夜雀室",
+      "en": "Island Night Mahjong",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Rules a computer can play",
+          "path": "TaiwanMahjong/src/sim/game.mjs"
+        },
+        {
+          "label": "Tile atlas and call effects",
+          "path": "TaiwanMahjong/src/view.mjs"
+        },
+        {
+          "label": "Engine animation over a static table",
+          "path": "TaiwanMahjong/src/felt.mjs"
+        },
+        {
+          "label": "A turned table and tablet layouts",
+          "path": "TaiwanMahjong/src/layout.mjs"
+        },
+        {
+          "label": "Views with named focus",
+          "path": "TaiwanMahjong/src/screens.mjs"
+        }
+      ]
+    },
+    {
+      "id": "PeachCreek",
+      "title": "桃溪县令",
+      "en": "Magistrate of Peach Creek",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Views and the screen stack",
+          "path": "PeachCreek/src/screens.mjs"
+        },
+        {
+          "label": "A live layer over a still county",
+          "path": "PeachCreek/src/view.mjs"
+        },
+        {
+          "label": "Elapsed time and offline earnings",
+          "path": "PeachCreek/src/sim/world.mjs"
+        },
+        {
+          "label": "Pacing set by a simulated player",
+          "path": "PeachCreek/tools/pacing.mjs"
+        },
+        {
+          "label": "The engine’s save store and text table",
+          "path": "PeachCreek/src/saves.mjs"
+        }
+      ]
+    },
+    {
+      "id": "SandScroll",
+      "title": "沙画江山",
+      "en": "Sand Scroll",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "One grain, one pixel",
+          "path": "SandScroll/src/view/board.mjs"
+        },
+        {
+          "label": "Separate scenery and sand layers",
+          "path": "SandScroll/src/main.mjs"
+        },
+        {
+          "label": "Replayable sand simulation",
+          "path": "SandScroll/src/sim/sand.mjs"
+        },
+        {
+          "label": "Sampling landscapes for the sand puzzle",
+          "path": "SandScroll/src/sim/unpaint.mjs"
+        },
+        {
+          "label": "Synthesized music and gameplay cues",
+          "path": "SandScroll/src/audio/sound.mjs"
+        }
+      ]
+    },
+    {
+      "id": "OperaDrums",
+      "title": "锣鼓经",
+      "en": "Opera Drums",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "The mixer as the song’s clock",
+          "path": "OperaDrums/src/audio/sound.mjs"
+        },
+        {
+          "label": "Gongs, drum and fiddle in code",
+          "path": "OperaDrums/src/audio/synth.mjs"
+        },
+        {
+          "label": "Scoring at the moment of input",
+          "path": "OperaDrums/src/main.mjs"
+        },
+        {
+          "label": "Judging and charts",
+          "path": "OperaDrums/src/sim/judge.mjs"
+        },
+        {
+          "label": "Data views and screen reader access",
+          "path": "OperaDrums/src/ui/screens.mjs"
+        }
+      ]
+    },
+    {
+      "id": "InquestScrolls",
+      "title": "洗冤笔录",
+      "en": "The Inquest Scrolls",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "CanvasKit paragraphs and text geometry",
+          "path": "InquestScrolls/src/view/type.mjs"
+        },
+        {
+          "label": "Dragging words, panning and pinching",
+          "path": "InquestScrolls/src/view/dossier.mjs"
+        },
+        {
+          "label": "Text input for the verdict and the notes",
+          "path": "InquestScrolls/src/view/notes.mjs"
+        },
+        {
+          "label": "Case puzzles and evidence checks",
+          "path": "InquestScrolls/src/sim/audit.mjs"
+        },
+        {
+          "label": "Subset fonts from a manifest",
+          "path": "InquestScrolls/src/view/type.mjs"
+        }
+      ]
+    },
+    {
+      "id": "LubanBridge",
+      "title": "鲁班造桥",
+      "en": "Luban's Bridges",
+      "kind": "2d",
+      "repo": "cnedwin/PortedGamesEgret",
+      "commit": "e970a0595230a23e0af9b2b68c0b6a7f4d97775b",
+      "files": [
+        {
+          "label": "Truss solver and member strain",
+          "path": "LubanBridge/src/sim/truss.mjs",
+          "line": 199
+        },
+        {
+          "label": "Unsupported deck failure test",
+          "path": "LubanBridge/test/rules.test.mjs",
+          "line": 34
+        },
+        {
+          "label": "2D physics and hitches",
+          "path": "LubanBridge/src/sim/run.mjs"
+        },
+        {
+          "label": "Drawing loads and stress in real time",
+          "path": "LubanBridge/src/view/art.mjs"
+        },
+        {
+          "label": "Gestures, hover and a keyboard cursor",
+          "path": "LubanBridge/src/view/build.mjs"
+        },
+        {
+          "label": "Mixed sound by material",
+          "path": "LubanBridge/src/audio/sound.mjs"
+        },
+        {
+          "label": "Reference bridges for every level",
+          "path": "LubanBridge/test/rules.test.mjs"
+        }
+      ]
+    }
+  ]
+}

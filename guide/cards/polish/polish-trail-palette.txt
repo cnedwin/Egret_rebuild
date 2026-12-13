@@ -1,0 +1,22 @@
+---
+id: polish-trail-palette
+title: Make the route readable without arrows
+applies: [play3d, world3d]
+phase: prototype
+genres: [action-3d, driving, rpg]
+triggers: ["看不出哪里是路","道路和草地混在一起","关卡配色没有重点","关掉箭头就迷路","hard to see the path","trail blends into grass","level colors lack focus","lost without arrows"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/test/island-art.test.mjs, line: 8, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Make the route readable without arrows
+
+**Observed.** In Jelly Pandas, a warm painted trail crosses mint grass. The island test checks the color difference while preserving ground geometry.
+
+**Design.** Before painting details, mark the intended route on a small map. Reserve a distinct value or texture for its surface so scenery can vary without suggesting false turns.
+
+**Replay.** Hide waypoints and compare a fork before and after dressing the scene at gameplay scale. Trace the same walkable branch through both images, then follow it in play without encountering a new obstacle.
+
+**Limits.** Unmarked exploration can be intentional. A color sample alone cannot show whether a newcomer sees the route.

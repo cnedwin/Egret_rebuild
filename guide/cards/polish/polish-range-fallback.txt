@@ -1,0 +1,22 @@
+---
+id: polish-range-fallback
+title: Bound extra downloads when a host ignores byte ranges
+applies: [play, play3d, engine, web, world3d]
+phase: content
+genres: [action-3d, rpg, driving]
+triggers: ["asset pack downloaded twice","server ignores byte ranges","truncated model pack","资源包重复下载","分段请求被忽略","模型包截断"]
+local: []
+evidence:
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/test/model-pack.test.mjs, line: 101, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Bound extra downloads when a host ignores byte ranges
+
+**Observed.** In Snow at the Mountain Temple, the model loader reuses one full response when a host ignores a range request. A truncated partial response triggers one full download.
+
+**Design.** Decide how the pack reader distinguishes a full response from a partial one. Share a validated full download across waiting roles to avoid repeating it for each missing model.
+
+**Replay.** Load the same roles with valid ranges, then serve a full pack for the first range, then truncate a partial reply. Compare the resulting roles and bytes transferred. Expect at most one full download per run and no partial model mounted.
+
+**Limits.** Use this for large range-addressed packs. Full fallback must fit the project’s download and memory budgets.

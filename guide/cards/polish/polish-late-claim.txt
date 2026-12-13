@@ -1,0 +1,22 @@
+---
+id: polish-late-claim
+title: Keep a late reward callback on its original receipt
+applies: [play, play3d, engine]
+phase: delivery
+genres: [match-cards, management, rpg, story-sim]
+triggers: ["late reward callback","offline reward collected twice","wrong bill credited","离线收益重复领取","延迟回调领错奖励","广告奖励重复到账"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/lantern-bay-market/tests/offline.test.ts, line: 67, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Keep a late reward callback on its original receipt
+
+**Observed.** In Lantern Bay Market, collecting a bill normally makes a later bonus claim for that bill fail. The next pending bill keeps its own number through reload.
+
+**Design.** Give each pending claim a stable identity before launching an external flow. Match the returning callback against that identity so an old result cannot pay a newer bill.
+
+**Replay.** Queue two bills. Take the first normally, reload and deliver its delayed bonus twice. The balance and second bill must stay unchanged. Collect the second, reload and verify only the two intended credits.
+
+**Limits.** The test exercises the game ledger. It cannot verify an advertising service or prove that a provider delivered a reward.

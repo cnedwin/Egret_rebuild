@@ -1,0 +1,22 @@
+---
+id: polish-score-order
+title: Show which scoring step makes order matter
+applies: [play, engine]
+phase: prototype
+genres: [match-cards, tabletop]
+triggers: ["changing order barely makes sense","score preview disagrees with final score","multipliers stack in the wrong order","交换顺序看不出区别","计分预览和实得不一致","倍率叠加顺序不对"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/games/lamplit-verse/tests/scoring.test.ts, line: 44, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Show which scoring step makes order matter
+
+**Observed.** In Lamplit Verse, swapping two seals changes a three-card score from 200 to 150. Each seal uses the multiplier left by the previous step.
+
+**Design.** Before filling the deck, work out one hand both ways. Give the player the subtotal after each effect so they can predict why moving a seal changes the score.
+
+**Replay.** Keep the cards fixed, swap the two seals and compare the first subtotal that changes. The preview must leave the score untouched and submission must award the displayed total.
+
+**Limits.** For a game where order has no meaning, permuting the same hand should preserve its score.
