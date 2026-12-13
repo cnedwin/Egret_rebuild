@@ -117,7 +117,7 @@ final class WorldProjectPacket {
             if(mesh==0||vertices<3||indices<3||indices%3!=0||total+12>RESIDENT_LIMIT||offset<0||
                 offset%payloadLimit!=0||offset>=total||length-32!=Math.min((long)payloadLimit,total-offset))invalidBatch();
             if(offset==0){
-                if(meshBytes!=0||ids.size()>=MAX_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
+                if(meshBytes!=0||ids.size()>=MAX_SEGMENT_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
                 ids.add(mesh);meshId=mesh;vertexCount=vertices;indexCount=indices;meshBytes=(int)total;
                 bytes+=(int)total+12;
             }
@@ -425,7 +425,9 @@ final class WorldProjectPacket {
         java.util.HashSet<Integer> states=new java.util.HashSet<>();
         for(int row=start+8;row<start+length;row+=12){
             int draw=data.getInt(row),slot=data.getInt(row+4),code=data.getInt(row+8);
-            int minLod=code>>>11;
+            // Bit 13 allows only a valid anisotropic request to fit the GPU.
+            if ((code & 0x2000) != 0 && (code & 0x780) == 0) return false;
+            int minLod=(code & ~0x2000)>>>11;
             if(draw<0 || draw>=draws || slot<0 || slot>=5 || code<=0 || minLod>2 ||
                 (code&3)==3 || ((code>>2)&3)==3 || ((code&0x780)!=0 && (code&0x70)!=0) ||
                 (minLod!=0 && (code&0x7f0)!=0))return false;

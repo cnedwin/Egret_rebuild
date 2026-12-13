@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+import * as core from '@egret/engine';
+import * as kit from '@egret/engine/kit';
+import * as scene from '@egret/engine/world3d';
+import * as camera from '@egret/engine/camera';
+import * as physics from '@egret/engine/physics2d';
+import * as particles from '@egret/engine/particles';
+import * as tilemap from '@egret/engine/tilemap';
+import * as bitmapfont from '@egret/engine/bitmapfont';
+import * as semantics from '@egret/engine/ui/semantics';
+import {openSharedGame} from '@egret/native-game';
+import {planScreen} from '@egret/native-world3d';
+import {
+  createPlaySession, createPlay3DSession, createGestures, synthesizeSfx, wrapPlayWords
+} from '@egret/native-play3d-session';
+import {wingAssets,wingHost} from './wing-assets.mjs';
+import {wingGlyphFont} from './wing-glyphs.mjs';
+import {wingCapabilities} from './wing-profile.mjs';
+import {wingWorld} from './wing-world.mjs';
+import {wingVectors} from './wing-vector.mjs';
+
+// A single logical surface. Client coordinates have already been projected into
+// the design by the native player, including the platform's safe-area fit.
+function inputSurface(width, height, ports) {
+  const listeners = new Map(), contacts = new Map();
+  let primary;
+  function removeEventListener(type, callback) {
+    const held = listeners.get(type)?.get(callback);
+    if (!held) return;
+    listeners.get(type).delete(callback);
+    held.signal?.removeEventListener('abort', held.cancel);
+  }
+  function emit(type, sample) {
+    const event = {type, target:surface, currentTarget:surface, defaultPrevented:false,
+      preventDefault(){this.defaultPrevented = true;}, ...sample};
+    for (const [callback, record] of [...(listeners.get(type) ?? [])]) {
+      if (listeners.get(type)?.get(callback) !== record) continue;
+      if (record.once) removeEventListener(type, callback);
+      if (typeof callback === 'function') callback.call(surface, event);
+      else callback.handleEvent(event);
+    }
+    ports.events?.emit(type,event);
+  }
+  const surface = {
+    width, height, clientWidth:width, clientHeight:height,
+    get ownerDocument(){return ports.document;},
+    getBoundingClientRect(){return {width,height,x:0,y:0,left:0,top:0,right:width,bottom:height};},
+    addEventListener(type, callback, {once, signal} = {}) {
+      if (!callback || signal?.aborted || listeners.get(type)?.has(callback)) return;
+      if (!listeners.has(type)) listeners.set(type, new Map());
+      const cancel = () => removeEventListener(type, callback);
+      listeners.get(type).set(callback, {cancel, once, signal});
+      signal?.addEventListener('abort', cancel, {once:true});
+    },
+    removeEventListener
+  };
+  function input({type,id,x,y,pointerType='touch',buttons,timestamp}) {
+    if (!Number.isSafeInteger(id) || id < 1 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const prior = contacts.get(id);
+    if (type === 'down') {
+      if (prior || contacts.size >= 64) return;
+      if (!contacts.size) primary = id;
+    } else if (!prior || !['move','up','cancel'].includes(type)) return;
+    const end = type === 'cancel' || type === 'up';
+    if (end) contacts.delete(id);
+    else contacts.set(id,{x,y,pointerType});
+    emit('pointer' + type, {
+      pointerId:id, pointerType, isPrimary:id === primary, clientX:x, clientY:y, button:0,
+      buttons:buttons ?? (end ? 0 : 1), movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y),
+      timeStamp:timestamp ?? performance.now()
+    });
+  }
+  return {
+    surface, input,
+    pause() {
+      for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
+      emit('blur');
+    },
+    resume() { emit('focus'); },
+    dispose() {
+      contacts.clear();
+      for (const map of listeners.values()) for (const {cancel} of map.values()) cancel();
+      listeners.clear();
+    }
+  };
+}
+
+// The player's capture owns the only engine tick. Never schedule browser frames
+// or present from here. Native presentation and geometry recovery follow capture.
+function framePump(services, ports) {
+  let state = 'idle', step, elapsed = 0, prior;
+  return {
+    createLoop(hooks) {
+      step = hooks;
+      return {
+        get state(){return state;},
+        start(){if (state !== 'closed') state = 'running';},
+        stop(){if (state !== 'closed') state = 'idle';},
+        dispose(){state = 'closed'; step = undefined;}
+      };
+    },
+    reset(){prior = undefined;},
+    update(now) {
+      if (state !== 'running') return;
+      const dt = prior === undefined ? 0 : Math.min(services.engine.clock.maxDeltaSeconds, .1, Math.max(0, now - prior) / 1000);
+      prior = now;
+      elapsed += dt;
+      const hooks = step;
+      try {
+        ports.events?.emit('tick',{dt});
+        hooks.engine.advanceTime(elapsed);
+        hooks.update();
+        if (state !== 'running') return;
+        hooks.beforeRender?.();
+        hooks.afterFrame?.();
+      } catch (error) {
+        if (state !== 'closed') state = 'failed';
+        hooks.onError?.(error);
+        throw error;
+      }
+    }
+  };
+}
+
+async function run(host, services, {width,height,mode,assets,start}, world) {
+  const spatial = mode === '3d';
+  const hostPorts = {host};
+  const {surface,input,pause,resume,dispose} = inputSurface(width,height,hostPorts);
+  hostPorts.canvas = surface;
+  const media = wingAssets(services, assets, spatial);
+  const pump = framePump(services,hostPorts);
+  const design = {width,height};
+  let active, attachedSun, setupFailure, requested = false, closed = false;
+
+  async function startFlat(options) {
+    const game = {
+      ...services.views, ...media,
+      createGlyphFont:options=>wingGlyphFont(services,media,options),
+      // Play text and its asynchronous atlas display must retire together.
+      // The native UI scope closes on host abort, before project teardown.
+      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design,
+      screen:planScreen({box:design, design, insets:options.insets}),
+      toStage(x,y){return {x,y};},
+      dispose
+    };
+    // Authored scene changes often discard the restart promise. A native
+    // player has no window-level unhandledrejection reporter; preserve the
+    // original setup error for its next capture unless a retry supersedes it.
+    async function setup(game) {
+      setupFailure = undefined;
+      try { await options.setup?.(game); }
+      catch (error) { setupFailure = {error}; throw error; }
+    }
+    // Native atlas labels rasterize at density two. Measure with the same
+    // provider synchronously so setup can place text before texture upload.
+    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : 2)},{
+      game, surface, events:surface, storage:services.storage,
+      createLoop:pump.createLoop, mixer:hostPorts.audio,
+      measureTextInk(lines,{family,size,weight,italic}) {
+        const runs = lines.map(text=>({text,fontFamily:family,size:size*2,weight,italic}));
+        return services.raster.measureTextInk(runs).map(m=>({
+          width:m.width/2, actualBoundingBoxLeft:-m.left/2, actualBoundingBoxRight:m.right/2,
+          actualBoundingBoxAscent:-m.top/2, actualBoundingBoxDescent:m.bottom/2
+        }));
+      }
+    });
+  }
+
+  async function attachWorld(options) {
+    if (typeof options.world !== 'function') throw TypeError('Expected an attached Wing world');
+    const app = await world.attach({canvas:surface}).ready;
+    return startFlat({...options,transparent:true,async setup(game) {
+      await options.setup?.(game);
+      const {scene,camera,sun} = options.world();
+      attachedSun = sun;
+      app.show(scene,camera);
+    }});
+  }
+
+  async function launch(kind, options, attached = false) {
+    if (closed || requested) throw Error('Wing requires one game per native session');
+    if (kind !== mode || options?.width !== width || options?.height !== height)
+      throw Error('Wing game mode or dimensions differ from the native manifest');
+    requested = true;
+    services.usePlayClock(spatial ? 0 : options.background);
+    active = await (attached ? attachWorld(options) : spatial ? createPlay3DSession(options, startFlat, world.attach) : startFlat(options));
+    if (closed) {
+      await active.dispose();
+      throw Error('Wing game was closed while starting');
+    }
+    return active;
+  }
+  const play = options => launch('2d', options);
+  const play3d = options => launch('3d', options);
+  const play3dAttached = options => launch('3d', options, true);
+  const egret = {
+    ...core, ...kit, ...camera, ...physics, ...particles, ...tilemap, ...bitmapfont, ...semantics,
+    ...(spatial && scene), play, play3d, play3dAttached, createGestures, synthesizeSfx, wrapPlayWords,
+    loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
+    browserSaveStorage:() => services.storage
+  };
+  async function close() {
+    if (closed) return;
+    closed = true;
+    try { await active?.dispose(); }
+    finally {
+      world?.dispose();
+      dispose();
+    }
+  }
+  try {
+    await start({play,play3d,play3dAttached,services,egret,hostPorts});
+    if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
+    return {
+      input, pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
+      update(now) {
+        if (setupFailure) throw setupFailure.error;
+        pump.update(now);
+      }, close,
+      ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})
+    };
+  } catch (error) {
+    try { await close(); }
+    catch (cleanup) { throw new AggregateError([error,cleanup], 'Wing failed to start and close'); }
+    throw error;
+  }
+}
+
+/** Every open runs the original program again with a fresh native player and controller. */
+export async function openWingGame(host, project, options = {}) {
+  const {width,height,mode,background = 0} = project;
+  host = wingHost(host);
+  const adaptations = new Set(), requires = wingCapabilities(mode);
+  let hooks;
+  if (mode === '3d' && project.materialHooks) {
+    for (const [name,flag] of [['metal','composableMetalHooks'],['glsl','composableGlslHooks']]) {
+      if (project.materialHooks[name] && host.sharedGameCapabilities?.includes('world3d.' + flag)) {
+        hooks = {flag, declarations:project.materialHooks[name]};
+        requires.push('world3d.' + flag);
+        break;
+      }
+    }
+  }
+  function report(name) {
+    if (adaptations.has(name)) return;
+    adaptations.add(name);
+    options.onAdaptation?.(name);
+  }
+  let compact, world;
+  const game = await openSharedGame({
+    width, height, clearColor:background, blendSpace:'linear', requires,
+    create(services) {
+      compact = wingVectors(services);
+      if (mode === '3d') world = wingWorld(services,width,height,report,hooks,host.worldAdaptiveAnisotropy===true);
+      return run(host,services,project,world);
+    }
+  }, host, {
+    ...options, subtreeEffects:true,
+    ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
+  });
+  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},capture(tick){return compact(game.capture(tick));}});
+}

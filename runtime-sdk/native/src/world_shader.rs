@@ -13,6 +13,13 @@ const HEADER: usize = 16;
 const ENTRY: usize = 12;
 const RECORD: usize = 72;
 
+/// Lazy GLES variants have no owned program until linking succeeds. Count
+/// and retire the same names, including after partial initialization.
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) fn linked_shadow_programs(names: [u32; 2]) -> impl Iterator<Item = u32> {
+    names.into_iter().filter(|&name| name != 0)
+}
+
 /// The fixed vertex shader always uses both transforms. A linked fragment
 /// hook may legally remove every surface, lighting and opacity uniform.
 pub(crate) fn has_required_locations(custom: bool, transforms: [i32; 2], surface: &[i32]) -> bool {
@@ -498,6 +505,18 @@ mod tests {
         write(&mut bytes, 4, len as u32);
         bytes
     }
+    #[test]
+    fn shadow_retirement_visits_only_linked_variants() {
+        for (names, expected) in [
+            ([0, 0], vec![]),
+            ([7, 0], vec![7]),
+            ([0, 9], vec![9]),
+            ([7, 9], vec![7, 9]),
+        ] {
+            assert_eq!(linked_shadow_programs(names).collect::<Vec<_>>(), expected);
+        }
+    }
+
     #[test]
     fn custom_programs_allow_inactive_surface_uniforms_but_require_both_transforms() {
         let inactive = [-1; 10];

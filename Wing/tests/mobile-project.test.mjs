@@ -81,7 +81,7 @@ test('all three downloads carry the same real Wing game, licenses and settings w
     fs.writeFileSync(path.join(projectDir, 'secret.p12'), 'private');
     let digest;
     for (const platform of ['android', 'ios', 'harmonyos']) {
-      const res = await fetch(route + platform + '.zip');
+      const res = await fetch(route + platform + '.zip?runtime=h5');
       if (res.status !== 200) assert.fail(await res.text());
       assert.equal(res.headers.get('content-type'), 'application/zip');
       assert.match(res.headers.get('content-disposition'), /attachment/);

@@ -52,6 +52,13 @@ async function workbench(t, desktop) {
 test('a browser session can export mobile projects but cannot probe or invoke the signing tools', async t => {
   const url = await workbench(t, false);
   assert.equal((await fetch(url + exportRoute + 'mobile')).status, 200);
+  const project = await fetch(url + exportRoute + 'ios.zip');
+  assert.equal(project.status, 200);
+  const files = unzipSync(new Uint8Array(await project.arrayBuffer()));
+  assert.equal(JSON.parse(Buffer.from(files['wing-mobile.json'])).runtime, 'native');
+  assert.ok(files['game/game.mjs']);
+  assert.ok(!files['index.html']);
+  assert.equal((await fetch(url + exportRoute + 'ios.zip?runtime=auto')).status, 400);
   const endpoint = url + mobile + 'ios/ipa';
   assert.equal((await fetch(endpoint)).status, 403);
   const res = await fetch(endpoint, { method: 'POST', headers: { origin: url, 'x-wing-mobile': 'build' } });
@@ -109,6 +116,18 @@ test('mobile publishing keeps all three project downloads available without sign
     const panel = page.getByTestId('mobile-export');
     const button = name => panel.getByRole('button', { name, exact: true });
     await panel.getByText(/^org\.example\.game[a-f0-9]+$/).waitFor();
+    assert.equal(await button('原生发行').getAttribute('aria-pressed'), 'true');
+    await button('iOS').click();
+    const nativeDownload = page.waitForEvent('download');
+    await button('导出工程').click();
+    const exported = await nativeDownload;
+    const content = unzipSync(fs.readFileSync(await exported.path()));
+    assert.equal(JSON.parse(Buffer.from(content['wing-mobile.json'])).runtime, 'native');
+    assert.ok(content['game/game.mjs']);
+    await exported.delete();
+    await panel.getByRole('combobox', { name: '构建格式' }).selectOption('archive');
+    assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format archive --runtime native'));
+    await button('H5 快速打包').click();
     await button('编辑上架信息').click();
     const appId = 'com.example.moon';
     const input = page.getByTestId('release-app-id');
@@ -125,13 +144,14 @@ test('mobile publishing keeps all three project downloads available without sign
       ['harmonyos', 'HarmonyOS', 'signed-hap', 'WING_HARMONY_SIGN_DIR']
     ]) {
       await button(label).click();
-      const checked = page.waitForResponse(url + mobile + target + '/' + format);
+      const checked = page.waitForResponse(url + mobile + target + '/' + format + '?runtime=h5');
       await select.selectOption(format);
       assert.equal((await checked).status(), 200);
       await panel.getByText(missing, { exact: false }).first().waitFor({ state: 'attached' });
       assert.ok(await button('本机构建').isDisabled());
       const command = await panel.locator('.mobile-guide code').textContent();
       assert.ok(command.includes("egret-wing.mjs' mobile build " + target + ' "." --format ' + format));
+      assert.ok(command.includes('--runtime h5'));
       assert.ok(command.endsWith('/' + target + '-' + format + '-75"'));
       assert.ok(!(await panel.textContent()).includes(marker));
       const event = page.waitForEvent('download');

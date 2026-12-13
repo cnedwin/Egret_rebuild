@@ -144,6 +144,18 @@ export interface PlayTextsContext {
   readonly browser: BrowserGame;
   /** The page whose canvas measures a text as it is made; without one a text's size is known once it is drawn. */
   readonly page: Document | undefined;
+  /** A host that measures text in the same face and units as its own atlas. */
+  readonly measureTextInk?: (
+    lines: readonly string[],
+    style: { readonly family: string; readonly size: number; readonly weight: number; readonly italic: boolean }
+  ) => readonly Pick<
+    TextMetrics,
+    | 'width'
+    | 'actualBoundingBoxLeft'
+    | 'actualBoundingBoxRight'
+    | 'actualBoundingBoxAscent'
+    | 'actualBoundingBoxDescent'
+  >[];
   /** The game's font family now, for a text that names none. */
   readonly fontFamily: () => string;
   /** The game's pixel ratio, to which a text in the UI is snapped. */
@@ -214,25 +226,27 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
     readonly lineHeight: number;
     readonly locale: string;
   }
-  // One canvas of the page measures every text as the text cache's rasterizer will: in the same font, a line at a
-  // time, its ink placed on the pixels of the game's density. A page without a canvas measures nothing.
+  // Match the atlas provider, placing each line's ink on the pixels of the game's density.
   let ruler: CanvasRenderingContext2D | null | undefined;
   const measureWords = (words: string, style: WordsStyle): Measured | undefined => {
     try {
-      if (ruler === undefined) ruler = context.page?.createElement('canvas').getContext('2d') ?? null;
-      const pen = ruler;
-      if (pen === null) return undefined;
-      const prefix = (style.italic ? 'italic' : 'normal') + ' ' + style.weight + ' ' + style.size + 'px ';
-      pen.font = '0.5px serif';
-      const sentinel = pen.font;
-      pen.font = prefix + cssFontFamilies(style.family);
-      const first = pen.font === sentinel ? firstCssFontFamily(style.family) : undefined;
-      if (first !== undefined) pen.font = prefix + first;
-      if (pen.font === sentinel) return undefined;
-      const lang = pen as CanvasRenderingContext2D & { lang?: string };
-      if ('lang' in lang) lang.lang = style.locale;
-      else pen.canvas.lang = style.locale;
       const lines = words.split(/\r\n|\r|\n/);
+      const native = context.measureTextInk?.(lines, style);
+      if (!native) {
+        if (ruler === undefined) ruler = context.page?.createElement('canvas').getContext('2d') ?? null;
+        const pen = ruler;
+        if (pen === null) return undefined;
+        const prefix = (style.italic ? 'italic' : 'normal') + ' ' + style.weight + ' ' + style.size + 'px ';
+        pen.font = '0.5px serif';
+        const sentinel = pen.font;
+        pen.font = prefix + cssFontFamilies(style.family);
+        const first = pen.font === sentinel ? firstCssFontFamily(style.family) : undefined;
+        if (first !== undefined) pen.font = prefix + first;
+        if (pen.font === sentinel) return undefined;
+        const lang = pen as CanvasRenderingContext2D & { lang?: string };
+        if ('lang' in lang) lang.lang = style.locale;
+        else pen.canvas.lang = style.locale;
+      }
       let advance = 0,
         ink = false,
         left = 0,
@@ -240,7 +254,7 @@ export function createPlayTexts(context: PlayTextsContext): PlayTexts {
         right = 0,
         bottom = 0;
       for (let index = 0; index < lines.length; index++) {
-        const read = pen.measureText(lines[index]!);
+        const read = native ? native[index]! : ruler!.measureText(lines[index]!);
         advance = Math.max(advance, read.width);
         const l = -read.actualBoundingBoxLeft,
           t = -read.actualBoundingBoxAscent,

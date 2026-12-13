@@ -31,7 +31,7 @@ export async function prepareLitYard({ source, temporary, adapter, readSource })
   ].join('\n'));
   const result = execFileSync(process.execPath, [
     '--import', pathToFileURL(path.join(temporary, 'vendor/node-register.mjs')).href,
-    path.join(adapter, 'bake-yard.mjs'), temporary
+    path.join(adapter, 'bake-yard.mjs'), temporary, ...(readSource ? [path.join(temporary,'gate.bin')] : [])
   ], { encoding: 'utf8' });
   const sizes = JSON.parse(result);
   await cp(path.join(adapter, 'yard-lighting.mjs'), path.join(temporary, 'yard-lighting.mjs'));

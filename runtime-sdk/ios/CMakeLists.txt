@@ -30,6 +30,13 @@ if(EXISTS "${EGRET_SCENE_DIR}/orientation.txt")
     message(FATAL_ERROR "Invalid prepared game orientation")
   endif()
 endif()
+# Only the local packager writes these validated, XML-escaped plist fields.
+set(EGRET_BUNDLE_METADATA "<key>CFBundleName</key><string>Egret Runtime</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>")
+if(EXISTS "${EGRET_SCENE_DIR}/app-settings.xml")
+  file(READ "${EGRET_SCENE_DIR}/app-settings.xml" EGRET_BUNDLE_METADATA)
+endif()
 configure_file(app/Info.plist "${CMAKE_CURRENT_BINARY_DIR}/EgretInfo.plist" @ONLY)
 # A prebuilt Rust library may supply its matching notice directly. Otherwise use the active compiler.
 set(EGRET_RUST_NOTICE "" CACHE FILEPATH "COPYRIGHT-library.html from the Rust toolchain used for the static library")
@@ -58,6 +65,10 @@ if(EXISTS "${EGRET_SCENE_DIR}/frame-rate.txt")
 endif()
 file(GLOB asset_resources "${EGRET_SCENE_DIR}/asset-*.data")
 list(APPEND resources ${asset_resources})
+if(EXISTS "${EGRET_SCENE_DIR}/Assets.xcassets/AppIcon.appiconset/Contents.json")
+  list(APPEND resources "${EGRET_SCENE_DIR}/Assets.xcassets")
+  set(CMAKE_XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
+endif()
 # The sample compiles its bundled Metal library once at open or renderer reconstruction.
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/RunRaster.m app/RunRasterBindings.m app/MetalFrame.m app/MetalWorld.m

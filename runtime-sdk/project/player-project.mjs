@@ -30,7 +30,8 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   const { host, hostResult } = createHostServices(native, lifetime.signal);
   const editHost = portableCapture && typeof native.editorHost?.call === 'function' ? native.editorHost : host;
   const { assets, textResult } = createPlayerAssets(native, lifetime.signal);
-  const frameOptions = Object.freeze({
+  let playOwnsClock = false;
+  let frameOptions = Object.freeze({
     width: definition.width, height: definition.height, clearColor: definition.clearColor ?? 0,
     clearAlpha: transparentStage ? 0 : 1, outputAlpha: transparentStage ? 'premultiplied' : 'opaque'
   });
@@ -134,7 +135,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       const gap = anchor === undefined ? 0 : (elapsedMs - anchor) / 1000;
       simulationSeconds += Math.min(gap, 0.1, engine.clock.maxDeltaSeconds);
       anchor = lastTime = elapsedMs;
-      engine.advanceTime(simulationSeconds);
+      if (!playOwnsClock) engine.advanceTime(simulationSeconds);
       game.update?.(elapsedMs);
     }
     return engine.captureSharedFrame(frameOptions);
@@ -180,6 +181,15 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
           const raster = portableCapture && portableRaster ? portableRaster : createPlayerRaster(native, lifetime.signal);
           const services = {
             engine, scope, assets, host, capabilities, publishPage, signal: lifetime.signal,
+            // A hosted Play controller drives this same engine with its scaled
+            // clock. Select once during setup, before the first capture.
+            ...(portableCapture && {usePlayClock(clearColor = frameOptions.clearColor) {
+              if (game || stopped || playOwnsClock) throw Error('Play clock already selected or unavailable');
+              if (!Number.isInteger(clearColor) || clearColor < 0 || clearColor > 0xffffff)
+                throw RangeError('Invalid Play background');
+              playOwnsClock = true;
+              frameOptions = Object.freeze({...frameOptions,clearColor});
+            }}),
             publishTransientPage(image) {
               // App-declared classic image pages occupy 1..223. Dynamic PNG and text share the remaining slots.
               const reservation = reserveTextPage(Math.min(224,maxPageSlot-31));

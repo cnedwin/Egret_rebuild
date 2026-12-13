@@ -6,7 +6,7 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 [Try a gameplay gene](docs/GAMEPLAY-GENES.md) to compare one rule change on a copy, or save a pattern from your game for another project.
 
-[Build mobile games](../knowledge-base/en/docs/wing-mobile-builds.md) from the publish panel or an IDE task. Export an offline Android, iOS or HarmonyOS project, check the local SDK and use local signing without storing keys in the game.
+[Build mobile games](../knowledge-base/en/docs/wing-mobile-builds.md) from the publish panel or an IDE task. Android, iOS and HarmonyOS use a matching native RSDK kit by default. Select **H5 快速打包** for offline games that require browser APIs. Keep signing material outside the project.
 
 ---
 
@@ -167,7 +167,7 @@ For a registered AppID, check that the IDE and the console show the same develop
 References for the independently implemented exporter include the [Douyin guide](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/dev-guide/bytedance-mini-game), [subpackage rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/framework/subpackages/basic), [network rules](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/guide/basic-function/network), [Cocos Creator resource grouping](https://docs.cocos.com/creator/3.7/manual/zh/editor/publish/publish-bytedance-mini-game.html) and [LayaAir startup sequence](https://layaair.com/3.3/doc/released/miniGame/byteDance/readme.html).
 
 ### 6. Zero-Environment Desktop Client, Crash Watchdog & OTA Updates (P2)
-- **Windows installer.** `npm run build:desktop` uses Rust 1.100.0 to compile the mobile build worker. The x64 installer includes the worker and Node.js, so users do not need to install either toolchain. The repository also includes Tauri and Electron desktop build configurations.
+- **Windows installer.** `npm run build:desktop` uses Rust 1.100.0 to compile the mobile build worker. The x64 installer includes Node.js and the worker for Wing and H5 packaging. Native RSDK builds also require Rust and the target standard libraries. The repository also includes Tauri and Electron desktop build configurations.
 - **System Tray, Global Hotkeys & <0.6s Crash Watchdog**: Supports `Alt+Space`, `Alt+P`, `Ctrl+S`, and `Alt+Shift+W`, with automatic sidecar resurrection on unexpected exit.
 - **Desktop updates.** Moving from 1.0.3? Install 1.0.6 using the installer or npm instructions below. From 1.0.4 onward, Wing checks the SHA-512 digest of the complete `@egret/wing` package from a trusted npm registry. It also accepts incremental ZIPs with a trusted Ed25519-signed manifest. Each update goes into a separate directory, takes effect on restart and can be rolled back. Personal projects stay in their original workspace. Use the full installer if the Node.js major version changes.
 

@@ -94,6 +94,34 @@ Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选
 
 CI 将本次生成的 arm64 旗帜示例归档的 SHA-256 写入任务摘要。要安装此示例，在自己的 Mac 上生成归档，再用应用所有者的开发签名身份和描述文件签名。
 
+## 为 Xcode Organizer 构建原生游戏
+
+准备包含 `project.json`、本地入口和资源的 RSDK 跨平台工程。以[《山海·夺天》](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai)为例，检出链接中的提交，把 `GAMES` 指向该仓库根目录，使用上文安装的工具在本地准备工程。
+
+```bash
+export IOS_WORK="$(mktemp -d)"
+node runtime-sdk/examples/shanhai/prepare.mjs "$GAMES/Shanhai" "$IOS_WORK/game"
+python3 runtime-sdk/ios/package-game.py --project "$IOS_WORK/game" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/simulator" \
+  --format simulator --bundle-id org.example.shanhai \
+  --display-name "山海·夺天" --version 1.0.0 --build-number 1 --orientation landscape
+```
+
+适配工具联合核对源码和资源，保留原作主线与触控，将原作音乐和音效预制为 PCM。浏览器入口、本地存档和生命周期改接原生服务。原生材质采用专门的光照和天气效果，部分材质共用着色程序。原生混音器使用固定播放速度。请在目标设备上逐场景检查画面和音频。游戏与资源沿用原权利人的相关条款。请在本地保留生成的工程和安装包。
+
+打包自己的游戏时，提供已配置签名的应用标识、1024 × 1024 的不透明 PNG 图标和已有开发团队。按工程选择屏幕方向，指定新的输出目录。
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/organizer" \
+  --format archive --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" \
+  --display-name "$GAME_NAME" --app-icon "$APP_ICON" --orientation landscape \
+  --version 1.0.0 --build-number 1
+open "$IOS_WORK/organizer/Game.xcarchive"
+```
+
+工具在本地生成 Release 归档并核验开发签名。上传前请在 Xcode Organizer 验证归档并选择发行签名。打包工具不会上传。回执中的 `distribution: "organizer"` 和 `distributionSigned: false` 标识这一步的状态。要为已登记设备导出开发版，请选择 `--format ipa`。本地构建结果不能代表 App 审核结论。
+
 ## 构建可在真机游玩的开发版 IPA
 
 在装有 Xcode 的 Mac 上，按上文的固定版本构建工作区，并安装 Rust 的 `aarch64-apple-ios` 目标。将 `EGRET_BUNDLE_ID` 设为已登记的应用标识，将 `APPLE_TEAM_ID` 设为对应的签名团队。Xcode 中需要已有开发证书和有效的描述文件，且描述文件覆盖该应用和要使用的 iPhone。打包工具使用 Xcode 的 **Debugging** 导出方式及已有签名材料。[Apple 开发设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
@@ -240,6 +268,8 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 从浏览器版移植游戏时，应核对遮罩、裁剪和材质。自动生成的形状遮罩图页发布、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、滤色和擦除混合，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
 
 iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG、JPEG 和静态 WebP 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
+
+部分编码器将 4:4:4 基线 JPEG 的每个分量存为垂直排列的两个块。若 ImageIO 已解码像素却报告文件意外结束，解码器会先验证支持的单扫描布局、每个编码块和末尾填充，再接受这张图。扫描数据被截断时，即使保留了结束标记也会拒绝。
 
 `host.images.page(slot, image)` 生成可交给 `currentPages()` 的图页，显示对象使用该页的 `source` 建立纹理绑定。`host.images.updateRegion(page, x, y, patchImage)` 生成相同槽位和尺寸的新页。如需改变尺寸，使用 `page(slot, anotherImage)`。为新图像绑定纹理租约，并在 `currentPages()` 返回的新数组中发布新页。局部更新会创建新的不可变 CPU 图像，上传修改后的整页。在独立 2D 场景中，同槽替换期间新旧纹理同时计入 Metal 的 64 MiB 图集预算。上传被拒绝时，该槽的原纹理仍然有效。再次请求同一帧号会复用先前的捕获。重建渲染器时，宿主根据当前页描述从 CPU 图像重新上传。
 

@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  createAssetRef, createAssetType, createImageData2D, createTexture, isTexture, copyImageData2DPixels
+} from '@egret/engine';
+import { Texture3D, loadGltf3D } from '@egret/engine/world3d';
+import {decodeBytes} from './player-text-assets.mjs';
+
+const MiB = 1024 * 1024;
+const valid = name => typeof name === 'string' && name.length > 0 && name.length <= 1024 &&
+  !/[\\:\x00-\x1f\x7f]/.test(name) && name.split('/').every(part => part && part !== '.' && part !== '..');
+
+// The player permits eight live packaged reads, including suspended chunk
+// iterators. Hold a permit until EOF, failure or early return. Images, models,
+// tables and sound share one queue rather than racing separate per-loader caps.
+export function wingHost(host) {
+  const {assets,signal:lifetime} = host;
+  if (!assets || !['readText','readBytes','readChunks'].every(key => typeof assets[key] === 'function'))
+    return host;
+  const waiting = new Set();
+  let free = 8;
+  function acquire(signal) {
+    if (lifetime.aborted) throw lifetime.reason;
+    if (signal?.aborted) throw signal.reason;
+    if (free) { free--; return; }
+    if (waiting.size >= 512) throw RangeError('Wing packaged asset queue full');
+    return new Promise((resolve,reject) => {
+      function remove() {
+        waiting.delete(ready);
+        signal?.removeEventListener('abort',cancel);
+        lifetime.removeEventListener('abort',cancel);
+      }
+      function cancel() {
+        remove();
+        reject(lifetime.aborted ? lifetime.reason : signal.reason);
+      }
+      function ready() {
+        remove();
+        resolve();
+      }
+      waiting.add(ready);
+      signal?.addEventListener('abort',cancel,{once:true});
+      lifetime.addEventListener('abort',cancel,{once:true});
+    });
+  }
+  function release() {
+    const ready = waiting.values().next().value;
+    if (ready) ready();
+    else free++;
+  }
+  async function read(method,path,signal) {
+    await acquire(signal);
+    try { return await assets[method](path,signal); }
+    finally { release(); }
+  }
+  async function* stream(method,params,signal) {
+    await acquire(signal);
+    try { yield* assets[method](...params,signal); }
+    finally { release(); }
+  }
+  return {...host,assets:{
+    readText:(path,signal)=>read('readText',path,signal),
+    readBytes:(path,signal)=>read('readBytes',path,signal),
+    readChunks:(path,signal)=>stream('readChunks',[path],signal),
+    ...(assets.readRangeChunks && {readRangeChunks:(path,start,size,signal)=>stream('readRangeChunks',[path,start,size],signal)})
+  }};
+}
+
+/** Packaged bytes only. No URL is forwarded to a network or a filesystem provider. */
+export function wingAssets(services, paths, spatial) {
+  // Play games may use a loaded lease in game.scope again. Match that owner
+  // so both the implicit lease and an authored scope.use retire with the UI.
+  const {engine, views:{scope}, assets, images, signal} = services;
+  const uploads = new Map(), pending = new Map(), owned = new WeakMap();
+  const index = new Map(Object.entries(paths));
+  for (const [key, path] of index) {
+    if (!valid(key) || !valid(path)) throw TypeError('Invalid Wing packaged asset');
+  }
+  function key(url) {
+    const path = typeof url === 'string' ? url.replace(/^\.\//, '') : undefined;
+    if (!index.has(path)) throw Error('Wing asset absent from the package: ' + url);
+    return path;
+  }
+  function file(url) { return index.get(key(url)); }
+  // Small authored sprites (e.g. emitter chips) may be inline. Only the
+  // packaged player decoder accepts them, under the small-asset byte limit.
+  const maxInline = 256 * 1024;
+  function imageKey(url) {
+    if (typeof url !== 'string' || !url.startsWith('data:')) return key(url);
+    const prefix = /^data:image\/(?:png|jpeg);base64,/i.exec(url)?.[0];
+    const length = url.length - (prefix?.length ?? 0);
+    if (!prefix || !length || length % 4 || length > Math.ceil(maxInline / 3) * 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(url.slice(prefix.length))) {
+      throw TypeError('Invalid or oversized inline Wing image');
+    }
+    return url;
+  }
+  function imageBytes(id, lifetime) {
+    if (!id.startsWith('data:')) return read(file(id), lifetime, 16 * MiB);
+    if (lifetime.aborted) throw lifetime.reason;
+    return decodeBytes(id.slice(id.indexOf(',') + 1), maxInline);
+  }
+  async function read(path, lifetime, limit) {
+    const chunks = [];
+    let length = 0;
+    for await (const bytes of assets.readChunks(path, lifetime)) {
+      if (lifetime.aborted) throw lifetime.reason;
+      if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > limit - length)
+        throw RangeError('Invalid Wing asset chunk or size');
+      chunks.push(bytes);
+      length += bytes.length;
+    }
+    if (!length) throw Error('Empty Wing asset: ' + path);
+    const output = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      output.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return output;
+  }
+
+  // The world owns 1..95 in a 3D game. Dynamic pages occupy 160..191 and native UI owns 192..255.
+  // A shared image is published once for as long as the engine has leases.
+  const type = createAssetType('egret.wing.upload', isTexture);
+  let serial = 0, resident = 0;
+  engine.assets.register(type, {
+    async load(ref, context) {
+      const image = pending.get(ref.id) ?? await images.decode(
+        await imageBytes(ref.id, context.signal), context.signal);
+      if (context.signal.aborted) throw context.signal.reason;
+      const bytes = image.width * image.height * 4;
+      if (image.width > 4096 || image.height > 4096 || bytes > 16 * MiB || bytes + resident > 48 * MiB)
+        throw RangeError('Wing texture memory budget reached');
+      let slot = spatial ? 96 : 1;
+      while (uploads.has(slot) && slot <= 159) slot++;
+      if (slot > 159) throw RangeError('Wing texture page budget reached');
+      const texture = createTexture(image);
+      try {
+        const handle = services.publishPage(slot, image);
+        uploads.set(slot, handle);
+        resident += bytes;
+        owned.set(texture, {slot, bytes});
+        return texture;
+      } catch (error) {
+        texture.dispose();
+        throw error;
+      }
+    },
+    dispose(texture) {
+      const {slot, bytes} = owned.get(texture);
+      uploads.get(slot).release();
+      uploads.delete(slot);
+      resident -= bytes;
+      texture.dispose();
+    }
+  });
+  async function lease(id, owner = scope) {
+    if (scope.signal.aborted) throw scope.signal.reason;
+    const asset = await engine.assets.acquire(createAssetRef(type, id), {signal: owner.signal});
+    try {
+      if (scope.signal.aborted) throw scope.signal.reason;
+      if (owner.signal.aborted) throw owner.signal.reason;
+      return owner.use(asset);
+    } catch (error) {
+      asset.release();
+      throw error;
+    }
+  }
+  async function textureFromPixels(width, height, pixels, owner = scope) {
+    const id = 'pixels:' + (++serial);
+    const image = createImageData2D({width, height,
+      pixels: pixels instanceof Uint8ClampedArray ? new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength) : pixels
+    });
+    pending.set(id, image);
+    try { return await lease(id, owner); }
+    finally { pending.delete(id); }
+  }
+  async function textureFromCanvas(source) {
+    const {width, height} = source;
+    const context = source.getContext?.('2d');
+    if (!context?.getImageData) throw Error('Wing canvas requires native RGBA readback');
+    return textureFromPixels(width, height, context.getImageData(0, 0, width, height).data);
+  }
+  async function decode(bytes, lifetime, flip) {
+    const image = await images.decode(bytes, lifetime);
+    const {width,height} = image;
+    const data = copyImageData2DPixels(image);
+    if (flip) {
+      const stride = width * 4;
+      for (let row = 0; row < Math.floor(height / 2); row++) {
+        const from = stride * row, to = stride * (height - 1 - row);
+        const line = data.slice(from, from + stride);
+        data.copyWithin(from, to, to + stride);
+        data.set(line, to);
+      }
+    }
+    return {width, height, data};
+  }
+  async function loadTexture3D(url, {signal: lifetime = signal, flipY = true, ...options} = {}) {
+    const bytes = await imageBytes(imageKey(url), lifetime);
+    const source = await decode(bytes, lifetime, flipY);
+    if (lifetime.aborted) throw lifetime.reason;
+    signal.throwIfAborted();
+    return new Texture3D(source, {...options, name: options.name ?? url, flipY: false});
+  }
+  async function loadGltfFromUrl3D(url, {signal: lifetime = signal, ...options} = {}) {
+    const bytes = await read(file(url), lifetime, 64 * MiB);
+    const model = await loadGltf3D(bytes, {...options, strictFourInfluences: true,
+      decodeImage(request) {
+        if (!request.bytes || request.uri) throw Error('Wing requires embedded GLB image bytes');
+        return decode(request.bytes, lifetime, false);
+      }
+    });
+    if (lifetime.aborted || signal.aborted) {
+      model.dispose();
+      throw lifetime.reason ?? signal.reason;
+    }
+    return model;
+  }
+  return {
+    async loadTexture(url) { return lease(imageKey(url)); },
+    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D
+  };
+}

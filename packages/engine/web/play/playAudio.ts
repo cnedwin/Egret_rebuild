@@ -231,6 +231,8 @@ class PlayingLoop implements PlayLoop {
 
 /** What a game's sound is made with. */
 export interface PlayAudioContext {
+  /** An injected mixer remains owned by the host. */
+  readonly mixer?: MixerLike;
   /** Whether the game has a mixer of its own; without one every call is heard as silence. */
   readonly enabled: boolean;
   readonly scope: Scope;
@@ -261,7 +263,7 @@ export interface PlayAudio {
 export function createPlayAudio(context: PlayAudioContext): PlayAudio {
   const { enabled, scope, disposed, paused } = context;
   // Only the built-in mixer belongs to this game. Opting out also skips its browser gesture listeners.
-  const mixer = enabled ? scope.use(createBrowserAudio({ limiter: true })).mixer : undefined;
+  const mixer = enabled ? (context.mixer ?? scope.use(createBrowserAudio({ limiter: true })).mixer) : undefined;
   /** An effect as it was made, and the recipe it was made from. */
   interface Effect extends Playable {
     readonly recipe: string;

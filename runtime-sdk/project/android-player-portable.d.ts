@@ -22,6 +22,8 @@ declare module '@egret/android-player-portable' {
     readonly viewport?: Readonly<{readonly current: NativeViewport}>;
     /** Negotiated native game services and renderer profile, not browser API compatibility. */
     readonly sharedGameCapabilities?: readonly string[];
+    /** Present for negotiated GLES sampler v2. Only the Wing adapter requests device-limited anisotropy. */
+    readonly worldAdaptiveAnisotropy?: true;
     readonly storage: SaveStorage;
     readonly assets: PlayerAssets;
     /** Activity provider access. Pending requests are canceled when the game closes. */

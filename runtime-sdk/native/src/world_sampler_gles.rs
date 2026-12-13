@@ -2,7 +2,7 @@
 //! Context-owned immutable sampler objects for E3DB SMP1. A shared texture can
 //! be sampled with two different states in the same draw without mutation.
 use crate::gl::*;
-use crate::world_frame::WorldFrame;
+use crate::world_frame::{WorldFrame, sampler_anisotropy};
 use std::collections::{BTreeMap,BTreeSet};
 use std::ffi::CStr;
 
@@ -39,11 +39,11 @@ impl SamplerCache {
         let codes:BTreeSet<u32>=frame.draws.iter().flat_map(|d|d.sampler_codes).filter(|&code|code!=0).collect();
         if codes.len()>64{return false;}
         // Keep the independent mip clamp out of the optional anisotropic filtering extension.
-        let anisotropy=|code:u32|((code>>7)&15)+1;
-        if codes.iter().any(|&code|anisotropy(code)>1) {
-            let max=*self.max_anisotropy.get_or_insert_with(||Self::read_max_anisotropy());
-            if codes.iter().any(|&code|anisotropy(code)as f32>max){return false;}
-        }
+        let maximum = if codes.iter().any(|code| code & 0x780 != 0) {
+            *self.max_anisotropy.get_or_insert_with(|| Self::read_max_anisotropy())
+        } else { 1. };
+        // Refuse strict requests before allocating any sampler for this frame.
+        if codes.iter().any(|&code| sampler_anisotropy(code, maximum).is_none()) { return false; }
         let mut staged=BTreeMap::new();
         let wraps=[REPEAT,CLAMP_TO_EDGE,MIRRORED_REPEAT];
         for &code in &codes {
@@ -59,8 +59,11 @@ impl SamplerCache {
                 (true,true)=>NEAREST,(true,false)=>NEAREST_MIPMAP_LINEAR,
                 (false,true)=>LINEAR_FILTER,(false,false)=>LINEAR_MIPMAP_LINEAR
             });
-            if anisotropy(code)>1 {glSamplerParameterf(name,TEXTURE_ANISOTROPY,anisotropy(code) as f32);}
-            if code>>11!=0 {glSamplerParameterf(name,TEXTURE_MIN_LOD,(code>>11) as f32);}
+            if let Some(value) = sampler_anisotropy(code, maximum).filter(|&value| value > 1.) {
+                glSamplerParameterf(name, TEXTURE_ANISOTROPY, value);
+            }
+            let floor = (code >> 11) & 3;
+            if floor != 0 { glSamplerParameterf(name, TEXTURE_MIN_LOD, floor as f32); }
         }
         if self.names.keys().filter(|code|codes.contains(code)).count()+staged.len()!=codes.len() ||
             (!staged.is_empty() && glGetError()!=0) {

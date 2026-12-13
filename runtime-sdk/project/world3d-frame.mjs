@@ -274,7 +274,7 @@ function requestTextureLevels(requests, items, tier, list, mirrorList) {
 
 // SMP1 is sparse and sorted: one immutable sampler state for each actual
 // texture semantic, even when two uses share the same resident image page.
-function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
+function encodeSamplers(items,owner,available,mipEdges,mirrorList,adaptiveAnisotropy) {
   const rows=[],states=new Set();
   for(const [draw,{material:m}] of items.entries()){
     const adaptive=owner && detailMaterial3D(m,owner,mirrorList);
@@ -282,6 +282,9 @@ function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
       if(!map)continue;
       let code=samplerCode(map);
       if(code===undefined)reject('unsupported texture sampler');
+      // Mark only a valid anisotropic state. An unsupported strict request
+      // must still fail, and the independent mip floor has its own bits.
+      if(adaptiveAnisotropy && code&0x780)code |= 0x2000;
       if(adaptive && detailTexture3D(map)){
         const edge=mipEdges.get(map.source);
         if(edge)code |= detailMip3D(owner,edge,edge,2)<<11;
@@ -289,7 +292,7 @@ function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
       if(code){rows.push([draw,semantic,code]);states.add(code);}
       if(owner && (rows.length>1024 || states.size>64 || 8+12*rows.length>available)) {
         // Drop only the optional floors. Recheck the entire authored lane at its original limits.
-        return encodeSamplers(items);
+        return encodeSamplers(items,undefined,undefined,undefined,undefined,adaptiveAnisotropy);
       }
       if(rows.length>1024||states.size>64)reject('native texture sampler budget exceeded');
     }
@@ -338,7 +341,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false } = {}) {
   if(typeof composableLinearFog!=='boolean'||(composableLinearFog&&!(composable&&composableLighting)))reject('linear fog requires composable lighting');
   if(typeof composableSkyCube!=='boolean'||(composableSkyCube&&!(composable&&composableIbl)))reject('sky cube requires composable IBL');
   if(typeof composableThinTransmission!=='boolean'||(composableThinTransmission&&!composable))reject('thin transmission requires an explicit composable frame');
@@ -349,6 +352,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if(typeof composableIbl!=='boolean'||(composableIbl&&!composable))reject('IBL requires an explicit composable frame');
   if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
   const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
+  // Every E3G2 mesh needs at least one packet. Recovery must fit the same packet ceiling.
+  const meshLimit=segmentedGeometry?MAX_SEGMENT_BATCHES:64;
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composable))reject('HDR instance colors require an explicit composable frame');
   if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composable))reject('large instances require an explicit composable frame');
@@ -551,14 +556,18 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     // Refuse an over-budget segmented visible set before allocating any new
     // packed definition. The legacy profile retains its historical admission.
     if(segmentedGeometry) {
-      const unique=new Set();let charged=0;
+      const unique=new Set();let charged=0, segments=0;
       for(const {geometry} of items) {
         if(unique.has(geometry))continue;
         unique.add(geometry);
         const length=12+68*(geometry.getAttribute('position')?.count??NaN)+4*(geometry.index?.count??NaN);
         if(!Number.isSafeInteger(length)||length>RESIDENT_LIMIT)reject('geometry exceeds frame budget');
         charged+=length;
-        if(unique.size>64||charged>residentLimit)reject('visible geometry exceeds residency budget');
+        segments+=Math.ceil((length-12)/SEGMENT_PAYLOAD);
+        if(unique.size>meshLimit)reject('more than '+meshLimit+' distinct visible geometries in the frame');
+        if(charged>residentLimit)reject('visible geometry exceeds residency budget');
+        // Count the complete reset even when this delta reuses old definitions.
+        if(segments>MAX_SEGMENT_BATCHES)reject('segmented geometry packet count');
       }
     }
     let totalGeometry = 0;
@@ -587,7 +596,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         size += bytes.length;
         totalGeometry += bytes.length;
         if (totalGeometry > residentLimit) reject('visible geometry exceeds residency budget');
-        if (geometryBytes.size >= 64) reject('more than 64 distinct visible geometries in the frame');
+        if (geometryBytes.size >= meshLimit) reject('more than '+meshLimit+' distinct visible geometries in the frame');
         geometryBytes.set(geometry, bytes);
         if (base?.get(geometry) === bytes) {
           reusedCount++;
@@ -608,7 +617,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (streamBase && retainHidden && retained !== streamBase) {
         let length = 0;
         for (const definition of retained.values()) length += definition.byteLength;
-        if (retained.size > 64 || length > residentLimit) {
+        if (retained.size > meshLimit || length > residentLimit) {
           // Atomic rollover. Reset the receiver to this tick's visible set before acknowledging it.
           streamBase = undefined;
           retained = mergeStreamDefinitions(geometryBytes);
@@ -642,7 +651,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         for(const lane of Object.values(blocks))if(lane)reserved+=8+lane.byteLength;
         available=Math.min(WORLD_FX_MAX_BYTES,limit-recoverySize+lightingBytes)-reserved;
       }
-      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges,reflected?.mirrorList) : undefined;
+      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges,reflected?.mirrorList,adaptiveAnisotropy) : undefined;
       if(materialLane||reflected?.block||postLane||samplers||hookDraws||tiledLane||depthPostLane||sceneScaleLane||
           iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane||waterLane||thinLane) {
         recoveryAux=encodeWorldFx({...blocks,samplers});

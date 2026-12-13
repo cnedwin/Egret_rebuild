@@ -109,6 +109,21 @@ impl Batch {
     }
 }
 
+/// Some Android GLES translators alias vertex ranges when a HUD alternates
+/// arrays and elements. Keep mesh offsets stable and append only the quad
+/// ranges to the existing element buffer. At most six indices per quad are
+/// added; quad-only frames keep their array path and effect markers keep IDs.
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) fn gles_mixed_indices(batches: &mut [Batch], indices: &mut Vec<u32>) {
+    if indices.is_empty() { return; }
+    for batch in batches.iter_mut().filter(|b| !b.indexed && b.count > 0) {
+        let start = batch.first as u32;
+        batch.first = indices.len() as i32;
+        batch.indexed = true;
+        indices.extend(start..start + batch.count as u32);
+    }
+}
+
 /// Both draw clipping and isolated composition use the same physical pixel centers.
 pub(crate) fn scissor(clip: [f32; 4], logical: [f32; 2], physical: [u32; 2]) -> [i32; 4] {
     let edge = |v: f32, axis: usize| {
@@ -672,6 +687,34 @@ mod indexed_tests {
         let many=(0..9).flat_map(|_| [enter.clone(),exit.clone()]).collect::<Vec<_>>();
         assert!(parse(&layered(&many)).is_err());
         assert!(parse(&packet(&[enter,exit])).is_err());
+    }
+
+    #[test]
+    fn gles_mixed_hud_uses_one_index_stream_without_reordering_or_touching_effects() {
+        let records = [
+            quad(false), quad(false), effect(1.), mesh(2, 2),
+            EFFECT_EXIT.to_le_bytes().to_vec(), quad(true), mesh(2, 1),
+        ];
+        let (mut vertices, mut batches, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+        let pages = [[16, 8]; PAGE_SLOTS];
+        prepare_frame(&layered(&records), &pages, &mut vertices, &mut batches, &mut indices).unwrap();
+        let original = indices.clone();
+        gles_mixed_indices(&mut batches, &mut indices);
+        assert_eq!(&indices[..12], original);
+        assert_eq!(&indices[12..], &[0,1,2,3,4,5,6,7,8,9,10,11,16,17,18,19,20,21]);
+        let spans: Vec<_> = batches.iter().map(|b| (b.indexed, b.policy, b.first, b.count)).collect();
+        assert_eq!(spans, [
+            (true,0,12,12), (false,EFFECT_ENTER,0,0), (true,0,0,6),
+            (false,EFFECT_EXIT,0,0), (true,0,24,6), (true,0,6,6),
+        ]);
+        gles_mixed_indices(&mut batches, &mut indices);
+        assert_eq!(indices.len(), 30);
+        let mut quads = packet(&[quad(false)]);
+        quads[..4].copy_from_slice(b"EGR5");
+        quads[24..28].copy_from_slice(&LINEAR.to_le_bytes());
+        prepare_frame(&quads, &pages, &mut vertices, &mut batches, &mut indices).unwrap();
+        gles_mixed_indices(&mut batches, &mut indices);
+        assert!(indices.is_empty() && !batches[0].indexed);
     }
 
     #[test]

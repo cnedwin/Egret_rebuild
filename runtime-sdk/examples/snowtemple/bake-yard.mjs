@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run with the game's vendor resolver, from the offline --lit-temple preparation.
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { Scene3D } from '@egret/engine/world3d';
 
 const directory = path.resolve(process.argv[2]);
+// Check the generated decoder, not just the packed bytes. A missing module-level
+// colour lookup can otherwise survive bundling and fail on the first native frame.
+if (process.argv[3]) {
+  const { equipment } = await import(pathToFileURL(path.join(directory, 'original/equipment.mjs')));
+  const gate = equipment('gate', await readFile(process.argv[3]));
+  const colours = gate.getAttribute('color')?.data;
+  if (!colours?.length || !colours.every(Number.isFinite)) throw Error('Invalid stage geometry colours');
+}
 const { buildGround, buildCart, brazier, createBuilder, rounds } = await import(
   pathToFileURL(path.join(directory, 'original/yard-stage.mjs'))
 );

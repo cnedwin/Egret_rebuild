@@ -94,6 +94,34 @@ The `runtime-sdk/examples/portable-skin/prepare.mjs` generator accepts the same 
 
 The CI job records the SHA-256 of its local arm64 pennant archive. To install this example, generate it on your Mac and sign with the application owner’s development identity and provisioning profile.
 
+## Build a native game for Xcode Organizer
+
+Use a portable RSDK project with `project.json`, its local entry and its assets. The [Shanhai game](https://github.com/cnedwin/PortedGamesEgret/tree/f35ed3d0a020043eade3468389523bcc8cb8e002/Shanhai) is one such input after local preparation. With that revision checked out, point `GAMES` at its repository root and use the tools installed above.
+
+```bash
+export IOS_WORK="$(mktemp -d)"
+node runtime-sdk/examples/shanhai/prepare.mjs "$GAMES/Shanhai" "$IOS_WORK/game"
+python3 runtime-sdk/ios/package-game.py --project "$IOS_WORK/game" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/simulator" \
+  --format simulator --bundle-id org.example.shanhai \
+  --display-name "山海·夺天" --version 1.0.0 --build-number 1 --orientation landscape
+```
+
+The adapter verifies the source and assets together, keeps the campaign and touch controls, and prepares the original music and effects as PCM. It adapts the browser entry, local saves and lifecycle to native services. The native materials use their own lighting and weather effects. Some materials share a program. The native mixer uses fixed playback speed. Check each scene and the audio on target devices. The original rights holder’s game and asset terms apply. Keep prepared files and installations local.
+
+For your own game, supply your provisioned bundle ID, an opaque 1024 × 1024 PNG icon and an existing signing team. Choose the project’s orientation and a fresh output path.
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/organizer" \
+  --format archive --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" \
+  --display-name "$GAME_NAME" --app-icon "$APP_ICON" --orientation landscape \
+  --version 1.0.0 --build-number 1
+open "$IOS_WORK/organizer/Game.xcarchive"
+```
+
+The local Release archive has a verified development signature. In Xcode Organizer, validate the archive and select distribution signing before upload. The packager performs no upload. Its receipt records `distribution: "organizer"` and `distributionSigned: false`. Select `--format ipa` for a development export to registered devices. Neither local output establishes App Review acceptance.
+
 ## Build a playable development IPA
 
 On a Mac with Xcode, build the workspace using the versions above and install the Rust `aarch64-apple-ios` target. Set `EGRET_BUNDLE_ID` to your registered app identifier and `APPLE_TEAM_ID` to its signing team. Xcode must already have a development certificate and a current provisioning profile that covers the app and the iPhone you will use. The packager uses Xcode's **Debugging** export method and existing signing assets. [Apple’s guide to development devices](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
@@ -240,6 +268,8 @@ Whole-page bitmap alpha masks are independently admitted through `ui.alphaMask` 
 When porting a browser game, check its masks, clips and materials. Generated shape-mask page publication, a rectangular clip rotated away from the screen axes or sheared, screen and erase blending, and persistent GPU layers require further portable host support. Ordinary filled Graphics paths use the indexed mesh route. See the [browser shared-frame contract](../../knowledge-base/en/docs/shared-render-profile-contract.md).
 
 iOS supplies `host.images.decode(bytes, signal?)` for complete single-frame PNG, JPEG and still WebP data, including orientation. It returns a genuine Egret image with top-left, straight-alpha sRGB pixels. The limit is 16 MiB of encoded data, 4,096 pixels on either axis and 4,194,304 decoded pixels. `host.assets.readBytes(path, signal)` reads a declared asset up to 256 KiB. For larger packaged files, assemble `host.assets.readChunks(path, signal)` into a bounded byte array before decoding. Decoding runs synchronously and rejects an already-aborted signal. Closing the scene ends the host image service.
+
+Some encoders store 4:4:4 baseline JPEGs as two vertically stacked blocks per component. If ImageIO decodes the pixels but reports an unexpected end of file, the decoder checks the supported single-scan layout, each coded block and the final padding before accepting the image. A truncated scan with an intact end marker still fails.
 
 `host.images.page(slot, image)` produces a page for `currentPages()`. Use its `source` for the texture bound to the display object. `host.images.updateRegion(page, x, y, patchImage)` produces a replacement with the same slot and dimensions. To resize, use `page(slot, anotherImage)`. Bind a texture lease for the new source and publish the new descriptor in a fresh `currentPages()` array. A patch creates a new immutable CPU image and uploads the entire revised page. Metal charges the old and new allocations together against the 64 MiB atlas budget during standalone 2D replacement. If the upload is refused, the previous texture survives in that slot. Requesting the same frame index again reuses its capture. Renderer reconstruction uploads the current descriptors from their CPU images.
 

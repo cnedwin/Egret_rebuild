@@ -267,12 +267,28 @@ impl ProjectPipeline {
         let mirror=world.and_then(|scene|scene.reflection.as_ref());
         let post=world.and_then(|scene|scene.post.as_ref());
         let depth_post=world.and_then(|scene|scene.depth_post.as_ref());
-        let world_size=match world.and_then(|scene|scene.scene_scale.as_ref()){
-            Some(scale)=>match scale.target(physical){Some(size)=>size,None=>return false},
-            None=>physical,
+        let explicit = world.and_then(|scene| scene.scene_scale.as_ref());
+        let admit = |extent| {
+            let water_bytes = world.map_or(Some(0), |scene| scene.scene_readback_bytes(extent, post.is_some()))?;
+            crate::project_target_budget::capacity_with_scene_readback(
+                physical, extent, world.is_some(), shadow_size, mirror.map(|plan| plan.key.size),
+                post, depth_post.is_some_and(|p| p.ssao_active()), &header.effects, batches,
+                usize::from(coded), water_bytes,
+            )
         };
-        let scaled=world_size!=physical;
-        let Some(water_bytes)=world.map_or(Some(0),|scene|scene.scene_readback_bytes(world_size,post.is_some()))else{return false;};
+        // Keep the physical HUD. Only the post pipeline can resolve a smaller
+        // 3D target; explicit RSL1 dimensions and numbered legacy profiles are exact.
+        let plan = if let Some(scale) = explicit {
+            scale.target(physical).and_then(|size| admit(size).map(|budget| (size, budget)))
+        } else if post.is_some() && world.is_some_and(|scene| scene.format == crate::world_frame::COMPOSABLE_MAGIC) {
+            crate::project_target_budget::fit_target(physical, admit)
+        } else if bake_target.is_some() {
+            Some((physical, (0, 0)))
+        } else {
+            admit(physical).map(|budget| (physical, budget))
+        };
+        let Some((world_size, (required, maximum))) = plan else { return false; };
+        let scaled = world_size != physical;
         let main_copy=world.is_some_and(|scene|scene.water.as_ref().is_some_and(|p|!p.rows.is_empty())||scene.thin_transmission.as_ref().is_some_and(|p|p.main_samples()));
         let mirror_copy=world.filter(|scene|scene.thin_transmission.as_ref().is_some_and(|p|p.mirror_samples())).and_then(|scene|scene.reflection.as_ref()).map(|p|p.key.size);
         // A bake uses its own transparent GPU target and never mutates the
@@ -280,9 +296,6 @@ impl ProjectPipeline {
         if coded&&(bake_target.is_some()||retained.is_some()||!crate::coded_color_frame::normal_batches(header,batches)){return false;}
         if bake_target.is_some()&&(world.is_some()||retained.is_some()||!header.effects.is_empty()){return false;}
         if bake_target.is_none(){
-        let Some((required, maximum)) = crate::project_target_budget::capacity_with_scene_readback(
-            physical,world_size, world.is_some(), shadow_size, mirror.map(|plan|plan.key.size), post,depth_post.is_some_and(|p|p.ssao_active()),&header.effects,batches,usize::from(coded),water_bytes
-        ) else { return false; };
         // The new working-set admission excludes any disabled or old-sized
         // coded attachment. Retire it before allocating other effect targets.
         if let Some(output)=&mut self.coded_output{if output.framebuffer!=0&&(!coded||output.size!=physical){output.trim();}}

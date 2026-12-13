@@ -65,6 +65,9 @@ const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
 const TEXTURED_DRAW_BYTES: usize = 96;
 const MAX_GEOMETRIES: usize = 64;
+fn geometry_limit(segmented: bool) -> usize {
+    if segmented { MAX_SEGMENT_BATCHES } else { MAX_GEOMETRIES }
+}
 
 pub(crate) struct Geometry<'a> {
     pub id: u32,
@@ -155,10 +158,20 @@ fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
 // E3DB SMP1 changes sampling, never image orientation or page ownership.
 // Bits 0..10 retain wrap S/T, mag/min filter, no mip and anisotropy minus one.
 // Bits 11..12 allow a minimum LOD of 1 or 2 only for ordinary trilinear sampling.
+// Bit 13 permits a device-limited anisotropic request. It cannot change
+// other sampling modes or turn an invalid authored state into a valid one.
+pub(crate) const ADAPTIVE_ANISOTROPY: u32 = 0x2000;
 fn valid_sampler_code(code:u32)->bool {
-    let min_lod=code>>11;
-    code!=0 && min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
+    let min_lod=(code & !ADAPTIVE_ANISOTROPY)>>11;
+    code!=0 && (code&ADAPTIVE_ANISOTROPY==0 || code&0x780!=0) &&
+        min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
         (code&0x780==0 || code&0x70==0) && (min_lod==0 || code&0x7f0==0)
+}
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) fn sampler_anisotropy(code: u32, maximum: f32) -> Option<f32> {
+    let requested = ((code >> 7) & 15) as f32 + 1.;
+    if requested <= maximum { return Some(requested); }
+    (code & ADAPTIVE_ANISOTROPY != 0).then_some(maximum)
 }
 fn parse_sampler_rows(bytes:&[u8],draws:usize)->Option<Vec<[u32;5]>> {
     if bytes.len()<8 || bytes.get(..4)?!=b"SMP1" {return None;}
@@ -571,7 +584,7 @@ impl<'a> WorldFrame<'a> {
     }
 
     /// A retained delta includes the previous hidden definitions in the same
-    /// 16 MiB / 64-mesh ceiling. Replaced mesh IDs are counted only once.
+    /// profile's byte and mesh ceiling. Replaced mesh IDs are counted only once.
     pub fn validate_residency(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>,
                               confirmed: impl Iterator<Item = (u32, usize)>) -> Result<(), DeltaError> {
         if let Some(base) = self.base {
@@ -587,7 +600,7 @@ impl<'a> WorldFrame<'a> {
             for (_, bytes) in confirmed.filter(|(id, _)| !self.live_ids.contains(id)) {
                 count += 1;
                 size = size.checked_add(12).and_then(|s| s.checked_add(bytes)).ok_or(DeltaError::OverBudget)?;
-                if count > MAX_GEOMETRIES || size > limit { return Err(DeltaError::OverBudget); }
+                if count > geometry_limit(self.segmented_geometry) || size > limit { return Err(DeltaError::OverBudget); }
             }
         }
         for &id in &self.live_ids {
@@ -838,7 +851,7 @@ impl<'a> WorldFrame<'a> {
             let albedo = radiance(d, 68)?;
             let [roughness, metallic] = floats(d, 80)?;
             live_ids.insert(geometry_id);
-            if geometry_id == 0 || live_ids.len() > MAX_GEOMETRIES ||
+            if geometry_id == 0 || live_ids.len() > geometry_limit(segmented_geometry) ||
                 (base.is_none() && batches.is_none() && !defined.contains(&geometry_id)) ||
                 ![roughness,metallic].iter().all(|v| (0. ..=1.).contains(v)) {
                 return None;
@@ -1128,6 +1141,26 @@ pub(crate) mod tests {
         assert_eq!(frame.validate_delta(Some((37, SKIN_MAGIC)), |_| Some(max_mesh)), Ok(()));
         assert_eq!(frame.validate_delta(Some((37, SKIN_MAGIC)), |_| Some(max_mesh + 1)), Err(DeltaError::OverBudget));
         assert_eq!(frame.validate_delta(Some((37, TEXTURED_MAGIC)), |_| Some(32)), Err(DeltaError::MissingBase));
+    }
+
+    #[test]
+    fn segmented_staging_admits_all_128_mesh_handles_but_no_extra_packet() {
+        let mut staged = StagedMeshes::<usize>::default();
+        let segment = |index: u32, count: u32| {
+            let mut packet = Vec::new();
+            for word in [u32::from_le_bytes(*b"E3G2"), 38, index, count, index + 1, 3, 3, 0] {
+                packet.extend(word.to_le_bytes());
+            }
+            packet.resize(32 + 3 * SKIN_STRIDE, 0);
+            for vertex in 0..3u32 { packet.extend(vertex.to_le_bytes()); }
+            packet
+        };
+        for index in 0..128 {
+            assert_eq!(staged.stage(&segment(index, 128), |g| Some(g.vertices.len()), |_| {}), Ok(()));
+        }
+        assert_eq!(staged.meshes.len(), 128);
+        assert_eq!(staged.stage(&segment(0, 129), |_| Some(0), |_| {}), Err(StageError::Invalid));
+        assert!(staged.meshes.is_empty());
     }
 
     // An E3D7 reset is a compact scene description: it cannot become visible
@@ -1669,6 +1702,22 @@ pub(crate) mod tests {
                             (smp+28,3),(smp+32,3)] {
             let mut bad=packet.clone();set(&mut bad,at,value);
             assert!(WorldFrame::parse(&bad).is_none(),"bad sampler field {at} {value}");
+        }
+    }
+
+    #[test]
+    fn wing_anisotropy_uses_the_context_limit_without_relaxing_strict_rows() {
+        let strict = (8 - 1) << 7 | 5;
+        let wing = strict | ADAPTIVE_ANISOTROPY;
+        let (packet, _) = composable_sampler_fixture(strict, wing);
+        let frame = WorldFrame::parse(&packet).expect("strict and Wing samplers on shared pages");
+        assert_eq!(frame.draws[1].sampler_codes[4], wing);
+        for (limit, expected) in [(1., 1.), (4., 4.), (8., 8.), (16., 8.)] {
+            assert_eq!(sampler_anisotropy(wing, limit), Some(expected));
+            assert_eq!(sampler_anisotropy(strict, limit), (limit >= 8.).then_some(8.));
+        }
+        for invalid in [ADAPTIVE_ANISOTROPY, wing | 16, wing | 32, wing | 64, wing | 0x800, wing | 0x4000] {
+            assert!(!valid_sampler_code(invalid));
         }
     }
 

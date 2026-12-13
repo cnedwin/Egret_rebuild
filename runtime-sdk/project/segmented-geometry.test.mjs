@@ -34,6 +34,25 @@ function pull(world,draw,epoch,id){
   for(const record of result.values())assert.equal(record.at,record.length);
   return {header,result,packets};
 }
+test('segmented profiles admit 128 distinct handles and retain the exact recovery packet bound',()=>{
+  const data=setup(128,1);
+  const opts={composableWorld3D:true,residentGeometry:true,streamGeometry:true};
+  const legacy=createPortableWorld3D(()=>data,opts);
+  assert.throws(()=>legacy.encode(hud(1),new Map(),1,-1),/more than 64 distinct/);
+  const world=createPortableWorld3D(()=>data,{...opts,segmentedGeometry:true});
+  const first=pull(world,world.encode(hud(1),new Map(),1,-1),1,1);
+  assert.equal(first.result.size,128);
+  const next=pull(world,world.encode(hud(2),new Map(),1,1),1,2);
+  assert.equal(next.packets.length,0);
+  const extra=setup(1,1).meshes[0];
+  data.scene.addChild(extra);
+  assert.throws(()=>world.encode(hud(3),new Map(),1,2),/more than 128 distinct/);
+  data.scene.removeChild(extra);
+  // A small delta that adds one two-packet mesh must leave room for a full reset.
+  data.meshes[0].geometry=createPlaneGeometry3D({widthSegments:170,heightSegments:170});
+  assert.throws(()=>world.encode(hud(3),new Map(),1,2),/segmented geometry packet count/);
+});
+
 test('segmented geometry keeps exact >2MiB meshes under64MiB, bounded packets and same-tick recovery',()=>{
   const data=setup(4),{scene,camera,meshes}=data;
   const opts={composableWorld3D:true,residentGeometry:true,streamGeometry:true};

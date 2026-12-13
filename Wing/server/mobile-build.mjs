@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mobileProject } from './mobile-project.mjs';
+import { releaseProject, mobileRuntime, syncNative } from './rsdk-project.mjs';
+import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
 import { iosTools, buildIos } from './mobile/ios.mjs';
 import { harmonyosTools, buildHarmonyos } from './mobile/harmonyos.mjs';
@@ -25,6 +26,7 @@ const signing = new Map([
   ['aab', androidKeys],
   ['release-apk', androidKeys],
   ['ipa', ['APPLE_TEAM_ID']],
+  ['archive', ['APPLE_TEAM_ID']],
   [
     'signed-hap',
     [
@@ -72,23 +74,26 @@ export function desktopMobile(options) {
     get busy() {
       return last?.state === 'running';
     },
-    status(project, target, format) {
+    status(project, target, format, runtime = 'native') {
       return {
-        ...mobileDoctor(target, format, env),
+        ...mobileDoctor(target, format, env, runtime),
         cli,
-        job: last?.project === project && last.target === target && last.format === format ? last : undefined,
+        job:
+          last?.project === project && last.target === target && last.format === format && last.runtime === runtime
+            ? last
+            : undefined,
         busy: last?.state === 'running'
       };
     },
-    start(project, input, target, format) {
+    start(project, input, target, format, runtime = 'native') {
       if (last?.state === 'running') throw new Error('正在执行另一项移动端构建');
-      const { missing } = mobileDoctor(target, format, env);
+      const { missing } = mobileDoctor(target, format, env, runtime);
       if (missing.length) throw new Error(missing.join(' '));
       const folder = path.join(homeDir, 'packages');
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
       const out = path.join(folder, target + '-' + Date.now());
-      const job = (last = { project, target, format, state: 'running' });
-      buildMobile(input, { target, format, out, env, confirm: confirmMobile }).then(
+      const job = (last = { project, target, format, runtime, state: 'running' });
+      buildMobile(input, { target, format, runtime, out, env, confirm: confirmMobile }).then(
         result => Object.assign(job, { state: 'complete', result }),
         error => Object.assign(job, { state: 'failed', error: error.message })
       );
@@ -112,24 +117,25 @@ function compiler(env) {
   }
   return {};
 }
-function backend(target, format) {
+function backend(target, format, runtime) {
+  if (mobileRuntime(runtime) === 'native' && target === 'ios' && format === 'archive') return platforms.get(target);
   const platform = platforms.get(target);
   if (!platform || (format !== undefined && !platform.formats.includes(format)))
     throw new Error('请选择对应平台支持的格式');
   return platform;
 }
-export function mobileDoctor(target, format, env = process.env) {
+export function mobileDoctor(target, format, env = process.env, runtime = 'native') {
   if (typeof format !== 'string') throw new Error('请指定构建格式');
-  const { probe } = backend(target, format);
+  const { probe } = backend(target, format, runtime);
   const { worker, rustc } = compiler(env);
-  const { missing } = probe({ format, env });
+  const { missing } = runtime === 'native' ? rsdkTools(target, format, env) : probe({ format, env });
   if (!worker && !rustc)
     missing.push(
       process.platform === 'win32'
         ? '请完整安装 Wing 1.0.6 或更高版本以获取构建助手，或安装 Rust 并将 rustc 加入 PATH。仅热更新不会安装构建助手。'
         : '请安装 Rust 工具链，确保可从 PATH 运行 rustc。'
     );
-  return { target, format, ready: missing.length === 0, missing };
+  return { target, format, runtime, ready: missing.length === 0, missing };
 }
 
 function launch(exe, args, cwd, env) {
@@ -149,6 +155,8 @@ function writeNew(dir, entries) {
   fs.mkdirSync(dir, { mode: 0o700 });
   try {
     for (const [name, bytes] of Object.entries(entries)) {
+      if (name.includes('\\') || name.includes(':') || name.split('/').some(p => !p || p === '.' || p === '..'))
+        throw new Error('无效工程路径');
       const file = path.join(dir, name);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, bytes, { flag: 'wx' });
@@ -205,23 +213,31 @@ function syncGame(dir, { receipt, entries }) {
   }
 }
 
-export async function exportMobile(options, { action, target, out }) {
+export async function exportMobile(options, { action, target, out, runtime = 'native', env = process.env }) {
   backend(target);
-  const game = await mobileProject(options, target);
+  const game = await releaseProject(options, target, runtime, env);
   if (action === 'export') writeNew(out, game.entries);
-  else if (action === 'sync') return { ...game.receipt, out, changed: syncGame(out, game) };
+  else if (action === 'sync')
+    return {
+      ...game.receipt,
+      out,
+      changed: runtime === 'native' ? syncNative(out, game, writeNew) : syncGame(out, game)
+    };
   else throw new Error('不支持的工程命令');
   return { ...game.receipt, out };
 }
 
-export async function buildMobile(options, { target, format, out, env = process.env, confirm }) {
-  const { build } = backend(target, format);
+export async function buildMobile(options, { target, format, out, env = process.env, confirm, runtime = 'native' }) {
+  const { build } = backend(target, format, runtime);
   if (!format) throw new Error('请选择构建格式');
-  const { missing } = mobileDoctor(target, format, env);
+  const { missing } = mobileDoctor(target, format, env, runtime);
   if (missing.length) throw new Error(missing.join(' '));
   if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
-  const { entries, receipt } = await mobileProject(options, target);
-  if (['release-apk', 'aab', 'ipa', 'signed-hap'].includes(format) && receipt.appId.startsWith('org.example.'))
+  const { entries, receipt, directDir } = await releaseProject(options, target, runtime, env);
+  if (
+    ['release-apk', 'aab', 'ipa', 'archive', 'signed-hap'].includes(format) &&
+    receipt.appId.startsWith('org.example.')
+  )
     throw new Error('请先在上架信息中保存正式应用标识');
   if (confirm) await confirm(receipt, format);
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-build-'));
@@ -239,8 +255,16 @@ export async function buildMobile(options, { target, format, out, env = process.
         temp,
         clean
       );
-    const run = (exe, args, extra = {}) => launch(worker, ['exec', exe, ...args], cwd, { ...scoped, ...extra });
-    const built = await build({ cwd, format, env: scoped, run });
+    const runIn =
+      dir =>
+      (exe, args, extra = {}) =>
+        launch(worker, ['exec', exe, ...args], dir, { ...scoped, ...extra });
+    const run = runIn(cwd);
+    const prepare = (exe, args) => launch(worker, ['exec', exe, ...args], cwd, clean);
+    const built =
+      runtime === 'native'
+        ? await buildRsdk({ cwd, format, target, env: scoped, run, runIn, prepare, receipt, directDir })
+        : await build({ cwd, format, env: scoped, run });
     const file = path.basename(built);
     fs.mkdirSync(out, { mode: 0o700 });
     try {
@@ -251,7 +275,15 @@ export async function buildMobile(options, { target, format, out, env = process.
         format,
         file,
         signature:
-          format === 'simulator' ? 'simulator' : format === 'hap' ? 'unsigned' : format === 'apk' ? 'debug' : 'verified'
+          format === 'archive'
+            ? 'organizer'
+            : format === 'simulator'
+              ? 'simulator'
+              : format === 'hap'
+                ? 'unsigned'
+                : format === 'apk'
+                  ? 'debug'
+                  : 'verified'
       };
       if (fs.statSync(dest).isFile()) {
         const digest = createHash('sha256');
@@ -274,6 +306,8 @@ export async function buildMobile(options, { target, format, out, env = process.
 export async function confirmMobile(receipt, format) {
   const message =
     'Wing · ' +
+    (receipt.runtime === 'native' ? 'RSDK' : 'H5') +
+    ' · ' +
     format +
     '  ' +
     receipt.appId +
@@ -285,6 +319,7 @@ export async function confirmMobile(receipt, format) {
     receipt.versionCode +
     ')\nSHA-256 ' +
     receipt.sha256.slice(0, 16) +
+    (receipt.tuning ? '\nHTTPS · ' + receipt.tuning.url : '') +
     '\n仅为你信任的游戏继续。将使用本机工具和所选格式需要的签名。';
   const env = { ...process.env, WING_CONFIRM_BUILD: message };
   try {

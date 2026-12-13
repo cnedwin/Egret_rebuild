@@ -400,6 +400,34 @@ pub unsafe extern "C" fn egret_world3d_stage_batch(
     })
 }
 
+/// Read-only budget hint for a failed composable Metal draw. Admission, page
+/// ownership and geometry checks are all repeated on the same captured frame.
+/// Returns 1 only for a strictly smaller drawable, leaving all other failures intact.
+#[no_mangle]
+pub unsafe extern "C" fn egret_world3d_fit_metal_target(
+    packet: *const u8, length: usize, width: u32, height: u32, extent: *mut u32,
+) -> i32 {
+    crate::ffi_guard(0, || unsafe {
+        if packet.is_null() || extent.is_null() || !(160..=TEXTURED_LIMIT).contains(&length) { return 0; }
+        let bytes = slice::from_raw_parts(packet, length);
+        if !bytes.starts_with(b"E3DB") { return 0; }
+        let Some(frame) = WorldFrame::parse(bytes) else { return 0; };
+        if frame.scene_scale.is_some() || frame.layer_placements.is_some() { return 0; }
+        let requested = [width, height];
+        let Some((size, _)) = crate::project_target_budget::fit_target(requested, |size| {
+            let readback = frame.scene_readback_bytes(size, frame.post.is_some())?;
+            crate::project_target_budget::capacity_with_scene_readback(
+                size, size, true, frame.shadow_target_size(), frame.reflection.as_ref().map(|p| p.key.size),
+                frame.post.as_ref(), frame.depth_post.as_ref().is_some_and(|p| p.ssao_active()),
+                &[], &[], if frame.coded_hud { 2 } else { 0 }, readback,
+            )
+        }) else { return 0; };
+        if size == requested { return 0; }
+        std::ptr::copy_nonoverlapping(size.as_ptr(), extent, 2);
+        1
+    })
+}
+
 /// SMP1 minimum LOD support independent of the composable frame revision.
 #[no_mangle]
 pub extern "C" fn egret_world3d_adaptive_sampler_version()->u32{1}
@@ -792,6 +820,9 @@ unsafe fn decode(
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
     if frame.coded_hud&&!coded_profile{return 1;}
+    // Metal advertises SMP1 mip floors only, and admits the full authored
+    // anisotropy range without a device-fit flag.
+    if frame.draws.iter().any(|draw| draw.sampler_codes.iter().any(|code| code & crate::world_frame::ADAPTIVE_ANISOTROPY != 0)) { return 1; }
     let layered_hud=if let Some(rows)=frame.layer_placements.as_ref(){
         let Some(cache)=layer_cache.as_ref()else{return 1;};
         let dimension=|offset:usize|frame.overlay.get(offset..offset+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes)as f32;
@@ -973,6 +1004,22 @@ mod tests {
     use super::*;
     use crate::frame_ffi::{egret_frame2d_create, egret_frame2d_destroy, egret_frame2d_page};
     use crate::world_frame::tests::textured_fixture;
+
+    #[test]
+    fn metal_target_hint_is_bounded_and_does_not_mutate_valid_or_unrecognized_extents() {
+        let packet = crate::world_frame::tests::fog_sky_fixture(38);
+        let mut size = [0, 0];
+        unsafe {
+            assert_eq!(egret_world3d_fit_metal_target(packet.as_ptr(), packet.len(), 4096, 4096, size.as_mut_ptr()), 1);
+            assert_eq!(size[0], size[1]);
+            assert!((1024..4096).contains(&size[0]));
+            let previous = size;
+            assert_eq!(egret_world3d_fit_metal_target(packet.as_ptr(), packet.len(), size[0], size[1], size.as_mut_ptr()), 0);
+            assert_eq!(egret_world3d_fit_metal_target(packet.as_ptr(), 160, 4096, 4096, size.as_mut_ptr()), 0);
+            assert_eq!(egret_world3d_fit_metal_target(std::ptr::null(), packet.len(), 4096, 4096, size.as_mut_ptr()), 0);
+            assert_eq!(size, previous);
+        }
+    }
 
     #[test]
     fn metal_fog_sky_copy_abi_never_exposes_stale_environment(){
@@ -1310,6 +1357,9 @@ mod tests {
                 assert!(!row.is_null());assert_eq!(slice::from_raw_parts(row,5),expected);
             }
             egret_world3d_finish_resident(world,0);
+            packet[smp+24..smp+28].copy_from_slice(&0x2085u32.to_le_bytes());
+            assert_eq!(decode(&packet),1, "Metal v1 must not treat the GLES fit flag as a mip floor");
+            assert!(egret_world3d_get_samplers(world,0).is_null());
             packet[smp+24..smp+28].copy_from_slice(&0x840u32.to_le_bytes());
             assert_eq!(decode(&packet),1);
             assert!(egret_world3d_get_samplers(world,0).is_null());

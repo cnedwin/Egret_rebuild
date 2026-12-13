@@ -2,6 +2,15 @@
 // Services required by the exported player bundle in a bare V8 isolate.
 (() => {
     const native = globalThis.EgretNativePlayer;
+    // Text jobs use named cancellation errors. Bare isolates have no DOM.
+    if (typeof globalThis.DOMException === 'undefined') {
+        globalThis.DOMException = class DOMException extends Error {
+            constructor(message = '', name = 'Error') {
+                super(String(message));
+                this.name = String(name);
+            }
+        };
+    }
     const timers = new Map();
     let sequence = 0;
     globalThis.performance = Object.freeze({ now: () => native.now() });

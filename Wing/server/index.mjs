@@ -55,7 +55,8 @@ import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
-import { mobileZip, mobileSettings } from './mobile-project.mjs';
+import { mobileSettings } from './mobile-project.mjs';
+import { releaseZip } from './rsdk-project.mjs';
 import { exportPlayableHtml, exportProjectSourceZip } from './exporter.mjs';
 import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
@@ -2506,7 +2507,11 @@ export async function createWingServer(options = {}) {
         try {
           const projectDir = resolveProjectDir(id);
           if (req.method === 'GET') {
-            sendJson(res, 200, mobileDesktop.status(id, target, format));
+            sendJson(
+              res,
+              200,
+              mobileDesktop.status(id, target, format, parsedUrl.searchParams.get('runtime') ?? undefined)
+            );
           } else if (
             req.method === 'POST' &&
             req.headers['x-wing-mobile'] === 'build' &&
@@ -2526,7 +2531,8 @@ export async function createWingServer(options = {}) {
                   sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
                 },
                 target,
-                format
+                format,
+                parsedUrl.searchParams.get('runtime') ?? undefined
               )
             );
           } else sendJson(res, 403, { error: '请通过当前桌面工作台发起构建' });
@@ -2551,14 +2557,15 @@ export async function createWingServer(options = {}) {
             });
             return;
           }
-          const data = await mobileZip(
+          const data = await releaseZip(
             {
               projectDir,
               vendorDir: engine.dir,
               engineVersion: engine.version,
               sdkPath: path.join(publicDir, 'runtime', 'wing-sdk.mjs')
             },
-            mobile[2].slice(0, -4)
+            mobile[2].slice(0, -4),
+            parsedUrl.searchParams.get('runtime') ?? undefined
           );
           res.writeHead(200, {
             'Content-Type': 'application/zip',

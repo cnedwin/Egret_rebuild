@@ -105,6 +105,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     NSMutableDictionary<NSNumber *,NSNumber *> *_timers;
     NSUInteger _timerGeneration;
     uint32_t _tick;
+    NSData *_resizePacket;
     uint32_t _rendererEpoch;
     BOOL _layerOpeningRenderer,_layerSession;
 #if EGRET_DUEL_DIAGNOSTICS
@@ -319,6 +320,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [json writeToURL:[dir URLByAppendingPathComponent:@"egret-ios-receipt.json"] atomically:YES];
 }
 - (void)fail:(NSString *)reason {
+    // JavaScriptCore can report an exception and then return no frame. Keep
+    // the first cause visible instead of replacing it with a packet error.
+    if (_receipt[@"failure"]) return;
     [_editor retire];
     [_network close];
     _surface.paused = YES;
@@ -1046,13 +1050,25 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)drawInMTKView:(MTKView *)view {
     if (_closed || _suspended || !_ready) return;
     JSValue *scene=_context[@"EgretIosScene"];
-    if(_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
+    if(!_resizePacket&&_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
     if (!drawable) return;
-    uint32_t index = _tick++;
-    NSData *packet = [self residentPacket:index];
+    BOOL retry = _resizePacket != nil;
+    uint32_t index = retry ? _tick - 1 : _tick++;
+    NSData *packet = _resizePacket ?: [self residentPacket:index];
+    _resizePacket = nil;
     NSError *error = nil;
     if (![self submitPacket:packet target:drawable.texture drawable:drawable recovery:NULL error:&error]) {
+        // MTKView owns this drawable until the callback returns. Reuse the
+        // capture on the next callback, without replaying input or simulation.
+        uint32_t size[2];
+        if (!retry && [error.domain isEqual:@"EgretFrame"] && error.code == 1 &&
+            egret_world3d_fit_metal_target(packet.bytes, packet.length, (uint32_t)drawable.texture.width,
+                                          (uint32_t)drawable.texture.height, size)) {
+            _resizePacket = packet;
+            view.drawableSize = CGSizeMake(size[0], size[1]);
+            return;
+        }
         [self fail:error.localizedDescription ?: @"Invalid JavaScriptCore frame"];
         return;
     }
@@ -1083,6 +1099,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)suspendGame {
     if (_suspended || _closed) return;
     _suspended = YES;
+    _resizePacket = nil;
     [_audio suspend];
     _surface.paused = YES;
     [self pauseInput];
@@ -1124,6 +1141,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    _resizePacket = nil;
     [_editor retire];
     [_network close];
     [_audio close];

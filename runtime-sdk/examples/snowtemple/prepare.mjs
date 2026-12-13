@@ -110,6 +110,9 @@ try {
   await writeFile(path.join(tmp, 'equipment-sizes.mjs'), 'export default ' + JSON.stringify(lengths) + ';\n');
   await writeFile(path.join(original, 'equipment.mjs'),
     section(models, 'import { Attribute3D', 'import { loadModelPack') +
+    // Newer source locks cache the colour conversion outside loadModels.
+    // Keep the declaration verbatim while the old inline decoder remains unchanged.
+    (models.match(/^const linearColor = [^;\r\n]+;$/m)?.[0] ?? '') +
     '\nconst index = ' + JSON.stringify(infos) + ';\n' +
     'export function equipment(name, bytes) {\n  const info = index[name];\n  const bin = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);\n  if (bin.byteLength !== info.bytes) throw new Error("Incomplete equipment");\n  const offset = 0;\n' +
     section(models, '    const n = info.count;', '    models[name] = geometry;') + '  return geometry;\n}\n');

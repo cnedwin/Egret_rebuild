@@ -506,6 +506,15 @@ public final class ProjectReplayTapeTest {
         batches.add(1,first,first.array());batches.add(1,second,second.array());
         byte[][] accepted=batches.finish(1,draw);require(accepted[0]==first.array()&&accepted[1]==second.array());
         require(WorldProjectPacket.byteLimit(WorldProjectPacket.SEGMENT_MAGIC)==max);
+        for (int i = 0; i < 128; i++) {
+            ByteBuffer small = ByteBuffer.allocate(32 + 3 * 68 + 3 * 4).order(ByteOrder.LITTLE_ENDIAN);
+            small.putInt(WorldProjectPacket.SEGMENT_MAGIC).putInt(38).putInt(i).putInt(128)
+                .putInt(i + 1).putInt(3).putInt(3).putInt(0);
+            batches.add(1, small, small.array());
+        }
+        draw.putInt(168, 128);
+        require(batches.finish(1, draw).length == 128);
+        draw.putInt(168, 2);
         batches.add(1,first,first.array());batches.add(1,second,second.array());draw.putInt(160,3);
         invalidBatch(()->batches.finish(1,draw));draw.putInt(160,7);
         draw.putInt(168,129);invalidBatch(()->WorldProjectPacket.batchCount(draw));
@@ -730,12 +739,12 @@ public final class ProjectReplayTapeTest {
         int[] sameViews={0,0};WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
         require(Arrays.equals(sameViews,mapViews));
         // Adaptive sampling changes no page bindings and cannot override authored filters or anisotropy.
-        for(int code:new int[]{0x800,0x1009}){
+        for(int code:new int[]{0x800,0x1009,0x2085,0x2780}){
             sampler.putInt(smp+16,code);Arrays.fill(sameViews,0);
             WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
             require(Arrays.equals(sameViews,mapViews));
         }
-        for(int code:new int[]{0x1800,0x2000,0x803,0x100c,0x810,0x1020,0x840,0x1080,0xc00}){
+        for(int code:new int[]{0x1800,0x2000,0x2090,0x20c0,0x2880,0x4080,0x803,0x100c,0x810,0x1020,0x840,0x1080,0xc00}){
             sampler.putInt(smp+16,code);
             invalidBatch(()->WorldProjectPacket.visitTexturePages(sampler,page->{}));
         }

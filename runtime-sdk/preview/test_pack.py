@@ -70,6 +70,7 @@ class PreviewKitTest(unittest.TestCase):
                             self.assertIn(guide + name, members)
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
                     for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
+                                 "wing-session.mjs", "wing-world.mjs", "wing-vector.mjs", "wing-assets.mjs", "wing-profile.mjs", "wing-palette.mjs", "wing-textures.mjs", "wing-glyphs.mjs", "wing-particles.mjs",
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
                                  "portable-engine-project.mjs","portable-viewport.mjs","world-etc2-packet.mjs","world-etc2-resource.mjs", "world-texture-residency.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
@@ -130,6 +131,9 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertIn("runtime-sdk/examples/roll3d/" + file, members)
                     self.assertIn("runtime-sdk/examples/lantern-shadows/prepare-portable.mjs", members)
                     self.assertIn("runtime-sdk/examples/lantern-shadows/portable.mjs", members)
+                    self.assertIn("runtime-sdk/examples/shanhai/prepare.mjs", members)
+                    self.assertIn("runtime-sdk/examples/shanhai/materials.mjs", members)
+                    self.assertNotIn("Wing/vendor/studio-engine.json", members)
                     self.assertIn("runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs", members)
                     self.assertIn("runtime-sdk/examples/snowtemple/check-full-project.mjs", members)
                     self.assertFalse(any(name.endswith(".egret-model") for name in members))
@@ -162,17 +166,20 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
+                studio = ENTRY.parents[2] / "Wing/vendor/studio-engine.json"
+                self.assertEqual(manifest["engineVersion"], json.loads(studio.read_bytes())["version"])
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 verify = ["node", "runtime-sdk/preview/verify.mjs"]
                 subprocess.run(verify, cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
-                manifest["sourceCommit"] = "invalid"
-                manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
-                checked = subprocess.run(verify, cwd=kit, capture_output=True)
-                self.assertNotEqual(checked.returncode, 0)
-                self.assertIn(b"Invalid SDK kit manifest", checked.stderr)
+                for field in ("sourceCommit", "engineVersion"):
+                    invalid = {**manifest, field: "invalid"}
+                    manifest_file.write_text(json.dumps(invalid), encoding="utf-8")
+                    checked = subprocess.run(verify, cwd=kit, capture_output=True)
+                    self.assertNotEqual(checked.returncode, 0)
+                    self.assertIn(b"Invalid SDK kit manifest", checked.stderr)
                 manifest_file.write_bytes(recorded_manifest)
                 sample = kit / "runtime-sdk/examples/preview-game/main.mjs"
                 sample.write_bytes(sample.read_bytes() + b" ")

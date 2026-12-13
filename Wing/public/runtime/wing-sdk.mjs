@@ -2407,7 +2407,12 @@ function createWingController(mode, initialConfig, kit = null) {
    * picture, or null when none could be drawn.
    */
   function captureThumb(eventLabel = null) {
-    if (!runtime.rawGame?.canvas || typeof document === 'undefined' || globalThis.__EGRET7_WEAPP_ADAPTED__) {
+    if (
+      !runtime.rawGame?.canvas ||
+      typeof document === 'undefined' ||
+      globalThis.__EGRET7_WEAPP_ADAPTED__ ||
+      globalThis.__WING_NATIVE__
+    ) {
       return Promise.resolve(null);
     }
     const taken = {
