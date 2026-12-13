@@ -1642,6 +1642,12 @@ function createWingController(mode, initialConfig, kit = null) {
   const slotKindNames = new Set(Array.isArray(initialConfig.kinds) ? initialConfig.kinds.map(String) : []);
   /** Models loaded once for all the stand-ins that show them, by address, with how many hold each. */
   const loadedModels = new Map();
+  const modelLevels = new Map();
+  if (mode === '3d' && Array.isArray(initialConfig.modelLevels)) {
+    for (const row of initialConfig.modelLevels) {
+      if (Array.isArray(row) && Object.hasOwn(slots, row[0])) modelLevels.set(slots[row[0]], row[1]);
+    }
+  }
 
   /** Whether a slot id names one of the things of the slot `name`: `city-luoyang` of `city`, or of `city-`. */
   function belongsTo(slotId, name) {
@@ -3204,6 +3210,7 @@ function createWingController(mode, initialConfig, kit = null) {
       } catch {}
       holder.model = null;
     }
+    holder.useOriginal = null;
     holder.motion = null;
     if (holder.asset) {
       releaseModel(holder.asset);
@@ -3434,6 +3441,220 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  // The first-party byte hash from packages/project/src/atlas/page.ts, adapted
+  // for standalone and local-network previews without Web Crypto. This runs
+  // only while admitting a derived mesh, never during a frame.
+  function modelDigestFallback(bytes) {
+    const K = new Uint32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+      0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+      0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+      0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+      0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+      0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+      0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+      0xc67178f2
+    ]);
+
+    const state = new Uint32Array([
+      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+    ]);
+    const w = new Uint32Array(64);
+    const block = (source, start) => {
+      for (let i = 0; i < 16; i++) {
+        const j = start + i * 4;
+        w[i] = (source[j] << 24) | (source[j + 1] << 16) | (source[j + 2] << 8) | source[j + 3];
+      }
+      for (let i = 16; i < 64; i++) {
+        const a = w[i - 15],
+          b = w[i - 2];
+        const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+        const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = state[0],
+        b = state[1],
+        c = state[2],
+        d = state[3],
+        e = state[4],
+        f = state[5],
+        g = state[6],
+        h = state[7];
+      for (let i = 0; i < 64; i++) {
+        const s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const t1 = (h + s1 + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+        const s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + t1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (t1 + t2) >>> 0;
+      }
+      state[0] = state[0] + a;
+      state[1] = state[1] + b;
+      state[2] = state[2] + c;
+      state[3] = state[3] + d;
+      state[4] = state[4] + e;
+      state[5] = state[5] + f;
+      state[6] = state[6] + g;
+      state[7] = state[7] + h;
+    };
+    const whole = bytes.length - (bytes.length % 64);
+    for (let start = 0; start < whole; start += 64) block(bytes, start);
+    // The tail, the 0x80 marker and the length in bits fill one or two final blocks.
+    const rest = bytes.length - whole,
+      tail = new Uint8Array(rest < 56 ? 64 : 128);
+    for (let i = 0; i < rest; i++) tail[i] = bytes[whole + i];
+    tail[rest] = 0x80;
+    const bits = bytes.length * 8;
+    for (let i = 0; i < 8; i++) tail[tail.length - 1 - i] = Math.floor(bits / 2 ** (i * 8)) & 0xff;
+    for (let start = 0; start < tail.length; start += 64) block(tail, start);
+    return Array.from(state, word => word.toString(16).padStart(8, '0')).join('');
+  }
+
+  // A level contains only indices into the loaded mesh. Check the actual loaded
+  // streams as the file may have been replaced since the stage received boot.json.
+  async function withModelLevel(asset, level) {
+    let far;
+    try {
+      const mesh = asset.scene.children[0],
+        geometry = mesh.geometry,
+        material = mesh.material;
+      if (
+        !kit?.Lod3D?.prototype?.addScreenLevel ||
+        mesh.constructor !== kit.Mesh3D ||
+        asset.animations.length ||
+        asset.scene.children.length !== 1 ||
+        mesh.children.length ||
+        mesh.skeleton ||
+        geometry.morphTargets.length ||
+        geometry.groups.length ||
+        geometry.topology !== 'triangles' ||
+        geometry.vertexCount > 16384 ||
+        material.alphaMode !== 'opaque' ||
+        material.side !== 'front' ||
+        material.shader ||
+        material.wireframe ||
+        material.transmission ||
+        material.shading !== 'standard' ||
+        material.normalMap ||
+        material.metallicRoughnessMap ||
+        material.emissiveMap ||
+        material.occlusionMap ||
+        material.map?.hasTransform ||
+        Boolean(material.map) !== level.textured ||
+        level.version !== 1 ||
+        !Number.isInteger(level.before) ||
+        level.before < 2048 ||
+        !Number.isInteger(level.after) ||
+        level.after < 1 ||
+        level.before > 32768 ||
+        level.after * 2 > level.before ||
+        level.before * 3 !== geometry.index.count ||
+        typeof level.indices !== 'string' ||
+        level.indices.length !== level.after * 8
+      )
+        return asset;
+      const indices = Uint8Array.from(atob(level.indices), char => char.charCodeAt(0));
+      if (indices.length !== level.after * 6) return asset;
+      const streams = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
+        .filter(Boolean)
+        .map(a => a.data);
+      if (geometry.attributes.size !== streams.length) return asset;
+      streams.push(geometry.index.data, indices);
+      const bytes = new Uint8Array(streams.reduce((total, stream) => total + stream.byteLength, 0));
+      let at = 0;
+      for (const stream of streams) {
+        bytes.set(new Uint8Array(stream.buffer, stream.byteOffset, stream.byteLength), at);
+        at += stream.byteLength;
+      }
+      const subtle = window.crypto?.subtle;
+      const digest = subtle
+        ? Array.from(new Uint8Array(await subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join(
+            ''
+          )
+        : modelDigestFallback(bytes);
+      if (digest !== level.sha256) return asset;
+      const data = new Uint16Array(indices.buffer);
+      if (data.some(id => id >= geometry.vertexCount)) return asset;
+      far = new kit.Geometry3D();
+      for (const [name, attribute] of geometry.attributes) far.setAttribute(name, attribute);
+      far.setIndex(data);
+      const layout = geometry.layoutVersion,
+        map = material.map;
+      const versions = [geometry, geometry.index, ...geometry.attributes.values(), material, map]
+        .filter(Boolean)
+        .map(resource => [resource, resource.version]);
+      return {
+        ...asset,
+        far,
+        unchanged(near) {
+          if (
+            near.geometry !== geometry ||
+            geometry.layoutVersion !== layout ||
+            near.material !== material ||
+            material.map !== map ||
+            near.skeleton ||
+            near.beforeRender ||
+            geometry.groups.length ||
+            geometry.morphTargets.length ||
+            geometry.topology !== 'triangles' ||
+            material.alphaMode !== 'opaque' ||
+            material.wireframe ||
+            material.map?.hasTransform
+          )
+            return false;
+          for (const [resource, version] of versions)
+            if (resource.version !== version || resource.dynamic) return false;
+          return true;
+        },
+        dispose() {
+          try {
+            far.dispose();
+          } finally {
+            asset.dispose();
+          }
+        }
+      };
+    } catch {
+      try {
+        far?.dispose();
+      } catch {}
+      return asset;
+    }
+  }
+
+  // Only the displayed copy receives a group. Keep the same business object, source
+  // mesh and material when a later onTap registration needs its original triangles.
+  function showModelLevel(holder, scene, asset) {
+    if (!asset.far || scene === asset.scene || tapCallbacks.has(holder.placeholder)) return;
+    const near = scene.children[0];
+    let group;
+    const restore = (force = true) => {
+      if (!force && asset.unchanged(near)) return;
+      near.visible = true;
+      if (near.parent !== scene) scene.addChild(near);
+      group?.removeFromParent();
+      holder.useOriginal = null;
+    };
+    try {
+      group = new kit.Lod3D();
+      const far = near.clone(false);
+      far.geometry = asset.far;
+      far.visible = false;
+      far.pickable = false;
+      group.addScreenLevel(near).addScreenLevel(far, 0.05);
+      scene.addChild(group);
+      holder.useOriginal = restore;
+    } catch {
+      restore();
+    }
+  }
+
   /**
    * The model at `url`, loaded once however many stand-ins show it: a hold on it, which the stand-in lets go with
    * `releaseModel`. A load that fails is tried again by the next stand-in.
@@ -3441,7 +3662,9 @@ function createWingController(mode, initialConfig, kit = null) {
   function holdModel(url) {
     let entry = loadedModels.get(url);
     if (!entry) {
-      const loading = runtime.loadGltf(url);
+      const level = modelLevels.get(url);
+      const original = runtime.loadGltf(url);
+      const loading = level ? original.then(asset => withModelLevel(asset, level)) : original;
       entry = { url, users: 0, resolved: null, loading };
       loadedModels.set(url, entry);
       const made = entry;
@@ -3567,6 +3790,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       // Each stand-in shows a copy of the model, sharing its geometries and materials.
       const scene = typeof asset.scene?.clone === 'function' ? asset.scene.clone(true) : asset.scene;
+      showModelLevel(holder, scene, asset);
       const model = g.add(scene, { x: holder.placeholder.x, y: holder.placeholder.y, z: holder.placeholder.z });
       const ph = holder.placeholder;
       const ratios = [ph.halfX / model.halfX, ph.halfY / model.halfY, ph.halfZ / model.halfZ].filter(
@@ -5488,7 +5712,9 @@ function createWingController(mode, initialConfig, kit = null) {
             if (thing && typeof thing === 'object' && typeof callback === 'function') {
               tapCallbacks.set(thing, [...(tapCallbacks.get(thing) || []), callback]);
               // A stand-in whose model is already placed passes the tap on to it.
-              const model = standInHolders.get(thing)?.[1]?.model;
+              const holder = standInHolders.get(thing)?.[1];
+              holder?.useOriginal?.();
+              const model = holder?.model;
               if (model) target.onTap(model, callback);
             }
             return target.onTap(thing, callback, ...rest);
@@ -5544,6 +5770,7 @@ function createWingController(mode, initialConfig, kit = null) {
   function stepModels(dt) {
     for (const [, holder] of standIns()) {
       if (!holder.model) continue;
+      holder.useOriginal?.(false);
       stepMotion(holder, dt);
       followStandIn(holder);
     }

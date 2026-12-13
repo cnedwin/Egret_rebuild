@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Wing and RSDK prepare distant levels for static GLB models",
+    "body": "Wing preview, single-page HTML export and the portable model builder can prepare a shorter triangle list for eligible opaque props. The original mesh stays available for close views and interaction. Models that fail the geometry, texture or package checks keep their original detail."
+  },
+  "zh": {
+    "title": "Wing 和 RSDK 自动为静态 GLB 模型生成远景层级",
+    "body": "Wing 预览、单页 HTML 导出和可移植模型构建工具可为符合条件的不透明道具预先生成精简的三角形索引。近景和交互保留原始网格，未通过几何、贴图或包体检查的模型继续使用原有精度。"
+  }
+}

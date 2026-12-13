@@ -265,6 +265,8 @@ await renderer.preparePrograms([
 
 ### WebGL2 几何预准备
 
+Wing 与 RSDK 可以在构建时[为静态 GLB 模型自动生成远景层级](world3d-offline-lod.md)。
+
 关于在不同细节层级间共享缓冲、设置区域预算和在 Wing 中查看帧报告，参见[控制 World3D 加载与 GPU 内存](world3d-residency.md)。
 
 加载阶段即将引入大量网格时，调用 `prepareGeometries`，将明确列出的尚未销毁的 `Geometry3D` 对象准备到普通绘制使用的同一 GPU 缓存。它按对象身份去重，包括多个网格共享的几何。

@@ -11,6 +11,8 @@ import path from 'node:path';
 import { buildSync, transformSync } from 'esbuild';
 import { zipSync, strToU8 } from 'fflate';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
+import { maxModelBytes } from './model-lod.mjs';
+import { slotLevels } from './slot-lod.mjs';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { connectWechatPlatform } from './weapp-platform.mjs';
 import { createWechatPacks, readWechatLoading } from './weapp-loading.mjs';
@@ -159,6 +161,12 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
     seed: `wing-${project.id}`,
     tuning: tuningMap,
     slots: inlineSlots,
+    ...(is3D &&
+      (await slotLevels(inlineSlots, (_id, url) => {
+        const prefix = 'data:model/gltf-binary;base64,';
+        if (!url.startsWith(prefix) || url.length > prefix.length + 4 * Math.ceil(maxModelBytes / 3)) return null;
+        return Buffer.from(url.slice(prefix.length), 'base64');
+      }))),
     kinds: gameSlotKinds(projectDir),
     gameMusic: gamePlaysMusic(projectDir),
     sounds: slotSoundMap(slotsDoc.slots),
