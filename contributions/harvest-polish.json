@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/harvest-polish.mjs",
+      "originRole": "First-party incremental review tool and Git fixtures, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tests/repository/harvest-polish.test.mjs",
+      "originRole": "First-party incremental review tool and Git fixtures, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

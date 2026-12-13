@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Review game repairs incrementally",
+    "body": "Pair source changes with new test assertions in local Wing and game histories. Main builds summarize Wing candidates without uploading game data."
+  },
+  "zh": {
+    "title": "增量复查游戏修复",
+    "body": "在 Wing 和案例游戏的本地历史中配对源码变动与新增断言。主线构建仅汇总 Wing 待审候选，不上传游戏数据。"
+  }
+}
