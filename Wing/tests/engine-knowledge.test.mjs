@@ -69,6 +69,9 @@ test('Wing matches CLI triggers for every shared card in a checkout and a packag
 
 test('Wing rewrites the selected release guide to files supplied for each mode or to the release online', t => {
   const dir = temporary(t);
+  const manifest = JSON.parse(fs.readFileSync(new URL('../vendor/studio-engine.json', import.meta.url), 'utf8'));
+  assert.match(manifest.sourceCommit, /^[0-9a-f]{40}$/);
+  const base = 'https://github.com/cnedwin/Egret_rebuild/blob/' + manifest.sourceCommit + '/';
   for (const mode of ['2d', '3d']) {
     const workspace = path.join(dir, mode);
     const { written } = writeEngineKnowledge(workspace, { mode });
@@ -82,12 +85,27 @@ test('Wing rewrites the selected release guide to files supplied for each mode o
       assert.ok(written.includes(file), link);
       assert.ok(fs.statSync(path.join(workspace, file)).isFile(), link);
     }
-    assert.ok(
-      links.some(link =>
-        /^https:\/\/github\.com\/cnedwin\/Egret_rebuild\/blob\/v\d+\.\d+\.\d+\/DOCUMENTATION.md$/.test(link)
-      )
-    );
+    for (const page of ['DOCUMENTATION.md', 'DOCUMENTATION.zh-CN.md']) {
+      assert.ok(links.includes(base + page), mode + ' ' + page);
+    }
+    for (const link of links.filter(link => link.startsWith('https://github.com/cnedwin/Egret_rebuild/blob/'))) {
+      assert.ok(link.startsWith(base), link);
+    }
   }
+});
+
+test('relative online-only pages in older guides resolve to the exact bundle version', t => {
+  const dir = temporary(t);
+  const bundle = path.join(dir, 'egret2d');
+  fs.mkdirSync(bundle);
+  fs.writeFileSync(path.join(bundle, 'package.json'), JSON.stringify({ version: '7.2.3' }));
+  fs.writeFileSync(path.join(bundle, 'llms.txt'), '[docs](DOCUMENTATION.md#start)');
+  const workspace = path.join(dir, 'workspace');
+  writeEngineKnowledge(workspace, { engineDir: dir });
+  assert.equal(
+    fs.readFileSync(path.join(workspace, 'llms.txt'), 'utf8'),
+    '[docs](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.3/DOCUMENTATION.md#start)'
+  );
 });
 
 test('Wing keeps pinned online links, anchors and external links when only some documents are available', t => {
