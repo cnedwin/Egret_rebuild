@@ -166,10 +166,13 @@ function shortened(entry) {
  */
 function transcript(history) {
   const keep = 6;
+  // Persist the latest engine excerpt across action replies, without repeating it for every earlier turn.
+  const latest = history.findLast(entry => entry.guide);
   return history
     .map((entry, index) => {
       const late = index >= history.length - keep;
-      const text = entry.role === 'creator' || late ? entry.text : shortened(entry);
+      const text =
+        entry === latest ? entry.text + entry.guide : entry.role === 'creator' || late ? entry.text : shortened(entry);
       return `=== ${entry.role === 'creator' ? 'REQUEST' : entry.role === 'model' ? 'YOUR ANSWER' : 'WHAT CAME OF IT'} ===\n${text}`;
     })
     .join('\n\n');
@@ -182,11 +185,12 @@ function transcript(history) {
 export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MODEL_STUDIO_ROUNDS }) {
   const sessions = new Map();
   return {
-    async run(prompt, { resume = '', images = [] } = {}) {
+    async run(prompt, { resume = '', images = [], guide = '' } = {}) {
       const session = resume && sessions.has(resume) ? resume : crypto.randomUUID();
       const history = sessions.get(session) || [];
       sessions.set(session, history);
-      history.push({ role: 'creator', text: prompt });
+      const suffix = guide && prompt.endsWith(guide) ? guide : '';
+      history.push({ role: 'creator', text: suffix ? prompt.slice(0, -suffix.length) : prompt, guide: suffix });
       const attachments = images
         .filter(file => PICTURE_TYPES[path.extname(file).toLowerCase()] && fs.existsSync(file))
         .map(file => ({

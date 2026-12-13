@@ -27,7 +27,7 @@ import {
 import { reconcileSlots, slotCalls, slotReached, slotServes } from './play-preview.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
-import { engineKnowledgeSection } from './engine-knowledge.mjs';
+import { studioGuidance } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
 import { GENES, classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
 import {
@@ -120,6 +120,16 @@ export function engineGuideSection(projectDir = null) {
     : '';
 }
 
+function editGuide(dir, project, request) {
+  return studioGuidance({
+    mode: project.mode,
+    brief: project.brief || project.title,
+    genre: project.gameGenre,
+    request,
+    engineDir: projectEngineDir(dir)
+  }).content.text;
+}
+
 /** What an agent writing a game in its own folder is asked while it works, as `AGENT_NARRATION_RULE` asks the others. */
 const STUDIO_NARRATION_RULE = `WHILE YOU WORK, the creator watches your progress. They read Chinese, not code. First lay out your work as 4 to 8 short steps in Chinese with your plan tool (update_plan in Codex, TodoWrite in Claude Code), in the creator's words, such as「阅读引擎的钓鱼玩法案例」「画出渔船、鱼群和海湾背景」「搭建海湾场景」「编写下网与捕获判定」, and mark each step done as you finish it. Before each step, write one short line in Chinese saying what you are doing for the game. Never describe commands, files or tools to the creator. When you finish, reply in one line.`;
 
@@ -155,7 +165,7 @@ function patchText(text, patches) {
  * The engine check and repair of a game written as one `game.mjs`: the problems go back to the writer with the code,
  * which answers with patches to it. Problems in `known`, which the code had before an edit, are not the edit's.
  */
-function gameMjsEngineReview(mode, known = []) {
+function gameMjsEngineReview(mode, knowledge, known = []) {
   const before = new Set(known.map(engineProblemKey));
   return {
     review: async parsed => {
@@ -169,7 +179,7 @@ function gameMjsEngineReview(mode, known = []) {
       [
         ENGINE_REPAIR_CONTRACT +
           ' Answer with ONLY one ```json block: { "patches": [ { "search": "exact text of game.mjs, enough to be found once", "replace": "the corrected text" } ] }.' +
-          engineGuideSection(),
+          knowledge,
         `PROBLEMS (each names the line in Wing's modular copy of the game; the source line shows where it is in game.mjs):\n${describeEngineProblems(problems)}`,
         `GAME.MJS:\n\`\`\`js\n${parsed.gameMjs}\n\`\`\``
       ].join('\n\n'),
@@ -856,6 +866,7 @@ export class AgentOrchestrator {
       const outcome = await runStudio({
         dir,
         task: prepared.task,
+        guidance: prepared.guidance,
         starter: prepared.starter,
         references: prepared.references,
         kind: cli.id,
@@ -989,14 +1000,14 @@ export class AgentOrchestrator {
       report: tell,
       // The consistency review after a whole build, as AI Center sets it (`game-quality.mjs`).
       consistencyReview: raw.studioConsistencyReview,
-      run: (prompt, { resume = '', images = [], label = '', phase = resume ? 'fix' : 'build' } = {}) => {
+      run: (prompt, { resume = '', images = [], label = '', guide = '', phase = resume ? 'fix' : 'build' } = {}) => {
         const later = turns++ > 0;
         const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
         // model and effort of the phase.
         if (cli.kind === 'model') {
           tell('cli', doing, { turn: phase });
-          return model.run(prompt, { resume, images });
+          return model.run(prompt, { resume, images, guide });
         }
         const choice = agentChoice(raw, cli.id, phase);
         // The model and effort travel with the report, for the build's view to show beside the agent's name.
@@ -1163,6 +1174,7 @@ export class AgentOrchestrator {
       const outcome = await runStudio({
         dir: work,
         task: prepared.task,
+        guidance: prepared.guidance,
         starter: '',
         references: prepared.references,
         kind: cli.id,
@@ -1305,7 +1317,7 @@ export class AgentOrchestrator {
       ]
         .filter(Boolean)
         .join('\n\n');
-      const knowledge = engineKnowledgeSection({ brief, mode: studioMode, engineDir: projectEngineDir('') });
+      const knowledge = studioGuidance({ brief, mode: studioMode, engineDir: projectEngineDir('') }).prototype.text;
       written = await runAiAttempts({
         byok: this.byok,
         status,
@@ -1320,7 +1332,7 @@ export class AgentOrchestrator {
         attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
         images: guided?.images || [],
         accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
-        engine: gameMjsEngineReview(picked.dimension),
+        engine: gameMjsEngineReview(picked.dimension, knowledge),
         cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
         llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
       });
@@ -1611,8 +1623,8 @@ export class AgentOrchestrator {
     // a check of the agent's last change when it made one after the pictures.
     const played = (studio?.playtests || []).filter(round => !round.skipped);
     const playtested = studio?.playtests?.length
-      ? studio.playtests[0].skipped
-        ? `- **试玩检查**：跳过（${studio.playtests[0].skipped}）`
+      ? studio.playtests.at(-1).skipped
+        ? `- **试玩检查**：当前版本待复测（${studio.playtests.at(-1).skipped}）`
         : [
             `- **试玩检查**：在浏览器里试玩并截图 ${played.filter(round => !round.checkOnly).length} 轮，截图交给 AI 对照修改${played.at(-1)?.checkOnly ? '；AI 改完后，Wing 又试玩了改后的版本' : ''}`,
             selfPlayLine(played.at(-1))
@@ -1949,6 +1961,7 @@ export class AgentOrchestrator {
         .join('\n\n');
 
       // An edit answers for what it changes: problems the project had before it are not its to repair.
+      const knowledge = editGuide(dir, project, instruction);
       const engineBefore = new Set((await checkProjectEngineUse(dir)).problems.map(engineProblemKey));
       const written = await runAiAttempts({
         byok: this.byok,
@@ -1957,9 +1970,9 @@ export class AgentOrchestrator {
         cliTried: studioPick.all.length > 0,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${forEngine(MODULAR_PATCH_CONTRACT, dir)}${engineGuideSection(dir)}\n\n${modularPrompt}`,
+        cliPrompt: `${forEngine(MODULAR_PATCH_CONTRACT, dir)}${knowledge}\n\n${modularPrompt}`,
         cwd: dir,
-        systemPrompt: forEngine(MODULAR_PATCH_CONTRACT, dir) + engineGuideSection(dir),
+        systemPrompt: forEngine(MODULAR_PATCH_CONTRACT, dir) + knowledge,
         userPrompt: modularPrompt,
         attachments,
         images,
@@ -1982,7 +1995,7 @@ export class AgentOrchestrator {
             [
               ENGINE_REPAIR_CONTRACT +
                 ' Answer with ONLY one ```json block: { "patches": [ { "file": "src/…", "search": "exact existing text of that file", "replace": "the corrected text" } ] }.' +
-                engineGuideSection(dir),
+                knowledge,
               `PROBLEMS:\n${describeEngineProblems(problems)}`,
               ...[...new Set(problems.map(found => found.file))].map(file => {
                 let content = '';
@@ -2056,6 +2069,7 @@ export class AgentOrchestrator {
         .filter(Boolean)
         .join('\n\n');
 
+      const knowledge = editGuide(dir, project, instruction);
       const engineBefore = (await checkGameEngineUse(currentCode, { title: project.title, mode: project.mode }))
         .problems;
       const written = await runAiAttempts({
@@ -2064,14 +2078,14 @@ export class AgentOrchestrator {
         localClis,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(projectId, phase, detail, extra),
-        cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT, dir)}${engineGuideSection(dir)}\n\n${editPrompt}`,
+        cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT, dir)}${knowledge}\n\n${editPrompt}`,
         cwd: dir,
-        systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + engineGuideSection(dir),
+        systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + knowledge,
         userPrompt: editPrompt,
         attachments,
         images,
         accept: parsed => validateGeneratedMjs(parsed.gameMjs),
-        engine: gameMjsEngineReview(project.mode, engineBefore),
+        engine: gameMjsEngineReview(project.mode, knowledge, engineBefore),
         cliLabel: name => `💻 正在通过本机 ${name} 增量重构 game.mjs…`,
         llmLabel: name => `✍️ 正在由主模型 (${name}) 编写新机制代码…`
       });
@@ -2584,7 +2598,7 @@ export class AgentOrchestrator {
     if (healedCode === brokenCode && this.byok.pickAvailableLlm()) {
       try {
         const llmFix = await this.byok.generateMultimodalText({
-          systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + engineGuideSection(dir),
+          systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + editGuide(dir, project, errorMessage),
           userPrompt: `以下代码在舞台运行时抛出错误：\n${errorMessage}\n\n请只修复该报错并保持所有玩法与 @pinned 参数不变，返回完整 JSON：\n\`\`\`js\n${brokenCode}\n\`\`\``
         });
         const parsed = extractJsonFence(llmFix?.text);

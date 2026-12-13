@@ -120,6 +120,22 @@ The [42 checks](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/areas/p
 
 In a game copy, start the same command with `node vendor/egret.mjs guide`. The local [catalog](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cases.json) finds 12 Wing templates and 26 example games by complete English or Chinese title or id. Only opening a source link needs a network connection. A pinned example documents one decision. Verify it with the target build and check asset rights before reuse.
 
+## Wing and rule replays
+
+Wing appends up to 5,000 UTF-16 code units per automatic guide section. This covers the release excerpt, recipe, applicable cards and wrappers. The rest of the request has its own size. Creation starts at the prototype, edits use content checks and playtests use delivery checks. The independent local review, polish and recheck share the delivery selection. The model API keeps the latest excerpt in the conversation and does not gain an extra review call. With MCP, ask `wing_search_egret_guide` for `{"phase":"prototype","genre":"rhythm"}` or `{"case":"Tidelight"}`.
+
+A check in `guideChecks` records a request. Compare it with observed results. When the consistency pass changes a played game, Wing tries the final build again. A skipped replay leaves the new version pending. The local health record keeps prior findings for diagnosis while excluding stale observations from current readiness.
+
+From a trusted checkout with Wing dependencies installed, run one of three fixed template rules. The runner accepts one listed id and never executes a command from a card.
+
+```sh
+node Wing/scripts/replay-guide-checks.mjs polish-quick-tap
+node Wing/scripts/replay-guide-checks.mjs polish-late-claim
+node Wing/scripts/replay-guide-checks.mjs polish-hint-after-undo
+```
+
+The first checks a tap between rule updates in A Stitch of Light. The second checks an old receipt after collection and reload in Lantern Bay Market. The third checks the next shortest move after a detour in Tidelight. A pass covers only the named rule. Separately exercise a real touch, an actual reward provider or a manual undo in the target game. Missing, skipped or renamed tests cannot produce a pass.
+
 ## The loop
 
 ```text

@@ -120,6 +120,22 @@ node tools/egret-guide.mjs --case Tidelight
 
 游戏副本中用 `node vendor/egret.mjs guide` 开头，后面的参数相同。[本地目录](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cases.json)按完整中文名、英文名或标识查找 12 套 Wing 模板和 26 款案例游戏。只有打开源码链接才需要联网。固定版本的案例记录了一次设计选择。复用前要在目标构建上验证，并确认素材授权。
 
+## Wing 与规则复测
+
+Wing 每次自动附加的指南片段最多占 5,000 个 UTF-16 代码单元，包含版本资料摘录、玩法、适用卡片和标记。请求中的其他内容另计。创作从原型开始，修改采用内容检查，试玩采用交付检查。本地独立评审、打磨和复核沿用同一组交付检查。模型 API 在对话里只保留最近的摘录，不增加独立评审调用。使用 MCP 时，向 `wing_search_egret_guide` 传入 `{"phase":"prototype","genre":"rhythm"}` 或 `{"case":"Tidelight"}`。
+
+`guideChecks` 记录已提出的检查要求，需要逐项核对实际结果。如果一致性修正改动了已试玩的游戏，Wing 会再试一次最终构建。跳过复测时，新版本保持待验。本地健康记录保留历史结果供排查，过期观察不计入当前就绪度。
+
+在已安装 Wing 依赖的可信源码目录中，任选下列一项运行。执行器只接受列出的单个标识，不执行卡片里的命令。
+
+```sh
+node Wing/scripts/replay-guide-checks.mjs polish-quick-tap
+node Wing/scripts/replay-guide-checks.mjs polish-late-claim
+node Wing/scripts/replay-guide-checks.mjs polish-hint-after-undo
+```
+
+第一项检查《一灯缀夜》两次规则更新之间的短按。第二项检查《灯湾夜市》领取和读档后的旧回执。第三项检查《潮光显影》偏离原解后下一步能否缩短最短距离。通过仅覆盖具名规则。目标游戏中的真机触摸、实际奖励服务或手动撤销仍需分别验证。测试缺失、跳过或改名都不能算通过。
+
 ## 循环
 
 ```text

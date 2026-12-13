@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/replay-guide-checks.mjs",
+      "originRole": "First-party Wing template rule replay runner and controls, AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/guide-replays.test.mjs",
+      "originRole": "First-party Wing template rule replay runner and controls, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

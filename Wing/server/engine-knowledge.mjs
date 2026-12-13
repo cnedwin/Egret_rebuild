@@ -4,8 +4,8 @@
  * `play3d` in full, the guide's cards, each learnt from games built on the engine (among them a recipe for each kind
  * of game), and complete example games.
  *
- * A local agent gets them as files in its workspace (`writeEngineKnowledge`). A model without file tools gets the
- * guide, the recipe of the game's kind and the cards that recipe says to read first (`engineKnowledgeSection`).
+ * A local agent gets them as files in its workspace (`writeEngineKnowledge`). Production prompts carry short
+ * release-specific rules and focused checks (`studioGuidance`). `engineKnowledgeSection` can supply a full guide.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -126,6 +126,7 @@ const ENGINE_EXAMPLES = {
 const CARD_AREAS = [
   'game',
   'genre',
+  'polish',
   'workflow',
   'entries',
   'structure',
@@ -193,7 +194,7 @@ export function packEngineKnowledge(target, root = engineKnowledgeRoot()) {
     for (const file of entryExampleFiles(root, folder)) copy(file);
   }
   // The whole guide: an AI's workspace still takes the cards of CARD_AREAS alone (writeEngineKnowledge).
-  for (const name of ['index.txt', 'resolved.json', 'areas', 'cards']) copy(path.join('guide', name));
+  for (const name of ['index.txt', 'resolved.json', 'cases.json', 'areas', 'cards']) copy(path.join('guide', name));
   for (const name of GUIDE_TOOLS) copy(path.join('tools', name));
   copy(path.join('knowledge-base', 'Cns', 'docs', 'error-codes.md'));
   copy(path.join('knowledge-base', 'en', 'docs', 'api-reference.md'));
@@ -274,7 +275,7 @@ function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards,
   const areas = [...new Set(cards.map(card => card.area))];
   return `# Egret Engine 7, for a game in Egret Wing
 
-Read \`llms.txt\` first: it is the engine's own short guide. Then read what the game needs:
+Open \`llms.txt\` for the full API guide when needed. Read only the sections relevant to this game.
 
 - \`docs/\`: ${docs.map(name => `\`${name}\``).join(', ')}. ${mode === '3d' ? '`play3d.md` and `world3d-app.md` cover the 3D world, models, materials, lights and shadows; `world3d.md` what the world can hold beyond them: particles, animation clips, physics, paths, trails, water, terrain and the effects of the renderer.' : '`play.md` is every option and call of `play` in full.'} \`ui-views.md\` describes screens as data with \`game.show\`: panels, pictures, scrolling lists and rows for rosters, shops and inventories, kept bound to the game's state.
 - \`guide/cards/<area>/\`: small cards, each learnt from games built on the engine. Areas: ${areas.join(', ')}. Search them with your tools for a word or an API name. \`guide/cards/genre/\` holds a recipe for each kind of game: its loop, how its files are split, the cards to read first and what done means.
@@ -377,6 +378,7 @@ export function writeEngineKnowledge(
           entryExampleFiles(root, folder).filter(file => copy(path.join(root, file), path.join(dir, file))).length > 0
       )
     : [];
+  if (root) copy(path.join(root, 'guide', 'cases.json'), path.join(dir, 'guide', 'cases.json'));
   const cards = readEngineCards(root);
   for (const card of cards) copy(card.file, path.join(dir, 'guide', 'cards', card.area, card.name));
   const guideFile = engineGuidePath(mode, engineDir);
@@ -398,6 +400,70 @@ export function writeEngineKnowledge(
     cards: cards.length,
     recipes: recipes.map(({ card }) => card.id)
   };
+}
+
+/** Budget per injected guide section, including the API excerpt, cards, instructions and markup. */
+export const STUDIO_GUIDE_LIMIT = 5000;
+
+/** Keep complete rules and signature rows from the selected release. Older guides may have no matching headings. */
+function apiExcerpt(mode, engineDir) {
+  const file = engineGuidePath(mode, engineDir);
+  if (!file) return '';
+  const source = fs.readFileSync(file, 'utf8').trim();
+  const sections = source.split(/^## /m);
+  const lines = title => sections.find(section => section.startsWith(title))?.split(/\r?\n/) || [];
+  const rules = lines('Rules that are easy to get wrong')
+    .filter(line => line.startsWith('- '))
+    .slice(0, 6);
+  const calls = lines(mode === '3d' ? '3D' : 'Input')
+    .filter(line => line.startsWith('| '))
+    .slice(0, 6);
+  const excerpt = [...rules, ...calls].join('\n') || source.split(/\r?\n\r?\n/)[0];
+  if (!excerpt || excerpt.length > 1500 || excerpt.includes('```')) return '';
+  return '\n\nSelected release API (' + mode + ')\n<egret_engine_guide>\n' + excerpt + '\n</egret_engine_guide>';
+}
+
+/**
+ * Freeze the same delivery checks for the playtest, reviewer, polish and re-check. Keep the game's genre stable
+ * through an edit. A symptom in a request can select a check even when there is no matching recipe.
+ */
+export function studioGuidance({ brief = '', request = '', genre = '', mode = '2d', engineDir } = {}) {
+  const cards = readEngineCards();
+  const explicit = cards.find(card => card.area === 'genre' && (card.id === genre || card.id === 'genre-' + genre));
+  const recipe = explicit || genreRecipesFor(brief, cards)[0]?.card || genreRecipesFor(request, cards)[0]?.card;
+  const recommend = guideTools()?.recommendPolish;
+  const api = apiExcerpt(mode, engineDir);
+  const query = [request, brief].join('\n');
+  const section = phase => {
+    const selected = recommend?.(cards, { genre: recipe?.id, phase, query }) || [];
+    const checks = [];
+    let text = api;
+    if (recipe || selected.length) {
+      text +=
+        '\n\nEgret guide · ' +
+        phase +
+        '\nUse only checks that fit the requested game and this task. Keep Wing’s imports, file layout and response format.' +
+        '\nFor each applicable card ID, plan its Replay from a known start. Run it when permitted. Compare actual and expected results before and after a change. ' +
+        'Use only available tools and observations. Mark missing evidence unverified. Leave unverified fixes open on re-check. Never infer a pass or a defect from a card.';
+      for (const card of [recipe, ...selected].filter(Boolean)) {
+        // Wing supplies the file and command contract. Keep the genre loop and replay, plus complete polish cards.
+        const body =
+          card === recipe
+            ? card.body
+                .split('\n')
+                .filter(line => /^\*\*(Loop|Replay)\.\*\*/.test(line))
+                .join('\n\n')
+            : card.body;
+        const block = '\n\n<egret_engine_card id="' + card.id + '">\n' + body + '\n</egret_engine_card>';
+        if (!body || text.length + block.length > STUDIO_GUIDE_LIMIT) continue;
+        text += block;
+        const replay = /^\*\*Replay\.\*\* (.+)$/m.exec(body)?.[1];
+        if (replay) checks.push({ phase, id: card.id, replay });
+      }
+    }
+    return { text, checks };
+  };
+  return { prototype: section('prototype'), content: section('content'), delivery: section('delivery') };
 }
 
 /**

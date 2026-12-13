@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
-import { writeEngineKnowledge } from './engine-knowledge.mjs';
+import { studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
@@ -1290,6 +1290,7 @@ export function prepareStudioWorkspace({
   );
   return {
     task,
+    guidance: studioGuidance({ mode, brief, engineDir: projectEngineDir(dir) }),
     starter: bundleModularTsProject(dir),
     skeleton: started ? skeleton : null,
     references: copied.map(file => path.join(dir, file))
@@ -1500,7 +1501,11 @@ export async function prepareStudioEdit({
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
   ensureTsToolingFiles(dir);
-  return { task, references: copied.map(file => path.join(dir, file)) };
+  return {
+    task,
+    guidance: studioGuidance({ mode, brief, request, genre, engineDir: engine.dir }),
+    references: copied.map(file => path.join(dir, file))
+  };
 }
 
 /** The files under `sub` of `dir`, as paths from `dir` with forward slashes. */
@@ -2135,6 +2140,7 @@ function answerLine(text) {
 export async function runStudio({
   dir,
   task,
+  guidance = {},
   starter,
   references = [],
   kind,
@@ -2172,6 +2178,13 @@ export async function runStudio({
   // How long each await may take (`STUDIO_DEADLINES`).
   deadlines = STUDIO_DEADLINES
 }) {
+  // The returned checks describe what was requested. A replay needs its own evidence.
+  const requested = new Set();
+  const guideFor = phase => {
+    if (!guidance[phase]) return '';
+    requested.add(phase);
+    return guidance[phase].text;
+  };
   const drawn = [];
   let session = '';
   const fresh = Boolean(freshSessions) && STUDIO_AGENTS.includes(kind);
@@ -2210,7 +2223,7 @@ export async function runStudio({
    * kept for it; otherwise the turn continues the session of the turn before. `step` names the turn in the journal.
    * `quiet` is a turn that may answer without changing the game: a playtest, or an edit that may need no change.
    */
-  const once = async (prompt, { begin = false, resume, step = '', quiet = false, ...options } = {}) => {
+  const once = async (prompt, { begin = false, resume, step = '', quiet = false, guidePhase, ...options } = {}) => {
     let continued = fresh ? (resume !== undefined ? resume : begin ? '' : session) : session;
     // A session whose log has grown too large is left: the turn begins a new one, handed on through the journal.
     let handoff = false;
@@ -2241,8 +2254,9 @@ export async function runStudio({
     asked++;
     // A build the creator stopped takes no further turn, and an answer that comes after the stop is not used.
     throwIfStopped();
+    const guide = guideFor(guidePhase);
     let answer = await withDeadline(
-      run(request, { ...options, phase, images, resume: continued }),
+      run(request + guide, { ...options, phase, images, resume: continued, guide }),
       deadlines.turn,
       () => ({
         ok: false,
@@ -2334,6 +2348,7 @@ export async function runStudio({
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
   const first = await turn(task, {
+    guidePhase: edit ? 'content' : 'prototype',
     images: references,
     phase: edit ? 'build' : 'plan',
     begin: true,
@@ -2468,6 +2483,7 @@ export async function runStudio({
       const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
       // With fresh sessions, each milestone is a session of its own, which its checks below continue.
       let answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: fresh }), {
+        guidePhase: index === 0 ? 'prototype' : 'content',
         images: lookImages,
         label,
         phase: 'build',
@@ -2478,6 +2494,7 @@ export async function runStudio({
       if (fresh && !answer.ok && answer.crashed) {
         report('milestone', `⚠️ 第 ${index + 1} 步时 AI 意外退出（${answer.error}），正在开一个新会话重做这一步…`);
         answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: true, retry: true }), {
+          guidePhase: index === 0 ? 'prototype' : 'content',
           images: lookImages,
           label,
           phase: 'build',
@@ -2613,6 +2630,7 @@ export async function runStudio({
     // The playtests continue the session that built the game, from one round to the next. An agent that finds nothing
     // to fix answers DONE and changes nothing.
     const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
+      guidePhase: 'delivery',
       images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
       resume: buildSession,
       step: `playtest ${round}`,
@@ -2637,7 +2655,11 @@ export async function runStudio({
   const replay = async (doing, done) => {
     report('playtest', doing);
     const seen = judge(await play(playtests.length + 1), plan ? builtNow(now) : built);
-    if (seen.skipped) return null;
+    if (seen.skipped) {
+      playtests.push({ round: playtests.length + 1, skipped: seen.skipped, checkOnly: true });
+      report('playtest', '本次改动待复测。' + seen.skipped);
+      return null;
+    }
     playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
     report('playtest', done, { shots: shownShots(seen) });
     return seen;
@@ -2648,7 +2670,8 @@ export async function runStudio({
   // serious issues are polished by the builder; Wing plays the polished build and the reviewer checks it again, which
   // of its issues a player still meets and what the polish brought, and what is still open is polished once more.
   let reviewed = null;
-  const lastSeen = playtests.filter(round => !round.skipped).at(-1);
+  const currentPlay = () => (playtests.at(-1)?.skipped ? undefined : playtests.at(-1));
+  const lastSeen = currentPlay();
   if (review && lastSeen && (!edit || writeTests)) {
     report('review', '🧐 正在请一位没有参与制作的独立评审试玩这一版并挑问题…');
     const shown = seen => {
@@ -2660,7 +2683,7 @@ export async function runStudio({
     };
     // The reviewer's turns end in time, as the builder's do.
     const reviewTurn = (prompt, options) =>
-      withDeadline(review(prompt, options), deadlines.review, () => ({
+      withDeadline(review(prompt + guideFor('delivery'), options), deadlines.review, () => ({
         ok: false,
         error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
       }));
@@ -2687,11 +2710,14 @@ export async function runStudio({
       const before = workFingerprint(dir);
       // Each polish is a session of its own, which its checks continue.
       const polished = await turn(polishPrompt(serious, { again: pass > 0 }), {
+        guidePhase: 'delivery',
         phase: 'build',
         begin: true,
         step: `polish ${pass + 1}`
       });
       if (!polished.ok || workFingerprint(dir) === before) break;
+      const previousCheck = reviewed.recheck;
+      delete reviewed.recheck;
       reviewed.polished = pass + 1;
       const said = answerLine(polished.text);
       if (said) answers.push(said);
@@ -2710,7 +2736,8 @@ export async function runStudio({
       // What the re-checks found, together: every issue fixed so far, and what the last one left.
       reviewed.recheck = {
         ...recheck,
-        fixed: [...(reviewed.recheck?.fixed ?? []), ...recheck.fixed]
+        fixed: [...(previousCheck?.fixed ?? []), ...recheck.fixed],
+        unsure: [...(previousCheck?.unsure ?? []), ...recheck.unsure]
       };
       serious = [...recheck.open, ...recheck.fresh];
     }
@@ -2730,6 +2757,8 @@ export async function runStudio({
           }
         })
       : null;
+  // A final consistency fix can also change rules or scene data after the independent review.
+  if (consistency?.fixed && currentPlay()) await replay('正在复测一致性修正后的游戏…', '已记录一致性修正后的试玩结果');
   // A build stopped during its last steps keeps nothing of them.
   throwIfStopped();
   // What the playtest fixes left of the tests, told as it is.
@@ -2739,6 +2768,7 @@ export async function runStudio({
   return {
     ok: true,
     spec: result.spec,
+    guideChecks: [...requested].flatMap(phase => guidance[phase].checks),
     engineProblems: engine.problems,
     engineChecked: engine.checked,
     rounds: playtests.filter(round => !round.checkOnly).length,
@@ -2756,7 +2786,7 @@ export async function runStudio({
             tests,
             plan: readStudioPlan(dir),
             undrawn: complete ? undrawnArt(dir) : [],
-            shell: stageReport(playtests.filter(round => !round.skipped).at(-1))
+            shell: stageReport(currentPlay())
           })
         }
       : {}),

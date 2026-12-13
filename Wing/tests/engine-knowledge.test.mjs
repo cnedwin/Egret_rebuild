@@ -6,12 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { loadCards, searchGenre } from '../../tools/egret-guide.mjs';
+import { loadCards, recommendPolish, searchGenre } from '../../tools/egret-guide.mjs';
 import {
   engineKnowledgeSection,
   genreRecipesFor,
   packEngineKnowledge,
   readEngineCards,
+  STUDIO_GUIDE_LIMIT,
+  studioGuidance,
   writeEngineKnowledge
 } from '../server/engine-knowledge.mjs';
 
@@ -30,6 +32,16 @@ test('Wing matches CLI triggers for every shared card in a checkout and a packag
     fs.copyFileSync(path.resolve(import.meta.dirname, '../server', name), path.join(app, 'server', name));
   }
   const packed = await import(pathToFileURL(path.join(app, 'server', 'engine-knowledge.mjs')).href);
+  const packedGuide = path.join(app, 'vendor', 'egret-knowledge', 'guide');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(packedGuide, 'cases.json'), 'utf8')).projects.length, 38);
+  const workspace = temporary(t);
+  const copy = packed.writeEngineKnowledge(workspace, { brief: '音游' });
+  assert.ok(copy.written.includes('guide/cases.json'));
+  assert.ok(copy.written.some(name => name.startsWith('guide/cards/polish/')));
+  assert.deepEqual(
+    packed.studioGuidance({ brief: '音游' }).delivery.checks,
+    studioGuidance({ brief: '音游' }).delivery.checks
+  );
   const cards = readEngineCards();
   assert.ok(cards.length >= 50);
   assert.deepEqual(
@@ -113,4 +125,42 @@ test('Wing limits the whole section in characters and keeps a complete recipe be
       if (!result.includes('<egret_engine_card ')) assert.doesNotMatch(result, /CARDS OF THE ENGINE GUIDE/);
     }
   }
+});
+
+test('the same phase and genre select complete replay checks in every bounded production excerpt', () => {
+  const cards = loadCards();
+  for (const recipe of cards.filter(card => card.id.startsWith('genre-'))) {
+    for (const mode of ['2d', '3d']) {
+      const guidance = studioGuidance({ genre: recipe.id, mode });
+      for (const [phase, { text, checks }] of Object.entries(guidance)) {
+        assert.ok(text.length <= STUDIO_GUIDE_LIMIT, recipe.id);
+        assert.match(text, mode === '3d' ? /game\.box\(/ : /game\.keys\.pressed\(/);
+        assert.match(text, /missing evidence unverified/);
+        const expected = [recipe, ...recommendPolish(cards, { genre: recipe.id, phase })];
+        assert.deepEqual(
+          checks.map(check => check.id),
+          expected.map(card => card.id)
+        );
+        for (const { id, replay } of checks) {
+          assert.ok(text.includes('<egret_engine_card id="' + id + '">'));
+          assert.ok(text.includes('**Replay.** ' + replay));
+        }
+      }
+    }
+  }
+  assert.deepEqual(studioGuidance({ brief: 'a game' }).prototype.checks, []);
+  const edit = studioGuidance({ brief: '做个塔防游戏', request: '击败首领同时升级' });
+  assert.equal(edit.content.checks[1].id, 'polish-boss-offer');
+  assert.doesNotMatch(edit.prototype.text, /polish-boss-offer/);
+});
+
+test('production guidance uses the selected engine, even with only a short older guide', t => {
+  const engineDir = temporary(t);
+  assert.equal(studioGuidance({ engineDir }).prototype.text, '');
+  const release = path.join(engineDir, 'egret2d');
+  fs.mkdirSync(release);
+  fs.writeFileSync(path.join(release, 'llms.txt'), 'Release rules\n\n' + 'Extra details '.repeat(4000));
+  const { text } = studioGuidance({ engineDir }).content;
+  assert.match(text, /Release rules/);
+  assert.doesNotMatch(text, /Extra details/);
 });
