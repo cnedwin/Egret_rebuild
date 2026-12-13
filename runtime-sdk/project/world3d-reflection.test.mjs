@@ -4,10 +4,12 @@ import test from 'node:test';
 import {encodeReflectionPlan,createWorldReflectionPlanner} from './world3d-reflection.mjs';
 import {planWorldLighting} from './world3d-lighting.mjs';
 import {createPortableWorld3D} from './portable-world3d.mjs';
+import {createAndroidPortableProject} from './portable-android.mjs';
+import {createIosScene} from '../ios/scene.mjs';
 import {createPortableScene} from './portable-scene.mjs';
 import {createEngine} from '@egret/engine';
 import {analyzeGameCapabilities} from './game-capabilities.mjs';
-import {Scene3D,Mesh3D,InstancedMesh3D,Texture3D,RenderList3D,PlanarReflection3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D} from '@egret/engine/world3d';
+import {Scene3D,Mesh3D,InstancedMesh3D,HeightField3D,Terrain3D,Texture3D,RenderList3D,PlanarReflection3D,createBoxGeometry3D,createPerspectiveCamera3D,createStandardMaterial3D,createDirectionalLight3D} from '@egret/engine/world3d';
 
 const fixture = () => ({
   frameId:9,targetId:7,targetVersion:3,size:[640,360],contentFrame:9,update:true,shadows:false,
@@ -43,10 +45,11 @@ test('reflection rejects invalid targets, unsupported feedback and ambiguous dra
   ]) assert.throws(()=>encodeReflectionPlan({...fixture(),...patch}),/reflection/i);
 });
 
-function realScene(){
+function realScene(interval=3){
   const scene=new Scene3D(),camera=createPerspectiveCamera3D({fov:50,aspect:16/9,near:.1,far:50});
   camera.setPosition(0,3,6).lookAt(0,0,0);camera.layerMask=0xffffffff;
-  const mirror=new PlanarReflection3D({width:640,height:360});mirror.toneMapping='none';mirror.interval=3;mirror.layerMask=~2;
+  const mirror=new PlanarReflection3D({width:640,height:360});mirror.toneMapping='none';mirror.layerMask=~2;
+  if(interval!==null)mirror.interval=interval;
   const groundMaterial=createStandardMaterial3D();groundMaterial.reflectionMap=mirror.texture;
   groundMaterial.reflectionStrength=.36;groundMaterial.reflectionDistortion=.008;
   const ground=new Mesh3D(createBoxGeometry3D(4,.1,4),groundMaterial);ground.setPosition(0,-.06,0);scene.addChild(ground);
@@ -86,8 +89,11 @@ test('mirror cadence uses only acknowledged prior state, refreshes on invalidati
   assert.equal(flags(second.refreshBlock),1);assert.equal(content(second.refreshBlock),11);
   assert.equal(flags(frame(12,second.refreshState).block),0);assert.equal(content(frame(12,second.refreshState).block),11);
   assert.equal(flags(frame(11,undefined).block),1,'unacknowledged source never authorizes texture reuse');
-  data.mirror.target.setSize(320,180);assert.equal(flags(frame(12,second.state).block),1);
   assert.equal(flags(frame(12,second.state,{...data.descriptor,refreshToken:1}).block),1);
+  data.mirror.invalidate();
+  const invalidated=frame(12,second.state);
+  assert.equal(flags(invalidated.block),1);
+  data.mirror.target.setSize(320,180);assert.equal(flags(frame(13,invalidated.state).block),1);
   data.groundMaterial.reflectionStrength=0;assert.equal(frame(13,third.state).block,undefined);
   data.groundMaterial.reflectionStrength=.36;assert.equal(flags(frame(14,undefined).block),1);
   assert.throws(()=>frame(15,undefined,{...data.descriptor,hidden:[]}),/hidden|receiver/);
@@ -162,4 +168,105 @@ test('v6 reflection requires its own native and adapter admission, not just a fo
   current={...world,composableReflection:undefined,encode:()=>packet,recover:()=>packet};const forged=createPortableScene({},open,'v6',{...config,composableReflection:true});await forged.start();
   try{assert.throws(()=>forged.frame(0,1,-1),/reflection.*packet/i);}finally{await forged.close();}
   for(const target of ['android','ios','harmonyos','openharmony-api20']){const report=analyzeGameCapabilities({target,required:['world3d.composableReflection'],metafile:{inputs:{}}});assert.equal(report.admitted,true);assert.ok(report.profile.composableVersion>=6);}
+});
+
+for(const platform of ['android','ios'])test(platform+' adapts standalone REF1 cadence without changing the target or authored interval',async()=>{
+  const {scene,camera,mirror,descriptor,ground,shared}=realScene(null);
+  const width=640,height=360,android=platform==='android';
+  // At low quality the reflected camera is far enough to choose a coarser
+  // chunk. The main camera still needs the full-resolution geometry.
+  const field=new HeightField3D({columns:9,rows:9,width:1,depth:1});
+  const terrain=new Terrain3D(field,shared.material,{chunkCells:8,levels:3,lodDistance:10,skirtDepth:0});
+  terrain.setPosition(0,1.5,0);
+  scene.addChild(terrain);
+  const chunk=terrain.getChildAt(0);
+  chunk.frustumCulled=false;
+  camera.updateViewMatrices();
+  terrain.lodBias=1;terrain.update(camera);
+  const coarse=chunk.geometry.id;
+  terrain.lodBias=0;terrain.update(camera);
+  const full=chunk.geometry.id;
+  assert.notEqual(coarse,full);
+  const world=createPortableWorld3D(()=>({scene,camera,reflection:descriptor}),{
+    residentGeometry:true,streamGeometry:true,composableWorld3D:true,composableReflection:true});
+  async function openGame(host){
+    const engine=await createEngine({host});
+    return {width,height,pages:[],world3D:world,
+      capture:()=>engine.captureSharedFrame({width,height,clearAlpha:0}),close:()=>engine.dispose()};
+  }
+  let ms=1000,index=0,lastPacket;
+  const bridge={projectFrameVersion:()=>8,portableWorldVersion:()=>10,worldInstancingVersion:()=>1,
+    worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>20,now:()=>ms};
+  const session=android?createAndroidPortableProject({width,height,openGame},bridge):createIosScene(bridge,openGame);
+  function read(packet){
+    const v=new DataView(packet),word=offset=>v.getUint32(offset,true);
+    const aux=packet.byteLength-word(8)-(word(16)>>>16);
+    assert.equal(word(0),0x42443345);
+    assert.equal(word(aux),0x31584657);
+    assert.equal(word(aux+16),0x31464552);
+    const ref=aux+24;
+    assert.equal(word(ref+8),mirror.target.id);
+    assert.deepEqual([word(ref+16),word(ref+20)],[width,height]);
+    return {update:word(ref+28)&1,content:word(ref+24)};
+  }
+  function checkTerrain(expected){
+    const v=new DataView(lastPacket),word=offset=>v.getUint32(offset,true);
+    const aux=lastPacket.byteLength-word(8)-(word(16)>>>16),ref=aux+24;
+    const start=aux-(word(16)&65535)*132;
+    const id=i=>word(start+i*132);
+    const main=Array.from({length:word(ref+32)},(_,i)=>id(i));
+    const reflected=Array.from({length:word(ref+36)},(_,i)=>id(word(ref+128+i*4)));
+    assert.ok(main.includes(full)&&!main.includes(coarse));
+    assert.ok(reflected.includes(expected));
+    assert.equal(chunk.geometry.id,full);
+    assert.deepEqual(terrain.chunkLevels,[0]);
+  }
+  function next(delta=50,previous=index-1){
+    ms+=delta;
+    lastPacket=session.frame(android?ms:index,1,previous);
+    const frame=read(lastPacket);
+    index++;
+    return frame;
+  }
+  const sequence=(count,delta)=>Array.from({length:count},()=>next(delta).update);
+  try{
+    await session.start();
+    if(!android)assert.ok(session.publish());
+    assert.deepEqual(sequence(41),Array(41).fill(1));
+    checkTerrain(full);
+    assert.deepEqual(sequence(4),[0,1,0,1]);
+    sequence(36);
+    assert.deepEqual(sequence(4),[0,0,0,1]);
+    checkTerrain(coarse);
+    camera.setPosition(.0001,3,6);
+    assert.equal(next().update,1);
+    camera.fov++;
+    assert.equal(next().update,1);
+    assert.equal(next().update,0);
+    assert.deepEqual(read(session.recoverWorldFrame(1,index-1)),{update:1,content:index-1});
+    assert.deepEqual(next(),{update:0,content:index-2});
+    mirror.invalidate();
+    assert.equal(next().update,1);
+    assert.equal(next().update,0);
+    descriptor.refreshToken=1;
+    assert.equal(next().update,1);
+    assert.equal(next().update,0);
+    sequence(1250,1000/60);
+    assert.deepEqual(sequence(4,1000/60),[1,1,1,1]);
+    checkTerrain(full);
+    assert.equal(next(50,-1).update,1);
+    assert.deepEqual(sequence(84).slice(-4),[0,0,0,1]);
+    assert.equal(mirror.interval,1);
+    mirror.interval=1;
+    assert.deepEqual(sequence(5),[1,1,1,1,1]);
+    mirror.interval=3;
+    assert.equal(next().update,1);
+    camera.setPosition(.1,3,6);
+    assert.deepEqual(sequence(3),[0,0,1]);
+  }finally{
+    await session.close();
+    mirror.dispose();
+    terrain.dispose();
+    for(const mesh of [ground,shared]){mesh.geometry.dispose();mesh.material.dispose();}
+  }
 });

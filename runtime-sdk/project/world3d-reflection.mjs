@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {reflectionInterval3D,reflectionRevision3D,setDetailTier3D} from './native-world3d-helpers.mjs';
 import {nativeThinTransmissionRow} from './world3d-thin-transmission.mjs';
 import {InstancedMesh3D,Lod3D,Object3D,PlanarReflection3D,RenderList3D,RenderTarget3D} from '@egret/engine/world3d';
 
@@ -84,7 +85,8 @@ function sameLights(a,b,tiledLights=false) {
 function sameConfig(a,b) {
   return a&&a.scene===b.scene&&a.target===b.target&&a.targetVersion===b.targetVersion&&
     a.tone===b.tone&&a.exposure===b.exposure&&a.layerMask===b.layerMask&&a.shadows===b.shadows&&a.shadowSize===b.shadowSize&&a.shadowKind===b.shadowKind&&a.clipBias===b.clipBias&&a.interval===b.interval&&
-    a.refreshToken===b.refreshToken&&same(a.size,b.size)&&same(a.plane,b.plane)&&same(a.hidden,b.hidden);
+    (a.view===b.view||(a.view&&b.view&&same(a.view,b.view)))&&
+    a.revision===b.revision&&a.refreshToken===b.refreshToken&&same(a.size,b.size)&&same(a.plane,b.plane)&&same(a.hidden,b.hidden);
 }
 function policyOffset(bytes) {return 128+new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(4,true)*28;}
 function extendLighting(scene,lighting,mainCount,mirrorOnly,shadows) {
@@ -107,7 +109,7 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
   // Separate camera-specific collectors own independent automatic groups; explicitly
   // authored draw identities can still share resident geometry, palettes and rows.
   const mirrorList=new RenderList3D();mirrorList.autoInstanceThreshold=composable?8:0;
-  return function planWorldReflection({scene,camera,descriptor,main,frameId,prior,mainExposure=1}) {
+  return function planWorldReflection({scene,camera,descriptor,main,frameId,prior,mainExposure=1,tier='high'}) {
     const mainItems=main.items,lighting=main.bytes,advancedShadow=main.advancedShadow,receivers=[];
     if(descriptor===undefined) return {items:mainItems,lighting,advancedShadow,receivers:new Set()};
     const {mirror,plane,hidden=[],refreshToken=0}=descriptor??{};
@@ -128,11 +130,11 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
       receivers.push({index,strength:material.reflectionStrength,distortion:material.reflectionDistortion});
     }
     if(!receivers.length)return {items:mainItems,lighting,advancedShadow,receivers:new Set()};
-    // Lod3D selects children by mutating visibility while a render list is built.
-    // Refuse it until the portable pass can isolate camera-specific selections.
+    // Keep the existing portable contract for camera-dependent child groups.
     scene.traverse(node=>{if(node instanceof Lod3D)refuse('camera-dependent LOD in a reflection view');});
     if(!mirror.update(camera,plane))refuse('mirror camera is behind the plane or cannot represent the clip');
     const pass=mirror.createPass(camera,hidden);
+    setDetailTier3D(mirrorList,tier);
     mirrorList.build(scene,mirror.camera,pass);
     if(!composable&&mirrorList.transparent.length)refuse('transparent mirror draws are not supported');
     if(!sameLights(main.list,mirrorList,tiledLights))refuse('mirror must reuse the main lighting environment');
@@ -160,9 +162,14 @@ export function createWorldReflectionPlanner({composable=false,tiledLights=false
       new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength).getUint32(8,true):0;
     const shadows=Boolean(mirror.shadows&&shadowSize);
     const extendedShadow=extendAdvancedWorldShadows(advancedShadow,{items,mirrorShadows:shadows,mirrorPoints:mirrorList.pointLights});
+    // Only automatic reuse depends on the view. The mirror camera is mutable,
+    // so the acknowledged state needs its own copy of the original projection.
+    const interval=reflectionInterval3D(mirror,tier);
+    const view=interval===mirror.interval?undefined:mirror.camera.viewProjectionMatrix;
     const config={scene,tone:tone.mode,exposure:tone.exposure,target,targetVersion:target.version,size,layerMask:pass.layerMask>>>0,shadows,shadowSize,shadowKind:advancedShadow?.bytes?advancedShadow.kind:undefined,
-      clipBias:mirror.clipBias,interval:mirror.interval,refreshToken,plane:Array.from(plane),hidden:[...hidden]};
-    const update=!(sameConfig(prior?.config,config)&&prior.age+1<mirror.interval);
+      clipBias:mirror.clipBias,interval,view,revision:reflectionRevision3D(mirror),refreshToken,plane:Array.from(plane),hidden:[...hidden]};
+    const update=!(sameConfig(prior?.config,config)&&prior.age+1<interval);
+    if(view)config.view=update?view.slice():prior.config.view;
     const state={config,age:update?0:prior.age+1,contentFrame:update?frameId:prior.contentFrame};
     const refreshState={config,age:0,contentFrame:frameId};
     const common={frameId,targetId:target.id,targetVersion:target.version,size,shadows,mainCount,drawCount:items.length,

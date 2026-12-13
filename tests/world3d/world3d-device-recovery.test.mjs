@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
   Mesh3D,
   Scene3D,
+  Texture3D,
   createBoxGeometry3D,
   createDirectionalLight3D,
   createPerspectiveCamera3D,
@@ -50,6 +51,7 @@ function gpuDevice(name) {
       width: descriptor.size[0],
       height: descriptor.size[1] ?? 1,
       format: descriptor.format,
+      mipLevelCount: descriptor.mipLevelCount ?? 1,
       createView: () => ({ texture: made }),
       destroy() {}
     };
@@ -68,7 +70,7 @@ function gpuDevice(name) {
         record.buffers.push(made);
         return made;
       },
-      createRenderPipeline: descriptor => ({ device: name, descriptor }),
+      createRenderPipeline: descriptor => ({ device: name, descriptor, getBindGroupLayout: () => ({}) }),
       createCommandEncoder: () =>
         new Proxy(
           {
@@ -160,6 +162,8 @@ function boxScene() {
   return {
     scene,
     camera,
+    sun,
+    material,
     dispose() {
       geometry.dispose();
       material.dispose();
@@ -451,7 +455,217 @@ test('DR05 a WebGL2 app keeps its frame loop through a lost context and draws ag
   }
 });
 
+// Record the sampler reaching a material's base map, separately from render targets and the mip-generation passes.
+function mapProbe(t, backend) {
+  const uploads = [];
+  const levels = [];
+  if (backend === 'webgl2') {
+    const { canvas } = glContext();
+    const gl = canvas.getContext('webgl2');
+    let bound;
+    Object.assign(gl, {
+      getExtension: name => (name === 'WEBGL_compressed_texture_etc' ? {} : null),
+      compressedTexImage2D() {
+        bound.map = true;
+      },
+      getProgramParameter: (_program, parameter) => (parameter === gl.ACTIVE_UNIFORMS ? 1 : true),
+      getActiveUniform: () => ({ name: 'uMap' }),
+      getUniformLocation: () => ({}),
+      bindTexture(target, texture) {
+        if (target === gl.TEXTURE_2D) bound = texture;
+      },
+      texImage2D(...args) {
+        const pixels = args.at(-1);
+        if (!(pixels instanceof Uint8Array) || pixels.length < 1024) return;
+        bound.map = true;
+        uploads.push(pixels.buffer);
+      },
+      texParameterf(target, parameter, value) {
+        if (target === gl.TEXTURE_2D && parameter === gl.TEXTURE_MIN_LOD && bound?.map) {
+          levels.push(value);
+        }
+      }
+    });
+    return { canvas, uploads, levels };
+  }
+  const fake = gpuDevice('maps');
+  fake.device.features.add('texture-compression-etc2');
+  gpuNavigator(t, [fake]);
+  fake.device.queue.writeTexture = ({ texture }, pixels) => {
+    if (pixels.byteLength < 1024) return;
+    texture.map = true;
+    uploads.push(pixels);
+  };
+  fake.device.queue.copyExternalImageToTexture = (_source, { texture }) => {
+    texture.map = true;
+  };
+  fake.device.createSampler = descriptor => descriptor;
+  fake.device.createBindGroup = ({ entries }) => {
+    if (entries[1]?.resource.texture?.map) levels.push(entries[2].resource.lodMinClamp ?? 0);
+    return { entries };
+  };
+  return { canvas: gpuCanvas().canvas, uploads, levels };
+}
+
+for (const [backend, api] of [
+  ['webgl2', webgl2],
+  ['webgpu', webgpu]
+]) {
+  test(`automatic ${backend} texture detail reuses a full mip chain and restores authored sampling`, async t => {
+    const loop = frames(t);
+    const { canvas, uploads, levels } = mapProbe(t, backend);
+    const app = await api.createWorld3DApp(canvas, { backend });
+    const { scene, camera, material, dispose } = boxScene();
+    const pixels = { width: 1024, height: 1024, data: new Uint8Array(1024 * 1024 * 4) };
+    const map = new Texture3D(pixels);
+    const version = map.version;
+    const reset = backend === 'webgl2' ? -1000 : 0;
+    try {
+      material.map = map;
+      app.show(scene, camera);
+      loop.step(4);
+      assert.equal(app.quality, 'high');
+      assert.deepEqual(levels, backend === 'webgl2' ? [] : [0]);
+      loop.step(68, 50);
+      assert.equal(app.quality, 'medium');
+      assert.equal(levels.at(-1), 1);
+      loop.step(68, 50);
+      assert.equal(app.quality, 'low');
+      assert.deepEqual(levels, backend === 'webgl2' ? [1, 2] : [0, 1, 2]);
+      material.toneMapped = false;
+      material.touch();
+      loop.step(2);
+      assert.equal(levels.at(-1), reset, 'a screen overlay can reuse the same map at full detail');
+      material.toneMapped = true;
+      material.touch();
+      loop.step(2);
+      assert.equal(levels.at(-1), 2);
+      app.setQuality('low');
+      loop.step(3);
+      assert.equal(levels.at(-1), reset, 'a fixed preset removes the automatic clamp even at the same tier');
+      assert.equal(uploads.length, 1);
+      assert.equal(uploads[0], pixels.data.buffer);
+      assert.equal(map.version, version);
+      assert.equal(map.source, pixels);
+    } finally {
+      app.dispose();
+      dispose();
+      map.dispose();
+    }
+  });
+
+  test(`automatic ${backend} texture detail respects short edges, filter choice and changed sources`, async t => {
+    const loop = frames(t);
+    stand(t, 'innerHeight', 480);
+    const { canvas, levels } = mapProbe(t, backend);
+    const app = await api.createWorld3DApp(canvas, { backend });
+    const { scene, camera, material, dispose } = boxScene();
+    const pixels = { width: 1024, height: 512, data: new Uint8Array(1024 * 512 * 4) };
+    const map = new Texture3D(pixels);
+    const others = [{ minFilter: 'nearest' }, { magFilter: 'nearest' }, { mipmaps: false }, { anisotropy: 4 }].map(
+      options => new Texture3D(pixels, options)
+    );
+    try {
+      material.map = map;
+      app.show(scene, camera);
+      loop.step(3);
+      assert.equal(app.quality, 'low');
+      assert.deepEqual(levels, [1], 'keep at least 256 texels on the shorter side');
+      map.setSource({ width: 1024, height: 256, data: new Uint8Array(1024 * 256 * 4) });
+      loop.step(2);
+      assert.equal(levels.at(-1), backend === 'webgl2' ? -1000 : 0);
+      const compressed = height => ({
+        width: 1024,
+        height,
+        format: 'etc2-rgb8',
+        levels: [0, 1].map(level => new Uint8Array((256 >> level) * Math.ceil((height >> level) / 4) * 8))
+      });
+      map.setSource(compressed(1024));
+      loop.step(2);
+      assert.equal(levels.at(-1), 1, 'a partial compressed chain cannot reach level two');
+      map.setSource(compressed(509));
+      loop.step(2);
+      assert.equal(levels.at(-1), backend === 'webgl2' ? -1000 : 0, 'block padding is not image detail');
+      map.setSource({ width: 128, height: 128, naturalWidth: 1024, naturalHeight: 1024 });
+      loop.step(2);
+      assert.equal(levels.at(-1), 2, 'a shrunk DOM image still contains the original texels');
+      map.setSource({ width: 1024, height: 1024, naturalWidth: 128, naturalHeight: 128 });
+      loop.step(2);
+      assert.equal(levels.at(-1), backend === 'webgl2' ? -1000 : 0, 'CSS enlargement does not add detail');
+      levels.length = 0;
+      for (const other of others) {
+        material.map = other;
+        material.touch();
+        loop.step(2);
+      }
+      assert.deepEqual(levels, backend === 'webgl2' ? [] : [0, 0, 0, 0]);
+    } finally {
+      app.dispose();
+      dispose();
+      map.dispose();
+      for (const other of others) other.dispose();
+    }
+  });
+}
+
 // Automatic settings are exercised through the same public apps that own recovery.
+test('automatic detail changes cascade viewports and bloom without reallocating or rewriting authored settings', async t => {
+  const loop = frames(t);
+  const { scene, camera, sun, dispose } = boxScene();
+  const { canvas } = glContext();
+  const gl = canvas.getContext('webgl2');
+  let widths = [];
+  let atlasCount = 0;
+  gl.viewport = (_x, _y, w, h) => {
+    if (w === h && w >= 128 && w < 4096) widths.push(w);
+  };
+  gl.texStorage2D = (_target, _level, _format, w, h) => {
+    if (w === 4096 && h === 4096) atlasCount++;
+  };
+  sun.shadow.cascades = 2;
+  const app = await webgl2.createWorld3DApp(canvas);
+  const post = app.renderer.postProcess;
+  app.renderer.shadowsEnabled = true;
+  post.bloom = true;
+  const check = (tier, edge, levels) => {
+    widths = [];
+    loop.step(1, 50);
+    assert.equal(app.quality, tier);
+    assert.deepEqual(widths, [edge, edge]);
+    assert.equal(post.bloomLevels, levels);
+    assert.equal(atlasCount, 1);
+  };
+  try {
+    app.show(scene, camera);
+    loop.step(2, 50);
+    check('high', 2048, 5);
+    loop.step(64, 50);
+    check('medium', 512, 3);
+    sun.shadow.radius = 180;
+    check('medium', 512, 3);
+    loop.step(80, 50);
+    check('low', 512, 2);
+    sun.shadow.radius = 1;
+    check('low', 256, 2);
+    assert.equal(sun.shadow.mapSize, 0);
+    sun.shadow.radius = 257;
+    check('low', 2048, 2);
+    sun.shadow.radius = 1;
+    sun.shadow.mapSize = 768;
+    check('low', 768, 2);
+    sun.shadow.mapSize = 0;
+    post.bloomLevels = 2;
+    app.setQuality('low');
+    app.renderer.shadowsEnabled = true;
+    check('low', 2048, 2);
+    app.setQuality('high');
+    check('high', 2048, 2);
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
 test('automatic World3D quality follows sustained load, preserves authored settings and honors a manual lock', async t => {
   const loop = frames(t);
   const { scene, camera, dispose } = boxScene();

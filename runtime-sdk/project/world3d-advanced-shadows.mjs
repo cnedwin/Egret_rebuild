@@ -119,7 +119,7 @@ function casterDraws(mesh) {
 
 /** Capture the browser planner's actual caster sets, including automatic
  * caster-only batches. A material-identical color batch is not a caster batch. */
-export function planAdvancedWorldShadows({ list, camera, shadows, items }) {
+export function planAdvancedWorldShadows({ list, camera, shadows, items, tier = 'high' }) {
   if (!shadows) return undefined;
   const sun = list.directionalLights[0];
   const directionals = list.directionalLights.filter(light => light.castShadow);
@@ -136,7 +136,7 @@ export function planAdvancedWorldShadows({ list, camera, shadows, items }) {
   if (directionals.length + points.length + spots.length !== 1 ||
       (wantsCascade && directionals[0] !== sun) || (!wantsCascade && points.length !== 1))
     refuse('only one advanced shadow light');
-  const atlasSize = shadows.mapSize;
+  let atlasSize = shadows.mapSize;
   const kind = wantsCascade ? CASCADE : POINT;
   const light = wantsCascade ? sun : points[0];
   const mainPointIndex = wantsCascade ? SHD2_NONE : list.pointLights.indexOf(light);
@@ -159,6 +159,12 @@ export function planAdvancedWorldShadows({ list, camera, shadows, items }) {
     refuse('invalid point shadow range');
   }
 
+  // Validate the original descriptor before reducing work. Refit the cascades
+  // at the selected texel size so the matrices, caster masks and SHD2 agree.
+  if (tier !== 'high' && shape.mapSize === 0) {
+    const cap = tier === 'low' && shape.radius <= 128 ? 512 : 1024;
+    if (shape.radius <= cap / 4) atlasSize = Math.min(atlasSize,cap);
+  }
   const plan = {
     kind, atlasSize, items: [...items], rows: items.map(() => ({ casterMask: 0, receive: false, shadowOnly: false })),
     tiles: [], mainPointIndex, mirrorPointIndex: SHD2_NONE,

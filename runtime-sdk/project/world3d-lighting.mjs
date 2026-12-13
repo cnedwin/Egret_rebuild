@@ -57,14 +57,14 @@ export function encodeTiledLightLane(main,mirror,shadowPoint,mirrorShadows=false
 }
 
 /** Keep the ordinary envelope unchanged. LIT1 follows its draw table and describes the same game tick. */
-export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false, allowAdvancedShadows = false, camera, allowLinearFog = false) {
+export function planWorldLighting(scene, list, shadows, allowTransparent = false, allowTiled = false, allowAdvancedShadows = false, camera, allowLinearFog = false, tier = 'high') {
   const fog = scene.fog, points = list.pointLights;
   const sun = list.directionalLights[0], fill = list.directionalLights[1];
   if (fog && fog.kind !== 'exponential' && !(allowLinearFog && fog.kind==='linear')) refuse('linear fog requires its explicit capability; otherwise expected exponential fog');
   if (list.directionalLights.length > 2 || list.spotLights.length || (!allowTiled && list.tiledPointLights.length) ||
       list.stats.lightsDropped || points.length > 8) refuse('unsupported lights');
   const activeItems = allowTransparent && list.transparent.length ? [...list.opaque,...list.transparent] : list.opaque;
-  const advancedShadow=allowAdvancedShadows?planAdvancedWorldShadows({list,camera,shadows,items:activeItems}):undefined;
+  const advancedShadow=allowAdvancedShadows?planAdvancedWorldShadows({list,camera,shadows,items:activeItems,tier}):undefined;
   if(allowTiled)validateTiledPoints(list,advancedShadow?.pointLight,false,allowAdvancedShadows&&!shadows);
   if (shadows && (!Number.isInteger(shadows.mapSize) || shadows.mapSize < 64 || shadows.mapSize > 2048 ||
       (shadows.mapSize & (shadows.mapSize - 1)) !== 0)) refuse('invalid shadow map size');

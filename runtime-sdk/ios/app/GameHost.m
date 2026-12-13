@@ -393,6 +393,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
+    bridge[@"worldAdaptiveSamplerVersion"] = ^uint32_t { return egret_world3d_adaptive_sampler_version(); };
     bridge[@"worldSegmentedGeometryVersion"] = ^uint32_t { return egret_world3d_segmented_geometry_version(); };
     // Cap the Apple path at implemented composable material features even
     // if a later shared decoder adds a GLES-only profile.

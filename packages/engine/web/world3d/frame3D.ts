@@ -7,7 +7,8 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { LIGHT3D_LIMITS } from '../../rendering/world3d/Light3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
-import { planShadowAtlas3D } from '../../rendering/world3d/ShadowPlan3D.js';
+import { detailTier3D } from '../../rendering/world3d/detail3D.js';
+import { fitShadowAtlas3D } from '../../rendering/world3d/ShadowPlan3D.js';
 export { cascadeSplits3D } from '../../rendering/world3d/ShadowPlan3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
@@ -256,7 +257,9 @@ export function planShadows3D(
   data.fill(0, F.cascadeSplits, F.pointShadow + 2);
   data[F.cascadeInfo] = -1;
   data[F.pointShadow] = -1;
-  const plan = planShadowAtlas3D(list, atlasSize, enabled, camera, slots);
+  const tier = detailTier3D(list);
+  const tileLimit = tier === 'low' ? 256 : tier === 'medium' ? 512 : atlasSize >> 1;
+  const plan = fitShadowAtlas3D(list, atlasSize, enabled, camera, slots, tileLimit);
   for (const { slot, x, y, tile, matrix, bias, normalBias, radiusPixels } of plan.tiles) {
     data.set(matrix, F.shadowMatrix + slot * 16);
     data[F.shadowRect + slot * 4] = x / atlasSize;

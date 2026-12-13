@@ -12,6 +12,7 @@ const EXTENSIONS:u32=0x1f03;
 const NUM_EXTENSIONS:u32=0x821d;
 const MAX_ANISOTROPY:u32=0x84ff;
 const TEXTURE_ANISOTROPY:u32=0x84fe;
+const TEXTURE_MIN_LOD:u32=0x813a;
 const UNITS:[u32;5]=[0,1,2,5,6];
 
 #[derive(Default)]
@@ -37,9 +38,11 @@ impl SamplerCache {
     pub unsafe fn prepare(&mut self,frame:&WorldFrame<'_>)->bool {
         let codes:BTreeSet<u32>=frame.draws.iter().flat_map(|d|d.sampler_codes).filter(|&code|code!=0).collect();
         if codes.len()>64{return false;}
-        if codes.iter().any(|code|code>>7!=0) {
+        // Keep the independent mip clamp out of the optional anisotropic filtering extension.
+        let anisotropy=|code:u32|((code>>7)&15)+1;
+        if codes.iter().any(|&code|anisotropy(code)>1) {
             let max=*self.max_anisotropy.get_or_insert_with(||Self::read_max_anisotropy());
-            if codes.iter().any(|code|((code>>7)+1)as f32>max){return false;}
+            if codes.iter().any(|&code|anisotropy(code)as f32>max){return false;}
         }
         let mut staged=BTreeMap::new();
         let wraps=[REPEAT,CLAMP_TO_EDGE,MIRRORED_REPEAT];
@@ -56,7 +59,8 @@ impl SamplerCache {
                 (true,true)=>NEAREST,(true,false)=>NEAREST_MIPMAP_LINEAR,
                 (false,true)=>LINEAR_FILTER,(false,false)=>LINEAR_MIPMAP_LINEAR
             });
-            if code>>7!=0 {glSamplerParameterf(name,TEXTURE_ANISOTROPY,((code>>7)+1) as f32);}
+            if anisotropy(code)>1 {glSamplerParameterf(name,TEXTURE_ANISOTROPY,anisotropy(code) as f32);}
+            if code>>11!=0 {glSamplerParameterf(name,TEXTURE_MIN_LOD,(code>>11) as f32);}
         }
         if self.names.keys().filter(|code|codes.contains(code)).count()+staged.len()!=codes.len() ||
             (!staged.is_empty() && glGetError()!=0) {

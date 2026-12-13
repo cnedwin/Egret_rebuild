@@ -2,7 +2,7 @@
 import {CODED_COLOR_MAGIC,codedColorBody} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
-import {createAdaptiveQuality3D} from './native-world3d-helpers.mjs';
+import {createAdaptiveQuality3D,setDetailTier3D,detailMaterial3D,detailMip3D,detailTexture3D} from './native-world3d-helpers.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import {encodeWorldLinearFog,encodeWorldSky} from './world3d-fog-sky.mjs';
@@ -14,7 +14,7 @@ import {encodeThinTransmissionPlan} from './world3d-thin-transmission.mjs';
 import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
-import { encodeWorldFx } from './world3d-custom-fragment.mjs';
+import { encodeWorldFx, WORLD_FX_MAX_BYTES } from './world3d-custom-fragment.mjs';
 import { createWorldReflectionPlanner, isDisabledReflection, isNativeReflectionMap } from './world3d-reflection.mjs';
 import {INSTANCE_MAGIC,MIXED_MAGIC,COMPOSABLE_MAGIC,INSTANCE_DRAW,createInstancePlanner,isAdditiveParticleMaterial,encodeInstanceSection,fullInstanceSectionBytes} from './world3d-instances.mjs';
 
@@ -251,14 +251,23 @@ function encodeSurfaceMaps(items,pages,dataPages,allowSamplers=false) {
 
 // SMP1 is sparse and sorted: one immutable sampler state for each actual
 // texture semantic, even when two uses share the same resident image page.
-function encodeSamplers(items) {
+function encodeSamplers(items,owner,available,mipEdges) {
   const rows=[],states=new Set();
   for(const [draw,{material:m}] of items.entries()){
+    const adaptive=owner && detailMaterial3D(m);
     for(const [semantic,map] of [m.map,m.metallicRoughnessMap,m.normalMap,m.emissiveMap,m.occlusionMap].entries()){
       if(!map)continue;
-      const code=samplerCode(map);
+      let code=samplerCode(map);
       if(code===undefined)reject('unsupported texture sampler');
+      if(adaptive && detailTexture3D(map)){
+        const edge=mipEdges.get(map.source);
+        if(edge)code |= detailMip3D(owner,edge,edge,2)<<11;
+      }
       if(code){rows.push([draw,semantic,code]);states.add(code);}
+      if(owner && (rows.length>1024 || states.size>64 || 8+12*rows.length>available)) {
+        // Drop only the optional floors. Recheck the entire authored lane at its original limits.
+        return encodeSamplers(items);
+      }
       if(rows.length>1024||states.size>64)reject('native texture sampler budget exceeded');
     }
   }
@@ -424,6 +433,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if(ssao!==undefined||custom!==undefined)camera.updateProjectionMatrix();
     const depthPostLane=encodeWorldDepthPost(camera,ssao,custom,{metal:composableMetalPost});
     instances?.validateScene(scene);
+    setDetailTier3D(list,tier);
     list.build(scene, camera);
     if (instances) {
       // RenderList3D can retain a zero-sized group because an empty sphere
@@ -443,8 +453,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera,composableLinearFog);
-    const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera,composableLinearFog,reflection===undefined?tier:'high');
+    const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,tier,
       prior:acknowledged ? previous.reflectionState : undefined,mainExposure:basePost.exposure??1});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
     const advancedShadow=reflected?.advancedShadow??main.advancedShadow,shadowLane=advancedShadow?.bytes;
@@ -459,7 +469,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       const radius = view.getFloat32(36,true);
       if (size && radius>size/2) reject('composable shadow radius exceeds half the tile size');
       // A single directional map owns this LIT1 record. Its matrix is independent
-      // of resolution. Do not resize shared reflection or cascaded shadow atlases.
+      // of resolution. Shared reflection atlases stay fixed. SHD2 refits its own matrices.
       if (size && tier !== 'high' && !advancedShadow && reflection === undefined) {
         const cap = tier === 'low' && radius <= 256 ? 512 : 1024;
         if (size > cap && radius <= cap / 2) view.setUint32(8, cap, true);
@@ -499,16 +509,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       lightingBytes=auxiliary.length;
       if(!acknowledged)reflectionState=reflected?.refreshState;
     }
-    const samplerLane=composableSamplers ? encodeSamplers(items) : undefined;
     const tiledLane=composableTiledLights ? encodeTiledLightLane(list,reflected?.pointList,advancedShadow?.pointLight,reflected?.shadows,composableAdvancedShadows&&!shadows) : undefined;
-    if(composable&&(materialLane||reflected?.block||postLane||samplerLane||hookDraws||tiledLane||depthPostLane||sceneScaleLane||iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane||waterLane||thinLane)){
-      // Reuse frames retain their acknowledged mirror key; a full recovery
-      // must redraw the same captured camera and poses with the same map rows.
-      recoveryAux=encodeWorldFx({lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,samplers:samplerLane,hookCatalog:hookDraws?hookCatalog:undefined,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane,linearFog:linearFogLane,skyCube:skyLane,water:waterLane,thinTransmission:thinLane});
-      auxiliary=acknowledged?encodeWorldFx({lighting,reflection:reflected?.block,materials:materialLane,post:postLane,samplers:samplerLane,hookDraws,tiled:tiledLane,depthPost:depthPostLane,sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,billboards:billboardLane,linearFog:linearFogLane,skyCube:skyLane,water:waterLane,thinTransmission:thinLane}):recoveryAux;
-      lightingBytes=auxiliary.length;
-      if(!acknowledged)reflectionState=reflected?.refreshState;
-    }
     const drawBytes = allowInstancing ? INSTANCE_DRAW : skinFormat ? SKINNED_DRAW : extended ? TEXTURED_DRAW : DRAW;
     const palettes = new Map();
     let paletteBytes = 0;
@@ -590,9 +591,37 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (instanceSection) size+=4+instanceSection.byteLength;
     const batches = stream ? planBatches(geometryBytes, streamBase, segmentedGeometry) : undefined;
     const delta = !stream && reusedCount > 0;
-    const packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
-    const recoverySize=packetSize+(recoveryAux ? recoveryAux.length-lightingBytes : 0)+
+    let packetSize = stream ? size - totalGeometry + 12 : delta ? size - reusedBytes + 4 : size;
+    let recoverySize=packetSize+(recoveryAux ? recoveryAux.length-lightingBytes : 0)+
       (instanceSection ? fullInstanceSectionBytes(instanceGroups)-instanceSection.byteLength : 0);
+    if(composable) {
+      // A composable frame always uses the streamed profile. Reserve both the current and
+      // full recovery payloads before adding optional per-use sampler rows to either.
+      const blocks={lighting,reflection:reflected?.refreshBlock,materials:materialLane,post:postLane,
+        hookCatalog:hookDraws?hookCatalog:undefined,hookDraws,tiled:tiledLane,depthPost:depthPostLane,
+        sceneScale:sceneScaleLane,ibl:iblLane,advancedShadows:shadowLane,uvTransform:uvTransformLane,
+        billboards:billboardLane,linearFog:linearFogLane,skyCube:skyLane,water:waterLane,thinTransmission:thinLane};
+      const owner=timing?.adaptiveSamplers===true && timing.mipEdges && tier!=='high' ? list : undefined;
+      let available;
+      if(owner){
+        // WFX1 header, one record header for SMP1, and all authored recovery blocks.
+        let reserved=16+8;
+        for(const lane of Object.values(blocks))if(lane)reserved+=8+lane.byteLength;
+        available=Math.min(WORLD_FX_MAX_BYTES,limit-recoverySize+lightingBytes)-reserved;
+      }
+      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges) : undefined;
+      if(materialLane||reflected?.block||postLane||samplers||hookDraws||tiledLane||depthPostLane||sceneScaleLane||
+          iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane||waterLane||thinLane) {
+        recoveryAux=encodeWorldFx({...blocks,samplers});
+        const reuse=acknowledged && streamBase;
+        auxiliary=reuse && (blocks.hookCatalog || reflected?.block!==blocks.reflection)
+          ? encodeWorldFx({...blocks,samplers,reflection:reflected?.block,hookCatalog:undefined}) : recoveryAux;
+        if(!reuse)reflectionState=reflected?.refreshState;
+        packetSize+=auxiliary.length-lightingBytes;
+        recoverySize+=recoveryAux.length-lightingBytes;
+        lightingBytes=auxiliary.length;
+      }
+    }
     if (packetSize > limit || recoverySize > limit) reject('draw/recovery packet exceeds frame budget');
     const bytes = new Uint8Array(packetSize),
       v = new DataView(bytes.buffer);

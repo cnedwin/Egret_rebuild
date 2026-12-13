@@ -14,9 +14,12 @@ import type { Renderer3D, ToneMapping3D } from './frame3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
 import { World3DView } from './World3DView.js';
 import { suspendProbePost3D } from './probe3D.js';
+import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { createAdaptiveQuality3D } from './adaptiveQuality3D.js';
 // Reuse the same timing policy from the existing native host helper. The browser entry exports stay unchanged.
-export { createAdaptiveQuality3D };
+export { createAdaptiveQuality3D, setDetailTier3D };
+export { detailMaterial3D, detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.js';
+export { reflectionInterval3D, reflectionRevision3D } from '../../rendering/world3d/Water3D.js';
 import type { World3DViewTiming } from './World3DView.js';
 import type { World3DLoopTiming } from './host3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';
@@ -517,7 +520,18 @@ export async function createWorld3DApp(
   // An explicit write, even of the current value, takes ownership of that switch. Only install
   // accessors on this app's own newly created settings, before exposing them to the game.
   if (adaptation) {
+    setDetailTier3D(renderer, quality);
     const post = renderer.postProcess;
+    const originalLevels = post.bloomLevels;
+    let authoredLevels: number | undefined;
+    Object.defineProperty(post, 'bloomLevels', {
+      enumerable: true,
+      configurable: true,
+      get: () => authoredLevels ?? (!adaptation || quality === 'high' ? originalLevels : quality === 'medium' ? 3 : 2),
+      set: (value: number) => {
+        authoredLevels = value;
+      }
+    });
     const follow = (
       owner: object,
       key: string,
@@ -609,7 +623,13 @@ export async function createWorld3DApp(
       if (previous !== undefined) {
         const delta = seconds - previous;
         resolution?.update(delta);
-        if (adaptation) quality = adaptation.update(delta, resolution?.scale === 1);
+        if (adaptation) {
+          const next = adaptation.update(delta, resolution?.scale === 1);
+          if (next !== quality) {
+            quality = next;
+            setDetailTier3D(renderer, quality);
+          }
+        }
       }
       previous = seconds;
       lastScene = current.scene;
@@ -635,6 +655,7 @@ export async function createWorld3DApp(
       if (!isQuality(next)) throw new World3DError('WORLD3D_INPUT_INVALID', 'quality');
       interrupt();
       adaptation = undefined;
+      setDetailTier3D(renderer, 'high');
       quality = next;
       apply(WORLD3D_QUALITY_PRESETS[next]);
       resolution?.reset();
@@ -685,6 +706,7 @@ export async function createWorld3DApp(
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      setDetailTier3D(renderer, 'high');
       app.stop();
       view?.dispose();
       view = undefined;

@@ -14,6 +14,7 @@ import { Mesh3D } from './Mesh3D.js';
 import { Object3D } from './Object3D.js';
 import { TriangleMeshShape3D } from './PhysicsMesh3D.js';
 import type { Camera3D } from './Camera3D.js';
+import { terrainLodHooks3D } from './helpers3D.js';
 
 /** The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. */
 export const TERRAIN3D_LIMITS = Object.freeze({
@@ -374,7 +375,9 @@ export class Terrain3D extends Object3D {
           level: -1
         };
         mesh.name = 'terrain-chunk';
-        mesh.beforeRender = (camera: Camera3D) => this.select(chunk, camera);
+        const prepare = (camera: Camera3D, scale = 1, show = true) => this.select(chunk, camera, scale, show);
+        mesh.beforeRender = prepare;
+        terrainLodHooks3D.set(mesh, prepare);
         this.#chunks.push(chunk);
         this.addChild(mesh);
         this.use(chunk, this.levels - 1);
@@ -585,18 +588,23 @@ export class Terrain3D extends Object3D {
       }
     }
   }
-  private select(chunk: Chunk, camera: Camera3D): void {
+  private select(chunk: Chunk, camera: Camera3D, scale = 1, show = true): Geometry3D {
     if (this.#fieldVersion !== this.field.version) this.rebuild();
     const sphere = chunk.mesh.worldBoundingSphere,
       eye = camera.matrixWorld;
-    const distance = Math.hypot(eye[12]! - sphere[0]!, eye[13]! - sphere[1]!, eye[14]! - sphere[2]!) - sphere[3]!;
+    const distance =
+      (Math.hypot(eye[12]! - sphere[0]!, eye[13]! - sphere[1]!, eye[14]! - sphere[2]!) - sphere[3]!) * scale;
     let level = distance <= this.lodDistance ? 0 : Math.floor(Math.log2(distance / this.lodDistance)) + 1;
     level = Math.max(0, Math.min(this.levels - 1, level + this.lodBias));
-    if (level !== chunk.level) this.use(chunk, level);
+    return level === chunk.level ? chunk.mesh.geometry : this.use(chunk, level, show);
   }
-  private use(chunk: Chunk, level: number): void {
-    chunk.mesh.geometry = chunk.geometries[level] ??= this.build(chunk, level);
-    chunk.level = level;
+  private use(chunk: Chunk, level: number, show = true): Geometry3D {
+    const geometry = (chunk.geometries[level] ??= this.build(chunk, level));
+    if (show) {
+      chunk.mesh.geometry = geometry;
+      chunk.level = level;
+    }
+    return geometry;
   }
   private build(chunk: Chunk, level: number): Geometry3D {
     const field = this.field,

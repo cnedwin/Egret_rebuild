@@ -5,6 +5,7 @@
 // every GPU object; scene objects stay backend-free.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import { Material3D } from '../../rendering/world3d/Material3D.js';
@@ -13,7 +14,7 @@ import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js'
 import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
-import type { PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
+import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS } from '../../rendering/world3d/Texture3D.js';
@@ -287,7 +288,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, texture, renderbuffer ?? texture);
     };
     refreshLimits();
-    this.#resources = new GpuResources3D(gl);
+    this.#resources = new GpuResources3D(gl, this);
     this.#onLost = (event: Event): void => {
       // Without preventDefault the browser never restores the context.
       event.preventDefault();
@@ -300,7 +301,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#onRestored = (): void => {
       refreshLimits();
       this.#resources.reset();
-      this.#resources = new GpuResources3D(gl);
+      this.#resources = new GpuResources3D(gl, this);
       this.#post?.dispose(true);
       this.#post = undefined;
       this.#multisample = this.#drawFramebuffer = undefined;
@@ -716,6 +717,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   ): boolean {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
     if (this.isContextLost) return false;
+    if (target) invalidateReflection3D(target);
     const viewIndex = this.#frameMetrics.beginView();
     const post = !reflection && this.postProcess.enabled;
     if (viewIndex < 0) return this.renderOutput(scene, camera, target, post, reflection);
@@ -825,6 +827,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     ));
     // An outline mask skips shadows locally, leaving the game's shadow setting untouched.
     const drawShadows = passKind !== 'outline-mask' && this.shadowsEnabled && (reflection?.shadows ?? true);
+    setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
     info.frame = list.frame;
     info.drawCalls = info.triangles = 0;
@@ -1555,6 +1558,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     };
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean): void {
+    this.#resources.adaptiveMaps = detailMaterial3D(material);
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false): void {

@@ -8,6 +8,13 @@ import { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { WebGPUMemory3D } from './webgpuMemory3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import {
+  detailMaterial3D,
+  detailMip3D,
+  detailTexture3D,
+  detailTier3D,
+  setDetailTier3D
+} from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
@@ -17,7 +24,7 @@ import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3
 import { type AnimationTexture3D, SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
-import type { PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
+import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import {
@@ -246,8 +253,18 @@ const IDENTITY4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
 const PRUNE_INTERVAL = 600;
 
 function hostSize(source: object): [number, number] {
-  const size = source as { width?: number; height?: number; videoWidth?: number; videoHeight?: number };
-  return [Math.max(1, size.videoWidth ?? size.width ?? 1), Math.max(1, size.videoHeight ?? size.height ?? 1)];
+  const size = source as {
+    width?: number;
+    height?: number;
+    videoWidth?: number;
+    videoHeight?: number;
+    naturalWidth?: number;
+    naturalHeight?: number;
+  };
+  return [
+    Math.max(1, size.videoWidth ?? size.naturalWidth ?? size.width ?? 1),
+    Math.max(1, size.videoHeight ?? size.naturalHeight ?? size.height ?? 1)
+  ];
 }
 
 // The device loss promise can outlive a renderer that borrows the device.
@@ -580,7 +597,11 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#memory.forgetDevice();
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
-    for (const entry of this.#targets.values()) entry.unsubscribe();
+    for (const [target, entry] of this.#targets) {
+      // Reading or sampling the same target after recovery can allocate an empty replacement.
+      invalidateReflection3D(target);
+      entry.unsubscribe();
+    }
     for (const entry of this.#materials.values()) entry.unsubscribe();
     this.#geometries.clear();
     this.#staticStreams.clear();
@@ -744,12 +765,20 @@ export class WebGPURenderer3D implements Renderer3D {
       this.device.queue.writeBuffer(buffer, 0, padded);
     }
   }
-  private sampler(texture: Texture3D | CubeTexture3D): GPUSampler {
+  private sampler(texture: Texture3D | CubeTexture3D, lodMinClamp = 0): GPUSampler {
     const anisotropy =
       texture.magFilter === 'linear' && texture.minFilter === 'linear' && texture.mipmaps
         ? Math.min(Math.max(Math.floor(texture.anisotropy), 1), 16)
         : 1;
-    const key = texture.wrapS + texture.wrapT + texture.magFilter + texture.minFilter + texture.mipmaps + anisotropy;
+    const key =
+      texture.wrapS +
+      texture.wrapT +
+      texture.magFilter +
+      texture.minFilter +
+      texture.mipmaps +
+      anisotropy +
+      ':' +
+      lodMinClamp;
     let sampler = this.#samplers.get(key);
     if (!sampler) {
       const wrap = (mode: string): GPUAddressMode =>
@@ -761,6 +790,7 @@ export class WebGPURenderer3D implements Renderer3D {
         magFilter: texture.magFilter,
         minFilter: texture.minFilter,
         mipmapFilter: texture.mipmaps ? 'linear' : 'nearest',
+        lodMinClamp,
         maxAnisotropy: anisotropy
       });
       this.#samplers.set(key, sampler);
@@ -906,7 +936,7 @@ export class WebGPURenderer3D implements Renderer3D {
     return entry;
   }
   /** GPU view and sampler for a 2D texture, uploading when its version changed. */
-  private texture2d(texture: Texture3D): { view: GPUTextureView; sampler: GPUSampler; key: string } {
+  private texture2d(texture: Texture3D, adaptive: boolean): { view: GPUTextureView; sampler: GPUSampler; key: string } {
     const source = texture.source;
     if (source instanceof RenderTarget3D) {
       // A pass cannot sample the texture it draws into: while a target is drawn, a material that reads it reads
@@ -951,7 +981,18 @@ export class WebGPURenderer3D implements Renderer3D {
       if (gpu.mipLevelCount > 1) this.generateMipmaps(gpu, 1);
       return { texture: gpu, view: gpu.createView() };
     });
-    return { view: entry.view, sampler: entry.sampler, key: texture.id + ':' + texture.version };
+    // Reuse the upload and its complete mip chain. A sampler change invalidates the material bind group only.
+    let minLod = 0;
+    if (adaptive && detailTexture3D(texture)) {
+      // A partial edge block rounds the GPU allocation up, but does not add any authored texels.
+      const extent = isCompressedPixels3D(source) ? source : entry.texture;
+      minLod = detailMip3D(this, extent.width, extent.height, entry.maxMip);
+    }
+    return {
+      view: entry.view,
+      sampler: minLod ? this.sampler(texture, minLod) : entry.sampler,
+      key: texture.id + ':' + texture.version + ':' + minLod
+    };
   }
   /**
    * Write a stored compressed chain into layer `layer` of `gpu`, whose base is the chain's rounded up to whole blocks.
@@ -1664,6 +1705,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.device.queue.writeBuffer(entry.buffer, 0, data);
     const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: entry.buffer } }];
     let key = '';
+    const adaptive = detailMaterial3D(material);
     // Ground layers borrow the slots of the maps they stand in for; a missing layer reads the first.
     (splat
       ? [
@@ -1685,7 +1727,7 @@ export class WebGPURenderer3D implements Renderer3D {
           material.reflectionMap
         ]
     ).forEach((texture, i) => {
-      const gpu = texture && !texture.isDisposed ? this.texture2d(texture) : undefined;
+      const gpu = texture && !texture.isDisposed ? this.texture2d(texture, adaptive) : undefined;
       entries.push(
         { binding: 1 + i * 2, resource: gpu?.view ?? this.#white },
         { binding: 2 + i * 2, resource: gpu?.sampler ?? this.#defaultSampler }
@@ -2637,6 +2679,7 @@ export class WebGPURenderer3D implements Renderer3D {
   ): boolean {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
     if (this.#lost) return false;
+    if (target) invalidateReflection3D(target);
     if (!reflection && this.postProcess.enabled && !this.#inPost) return this.renderPost(scene, camera, target);
     const device = this.device,
       list = this.#list,
@@ -2661,6 +2704,7 @@ export class WebGPURenderer3D implements Renderer3D {
     // An outline mask skips shadows locally, leaving the game's shadow setting untouched.
     const outlineMask = target !== undefined && target === this.#post?.mask;
     const drawShadows = !outlineMask && this.shadowsEnabled && (reflection?.shadows ?? true);
+    setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
     this.#serial++;
     this.#objectCount = 0;

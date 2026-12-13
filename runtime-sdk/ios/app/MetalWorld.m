@@ -586,7 +586,8 @@ static vector_float4 direction(const float value[3]) {
             d.magFilter=(code&16)?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;
             d.minFilter=(code&32)?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;
             d.mipFilter=(code&64)?MTLSamplerMipFilterNotMipmapped:MTLSamplerMipFilterLinear;
-            d.maxAnisotropy=(code>>7)+1;
+            d.maxAnisotropy=((code>>7)&15)+1;
+            d.lodMinClamp=(float)(code>>11);
             state=[_device newSamplerStateWithDescriptor:d];
             if(!state){if(error)*error=worldError(@"Unsupported World3D sampler on this device");return NO;}
         }

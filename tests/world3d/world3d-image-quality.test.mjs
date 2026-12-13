@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ContactShadows3D,
+  HeightField3D,
+  Terrain3D,
   Lod3D,
   Mesh3D,
   Object3D,
@@ -26,7 +28,7 @@ import {
   deserializeScene3D,
   serializeScene3D
 } from '@egret/engine/world3d';
-import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
+import { createWebGL2Renderer3D, createWorld3DApp } from '@egret/engine/webgl2/world3d';
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
 
 const invalid = { code: 'WORLD3D_INPUT_INVALID' };
@@ -891,5 +893,176 @@ test('standard surface profiles keep source textures, stay out of the transparen
     for (const m of all) m.dispose();
     override.dispose();
     image.dispose();
+  }
+});
+
+/** Pick an automatic tier without a frame loop or an actual browser. Restore the host before drawing. */
+async function automaticApp(tier) {
+  const [host, key, value] = tier === 'low' ? [globalThis, 'innerHeight', 480] : [navigator, 'deviceMemory', 4];
+  const saved = Object.getOwnPropertyDescriptor(host, key);
+  Object.defineProperty(host, key, { configurable: true, value });
+  try {
+    return await createWorld3DApp(glStandIn().canvas, { backend: 'webgl2' });
+  } finally {
+    if (saved) Object.defineProperty(host, key, saved);
+    else Reflect.deleteProperty(host, key);
+  }
+}
+
+test('IQ17 automatic detail moves distance and projected-size thresholds without editing the scene', async () => {
+  const scene = new Scene3D(),
+    camera = squareCamera();
+  const geometry = createBoxGeometry3D({}),
+    material = createUnlitMaterial3D({});
+  const near = new Mesh3D(geometry, material),
+    far = new Mesh3D(geometry, material);
+  near.castShadow = far.castShadow = true;
+  const distance = new Lod3D().addLevel(near).addLevel(far, 10);
+  distance.hysteresis = 0.1;
+  const screen = new Lod3D().addScreenLevel(new Object3D()).addScreenLevel(new Object3D(), 0.1);
+  screen.radius = 1;
+  scene.addChild(distance);
+  scene.addChild(screen);
+  const list = new RenderList3D();
+  const low = await automaticApp('low');
+  const draw = (app, z, level) => {
+    camera.setPosition(0, 0, z);
+    assert.equal(app.renderer.render(scene, camera), true);
+    assert.deepEqual([distance.currentLevel, screen.currentLevel], [level, level]);
+    assert.deepEqual([near.visible, far.visible], [level === 0, level === 1]);
+  };
+  try {
+    assert.equal(low.quality, 'low');
+    draw(low, 2, 0);
+    draw(low, 7, 1);
+    draw(low, 6.2, 1);
+    draw(low, 5.8, 0);
+    draw(low, 6.4, 0);
+    camera.choosesLevels = false;
+    draw(low, 7, 0);
+    assert.ok(
+      far.lastDrawnBuild > near.lastDrawnBuild,
+      'secondary view draws its own biased level without publishing it'
+    );
+    camera.choosesLevels = true;
+    const medium = await automaticApp('medium');
+    try {
+      assert.equal(medium.quality, 'medium');
+      draw(low, 7.9, 1);
+      draw(medium, 7.9, 0);
+      draw(medium, 8.6, 1);
+      draw(medium, 7.9, 1);
+      draw(low, 9.9, 1);
+      list.build(scene, camera);
+      assert.deepEqual(
+        [distance.currentLevel, screen.currentLevel],
+        [0, 0],
+        'another list must not inherit a shifted band'
+      );
+      assert.deepEqual(list.shadowCasters, [near]);
+      draw(low, 9.9, 1);
+      assert.equal(distance.levelFor(0, 0, 9.9), 0);
+      assert.equal(screen.levelFor(0, 0, 9.9, camera), 0);
+      distance.select(0, 0, 9.9);
+      assert.equal(distance.currentLevel, 0);
+      draw(low, 9.9, 1);
+      low.setQuality('low');
+      draw(low, 9.9, 0);
+      assert.equal(distance.levels[1].distance, 10);
+      assert.equal(screen.levels[1].screenSize, 0.1);
+    } finally {
+      medium.dispose();
+    }
+  } finally {
+    low.dispose();
+    list.clear();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('IQ18 automatic detail reuses terrain chunk levels and keeps the authored bias and manual update', async () => {
+  const material = createUnlitMaterial3D({});
+  const field = new HeightField3D({ columns: 9, rows: 9, width: 1, depth: 1 });
+  const terrain = new Terrain3D(field, material, { chunkCells: 8, levels: 3, lodDistance: 10 });
+  const scene = new Scene3D(),
+    camera = squareCamera();
+  scene.addChild(terrain);
+  const low = await automaticApp('low');
+  const draw = (z, level) => {
+    camera.setPosition(0, 0, z);
+    assert.equal(low.renderer.render(scene, camera), true);
+    assert.deepEqual(terrain.chunkLevels, [level]);
+    return terrain.children[0].geometry;
+  };
+  try {
+    const near = draw(2, 0),
+      far = draw(8, 1);
+    assert.ok(far.drawCount < near.drawCount);
+    terrain.update(camera);
+    assert.deepEqual(terrain.chunkLevels, [0]);
+    assert.equal(draw(8, 1), far);
+    terrain.lodBias = 1;
+    draw(8, 2);
+    const chunk = terrain.children[0],
+      original = chunk.beforeRender;
+    let calls = 0;
+    chunk.beforeRender = function (...args) {
+      assert.equal(this, chunk);
+      assert.deepEqual(args, [camera]);
+      calls++;
+    };
+    draw(2, 2);
+    assert.equal(calls, 1, 'a replacement hook owns the chunk and receives only the camera');
+    chunk.beforeRender = original;
+    low.setQuality('high');
+    assert.equal(draw(8, 1), far);
+    assert.equal(terrain.lodBias, 1);
+    assert.equal(terrain.lodDistance, 10);
+    terrain.lodBias = 0;
+    assert.equal(draw(8, 0), near);
+  } finally {
+    low.dispose();
+    terrain.dispose();
+    material.dispose();
+  }
+});
+
+test('IQ19 mirrors and secondary cameras draw and cast from their own terrain level without publishing it', () => {
+  const material = createUnlitMaterial3D({});
+  const field = new HeightField3D({ columns: 9, rows: 9, width: 1, depth: 1 });
+  const terrain = new Terrain3D(field, material, { chunkCells: 8, levels: 3, lodDistance: 10 });
+  const scene = new Scene3D(),
+    chunk = terrain.children[0];
+  scene.addChild(terrain);
+  const main = new RenderList3D(),
+    mirror = new RenderList3D(),
+    camera = squareCamera(15);
+  try {
+    main.build(scene, squareCamera(3));
+    const full = chunk.geometry;
+    mirror.build(scene, camera, { layerMask: 1, hidden: [] });
+    const coarse = mirror.opaque[0].geometry;
+    assert.ok(coarse.drawCount < full.drawCount);
+    assert.equal(mirror.shadowCasters[0].geometry, coarse);
+    assert.equal(mirror.opaque[0].mesh, chunk);
+    assert.equal(chunk.geometry, full);
+    assert.deepEqual(terrain.chunkLevels, [0]);
+    assert.equal(main.shadowCasters[0].geometry, full);
+    const caster = mirror.shadowCasters[0];
+    const firstX = caster.worldBoundingSphere[0];
+    terrain.setPosition(1, 0, 0);
+    camera.choosesLevels = false;
+    mirror.build(scene, camera);
+    assert.equal(mirror.shadowCasters[0], caster);
+    assert.equal(caster.worldBoundingSphere[0], firstX + 1);
+    assert.equal(mirror.opaque[0].geometry, coarse);
+    assert.equal(chunk.geometry, full);
+    assert.deepEqual(terrain.chunkLevels, [0]);
+  } finally {
+    main.clear();
+    mirror.clear();
+    terrain.dispose();
+    material.dispose();
   }
 });

@@ -4,6 +4,7 @@
 // resources' version counters and are retired through their onDispose hooks,
 // so the scene core never holds a WebGL object.
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import { instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import type { InstancedMesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
@@ -85,6 +86,9 @@ interface TextureEntry {
   readonly texture: WebGLTexture;
   version: number;
   maxMip: number;
+  minLod: number;
+  width: number;
+  height: number;
   readonly unsubscribe: () => void;
 }
 interface BoneEntry {
@@ -108,6 +112,7 @@ const PRUNE_INTERVAL = 600;
 
 export class GpuResources3D {
   readonly #gl: WebGL2RenderingContext;
+  readonly #owner: object;
   readonly #programs = new Map<string, Program3D>();
   readonly #pendingPrograms = new Map<string, PendingProgram3D>();
   #programsRetired: 'lost' | 'disposed' | undefined;
@@ -124,8 +129,9 @@ export class GpuResources3D {
   #floatTargets: boolean;
   #nextProgramId = 1;
 
-  constructor(gl: WebGL2RenderingContext) {
+  constructor(gl: WebGL2RenderingContext, owner: object) {
     this.#gl = gl;
+    this.#owner = owner;
     this.#anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
     this.#maxAnisotropy = this.#anisotropy ? (gl.getParameter(0x84ff) as number) : 1;
     this.#maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -811,15 +817,25 @@ export class GpuResources3D {
       );
     }
   }
-  private image(target: number, source: TextureSource3D, internalFormat: number): number {
+  private image(target: number, source: TextureSource3D, internalFormat: number): [number, number] {
     const gl = this.#gl;
     if (isTexturePixels3D(source)) {
       gl.texImage2D(target, 0, internalFormat, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data);
-      return Math.max(source.width, source.height);
+      return [source.width, source.height];
     }
     gl.texImage2D(target, 0, internalFormat, gl.RGBA, gl.UNSIGNED_BYTE, source as TexImageSource);
-    const size = source as { width?: number; height?: number; videoWidth?: number; videoHeight?: number };
-    return Math.max(size.videoWidth ?? size.width ?? 1, size.videoHeight ?? size.height ?? 1);
+    const size = source as {
+      width?: number;
+      height?: number;
+      videoWidth?: number;
+      videoHeight?: number;
+      naturalWidth?: number;
+      naturalHeight?: number;
+    };
+    return [
+      size.videoWidth ?? size.naturalWidth ?? size.width ?? 1,
+      size.videoHeight ?? size.naturalHeight ?? size.height ?? 1
+    ];
   }
   private textureEntry(texture: Texture3D | CubeTexture3D): TextureEntry {
     let entry = this.#textures.get(texture);
@@ -830,6 +846,9 @@ export class GpuResources3D {
         texture: handle,
         version: -1,
         maxMip: 0,
+        minLod: 0,
+        width: 1,
+        height: 1,
         unsubscribe: texture.onDispose(() => {
           if (this.#textures.delete(texture)) this.#gl.deleteTexture(handle);
         })
@@ -856,6 +875,7 @@ export class GpuResources3D {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     return (this.#clear = texture);
   }
+  adaptiveMaps = false;
   /** Bind a 2D texture to a unit, uploading new content first when its version changed. */
   bindTexture(unit: number, texture: Texture3D): void {
     const gl = this.#gl;
@@ -869,17 +889,37 @@ export class GpuResources3D {
     const entry = this.textureEntry(texture);
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, entry.texture);
-    if (entry.version === texture.version) return;
+    if (entry.version !== texture.version) this.uploadTexture(texture, entry);
+    const minLod =
+      this.adaptiveMaps && detailTexture3D(texture)
+        ? detailMip3D(this.#owner, entry.width, entry.height, entry.maxMip)
+        : 0;
+    if (entry.minLod !== minLod) {
+      // A clamp changes only the renderer's own texture. Restore WebGL's default before a full-detail draw.
+      gl.texParameterf(gl.TEXTURE_2D, gl.TEXTURE_MIN_LOD, minLod || -1000);
+      entry.minLod = minLod;
+    }
+  }
+  private uploadTexture(texture: Texture3D, entry: TextureEntry): void {
+    const gl = this.#gl;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     if (isCompressedPixels3D(texture.source)) {
       this.compressedImage(texture.source, texture.colorSpace === 'srgb');
       // Sampling must stay inside the stored chain: no further levels can be generated.
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, texture.source.levels.length - 1);
+      entry.width = texture.source.width;
+      entry.height = texture.source.height;
+      entry.maxMip = texture.source.levels.length - 1;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, entry.maxMip);
     } else {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1000);
-      this.image(gl.TEXTURE_2D, texture.source, texture.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8);
+      [entry.width, entry.height] = this.image(
+        gl.TEXTURE_2D,
+        texture.source,
+        texture.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8
+      );
+      entry.maxMip = texture.mipmaps ? Math.floor(Math.log2(Math.max(entry.width, entry.height))) : 0;
       if (texture.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
     }
     this.applySampler(gl.TEXTURE_2D, texture);
@@ -957,10 +997,12 @@ export class GpuResources3D {
     }
     let size = 1;
     texture.faces.forEach((face, i) => {
-      size = this.image(
-        gl.TEXTURE_CUBE_MAP_POSITIVE_X + i,
-        face,
-        texture.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8
+      size = Math.max(
+        ...this.image(
+          gl.TEXTURE_CUBE_MAP_POSITIVE_X + i,
+          face,
+          texture.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8
+        )
       );
     });
     if (texture.mipmaps) gl.generateMipmap(gl.TEXTURE_CUBE_MAP);

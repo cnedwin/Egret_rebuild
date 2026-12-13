@@ -400,6 +400,9 @@ pub unsafe extern "C" fn egret_world3d_stage_batch(
     })
 }
 
+/// SMP1 minimum LOD support independent of the composable frame revision.
+#[no_mangle]
+pub extern "C" fn egret_world3d_adaptive_sampler_version()->u32{1}
 #[no_mangle]
 pub extern "C" fn egret_world3d_segmented_geometry_version()->u32{1}
 #[no_mangle]
@@ -1283,6 +1286,33 @@ mod tests {
             assert_eq!(((*egret_world3d_get_reflection(world)).update,(*egret_world3d_get_reflection(world)).content_frame),(0,38));
             egret_world3d_finish_resident(world,1);assert_eq!(decode(&plain,&mut out,[320,192]),0);assert!(egret_world3d_get_reflection(world).is_null());
             assert_eq!(egret_world3d_get_reflection_draw(world,0),u32::MAX);egret_world3d_reset_resident(world);assert!(egret_world3d_get_reflection_receiver(world,0).is_null());
+            egret_frame2d_destroy(pages);egret_world3d_destroy(world);
+        }
+    }
+
+    #[test]
+    fn adaptive_sampler_descriptors_keep_lod_and_wrap_bits_and_clear_on_rejection() {
+        use crate::world_frame::tests::{batch_packet,composable_sampler_fixture};
+        assert_eq!(egret_world3d_adaptive_sampler_version(),1);
+        let world=egret_world3d_create();let pages=egret_frame2d_create();
+        let (mut packet,smp)=composable_sampler_fixture(0x800,0x1009);
+        let batch=batch_packet(38,0,1,17);
+        unsafe {
+            for page in [7,8,9,10] {assert_eq!(egret_frame2d_page(pages,page,1024,1024),0);}
+            let decode=|packet:&[u8]| {
+                let mut out=EgretDecoded3D::default();let mut g=std::ptr::null();let mut n=0;
+                assert_eq!(egret_world3d_stage_batch(world,batch.as_ptr(),batch.len(),&mut g,&mut n),0);
+                egret_world3d_decode_composable_resident(world,pages,packet.as_ptr(),packet.len(),320,192,&mut out)
+            };
+            assert_eq!(decode(&packet),0);
+            for (index,expected) in [[0,0,0,0x800,0],[0,0,0,0,0x1009]].iter().enumerate(){
+                let row=egret_world3d_get_samplers(world,index);
+                assert!(!row.is_null());assert_eq!(slice::from_raw_parts(row,5),expected);
+            }
+            egret_world3d_finish_resident(world,0);
+            packet[smp+24..smp+28].copy_from_slice(&0x840u32.to_le_bytes());
+            assert_eq!(decode(&packet),1);
+            assert!(egret_world3d_get_samplers(world,0).is_null());
             egret_frame2d_destroy(pages);egret_world3d_destroy(world);
         }
     }
