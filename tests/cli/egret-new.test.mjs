@@ -75,6 +75,34 @@ test('EW02 a new game from this repository passes its own tests and the check, a
   }
 });
 
+test('a browser rhythm starter includes the music clock named by its recipe', async () => {
+  const root = temporary();
+  try {
+    for (const [target, genre, included] of [
+      ['web', 'rhythm', true],
+      ['mobile', 'genre-rhythm', true],
+      ['wechat', 'rhythm', false],
+      ['steam', 'rhythm', false],
+      ['web', 'tower-defence', false]
+    ]) {
+      const folder = target + '-' + genre;
+      const made = await newGame([folder, '--target', target, '--genre', genre], root);
+      assert.equal(made.code, 0, made.text);
+      const game = path.join(root, folder);
+      const map = JSON.parse(fs.readFileSync(path.join(game, 'vendor', 'importmap.json'), 'utf8')).imports;
+      const audio = map['@egret/engine/web/audio'];
+      assert.equal(Boolean(audio), included, folder);
+      if (included) {
+        assert.match(fs.readFileSync(path.join(game, audio), 'utf8'), /createBrowserAudio/);
+        const result = node(game, 'vendor/egret.mjs', 'check', '--strict');
+        assert.equal(result.status, 0, result.stdout);
+      }
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // Break caught: a kind of game that does not send the agent to its recipe, a recipe too long for AGENTS.md to point at,
 // or a kind the guide has no recipe for taken without a word.
 test('EW04 a kind of game puts its recipe first in AGENTS.md and the skill, and an unknown kind is refused', async () => {
