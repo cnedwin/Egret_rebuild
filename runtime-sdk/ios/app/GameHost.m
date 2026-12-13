@@ -422,6 +422,25 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         return host&&host->_frame&&packet&&[host->_frame releaseLayer:packet error:NULL];
     };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
+    // Read on demand from the live Metal view. A high refresh display does
+    // not raise the game's preference, nor does the bridge change pacing.
+    bridge[@"worldFrameStatusV1"] = ^uint32_t {
+        GameHost *host=owner;
+        if(!host || host->_closed || host->_diagnose || !host->_surface)return 0;
+        NSInteger target=host->_surface.preferredFramesPerSecond;
+        NSInteger limit=host->_surface.window.windowScene.screen.maximumFramesPerSecond;
+        if(limit>0 && limit<target)target=limit;
+        if(target!=30 && target!=60 && target!=90 && target!=120)target=0;
+        uint32_t pressure=0;
+        switch(NSProcessInfo.processInfo.thermalState){
+            case NSProcessInfoThermalStateNominal:
+            case NSProcessInfoThermalStateFair: pressure=1;break;
+            case NSProcessInfoThermalStateSerious: pressure=2;break;
+            case NSProcessInfoThermalStateCritical: pressure=3;break;
+            default: break;
+        }
+        return (pressure<<8)|(uint32_t)target;
+    };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
         GameHost *host=owner;

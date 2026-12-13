@@ -94,6 +94,28 @@ public final class PlayerFramePacerTest {
         check(fixed.targetRate()==90,"explicit legacy cap must not be rewritten");
         PlayerFramePacer display=new PlayerFramePacer(0);
         display.thermalStatus(5);check(display.targetRate()==0,"legacy display pacing remains unchanged");
-        System.out.println("Native display deadline and frame cap passed.");
+        check(display.worldFrameStatus()==0,"no frame intent, no fabricated thermal signal");
+        for(int target:new int[]{30,60,90,120}){
+            PlayerFramePacer capped=new PlayerFramePacer(target);
+            capped.displayRate(120);
+            check(capped.worldFrameStatus()==target,"a fast display cannot elevate a fixed request");
+            capped.displayRate(59.94f);
+            check(capped.worldFrameStatus()==Math.min(60,target),"slow display limits quality budget");
+            check(capped.targetRate()==target,"quality observation must not rewrite the pacer");
+        }
+        adaptive.displayRates(PlayerFramePacer.RATE_120,60);
+        check(adaptive.worldFrameStatus()==60,"active refresh limits the reported intent");
+        adaptive.displayRates(PlayerFramePacer.RATE_120,119.98f);
+        check(adaptive.worldFrameStatus()==120,"active rate changes even with the same available modes");
+        adaptive.thermalStatus(2);
+        check(adaptive.worldFrameStatus()==2*256+60,"moderate heat caps the active request");
+        adaptive.thermalStatus(5);
+        check(adaptive.worldFrameStatus()==3*256+60,"emergency heat uses the highest pressure class");
+        adaptive.thermalStatus(1);
+        check(adaptive.worldFrameStatus()==256+60,"cool reading precedes the pacer's recovery");
+        adaptive.thermalStatus(-1);
+        check(adaptive.worldFrameStatus()==120,"unavailable readings release the heat flag");
+        check(PlayerFramePacer.thermalClass(7)==0,"unknown future statuses are not interpreted");
+        System.out.println("Native display deadline, frame cap and thermal bridge passed.");
     }
 }

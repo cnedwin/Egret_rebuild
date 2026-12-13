@@ -49,7 +49,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const bridge = {
     // The embedded V8 host supplies monotonic time. WebView uses its page clock.
     now:()=>typeof native.now==='function' ? native.now() : globalThis.performance?.now(),
-    diagnostics: native.diagnostics === true,
+    diagnostics:native.diagnostics===true,
+    ...(typeof native.worldFrameStatusV1==='function'&&{worldFrameStatusV1:()=>native.worldFrameStatusV1()}),
     upload(slot,w,h,data) {
       // The Android renderer snapshots the page table and reuploads those pages
       // after an EGL generation changes; the JS game must not republish every frame.

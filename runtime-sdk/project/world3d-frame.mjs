@@ -446,6 +446,10 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (timing && previous?.timing === timing && previous.sceneId === sceneId) {
       if (acknowledged) {
         controller = previous.controller ?? createAdaptiveQuality3D(timing.profile);
+        if(timing.readFrameStatus && (!previous.controller || timing.ms>=timing.nextStatusMs || timing.ms<previous.sampleMs)){
+          timing.readFrameStatus(controller);
+          timing.nextStatusMs=timing.ms+1000;
+        }
         controller.update((timing.ms - previous.sampleMs) / 1000,timing.captureMs,timing.encodeMs);
       } else if (previous.epoch === epoch && previous.id === frameId) {
         controller = previous.controller;

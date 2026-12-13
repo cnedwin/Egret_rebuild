@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-native-frame-thermal.json",
+      "originRole": "First-party bilingual changelog for the optional native World3D frame target and thermal policy. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

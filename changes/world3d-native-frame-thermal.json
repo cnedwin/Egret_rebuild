@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Native World3D adapts to the requested frame cadence and thermal pressure",
+    "body": "Compatible Android and iOS players supply the active frame target and thermal state to automatic quality. Detail steps down under sustained heat and returns gradually after cooling. Existing games need no new setting."
+  },
+  "zh": {
+    "title": "原生 World3D 按目标帧率和热压力调节画质",
+    "body": "兼容的 Android 与 iOS 播放器向自动画质提供有效目标帧率和热状态。持续升温时逐档降低细节，冷却后逐步恢复，已有游戏无需新增设置。"
+  }
+}

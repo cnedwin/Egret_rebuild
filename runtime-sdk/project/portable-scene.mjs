@@ -197,6 +197,16 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       if(Number.isFinite(now)&&now>=0)return now;
     } catch { /* Some older hosts only expose elapsed presentation time. */ }
   }
+  // The optional host scalar carries a target in the low byte and a thermal
+  // class in the high byte. Ignore the whole sample if the layout is unknown.
+  function readFrameStatus(controller) {
+    let value;
+    try { value=bridge.worldFrameStatusV1(); } catch { /* A failed read must release stale heat. */ }
+    const valid=Number.isInteger(value)&&value>=0&&value<1024;
+    const rate=valid ? value&255 : 0;
+    if(!valid || (rate!==0&&rate!==30&&rate!==60&&rate!==90&&rate!==120))controller.setNativeConditions(0,0);
+    else controller.setNativeConditions(rate,value>>>8);
+  }
   function sampleWorld(world, elapsedMs, started) {
     if (world.composableWorld3D !== true) return undefined;
     const apple = platform === 'iOS';
@@ -205,7 +215,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     let now = elapsedMs;
     if (apple) now=started??readCostClock();
     if (!Number.isFinite(now) || now < 0) return undefined;
-    worldTiming ??= {profile:apple ? 'ios' : 'android',adaptiveSamplers:adaptiveSampling};
+    worldTiming ??= {profile:apple ? 'ios' : 'android',adaptiveSamplers:adaptiveSampling,
+      readFrameStatus:typeof bridge.worldFrameStatusV1==='function'?readFrameStatus:undefined};
     worldTiming.mipEdges = adaptiveSampling ? atlas.mipEdges : undefined;
     worldTiming.ms = now;
     return worldTiming;
