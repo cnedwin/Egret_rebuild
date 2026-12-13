@@ -496,6 +496,19 @@ const pause = () => new Promise(resolve => setTimeout(resolve, Number(process.en
 // The plan both agents lay out when asked, step by step.
 const PLAN = ['搭建海湾与沙滩场景', '设计八种鱼和它们的稀有度', '编写下网与捕获判定'];
 
+if (mode === 'codex-pending' || mode === 'codex-unterminated') {
+  const message = JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '草稿完成。' } });
+  if (mode === 'codex-pending') {
+    process.stdout.write(message + '\n');
+    // A test must stop this agent while it still holds the working directory.
+    await new Promise(resolve => setTimeout(resolve, 15000));
+    fs.writeFileSync('late-answer.txt', message);
+  } else {
+    await new Promise(resolve => process.stdout.write(message, resolve));
+  }
+  process.exit(0);
+}
+
 if (mode === 'codex-events') {
   const todo = (event, done) => ({
     type: event,

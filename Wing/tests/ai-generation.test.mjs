@@ -303,7 +303,7 @@ for (const [id, mode] of [
 }
 
 test('leaving a model preview cancels a pending or running local turn', async t => {
-  const agent = fakeAgent(t, 'codex-events');
+  const agent = fakeAgent(t, 'codex-pending');
   const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
   const turn = new AbortController();
   const run = () =>
@@ -318,6 +318,21 @@ test('leaving a model preview cancels a pending or running local turn', async t 
   // The preview can release its working directory as soon as cancellation completes, even with PATH empty.
   fs.rmdirSync(dir);
 });
+
+test('cancelling from the last event wins even if the local agent omitted its final newline', async t => {
+  const agent = fakeAgent(t, 'codex-unterminated');
+  const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
+  const turn = new AbortController();
+  const answer = await tryRunLocalAgentCli(agent.bin, 'codex', 'draft', dir, {
+    textOnly: true,
+    signal: turn.signal,
+    onActivity: () => turn.abort()
+  });
+  assert.equal(turn.signal.aborted, true);
+  assert.equal(answer.stopped, true);
+  assert.equal(answer.ok, false);
+});
+
 test('model refinement hands a single Wing view sheet to a fresh read-only Codex turn', async t => {
   const agent = fakeAgent(t, 'codex-events');
   const dir = fs.realpathSync.native(tempDir(t, 'model-design'));

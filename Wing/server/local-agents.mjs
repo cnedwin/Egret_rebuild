@@ -731,8 +731,6 @@ export async function tryRunLocalAgentCli(
     });
     // What the agent answered, read once its turn has ended.
     const answerOf = (code, signal) => {
-      if (pending) readLine(pending);
-      pending = '';
       const text = takeAnswer();
       const session = threadId || sessionId || resume;
       // How large the session's log has grown: a resumed session past 200 MB is left for a new one (`runStudio`).
@@ -799,23 +797,23 @@ export async function tryRunLocalAgentCli(
       child.stdout?.destroy();
       child.stderr?.destroy();
       endTurnProcesses(child);
-      if (interruption) {
-        if (lastMessageFile) {
-          try {
-            fs.rmSync(lastMessageFile, { force: true });
-          } catch {}
-        }
-        return settle(interruption);
-      }
       let result;
       try {
-        result = answerOf(code, signal);
+        // Reporting a final event without a newline can itself cancel the turn.
+        if (!interruption && pending) readLine(pending);
+        pending = '';
+        if (!interruption) result = answerOf(code, signal);
       } catch (error) {
         // Whatever reading the answer meets, the turn ends: a Codex log too long to read once kept a build waiting
         // for three hours.
         result = { ok: false, error: '读取回复时出错：' + String(error?.message || error).split('\n')[0] };
       }
-      settle(result);
+      if (interruption && lastMessageFile) {
+        try {
+          fs.rmSync(lastMessageFile, { force: true });
+        } catch {}
+      }
+      settle(interruption ?? result);
     };
     child.on('exit', (code, signal) => {
       exited = { code, signal };
