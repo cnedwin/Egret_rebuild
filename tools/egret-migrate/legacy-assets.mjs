@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateClassicBitmapFont } from './compat/bitmap-label.mjs';
-import { crc32 } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { crc32, inflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 import { planLegacyResourceManifestConversion } from '../../packages/project/dist/legacy-res-plan.js';
 import { logicalPath } from '../lib/file-identity.mjs';
@@ -80,74 +81,257 @@ function extractBitmapFontPages(rawText, name) {
   refused('Expected a JSON, BMFont text, or BMFont XML bitmap font descriptor.', { name });
 }
 
-/** Normalize old indexed/grayscale/interlaced PNGs offline, retaining an identical RGBA pixel plane. */
-export function normalizeLegacyPng(bytes, key) {
+// Profile identity covers the complete inflated profile, never its author-controlled iCCP name.
+// ICC registry: https://registry.color.org/rgb-registry/srgbprofiles (v2 2014 and both v4 preference profiles).
+const standardSrgb = new Set([
+  '384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a',
+  '83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11',
+  'f54b145a18e4b12112750e672f1c79cac9347dc8403da3955e7f74a352816a21'
+]);
+// libpng v1.6.44 png.c:2102–2114 identifies these two 1998 HP-Microsoft profiles
+// as sRGB with an incorrect media white point. Only explicit opt-in admits them.
+const historicalSrgb = new Set([
+  '2b3aa1645779a9e634744faf9b01e9102b0c9b88fd6deced7934df86b949af7e',
+  '3f6d674174f3804eb0dabdac90ae17486e898c5063a66f861c116ea033da8301'
+]);
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const profileLimit = 65536;
+
+function inflateOne(data, maxOutputLength, path, type) {
+  let result;
+  try {
+    result = inflateSync(data, { info: true, maxOutputLength });
+  } catch {
+    refused('Invalid or oversized PNG zlib stream.', { path, type });
+  }
+  if (result.engine.bytesWritten !== data.length) refused('Unexpected trailing PNG zlib data.', { path, type });
+  return result.buffer;
+}
+
+function readSrgbProfile(chunk, path, allowLegacySrgb) {
+  const type = 'iCCP';
+  const separator = chunk.indexOf(0);
+  const label = chunk.toString('latin1', 0, Math.min(80, separator));
   if (
-    path.posix.extname(key).toLowerCase() !== '.png' ||
-    bytes.length < 29 ||
-    bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-    bytes.toString('ascii', 12, 16) !== 'IHDR'
+    separator < 1 ||
+    separator > 79 ||
+    !/^[\x20-\x7e\xa1-\xff]+$/.test(label) ||
+    label.startsWith(' ') ||
+    label.endsWith(' ') ||
+    label.includes('  ') ||
+    chunk[separator + 1] !== 0 ||
+    chunk.length <= separator + 2 ||
+    chunk.length > separator + 2 + profileLimit
   )
-    return bytes;
-  const recognized = new Set(['IHDR', 'IDAT', 'IEND', 'sRGB', 'gAMA', 'cHRM']);
-  const convertible = new Set(['PLTE', 'tRNS', 'tEXt', 'iTXt', 'zTXt', 'pHYs', 'tIME', 'bKGD', 'sBIT', 'oFFs']);
-  let native = bytes[24] === 8 && [2, 6].includes(bytes[25]) && bytes[26] === 0 && bytes[27] === 0 && bytes[28] === 0;
-  const chunks = new Map();
-  const colorChunks = [];
+    refused('Invalid PNG embedded profile name, compression or size.', { path, type });
+  const profile = inflateOne(chunk.subarray(separator + 2), profileLimit, path, type);
+  const profileSha256 = digest(profile);
+  const legacyProfile = historicalSrgb.has(profileSha256);
+  if (!legacyProfile && !standardSrgb.has(profileSha256))
+    refused('Unknown or non-sRGB PNG profile.', { path, type, profileSha256 });
+  if (legacyProfile && allowLegacySrgb !== true)
+    refused('The historical sRGB profile requires explicit approval.', {
+      path,
+      type,
+      profileSha256,
+      requiredOption: '--allow-legacy-srgb'
+    });
+  return { profileSha256, renderingIntent: profile.readUInt32BE(64), legacyProfile };
+}
+
+function srgbChunk(intent) {
+  const chunk = Buffer.alloc(13);
+  chunk.writeUInt32BE(1);
+  chunk.write('sRGB', 4);
+  chunk[8] = intent;
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, 9)), 9);
+  return chunk;
+}
+
+const srgbCoordinates = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
+// Exact rounding tuple found in the matching older Photoshop exports. No per-coordinate tolerance.
+const historicalCoordinates = [31269, 32899, 63999, 33001, 30000, 60000, 15000, 5999];
+function matchesCoordinates(chunk, values) {
+  return chunk.length === 32 && values.every((value, i) => chunk.readUInt32BE(i * 4) === value);
+}
+
+// pngjs inflates Adam7 images without an output limit. Validate the exact filtered
+// byte count first, including the filter byte for every row of every nonempty pass.
+function rasterSize(width, height, depth, color, interlaced) {
+  const bits = depth * [1, 0, 3, 1, 2, 0, 4][color];
+  const pass = (x, y, dx, dy) => {
+    const columns = Math.ceil((width - x) / dx),
+      rows = Math.ceil((height - y) / dy);
+    return columns > 0 && rows > 0 ? rows * (1 + Math.ceil((columns * bits) / 8)) : 0;
+  };
+  return interlaced
+    ? pass(0, 0, 8, 8) +
+        pass(4, 0, 8, 8) +
+        pass(0, 4, 4, 8) +
+        pass(2, 0, 4, 4) +
+        pass(0, 2, 2, 4) +
+        pass(1, 0, 2, 2) +
+        pass(0, 1, 1, 2)
+    : pass(0, 0, 1, 1);
+}
+
+const pngDepths = new Map([
+  [0, [1, 2, 4, 8, 16]],
+  [2, [8, 16]],
+  [3, [1, 2, 4, 8]],
+  [4, [8, 16]],
+  [6, [8, 16]]
+]);
+const convertible = new Set(['PLTE', 'tRNS', 'tEXt', 'iTXt', 'zTXt', 'pHYs', 'tIME', 'bKGD', 'sBIT', 'oFFs']);
+const colorMetadata = new Set(['sRGB', 'gAMA', 'cHRM', 'iCCP']);
+
+/** Normalize old PNGs offline, retaining the exact decoded RGBA8 plane and sRGB intent. */
+export function normalizeLegacyPng(bytes, key, { allowLegacySrgb = false, onIccTransform } = {}) {
+  if (path.posix.extname(key).toLowerCase() !== '.png') return bytes;
+  if (
+    bytes.length < 33 ||
+    bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+    bytes.readUInt32BE(8) !== 13 ||
+    bytes.toString('latin1', 12, 16) !== 'IHDR'
+  )
+    refused('Invalid PNG signature or header.', { path: key });
+  const width = bytes.readUInt32BE(16),
+    height = bytes.readUInt32BE(20),
+    depth = bytes[24],
+    color = bytes[25],
+    interlaced = bytes[28];
+  if (!width || !height || width > 8192 || height > 8192 || width * height > 16777216)
+    refused('Legacy PNG exceeds the offline conversion size limit.', { path: key });
+  if (!pngDepths.get(color)?.includes(depth) || bytes[26] || bytes[27] || interlaced > 1)
+    refused('Invalid PNG color type, bit depth or compression.', { path: key });
+  let native = depth === 8 && [2, 6].includes(color) && !interlaced;
+  const chunks = new Map(),
+    colorChunks = [],
+    image = [];
+  let end = false,
+    closed = false,
+    compressedBytes = 0,
+    palette = 0,
+    transparent = false;
   for (let at = 8; at < bytes.length; ) {
     if (bytes.length - at < 12) refused('Malformed legacy PNG chunk framing.', { path: key });
     const length = bytes.readUInt32BE(at);
-    const type = bytes.toString('ascii', at + 4, at + 8);
-    if (length > bytes.length - at - 12) refused('Malformed legacy PNG chunk length.', { path: key });
-    if (!recognized.has(type)) {
+    const type = bytes.toString('latin1', at + 4, at + 8);
+    const next = at + 12 + length;
+    if (
+      next > bytes.length ||
+      length > 0x7fffffff ||
+      !/^[a-zA-Z]{2}[A-Z][a-zA-Z]$/.test(type) ||
+      crc32(bytes.subarray(at + 4, next - 4)) !== bytes.readUInt32BE(next - 4)
+    )
+      refused('Invalid PNG chunk length, name or CRC.', { path: key, type });
+    const data = bytes.subarray(at + 8, next - 4);
+    if (type !== 'IDAT' && image.length) closed = true;
+    if (type === 'IDAT') {
+      if (closed || (color === 3 && !palette))
+        refused('Expected consecutive PNG image data after the palette.', { path: key, type });
+      compressedBytes += length;
+      if (compressedBytes > 144 * 1024 * 1024 || image.length >= 65536)
+        refused('Too much compressed PNG image data.', { path: key, type });
+      image.push(data);
+    } else if (type === 'IEND') {
+      if (length || next !== bytes.length) refused('Invalid PNG end marker.', { path: key, type });
+      end = true;
+    } else if (type === 'IHDR') {
+      if (at !== 8) refused('Duplicate PNG header.', { path: key, type });
+    } else if (colorMetadata.has(type)) {
+      if (chunks.has(type) || image.length || palette)
+        refused('Duplicate or misplaced PNG color metadata.', { path: key, type });
+      chunks.set(type, data);
+      colorChunks.push(bytes.subarray(at, next));
+      if (type === 'iCCP') native = false;
+    } else {
       if (!convertible.has(type))
         refused('Legacy PNG metadata requires an explicit color or asset conversion.', { path: key, type });
       native = false;
+      if (type === 'PLTE') {
+        if (
+          palette ||
+          transparent ||
+          image.length ||
+          !length ||
+          length % 3 ||
+          length > 768 ||
+          color === 0 ||
+          color === 4 ||
+          (color === 3 && length > 3 * 2 ** depth)
+        )
+          refused('Invalid PNG palette.', { path: key, type });
+        palette = length / 3;
+      }
+      if (type === 'tRNS') {
+        if (
+          transparent ||
+          image.length ||
+          !length ||
+          !(color === 3 ? length <= palette : color === 0 ? length === 2 : color === 2 && length === 6)
+        )
+          refused('Invalid PNG transparency record.', { path: key, type });
+        transparent = true;
+      }
     }
-    if (['sRGB', 'gAMA', 'cHRM'].includes(type)) {
-      if (chunks.has(type) || crc32(bytes.subarray(at + 4, at + length + 8)) !== bytes.readUInt32BE(at + length + 8))
-        refused('Invalid legacy PNG color metadata.', { path: key, type });
-      chunks.set(type, bytes.subarray(at + 8, at + 8 + length));
-      colorChunks.push(bytes.subarray(at, at + 12 + length));
-    }
-    at += length + 12;
+    at = next;
   }
+  if (!end || !compressedBytes) refused('PNG image data or end marker missing.', { path: key });
   const srgb = chunks.get('sRGB'),
     gamma = chunks.get('gAMA'),
-    chromaticity = chunks.get('cHRM');
+    chromaticity = chunks.get('cHRM'),
+    icc = chunks.get('iCCP');
+  if (icc && (srgb || ![2, 3, 6].includes(color) || depth > 8))
+    refused('The PNG profile requires RGB, indexed or RGBA pixels up to eight bits and no sRGB chunk.', {
+      path: key,
+      type: 'iCCP'
+    });
+  const profile = icc && readSrgbProfile(icc, key, allowLegacySrgb);
   if (
     (srgb && (srgb.length !== 1 || srgb[0] > 3)) ||
-    ((gamma || chromaticity) && !srgb) ||
+    ((gamma || chromaticity) && !srgb && !profile) ||
     (gamma && (gamma.length !== 4 || gamma.readUInt32BE() !== 45455)) ||
     (chromaticity &&
-      (chromaticity.length !== 32 ||
-        [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000].some(
-          (value, i) => chromaticity.readUInt32BE(i * 4) !== value
-        )))
+      !matchesCoordinates(chromaticity, srgbCoordinates) &&
+      !(profile?.legacyProfile && matchesCoordinates(chromaticity, historicalCoordinates)))
   )
     refused('Legacy PNG uses a color profile outside the admitted sRGB subset.', { path: key });
-  if (native) return bytes;
-  const width = bytes.readUInt32BE(16),
-    height = bytes.readUInt32BE(20);
-  if (!width || !height || width > 8192 || height > 8192 || width * height > 16777216)
-    refused('Legacy PNG exceeds the offline conversion size limit.', { path: key });
+  const size = rasterSize(width, height, depth, color, interlaced);
+  const stream = image.length === 1 ? image[0] : Buffer.concat(image, compressedBytes);
+  const raster = inflateOne(stream, size, key, 'IDAT');
+  if (raster.length !== size) refused('Incomplete PNG raster data.', { path: key, type: 'IDAT' });
+  if (native) {
+    const stride = size / height;
+    for (let offset = 0; offset < size; offset += stride)
+      if (raster[offset] > 4) refused('Invalid PNG scanline filter.', { path: key, type: 'IDAT' });
+    return bytes;
+  }
+  let converted;
   try {
     const source = PNG.sync.read(bytes);
     const encoded = PNG.sync.write(
       { width, height, data: source.data },
       { colorType: 6, inputColorType: 6, bitDepth: 8, inputHasAlpha: true }
     );
-    const converted = colorChunks.length
-      ? Buffer.concat([encoded.subarray(0, 33), ...colorChunks, encoded.subarray(33)])
-      : encoded;
+    const metadata = profile ? [srgbChunk(profile.renderingIntent)] : colorChunks;
+    converted = metadata.length ? Buffer.concat([encoded.subarray(0, 33), ...metadata, encoded.subarray(33)]) : encoded;
     const checked = PNG.sync.read(converted);
     if (source.width !== checked.width || source.height !== checked.height || !source.data.equals(checked.data))
       refused('Legacy PNG pixel identity could not be preserved.', { path: key });
-    return converted;
   } catch (error) {
     if (error?.code === 'MIGRATE_RES_UNSUPPORTED') throw error;
     refused('Legacy PNG could not be normalized losslessly.', { path: key, reason: error.message });
   }
+  if (profile)
+    onIccTransform?.({
+      path: key,
+      rule: 'png-icc-to-srgb',
+      inputSha256: digest(bytes),
+      outputSha256: digest(converted),
+      ...profile
+    });
+  return converted;
 }
 
 /** Merge multiple Egret `.res.json` manifests sharing the same resourceRoot into one unified JSON text. */

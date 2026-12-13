@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { inferSourceOrder } from './source-order.mjs';
 import { classicFamily } from './compatibility.mjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -262,6 +263,8 @@ function findResManifestPaths(owner, resourceRoot) {
 export function inspectLegacyProject(folder, options = {}) {
   const owner = path.resolve(folder);
   const limit = resolveSourceLimit(options);
+  if (options.autoSourceOrder && (options.sources !== undefined || options.profile !== undefined))
+    refuse('MIGRATE_ARGUMENTS', 'Choose either automatic order, an explicit source list or a project profile.');
   const files = new Map();
   const read = (key, maxBytes) => {
     if (files.has(key)) return files.get(key);
@@ -386,7 +389,11 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
     });
   }
   const stage = readStage(read('index.html').bytes.toString('utf8'));
-  const sources = readSourceOrder(read, options.sources, limit);
+  const sourceOrderPlan =
+    options.autoSourceOrder && !classic53 && !fs.readdirSync(owner).some(name => name.toLowerCase() === 'manifest.json')
+      ? inferSourceOrder(owner, read, limit, options.typescript)
+      : undefined;
+  const sources = readSourceOrder(read, sourceOrderPlan?.ordered ?? options.sources, limit);
   const manifest = options.resources ?? 'resource/default.res.json';
   const resourceRoot = path.posix.dirname(manifest);
 
@@ -423,6 +430,8 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
   const theme = hasModule('eui')
     ? discoverLegacySkins(read, options.theme ?? 'resource/default.thm.json', {
         maxSkins: Math.max(512, limit),
+        scripts: sources,
+        typescript: options.typescript,
         findings
       })
     : undefined;
@@ -514,6 +523,7 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
     modules: modules.map(module => module.name),
     stage,
     sources,
+    ...(sourceOrderPlan ? { sourceOrderPlan } : {}),
     manifest,
     ...(admittedConfigs ? { admittedConfigs } : {}),
     resources: result.plan,

@@ -82,6 +82,8 @@ export async function rebuildProject({
     transaction: edit,
     typescript,
     strictApi: known?.strictApi === true || strictApi === true,
+    autoSourceOrder: known?.autoSourceOrder === true,
+    allowLegacySrgb: known?.allowLegacySrgb === true,
     previousInputs: previous.original.inputs,
     ...(savedUpgrade ? { upgrade: savedUpgrade } : {}),
     ...(lobby

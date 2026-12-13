@@ -952,6 +952,80 @@ test('a Scroller owns its vertical list viewport, follows the initiating contact
   }
 });
 
+test('nested inline skins expose parts before mount and preserve initialization order', async () => {
+  const panel = skin(
+    'PanelSkin',
+    '<e:Component id="clock"><e:skinName><e:Skin><e:Label id="ticks" text="50"/></e:Skin></e:skinName></e:Component>'
+  );
+  const { sdk, options } = setup(panel);
+  const log = [];
+  let root, clock, ticks;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      root = new eui.Component();
+      root.once(
+        eui.UIEvent.COMPLETE,
+        () => {
+          log.push('skin');
+          assert.ok(root.clock.ticks instanceof eui.Label);
+        },
+        root
+      );
+      root.skinName = 'PanelSkin';
+      clock = root.clock;
+      ticks = clock.ticks;
+      assert.deepEqual(log, ['skin']);
+      assert.equal(ticks.stage, null);
+      ticks.text = '25';
+      clock.once(eui.UIEvent.CREATION_COMPLETE, () => log.push('mounted'), clock);
+      return root;
+    }
+  });
+  try {
+    assert.equal(root.clock.ticks, ticks);
+    assert.equal(ticks.text, '25');
+    assert.equal(clock.numChildren, 1);
+    assert.deepEqual(log, ['skin', 'mounted']);
+    root.removeChild(clock);
+    root.addChild(clock);
+    assert.deepEqual(log, ['skin', 'mounted']);
+    assert.equal(clock.ticks, ticks);
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('only precompiled literal skins can be selected by string and never by a script path', async () => {
+  const xml = '<e:Skin xmlns:e="' + ns + '"><e:Label id="caption" text="One"/></e:Skin>';
+  const descriptor = { ...compileExml(xml, { path: 'src/View.ts' }), literal: xml };
+  const { sdk, options } = setup(descriptor);
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      const root = new eui.Group();
+      for (const invalid of ['src/View.ts', xml.replace('One', 'Two')]) {
+        assert.throws(
+          () => {
+            new eui.Component().skinName = invalid;
+          },
+          { code: 'LEGACY_EUI_UNSUPPORTED' }
+        );
+      }
+      const a = new eui.RadioButton();
+      const b = new eui.RadioButton();
+      a.skinName = xml;
+      b.skinName = xml;
+      a.caption.text = 'Different';
+      assert.equal(b.caption.text, 'One');
+      root.addChild(a);
+      root.addChild(b);
+      return root;
+    }
+  });
+  await game.dispose();
+});
+
 test('an admitted skin path completes on its component with parts ready before stage creation completes', async () => {
   const name = 'PathSkin';
   const { sdk, options } = setup(skin(name, '<e:List id="rows"/>'));

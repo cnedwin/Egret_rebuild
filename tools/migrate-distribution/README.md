@@ -6,16 +6,16 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
+The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.1.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0)
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.4
+npm install --save-exact @egret/migrate@1.1.0
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.4
+npm install --save-exact @cnedwin/egret-migrate@1.1.0
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -28,7 +28,22 @@ Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `
 
 ## Reviewing a 7.2.4 migration
 
-Check `egret-migrate --help` for these development options added after 1.0.4. Use `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` to look up a binding and its requirements. Replace the version and symbol with those of your game. For alias-aware analysis, pass `--typescript <trusted typescript@5.9.3 lib/typescript.js>` to gap-report, inspect and convert. Repeat the flag on rebuild and upgrade. The compiler is supplied separately. With `--strict-api`, resolve diagnostics and missing features before compiling. Test the actual 7.2.4 bundle, including text input, tab clicks and page changes.
+Use `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` to look up a binding and its requirements. Replace the version and symbol with those of your game. In `gap-report`, review `adapters` for custom modules and repeated host calls. Check the selected scripts with `inspect`. Use `convert --strict-api` to stop on reported API and engine gaps.
+
+For alias analysis and static EXML strings, supply an external `typescript@5.9.3` installation with `--typescript <path-to-lib/typescript.js>`. The CLI checks the compiler file against a pinned SHA-256. It can precompile anonymous `.skinName` literals and same-file constants on recognized EUI controls. Inline skin parts are available before stage entry. Test dynamic bindings, tab clicks, text input and page changes on the target build. Dynamically generated XML needs adaptation.
+
+If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, add `--auto-source-order` alongside `--typescript` on `gap-report`, `inspect` and `convert`. Review `sourceOrderPlan` and test startup. For a disputed order, use `--source-order <order.json>` instead. Only after reviewing a reported historical sRGB profile, pass `--allow-legacy-srgb` to `gap-report` and `convert`. Unknown or non-sRGB profiles require re-export. Check colors against the original.
+
+`rebuild` and `upgrade` preserve recorded strict checks, order inference and historical sRGB approval. Repeat `--typescript` for semantic conversions.
+
+Check the exact browser bundle. The default `@egret/2d@7.2.4` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.2.4 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.4) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
+
+```sh
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.4 --with migrate-full --out ./migrate-engine
+egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
+```
+
+Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256. The installed CLI and the engine build are separate.
 
 ## Core CLI commands
 

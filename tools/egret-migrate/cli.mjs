@@ -24,14 +24,14 @@ import { compatibilityReport } from './compatibility.mjs';
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
-export const MIGRATE_CLI_VERSION = '1.0.4';
+export const MIGRATE_CLI_VERSION = '1.1.0';
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
-egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
-egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>] [--typescript <5.9.3 lib/typescript.js>]
-egret-migrate convert --source <Egret 5 project> --out <new directory> [--strict-api] [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate gap-report --source <Egret 5 project> [--allow-legacy-srgb] [--source-order <json> | --auto-source-order] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate inspect --source <Egret 5 project> [--source-order <json> | --auto-source-order] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate convert --source <Egret 5 project> --out <new directory> [--strict-api] [--allow-legacy-srgb] [--source-order <json> | --auto-source-order] [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--typescript <5.9.3 lib/typescript.js>]
 egret-migrate upgrade --source <converted project> --out <new directory> [--engine <egret2d.mjs> [--engine-version <7.x.y>]] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats] [--typescript <5.9.3 lib/typescript.js>] [--strict-api]
 egret-migrate compile-theme --source <trusted legacy project> --classic <compiled scripts> --theme <relative theme> --playwright <module> --out <new directory> [--entry index.html] [--ready <project.ready>] [--namespaces <namespace,...>] [--executable <browser>]
 egret-migrate compile-classic --source <Egret 5.3 project> --compiler <trusted typescript.js> --out <new directory> [--compiler-sha256 <hash>] [--baseline <receipt>] [--groups <json>] [--theme <relative-path>] [--theme-factories <project profile> | --compiled-theme <compile-theme output>] [--mode debug|release] [--target config|es2015]
@@ -43,7 +43,7 @@ egret-migrate --version
 
 For the original EraserSanGuoSha repository, pass --profile eraser-lobby or --profile eraser-table and --source <repository-root> to inspect or convert. Convert accepts --socket-url <loopback-origin> for a separate local game server and otherwise uses the page origin.
 
-For matched Egret 5.3.x declarations, inspect reports ordered sources, module adapters, RES manifests and theme delivery. Review conversion.status and reasons before converting.\n\nClassic project inspection and conversion accept --source-order, --resources, --merge-manifests, --extra-assets, --theme, --bones (or --auto-bones), and --max-sources. Convert also accepts --preset, --transaction and --project-id. Verify accepts --executable and runs converted-only checkpoint verification when --old is omitted.
+For matched Egret 5.3.x declarations, inspect reports ordered sources, module adapters, RES manifests and theme delivery. Review conversion.status and reasons before converting.\n\nFor a missing classic manifest, --auto-source-order requires --typescript. Review the inferred order before use. Classic project inspection and conversion accept --source-order, --resources, --merge-manifests, --extra-assets, --theme, --bones (or --auto-bones), and --max-sources. Convert also accepts --preset, --transaction and --project-id. Verify accepts --executable and runs converted-only checkpoint verification when --old is omitted.
 `;
 
 const moduleAt = filename => import(pathToFileURL(path.resolve(filename)).href);
@@ -196,6 +196,8 @@ async function inspectOrConvert(command, values) {
     return runGapReport({
       typescript: values.typescript,
       source: values.source,
+      allowLegacySrgb: Boolean(values['allow-legacy-srgb']),
+      autoSourceOrder: Boolean(values['auto-source-order']),
       sources: values['source-order'] && readJSON(values['source-order']),
       resources: values.resources,
       extraAssets: values['extra-assets'] && readJSON(values['extra-assets']),
@@ -271,6 +273,7 @@ async function inspectOrConvert(command, values) {
     typescript: values.typescript,
     source: path.resolve(values.source),
     profile,
+    autoSourceOrder: Boolean(values['auto-source-order']),
     sources: values['source-order'] && readJSON(values['source-order']),
     resources: values.resources,
     mergeManifests: Boolean(values['merge-manifests']),
@@ -301,6 +304,7 @@ async function inspectOrConvert(command, values) {
   const upgrade = values.preset !== undefined ? buildUpgradeProfile({ preset: values.preset }) : undefined;
   return convertProject({
     ...config,
+    allowLegacySrgb: Boolean(values['allow-legacy-srgb']),
     out: values.out,
     engine: enginePath,
     engineVersion,
@@ -324,7 +328,7 @@ const commands = {
   'gap-report': {
     need: ['source'],
     extra: ['typescript', 'source-order', 'resources', 'extra-assets', 'theme', 'bones', 'max-sources'],
-    booleans: ['merge-manifests', 'auto-bones']
+    booleans: ['merge-manifests', 'auto-bones', 'auto-source-order', 'allow-legacy-srgb']
   },
   'compile-theme': {
     need: ['source', 'classic', 'theme', 'playwright', 'out'],
@@ -351,7 +355,7 @@ const commands = {
       'compiler',
       'compiler-sha256'
     ],
-    booleans: ['merge-manifests', 'auto-bones']
+    booleans: ['merge-manifests', 'auto-bones', 'auto-source-order']
   },
   convert: {
     need: ['source', 'out'],
@@ -373,7 +377,7 @@ const commands = {
       'transaction',
       'project-id'
     ],
-    booleans: ['merge-manifests', 'auto-bones', 'strict-api']
+    booleans: ['merge-manifests', 'auto-bones', 'strict-api', 'auto-source-order', 'allow-legacy-srgb']
   },
   upgrade: {
     need: ['source', 'out'],

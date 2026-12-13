@@ -11,6 +11,15 @@ description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经
 
 迁移白鹭 5.0.14 的《橡皮三国杀》大厅时，按指南使用 `--profile eraser-lobby` 并传入未经修改的仓库根目录，用两个浏览器会话对照原服务端的选房、加入与开局。需要可玩双人牌桌时选择 `--profile eraser-table`，逐座位对照出牌、血量结算与下一局发牌，并单独记录断线表现。
 
+## 用 Migrate 1.1.0 准备经典工程
+
+- 查看 `gap-report` 的 `adapters`，在严格转换前处理需要宿主适配的模块和重复调用。语义检查使用单独安装的 `typescript@5.9.3` 中的原始 `lib/typescript.js`。CLI 在加载前会校验 SHA-256。
+- 受支持的 5.0.15、5.1 或 5.2 工程缺少 `manifest.json` 时，在 `gap-report`、`inspect` 和 `convert` 中同时使用 `--auto-source-order` 和 `--typescript`。按实际启动行为核对 `sourceOrderPlan.ordered`。遇到循环依赖或顺序存疑，改用显式的 `--source-order <order.json>`。
+- 验证上舞台前能读取内联皮肤部件，上舞台后触发创建回调。传入 `--typescript` 时，给已识别 EUI 控件的 `.skinName` 赋值可以使用匿名 EXML 字面量或同文件常量。含插值或从网络获取的 XML 需要单独适配。
+- 先复核 `issues.assets`，再决定是否给 `gap-report` 和 `convert` 加上 `--allow-legacy-srgb`。只有已识别的旧版 sRGB 配置可用该参数。其他不支持的配置需重新导出。对照画面颜色并保留 `resourceTransforms`。重建和升级会沿用已记录的自动排序、严格检查和旧版 sRGB 配置授权。
+
+## 转换与验证
+
 1. 运行 `egret-migrate doctor [--cwd <工作目录>] [--engine <egret2d.mjs>]` 与 `egret-migrate gap-report --source <白鹭5工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`。
    - `gap-report` **无需旧版白鹭专属编译器**：可扫描全部 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复建议与 `egret7Equivalent` 白鹭 7 等价写法（如 `egret.Geolocation`、`egret.Video`、`egret.CustomFilter`），并自动输出可复用的龙骨映射（`discoveredBones`）。
    - 运行 `egret-migrate inspect --source <白鹭5工程>`（按需附加 `--merge-manifests`、`--extra-assets <json>`、`--auto-bones` 或 `--max-sources <1..4095>`），分别查看 `routes.web.status` 和 `routes.web.apiReview`。词法扫描无法确认全部行为。

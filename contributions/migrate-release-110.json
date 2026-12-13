@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/source-order.mjs",
+      "originRole": "First-party bounded classic script order inference using the separately supplied TypeScript 5.9.3 compiler API. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-legacy-png.test.mjs",
+      "originRole": "First-party generated PNG framing, raster and color profile controls. Profile identification research only, ICC sRGB registry (https://registry.color.org/rgb-registry/srgbprofiles) and libpng v1.6.44 (https://github.com/pnggroup/libpng/blob/v1.6.44/png.c#L2102-L2114). No third-party profile data is distributed. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

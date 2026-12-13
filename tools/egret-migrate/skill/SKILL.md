@@ -11,6 +11,15 @@ Start by checking environment readiness with `egret-migrate doctor` (which auto-
 
 For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--profile eraser-lobby` route with the unmodified repository root. Compare two browser sessions on the original server. Record the actual selected room, join action and server-confirmed match start. For a playable two-seat table choose `--profile eraser-table`, compare per-seat moves and HP through the server's winner announcement and next deal, and report disconnection behavior separately.
 
+## Prepare a classic project with Migrate 1.1.0
+
+- Check `adapters` in `gap-report` for modules and repeated calls needing host work. Resolve them before strict conversion. For semantic checks use the original `lib/typescript.js` from a separate `typescript@5.9.3` installation. The CLI verifies its SHA-256 before loading.
+- If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, pass `--auto-source-order` with `--typescript` to `gap-report`, `inspect` and `convert`. Check `sourceOrderPlan.ordered` against actual startup. For a cycle or ambiguous order, switch to an explicit `--source-order <order.json>`.
+- Test inline skin parts before stage entry and creation callbacks after entry. With `--typescript`, use anonymous EXML literals or same-file constants for recognized EUI `.skinName` assignments. Adapt interpolated or fetched XML separately.
+- Review `issues.assets` before opting into `--allow-legacy-srgb` on `gap-report` and `convert`. Only recognized historical sRGB profiles qualify. Re-export other unsupported profiles, compare colors and retain `resourceTransforms`. Rebuilds and upgrades keep recorded order inference, strict checks and historical sRGB approval.
+
+## Convert and verify
+
 1. Run `egret-migrate doctor [--cwd <workspace>] [--engine <egret2d.mjs>]` and `egret-migrate gap-report --source <old-project> [--merge-manifests] [--auto-bones] [--max-sources 4095]`.
    - `gap-report` requires **no proprietary Egret 5 compiler**: it scans all TypeScript sources, EXML skins, `.res.json` manifests, and DragonBones triples, reporting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` entries for any non-ported host or shader APIs (such as `egret.Geolocation`, `egret.Video`, or `egret.CustomFilter`), plus auto-discovered `--bones` triples (`discoveredBones`).
    - Run `egret-migrate inspect --source <old-project>` (adding `--merge-manifests`, `--extra-assets <json>`, `--auto-bones`, or `--max-sources <1..4095>` when needed) and check `routes.web.status` and `routes.web.apiReview` separately. A lexical scan cannot establish complete behavior.
