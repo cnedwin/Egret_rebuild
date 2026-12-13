@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/textureResidency3D.ts",
+      "originRole": "First-party World3D WebGL2 and WebGPU texture residency, shared visibility and replacement accounting, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-web-texture-residency.json",
+      "originRole": "First-party bilingual change entry for World3D browser texture residency, independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

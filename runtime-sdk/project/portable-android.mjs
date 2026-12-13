@@ -49,6 +49,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const bridge = {
     // The embedded V8 host supplies monotonic time. WebView uses its page clock.
     now:()=>typeof native.now==='function' ? native.now() : globalThis.performance?.now(),
+    diagnostics:native.diagnostics===true,
+    ...(typeof native.worldFrameStatusV1==='function'&&{worldFrameStatusV1:()=>native.worldFrameStatusV1()}),
     upload(slot,w,h,data) {
       // The Android renderer snapshots the page table and reuploads those pages
       // after an EGL generation changes; the JS game must not republish every frame.
@@ -77,6 +79,10 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     const bytes=new Uint8Array(data),encoded=typeof bytes.toBase64==='function'?bytes.toBase64():base64(bytes);
     if(native.pageEtc2(slot,encoded)!==true)return false;resident.add(slot);return true;
   };
+  if (compressedEtc2 && typeof native.worldTextureResidencyVersion === 'function' && typeof native.pageEtc2Level === 'function') {
+    bridge.worldTextureResidencyVersion = () => native.worldTextureResidencyVersion();
+    bridge.pageEtc2Level = (slot, first) => native.pageEtc2Level(slot, first);
+  }
   for (const key of nativeServices) {
     if (typeof native[key] === 'function') bridge[key] = (...args) => native[key](...args);
   }

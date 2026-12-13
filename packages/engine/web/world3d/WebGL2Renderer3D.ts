@@ -289,6 +289,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     };
     refreshLimits();
     this.#resources = new GpuResources3D(gl, this);
+    this.info.textureResidency = this.#resources.residency.info;
     this.#onLost = (event: Event): void => {
       // Without preventDefault the browser never restores the context.
       event.preventDefault();
@@ -302,6 +303,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       refreshLimits();
       this.#resources.reset();
       this.#resources = new GpuResources3D(gl, this);
+      this.info.textureResidency = this.#resources.residency.info;
       this.#post?.dispose(true);
       this.#post = undefined;
       this.#multisample = this.#drawFramebuffer = undefined;
@@ -829,6 +831,10 @@ export class WebGL2Renderer3D implements Renderer3D {
     const drawShadows = passKind !== 'outline-mask' && this.shadowsEnabled && (reflection?.shadows ?? true);
     setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
+    this.#resources.residency.begin(
+      list,
+      !reflection && (!target || this.isPresentationTarget(target) || target === this.#post?.scene)
+    );
     info.frame = list.frame;
     info.drawCalls = info.triangles = 0;
     info.visited = list.stats.visited;

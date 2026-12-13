@@ -74,6 +74,17 @@ export interface Renderer3DInfo {
    * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
    */
   postSamples?: number;
+  /** Live logical byte counts for material 2D textures on this device. Uploads cover replacements only. */
+  textureResidency?: Readonly<{
+    residentBytes: number;
+    fullBytes: number;
+    pendingBytes: number;
+    peakBytes: number;
+    replacementUploadBytes: number;
+    replacements: number;
+    failures: number;
+    evictions: number;
+  }>;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {

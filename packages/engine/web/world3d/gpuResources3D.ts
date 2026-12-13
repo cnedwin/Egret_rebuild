@@ -9,9 +9,15 @@ import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D
 import { instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import type { InstancedMesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import { type AnimationTexture3D, SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
-import { RenderTarget3D, isCompressedPixels3D, isTexturePixels3D } from '../../rendering/world3d/Texture3D.js';
+import { TextureResidency3D, type TextureAllocation3D, type TextureReplacement3D } from './textureResidency3D.js';
+import {
+  Texture3D,
+  RenderTarget3D,
+  isCompressedPixels3D,
+  isTexturePixels3D
+} from '../../rendering/world3d/Texture3D.js';
 import type { CompressedFormat3D, CompressedPixels3D } from '../../rendering/world3d/Texture3D.js';
-import type { CubeTexture3D, Texture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
+import type { CubeTexture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 import { ATTRIBUTE_LOCATIONS_3D, TEXTURE_UNITS_3D } from './shaders3D.js';
 import type { ShaderSources3D } from './shaders3D.js';
 
@@ -82,8 +88,8 @@ interface InstanceEntry {
   animation?: InstanceBufferEntry;
   lastFrame: number;
 }
-interface TextureEntry {
-  readonly texture: WebGLTexture;
+interface TextureEntry extends TextureAllocation3D {
+  texture: WebGLTexture;
   version: number;
   maxMip: number;
   minLod: number;
@@ -113,6 +119,7 @@ const PRUNE_INTERVAL = 600;
 export class GpuResources3D {
   readonly #gl: WebGL2RenderingContext;
   readonly #owner: object;
+  readonly residency: TextureResidency3D;
   readonly #programs = new Map<string, Program3D>();
   readonly #pendingPrograms = new Map<string, PendingProgram3D>();
   #programsRetired: 'lost' | 'disposed' | undefined;
@@ -132,6 +139,11 @@ export class GpuResources3D {
   constructor(gl: WebGL2RenderingContext, owner: object) {
     this.#gl = gl;
     this.#owner = owner;
+    this.residency = new TextureResidency3D(
+      owner,
+      (texture, source) => this.prepareChain(texture, source),
+      texture => this.releaseTexture(texture)
+    );
     this.#anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
     this.#maxAnisotropy = this.#anisotropy ? (gl.getParameter(0x84ff) as number) : 1;
     this.#maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -837,6 +849,52 @@ export class GpuResources3D {
       size.videoHeight ?? size.naturalHeight ?? size.height ?? 1
     ];
   }
+  private releaseTexture(texture: Texture3D | CubeTexture3D): void {
+    const entry = this.#textures.get(texture);
+    if (!entry) return;
+    this.#textures.delete(texture);
+    entry.unsubscribe();
+    if (texture instanceof Texture3D) this.residency.release(texture, entry);
+    this.#gl.deleteTexture(entry.texture);
+  }
+  private prepareChain(texture: Texture3D, source: CompressedPixels3D): TextureReplacement3D {
+    const gl = this.#gl;
+    const entry = this.#textures.get(texture)!;
+    const handle = gl.createTexture();
+    if (!handle) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'compressed texture replacement');
+    try {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, handle);
+      this.compressedImage(source, texture.colorSpace === 'srgb');
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, source.levels.length - 1);
+      this.applySampler(gl.TEXTURE_2D, texture);
+      // Capture upload errors before another draw or an external reader can consume them.
+      if (gl.getError() !== gl.NO_ERROR) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'compressed texture upload');
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'texture upload fence');
+      return {
+        poll() {
+          const status = gl.clientWaitSync(fence, 0, 0);
+          if (status === gl.TIMEOUT_EXPIRED) return 'pending';
+          const completed = status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED;
+          return completed && !gl.isContextLost() ? 'ready' : 'failed';
+        },
+        finish(commit) {
+          gl.deleteSync(fence);
+          const previous = entry.texture;
+          if (commit) {
+            entry.texture = handle;
+            entry.minLod = 0;
+          }
+          // Deletes are ordered after the draws submitted with the previous handle.
+          gl.deleteTexture(commit ? previous : handle);
+        }
+      };
+    } catch (cause) {
+      gl.deleteTexture(handle);
+      throw cause;
+    }
+  }
   private textureEntry(texture: Texture3D | CubeTexture3D): TextureEntry {
     let entry = this.#textures.get(texture);
     if (!entry) {
@@ -847,11 +905,12 @@ export class GpuResources3D {
         version: -1,
         maxMip: 0,
         minLod: 0,
+        bytes: 0,
+        firstMip: 0,
+        revision: 0,
         width: 1,
         height: 1,
-        unsubscribe: texture.onDispose(() => {
-          if (this.#textures.delete(texture)) this.#gl.deleteTexture(handle);
-        })
+        unsubscribe: texture.onDispose(() => this.releaseTexture(texture))
       };
       this.#textures.set(texture, (entry = created));
     }
@@ -892,7 +951,7 @@ export class GpuResources3D {
     if (entry.version !== texture.version) this.uploadTexture(texture, entry);
     const minLod =
       this.adaptiveMaps && detailTexture3D(texture)
-        ? detailMip3D(this.#owner, entry.width, entry.height, entry.maxMip)
+        ? Math.max(0, detailMip3D(this.#owner, entry.width, entry.height, entry.maxMip) - entry.firstMip)
         : 0;
     if (entry.minLod !== minLod) {
       // A clamp changes only the renderer's own texture. Restore WebGL's default before a full-detail draw.
@@ -926,6 +985,7 @@ export class GpuResources3D {
     // The flip belongs to this upload only; leave the context as every other upload expects it.
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     entry.version = texture.version;
+    this.residency.register(texture, entry, entry.width, entry.height, entry.maxMip + 1);
   }
   /** Internal format for a compressed format on this context, or undefined when its extension is missing. */
   compressedFormat(format: CompressedFormat3D, srgb: boolean): number | undefined {
@@ -1157,6 +1217,7 @@ export class GpuResources3D {
   /** Forget every GPU handle without deleting it; used after the context was lost. */
   reset(): void {
     this.#programsRetired = 'lost';
+    this.residency.clear(true);
     this.#pendingPrograms.clear();
     this.#clear = undefined;
     this.drawing = undefined;
@@ -1176,6 +1237,7 @@ export class GpuResources3D {
   dispose(): void {
     const gl = this.#gl;
     this.#programsRetired = 'disposed';
+    this.residency.clear(false);
     for (const { program, shaders } of this.#pendingPrograms.values()) {
       for (const shader of shaders) gl.deleteShader(shader);
       gl.deleteProgram(program);

@@ -80,7 +80,7 @@ test('post capability must be independently negotiated and declared by the adapt
 
 // Follow the Android player's elapsed milliseconds and the iOS host clock through the real
 // adapters, packet encoder and recovery path. No wall-clock sleeps or browser simulation.
-async function nativeFixture(platform, {diagnostics=false, noClock=false, clockThrows=false, advanced=false}={}) {
+async function nativeFixture(platform, {diagnostics=false, noClock=false, clockThrows=false, advanced=false, worldFrameStatusV1}={}) {
   const {createEngine}=await import('@egret/engine');
   const {Scene3D,Mesh3D,createBoxGeometry3D,createPerspectiveCamera3D,createDirectionalLight3D,createStandardMaterial3D}=await import('@egret/engine/world3d');
   const {createPortableWorld3D}=await import('./portable-world3d.mjs');
@@ -108,7 +108,7 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
   let ms=5000,index=0,epoch=1,captureMs=0;
   const bridge={projectFrameVersion:()=>8,portableWorldVersion:()=>10,worldInstancingVersion:()=>1,
     worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>20,worldSceneScaleVersion:()=>1,
-    diagnostics,...(!noClock&&{now(){
+    diagnostics,worldFrameStatusV1,...(!noClock&&{now(){
       if(clockThrows)throw Error('clock unavailable');
       return ms;
     }})};
@@ -143,6 +143,129 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
 }
 
 for (const platform of ['android','ios']) {
+  test(platform+' budgets the explicit native cadence, including game capture time',async()=>{
+    for(const target of [30,60,90,120]){
+      const f=await nativeFixture(platform,{worldFrameStatusV1:()=>target});
+      try {
+        const budget=1000/target;
+        assert.equal(f.advance(target*3,budget).levels,4,'healthy '+target+' Hz');
+        f.setCapture(budget*1.1);
+        assert.equal(f.advance(target*2,budget*1.5).levels,4,'capture exceeds the '+target+' Hz budget');
+        f.setCapture(0);
+        assert.equal(f.advance(target*3,budget*1.5).levels,2,'draw misses the '+target+' Hz budget');
+      }finally{await f.close();}
+    }
+  });
+
+  test(platform+' protects thermal headroom, then recovers one tier at a time at 30 Hz',async()=>{
+    let heat=2,reads=0;
+    const f=await nativeFixture(platform,{worldFrameStatusV1(){reads++;return heat*256+30;}});
+    const step=1000/30;
+    try{
+      const first=f.next(step);
+      assert.equal(reads,0,'no unacknowledged sample');
+      assert.equal(f.advance(90,step).levels,3,'sustained pressure caps detail despite healthy pacing');
+      assert.equal(f.advance(300,step).levels,3,'moderate pressure cannot oscillate or force the lowest tier');
+      assert.ok(reads>=12&&reads<=14,'one scalar per second');
+      heat=3;
+      const hot=f.advance(90,step);
+      assert.equal(hot.levels,2);
+      assert.deepEqual(hot.hud.subarray(8),first.hud.subarray(8));
+      const before=reads;
+      heat=1;
+      assert.equal(f.recover().levels,2,'replay keeps its original detail');
+      assert.equal(reads,before);
+      assert.equal(f.advance(300,step).levels,2,'cooling is not a prompt upgrade');
+      assert.equal(f.advance(360,step).levels,3,'one step after cooling and healthy windows');
+      assert.equal(f.advance(300,step).levels,4);
+    }finally{await f.close();}
+  });
+
+  test(platform+' can undo thermal reductions under legacy 30 Hz pacing or CPU-only pressure',async()=>{
+    for(const capture of [0,38]){
+      let pressure=3;
+      const f=await nativeFixture(platform,{worldFrameStatusV1:()=>pressure*256});
+      try{
+        f.setCapture(capture);
+        const delta=capture?40:1000/30;
+        assert.equal(f.advance(110,delta).levels,2);
+        pressure=1;
+        assert.equal(f.advance(250,delta).levels,2);
+        assert.equal(f.advance(720,delta).levels,4,'cooldown can restore only the removed detail');
+      }finally{await f.close();}
+    }
+  });
+
+  test(platform+' cooling preserves the render reduction made before heat',async()=>{
+    let pressure=1;
+    const f=await nativeFixture(platform,{worldFrameStatusV1:()=>pressure*256});
+    try{
+      assert.equal(f.advance(43).levels,3);
+      pressure=3;
+      assert.equal(f.advance(100,1000/30).levels,2);
+      pressure=1;
+      assert.equal(f.advance(1000,1000/30).levels,3);
+    }finally{await f.close();}
+  });
+
+  test(platform+' restores one heat step after a separate draw reduction or successful trial',async()=>{
+    for(const trial of [false,true]){
+      let pressure=2;
+      const f=await nativeFixture(platform,{worldFrameStatusV1:()=>pressure*256});
+      try{
+        assert.equal(f.advance(90,1000/30).levels,3,'heat takes one step');
+        if(trial){
+          assert.equal(f.advance(105,20).levels,2,'50 Hz starts a trial');
+          assert.equal(f.advance(135,1000/60).levels,2,'a faster renderer retains the reduction');
+        }else{
+          assert.equal(f.advance(65,50).levels,2,'draw pressure takes a separate step');
+        }
+        pressure=1;
+        if(trial)f.setCapture(38);
+        assert.equal(f.advance(1000,trial?40:1000/30).levels,3,'cooling must leave the draw step in place');
+      }finally{await f.close();}
+    }
+  });
+
+  test(platform+' restarts measurement when the native target changes and discards stale heat',async()=>{
+    let status=120;
+    const f=await nativeFixture(platform,{worldFrameStatusV1(){
+      if(status===null)throw Error('sensor unavailable');
+      return status;
+    }});
+    try{
+      f.next();
+      f.advance(60,1000/60);
+      status=60;
+      assert.equal(f.advance(180,1000/60).levels,4,'do not charge 60 Hz for a previous 120 Hz shortfall');
+      for(status of [0,123,1024,NaN,1.5,-1,null]){
+        assert.equal(f.advance(110,1000/30).levels,4,'old pacing if the optional signal is malformed or unavailable');
+      }
+      status=3*256;
+      assert.equal(f.advance(210,1000/60).levels,2,'unknown cadence still allows real thermal protection');
+      status=null;
+      assert.equal(f.advance(2000,1000/60).levels,4,'a failed read cannot pin hot status forever');
+      status=3*256+60;
+      f.session.pause();f.session.resume();
+      assert.equal(f.next(3000).levels,4,'resuming starts a new sample window');
+      assert.equal(f.advance(190,1000/60).levels,2);
+      status=60;
+      f.changeEpoch();
+      assert.equal(f.advance(170,1000/60).levels,4,'a new renderer cannot inherit the old hot reading');
+    }finally{await f.close();}
+  });
+
+  test(platform+' never polls thermal state in diagnostics or without a foreground clock',async()=>{
+    for(const options of [{diagnostics:true},{noClock:true}]){
+      let reads=0;
+      const f=await nativeFixture(platform,{...options,worldFrameStatusV1(){reads++;return 3*256+120;}});
+      try{
+        assert.equal(f.advance(100).levels,4);
+        assert.equal(reads,0);
+      }finally{await f.close();}
+    }
+  });
+
   test(platform+' protects slow game capture and still responds to a slower renderer',async()=>{
     const f=await nativeFixture(platform);
     try {
@@ -324,7 +447,8 @@ test('a different scene on the same adapter starts without prior pressure',async
 
 for(const mode of ['scene scale','custom post']) {
   test('leaving fixed '+mode+' starts sampling from the authored tier',async()=>{
-    const f=await nativeFixture('android');
+    let polls=0;
+    const f=await nativeFixture('android',{worldFrameStatusV1(){polls++;return 60;}});
     try {
       const scale={width:72,height:48,pixelWidth:144,pixelHeight:96};
       const custom={key:'test',glsl:'vec3 customPost(vec3 c,vec2 at){return c;}',uniforms:new Float32Array(16)};
@@ -332,7 +456,7 @@ for(const mode of ['scene scale','custom post']) {
       if(mode==='scene scale')Object.defineProperty(f.view,'sceneScale',{configurable:true,get(){reads++;return scale;}});
       else f.view.post={...f.post,get custom(){reads++;return custom;}};
       const fixed=f.advance(90);
-      assert.equal(reads,90);
+      assert.equal(reads,90);assert.equal(polls,0);
       assert.equal(fixed.levels,4);assert.equal(fixed.size,2048);
       delete f.view.sceneScale;
       f.view.post=f.post;

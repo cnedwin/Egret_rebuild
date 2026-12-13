@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {Mesh3D,Scene3D,Texture3D,createPlaneGeometry3D,createPerspectiveCamera3D,
   createUnlitMaterial3D,createStandardMaterial3D,createAmbientLight3D} from '@egret/engine/world3d';
 import {createPortableCompressedPage,createPortableWorld3D} from '../project/portable-world3d.mjs';
+import {capturedEtc2Packet} from '../project/world-etc2-packet.mjs';
 
 export function writeEtc2Fixtures(dir) {
   const size=256, width=144,height=96;
@@ -30,6 +31,16 @@ export function writeEtc2Fixtures(dir) {
     return textureSource;
   }
   const a=source('etc2-first',[8,4,2]),b=source('etc2-replacement',[2,8,4]);
+  // Extend the constant authored chain by two levels. The reduced packet should be
+  // byte-identical to the independent 256 fixture, including both colour and data roles.
+  const large=createPortableCompressedPage(1,{...a,width:1024,height:1024,
+    levels:[...[16,4].map(n=>{const level=new Uint8Array(n*a.levels[0].length);
+      for(let i=0;i<n;i++)level.set(a.levels[0],i*a.levels[0].length);return level;}),...a.levels]},
+    {worldColor:true,worldData:true});
+  const reduced=capturedEtc2Packet(large,2);
+  assert.deepEqual(reduced,createPortableCompressedPage(1,a,{worldColor:true,worldData:true}).pixels());
+  writeFileSync(join(dir,'etc2-full.ecp'),capturedEtc2Packet(large,0));
+  writeFileSync(join(dir,'etc2-reduced.ecp'),reduced);
   // Alpha below the material cutoff must expose the background.
   const cut=source('etc2-cutout',[8,4,2],64);
   const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.5,fov:60,near:.1,far:30}).setPosition(0,0,6);

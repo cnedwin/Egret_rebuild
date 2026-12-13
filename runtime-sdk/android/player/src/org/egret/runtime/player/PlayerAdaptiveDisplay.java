@@ -87,12 +87,25 @@ final class PlayerAdaptiveDisplay {
     int hint(){return hint;}
     boolean hintAccepted(){return hintAccepted;}
 
+    // Fixed and display-paced sessions have no adaptive listener. Only an
+    // active automatic World3D session requests this occasional reading.
+    static int readThermalStatus(Activity activity){
+        if(Build.VERSION.SDK_INT>=29){
+            try{return Thermal29.read(activity);}catch(RuntimeException unavailable){}
+        }
+        return -1;
+    }
+
     // Keep API 29-only references out of the older Android class load path.
     private static final class Thermal29 {
         final PowerManager manager;
         final PowerManager.OnThermalStatusChangedListener listener;
         final Activity activity;
         final PlayerAdaptiveDisplay owner;
+        static int read(Activity activity){
+            PowerManager manager=(PowerManager)activity.getSystemService(Activity.POWER_SERVICE);
+            return manager==null?-1:manager.getCurrentThermalStatus();
+        }
         Thermal29(Activity activity,PlayerAdaptiveDisplay owner){
             this.activity=activity;this.owner=owner;
             manager=(PowerManager)activity.getSystemService(Activity.POWER_SERVICE);

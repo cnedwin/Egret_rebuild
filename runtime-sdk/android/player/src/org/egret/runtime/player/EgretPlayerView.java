@@ -42,6 +42,9 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private final Activity activity;
     private ProjectAssets project;
     private PlayerFramePacer framePacer;
+    // The script bridge may run off the UI thread. Publish one coherent value.
+    private volatile int worldFrameStatus;
+    private long nextDisplaySampleNs;
     private PlayerAdaptiveDisplay adaptiveDisplay;
     private PlayerGraphics.Frame pendingPresentation,lastPresentation;
     private PlayerGraphics.SurfaceStamp pendingPresentationStamp,lastPresentationStamp;
@@ -267,6 +270,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         foreground = true;
         framePacer.reset();
+        nextDisplaySampleNs=0;
         if(adaptiveDisplay!=null)adaptiveDisplay.start();
         foregroundStartNs = SystemClock.elapsedRealtimeNanos();
         if (surfacePaused) {
@@ -327,6 +331,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
 
     boolean isPlaying() { return foreground && scriptReady && !ending; }
     boolean adaptiveResourceSampling(){return adaptiveDisplay!=null;}
+    int worldFrameStatusV1(){
+        if(ending||benchmark!=null)return 0;
+        if(adaptiveDisplay!=null)return worldFrameStatus;
+        return worldFrameStatus|(PlayerFramePacer.thermalClass(PlayerAdaptiveDisplay.readThermalStatus(activity))<<8);
+    }
 
     /** Queue trusted catalog preparation on the same GL owner as subsequent draws. */
     private Runnable prepareWorldPrograms(String json, ProjectHostServices.Reply reply){
@@ -510,6 +519,13 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         // Benchmark playback keeps its original deterministic cadence.
         if(adaptiveDisplay!=null)adaptiveDisplay.update();
         if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
+        if(adaptiveDisplay!=null)worldFrameStatus=framePacer.worldFrameStatus();
+        else if(benchmark==null&&framePacer.targetRate()>0&&vsyncNs>=nextDisplaySampleNs){
+            nextDisplaySampleNs=vsyncNs+1_000_000_000L;
+            android.view.Display display=surface.getDisplay();
+            framePacer.displayRate(display==null?0:display.getRefreshRate());
+            worldFrameStatus=framePacer.worldFrameStatus();
+        }
         requestedViewport = usesDynamicViewport() ? viewport : null;
         busy = true;
         if (benchmark != null && benchmark.redrawTerminal(this)) return;

@@ -135,6 +135,8 @@ final class PlayerScripts extends ScriptSession {
             catch (RuntimeException e) { owner.reportFailure("Cannot publish project page: " + e); }
         }
         @JavascriptInterface public int worldCompressedEtc2Version(){return PlayerGpu.worldCompressedEtc2Version();}
+        @JavascriptInterface public int worldTextureResidencyVersion(){return PlayerGpu.worldCompressedEtc2Version()==1?1:0;}
+        @JavascriptInterface public boolean pageEtc2Level(int id,int first){return pages.selectEtc2Level(id,first);}
         @JavascriptInterface public boolean pageEtc2(int id,String packet){
             if(PlayerGpu.worldCompressedEtc2Version()<1)return false;
             try{return pages.publishEtc2(id,packet);}catch(RuntimeException refused){return false;}
@@ -157,6 +159,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
         @JavascriptInterface public int worldAdaptiveSamplerVersion(){return PlayerGpu.worldAdaptiveSamplerVersion();}
+        @JavascriptInterface public int worldFrameStatusV1(){return owner.worldFrameStatusV1();}
         @JavascriptInterface public int worldSegmentedGeometryVersion(){return PlayerGpu.worldSegmentedGeometryVersion();}
         @JavascriptInterface public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
         @JavascriptInterface public int worldComposableGlslHooksVersion(){return PlayerGpu.worldComposableGlslHooksVersion();}

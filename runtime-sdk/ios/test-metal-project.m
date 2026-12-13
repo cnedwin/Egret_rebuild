@@ -502,6 +502,15 @@ static BOOL checkCompressedEtc2(NSString *dir,id<MTLDevice> device) {
                ![actual isEqual:[fresh readback:target]]||![fresh releasePage:1]||fresh.residentTexturePayloadBytes)return NO;
         }
     }
+    NSData *complete=load(dir,@"etc2-full.ecp"),*reduced=load(dir,@"etc2-reduced.ecp");
+    NSUInteger completeCharge=2*(1024*1024+512*512+payload);
+    if(![frame uploadEtc2:complete slot:1]||frame.residentTexturePayloadBytes!=completeCharge||
+       ![frame uploadEtc2:reduced slot:1]||frame.residentTexturePayloadBytes!=2*payload||
+       [frame uploadEtc2:[complete subdataWithRange:NSMakeRange(0,complete.length-1)] slot:1]||
+       frame.residentTexturePayloadBytes!=2*payload||
+       ![frame uploadEtc2:complete slot:1]||frame.residentTexturePayloadBytes!=completeCharge)return NO;
+    printf("Metal ETC2 dual-role texture payload %lu -> %lu -> %lu bytes, refused replacement kept both roles\n",
+           (unsigned long)completeCharge,(unsigned long)(2*payload),(unsigned long)frame.residentTexturePayloadBytes);
     NSData *base=images[@"etc2-raw"],*replacement=images[@"etc2-new-raw"],*cutout=images[@"etc2-low-alpha"];
     if([base isEqual:replacement]||[base isEqual:cutout])return NO;
     if(![frame uploadEtc2:etc2 slot:1]||

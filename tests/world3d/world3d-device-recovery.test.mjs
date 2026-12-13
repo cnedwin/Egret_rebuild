@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
   Mesh3D,
   PlanarReflection3D,
+  RenderTarget3D,
   Scene3D,
   Texture3D,
   createBoxGeometry3D,
@@ -506,6 +507,420 @@ function mapProbe(t, backend) {
     return { entries };
   };
   return { canvas: gpuCanvas().canvas, uploads, levels };
+}
+
+// A 64 MiB host image puts the cache under pressure without fabricating a device memory reading.
+// Keep the actual allocation handles, compressed copy extents, source bytes and retirement order.
+async function residencyProbe(t, backend) {
+  stand(t, 'matchMedia', () => ({ matches: true }));
+  const state = { copies: [], retired: [], bound: [], hold: false, fail: false, throwCopy: false };
+  let canvas, api, lose, restore;
+  const copy = (handle, mip, width, data) => {
+    if (state.throwCopy) throw new Error('assigned compressed upload failure');
+    state.copies.push({ handle, mip, width, marker: data[0] });
+  };
+  if (backend === 'webgl2') {
+    api = webgl2;
+    const context = glContext();
+    ({ canvas, lose, restore } = context);
+    const gl = canvas.getContext('webgl2');
+    let bound;
+    Object.assign(gl, {
+      getExtension: name => (name === 'WEBGL_compressed_texture_etc' ? {} : null),
+      getProgramParameter: (_program, parameter) => (parameter === gl.ACTIVE_UNIFORMS ? 1 : true),
+      getActiveUniform: () => ({ name: 'uMap' }),
+      getUniformLocation: () => ({}),
+      bindTexture(target, handle) {
+        if (target === gl.TEXTURE_2D) bound = handle;
+      },
+      compressedTexImage2D(_target, mip, _format, width, _height, _border, data) {
+        copy(bound, mip, width, data);
+        bound.compressed = true;
+      },
+      drawElements() {
+        if (bound?.compressed) state.bound.push(bound);
+      },
+      deleteTexture(handle) {
+        state.retired.push(handle);
+      },
+      fenceSync: () => ({}),
+      clientWaitSync(_sync, flags, timeout) {
+        assert.equal(flags, 0);
+        assert.equal(timeout, 0);
+        return state.hold ? gl.TIMEOUT_EXPIRED : gl.CONDITION_SATISFIED;
+      },
+      getError: () => (state.fail ? gl.OUT_OF_MEMORY : gl.NO_ERROR)
+    });
+  } else {
+    api = webgpu;
+    const first = gpuDevice('first'),
+      second = gpuDevice('second');
+    gpuNavigator(t, [first, second]);
+    canvas = gpuCanvas().canvas;
+    lose = first.lose;
+    for (const { device } of [first, second]) {
+      device.features.add('texture-compression-etc2');
+      device.queue.writeTexture = ({ texture, mipLevel }, data, layout, size) => {
+        if (!texture.format.startsWith('etc2')) return;
+        texture.destroy = () => state.retired.push(texture);
+        copy(texture, mipLevel, size[0], new Uint8Array(data, layout.offset));
+      };
+      device.createBindGroup = ({ entries }) => {
+        const handle = entries[1]?.resource.texture;
+        if (handle?.format.startsWith('etc2')) state.bound.push(handle);
+        return { entries };
+      };
+      device.pushErrorScope = () => {};
+      device.popErrorScope = async () => (state.fail ? { message: 'assigned' } : null);
+      device.queue.onSubmittedWorkDone = () =>
+        state.hold
+          ? new Promise(resolve => {
+              state.resume = resolve;
+            })
+          : Promise.resolve();
+    }
+  }
+  const app = await api.createWorld3DApp(canvas, { backend });
+  const { scene, camera, material, dispose } = boxScene();
+  const mesh = scene.children.find(node => node instanceof Mesh3D);
+  const makeTexture = (source, options) => {
+    const texture = new Texture3D(source, options);
+    t.after(() => texture.dispose());
+    return texture;
+  };
+  const source = {
+    width: 1024,
+    height: 1024,
+    format: 'etc2-rgb8',
+    levels: [0, 1, 2, 3].map(i => new Uint8Array((1024 >> i) ** 2 / 2).fill(10 + i))
+  };
+  const map = (material.map = makeTexture(source));
+  function add(texture, options = {}) {
+    const surface = createStandardMaterial3D({ map: texture, ...options });
+    const item = scene.addChild(new Mesh3D(mesh.geometry, surface));
+    t.after(() => surface.dispose());
+    return item;
+  }
+  const large = makeTexture({ width: 4096, height: 4096 }, { mipmaps: false });
+  const pressure = add(large);
+  const draw = async (count = 1) => {
+    for (let i = 0; i < count; i++) {
+      assert.equal(app.renderer.render(scene, camera), true);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+  const stats = () => app.renderer.info.textureResidency;
+  t.after(() => {
+    app.dispose();
+    dispose();
+  });
+  const offscreen = target => app.renderer.render(scene, camera, target);
+  return {
+    app,
+    source,
+    map,
+    pressure,
+    large,
+    draw,
+    offscreen,
+    add,
+    stats,
+    makeTexture,
+    state,
+    lose,
+    restore,
+    material
+  };
+}
+
+for (const backend of ['webgl2', 'webgpu']) {
+  test(
+    backend + ' stages a smaller native chain once and restores the original levels when pressure clears',
+    async t => {
+      const { app, source, map, pressure, large, draw, stats, state } = await residencyProbe(t, backend);
+      const full = source.levels.reduce((n, row) => n + row.byteLength, 0);
+      const small = source.levels[2].length + source.levels[3].length;
+      const other = 64 * 1024 * 1024;
+      pressure.visible = false;
+      await draw(4);
+      assert.equal(state.copies.length, 4, 'sampling alone never replaces storage');
+      const original = state.copies[0].handle;
+      pressure.visible = true;
+      await draw();
+      assert.equal(stats().residentBytes, other + full);
+      state.hold = true;
+      await draw(3);
+      assert.deepEqual(
+        state.copies.slice(4).map(({ mip, width, marker }) => [mip, width, marker]),
+        [
+          [0, 256, 12],
+          [1, 128, 13]
+        ]
+      );
+      assert.equal(stats().pendingBytes, small);
+      assert.equal(stats().peakBytes, other + full + small);
+      assert.equal(stats().replacements, 0);
+      assert.equal(state.retired.includes(original), false);
+      const compact = state.copies[4].handle;
+      assert.equal(state.bound.includes(compact), false, 'no partially uploaded view is bound');
+      state.hold = false;
+      state.resume?.();
+      await draw(6);
+      assert.equal(stats().residentBytes, other + small);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().replacements, 1);
+      assert.ok(state.bound.includes(compact));
+      assert.equal(state.retired.filter(handle => handle === original).length, 1);
+      if (backend === 'webgpu') {
+        assert.equal(compact.width, 256);
+        assert.equal(compact.mipLevelCount, 2);
+        assert.equal(app.renderer.memory.byCategory.textures.bytes, other + small);
+      }
+      pressure.visible = false;
+      large.dispose();
+      await draw(5);
+      assert.equal(stats().residentBytes, full);
+      assert.equal(stats().replacements, 2);
+      assert.equal(stats().replacementUploadBytes, small + full);
+      assert.deepEqual(
+        state.copies.map(row => row.width),
+        [1024, 512, 256, 128, 256, 128, 1024, 512, 256, 128]
+      );
+      assert.equal(state.retired.filter(handle => handle === compact).length, 1);
+      assert.equal(map.version, 1);
+      assert.equal(map.source, source);
+      const restored = state.copies.at(-1).handle;
+      assert.ok(state.bound.includes(restored));
+      map.dispose();
+      assert.equal(stats().residentBytes, 0);
+      assert.equal(state.retired.filter(handle => handle === restored).length, 1);
+    }
+  );
+  test(
+    backend + ' gives a shared overlay priority, keeps touched and special maps whole and cancels stale work',
+    async t => {
+      const { map, source, draw, stats, add, makeTexture, state } = await residencyProbe(t, backend);
+      const overlay = add(map, { toneMapped: false });
+      add(makeTexture(source, { anisotropy: 2 }));
+      const dynamic = makeTexture(source);
+      dynamic.touch();
+      add(dynamic);
+      await draw(4);
+      assert.equal(state.copies.length, 12);
+      assert.equal(stats().replacements, 0);
+      overlay.visible = false;
+      state.hold = true;
+      await draw(10);
+      assert.ok(stats().pendingBytes > 0);
+      const stale = state.copies.at(-1).handle;
+      map.setSource({ ...source, levels: source.levels.slice(0, 2) });
+      await draw();
+      state.resume?.();
+      await draw(4);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().replacements, 0);
+      assert.ok(state.retired.includes(stale));
+      assert.ok(!state.bound.includes(stale));
+      assert.deepEqual(
+        state.copies.slice(12).map(row => row.width),
+        [256, 128, 1024, 512]
+      );
+    }
+  );
+  test(backend + ' refuses excessive replacement peaks and honors a fixed preset after shrinking', async t => {
+    const { app, draw, stats, add, makeTexture, state } = await residencyProbe(t, backend);
+    const extra = makeTexture({ width: 4096, height: 2048 }, { mipmaps: false });
+    const excess = add(extra);
+    await draw(5);
+    assert.equal(state.copies.length, 4);
+    assert.equal(stats().pendingBytes, 0);
+    excess.visible = false;
+    extra.dispose();
+    await draw(3);
+    assert.equal(stats().replacements, 1);
+    app.setQuality('low');
+    await draw(5);
+    assert.equal(stats().replacements, 2);
+    assert.equal(stats().residentBytes, stats().fullBytes);
+  });
+  test(
+    backend + ' serializes two colour spaces and cancels a pending shrink when a protected user arrives',
+    async t => {
+      const { map, source, draw, stats, state, add, makeTexture } = await residencyProbe(t, backend);
+      const data = makeTexture(source, { colorSpace: 'linear' });
+      add(data);
+      const cutout = add(map, { alphaMode: 'mask' });
+      cutout.visible = false;
+      await draw(2);
+      assert.equal(state.copies.length, 10, 'two complete allocations but one staged upload');
+      const staged = state.copies.at(-1).handle;
+      cutout.visible = true;
+      await draw(3);
+      assert.ok(!state.bound.includes(staged));
+      assert.ok(state.retired.includes(staged));
+      assert.equal(stats().replacements, 1, 'only the separate linear allocation shrank');
+      assert.equal(stats().residentBytes, 64 * 1024 * 1024 + 696320 + 40960);
+      assert.equal(stats().replacementUploadBytes, 2 * 40960);
+      assert.equal(state.copies.length, 12);
+    }
+  );
+
+  test(
+    backend + ' reclaims an idle static map, recreates its binding and closes both handles during a replacement',
+    async t => {
+      const { map, material, draw, stats, state, app } = await residencyProbe(t, backend);
+      await draw();
+      material.map = undefined;
+      material.touch();
+      await draw(122);
+      assert.equal(stats().evictions, 1);
+      assert.equal(stats().residentBytes, 64 * 1024 * 1024);
+      assert.ok(state.retired.includes(state.copies[0].handle));
+      material.map = map;
+      material.touch();
+      await draw(2);
+      const replacement = state.copies[4].handle;
+      const staged = state.copies[8].handle;
+      assert.ok(state.bound.includes(replacement));
+      assert.ok(stats().pendingBytes > 0);
+      app.dispose();
+      assert.equal(stats().residentBytes, 0);
+      assert.equal(stats().pendingBytes, 0);
+      for (const handle of [replacement, staged]) assert.equal(state.retired.filter(item => item === handle).length, 1);
+    }
+  );
+
+  test(backend + ' restores a texture when its only remaining consumer is an offscreen overlay', async t => {
+    const { map, material, draw, offscreen, stats, add } = await residencyProbe(t, backend);
+    const target = new RenderTarget3D(16, 16);
+    t.after(() => target.dispose());
+    await draw(4);
+    assert.equal(stats().replacements, 1);
+    material.map = undefined;
+    material.touch();
+    const overlay = add(map, { toneMapped: false });
+    for (let i = 0; i < 4; i++) {
+      overlay.visible = true;
+      assert.equal(offscreen(target), true);
+      overlay.visible = false;
+      await draw();
+    }
+    assert.equal(stats().replacements, 2);
+    assert.equal(stats().residentBytes, stats().fullBytes);
+  });
+
+  test(backend + ' preserves the only usable binding when a source level detaches after staging', async t => {
+    const { source, map, material, draw, stats, state } = await residencyProbe(t, backend);
+    await draw(2);
+    assert.ok(stats().pendingBytes > 0);
+    const original = state.copies[0].handle,
+      staged = state.copies.at(-1).handle;
+    const buffer = source.levels[0].buffer;
+    structuredClone(buffer, { transfer: [buffer] });
+    await draw();
+    assert.equal(stats().failures, 1);
+    assert.equal(stats().replacements, 0);
+    assert.ok(state.retired.includes(staged));
+    assert.ok(!state.bound.includes(staged));
+    material.map = undefined;
+    material.touch();
+    await draw(123);
+    assert.equal(stats().evictions, 0);
+    material.map = map;
+    material.touch();
+    await draw();
+    assert.ok(!state.retired.includes(original));
+    assert.equal(state.copies.length, 6);
+  });
+
+  test(backend + ' keeps idle allocations with resizable or shared source buffers', async t => {
+    const { source, map, material, makeTexture, add, draw, stats, state } = await residencyProbe(t, backend);
+    map.dispose();
+    const n = source.levels[0].byteLength;
+    const make = buffer => makeTexture({ ...source, levels: [new Uint8Array(buffer), ...source.levels.slice(1)] });
+    material.map = make(new ArrayBuffer(n, { maxByteLength: n * 2 }));
+    const shared = add(make(new SharedArrayBuffer(n)));
+    await draw();
+    material.map = undefined;
+    material.touch();
+    shared.visible = false;
+    await draw(123);
+    assert.equal(stats().evictions, 0);
+    assert.equal(stats().residentBytes, stats().fullBytes);
+    assert.ok(!state.copies.some(({ handle }) => state.retired.includes(handle)));
+  });
+
+  if (backend === 'webgl2')
+    test('WebGL2 observes an upload error before the next draw can consume it', async t => {
+      const { draw, state, stats } = await residencyProbe(t, backend);
+      await draw();
+      state.fail = true;
+      await draw();
+      state.fail = false;
+      await draw(2);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().failures, 1);
+      assert.equal(stats().replacements, 0);
+      assert.ok(!state.retired.includes(state.copies[0].handle));
+    });
+
+  test(backend + ' skips a chain whose eventual restore would exceed the upload allowance', async t => {
+    const { map, material, draw, stats, state, makeTexture } = await residencyProbe(t, backend);
+    map.dispose();
+    material.map = makeTexture({
+      width: 4096,
+      height: 4096,
+      format: 'etc2-rgb8',
+      levels: [new Uint8Array(8 * 1024 * 1024), new Uint8Array(2 * 1024 * 1024)]
+    });
+    await draw(5);
+    assert.deepEqual(
+      state.copies.map(level => level.width),
+      [4096, 2048]
+    );
+    assert.equal(stats().replacementUploadBytes, 0);
+  });
+
+  for (const fault of ['fail', 'throwCopy']) {
+    test(backend + ' keeps the old binding after a replacement ' + fault, async t => {
+      const { draw, stats, state } = await residencyProbe(t, backend);
+      await draw();
+      state[fault] = true;
+      await draw(4);
+      const original = state.copies[0].handle;
+      assert.equal(stats().failures, 1);
+      assert.equal(stats().replacements, 0);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().residentBytes, stats().fullBytes);
+      assert.equal(state.retired.includes(original), false);
+      assert.ok(!state.copies.slice(4).some(({ handle }) => state.bound.includes(handle)));
+    });
+  }
+  test(backend + ' forgets a pending replacement on loss and ignores its late completion', async t => {
+    const { draw, stats, state, lose, restore, app } = await residencyProbe(t, backend);
+    state.hold = true;
+    await draw(2);
+    assert.ok(stats().pendingBytes > 0);
+    const stale = state.copies.at(-1).handle;
+    lose();
+    if (restore) restore();
+    else
+      await until(
+        () => !app.renderer.isDeviceLost && app.renderer.device !== stale.device && stats().residentBytes === 0,
+        'device restored'
+      );
+    state.hold = false;
+    state.resume?.();
+    await draw(4);
+    assert.equal(stats().replacements, 1);
+    assert.equal(stats().pendingBytes, 0);
+    assert.ok(!state.bound.includes(stale));
+    assert.ok(!state.retired.includes(stale));
+    assert.deepEqual(
+      state.copies.map(row => row.width),
+      [1024, 512, 256, 128, 256, 128, 1024, 512, 256, 128, 256, 128]
+    );
+  });
 }
 
 for (const [backend, api] of [

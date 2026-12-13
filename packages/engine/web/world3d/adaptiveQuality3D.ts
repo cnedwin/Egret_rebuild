@@ -5,7 +5,6 @@ import type { World3DQuality } from './app3D.js';
 
 type Profile = 'desktop' | 'mobile' | 'android' | 'ios';
 const levels = ['low', 'medium', 'high'] as const;
-const budget = 1000 / 60;
 
 export function createAdaptiveQuality3D(
   profile: Profile,
@@ -16,6 +15,11 @@ export function createAdaptiveQuality3D(
   const upSeconds = profile === 'desktop' ? 8 : 10;
   const downSeconds = profile === 'desktop' ? 3 : 2;
   const maximum = levels.indexOf(ceiling);
+  let explicitTarget = false,
+    target = 60,
+    budget = 1000 / target,
+    thermal = 0,
+    thermalSteps = 0;
   let index = Math.min(maximum, levels.indexOf(initial));
   let elapsed = 0,
     frames = 0,
@@ -90,6 +94,33 @@ export function createAdaptiveQuality3D(
     reason = 'steady';
   }
 
+  // A change in the host's intent invalidates comparisons with the old budget.
+  // Unknown and nominal readings impose the same absence of a thermal cap.
+  function setNativeConditions(rate: number, pressure: number): void {
+    if (!native) return;
+    const heat = pressure >= 2 ? pressure : 0;
+    if (rate === (explicitTarget ? target : 0) && heat === thermal) return;
+    reset();
+    explicitTarget = rate > 0;
+    target = rate || 60;
+    budget = 1000 / target;
+    thermal = heat;
+  }
+
+  function recover(): void {
+    if (scale < 1) scale = Math.min(1, scale + 0.1);
+    else if (effectsLimit < index) effectsLimit++;
+    else if (index < maximum) index++;
+    else {
+      reason = 'steady';
+      return;
+    }
+    if (thermalSteps > 0) thermalSteps--;
+    fast = 0;
+    sinceUpgrade = 0;
+    reason = 'recover';
+  }
+
   function decide(): void {
     const fps = frames / elapsed;
     lastMs = 1000 / fps;
@@ -99,15 +130,31 @@ export function createAdaptiveQuality3D(
     sinceUpgrade++;
     if (cooldown > 0) cooldown--;
     if (trialCooldown > 0) trialCooldown--;
+    if (thermal) {
+      // A host limit is independent of capture or GPU time. Ease one tier per
+      // complete window. Keep enough cool windows before ordinary recovery.
+      cooldown = Math.max(cooldown, upSeconds);
+      if (index > (thermal === 3 ? 0 : 1)) {
+        thermalSteps++;
+        index--;
+        slow = fast = 0;
+        reason = 'thermal';
+        return;
+      }
+    }
     const gpuBound = gpuReady > 0 && gpuLate * 2 > gpuReady;
     const updateBound = updateLate * 2 > frames;
     const stablePacing = paced >= frames * 0.9 && fps >= 28;
     // A slow update can consume the entire budget before the first draw. A
     // confirmed, independent GPU overrun still warrants work on the scene.
-    if ((updateBound && !gpuBound) || (native && stablePacing)) {
+    if ((updateBound && !gpuBound) || (native && !explicitTarget && stablePacing)) {
       if (trialSeconds) finishTrial(false);
-      slow = fast = 0;
+      slow = 0;
       reason = updateBound ? 'update' : 'paced';
+      // Neither a deliberate cap nor expensive game logic should pin a tier
+      // previously lowered for heat. Only give back detail taken for heat.
+      if (cooldown || !thermalSteps) fast = 0;
+      else if (++fast >= upSeconds) recover();
       return;
     }
     if (trialSeconds) {
@@ -120,30 +167,22 @@ export function createAdaptiveQuality3D(
       }
       return;
     }
-    const pressure = fps < 54;
-    fast = fps >= 57 && !cooldown ? fast + 1 : 0;
+    const pressure = fps < target * 0.9;
+    fast = fps >= target * 0.95 && !cooldown ? fast + 1 : 0;
     if (fast >= upSeconds) {
-      if (scale < 1) scale = Math.min(1, scale + 0.1);
-      else if (effectsLimit < index) effectsLimit++;
-      else if (index < maximum) index++;
-      else {
-        reason = 'steady';
-        return;
-      }
-      fast = 0;
-      sinceUpgrade = 0;
-      reason = 'recover';
+      recover();
       return;
     }
     if (!pressure) {
       slow = 0;
-      if (!trialCooldown) reason = 'steady';
+      if (!trialCooldown) reason = thermal ? 'thermal' : 'steady';
       return;
     }
     // Moderate misses, mixed workloads, or an inexpensive GPU sample may
     // be unrelated to raster cost. Test a single change before committing.
     const uncertain =
-      !gpuBound && (fps >= 45 || stablePacing || mixed * 2 > frames || measured * 2 < frames || gpuReady > 0);
+      !gpuBound &&
+      (fps >= target * 0.75 || stablePacing || mixed * 2 > frames || measured * 2 < frames || gpuReady > 0);
     if (reason !== 'trial' && slow && (reason === 'uncertain') !== uncertain) slow = 0;
     reason = uncertain ? 'uncertain' : gpuBound ? 'gpu' : 'draw';
     if (++slow < downSeconds) return;
@@ -235,6 +274,7 @@ export function createAdaptiveQuality3D(
     get needsGpuSample() {
       return slow > 0 || reason === 'update' || trialSeconds > 0;
     },
+    setNativeConditions,
     update,
     reset
   };

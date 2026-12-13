@@ -9,6 +9,7 @@ final class PlayerFramePacer {
     private final boolean adaptive;
     private int targetRate, rates, idle, switches, thermalStatus=-1, thermalRecovery;
     private boolean haveDisplay, samplePending, idleMode, thermalLimited;
+    private int displayLimit;
     private long period,tolerance,next=Long.MIN_VALUE,last=Long.MIN_VALUE;
 
     static boolean supports(int rate){return rate==30||rate==60||rate==90||rate==120;}
@@ -23,6 +24,19 @@ final class PlayerFramePacer {
     int targetRate(){return targetRate;}
     int switches(){return switches;}
     int thermalStatus(){return thermalStatus;}
+
+    // Use the active mode only to bound an existing intent. Neither a fast
+    // display nor a slow callback establishes a new game target.
+    void displayRate(float hz){
+        displayLimit=hz>=118?120:hz>=88?90:hz>=58?60:hz>=28?30:0;
+    }
+    static int thermalClass(int status){
+        return status<0||status>6 ? 0 : status<THERMAL_MODERATE ? 1 : status==THERMAL_MODERATE ? 2 : 3;
+    }
+    int worldFrameStatus(){
+        int target=displayLimit>0?Math.min(displayLimit,targetRate):targetRate;
+        return target|(thermalClass(thermalStatus)<<8);
+    }
 
     private void setPeriod(){
         period=targetRate==0?0:Math.round(1e9/targetRate);
@@ -43,6 +57,7 @@ final class PlayerFramePacer {
     void displayRates(int mask){displayRates(mask,0);}
     void displayRates(int mask,float activeHz){
         if(!adaptive)return;
+        displayRate(activeHz);
         // An active rate is a display opportunity, not a promise to finish
         // every deadline. Measured host lateness alone cannot justify removing
         // those opportunities (especially on a 60/120-only display).

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Android and iOS can reduce and restore ETC2 texture residency",
+    "body": "Compatible World3D hosts can use shorter authored mip chains under memory pressure. Shared textures follow the finest visible request. Existing games using immutable ETC2 pages need no new settings."
+  },
+  "zh": {
+    "title": "Android 和 iOS 可缩小并恢复 ETC2 纹理驻留",
+    "body": "内存受压时，支持该能力的 World3D 宿主可选用较短的预制 mip 链。共享纹理采用可见绘制所需的最高精度。已使用不可变 ETC2 页的游戏无需新增配置。"
+  }
+}
