@@ -695,7 +695,7 @@ test('Wing packs the repository built packages into the files the repository pac
     !fs.existsSync(path.join(repoDir, 'packages', 'engine', 'dist', 'index.js')) &&
     'Build the repository packages first'
 }, async t => {
-  const { packStudioEngine, PACKAGES_TSCONFIG } = await import('../server/engine-packer.mjs');
+  const { installedModules, packStudioEngine, PACKAGES_TSCONFIG } = await import('../server/engine-packer.mjs');
   const esbuild = (await import('esbuild')).default;
   // esbuild uses the physical package root for configuration lookup. macOS may spell the temporary directory through /var.
   const scratch = fs.realpathSync(tempDir(t, 'engine-equal'));
@@ -734,14 +734,29 @@ test('Wing packs the repository built packages into the files the repository pac
     { encoding: 'utf8' }
   );
   assert.equal(packed.status, 0, packed.stderr);
-  // esbuild keeps or drops one `"use strict"` of the script files from run to run, the repository's packer too.
-  const same = text => text.replaceAll('"use strict";', '');
+  // A relative import of a private module must reach the same resolver as its # alias.
+  // Fail deterministically even if esbuild happens to scan the alias first on this run.
+  const frame = installedModules(packagesDir).get('#egret-textured-frame-state');
+  assert.ok(frame);
+  const guard = {
+    name: 'check-private-import',
+    setup(build) {
+      build.onResolve({ filter: /\/texturedFrameState\.js$/ }, args => {
+        assert.notEqual(path.resolve(args.resolveDir, args.path), frame, 'relative import fell through to esbuild');
+      });
+    }
+  };
+  const checked = {
+    version: esbuild.version,
+    build: options => esbuild.build({ ...options, plugins: [...options.plugins, guard] })
+  };
+  const repeat = await packStudioEngine({ packagesDir, out: path.join(scratch, 'repeat'), version, esbuild: checked });
+  assert.deepEqual(repeat.files, report.files);
   for (const base of ['egret2d', 'egret3d'])
     for (const ext of ['.mjs', '.d.ts', '.ambient.d.ts', '.js']) {
-      const ours = fs.readFileSync(path.join(scratch, 'wing', base, base + ext), 'utf8');
-      const theirs = fs.readFileSync(path.join(scratch, 'repository', base + ext), 'utf8');
-      if (ext === '.js') assert.equal(same(ours), same(theirs), base + ext);
-      else assert.ok(ours === theirs || same(ours) === same(theirs), base + ext);
+      const ours = fs.readFileSync(path.join(scratch, 'wing', base, base + ext));
+      const theirs = fs.readFileSync(path.join(scratch, 'repository', base + ext));
+      assert.ok(ours.equals(theirs), base + ext);
     }
 });
 
