@@ -71,6 +71,11 @@ export const STUDIO_DIR = path.join('.wing', 'studio');
 /** How many times Wing plays the game and sends the agent what it saw, unless AI Center says otherwise. */
 export const STUDIO_REVIEW_ROUNDS = 2;
 
+// A reference in other light units can clip fine detail before the reviewer sees it.
+// World3D shaders3D scales direct light by pi. Three.js r187 uses a normalized diffuse BRDF.
+export const DIRECT_LIGHT_GUIDE =
+  'When matching a Three.js r187 standard material in Egret 7.2.4, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
+
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
 
@@ -499,7 +504,12 @@ ${
   Use \`m.loft([[x, y, z, rx, rz], ...], color, { sides: 16, steps: 3 })\` for curves: stack at least two ellipses
   with increasing Y, vary radii and offset X/Z to bend the profile. Keep intentional creases with \`.smooth(60)\`.
   For custom surfaces, use Egret's \`createGeometry3D\` from \`@egret/3d\` with consistent triangle winding, unit
-  normals and UVs for textures. Split vertices at hard edges and UV seams. Choose matte, \`.material('metal')\` or
+  normals and UVs for textures. Split vertices at hard edges and UV seams. Kit v4 limits prism, taper and
+  lathe to 16 sides and ball detail to 2. For close silhouettes use a finer loft or a custom mesh. SDF meshes
+  default to 8,000 triangles in Egret 7.2.4. Inspect the unsimplified shape with \`triangles: 0\` before choosing
+  a shipping budget. For moving detail use mesh UVs and normal or metallic-roughness maps. The 7.2.4 GLB
+  loader reads clearcoat factors but ignores clearcoatTexture. Preserve local gloss with separate materials
+  or approximate it with a roughness map. Choose matte, \`.material('metal')\` or
   \`.material('gem')\` by surface. Keep movable parts separate with pivots at their joints and animate anticipation,
   weight transfer and follow-through. Merge fixed parts by material and check frame rate during normal play.
 - **Set a detail budget by screen size.** The default 3,000 triangles per model is a review hint. For a
@@ -513,6 +523,7 @@ ${
   \`worldLook(game, { toneMapping: 'aces', exposure: 1, shadowExtent: 8, shadowRadius: 1.5,
     rim: { from: [4,3,-6], color: 0x8acbff, intensity: 1.2 } })\` in setup. Fit shadow extent to the play area.
   Reapply \`worldLook\` after a quality change or restart.
+  ${DIRECT_LIGHT_GUIDE}
   Use \`.material('metal', { roughness: 0.28, metallic: 0.6 })\` selectively. Balance roughness and highlights
   across adjacent materials. Avoid clipped whites and glow that erases detail. Check low quality without rim.
 - **Review what renders.** Compare the four views in \`6-models.png\` and the style comparison in \`5-style.png\`

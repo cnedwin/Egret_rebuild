@@ -696,7 +696,12 @@ test('a game of the other dimension than the one picked is not shown', async t =
   assert.equal(refused.status, 502);
   assert.equal(refused.code, 'AI_GENERATION_FAILED');
   assert.match(refused.error, /你选择了 3D 游戏，写出来的却是 2D 游戏/);
-  assert.ok(agent.given().specification.includes('3D 游戏：用 wingPlay3d 编写'));
+  const task = agent.given().specification;
+  assert.ok(task.includes('3D 游戏：用 wingPlay3d 编写'));
+  assert.match(task, /In 2D, draw/);
+  assert.match(task, /In 3D, build world objects as .*model3d/);
+  assert.match(task, /Math\.PI/);
+  assert.doesNotMatch(task, /Art: draw every character/);
   assert.deepEqual(wing.projects(), before);
 });
 

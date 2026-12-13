@@ -305,11 +305,17 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
     assert.match(guide, /createGeometry3D/);
     assert.match(guide, /10-composition\.png/);
     assert.match(guide, /budget: 18000/);
+    assert.match(guide, /16 sides/);
+    assert.match(guide, /Math\.PI/);
+    assert.match(guide, /clearcoatTexture/);
     assert.match(guide, /toneMapping: 'aces'/);
     assert.match(guide, /roughness: 0\.28/);
     assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
   }
-  assert.doesNotMatch(studioTask({ mode: '2d', brief: 'A walk' }), /m\.loft|10-composition/);
+  assert.doesNotMatch(
+    studioTask({ mode: '2d', brief: 'A walk' }),
+    /m\.loft|10-composition|clearcoatTexture|Three\.js r187/
+  );
 });
 
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {

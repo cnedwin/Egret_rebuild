@@ -34,6 +34,7 @@ import { GENES, classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
 import {
   JOURNAL_FILE,
   STUDIO_AGENTS,
+  DIRECT_LIGHT_GUIDE,
   STUDIO_DIR,
   STUDIO_EDIT_REVIEW_ROUNDS,
   STUDIO_REVIEW_ROUNDS,
@@ -253,7 +254,7 @@ WHAT DONE MEANS:
 2. A crafted core scene: a designed space whose layout, terrain and places of interest are data, framed by the camera; not shapes scattered at random.
 3. Feel: the main character speeds up and stops with weight, faces where it goes, shows its state and answers the keyboard and the mouse or a finger (\`game.keys.axis()\`, \`pressed('space')\`, \`game.pointer.down/x/y\`).
 4. Life: two or three kinds of other characters or objects with behaviours of their own that make the loop interesting.
-5. Art: draw every character, creature, item and the backdrop as a picture in one style. Write each as an SVG document in its slot's \`svg\` field (shapes only, no script, no outside link); Wing saves it, and the code shows it with \`await game.image(wing.asset('<slot id>'), { x, y, width })\` as often as needed. Plain shapes are for effects and the interface only.
+5. Art: In 3D, build world objects as playable models in \`model3d\` slots. Reserve pictures for the interface, such as portraits, icons and maps. In 2D, draw each character, creature, item and the backdrop as a picture in one style. Write each picture as an SVG document in its slot's \`svg\` field (shapes only, no script, no outside link); Wing saves it, and the code shows it with \`await game.image(wing.asset('<slot id>'), { x, y, width })\` as often as needed. Use plain 2D shapes for effects and the interface only.
 6. Sound effects for the main actions and fitting music. Words the player reads are in Chinese unless the description says otherwise.
 7. NOTHING LAID ON TOP: beyond the description and what its kind of game is made of, no boss, wave counter, pick-of-three cards, score rank or combo pop-ups unless the description names them. Instead list in \`genes\` up to 4 applicable mechanisms missing from the game, each with its existing interaction as evidence in \`{ "id", "why": "一句中文" }\`. Return an empty list when no mechanic fits. Available IDs are ${GENES.map(gene => gene.id).join(', ')}. The creator decides which to add. \`wing.juice\` (popup, squash, trail, telegraphRing, telegraphBeam, banner, draftCards, rankFromScore) is there for the moments that need it.
 
@@ -267,6 +268,7 @@ CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
 5. 3D \`wingPlay3d({ width: 960, height: 540, setup(game, wing), update(dt, game, wing) })\`:
    - \`game.look({...})\`, \`game.weather('snow'|'rain')\`, \`game.ground(size, color)\`, \`game.box(w,h,d,color,{x,y,z})\`, \`game.sphere(r,color,{x,y,z})\`, \`game.cylinder(r,h,color,{x,y,z})\`, \`game.cone(r,h,color,{x,y,z})\`, \`game.group([...], {x,y,z})\`, \`game.lamp(color, {x,y,z}, {intensity, range})\`, \`game.follow(target, {x,y,z,smooth})\`.
    - ${LOOK_3D_RULE}
+   - ${DIRECT_LIGHT_GUIDE}
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the playable code model. Shape its silhouette, joints and material contrast for the gameplay camera. It must look finished on its own. An optional replacement follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
