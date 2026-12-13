@@ -73,7 +73,8 @@ test('table drafts preview typed changes, stay with the project and save only on
     templates: ['five-lanterns', 'lantern-bay-market'],
     games: []
   });
-  page.setDefaultTimeout(15000);
+  // The browser and the workbench server share the test worker. The first save also copies and
+  // scaffolds a full game, so track its HTTP completion separately from a normal edit.
   const get = id => page.getByTestId(id);
   const select = get('project-select');
   await get('project-hub').waitFor();
@@ -135,6 +136,7 @@ test('table drafts preview typed changes, stay with the project and save only on
   await get('table-goal').fill('调整数值');
   await get('table-suggest').click();
   await page.getByText('只调整灯花').waitFor();
+  await page.unroute('**/table-advice');
   assert.equal(sent.cells.length, 1);
   assert.equal(sent.cells[0].value, 18);
   assert.equal(await cell.inputValue(), '18');
@@ -142,8 +144,22 @@ test('table drafts preview typed changes, stay with the project and save only on
   await get('table-accept').click();
   assert.equal(await cell.inputValue(), '14');
   assert.deepEqual(saves, []);
-  await get('table-save').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'five-lanterns');
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      response => response.request().method() === 'POST' && response.url().endsWith('/projects/five-lanterns/tables'),
+      { timeout: 60_000 }
+    ),
+    get('table-save').click({ timeout: 60_000 })
+  ]);
+  assert.equal(saved.status(), 200);
+  const result = await saved.json();
+  assert.equal(result.autoForked, true);
+  assert.notEqual(result.projectId, 'five-lanterns');
+  await page.waitForFunction(
+    id => document.querySelector('[data-testid="project-select"]').value === id,
+    result.projectId,
+    { timeout: 60_000 }
+  );
   const fork = await select.inputValue();
   const target = path.join(home, 'projects', fork, 'tables.json');
   assert.equal(fs.readFileSync(source, 'utf8'), before);
