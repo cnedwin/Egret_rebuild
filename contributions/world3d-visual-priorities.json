@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-priority-browser.mjs",
+      "originRole": "First-party public World3D visual priority pixel and Play update load checks for Edge, with procedural fixtures and AI-assisted implementation. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-visual-priorities.json",
+      "originRole": "First-party bilingual changelog for World3D foreground model, material, shadow and reflection priorities. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

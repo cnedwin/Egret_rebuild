@@ -28,6 +28,7 @@ import {
   createSphereGeometry3D
 } from '../../rendering/world3d/primitives3D.js';
 import { linearColor3D } from '../../rendering/world3d/GeometryBuilder3D.js';
+import { detailSubjects3D } from '../../rendering/world3d/detail3D.js';
 import { Raycaster3D } from '../../rendering/world3d/Raycast3D.js';
 import { mat4Identity, mat4Multiply, quatToEuler, vec3TransformMat4 } from '../../rendering/world3d/math3D.js';
 import { adaptiveViews3D } from './adaptiveFrame3D.js';
@@ -1126,11 +1127,17 @@ export async function createPlay3DSession(
   // Taps on things: found by a ray from the camera through the pointer when it goes down.
   const taps = new Map<PlayThing3D, () => unknown>(),
     ray = new Raycaster3D();
+  const subjects = { taps: new Set<Object3D>(), followed: undefined as Object3D | undefined };
+  detailSubjects3D.set(scene, subjects);
   // A tap reports errors to the scene that received it. A returned restart may reject after that scene is gone.
   let tapErrors: { failure?: { readonly cause: unknown } } = {};
   const tapped = (flat: PlayGame): void => {
     if (taps.size === 0 || !flat.pointer.pressed) return;
-    for (const thing of taps.keys()) if (thing.removed) taps.delete(thing);
+    for (const thing of taps.keys())
+      if (thing.removed) {
+        taps.delete(thing);
+        subjects.taps.delete(thing.node);
+      }
     eye.updateWorldMatrices();
     scene.updateWorldMatrices();
     // The picture covers what the window shows, which reaches past the design with fit 'expand'.
@@ -1175,6 +1182,8 @@ export async function createPlay3DSession(
       things.clear();
       lamps.clear();
       taps.clear();
+      subjects.taps.clear();
+      subjects.followed = undefined;
       tapErrors = {};
       for (const piece of pieces) {
         piece.life = 0;
@@ -1362,6 +1371,7 @@ export async function createPlay3DSession(
           return;
         }
         taps.set(target, callback);
+        subjects.taps.add(target.node);
       },
       remove(body) {
         if (body instanceof PlayLamp3D) {
@@ -1370,7 +1380,11 @@ export async function createPlay3DSession(
         } else if (isThing(body)) {
           things.delete(body);
           taps.delete(body);
-          if (followed === body) followed = undefined;
+          subjects.taps.delete(body.node);
+          if (followed === body) {
+            followed = undefined;
+            subjects.followed = undefined;
+          }
           body.leave();
           for (const part of groups.get(body) ?? []) whole.remove(part);
         } else flat.remove(body);
@@ -1471,6 +1485,7 @@ export async function createPlay3DSession(
       follow(thing, where = {}) {
         if (thing !== undefined && !isThing(thing)) throw invalid('follow takes a thing of the world');
         followed = thing;
+        subjects.followed = thing?.node;
         if (thing === undefined) return;
         offset = [finite(where.x) ? where.x : 0, finite(where.y) ? where.y : 4, finite(where.z) ? where.z : 8];
         smooth = finite(where.smooth) && where.smooth >= 0 ? where.smooth : 6;

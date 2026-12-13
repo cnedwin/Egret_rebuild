@@ -3,6 +3,7 @@
 // chunked mesh whose pieces drop detail with distance, and a collision shape
 // built from the same triangles. DOM-free; decode images in the host and pass
 // the pixels in.
+import { largeProjection3D } from './detail3D.js';
 import type { CancellationListener, CancellationSignal } from '@egret/contracts';
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
@@ -375,7 +376,8 @@ export class Terrain3D extends Object3D {
           level: -1
         };
         mesh.name = 'terrain-chunk';
-        const prepare = (camera: Camera3D, scale = 1, show = true) => this.select(chunk, camera, scale, show);
+        const prepare = (camera: Camera3D, scale = 1, show = true, near?: WeakSet<object>) =>
+          this.select(chunk, camera, scale, show, near);
         mesh.beforeRender = prepare;
         terrainLodHooks3D.set(mesh, prepare);
         this.#chunks.push(chunk);
@@ -588,10 +590,11 @@ export class Terrain3D extends Object3D {
       }
     }
   }
-  private select(chunk: Chunk, camera: Camera3D, scale = 1, show = true): Geometry3D {
+  private select(chunk: Chunk, camera: Camera3D, scale = 1, show = true, near?: WeakSet<object>): Geometry3D {
     if (this.#fieldVersion !== this.field.version) this.rebuild();
     const sphere = chunk.mesh.worldBoundingSphere,
       eye = camera.matrixWorld;
+    if (scale > 1 && near && largeProjection3D(camera, sphere, near, chunk)) scale = 1;
     const distance =
       (Math.hypot(eye[12]! - sphere[0]!, eye[13]! - sphere[1]!, eye[14]! - sphere[2]!) - sphere[3]!) * scale;
     let level = distance <= this.lodDistance ? 0 : Math.floor(Math.log2(distance / this.lodDistance)) + 1;

@@ -196,6 +196,15 @@ for (const platform of ['android','ios']) {
       check(f.next(),2048);
       f.sun.shadow.mapSize=0;
       check(f.next(),512);
+      const foreground=scene.children.find(node=>node.kind==='mesh');
+      foreground.setScale(2);
+      check(f.next(),2048);
+      foreground.setScale(1);
+      check(f.next(),2048); // Within the release band.
+      foreground.setScale(.8);
+      check(f.next(),512);
+      foreground.setScale(1);
+      check(f.next(),512);
       assert.deepEqual(f.advance(1360,1000/60).shd2,high.shd2,'sustained recovery restores the full atlas and matrices');
       check(f.advance(85),512);
       f.sun.shadow.radius=513;

@@ -2,7 +2,7 @@
 import {CODED_COLOR_MAGIC,codedColorBody} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
-import {createAdaptiveQuality3D,setDetailTier3D,detailMaterial3D,detailMip3D,detailTexture3D} from './native-world3d-helpers.mjs';
+import {createAdaptiveQuality3D,setDetailTier3D,detailShadowTier3D,detailMaterial3D,detailMip3D,detailTexture3D} from './native-world3d-helpers.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import {encodeWorldLinearFog,encodeWorldSky} from './world3d-fog-sky.mjs';
@@ -251,10 +251,10 @@ function encodeSurfaceMaps(items,pages,dataPages,allowSamplers=false) {
 
 // SMP1 is sparse and sorted: one immutable sampler state for each actual
 // texture semantic, even when two uses share the same resident image page.
-function encodeSamplers(items,owner,available,mipEdges) {
+function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
   const rows=[],states=new Set();
   for(const [draw,{material:m}] of items.entries()){
-    const adaptive=owner && detailMaterial3D(m);
+    const adaptive=owner && detailMaterial3D(m,owner,mirrorList);
     for(const [semantic,map] of [m.map,m.metallicRoughnessMap,m.normalMap,m.emissiveMap,m.occlusionMap].entries()){
       if(!map)continue;
       let code=samplerCode(map);
@@ -453,7 +453,9 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       list.opaque.length + list.transparent.length > 4096
     )
       reject('unsupported lights or draws');
-    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera,composableLinearFog,reflection===undefined?tier:'high');
+    // The native atlas admits only whole quarters. Keep them together for foreground shadows.
+    const shadowTier=reflection===undefined?detailShadowTier3D(list):'high';
+    const main=planWorldLighting(scene,list,shadows,allowTransparent,composableTiledLights,composableAdvancedShadows,camera,composableLinearFog,shadowTier);
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,tier,
       prior:acknowledged ? previous.reflectionState : undefined,mainExposure:basePost.exposure??1});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
@@ -470,8 +472,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (size && radius>size/2) reject('composable shadow radius exceeds half the tile size');
       // A single directional map owns this LIT1 record. Its matrix is independent
       // of resolution. Shared reflection atlases stay fixed. SHD2 refits its own matrices.
-      if (size && tier !== 'high' && !advancedShadow && reflection === undefined) {
-        const cap = tier === 'low' && radius <= 256 ? 512 : 1024;
+      if (size && shadowTier !== 'high' && !advancedShadow) {
+        const cap = shadowTier === 'low' && radius <= 256 ? 512 : 1024;
         if (size > cap && radius <= cap / 2) view.setUint32(8, cap, true);
       }
     }
@@ -609,7 +611,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         for(const lane of Object.values(blocks))if(lane)reserved+=8+lane.byteLength;
         available=Math.min(WORLD_FX_MAX_BYTES,limit-recoverySize+lightingBytes)-reserved;
       }
-      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges) : undefined;
+      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges,reflected?.mirrorList) : undefined;
       if(materialLane||reflected?.block||postLane||samplers||hookDraws||tiledLane||depthPostLane||sceneScaleLane||
           iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane||waterLane||thinLane) {
         recoveryAux=encodeWorldFx({...blocks,samplers});

@@ -5,7 +5,34 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { readFrameReport, telemetryValue } from '../src/frameReport.ts';
+import { readFrameReport, telemetryValue, qualityLines } from '../src/frameReport.ts';
+
+test('3D quality readings keep missing GPU time distinct from zero and ignore untrusted text', () => {
+  assert.deepEqual(qualityLines(undefined), []);
+  const app = { tier: 'high', scale: 1 };
+  assert.deepEqual(qualityLines(app), ['画质 高 · 绘制比例 100%']);
+  const stats = {
+    effects: 'medium',
+    reason: 'post',
+    frameMs: 23,
+    updateMs: 0,
+    submitMs: 1.34,
+    gpuMs: null,
+    outcome: 'reverted',
+    beforeMs: 26.22,
+    afterMs: 26.07
+  };
+  const lines = qualityLines({ ...app, stats });
+  assert.deepEqual(lines, [
+    '画质 高 · 绘制比例 100% · 后处理 中',
+    '后处理耗时过高 · 帧间隔 23.0 ms',
+    '更新 0.0 · 提交 1.3 · GPU — ms',
+    '上次试调已撤回 · 26.2 → 26.1 ms'
+  ]);
+  assert.deepEqual(qualityLines({ tier: 'constructor', scale: 1 }), []);
+  assert.deepEqual(qualityLines({ ...app, stats: { reason: '<b>bad</b>', effects: 'high' } }), qualityLines(app));
+  assert.deepEqual(qualityLines({ ...app, scale: Infinity }), []);
+});
 
 const old = {
   frames: [0, 40, 32].map((frameMs, index) => ({
@@ -179,13 +206,22 @@ test('Wing imports the local report, clears failed replacements and distinguishe
         fps: 0,
         drawCalls: 0,
         vramMb: 0,
-        entityCount: 0
+        entityCount: 0,
+        worldQuality: {
+          tier: 'high',
+          scale: 1,
+          stats: { reason: 'update', effects: 'high', updateMs: 38, submitMs: 1, gpuMs: null, frameMs: 40 }
+        }
       },
       '*'
     )
   );
   await page.getByText('0 MB', { exact: true }).waitFor();
   assert.match(await pill.innerText(), /^0 FPS/);
+  const quality = page.getByRole('region', { name: '3D 画质' });
+  assert.match(await quality.innerText(), /画质 高 · 绘制比例 100%/);
+  assert.match(await quality.innerText(), /更新耗时过高/);
+  assert.match(await quality.innerText(), /GPU — ms/);
   const panel = page.getByRole('region', { name: '本地 3D 帧报告' });
   const input = panel.locator('input');
   const select = async text => {

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   Mesh3D,
+  PlanarReflection3D,
   Scene3D,
   Texture3D,
   createBoxGeometry3D,
@@ -626,17 +627,72 @@ test('automatic quality protects update-bound scenes, rolls back an ineffective 
     loop.step(25, 200);
     assert.equal(app.resolutionScale, 1, 'an over-budget game update cannot be fixed by reducing scene resolution');
     assert.equal(app.quality, 'high');
+    assert.equal(app.qualityStats.reason, 'update');
+    assert.ok(app.qualityStats.updateMs >= 18);
+    assert.equal(app.qualityStats.gpuMs, null);
     work = false;
     loop.step(1, 1500);
+    assert.equal(app.qualityStats, undefined);
     loop.step(155, 20);
     assert.ok(app.resolutionScale < 1, 'sustained missed deadlines can try a single mild adjustment');
     assert.equal(app.quality, 'high');
+    const trial = app.qualityStats;
+    assert.equal(trial.outcome, 'testing');
     loop.step(130, 20);
+    assert.equal(trial.outcome, 'testing', 'snapshots stay independent');
+    assert.equal(app.qualityStats.outcome, 'reverted');
+    assert.ok(Math.abs(app.qualityStats.afterMs - 20) < 0.01);
     assert.equal(app.resolutionScale, 1, 'no improvement at 50 fps restores the original size');
     loop.step(200, 20);
     assert.equal(app.resolutionScale, 1, 'an unchanged load cannot immediately repeat a failed trial');
     loop.step(75, 50);
     assert.equal(app.quality, 'medium', 'a switch to sustained severe drawing pressure can still lower detail');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('late post-processing limits only automatic effects, then validates the result and respects a manual lock', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  const { canvas } = glContext(),
+    gl = canvas.getContext('webgl2');
+  const timer = { QUERY_COUNTER_BITS_EXT: 91, TIME_ELAPSED_EXT: 92, GPU_DISJOINT_EXT: 93 };
+  let last,
+    polls = 0;
+  gl.getExtension = name => (name === 'EXT_disjoint_timer_query_webgl2' ? timer : null);
+  gl.getQuery = (_, key) => (key === timer.QUERY_COUNTER_BITS_EXT ? 64 : null);
+  gl.beginQuery = (_, query) => {
+    last = query;
+  };
+  // The final pass of this opaque main view is its post chain.
+  gl.getQueryParameter = (query, key) => {
+    if (key === gl.QUERY_RESULT_AVAILABLE) return true;
+    if (query !== last) return 100000;
+    polls++;
+    return 22000000;
+  };
+  const app = await webgl2.createWorld3DApp(canvas);
+  try {
+    app.renderer.postProcess.fxaa = true;
+    app.show(scene, camera);
+    loop.step(86, 40);
+    assert.ok(polls > 0 && polls <= 6);
+    assert.equal(app.quality, 'high');
+    assert.equal(app.resolutionScale, 1);
+    assert.equal(app.renderer.postProcess.bloomLevels, 3);
+    assert.equal(app.renderer.postProcess.fxaa, true);
+    assert.equal(app.qualityStats.effects, 'medium');
+    assert.equal(app.qualityStats.reason, 'post');
+    assert.ok(app.qualityStats.gpuMs >= 22);
+    loop.step(102, 17);
+    assert.equal(app.qualityStats.outcome, 'kept');
+    assert.ok(app.qualityStats.beforeMs > app.qualityStats.afterMs);
+    assert.equal(app.renderer.postProcess.bloomLevels, 3);
+    app.setQuality('high');
+    assert.equal(app.qualityStats, undefined);
+    assert.equal(app.renderer.postProcess.bloomLevels, 5);
   } finally {
     app.dispose();
     dispose();
@@ -665,7 +721,7 @@ test('automatic detail changes cascade viewports and bloom without reallocating 
     widths = [];
     loop.step(1, 50);
     assert.equal(app.quality, tier);
-    assert.deepEqual(widths, [edge, edge]);
+    assert.deepEqual(widths, Array.isArray(edge) ? edge : [edge, edge]);
     assert.equal(post.bloomLevels, levels);
     assert.equal(atlasCount, 1);
   };
@@ -682,6 +738,11 @@ test('automatic detail changes cascade viewports and bloom without reallocating 
     sun.shadow.radius = 1;
     check('low', 256, 2);
     assert.equal(sun.shadow.mapSize, 0);
+    const box = scene.children.find(node => node instanceof Mesh3D);
+    box.setScale(2.5);
+    check('low', [2048, 256], 2);
+    box.setScale(1);
+    check('low', 256, 2);
     sun.shadow.radius = 257;
     check('low', 2048, 2);
     sun.shadow.radius = 1;
@@ -900,3 +961,122 @@ test('automatic mobile quality keeps authored passes, discounts helper draws and
     dispose();
   }
 });
+
+for (const [backend, api] of [
+  ['webgl2', webgl2],
+  ['webgpu', webgpu]
+]) {
+  test(
+    backend + ' protects the sampled material of a visible close mesh before folding, on this view only',
+    async t => {
+      stand(t, 'matchMedia', () => ({ matches: true }));
+      const { canvas, levels, uploads } = mapProbe(t, backend);
+      const app = await api.createWorld3DApp(canvas, { backend });
+      const { scene, camera, material, dispose } = boxScene();
+      const map = new Texture3D({ width: 1024, height: 1024, data: new Uint8Array(1024 * 1024 * 4) });
+      const box = scene.children.find(node => node instanceof Mesh3D);
+      for (let i = 0; i < 6; i++) scene.addChild(new Mesh3D(box.geometry, material));
+      const hero = scene.addChild(new Mesh3D(box.geometry, material)).setScale(3);
+      const full = backend === 'webgl2' ? -1000 : 0;
+      const draw = (eye = camera) => {
+        assert.ok(app.renderer.render(scene, eye));
+        return levels.at(-1);
+      };
+      const override = createStandardMaterial3D({ map });
+      try {
+        material.map = map;
+        hero.visible = false;
+        assert.equal(draw(), 2);
+        hero.visible = true;
+        assert.equal(draw(), full);
+        const far = createPerspectiveCamera3D().setPosition(0, 0, 14);
+        far.choosesLevels = false;
+        assert.equal(draw(far), 2);
+        assert.equal(draw(), full);
+        hero.setPosition(100, 0, 0);
+        assert.equal(draw(), 2, 'offscreen caster must not promote the material');
+        hero.setPosition(0, 0, 0);
+        assert.equal(draw(), full);
+        scene.overrideMaterial = override;
+        assert.equal(draw(), full);
+        hero.visible = false;
+        scene.overrideMaterial = undefined;
+        assert.equal(draw(), 2);
+        assert.equal(uploads.length, 1);
+        assert.equal(material.map, map);
+      } finally {
+        app.dispose();
+        dispose();
+        map.dispose();
+        override.dispose();
+      }
+    }
+  );
+
+  test(
+    backend + ' refreshes a moving reflection and a prominent receiver while a small still mirror can reuse',
+    async t => {
+      stand(t, 'matchMedia', () => ({ matches: true }));
+      const { canvas } = mapProbe(t, backend);
+      const app = await api.createWorld3DApp(canvas, { backend });
+      const { scene, camera, material, dispose } = boxScene();
+      const box = scene.children.find(node => node instanceof Mesh3D);
+      const mirror = new PlanarReflection3D({ width: 16, height: 16 });
+      const surface = createStandardMaterial3D();
+      surface.reflectionMap = mirror.texture;
+      const ground = scene.addChild(new Mesh3D(box.geometry, surface)).setScale(1, 0.02, 1);
+      const draw = () =>
+        app.renderer.measureFrame(() => {
+          assert.ok(mirror.render(app.renderer, scene, camera, [0, 1, 0, 0], [ground]));
+        }).reflections.rendered;
+      const override = createStandardMaterial3D();
+      try {
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        const uv = box.geometry.getAttribute('uv');
+        const geometryVersion = box.geometry.version,
+          materialVersion = material.version;
+        uv.data[0] += 0.125;
+        uv.touch();
+        assert.equal(box.geometry.version, geometryVersion);
+        assert.deepEqual([draw(), draw()], [1, 0], 'a changed attribute expires the static reflection');
+        box.geometry.index.touch();
+        assert.deepEqual([draw(), draw()], [1, 0], 'index updates are independent of layout revisions');
+        material.environmentIntensity = 0.25;
+        assert.equal(material.version, materialVersion);
+        assert.deepEqual([draw(), draw()], [1, 0], 'scalar edits do not need a material touch');
+        material.sheen = 0.5;
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        material.sheenColor[1] = 0.5;
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        scene.background = [0.1, 0.1, 0.1];
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        scene.background[0] = 0.3;
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        box.setPosition(0.2, 0, 0);
+        assert.deepEqual([draw(), draw()], [1, 0]);
+        material.touch();
+        assert.equal(draw(), 1);
+        scene.overrideMaterial = override;
+        assert.equal(draw(), 1);
+        scene.overrideMaterial = undefined;
+        assert.equal(draw(), 1);
+        box.visible = false;
+        assert.equal(draw(), 1);
+        box.visible = true;
+        assert.equal(draw(), 1);
+        ground.setScale(10, 0.02, 10);
+        assert.deepEqual([draw(), draw()], [1, 1]);
+        mirror.interval = 3;
+        assert.equal(draw(), 1);
+        box.setPosition(-0.2, 0, 0);
+        assert.deepEqual([draw(), draw(), draw()], [0, 0, 1]);
+      } finally {
+        app.dispose();
+        dispose();
+        mirror.dispose();
+        override.dispose();
+        surface.dispose();
+      }
+    }
+  );
+}

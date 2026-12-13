@@ -238,6 +238,14 @@ for(const platform of ['android','ios'])test(platform+' adapts standalone REF1 c
     sequence(36);
     assert.deepEqual(sequence(4),[0,0,0,1]);
     checkTerrain(coarse);
+    shared.setPosition(.1,.8,0);
+    assert.deepEqual(sequence(2),[1,0],'moving content refreshes immediately');
+    shared.material.touch();
+    assert.deepEqual(sequence(2),[1,0]);
+    ground.setScale(10,.1,10);
+    assert.deepEqual(sequence(2),[1,1],'a dominant receiver stays current');
+    ground.setScale(1);
+    assert.deepEqual(sequence(2),[1,0]);
     camera.setPosition(.0001,3,6);
     assert.equal(next().update,1);
     camera.fov++;
@@ -256,6 +264,10 @@ for(const platform of ['android','ios'])test(platform+' adapts standalone REF1 c
     checkTerrain(full);
     assert.equal(next(50,-1).update,1);
     assert.deepEqual(sequence(84).slice(-4),[0,0,0,1]);
+    const positions=shared.geometry.getAttribute('position');
+    positions.data[0]*=.5;
+    positions.touch();
+    assert.deepEqual(sequence(2),[1,0],'stream motion refreshes without changing the geometry layout');
     assert.equal(mirror.interval,1);
     mirror.interval=1;
     assert.deepEqual(sequence(5),[1,1,1,1,1]);

@@ -6,7 +6,7 @@ import type { Renderer3D } from './frame3D.js';
 
 type Timing = { readonly status: string; readonly milliseconds?: number };
 interface Snapshot {
-  readonly passes: readonly { readonly gpuTime: Timing }[];
+  readonly passes: readonly { readonly gpuTime: Timing; readonly kind: string }[];
   readonly gpuTime?: Timing;
 }
 interface MeasuredRenderer extends Renderer3D {
@@ -23,6 +23,7 @@ export class AdaptiveFrame3D {
   updateMs = 0;
   submitMs = 0;
   drawn = false;
+  postBound = false;
   requested = false;
   #next = 0;
   #expires = 0;
@@ -66,6 +67,7 @@ export class AdaptiveFrame3D {
   }
 
   poll(renderer: Renderer3D, time: number, needed: boolean): number | undefined {
+    this.postBound = false;
     const pending = this.#pending;
     if (!pending) {
       if (needed && time >= this.#next) {
@@ -80,23 +82,33 @@ export class AdaptiveFrame3D {
     try {
       (renderer as MeasuredRenderer).pollFrameTimings();
       const span = pending.gpuTime;
-      if (span?.status === 'ready') return span.milliseconds;
       if (span?.status === 'pending') {
         this.#pending = pending;
         return undefined;
       }
-      if (span || !pending.passes.length) return undefined;
-      let total = 0;
+      if ((span && span.status !== 'ready') || !pending.passes.length) return undefined;
+      let total = 0,
+        post = 0;
       for (const pass of pending.passes) {
         const timing = pass.gpuTime;
         if (timing.status === 'pending') {
           this.#pending = pending;
           return undefined;
         }
-        if (timing.status !== 'ready' || timing.milliseconds === undefined) return undefined;
+        if (
+          timing.status !== 'ready' ||
+          timing.milliseconds === undefined ||
+          !Number.isFinite(timing.milliseconds) ||
+          timing.milliseconds < 0
+        )
+          return span?.milliseconds;
         total += timing.milliseconds;
+        if (pass.kind === 'postprocess') post += timing.milliseconds;
       }
-      return total;
+      // WebGPU's enclosing interval can include gaps. Attribute a bottleneck
+      // only when the complete post chain dominates both measures.
+      this.postBound = post > 0.6 * Math.max(total, span?.milliseconds ?? 0);
+      return span?.milliseconds ?? total;
     } catch {
       // Diagnostics cannot change command submission or error ownership.
       return undefined;

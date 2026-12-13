@@ -135,7 +135,8 @@ export function fitShadowAtlas3D(
   enabled: boolean,
   camera: Camera3D | undefined,
   slots: Map<Light3D, number>,
-  defaultTileLimit: number
+  defaultTileLimit: number,
+  protectedDepth = 0
 ): ShadowAtlasPlan3D {
   slots.clear();
   const plans: ShadowAtlasTile3D[] = [];
@@ -143,10 +144,18 @@ export function fitShadowAtlas3D(
   if (!enabled || list.shadowCasters.length === 0) return { tiles: plans, slots };
   const quarter = atlasSize >> 1;
   let cascaded = false;
-  const emit = (light: Light3D, matrix: Float32Array, normalBiasScale: number): void => {
+  // The same edge must drive snapping, caster culling, viewport and sampling. A distant
+  // cascade can shrink independently. A single map covers near and far together.
+  const edge = (light: Light3D, near = 0) =>
+    tileEdge(
+      light.shadow.mapSize,
+      atlasSize,
+      light.shadow.radius,
+      protectedDepth > Math.max(0, near) ? quarter : defaultTileLimit
+    );
+  const emit = (light: Light3D, matrix: Float32Array, normalBiasScale: number, tile = edge(light)): void => {
     const slot = plans.length,
-      shadow = light.shadow,
-      tile = tileEdge(shadow.mapSize, atlasSize, shadow.radius, defaultTileLimit);
+      shadow = light.shadow;
     frustumFromMatrix(scratchFrustum, matrix);
     const x = (slot & 1) * quarter,
       y = (slot >> 1) * quarter;
@@ -268,7 +277,8 @@ export function fitShadowAtlas3D(
         // A bounding sphere keeps the volume size constant while the camera turns;
         // rounding its radius and snapping its center stop shadow edges from crawling.
         radius = Math.ceil(radius * 16) / 16;
-        const texel = (radius * 2) / tileEdge(shadow.mapSize, atlasSize, shadow.radius, defaultTileLimit);
+        const tile = edge(light, sliceNear);
+        const texel = (radius * 2) / tile;
         vec3TransformMat4(scratchCenter, scratchCenter, inverseRotation);
         scratchCenter[0] = Math.floor(scratchCenter[0]! / texel) * texel;
         scratchCenter[1] = Math.floor(scratchCenter[1]! / texel) * texel;
@@ -283,7 +293,8 @@ export function fitShadowAtlas3D(
         emit(
           light,
           mat4Multiply(new Float32Array(16), scratchProjection, scratchView) as Float32Array,
-          radius / firstRadius
+          radius / firstRadius,
+          tile
         );
         sliceNear = sliceFar;
       });

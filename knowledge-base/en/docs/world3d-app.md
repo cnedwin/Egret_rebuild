@@ -68,6 +68,12 @@ For mixed work, uncertain timing or sustained rates from 45 to below 54 FPS, the
 
 An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
 
+### Inspect automatic changes
+
+When more than 60% of a complete GPU interval is post-processing, and such samples account for most of the over-budget window's GPU readings, the app first tries one lower effects tier. Model detail, the base preset and scene scale stay put. The same two-window, 5% improvement rule applies. Missing pass times or a broken timer cannot authorize this choice. Explicit settings still win.
+
+Open Wing’s stage performance panel to inspect the base tier, drawing scale, automatic effects tier and last decision. An app exposes `qualityStats` on demand after a full foreground window. It gives mean frame spacing, CPU update and submission times, the mean of available sparse GPU samples and the last trial outcome with before and after times in milliseconds. The readings overlap and must not be added. A dash means a reading is missing. A fixed choice or interrupted window clears the snapshot. A Wing installation with an older bundled engine can show only the available tier and scale. Neither preview nor export needs new game code.
+
 ### Detail in the automatic browser loop
 
 The standard WebGL2 and WebGPU apps use the same timing windows for scene detail. A tier change takes effect on the next draw. No extra loop, asset conversion or quality settings are required.
@@ -76,15 +82,18 @@ The standard WebGL2 and WebGPU apps use the same timing windows for scene detail
 | --- | --- | --- | --- |
 | Distance multiplier for built-in model and terrain LOD | 1 | 1.25 | 1.6 |
 | Maximum number of finest mip levels skipped | 0 | 1 | 2 |
-| Calls per planar reflection refresh with a stable view | 1 | 2 | 4 |
-| Default shadow tile edge when shadows run | Full quarter | Up to 512 | Up to 256 |
+| Calls per refresh of a small, stable planar reflection | 1 | 2 | 4 |
+| Default shadow tile edge outside protected regions | Full quarter | Up to 512 | Up to 256 |
 | Default bloom levels when bloom runs | 5 | 3 | 2 |
 
-- `Lod3D` uses the corresponding inverse scale for projected size. It retains authored thresholds and hysteresis. Terrain selects from its chunk levels. A single mesh keeps its geometry. The app never simplifies an animated mesh during play.
-- Linear mipmapped material textures retain at least 256 texels on the shorter side when skipping levels. Only available levels are sampled. The original image and GPU allocation stay in place. Unlit, transparent, cutout, billboard, screen-space, transmissive and custom shader materials keep their sampling, as do nearest filtering and anisotropy above 1.
-- Automatic mirror reuse requires an unchanged view and projection. Motion in the reflected scene alone can lag by up to three calls. Call `mirror.invalidate()` for immediate refresh. Assigning `mirror.interval`, even 1, owns the cadence.
-- The browser retains its initial atlas allocation. The viewport and cascade stabilization use the same tile edge. A positive `light.shadow.mapSize` keeps its existing cap. A wide filter retains a larger tile if needed. An explicit `postProcess.bloomLevels` wins even if equal to the current value. Disabled effects stay off.
+- The engine estimates the fraction of the view height covered by a model or terrain chunk. Objects covering at least half the height retain their authored detail until they fall below 45%. Each camera keeps its own history. Drawing at a lower pixel count does not shrink this estimate. In `play3d`, registering `onTap` or following a thing also protects its subtree.
+- Protected objects use the original `Lod3D` thresholds and hysteresis. Other eligible models use the multiplier for distance or its inverse for projected size. Distance groups without a simple first mesh keep their authored thresholds. A secondary camera selects its own level without changing the main view’s selection. Terrain uses existing chunk levels and retains the authored bias.
+- Linear mipmapped material textures retain at least 256 texels on the shorter side when skipping levels. Only available levels are sampled. The original image and GPU allocation stay in place. Before batching, a protected visible mesh reserves full sampling for its material throughout that view. Canvas and video textures also retain their sampling. Unlit, transparent, cutout, billboard, screen-space, transmissive and custom shader materials keep their sampling, as do nearest filtering and anisotropy above 1.
+- Automatic mirror reuse requires an unchanged view and projection. For a populated scene, only a single known Standard receiver in `hidden` with projected bounds below a quarter of the view can qualify. The mirror records up to 64 nodes during its ordinary list build. Movement, changes to visible materials or lighting, an override, unsupported animated content or a larger scene require a new draw. The check includes built-in vertex and index stream revisions, scalar and colour edits, and background cube revisions. Call `touch()` on each edited attribute, including the index when its contents change. The mirror checks revisions without scanning vertex or pixel data. A reflected material that samples a render target requires a fresh draw. For changes outside these observations, call `mirror.invalidate()`. Assigning `mirror.interval`, even 1, owns the cadence.
+- The browser retains its initial atlas allocation. When shadows run, protected visible casters preserve the main view’s near tiles through their depth range. Farther cascades may use smaller tiles. The viewport and cascade stabilization use the same tile edge. A positive `light.shadow.mapSize` keeps its existing cap. A wide filter retains a larger tile if needed. An explicit `postProcess.bloomLevels` wins even if equal to the current value. Disabled effects stay off.
 - Fixed quality, including `app.setQuality(app.quality)`, and standalone renderers use the original detail rules. A fixed low preset can still turn off shadows and post-processing. The HUD, gameplay and source assets do not change.
+
+For a local check after building, run `node tests/world3d/world3d-priority-browser.mjs <absolute-Playwright-index.mjs> <new-absolute-output-directory>`. It reads WebGL2 and WebGPU pixels on headless Edge, checks the model, material and mirror choices, and runs a separate desktop `play3d` update load of 38 ms for seven seconds. It requires hardware rendering and a desktop profile that starts at `high`. The results cover the tested views and update load only.
 
 ## Drawing resolution
 

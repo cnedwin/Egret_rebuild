@@ -9,7 +9,14 @@
 import { worldRenderSphere3D } from './AnimationTexture3D.js';
 import type { Camera3D } from './Camera3D.js';
 import { nextRenderBuild3D, renderBuilds3D } from './core3D.js';
-import { detailTier3D } from './detail3D.js';
+import {
+  type DetailView3D,
+  beginDetailView3D,
+  detailSubjects3D,
+  detailTier3D,
+  largeProjection3D,
+  reflectionObservers3D
+} from './detail3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D, chooseLod3D, terrainLodHooks3D } from './helpers3D.js';
 import { LIGHT3D_LIMITS, Light3D } from './Light3D.js';
@@ -162,6 +169,9 @@ export class RenderList3D {
   #build = 0;
   #choosesLevels = true;
   #lodScale = 1;
+  #detail: DetailView3D | undefined;
+  #subjects: ReturnType<typeof detailSubjects3D.get>;
+  #observer: ReturnType<typeof reflectionObservers3D.get>;
   #terrainViews: WeakMap<Mesh3D, TerrainView3D> | undefined;
 
   /**
@@ -204,6 +214,7 @@ export class RenderList3D {
     this.#choosesLevels = filter === undefined && camera.choosesLevels;
     const tier = detailTier3D(this);
     this.#lodScale = tier === 'low' ? 1.6 : tier === 'medium' ? 1.25 : 1;
+    this.#detail = tier === 'high' ? undefined : beginDetailView3D(this, camera);
     this.#casterMembers.clear();
     this.#used = 0;
     this.#same = true;
@@ -218,7 +229,15 @@ export class RenderList3D {
     scene.updateWorldMatrices();
     camera.updateViewMatrices();
     this.#pointFound.length = this.#spotFound.length = 0;
-    this.visit(scene, camera, filter?.layerMask ?? camera.layerMask, filter?.hidden);
+    this.#subjects = this.#detail && detailSubjects3D.get(scene);
+    this.#observer = filter && reflectionObservers3D.get(filter);
+    if (filter && this.#observer) reflectionObservers3D.delete(filter);
+    try {
+      this.visit(scene, camera, filter?.layerMask ?? camera.layerMask, filter?.hidden);
+    } finally {
+      this.#observer = undefined;
+      this.#subjects = undefined;
+    }
     this.tiledPointLights.length = 0;
     this.keepLights(
       this.#pointFound,
@@ -462,36 +481,42 @@ export class RenderList3D {
     camera: Camera3D,
     layerMask: number,
     hidden: readonly Object3D[] | undefined,
-    shown = object.visible
+    shown = object.visible,
+    subject = false
   ): void {
+    this.#observer?.observe(object);
     if (!shown || hidden?.includes(object)) return;
+    if (this.#subjects && !subject) subject = object === this.#subjects.followed || this.#subjects.taps.has(object);
     if (object instanceof Lod3D) {
+      const scale = subject ? 1 : this.#lodScale;
       const eye = camera.matrixWorld;
       const x = eye[12]!,
         y = eye[13]!,
         z = eye[14]!;
       if (this.#choosesLevels) {
-        if (this.#lodScale === 1 || object.select !== Lod3D.prototype.select) object.select(x, y, z, camera);
-        else chooseLod3D(object, x, y, z, camera, this.#lodScale, true);
+        if (scale === 1 || object.select !== Lod3D.prototype.select) object.select(x, y, z, camera);
+        else chooseLod3D(object, x, y, z, camera, scale, true, this.#detail!.near);
       } else {
         // Draw the level that suits this camera and leave the levels' visibility as the choosing camera set it.
         const index =
-          this.#lodScale === 1 || object.levelFor !== Lod3D.prototype.levelFor
+          scale === 1 || object.levelFor !== Lod3D.prototype.levelFor
             ? object.levelFor(x, y, z, camera)
-            : chooseLod3D(object, x, y, z, camera, this.#lodScale, false);
+            : chooseLod3D(object, x, y, z, camera, scale, false, this.#detail!.near);
         const levels = object.levels,
           chosen = levels[index]?.object;
         for (const child of object.children) {
-          if (child === chosen) this.visit(child, camera, layerMask, hidden, true);
-          else if (!levels.some(level => level.object === child)) this.visit(child, camera, layerMask, hidden);
+          if (child === chosen) this.visit(child, camera, layerMask, hidden, true, subject);
+          else if (!levels.some(level => level.object === child))
+            this.visit(child, camera, layerMask, hidden, child.visible, subject);
         }
         return;
       }
     }
-    if (object.kind === 'mesh') this.addMesh(object as Mesh3D, camera, layerMask);
+    if (object.kind === 'mesh') this.addMesh(object as Mesh3D, camera, layerMask, subject);
     else if (object.kind === 'light') this.addLight(object as Light3D);
     const children = object.children;
-    for (let i = 0; i < children.length; i++) this.visit(children[i]!, camera, layerMask, hidden);
+    for (let i = 0; i < children.length; i++)
+      this.visit(children[i]!, camera, layerMask, hidden, children[i]!.visible, subject);
   }
   private addLight(light: Light3D): void {
     const intensity = light.intensity;
@@ -599,13 +624,18 @@ export class RenderList3D {
     sphere[3] = radius;
     return frustumIntersectsSphere(camera.frustum, sphere);
   }
-  private prepareMesh(mesh: Mesh3D, camera: Camera3D, prepare: NonNullable<Mesh3D['beforeRender']>): Mesh3D {
+  private prepareMesh(
+    mesh: Mesh3D,
+    camera: Camera3D,
+    prepare: NonNullable<Mesh3D['beforeRender']>,
+    subject: boolean
+  ): Mesh3D {
     const terrain = this.#choosesLevels && this.#lodScale === 1 ? undefined : terrainLodHooks3D.get(mesh);
     if (!terrain || prepare !== terrain) {
       prepare.call(mesh, camera);
       return mesh;
     }
-    const selected = terrain(camera, this.#lodScale, this.#choosesLevels);
+    const selected = terrain(camera, subject ? 1 : this.#lodScale, this.#choosesLevels, this.#detail?.near);
     if (selected === mesh.geometry) return mesh;
     const views = (this.#terrainViews ??= new WeakMap<Mesh3D, TerrainView3D>());
     let view = views.get(mesh);
@@ -621,10 +651,10 @@ export class RenderList3D {
     if (this.#collectShadows && mesh.castShadow) this.#casterMembers.set(view, view.members);
     return view;
   }
-  private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number): void {
+  private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number, subject: boolean): void {
     // Meshes that build their geometry on demand (batches, camera-facing lines) do it here.
     const prepare = mesh.beforeRender;
-    const shape = prepare ? this.prepareMesh(mesh, camera, prepare) : mesh;
+    const shape = prepare ? this.prepareMesh(mesh, camera, prepare, subject) : mesh;
     const geometry = shape.geometry;
     if (geometry.isDisposed || geometry.drawCount === 0) return;
     this.stats.visited++;
@@ -660,20 +690,56 @@ export class RenderList3D {
       view[10]! * sortOrigin[offset + 2]! +
       view[14]!
     );
+    const protectedDepth =
+      this.#detail &&
+      (subject ||
+        !sphere ||
+        mesh.skeleton ||
+        geometry.morphTargets.length ||
+        largeProjection3D(camera, sphere, this.#detail.near, mesh, depth))
+        ? Math.max(0.000001, camera.near, depth + (sphere?.[3] ?? Infinity))
+        : 0;
     const groups = geometry.groups;
     if (Array.isArray(mesh.material) && groups.length > 0) {
       for (let i = 0; i < groups.length; i++) {
         const group = groups[i]!;
-        this.push(mesh, geometry, mesh.materialAt(group.materialIndex), group.start, group.count, depth);
+        this.push(
+          mesh,
+          geometry,
+          mesh.materialAt(group.materialIndex),
+          group.start,
+          group.count,
+          depth,
+          protectedDepth
+        );
       }
-    } else this.push(mesh, geometry, mesh.materialAt(0), 0, geometry.drawCount, depth);
+    } else this.push(mesh, geometry, mesh.materialAt(0), 0, geometry.drawCount, depth, protectedDepth);
   }
   #override: Material3D | undefined;
-  private push(mesh: Mesh3D, geometry: Geometry3D, own: Material3D, start: number, count: number, depth: number): void {
+  private push(
+    mesh: Mesh3D,
+    geometry: Geometry3D,
+    own: Material3D,
+    start: number,
+    count: number,
+    depth: number,
+    protectedDepth: number
+  ): void {
     // An invisible material still hides its mesh when the scene overrides materials.
     if (!own.visible) return;
     const material = this.#override ?? own;
     if (!material.visible || material.isDisposed || count <= 0) return;
+    if (protectedDepth && this.#detail) {
+      this.#detail.materials.set(material, this.#detail.frame);
+      if (
+        this.#collectShadows &&
+        mesh.castShadow &&
+        this.#choosesLevels &&
+        !material.screenSpace &&
+        !material.billboard
+      )
+        this.#detail.shadowDepth = Math.max(protectedDepth, this.#detail.shadowDepth);
+    }
     // A transmitting surface shows what was drawn before it, so it waits for the opaque pass like blended ones.
     const opaque = opaqueMaterial(material),
       order = mesh.renderOrder;

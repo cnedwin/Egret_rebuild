@@ -1067,3 +1067,50 @@ test('IQ19 mirrors and secondary cameras draw and cast from their own terrain le
     material.dispose();
   }
 });
+
+test('IQ20 projected coverage protects foreground levels and leaves a secondary camera independent', async () => {
+  const app = await automaticApp('low');
+  const scene = new Scene3D(),
+    camera = squareCamera(7);
+  const geometry = createBoxGeometry3D(),
+    material = createStandardMaterial3D();
+  const mesh = () => new Mesh3D(geometry, material);
+  const fine = mesh(),
+    coarse = mesh();
+  const model = new Lod3D().addLevel(fine).addLevel(coarse, 10).setScale(5);
+  const screen = new Lod3D().addScreenLevel(mesh()).addScreenLevel(mesh(), 0.45);
+  screen.radius = 4;
+  const group = new Lod3D().addLevel(new Object3D()).addLevel(mesh(), 10);
+  const far = new Lod3D().addLevel(mesh()).addLevel(mesh(), 10);
+  for (const obj of [model, screen, group, far]) scene.addChild(obj);
+  const draw = eye => {
+    assert.ok(app.renderer.render(scene, eye));
+    return [model, screen, group, far].map(obj => obj.currentLevel);
+  };
+  try {
+    assert.deepEqual(draw(camera), [0, 0, 0, 1]);
+    const secondary = squareCamera(7);
+    secondary.zoom = 0.4;
+    secondary.choosesLevels = false;
+    assert.deepEqual(draw(secondary), [0, 0, 0, 1]);
+    assert.ok(coarse.lastDrawnBuild > fine.lastDrawnBuild);
+    assert.equal(fine.visible, true);
+    assert.equal(coarse.visible, false);
+    assert.deepEqual(draw(camera), [0, 0, 0, 1]);
+    assert.ok(fine.lastDrawnBuild > coarse.lastDrawnBuild);
+    camera.zoom = 0.84;
+    assert.deepEqual(draw(camera), [0, 0, 0, 1], 'the first view keeps its own release band');
+    camera.zoom = 0.5;
+    assert.deepEqual(draw(camera), [1, 1, 0, 1]);
+    const ortho = createOrthographicCamera3D({ height: 14 }).setPosition(0, 0, 7);
+    assert.deepEqual(draw(ortho), [0, 0, 0, 1]);
+    model.setScale(1);
+    assert.deepEqual(draw(ortho), [1, 0, 0, 1]);
+    assert.equal(fine.material, material);
+    assert.equal(coarse.material, material);
+  } finally {
+    app.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});

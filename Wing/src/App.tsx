@@ -20,7 +20,7 @@ import { ProjectHub } from './ProjectHub';
 import type { HubProject } from './ProjectHub';
 import { ServicesCard } from './ServicesCard';
 import { FrameReportPanel } from './FrameReportPanel';
-import { telemetryValue } from './frameReport';
+import { qualityLines, telemetryValue } from './frameReport';
 
 interface TuningParam {
   key: string;
@@ -989,6 +989,7 @@ export default function App() {
   const [telemetry, setTelemetry] = useState<any>({});
   const fps = telemetryValue(telemetry.fps);
   const drawCalls = telemetryValue(telemetry.drawCalls);
+  const quality = profilerOpen ? qualityLines(telemetry.worldQuality) : [];
   const stageTime = telemetryValue(telemetry.time);
   const [snapshots, setSnapshots] = useState<any[]>([]);
   const [activeScrubIdx, setActiveScrubIdx] = useState<number | null>(null);
@@ -3875,6 +3876,14 @@ export default function App() {
                         <strong>{telemetryValue(telemetry.entityCount)} 个</strong>
                       </div>
                     </div>
+                    {quality.length > 0 && (
+                      <section className="profiler-stat" aria-label="3D 画质">
+                        <strong>{quality[0]}</strong>
+                        {quality.slice(1).map(line => (
+                          <span key={line}>{line}</span>
+                        ))}
+                      </section>
+                    )}
 
                     <FrameReportPanel key={activeId} />
 
