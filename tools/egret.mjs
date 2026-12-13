@@ -320,7 +320,10 @@ export async function newGame(args, cwd = process.cwd()) {
   if (VENDORED) fs.cpSync(source, path.join(folder, 'vendor'), { recursive: true });
   else {
     const { vendorGame } = await import('./vendor-game.mjs');
-    vendorGame(folder, [...STARTER_ENTRIES]);
+    const entries = [...STARTER_ENTRIES];
+    if (recipe?.id === 'genre-rhythm' && (target === 'web' || target === 'mobile'))
+      entries.push('@egret/engine/web/audio');
+    vendorGame(folder, entries);
   }
   return {
     code: 0,

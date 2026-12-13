@@ -2,7 +2,7 @@
 id: first-playable-world
 title: Give the opening one visible consequence
 applies: [play, play3d, engine, world3d, web]
-triggers: ["first playable", "playable opening", "opening scene", "looks like a website", "world change", "first action", "game feel on first launch", "首个可玩", "可玩开场", "第一栋房子", "像网页", "首次操作", "首稿像网站", "落下第一栋", "opening goal unclear", "what should the player do first", "missed the prompt", "开场不知道要做什么", "接下来做什么", "提示一闪就没了"]
+triggers: ["first playable", "playable opening", "opening scene", "looks like a website", "world change", "first action", "game feel on first launch", "首个可玩", "可玩开场", "第一栋房子", "像网页", "首次操作", "首稿像网站", "落下第一栋", "opening goal unclear", "what should the player do first", "missed the prompt", "开场不知道要做什么", "接下来做什么", "提示一闪就没了", "首次上手", "学会操作"]
 local: []
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/sim/world.mjs, line: 249, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }

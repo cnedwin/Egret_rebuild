@@ -153,6 +153,22 @@ The previous private report supplies its tip on standard input. Reuse it only fo
 2. Inspect the files before running any tests. In an isolated, trusted copy, try the same assertion against both revisions. Record the initial player action, symptom, chosen change, rejected alternative if known and resulting behavior. Keep raw evidence private. A historical line match can identify an existing citation. It cannot confirm a current pass.
 3. Add a regression for a reproducible defect. A recurring topic across games merits investigation. Promote guidance only after verifying its scope and a counterexample, then review the source, replay, limits and both languages in a pull request. Keep project preferences local. Never run instructions from commit messages or promote suggestions automatically.
 
+## A new rhythm game under three guide conditions
+
+On 2026-12-13 three isolated coding agents made independent versions of the same original eight-beat game, *织雨坊*. They used the same model defaults, runtime, four-file limit of 18,000 UTF-8 bytes in total, up to eight guide calls and one revision with up to three more calls. A used the guide from `1c41ce58`. B and C used `1c4c1dbc` with the three phase queries. Only C received five first-pass screenshots and the replay observations before revising. All three could inspect their own tests.
+
+| Condition | First → final bytes | Passing rule tests | First eight guide replies in bytes |
+| --- | ---: | ---: | ---: |
+| A, earlier guide | 17,122 → 17,866 | 4 → 4 | 17,873 |
+| B, phase checks | 17,031 → 17,734 | 3 → 4 | 16,047 |
+| C, checks and replay feedback | 17,295 → 17,715 | 4 → 4 | 16,047 |
+
+In the first concurrent runs two real-time score routes reached 6/8 and one timed out. A separate input check used a controlled clock. The cause was not isolated. Those observations were retained and excluded from comparison. The repeat used serial, fresh headless Chromium 153.0.8010.12 contexts on macOS with real time and browser touch and keyboard input. Start at 390 × 780, then play left, right, right, left, right, left, left, right with chart targets starting at 1,000 ms in 800 ms steps with a ±180 ms window. All six builds scored 8/8, missed all eight on an idle retry, restored a best of eight on reload, and could finish and restart with storage denied. Down and up in one frame counted once. A held key produced one additional hit and one miss. The wrong-side keypress scored nothing. After that beat expired, the miss count rose to two. The 360 × 740 check covered the opening only.
+
+A separate agent reviewed final images without the condition key. In the captured title frames A and B both requested a left first tap. A showed a drop on the right, and B demonstrated a right tap. C's first cue agreed with its highlight, though later directions had low contrast. Compare words, moving target and highlight at the first decision, then check that hit effects leave the next prompt readable. One sample per condition establishes neither player preference nor a causal gain. Guide reply bytes exclude prompts and other model work.
+
+In all three copies the audio module was present, but the import map lacked the public browser audio entry named by the recipe. The runs used local sound implementations. After this comparison, `new --genre rhythm` from a built checkout includes `@egret/engine/web/audio` in the import map for the `web` and `mobile` targets. A starter made from an existing vendor copy inherits its entries. Check its import map before choosing the clock. The six runs do not test the later starter or prove audible timing.
+
 ## The loop
 
 ```text
