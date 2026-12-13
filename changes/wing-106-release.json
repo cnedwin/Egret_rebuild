@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Wing 1.0.6 with Egret Engine 7.2.5",
+    "body": "All twelve offline templates use the 7.2.5 Studio runtime and matching declarations. The performance panel shows automatic World3D quality changes. Existing projects keep their selected engine."
+  },
+  "zh": {
+    "title": "Wing 1.0.6 内置白鹭引擎 7.2.5",
+    "body": "12 款离线模板使用 7.2.5 Studio 运行时及配套类型声明。性能面板显示 World3D 自动画质变化。已有项目保留原来的引擎选择。"
+  }
+}

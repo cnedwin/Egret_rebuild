@@ -15,7 +15,7 @@
 
 ### 用 Egret Wing 试玩并改造模板
 
-[下载 Windows x64 安装包](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/EgretWing-Setup-1.0.5-x64.exe)。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.5/SHA256SUMS.txt)。使用 npm 安装时，请用 Node.js 26.7.0 在空目录中运行以下命令，再打开 Wing 输出的本地地址。
+[下载 Windows x64 安装包](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/EgretWing-Setup-1.0.6-x64.exe)。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/SHA256SUMS.txt)。使用 npm 安装时，请用 Node.js 26.7.0 在空目录中运行以下命令，再打开 Wing 输出的本地地址。
 
 ```sh
 npm install --ignore-scripts @egret/wing
@@ -26,7 +26,7 @@ npx --no-install egret-wing --no-open
 
 ### 从代码开始
 
-下载并解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-first-game.zip)。使用 Node.js 26.7.0，在包含 `package.json` 的目录中运行以下命令。
+下载并解压[可编辑入门示例](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.5/egret-first-game.zip)。使用 Node.js 26.7.0，在包含 `package.json` 的目录中运行以下命令。
 
 ```sh
 npm install
@@ -35,7 +35,7 @@ npm start
 
 打开[本地游戏](http://127.0.0.1:8000)，按空格键或点击金色方块。把 `main.mjs` 中的 `STEP` 从 `32` 改成 `64`，刷新页面，方块每次移动的距离就会翻倍。
 
-已有项目可以运行 `npm install @egret/engine` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.4/egret-browser.zip)。
+已有项目可以运行 `npm install @egret/engine` 安装引擎模块。需要单文件脚本时，选择 `@egret/2d` 或 `@egret/3d`，也可以[直接下载浏览器文件与许可证](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.5/egret-browser.zip)。
 
 ## 用白鹭开发游戏
 
@@ -46,6 +46,7 @@ npm start
 | 与 AI 编码助手协作 | 让助手先读 [llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)，再演示玩家操作后场景发生了什么变化。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
+| 将 Wing 游戏打包为离线应用 | [导出 Android、iOS 或 HarmonyOS 工程](knowledge-base/Cns/docs/wing-mobile-builds.md)，在本机构建和签名。游戏在系统网页容器中运行，外部网络请求已禁用。 |
 | 打包原生手机应用 | 用 [Egret Runtime SDK](#白鹭原生打包方案-rsdk) 构建 Android、iOS 或 HarmonyOS 应用。 |
 | 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 |
 
@@ -61,9 +62,9 @@ npm start
 
 | 发行版 | 版本要点 |
 | --- | --- |
-| [白鹭引擎 7.2.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.4) | 支持触控换手与回放、分区加载、角色分层动作、接触阴影和逐帧性能分析。 |
-| [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | 12 款内置模板均使用白鹭引擎 7.2.4，已有项目保留原先的引擎选择。 |
-| [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | 更新原生文字时释放被替换的图集图片，同页其他标签仍能正常显示。 |
+| [白鹭引擎 7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5) | World3D 按绘制负载自动调节画质，优先保留近景细节，并撤回无效的调整。 |
+| [Egret Wing 1.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.6) | 12 款模板均使用白鹭引擎 7.2.5。发布面板可导出移动应用工程，Windows 安装器会在升级前备份原安装目录。 |
+| [RSDK 1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) | 三套源码包均可为符合条件的静态 GLB 模型生成远景层级。兼容的 Android 和 iOS 播放器会按目标帧率和设备热状态调节画质。 |
 | [白鹭游戏服务器 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | 支持在一台机器上启动多个游戏进程、查看剩余容量并调整进程数量。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0) | 将迁移命令行工具、编码助手技能和白鹭 5 兼容层整合到同一套工具中。 |
 
