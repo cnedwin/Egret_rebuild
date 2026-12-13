@@ -393,7 +393,7 @@ test('once the game is whole, a reviewer reads its documents against its code an
 });
 
 test('a consistency fix replays the changed game and keeps a skipped replay separate', async t => {
-  for (const skip of [true, false]) {
+  for (const skip of [true, false, 'failed-write']) {
     const dir = folder(t, 'consistency-replay-' + skip);
     const asked = [];
     let plays = 0;
@@ -406,7 +406,7 @@ test('a consistency fix replays the changed game and keeps a skipped replay sepa
       run: plannedRun(dir, asked, prompt => {
         if (!/^An editor who did not build the game/.test(prompt)) return null;
         write(dir, { 'tables.json': { towns: { rows: [{ id: 't1' }] } } });
-        return { ok: true, text: 'updated', session: 's' };
+        return { ok: skip !== 'failed-write', text: 'updated', session: 's' };
       }),
       review: async prompt => ({
         ok: true,
@@ -426,7 +426,13 @@ test('a consistency fix replays the changed game and keeps a skipped replay sepa
         };
       }
     });
+    if (skip === 'failed-write') {
+      assert.equal(outcome.ok, false);
+      assert.match(outcome.error, /未完成/);
+      continue;
+    }
     assert.ok(outcome.ok, outcome.error);
+    assert.equal(outcome.review.stale, true);
     assert.equal(outcome.consistency.fixed, true);
     assert.equal(plays, 2);
     assert.equal(outcome.playtests.length, 2);

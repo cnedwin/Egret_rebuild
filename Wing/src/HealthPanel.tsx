@@ -159,6 +159,8 @@ export function HealthPanel({
   const nextStep = milestones.items.find(item => !item.done);
   const recheckState = review?.recheck;
   const openIssues = recheckState ? [...recheckState.open, ...recheckState.fresh] : (review?.issues ?? []);
+  // Keep unconfirmed issues visible without sending them to the builder as confirmed defects.
+  const unsure = recheckState?.unsure ?? [];
 
   return (
     <div className="scroll-pane health" data-testid="health-panel">
@@ -177,9 +179,9 @@ export function HealthPanel({
           </strong>
           <span>搭建步骤</span>
         </div>
-        <div className="health-score">
-          <strong>{review ? openIssues.length : '—'}</strong>
-          <span>待解决的评审问题</span>
+        <div className="health-score" data-testid="health-review-score">
+          <strong>{review && !review.unread ? openIssues.length + unsure.length : '—'}</strong>
+          <span>{unsure.length ? '待处理的评审问题' : '待解决的评审问题'}</span>
         </div>
       </section>
       <div className="health-bar" aria-hidden="true">
@@ -326,7 +328,7 @@ export function HealthPanel({
             {recheckState && (
               <p className="health-muted">
                 按评审打磨 {review.polished} 轮后复核：修好 {recheckState.fixed.length} 个
-                {openIssues.length ? `，还有 ${openIssues.length} 个没解决` : '，重要问题都已解决'}
+                {openIssues.length ? `，还有 ${openIssues.length} 个没解决` : unsure.length ? '' : '，重要问题都已解决'}
               </p>
             )}
             {openIssues.length > 0 && (
@@ -335,6 +337,16 @@ export function HealthPanel({
                   <IssueLine key={index} issue={issue} />
                 ))}
               </ul>
+            )}
+            {unsure.length > 0 && (
+              <div data-testid="health-unsure">
+                <p className="health-muted">还有 {unsure.length} 个问题待复核</p>
+                <ul className="health-issues">
+                  {unsure.map((issue, index) => (
+                    <IssueLine key={index} issue={issue} />
+                  ))}
+                </ul>
+              </div>
             )}
             {recheckState && recheckState.fixed.length > 0 && (
               <details className="health-details">

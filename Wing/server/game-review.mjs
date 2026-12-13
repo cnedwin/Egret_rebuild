@@ -191,6 +191,7 @@ export function readRecheck(text, issues) {
  */
 export function reviewLine(review) {
   if (!review) return '';
+  if (review.stale) return '- **独立评审**：一致性修正后，最新版本待复核';
   if (review.unread) return '- **独立评审**：评审没有给出可读的结论';
   const count = severity => review.issues.filter(issue => issue.severity === severity).length;
   const counts = [

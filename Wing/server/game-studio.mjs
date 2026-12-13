@@ -2637,8 +2637,8 @@ export async function runStudio({
       quiet: true
     });
     buildSession = session;
-    if (!answer.ok) break;
     const changed = workFingerprint(dir) !== before;
+    if (!answer.ok && changed) return { ok: false, error: '试玩修改未完成，请核对改动后重试。' };
     if (!changed) break;
     playtests.at(-1).fixed = true;
     if (!/^\s*DONE\b/i.test(answer.text) && answerLine(answer.text)) answers.push(answerLine(answer.text));
@@ -2715,7 +2715,8 @@ export async function runStudio({
         begin: true,
         step: `polish ${pass + 1}`
       });
-      if (!polished.ok || workFingerprint(dir) === before) break;
+      if (workFingerprint(dir) === before) break;
+      if (!polished.ok) return { ok: false, error: '打磨未完成，请核对改动后重试。' };
       const previousCheck = reviewed.recheck;
       delete reviewed.recheck;
       reviewed.polished = pass + 1;
@@ -2758,6 +2759,8 @@ export async function runStudio({
         })
       : null;
   // A final consistency fix can also change rules or scene data after the independent review.
+  if (consistency?.partial) return { ok: false, error: '一致性修正未完成，请核对改动后重试。' };
+  if (consistency?.fixed && reviewed) reviewed.stale = true;
   if (consistency?.fixed && currentPlay()) await replay('正在复测一致性修正后的游戏…', '已记录一致性修正后的试玩结果');
   // A build stopped during its last steps keeps nothing of them.
   throwIfStopped();
