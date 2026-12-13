@@ -109,7 +109,11 @@ export function mobileDoctor(target, format, env = process.env) {
   const { worker, rustc } = compiler(env);
   const { missing } = probe({ format, env });
   if (!worker && !rustc)
-    missing.push('请安装 Rust 工具链，确保可从 PATH 运行 rustc。Windows 正式安装版已内置构建助手。');
+    missing.push(
+      process.platform === 'win32'
+        ? '请完整安装 Wing 1.0.6 或更高版本以获取构建助手，或安装 Rust 并将 rustc 加入 PATH。仅热更新不会安装构建助手。'
+        : '请安装 Rust 工具链，确保可从 PATH 运行 rustc。'
+    );
   return { target, format, ready: missing.length === 0, missing };
 }
 

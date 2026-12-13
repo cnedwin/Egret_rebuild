@@ -2,10 +2,10 @@
   "date": "2026-12-13",
   "en": {
     "title": "Build Wing games for Android, iOS and HarmonyOS",
-    "body": "Export an offline application project, check local tooling and sign supported builds on the desktop. IDE tasks can refresh game content through the CLI. The Windows installer stages updates beside the existing installation. The Mac launcher checks its runtime and supervises restarts."
+    "body": "Export an offline application project, check local tooling and sign supported builds on the desktop. IDE tasks can refresh game content through the CLI. Run the full Windows installer to add the Rust worker and upgrade the CLI. It stages updates beside the existing installation. The Mac launcher checks its runtime and supervises restarts."
   },
   "zh": {
     "title": "Wing 支持 Android、iOS 和鸿蒙应用打包",
-    "body": "从发布面板导出离线应用工程，在桌面检查环境并按需签名。开发工具可通过 CLI 同步游戏内容。Windows 安装器在原安装目录旁准备更新，Mac 启动器检查运行环境并守护重启。"
+    "body": "从发布面板导出离线应用工程，在桌面检查环境并按需签名。开发工具可通过 CLI 同步游戏内容。请运行完整的 Windows 安装器以获取 Rust 构建助手和新版 CLI。安装器在原目录旁准备更新，Mac 启动器检查运行环境并守护重启。"
   }
 }

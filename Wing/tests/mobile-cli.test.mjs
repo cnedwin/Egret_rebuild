@@ -28,6 +28,25 @@ test('only the selected platform sees its signing material', () => {
   }
 });
 
+test('one-shot IDE commands leave desktop update trials untouched and execute the installed CLI', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing ota '));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const activeSlotDir = path.join(home, 'staged');
+  const entry = path.resolve(import.meta.dirname, '../bin/egret-wing.mjs');
+  const state = path.join(home, 'ota-state.json');
+  fs.mkdirSync(path.join(activeSlotDir, 'server'), { recursive: true });
+  fs.writeFileSync(path.join(activeSlotDir, 'server', 'index.mjs'), '');
+  const env = { ...process.env, EGRET_WING_HOME: home, EGRET_WING_FORCE_BASE: '0' };
+  for (const trialAttempts of [0, 2]) {
+    const before = JSON.stringify({ status: 'trial', activeSlotDir, activeVersion: '99.0.0', trialAttempts });
+    fs.writeFileSync(state, before);
+    const help = spawnSync(process.execPath, [entry, 'mobile', '--help'], { env, encoding: 'utf8' });
+    assert.equal(fs.readFileSync(state, 'utf8'), before);
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(JSON.parse(help.stdout).usage, /egret-wing mobile/);
+  }
+});
+
 test('IDE export and reimport preserve native edits, detect stale pages and reject invalid CLI flags', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing ide '));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

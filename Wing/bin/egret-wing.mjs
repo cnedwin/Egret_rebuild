@@ -60,14 +60,10 @@ async function bootFromRoot(targetRootDir) {
   });
 }
 
-const boot = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
-if (boot.autoRolledBack) {
-  console.warn(`⚠️ ${boot.autoRolledBack.reason}`);
-}
-
 if (args[0] === 'mobile') {
   try {
-    const { mobileCli } = await import(pathToFileURL(path.join(boot.activeRootDir, 'server', 'mobile-cli.mjs')).href);
+    // IDE tasks use the installed toolchain. Only the desktop can confirm an OTA boot.
+    const { mobileCli } = await import('../server/mobile-cli.mjs');
     const result = await mobileCli(args.slice(1), mobileEnv);
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.ready === false) process.exitCode = 2;
@@ -76,6 +72,10 @@ if (args[0] === 'mobile') {
     process.exitCode = 1;
   }
 } else {
+  const boot = resolveBootWingRoot({ baseRootDir: BASE_ROOT_DIR });
+  if (boot.autoRolledBack) {
+    console.warn(`⚠️ ${boot.autoRolledBack.reason}`);
+  }
   let app;
   try {
     app = await bootFromRoot(boot.activeRootDir);

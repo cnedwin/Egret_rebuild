@@ -8,7 +8,7 @@
 
 ## 安装与构建
 
-1. 在 Windows x64 上选择新目录或已有的 Wing 安装目录。升级前从托盘退出 Wing。安装器在单独目录验证文件，保留上一版安装的同级备份。把游戏放在安装目录外的工作区。Windows 安装包已内置 Rust 构建助手。在 Mac 上使用完整源码和 Node 26.7.0，在 Wing 下执行 `npm ci --ignore-scripts`，双击 `Start-Egret-Wing.command`。必要时将 `EGRET_WING_NODE` 设为 Node 的绝对路径。CLI 或源码版未内置助手时，本机构建需要 PATH 上有 Rust。单独导出工程无需 Rust。
+1. 在 Windows x64 上选择新目录或已有的 Wing 安装目录。升级前从托盘退出 Wing。安装器在单独目录验证文件，保留上一版安装的同级备份。把游戏放在安装目录外的工作区。在 Windows 上运行 Wing 1.0.6 或更高版本的完整安装器即可获得 Rust 构建助手。旧版通过热更新可以导出工程，但启动器与构建助手不会随之更新。旧版安装目录要在本机构建，可安装 Rust 或运行新版安装器。在 Mac 上使用完整源码和 Node 26.7.0，在 Wing 下执行 `npm ci --ignore-scripts`，双击 `Start-Egret-Wing.command`。必要时将 `EGRET_WING_NODE` 设为 Node 的绝对路径。CLI 或源码版未内置助手时，本机构建需要 PATH 上有 Rust。单独导出工程无需 Rust。
 2. 点 **编辑上架信息**，保存应用标识、名称、版本号和整数构建号。自动生成的 `org.example` 标识仅供开发。更新已发布应用时维持登记的标识和签名身份，并递增构建号。在图标槽放入不透明的 1024 × 1024 PNG 可共用移动应用图标。其他格式请在 IDE 中检查默认图标。网页仍保留游戏原图标。离线单页上限为 128 MiB。
 3. **导出工程** 可直接下载对应 IDE 的 ZIP，包含说明、游戏和页面摘要，无需签名。桌面版还会检查所选格式。根据缺项提示准备环境，点 **重新检测**，再点 **本机构建**。核对操作系统的确认框后继续。构建期间请保持 Wing 运行。网页表单不接收密钥或任意命令，普通浏览器会话不能发起签名构建。
 4. 点 **打开输出目录** 进入 Wing 用户目录下 `packages` 的新文件夹。分发前检查产物及 `wing-build.json`。开发签名通过不代表已获商店许可或已通过真机验收。
@@ -31,7 +31,7 @@
 
 ## 从开发工具调用 Wing
 
-使用本地安装的 `egret-wing`，或换成 `node /path/to/Wing/bin/egret-wing.mjs`。命令输出 JSON。检查未就绪时退出码为 2，命令执行出错时为 1。CLI 支持对可信本地项目无人值守构建。
+使用本地安装的 `egret-wing`，或换成 `node /path/to/Wing/bin/egret-wing.mjs`。命令输出 JSON。检查未就绪时退出码为 2，命令执行出错时为 1。CLI 使用本地安装的版本对可信项目进行无人值守构建。热更新不升级 CLI。需要更新 IDE 任务所用的 CLI 时，请安装新版软件包或使用对应标签的源码。
 
 ```sh
 egret-wing mobile doctor android --format apk
