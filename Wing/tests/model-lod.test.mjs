@@ -169,7 +169,7 @@ test('the compiler skips unsupported materials, authored hierarchy, thin geometr
 
 // As in the slot tests, use a test-owned stage around the public SDK. The material,
 // textures, loaded hierarchy, clones, camera, level selection and draw list are real.
-async function stage(t, boot, bytes = source, overrides = {}) {
+async function stage(t, boot, bytes = source, overrides = {}, crypto = globalThis.crypto) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
   t.after(() => {
     if (descriptor) Object.defineProperty(globalThis, 'window', descriptor);
@@ -199,6 +199,7 @@ async function stage(t, boot, bytes = source, overrides = {}) {
   let calls = 0,
     loaded;
   const page = {
+    crypto,
     location: { search: '' },
     addEventListener() {},
     parent: { postMessage() {} },
@@ -280,6 +281,22 @@ test('a stage with an older engine can load the same boot data without the scree
   const { things, clear } = await stage(t, boot, source, { Lod3D: undefined });
   assert.ok(things.every(item => item.node.children[0] instanceof sdk.Mesh3D));
   await clear();
+});
+
+test('an offline stage without Web Crypto checks the same bytes before using a generated level', async t => {
+  const boot = await previewBoot(project(t), 'sky');
+  for (const valid of [true, false]) {
+    await t.test(valid ? 'valid level' : 'wrong digest', async child => {
+      const data = structuredClone(boot);
+      if (!valid) data.modelLevels[0][1].sha256 = '0'.repeat(64);
+      const { things, clear } = await stage(child, data, source, {}, {});
+      try {
+        assert.equal(things[0].node.children[0] instanceof sdk.Lod3D, valid);
+      } finally {
+        await clear();
+      }
+    });
+  }
 });
 
 test('a damaged index stream and a stale source stay single-level', async t => {
