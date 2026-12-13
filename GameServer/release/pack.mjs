@@ -11,7 +11,6 @@ import { canonicalTextBytes, fingerprintFile, ownerRelativePath } from '../../to
 import { createSourceKit } from './kit.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
-const engine = '7.2.4';
 const entries = ['index', 'native', 'scene', 'cloud', 'cloud-native'];
 const launcher = 'GameServer/release/launcher.mjs';
 const hash = (data, algorithm = 'sha256', format = 'hex') => createHash(algorithm).update(data).digest(format);
@@ -36,7 +35,11 @@ function checkRevision(version) {
     const versions = packages[0].split('\n').filter(line => /^version\s*=/.test(line));
     assert.deepEqual(versions, ['version = "' + version + '"'], name + ' version mismatch');
   }
-  return commit;
+  // The stock game and both client packages must resolve the same committed Egret release.
+  const engine = JSON.parse(blob('Wing/vendor/egret2d/package.json'));
+  assert.equal(engine.name, '@egret/2d', 'Wrong engine package');
+  assert.match(engine.version, /^7\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected a stable Egret 7 engine package');
+  return { sourceCommit: commit, engine: engine.version };
 }
 
 function inventory(dir) {
@@ -46,7 +49,7 @@ function inventory(dir) {
     .sort().map(path => fingerprintFile(dir, path));
 }
 
-function packRegistry(work, source, product, version, sourceCommit, registry, client) {
+function packRegistry(work, source, product, version, sourceCommit, registry, client, engine) {
   const stage = mkdtempSync(join(work, 'package-'));
   const name = (registry === 'npm' ? '@egret/egs' : '@cnedwin/egret-egs') + (client ? '-client' : '');
   const files = ['LICENSE', 'NOTICE', 'third-party', 'README.md', 'README.zh-CN.md'];
@@ -114,7 +117,7 @@ function packRegistry(work, source, product, version, sourceCommit, registry, cl
 export function packRelease({ version, out }) {
   const target = resolve(out);
   assert(!existsSync(target), 'Output directory already exists');
-  const sourceCommit = checkRevision(version);
+  const { sourceCommit, engine } = checkRevision(version);
   const work = realpathSync(mkdtempSync(join(tmpdir(), 'egs-pack-')));
   try {
     const product = join(work, 'release'), source = join(work, 'source');
@@ -127,7 +130,7 @@ export function packRelease({ version, out }) {
     const packages = [];
     for (const registry of ['npm', 'github']) {
       for (const client of [false, true]) {
-        packages.push(packRegistry(work, source, product, version, sourceCommit, registry, client));
+        packages.push(packRegistry(work, source, product, version, sourceCommit, registry, client, engine));
       }
     }
     const record = { schemaVersion: 1, version, sourceCommit, source: { file, bytes: kit.bytes, sha256: kit.sha256 }, packages };

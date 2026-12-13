@@ -9508,7 +9508,7 @@ import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/renderi
 import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import type { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
 import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-import type { PlanarReflectionPass3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
+import { type PlanarReflectionPass3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
 import { RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { CompressedFormat3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { PostProcessSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
@@ -9598,6 +9598,20 @@ export class WebGL2Renderer3D implements Renderer3D {
     prepareGeometries(geometries: readonly Geometry3D[], options?: WebGL2GeometryPreparationOptions): Promise<void>;
     /** The underlying context, for advanced interop. Restore any state you change. */
     get context(): WebGL2RenderingContext;
+    /**
+     * On-demand snapshot of this renderer's geometry buffer payloads in bytes. Static vertex attributes shared
+     * by identity count once. `sharedVertexBytes` is the extra storage avoided across bindings, excluded from
+     * `totalBytes`. Indices include wireframes. Excludes instance streams, textures and driver overhead.
+     * Collecting a snapshot walks the resident geometry cache.
+     */
+    get geometryMemory(): Readonly<{
+        vertexBuffers: number;
+        vertexBytes: number;
+        indexBuffers: number;
+        indexBytes: number;
+        sharedVertexBytes: number;
+        totalBytes: number;
+    }>;
     /** Actual scene rendering size; the stable presentation canvas can have different backing dimensions. */
     get renderSize(): Readonly<{
         width: number;
@@ -9790,6 +9804,7 @@ export const WORLD3D_LIMITS: Readonly<{
 export function cloneSubtree3D<T extends Object3D>(make: () => T): T;
 /** Queue work for when the subtree being cloned exists in full; outside a clone nothing is queued. */
 export function afterClone3D(run: (copies: ReadonlyMap<Object3D, Object3D>) => void): void;
+export let transformPending3D: (node: Object3D) => boolean;
 /** A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. */
 export class Object3D {
     #private;
@@ -10621,10 +10636,11 @@ export function createSprite3D(options?: SpriteMaterialOptions3D): Sprite3D;
 export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts' {
+import { type DetailTier3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/detail3D.d.ts';
 import { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
-import type { Object3D, Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { type Object3D, type Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
 import { RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 /** Output and inclusion settings shared by reflection draws and program preparation. */
 export interface PlanarReflectionPass3D {
@@ -10654,6 +10670,29 @@ export interface ReflectionRenderer3D {
     /** When present, shadows can be left out of the mirror image. */
     shadowsEnabled?: boolean;
 }
+/** Each portable session compares against its own last acknowledged draw. */
+export function reflectionRevision3D(mirror: PlanarReflection3D): number;
+/** A new draw can overwrite the target without resizing it or advancing its version. */
+export function invalidateReflection3D(target: RenderTarget3D): void;
+/** Internal cadence shared with the portable frame encoder. Never resize or replace the game's target. */
+export function reflectionInterval3D(mirror: PlanarReflection3D, tier: DetailTier3D): number;
+class ReflectionGuard3D {
+    readonly pass: PlanarReflectionPass3D;
+    readonly camera: Camera3D;
+    readonly scene: Scene3D;
+    readonly nodes: Object3D[];
+    readonly values: unknown[];
+    valid: boolean;
+    receiver: boolean;
+    checking: boolean;
+    at: number;
+    constructor(pass: PlanarReflectionPass3D, camera: Camera3D, scene: Scene3D, previous?: ReflectionGuard3D);
+    private check;
+    private color;
+    observe(node: Object3D): void;
+    stable(): boolean;
+}
+export function reflectionGuard3D(pass: PlanarReflectionPass3D, camera: Camera3D, scene: Scene3D, previous?: ReflectionGuard3D): ReflectionGuard3D;
 /**
  * A mirror camera and the target it draws into. Each frame, before the main
  * view, call `render` with the plane of the mirror; assign `texture` to a
@@ -10666,8 +10705,10 @@ export class PlanarReflection3D {
     get camera(): Camera3D;
     /** Moves the cutting plane back by this distance so geometry touching the mirror leaves no gap. */
     clipBias: number;
-    /** Draw the mirror image on every Nth call only; in between, the last image is kept. 1 draws every time. */
+    /** Set the draw interval explicitly to override adaptive reuse for stationary views. Setting 1 draws every time. */
     interval: number;
+    /** Set up reflection-only detail on actual draws. The returned cleanup runs synchronously, including on draw failure. */
+    prepareDraw: ((scene: Scene3D, camera: Camera3D) => void | (() => void)) | undefined;
     /** Only objects on these layers appear in the mirror image: leave small or distant things out to save time. */
     layerMask: number;
     /** false leaves shadows out of the mirror image, which saves the shadow passes for it. */
@@ -10795,6 +10836,40 @@ export function createWater3D(options?: WaterOptions3D): Water3D;
  * `material.shader.uniforms[0]`, the time in seconds, every frame.
  */
 export function createWaterMaterial3D(options?: WaterOptions3D): Material3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/detail3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { Object3D, Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export type DetailTier3D = 'low' | 'medium' | 'high';
+export function setDetailTier3D(owner: object, tier: DetailTier3D): void;
+export function detailTier3D(owner: object): DetailTier3D;
+export const reflectionObservers3D: WeakMap<object, {
+    observe(node: Object3D): void;
+}>;
+interface Subjects3D {
+    readonly taps: Set<Object3D>;
+    followed: Object3D | undefined;
+}
+export const detailSubjects3D: WeakMap<Scene3D, Subjects3D>;
+export function protectSize3D(near: WeakSet<object>, key: object, size: number): boolean;
+export function largeProjection3D(camera: Camera3D, sphere: Float32Array, near: WeakSet<object>, key: object, depth?: number): boolean;
+export interface DetailView3D {
+    readonly materials: WeakMap<Material3D, number>;
+    readonly cameras: WeakMap<Camera3D, WeakSet<object>>;
+    near: WeakSet<object>;
+    frame: number;
+    shadowDepth: number;
+}
+export function beginDetailView3D(list: object, camera: Camera3D): DetailView3D;
+export function detailShadowDepth3D(list: object): number;
+export function detailShadowTier3D(list: object): DetailTier3D;
+export function detailMaterial3D(material: Material3D, list?: object, mirrorList?: object): boolean;
+export function detailTexture3D(texture: Texture3D): boolean;
+export function detailMip3D(owner: object, width: number, height: number, maxMip: number): number;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
@@ -10986,6 +11061,17 @@ export interface Renderer3DInfo {
      * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
      */
     postSamples?: number;
+    /** Live logical byte counts for material 2D textures on this device. Uploads cover replacements only. */
+    textureResidency?: Readonly<{
+        residentBytes: number;
+        fullBytes: number;
+        pendingBytes: number;
+        peakBytes: number;
+        replacementUploadBytes: number;
+        replacements: number;
+        failures: number;
+        evictions: number;
+    }>;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {
@@ -11248,6 +11334,7 @@ export function cascadeSplits3D(near: number, far: number, count: number, lambda
  * tile draws is stamped with the list's build, as the list stamps what it draws.
  */
 export function planShadowAtlas3D(list: RenderList3D, atlasSize: number, enabled: boolean, camera?: Camera3D, slots?: Map<Light3D, number>): ShadowAtlasPlan3D;
+export function fitShadowAtlas3D(list: RenderList3D, atlasSize: number, enabled: boolean, camera: Camera3D | undefined, slots: Map<Light3D, number>, defaultTileLimit: number, protectedDepth?: number): ShadowAtlasPlan3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RenderList3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
@@ -11334,7 +11421,7 @@ export class RenderList3D {
     build(scene: Scene3D, camera: Camera3D, filter?: {
         readonly layerMask: number;
         readonly hidden: readonly Object3D[];
-    }): void;
+    }, collectShadows?: boolean): void;
     /**
      * Let go of what earlier builds held and this one does not: pooled records keep their objects, so a steady scene
      * allocates nothing, but no longer point at meshes, geometries and materials that may have left the scene.
@@ -11364,6 +11451,7 @@ export class RenderList3D {
      * cone that only grazes the frustum may count as meeting it, never the other way.
      */
     private coneMeetsView;
+    private prepareMesh;
     private addMesh;
     private push;
     /** Drop pooled references so retired scene content can be collected. */
@@ -11552,16 +11640,20 @@ export interface LoadOptions3D {
     readonly signal?: AbortSignal;
     /** Upper bound for one downloaded file, in bytes. Defaults to 256 MiB. */
     readonly maxBytes?: number;
+    /** Budget the start of parsing and image decodes through a region stream. */
+    readonly schedule?: RegionLoad3D['schedule'];
 }
 /** Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. */
 export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
     readonly transcodeKtx2?: Ktx2Options3D['transcode'];
+    readonly maxKtx2Edge?: number;
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
-export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'decodeMeshopt' | 'decodeDraco'> {
-    /** A region context budgets the start of glTF parsing and ordinary ImageBitmap decodes. Extension work may run inline. */
-    readonly schedule?: RegionLoad3D['schedule'];
+export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco'> {
+    /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
+    readonly bytes?: Uint8Array;
 }
+export function fetchBytes(url: string, options: LoadOptions3D): Promise<Uint8Array>;
 /**
  * Load an image or KTX2 file as a texture. `flipY` defaults to true so V = 0 is the bottom
  * row, matching the built-in primitives.
@@ -11579,6 +11671,10 @@ export interface StreamRegion3D {
     readonly x: number;
     readonly z: number;
     readonly radius?: number;
+    /** Upper bound for the owned result, required when maxBytes is set. Stable for a given id. */
+    readonly bytes?: number;
+    /** Total during a load, including the result and temporary work. Defaults to bytes. Cover retries and fallback. */
+    readonly peakBytes?: number;
 }
 export interface StreamFocus3D {
     readonly x: number;
@@ -11603,6 +11699,10 @@ export interface RegionStreamOptions3D<T> {
     readonly radius?: number;
     readonly aheadSeconds?: number;
     readonly maxRegions?: number;
+    /** Cap the sum of resident and in-flight estimates. Omit to disable byte accounting. */
+    readonly maxBytes?: number;
+    /** Extra distance for keeping loading or ready regions. Nearer demand always wins. */
+    readonly retainDistance?: number;
     readonly concurrency?: number;
     /** Number of additional loads after rejection, one attempt per pump at most. */
     readonly retries?: number;
@@ -11636,7 +11736,14 @@ export interface RegionStream3D<T> {
     dispose(): void;
 }
 /** Prioritize occupied regions, then prefetch along velocity. Only the current request may publish. */
-export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T>;
+export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T> & {
+    /** Estimated bytes and lifetime high-water mark. All zero when maxBytes is omitted. */
+    readonly memory: {
+        readonly residentBytes: number;
+        readonly loadingBytes: number;
+        readonly peakBytes: number;
+    };
+};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts' {
 import { AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
@@ -11666,6 +11773,8 @@ export interface GltfLoadOptions3D {
     readonly loadBuffer?: (uri: string) => Promise<Uint8Array>;
     /** Transcode KTX2 payloads the built-in reader cannot use directly (Basis Universal, supercompressed). */
     readonly transcodeKtx2?: Ktx2Options3D['transcode'];
+    /** Select a stored mip for each KTX2 image before built-in decompression. */
+    readonly maxKtx2Edge?: number;
     /**
      * Decode one EXT_meshopt_compression buffer view into `count * stride`
      * bytes, with the view's filter already applied.
@@ -11864,6 +11973,8 @@ export interface Ktx2Info3D {
     readonly levels: readonly Uint8Array[];
     /** The complete file, for transcoders that parse the container themselves. */
     readonly file: Uint8Array;
+    /** First requested mip in the original file, when an edge budget is supplied. */
+    readonly firstLevel?: number;
 }
 /** A transcoded KTX2 texture: its pixels and color space. */
 export interface Ktx2Result3D {
@@ -11872,6 +11983,8 @@ export interface Ktx2Result3D {
 }
 /** How a KTX2 file is transcoded for the GPU in use. */
 export interface Ktx2Options3D {
+    /** Largest allowed edge in pixels. Use the largest stored mip that fits, or fail with WORLD3D_BUDGET. */
+    readonly maxEdge?: number;
     /** Convert supercompressed or unknown-format payloads, overriding built-in decompression when provided. */
     readonly transcode?: (info: Ktx2Info3D) => Promise<Ktx2Result3D> | Ktx2Result3D;
 }
@@ -11890,7 +12003,7 @@ export function parseKtx23D(bytes: Uint8Array, options?: Ktx2Options3D): Promise
  * zlib supercompression. Basis Universal cube maps are refused, as no transcoder is given faces to transcode. Each
  * level holds the six faces in turn; RGBA8 faces keep their largest level, and `CubeTexture3D` makes their mipmaps.
  */
-export function parseKtx2Cube3D(bytes: Uint8Array): Promise<Ktx2CubeResult3D>;
+export function parseKtx2Cube3D(bytes: Uint8Array, options?: Pick<Ktx2Options3D, 'maxEdge'>): Promise<Ktx2CubeResult3D>;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/assets3D.d.ts' {
 import type { AssetManager, AssetType } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -11920,6 +12033,7 @@ export interface World3DAssetOptions {
     readonly texture?: TextureOptions3D;
     /** Sampling options applied to every cube texture. */
     readonly cubeTexture?: TextureOptions3D;
+    readonly maxKtx2Edge?: number;
     readonly transcodeKtx2?: TextureLoadOptions3D['transcodeKtx2'];
     readonly decodeMeshopt?: GltfUrlLoadOptions3D['decodeMeshopt'];
     readonly decodeDraco?: GltfUrlLoadOptions3D['decodeDraco'];
@@ -12385,6 +12499,7 @@ declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/probe3D
 import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
 import { CubeTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { Renderer3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
+export const suspendProbePost3D: WeakMap<Renderer3D, () => () => void>;
 /** How a cube is captured around a point: its size, near and far planes, and layers. */
 export interface CubeCaptureOptions3D {
     /** Edge of each face in texels. */
@@ -13545,6 +13660,11 @@ import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rende
 import type { AnimationMixer3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
 import type { Renderer3D, ToneMapping3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
 import { World3DView } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/World3DView.d.ts';
+import { setDetailTier3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/detail3D.d.ts';
+import { createAdaptiveQuality3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/adaptiveQuality3D.d.ts';
+export { createAdaptiveQuality3D, setDetailTier3D };
+export { detailMaterial3D, detailMip3D, detailTexture3D, detailShadowTier3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/detail3D.d.ts';
+export { reflectionInterval3D, reflectionRevision3D, reflectionGuard3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
 import type { World3DViewTiming } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/World3DView.d.ts';
 import type { World3DLoopTiming } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/host3D.d.ts';
 import type { OrbitControls3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/OrbitControls3D.d.ts';
@@ -13582,7 +13702,7 @@ export interface World3DDeviceHints {
     readonly stored?: string | null;
     /** True when the main pointer is a finger. */
     readonly coarsePointer?: boolean;
-    /** The shorter side of the window, in CSS pixels. */
+    /** Accepted for source compatibility. The shorter side of a window no longer selects a tier. */
     readonly shortSide?: number;
     /** `navigator.deviceMemory`, in gigabytes, where the browser reports it. */
     readonly deviceMemory?: number;
@@ -13591,7 +13711,7 @@ export interface World3DDeviceHints {
 }
 /**
  * The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software
- * rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise.
+ * rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise.
  */
 export function pickWorld3DQuality(hints?: World3DDeviceHints): World3DQuality;
 /**
@@ -13635,7 +13755,7 @@ export function createDynamicResolution3D(options?: DynamicResolutionOptions3D):
 export interface World3DAppOptions {
     /** `webgl2` or `webgpu`. Defaults to what the address asks (`backend=`), else WebGL2. */
     readonly backend?: World3DBackend;
-    /** A fixed quality, or `auto` (the default) for `pickWorld3DQuality`. */
+    /** A fixed quality, or `auto` (the default) to start with `pickWorld3DQuality` and adapt to sustained load. */
     readonly quality?: World3DQuality | 'auto';
     /** A quality the player chose before; used by `auto` after the address. */
     readonly storedQuality?: string | null;
@@ -13689,10 +13809,22 @@ export interface World3DApp extends Disposable {
     readonly quality: World3DQuality;
     /** The share of the quality's pixel ratio drawn at, 1 without dynamic resolution. */
     readonly resolutionScale: number;
+    /** Automatic policy's last full foreground window, in milliseconds. Absent while fixed or warming up. */
+    readonly qualityStats?: Readonly<{
+        reason: string;
+        effects: World3DQuality;
+        frameMs: number;
+        updateMs: number;
+        submitMs: number;
+        gpuMs: number | null;
+        outcome: 'testing' | 'kept' | 'reverted' | null;
+        beforeMs: number | null;
+        afterMs: number | null;
+    }> | undefined;
     /** The view showing now, if any. */
     readonly view: World3DView | undefined;
     /**
-     * Applies another quality's shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
+     * Locks the selected quality and applies its shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
      * antialiasing and the atlas size stay.
      */
     setQuality(quality: World3DQuality): void;
@@ -13707,6 +13839,32 @@ export interface World3DApp extends Disposable {
  * Call `show(scene, camera)` to draw. `dispose()` ends the loop, the view, the renderer and the Engine.
  */
 export function createWorld3DApp(canvas: HTMLCanvasElement | OffscreenCanvas, options?: World3DAppOptions): Promise<World3DApp>;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/adaptiveQuality3D.d.ts' {
+import type { World3DQuality } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/app3D.d.ts';
+type Profile = 'desktop' | 'mobile' | 'android' | 'ios';
+export function createAdaptiveQuality3D(profile: Profile, initial?: World3DQuality, ceiling?: World3DQuality): {
+    readonly level: "high" | "low" | "medium";
+    readonly scale: number;
+    readonly effects: World3DQuality;
+    readonly stats: {
+        reason: string;
+        effects: World3DQuality;
+        frameMs: number;
+        updateMs: number;
+        submitMs: number;
+        gpuMs: number | null;
+        outcome: "kept" | "reverted" | "testing" | null;
+        beforeMs: number | null;
+        afterMs: number | null;
+    } | undefined;
+    readonly reason: string;
+    readonly needsGpuSample: boolean;
+    setNativeConditions: (rate: number, pressure: number) => void;
+    update: (seconds: number, updateMs?: number, submitMs?: number, gpuMs?: number, postBound?: boolean) => World3DQuality;
+    reset: () => void;
+};
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/markers3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
@@ -14101,6 +14259,12 @@ export interface FrameSample3D {
     readonly decodeMs?: number;
     readonly uploadMs?: number;
     readonly heapBytes?: number;
+    /** Sampled geometry allocation and bytes avoided through sharing, distinct from JS heap. */
+    readonly geometryBytes?: number;
+    readonly sharedVertexBytes?: number;
+    /** Report both estimates in the same sample to measure combined region pressure. */
+    readonly regionResidentBytes?: number;
+    readonly regionLoadingBytes?: number;
     readonly resources?: number;
     readonly cacheHits?: number;
     readonly cacheMisses?: number;
@@ -14123,6 +14287,8 @@ export interface FrameBudget3D {
     readonly p99Ms?: number;
     readonly maxMs?: number;
     readonly consecutiveSlow?: number;
+    readonly peakGeometryBytes?: number;
+    readonly peakRegionBytes?: number;
 }
 export interface FrameRecord3D extends FrameSample3D {
     readonly sequence: number;
@@ -14142,6 +14308,8 @@ export interface FrameReport3D {
     readonly p99Ms: number | null;
     readonly maxMs: number | null;
     readonly slowMs: number;
+    readonly peakGeometryBytes?: number | null;
+    readonly peakRegionBytes?: number | null;
     readonly exceeded: readonly (keyof FrameBudget3D)[];
     readonly pass: boolean;
 }
@@ -15091,7 +15259,7 @@ export function createGridHelper3D(size?: number, divisions?: number, color?: Co
 export function createAxesHelper3D(length?: number): Mesh3D;
 /**
  * Shows exactly one child depending on the distance to the camera. Levels are
- * kept sorted by distance; the render list calls select() once per frame.
+ * kept sorted by distance. An automatic render may shift the thresholds for its current detail tier.
  * Levels added with addScreenLevel() are chosen instead by the share of the
  * view's height the group covers, which follows the camera's field of view and
  * zoom as well as its distance.
@@ -15145,6 +15313,9 @@ export class Lod3D extends Object3D {
     select(x: number, y: number, z: number, camera?: Camera3D): void;
     clone(): this;
 }
+/** A secondary view chooses without the band and never writes the level, visibility or scale. */
+export function chooseLod3D(lod: Lod3D, x: number, y: number, z: number, camera: Camera3D | undefined, scale: number, show: boolean, near?: WeakSet<object>): number;
+export const terrainLodHooks3D: WeakMap<Mesh3D, (camera: Camera3D, scale?: number, show?: boolean, near?: WeakSet<object>) => Geometry3D>;
 /** A screen layer to make: its order and opacity, whether it updates itself, and which way its rows run. */
 export interface ScreenLayerOptions3D {
     /** 'overlay' draws after the scene with blending; 'underlay' draws first and is covered by it. */

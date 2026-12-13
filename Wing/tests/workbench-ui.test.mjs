@@ -483,13 +483,19 @@ test('a build shows its pictures as they are taken, and plays the version being 
 });
 
 test('a project is deleted only after asking, and comes back from the recycle bin', { skip }, async t => {
-  const { page } = await openWing(t, { templates: ['five-lanterns'], games: [] });
+  // The editor switches stages on fork and delete. Start the real game once, from the restored copy.
+  const { page, home, resumeStage } = await openWing(t, { templates: ['five-lanterns'], games: [], deferStage: true });
   const hub = page.getByTestId('project-hub');
   await hub.waitFor();
   await page.getByTestId('btn-fork-five-lanterns').click();
   await hub.waitFor({ state: 'detached' });
   const id = await page.getByTestId('project-select').inputValue();
   assert.notEqual(id, 'five-lanterns');
+  const project = path.join(home, 'projects', id);
+  const contents = dir =>
+    ['wing.project.json', 'src/main.ts', 'tables.json'].map(file => fs.readFileSync(path.join(dir, file)));
+  const original = contents(project);
+  assert.equal(JSON.parse(original[0]).id, id);
 
   await page.getByTestId('open-project-hub').click();
   const card = page.getByTestId(`user-proj-card-${id}`);
@@ -502,15 +508,38 @@ test('a project is deleted only after asking, and comes back from the recycle bi
   await page.keyboard.press('Escape');
   await confirm.waitFor({ state: 'detached' });
   assert.equal(await card.count(), 1);
+  assert.deepEqual(contents(project), original);
 
   await page.getByTestId(`btn-delete-proj-${id}`).click();
   await page.getByTestId('confirm-ok').click();
   await card.waitFor({ state: 'detached' });
+  assert.equal(fs.existsSync(project), false);
+  const trash = path.join(home, 'trash');
+  const entries = fs.readdirSync(trash);
+  assert.equal(entries.length, 1);
+  const entry = path.join(trash, entries[0]);
+  assert.deepEqual(contents(path.join(entry, 'project')), original);
   const bin = page.getByTestId('hub-trash');
   await bin.locator('summary').click();
   await page.getByTestId(`trash-restore-${id}`).click();
   await card.waitFor();
   assert.equal(await page.getByTestId('hub-trash').count(), 0);
+  assert.equal(fs.existsSync(entry), false);
+  assert.deepEqual(contents(project), original);
+
+  await resumeStage();
+  await card.getByRole('button', { name: '打开', exact: true }).click();
+  await hub.waitFor({ state: 'detached' });
+  const game = await page.getByTestId('main-stage-iframe').elementHandle();
+  const frame = await game.contentFrame();
+  await frame.waitForFunction(
+    id =>
+      new URLSearchParams(location.search).get('project') === id &&
+      window.__wingController?.runtime.latestState?.scene === 'title',
+    id
+  );
+  await frame.locator('body').press('Enter');
+  await frame.waitForFunction(() => window.__wingController.runtime.latestState?.scene === 'battle');
 });
 
 test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {

@@ -8,7 +8,7 @@
 
 从 [0.4.2 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2)选择一套安装方式。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
-- **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.4.2.tgz` 和 `egret-egs-client-0.4.2.tgz` 的路径替换下方安装命令里的两个包名。客户端从 npm 获取引擎 7.2.4。若需要直接用源码构建，可将 `egret-egs-0.4.2-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
+- **发行归档。** 将七个附件下载到空目录，核对 `egs-release.json` 的本地 SHA-256 与 GitHub 记录，并对照标签确认 `sourceCommit`。运行 `shasum -a 256 -c SHA256SUMS`。在新工程中用 `egret-egs-0.4.2.tgz` 和 `egret-egs-client-0.4.2.tgz` 的路径替换下方安装命令里的两个包名。已发布的 EGS 0.4.2 客户端从 npm 获取引擎 7.2.4。其他构建请查看客户端 `package.json` 中的 `dependencies["@egret/engine"]`。若需要直接用源码构建，可将 `egret-egs-0.4.2-source.tar.gz` 解压到空目录，按下文的 Cargo 步骤编译。
 - **npm。** 两个包都可用后，在空目录中执行以下命令。预期版本为 0.4.2，团队获胜两局，导出值为函数。
 - **GitHub Packages。** 使用有权读取包的账户，只将 `@cnedwin` 映射到 `https://npm.pkg.github.com`。改用 `@cnedwin/egret-egs@0.4.2` 和 `@cnedwin/egret-egs-client@0.4.2`，同步调整导入路径。凭据放在工程外。
 
