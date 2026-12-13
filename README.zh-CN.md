@@ -7,22 +7,25 @@
   <a href="Wing/public/brand/png/egret7-horizontal-zh-reverse.png#gh-dark-mode-only"><img src="Wing/public/brand/png/egret7-horizontal-zh-reverse.png" width="420" alt="白鹭引擎 7"></a>
 </p>
 
-**白鹭是用 TypeScript 开发 2D 和 3D 游戏的开源引擎。** 通过 WebGPU 或 WebGL2，你可以在浏览器里把骨骼动画、可交互的 2D 界面和实时 3D 场景组合在一起。可以从 Wing 里能直接玩的模板开始，也可以自己写代码。
+**白鹭引擎 7 是一款用 TypeScript 开发 2D 和 3D 游戏的开源引擎。** 你可以把骨骼动画、可交互的 2D 界面和实时 3D 世界放进同一场景，通过 WebGPU 或 WebGL2 在浏览器中运行。从 Wing 的可玩模板起步，也可以把引擎接入自己的工程。
 
-**[在线试玩](https://cnedwin.github.io/PortedGamesEgret/)** · [游戏源码](https://github.com/cnedwin/PortedGamesEgret) · [快速上手](#快速上手) · [原生打包](#白鹭原生打包方案-rsdk) · [文档](DOCUMENTATION.zh-CN.md) · [版本下载](#发行版本与更新记录) · [官网](https://www.egret.com/)
+**[在线试玩](https://cnedwin.github.io/PortedGamesEgret/)** · [快速上手](#快速上手) · [移动打包](#移动应用打包) · [文档](DOCUMENTATION.zh-CN.md) · [版本下载](#发行版本与更新记录) · [官网](https://www.egret.com/)
+
+试着在[河畔村落](https://cnedwin.github.io/PortedGamesEgret/templates/management-game/)建起第一栋房子，或进入 3D 动作角色扮演游戏[《山海·夺天》](https://cnedwin.github.io/PortedGamesEgret/Shanhai/)。[游戏案例库](https://github.com/cnedwin/PortedGamesEgret)提供源码，并标明各游戏使用的引擎版本。
 
 ## 快速上手
 
 ### 用 Egret Wing 试玩并改造模板
 
-[下载 Windows x64 安装包](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/EgretWing-Setup-1.0.6-x64.exe)。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/SHA256SUMS.txt)。使用 npm 安装时，请用 Node.js 26.7.0 在空目录中运行以下命令，再打开 Wing 输出的本地地址。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/EgretWing-Setup-1.0.6-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.0.6/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
 npm install --ignore-scripts @egret/wing
 npx --no-install egret-wing --no-open
 ```
 
-从 12 款游戏里选一款，先玩一局。打开「对话 → 玩法基因」，选择「在副本试做」，让已配置的编码助手改一条规则。来回切换原版与副本，看看哪一版更好玩。[Wing 使用指南](Wing/README.zh-CN.md) · [玩法基因](Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [安装与 MCP 配置](Wing/npm/README.zh-CN.md)
+12 款内置游戏都可以离线试玩。需要助手改游戏时再配置编码 Agent。打开「对话 → 玩法基因」，选择「在副本试做」，让已配置的编码助手改一条规则。来回切换原版与副本，看看哪一版更好玩。[Wing 使用指南](Wing/README.zh-CN.md) · [玩法基因](Wing/docs/GAMEPLAY-GENES.zh-CN.md) · [安装与 MCP 配置](Wing/npm/README.zh-CN.md)
 
 ### 从代码开始
 
@@ -43,12 +46,21 @@ npm start
 | --- | --- |
 | 制作 2D 游戏 | [`play`](knowledge-base/Cns/docs/play.md) 负责创建画布和游戏循环。打开[示例](examples/README.zh-CN.md)，试试输入、碰撞和音效。 |
 | 组合 3D 场景和界面 | 用 [`play3d`](knowledge-base/Cns/docs/play3d.md) 搭建可操作的场景，再用 [World3D](knowledge-base/Cns/docs/world3d.md) 加载 glTF 模型、设置灯光和阴影。 |
+| 调整 3D 模型 | 在 [Wing 中预览和精修模型](Wing/README.zh-CN.md#制作和检查-3d-模型)。符合条件的静态 GLB 文件可[生成远景层级](knowledge-base/Cns/docs/world3d-offline-lod.md)。 |
 | 与 AI 编码助手协作 | 让助手先读 [llms.txt](llms.txt) 和[首次交互指南](guide/cards/game/first-playable-world.txt)，再演示玩家操作后场景发生了什么变化。 |
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
-| 将 Wing 游戏打包为离线应用 | [导出 Android、iOS 或 HarmonyOS 工程](knowledge-base/Cns/docs/wing-mobile-builds.md)，在本机构建和签名。游戏在系统网页容器中运行，外部网络请求已禁用。 |
-| 打包原生手机应用 | 用 [Egret Runtime SDK](#白鹭原生打包方案-rsdk) 构建 Android、iOS 或 HarmonyOS 应用。 |
-| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 |
+| 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
+| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 |
+
+## 移动应用打包
+
+| 游戏需求 | 推荐路径 |
+| --- | --- |
+| 游戏来自 Wing，依赖浏览器接口，可以离线运行 | 在「发布」面板[导出开发工具工程](knowledge-base/Cns/docs/wing-mobile-builds.md)。Android 使用 WebView，iOS 使用 WKWebView，HarmonyOS 使用 ArkWeb。应用会阻止外部网络请求。 |
+| 游戏需要原生渲染 | 使用 [RSDK](#白鹭原生打包方案-rsdk) 和可移植游戏入口，逐个平台核对需要的渲染效果与宿主接口。 |
+
+浏览器可以直接导出工程 ZIP，无需签名凭据。桌面版 Wing 会在构建前检查本机工具与签名材料。要在 Android Studio、Xcode 或 DevEco Studio 中同步游戏内容，可调用 [`egret-wing mobile sync`](knowledge-base/Cns/docs/wing-mobile-builds.md#从开发工具调用-wing)。
 
 ## 白鹭原生打包方案 RSDK
 

@@ -2,6 +2,26 @@
 
 English | [简体中文](../../Cns/docs/core-progress.md)
 
+## Current versions and open checks
+
+| Guide | Where to start |
+| --- | --- |
+| [Egret Engine 7.2.5](release-archives.md) | Start with the editable browser example. World3D can adjust detail as rendering load changes. |
+| [Egret Wing 1.0.6](wing-mobile-builds.md) | All 12 templates use Engine 7.2.5. Export an offline project for Android, iOS or HarmonyOS. The game runs in the system web view. |
+| [RSDK 1.0.8](rsdk-developer-preview.md) | Use a portable game entry with the native build kits. Compatible Android and iOS players adjust quality to the target frame rate and thermal state. |
+| [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Run a multiplayer session, reconnect a player and check room capacity. |
+| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.md) | Inspect a supported Egret 5 Web 2D project and compare the migrated game with the original. |
+
+When selecting target devices, check the limits of the available evidence.
+
+- [Shared game entry #640](https://github.com/cnedwin/Egret_rebuild/issues/640). The [entry and capability checks](rsdk-shared-game-entry.md) are implemented. [Fold7 runs](rsdk-native-adaptive-rendering.md) cover selected routes in three games. Other game and host combinations still need physical tests, including on iOS and HarmonyOS.
+- [Native instancing #641](https://github.com/cnedwin/Egret_rebuild/issues/641). [#669](https://github.com/cnedwin/Egret_rebuild/pull/669) added persistent instance buffers on GLES3 and Metal. The [remaining checks](rsdk-native-instancing.md) need matching scenes and inputs on physical devices to compare pixels, draw calls, transfers, timing and memory.
+- [Mixed scenes #92](https://github.com/cnedwin/Egret_rebuild/issues/92). [#664](https://github.com/cnedwin/Egret_rebuild/pull/664) verified graphics recovery for 20 Spine characters and 200 sequences on Windows Edge. The full mixed scene still needs lifecycle, frame-time and input-response checks on the required devices.
+
+## Historical review of November 30, 2026
+
+The sections below preserve the results, limitations and plans recorded at that time. References to current or open work in those sections use the November baseline.
+
 Implementation status reviewed on November 30, 2026 against main [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3). The implementation review preceded the same-day [7.0.4 GitHub release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4); registry availability is independent. This page covers the public engine, developer tools and host runtimes. Release files, package versions and installation instructions are maintained in the [release guide](release-archives.md).
 
 ## What a team can ship
@@ -172,7 +192,7 @@ The [Android report](android-device-validation.md) records finite WebGPU/WebGL2 
 
 For X-MTouch/2, Fold7 completed 100 scene lifecycles per backend. Earlier runs supplied ten actual losses per backend. Follow-up images matched after losing each canvas separately. The WebGL2 30-minute run completed cleanup. The historical WebGPU run retained an outer cleanup exception. Frame and input budgets, iPhone/IME/accessibility coverage, and independent authorized Spine assets remain separate. [Mixed-scene results](m4-core-acceptance-plan.md#fold7-scene-lifecycle-and-restored-images-22-november-2026)
 
-M0's [independent newcomer rehearsal #52](https://github.com/cnedwin/Egret_rebuild/issues/52) and [remaining scenario/rights/device qualification #54](https://github.com/cnedwin/Egret_rebuild/issues/54) also remain open. They block their stated claims, not unrelated implementation.
+M0 listed the [newcomer rehearsal #52](https://github.com/cnedwin/Egret_rebuild/issues/52) and [scenario, rights and device checks #54](https://github.com/cnedwin/Egret_rebuild/issues/54) as open on November 30. Each affected only its own acceptance criteria. Issue #52 has since closed. The record covers a technical rehearsal and a [merged documentation fix](https://github.com/cnedwin/Egret_rebuild/pull/76). Verifying first-time onboarding still requires a separate report from an independent contributor. See the [first-contribution guide](getting-started.md#rehearse-the-first-contribution).
 
 ## Next development phase
 
