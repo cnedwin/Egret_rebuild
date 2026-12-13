@@ -125,6 +125,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const composableTiledLights=composableWorld3D && composableVersion>=10;
   const composableLargeInstances=composableWorld3D&&composableVersion>=12;
   const composableHdrInstances=composableLargeInstances;
+  const adaptiveSamplers=composableWorld3D && typeof native.worldAdaptiveSamplerVersion==='function' &&
+    native.worldAdaptiveSamplerVersion()===1;
   const segmentVersion=typeof native.worldSegmentedGeometryVersion==='function'?native.worldSegmentedGeometryVersion():0;
   const segmentedGeometry=composableWorld3D&&Number.isInteger(segmentVersion)&&segmentVersion>=1;
   const composableSsao=composablePost && composableVersion>=11;
@@ -161,7 +163,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(dynamicViewport && {viewport:viewportService})
     }));
   },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
-    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,sharedGameCapabilities});
+    transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,adaptiveSamplers,sharedGameCapabilities});
   let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 
   function retire() {

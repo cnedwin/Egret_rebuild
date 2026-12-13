@@ -34,6 +34,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
   const bindings = new Map();
   const worldBindings = new Map();
   const worldDataBindings = new Map();
+  let mipEdges;
   const slots = new Map(),sources=new Set();
   let total = 0;
   for (const page of snapshot) {
@@ -50,14 +51,20 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
     sources.add(page.source);
     slots.set(page.slot,page);
     if(page.compression===undefined)bindings.set(page.source,page.slot);
+    // Only ordinary World3D pages have a guaranteed generated chain. Page dimensions,
+    // not mutable properties on an opaque texture source, govern its minimum precision.
+    if ((worldColor || worldData) && !page.compression && page.width>=512 && page.height>=512) {
+      mipEdges ??= new Map();
+      mipEdges.set(page.source,Math.min(page.width,page.height));
+    }
     if (worldColor) worldBindings.set(page.source,page.slot);
     if (worldData) worldDataBindings.set(page.source,page.slot);
   }
-  return {bindings,worldBindings,worldDataBindings,slots,snapshot};
+  return {bindings,worldBindings,worldDataBindings,slots,snapshot,mipEdges};
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
@@ -88,6 +95,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const thinTransmissionAdmitted=composableAdmitted&&composableThinTransmission===true;
   const sceneScaleAdmitted=composablePostAdmitted&&composableSceneScale===true;
   const samplersAdmitted = composableAdmitted && composableSamplers === true;
+  const adaptiveSampling = samplersAdmitted && adaptiveSamplers === true;
   const advancedTransparencyAdmitted = composableAdmitted && composableAdvancedTransparency === true;
   const composableGlslHooksAdmitted=composableAdmitted&&composableGlslHooks===true;
   const metalHooksAdmitted=composableAdmitted&&composableMetalHooks===true;
@@ -182,7 +190,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
   let worldTiming;
   function sampleWorld(world, elapsedMs) {
-    if (world.composablePost !== true && world.composableShadows !== true) return undefined;
+    if (world.composableWorld3D !== true) return undefined;
     const apple = platform === 'iOS';
     if (bridge.diagnostics || (!apple && platform !== 'Android')) return undefined;
     // Android passes foreground milliseconds. Metal provides its monotonic clock on the bridge.
@@ -192,7 +200,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       try { now = bridge.now?.(); } catch { return undefined; }
     }
     if (!Number.isFinite(now) || now < 0) return undefined;
-    worldTiming ??= {profile:apple ? 'ios' : 'android'};
+    worldTiming ??= {profile:apple ? 'ios' : 'android',adaptiveSamplers:adaptiveSampling};
+    worldTiming.mipEdges = adaptiveSampling ? atlas.mipEdges : undefined;
     worldTiming.ms = now;
     return worldTiming;
   }
@@ -526,7 +535,17 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
                 throw Error(platform+' World3D composable reflection shadow packet is not enabled');
             }else if(order===5 && (!composablePbrMapsAdmitted || world.composablePbrMaps!==true))throw Error(platform+' World3D composable PBR maps packet is not enabled');
             else if(order===6){if(!composablePostAdmitted||world.composablePost!==true||n!==48)throw Error(platform+' World3D composable post packet is not enabled');postSeen=true;}
-            else if(order===7 && (!samplersAdmitted || world.composableSamplers!==true))throw Error(platform+' World3D composable sampler packet is not enabled');
+            else if(order===7) {
+              const custom=world.composableSamplers===true;
+              if(!samplersAdmitted || (!custom && !adaptiveSampling))throw Error(platform+' World3D composable sampler packet is not enabled');
+              // A default-only game may carry a host-selected mip floor, never custom addressing or filters.
+              if(n<20 || n!==8+12*view.getUint32(cursor+4,true) || n>8+12*1024)invalid();
+              for(let r=cursor+16;r<cursor+n;r+=12) {
+                const code=view.getUint32(r,true),mip=code>>>11;
+                if(mip && (!adaptiveSampling || mip>2 || (code&0x7f0)!==0))invalid();
+                if(!custom && (!mip || (code&0x7ff)!==0))invalid();
+              }
+            }
             else if(order===8||order===9){
               const metal=world.composableMetalHooks===true;
               if(metal? !metalHooksAdmitted : !composableGlslHooksAdmitted||world.composableGlslHooks!==true)throw Error(platform+' World3D composable '+(metal?'Metal':'GLSL')+' hooks packet is not enabled');

@@ -90,7 +90,7 @@ export function createAxesHelper3D(length = 1): Mesh3D {
 
 /**
  * Shows exactly one child depending on the distance to the camera. Levels are
- * kept sorted by distance; the render list calls select() once per frame.
+ * kept sorted by distance. An automatic render may shift the thresholds for its current detail tier.
  * Levels added with addScreenLevel() are chosen instead by the share of the
  * view's height the group covers, which follows the camera's field of view and
  * zoom as well as its distance.
@@ -173,42 +173,14 @@ export class Lod3D extends Object3D {
    * without levels. Screen levels need the `camera` whose projection the view uses.
    */
   levelFor(x: number, y: number, z: number, camera?: Camera3D): number {
-    return this.#choose(x, y, z, camera, -1);
+    return chooseLod3D(this, x, y, z, camera, 1, false);
   }
   /**
    * Pick the level for a camera at world position (x, y, z): show it, hide the others and set `currentLevel`. Near a
    * threshold the band of `hysteresis` keeps the level shown last.
    */
   select(x: number, y: number, z: number, camera?: Camera3D): void {
-    const levels = this.#levels,
-      chosen = this.#choose(x, y, z, camera, this.currentLevel);
-    if (chosen < 0) return;
-    for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === chosen;
-    this.currentLevel = chosen;
-  }
-  /**
-   * The last level whose threshold the camera has passed. Thresholds that the level `from` lies beyond move back by
-   * half the band, and the others move on by half the band.
-   */
-  #choose(x: number, y: number, z: number, camera: Camera3D | undefined, from: number): number {
-    const levels = this.#levels;
-    if (levels.length === 0) return -1;
-    const screen = levels[0]!.screenSize !== undefined;
-    const band = this.hysteresis ?? (screen ? 0.1 : 0),
-      half = from >= 0 && from < levels.length && band > 0 ? Math.min(band, 1) / 2 : 0;
-    let chosen = 0;
-    if (screen) {
-      if (camera === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
-      const size = this.screenSizeFor(x, y, z, camera);
-      for (let i = 1; i < levels.length; i++)
-        if (size <= levels[i]!.screenSize! * (i <= from ? 1 + half : 1 - half)) chosen = i;
-      return chosen;
-    }
-    const m = this.matrixWorld,
-      distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
-    for (let i = 1; i < levels.length; i++)
-      if (distance >= levels[i]!.distance * (i <= from ? 1 - half : 1 + half)) chosen = i;
-    return chosen;
+    chooseLod3D(this, x, y, z, camera, 1, true);
   }
   /** The smallest sphere about the group's origin that holds the meshes of the first level. */
   #measuredRadius(): number {
@@ -238,6 +210,57 @@ export class Lod3D extends Object3D {
     });
   }
 }
+
+// Only remember a shifted choice. A different renderer or a manual selection must never
+// keep a stale level just because the camera falls inside the new threshold's band.
+const shownScale3D = new WeakMap<Lod3D, number>();
+
+/** A secondary view chooses without the band and never writes the level, visibility or scale. */
+export function chooseLod3D(
+  lod: Lod3D,
+  x: number,
+  y: number,
+  z: number,
+  camera: Camera3D | undefined,
+  scale: number,
+  show: boolean
+): number {
+  const levels = lod.levels;
+  if (levels.length === 0) return -1;
+  const screen = levels[0]!.screenSize !== undefined;
+  const previous = show ? (shownScale3D.get(lod) ?? 1) : 1;
+  const from = show && previous === scale ? lod.currentLevel : -1;
+  const band = lod.hysteresis ?? (screen ? 0.1 : 0),
+    half = from >= 0 && from < levels.length && band > 0 ? Math.min(band, 1) / 2 : 0;
+  // Cross the next threshold earlier, without skipping a level or rewriting authored values.
+  let chosen = 0;
+  if (screen) {
+    if (camera === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
+    const size = lod.screenSizeFor(x, y, z, camera) / scale;
+    for (let i = 1; i < levels.length; i++)
+      if (size <= levels[i]!.screenSize! * (i <= from ? 1 + half : 1 - half)) chosen = i;
+  } else {
+    const m = lod.matrixWorld,
+      distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!) * scale;
+    for (let i = 1; i < levels.length; i++)
+      if (distance >= levels[i]!.distance * (i <= from ? 1 - half : 1 + half)) chosen = i;
+  }
+  if (show) {
+    for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === chosen;
+    lod.currentLevel = chosen;
+    if (scale !== previous) {
+      if (scale === 1) shownScale3D.delete(lod);
+      else shownScale3D.set(lod, scale);
+    }
+  }
+  return chosen;
+}
+
+// Only these built-in hooks understand the distance scale. Do not change beforeRender's public calling convention.
+export const terrainLodHooks3D = new WeakMap<
+  Mesh3D,
+  (camera: Camera3D, scale?: number, show?: boolean) => Geometry3D
+>();
 
 /** A screen layer to make: its order and opacity, whether it updates itself, and which way its rows run. */
 export interface ScreenLayerOptions3D {

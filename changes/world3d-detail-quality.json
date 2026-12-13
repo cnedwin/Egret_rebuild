@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "World3D scales scene detail during play",
+    "body": "Automatic quality now uses existing model and terrain levels, large texture mip chains, stable planar reflection reuse, shadow tiles and bloom. WebGL2, WebGPU and supported Android and iOS players restore detail as sustained load falls. Explicit settings retain priority."
+  },
+  "zh": {
+    "title": "World3D 在游戏运行中自动调整场景细节",
+    "body": "自动画质现可调节已有模型与地形层级、大贴图 mip 采样、稳定视角下的镜面刷新、阴影图块和泛光。WebGL2、WebGPU 及支持的 Android 和 iOS 播放器在负载持续下降后恢复细节。显式设置优先。"
+  }
+}

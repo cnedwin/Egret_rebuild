@@ -4,6 +4,7 @@
 // wave formula runs in both shading languages and on the CPU, so objects can
 // float on what the player sees.
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
+import { type DetailTier3D, detailTier3D } from './detail3D.js';
 import { Camera3D } from './Camera3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { Material3D, createCustomShader3D, createStandardMaterial3D } from './Material3D.js';
@@ -40,6 +41,26 @@ export interface ReflectionRenderer3D {
   shadowsEnabled?: boolean;
 }
 
+const authoredIntervals = new WeakSet<PlanarReflection3D>();
+const mirrorContents = new WeakSet<RenderTarget3D>();
+const mirrorRevisions = new WeakMap<PlanarReflection3D, number>();
+
+/** Each portable session compares against its own last acknowledged draw. */
+export function reflectionRevision3D(mirror: PlanarReflection3D): number {
+  return mirrorRevisions.get(mirror) ?? 0;
+}
+
+/** A new draw can overwrite the target without resizing it or advancing its version. */
+export function invalidateReflection3D(target: RenderTarget3D): void {
+  mirrorContents.delete(target);
+}
+
+/** Internal cadence shared with the portable frame encoder. Never resize or replace the game's target. */
+export function reflectionInterval3D(mirror: PlanarReflection3D, tier: DetailTier3D): number {
+  if (mirror.interval !== 1 || authoredIntervals.has(mirror)) return mirror.interval;
+  return tier === 'low' ? 4 : tier === 'medium' ? 2 : 1;
+}
+
 /**
  * A mirror camera and the target it draws into. Each frame, before the main
  * view, call `render` with the plane of the mirror; assign `texture` to a
@@ -56,7 +77,7 @@ export class PlanarReflection3D {
   }
   /** Moves the cutting plane back by this distance so geometry touching the mirror leaves no gap. */
   clipBias = 0.05;
-  /** Draw the mirror image on every Nth call only; in between, the last image is kept. 1 draws every time. */
+  /** Set the draw interval explicitly to override adaptive reuse for stationary views. Setting 1 draws every time. */
   interval = 1;
   /** Set up reflection-only detail on actual draws. The returned cleanup runs synchronously, including on draw failure. */
   prepareDraw: ((scene: Scene3D, camera: Camera3D) => void | (() => void)) | undefined;
@@ -70,13 +91,16 @@ export class PlanarReflection3D {
    * here is applied in the mirror whatever the renderer does, and with post-processing the chain applies its own on top.
    */
   toneMapping: PlanarReflectionPass3D['toneMapping'] = undefined;
-  #calls = 0;
   #drawn:
     | {
         renderer: ReflectionRenderer3D;
         prepareDraw: PlanarReflection3D['prepareDraw'];
         scene: Scene3D;
         version: number;
+        interval: number;
+        age: number;
+        view: Float32Array | undefined;
+        exposure: unknown;
         toneMapping: string | undefined;
         shadows: boolean;
         layerMask: number;
@@ -94,6 +118,15 @@ export class PlanarReflection3D {
   constructor(options: { readonly width?: number; readonly height?: number } = {}) {
     const width = requireCount3D(options.width ?? 512, 'reflection width', TEXTURE3D_LIMITS.maxEdge),
       height = requireCount3D(options.height ?? 512, 'reflection height', TEXTURE3D_LIMITS.maxEdge);
+    // An assignment of the default value is still an explicit request for full-rate updates.
+    let interval = this.interval;
+    Object.defineProperty(this, 'interval', {
+      get: () => interval,
+      set: (value: number) => {
+        authoredIntervals.add(this);
+        interval = value;
+      }
+    });
     this.target = new RenderTarget3D(width, height, { name: 'planar-reflection' });
     this.#perspectiveCamera.name = this.#orthographicCamera.name = 'reflection-camera';
   }
@@ -112,7 +145,8 @@ export class PlanarReflection3D {
   }
   /** Refresh on the next call, for example after a camera cut or a skipped region. */
   invalidate(): void {
-    this.#calls = 0;
+    mirrorRevisions.set(this, reflectionRevision3D(this) + 1);
+    invalidateReflection3D(this.target);
     this.#drawn = undefined;
   }
   /**
@@ -202,7 +236,11 @@ export class PlanarReflection3D {
     plane: ArrayLike<number>,
     hidden: readonly Object3D[] = []
   ): boolean {
-    const interval = requireCount3D(this.interval, 'reflection interval', Number.MAX_SAFE_INTEGER);
+    const interval = requireCount3D(
+      reflectionInterval3D(this, detailTier3D(renderer)),
+      'reflection interval',
+      Number.MAX_SAFE_INTEGER
+    );
     if (interval === 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'reflection interval');
     if (this.target.isDisposed || !this.update(camera, plane)) {
       this.#drawn = undefined;
@@ -218,15 +256,20 @@ export class PlanarReflection3D {
     const toneMapping =
       pass.toneMapping ?? (chained ? 'none' : typeof inheritedTone === 'string' ? inheritedTone : undefined);
     const shadows = pass.shadows && renderer.shadowsEnabled !== false;
-    const scheduled = this.#calls === 0;
-    this.#calls = (this.#calls + 1) % interval;
+    // Explicit intervals may intentionally reuse across camera motion. Automatic reuse
+    // requires the original projection, even when the mirror moves by a fraction of a pixel.
+    const automatic = interval !== this.interval;
+    const exposure = automatic && 'exposure' in renderer ? renderer.exposure : undefined;
     const drawn = this.#drawn;
     if (
-      !scheduled &&
       drawn?.renderer === renderer &&
+      drawn.age + 1 < interval &&
       drawn.scene === scene &&
       drawn.prepareDraw === this.prepareDraw &&
       drawn.version === this.target.version &&
+      drawn.interval === interval &&
+      drawn.exposure === exposure &&
+      (automatic ? drawn.view?.every((value, i) => value === this.camera.viewProjectionMatrix[i]) : !drawn.view) &&
       drawn.toneMapping === toneMapping &&
       drawn.shadows === shadows &&
       drawn.layerMask === pass.layerMask &&
@@ -234,11 +277,15 @@ export class PlanarReflection3D {
       drawn.plane.every((value, index) => value === plane[index]) &&
       drawn.hidden.length === pass.hidden.length &&
       drawn.hidden.every((object, index) => object === pass.hidden[index]) &&
+      mirrorContents.has(this.target) &&
       (renderer.reuseReflection?.(this.target) ?? true)
-    )
+    ) {
+      drawn.age++;
       return true;
+    }
     this.#drawn = undefined;
     // Reusing a reflection must skip the scene traversal a detail switch may perform.
+    const view = automatic ? this.camera.viewProjectionMatrix.slice() : undefined;
     const prepareDraw = this.prepareDraw;
     const restore = prepareDraw?.(scene, this.camera);
     let result: boolean;
@@ -254,13 +301,18 @@ export class PlanarReflection3D {
       }
       throw cause;
     }
+    if (result && interval > 1) mirrorContents.add(this.target);
     restore?.();
-    if (result)
+    if (result && interval > 1 && mirrorContents.has(this.target)) {
       this.#drawn = {
         renderer,
         prepareDraw,
         scene,
         version: this.target.version,
+        interval,
+        age: 0,
+        view,
+        exposure,
         toneMapping,
         shadows,
         layerMask: pass.layerMask,
@@ -268,6 +320,7 @@ export class PlanarReflection3D {
         plane: [plane[0]!, plane[1]!, plane[2]!, plane[3]!],
         clipBias: this.clipBias
       };
+    }
     return result;
   }
 

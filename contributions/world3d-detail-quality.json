@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/detail3D.ts",
+      "originRole": "First-party Renderer-local World3D detail policy and material eligibility, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/world3d-detail.test.mjs",
+      "originRole": "First-party Android and iOS adaptive model selection, geometry reuse and recovery controls, independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/world3d-sampler-detail.test.mjs",
+      "originRole": "First-party Android and iOS adaptive texture sampling, budgets and capability controls, independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-detail-quality.json",
+      "originRole": "First-party Bilingual change entry for automatic World3D detail, independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

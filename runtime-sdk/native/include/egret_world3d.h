@@ -96,6 +96,8 @@ uint32_t egret_world3d_mixed_materials_version(void);
  * Version 3 adds one directional shadow tile; v4 adds UV0 emissive/AO maps.
  * Version 6 adds one planar reflection target and independently ordered draws; v13 adds IBL; v14 adds bounded SHD2, v15 UVT1, v16 BIL1, v17 FOG2 and v18 SKY1. */
 uint32_t egret_world3d_composable_version(void);
+/* SMP1 minimum LOD in bits 11..12 for trilinear samplers. */
+uint32_t egret_world3d_adaptive_sampler_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_world3d_segmented_geometry_version(void);
 size_t egret_world3d_staged_geometry_bytes(const EgretWorld3D *world);

@@ -854,6 +854,9 @@ pub unsafe extern "C" fn egret_renderer_release(ptr: *mut EgretRenderer, page: u
     })
 }
 
+/// SMP1 minimum LOD support independent of the composable frame revision.
+#[no_mangle]
+pub extern "C" fn egret_renderer_world_adaptive_sampler_version()->u32{1}
 /// Independent segmented E3G2 geometry stream; ordinary E3G1 limits remain unchanged.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_segmented_geometry_version()->u32{1}

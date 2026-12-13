@@ -64,7 +64,25 @@ The standard `createWorld3DApp` and browser `play3d` loops need no setup. The in
 
 These are policy thresholds measured in whole windows, not promised frame rates. Resolution can drop first. A promotion that fails within six windows delays another attempt for 30 windows. Software rendering stays at `low`. With reported memory of 4 GB or less, automatic selection stops at `medium`. The display size is constrained proportionally by the engine and graphics device limits, including after restoration.
 
-An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. Automatic changes leave meshes, materials, gameplay and the UI intact. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
+An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
+
+### Detail in the automatic browser loop
+
+The standard WebGL2 and WebGPU apps use the same timing windows for scene detail. A tier change takes effect on the next draw. No extra loop, asset conversion or quality settings are required.
+
+| Existing work | High | Medium | Low |
+| --- | --- | --- | --- |
+| Distance multiplier for built-in model and terrain LOD | 1 | 1.25 | 1.6 |
+| Maximum number of finest mip levels skipped | 0 | 1 | 2 |
+| Calls per planar reflection refresh with a stable view | 1 | 2 | 4 |
+| Default shadow tile edge when shadows run | Full quarter | Up to 512 | Up to 256 |
+| Default bloom levels when bloom runs | 5 | 3 | 2 |
+
+- `Lod3D` uses the corresponding inverse scale for projected size. It retains authored thresholds and hysteresis. Terrain selects from its chunk levels. A single mesh keeps its geometry. The app never simplifies an animated mesh during play.
+- Linear mipmapped material textures retain at least 256 texels on the shorter side when skipping levels. Only available levels are sampled. The original image and GPU allocation stay in place. Unlit, transparent, cutout, billboard, screen-space, transmissive and custom shader materials keep their sampling, as do nearest filtering and anisotropy above 1.
+- Automatic mirror reuse requires an unchanged view and projection. Motion in the reflected scene alone can lag by up to three calls. Call `mirror.invalidate()` for immediate refresh. Assigning `mirror.interval`, even 1, owns the cadence.
+- The browser retains its initial atlas allocation. The viewport and cascade stabilization use the same tile edge. A positive `light.shadow.mapSize` keeps its existing cap. A wide filter retains a larger tile if needed. An explicit `postProcess.bloomLevels` wins even if equal to the current value. Disabled effects stay off.
+- Fixed quality, including `app.setQuality(app.quality)`, and standalone renderers use the original detail rules. A fixed low preset can still turn off shadows and post-processing. The HUD, gameplay and source assets do not change.
 
 ## Drawing resolution
 

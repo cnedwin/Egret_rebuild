@@ -98,9 +98,14 @@ export function cascadeSplits3D(near: number, far: number, count: number, lambda
  * The edge of a light's tile in an atlas: `mapSize` in whole texels, at most a quarter of the atlas (half its edge).
  * 0, a negative number or NaN takes the whole quarter.
  */
-function tileEdge(mapSize: number, atlasSize: number): number {
+function tileEdge(mapSize: number, atlasSize: number, radius: number, cap: number): number {
   const quarter = atlasSize >> 1;
-  return mapSize > 0 ? Math.min(quarter, Math.max(1, Math.floor(mapSize))) : quarter;
+  if (mapSize > 0) return Math.min(quarter, Math.max(1, Math.floor(mapSize)));
+  // Keep a large authored PCF kernel inside the tile. Never enlarge a small atlas.
+  const limited = Math.min(quarter, cap);
+  if (radius <= limited / 2) return limited;
+  // A kernel that fits the medium cap must never expand to a larger tile at low detail.
+  return cap < 512 && radius <= 256 ? Math.min(quarter, 512) : quarter;
 }
 
 /**
@@ -119,6 +124,19 @@ export function planShadowAtlas3D(
   camera?: Camera3D,
   slots = new Map<Light3D, number>()
 ): ShadowAtlasPlan3D {
+  return fitShadowAtlas3D(list, atlasSize, enabled, camera, slots, atlasSize >> 1);
+}
+
+// The browser can shrink individual default tiles while retaining the same backing texture.
+// The native wire format instead requires full quarters of the selected atlas.
+export function fitShadowAtlas3D(
+  list: RenderList3D,
+  atlasSize: number,
+  enabled: boolean,
+  camera: Camera3D | undefined,
+  slots: Map<Light3D, number>,
+  defaultTileLimit: number
+): ShadowAtlasPlan3D {
   slots.clear();
   const plans: ShadowAtlasTile3D[] = [];
   let cascade: ShadowCascadePlan3D | undefined;
@@ -128,7 +146,7 @@ export function planShadowAtlas3D(
   const emit = (light: Light3D, matrix: Float32Array, normalBiasScale: number): void => {
     const slot = plans.length,
       shadow = light.shadow,
-      tile = tileEdge(shadow.mapSize, atlasSize);
+      tile = tileEdge(shadow.mapSize, atlasSize, shadow.radius, defaultTileLimit);
     frustumFromMatrix(scratchFrustum, matrix);
     const x = (slot & 1) * quarter,
       y = (slot >> 1) * quarter;
@@ -250,7 +268,7 @@ export function planShadowAtlas3D(
         // A bounding sphere keeps the volume size constant while the camera turns;
         // rounding its radius and snapping its center stop shadow edges from crawling.
         radius = Math.ceil(radius * 16) / 16;
-        const texel = (radius * 2) / tileEdge(shadow.mapSize, atlasSize);
+        const texel = (radius * 2) / tileEdge(shadow.mapSize, atlasSize, shadow.radius, defaultTileLimit);
         vec3TransformMat4(scratchCenter, scratchCenter, inverseRotation);
         scratchCenter[0] = Math.floor(scratchCenter[0]! / texel) * texel;
         scratchCenter[1] = Math.floor(scratchCenter[1]! / texel) * texel;

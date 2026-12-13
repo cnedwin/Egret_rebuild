@@ -153,10 +153,12 @@ fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
 }
 
 // E3DB SMP1 changes sampling, never image orientation or page ownership.
-// Codes are [wrap S/T, mag/min filter, no mip, anisotropy minus one].
+// Bits 0..10 retain wrap S/T, mag/min filter, no mip and anisotropy minus one.
+// Bits 11..12 allow a minimum LOD of 1 or 2 only for ordinary trilinear sampling.
 fn valid_sampler_code(code:u32)->bool {
-    code!=0 && code<=0x7ff && code&3!=3 && (code>>2)&3!=3 &&
-        ((code>>7)==0 || code&0x70==0)
+    let min_lod=code>>11;
+    code!=0 && min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
+        (code&0x780==0 || code&0x70==0) && (min_lod==0 || code&0x7f0==0)
 }
 fn parse_sampler_rows(bytes:&[u8],draws:usize)->Option<Vec<[u32;5]>> {
     if bytes.len()<8 || bytes.get(..4)?!=b"SMP1" {return None;}
@@ -1638,8 +1640,7 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn composable_sampler_rows_are_sparse_ordered_bounded_and_require_actual_material_slots() {
+    pub(crate) fn composable_sampler_fixture(first:u32,second:u32)->(Vec<u8>,usize) {
         let mut packet=composable_pbr_maps_fixture(38,None,1,true);
         let hud_len=word(&packet,8)as usize;
         let hud=packet.split_off(packet.len()-hud_len);
@@ -1647,20 +1648,36 @@ pub(crate) mod tests {
         let start=packet.len()-old_len;
         let smp=packet.len();
         let mut lane=vec![0;32];lane[..4].copy_from_slice(b"SMP1");set(&mut lane,4,2);
-        for (i,row) in [[0,3,133],[1,4,114]].iter().enumerate() {
+        for (i,row) in [[0,3,first],[1,4,second]].iter().enumerate() {
             for (j,&value) in row.iter().enumerate() {set(&mut lane,8+12*i+4*j,value);}
         }
         packet.extend(b"SMP1");packet.extend((lane.len()as u32).to_le_bytes());packet.extend(&lane);
         let len=packet.len()-start;set(&mut packet,start+4,len as u32);set(&mut packet,start+8,3);
         set(&mut packet,16,((len as u32)<<16)|4);packet.extend(hud);
+        (packet,smp)
+    }
+
+    #[test]
+    fn composable_sampler_rows_are_sparse_ordered_bounded_and_require_actual_material_slots() {
+        let (packet,smp)=composable_sampler_fixture(133,114);
         let frame=WorldFrame::parse(&packet).expect("v8 sampler lane with LIT1/MAT1");
         assert!(frame.portable_layout());assert_eq!(frame.draws[0].sampler_codes,[0,0,0,133,0]);assert_eq!(frame.draws[1].sampler_codes,[0,0,0,0,114]);
         for (at,value) in [(smp+12,0),(smp+12,3),(smp+16,4),(smp+20,5),(smp+24,0),
-                            (smp+24,0x800),(smp+24,3),(smp+24,128|16),
+                            (smp+24,0x1800),(smp+24,0x2000),(smp+24,0x800|3),(smp+24,0x1000|12),
+                            (smp+24,0x800|16),(smp+24,0x1000|32),(smp+24,0x800|64),
+                            (smp+24,0x1000|128),(smp+24,0x800|1024),(smp+24,3),(smp+24,128|16),
                             (smp+28,3),(smp+32,3)] {
             let mut bad=packet.clone();set(&mut bad,at,value);
             assert!(WorldFrame::parse(&bad).is_none(),"bad sampler field {at} {value}");
         }
+    }
+
+    #[test]
+    fn adaptive_sampler_preserves_wrap_bits_and_accepts_both_lod_clamps() {
+        let (packet,_)=composable_sampler_fixture(0x800,0x1000|9);
+        let frame=WorldFrame::parse(&packet).expect("adaptive SMP1");
+        assert_eq!(frame.draws[0].sampler_codes,[0,0,0,0x800,0]);
+        assert_eq!(frame.draws[1].sampler_codes,[0,0,0,0,0x1009]);
     }
 
     #[test]

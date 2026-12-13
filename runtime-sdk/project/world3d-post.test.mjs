@@ -80,7 +80,7 @@ test('post capability must be independently negotiated and declared by the adapt
 
 // Follow the Android player's elapsed milliseconds and the iOS host clock through the real
 // adapters, packet encoder and recovery path. No wall-clock sleeps or browser simulation.
-async function nativeFixture(platform, {diagnostics=false, noClock=false, clockThrows=false}={}) {
+async function nativeFixture(platform, {diagnostics=false, noClock=false, clockThrows=false, advanced=false}={}) {
   const {createEngine}=await import('@egret/engine');
   const {Scene3D,Mesh3D,createBoxGeometry3D,createPerspectiveCamera3D,createDirectionalLight3D,createStandardMaterial3D}=await import('@egret/engine/world3d');
   const {createPortableWorld3D}=await import('./portable-world3d.mjs');
@@ -91,13 +91,14 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
   scene.background=[0,0,0];
   camera.setPosition(0,0,4).lookAt(0,0,0);
   const sun=createDirectionalLight3D({castShadow:true});
+  if(advanced)sun.shadow.cascades=4;
   sun.setPosition(0,8,4).lookAt(0,0,0);
   scene.addChild(sun);
   scene.addChild(new Mesh3D(geometry,material));
   const post=Object.freeze({bloom:Object.freeze({intensity:.35}),fxaa:true});
   const view={scene,camera,post,shadows:Object.freeze({mapSize:2048})};
   const world=createPortableWorld3D(()=>view,{residentGeometry:true,streamGeometry:true,composableWorld3D:true,
-    composableLighting:true,composableShadows:true,composablePost:true,composableCustomPost:platform==='android',composableSceneScale:platform==='android'});
+    composableLighting:true,composableShadows:true,composableAdvancedShadows:advanced,composablePost:true,composableCustomPost:platform==='android',composableSceneScale:platform==='android'});
   const width=144,height=96;
   async function openGame(host) {
     const engine=await createEngine({host});
@@ -123,7 +124,9 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
     const records=new Map();
     for(let offset=start+16;offset<hudAt;offset+=8+word(offset+4))records.set(word(offset),offset+8);
     const bloom=records.get(0x31545350),shadow=records.get(0x3154494c);
-    return {levels:word(bloom+8),size:shadow===undefined?0:word(shadow+8),hud:new Uint8Array(buffer,hudAt),batches:word(168)};
+    const atlas=records.get(0x32444853);
+    const shd2=atlas===undefined?undefined:new Uint8Array(buffer,atlas,word(atlas-4));
+    return {levels:word(bloom+8),size:shadow===undefined?0:word(shadow+8),shd2,hud:new Uint8Array(buffer,hudAt),batches:word(168)};
   };
   function next(delta=50,previous=index-1) {
     ms+=delta;
@@ -140,6 +143,57 @@ async function nativeFixture(platform, {diagnostics=false, noClock=false, clockT
 }
 
 for (const platform of ['android','ios']) {
+  test(platform+' refits SHD2 cascades to the adaptive atlas and retries the captured low tier',async()=>{
+    const {RenderList3D,planShadowAtlas3D}=await import('@egret/engine/world3d');
+    const f=await nativeFixture(platform,{advanced:true});
+    const list=new RenderList3D();
+    try {
+      const {scene,camera}=f.view;
+      const check=(frame,size)=>{
+        assert.equal(frame.size,0,'LIT1 must not claim the SHD2 atlas');
+        const {shd2}=frame;
+        assert.ok(shd2);
+        const view=new DataView(shd2.buffer,shd2.byteOffset,shd2.byteLength);
+        assert.equal(view.getUint32(8,true),size);
+        assert.equal(view.getUint32(12,true),4);
+        assert.equal(view.getUint32(16,true),1);
+        list.build(scene,camera);
+        const plan=planShadowAtlas3D(list,size,true,camera);
+        for(const [i,tile] of plan.tiles.entries()) {
+          const offset=80+i*80;
+          assert.deepEqual(Array.from({length:16},(_,j)=>view.getFloat32(offset+4*j,true)),Array.from(tile.matrix));
+          assert.equal(view.getFloat32(offset+72,true),Math.fround(tile.radiusPixels));
+        }
+      };
+      const high=f.next();
+      check(high,2048);
+      check(f.advance(40),1024);
+      const low=f.advance(40);
+      check(low,512);
+      assert.equal(f.sun.shadow.mapSize,0);
+      assert.equal(f.view.shadows.mapSize,2048);
+      f.sun.shadow.radius=129;
+      const retry=f.recover();
+      assert.deepEqual(retry.shd2,low.shd2,'the retry must not recompute from the live shadow');
+      assert.deepEqual(retry.hud,low.hud);
+      check(f.next(),1024);
+      f.sun.shadow.radius=257;
+      check(f.next(),2048);
+      f.sun.shadow.radius=1;
+      f.sun.shadow.mapSize=1024;
+      check(f.next(),2048);
+      f.sun.shadow.mapSize=0;
+      check(f.next(),512);
+      assert.deepEqual(f.advance(1360,1000/60).shd2,high.shd2,'sustained recovery restores the full atlas and matrices');
+      check(f.advance(85),512);
+      f.sun.shadow.radius=513;
+      assert.throws(()=>f.next(),/filter radius/);
+      f.sun.shadow.radius=1;
+      f.view.shadows={mapSize:2049};
+      assert.throws(()=>f.next(),/invalid advanced shadow atlas/);
+    } finally {list.clear();await f.close();}
+  });
+
   test(platform+' follows live native frame intervals, preserving fixed pacing, the HUD and recovery',async()=>{
     const f=await nativeFixture(platform);
     try {

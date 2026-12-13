@@ -156,6 +156,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int portableWorldVersion() { return PlayerGpu.portableWorldVersion(); }
         @JavascriptInterface public int worldInstancingVersion() { return PlayerGpu.worldInstancingVersion(); }
         @JavascriptInterface public int worldMixedMaterialsVersion() { return PlayerGpu.worldMixedMaterialsVersion(); }
+        @JavascriptInterface public int worldAdaptiveSamplerVersion(){return PlayerGpu.worldAdaptiveSamplerVersion();}
         @JavascriptInterface public int worldSegmentedGeometryVersion(){return PlayerGpu.worldSegmentedGeometryVersion();}
         @JavascriptInterface public int worldComposableVersion() { return PlayerGpu.worldComposableVersion(); }
         @JavascriptInterface public int worldComposableGlslHooksVersion(){return PlayerGpu.worldComposableGlslHooksVersion();}

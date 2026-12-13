@@ -9,8 +9,9 @@
 import { worldRenderSphere3D } from './AnimationTexture3D.js';
 import type { Camera3D } from './Camera3D.js';
 import { nextRenderBuild3D, renderBuilds3D } from './core3D.js';
+import { detailTier3D } from './detail3D.js';
 import type { Geometry3D } from './Geometry3D.js';
-import { Lod3D, ScreenLayer3D } from './helpers3D.js';
+import { Lod3D, ScreenLayer3D, chooseLod3D, terrainLodHooks3D } from './helpers3D.js';
 import { LIGHT3D_LIMITS, Light3D } from './Light3D.js';
 import type { Material3D } from './Material3D.js';
 import { frustumIntersectsSphere } from './math3D.js';
@@ -59,6 +60,19 @@ function compareTransparent(a: RenderItem3D, b: RenderItem3D): number {
 
 /** Internal stand-in for ordinary draws. Its instance matrices are the original world transforms. */
 export class AutoBatchMesh3D extends InstancedMesh3D {}
+
+// A secondary view can use a different cached terrain level. Keep its bounds and
+// depth caster on this list, while the color item still identifies the original mesh.
+class TerrainView3D extends Mesh3D {
+  readonly members: readonly [Mesh3D];
+  constructor(source: Mesh3D, geometry: Geometry3D) {
+    super(geometry, source.material);
+    this.members = [source];
+  }
+  override get worldVersion(): number {
+    return this.members[0].worldVersion;
+  }
+}
 
 /** Point a pooled record at nothing; it is filled again before it is next read. */
 function forget(item: RenderItem3D): void {
@@ -147,6 +161,8 @@ export class RenderList3D {
   #frame = 0;
   #build = 0;
   #choosesLevels = true;
+  #lodScale = 1;
+  #terrainViews: WeakMap<Mesh3D, TerrainView3D> | undefined;
 
   /**
    * How many times render lists have been built, counting every list, so a mesh's stamp compares across renderers.
@@ -186,6 +202,8 @@ export class RenderList3D {
     this.#build = nextRenderBuild3D();
     // A reflection, or a camera that leaves the choice to another, draws its own levels without choosing them.
     this.#choosesLevels = filter === undefined && camera.choosesLevels;
+    const tier = detailTier3D(this);
+    this.#lodScale = tier === 'low' ? 1.6 : tier === 'medium' ? 1.25 : 1;
     this.#casterMembers.clear();
     this.#used = 0;
     this.#same = true;
@@ -449,11 +467,20 @@ export class RenderList3D {
     if (!shown || hidden?.includes(object)) return;
     if (object instanceof Lod3D) {
       const eye = camera.matrixWorld;
-      if (this.#choosesLevels) object.select(eye[12]!, eye[13]!, eye[14]!, camera);
-      else {
+      const x = eye[12]!,
+        y = eye[13]!,
+        z = eye[14]!;
+      if (this.#choosesLevels) {
+        if (this.#lodScale === 1 || object.select !== Lod3D.prototype.select) object.select(x, y, z, camera);
+        else chooseLod3D(object, x, y, z, camera, this.#lodScale, true);
+      } else {
         // Draw the level that suits this camera and leave the levels' visibility as the choosing camera set it.
+        const index =
+          this.#lodScale === 1 || object.levelFor !== Lod3D.prototype.levelFor
+            ? object.levelFor(x, y, z, camera)
+            : chooseLod3D(object, x, y, z, camera, this.#lodScale, false);
         const levels = object.levels,
-          chosen = levels[object.levelFor(eye[12]!, eye[13]!, eye[14]!, camera)]?.object;
+          chosen = levels[index]?.object;
         for (const child of object.children) {
           if (child === chosen) this.visit(child, camera, layerMask, hidden, true);
           else if (!levels.some(level => level.object === child)) this.visit(child, camera, layerMask, hidden);
@@ -572,17 +599,40 @@ export class RenderList3D {
     sphere[3] = radius;
     return frustumIntersectsSphere(camera.frustum, sphere);
   }
+  private prepareMesh(mesh: Mesh3D, camera: Camera3D, prepare: NonNullable<Mesh3D['beforeRender']>): Mesh3D {
+    const terrain = this.#choosesLevels && this.#lodScale === 1 ? undefined : terrainLodHooks3D.get(mesh);
+    if (!terrain || prepare !== terrain) {
+      prepare.call(mesh, camera);
+      return mesh;
+    }
+    const selected = terrain(camera, this.#lodScale, this.#choosesLevels);
+    if (selected === mesh.geometry) return mesh;
+    const views = (this.#terrainViews ??= new WeakMap<Mesh3D, TerrainView3D>());
+    let view = views.get(mesh);
+    if (!view) {
+      view = new TerrainView3D(mesh, selected);
+      views.set(mesh, view);
+    }
+    view.matrixWorld.set(mesh.matrixWorld);
+    view.geometry = selected;
+    view.material = mesh.material;
+    view.frustumCulled = mesh.frustumCulled;
+    view.layers = mesh.layers;
+    if (this.#collectShadows && mesh.castShadow) this.#casterMembers.set(view, view.members);
+    return view;
+  }
   private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number): void {
     // Meshes that build their geometry on demand (batches, camera-facing lines) do it here.
-    mesh.beforeRender?.(camera);
-    const geometry = mesh.geometry;
+    const prepare = mesh.beforeRender;
+    const shape = prepare ? this.prepareMesh(mesh, camera, prepare) : mesh;
+    const geometry = shape.geometry;
     if (geometry.isDisposed || geometry.drawCount === 0) return;
     this.stats.visited++;
     if (mesh.skeleton) mesh.skeleton.update(this.#frame);
     if (mesh instanceof ScreenLayer3D && mesh.autoUpdate) mesh.refreshSource();
     // Too far to be seen: neither drawn nor casting a shadow.
     if (mesh.cullDistance < Infinity) {
-      const bounds = worldRenderSphere3D(mesh);
+      const bounds = worldRenderSphere3D(shape);
       if (bounds && bounds[3]! >= 0) {
         const eye = camera.matrixWorld,
           away = Math.hypot(bounds[0]! - eye[12]!, bounds[1]! - eye[13]!, bounds[2]! - eye[14]!) - bounds[3]!;
@@ -592,9 +642,9 @@ export class RenderList3D {
         }
       }
     }
-    if (this.#collectShadows && mesh.castShadow) this.#casters.push(mesh);
+    if (this.#collectShadows && mesh.castShadow) this.#casters.push(shape);
     if ((mesh.layers & layerMask) === 0) return;
-    const sphere = worldRenderSphere3D(mesh);
+    const sphere = worldRenderSphere3D(shape);
     if (mesh.frustumCulled && sphere && sphere[3]! >= 0 && !frustumIntersectsSphere(camera.frustum, sphere)) {
       this.stats.culled++;
       return;
@@ -666,6 +716,7 @@ export class RenderList3D {
     this.#lastUsed = -1;
     this.#sorted.length = this.#casters.length = this.#batchItems.length = this.#members.length = 0;
     this.#batches.clear();
+    this.#terrainViews = undefined;
     this.#casterGroups.clear();
     this.#casterMembers.clear();
     this.opaque.length = this.transparent.length = this.shadowCasters.length = 0;

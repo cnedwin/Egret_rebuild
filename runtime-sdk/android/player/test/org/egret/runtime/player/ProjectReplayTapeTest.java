@@ -729,9 +729,16 @@ public final class ProjectReplayTapeTest {
         sampler.putInt(smp+8,0).putInt(smp+12,3).putInt(smp+16,133);
         int[] sameViews={0,0};WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
         require(Arrays.equals(sameViews,mapViews));
-        sampler.putInt(smp+16,0x800);
-        try{WorldProjectPacket.visitTexturePages(sampler,page->{},page->{});throw new AssertionError();}
-        catch(IllegalArgumentException expected){}
+        // Adaptive sampling changes no page bindings and cannot override authored filters or anisotropy.
+        for(int code:new int[]{0x800,0x1009}){
+            sampler.putInt(smp+16,code);Arrays.fill(sameViews,0);
+            WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
+            require(Arrays.equals(sameViews,mapViews));
+        }
+        for(int code:new int[]{0x1800,0x2000,0x803,0x100c,0x810,0x1020,0x840,0x1080,0xc00}){
+            sampler.putInt(smp+16,code);
+            invalidBatch(()->WorldProjectPacket.visitTexturePages(sampler,page->{}));
+        }
         maps.putFloat(mat+16,Float.NaN);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putFloat(mat+16,.5f).putInt(mat+8,256);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));
         maps.putInt(mat+8,11).putInt(0,WorldProjectPacket.EFFECT_STREAM_MAGIC);invalidBatch(()->WorldProjectPacket.visitTexturePages(maps,page->{}));

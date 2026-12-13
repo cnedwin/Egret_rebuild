@@ -17,7 +17,7 @@ import {
   createPerspectiveCamera3D,
   createStandardMaterial3D
 } from '@egret/engine/world3d';
-import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
+import { createWebGL2Renderer3D, createWorld3DApp } from '@egret/engine/webgl2/world3d';
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
 
 const code = expected => error => error instanceof World3DError && error.code === expected;
@@ -1883,3 +1883,94 @@ test('compressed formats are offered per colour space, so an sRGB texture gets o
     gpu.dispose();
   }
 });
+
+for (const backend of ['webgl2', 'webgpu'])
+  test(backend + ' automatic mirror reuse follows the current view, content and explicit settings', async t => {
+    const height = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight');
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 480 });
+    t.after(() =>
+      height
+        ? Object.defineProperty(globalThis, 'innerHeight', height)
+        : Reflect.deleteProperty(globalThis, 'innerHeight')
+    );
+
+    const fixture = backend === 'webgl2' ? shaderPreparationFixture({ parallel: false }) : webGPUFixture(t);
+    if (backend === 'webgl2') fixture.dispose();
+    else {
+      const { device } = fixture;
+      navigator.gpu.requestAdapter = async () => ({ features: new Set(), requestDevice: async () => device });
+      device.queue.writeBuffer = () => {};
+      device.createCommandEncoder = () => ({
+        copyTextureToBuffer() {},
+        beginRenderPass: () => ({ setBindGroup() {}, end() {} }),
+        finish: () => ({})
+      });
+    }
+    const app = await createWorld3DApp(fixture.canvas, { backend });
+    const mirror = new PlanarReflection3D({ width: 16, height: 16 });
+    const other = new PlanarReflection3D({ width: 16, height: 16 });
+    const camera = createPerspectiveCamera3D({});
+    camera.setPosition(0, 5, 5).lookAt(0, 0, 0);
+    const scene = new Scene3D();
+    const render = (reflection = mirror, input = scene) => {
+      assert.ok(reflection.render(app.renderer, input, camera, [0, 1, 0, 0]));
+    };
+    const draw = (reflection, input) => {
+      const stats = app.renderer.measureFrame(() => render(reflection, input)).reflections;
+      assert.equal(stats.rendered + stats.reused, 1);
+      return stats.rendered;
+    };
+    try {
+      assert.equal(app.backend, backend);
+      assert.equal(app.quality, 'low');
+      const texture = mirror.texture;
+      assert.deepEqual([draw(), draw(), draw(other), draw(), draw(), draw()], [1, 0, 1, 0, 0, 1]);
+      camera.setPosition(0.0001, 5, 5);
+      assert.equal(draw(), 1);
+      camera.fov += 1;
+      assert.equal(draw(), 1);
+      assert.equal(draw(), 0);
+      mirror.invalidate();
+      assert.equal(draw(), 1);
+      mirror.target.setSize(8, 8);
+      assert.equal(draw(), 1);
+      assert.equal(mirror.texture, texture);
+      if (backend === 'webgl2') {
+        fixture.lose();
+        fixture.restore();
+      } else {
+        const replacement = { ...fixture.device, lost: new Promise(() => {}) };
+        navigator.gpu.requestAdapter = async () => ({ features: new Set(), requestDevice: async () => replacement });
+        await fixture.lose();
+        await app.renderer.restoreDevice();
+        // A readback allocates a fresh but still empty texture on the replacement device.
+        await app.renderer.readRenderTargetPixels(mirror.target);
+      }
+      assert.deepEqual([draw(), draw()], [1, 0]);
+      const anotherScene = new Scene3D();
+      const frame = app.renderer.measureFrame(() => {
+        render(mirror, anotherScene);
+        render(mirror, anotherScene);
+        render();
+        camera.setPosition(0.0002, 5, 5);
+        render();
+        app.renderer.render(anotherScene, camera, mirror.target);
+        render();
+      });
+      assert.deepEqual(frame.reflections, { rendered: 4, reused: 1 });
+      assert.equal(mirror.interval, 1);
+      mirror.interval = 1;
+      assert.deepEqual([draw(), draw(), draw()], [1, 1, 1]);
+      mirror.interval = 3;
+      assert.equal(draw(), 1);
+      camera.setPosition(0.1, 5, 5);
+      assert.deepEqual([draw(), draw(), draw()], [0, 0, 1]);
+      assert.deepEqual([draw(other), draw(other)], [1, 0]);
+      app.setQuality('low');
+      assert.deepEqual([draw(other), draw(other)], [1, 1]);
+    } finally {
+      mirror.dispose();
+      other.dispose();
+      app.dispose();
+    }
+  });

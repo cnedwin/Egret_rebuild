@@ -425,8 +425,10 @@ final class WorldProjectPacket {
         java.util.HashSet<Integer> states=new java.util.HashSet<>();
         for(int row=start+8;row<start+length;row+=12){
             int draw=data.getInt(row),slot=data.getInt(row+4),code=data.getInt(row+8);
-            if(draw<0 || draw>=draws || slot<0 || slot>=5 || code<=0 || code>0x7ff ||
-                (code&3)==3 || ((code>>2)&3)==3 || ((code>>7)!=0 && (code&0x70)!=0))return false;
+            int minLod=code>>>11;
+            if(draw<0 || draw>=draws || slot<0 || slot>=5 || code<=0 || minLod>2 ||
+                (code&3)==3 || ((code>>2)&3)==3 || ((code&0x780)!=0 && (code&0x70)!=0) ||
+                (minLod!=0 && (code&0x7f0)!=0))return false;
             int key=draw*5+slot;if(key<=last)return false;last=key;
             states.add(code);if(states.size()>64)return false;
         }
