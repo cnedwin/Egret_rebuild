@@ -112,6 +112,10 @@ test('table drafts preview typed changes, stay with the project and save only on
   assert.equal(await cell.inputValue(), '10');
   await get('grid-value-0').fill('12');
   await get('grid-check-1').uncheck();
+  // The review must have space of its own. A floating footer can cover the fieldset's controls on Windows.
+  const fields = await page.locator('.balance-editor fieldset').boundingBox();
+  const review = await get('table-diff').boundingBox();
+  assert.ok(fields.height > 0 && fields.y + fields.height <= review.y);
   await get('table-scale').click();
   assert.equal(await cell.inputValue(), '13.2');
   assert.equal(await get('grid-value-1').inputValue(), '4');

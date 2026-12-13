@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-.balance-editor { display: grid; min-width: 0; gap: 10px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; }
+/* Reserve the review's own rows so it never covers editable controls, even with a long diff. */
+.balance-editor { display: grid; flex: none; grid-template-rows: minmax(0, 1fr); min-width: 0; max-height: max(400px, calc(100% - 54px));
+  gap: 10px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; }
+.balance-editor > fieldset { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .balance-editor fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 9px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .balance-editor small { display: block; font-size: 11.5px; color: var(--text-secondary); }
 .balance-editor input, .balance-editor select, .balance-editor textarea {
@@ -26,9 +29,9 @@
 .balance-editor summary { padding: 9px 0; cursor: pointer; color: var(--accent-text); font-weight: 600; }
 .balance-tools { padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px; }
 .balance-tools[open] > :not(summary) { margin-bottom: 8px; }
-.balance-review { position: sticky; bottom: 0; background: var(--bg-panel); display: grid; gap: 6px; padding: 10px 0;
+.balance-review { background: var(--bg-panel); display: grid; gap: 6px; padding: 10px 0;
   border-top: 1px solid var(--cyan-primary); }
-.balance-diff { max-height: 24vh; overflow-y: auto; }
+.balance-diff { max-height: min(16vh, 144px); overflow-y: auto; }
 .balance-diff > div { padding: 5px 0; border-bottom: 1px solid var(--border-subtle); }
 .balance-diff button { float: right; padding: 2px 8px; }
 .balance-diff b { color: var(--accent-text); }
