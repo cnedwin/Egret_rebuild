@@ -2,7 +2,7 @@
 
 [English](dependencies.md) | 简体中文 · [项目](../README.zh-CN.md) · [模型与 WebAssembly](compute-and-models.zh-CN.md)
 
-**2026 年 12 月 13 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.4.2 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。独立的 EGS 客户端包使用 `@egret/engine` 7.2.4。
+**2026 年 12 月 13 日的源码核对。** 两个第一方 crate 为 `egret-game-server` 0.4.2 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。已发布的 EGS 0.4.2 客户端固定使用 `@egret/engine` 7.2.4。新构建的客户端从同一提交的 [Wing 2D 包](../../Wing/vendor/egret2d/package.json)读取精确版本，当前为 7.2.5。
 
 ## Rust 依赖包
 

@@ -57,6 +57,16 @@ test('the EGS release refuses mismatched versions, an altered producer and an ex
   mkdirSync(join(dir, 'existing'));
   assert.throws(() => pack('existing'), /exist/i);
   assert.deepEqual(readdirSync(join(dir, 'existing')), []);
+  const engineFile = 'Wing/vendor/egret2d/package.json';
+  const original = read(repo, engineFile);
+  const engine = json(repo, engineFile);
+  for (const change of [{ name: '@egret/3d' }, { version: 'latest' }, { version: '^7.2.5' }]) {
+    writeFileSync(join(repo, engineFile), JSON.stringify({ ...engine, ...change }));
+    snapshot();
+    assert.throws(() => pack('wrong-engine'), /engine package/i);
+    assert.equal(existsSync(join(dir, 'wrong-engine')), false);
+  }
+  writeFileSync(join(repo, engineFile), original);
   const lock = 'GameServer/Cargo.lock';
   writeFileSync(join(repo, lock), read(repo, lock).toString().replace(
     'name = "egret-game-server"\nversion = "' + version + '"', 'name = "egret-game-server"\nversion = "9.9.9"'));
