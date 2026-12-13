@@ -188,6 +188,8 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   const task = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
   assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), task);
   assert.equal(prepared.task, task);
+  assert.match(prepared.guidance.prototype.text, /genre-tower-defence/);
+  assert.match(prepared.guidance.prototype.text, /polish-/);
   assert.match(task, /一个塔防游戏：在路口建炮塔守住城门/);
   assert.match(task, /on a stage 450×800/);
   assert.match(task, /What done means/);
@@ -871,6 +873,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.ok(!first.args.includes('--ephemeral'), 'the session is kept to be continued');
   assert.match(path.basename(first.cwd), /^studio-/);
   assert.match(first.specification, /What done means/);
+  assert.match(first.specification, /<egret_engine_guide>/);
   assert.match(first.specification, new RegExp(BRIEF));
   assert.match(first.specification, /## Built to grow/);
   assert.match(first.specification, /Then the first milestone\.\*\* The creator plays it/);
@@ -1837,10 +1840,12 @@ test('a model reached by its API works in the studio through the actions Wing do
     studioReviewRounds: 0
   });
 
-  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF });
+  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF + '，做成音游，跟节奏拾贝' });
   assert.equal(created.status, 200, created.error);
   // It was told the protocol, saw the folder and the skeleton's entry, and was refused a path outside the folder.
   assert.match(asked[0].messages[0].content, /exactly one ```json block holding a list of actions/);
+  assert.match(asked[0].messages.at(-1).content, /<egret_engine_guide>/);
+  assert.match(asked[0].messages.at(-1).content, /genre-rhythm[\s\S]*polish-[a-z-]+[\s\S]*\*\*Replay\.\*\*/);
   const seen = asked[1].messages.at(-1).content;
   assert.match(seen, /### list\n[\s\S]*src\/main\.ts/);
   assert.match(seen, /### read src\/main\.ts\n[\s\S]*wing\.scenes/);
@@ -1851,6 +1856,7 @@ test('a model reached by its API works in the studio through the actions Wing do
   // The milestone continued the same conversation, and a file the model may not write was refused.
   const built = asked.find(body => /=== REQUEST ===\s*MILESTONE 1 of 2/.test(body.messages.at(-1).content));
   assert.match(built.messages.at(-1).content, /Now: the design and the plan, and nothing else/);
+  assert.equal(built.messages.at(-1).content.split('<egret_engine_guide>').length - 1, 1);
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
   assert.ok(!fs.existsSync(path.join(dir, 'src', 'escape.js')));
@@ -1869,6 +1875,13 @@ test('a model reached by its API works in the studio through the actions Wing do
   assert.match(main, /\/\/ a lantern by the shore\n$/);
   assert.match(main, /wingPlay/);
   assert.match(edited.assistantMessage.text, /主模型 \(deepseek\)/);
+  assert.ok(
+    asked.some(body =>
+      /# Change this game in Egret Wing[\s\S]*<egret_engine_guide>[\s\S]*Egret guide · content[\s\S]*polish-/.test(
+        body.messages.at(-1).content
+      )
+    )
+  );
   assert.ok(!fs.readdirSync(path.dirname(dir)).some(name => name.startsWith('studio-')), 'no working folder is left');
 });
 

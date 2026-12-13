@@ -192,9 +192,10 @@ test('the chosen local agent writes the game from the creator description', asyn
   assert.equal(fs.existsSync(answerFile), false);
   assert.ok(given.specification.includes(FISHING_BRIEF));
   assert.ok(given.specification.includes("THE CREATOR'S DESCRIPTION DEFINES THE GAME"));
-  // The engine's own guide travels with every request, whole, as the authority for engine calls.
+  // Use complete API rows from the selected release. The full guide stays available on demand.
   const guide = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'llms.txt'), 'utf8').trim();
-  assert.ok(given.specification.includes(`<egret_engine_guide>\n${guide}\n</egret_engine_guide>`));
+  assert.ok(!given.specification.includes(guide));
+  assert.match(given.specification, /<egret_engine_guide>[\s\S]*game\.box\([\s\S]*<\/egret_engine_guide>/);
   assert.equal(agent.calls().length, 1, 'a game the engine check finds nothing in is not sent back');
   const tuning = JSON.parse(fs.readFileSync(path.join(wing.gamesRoot, created.project.id, 'tuning.json'), 'utf8'));
   assert.deepEqual(tuning, { schemaVersion: 1, parameters: [], presets: [] });

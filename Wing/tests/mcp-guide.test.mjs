@@ -73,7 +73,12 @@ test('MG01 every tool is described in English first, and the explain and check t
     assert.ok(english.trim().length >= 60, tool.name);
   }
   const byName = new Map(WING_MCP_TOOLS.map(tool => [tool.name, tool]));
-  assert.deepEqual(byName.get('wing_search_egret_guide').inputSchema.required, ['query']);
+  const search = byName.get('wing_search_egret_guide').inputSchema;
+  assert.deepEqual(Object.keys(search.properties), ['query', 'case', 'phase', 'genre']);
+  assert.deepEqual(search.properties.phase.enum, ['prototype', 'content', 'delivery']);
+  assert.equal(search.minProperties, 1);
+  assert.equal(search.additionalProperties, false);
+  assert.equal(search.required, undefined);
   assert.deepEqual(byName.get('wing_explain_error').inputSchema.required, ['code']);
   assert.deepEqual(Object.keys(byName.get('wing_check_project').inputSchema.properties), [
     'projectId',
@@ -102,6 +107,70 @@ test('MG02 the guide search answers with the cards egret guide ranks first, and 
   assert.doesNotMatch(missed, /^## /m);
   const empty = await call(mcp, 'wing_search_egret_guide', { query: '  ' });
   assert.match(empty.error.message, /query/);
+});
+
+/** Check both a Wing template and a gallery game, and one request shape for each phase. */
+async function checkGuideModes(mcp) {
+  for (const [args, options, first] of [
+    [{ case: 'Cloudlight Watch' }, ['--case', 'Cloudlight Watch'], '云灯守望'],
+    [{ case: '《山海夺天》' }, ['--case', '《山海夺天》'], '山海·夺天'],
+    [
+      { phase: 'prototype', query: '只靠颜色区分' },
+      ['--phase', 'prototype', '只靠颜色区分'],
+      '=== polish-color-signals '
+    ],
+    [{ phase: 'content', genre: 'tower-defence' }, ['--phase', 'content', '--genre', 'tower-defence'], '=== polish-'],
+    [
+      { phase: 'delivery', genre: 'story-sim', query: 'fast forward misses dialogue' },
+      ['--phase', 'delivery', '--genre', 'story-sim', 'fast forward misses dialogue'],
+      '=== polish-dialogue-skip '
+    ]
+  ]) {
+    const expected = guide.run(options, cards);
+    assert.equal(expected.code, 0);
+    const reply = await call(mcp, 'wing_search_egret_guide', args);
+    assert.equal(reply.result.isError, undefined);
+    const text = textOf(reply);
+    assert.equal(text, expected.text);
+    assert.ok(text.startsWith(first), first);
+    assert.ok(guide.estimateTokens(text) <= guide.DEFAULT_BUDGET);
+  }
+}
+
+test('MG06 case and phase searches agree with egret guide, including misses', async () => {
+  const mcp = dispatcher(os.tmpdir());
+  await checkGuideModes(mcp);
+  for (const [args, options] of [
+    [{ case: 'unknown sample' }, ['--case', 'unknown sample']],
+    [{ phase: 'delivery', query: 'zzqv xyzzy' }, ['--phase', 'delivery', 'zzqv xyzzy']]
+  ]) {
+    const expected = guide.run(options, cards);
+    assert.equal(expected.code, 1);
+    const reply = await call(mcp, 'wing_search_egret_guide', args);
+    assert.equal(reply.result.isError, undefined);
+    assert.equal(textOf(reply), expected.text);
+  }
+});
+
+test('MG07 reject mixed modes, incomplete requests and CLI flags in structured searches', async () => {
+  const mcp = dispatcher(os.tmpdir());
+  for (const args of [
+    {},
+    { case: ' ' },
+    { case: ['云灯守望'] },
+    { case: '云灯守望', query: 'save' },
+    { case: '云灯守望', phase: 'delivery', genre: 'tower-defence' },
+    { phase: 'delivery' },
+    { phase: 'release', genre: 'rhythm' },
+    { genre: 'rhythm', query: 'save' },
+    { phase: 'prototype', genre: 42 },
+    { phase: 'content', query: ' --full' },
+    { phase: 'prototype', query: '-h' },
+    { query: 'save', out: 'file' }
+  ]) {
+    const reply = await call(mcp, 'wing_search_egret_guide', args);
+    assert.equal(reply.error?.data?.code, 'EGRET_CLI_USAGE', JSON.stringify(args));
+  }
 });
 
 // Break caught: an explanation without the runtime's sentence in either language, without the code's cards, an
@@ -184,8 +253,10 @@ test('MG05 a packaged Wing answers from the guide it carries, with no checkout a
     assert.equal(none.error.data.code, 'EGRET_CLI_UNAVAILABLE');
 
     const kit = await loadEngineGuide(packed);
-    assert.equal(path.resolve(kit.guide.ROOT), path.resolve(packed));
+    // The module loader resolves aliases such as macOS /var to the physical package directory.
+    assert.equal(fs.realpathSync.native(kit.guide.ROOT), fs.realpathSync.native(packed));
     const mcp = dispatcher(root, () => loadEngineGuide(packed));
+    await checkGuideModes(mcp);
     const query = 'save data private window';
     assert.deepEqual(
       printedIds(textOf(await call(mcp, 'wing_search_egret_guide', { query }))),

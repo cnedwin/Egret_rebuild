@@ -22,6 +22,29 @@ const CHECKOUT_TOOLS = ['wing_describe_commands', 'wing_build_engine', 'wing_exp
 const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project', 'wing_prepare_wechat', 'wing_prepare_douyin']);
 /** What a client of the MCP server asks with to read a card of the guide by its id. */
 const READ_CARD = id => `wing_search_egret_guide "${id}"`;
+const GUIDE_PHASES = ['prototype', 'content', 'delivery'];
+
+/** Translate the two structured requests to read-only guide options. Plain queries stay literal. */
+function guideRequest(args) {
+  const usage = () => {
+    throw Object.assign(new Error('Provide query, case alone, or phase with genre, query or both.'), {
+      code: 'EGRET_CLI_USAGE'
+    });
+  };
+  if (!args || typeof args !== 'object' || Array.isArray(args)) usage();
+  const fields = Object.keys(args);
+  for (const key of fields) {
+    if (!['query', 'case', 'phase', 'genre'].includes(key) || typeof args[key] !== 'string' || !args[key].trim())
+      usage();
+  }
+  const query = args.query?.trim();
+  if (fields.length === 1 && query) return query;
+  if (fields.some(key => args[key].trim().startsWith('-'))) usage();
+  if (fields.length === 1 && args.case) return ['--case', args.case.trim()];
+  if (args.case || !GUIDE_PHASES.includes(args.phase) || (!args.genre && !query)) usage();
+  return ['--phase', args.phase, ...(args.genre ? ['--genre', args.genre.trim()] : []), ...(query ? [query] : [])];
+}
+
 /**
  * The checkout this Wing sits in, or undefined. Only that checkout counts: its Wing/server/mcp-server.mjs must be this
  * very file, so that a file of the same name beside a copy of Wing elsewhere is never imported.
@@ -180,13 +203,20 @@ export const WING_MCP_TOOLS = [
   {
     name: 'wing_search_egret_guide',
     description:
-      "Searches the Egret Engine 7 guide, small cards each learnt from games built on the engine, as `egret guide` does. Ask with words, an engine API name, an ERROR_CODE, a devtools hint id or a card's id: the answer is the two or three cards that rank best, within about 2,500 tokens, or a sentence saying that no card matches. 像 egret guide 一样检索白鹭引擎 7 指南的知识卡片，按同样的排序返回约 2,500 token 以内最相关的两三张；没有匹配时如实说明。",
+      'Search the Egret 7 guide by query, use case alone for game sources, or combine phase with genre, query or both for up to two checks. 用 query 检索白鹭 7 指南，单用 case 查游戏源码，或用 phase 搭配 genre 或 query（可同时提供）获取至多两项检查。',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words, an API name, an ERROR_CODE, a hint id or a card id. 检索词。' }
+        query: {
+          type: 'string',
+          description: 'Symptom, API, error code, hint or card id. 症状、接口、错误码、提示或卡片编号。'
+        },
+        case: { type: 'string', description: 'Full game title or project id. 完整游戏名或项目编号。' },
+        phase: { type: 'string', enum: GUIDE_PHASES },
+        genre: { type: 'string', description: 'Recipe kind such as tower-defence. 玩法类型，如 tower-defence。' }
       },
-      required: ['query']
+      minProperties: 1,
+      additionalProperties: false
     }
   },
   {
@@ -381,13 +411,17 @@ export function createMcpDispatcher({
       );
     }
     if (name === 'wing_search_egret_guide') {
-      const query = typeof args.query === 'string' ? args.query.trim() : '';
-      if (!query) throw new Error('query must name what to look for: words, an API name, an ERROR_CODE or a card id');
+      const request = guideRequest(args);
       const { guide } = await engineGuide();
+      if (Array.isArray(request)) {
+        const result = guide.run(request);
+        if (result.code === 2) throw Object.assign(new Error(result.text.trim()), { code: 'EGRET_CLI_USAGE' });
+        return result.text;
+      }
       // The answer `egret guide` prints: the cards that rank best within its budget, or that no card matches.
       return guide.answer(
         guide.loadCards(),
-        query,
+        request,
         guide.DEFAULT_BUDGET,
         undefined,
         rest => `(${rest} more cards matched less well; ask again in other words, or with a card's id.)\n`

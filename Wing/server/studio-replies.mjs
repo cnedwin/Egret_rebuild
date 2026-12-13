@@ -32,6 +32,7 @@ export function fallbackNotice(written) {
 export function playtestLine(playtests = []) {
   if (!playtests.length) return '';
   const played = playtests.filter(round => !round.skipped);
+  if (played.length && playtests.at(-1).skipped) return `- **试玩**：当前版本待复测（${playtests.at(-1).skipped}）`;
   if (!played.length) return `- **试玩**：跳过（${playtests[0].skipped}）`;
   const last = played.at(-1);
   const shown = played.filter(round => !round.checkOnly).length;

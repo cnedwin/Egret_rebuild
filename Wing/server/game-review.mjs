@@ -191,6 +191,7 @@ export function readRecheck(text, issues) {
  */
 export function reviewLine(review) {
   if (!review) return '';
+  if (review.stale) return '- **独立评审**：一致性修正后，最新版本待复核';
   if (review.unread) return '- **独立评审**：评审没有给出可读的结论';
   const count = severity => review.issues.filter(issue => issue.severity === severity).length;
   const counts = [
@@ -204,10 +205,10 @@ export function reviewLine(review) {
   if (recheck) {
     const left = recheck.open.length + recheck.fresh.length;
     return `- **独立评审**：${recheck.verdict || review.verdict || '已评审'}（首评 ${counts.join(' · ') || '没有问题'}；按评审打磨${rounds}后复核：修好 ${recheck.fixed.length} 个${
-      left ? `，还有 ${left} 个没解决` : '，重要问题都已解决'
+      left ? `，还有 ${left} 个没解决` : recheck.unsure.length ? '' : '，重要问题都已解决'
     }${recheck.unsure.length ? `，${recheck.unsure.length} 个未确认` : ''}）`;
   }
   return `- **独立评审**：${review.verdict || '已评审'}${counts.length ? `（${counts.join(' · ')}）` : '（没有发现问题）'}${
-    polished ? `，已按评审打磨${rounds}` : ''
+    polished ? `，已按评审打磨${rounds}，最新版本待复核` : ''
   }`;
 }

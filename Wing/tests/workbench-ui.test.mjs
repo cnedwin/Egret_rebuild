@@ -354,7 +354,7 @@ test('a project is deleted only after asking, and comes back from the recycle bi
 });
 
 test("a game's health shows its readiness, steps, playtest, review and stores in one tab", { skip }, async t => {
-  const { page } = await openWing(t, {
+  const { page, home } = await openWing(t, {
     prepare(home) {
       const dir = path.join(home, 'projects', 'five-health');
       fs.cpSync(path.join(wingDir, 'games', 'five-lanterns'), dir, { recursive: true });
@@ -406,6 +406,28 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
   assert.match(await health.getByTestId('health-tests').innerText(), /守关人反击/);
   assert.ok((await health.getByTestId('health-release').innerText()).includes('微信'));
   await health.getByTestId('health-fix-missing').waitFor();
+
+  // A re-check can leave an issue unconfirmed. Keep it visible and out of requests for automatic fixes.
+  const issue = { severity: 'blocker', issue: 'Cannot resume.', zh: '无法继续游戏' };
+  const review = health.getByTestId('health-review');
+  const score = health.getByTestId('health-review-score').locator('strong');
+  const recheck = async (fixed, unsure) => {
+    await page.getByTestId('dock-tab-chat').click();
+    recordBuild(path.join(home, 'projects', 'five-health'), {
+      outcome: { review: { issues: [issue], polished: 1, recheck: { fixed, unsure, open: [], fresh: [] } } }
+    });
+    await page.getByTestId('dock-tab-health').click();
+    await review.waitFor();
+  };
+  await recheck([], [issue]);
+  assert.equal(await score.innerText(), '1');
+  assert.match(await review.getByTestId('health-unsure').innerText(), /1 个问题待复核[\s\S]*无法继续游戏/);
+  assert.doesNotMatch(await review.innerText(), /重要问题都已解决/);
+  assert.equal(await review.getByRole('button', { name: '让 AI 按评审修改' }).count(), 0);
+  await recheck([issue], []);
+  assert.equal(await score.innerText(), '0');
+  assert.match(await review.innerText(), /重要问题都已解决/);
+  assert.equal(await review.getByTestId('health-unsure').count(), 0);
 
   // The hub's card says how far the game is, once it has read the game's health: the card shows before it, empty, and
   // the Windows runner read it then.

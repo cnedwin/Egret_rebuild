@@ -74,7 +74,8 @@ function rewriteImports(code, file, dir) {
  * (its tables, its tuning, its data). A module that cannot be read stays a SyntaxError naming its line.
  */
 function copyForTests(dir) {
-  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-'));
+  // The read permission must name the same physical directory as the child's cwd, including macOS /private/var.
+  const copy = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-')));
   const files = [
     ...filesUnder(dir, 'src'),
     ...filesUnder(dir, 'tests'),
@@ -186,10 +187,14 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
 /**
  * Runs a game's tests with Node's test runner on a JavaScript copy of the game, allowed to read that copy and
  * nothing else: no writing, no child processes, no workers, no network. Resolves with the test files, how many tests
- * passed, the failures, and `error` when the tests could not run at all.
+ * passed, the failures, and `error` when the tests could not run at all. With `only`, require a unique top-level
+ * test in one discovered file. An empty file can report a passing test named after itself.
  */
-export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = process.execPath } = {}) {
-  const files = gameTestFiles(dir);
+export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = process.execPath, only } = {}) {
+  const available = gameTestFiles(dir);
+  const files = only ? available.filter(file => file === only.file) : available;
+  if (only && available.filter(file => copyName(file) === copyName(only.file)).length > 1)
+    return Promise.resolve({ files, passed: 0, failed: [], error: 'Ambiguous test module.' });
   if (!files.length) return Promise.resolve({ files: [], passed: 0, failed: [] });
   let copy;
   try {
@@ -204,6 +209,7 @@ export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = pr
       '--test',
       '--test-isolation=none',
       '--test-reporter=tap',
+      ...(only ? ['--test-name-pattern=^' + RegExp.escape(only.name) + '$'] : []),
       ...files.map(copyName)
     ];
     let out = '';
@@ -241,13 +247,23 @@ export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = pr
       out += chunk;
     });
     child.on('error', error => finish({ passed: 0, failed: [], error: '无法运行测试：' + error.message }));
-    child.on('close', () => {
+    child.on('close', code => {
       const names = new Map(
         gameTestFiles(dir)
           .concat(filesUnder(dir, 'src'))
           .map(file => [copyName(file), file])
       );
       const read = readTap(out, { root: copy, names });
+      if (only) {
+        // Exact TAP result lines exclude # SKIP, # TODO, another test and a file-level pass.
+        const lines = out.split(/\r?\n/);
+        read.matched =
+          code === 0 &&
+          read.passed === 1 &&
+          !read.failed.length &&
+          lines.includes('ok 1 - ' + only.name) &&
+          lines.includes('# tests 1');
+      }
       if (!read.passed && !read.failed.length) {
         const said = out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
         finish({ passed: 0, failed: [], error: '测试没有运行：' + (said || '没有输出') });

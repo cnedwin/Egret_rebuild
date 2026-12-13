@@ -349,6 +349,22 @@ test("a game's health holds its readiness, steps, last playtest, review in both 
   recordBuild(dir, { kind: 'edit', outcome: { playtests: [], tests: null } });
   assert.equal(readHealthRecord(dir).review.issues.length, 2);
   assert.equal(readHealthRecord(dir).builds, 2);
+  const current = gameHealth(dir, project);
+  assert.ok(current.readiness.items.find(item => item.id === 'lowEnd').pending);
+  assert.equal(current.playtest, null);
+  assert.equal(current.tests, null);
+  assert.equal(current.review, null);
+  assert.equal(healthSummary(dir, project).openIssues, null);
+  recordBuild(dir, {
+    outcome: {
+      playtests: [
+        { shell: {}, journey: { phone: { fps: 60 } } },
+        { skipped: 'offline', checkOnly: true }
+      ]
+    }
+  });
+  assert.equal(gameHealth(dir, project).playtest, null);
+  assert.equal(readHealthRecord(dir).playtest.phone.fps, 60);
 });
 
 test('the overview says which AI writes games and what each missing service leaves the games without', () => {

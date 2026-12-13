@@ -16,6 +16,7 @@ import {
   reviewPrompt,
   seriousIssues
 } from '../server/game-review.mjs';
+import { studioGuidance } from '../server/engine-knowledge.mjs';
 import { runStudio } from '../server/game-studio.mjs';
 
 function folder(t) {
@@ -104,9 +105,11 @@ test('after its playtests a new game is reviewed, polished, played again and re-
   };
   const reviews = [];
   const plays = [];
+  const guidance = studioGuidance({ brief: 'shop in a rhythm game' });
   const outcome = await runStudio({
     dir,
     task: 'task',
+    guidance,
     kind: 'codex',
     run,
     review: async (prompt, options) => {
@@ -133,6 +136,14 @@ test('after its playtests a new game is reviewed, polished, played again and re-
   assert.match(reviews[0].prompt, /Not yet ready for players: 中英双语/);
   // The builder polished the blocker and the major, not the minors, and the game was played again to see it.
   const polish = asked.find(prompt => /^An independent reviewer/.test(prompt));
+  assert.ok(asked[0].endsWith(guidance.prototype.text));
+  assert.ok(asked.some(prompt => prompt.endsWith(guidance.delivery.text)));
+  for (const prompt of [reviews[0].prompt, polish, reviews[1].prompt]) {
+    assert.ok(prompt.endsWith(guidance.delivery.text));
+    assert.match(prompt, /polish-[a-z-]+/);
+    assert.match(prompt, /\*\*Replay\.\*\*/);
+  }
+  assert.deepEqual(outcome.guideChecks, [...guidance.prototype.checks, ...guidance.delivery.checks]);
   assert.match(polish, /The shop button does nothing/);
   assert.doesNotMatch(polish, /coin sound/);
   assert.deepEqual(plays, [1, 2]);
@@ -183,79 +194,90 @@ test('an edit that builds no milestone is not reviewed', async t => {
   assert.equal(outcome.review, undefined);
 });
 
-test('what the re-check leaves open is polished once more and checked again', async t => {
-  const dir = folder(t);
-  const shot = path.join(dir, 'shot.png');
-  fs.writeFileSync(shot, 'png');
-  const asked = [];
-  const run = async prompt => {
-    asked.push(prompt);
-    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-    if (asked.length === 1) {
-      fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
-      fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '集市', slots: [] }));
-      return { ok: true, text: '做好了', session: 's' };
+for (const final of ['checked', 'skipped', 'unreadable'])
+  test('two polish passes keep only the latest re-check, final ' + final, async t => {
+    const dir = folder(t);
+    const shot = path.join(dir, 'shot.png');
+    fs.writeFileSync(shot, 'png');
+    const asked = [];
+    const run = async prompt => {
+      asked.push(prompt);
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      if (asked.length === 1) {
+        fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+        fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '集市', slots: [] }));
+        return { ok: true, text: '做好了', session: 's' };
+      }
+      if (/^An independent reviewer|^The reviewer checked your changes/.test(prompt)) {
+        fs.appendFileSync(path.join(dir, 'src', 'main.ts'), `// polish ${asked.length}\n`);
+        return { ok: true, text: '又改了一轮', session: 's' };
+      }
+      return { ok: true, text: 'DONE', session: 's' };
+    };
+    const reviews = [];
+    const plays = [];
+    const answers = [
+      ANSWER,
+      // The shop button works now; the goal is still not told, and the polish broke the save.
+      recheck({
+        verdict: '还差目标提示，存档也坏了',
+        fixed: [1],
+        open: [{ n: 2, why: 'The hint shows once, behind the shop.' }],
+        fresh: [{ severity: 'blocker', area: 'stability', issue: 'Saving throws.', fix: 'Guard it.' }]
+      }),
+      recheck({ verdict: '还差一处目标提示', fixed: [2], open: [{ n: 1, why: 'Still hidden.' }] })
+    ];
+    const outcome = await runStudio({
+      dir,
+      task: 'task',
+      kind: 'codex',
+      run,
+      review: async prompt => {
+        reviews.push(prompt);
+        return {
+          ok: true,
+          text: final === 'unreadable' && reviews.length === 3 ? 'no result' : answers[reviews.length - 1]
+        };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async round => {
+        plays.push(round);
+        if (final === 'skipped' && plays.length === 3) return { skipped: 'offline' };
+        return {
+          shots: [{ name: '4-autoplay.png', says: 'after the game played itself', file: shot }],
+          errors: [],
+          fps: 60
+        };
+      },
+      previewId: 'recheck',
+      rounds: 1
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+    if (final !== 'checked') {
+      assert.equal(outcome.review.polished, 2);
+      assert.equal(outcome.review.recheck, undefined);
+      assert.match(reviewLine(outcome.review), /待复核/);
+      return;
     }
-    if (/^An independent reviewer|^The reviewer checked your changes/.test(prompt)) {
-      fs.appendFileSync(path.join(dir, 'src', 'main.ts'), `// polish ${asked.length}\n`);
-      return { ok: true, text: '又改了一轮', session: 's' };
-    }
-    return { ok: true, text: 'DONE', session: 's' };
-  };
-  const reviews = [];
-  const plays = [];
-  const answers = [
-    ANSWER,
-    // The shop button works now; the goal is still not told, and the polish broke the save.
-    recheck({
-      verdict: '还差目标提示，存档也坏了',
-      fixed: [1],
-      open: [{ n: 2, why: 'The hint shows once, behind the shop.' }],
-      fresh: [{ severity: 'blocker', area: 'stability', issue: 'Saving throws.', fix: 'Guard it.' }]
-    }),
-    recheck({ verdict: '还差一处目标提示', fixed: [2], open: [{ n: 1, why: 'Still hidden.' }] })
-  ];
-  const outcome = await runStudio({
-    dir,
-    task: 'task',
-    kind: 'codex',
-    run,
-    review: async prompt => {
-      reviews.push(prompt);
-      return { ok: true, text: answers[reviews.length - 1] };
-    },
-    checkEngine: async () => ({ problems: [], checked: true }),
-    playtest: async round => {
-      plays.push(round);
-      return {
-        shots: [{ name: '4-autoplay.png', says: 'after the game played itself', file: shot }],
-        errors: [],
-        fps: 60
-      };
-    },
-    previewId: 'recheck',
-    rounds: 1
+    // Two polishes, each played again and re-checked; the second is asked of what was open and what the first brought.
+    assert.equal(reviews.length, 3);
+    assert.deepEqual(plays, [1, 2, 3]);
+    const second = asked.find(prompt => /^The reviewer checked your changes/.test(prompt));
+    assert.match(second, /- \[blocker · stability\] Saving throws\. Fix: Guard it\./);
+    assert.match(
+      second,
+      /- \[major · onboarding\] Nothing says what wins the game\. Still: The hint shows once, behind the shop\./
+    );
+    assert.match(
+      reviews[2],
+      /1\. \[major · onboarding\] Nothing says what wins the game\.\n2\. \[blocker · stability\] Saving throws\./
+    );
+    assert.equal(outcome.review.polished, 2);
+    assert.equal(
+      reviewLine(outcome.review),
+      '- **独立评审**：还差一处目标提示（首评 阻断 1 · 重要 1 · 次要 2；按评审打磨 2 轮后复核：修好 2 个，还有 1 个没解决）'
+    );
   });
-  assert.equal(outcome.ok, true, outcome.error);
-  // Two polishes, each played again and re-checked; the second is asked of what was open and what the first brought.
-  assert.equal(reviews.length, 3);
-  assert.deepEqual(plays, [1, 2, 3]);
-  const second = asked.find(prompt => /^The reviewer checked your changes/.test(prompt));
-  assert.match(second, /- \[blocker · stability\] Saving throws\. Fix: Guard it\./);
-  assert.match(
-    second,
-    /- \[major · onboarding\] Nothing says what wins the game\. Still: The hint shows once, behind the shop\./
-  );
-  assert.match(
-    reviews[2],
-    /1\. \[major · onboarding\] Nothing says what wins the game\.\n2\. \[blocker · stability\] Saving throws\./
-  );
-  assert.equal(outcome.review.polished, 2);
-  assert.equal(
-    reviewLine(outcome.review),
-    '- **独立评审**：还差一处目标提示（首评 阻断 1 · 重要 1 · 次要 2；按评审打磨 2 轮后复核：修好 2 个，还有 1 个没解决）'
-  );
-});
 
 test('a re-check is read against the issues it was asked of, and what it does not place stays unsure', () => {
   const issues = readReview(ANSWER).issues.slice(0, 3);
@@ -280,6 +302,8 @@ test('a re-check is read against the issues it was asked of, and what it does no
     ['audio']
   );
   assert.deepEqual(read.fresh, []);
+  const missing = readRecheck('{"fixed":[],"open":[]}', issues);
+  assert.doesNotMatch(reviewLine({ issues, recheck: missing, polished: 1 }), /重要问题都已解决/);
   assert.equal(readRecheck(ANSWER, issues), null);
   assert.match(
     recheckPrompt({ issues, said: '改好了' }),

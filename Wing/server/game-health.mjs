@@ -141,17 +141,27 @@ export function recordBuild(dir, { kind = 'edit', engineUsed = '', outcome = nul
   const at = new Date().toISOString();
   const played = (outcome.playtests || []).filter(round => !round.skipped);
   const last = played.at(-1);
+  const shell = stageReport(last);
+  // Keep previous observations for diagnostics. Only the final build may contribute readiness evidence.
+  const stale = [];
+  if (!outcome.tests) stale.push('tests');
+  if (!last || outcome.playtests.at(-1)?.skipped || last.fixed) stale.push('playtest', 'shell');
+  else if (!shell) stale.push('shell');
+  if (!outcome.review || outcome.consistency?.fixed || (outcome.review.polished && !outcome.review.recheck))
+    stale.push('review');
   const record = {
     schemaVersion: 1,
     at,
     kind,
+    stale,
+    guideChecks: (outcome.guideChecks || []).map(({ phase, id }) => ({ phase, id })),
     writer: engineUsed,
     worked: outcome.worked || [],
     complete: Boolean(outcome.complete ?? previous.complete),
     engineProblems: (outcome.engineProblems || []).length,
     builds: (Number(previous.builds) || 0) + 1,
     tests: outcome.tests ? { ...testsSummary(outcome.tests), at } : (previous.tests ?? null),
-    shell: last ? (stageReport(last) ?? previous.shell ?? null) : (previous.shell ?? null),
+    shell: shell ?? previous.shell ?? null,
     playtest: last
       ? { at, rounds: played.filter(round => !round.checkOnly).length, ...playtestSummary(last) }
       : (previous.playtest ?? null),
@@ -159,6 +169,13 @@ export function recordBuild(dir, { kind = 'edit', engineUsed = '', outcome = nul
   };
   writeHealthRecord(dir, record);
   return record;
+}
+
+function currentRecord(record) {
+  if (!record || !Array.isArray(record.stale)) return record;
+  const current = { ...record };
+  for (const field of ['shell', 'playtest', 'review', 'tests']) if (record.stale.includes(field)) current[field] = null;
+  return current;
 }
 
 /** The milestones of the game's plan, built or to come. */
@@ -213,6 +230,7 @@ function readinessOf(dir, record) {
  * `record` when given.
  */
 export function gameHealth(dir, project = {}, record = readHealthRecord(dir)) {
+  record = currentRecord(record);
   let release = null;
   try {
     const state = releaseState(dir);
@@ -247,13 +265,13 @@ export function gameHealth(dir, project = {}, record = readHealthRecord(dir)) {
 
 /** What the project hub shows of a game: its steps, its readiness and when it was last built. */
 export function healthSummary(dir, project = {}) {
-  const record = readHealthRecord(dir);
+  const record = currentRecord(readHealthRecord(dir));
   const ready = readinessOf(dir, record);
   const steps = milestonesOf(project);
   const review = record?.review;
   const open = review
     ? review.recheck
-      ? review.recheck.open.length + review.recheck.fresh.length
+      ? review.recheck.open.length + review.recheck.fresh.length + (review.recheck.unsure?.length ?? 0)
       : review.issues.filter(issue => issue.severity !== 'minor').length
     : null;
   return {
@@ -278,6 +296,7 @@ export function healthSummary(dir, project = {}) {
 export async function recheckHealth(dir, project = {}, { keep = true } = {}) {
   const tests = await runGameTests(dir);
   const record = readHealthRecord(dir) || { schemaVersion: 1 };
+  if (Array.isArray(record.stale)) record.stale = record.stale.filter(field => field !== 'tests');
   record.tests = { ...testsSummary(tests), at: new Date().toISOString() };
   if (keep) writeHealthRecord(dir, record);
   return gameHealth(dir, project, record);

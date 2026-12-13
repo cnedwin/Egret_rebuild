@@ -392,6 +392,62 @@ test('once the game is whole, a reviewer reads its documents against its code an
   );
 });
 
+test('a consistency fix replays the changed game and keeps a skipped replay separate', async t => {
+  for (const skip of [true, false, 'failed-write']) {
+    const dir = folder(t, 'consistency-replay-' + skip);
+    const asked = [];
+    let plays = 0;
+    const outcome = await runStudio({
+      dir,
+      task: 'task',
+      kind: 'codex',
+      previewId: 'replay',
+      rounds: 1,
+      run: plannedRun(dir, asked, prompt => {
+        if (!/^An editor who did not build the game/.test(prompt)) return null;
+        write(dir, { 'tables.json': { towns: { rows: [{ id: 't1' }] } } });
+        return { ok: skip !== 'failed-write', text: 'updated', session: 's' };
+      }),
+      review: async prompt => ({
+        ok: true,
+        text: prompt.includes('You are the technical editor') ? LIST : '{"verdict":"fine","issues":[]}'
+      }),
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => {
+        plays++;
+        if (skip && plays > 1) return { skipped: 'browser unavailable' };
+        return {
+          shots: [],
+          errors: [],
+          fps: 60,
+          changed: 0.1,
+          shell: {},
+          journey: { screens: [], phone: { fps: plays === 1 ? 60 : 9 } }
+        };
+      }
+    });
+    if (skip === 'failed-write') {
+      assert.equal(outcome.ok, false);
+      assert.match(outcome.error, /未完成/);
+      continue;
+    }
+    assert.ok(outcome.ok, outcome.error);
+    assert.equal(outcome.review.stale, true);
+    assert.equal(outcome.consistency.fixed, true);
+    assert.equal(plays, 2);
+    assert.equal(outcome.playtests.length, 2);
+    assert.equal(outcome.playtests[1].checkOnly, true);
+    const phone = outcome.readiness.items.find(it => it.id === 'lowEnd');
+    if (skip) {
+      assert.equal(outcome.playtests[1].skipped, 'browser unavailable');
+      assert.equal(phone, undefined);
+    } else {
+      assert.equal(outcome.playtests[1].journey.phone.fps, 9);
+      assert.equal(phone.ok, false);
+    }
+  }
+});
+
 test('a reviewer that finds nothing asks for no fix, and the review runs only as AI Center says', async t => {
   const dir = folder(t, 'consistency-none');
   const asked = [];

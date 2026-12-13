@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Keep Wing playtests tied to the game that was tested",
+    "body": "Use bounded game guide excerpts during creation, review and repair. Replay three template rules by id and keep earlier measurements out of the current build when a check is skipped."
+  },
+  "zh": {
+    "title": "让 Wing 试玩结果对应到实际测试的版本",
+    "body": "在创作、评审和修正时按需附上游戏指南。支持按标识复跑三项模板规则。跳过检查时，旧测量不计入新版就绪度。"
+  }
+}

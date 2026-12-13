@@ -820,7 +820,10 @@ export async function consistencyRound({ dir, review, fix, report = () => {}, af
   report('review', `🛠️ 一致性评审列出 ${read.fixes.length} 处要改的地方，正在请 AI 逐条修正…`);
   const start = gameFingerprint(dir);
   const answer = await fix(consistencyFixPrompt(read.fixes));
-  const fixed = Boolean(answer?.ok) && gameFingerprint(dir) !== start;
+  const changed = gameFingerprint(dir) !== start;
+  if (changed && !answer?.ok)
+    return { facts: before.count, found: read.fixes, partial: true, fixed: false, left: before.count };
+  const fixed = changed;
   if (fixed) await after();
   return {
     facts: before.count,
