@@ -2,7 +2,7 @@
 //! E3G2 stages an exact 68-byte vertex layout and u32 index stream in
 //! canonical, nonoverlapping packets. It never produces a partial mesh.
 use std::collections::BTreeSet;
-use super::{WorldFrame,SKIN_STRIDE,TEXTURED_LIMIT,MAX_GEOMETRIES};
+use super::{WorldFrame,SKIN_STRIDE,TEXTURED_LIMIT};
 
 pub(super) const SEGMENTED_LIMIT:usize=64*1024*1024;
 pub(super) const MAX_SEGMENT_BATCHES:usize=128;
@@ -49,7 +49,7 @@ impl SegmentSequence {
         let part=Fragment::parse(packet)?;
         if part.ordinal!=self.next || (self.active()&&(part.target!=self.target||part.count!=self.count)) {return None;}
         if part.offset==0 {
-            if self.partial.is_some()||self.ids.contains(&part.id)||self.ids.len()>=MAX_GEOMETRIES||
+            if self.partial.is_some()||self.ids.contains(&part.id)||self.ids.len()>=MAX_SEGMENT_BATCHES||
                 part.total+12>SEGMENTED_LIMIT-self.bytes {return None;}
             let mut bytes=Vec::new();
             // Allocation is fallible and bounded by the mesh and transaction limits.

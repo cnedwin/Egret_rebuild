@@ -11,6 +11,7 @@ fingerprintFile(root, 'kit.json');
 const manifest = JSON.parse(readFileSync(path.join(root, 'kit.json'), 'utf8'));
 if (manifest.schemaVersion !== 1 || !['android', 'ios', 'harmonyos'].includes(manifest.platform)
     || typeof manifest.version !== 'string' || !/^[a-f0-9]{40}$/.test(manifest.sourceCommit)
+    || typeof manifest.engineVersion !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(manifest.engineVersion)
     || !Array.isArray(manifest.files) || !manifest.files.length)
   throw Error('Invalid SDK kit manifest');
 const expected = new Set();

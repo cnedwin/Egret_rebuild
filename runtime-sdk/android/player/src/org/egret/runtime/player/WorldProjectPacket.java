@@ -117,7 +117,7 @@ final class WorldProjectPacket {
             if(mesh==0||vertices<3||indices<3||indices%3!=0||total+12>RESIDENT_LIMIT||offset<0||
                 offset%payloadLimit!=0||offset>=total||length-32!=Math.min((long)payloadLimit,total-offset))invalidBatch();
             if(offset==0){
-                if(meshBytes!=0||ids.size()>=MAX_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
+                if(meshBytes!=0||ids.size()>=MAX_SEGMENT_BATCHES||ids.contains(mesh)||total+12>SEGMENT_LIMIT-bytes)invalidBatch();
                 ids.add(mesh);meshId=mesh;vertexCount=vertices;indexCount=indices;meshBytes=(int)total;
                 bytes+=(int)total+12;
             }

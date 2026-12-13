@@ -174,11 +174,12 @@ class PreviewKitTest(unittest.TestCase):
                 subprocess.run(verify, cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
-                manifest["sourceCommit"] = "invalid"
-                manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
-                checked = subprocess.run(verify, cwd=kit, capture_output=True)
-                self.assertNotEqual(checked.returncode, 0)
-                self.assertIn(b"Invalid SDK kit manifest", checked.stderr)
+                for field in ("sourceCommit", "engineVersion"):
+                    invalid = {**manifest, field: "invalid"}
+                    manifest_file.write_text(json.dumps(invalid), encoding="utf-8")
+                    checked = subprocess.run(verify, cwd=kit, capture_output=True)
+                    self.assertNotEqual(checked.returncode, 0)
+                    self.assertIn(b"Invalid SDK kit manifest", checked.stderr)
                 manifest_file.write_bytes(recorded_manifest)
                 sample = kit / "runtime-sdk/examples/preview-game/main.mjs"
                 sample.write_bytes(sample.read_bytes() + b" ")

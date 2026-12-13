@@ -65,6 +65,9 @@ const FRAME_HEADER: usize = 160;
 const DRAW_BYTES: usize = 88;
 const TEXTURED_DRAW_BYTES: usize = 96;
 const MAX_GEOMETRIES: usize = 64;
+fn geometry_limit(segmented: bool) -> usize {
+    if segmented { MAX_SEGMENT_BATCHES } else { MAX_GEOMETRIES }
+}
 
 pub(crate) struct Geometry<'a> {
     pub id: u32,
@@ -571,7 +574,7 @@ impl<'a> WorldFrame<'a> {
     }
 
     /// A retained delta includes the previous hidden definitions in the same
-    /// 16 MiB / 64-mesh ceiling. Replaced mesh IDs are counted only once.
+    /// profile's byte and mesh ceiling. Replaced mesh IDs are counted only once.
     pub fn validate_residency(&self, previous: Option<(u32, u32)>, resident_bytes: impl Fn(u32) -> Option<usize>,
                               confirmed: impl Iterator<Item = (u32, usize)>) -> Result<(), DeltaError> {
         if let Some(base) = self.base {
@@ -587,7 +590,7 @@ impl<'a> WorldFrame<'a> {
             for (_, bytes) in confirmed.filter(|(id, _)| !self.live_ids.contains(id)) {
                 count += 1;
                 size = size.checked_add(12).and_then(|s| s.checked_add(bytes)).ok_or(DeltaError::OverBudget)?;
-                if count > MAX_GEOMETRIES || size > limit { return Err(DeltaError::OverBudget); }
+                if count > geometry_limit(self.segmented_geometry) || size > limit { return Err(DeltaError::OverBudget); }
             }
         }
         for &id in &self.live_ids {
@@ -838,7 +841,7 @@ impl<'a> WorldFrame<'a> {
             let albedo = radiance(d, 68)?;
             let [roughness, metallic] = floats(d, 80)?;
             live_ids.insert(geometry_id);
-            if geometry_id == 0 || live_ids.len() > MAX_GEOMETRIES ||
+            if geometry_id == 0 || live_ids.len() > geometry_limit(segmented_geometry) ||
                 (base.is_none() && batches.is_none() && !defined.contains(&geometry_id)) ||
                 ![roughness,metallic].iter().all(|v| (0. ..=1.).contains(v)) {
                 return None;
@@ -1128,6 +1131,26 @@ pub(crate) mod tests {
         assert_eq!(frame.validate_delta(Some((37, SKIN_MAGIC)), |_| Some(max_mesh)), Ok(()));
         assert_eq!(frame.validate_delta(Some((37, SKIN_MAGIC)), |_| Some(max_mesh + 1)), Err(DeltaError::OverBudget));
         assert_eq!(frame.validate_delta(Some((37, TEXTURED_MAGIC)), |_| Some(32)), Err(DeltaError::MissingBase));
+    }
+
+    #[test]
+    fn segmented_staging_admits_all_128_mesh_handles_but_no_extra_packet() {
+        let mut staged = StagedMeshes::<usize>::default();
+        let segment = |index: u32, count: u32| {
+            let mut packet = Vec::new();
+            for word in [u32::from_le_bytes(*b"E3G2"), 38, index, count, index + 1, 3, 3, 0] {
+                packet.extend(word.to_le_bytes());
+            }
+            packet.resize(32 + 3 * SKIN_STRIDE, 0);
+            for vertex in 0..3u32 { packet.extend(vertex.to_le_bytes()); }
+            packet
+        };
+        for index in 0..128 {
+            assert_eq!(staged.stage(&segment(index, 128), |g| Some(g.vertices.len()), |_| {}), Ok(()));
+        }
+        assert_eq!(staged.meshes.len(), 128);
+        assert_eq!(staged.stage(&segment(0, 129), |_| Some(0), |_| {}), Err(StageError::Invalid));
+        assert!(staged.meshes.is_empty());
     }
 
     // An E3D7 reset is a compact scene description: it cannot become visible

@@ -98,6 +98,8 @@ A [small stable mirror](rsdk-native-composable-reflection.md) can refresh every 
 
 A custom post pass or explicit scene scale keeps the authored settings. A missing clock or acknowledgements and iOS diagnostic captures also retain the original settings. The host adds no passes or mandatory game capabilities. This policy does not change HUD resolution or simulation timing. Physical performance still requires device measurements.
 
+The 64 MiB render-target budget is a separate safety limit. Rust charges world color and depth, shadows, mirrors, post processing, ambient occlusion and water readback before allocation. When a composable scene with post processing exceeds this limit, Android and HarmonyOS can reduce the 3D target while preserving the full-resolution HUD. Explicit scene sizes stay fixed. On iOS, a composable frame without retained layer placements can retry once on a smaller Metal drawable, including its HUD. The retry reuses the captured frame without polling input or advancing the simulation again. Both paths use 1/64 scale steps down to one quarter of each dimension and still reject frames that cannot fit. Logical coordinates and the touch viewport stay unchanged.
+
 ### Frame intent and thermal limits
 
 A compatible player exposes an optional `worldFrameStatusV1()` reading. The encoder checks it on the first acknowledged interval and about once per second during continuous automatic operation. The low byte is the effective target of 30, 60, 90 or 120 FPS, or zero for unspecified. The high byte carries 0 for unknown, 1 for normal, 2 for elevated and 3 for severe thermal pressure. An absent, malformed or failed reading clears stale pressure and keeps the legacy timing policy. No packet extension or game configuration is required.

@@ -349,6 +349,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   if(typeof composableIbl!=='boolean'||(composableIbl&&!composable))reject('IBL requires an explicit composable frame');
   if(typeof segmentedGeometry!=='boolean'||(segmentedGeometry&&!composable))reject('segmented geometry requires an explicit composable frame');
   const residentLimit=segmentedGeometry?SEGMENT_RESIDENT_LIMIT:RESIDENT_LIMIT;
+  // Every E3G2 mesh needs at least one packet. Recovery must fit the same packet ceiling.
+  const meshLimit=segmentedGeometry?MAX_SEGMENT_BATCHES:64;
   if(hookRegistry&&!composable)reject('GLSL hooks require composable World3D');
   if(typeof composableHdrInstances!=='boolean'||(composableHdrInstances&&!composable))reject('HDR instance colors require an explicit composable frame');
   if(typeof composableLargeInstances!=='boolean'||(composableLargeInstances&&!composable))reject('large instances require an explicit composable frame');
@@ -551,14 +553,18 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     // Refuse an over-budget segmented visible set before allocating any new
     // packed definition. The legacy profile retains its historical admission.
     if(segmentedGeometry) {
-      const unique=new Set();let charged=0;
+      const unique=new Set();let charged=0, segments=0;
       for(const {geometry} of items) {
         if(unique.has(geometry))continue;
         unique.add(geometry);
         const length=12+68*(geometry.getAttribute('position')?.count??NaN)+4*(geometry.index?.count??NaN);
         if(!Number.isSafeInteger(length)||length>RESIDENT_LIMIT)reject('geometry exceeds frame budget');
         charged+=length;
-        if(unique.size>64||charged>residentLimit)reject('visible geometry exceeds residency budget');
+        segments+=Math.ceil((length-12)/SEGMENT_PAYLOAD);
+        if(unique.size>meshLimit)reject('more than '+meshLimit+' distinct visible geometries in the frame');
+        if(charged>residentLimit)reject('visible geometry exceeds residency budget');
+        // Count the complete reset even when this delta reuses old definitions.
+        if(segments>MAX_SEGMENT_BATCHES)reject('segmented geometry packet count');
       }
     }
     let totalGeometry = 0;
@@ -587,7 +593,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         size += bytes.length;
         totalGeometry += bytes.length;
         if (totalGeometry > residentLimit) reject('visible geometry exceeds residency budget');
-        if (geometryBytes.size >= 64) reject('more than 64 distinct visible geometries in the frame');
+        if (geometryBytes.size >= meshLimit) reject('more than '+meshLimit+' distinct visible geometries in the frame');
         geometryBytes.set(geometry, bytes);
         if (base?.get(geometry) === bytes) {
           reusedCount++;
@@ -608,7 +614,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       if (streamBase && retainHidden && retained !== streamBase) {
         let length = 0;
         for (const definition of retained.values()) length += definition.byteLength;
-        if (retained.size > 64 || length > residentLimit) {
+        if (retained.size > meshLimit || length > residentLimit) {
           // Atomic rollover. Reset the receiver to this tick's visible set before acknowledging it.
           streamBase = undefined;
           retained = mergeStreamDefinitions(geometryBytes);
