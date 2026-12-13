@@ -898,7 +898,8 @@ test('standard surface profiles keep source textures, stay out of the transparen
 
 /** Pick an automatic tier without a frame loop or an actual browser. Restore the host before drawing. */
 async function automaticApp(tier) {
-  const [host, key, value] = tier === 'low' ? [globalThis, 'innerHeight', 480] : [navigator, 'deviceMemory', 4];
+  const [host, key, value] =
+    tier === 'low' ? [globalThis, 'matchMedia', () => ({ matches: true })] : [navigator, 'deviceMemory', 4];
   const saved = Object.getOwnPropertyDescriptor(host, key);
   Object.defineProperty(host, key, { configurable: true, value });
   try {

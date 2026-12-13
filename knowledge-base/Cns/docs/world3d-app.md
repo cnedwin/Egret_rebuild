@@ -41,7 +41,7 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 1. 地址中的 `?quality=`；
 2. `storedQuality`，玩家之前的选择；
-3. 设备：WebGL 由软件绘制（无头浏览器、虚拟机、显卡被禁用）、手指操作或窗口短边小于 600 像素时为 `low`；内存不超过 4 GB 时为 `medium`；否则为 `high`。
+3. 软件渲染或粗指针设备从 `low` 起步。其余设备报告的内存不超过 4 GB 时从 `medium` 起步，否则从 `high` 起步。画布和视口尺寸都不参与选择档位。兼容保留 `shortSide` 参数并忽略其值。
 
 把 `softwareRenderer` 提示设为 `isSoftwareRendered3D()` 时，`pickWorld3DQuality(hints)` 给出同样的结果；应用会替你查询。
 
@@ -57,12 +57,14 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 标准 `createWorld3DApp` 与浏览器 `play3d` 循环默认生效，无需配置。设备信息决定起始档，`app.quality` 返回当前档位。应用用实际绘制帧之间的显示时间间隔采样，游戏倍速不影响判断。暂停、页面隐藏、时钟重新计时、切换场景或设备丢失导致无法绘制时，中断本次统计。手动推进游戏时间不会切换档位。
 
-| 浏览器环境 | 持续低于 45 帧/秒后降一档 | 分辨率比例恢复到 1 且持续达到 57 帧/秒后升一档 |
+| 浏览器环境 | 绘制压力持续使帧率低于 45 帧/秒后降一档 | 分辨率比例恢复到 1 且持续达到 57 帧/秒后升一档 |
 | --- | --- | --- |
 | 桌面浏览器及使用网页渲染的桌面客户端 | 3 秒 | 8 秒 |
 | 粗指针设备或移动 Apple WebKit | 2 秒 | 10 秒 |
 
-按完整时间窗口判断，表中阈值不代表帧率承诺。分辨率可以先降低。升档后六个窗口内又降档，会推迟 30 个窗口再尝试。软件渲染维持 `low`。设备报告的内存不超过 4 GB 时，自动选择最高为 `medium`。显示尺寸按引擎与图形设备的上限等比约束，设备恢复后重新计算上限。
+按完整时间窗口判断，表中阈值不代表帧率承诺。自动分辨率与细节轮流调整。应用把 `play3d` 独立时钟中的输入处理和模拟耗时计入更新成本。大多数帧仅更新就已用完 60 Hz 的帧预算时，两者保持不变，除非另有独立 GPU 超时证据。单独记录 CPU 提交时间。压力期间，应用可通过已有渲染器每秒最多请求两次异步 GPU 采样。缺失、过期或计时中断的结果不作为 GPU 证据。
+
+负载混合、计时不确定或帧率持续达到 45 但低于 54 帧/秒时，应用可单独将场景绘制比例试降 0.1。后续两个窗口的平均帧耗时至少改善 5% 才保留调整，否则恢复原比例并暂停试调 30 个窗口。此后持续严重的绘制压力仍可触发调档。切换相机或改变显示尺寸时重新统计。升档后六个窗口内又降档，会推迟 30 个窗口再尝试。软件渲染维持 `low`。设备报告的内存不超过 4 GB 时，自动选择最高为 `medium`。显示尺寸按引擎与图形设备的上限等比约束，设备恢复后重新计算上限。
 
 在启动选项、网址或存档中指定档位会锁定画质档。`app.setQuality` 即使传入当前值也会锁档。锁档后仍可动态调整分辨率。关闭或自定义 `dynamicResolution` 时，档位交由游戏控制。自动模式下，游戏写入的阴影与后处理开关优先于预设，包括写入与当前值相同的情况。单独设置强度不会启动效果。移动原生游戏见 [RSDK](rsdk-native-full-runtime.md)。
 
@@ -86,7 +88,7 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 ## 绘制分辨率
 
-除非传入 `dynamicResolution: false`，绘制分辨率随帧率变化。平滑后的帧率持续 1.5 秒低于每秒 45 帧时，像素比的比例下降 0.15，最低 0.6；持续 6 秒高于 57 帧时逐步回升。`app.resolutionScale` 给出当前比例，阈值是 `dynamicResolution` 的选项。自己驱动循环的页面可用 `createDynamicResolution3D(options)` 得到同样的控制器：每帧调用 `update(seconds)`，把像素比乘以返回的比例。
+固定档位和独立分辨率控制器使用以下独立策略。传入 `dynamicResolution: false` 会关闭分辨率调整。平滑后的帧率持续 1.5 秒低于每秒 45 帧时，像素比的比例下降 0.15，最低 0.6；持续 6 秒高于 57 帧时逐步回升。`app.resolutionScale` 给出当前比例，阈值是 `dynamicResolution` 的选项。自己驱动循环的页面可用 `createDynamicResolution3D(options)` 得到同样的控制器：每帧调用 `update(seconds)`，把像素比乘以返回的比例。
 
 在移动 Apple WebKit 页面画布上，默认的 `presentationResize: 'auto'` 启用稳定的 WebGL2 画布呈现策略；自适应绘制分辨率仍然生效，并改变 `app.renderer.renderSize`，而不是强制固定场景分辨率。应用使用这个尺寸计算摄像机宽高比，包括屏幕方向变化。其他宿主可用 `presentationResize: 'stable'` 明确启用；要继续调整画布 backing 可设为 `presentationResize: 'direct'`。WebGPU 与 auto 模式的 OffscreenCanvas 不变。实际限制以及绘制尺寸不同时的额外 GPU 通道见 [World3D 渲染器](world3d.md#稳定的-webgl2-画布呈现)。
 

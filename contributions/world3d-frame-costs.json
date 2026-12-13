@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/adaptiveFrame3D.ts",
+      "originRole": "First-party bounded asynchronous timing collector for World3D application views, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-frame-costs.json",
+      "originRole": "First-party bilingual change entry for World3D keeps detail during slow game updates, independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

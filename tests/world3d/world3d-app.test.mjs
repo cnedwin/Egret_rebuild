@@ -28,7 +28,7 @@ test('WA02 quality comes from the address, then a stored choice, then the device
   assert.equal(pickWorld3DQuality({ ...desktop, query: '?quality=ultra', stored: 'low' }), 'low');
   assert.equal(pickWorld3DQuality({ ...desktop, query: '' }), 'high');
   assert.equal(pickWorld3DQuality({ ...desktop, query: '', coarsePointer: true }), 'low');
-  assert.equal(pickWorld3DQuality({ ...desktop, query: '', shortSide: 420 }), 'low');
+  assert.equal(pickWorld3DQuality({ ...desktop, query: '', shortSide: 420 }), 'high');
   assert.equal(pickWorld3DQuality({ ...desktop, query: '', deviceMemory: 4 }), 'medium');
   // Software rendering takes the lowest quality, unless the address or the player asked otherwise.
   assert.equal(pickWorld3DQuality({ ...desktop, query: '', softwareRenderer: true }), 'low');

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { adaptiveViews3D } from './adaptiveFrame3D.js';
 // Connects a world3d scene to an Egret Engine: the Engine clock advances
 // animation and draws the frame, and the owning Scope retires the view. The
 // 3D canvas is separate from the 2D stage surface, so a 2D host with a
@@ -201,7 +202,8 @@ export class World3DView implements Disposable {
     if (this.#disposed || this.paused) return;
     const options = this.#options;
     const observer = options.onFrameTiming;
-    const started = observer === undefined ? 0 : performance.now();
+    const costs = adaptiveViews3D.get(this);
+    const started = !observer && !costs ? 0 : performance.now();
     let renderStart: number | undefined;
     let renderEnd: number | undefined;
     let updateFailureEnd: number | undefined;
@@ -233,6 +235,7 @@ export class World3DView implements Disposable {
         report = false;
         return;
       }
+      if (costs) costs.updateMs += performance.now() - started;
       if (this.#deferRender) {
         this.preparePending(
           deltaSeconds,
@@ -243,9 +246,13 @@ export class World3DView implements Disposable {
         report = false;
         return;
       }
-      if (observer !== undefined) renderStart = performance.now();
-      const accepted = this.renderer.render(this.scene, this.camera);
-      if (observer !== undefined) renderEnd = performance.now();
+      if (observer || costs) renderStart = performance.now();
+      const accepted = costs?.requested ? costs.sample(this) : this.renderer.render(this.scene, this.camera);
+      if (observer || costs) renderEnd = performance.now();
+      if (costs && accepted) {
+        costs.drawn = true;
+        costs.submitMs += renderEnd! - renderStart!;
+      }
       outcome = accepted ? 'rendered' : 'refused';
     } catch (cause) {
       this.clearPending();
@@ -289,12 +296,17 @@ export class World3DView implements Disposable {
       return false;
     const options = this.#options;
     const observer = options.onFrameTiming;
-    const renderStart = observer === undefined ? 0 : performance.now();
+    const costs = adaptiveViews3D.get(this);
+    const renderStart = !observer && !costs ? 0 : performance.now();
     let renderEnd = renderStart;
     let outcome: World3DViewTiming['outcome'] = 'failed';
     try {
-      const accepted = this.renderer.render(pending.scene, pending.camera);
-      if (observer !== undefined) renderEnd = performance.now();
+      const accepted = costs?.requested ? costs.sample(this) : this.renderer.render(pending.scene, pending.camera);
+      if (observer || costs) renderEnd = performance.now();
+      if (costs && accepted) {
+        costs.drawn = true;
+        costs.submitMs += renderEnd - renderStart;
+      }
       outcome = accepted ? 'rendered' : 'refused';
       return accepted;
     } catch (cause) {

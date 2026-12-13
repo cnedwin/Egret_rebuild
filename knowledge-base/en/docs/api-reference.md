@@ -855,7 +855,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
-| `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
 | `play3d` | function | Starts a 3D game in the page. |
 | `play3dAttached` | function | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
@@ -1002,7 +1002,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
-| `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering, a finger or a window shorter than 600 pixels, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
 | `play3dAttached` | function | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | interface |  |

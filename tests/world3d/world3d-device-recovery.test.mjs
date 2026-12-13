@@ -556,7 +556,7 @@ for (const [backend, api] of [
 
   test(`automatic ${backend} texture detail respects short edges, filter choice and changed sources`, async t => {
     const loop = frames(t);
-    stand(t, 'innerHeight', 480);
+    stand(t, 'matchMedia', () => ({ matches: true }));
     const { canvas, levels } = mapProbe(t, backend);
     const app = await api.createWorld3DApp(canvas, { backend });
     const { scene, camera, material, dispose } = boxScene();
@@ -609,6 +609,40 @@ for (const [backend, api] of [
 }
 
 // Automatic settings are exercised through the same public apps that own recovery.
+test('automatic quality protects update-bound scenes, rolls back an ineffective probe and can recover from a change in bottleneck', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  const app = await webgl2.createWorld3DApp(glContext().canvas);
+  let work = true;
+  try {
+    app.show(scene, camera, {
+      onUpdate() {
+        if (!work) return;
+        // Use real elapsed update time, with no replacement of the browser clock.
+        const until = performance.now() + 19;
+        while (performance.now() < until) {}
+      }
+    });
+    loop.step(25, 200);
+    assert.equal(app.resolutionScale, 1, 'an over-budget game update cannot be fixed by reducing scene resolution');
+    assert.equal(app.quality, 'high');
+    work = false;
+    loop.step(1, 1500);
+    loop.step(155, 20);
+    assert.ok(app.resolutionScale < 1, 'sustained missed deadlines can try a single mild adjustment');
+    assert.equal(app.quality, 'high');
+    loop.step(130, 20);
+    assert.equal(app.resolutionScale, 1, 'no improvement at 50 fps restores the original size');
+    loop.step(200, 20);
+    assert.equal(app.resolutionScale, 1, 'an unchanged load cannot immediately repeat a failed trial');
+    loop.step(75, 50);
+    assert.equal(app.quality, 'medium', 'a switch to sustained severe drawing pressure can still lower detail');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
 test('automatic detail changes cascade viewports and bloom without reallocating or rewriting authored settings', async t => {
   const loop = frames(t);
   const { scene, camera, sun, dispose } = boxScene();
@@ -732,7 +766,7 @@ test('automatic WebGPU quality can promote a small viewport and step back down',
   const loop = frames(t);
   const device = gpuDevice('adaptive');
   gpuNavigator(t, [device]);
-  stand(t, 'innerHeight', 480);
+  stand(t, 'matchMedia', () => ({ matches: true }));
   const { scene, camera, dispose } = boxScene();
   const { canvas } = gpuCanvas();
   stand(t, 'devicePixelRatio', 2);
@@ -801,7 +835,7 @@ test('automatic quality samples rendered frames once, independently of gameplay 
 test('automatic quality skips lost contexts, respects opt-outs and caps promoted sizes to the device', async t => {
   const loop = frames(t);
   const context = glContext();
-  stand(t, 'innerHeight', 480);
+  stand(t, 'matchMedia', () => ({ matches: true }));
   stand(t, 'devicePixelRatio', 2);
   context.canvas.clientWidth = 3000;
   context.canvas.clientHeight = 480;
@@ -815,7 +849,7 @@ test('automatic quality skips lost contexts, respects opt-outs and caps promoted
     loop.step(620);
     assert.equal(app.quality, 'low');
     context.restore();
-    loop.step(610);
+    loop.step(650);
     assert.equal(app.quality, 'medium');
     assert.equal(app.renderer.postProcess.enabled, true);
     assert.equal(app.renderer.postProcess.bloom, false);
@@ -823,7 +857,7 @@ test('automatic quality skips lost contexts, respects opt-outs and caps promoted
     assert.equal(context.canvas.width, 4096);
     assert.ok(Math.abs(context.canvas.height - 655) <= 1);
     app.renderer.postProcess.enabled = false;
-    loop.step(590);
+    loop.step(630);
     assert.equal(app.quality, 'high');
     assert.equal(app.renderer.postProcess.enabled, false);
   } finally {
