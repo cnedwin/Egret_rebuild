@@ -13,6 +13,10 @@ import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Renderer3D, ToneMapping3D } from './frame3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
 import { World3DView } from './World3DView.js';
+import { suspendProbePost3D } from './probe3D.js';
+import { createAdaptiveQuality3D } from './adaptiveQuality3D.js';
+// Reuse the same timing policy from the existing native host helper. The browser entry exports stay unchanged.
+export { createAdaptiveQuality3D };
 import type { World3DViewTiming } from './World3DView.js';
 import type { World3DLoopTiming } from './host3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';
@@ -187,6 +191,10 @@ export interface DynamicResolution3D {
 
 /** Makes a resolution scale that drops when frames are slow and rises when they are fast. */
 export function createDynamicResolution3D(options: DynamicResolutionOptions3D = {}): DynamicResolution3D {
+  return resolutionTiming(options).controller;
+}
+
+function resolutionTiming(options: DynamicResolutionOptions3D = {}) {
   const min = options.min ?? 0.6,
     max = options.max ?? 1,
     step = options.step ?? 0.15,
@@ -201,7 +209,11 @@ export function createDynamicResolution3D(options: DynamicResolutionOptions3D = 
     fps = 60,
     slow = 0,
     fast = 0;
-  return {
+  const interrupt = (): void => {
+    fps = 60;
+    slow = fast = 0;
+  };
+  const controller: DynamicResolution3D = {
     get scale() {
       return scale;
     },
@@ -225,10 +237,10 @@ export function createDynamicResolution3D(options: DynamicResolutionOptions3D = 
     },
     reset(): void {
       scale = max;
-      fps = 60;
-      slow = fast = 0;
+      interrupt();
     }
   };
+  return { controller, interrupt };
 }
 
 // Only an actual page canvas uses this browser compositor presentation policy.
@@ -244,7 +256,7 @@ function mobileAppleWebKit3D(canvas: HTMLCanvasElement | OffscreenCanvas): boole
 export interface World3DAppOptions {
   /** `webgl2` or `webgpu`. Defaults to what the address asks (`backend=`), else WebGL2. */
   readonly backend?: World3DBackend;
-  /** A fixed quality, or `auto` (the default) for `pickWorld3DQuality`. */
+  /** A fixed quality, or `auto` (the default) to start with `pickWorld3DQuality` and adapt to sustained load. */
   readonly quality?: World3DQuality | 'auto';
   /** A quality the player chose before; used by `auto` after the address. */
   readonly storedQuality?: string | null;
@@ -301,7 +313,7 @@ export interface World3DApp extends Disposable {
   /** The view showing now, if any. */
   readonly view: World3DView | undefined;
   /**
-   * Applies another quality's shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
+   * Locks the selected quality and applies its shadows, post-processing (multisampling of the scene included) and pixel ratio. Canvas
    * antialiasing and the atlas size stay.
    */
   setQuality(quality: World3DQuality): void;
@@ -383,19 +395,34 @@ export async function createWorld3DApp(
   if (asked !== 'webgl2' && asked !== 'webgpu') throw new World3DError('WORLD3D_INPUT_INVALID', 'backend');
   const askedQuality = options.quality ?? 'auto';
   if (askedQuality !== 'auto' && !isQuality(askedQuality)) throw new World3DError('WORLD3D_INPUT_INVALID', 'quality');
-  let quality: World3DQuality =
-    askedQuality === 'auto'
-      ? pickWorld3DQuality({
-          ...(options.query === undefined ? {} : { query: options.query }),
-          ...(options.storedQuality === undefined ? {} : { stored: options.storedQuality }),
-          softwareRenderer: isSoftwareRendered3D('ownerDocument' in canvas ? canvas.ownerDocument : undefined)
-        })
-      : askedQuality;
+  const fromAddress = askedQuality === 'auto' ? params(options.query)?.get('quality') : undefined;
+  const fixed =
+    askedQuality !== 'auto'
+      ? askedQuality
+      : isQuality(fromAddress)
+        ? fromAddress
+        : isQuality(options.storedQuality)
+          ? options.storedQuality
+          : undefined;
+  const page = 'ownerDocument' in canvas ? canvas.ownerDocument : undefined;
+  const software = fixed === undefined && isSoftwareRendered3D(page);
+  const coarse = fixed === undefined && globalThis.matchMedia?.('(pointer: coarse)').matches === true;
+  const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  let quality = fixed ?? pickWorld3DQuality({ query: '', softwareRenderer: software, coarsePointer: coarse });
+  // Explicit choices, including a custom resolution controller, own their policy. A small window
+  // or a touch screen changes the initial level but does not, by itself, impose a permanent cap.
+  const useDisplayTime = options.dynamicResolution === undefined || options.dynamicResolution === true;
+  const automatic = fixed === undefined && !software && useDisplayTime;
+  const ceiling = typeof memory === 'number' && memory > 0 && memory <= 4 ? 'medium' : 'high';
+  let adaptation = automatic
+    ? createAdaptiveQuality3D(coarse || mobileAppleWebKit3D(canvas) ? 'mobile' : 'desktop', quality, ceiling)
+    : undefined;
   const preset = WORLD3D_QUALITY_PRESETS[quality];
-  const resolution =
+  const timing =
     options.dynamicResolution === false
       ? undefined
-      : createDynamicResolution3D(options.dynamicResolution === true ? {} : options.dynamicResolution);
+      : resolutionTiming(options.dynamicResolution === true ? {} : options.dynamicResolution);
+  const resolution = timing?.controller;
 
   let backend: World3DBackend =
     asked === 'webgpu' && (await hasWebGPUAdapter(options.powerPreference)) ? 'webgpu' : 'webgl2';
@@ -487,6 +514,54 @@ export async function createWorld3DApp(
   };
   apply(preset);
 
+  // An explicit write, even of the current value, takes ownership of that switch. Only install
+  // accessors on this app's own newly created settings, before exposing them to the game.
+  if (adaptation) {
+    const post = renderer.postProcess;
+    const follow = (
+      owner: object,
+      key: string,
+      setting: 'shadows' | 'bloom' | 'fxaa' | 'msaa' | 'ssao'
+    ): (() => boolean) => {
+      let authored: boolean | undefined;
+      Object.defineProperty(owner, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => authored ?? WORLD3D_QUALITY_PRESETS[quality][setting],
+        set: (value: boolean) => {
+          authored = value;
+        }
+      });
+      return () => authored === true;
+    };
+    follow(renderer, 'shadowsEnabled', 'shadows');
+    const effects = (['bloom', 'ssao', 'fxaa', 'msaa'] as const).map(key => follow(post, key, key));
+    // Authored passes can keep the chain on. Strength values alone wait for the preset, as in Wing.
+    let enabled: boolean | undefined;
+    let captures = 0;
+    suspendProbePost3D.set(renderer, () => {
+      captures++;
+      return () => {
+        captures--;
+      };
+    });
+    Object.defineProperty(post, 'enabled', {
+      enumerable: true,
+      configurable: true,
+      get: () =>
+        captures === 0 &&
+        (enabled ??
+          (WORLD3D_QUALITY_PRESETS[quality].post ||
+            post.custom !== undefined ||
+            post.dof ||
+            post.outlineLayers !== 0 ||
+            effects.some(active => active()))),
+      set: (value: boolean) => {
+        enabled = value;
+      }
+    });
+  }
+
   let view: World3DView | undefined,
     loop: Disposable | undefined,
     disposed = false;
@@ -500,6 +575,45 @@ export async function createWorld3DApp(
     renderer.resizeToDisplaySize(ratio);
     const drawn = renderer.renderSize ?? renderer.canvas;
     if (drawn.height > 0) camera.aspect = drawn.width / drawn.height;
+  };
+
+  // Sample the source clock once per drawn frame. Gameplay ticks can be stretched, skipped or
+  // split by time scaling. Pauses, device loss and changes of view break the sample window.
+  let previous: number | undefined;
+  let lastScene: Scene3D | undefined;
+  const interrupt = (): void => {
+    previous = undefined;
+    lastScene = undefined;
+    adaptation?.reset();
+    timing?.interrupt();
+  };
+  const source = {
+    clock: engine.clock,
+    advanceTime(seconds: number): void {
+      const current = view;
+      const frame = renderer.info.frame;
+      const tick = engine.advanceTime(seconds);
+      if (
+        !tick ||
+        !current ||
+        current !== view ||
+        current.paused ||
+        !loop ||
+        page?.hidden ||
+        renderer.info.frame === frame
+      ) {
+        interrupt();
+        return;
+      }
+      if (lastScene !== current.scene) interrupt();
+      if (previous !== undefined) {
+        const delta = seconds - previous;
+        resolution?.update(delta);
+        if (adaptation) quality = adaptation.update(delta, resolution?.scale === 1);
+      }
+      previous = seconds;
+      lastScene = current.scene;
+    }
   };
 
   const app: World3DApp = {
@@ -519,6 +633,8 @@ export async function createWorld3DApp(
     },
     setQuality(next: World3DQuality): void {
       if (!isQuality(next)) throw new World3DError('WORLD3D_INPUT_INVALID', 'quality');
+      interrupt();
+      adaptation = undefined;
       quality = next;
       apply(WORLD3D_QUALITY_PRESETS[next]);
       resolution?.reset();
@@ -526,6 +642,7 @@ export async function createWorld3DApp(
     show(scene: Scene3D, camera: Camera3D, show: World3DShowOptions = {}): World3DView {
       if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'app');
       view?.dispose();
+      interrupt();
       resolution?.reset();
       const created = new World3DView(engine, scope, {
         renderer,
@@ -537,7 +654,9 @@ export async function createWorld3DApp(
         ...(show.onFrameTiming === undefined ? {} : { onFrameTiming: show.onFrameTiming }),
         ...(options.onError ? { onError: options.onError } : {}),
         onUpdate(deltaSeconds, elapsedSeconds) {
-          resolution?.update(deltaSeconds);
+          // Custom resolution policies retain their old tick contract. In a manually driven
+          // view there is no display interval to infer from a scaled simulation step.
+          if (!useDisplayTime || (!loop && engine.clock.timeScale === 1)) resolution?.update(deltaSeconds);
           resize(created.camera);
           show.onUpdate?.(deltaSeconds, elapsedSeconds);
         }
@@ -549,9 +668,10 @@ export async function createWorld3DApp(
     start(): void {
       if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'app');
       loop ??= startWorld3DLoop(
-        engine,
+        useDisplayTime ? source : engine,
         cause => {
           loop = undefined;
+          interrupt();
           fail(cause);
         },
         options.onLoopTiming === undefined ? {} : { onFrameTiming: options.onLoopTiming }
@@ -560,6 +680,7 @@ export async function createWorld3DApp(
     stop(): void {
       loop?.dispose();
       loop = undefined;
+      interrupt();
     },
     dispose(): void {
       if (disposed) return;

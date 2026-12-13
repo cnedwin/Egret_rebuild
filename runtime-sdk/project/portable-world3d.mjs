@@ -150,7 +150,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
     ...(planarReflection && {planarReflection:true}),
     ...(transparentMaterials && {transparentMaterials:true}),
     ...((customRegistry || planarReflection) && {requiredPortableWorldVersion:planarReflection ? 10 : 9}),
-    encode(hud, pages, epoch, previousFrameId, dataPages) {
+    encode(hud, pages, epoch, previousFrameId, dataPages, sample = undefined) {
       recoverable = false;
       streamed = false;
       const magic = hud instanceof Uint8Array && hud.byteLength >= 24 && new DataView(hud.buffer,hud.byteOffset,4).getUint32(0,true);
@@ -158,7 +158,8 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
         throw new RangeError('Portable World3D requires a transparent EGR2 HUD (or an advanced opt-in)');
       // Only a host that confirms the previous draw in this device generation
       // may reference its geometry. A legacy host still receives full frames.
-      const packet = compose(currentView(), hud, pages, residentGeometry ? epoch : undefined, previousFrameId, dataPages);
+      const view = currentView();
+      const packet = compose(view, hud, pages, residentGeometry ? epoch : undefined, previousFrameId, dataPages, sample);
       const header = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
       const format = header.getUint32(0, true);
       const delta = residentGeometry && (format === SOLID_DELTA || format === TEXTURED_DELTA || ((skinning || advancedWorld3D) && format === SKINNED_DELTA));

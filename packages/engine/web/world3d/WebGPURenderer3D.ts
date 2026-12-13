@@ -24,6 +24,7 @@ import {
   COMPRESSED_BLOCK_BYTES_3D,
   CubeTexture3D,
   RenderTarget3D,
+  TEXTURE3D_LIMITS,
   isCompressedPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -380,6 +381,7 @@ export class WebGPURenderer3D implements Renderer3D {
   #dummyMorph!: GPUBuffer;
   #dummySkin!: GPUBindGroup;
   #shadowAtlasSize!: number;
+  #maxDisplayEdge!: number;
   #objectBuffer!: GPUBuffer;
   #objectGroup!: GPUBindGroup;
   // Caches of device objects, emptied when the device is lost.
@@ -469,7 +471,9 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Make the renderer's own objects on `device` and give it the canvas. Every cached object is made again as drawn. */
   private build(device: GPUDevice): void {
     const context = this.#context;
-    this.#shadowAtlasSize = Math.min(this.#options.shadowAtlasSize ?? 2048, device.limits.maxTextureDimension2D);
+    const maxTexture = device.limits.maxTextureDimension2D;
+    this.#shadowAtlasSize = Math.min(this.#options.shadowAtlasSize ?? 2048, maxTexture);
+    this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, maxTexture);
     // The canvas image is copied when see-through surfaces need what lies behind them.
     context.configure({
       device,
@@ -657,9 +661,13 @@ export class WebGPURenderer3D implements Renderer3D {
   }
   resizeToDisplaySize(pixelRatio = 1): boolean {
     const element = this.canvas as HTMLCanvasElement;
-    if (typeof element.clientWidth !== 'number') return false;
-    const w = Math.max(1, Math.floor(element.clientWidth * pixelRatio)),
-      h = Math.max(1, Math.floor(element.clientHeight * pixelRatio));
+    const width = element.clientWidth;
+    if (typeof width !== 'number') return false;
+    const height = element.clientHeight;
+    // Keep the camera aspect when an automatic quality change would outgrow a scene target.
+    const ratio = Math.min(pixelRatio, this.#maxDisplayEdge / Math.max(1, width, height));
+    const w = Math.max(1, Math.floor(width * ratio)),
+      h = Math.max(1, Math.floor(height * ratio));
     if (element.width === w && element.height === h) return false;
     element.width = w;
     element.height = h;
@@ -2650,7 +2658,9 @@ export class WebGPURenderer3D implements Renderer3D {
       viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection),
       target
     );
-    const drawShadows = this.shadowsEnabled && (reflection?.shadows ?? true);
+    // An outline mask skips shadows locally, leaving the game's shadow setting untouched.
+    const outlineMask = target !== undefined && target === this.#post?.mask;
+    const drawShadows = !outlineMask && this.shadowsEnabled && (reflection?.shadows ?? true);
     list.build(scene, camera, reflection, drawShadows);
     this.#serial++;
     this.#objectCount = 0;
@@ -2913,7 +2923,7 @@ export class WebGPURenderer3D implements Renderer3D {
       outputHeight = current.height;
     }
     this.resetPassState();
-    const colorStage = target && target === this.#post?.mask ? 'outline-mask' : 'color';
+    const colorStage = outlineMask ? 'outline-mask' : 'color';
     const depthStoreOp: GPUStoreOp = target?.depthTexture || grab ? 'store' : 'discard';
     let pass = this.#metrics.begin(
       encoder,
@@ -3047,14 +3057,11 @@ export class WebGPURenderer3D implements Renderer3D {
       const saved = {
         layerMask: camera.layerMask,
         override: scene.overrideMaterial,
-        background: scene.background,
-        shadows: this.shadowsEnabled,
-        planes: scene.clippingPlanes
+        background: scene.background
       };
       camera.layerMask = this.postProcess.outlineLayers;
       scene.overrideMaterial = post.maskMaterial;
       scene.background = [0, 0, 0];
-      this.shadowsEnabled = false;
       this.#inPost = true;
       // The counters describe the scene, not this helper pass.
       const counted = { ...this.info };
@@ -3065,7 +3072,6 @@ export class WebGPURenderer3D implements Renderer3D {
         camera.layerMask = saved.layerMask;
         scene.overrideMaterial = saved.override;
         scene.background = saved.background;
-        this.shadowsEnabled = saved.shadows;
         Object.assign(this.info, counted);
       }
     }

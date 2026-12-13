@@ -182,12 +182,12 @@ function frames(t) {
     get scheduled() {
       return next !== undefined;
     },
-    step(count = 1) {
+    step(count = 1, milliseconds = 16) {
       for (let i = 0; i < count; i++) {
         const callback = next;
         assert.ok(callback, 'a frame is scheduled');
         next = undefined;
-        callback((time += 16));
+        callback((time += milliseconds));
       }
     }
   };
@@ -360,8 +360,12 @@ function glContext() {
   const constants = new Map();
   const state = new Map();
   const known = {
-    drawingBufferWidth: 32,
-    drawingBufferHeight: 16,
+    get drawingBufferWidth() {
+      return canvas.width;
+    },
+    get drawingBufferHeight() {
+      return canvas.height;
+    },
     canvas,
     getExtension: () => null,
     getParameter: parameter => (parameter === gl.MAX_TEXTURE_SIZE ? 4096 : (state.get(parameter) ?? null)),
@@ -441,6 +445,208 @@ test('DR05 a WebGL2 app keeps its frame loop through a lost context and draws ag
     assert.ok(context.draws > before);
     assert.ok(loop.scheduled);
     assert.deepEqual(errors, []);
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+// Automatic settings are exercised through the same public apps that own recovery.
+test('automatic World3D quality follows sustained load, preserves authored settings and honors a manual lock', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  const app = await webgl2.createWorld3DApp(glContext().canvas);
+  try {
+    assert.equal(app.quality, 'high');
+    app.show(scene, camera);
+    const drive = (seconds, fps) => loop.step(seconds * fps, 1000 / fps);
+    app.renderer.postProcess.bloom = false;
+    app.renderer.postProcess.bloomIntensity = 0.41;
+    drive(1, 20);
+    loop.step(1, 6000);
+    drive(1, 20);
+    assert.equal(app.quality, 'high', 'short bursts separated by suspension are not sustained load');
+    drive(2.1, 20);
+    assert.equal(app.quality, 'medium');
+    assert.equal(app.renderer.postProcess.ssao, false);
+    drive(4, 20);
+    assert.equal(app.quality, 'low');
+    assert.equal(app.renderer.shadowsEnabled, false);
+    drive(4, 60);
+    assert.equal(app.quality, 'low', 'do not immediately retry the expensive tier');
+    drive(31, 60);
+    assert.equal(app.quality, 'high');
+    assert.equal(app.renderer.shadowsEnabled, true);
+    assert.equal(app.renderer.postProcess.ssao, true);
+    assert.equal(app.renderer.postProcess.bloom, false);
+    assert.equal(app.renderer.postProcess.bloomIntensity, 0.41);
+    app.setQuality('high');
+    drive(10, 15);
+    assert.equal(app.quality, 'high', 'even choosing the current tier locks it');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('World3D preserves explicit quality, saved choices and custom resolution controls', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  try {
+    for (const [options, expected] of [
+      [{ quality: 'medium', query: '?quality=low' }, 'medium'],
+      [{ query: '?quality=high', storedQuality: 'low' }, 'high'],
+      [{ storedQuality: 'medium' }, 'medium'],
+      [{ dynamicResolution: false }, 'high'],
+      [{ dynamicResolution: { min: 0.9 } }, 'high']
+    ]) {
+      const app = await webgl2.createWorld3DApp(glContext().canvas, options);
+      try {
+        app.show(scene, camera);
+        loop.step(160, 50);
+        assert.equal(app.quality, expected);
+      } finally {
+        app.dispose();
+      }
+    }
+  } finally {
+    dispose();
+  }
+});
+
+test('automatic WebGPU quality can promote a small viewport and step back down', async t => {
+  const loop = frames(t);
+  const device = gpuDevice('adaptive');
+  gpuNavigator(t, [device]);
+  stand(t, 'innerHeight', 480);
+  const { scene, camera, dispose } = boxScene();
+  const { canvas } = gpuCanvas();
+  stand(t, 'devicePixelRatio', 2);
+  canvas.clientWidth = 3000;
+  canvas.clientHeight = 480;
+  const app = await webgpu.createWorld3DApp(canvas, { backend: 'webgpu' });
+  try {
+    app.renderer.postProcess.outlineLayers = 1;
+    app.show(scene, camera);
+    assert.equal(app.quality, 'low');
+    loop.step(640, 1000 / 60);
+    assert.equal(app.quality, 'medium');
+    assert.equal(canvas.width, 4096);
+    assert.equal(app.renderer.shadowsEnabled, true);
+    loop.step(90, 50);
+    assert.equal(app.renderer.shadowsEnabled, false);
+    assert.equal(app.quality, 'low');
+    loop.step(700, 1000 / 60);
+    assert.equal(app.quality, 'low', 'back off after an upgrade that immediately failed');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('automatic quality samples rendered frames once, independently of gameplay speed or pauses', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  const app = await webgl2.createWorld3DApp(glContext().canvas);
+  try {
+    const view = app.show(scene, camera);
+    app.engine.clock.setTimeScale(2);
+    loop.step(370, 1000 / 60);
+    assert.equal(app.quality, 'high');
+    assert.equal(app.resolutionScale, 1);
+    app.stop();
+    for (let i = 1; i <= 160; i++) view.tick(1 / 30, i / 30);
+    assert.equal(app.resolutionScale, 1);
+    app.start();
+    app.engine.clock.setTimeScale(1);
+    loop.step(42, 50);
+    loop.step(1, 6000);
+    loop.step(23, 50);
+    assert.equal(app.quality, 'high');
+    view.paused = true;
+    loop.step(68, 50);
+    view.paused = false;
+    loop.step(42, 50);
+    assert.equal(app.quality, 'high');
+    app.engine.clock.pause();
+    loop.step(5, 50);
+    app.engine.clock.resume();
+    loop.step(42, 50);
+    assert.equal(app.quality, 'high');
+    loop.step(21, 50);
+    assert.equal(app.quality, 'medium');
+    app.stop();
+    for (let i = 1; i <= 160; i++) view.tick(0.05, i * 0.05);
+    assert.equal(app.quality, 'medium');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('automatic quality skips lost contexts, respects opt-outs and caps promoted sizes to the device', async t => {
+  const loop = frames(t);
+  const context = glContext();
+  stand(t, 'innerHeight', 480);
+  stand(t, 'devicePixelRatio', 2);
+  context.canvas.clientWidth = 3000;
+  context.canvas.clientHeight = 480;
+  const { scene, camera, dispose } = boxScene();
+  const app = await webgl2.createWorld3DApp(context.canvas);
+  try {
+    app.show(scene, camera);
+    app.renderer.postProcess.bloom = false;
+    app.renderer.shadowsEnabled = false;
+    context.lose();
+    loop.step(620);
+    assert.equal(app.quality, 'low');
+    context.restore();
+    loop.step(610);
+    assert.equal(app.quality, 'medium');
+    assert.equal(app.renderer.postProcess.enabled, true);
+    assert.equal(app.renderer.postProcess.bloom, false);
+    assert.equal(app.renderer.shadowsEnabled, false);
+    assert.equal(context.canvas.width, 4096);
+    assert.ok(Math.abs(context.canvas.height - 655) <= 1);
+    app.renderer.postProcess.enabled = false;
+    loop.step(590);
+    assert.equal(app.quality, 'high');
+    assert.equal(app.renderer.postProcess.enabled, false);
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('automatic mobile quality keeps authored passes, discounts helper draws and honors the memory ceiling', async t => {
+  const loop = frames(t);
+  stand(t, 'matchMedia', () => ({ matches: true }));
+  stand(t, 'deviceMemory', 4, navigator);
+  const { scene, camera, dispose } = boxScene();
+  const app = await webgl2.createWorld3DApp(glContext().canvas);
+  try {
+    app.show(scene, camera);
+    const post = app.renderer.postProcess;
+    assert.equal(app.quality, 'low');
+    post.saturation = 1.15;
+    post.vignette = 0.2;
+    assert.equal(post.enabled, false, 'Wing can preconfigure strengths before the chain is on');
+    const probe = await webgl2.captureCubeTexture3D(app.renderer, scene, [0, 0, 0], { size: 4 });
+    probe.dispose();
+    loop.step(550, 1000 / 60);
+    assert.equal(app.quality, 'low');
+    loop.step(800, 1000 / 60);
+    assert.equal(app.quality, 'medium');
+    assert.equal(post.enabled, true);
+    post.outlineLayers = 1;
+    loop.step(46, 50);
+    assert.equal(app.quality, 'low');
+    assert.equal(app.renderer.shadowsEnabled, false);
+    assert.equal(post.enabled, true);
+    post.outlineLayers = 0;
+    assert.equal(post.enabled, false);
+    post.dof = true;
+    assert.equal(post.enabled, true);
   } finally {
     app.dispose();
     dispose();

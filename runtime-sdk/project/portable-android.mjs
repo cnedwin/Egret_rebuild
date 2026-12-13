@@ -203,7 +203,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       return opening;
     },
     restoreLayers(epoch){return scene.restoreLayers(epoch);},
-    frame(_elapsedMs, epoch, previousFrameId) {
+    frame(elapsedMs, epoch, previousFrameId) {
       if (!ready || stopped) throw new Error('Android portable project unavailable');
       deferredLayerFrame=false;
       if(scene.hasStaticLayers()||dynamicViewport) {
@@ -220,7 +220,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
           try{scene.resize(candidate);}catch(error){viewport=previous;throw error;}
         }
       }
-      const packet = scene.frame(tick,epoch,previousFrameId);
+      const packet = scene.frame(tick,epoch,previousFrameId,elapsedMs);
       tick = (tick + 1) >>> 0;
       return packet;
     },

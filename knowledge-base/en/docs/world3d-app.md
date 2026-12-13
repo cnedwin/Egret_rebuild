@@ -53,6 +53,19 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 `WORLD3D_QUALITY_PRESETS` holds the table; its `msaa` and `fxaa` fields set the last column. `app.setQuality(quality)` applies another row's shadows, post-processing, scene edges and pixel ratio. Canvas antialiasing and the shadow atlas size are fixed when the renderer is made; canvas multisampling applies only while post-processing is off. `high` multisamples the post-processed scene, which keeps geometry edges sharp where FXAA blurs them, and leaves FXAA off. `medium` keeps FXAA: a 4-sample half-float scene takes about four times the memory of a single-sampled one, and `medium` is meant for computers with 4 GB or less. A device that gives no multisampled format draws `high` single-sampled with FXAA in its place, and `renderer.info.postSamples` stays 1. A game may still set any other `renderer.postProcess` field itself after starting.
 
+### Automatic changes during play
+
+The standard `createWorld3DApp` and browser `play3d` loops need no setup. The initial preset is a starting point. `app.quality` reports the current tier. The app measures the display intervals between drawn frames independently of simulation speed. Pauses, a hidden page, a clock restart, a different scene or frames refused during a device loss break the measurement window. Manual ticks do not switch tiers.
+
+| Browser profile | Sustained rate below 45 FPS to drop one tier | At least 57 FPS at full resolution scale to rise one tier |
+| --- | --- | --- |
+| Desktop, including a desktop web shell | 3 seconds | 8 seconds |
+| Coarse pointer or mobile Apple WebKit | 2 seconds | 10 seconds |
+
+These are policy thresholds measured in whole windows, not promised frame rates. Resolution can drop first. A promotion that fails within six windows delays another attempt for 30 windows. Software rendering stays at `low`. With reported memory of 4 GB or less, automatic selection stops at `medium`. The display size is constrained proportionally by the engine and graphics device limits, including after restoration.
+
+An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. Automatic changes leave meshes, materials, gameplay and the UI intact. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
+
 ## Drawing resolution
 
 The drawing resolution follows the frame rate unless `dynamicResolution: false` is passed. When the smoothed rate stays below 45 frames a second for 1.5 seconds, the share of the pixel ratio drops by 0.15, down to 0.6. When it stays above 57 for 6 seconds, the share climbs back. `app.resolutionScale` gives the share in use. The thresholds are options of `dynamicResolution`. `createDynamicResolution3D(options)` gives the same controller to a page that drives its own loop: call `update(seconds)` each frame and multiply the pixel ratio by the share it returns.

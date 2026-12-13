@@ -44,7 +44,8 @@ export function arenaQuality(g: Game, w: Wing, c: Content, island: Reflection, h
     current = row;
     cap = row.pixelRatio;
     const quality = row.id === 'mid' ? 'medium' : row.id;
-    if (g.app.quality !== quality) g.app.setQuality(quality);
+    // This game owns tier changes even when the starting tier matches the device default.
+    g.app.setQuality(quality);
     for (const mesh of scenery) mesh.castShadow = row.shadow === 'near';
     renderer.shadowsEnabled = row.shadow !== 'contact';
     shadow.extent = 17;

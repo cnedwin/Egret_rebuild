@@ -77,3 +77,193 @@ test('post capability must be independently negotiated and declared by the adapt
   const forged=createPortableScene({},open,'v7',{...config,composablePost:true});await forged.start();
   try{assert.throws(()=>forged.frame(0,1,-1),/post packet/);}finally{await forged.close();}
 });
+
+// Follow the Android player's elapsed milliseconds and the iOS host clock through the real
+// adapters, packet encoder and recovery path. No wall-clock sleeps or browser simulation.
+async function nativeFixture(platform, {diagnostics=false, noClock=false, clockThrows=false}={}) {
+  const {createEngine}=await import('@egret/engine');
+  const {Scene3D,Mesh3D,createBoxGeometry3D,createPerspectiveCamera3D,createDirectionalLight3D,createStandardMaterial3D}=await import('@egret/engine/world3d');
+  const {createPortableWorld3D}=await import('./portable-world3d.mjs');
+  const {createAndroidPortableProject}=await import('./portable-android.mjs');
+  const {createIosScene}=await import('../ios/scene.mjs');
+  const scene=new Scene3D(),camera=createPerspectiveCamera3D();
+  const geometry=createBoxGeometry3D(),material=createStandardMaterial3D();
+  scene.background=[0,0,0];
+  camera.setPosition(0,0,4).lookAt(0,0,0);
+  const sun=createDirectionalLight3D({castShadow:true});
+  sun.setPosition(0,8,4).lookAt(0,0,0);
+  scene.addChild(sun);
+  scene.addChild(new Mesh3D(geometry,material));
+  const post=Object.freeze({bloom:Object.freeze({intensity:.35}),fxaa:true});
+  const view={scene,camera,post,shadows:Object.freeze({mapSize:2048})};
+  const world=createPortableWorld3D(()=>view,{residentGeometry:true,streamGeometry:true,composableWorld3D:true,
+    composableLighting:true,composableShadows:true,composablePost:true,composableCustomPost:platform==='android',composableSceneScale:platform==='android'});
+  const width=144,height=96;
+  async function openGame(host) {
+    const engine=await createEngine({host});
+    return {width,height,pages:[],world3D:world,
+      capture:()=>engine.captureSharedFrame({width,height,clearAlpha:0}),close:()=>engine.dispose()};
+  }
+  let ms=5000,index=0,epoch=1;
+  const bridge={projectFrameVersion:()=>8,portableWorldVersion:()=>10,worldInstancingVersion:()=>1,
+    worldMixedMaterialsVersion:()=>1,worldComposableVersion:()=>20,worldSceneScaleVersion:()=>1,
+    diagnostics,...(!noClock&&{now(){
+      if(clockThrows)throw Error('clock unavailable');
+      return ms;
+    }})};
+  const android=platform==='android';
+  const session=android?createAndroidPortableProject({width,height,openGame},bridge):createIosScene(bridge,openGame);
+  await session.start();
+  if(!android)assert.ok(session.publish());
+  const read=buffer=>{
+    const v=new DataView(buffer),word=at=>v.getUint32(at,true);
+    const hudAt=buffer.byteLength-word(8);
+    const start=hudAt-(word(16)>>>16);
+    assert.equal(word(start),0x31584657);
+    const records=new Map();
+    for(let offset=start+16;offset<hudAt;offset+=8+word(offset+4))records.set(word(offset),offset+8);
+    const bloom=records.get(0x31545350),shadow=records.get(0x3154494c);
+    return {levels:word(bloom+8),size:shadow===undefined?0:word(shadow+8),hud:new Uint8Array(buffer,hudAt),batches:word(168)};
+  };
+  function next(delta=50,previous=index-1) {
+    ms+=delta;
+    const data=read(session.frame(android?(noClock?undefined:ms):index,epoch,previous));
+    index++;
+    return data;
+  }
+  return {view,sun,post,next,session,advance(count,delta=50){
+    let frame;
+    for(let i=0;i<count;i++)frame=next(delta);
+    return frame;
+  },changeEpoch(){epoch++;},recover(){return read(session.recoverWorldFrame(epoch,index-1));},
+    async close(){await session.close();geometry.dispose();material.dispose();}};
+}
+
+for (const platform of ['android','ios']) {
+  test(platform+' follows live native frame intervals, preserving fixed pacing, the HUD and recovery',async()=>{
+    const f=await nativeFixture(platform);
+    try {
+      const first=f.next();
+      assert.equal(first.levels,4);assert.equal(first.size,2048);
+      assert.equal(f.advance(210,1000/30).levels,4,'stable 30 Hz is intentional');
+      const medium=f.advance(43);
+      assert.equal(medium.levels,3);assert.equal(medium.size,1024);
+      const low=f.advance(41);
+      assert.equal(low.levels,2);assert.equal(low.size,512);assert.equal(low.batches,0);
+      assert.deepEqual(low.hud.subarray(8),first.hud.subarray(8));
+      assert.equal(f.view.post,f.post);assert.equal(f.view.shadows.mapSize,2048);
+      f.view.post={bloom:{levels:6}};
+      const retry=f.recover();
+      assert.equal(retry.levels,2);assert.equal(retry.size,512);assert.deepEqual(retry.hud,low.hud);
+      assert.ok(retry.batches>0);
+      assert.equal(f.next().levels,6,'authored bloom is fixed');
+      f.view.post=f.post;
+      f.view.shadows={mapSize:128};
+      assert.equal(f.next().size,128);
+      f.view.shadows={mapSize:2048};
+      f.sun.shadow.radius=350;
+      assert.equal(f.next().size,1024,'a large filter still fits the medium map at low quality');
+      f.sun.shadow.radius=600;
+      assert.equal(f.next().size,2048,'only the original map fits this filter');
+      f.sun.shadow.radius=1;
+      const high=f.advance(1360,1000/60);
+      assert.equal(high.levels,4);assert.equal(high.size,2048);
+      assert.equal(f.advance(85).levels,2);
+      f.session.pause();f.session.resume();
+      assert.equal(f.next(3000).levels,4,'resuming starts a new timing window');
+      assert.equal(f.advance(85).levels,2);
+      f.changeEpoch();
+      assert.equal(f.next().levels,4,'a new renderer starts with a clean history');
+    } finally {await f.close();}
+  });
+}
+
+test('adaptation keeps scene scale and authored post intact and refuses bad data under pressure',async()=>{
+  const f=await nativeFixture('android');
+  try {
+    assert.equal(f.advance(85).levels,2);
+    f.view.sceneScale={width:72,height:48,pixelWidth:144,pixelHeight:96};
+    const manual=f.next();
+    assert.equal(manual.levels,4);assert.equal(manual.size,2048);
+    delete f.view.sceneScale;
+    f.view.post={fxaa:true};
+    delete f.view.shadows;
+    const plain=f.next();
+    assert.equal(plain.levels,0);assert.equal(plain.size,0);
+    f.view.shadows={mapSize:2048};
+    f.view.post={bloom:{levels:7}};
+    assert.throws(()=>f.next(),/bloom levels/);
+    f.view.post=f.post;
+    f.advance(85);
+    f.view.shadows={mapSize:2049};
+    assert.throws(()=>f.next(),/shadow map size/);
+  } finally {await f.close();}
+});
+
+test('without a live clock or during Apple diagnostics the authored frame stays fixed',async()=>{
+  for(const [platform,options] of [['ios',{diagnostics:true}],['ios',{noClock:true}],['ios',{clockThrows:true}],['android',{noClock:true}]]) {
+    const f=await nativeFixture(platform,options);
+    try {
+      const result=f.advance(110);
+      assert.equal(result.size,2048);assert.equal(result.levels,4);
+    }finally{await f.close();}
+  }
+});
+
+test('a stopped clock or unacknowledged frame cannot accumulate pressure',async()=>{
+  const f=await nativeFixture('android');
+  try {
+    assert.equal(f.advance(110,0).levels,4);
+    for(let i=0;i<100;i++)assert.equal(f.next(50,-1).levels,4);
+    assert.equal(f.advance(85).levels,2);
+    assert.equal(f.next(50,-1).levels,4);
+  } finally {await f.close();}
+});
+
+test('lowering the tier never enlarges a directional shadow map',async()=>{
+  const f=await nativeFixture('android');
+  try {
+    f.sun.shadow.radius=350;
+    const medium=f.advance(43),low=f.advance(43);
+    assert.equal(medium.levels,3);assert.equal(medium.size,1024);
+    assert.equal(low.levels,2);assert.equal(low.size,1024);
+  } finally {await f.close();}
+});
+
+test('a different scene on the same adapter starts without prior pressure',async()=>{
+  const {Scene3D}=await import('@egret/engine/world3d');
+  const f=await nativeFixture('ios');
+  try {
+    assert.equal(f.advance(39).levels,4);
+    const scene=new Scene3D();
+    scene.background=[0,0,0];
+    for(const child of [...f.view.scene.children])scene.addChild(child);
+    let reads=0;
+    Object.defineProperty(f.view,'scene',{get(){reads++;return scene;}});
+    const fresh=f.advance(4);
+    assert.equal(reads,4);
+    assert.equal(fresh.levels,4);assert.equal(fresh.size,2048);
+    assert.equal(f.advance(40).levels,3);
+  } finally {await f.close();}
+});
+
+for(const mode of ['scene scale','custom post']) {
+  test('leaving fixed '+mode+' starts sampling from the authored tier',async()=>{
+    const f=await nativeFixture('android');
+    try {
+      const scale={width:72,height:48,pixelWidth:144,pixelHeight:96};
+      const custom={key:'test',glsl:'vec3 customPost(vec3 c,vec2 at){return c;}',uniforms:new Float32Array(16)};
+      let reads=0;
+      if(mode==='scene scale')Object.defineProperty(f.view,'sceneScale',{configurable:true,get(){reads++;return scale;}});
+      else f.view.post={...f.post,get custom(){reads++;return custom;}};
+      const fixed=f.advance(90);
+      assert.equal(reads,90);
+      assert.equal(fixed.levels,4);assert.equal(fixed.size,2048);
+      delete f.view.sceneScale;
+      f.view.post=f.post;
+      const fresh=f.next();
+      assert.equal(fresh.levels,4);assert.equal(fresh.size,2048);
+      assert.equal(f.advance(85).levels,2);
+    } finally {await f.close();}
+  });
+}

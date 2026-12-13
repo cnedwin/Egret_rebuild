@@ -10,6 +10,9 @@ import { CubeTexture3D, RenderTarget3D } from '../../rendering/world3d/Texture3D
 import type { TexturePixels3D } from '../../rendering/world3d/Texture3D.js';
 import type { Renderer3D } from './frame3D.js';
 
+// An automatic app can suspend the chain for a probe without turning the saved value into a user preference.
+export const suspendProbePost3D = new WeakMap<Renderer3D, () => () => void>();
+
 /** How a cube is captured around a point: its size, near and far planes, and layers. */
 export interface CubeCaptureOptions3D {
   /** Edge of each face in texels. */
@@ -53,7 +56,8 @@ export async function captureCubeTexture3D(
     viewport = renderer.viewport,
     autoClear = renderer.autoClear,
     toneMapping = renderer.toneMapping;
-  renderer.postProcess.enabled = false;
+  const resumePost = suspendProbePost3D.get(renderer)?.();
+  if (!resumePost) renderer.postProcess.enabled = false;
   renderer.viewport = undefined;
   renderer.autoClear = true;
   renderer.toneMapping = 'none';
@@ -81,7 +85,8 @@ export async function captureCubeTexture3D(
       faces.push({ width: size, height: size, data });
     }
   } finally {
-    renderer.postProcess.enabled = post;
+    if (resumePost) resumePost();
+    else renderer.postProcess.enabled = post;
     renderer.viewport = viewport;
     renderer.autoClear = autoClear;
     renderer.toneMapping = toneMapping;

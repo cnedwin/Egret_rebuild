@@ -16,7 +16,7 @@ import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
-import { CubeTexture3D, RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
+import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS } from '../../rendering/world3d/Texture3D.js';
 import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
@@ -226,7 +226,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   #shadowFallback: ShadowAtlas3D | undefined;
   #sceneDepth: { texture: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | undefined;
   #sceneDepthReady = false;
-  readonly #shadowAtlasSize: number;
+  #shadowAtlasSize!: number;
+  #maxDisplayEdge!: number;
   #shadowCount = 0;
   #lost = false;
   #disposed = false;
@@ -278,7 +279,14 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.toneMapping = options.toneMapping ?? 'aces';
     this.exposure = options.exposure ?? 1;
     this.shadowsEnabled = options.shadows ?? true;
-    this.#shadowAtlasSize = Math.min(options.shadowAtlasSize ?? 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    // Cache both limits for the life of this context. MSAA also needs renderbuffers of the scene size.
+    const refreshLimits = (): void => {
+      const texture = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+      const renderbuffer = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number | null;
+      this.#shadowAtlasSize = Math.min(options.shadowAtlasSize ?? 2048, texture);
+      this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, texture, renderbuffer ?? texture);
+    };
+    refreshLimits();
     this.#resources = new GpuResources3D(gl);
     this.#onLost = (event: Event): void => {
       // Without preventDefault the browser never restores the context.
@@ -290,6 +298,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       options.onContextLost?.();
     };
     this.#onRestored = (): void => {
+      refreshLimits();
       this.#resources.reset();
       this.#resources = new GpuResources3D(gl);
       this.#post?.dispose(true);
@@ -547,9 +556,13 @@ export class WebGL2Renderer3D implements Renderer3D {
   /** Match the scene size to the canvas CSS size. Returns true when the scene size changed. */
   resizeToDisplaySize(pixelRatio = 1): boolean {
     const element = this.canvas as HTMLCanvasElement;
-    if (typeof element.clientWidth !== 'number') return false;
-    const w = Math.max(1, Math.floor(element.clientWidth * pixelRatio)),
-      h = Math.max(1, Math.floor(element.clientHeight * pixelRatio));
+    const width = element.clientWidth;
+    if (typeof width !== 'number') return false;
+    const height = element.clientHeight;
+    // Keep the camera aspect when an automatic quality change would outgrow a scene target.
+    const ratio = Math.min(pixelRatio, this.#maxDisplayEdge / Math.max(1, width, height));
+    const w = Math.max(1, Math.floor(width * ratio)),
+      h = Math.max(1, Math.floor(height * ratio));
     return this.resizeOutput(w, h);
   }
 
@@ -810,7 +823,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection),
       target
     ));
-    const drawShadows = this.shadowsEnabled && (reflection?.shadows ?? true);
+    // An outline mask skips shadows locally, leaving the game's shadow setting untouched.
+    const drawShadows = passKind !== 'outline-mask' && this.shadowsEnabled && (reflection?.shadows ?? true);
     list.build(scene, camera, reflection, drawShadows);
     info.frame = list.frame;
     info.drawCalls = info.triangles = 0;
@@ -947,14 +961,11 @@ export class WebGL2Renderer3D implements Renderer3D {
       const saved = {
         layerMask: camera.layerMask,
         override: scene.overrideMaterial,
-        background: scene.background,
-        shadows: this.shadowsEnabled,
-        planes: scene.clippingPlanes
+        background: scene.background
       };
       camera.layerMask = this.postProcess.outlineLayers;
       scene.overrideMaterial = post.maskMaterial;
       scene.background = [0, 0, 0];
-      this.shadowsEnabled = false;
       // Legacy scene counters exclude the helper pass, which frame metrics include.
       const counted = { ...this.info };
       try {
@@ -964,7 +975,6 @@ export class WebGL2Renderer3D implements Renderer3D {
         camera.layerMask = saved.layerMask;
         scene.overrideMaterial = saved.override;
         scene.background = saved.background;
-        this.shadowsEnabled = saved.shadows;
         Object.assign(this.info, counted);
       }
     }

@@ -10,7 +10,7 @@ function scalar(value,minimum,maximum,label){
   if(typeof value!=='number'||!Number.isFinite(value)||value<minimum||value>maximum)refuse(label);
   return value;
 }
-export function encodeWorldPost(options){
+export function encodeWorldPost(options, defaultLevels = 4){
   object(options,['exposure','bloom','fxaa','vignette','brightness','contrast','saturation']);
   const {exposure=1,bloom,fxaa=false,vignette=0,brightness=1,contrast=1,saturation=1}=options;
   if(typeof fxaa!=='boolean')refuse('fxaa must be boolean');
@@ -20,7 +20,7 @@ export function encodeWorldPost(options){
     threshold=scalar(bloom.threshold??1,0,16,'bloom threshold');
     knee=scalar(bloom.knee??.5,0,1,'bloom knee');
     intensity=scalar(bloom.intensity??.2,0,4,'bloom intensity');
-    levels=bloom.levels??4;
+    levels=bloom.levels??defaultLevels;
     if(!Number.isInteger(levels)||levels<1||levels>6)refuse('bloom levels');
   }
   const values=[scalar(exposure,.25,4,'exposure'),threshold,knee,intensity,

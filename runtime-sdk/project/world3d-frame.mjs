@@ -2,6 +2,7 @@
 import {CODED_COLOR_MAGIC,codedColorBody} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
+import {createAdaptiveQuality3D} from './native-world3d-helpers.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
 import {encodeWorldLinearFog,encodeWorldSky} from './world3d-fog-sky.mjs';
@@ -363,7 +364,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   list.autoInstanceThreshold = composable ? 8 : 0;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages) {
+  function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages, sample = undefined) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24) reject('HUD length');
     const outer=new DataView(hud.buffer,hud.byteOffset,hud.byteLength);
     const layered=outer.getUint32(0,true)===LAYER_WORLD_HUD;
@@ -403,7 +404,22 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const {ssao,custom,...basePost}=post??{};
     if(ssao!==undefined&&!composableSsao)reject('SSAO post opt-in required');
     if(custom!==undefined&&!composableCustomPost&&!composableMetalPost)reject('custom depth post opt-in required');
-    const postLane=post===undefined ? undefined : encodeWorldPost(basePost);
+    // Only a continuous, acknowledged foreground session in this scene can
+    // supply frame intervals. A fixed pass breaks the chain. Retain the ID,
+    // not the scene, and use the frame ID only for continuity, never duration.
+    const timing = tracked && sceneScale === undefined && custom === undefined ? sample : undefined;
+    const sceneId = timing && scene.id;
+    let controller;
+    if (timing && previous?.timing === timing && previous.sceneId === sceneId) {
+      if (acknowledged) {
+        controller = previous.controller ?? createAdaptiveQuality3D(timing.profile);
+        controller.update((timing.ms - previous.sampleMs) / 1000);
+      } else if (previous.epoch === epoch && previous.id === frameId) {
+        controller = previous.controller;
+      }
+    }
+    const tier = controller?.level ?? 'high';
+    const postLane=post===undefined ? undefined : encodeWorldPost(basePost, tier === 'low' ? 2 : tier === 'medium' ? 3 : 4);
     camera.aspect = width / height;
     if(ssao!==undefined||custom!==undefined)camera.updateProjectionMatrix();
     const depthPostLane=encodeWorldDepthPost(camera,ssao,custom,{metal:composableMetalPost});
@@ -440,7 +456,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       reject('composable direct lighting does not admit shadow maps');
     if (composableShadows && lightingBytes) {
       const view=new DataView(lighting.buffer,lighting.byteOffset,lighting.byteLength),size=view.getUint32(8,true);
-      if (size && view.getFloat32(36,true)>size/2) reject('composable shadow radius exceeds half the tile size');
+      const radius = view.getFloat32(36,true);
+      if (size && radius>size/2) reject('composable shadow radius exceeds half the tile size');
+      // A single directional map owns this LIT1 record. Its matrix is independent
+      // of resolution. Do not resize shared reflection or cascaded shadow atlases.
+      if (size && tier !== 'high' && !advancedShadow && reflection === undefined) {
+        const cap = tier === 'low' && radius <= 256 ? 512 : 1024;
+        if (size > cap && radius <= cap / 2) view.setUint32(8, cap, true);
+      }
     }
     const streamedMaterials = portableSkin && items.some(({ material }) => material.vertexColors ||
       material.normalMap || material.metallicRoughnessMap || material.emissive.some(value => value !== 0));
@@ -670,6 +693,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     if (auxiliary) { bytes.set(auxiliary, offset); offset += lightingBytes; }
     bytes.set(hud, offset);
     previous = tracked ? {epoch, id: frameId, format: stream ? streamFormat : format, geometry: geometryBytes,
+      timing, sceneId, controller, sampleMs: timing?.ms,
       streamDraw: stream ? bytes : undefined, batches, retained, instances:instanceGroups,
       recoveryAux,reflectionState,recoveryReflectionState:reflected?.refreshState,
       delta: delta ? bytes : undefined, tailOffset, paletteBytes, fullSize: size} : undefined;
