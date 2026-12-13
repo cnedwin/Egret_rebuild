@@ -128,6 +128,7 @@ export class RenderList3D {
   readonly #batches = new Map<number, Batch[]>();
   readonly #batchItems: RenderItem3D[] = [];
   #batchItemsUsed = 0;
+  #collectShadows = true;
   readonly #casters: Mesh3D[] = [];
   readonly #members: Mesh3D[] = [];
   readonly #kinds: number[] = [];
@@ -175,8 +176,11 @@ export class RenderList3D {
   build(
     scene: Scene3D,
     camera: Camera3D,
-    filter?: { readonly layerMask: number; readonly hidden: readonly Object3D[] }
+    filter?: { readonly layerMask: number; readonly hidden: readonly Object3D[] },
+    collectShadows = true
   ): void {
+    // A shadow-free pass still visits meshes and chooses LOD, but needs no shadow-only instance batches.
+    this.#collectShadows = collectShadows;
     this.#override = scene.overrideMaterial && !scene.overrideMaterial.isDisposed ? scene.overrideMaterial : undefined;
     this.#frame++;
     this.#build = nextRenderBuild3D();
@@ -588,7 +592,7 @@ export class RenderList3D {
         }
       }
     }
-    if (mesh.castShadow) this.#casters.push(mesh);
+    if (this.#collectShadows && mesh.castShadow) this.#casters.push(mesh);
     if ((mesh.layers & layerMask) === 0) return;
     const sphere = worldRenderSphere3D(mesh);
     if (mesh.frustumCulled && sphere && sphere[3]! >= 0 && !frustumIntersectsSphere(camera.frustum, sphere)) {

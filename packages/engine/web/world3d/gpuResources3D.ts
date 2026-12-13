@@ -44,13 +44,22 @@ export interface GeometryGpu3D {
 }
 interface BufferEntry {
   buffer: WebGLBuffer;
-  /** The attribute last uploaded. A replacement counts its own versions from the start, so a version alone cannot tell. */
+  /** Attribute identity matters: a replacement can start at the same version. Version -1 means upload pending. */
   source: Attribute3D | undefined;
   version: number;
   byteLength: number;
 }
+interface VertexBufferEntry extends BufferEntry {
+  source: Attribute3D;
+  readonly dynamic: boolean;
+  /** Count geometry attribute slots, including repeated use in a single VAO. */
+  references: number;
+}
 interface GeometryEntry extends GeometryGpu3D {
-  readonly buffers: Map<string, BufferEntry>;
+  vao: WebGLVertexArrayObject;
+  readonly buffers: Map<string, VertexBufferEntry>;
+  bindingsDirty: boolean;
+  instances?: Set<InstanceEntry>;
   index: BufferEntry | undefined;
   wire: (BufferEntry & { count: number; type: number; vao: WebGLVertexArrayObject }) | undefined;
   layoutVersion: number;
@@ -65,12 +74,11 @@ interface InstanceBufferEntry {
   uploadedCount: number;
 }
 interface InstanceEntry {
-  readonly vao: WebGLVertexArrayObject;
+  vao: WebGLVertexArrayObject | undefined;
+  owner: Set<InstanceEntry> | undefined;
   readonly matrices: InstanceBufferEntry;
   colors: InstanceBufferEntry | undefined;
   animation?: InstanceBufferEntry;
-  layoutVersion: number;
-  geometryId: number;
   lastFrame: number;
 }
 interface TextureEntry {
@@ -104,6 +112,7 @@ export class GpuResources3D {
   readonly #pendingPrograms = new Map<string, PendingProgram3D>();
   #programsRetired: 'lost' | 'disposed' | undefined;
   readonly #geometries = new Map<Geometry3D, GeometryEntry>();
+  readonly #staticVertices = new Map<Attribute3D, VertexBufferEntry>();
   readonly #instances = new Map<InstancedMesh3D, InstanceEntry>();
   readonly #animations = new Map<AnimationTexture3D, WebGLTexture>();
   readonly #textures = new Map<Texture3D | CubeTexture3D, TextureEntry>();
@@ -303,6 +312,67 @@ export class GpuResources3D {
   }
 
   // ---- geometry ----------------------------------------------------------------
+  /** Only sampled on demand. The per-frame counts path remains constant-time. */
+  get geometryMemory() {
+    let vertexBuffers = 0,
+      vertexBytes = 0,
+      indexBuffers = 0,
+      indexBytes = 0,
+      sharedVertexBytes = 0;
+    for (const buffer of this.#staticVertices.values()) {
+      if (buffer.byteLength < 0) continue;
+      vertexBuffers++;
+      vertexBytes += buffer.byteLength;
+      sharedVertexBytes += (buffer.references - 1) * buffer.byteLength;
+    }
+    for (const entry of this.#geometries.values()) {
+      for (const buffer of entry.buffers.values()) {
+        if (!buffer.dynamic || buffer.byteLength < 0) continue;
+        vertexBuffers++;
+        vertexBytes += buffer.byteLength;
+      }
+      if (entry.index && entry.index.byteLength >= 0) {
+        indexBuffers++;
+        indexBytes += entry.index.byteLength;
+      }
+      if (entry.wire) {
+        indexBuffers++;
+        indexBytes += entry.wire.byteLength;
+      }
+    }
+    return Object.freeze({
+      vertexBuffers,
+      vertexBytes,
+      indexBuffers,
+      indexBytes,
+      sharedVertexBytes,
+      totalBytes: vertexBytes + indexBytes
+    });
+  }
+  private releaseVertex(entry: VertexBufferEntry): void {
+    if (--entry.references !== 0) return;
+    if (!entry.dynamic) this.#staticVertices.delete(entry.source);
+    this.#gl.deleteBuffer(entry.buffer);
+  }
+  /** Attribute identity carries the revision. Equal views with independent touch() calls must stay independent. */
+  private vertexBuffer(attribute: Attribute3D, previous: VertexBufferEntry | undefined): VertexBufferEntry {
+    const dynamic = attribute.dynamic;
+    if (previous?.source === attribute && previous.dynamic === dynamic) return previous;
+    let next = dynamic ? undefined : this.#staticVertices.get(attribute);
+    if (next) next.references++;
+    else if (previous?.references === 1 && previous.dynamic === dynamic) {
+      // Keep the existing allocation for a private replacement, including same-size bufferSubData updates.
+      if (!dynamic) this.#staticVertices.delete(previous.source);
+      previous.source = attribute;
+      previous.version = -1;
+      next = previous;
+    } else {
+      next = { buffer: this.buffer(), source: attribute, version: -1, byteLength: -1, dynamic, references: 1 };
+    }
+    if (previous && previous !== next) this.releaseVertex(previous);
+    if (!dynamic) this.#staticVertices.set(attribute, next);
+    return next;
+  }
   private upload(target: number, entry: BufferEntry, attribute: Attribute3D): void {
     if (entry.source === attribute && entry.version === attribute.version) return;
     const gl = this.#gl,
@@ -356,12 +426,21 @@ export class GpuResources3D {
   geometry(geometry: Geometry3D): GeometryGpu3D {
     const gl = this.#gl;
     let entry = this.#geometries.get(geometry);
-    if (entry && entry.version === geometry.version && entry.layoutVersion === geometry.layoutVersion) {
+    if (
+      entry &&
+      !entry.bindingsDirty &&
+      entry.version === geometry.version &&
+      entry.layoutVersion === geometry.layoutVersion
+    ) {
       // Attribute data may still have changed through Attribute3D.touch().
       let stale = false;
       for (const [name, buffer] of entry.buffers) {
         const attribute = geometry.getAttribute(name);
-        if (attribute !== buffer.source || attribute?.version !== buffer.version) {
+        if (
+          attribute !== buffer.source ||
+          attribute.version !== buffer.version ||
+          attribute.dynamic !== buffer.dynamic
+        ) {
           stale = true;
           break;
         }
@@ -376,6 +455,7 @@ export class GpuResources3D {
       const created: GeometryEntry = {
         vao,
         buffers: new Map(),
+        bindingsDirty: true,
         index: undefined,
         wire: undefined,
         layoutVersion: -1,
@@ -388,19 +468,33 @@ export class GpuResources3D {
       this.#geometries.set(geometry, (entry = created));
     }
     const layoutChanged = entry.layoutVersion !== geometry.layoutVersion;
+    let replacedVao = false;
     gl.bindVertexArray(null);
     for (const name of ATTRIBUTE_NAMES) {
       const attribute = geometry.getAttribute(name);
-      let buffer = entry.buffers.get(name);
+      const previous = entry.buffers.get(name);
       if (!attribute) {
-        if (buffer) {
-          gl.deleteBuffer(buffer.buffer);
+        if (previous) {
+          // Disabling a slot leaves its buffer attached. Retire the VAO when dropping any slots.
+          if (!replacedVao) {
+            const vao = gl.createVertexArray();
+            if (!vao) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createVertexArray');
+            gl.deleteVertexArray(entry.vao);
+            entry.vao = vao;
+            replacedVao = true;
+          }
+          this.releaseVertex(previous);
           entry.buffers.delete(name);
         }
         continue;
       }
-      if (!buffer)
-        entry.buffers.set(name, (buffer = { buffer: this.buffer(), source: undefined, version: -1, byteLength: -1 }));
+      const buffer = this.vertexBuffer(attribute, previous);
+      if (buffer !== previous) {
+        // Changing the usage hint can replace a buffer without changing the geometry's layout.
+        // Record ownership before upload so a failed write can be retried or released exactly once.
+        entry.buffers.set(name, buffer);
+        entry.bindingsDirty = true;
+      }
       this.upload(gl.ARRAY_BUFFER, buffer, attribute);
     }
     const index = geometry.index;
@@ -415,11 +509,13 @@ export class GpuResources3D {
       entry.index = undefined;
     }
     entry.indexed = index !== undefined;
-    if (layoutChanged) {
+    if (layoutChanged || entry.bindingsDirty) {
       gl.bindVertexArray(entry.vao);
       this.bindAttributes(geometry, entry);
-      this.buildMorph(geometry, entry);
+      if (layoutChanged) this.buildMorph(geometry, entry);
       this.releaseWire(entry);
+      this.releaseInstanceArrays(entry);
+      entry.bindingsDirty = false;
     }
     gl.bindVertexArray(null);
     entry.layoutVersion = geometry.layoutVersion;
@@ -516,7 +612,8 @@ export class GpuResources3D {
       gl = this.#gl;
     if (!entry) return;
     this.#geometries.delete(geometry);
-    for (const buffer of entry.buffers.values()) gl.deleteBuffer(buffer.buffer);
+    this.releaseInstanceArrays(entry);
+    for (const buffer of entry.buffers.values()) this.releaseVertex(buffer);
     if (entry.index) gl.deleteBuffer(entry.index.buffer);
     this.releaseWire(entry);
     if (entry.morph) gl.deleteTexture(entry.morph.texture);
@@ -524,6 +621,16 @@ export class GpuResources3D {
   }
 
   // ---- instancing ---------------------------------------------------------------
+  /** Retire only VAOs referencing this layout. The independently versioned instance streams remain reusable. */
+  private releaseInstanceArrays(base: GeometryEntry): void {
+    if (!base.instances) return;
+    for (const instance of base.instances) {
+      if (instance.vao) this.#gl.deleteVertexArray(instance.vao);
+      instance.vao = undefined;
+      instance.owner = undefined;
+    }
+    base.instances.clear();
+  }
   private instanceBuffer(): InstanceBufferEntry {
     return { buffer: this.buffer(), source: undefined, version: -1, byteLength: -1, uploadedCount: 0 };
   }
@@ -557,21 +664,17 @@ export class GpuResources3D {
       geometry = mesh.geometry;
     this.geometry(geometry);
     const base = this.#geometries.get(geometry)!;
+    const owner = (base.instances ??= new Set());
     let entry = this.#instances.get(mesh);
     if (!entry) {
-      const vao = gl.createVertexArray();
-      if (!vao) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createVertexArray');
-      this.#instances.set(
-        mesh,
-        (entry = {
-          vao,
-          matrices: this.instanceBuffer(),
-          colors: undefined,
-          layoutVersion: -1,
-          geometryId: -1,
-          lastFrame: frame
-        })
-      );
+      entry = {
+        vao: undefined,
+        owner: undefined,
+        matrices: this.instanceBuffer(),
+        colors: undefined,
+        lastFrame: frame
+      };
+      this.#instances.set(mesh, entry);
     }
     entry.lastFrame = frame;
     const crowd = mesh instanceof SkinnedInstancedMesh3D ? mesh : undefined;
@@ -580,8 +683,7 @@ export class GpuResources3D {
     const count = crowd?.drawCount ?? mesh.count;
     const animated = crowd?.drawAnimation;
     const rebind =
-      entry.layoutVersion !== geometry.layoutVersion ||
-      entry.geometryId !== geometry.id ||
+      entry.owner !== owner ||
       Boolean(colors) !== Boolean(entry.colors?.source) ||
       (animated !== undefined && !entry.animation);
     const revisions = crowd ? undefined : instanceStreamRevisions3D(mesh);
@@ -596,6 +698,15 @@ export class GpuResources3D {
     if (animated) {
       entry.animation ??= this.instanceBuffer();
       this.uploadInstances(entry.animation, animated, 12, count, mesh.instanceVersion);
+    }
+    if (!entry.vao || entry.owner !== owner) {
+      const vao = gl.createVertexArray();
+      if (!vao) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createVertexArray');
+      if (entry.vao) gl.deleteVertexArray(entry.vao);
+      entry.owner?.delete(entry);
+      entry.vao = vao;
+      entry.owner = owner;
+      owner.add(entry);
     }
     if (rebind) {
       gl.bindVertexArray(entry.vao);
@@ -622,8 +733,6 @@ export class GpuResources3D {
         }
       }
       gl.bindVertexArray(null);
-      entry.layoutVersion = geometry.layoutVersion;
-      entry.geometryId = geometry.id;
     }
     return entry.vao;
   }
@@ -993,7 +1102,8 @@ export class GpuResources3D {
       gl.deleteBuffer(entry.matrices.buffer);
       if (entry.colors) gl.deleteBuffer(entry.colors.buffer);
       if (entry.animation) gl.deleteBuffer(entry.animation.buffer);
-      gl.deleteVertexArray(entry.vao);
+      if (entry.vao) gl.deleteVertexArray(entry.vao);
+      entry.owner?.delete(entry);
       this.#instances.delete(mesh);
     }
     for (const [skeleton, entry] of this.#bones) {
@@ -1013,6 +1123,7 @@ export class GpuResources3D {
     for (const entry of this.#targets.values()) entry.unsubscribe();
     this.#programs.clear();
     this.#geometries.clear();
+    this.#staticVertices.clear();
     this.#instances.clear();
     this.#textures.clear();
     this.#bones.clear();
@@ -1040,7 +1151,7 @@ export class GpuResources3D {
       gl.deleteBuffer(entry.matrices.buffer);
       if (entry.colors) gl.deleteBuffer(entry.colors.buffer);
       if (entry.animation) gl.deleteBuffer(entry.animation.buffer);
-      gl.deleteVertexArray(entry.vao);
+      if (entry.vao) gl.deleteVertexArray(entry.vao);
     }
     for (const texture of this.#animations.values()) gl.deleteTexture(texture);
     this.#animations.clear();

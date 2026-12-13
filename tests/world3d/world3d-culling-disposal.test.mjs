@@ -444,3 +444,25 @@ test('World3DView steps visible GpuParticles3D and OrbitControls3D ignores 3+ to
   controls.dispose();
   assert.equal(fakeElement.style.touchAction, 'pan-y');
 });
+
+test('a shadow-free layer skips caster batches without hiding off-camera casters on the next view', () => {
+  const scene = new Scene3D(),
+    camera = createPerspectiveCamera3D({}),
+    list = new RenderList3D();
+  const geometry = createBoxGeometry3D({}),
+    material = createStandardMaterial3D({});
+  list.autoInstanceThreshold = 2;
+  for (let i = 0; i < 3; i++) {
+    const mesh = new Mesh3D(geometry, material);
+    mesh.layers = 0;
+    mesh.castShadow = true;
+    scene.addChild(mesh);
+  }
+  list.build(scene, camera);
+  assert.equal(list.shadowCasters.length, 1);
+  list.build(scene, camera, undefined, false);
+  assert.equal(list.shadowCasters.length, 0);
+  assert.equal(list.opaque.length, 0);
+  list.build(scene, camera);
+  assert.equal(list.shadowCasters[0].count, 3);
+});

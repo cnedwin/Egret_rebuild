@@ -731,3 +731,115 @@ test('W3G region stream defers glTF parsing and image decode to separate stages 
     else delete globalThis.createImageBitmap;
   }
 });
+
+test('cached glTF skips the root download, resolves siblings against the asset URL and checks byte limits', async t => {
+  const uri = 'https://assets.invalid/chunk/asset.gltf';
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'data.bin', byteLength: 4 }], scenes: [{}] })
+  );
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url);
+    return new Response(new Uint8Array(4));
+  });
+  await assert.rejects(loadGltfFromUrl3D(uri, { bytes, maxBytes: bytes.length - 1 }), code('WORLD3D_BUDGET'));
+  const asset = await loadGltfFromUrl3D(uri, { bytes, maxBytes: bytes.length });
+  asset.dispose();
+  assert.deepEqual(requests, ['https://assets.invalid/chunk/data.bin']);
+  assert.equal(bytes[0], 123);
+});
+
+test('unbounded response bodies stop at the first chunk over budget and release the reader', async t => {
+  const { loadTexture3D } = await import('@egret/engine/webgl2/world3d');
+  let cancels = 0,
+    reads = 0;
+  const body = new ReadableStream(
+    {
+      pull(controller) {
+        reads++;
+        controller.enqueue(new Uint8Array(4));
+        if (reads === 5) controller.close();
+      },
+      cancel() {
+        cancels++;
+      }
+    },
+    { highWaterMark: 0 }
+  );
+  t.mock.method(globalThis, 'fetch', async () => new Response(body));
+  await assert.rejects(loadTexture3D('image', { maxBytes: 6 }), code('WORLD3D_BUDGET'));
+  assert.deepEqual([cancels, reads, body.locked], [1, 2, false]);
+});
+
+test('texture jobs respect decode scheduling and close aborted or rejected bitmaps exactly once', async t => {
+  const { loadTexture3D, loadCubeTexture3D } = await import('@egret/engine/webgl2/world3d');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'createImageBitmap', original);
+    else delete globalThis.createImageBitmap;
+  });
+  const ac = new AbortController();
+  const stages = [];
+  const closed = [];
+  let count = 0;
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async () => {
+      const n = ++count;
+      if (n === 1) ac.abort();
+      return {
+        width: n === 6 ? 2 : 1,
+        height: 1,
+        close() {
+          closed.push(n);
+        }
+      };
+    }
+  });
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array(2)));
+  const schedule = async (stage, start) => {
+    stages.push(stage);
+    return start();
+  };
+  await assert.rejects(loadTexture3D('test.png', { signal: ac.signal, schedule }), code('WORLD3D_RESOURCE_FAILED'));
+  await assert.rejects(loadCubeTexture3D(['a', 'b', 'c', 'd', 'e', 'f'], { schedule }));
+  assert.deepEqual(closed.sort(), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(stages, Array(7).fill('decode'));
+});
+
+test('cancelling a stalled response releases its stream even if the host ignores the signal', {
+  timeout: 3000
+}, async t => {
+  const controller = new AbortController();
+  let cancels = 0;
+  const stream = new ReadableStream(
+    {
+      pull() {
+        controller.abort();
+      },
+      cancel() {
+        cancels++;
+      }
+    },
+    { highWaterMark: 0 }
+  );
+  t.mock.method(globalThis, 'fetch', async () => new Response(stream));
+  await assert.rejects(loadGltfFromUrl3D('scene.glb', { signal: controller.signal }), code('WORLD3D_RESOURCE_FAILED'));
+  assert.deepEqual([cancels, stream.locked], [1, false]);
+});
+
+test('a late host response is cancelled when the request already lost its region', async t => {
+  const controller = new AbortController();
+  let cancels = 0;
+  const stream = new ReadableStream({
+    cancel() {
+      cancels++;
+    }
+  });
+  t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort();
+    return new Response(stream);
+  });
+  await assert.rejects(loadGltfFromUrl3D('scene.glb', { signal: controller.signal }), code('WORLD3D_RESOURCE_FAILED'));
+  assert.deepEqual([cancels, stream.locked], [1, false]);
+});

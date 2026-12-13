@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "World3D shares static vertex buffers and budgets regional loads",
+    "body": "WebGL2 and WebGPU reuse compatible static vertex data across geometries. Region streams can reserve peak bytes and retain nearby resources. Cached glTF input, scheduled image decoding and optional KTX2 mip selection reduce loading work. Shadow-free views and reused reflections skip preparation work. Frame reports can include geometry and region peaks for local inspection in Wing."
+  },
+  "zh": {
+    "title": "World3D 共享静态顶点缓冲，支持区域加载内存预算",
+    "body": "WebGL2 和 WebGPU 可在多个几何体间复用兼容的静态顶点数据。区域流支持预留加载峰值和保留边界附近资源。可直接读取缓存的 glTF 字节、分步解码图片、按需选取 KTX2 层级。无阴影视图与复用倒影可跳过部分准备工作。帧报告可记录几何缓冲和区域内存峰值，并在 Wing 本地查看。"
+  }
+}

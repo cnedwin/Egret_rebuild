@@ -268,6 +268,8 @@ A separate SnowTemple reproduction on the same hardware used one procedural quad
 
 ### WebGL2 geometry preparation
 
+See [Controlling World3D loading and GPU memory](world3d-residency.md) for sharing buffers between levels of detail, setting region budgets and inspecting frame reports in Wing.
+
 When a loading phase will introduce many meshes, `prepareGeometries` prepares an explicit list of live `Geometry3D` objects in the same GPU cache that ordinary draws use. It deduplicates by object identity, including geometries shared across several meshes.
 
 ```ts

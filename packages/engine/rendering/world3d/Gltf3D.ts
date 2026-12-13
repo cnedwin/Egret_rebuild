@@ -40,6 +40,8 @@ export interface GltfLoadOptions3D {
   readonly loadBuffer?: (uri: string) => Promise<Uint8Array>;
   /** Transcode KTX2 payloads the built-in reader cannot use directly (Basis Universal, supercompressed). */
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
+  /** Select a stored mip for each KTX2 image before built-in decompression. */
+  readonly maxKtx2Edge?: number;
   /**
    * Decode one EXT_meshopt_compression buffer view into `count * stride`
    * bytes, with the view's filter already applied.
@@ -461,7 +463,7 @@ class GltfReader {
   }
 
   // ---- textures and materials ------------------------------------------------
-  private image(index: number): Promise<TextureSource3D> {
+  private image(index: number, basis: boolean): Promise<TextureSource3D> {
     let pending = this.imageCache.get(index);
     if (pending) return pending;
     const def = this.json.images?.[index] ?? fail('image ' + index);
@@ -475,12 +477,19 @@ class GltfReader {
           : undefined;
     if (
       (embeddedBytes && isKtx23D(embeddedBytes)) ||
-      (!embeddedBytes && def.mimeType === 'image/ktx2' && typeof def.uri === 'string' && this.options.loadBuffer)
+      (!embeddedBytes &&
+        (basis || def.mimeType === 'image/ktx2') &&
+        typeof def.uri === 'string' &&
+        this.options.loadBuffer)
     ) {
       const transcode = this.options.transcodeKtx2;
       pending = (async (): Promise<TextureSource3D> => {
         const bytes = embeddedBytes ?? (await this.options.loadBuffer!(def.uri));
-        const result = await parseKtx23D(bytes, transcode ? { transcode } : {});
+        const maxEdge = this.options.maxKtx2Edge;
+        const result = await parseKtx23D(bytes, {
+          ...(transcode ? { transcode } : {}),
+          ...(maxEdge === undefined ? {} : { maxEdge })
+        });
         this.imageColorSpace.set(index, result.colorSpace);
         return result.source;
       })();
@@ -523,7 +532,7 @@ class GltfReader {
     const wrap = (mode: number | undefined): TextureWrap3D =>
       mode === 33071 ? 'clamp' : mode === 33648 ? 'mirror' : 'repeat';
     const min = sampler.minFilter as number | undefined;
-    const image = await this.image(imageIndex);
+    const image = await this.image(imageIndex, def.extensions?.KHR_texture_basisu?.source !== undefined);
     // A compressed chain carries its own mip levels; none can be generated for it.
     const storedLevels = isCompressedPixels3D(image) ? image.levels.length : 0;
     const texture = new Texture3D(image, {

@@ -25,7 +25,20 @@ function recorder() {
     live.add(resource);
     return resource;
   };
-  const pass = new Proxy({}, { get: () => noop });
+  // An atlas resize must update every cached group that sampled the old texture.
+  const pass = new Proxy(
+    {},
+    {
+      get: (_target, key) =>
+        key === 'setBindGroup'
+          ? (_index, group) => {
+              for (const entry of group.entries)
+                if (entry.resource.texture)
+                  assert.ok(live.has(entry.resource.texture), 'cannot sample a destroyed texture');
+            }
+          : noop
+    }
+  );
   const device = {
     lost: loss.promise,
     limits: { maxTextureDimension2D: 4096, maxBufferSize: 1 << 27, maxUniformBufferBindingSize: 65536 },
@@ -46,7 +59,7 @@ function recorder() {
           return { texture: this };
         }
       }),
-    createBindGroup: () => ({}),
+    createBindGroup: ({ entries }) => ({ entries }),
     createBindGroupLayout: () => ({}),
     createPipelineLayout: () => ({}),
     createSampler: () => ({}),
@@ -533,3 +546,19 @@ for (const fault of ['buffer', 'bind group']) {
     assert.equal(verifyLive(renderer, gpu).usedBytes, 0);
   });
 }
+
+test('a shadow-free view starts with a minimal binding and later views reuse one full atlas', async t => {
+  const { renderer, scene, camera, gpu } = await setup(t, { shadows: false });
+  const draw = () => {
+    assert.ok(renderer.render(scene, camera));
+    return verifyLive(renderer, gpu).byCategory.shadows;
+  };
+  assert.deepEqual(draw(), { count: 1, bytes: 4 });
+  renderer.shadowsEnabled = true;
+  const full = draw();
+  assert.deepEqual(full, { count: 1, bytes: 64 * 64 * 4 });
+  renderer.shadowsEnabled = false;
+  assert.deepEqual(draw(), full);
+  renderer.shadowsEnabled = true;
+  assert.deepEqual(draw(), full);
+});

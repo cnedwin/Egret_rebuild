@@ -599,4 +599,53 @@ test('the Draco and Basis adapters drive a decoder module and release what they 
     transcode: createBasisTranscoder3D(basis, format => format === 'bc3')
   });
   assert.equal(viaReader.source.format, 'bc3');
+  const chain = ktx2(0, 4, 4, [u8([0]), u8([1]), u8([2])], 1, [0, 0, 0]);
+  const mip = await parseKtx23D(chain, { maxEdge: 2, transcode: createBasisTranscoder3D(basis, () => false) });
+  assert.deepEqual([mip.source.width, mip.source.height, mip.source.data.length, mip.source.data[0]], [2, 2, 16, 14]);
+  const blocks = await parseKtx23D(chain, { maxEdge: 2, transcode: createBasisTranscoder3D(basis, f => f === 'bc7') });
+  assert.deepEqual(
+    blocks.source.levels.map(level => level[0]),
+    [7, 8]
+  );
+});
+
+test('a KTX2 edge budget skips larger decodes but still validates the full index and owns its output', async () => {
+  const small = new Uint8Array(16).fill(123);
+  for (const [scheme, pack] of [
+    [2, zlib.zstdCompressSync],
+    [3, zlib.deflateSync]
+  ]) {
+    // Invalid compressed bytes ensure that an omitted level really was not decompressed.
+    const texture = ktx2(145, 8, 8, [u8([255]), pack(small)], scheme, [64, 16]);
+    const { source } = await parseKtx23D(texture, { maxEdge: 5 });
+    assert.deepEqual([source.width, source.height, source.levels.length], [4, 4, 1]);
+    assert.deepEqual([...source.levels[0]], [...small]);
+    await assert.rejects(parseKtx23D(texture, { maxEdge: 3 }), code('WORLD3D_BUDGET'));
+    await assert.rejects(parseKtx23D(texture, { maxEdge: 0 }), code('WORLD3D_INPUT_INVALID'));
+    new DataView(texture.buffer).setBigUint64(96, 65n, true);
+    await assert.rejects(parseKtx23D(texture, { maxEdge: 4 }), code('WORLD3D_INPUT_INVALID'));
+  }
+  const rgba = ktx2(43, 4, 2, [new Uint8Array(32), new Uint8Array(8).fill(99)], 0, [32, 8]);
+  const { source } = await parseKtx23D(rgba, { maxEdge: 2 });
+  rgba.fill(0);
+  assert.deepEqual([source.width, source.height, source.data[0]], [2, 1, 99]);
+  const { parseKtx2Cube3D } = await import('@egret/engine/world3d');
+  const cube = ktx2(37, 2, 2, [new Uint8Array(96), Uint8Array.from({ length: 24 }, (_, i) => i)], 0, [96, 24]);
+  new DataView(cube.buffer).setUint32(36, 6, true);
+  const result = await parseKtx2Cube3D(cube, { maxEdge: 1 });
+  assert.deepEqual(
+    result.faces.map(f => f.data[0]),
+    [0, 4, 8, 12, 16, 20]
+  );
+  const basis = ktx2(0, 4, 4, [u8([2]), u8([3])], 1, [0, 0]);
+  await assert.rejects(
+    parseKtx23D(basis, {
+      maxEdge: 2,
+      transcode(info) {
+        assert.equal(info.firstLevel, 1);
+        return { source: { width: 4, height: 4, data: new Uint8Array(64) }, colorSpace: 'linear' };
+      }
+    }),
+    code('WORLD3D_BUDGET')
+  );
 });

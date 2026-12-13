@@ -840,3 +840,151 @@ for (const edits of [64, 65]) {
     }
   });
 }
+
+/** Adjacent levels of detail reuse vertex attributes, but select different triangles. */
+function coarseGeometry(near) {
+  const far = new Geometry3D();
+  for (const [name, attribute] of near.attributes) far.setAttribute(name, attribute);
+  return far.setIndex([0, 1, 2]);
+}
+
+test('VS10 static streams belong to all their LODs, with one upload and charge, and private indices', async t => {
+  const { canvas, device, buffers, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const near = fullGeometry(),
+    far = coarseGeometry(near),
+    material = fullMaterial(),
+    mesh = new Mesh3D(near, material);
+  const { scene, camera } = view(mesh);
+  const render = () => {
+    writes.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    return writes.filter(w => w.buffer.usage & 32).map(w => w.buffer);
+  };
+  try {
+    const original = render();
+    assert.equal(original.length, 5, 'position, skin and three surface streams');
+    const one = renderer.memory.byCategory.geometry;
+    scene.addChild(new Mesh3D(far, material));
+    assert.deepEqual(render(), []);
+    assert.deepEqual(
+      writes.filter(w => w.buffer.usage & 16).map(w => w.buffer.size),
+      [8]
+    );
+    assert.deepEqual(renderer.memory.byCategory.geometry, { count: one.count + 1, bytes: one.bytes + 8 });
+    for (const name of ['position', 'weights', 'uv']) near.getAttribute(name).touch();
+    const changed = render();
+    assert.equal(changed.length, 3);
+    assert.ok(changed.every(buffer => original.includes(buffer)));
+    assert.deepEqual(render(), []);
+
+    const position = near.getAttribute('position'),
+      uv = near.getAttribute('uv');
+    far.setAttribute('position', new Attribute3D(position.data.slice(), 3));
+    far.setAttribute('uv', new Attribute3D(uv.data.slice(), 2));
+    const split = render();
+    assert.equal(split.length, 2, 'only position and the entire interleaved UV stream split');
+    assert.ok(split.every(buffer => !original.includes(buffer)));
+    far.setAttribute('position', position).setAttribute('uv', uv);
+    assert.deepEqual(render(), []);
+    assert.ok(split.every(buffer => buffer.destroyed === 1));
+    scene.removeChild(mesh);
+    near.dispose();
+    assert.ok(original.every(buffer => buffer.destroyed === 0));
+    assert.deepEqual(render(), []);
+    far.dispose();
+    assert.deepEqual(renderer.memory.byCategory.geometry, { count: 0, bytes: 0 });
+  } finally {
+    renderer.dispose();
+    near.dispose();
+    far.dispose();
+    material.dispose();
+  }
+  for (const buffer of buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 1);
+});
+
+test('VS11 dynamic hints split and rejoin static streams, and a refused upload leaves the other LOD intact', async t => {
+  const { canvas, device, buffers, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const near = fullGeometry(),
+    far = coarseGeometry(near),
+    material = fullMaterial();
+  const { scene, camera } = view(new Mesh3D(near, material), new Mesh3D(far, material));
+  const render = () => {
+    writes.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    return writes.filter(w => w.buffer.usage & 32);
+  };
+  try {
+    const shared = render().map(w => w.buffer);
+    const before = renderer.memory.byCategory.geometry;
+    const dynamic = ['position', 'weights', 'color'].map(name => near.getAttribute(name));
+    for (const attribute of dynamic) attribute.dynamic = true;
+    render();
+    for (const attribute of dynamic) attribute.touch();
+    assert.equal(new Set(render().map(w => w.buffer)).size, 6);
+    for (const attribute of dynamic) attribute.dynamic = false;
+    render();
+    assert.deepEqual(renderer.memory.byCategory.geometry, before);
+    const previous = near.getAttribute('uv');
+    far.setAttribute('uv', new Attribute3D(previous.data.slice(), 2));
+    const write = device.queue.writeBuffer;
+    device.queue.writeBuffer = (buffer, ...args) => {
+      if (buffer.usage & 32) throw Error('refused split');
+      write(buffer, ...args);
+    };
+    assert.throws(() => renderer.render(scene, camera), /refused split/);
+    device.queue.writeBuffer = write;
+    assert.deepEqual(renderer.memory.byCategory.geometry, before);
+    assert.equal(render().length, 1);
+    assert.equal(renderer.memory.byCategory.geometry.count, before.count + 1);
+    far.setAttribute('uv', previous);
+    assert.deepEqual(render(), []);
+    assert.deepEqual(renderer.memory.byCategory.geometry, before);
+    assert.ok(shared.some(buffer => !buffer.destroyed));
+  } finally {
+    renderer.dispose();
+    near.dispose();
+    far.dispose();
+    material.dispose();
+  }
+  for (const buffer of buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 1);
+});
+
+test('VS12 static streams are scoped to a renderer and remade on a restored device', async t => {
+  const first = gpuStandIn(t),
+    second = gpuStandIn(t),
+    loss = Promise.withResolvers();
+  first.device.lost = loss.promise;
+  const a = await createWebGPURenderer3D({ canvas: first.canvas, device: first.device, shadows: false });
+  const b = await createWebGPURenderer3D({ canvas: second.canvas, device: second.device, shadows: false });
+  const near = createBoxGeometry3D({}),
+    far = coarseGeometry(near),
+    material = createStandardMaterial3D({});
+  const { scene, camera } = view(new Mesh3D(near, material), new Mesh3D(far, material));
+  try {
+    a.render(scene, camera);
+    b.render(scene, camera);
+    const expected = { count: 5, bytes: 24 * (12 + 12 + 8) + 36 * 2 + 8 };
+    assert.deepEqual(a.memory.byCategory.geometry, expected);
+    assert.deepEqual(b.memory.byCategory.geometry, expected);
+    loss.resolve({ message: 'device lost' });
+    await loss.promise;
+    assert.equal(a.memory.usedBytes, 0);
+    assert.deepEqual(b.memory.byCategory.geometry, expected);
+    await a.restoreDevice(second.device);
+    a.render(scene, camera);
+    assert.deepEqual(a.memory.byCategory.geometry, expected);
+    b.dispose();
+    assert.equal(a.render(scene, camera), true);
+    assert.deepEqual(a.memory.byCategory.geometry, expected);
+  } finally {
+    a.dispose();
+    b.dispose();
+    near.dispose();
+    far.dispose();
+    material.dispose();
+  }
+  for (const buffer of first.buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 0);
+  for (const buffer of second.buffers.filter(b => b.usage & (16 | 32))) assert.equal(buffer.destroyed, 1);
+});

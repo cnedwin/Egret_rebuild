@@ -1185,3 +1185,47 @@ test('settled terrain loaders are closed before tile preparation and cannot be c
     material.dispose();
   }
 });
+
+test('reflection detail is scoped to fresh draws and restored on failure', () => {
+  const scene = new Scene3D();
+  const camera = createPerspectiveCamera3D({});
+  camera.setPosition(0, 5, 5).lookAt(0, 0, 0);
+  const mirror = new PlanarReflection3D({ width: 16, height: 8 });
+  mirror.interval = 10;
+  let detail = false,
+    starts = 0,
+    stops = 0,
+    fail = false;
+  mirror.prepareDraw = (input, view) => {
+    assert.equal(input, scene);
+    assert.equal(view, mirror.camera);
+    starts++;
+    detail = true;
+    return () => {
+      stops++;
+      detail = false;
+    };
+  };
+  const renderer = {
+    render() {
+      assert.equal(detail, true);
+      if (fail) throw new Error('draw failed');
+      return true;
+    }
+  };
+  const draw = () => mirror.render(renderer, scene, camera, [0, 1, 0, 0]);
+  assert.ok(draw() && draw());
+  assert.deepEqual([starts, stops, detail], [1, 1, false]);
+  mirror.layerMask = 1;
+  fail = true;
+  assert.throws(draw, /draw failed/);
+  assert.deepEqual([starts, stops, detail], [2, 2, false]);
+  fail = false;
+  assert.ok(draw() && draw());
+  assert.deepEqual([starts, stops, detail], [3, 3, false]);
+  mirror.prepareDraw = () => {
+    throw new Error('new layer');
+  };
+  assert.throws(draw, /new layer/);
+  mirror.dispose();
+});

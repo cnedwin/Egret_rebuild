@@ -817,3 +817,21 @@ test('a camera accepts a complete custom projection', () => {
   camera.customProjection = [1, 2, 3];
   assert.throws(() => camera.updateProjectionMatrix(), code('WORLD3D_INPUT_INVALID'));
 });
+
+test('external KHR_texture_basisu images without a MIME hint follow the KTX2 mip budget', async () => {
+  const { json, bin } = quadGltf({
+    images: [{ uri: 'atlas.ktx2' }],
+    textures: [{ extensions: { KHR_texture_basisu: { source: 0 } } }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }]
+  });
+  json.meshes[0].primitives[0].material = 0;
+  const data = ktx2(37, 2, 2, [new Uint8Array(16), new Uint8Array(4).fill(91)]);
+  const options = { loadBuffer: async uri => (uri === 'quad.bin' ? bin : data), maxKtx2Edge: 1 };
+  const bytes = new TextEncoder().encode(JSON.stringify(json));
+  const asset = await loadGltf3D(bytes, options);
+  assert.equal(asset.textures[0].source.width, 1);
+  assert.equal(asset.textures[0].source.data[0], 91);
+  asset.dispose();
+  new DataView(data.buffer).setBigUint64(96, 99n, true);
+  await assert.rejects(loadGltf3D(bytes, options), code('WORLD3D_INPUT_INVALID'));
+});
