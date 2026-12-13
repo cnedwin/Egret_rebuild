@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "World3D adapts to sustained frame load",
+    "body": "WebGL2 and WebGPU apps now adjust default quality during play and preserve explicit choices. Android and iOS portable scenes can reduce existing bloom and directional shadow work without changing gameplay or the HUD."
+  },
+  "zh": {
+    "title": "World3D 根据持续帧负载自动调整画质",
+    "body": "WebGL2 与 WebGPU 应用默认在运行中调节画质，并保留明确设置。Android 与 iOS 可移植场景能按需降低已启用的泛光和方向光阴影开销，保持玩法和界面不变。"
+  }
+}

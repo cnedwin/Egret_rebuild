@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/adaptiveQuality3D.ts",
+      "originRole": "First-party timing policy for automatic World3D quality on browser and portable native hosts, independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-auto-quality.json",
+      "originRole": "First-party bilingual changelog entry for automatic World3D quality, independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

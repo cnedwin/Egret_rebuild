@@ -178,6 +178,24 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const contacts = new Map();
   const resident = new Map();
   let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false;
+  // A timing window belongs to this foreground native session. The controller itself
+  // stays in the optional World3D adapter, outside every 2D-only dependency graph.
+  let worldTiming;
+  function sampleWorld(world, elapsedMs) {
+    if (world.composablePost !== true && world.composableShadows !== true) return undefined;
+    const apple = platform === 'iOS';
+    if (bridge.diagnostics || (!apple && platform !== 'Android')) return undefined;
+    // Android passes foreground milliseconds. Metal provides its monotonic clock on the bridge.
+    let now = elapsedMs;
+    if (apple) {
+      // Clock support is optional even on a bridge that can render World3D.
+      try { now = bridge.now?.(); } catch { return undefined; }
+    }
+    if (!Number.isFinite(now) || now < 0) return undefined;
+    worldTiming ??= {profile:apple ? 'ios' : 'android'};
+    worldTiming.ms = now;
+    return worldTiming;
+  }
   let layerOwner,layerPlanner,nativeLayerEpoch,preparedLayerSources,codedGame=false;
   // Captured placement revisions remain native readers until the actual
   // owner has acknowledged (or retired) that application frame.
@@ -673,6 +691,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     if(issuedFrame!==undefined||pendingCapture!==undefined)throw Error(platform+' cannot resize an unretired frame');
     // Cancel logical contacts in the old layout before changing projection.
     cancelTouches();
+    worldTiming = undefined;
     game.resize(viewport);
     if(!dimension(game.width)||!dimension(game.height)||game.width>4096||game.height>4096)
       throw Error(platform+' invalid resized stage');
@@ -690,6 +709,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     },
     pause() {
       if (paused || closing) return;
+      worldTiming = undefined;
       paused = true;completeLayerFrame(layerFrame,false);
       const failures = [];
       try { notifyAudio('suspended'); } catch (error) { failures.push(error); }
@@ -703,7 +723,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       paused = false;
       notifyAudio('running');
     },
-    frame(index, epoch, previousFrameId) {
+    frame(index, epoch, previousFrameId, elapsedMs) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
       if(layerPlanner&&nativeLayerEpoch!==undefined&&epoch!==nativeLayerEpoch)throw Error(platform+' static layer epoch has not been restored');
       if(!captureReady())throw Error(platform+' static layer frame reader or mutation pending');
@@ -748,11 +768,19 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       if(coded)bytes=encodeCodedColorFrame(bytes,expectedAlpha);
       if (transparent) {
         const hud=layerPlanner?layerPlanner.encodePresentation(bytes,true):bytes;
-        const packet=world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
+        const timing = sampleWorld(world,elapsedMs);
+        const packet=timing
+          ? world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings,timing)
+          : world.encode(hud,atlas.worldBindings,epoch,previousFrameId,atlas.worldDataBindings);
         const result=guardedWorldPacket(world,packet);if(dynamicViewport)issuedFrame=index;issued=true;return result;
       }
       const result=bridgeBuffer(layerPlanner?layerPlanner.encodePresentation(bytes):bytes);if(dynamicViewport)issuedFrame=index;issued=true;return result;
-      }finally{if(!issued)completeLayerFrame(index,false);}
+      }finally{
+        if(!issued) {
+          worldTiming = undefined;
+          completeLayerFrame(index,false);
+        }
+      }
     },
     recoverWorldFrame(epoch, frameId) {
       if (!game || paused || closing || typeof game.world3D?.recover !== 'function')
