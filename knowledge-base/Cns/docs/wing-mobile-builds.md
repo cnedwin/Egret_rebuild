@@ -31,6 +31,8 @@
 
 ## 从开发工具调用 Wing
 
+在桌面版展开 **签名准备与命令行**，复制当前格式的命令。在游戏根目录运行，Windows 使用 PowerShell，macOS 使用终端。命令会优先填入已安装的 Node 与 Wing 路径，请在本机使用。通过 npm 在项目内安装时，可在安装目录执行 `npx --no-install egret-wing`，并指定游戏路径。
+
 使用本地安装的 `egret-wing`，或换成 `node /path/to/Wing/bin/egret-wing.mjs`。命令输出 JSON。检查未就绪时退出码为 2，命令执行出错时为 1。CLI 使用本地安装的版本对可信项目进行无人值守构建。热更新不升级 CLI。需要更新 IDE 任务所用的 CLI 时，请安装新版软件包或使用对应标签的源码。
 
 ```sh

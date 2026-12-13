@@ -31,6 +31,8 @@ To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. U
 
 ## Invoke Wing from an IDE
 
+In the desktop panel, open **签名准备与命令行** and copy the command for the selected format. Run it from the game directory in PowerShell on Windows or Terminal on macOS. The command uses the installed Node and Wing paths when available. Keep it local. With a project-local npm installation, run `npx --no-install egret-wing` from the directory containing that installation and supply the game path.
+
 Use a local installation of `egret-wing` or substitute `node /path/to/Wing/bin/egret-wing.mjs`. Output is JSON. Exit code 2 means a failed readiness check and 1 means a command error. For unattended builds of trusted local projects, the CLI uses the version you installed. In-app updates do not upgrade the CLI. Install the new package or use the corresponding tagged source to update IDE tasks.
 
 ```sh

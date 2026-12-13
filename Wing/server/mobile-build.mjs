@@ -51,7 +51,21 @@ export function reserveSigningEnvironment() {
   return env;
 }
 
+// Only the desktop status route supplies local paths. Never resolve a bare command in the game directory.
+function installedCli() {
+  const base = process.env.EGRET_WING_BASE_DIR || root;
+  const entry = path.join(base, 'bin', 'egret-wing.mjs');
+  const win = process.platform === 'win32';
+  if (!path.isAbsolute(base) || !fs.existsSync(path.join(base, 'server', 'mobile-cli.mjs')) || !fs.existsSync(entry))
+    return;
+  const files = [process.execPath, entry];
+  if (files.some(file => /[\r\n]/.test(file) || (win && /[\u2018-\u201f]/.test(file)))) return;
+  const args = files.map(file => "'" + file.replaceAll("'", win ? "''" : "'\\''") + "'").join(' ');
+  return { shell: win ? 'PowerShell' : '终端', prefix: (win ? '& ' : '') + args };
+}
+
 export function desktopMobile(options) {
+  const cli = installedCli();
   let last;
   const { env, homeDir } = options;
   return {
@@ -61,7 +75,8 @@ export function desktopMobile(options) {
     status(project, target, format) {
       return {
         ...mobileDoctor(target, format, env),
-        job: last?.project === project ? last : undefined,
+        cli,
+        job: last?.project === project && last.target === target && last.format === format ? last : undefined,
         busy: last?.state === 'running'
       };
     },

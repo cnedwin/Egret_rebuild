@@ -32,12 +32,21 @@ type Result = {
   error?: string;
   result?: {
     file: string;
+    appId: string;
+    version: string;
+    versionCode: number;
     out: string;
     artifactSha256?: string;
     signature: 'verified' | 'debug' | 'unsigned' | 'simulator';
   };
 };
-type Check = { busy: boolean; job?: Result; missing: string[]; ready: boolean };
+type Check = {
+  cli?: { prefix: string; shell: string };
+  busy: boolean;
+  job?: Result;
+  missing: string[];
+  ready: boolean;
+};
 function edit() {
   const drawer = document.querySelector<HTMLDetailsElement>('[data-testid="release-drawer"]');
   if (drawer) {
@@ -59,7 +68,8 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
   const [copied, copy] = useState<string>();
   const entry = targets[target];
   const cmd =
-    'egret-wing mobile ' +
+    (check?.cli?.prefix || 'egret-wing') +
+    ' mobile ' +
     (desktop ? 'build' : 'export') +
     ' ' +
     target +
@@ -136,7 +146,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       setPending(false);
     }
   }
-  const job = check?.job;
+  const job = check?.job?.target === target && check.job.format === format ? check.job : undefined;
   const result = job?.result;
   const needsId =
     config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
@@ -236,7 +246,8 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
         {result && (
           <div className="mobile-result">
             <span>
-              {targets[job.target].label} · {result.file} · {labels[result.signature]}
+              上次构建 · {result.appId} · {result.version} ({result.versionCode}) · {result.file} ·{' '}
+              {labels[result.signature]}
             </span>
             <button type="button" className="mobile-link" onClick={() => act('show')}>
               打开输出目录
@@ -256,7 +267,12 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
           使用新的环境变量后请重启 Wing。
         </p>
         <div className="mobile-row">
-          <span>在游戏根目录运行，输出到新目录</span>
+          <span>
+            {check?.cli
+              ? '在游戏根目录用' + check.cli.shell + '运行'
+              : '请先将支持 mobile 的 egret-wing 加入 PATH，在游戏根目录运行'}
+            ，输出到新目录
+          </span>
           <button
             type="button"
             className="mobile-link"

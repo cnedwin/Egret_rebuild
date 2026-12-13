@@ -79,6 +79,9 @@ test('a desktop build requires the workbench origin and header and refuses missi
   assert.ok(!reason.includes(marker));
   const status = await (await fetch(endpoint)).json();
   assert.equal(status.ready, false);
+  assert.equal(status.cli.shell, process.platform === 'win32' ? 'PowerShell' : '终端');
+  assert.ok(status.cli.prefix.includes('egret-wing.mjs'));
+  assert.ok(status.cli.prefix.includes(path.basename(process.execPath)));
   assert.equal(status.busy, false);
   assert.equal(status.job, undefined);
   assert.ok(!JSON.stringify(status).includes(marker));
@@ -127,6 +130,9 @@ test('mobile publishing keeps all three project downloads available without sign
       assert.equal((await checked).status(), 200);
       await panel.getByText(missing, { exact: false }).first().waitFor({ state: 'attached' });
       assert.ok(await button('本机构建').isDisabled());
+      const command = await panel.locator('.mobile-guide code').textContent();
+      assert.ok(command.includes("egret-wing.mjs' mobile build " + target + ' "." --format ' + format));
+      assert.ok(command.endsWith('/' + target + '-' + format + '-75"'));
       assert.ok(!(await panel.textContent()).includes(marker));
       const event = page.waitForEvent('download');
       await button('导出工程').click();
