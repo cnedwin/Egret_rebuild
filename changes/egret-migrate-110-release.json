@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Migrate 1.1.0 for classic Egret 5 projects",
+    "body": "Check API coverage and group platform adapters before targeting Egret 7.2.4. Use a verified TypeScript 5.9.3 compiler to infer missing script order and precompile selected literal EUI skins. PNG preflight now covers extra assets and checks the compressed raster. Historical sRGB conversions require explicit consent and record the source and output hashes for review."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.1.0 改进白鹭 5 经典工程迁移",
+    "body": "迁移到白鹭 7.2.4 前可查询 API 覆盖范围，按模块和接口整理平台适配任务。提供经校验的 TypeScript 5.9.3 编译器后，可推导缺失的脚本顺序，预编译符合条件的 EUI 字面量皮肤。PNG 预检覆盖额外资源并检查压缩像素数据。历史 sRGB 转换需显式开启，并记录输入和输出哈希供核对。"
+  }
+}

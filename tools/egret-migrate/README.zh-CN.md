@@ -95,10 +95,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.0.4`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.0.4`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.0.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
+可从发行页下载 CLI 归档。对应版本在注册表上可用后，也可从公共 npm 安装 `@egret/migrate@1.1.0`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.1.0`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。[Migrate 1.1.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.4
+npm install --save-exact @egret/migrate@1.1.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,7 +106,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.0.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
@@ -193,7 +193,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 ## 核对白鹭 7.2.4 迁移结果
 
-以下选项在 1.0.4 之后的开发分支中加入。已安装的 CLI 如果还没在 `--help` 中列出这些选项，可在仓库用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
+用 `egret-migrate --version` 确认版本为 1.1.0。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
@@ -223,13 +223,20 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 省略 `--symbol` 可列出 7.2.4 的 Web 适配目录。源版本决定工程声明规则，实际工程以 `inspect` 为准。范围包括 Wing 5.0.14 的专用工程、Wing 5.0.15、引擎与编译器同为 5.1.7 或 5.1.9、两者均为 5.2.x，以及需要核查清单的同版本 5.3.x。目录逐项核对启用后的 160 个一级名称。对照 5.2.7 核实的另外 20 个公开成员均已接入，使用时仍须满足列出的模块和宿主要求。它无法证明所有旧版 SDK 都有相同的接口，也无法保证任意方法的行为一致。
 
 - `binding` 表示适配器提供此名称。`conditional` 通过 `requires` 列出条件，例如 `eui.TextInput` 需要主题和文本输入端口。`adapter-needed` 表示需要宿主适配，`unsupported` 表示已知运行时缺口，`typeOnly` 表示可用于编译后擦除的类型注解。`unknown` 需另行核实。
-- `strictSourceReady` 涵盖整个源码树的检查和提示。实际参与转换的脚本可能有不同结果。打包前复核 `apiReview` 和针对所选引擎文件的 `engineReview`。例如，存在 `egret.Event` 不能证明存在 `egret.Event.ADDED`。
+- `strictSourceReady` 涵盖整个源码树的检查和提示。实际参与转换的脚本可能有不同结果。打包前复核 `apiReview` 和针对所选引擎文件的 `engineReview`。除 `egret.Event` 外，还要逐项核对 `egret.Event.ADDED` 等具体成员。
 - 未指定 `--typescript` 时使用词法扫描。可选编译器是独立的开发工具，加载前会比对 npm 原文件的固定 SHA-256。扫描只在提供的脚本中解析别名、局部同名变量、解构和常量下标。报告记录模式、编译器版本与摘要。遇到语法诊断须复核。此功能不执行完整类型检查，函数返回值、任意对象字段、控制流和未提供的模块仍需核实。
 - 经过语义分析的工程在重建和升级时须再次传入 `--typescript`，已保存的 `--strict-api` 规则会继续生效。编译器及其本地路径不会随游戏分发。将 `EGRET_MIGRATE_TYPESCRIPT` 设为同一文件即可运行可选的语义分析测试。将 `EGRET_MIGRATE_REFERENCE_527` 指向原版 5.2.7 构建目录，可依据已锁定摘要的 egret、game、assetsmanager 和 eui 文件核实全部 20 个公开成员的定义。
 
 ### 大型经典游戏
 
-保留原工程。若缺少生成的脚本清单，用 `--source-order` 提供经核对的业务脚本顺序。跨文件共享命名空间的经典脚本会按顺序整体编译。指定 `--typescript` 时，打包前由同一个已验证的编译器转译命名空间脚本。外部模块导入需要项目适配。启用 `--auto-bones` 后，仅声明但未使用的 DragonBones 模块可以保持休眠。代码确有引用或骨骼数据不完整时仍须复核。
+保留原工程。跨文件共享命名空间的经典脚本会按顺序整体编译。指定 `--typescript` 时，打包前由同一个已验证的编译器转译命名空间脚本。外部模块导入需要项目适配。启用 `--auto-bones` 后，仅声明但未使用的 DragonBones 模块可以保持休眠。代码确有引用或骨骼数据不完整时仍须复核。
+
+- 对缺少 `manifest.json` 的受支持经典工程（5.0.15、5.1 或 5.2），可自动**推断脚本顺序**。给 `gap-report`、`inspect` 和 `convert` 传入 `--auto-source-order --typescript "$TS_API"`。核对 `sourceOrderPlan.ordered` 并实测启动。工具依据显式引用和能识别的初始化依赖排序，动态调用可能漏检。已有清单时优先沿用清单。遇到循环依赖，可改用 `--source-order ./order.json`，在 JSON 数组中按核对过的顺序列出相对工程根目录的 TypeScript 路径。专用工程和 5.3 工程仍按各自规则检查。
+- **检查宿主接口时**，`gap-report` 的 `adapters` 会列出待复核的模块，并按接口名称汇总重复的宿主调用，给出首次出现位置和使用次数。实现对应的宿主行为后，再运行严格转换。
+- **验证 EUI 界面时**，给组件设置皮肤后即可访问内联子皮肤的部件，创建回调仍在上舞台时触发。传入 `--typescript` 后，转换器可预编译赋给已识别 EUI 控件 `.skinName` 的匿名 EXML 字符串。可直接使用字面量，或在同一文件里先把字面量赋给 `const`。在播放器中验证动态绑定和状态切换。含插值或从网络下载的 XML 需要单独适配，播放器只查找预编译过的字符串。
+- **检查 PNG 颜色时**，先查看 `gap-report` 的 `issues.assets`。工具按摘要识别受支持的标准 sRGB 配置。如果 `requiredOption` 提示 `--allow-legacy-srgb`，请先复核旧配置的白点，再给 `gap-report` 和 `convert` 加上该参数。它只放行工具已识别的旧版 sRGB 配置。未知或非 sRGB 配置须重新导出为标准 sRGB。在 `conversion.json` 的 `resourceTransforms` 中核对涉及的文件及摘要。
+
+`rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版颜色配置授权。经过语义分析的工程须再次传入 `--typescript "$TS_API"`。修改后请复核启动顺序和画面颜色。
 
 编译后的皮肤或图集索引超过工程事务限制时，转换器会将它们保存为纳入文件清单的 `web/legacy-layout.json` 并重试。随 `project.json` 一起交付整个 `web/` 目录。从原主题和清单重建可重新生成该文件及其摘要。工程限制保持不变。
 

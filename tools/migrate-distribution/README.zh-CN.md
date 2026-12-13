@@ -6,16 +6,16 @@
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
-发行页提供 CLI 归档和便携技能 ZIP。对应版本在注册表上可用后，可按以下命令安装。[Migrate 1.0.4 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
+发行页提供 CLI 归档和便携技能 ZIP。对应版本在注册表上可用后，可按以下命令安装。[Migrate 1.1.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0)
 
 ```sh
-npm install --save-exact @egret/migrate@1.0.4
+npm install --save-exact @egret/migrate@1.1.0
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.0.4
+npm install --save-exact @cnedwin/egret-migrate@1.1.0
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -28,7 +28,13 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ## 核查 7.2.4 迁移
 
-以下为 1.0.4 之后的开发选项，先用 `egret-migrate --help` 确认是否可用。参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。分析别名时，给 gap-report、inspect 和 convert 传入 `--typescript <可信的 typescript@5.9.3 lib/typescript.js>`。重建和升级时再次传入，编译器需单独提供。使用 `--strict-api` 时，应在编译前解决诊断和功能缺口。在实际的 7.2.4 引擎文件上验证文本输入、点击页签和切换页面。
+参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。查看 `gap-report` 的 `adapters`，核对自定义模块和重复的宿主调用，再用 `inspect` 检查选中的脚本。使用 `convert --strict-api`，让报告中的接口和引擎功能缺口阻止转换。
+
+分析别名和静态 EXML 字符串时，单独安装 `typescript@5.9.3`，用 `--typescript <path-to-lib/typescript.js>` 指定文件。CLI 会按锁定的 SHA-256 校验编译器。工具可预编译赋给已识别 EUI 控件 `.skinName` 的匿名 EXML 字面量和同文件常量。内联皮肤的部件在上舞台前即可访问。请在目标构建中实测动态绑定、点击页签、文本输入和页面切换。动态生成的 XML 需单独适配。
+
+受支持的 5.0.15、5.1 或 5.2 工程缺少 `manifest.json` 时，在 `gap-report`、`inspect` 和 `convert` 中同时使用 `--auto-source-order` 和 `--typescript`。核对 `sourceOrderPlan` 并实测启动。若顺序有疑问，可改用 `--source-order <order.json>`。只有复核了报告提示的旧版 sRGB 配置，才给 `gap-report` 和 `convert` 加上 `--allow-legacy-srgb`。未知或非 sRGB 配置需重新导出。请对照原版核实颜色。
+
+`rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版 sRGB 配置授权。经过语义分析的工程须再次传入 `--typescript`。
 
 ## 常用 CLI 命令
 

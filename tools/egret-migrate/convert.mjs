@@ -7,7 +7,8 @@ import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
 import { requiredFeature } from './compatibility.mjs';
-import { loadTypeScript, reviewSelectedApis } from './gap-report.mjs';
+import { reviewSelectedApis } from './gap-report.mjs';
+import { loadTypeScript } from './semantic-usage.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
@@ -201,7 +202,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
         actorKind: 'legacy-converter',
         intent: 'Import the admitted stage and resource records',
         toolId: 'egret-migrate',
-        toolVersion: '1.0.4'
+        toolVersion: '1.1.0'
       },
       scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
       operations: [
@@ -474,14 +475,26 @@ export async function convertProject(options) {
     replacements.set(conversion.skeletonPath, neutral);
     replacements.set(conversion.atlasPath, neutral);
   }
-  const movie = prepareMovieAtlases(options.movieAtlases, selection, read, normalizeLegacyPng);
-  const resourceTransforms = [...movie.transforms];
+  const resourceTransforms = [];
+  function normalizeImage(bytes, key) {
+    return normalizeLegacyPng(bytes, key, {
+      allowLegacySrgb: options.allowLegacySrgb === true,
+      onIccTransform: record => resourceTransforms.push(record)
+    });
+  }
+  const movie = prepareMovieAtlases(options.movieAtlases, selection, read, normalizeImage);
+  // An atlas that fits a single page is normalized again as an ordinary asset.
+  // Keep the first record only when paging actually consumed that input.
+  for (let i = resourceTransforms.length - 1; i >= 0; i--)
+    if (!movie.replaced.has(resourceTransforms[i].path)) resourceTransforms.splice(i, 1);
+  resourceTransforms.push(...movie.transforms);
   const assets = selection.resources.files
     .filter(file => !movie.replaced.has(file.sourcePath))
     .map(file => {
       const original = read(file.sourcePath);
-      const bytes = replacements.get(file.sourcePath) ?? normalizeLegacyPng(original, file.destinationPath);
-      if (bytes !== original && !replacements.has(file.sourcePath))
+      const count = resourceTransforms.length;
+      const bytes = replacements.get(file.sourcePath) ?? normalizeImage(original, file.destinationPath);
+      if (bytes !== original && !replacements.has(file.sourcePath) && count === resourceTransforms.length)
         resourceTransforms.push({
           path: file.destinationPath,
           rule: 'png-rgba8-lossless',
@@ -561,6 +574,11 @@ export async function convertProject(options) {
       loader: namespaceScript === undefined ? 'ts' : 'js',
       format: 'esm',
       sourcefile: 'generated-legacy-client.ts',
+      // Classic Egret assigns initialized fields through inherited setters. A native
+      // field would hide skinName and uninitialized declarations would erase parts.
+      ...(namespaceScript === undefined
+        ? { tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } } }
+        : {}),
       target: 'es2022',
       legalComments: 'inline'
     });
@@ -593,6 +611,8 @@ export async function convertProject(options) {
     rebuildInputs: {
       ...(options.strictApi ? { strictApi: true } : {}),
       sourceOrder: options.sources !== undefined,
+      ...(selection.sourceOrderPlan ? { autoSourceOrder: true } : {}),
+      ...(options.allowLegacySrgb ? { allowLegacySrgb: true } : {}),
       bonesMap: selection.bones !== undefined,
       movieAtlases: options.movieAtlases !== undefined,
       ...(options.maxSources !== undefined ? { maxSources: options.maxSources } : {}),

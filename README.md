@@ -65,7 +65,7 @@ Each product has its own release cycle. Select a version to get its files.
 | [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | All 12 templates use Engine 7.2.4. Existing projects keep their selected engine. |
 | [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | Updating native text frees old atlas images while keeping other labels on the page visible. |
 | [Egret Game Server 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
-| [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | A migration CLI, a coding-agent skill and compatibility adapters for supported Egret 5 projects. |
+| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0) | A migration CLI, a coding-agent skill and compatibility adapters for supported Egret 5 projects. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

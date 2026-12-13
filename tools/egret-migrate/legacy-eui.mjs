@@ -73,7 +73,7 @@ export function createLegacyEui({
   });
   for (const skin of theme?.exmls ?? []) {
     if (skin.className) skins.set(skin.className, skin.root);
-    skins.set(skin.sourcePath, skin.root);
+    skins.set(skin.literal ?? skin.sourcePath, skin.root);
   }
   let themeLoaded = false;
 
@@ -2351,6 +2351,8 @@ export function createLegacyEui({
     const id = descriptor.properties.id;
     if (id) skinPart(owner, id, node);
     refreshProperties(node, owner, false);
+    // Classic skin assignment exposes parts immediately. Stage callbacks still belong to enter().
+    if (descriptor.inlineSkin) attachSkin(node, descriptor.inlineSkin);
     // A compiled skin can be shared. Each instance owns its collection and mutable rows.
     if (descriptor.inlineRows)
       node.dataProvider = new ArrayCollection(descriptor.inlineRows.map(item => ({ ...item })));

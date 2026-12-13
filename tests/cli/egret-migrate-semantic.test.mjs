@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { collectSemanticUses } from '../../tools/egret-migrate/semantic-usage.mjs';
+import { discoverLegacySkins } from '../../tools/egret-migrate/exml.mjs';
 
 const compiler = process.env.EGRET_MIGRATE_TYPESCRIPT;
 const ts = compiler && createRequire(import.meta.url)(path.resolve(compiler));
@@ -16,6 +21,176 @@ function scan(text, ...other) {
 function names(text, ...other) {
   return scan(text, ...other).map(({ ns, member }) => ns + '.' + (member ?? '*'));
 }
+
+function literalTheme(text, settings = {}) {
+  const read = key => ({ bytes: Buffer.from(key === 'src/Main.ts' ? text : '{"skins":{},"exmls":[]}') });
+  return discoverLegacySkins(read, 'resource/default.thm.json', {
+    typescript: compiler,
+    scripts: [{ path: 'src/Main.ts' }],
+    ...settings
+  });
+}
+
+test('inspect precompiles only script skins in the selected TypeScript order', optional, t => {
+  const cli = fileURLToPath(new URL('../../tools/egret-migrate/bin.mjs', import.meta.url));
+  const run = (args, status = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 30000 });
+    assert.equal(result.status, status, result.error?.message ?? result.stderr);
+    return JSON.parse(status ? result.stderr : result.stdout);
+  };
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'migrate-script-skins-')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const write = (key, data) => {
+    const file = path.join(folder, key);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  write('egretProperties.json', {
+    engineVersion: '5.2.18',
+    compilerVersion: '5.2.18',
+    modules: [{ name: 'egret' }, { name: 'eui' }, { name: 'assetsmanager' }]
+  });
+  write(
+    'index.html',
+    '<div class="egret-player" data-entry-class="Main" data-content-width="320" data-content-height="480" data-scale-mode="showAll"></div>'
+  );
+  write('resource/default.thm.json', { skins: {}, exmls: [] });
+  write('resource/default.res.json', {
+    groups: [{ name: 'preload', keys: 'levels' }],
+    resources: [{ name: 'levels', type: 'json', url: 'levels.json' }]
+  });
+  write('resource/levels.json', [1]);
+  const xml = '<e:Skin xmlns:e="http://ns.egret.com/eui"><e:Label id="total" text="12"/></e:Skin>';
+  const game = 'class Main extends eui.Component { constructor(){super();this.skinName=' + JSON.stringify(xml) + ';} }';
+  write('src/Main.ts', game);
+  write('src/Excluded.ts', game.replace('class Main', 'class Excluded').replace('e:Label', 'e:Unsupported'));
+  const order = path.join(folder, 'order.json');
+  const inspect = ['inspect', '--source', folder, '--source-order', order];
+  const semantic = [...inspect, '--typescript', compiler];
+  write('order.json', ['src/Main.ts']);
+  assert.deepEqual(run(inspect).theme.exmls, []);
+  const result = run(semantic);
+  assert.equal(result.routes.web.apiReview.analysis.mode, 'semantic');
+  assert.deepEqual(
+    result.theme.exmls.map(row => [row.sourcePath, row.literal]),
+    [['src/Main.ts', xml]]
+  );
+  assert.equal(result.theme.exmls[0].root.children[0].properties.id, 'total');
+  write('order.json', ['src/Excluded.ts', 'src/Main.ts']);
+  const { code, details } = run(semantic, 1).diagnostic;
+  assert.equal(code, 'MIGRATE_EXML_UNSUPPORTED');
+  assert.equal(details.path, 'src/Excluded.ts');
+  assert.equal(details.line, 1);
+  assert.equal(fs.readFileSync(path.join(folder, 'src/Main.ts'), 'utf8'), game);
+  if (process.env.EGRET_MIGRATE_ESBUILD) {
+    const target = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-field-skin-')));
+    t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+    write('order.json', ['src/Main.ts']);
+    write('engine.mjs', 'export function createBrowserGame(){}');
+    for (const mode of ['plain', 'namespace']) {
+      const out = path.join(target, mode);
+      write(
+        'src/Main.ts',
+        (mode === 'namespace' ? 'namespace Extra { export const count = 1; }\n' : '') +
+          'class Main extends eui.Component { total:eui.Label; skinName=' +
+          JSON.stringify(xml) +
+          '; }'
+      );
+      const record = run([
+        'convert',
+        ...semantic.slice(1),
+        '--strict-api',
+        '--engine',
+        path.join(folder, 'engine.mjs'),
+        '--engine-version',
+        '7.2.4',
+        '--out',
+        out,
+        '--esbuild',
+        process.env.EGRET_MIGRATE_ESBUILD
+      ]);
+      assert.equal(record.original.theme.exmls[0].literal, xml);
+      const code = fs.readFileSync(path.join(out, 'web/game.mjs'), 'utf8');
+      assert.match(code, /this\.skinName\s*=/);
+      assert.doesNotMatch(code, /^\s*total;$/m);
+    }
+  }
+});
+
+test('semantic skin discovery admits exact anonymous XML only from selected EUI assignments', optional, () => {
+  const xml = '<e:Skin xmlns:e="http://ns.egret.com/eui"><e:Label text="title"/></e:Skin>';
+  const other = xml.replace('title', 'badge');
+  const source = [
+    'namespace menu {',
+    ' const Page = `' + xml + '`;',
+    ' function build(){',
+    '  let button=new eui.RadioButton();',
+    '  button.skinName=Page;',
+    '  button.skinName=Page;',
+    '  const other = new eui.Component();',
+    '  other.skinName=' + JSON.stringify(other) + ';',
+    ' }',
+    '}'
+  ].join('\r\n');
+  const result = literalTheme(source);
+  assert.deepEqual(
+    result.exmls.map(skin => [skin.sourcePath, skin.literal, skin.root.children[0].properties.text]),
+    [
+      ['src/Main.ts', xml, 'title'],
+      ['src/Main.ts', other, 'badge']
+    ]
+  );
+  assert.deepEqual(literalTheme(source, { typescript: undefined }).exmls, []);
+  assert.throws(() => literalTheme(source, { maxSkins: 1 }), { code: 'MIGRATE_THEME_UNSUPPORTED' });
+  const unsafe = source.replace('text="title"', 'text="{hostComponent.run()}"');
+  assert.throws(
+    () => literalTheme(unsafe),
+    err => err.code === 'MIGRATE_EXML_UNSUPPORTED' && err.details.path === 'src/Main.ts' && err.details.line === 2
+  );
+});
+
+test('literal skins on an EUI subclass are resolved for instance assignments only', optional, () => {
+  const xml = '<e:Skin xmlns:e="http://ns.egret.com/eui"><e:Label text="class"/></e:Skin>';
+  const source = [
+    'const markup=' + JSON.stringify(xml) + ';',
+    'class View extends eui.Component {',
+    ' constructor(){super(); this.skinName=markup;}',
+    '}'
+  ].join('\n');
+  assert.equal(literalTheme(source).exmls[0].literal, xml);
+  assert.deepEqual(literalTheme(source.replace('eui.Component', 'Game')).exmls, []);
+  assert.deepEqual(literalTheme(source.replace('constructor(){super();', 'static setSkin(){')).exmls, []);
+  const field = source.replace('constructor(){super(); this.skinName=markup;}', 'skinName=markup;');
+  assert.equal(literalTheme(field).exmls[0]?.literal, xml);
+  assert.deepEqual(literalTheme(field.replace('skinName=', 'static skinName=')).exmls, []);
+  assert.deepEqual(literalTheme(field.replace('eui.Component', 'CustomView')).exmls, []);
+  const member = source.replace(
+    'constructor(){super(); this.skinName',
+    'b = new eui.Button(); constructor(){super(); this.b.skinName'
+  );
+  assert.equal(literalTheme(member).exmls[0]?.literal, xml);
+  assert.deepEqual(literalTheme(member.replace('this.b.skinName', 'this.b=other;this.b.skinName')).exmls, []);
+  const named = source.replace('<e:Skin ', "<e:Skin class='app.Skin' ");
+  assert.throws(() => literalTheme(named), { code: 'MIGRATE_EXML_UNSUPPORTED' });
+});
+
+test('skin discovery skips dynamic values, unrelated objects, mutable aliases and shadowed bindings', optional, () => {
+  const xml = '<e:Skin xmlns:e="http://ns.egret.com/eui"><e:Unknown/></e:Skin>';
+  const text = [
+    'const bad = `' + xml + '`;',
+    'const arbitrary = {}; arbitrary.skinName=bad;',
+    'const button = new eui.Button();',
+    'function shadow(eui:any){ const item=new eui.Button();item.skinName=bad; }',
+    'function inner(button:any){button.skinName=bad;}',
+    'let mutable = bad; button.skinName=mutable;',
+    'let replaced = new eui.Button();replaced={};replaced.skinName=bad;',
+    'button.skinName=read();',
+    'button.skinName=`<e:Skin xmlns:e="http://ns.egret.com/eui">${bad}</e:Skin>`;',
+    'const lookup={bad}; button.skinName=lookup.bad;',
+    '// button.skinName=bad;'
+  ].join('\n');
+  assert.deepEqual(literalTheme(text).exmls, []);
+});
 
 test('semantic inventory rejects compilers without the required API', () => {
   for (const old of [null, { version: '2.4.2' }, { version: '7.0.0' }, { version: '5.9.3' }]) {

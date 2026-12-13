@@ -14,12 +14,12 @@ function portable(value) {
 }
 
 // Index only the source and resource trees. Project code, vendor modules and remote URLs never run.
-function indexProject(owner) {
+export function indexProject(owner, { sourceOnly = false } = {}) {
   const files = new Set();
   const stack = [];
   let entries = 0;
   for (const entry of fs.readdirSync(owner, { withFileTypes: true })) {
-    if (entry.name === 'src' || entry.name === 'resource') {
+    if (entry.name === 'src' || (!sourceOnly && entry.name === 'resource')) {
       if (!entry.isDirectory())
         throw Object.assign(new TypeError('Expected a regular source or resource directory.'), {
           code: 'MIGRATE_INPUT_FILE',

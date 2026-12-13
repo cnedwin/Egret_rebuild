@@ -95,10 +95,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Use the CLI archive from the release page, or install `@egret/migrate@1.0.4` from public npm or `@cnedwin/egret-migrate@1.0.4` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.0.4 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4)
+Use the CLI archive from the release page, or install `@egret/migrate@1.1.0` from public npm or `@cnedwin/egret-migrate@1.1.0` from GitHub Packages when the selected registry lists the version. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy. [Migrate 1.1.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0)
 
 ```text
-npm install --save-exact @egret/migrate@1.0.4
+npm install --save-exact @egret/migrate@1.1.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -106,7 +106,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.0.4.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.0.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -191,7 +191,7 @@ For a LAN test, choose a private local address and install the [qrcode-generator
 
 ## Check an Egret 7.2.4 migration
 
-The development checkout adds these options after 1.0.4. Run `node tools/egret-migrate/bin.mjs` in place of `egret-migrate` below until the installed CLI lists them in `--help`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
+Run `egret-migrate --version` to confirm 1.1.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
@@ -221,13 +221,20 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 Omit `--symbol` to list the Web adapter catalog for 7.2.4. The source version selects a declaration rule. Check the actual project with `inspect`, including the specific Wing 5.0.14 profiles, Wing 5.0.15, matching 5.1.7 or 5.1.9, two 5.2.x declarations or matching 5.3.x with inventory review. The catalog checks 160 first-level names against enabled bindings. All 20 additional public members verified against 5.2.7 are now bound, subject to the listed module and host requirements. It does not establish availability in every old SDK or the behavior of arbitrary methods.
 
 - `binding` marks an adapter name. `conditional` lists prerequisites in `requires`. For example, `eui.TextInput` requires a theme and the text input port. `adapter-needed` requires host work. `unsupported` identifies a known runtime gap. `typeOnly` permits an erased annotation. Treat `unknown` as unverified.
-- `strictSourceReady` covers the full source scan, including notices. A selected script set can have different findings. Consult `apiReview` and the exact bundle's `engineReview` before packaging. A known parent such as `egret.Event` does not cover `egret.Event.ADDED`.
+- `strictSourceReady` covers the full source scan, including notices. A selected script set can have different findings. Consult `apiReview` and the exact bundle's `engineReview` before packaging. Check individual members such as `egret.Event.ADDED` separately from `egret.Event`.
 - Without `--typescript` the scanner uses lexical rules. The optional compiler is a separate development tool. Its original npm file is checked against a pinned SHA-256 before loading. It reads a virtual program of supplied scripts and follows aliases, local shadows, destructuring and constant keys. The report records the mode, compiler version and digest. Syntax diagnostics require review. This is not a full type check. Function returns, arbitrary object fields, control flow and unavailable modules still need review.
 - Repeat `--typescript` on semantic rebuilds and upgrades. A saved `--strict-api` policy stays active. Neither the compiler nor its local path is shipped with the game. Set `EGRET_MIGRATE_TYPESCRIPT` to the same file to run the optional semantic tests. Set `EGRET_MIGRATE_REFERENCE_527` to the original 5.2.7 build directory to check all 20 public assignments against the pinned egret, game, assetsmanager and eui files.
 
 ### Large classic games
 
-Keep the original project intact. If the generated manifest is absent, provide a reviewed `--source-order` covering the game scripts. For classic scripts that share namespaces, conversion compiles the ordered program together. With `--typescript`, the same verified compiler also lowers namespace scripts before packaging. External module imports need a project adapter. A declared but unused DragonBones module can remain dormant under `--auto-bones`. Actual code references or incomplete skeleton data still require review.
+Keep the original project intact. For classic scripts that share namespaces, conversion compiles the ordered program together. With `--typescript`, the same verified compiler also lowers namespace scripts before packaging. External module imports need a project adapter. A declared but unused DragonBones module can remain dormant under `--auto-bones`. Actual code references or incomplete skeleton data still require review.
+
+- **Review script order** for a supported 5.0.15, 5.1 or 5.2 project missing `manifest.json`. Pass `--auto-source-order --typescript "$TS_API"` to `gap-report`, `inspect` and `convert`. Review `sourceOrderPlan.ordered` and test startup. The tool uses explicit references and dependencies it can identify during initialization. Dynamic calls may escape analysis. An existing manifest takes priority. To resolve a cycle, replace automatic ordering with `--source-order ./order.json`, a reviewed JSON array of project-relative TypeScript paths. Special profiles and the 5.3 inventory follow their own rules.
+- **Check host APIs** in `gap-report`. The `adapters` array lists modules needing review and groups repeated host calls by symbol, with the first location and usage count. Implement the required host behavior before retrying strict conversion.
+- **Check EUI screens** before and after stage entry. Nested inline skin parts are available when the skin is assigned. Creation callbacks still run on stage entry. With `--typescript`, the converter can precompile an anonymous EXML string assigned to `.skinName` on a recognized EUI control. Use a literal directly or assign it to a `const` in the same file. Verify dynamic bindings and state changes in the player. Interpolated or downloaded XML needs project adaptation. The player only looks up precompiled strings.
+- **Review PNG color profiles** under `issues.assets` in the output of `gap-report`. Supported standard sRGB profiles are recognized by digest. If `requiredOption` names `--allow-legacy-srgb`, review the historical white point before using that flag on `gap-report` and `convert`. It admits only recognized historical sRGB profiles. Re-export unknown or non-sRGB profiles in standard sRGB. Review `resourceTransforms` in `conversion.json` for the affected files and digests.
+
+`rebuild` and `upgrade` retain strict checking, automatic order inference and historical color approval when recorded. Repeat `--typescript "$TS_API"` for semantic conversions. Recheck startup and colors after edits.
 
 When compiled skins or atlas tables exceed the project transaction limits, conversion retries with a tracked `web/legacy-layout.json` file. Ship it with `project.json` and the rest of `web/`. Rebuild from the source theme and manifests to regenerate the file and its digest. The project limits stay unchanged.
 

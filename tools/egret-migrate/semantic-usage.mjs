@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { logicalPath } from '../lib/file-identity.mjs';
 import { namespaces } from './compatibility.mjs';
+
+// The optional compiler is a development tool, supplied explicitly outside the scanned program.
+// Pin the unmodified npm typescript@5.9.3 lib/typescript.js bytes before loading any executable code.
+export const compilerDigest = '3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675';
+export function loadTypeScript(filename) {
+  const message = 'Provide --typescript with the original typescript@5.9.3 lib/typescript.js.';
+  let file;
+  try {
+    file = fs.realpathSync.native(path.resolve(filename));
+    if (
+      !fs.statSync(file).isFile() ||
+      createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== compilerDigest
+    )
+      throw new TypeError(message);
+    return createRequire(import.meta.url)(file);
+  } catch {
+    throw Object.assign(new Error(message), { code: 'MIGRATE_TYPESCRIPT' });
+  }
+}
 
 const globals = new Set(['window', 'globalThis']);
 
 // A reference directive or an import may resolve only to another supplied source.
 // Never delegate missing files, project options, plugins or libraries to ts.sys.
-function createInventoryProgram(ts, sources) {
+export function createInventoryProgram(ts, sources) {
   const files = new Map();
   for (const { path, text } of sources) {
     const name = '/' + logicalPath(path);
@@ -40,6 +63,100 @@ function createInventoryProgram(ts, sources) {
 function position(source, offset) {
   const pos = source.getLineAndCharacterOfPosition(offset);
   return { file: source.fileName.slice(1), line: pos.line + 1, column: pos.character + 1 };
+}
+
+// A literal skin is an input to the bounded EXML compiler, never to a runtime XML parser.
+// Match by declaration identity. An arbitrary object's skinName has no EUI significance.
+export function collectLiteralSkins(ts, sources, hosts) {
+  if (!sources.some(file => file.text.includes('skinName') && file.text.includes('ns.egret.com/eui'))) return [];
+  const { program, files } = createInventoryProgram(ts, sources);
+  const checker = program.getTypeChecker();
+  const written = new Set();
+  const assignments = [];
+  function visit(node) {
+    if ((ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) && ts.isAssignmentTarget(node))
+      written.add(checker.getSymbolAtLocation(node));
+    if (
+      ts.isPropertyDeclaration(node) &&
+      node.initializer &&
+      node.name.text === 'skinName' &&
+      !ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.StaticKeyword)
+    )
+      assignments.push(node);
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.name.text === 'skinName'
+    )
+      assignments.push(node);
+    ts.forEachChild(node, visit);
+  }
+  for (const file of files.values()) if (!file.isDeclarationFile) visit(file);
+  function initializer(node, requireConst) {
+    if (!ts.isIdentifier(node)) return node;
+    const symbol = checker.getSymbolAtLocation(node);
+    const decl = symbol?.valueDeclaration;
+    if (
+      !decl ||
+      symbol.declarations?.length !== 1 ||
+      written.has(symbol) ||
+      !ts.isVariableDeclaration(decl) ||
+      !ts.isIdentifier(decl.name) ||
+      !decl.initializer ||
+      decl.getSourceFile() !== node.getSourceFile() ||
+      (requireConst && !(decl.parent.flags & ts.NodeFlags.Const))
+    )
+      return;
+    return ts.skipOuterExpressions(decl.initializer);
+  }
+  const xml = new Map();
+  for (const assignment of assignments) {
+    const field = ts.isPropertyDeclaration(assignment);
+    const value = initializer(ts.skipOuterExpressions(field ? assignment.initializer : assignment.right), true);
+    if (!value || !ts.isStringLiteralLike(value) || !value.text.trimStart().startsWith('<') || xml.has(value.text))
+      continue;
+    let decl = field ? assignment.parent : undefined;
+    let type;
+    if (!field) {
+      let receiver = initializer(ts.skipOuterExpressions(assignment.left.expression), false);
+      if (!receiver) continue;
+      if (ts.isPropertyAccessExpression(receiver) && receiver.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        const symbol = checker.getSymbolAtLocation(receiver);
+        const member = symbol?.valueDeclaration;
+        if (
+          !member ||
+          !ts.isPropertyDeclaration(member) ||
+          !member.initializer ||
+          written.has(symbol) ||
+          symbol.declarations?.length !== 1 ||
+          ts.getModifiers(member)?.some(m => m.kind === ts.SyntaxKind.StaticKeyword)
+        )
+          continue;
+        receiver = ts.skipOuterExpressions(member.initializer);
+      }
+      if (ts.isNewExpression(receiver)) type = receiver.expression;
+      else if (receiver.kind === ts.SyntaxKind.ThisKeyword) {
+        const owner = checker.getTypeAtLocation(receiver);
+        if (!owner.getConstructSignatures().length) decl = owner.symbol?.valueDeclaration;
+      }
+    }
+    if (decl && ts.isClassLike(decl))
+      type = decl.heritageClauses?.find(clause => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+    if (
+      !type ||
+      !ts.isPropertyAccessExpression(type) ||
+      !ts.isIdentifier(type.expression) ||
+      type.expression.text !== 'eui' ||
+      checker.getSymbolAtLocation(type.expression) ||
+      !hosts.has(type.name.text)
+    )
+      continue;
+    const file = value.getSourceFile();
+    const offset = value.getStart(file);
+    xml.set(value.text, { literal: value.text, offset, ...position(file, offset) });
+  }
+  return [...xml.values()];
 }
 
 /** Inspect runtime references in the selected source snapshot, without executing game code. */

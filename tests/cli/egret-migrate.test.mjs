@@ -516,6 +516,205 @@ test('auto-bones leaves an unused template module dormant and rejects unresolved
   assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_BONES_MANIFEST' });
 });
 
+test('missing script manifests require opt-in and an independently pinned compiler', t => {
+  const { folder } = oldProject(t);
+  fs.unlinkSync(path.join(folder, 'manifest.json'));
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_INPUT_FILE' });
+  assert.throws(() => inspectLegacyProject(folder, { autoSourceOrder: true }), { code: 'MIGRATE_TYPESCRIPT' });
+  assert.throws(() => inspectLegacyProject(folder, { autoSourceOrder: true, sources: ['src/Main.ts'] }), {
+    code: 'MIGRATE_ARGUMENTS'
+  });
+});
+test('source inference respects the original manifest, explicit references and eager dependencies, including namespaces', {
+  skip: !process.env.EGRET_MIGRATE_TYPESCRIPT
+}, async t => {
+  const { folder, write } = oldProject(t);
+  const options = { autoSourceOrder: true, typescript: process.env.EGRET_MIGRATE_TYPESCRIPT };
+  const paths = project => project.sources.map(record => record.path);
+  write('src/A.ts', 'class A extends scene.Actor { static limit = Rule.count; read(){return Main.now;} }');
+  write('src/X.ts', 'namespace scene { export class Actor extends State {} }');
+  write('src/Rule.ts', 'class Rule { static count = 3; lazy(){return new A()} }');
+  write('src/Boot.ts', '/// <reference path="./Rule.ts" />\nclass Boot {}');
+  write('src/Main.ts', 'class Main extends A {static now=0}');
+  write('src/Types.d.ts', 'declare interface Info {}');
+  assert.deepEqual(paths(inspectLegacyProject(folder, options)), ['src/State.ts', 'src/Main.ts']);
+  write('manifest.json', { game: ['bin-debug/Missing.js'] });
+  assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_INPUT_FILE' });
+  fs.unlinkSync(path.join(folder, 'manifest.json'));
+  const project = inspectLegacyProject(folder, options);
+  const ordered = paths(project);
+  assert.deepEqual(ordered.toSorted(), [
+    'src/A.ts',
+    'src/Boot.ts',
+    'src/Main.ts',
+    'src/Rule.ts',
+    'src/State.ts',
+    'src/X.ts'
+  ]);
+  for (const [early, late] of [
+    ['Rule', 'A'],
+    ['Rule', 'Boot'],
+    ['State', 'X'],
+    ['X', 'A'],
+    ['A', 'Main']
+  ])
+    assert.ok(ordered.indexOf('src/' + early + '.ts') < ordered.indexOf('src/' + late + '.ts'));
+  assert.equal(project.sourceOrderPlan.mode, 'inferred');
+  assert.deepEqual(paths(inspectLegacyProject(folder, options)), ordered);
+  const gap = runGapReport({ source: folder, ...options });
+  assert.equal(gap.admission.status, 'eligible');
+  assert.deepEqual(gap.sourceOrderPlan, project.sourceOrderPlan);
+  write(
+    'src/Catalog.ts',
+    'namespace game { class Model { value=Defaults.value; mode:number; constructor(){this.mode=definitions.Mode.Ready;} lazy(){return new Main();} } export const model=new Model(); }'
+  );
+  write('src/Defaults.ts', 'class Defaults { static value=3; }');
+  write('src/Mode.ts', 'namespace definitions {export enum Mode {Ready}}');
+  const added = paths(inspectLegacyProject(folder, options));
+  for (const dep of ['Mode', 'Defaults'])
+    assert.ok(added.indexOf('src/' + dep + '.ts') < added.indexOf('src/Catalog.ts'));
+  write(
+    'src/Eager.ts',
+    'const first = (()=>new X1())(); function init(arg=new X2()){return new X3()} const second=init(); class BootMaker { static make(){return new X4()} } const third=BootMaker.make(); const factory=()=>new X5(); const fourth=factory();'
+  );
+  for (let i = 1; i <= 5; i++) write('src/X' + i + '.ts', 'class X' + i + '{}');
+  const factoryPaths = paths(inspectLegacyProject(folder, options));
+  for (let i = 1; i <= 5; i++)
+    assert.ok(factoryPaths.indexOf('src/X' + i + '.ts') < factoryPaths.indexOf('src/Eager.ts'));
+  write('src/State.ts', 'class State extends Main {}');
+  assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_SOURCE_ORDER_CYCLE' });
+  write('src/State.ts', 'class State {}');
+  write('src/Boot.ts', '/// <reference path="../../foreign.ts" />\nclass Boot {}');
+  assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_SOURCE_ORDER' });
+  assert.throws(() => inspectLegacyProject(folder, { ...options, maxSources: 1 }), { code: 'MIGRATE_SOURCE_LIMIT' });
+});
+test('classic startup follows bracketed bases, getters and function aliases without invoking lazy methods', {
+  skip: !process.env.EGRET_MIGRATE_TYPESCRIPT
+}, t => {
+  const { folder, write } = oldProject(t);
+  fs.unlinkSync(path.join(folder, 'manifest.json'));
+  write('src/A.ts', 'class A extends app["Z0"] {}');
+  write(
+    'src/Bag.ts',
+    'class Bag { static get one(){return new Z1()} get two(){return new Z2()} static make(){return new Z3()} static get four(){return new Z4()} lazy(){return new Z5()} }'
+  );
+  write(
+    'src/Init.ts',
+    'const one=Bag.one; const two=new Bag()["two"]; const f=Bag.make; const alias=f; const three=alias(); const {four}=Bag;'
+  );
+  write('src/Z0.ts', 'namespace app { export class Z0 {} }');
+  for (let i = 1; i <= 5; i++) write('src/Z' + i + '.ts', 'class Z' + i + '{}');
+  const { ordered } = inspectLegacyProject(folder, {
+    autoSourceOrder: true,
+    typescript: process.env.EGRET_MIGRATE_TYPESCRIPT
+  }).sourceOrderPlan;
+  const before = (a, b) => ordered.indexOf('src/' + a + '.ts') < ordered.indexOf('src/' + b + '.ts');
+  assert.ok(before('Z0', 'A'), ordered.join(','));
+  for (let i = 1; i <= 4; i++) assert.ok(before('Z' + i, 'Init'), 'missing Z' + i + ' before Init');
+  assert.ok(before('Bag', 'Z5'));
+});
+test('inferred orders are regenerated on a semantic rebuild and record new input identities', {
+  skip: !process.env.EGRET_MIGRATE_TYPESCRIPT
+}, async t => {
+  const { folder, write } = oldProject(t);
+  fs.unlinkSync(path.join(folder, 'manifest.json'));
+  write('engine.mjs', 'export function createBrowserGame(){}\n');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-inferred-order-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const out = path.join(target, 'game');
+  const esbuild = { transform: async code => ({ code }) };
+  const typescript = process.env.EGRET_MIGRATE_TYPESCRIPT;
+  const first = await convertProject({
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    typescript,
+    autoSourceOrder: true,
+    esbuild
+  });
+  assert.equal(first.rebuildInputs.autoSourceOrder, true);
+  fs.writeFileSync(path.join(out, 'src/Init.ts'), 'class Init extends Main {}');
+  const { rebuildProject } = await import('../../tools/egret-migrate/rebuild.mjs');
+  const next = await rebuildProject({ source: out, out: path.join(target, 'new'), typescript, esbuild });
+  assert.equal(next.projectId, first.projectId);
+  assert.deepEqual(next.inputChanges.added, ['src/Init.ts']);
+  assert.equal(next.original.sourceOrderPlan.mode, 'inferred');
+});
+
+test('gap reports group repeated platform calls and custom modules into actionable adapter work', t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.20',
+    compilerVersion: '5.2.20',
+    modules: [
+      { name: 'egret' },
+      { name: 'pay', path: '../secret/sdk' },
+      { name: 'socket', path: 'local/custom-replacement' }
+    ]
+  });
+  write('src/Main.ts', 'wx.showToast({});\nwx.showToast({});\nclass Main extends egret.Sprite {}');
+  const report = runGapReport({ source: folder });
+  const task = report.adapters.find(i => i.symbol === 'wx.showToast');
+  assert.equal(task.uses, 2);
+  assert.deepEqual(task.first, { file: 'src/Main.ts', line: 1, column: 1 });
+  assert.deepEqual(
+    report.adapters.filter(i => i.kind === 'module').map(i => i.module),
+    ['pay', 'socket']
+  );
+  assert.ok(!JSON.stringify(report).includes('secret/sdk'));
+  assert.equal(report.strictSourceReady, false);
+});
+test('gap-report checks embedded PNG profiles without treating missing files as broken profiles', t => {
+  const { folder, write } = oldProject(t);
+  write('resource/default.res.json', {
+    groups: [],
+    resources: [
+      { name: 'icon', type: 'image', url: 'a.png' },
+      { name: 'other', type: 'image', url: 'b.png' }
+    ]
+  });
+  const bytes = PNG.sync.write(new PNG({ width: 1, height: 1 }));
+  const profile = Buffer.from('000000066943435078000061626300000000', 'hex');
+  profile.writeUInt32BE(crc32(profile.subarray(4, -4)), profile.length - 4);
+  fs.writeFileSync(
+    path.join(folder, 'resource/a.png'),
+    Buffer.concat([bytes.subarray(0, 33), profile, bytes.subarray(33)])
+  );
+  const gap = runGapReport({ source: folder, allowLegacySrgb: true });
+  assert.ok(gap.issues.assets.some(i => i.assetPath === 'resource/a.png' && i.code === 'MIGRATE_RES_UNSUPPORTED'));
+  assert.ok(gap.issues.assets.some(i => i.assetPath === 'resource/b.png' && i.code === 'MIGRATE_RESOURCE_MISSING'));
+  assert.equal(gap.readyToConvert, false);
+});
+
+test('gap report checks selected extra PNGs and custom manifests without double reporting files', t => {
+  const { folder, write } = oldProject(t);
+  const raw = PNG.sync.write(new PNG({ width: 1, height: 1 }));
+  const gamma = Buffer.from('0000000467414d410000b18f00000000', 'hex');
+  gamma.writeUInt32BE(crc32(gamma.subarray(4, -4)), 12);
+  const bad = Buffer.concat([raw.subarray(0, 33), gamma, raw.subarray(33)]);
+  write('resource/custom.json', { groups: [], resources: [{ name: 'icon', type: 'image', url: 'a.png' }] });
+  write('resource/default.res.json', { groups: [], resources: [{ name: 'other', type: 'image', url: 'b.png' }] });
+  fs.mkdirSync(path.join(folder, 'resource/extra'));
+  for (const name of ['a', 'b', 'extra/c']) fs.writeFileSync(path.join(folder, 'resource/' + name + '.png'), bad);
+  const options = { source: folder, extraAssets: ['resource/extra'] };
+  const gap = runGapReport({ ...options, resources: 'resource/custom.json' });
+  assert.deepEqual(gap.issues.assets.map(i => i.assetPath).sort(), [
+    'resource/a.png',
+    'resource/b.png',
+    'resource/extra/c.png'
+  ]);
+  assert.equal(gap.readyToConvert, false);
+  assert.equal(runGapReport(options).issues.assets.length, 2);
+});
+
+test('a missing manifest suggests a reviewed or inferred script order', t => {
+  const { folder } = oldProject(t);
+  fs.unlinkSync(path.join(folder, 'manifest.json'));
+  const gap = runGapReport({ source: folder });
+  assert.match(gap.admission.diagnostics[0].suggestedAction, /--source-order.*--auto-source-order.*--typescript/);
+});
+
 function oldProject(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

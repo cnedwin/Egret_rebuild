@@ -4,14 +4,13 @@
 // emitting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` guidance for AI coding agents.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { logicalPath } from '../lib/file-identity.mjs';
 import { compileExml } from './exml.mjs';
-import { planMigratedResources, mergeResourceManifestTexts } from './legacy-assets.mjs';
+import { planMigratedResources, mergeResourceManifestTexts, normalizeLegacyPng } from './legacy-assets.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
-import { hash, refuse, inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
+import { inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
 import { isClassicType, namespaces, reviewUse } from './compatibility.mjs';
-import { collectSemanticUses } from './semantic-usage.mjs';
+import { collectSemanticUses, loadTypeScript, compilerDigest } from './semantic-usage.mjs';
 import { sourceTokens } from './ts-transform.mjs';
 
 function walkDirFiles(owner, subDir) {
@@ -151,22 +150,6 @@ function* namespaceUses(source) {
   }
 }
 
-// The optional compiler is a development tool, supplied explicitly outside the scanned program.
-// Pin the unmodified npm typescript@5.9.3 lib/typescript.js bytes before loading any executable code.
-const compilerDigest = '3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675';
-export function loadTypeScript(filename) {
-  const message = 'Provide --typescript with the original typescript@5.9.3 lib/typescript.js.';
-  let file;
-  try {
-    file = fs.realpathSync.native(path.resolve(filename));
-    if (!fs.statSync(file).isFile() || hash(fs.readFileSync(file)) !== compilerDigest)
-      refuse('MIGRATE_TYPESCRIPT', message);
-    return createRequire(import.meta.url)(file);
-  } catch {
-    refuse('MIGRATE_TYPESCRIPT', message);
-  }
-}
-
 /** Review the supplied scripts in order. The default path remains streaming and compiler-free. */
 export function reviewSelectedApis(sources, read, { typescript, selection } = {}) {
   const issues = [];
@@ -266,12 +249,52 @@ export function generateGapReport(folder, options = {}) {
   }
 
   const { selection, admission } = checkAdmission(owner, options);
+  for (const issue of admission.diagnostics ?? [])
+    if (
+      issue.code === 'MIGRATE_INPUT_FILE' &&
+      issue.details?.path === 'manifest.json' &&
+      !String(properties.engineVersion).startsWith('5.3.') &&
+      !fs.readdirSync(owner).some(name => name.toLowerCase() === 'manifest.json')
+    ) {
+      issue.suggestedAction =
+        'Restore manifest.json or supply a reviewed --source-order. To infer a candidate order, use --auto-source-order with --typescript pointing to TypeScript 5.9.3, then verify startup.';
+    }
   const apiReview = reviewSelectedApis(
     tsFiles.map(path => ({ path })),
     item => read(item.path).bytes,
     { typescript: options.typescript, selection }
   );
   const apiIssues = apiReview.issues;
+  const external = new Set(projectIssues.filter(i => i.module).map(i => i.module));
+  for (const diagnostic of admission.diagnostics ?? []) {
+    if (diagnostic.code === 'MIGRATE_MODULE_UNSUPPORTED')
+      for (const name of diagnostic.details?.modules ?? []) if (typeof name === 'string') external.add(name);
+  }
+  const adapters = [...external]
+    .sort()
+    .map(module => ({
+      kind: 'module',
+      module,
+      file: 'egretProperties.json',
+      suggestedAction: 'Review the declared module and replace its host calls with local bindings before conversion.'
+    }));
+  const calls = new Map();
+  for (const { severity, symbol, category, file, line, column, suggestedAction, egret7Equivalent } of apiIssues) {
+    if (severity !== 'adapter-needed') continue;
+    const task = calls.get(symbol);
+    if (task) task.uses++;
+    else
+      calls.set(symbol, {
+        kind: 'api',
+        symbol,
+        category,
+        first: { file, line, column },
+        uses: 1,
+        suggestedAction,
+        egret7Equivalent
+      });
+  }
+  adapters.push(...calls.values());
   projectIssues.push(...apiReview.diagnostics);
 
   const resourceFiles = walkDirFiles(owner, 'resource');
@@ -304,24 +327,53 @@ export function generateGapReport(folder, options = {}) {
     recommendedFlags.push('--auto-bones');
   }
 
+  const checkedAssets = new Set();
+  function checkAsset(f, resPath) {
+    if (checkedAssets.has(f.sourcePath)) return;
+    checkedAssets.add(f.sourcePath);
+    let asset;
+    try {
+      asset = read(f.sourcePath).bytes;
+    } catch (err) {
+      assetIssues.push({
+        code: 'MIGRATE_RESOURCE_MISSING',
+        file: resPath,
+        assetPath: f.sourcePath,
+        message: err.message,
+        suggestedAction: `Restore missing asset "${f.sourcePath}" or remove its stale entry from "${resPath}".`
+      });
+      return;
+    }
+    if (/\.png$/i.test(f.sourcePath)) {
+      try {
+        normalizeLegacyPng(asset, f.destinationPath, { allowLegacySrgb: options.allowLegacySrgb === true });
+      } catch (error) {
+        if (error.code !== 'MIGRATE_RES_UNSUPPORTED') throw error;
+        const requiredOption = error.details?.requiredOption;
+        assetIssues.push({
+          code: error.code,
+          file: resPath,
+          assetPath: f.sourcePath,
+          message: error.message,
+          ...(error.details?.profileSha256 ? { profileSha256: error.details.profileSha256 } : {}),
+          ...(requiredOption ? { requiredOption } : {}),
+          suggestedAction: requiredOption
+            ? 'Review the historical sRGB profile before opting in with ' + requiredOption + '.'
+            : 'Check the image data and color profile, then re-export a valid sRGB PNG.'
+        });
+      }
+    }
+  }
+
+  // Explicit manifests and extra asset directories need not be part of the RES discovery scan.
+  for (const file of selection?.resources?.files ?? [])
+    checkAsset(file, options.resources ?? 'resource/default.res.json');
   for (const resPath of resManifests) {
     try {
       const root = path.posix.dirname(resPath);
       const text = read(resPath).bytes.toString('utf8');
       const planned = planMigratedResources(text, root, read);
-      for (const f of planned.plan.files) {
-        try {
-          read(f.sourcePath);
-        } catch (err) {
-          assetIssues.push({
-            code: 'MIGRATE_RESOURCE_MISSING',
-            file: resPath,
-            assetPath: f.sourcePath,
-            message: err.message,
-            suggestedAction: `Restore missing asset "${f.sourcePath}" or remove its stale entry from "${resPath}".`
-          });
-        }
-      }
+      for (const file of planned.plan.files) checkAsset(file, resPath);
       // Also check DragonBones candidates inside this manifest
       if (modules.some(m => m?.name === 'dragonBones')) {
         const jsons = planned.plan.resources.filter(r => r.type === 'json');
@@ -413,6 +465,7 @@ export function generateGapReport(folder, options = {}) {
     readyToConvert: totalBlockers === 0,
     strictSourceReady: totalBlockers === 0 && apiIssues.length === 0,
     admission,
+    ...(selection?.sourceOrderPlan ? { sourceOrderPlan: selection.sourceOrderPlan } : {}),
     analysis: apiReview.analysis,
     summary: {
       engineVersion: properties.engineVersion ?? properties.egret_version ?? null,
@@ -428,6 +481,7 @@ export function generateGapReport(folder, options = {}) {
       adapterNoticeCount: apiIssues.filter(i => i.severity === 'adapter-needed').length
     },
     recommendedConvertFlags: recommendedFlags,
+    adapters,
     discoveredBones,
     issues: {
       project: projectIssues,

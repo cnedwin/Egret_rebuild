@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { logicalPath } from '../lib/file-identity.mjs';
+import { collectLiteralSkins, loadTypeScript } from './semantic-usage.mjs';
 
 const euiNamespace = 'http://ns.egret.com/eui';
 const wingNamespace = 'http://ns.egret.com/wing';
@@ -870,7 +871,7 @@ const record = value => typeof value === 'object' && value !== null && !Array.is
 export function discoverLegacySkins(
   read,
   themePath = 'resource/default.thm.json',
-  { maxSkins = 512, findings: sink } = {}
+  { maxSkins = 512, findings: sink, scripts = [], typescript } = {}
 ) {
   let declaration;
   const bytes = read(themePath).bytes;
@@ -932,6 +933,33 @@ export function discoverLegacySkins(
   for (const [key, value] of skins) {
     if (!value.endsWith('.exml') && !classes.has(value))
       themeFailure(themePath, 'Default skin class is not declared in the admitted EXML.', { key, value });
+  }
+  if (typescript !== undefined && scripts.length) {
+    const files = scripts.map(({ path }) => ({ path, text: read(path).bytes.toString('utf8') }));
+    const literals = collectLiteralSkins(loadTypeScript(typescript), files, skinHostControls);
+    if (exmls.length + literals.length > maxSkins)
+      themeFailure(themePath, 'Theme exceeds the supported number of EXML skins.');
+    for (const { file, literal, offset, line, column } of literals) {
+      let compiled;
+      try {
+        compiled = compileExml(literal, { path: file, findings: sink });
+      } catch (error) {
+        if (error.code !== 'MIGRATE_EXML_UNSUPPORTED') throw error;
+        // Escapes in TypeScript may shift XML offsets. Keep the two coordinates distinct.
+        error.details = {
+          ...error.details,
+          xmlLine: error.details.line,
+          xmlColumn: error.details.column,
+          offset,
+          line,
+          column
+        };
+        throw error;
+      }
+      if (compiled.className !== null)
+        exmlFailure(file, offset, 'Expected an anonymous EXML skin literal.', { line, column });
+      exmls.push({ ...compiled, literal });
+    }
   }
   const customComponents = new Set();
   function collect(node) {

@@ -65,7 +65,7 @@ npm start
 | [Egret Wing 1.0.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.5) | 12 款内置模板均使用白鹭引擎 7.2.4，已有项目保留原先的引擎选择。 |
 | [RSDK 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.7) | 更新原生文字时释放被替换的图集图片，同页其他标签仍能正常显示。 |
 | [白鹭游戏服务器 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | 支持在一台机器上启动多个游戏进程、查看剩余容量并调整进程数量。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.0.4) | 将迁移命令行工具、编码助手技能和白鹭 5 兼容层整合到同一套工具中。 |
+| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0) | 将迁移命令行工具、编码助手技能和白鹭 5 兼容层整合到同一套工具中。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
