@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ModelDesign } from './ModelDesign';
 import { TableEditor } from './TableEditor';
 import { mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
@@ -1146,12 +1147,16 @@ export default function App() {
   const [bibleDraft, setBibleDraft] = useState<string>('');
   const [slotGenerating, setSlotGenerating] = useState<string | null>(null);
   const [slotProviderChoice, setSlotProviderChoice] = useState<Record<string, string>>({});
+  const [modelUndo, setModelUndo] = useState<Record<string, { token: string; until: number; applied: string }>>({});
+  const [modelDesign, setModelDesign] = useState<{ project: string; slot: any } | null>(null);
   const [newSlotOpen, setNewSlotOpen] = useState<boolean>(false);
   const [assetSearch, setAssetSearch] = useState<string>('');
   const [assetCategory, setAssetCategory] = useState<'all' | 'character' | 'world' | 'audio'>('all');
   useEffect(() => {
     setAssetSearch('');
     setAssetCategory('all');
+    setSlotProviderChoice({});
+    setModelDesign(null);
   }, [activeId]);
   // A 3D game shows 3D models in its world, pictures on its interface, and plays sounds; skeletons belong to 2D
   // games. A new slot's kind is empty until the creator picks one: it is then the game's usual kind.
@@ -1714,6 +1719,7 @@ export default function App() {
   }
 
   async function handleGenerateSpineSlot(slotId: string, prompt: string) {
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     setSlotGenerating(`${slotId}:spine`);
     try {
       const res = await fetch(
@@ -1725,6 +1731,7 @@ export default function App() {
         }
       );
       const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
       if (!res.ok) throw new Error(data.error || 'Spine 生成失败');
       if (!syncAutoFork(data)) {
         if (data.bundle) setBundle(data.bundle);
@@ -2339,6 +2346,15 @@ export default function App() {
             });
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             void loadProject(curId, msg.reason !== 'tuning-updated');
+          } else if (msg.event === 'model-delivery' && msg.projectId === curId) {
+            setBundle((prev: any) =>
+              prev?.project?.id === curId
+                ? { ...prev, slots: prev.slots.map((s: any) => (s.id === msg.slot.id ? msg.slot : s)) }
+                : prev
+            );
+            if (msg.slot.taskError) notify(msg.slot.taskError, 8000);
+          } else if (msg.event === 'model-review' && msg.projectId === curId) {
+            setBundle((prev: any) => (prev?.project?.id === curId ? { ...prev, modelReview: msg.review } : prev));
           } else if (msg.event === 'slot-updated' && msg.projectId === curId) {
             postToStage({ type: 'slot-update', slotId: msg.slotId, url: msg.stageUrl ?? msg.url });
           } else if (msg.event === 'engine-progress' && msg.job?.version) {
@@ -2911,7 +2927,29 @@ export default function App() {
     notify('已忽略该建议并记入排除记忆');
   }
 
-  async function handleGenerateSlot(slotId: string, prompt: string, animate = false) {
+  async function undoModel(slotId: string, token: string) {
+    if (activeIdRef.current !== activeId || bundle?.project?.id !== activeId) return;
+    try {
+      const response = await fetch(
+        '/api/projects/' + encodeURIComponent(activeId) + '/slots/' + encodeURIComponent(slotId) + '/model-design',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'undo', token })
+        }
+      );
+      const result = await response.json();
+      if (activeIdRef.current !== activeId) return;
+      if (!response.ok) throw new Error(result.error || '无法撤销本次建模。');
+      setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: result.slots } : prev));
+      notify('已恢复建模前的槽位。');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '还原失败。');
+    }
+  }
+
+  async function handleGenerateSlot(slotId: string, prompt: string, animate = false, resume = false) {
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     setSlotGenerating(animate ? `${slotId}:anim` : slotId);
     try {
       const provider = slotProviderChoice[slotId] || 'auto';
@@ -2920,15 +2958,16 @@ export default function App() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, provider, animate })
+          body: JSON.stringify({ prompt, provider, animate, resume })
         }
       );
       const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
       if (!res.ok) throw new Error(data.error || '生成失败');
       // A template stays as it is: the asset went into a copy, which the stage now runs.
       const forked = syncAutoFork(data);
       if (!forked) {
-        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
         if (data.url) postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
       }
       const where = forked ? '（官方模板受保护，已放进你的副本并切换过去）' : '';
@@ -2952,6 +2991,7 @@ export default function App() {
   }
 
   async function handleAddSlot(e: React.FormEvent) {
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     e.preventDefault();
     if (!newSlotForm.label.trim()) return;
     const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/slots`, {
@@ -2960,8 +3000,10 @@ export default function App() {
       body: JSON.stringify({ ...newSlotForm, kind: slotKindFor(newSlotForm.kind, projectIs3d) })
     });
     const data = await res.json();
+    if (activeIdRef.current !== activeId) return;
     if (res.ok) {
-      if (!syncAutoFork(data)) setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      if (!syncAutoFork(data))
+        setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
       setNewSlotForm({ label: '', kind: '', prompt: '' });
       setNewSlotOpen(false);
       // A slot changes the game only once its code uses it.
@@ -2975,6 +3017,7 @@ export default function App() {
   }
 
   async function handleUploadSlot(slotId: string, file: File | null) {
+    if (bundle?.project?.id !== activeId || activeIdRef.current !== activeId) return;
     if (!file) {
       const res = await fetch(
         `/api/projects/${encodeURIComponent(activeId)}/slots/${encodeURIComponent(slotId)}/upload`,
@@ -2985,8 +3028,13 @@ export default function App() {
         }
       );
       const data = await res.json();
+      if (activeIdRef.current !== activeId) return;
+      if (!res.ok) {
+        notify(data.error || '还原失败');
+        return;
+      }
       if (!syncAutoFork(data)) {
-        setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+        setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
         postToStage({ type: 'slot-update', slotId, url: null });
       }
       notify('已恢复程序化原生默认资产');
@@ -3002,13 +3050,14 @@ export default function App() {
       }
     );
     const data = await res.json();
+    if (activeIdRef.current !== activeId) return;
     if (!res.ok) {
       notify(`${data.error || '上传失败'}`);
       return;
     }
     const forked = syncAutoFork(data);
     if (!forked) {
-      setBundle((prev: any) => (prev ? { ...prev, slots: data.slots } : prev));
+      setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: data.slots } : prev));
       postToStage({ type: 'slot-update', slotId, url: data.stageUrl ?? data.url });
     }
     notify(`已将「${file.name}」替换上场${forked ? '（官方模板受保护，已放进你的副本并切换过去）' : ''}`, 8000);
@@ -3275,6 +3324,41 @@ export default function App() {
         if (profilerOpen) setProfilerOpen(false);
       }}
     >
+      {modelDesign?.project === activeId && (
+        <ModelDesign
+          key={activeId + ':' + modelDesign.slot.id}
+          project={activeId}
+          slot={modelDesign.slot}
+          planner={
+            byokStatus?.gameWriters?.[0]?.kind === 'local-cli'
+              ? byokStatus.studio?.agents?.[byokStatus.gameWriters[0].id]?.choices?.build
+              : undefined
+          }
+          template={Boolean(bundle?.project?.isTemplate)}
+          onClose={() => setModelDesign(null)}
+          onApply={result => {
+            setModelDesign(null);
+            if (activeIdRef.current !== activeId) return;
+            if (result.undoToken)
+              setModelUndo(old => ({
+                ...Object.fromEntries(
+                  Object.entries(old)
+                    .filter(([, v]) => v.until > Date.now())
+                    .slice(-31)
+                ),
+                [JSON.stringify([result.projectId, modelDesign.slot.id])]: {
+                  token: result.undoToken,
+                  until: result.undoUntil,
+                  applied: result.stageUrl
+                }
+              }));
+            if (!syncAutoFork(result)) {
+              setBundle((prev: any) => (prev?.project?.id === activeId ? { ...prev, slots: result.slots } : prev));
+              notify('已应用预览中的模型。');
+            }
+          }}
+        />
+      )}
       {/* Minimalist Progressive-Disclosure Top Bar (Zero Beginner Overload!) */}
       <header className="wing-topbar">
         <div className="brand-cluster">
@@ -5266,7 +5350,7 @@ export default function App() {
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                     {projectIs3d
-                      ? '每个 3D 模型与音效先由游戏里的几何体和合成音立即可玩，随时用 3D 模型服务（混元3D / Tripo / Meshy 等）或上传 .glb 替换，模型会缩放到原来的形体大小并跟随它。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
+                      ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换静态网格，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
                       : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
 
@@ -5353,6 +5437,23 @@ export default function App() {
                     });
                     return (
                       <>
+                        {projectIs3d && bundle?.modelReview && (
+                          <details className="model-review">
+                            <summary>
+                              最近一次云端模型复查 · 上场 {bundle.modelReview.ready.length}/
+                              {bundle.modelReview.expectedSlots.length}
+                            </summary>
+                            {bundle.modelReview.image ? (
+                              <>
+                                <img src={bundle.modelReview.image} alt="模型到齐后独立试玩的高画质画面" />
+                                确认已加载 · {bundle.modelReview.ready.join('、')}
+                              </>
+                            ) : (
+                              '未取得有效截图，请在舞台检查。'
+                            )}
+                            <div>{new Date(bundle.modelReview.at).toLocaleString()} · 加载状态不代表模型在镜头内。</div>
+                          </details>
+                        )}
                         {allSlots.length > 4 && (
                           <div className="asset-filter-bar" data-testid="asset-filter-bar">
                             <input
@@ -5395,6 +5496,10 @@ export default function App() {
                           const kind = slot.kind || 'sprite2d';
                           const isAudio = kind.startsWith('audio');
                           const is3d = kind === 'model3d';
+                          const route = slotProviderChoice[slot.id] || 'auto';
+                          const autoModel = byokStatus?.omniPlan?.tasks?.model3d?.preview;
+                          const undo = modelUndo[JSON.stringify([activeId, slot.id])];
+                          const design = is3d && (route === 'agent-model' || (route === 'auto' && autoModel));
                           const kindLabel = isAudio
                             ? kind === 'audio_bgm'
                               ? '关卡配乐'
@@ -5430,19 +5535,27 @@ export default function App() {
                                 <span
                                   style={{
                                     fontSize: 10.5,
-                                    color: slot.animated ? '#fde68a' : slot.url || slot.taskId ? '#34d399' : '#94a3b8'
+                                    color: slot.animated
+                                      ? '#fde68a'
+                                      : slot.url || slot.glbUrl || slot.taskId
+                                        ? '#34d399'
+                                        : '#94a3b8'
                                   }}
                                 >
                                   {slot.animated
                                     ? '四态动态帧运行中'
-                                    : slot.url
+                                    : slot.url || slot.glbUrl
                                       ? isAudio
                                         ? '● 已替换音效'
                                         : is3d
-                                          ? '● 已替换模型'
+                                          ? slot.placeholder
+                                            ? '○ 示意模型'
+                                            : '● 已替换模型'
                                           : '● 已挂载贴图'
                                       : slot.taskId
-                                        ? '云端建模中'
+                                        ? slot.taskError
+                                          ? '建模未完成'
+                                          : '云端建模中'
                                         : isAudio || is3d
                                           ? '○ 原生实时基底'
                                           : '○ 呼吸步态动态基底'}
@@ -5537,7 +5650,18 @@ export default function App() {
 
                               {slot.taskId && (
                                 <div style={{ fontSize: 11, color: 'var(--accent-text)' }}>
-                                  3D 任务 ID: <code>{slot.taskId}</code>
+                                  {slot.taskError || '云端建模任务'} · <code>{slot.taskId}</code>
+                                  {slot.taskProvider && (
+                                    <button
+                                      className="btn-outline"
+                                      type="button"
+                                      disabled={slotGenerating === slot.id}
+                                      onClick={() => void handleGenerateSlot(slot.id, slot.prompt, false, true)}
+                                      title="用已有任务编号取回静态模型，不重新提交或绑定骨骼"
+                                    >
+                                      继续取回
+                                    </button>
+                                  )}
                                 </div>
                               )}
 
@@ -5565,6 +5689,12 @@ export default function App() {
                                 </div>
                               )}
 
+                              {is3d && slot.modelStats && (
+                                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                  静态网格 · {slot.modelStats.parts} 件 · {slot.modelStats.lofts} 件曲面 ·{' '}
+                                  {Number(slot.modelStats.triangles).toLocaleString()} 个三角形
+                                </div>
+                              )}
                               {slot.lastProvider && (
                                 <div style={{ fontSize: 10.5, color: 'var(--gold-text)' }}>
                                   最近生成源：{slot.lastProvider}
@@ -5600,6 +5730,7 @@ export default function App() {
                                     )}
                                   {is3d && (
                                     <>
+                                      <option value="agent-model">Agent 建模 · 预览后应用</option>
                                       <option value="tripo">Tripo 3D</option>
                                       <option value="hunyuan3d">腾讯混元 3D</option>
                                       <option value="meshy">Meshy AI</option>
@@ -5621,14 +5752,22 @@ export default function App() {
                                   className="btn-outline"
                                   style={{ padding: '4px 9px', fontSize: 11.5 }}
                                   disabled={slotGenerating === slot.id || slotGenerating === `${slot.id}:anim`}
-                                  onClick={() => handleGenerateSlot(slot.id, slot.prompt, false)}
+                                  onClick={() =>
+                                    bundle?.project?.id !== activeId
+                                      ? undefined
+                                      : design
+                                        ? setModelDesign({ project: activeId, slot })
+                                        : handleGenerateSlot(slot.id, slot.prompt, false)
+                                  }
                                 >
                                   {slotGenerating === slot.id
                                     ? '生成中…'
                                     : isAudio
                                       ? '生成并热挂载'
                                       : is3d
-                                        ? '生成 3D 模型'
+                                        ? design
+                                          ? 'Agent 建模'
+                                          : '生成 3D 模型'
                                         : '生成静态贴图'}
                                 </button>
 
@@ -5693,7 +5832,16 @@ export default function App() {
                                   />
                                 </label>
 
-                                {(slot.url || slot.taskId) && (
+                                {is3d && undo && undo.until > Date.now() && slot.glbUrl === undo.applied && (
+                                  <button
+                                    type="button"
+                                    className="btn-outline"
+                                    onClick={() => void undoModel(slot.id, undo.token)}
+                                  >
+                                    撤销本次建模
+                                  </button>
+                                )}
+                                {(slot.url || slot.glbUrl || slot.taskId) && (
                                   <button
                                     type="button"
                                     style={{ padding: '4px 8px', fontSize: 11 }}
@@ -6054,9 +6202,7 @@ export default function App() {
                             }}
                           >
                             <span style={{ flex: 1 }}>
-                              还没有选用能自动生成模型的 3D 服务（Tripo 或
-                              Meshy）：人物、建筑会先用几何体拼成的替身。选用后，Wing 会在游戏做好后按 AI
-                              写的描述自动生成模型换上。
+                              Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。
                             </span>
                             <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
                               去设置
@@ -6768,11 +6914,41 @@ export default function App() {
                           const agent = byokStatus?.studio?.agents?.[kind];
                           if (!agent) return null;
                           const own = kind === 'codex' ? 'Codex' : 'Claude Code';
+                          const choices = { ...agent.choices, ...byokDraft.studioAgents?.[kind] };
                           return (
                             <div key={kind} className="studio-agent-models" data-testid={`studio-models-${kind}`}>
                               <span>{own} 的模型与思考强度</span>
+                              {kind === 'codex' && (
+                                <small data-testid="codex-effort-help">
+                                  指定的阶段强度会覆盖 Codex 全局设置。独立建模沿用「搭建」参数，使用临时只读会话。Codex
+                                  不读取个人配置，留空使用命令行默认值。高强度可能更慢、消耗更多额度。保存后对后续任务生效。
+                                  <button
+                                    type="button"
+                                    className="btn-outline"
+                                    data-testid="codex-align-effort"
+                                    disabled={byokDraft.studioOn === false || !choices.build}
+                                    onClick={() =>
+                                      setByokDraft({
+                                        ...byokDraft,
+                                        studioAgents: {
+                                          ...byokDraft.studioAgents,
+                                          codex: { ...choices, fix: { ...choices.build }, review: { ...choices.build } }
+                                        }
+                                      })
+                                    }
+                                  >
+                                    修改与评审沿用搭建的模型和强度
+                                  </button>
+                                </small>
+                              )}
                               {(['plan', 'build', 'fix', 'review'] as const).map(phase => {
                                 const choice = byokDraft.studioAgents?.[kind]?.[phase] ?? agent.choices?.[phase] ?? {};
+                                const supported = (slug: string) => {
+                                  const list = agent.models?.find((item: any) => item.slug === slug)?.efforts;
+                                  return (agent.efforts || []).filter(
+                                    (level: string) => !list?.length || list.includes(level)
+                                  );
+                                };
                                 const choose = (patch: { model?: string; effort?: string }) =>
                                   setByokDraft({
                                     ...byokDraft,
@@ -6791,10 +6967,20 @@ export default function App() {
                                     <select
                                       data-testid={`studio-model-${kind}-${phase}`}
                                       value={choice.model ?? ''}
-                                      disabled={byokDraft.studioOn === false}
-                                      onChange={e => choose({ model: e.target.value })}
+                                      disabled={phase !== 'build' && byokDraft.studioOn === false}
+                                      onChange={e => {
+                                        const model = e.target.value;
+                                        choose({
+                                          model,
+                                          effort: supported(model).includes(choice.effort) ? choice.effort : ''
+                                        });
+                                      }}
                                     >
-                                      <option value="">跟随 {own} 自己的设置</option>
+                                      <option value="">
+                                        {kind === 'codex' && phase === 'build'
+                                          ? '命令行默认模型'
+                                          : '跟随 ' + own + ' 自己的设置'}
+                                      </option>
                                       {(agent.models || []).map((model: any) => (
                                         <option key={model.slug} value={model.slug} title={model.description}>
                                           {model.name}
@@ -6804,13 +6990,14 @@ export default function App() {
                                     <select
                                       data-testid={`studio-effort-${kind}-${phase}`}
                                       value={choice.effort ?? ''}
-                                      disabled={byokDraft.studioOn === false}
+                                      disabled={phase !== 'build' && byokDraft.studioOn === false}
                                       onChange={e => choose({ effort: e.target.value })}
                                     >
                                       <option value="">默认思考强度</option>
-                                      {(agent.efforts || []).map((effort: string) => (
+                                      {supported(choice.model).map((effort: string) => (
                                         <option key={effort} value={effort}>
                                           思考强度 {EFFORT_NAMES[effort] ?? effort}
+                                          {kind === 'codex' ? ' · ' + effort : ''}
                                         </option>
                                       ))}
                                     </select>
@@ -7058,9 +7245,8 @@ export default function App() {
                           <div className="routing-cell">
                             <label>3D 模型</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              没有 3D 服务时，3D
-                              游戏里的人物和建筑用几何体拼成的替身；要生成真正的模型，在「各项生成服务」设置
-                              Tripo、Meshy 等。
+                              工作室可制作带曲面和动作的代码模型。在美术面板选「Agent 建模」可生成静态
+                              GLB，旋转查看后再应用。需要自动绑骨骼时可选择外部服务。
                             </span>
                           </div>
                           <div className="routing-cell">
@@ -7144,8 +7330,8 @@ export default function App() {
                           value={byokDraft.preferred3dProvider}
                           onChange={e => setByokDraft({ ...byokDraft, preferred3dProvider: e.target.value })}
                         >
-                          <option value="auto">自动优选 (有3D Key用云端，否则主模型拓扑直出 .glb)</option>
-                          <option value="agent">只用 Agent 代码建模 (Wing 建模工具，低多边形，不花服务点数)</option>
+                          <option value="auto">自动优选（已配置的 3D 服务优先，其次用 Agent 建模）</option>
+                          <option value="agent">Agent 建模（导播台写代码，美术面板生成静态模型）</option>
                           <option value="tripo">Tripo 3D (v3.1，可绑骨骼配动作)</option>
                           <option value="hunyuan3d">腾讯混元生3D (极速版 / 专业版 3.1)</option>
                           <option value="meshy">Meshy AI (最新模型，可绑骨骼配动作)</option>

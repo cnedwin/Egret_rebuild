@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
 import { graphicsInfo, graphicsLine } from './graphics-info.mjs';
-import { collectModels, inspectModels, modelLines } from './model-check.mjs';
+import { collectModels, compositionLines, inspectModels, modelLines } from './model-check.mjs';
 import { uiFindings, uiLines } from './ui-design.mjs';
 
 /**
@@ -152,6 +152,128 @@ async function pressButtons(page) {
   return pressed;
 }
 
+/** Launches the same browser for playtests and a fresh look at a game after its models have changed. */
+async function openBrowser(browserPath) {
+  if (!browserPath) return { skipped: '没有找到 Microsoft Edge 或 Google Chrome，无法试玩截图' };
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright-core'));
+  } catch {
+    return { skipped: '缺少 playwright-core，无法试玩截图' };
+  }
+  try {
+    return { browser: await chromium.launch({ executablePath: browserPath, headless: true }) };
+  } catch (error) {
+    return { skipped: '浏览器无法启动：' + (error?.message || error).toString().split('\n')[0] };
+  }
+}
+
+/** A separate review of the deployed stage, with the browser closed even on missing assets or a failed start. */
+export async function reviewComposition({ browserPath = findBrowser(), ...options }) {
+  const opened = await openBrowser(browserPath);
+  if (!opened.browser) return opened;
+  try {
+    return await captureComposition(opened.browser, options);
+  } finally {
+    await opened.browser.close().catch(() => {});
+  }
+}
+
+/** Runs on the isolated page. A query alone cannot tell us if the game accepted high quality or drew any geometry. */
+function compositionState() {
+  const controller = window.__wingController;
+  const runtime = controller?.runtime;
+  const app = runtime?.rawGame?.app;
+  const { ready = [], pending = [] } = controller?.getModelStatus?.() || {};
+  return {
+    mode: runtime?.mode,
+    quality: app?.quality,
+    drawn: app?.renderer?.info?.triangles > 0,
+    state: runtime?.latestState || {},
+    ready,
+    pending,
+    error: runtime?.errors?.[0] && String(runtime.errors[0])
+  };
+}
+
+/**
+ * One extra picture, after all timing samples, in a new context: no device overrides, storage or events leak back
+ * to the ordinary playthrough. When the caller names replacement slots, require at least one of those models to
+ * remain loaded across the capture. This records the models on stage, not which of them are visible to the camera.
+ */
+export async function captureComposition(
+  browser,
+  { url, outDir, width = 960, height = 540, timeoutMs = 30000, expectedSlots = [] }
+) {
+  let page;
+  const errors = [];
+  try {
+    const target = new URL(url);
+    target.searchParams.set('quality', 'high');
+    target.searchParams.set('autoplay', '1');
+    page = await browser.newPage({ viewport: { width, height } });
+    page.setDefaultTimeout(timeoutMs);
+    page.on('pageerror', error => errors.push(String(error?.message || error)));
+    const { booted, bootError } = await openStage(page, target.href, { timeoutMs, errors });
+    if (!booted || bootError) return { skipped: bootError || '高画质舞台未启动' };
+    const wanted = ready => !expectedSlots.length || ready.some(id => expectedSlots.includes(id));
+    const waiting = frame =>
+      !frame.drawn ||
+      frame.pending.length ||
+      !wanted(frame.ready) ||
+      /^(?:loading|title|menu|intro)$/i.test(frame.state.phase || frame.state.scene || '');
+    const deadline = Date.now() + Math.min(timeoutMs, 8000);
+    // Allow autoplay to leave the opening screen and async assets to appear. A late load is an explicit gap.
+    await page.waitForTimeout(Math.min(1200, timeoutMs));
+    let state = await page.evaluate(compositionState);
+    while (
+      state.mode === '3d' &&
+      state.quality === 'high' &&
+      !state.error &&
+      !errors.length &&
+      waiting(state) &&
+      Date.now() < deadline
+    ) {
+      await page.waitForTimeout(250);
+      state = await page.evaluate(compositionState);
+    }
+    function problem(frame) {
+      if (frame.error || errors.length) return String(frame.error || errors[0]).split('\n')[0];
+      if (frame.mode !== '3d' || frame.quality !== 'high') return '舞台未使用 3D 高画质';
+      if (!frame.drawn) return '未检测到 3D 模型绘制';
+      if (frame.pending.length) return '模型尚未载入：' + frame.pending.slice(0, 8).join('、');
+      if (!wanted(frame.ready)) return '尚未看到指定的模型上场';
+      if (waiting(frame) || resultsPhase(frame.state) || endedState(frame.state)) return '尚未截到实际游玩场景';
+      return '';
+    }
+    const beforeIssue = problem(state);
+    if (beforeIssue) return { skipped: beforeIssue, pending: state.pending };
+    const png = await page.screenshot({ type: 'png' });
+    const after = await page.evaluate(compositionState);
+    const ready = state.ready.filter(id => after.ready.includes(id));
+    const afterIssue = problem(after);
+    if (afterIssue || !wanted(ready)) return { skipped: afterIssue || '模型在截图时已离场', pending: after.pending };
+    const name = '10-composition.png';
+    const file = path.join(outDir, name);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(file, png);
+    return {
+      ready,
+      pending: [],
+      shot: {
+        name,
+        file,
+        label: '3D 高画质构图',
+        says: '3D composition at high quality on a separate autoplay run, outside the performance sample'
+      }
+    };
+  } catch (error) {
+    return { skipped: String(error?.message || error).split('\n')[0] };
+  } finally {
+    await page?.close().catch(() => {});
+  }
+}
+
 /**
  * Plays the stage at `url` in a `width` by `height` window and writes its pictures into `outDir`. Resolves with what
  * was seen: `shots` (the files and what each shows), `errors`, `fps`, `state` (the last `wing.state`), `events`,
@@ -167,6 +289,8 @@ export async function playtestGame({
   browserPath = findBrowser(),
   timeoutMs = 30000,
   autoplaySeconds = 0,
+  // Intermediate milestones can skip the dedicated high-quality pass until the final review.
+  checkComposition = true,
   // The game's style picture, which its 3D world is set beside after it plays itself.
   style = null,
   // The 3D slots that are figures, whose pose is drawn for their model sheets (`server/model-check.mjs`).
@@ -174,22 +298,12 @@ export async function playtestGame({
   // Where to record a clip of the game playing itself after the playtest (`recordClip`): `{ file, poster, seconds }`.
   clip = null
 }) {
-  if (!browserPath) return { skipped: '没有找到 Microsoft Edge 或 Google Chrome，无法试玩截图' };
-  let chromium;
-  try {
-    ({ chromium } = await import('playwright-core'));
-  } catch {
-    return { skipped: '缺少 playwright-core，无法试玩截图' };
-  }
-  fs.mkdirSync(outDir, { recursive: true });
-  let browser;
-  try {
-    browser = await chromium.launch({ executablePath: browserPath, headless: true });
-  } catch (error) {
-    return { skipped: '浏览器无法启动：' + (error?.message || error).toString().split('\n')[0] };
-  }
+  const opened = await openBrowser(browserPath);
+  if (!opened.browser) return opened;
+  const { browser } = opened;
   const errors = [];
   try {
+    fs.mkdirSync(outDir, { recursive: true });
     const page = await browser.newPage({ viewport: { width, height } });
     page.setDefaultTimeout(timeoutMs);
     page.on('pageerror', error => errors.push(String(error?.message || error)));
@@ -254,6 +368,7 @@ export async function playtestGame({
     const seen = await page.evaluate(() => {
       const runtime = window.__wingController?.runtime || {};
       return {
+        mode: runtime.mode,
         fps: Number(runtime.fps) || 0,
         state: runtime.latestState || {},
         events: (runtime.events || []).slice(-12).map(event => `${event.time}s ${event.kind} ${event.label}`),
@@ -345,10 +460,16 @@ export async function playtestGame({
           skipped: String(error?.message || error).split('\n')[0]
         }))
       : null;
+    const composition =
+      checkComposition && seen.mode === '3d'
+        ? await captureComposition(browser, { url, outDir, width, height, timeoutMs })
+        : null;
     return {
+      ...(composition ? { composition } : {}),
       ...(recorded ? { clip: recorded } : {}),
       shots: [
         ...shots,
+        ...(composition?.shot ? [composition.shot] : []),
         ...(autoplay?.sceneShots || []),
         ...(autoplay?.shot ? [autoplay.shot] : []),
         ...(autoplay?.motionShot ? [autoplay.motionShot] : []),
@@ -922,7 +1043,9 @@ async function selfPlay(
     const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
-    const models = await inspectModels(page, { outDir, style, played: world || file, figures }).catch(() => null);
+    const models = await inspectModels(page, { outDir, style, played: world || file, figures }).catch(error => ({
+      skipped: String(error?.message || error).split('\n')[0]
+    }));
     const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);
@@ -1340,6 +1463,7 @@ function seenLines(report, { width, height, names }) {
     `Wing ran your game in a browser at ${width}×${height}, played it as a new player would and kept these pictures:`
   ];
   (report.shots || []).forEach((shot, index) => lines.push(`${index + 1}. ${names[index] ?? shot.name}: ${shot.says}`));
+  lines.push(...compositionLines(report));
   if (report.bootError) lines.push(`The game did not start: ${report.bootError}`);
   lines.push(
     report.errors?.length

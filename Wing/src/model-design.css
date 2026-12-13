@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.model-design { width: min(620px,94vw); max-height: 92vh; background: var(--bg-modal); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 20px; box-shadow: 0 22px 80px #0006; }
+.model-design::backdrop { background: #07101bcc; }
+.model-design h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.model-design p, .model-review { font-size: 12px; line-height: 1.65; color: var(--text-secondary); overflow-wrap: anywhere; }
+.model-design label { font-size: 12px; }
+.model-design textarea { width: 100%; resize: vertical; margin: 5px 0 12px; display: block; }
+.model-design .model-note { color: var(--gold-text); }
+.model-design [role="alert"] { color: var(--danger,#e27865); }
+.model-design .model-tools, .model-design footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.model-design .model-tools { margin-top: 8px; }
+.model-design .model-tools label { display: flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
+.model-design .model-tools input { width: min(108px,24vw); }
+.model-design footer { justify-content: flex-end; }
+.model-design button { padding: 6px 10px; font-size: 12px; }
+.model-design button:disabled { opacity: .48; cursor: default; }
+.model-turntable canvas { width: 100%; aspect-ratio: 1.6; max-height: 40vh; display: block; touch-action: none; cursor: grab; background: #142d4c; border-radius: 9px; }
+.model-review { margin: 0 0 12px; }
+.model-review summary { cursor: pointer; }
+.model-review img { display: block; max-width: 100%; max-height: 280px; border-radius: 8px; margin: 6px auto; }
+.model-refine { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.model-refine input { flex: 1 1 200px; min-width: 0; font-size: 12px; }

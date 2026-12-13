@@ -9,6 +9,8 @@
  * verdict: a build had been told as held back for issues the polish had fixed, and as polished for issues it had not.
  */
 
+import { compositionLines } from './model-check.mjs';
+
 /** How serious an issue is: a blocker stops a player, a major makes the game feel unfinished or unfair. */
 export const SEVERITIES = ['blocker', 'major', 'minor'];
 
@@ -45,14 +47,16 @@ function jsonAnswer(text, accept) {
   return null;
 }
 
-/** The pictures a reviewer is shown, at most this many: the self-play's, then the screens of the walk. */
+/** Preserve room for the actual playthrough, the 3D composition and its comparison pictures. */
 const REVIEW_PICTURES = 8;
 
 /** The pictures of a playtest a reviewer looks at, the most telling first, with what each shows. */
 export function reviewPictures(seen) {
   const shots = Array.isArray(seen?.shots) ? seen.shots : [];
   const rank = shot =>
-    /autoplay|motion/.test(shot.name)
+    /autoplay|motion/.test(shot.name) ||
+    (seen?.composition &&
+      (shot.name === seen.composition.shot?.name || /^(?:5-style|6-models|9-phone)\.png$/.test(shot.name)))
       ? 0
       : /^5-scene/.test(shot.name)
         ? 1
@@ -80,6 +84,7 @@ export function reviewPrompt({ seen = null, findings = [], names = [] } = {}) {
         ].join('\n')
       : 'Wing has no pictures of the game this time; judge it from its files.',
     '',
+    ...compositionLines(seen),
     findings.length ? ['What Wing found:', ...findings.map(line => `- ${line}`)].join('\n') : '',
     '',
     'Answer with one JSON block and nothing else:',
@@ -143,6 +148,7 @@ export function recheckPrompt({ issues = [], seen = null, names = [], said = '' 
           ...pictures.map((shot, at) => `${at + 1}. ${names[at] ?? shot.name}: ${shot.says ?? shot.label ?? ''}`)
         ].join('\n')
       : 'Wing has no pictures of the changed build; judge it from its files.',
+    ...compositionLines(seen),
     '',
     'The issues you raised:',
     ...issues.map(

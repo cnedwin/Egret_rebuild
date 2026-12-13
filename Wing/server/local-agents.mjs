@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { crc32, inflateSync } from 'node:zlib';
 import { agentArgs, codexSessionModel, sessionLogBytes } from './agent-models.mjs';
 import {
   AGENT_START_FAILED,
@@ -312,6 +313,65 @@ function codexSessionPictures(threadId) {
   }
 }
 
+// Only the view sheet made by Wing's encodeRgbaToPng: 1000 x 720 RGBA8, one IDAT, no metadata.
+// The fixed signature, IHDR (including its CRC) and IEND leave no room for another header or trailing data.
+const sheetHeader = Buffer.from('89504e470d0a1a0a0000000d49484452000003e8000002d0080600000003fd5a90', 'hex');
+const sheetEnd = Buffer.from('0000000049454e44ae426082', 'hex');
+
+function modelViewSheet(cwd) {
+  const name = 'model-views.png';
+  const root = fs.realpathSync.native(os.tmpdir());
+  if (
+    typeof cwd !== 'string' ||
+    !/^wing-model-design-[a-zA-Z0-9]{6}$/.test(path.basename(cwd)) ||
+    path.join(root, path.basename(cwd)) !== cwd
+  )
+    return null;
+  const folder = fs.lstatSync(cwd);
+  if (
+    !folder.isDirectory() ||
+    fs.realpathSync.native(cwd) !== cwd ||
+    (process.platform !== 'win32' && (folder.uid !== process.getuid() || folder.mode & 0o077))
+  )
+    return null;
+  const entries = fs.readdirSync(cwd);
+  if (entries.length !== 1 || entries[0] !== name) return null;
+  const file = path.join(cwd, name);
+  const stat = fs.lstatSync(file, { bigint: true });
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1n ||
+    stat.size <= 57n ||
+    stat.size > 3n * 1024n * 1024n ||
+    fs.realpathSync.native(file) !== file
+  )
+    return null;
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino || opened.nlink !== 1n || opened.size !== stat.size)
+      return null;
+    const png = Buffer.alloc(Number(stat.size));
+    if (
+      fs.readSync(fd, png, 0, png.length, 0) !== png.length ||
+      !png.subarray(0, 33).equals(sheetHeader) ||
+      !png.subarray(-12).equals(sheetEnd) ||
+      png.readUInt32BE(33) !== png.length - 57 ||
+      !png.subarray(37, 41).equals(Buffer.from('IDAT')) ||
+      png.readUInt32BE(png.length - 16) !== crc32(png.subarray(37, -16))
+    )
+      return null;
+    const stride = 1000 * 4 + 1;
+    const pixels = png.subarray(41, -16);
+    const { buffer, engine } = inflateSync(pixels, { maxOutputLength: stride * 720, info: true });
+    if (buffer.length !== stride * 720 || engine.bytesWritten !== pixels.length) return null;
+    for (let i = 0; i < buffer.length; i += stride) if (buffer[i] !== 0) return null;
+    return file;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /**
  * Runs a local agent on the specification and resolves with its answer or why it gave none. Codex and Claude Code
  * stream JSON events: what they are doing and how much they have written reach `onActivity` while they work. Any other
@@ -331,8 +391,10 @@ function codexSessionPictures(threadId) {
  * its cause, and a message that says what to do; it is no crash. A build that stalls while the agent works ends the
  * agent and answers with `stalled` (`build-jobs.mjs`). Every line the agent writes is a heartbeat of its build.
  *
- * `textOnly` asks for a single answer in an empty, private working folder supplied and removed by the caller.
- * It accepts no files or prior session, requests no tools and never collects pictures or reads a session log.
+ * `textOnly` asks for a single text answer in a fresh private folder supplied and removed by the caller.
+ * Wing accepts no reference paths or prior session and never collects pictures or reads a session log.
+ * Only a Codex refinement with `modelSheet` can receive Wing's fixed view sheet. Wing requests read-only
+ * operation and disables features via CLI options. The tools actually available depend on the CLI version.
  *
  * `sandbox` is the Codex sandbox mode of AI Center (`codexSandboxArgs`): on Windows every `codex exec` is passed it
  * unless it is `auto`. An answer carries `sessionBytes`, the size of its session's log, when Wing can find it.
@@ -348,20 +410,37 @@ export async function tryRunLocalAgentCli(
     images = [],
     write = false,
     textOnly = false,
+    modelSheet = false,
+    signal: cancelSignal,
     resume = '',
     model = '',
     effort = '',
     sandbox = 'auto'
   } = {}
 ) {
-  if (textOnly && (write || resume || images.length || !['claude', 'codex'].includes(kind))) {
+  if (textOnly && (write || resume || !Array.isArray(images) || images.length || !['claude', 'codex'].includes(kind))) {
     return { ok: false, error: '纯文本建议仅支持 Codex 或 Claude Code 的独立只读会话。' };
   }
+  const invalidSheet = { ok: false, error: '模型多视图不可用，请重新生成预览。' };
+  if (
+    modelSheet !== false &&
+    (modelSheet !== true || textOnly !== true || kind !== 'codex' || write !== false || resume !== '')
+  )
+    return invalidSheet;
   // A build the creator stopped starts no agent.
   if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
   // On Windows the agent runs in a job of its own; the helper that makes one is built once.
   const helper = await agentJobHelper();
-  if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
+  if (buildStopped() || cancelSignal?.aborted) return { ok: false, stopped: true, error: '构建已停止' };
+  let sheet;
+  if (modelSheet) {
+    try {
+      sheet = modelViewSheet(cwd);
+    } catch {
+      return invalidSheet;
+    }
+    if (!sheet) return invalidSheet;
+  }
   return new Promise(resolve => {
     const stdinInstruction = write
       ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
@@ -373,7 +452,7 @@ export async function tryRunLocalAgentCli(
             `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`
           )
         : null;
-    const references = images.filter(file => fs.existsSync(file));
+    const references = textOnly ? [] : images.filter(file => fs.existsSync(file));
     if (references.length && kind !== 'codex') {
       promptText += `\n\nReference pictures the creator chose; look at each one before you answer:\n${references
         .map(file => '- ' + file)
@@ -436,6 +515,20 @@ export async function tryRunLocalAgentCli(
         ]) {
           args.push('--disable', feature);
         }
+      }
+      if (sheet) {
+        // Pass the sheet as a prompt attachment, with the CLI's local image lookup switched off.
+        args.push(
+          '--ignore-rules',
+          '-c',
+          'mcp_servers={}',
+          '--disable',
+          'view_image',
+          '--disable',
+          'skill_mcp_dependency_install',
+          '--image',
+          sheet
+        );
       }
       // Codex looks at raster pictures only; an SVG reference is left out. They come before the `-` that reads the prompt.
       for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
@@ -589,6 +682,7 @@ export async function tryRunLocalAgentCli(
       clearTimeout(grace);
       leaveBuild();
       leaveStall();
+      cancelSignal?.removeEventListener('abort', stop);
       resolve(answer);
     };
     timer = setTimeout(() => {
@@ -598,12 +692,14 @@ export async function tryRunLocalAgentCli(
       settle({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
     }, timeoutMs);
     // Stopping the build ends the agent at once and answers that it was stopped.
-    leaveBuild = onBuildStop(() => {
+    const stop = () => {
       if (settled) return;
       endAgentProcess(child);
       if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
       settle({ ok: false, stopped: true, error: '构建已停止' });
-    });
+    };
+    leaveBuild = onBuildStop(stop);
+    cancelSignal?.addEventListener('abort', stop, { once: true });
     // A build that has heard nothing for its stall time ends the agent: it hung, and the build goes on without it.
     leaveStall = onBuildStall(({ minutes }) => {
       if (settled) return;

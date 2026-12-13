@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks the 3D models a game builds in code, and draws them in one sheet for the agent that built them.
 //
-// A 3D game made in Wing shows each thing of its world through `wing.slot3d`, with a stand-in the game builds itself
-// until a model service makes the slot's model. After a playtest, Wing reads the shape of the first stand-in of each
+// A 3D game made in Wing can supply a complete model in code through `wing.slot3d`. The player sees it unless a file
+// replaces it. After a playtest, Wing reads the shape of the first programmatic model of each
 // slot in the page (`readStandIns`), checks it here, in Node (`checkModel`), and draws every model from four sides in
 // one picture (`drawModelSheet`), which the agent sees with the playtest's other pictures. A model built with the
 // game's modeling kit, `src/kit/model3d.ts`, is read part by part, by the names the kit gave its parts; any other
@@ -342,7 +342,7 @@ export function checkModel(model) {
     report.problems.push({
       code: 'OVER_BUDGET',
       parts: [],
-      message: `${triangles} triangles, over its budget of ${budget}: fewer sides on round parts, or fewer parts`
+      message: `${triangles} triangles, over its advisory budget of ${budget}. Check screen size, instance count and frame rate. Keep the focal silhouette and simplify hidden surfaces or distant repeats first.${model.kit ? ' For a measured close-up, set the budget in the third argument of defineModel.' : ''}`
     });
   if (!model.kit && report.meshes > MESHES)
     report.problems.push({
@@ -517,11 +517,39 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
     }
     return out;
   };
+  // Positions include translation. Normals use the inverse transpose of the linear transform so that a
+  // non-uniform scale does not tilt highlights away from the surface.
+  const normalData = (source, relative, count, corners) => {
+    if (!source || source.length !== count) return {};
+    const m = invert(relative);
+    const normals = new Float32Array(corners ? corners.length * 3 : count);
+    for (let i = 0; i < normals.length; i += 3) {
+      const j = corners ? corners[i / 3] * 3 : i;
+      const a = source[j],
+        b = source[j + 1],
+        c = source[j + 2];
+      const x = m[0] * a + m[1] * b + m[2] * c;
+      const y = m[4] * a + m[5] * b + m[6] * c;
+      const z = m[8] * a + m[9] * b + m[10] * c;
+      const length = Math.hypot(x, y, z);
+      if (!length || !Number.isFinite(length)) return {};
+      normals[i] = x / length;
+      normals[i + 1] = y / length;
+      normals[i + 2] = z / length;
+    }
+    return { normals };
+  };
   const controller = window.__wingController;
   const kit = globalThis.__wingModelKit;
   const standIns = typeof controller?.getStandIns === 'function' ? controller.getStandIns() : [];
   // What was read earlier in the run is kept: a stand-in of the first screen is gone once the game reaches its end.
   const models = window.__wingModelSheetData || [];
+  const skipped = (window.__wingModelSheetSkipped ??= new Set());
+  // A truncated model invents cracks and missing parts. Admit whole models and return a rejected
+  // model's allowance so later, smaller slots can still be inspected.
+  const omit = id => {
+    if (skipped.size < limit) skipped.add(id);
+  };
   let budget =
     maxTriangles - models.reduce((sum, model) => sum + model.parts.reduce((s, p) => s + p.positions.length / 9, 0), 0);
   for (const { slotId, thing, count } of standIns) {
@@ -530,14 +558,20 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
       known.count = Math.max(known.count, count);
       continue;
     }
-    if (models.length >= limit) break;
+    if (skipped.has(slotId)) continue;
+    if (models.length >= limit || budget <= 0) {
+      omit(slotId);
+      continue;
+    }
+    const remaining = budget;
+    let incomplete = false;
     const root = thing?.node ?? thing;
     if (!root || typeof root.traverse !== 'function' || !root.matrixWorld) continue;
     root.updateWorldMatrices?.(true);
     const inverse = invert(root.matrixWorld);
     const model = { slotId, count, kit: null, floats: false, budget: 0, meshes: 0, parts: [] };
     const visit = node => {
-      if (node !== root && node.visible === false) return;
+      if (incomplete || (node !== root && node.visible === false)) return;
       const relative = multiply(inverse, Array.from(node.matrixWorld));
       const name = typeof node.name === 'string' ? node.name : '';
       const kitModel = name.startsWith('model3d:') ? kit?.kinds?.get?.(name.slice(8)) : undefined;
@@ -547,7 +581,10 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
         model.budget = Math.max(model.budget, kitModel.budget || 0);
         model.meshes += kitModel.meshes || 1;
         for (const [index, part] of kitModel.parts.entries()) {
-          if (budget <= 0) break;
+          if (part.positions.length > budget * 9) {
+            incomplete = true;
+            break;
+          }
           budget -= part.positions.length / 9;
           model.parts.push({
             name: part.name,
@@ -560,6 +597,7 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
             ...(typeof part.material === 'string' ? { material: part.material } : {}),
             ...(part.surface && typeof part.surface === 'object' ? { surface: { ...part.surface } } : {}),
             positions: place(part.positions, relative),
+            ...normalData(part.normals, relative, part.positions.length),
             colors: Array.from(part.colors, value => Math.round(value * 1000) / 1000)
           });
         }
@@ -569,9 +607,13 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
       if (geometry && node.material && geometry.topology === 'triangles') {
         model.meshes++;
         const position = geometry.getAttribute?.('position');
-        if (position && position.itemSize === 3 && budget > 0) {
+        if (position && position.itemSize === 3) {
           const source = position.data;
           const index = geometry.index?.data;
+          if ((index?.length ?? position.count) > budget * 3) {
+            incomplete = true;
+            return;
+          }
           const corners = index ? Array.from(index) : Array.from({ length: position.count }, (_, i) => i);
           budget -= corners.length / 3;
           const positions = [];
@@ -594,6 +636,7 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
             apart: false,
             glow: glows,
             positions: place(positions, relative),
+            ...normalData(geometry.getAttribute?.('normal')?.data, relative, source.length, corners),
             colors
           });
         }
@@ -601,10 +644,17 @@ export function readStandIns({ limit = 40, maxTriangles = 40000, quiet = false }
       for (const child of node.children || []) visit(child);
     };
     visit(root);
-    if (model.parts.length) models.push(model);
+    if (incomplete) {
+      omit(slotId);
+      budget = remaining;
+    } else if (model.parts.length) models.push(model);
   }
   window.__wingModelSheetData = models;
-  return quiet ? models.length : models;
+  // Keep shading data for the sheet here. Node only needs positions and colours for the checks.
+  if (quiet) return models.length;
+  const result = models.map(model => ({ ...model, parts: model.parts.map(({ normals, ...part }) => part) }));
+  if (skipped.size) result.push({ omitted: [...skipped] });
+  return result;
 }
 
 /**
@@ -692,6 +742,7 @@ export async function drawModelSheet({
       try {
         uvs = own ? painting.uvs(own.positions) : null;
       } catch {}
+      const mesh = { positions: part.positions, ...(part.normals ? { normals: part.normals } : {}) };
       let geometry;
       let material;
       if (uvs && uvs.length === (part.positions.length / 3) * 2) {
@@ -706,10 +757,10 @@ export async function drawModelSheet({
           const light = base > 0.02 ? Math.min(1, shown / base) : 1;
           colors.push(light, light, light);
         }
-        geometry = E.createGeometry3D({ positions: part.positions, colors, uvs });
+        geometry = E.createGeometry3D({ ...mesh, colors, uvs });
         material = E.createStandardMaterial3D({ ...lit, map: texture });
       } else {
-        geometry = E.createGeometry3D({ positions: part.positions, colors: part.colors });
+        geometry = E.createGeometry3D({ ...mesh, colors: part.colors });
         material = part.glow ? E.createUnlitMaterial3D({ vertexColors: true }) : E.createStandardMaterial3D(lit);
       }
       made.push(geometry, material);
@@ -1641,7 +1692,7 @@ export function poseLines(poses) {
   const lines = [];
   if (none.length)
     lines.push(
-      `Wing drew the pose of ${none.length === 1 ? 'a figure that has' : `${none.length} figures that have`} no model sheet yet, in the folder of 6-models.png: ${named(none)}. ${none.length === 1 ? 'It is' : 'Each is'} the figure as its sheet is to draw it, a grey silhouette from the front, the left side and the back, what it holds left out. A figure already built keeps its pose, as a rig's moves all turn from it: when you draw its sheet, give your image tool the picture with the style picture and draw the figure in that pose, then paint the model with \`kind.paint\`.`
+      `Wing drew the pose of ${none.length === 1 ? 'a figure that has' : `${none.length} figures that have`} no model sheet yet, in the folder of 6-models.png: ${named(none)}. ${none.length === 1 ? 'It is' : 'Each is'} the figure as its sheet is to draw it, a grey silhouette from the front, the left side and the back, what it holds left out. A figure already built keeps its pose, as a rig's moves all turn from it: if you have an image tool, give it the picture with the style picture and draw the figure in that pose, then paint the model with \`kind.paint\`. Without an image tool, refine the silhouette, surface colours and articulated pose in code.`
     );
   if (off.length)
     lines.push(
@@ -1680,6 +1731,9 @@ export async function inspectModels(
     return { error: String(error?.message || error).split('\n')[0], models: [] };
   }
   if (!Array.isArray(read) || !read.length) return null;
+  const omitted = read.at(-1)?.omitted;
+  if (Array.isArray(omitted)) read.pop();
+  if (!read.length) return { models: [], omitted };
   const models = mergeAlike(read.map(checkModel));
   // The sheet shows the models with problems first, then those of the most things.
   const order = [...models]
@@ -1695,6 +1749,7 @@ export async function inspectModels(
   try {
     const drawn = await page.evaluate(drawModelSheet, { order, problems, labels, views: VIEW_SIZE });
     const bytes = url => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+    if (!drawn.sheet && outDir) sheetError = 'No model sheet was rendered';
     if (drawn.sheet && outDir) {
       const file = path.join(outDir, '6-models.png');
       fs.writeFileSync(file, bytes(drawn.sheet));
@@ -1720,6 +1775,7 @@ export async function inspectModels(
   if (style && played && outDir)
     try {
       compared = await compareStyle(page, { read, style, played, outDir });
+      if (!compared) styleError = 'No readable pair of images';
     } catch (error) {
       styleError = String(error?.message || error).split('\n')[0];
     }
@@ -1806,6 +1862,7 @@ export async function inspectModels(
     }
   return {
     models,
+    ...(omitted ? { omitted } : {}),
     ...(shot ? { shot } : {}),
     ...(sheetError ? { sheetError } : {}),
     ...(compared ? { style: compared } : {}),
@@ -1817,14 +1874,42 @@ export async function inspectModels(
   };
 }
 
+/** A separate high-quality picture is evidence about composition, never about frame rate or phone quality. */
+export function compositionLines(report) {
+  const composition = report?.composition;
+  if (!composition) return [];
+  if (composition.skipped || !composition.shot || !report.shots?.some(shot => shot.name === composition.shot.name)) {
+    return [
+      `3D composition unavailable: ${composition.skipped || 'no picture'}. Report this gap. Do not claim a high-quality visual check.`
+    ];
+  }
+  return [
+    'Compare the high-quality 3D composition to ordinary gameplay and the style reference if available. If an image cannot be seen, report which one. Judge only what is visible. Check silhouette and pose against the background, seams, shading, texture scale, ground contact, camera framing, depth and UI occlusion. Inspect bevels and secondary shapes against the silhouette, contact shadows, key and rim separation, clipped highlights, roughness contrast and atmospheric depth. For each important mismatch, name the view, visible symptom, likely cause and a specific repair. Compare the repaired frame at the same camera distance before declaring it fixed. Keep the focal subject readable on the target device. This separate view gives no performance evidence.'
+  ];
+}
+
 /** What an agent is told of the models after a playtest: their problems, each named with its part and its fix. */
 export function modelLines(inspected) {
-  if (!inspected?.models?.length) return [];
-  const shape = model => model.problems.filter(problem => problem.code !== 'MANY_MESHES');
+  if (inspected?.error || inspected?.skipped)
+    return [`3D model inspection unavailable: ${inspected.error || inspected.skipped}`];
+  const gaps = inspected?.omitted?.length
+    ? [
+        '3D inspection limit reached. These models were not checked: ' +
+          inspected.omitted.map(quote).join(', ') +
+          '. Check them separately in play.'
+      ]
+    : [];
+  if (!inspected?.models?.length) return gaps;
+  const shape = model =>
+    model.problems.filter(problem => problem.code !== 'MANY_MESHES' && problem.code !== 'OVER_BUDGET');
   const faulty = inspected.models.filter(model => shape(model).length);
   const heavy = inspected.models.filter(model => model.problems.some(problem => problem.code === 'MANY_MESHES'));
   const all = inspected.models.length === 1 ? "the game's model" : `the game's ${inspected.models.length} models`;
   const lines = [
+    ...gaps,
+    ...inspected.models.flatMap(model =>
+      model.problems.filter(p => p.code === 'OVER_BUDGET').map(p => quote(model.slotId) + ' ' + p.message)
+    ),
     faulty.length
       ? `Wing checked the shapes of ${all}. What is wrong with ${
           inspected.models.length === 1 ? 'it' : `${faulty.length} of them`
@@ -1848,6 +1933,13 @@ export function modelLines(inspected) {
           ', '
         )}. Build them with \`src/kit/model3d.ts\`, which makes each model a mesh for each material, shared by every thing of it.`
     );
+  for (const [name, reason] of [
+    ['four views', inspected.sheetError],
+    ['style comparison', inspected.styleError],
+    ['silhouette comparison', inspected.sheetsError],
+    ['pose', inspected.posesError]
+  ])
+    if (reason) lines.push(`3D ${name} unavailable: ${reason}.`);
   const style = inspected.style;
   if (style?.shot) {
     const far = style.off.map(
@@ -1862,7 +1954,7 @@ export function modelLines(inspected) {
         far.length
           ? `The models' colours farthest from every colour of the style picture: ${far.join(', ')}. `
           : "Every colour of the models is near one of the style picture's. "
-      }Make the world look like the style picture at the distance the game is played from: compare their colours, how things take the light (matte, \`.material('metal')\`, \`.material('gem')\`, what glows), their shapes (the proportions, stone and crystal cut in facets with \`m.rock\` and \`m.hull\`, how much detail shows), the light and how large things are drawn. Name the three differences that matter most and fix them, in the models, in \`game.look\` and in \`worldLook\`.`
+      }Make the world look like the style picture at the distance the game is played from: compare their colours, how things take the light (matte, \`.material('metal')\`, \`.material('gem')\`, what glows), their shapes (the proportions, smooth contours versus sharp edges, how much detail shows), the light and how large things are drawn. Name the three differences that matter most and fix them, in the models, in \`game.look\` and in \`worldLook\`.`
     );
   }
   lines.push(...sheetLines(inspected.sheets));

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Build curved 3D models in Wing and inspect them before replacing an asset",
+    "body": "The studio shapes and reviews models at gameplay distance, with surface finishes, rim lighting and shadow controls. Wing shows requested build settings and can send four rendered views to Codex for refinement. The art panel turns structured Agent designs into a rotatable GLB preview, refines named parts, protects newer edits and supports undo. Cloud jobs can retrieve an existing result. A separate high-quality capture supplements gameplay checks. Linked projects retain engine type diagnostics."
+  },
+  "zh": {
+    "title": "在 Wing 里制作曲面模型，先旋转预览再替换资产",
+    "body": "工作室根据实际镜头距离建模和复审，支持调节表面质感、轮廓光与阴影。Wing 显示请求的搭建配置，可把四视图交给 Codex 精修。美术面板将 Agent 的结构化设计转成可旋转的 GLB 预览，按部件精修，保护后续编辑并支持撤销。云端任务可凭原编号取回结果。高画质构图截图独立于常规试玩。修复了通过符号链接打开项目时可能漏报引擎类型错误的问题。"
+  }
+}

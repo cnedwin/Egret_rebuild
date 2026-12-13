@@ -69,8 +69,8 @@ const OLDER_OWN_KIT = [
 
 test("a kit says its version, and its names are what it exports and its classes' methods", () => {
   const source = modelKitSource();
-  assert.equal(kitVersionOf(source), 3);
-  assert.match(source.split('\n')[1], /^\/\/ Kit version 3\. Keep this line when you add to the kit/);
+  assert.equal(kitVersionOf(source), 4);
+  assert.match(source.split('\n')[1], /^\/\/ Kit version 4\. Keep this line when you add to the kit/);
   assert.equal(kitVersionOf(OLDER_OWN_KIT), 1, 'a kit that says no version is the first');
   const names = kitNamesOf(source);
   for (const name of [
@@ -78,6 +78,12 @@ test("a kit says its version, and its names are what it exports and its classes'
     'worldLook',
     'ModelBuilder',
     'MaterialKind',
+    'MaterialFinish',
+    'RimLight',
+    'LoftSection',
+    'LoftOptions',
+    'loft',
+    'smooth',
     'box',
     'material',
     'rock',
@@ -101,7 +107,8 @@ test('a copy an earlier Wing wrote is replaced, and a copy the agent changed sta
     '26716af4b433862d2467660c60327ee4b44ce6af9a3c8c5062dd00255f028743',
     'cc3fc9642517ce17b40459aa106a36fafdd0a0117dbd25bb958e5b70605f8887',
     'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420',
-    'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0'
+    'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0',
+    '9adbab7db2014460e53b99141e6da3a4f6fe3b1bd8ae6e6f7ad955cf21f19d8b'
   ])
     assert.ok(EARLIER_KIT_DIGESTS.has(known), known);
   assert.ok(!EARLIER_KIT_DIGESTS.has(digest(modelKitSource())), 'this kit is not called earlier');
@@ -124,11 +131,25 @@ test('a copy an earlier Wing wrote is replaced, and a copy the agent changed sta
   assert.equal(fs.readFileSync(kitFile(own), 'utf8'), OLDER_OWN_KIT, 'the models that use `facet` still build');
 });
 
+test('a customised v3 keeps its own code and is offered the surface tools beside it', t => {
+  const user = '// Kit version 3. Local edition.\n' + OLDER_OWN_KIT;
+  const own = gameWith(t, user);
+  assert.equal(writeModelKit(own, { mode: '3d' }), false);
+  const offer = offerNewerKit(own, { mode: '3d' });
+  assert.equal(offer.own, 3);
+  assert.equal(offer.version, 4);
+  assert.ok(offer.kept.includes('facet'));
+  for (const name of ['loft', 'smooth', 'LoftSection', 'LoftOptions', 'RimLight', 'MaterialFinish'])
+    assert.ok(offer.adds.includes(name), name);
+  assert.equal(fs.readFileSync(kitFile(own), 'utf8'), user);
+  assert.equal(fs.readFileSync(newerFile(own), 'utf8'), modelKitSource());
+});
+
 test("an older kit the agent made its own is given Wing's newer kit beside it, with what each one has", t => {
   const own = gameWith(t, OLDER_OWN_KIT);
   const offer = offerNewerKit(own, { mode: '3d' });
   assert.equal(offer.file, NEWER_MODEL_KIT_FILE);
-  assert.equal(offer.version, 3);
+  assert.equal(offer.version, 4);
   assert.equal(offer.own, 1);
   for (const name of ['material', 'rock', 'hull', 'worldLook', 'MaterialKind', 'paint', 'held'])
     assert.ok(offer.adds.includes(name), name);
@@ -145,7 +166,7 @@ test("an older kit the agent made its own is given Wing's newer kit beside it, w
   assert.match(told, /^## Wing's newer modeling kit/);
   assert.match(
     told,
-    /version 3 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
+    /version 4 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
   );
   assert.match(told, /`material`/);
   assert.match(told, /add back what the game's own copy added \(`facet`\)/);

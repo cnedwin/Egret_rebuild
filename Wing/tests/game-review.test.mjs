@@ -13,6 +13,7 @@ import {
   readReview,
   recheckPrompt,
   reviewLine,
+  reviewPictures,
   reviewPrompt,
   seriousIssues
 } from '../server/game-review.mjs';
@@ -80,6 +81,26 @@ test("a reviewer's answer is read, the most serious first, and the serious issue
   assert.match(prompt, /Change nothing\./);
 });
 
+test('the 3D composition reaches both reviews even with more pictures than fit', () => {
+  const shots = Array.from({ length: 10 }, (_, i) => ({ name: `5-scene-${i}.png` }));
+  const shot = { name: '10-composition.png', says: '3D composition at high quality' };
+  const comparisons = ['5-style.png', '6-models.png', '9-phone.png'].map(name => ({ name }));
+  const seen = { shots: [...shots, shot, ...comparisons], composition: { shot } };
+  const pictures = reviewPictures(seen);
+  assert.equal(pictures.length, 8);
+  assert.ok(pictures.includes(shot));
+  assert.ok(comparisons.every(picture => pictures.includes(picture)));
+  for (const ask of [reviewPrompt, recheckPrompt]) {
+    assert.match(ask({ seen }), /10-composition\.png: 3D composition at high quality/);
+    assert.match(ask({ seen }), /contact shadows.*roughness contrast.*same camera distance/);
+    assert.match(
+      ask({ seen: { shots, composition: { skipped: 'low only' } } }),
+      /3D composition unavailable.*low only/
+    );
+    assert.doesNotMatch(ask({ seen: { shots } }), /3D composition/);
+  }
+});
+
 /** A re-check's answer: the issues fixed and those still open, by their numbers, and any new serious issue. */
 const recheck = ({ fixed = [], open = [], fresh = [], verdict = '可以给玩家玩了' }) =>
   '```json\n' + JSON.stringify({ verdict, fixed, open, new: fresh }) + '\n```';
@@ -89,7 +110,14 @@ test('after its playtests a new game is reviewed, polished, played again and re-
   const shot = path.join(dir, 'shot.png');
   fs.writeFileSync(shot, 'png');
   const asked = [];
-  const run = async prompt => {
+  const composition = {
+    name: '10-composition.png',
+    file: path.join(dir, '10-composition.png'),
+    says: '3D composition at high quality'
+  };
+  fs.writeFileSync(composition.file, 'png');
+  const run = async (prompt, options) => {
+    if (prompt.startsWith('PLAYTEST')) assert.ok(options.images.includes(composition.file));
     asked.push(prompt);
     fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
     if (asked.length === 1) {
@@ -120,7 +148,8 @@ test('after its playtests a new game is reviewed, polished, played again and re-
     playtest: async round => {
       plays.push(round);
       return {
-        shots: [{ name: '4-autoplay.png', says: 'after the game played itself', file: shot }],
+        shots: [{ name: '4-autoplay.png', says: 'after the game played itself', file: shot }, composition],
+        composition: { shot: composition },
         errors: [],
         fps: 60
       };
@@ -131,7 +160,8 @@ test('after its playtests a new game is reviewed, polished, played again and re-
   assert.equal(outcome.ok, true, outcome.error);
   // A review, by a session that is not the builder's, shown the pictures and what Wing found; then its re-check.
   assert.equal(reviews.length, 2);
-  assert.deepEqual(reviews[0].options.images, [shot]);
+  assert.ok(asked.some(prompt => prompt.startsWith('PLAYTEST') && prompt.includes('10-composition.png')));
+  for (const review of reviews) assert.deepEqual(review.options.images, [shot, composition.file]);
   assert.match(reviews[0].prompt, /1\. shot\.png: after the game played itself/);
   assert.match(reviews[0].prompt, /Not yet ready for players: 中英双语/);
   // The builder polished the blocker and the major, not the minors, and the game was played again to see it.

@@ -26,11 +26,20 @@ import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
+import { createModelDesigns, ModelDesignError } from './model-design.mjs';
+import { reviewComposition } from './playtest.mjs';
 import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
-import { regenerationOf } from './studio-replies.mjs';
+import { regenerationOf, wantsRig } from './studio-replies.mjs';
+import {
+  awaitSlotModel,
+  modelDeliveryPending,
+  modelSubmissionPending,
+  physicalModelProject,
+  reserveModelSubmission
+} from './model-delivery.mjs';
 import { geneById } from './gameplay-genes.mjs';
 import {
   buildGeneLab,
@@ -365,6 +374,13 @@ export async function createWingServer(options = {}) {
 
   const memory = new MemoryEngine(gamesRoot, resolveProjectDir);
   const byok = new MultimodalByokHub();
+  const designModel = createModelDesigns({
+    byok,
+    resolveProject: id => workspace.resolveProject(id),
+    // Only the requesting workbench switches to the new copy, after it receives the undo token.
+    ensureWritableTarget: id => workspace.ensureWritableTarget(id)
+  });
+  const modelReviews = new Map();
   // AI Center's status with the overview of what Wing found to make games with.
   const aiStatus = (status = byok.getPublicStatus()) => ({ ...status, services: servicesOverview(status, byok) });
 
@@ -517,6 +533,12 @@ export async function createWingServer(options = {}) {
     return workspace.listCatalog().allProjects;
   }
 
+  // A protected template writes into a fresh copy. Its source slot does not own that copy's work.
+  function checkModelWrite(project, slotId) {
+    if (slotId && project && !project.isTemplate && modelSubmissionPending(project.dir, slotId))
+      throw new ModelDesignError(409, '正在提交建模任务，请等任务编号保存后再替换这个槽位。');
+  }
+
   /**
    * Has a game's characters' lines spoken by the voice service and, in a 3D game, its empty model slots made by the
    * cloud 3D service, after the game is shown: each file reaches the stage as it arrives. Nothing waits on it, and a
@@ -533,7 +555,80 @@ export async function createWingServer(options = {}) {
       });
     orchestrator.fillVoiceSlots(projectId, { onSlot }).catch(() => {});
     if (mode !== '3d') return;
-    orchestrator.fillModelSlots(projectId, { onSlot }).catch(() => {});
+    orchestrator
+      .fillModelSlots(projectId, { onSlot: slot => notifyModel(projectId, slot) })
+      .then(results => reviewModels(projectId, results))
+      .catch(() => orchestrator.reportProgress(projectId, 'model', '本轮未取得模型复查图，请在舞台确认。'));
+  }
+
+  function notifyModel(projectId, slot) {
+    broadcast('model-delivery', { projectId, slot });
+    if (slot.glbUrl && !slot.taskError)
+      broadcast('slot-updated', {
+        projectId,
+        slotId: slot.id,
+        url: slot.glbUrl,
+        stageUrl: slot.glbUrl,
+        kind: 'model3d'
+      });
+  }
+
+  async function reviewModels(projectId, results) {
+    const made = results.filter(item => item.glbUrl);
+    if (!made.length) return;
+    const view = workspace.resolveProject(projectId);
+    if (!view) return;
+    const owner = physicalModelProject(view.dir);
+    const expectedSlots = made.map(item => item.id);
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-final-models-'));
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(view.dir, 'wing.project.json'), 'utf8'));
+      const portrait = Number(meta.height) > Number(meta.width);
+      const review = await reviewComposition({
+        url: orchestrator.studioPage(projectId),
+        outDir,
+        expectedSlots,
+        width: portrait ? 450 : 960,
+        height: portrait ? 800 : 540
+      });
+      const current = workspace.resolveProject(projectId);
+      if (!current || physicalModelProject(current.dir) !== owner) return;
+      const slots = projectSlots(view.dir, projectId).slots;
+      // Do not attach an old shot to an edit that overtook the model service.
+      if (made.some(item => slots.find(slot => slot.id === item.id)?.glbUrl !== item.glbUrl)) return;
+      const ready = expectedSlots.filter(id => review.ready?.includes(id));
+      const entry = {
+        expectedSlots,
+        ready,
+        at: Date.now(),
+        ...(review.shot && ready.length
+          ? { image: 'data:image/png;base64,' + fs.readFileSync(review.shot.file, 'base64') }
+          : { skipped: true })
+      };
+      modelReviews.delete(projectId);
+      while (modelReviews.size >= 3) modelReviews.delete(modelReviews.keys().next().value);
+      modelReviews.set(projectId, { owner, entry });
+      broadcast('model-review', { projectId, review: entry });
+    } finally {
+      fs.rmSync(outDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  function followModel(projectId, dir, slot, details) {
+    const { id: slotId, taskId, taskProvider: provider } = slot;
+    void awaitSlotModel({
+      byok,
+      projectId,
+      dir,
+      slotId,
+      taskId,
+      provider,
+      ...details,
+      resolveProject: id => workspace.resolveProject(id),
+      onSlot: next => notifyModel(projectId, next)
+    })
+      .then(result => (result.status === 'ready' ? reviewModels(projectId, [result.slot]) : null))
+      .catch(() => orchestrator.reportProgress(projectId, 'model', '模型未能完整取回或复查，请在美术面板查看状态。'));
   }
 
   function loadProjectBundle(projectId) {
@@ -598,6 +693,10 @@ export async function createWingServer(options = {}) {
       tables,
       layout,
       slots,
+      modelReview:
+        modelReviews.get(projectId)?.owner === physicalModelProject(dir)
+          ? modelReviews.get(projectId).entry
+          : undefined,
       code,
       sourceFiles,
       pins,
@@ -1212,6 +1311,7 @@ export async function createWingServer(options = {}) {
       if (importAssetsMatch && req.method === 'POST') {
         const target = ensureWritableTarget(importAssetsMatch[1]);
         const body = await readBodyJson(req, 60 * 1024 * 1024);
+        checkModelWrite(target, String(body.targetSlotId || ''));
         const imported = importLocalDroppedAssets({
           projectId: target.id,
           projectDir: target.dir,
@@ -1239,12 +1339,14 @@ export async function createWingServer(options = {}) {
         const target = ensureWritableTarget(rawProjectId);
         const body = await readBodyJson(req);
         const slotsPath = path.join(target.dir, 'slots.json');
-        const slotsDoc = projectSlots(target.dir, target.id);
-        let slot = (slotsDoc.slots || []).find(s => s.id === slotId);
-        if (!slot) {
-          slot = { id: slotId, label: body.label || slotId, kind: 'spine2d', prompt: body.prompt || slotId };
-          slotsDoc.slots.push(slot);
-        }
+        const prior = projectSlots(target.dir, target.id).slots.find(s => s.id === slotId);
+        if (prior?.kind === 'model3d') throw new ModelDesignError(400, '三维槽位不能替换成二维骨骼。');
+        const slot = prior ?? {
+          id: slotId,
+          label: body.label || slotId,
+          kind: 'spine2d',
+          prompt: body.prompt || slotId
+        };
         const spineGen = await generateAgentSpineCharacter({
           projectId: target.id,
           projectDir: target.dir,
@@ -1252,6 +1354,16 @@ export async function createWingServer(options = {}) {
           prompt: body.prompt || slot.prompt || slot.label,
           byok
         });
+        const slotsDoc = projectSlots(target.dir, target.id);
+        if (
+          !isDeepStrictEqual(
+            prior,
+            slotsDoc.slots.find(s => s.id === slotId)
+          )
+        )
+          throw new ModelDesignError(409, '生成期间槽位已变更，请重新查看。');
+        if (prior) slotsDoc.slots = slotsDoc.slots.map(item => (item.id === slotId ? slot : item));
+        else slotsDoc.slots.push(slot);
         slot.url = spineGen.url;
         slot.previewUrl = spineGen.previewUrl;
         slot.animated = true;
@@ -1264,7 +1376,7 @@ export async function createWingServer(options = {}) {
           runtime: spineGen.runtime,
           preview: spineGen.motionforgePreview
         };
-        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(slotsPath, slotsDoc);
         broadcast('slot-updated', { projectId: target.id, slotId, url: slot.url, spine: true });
         sendJson(res, 200, {
           ...spineGen,
@@ -1858,7 +1970,7 @@ export async function createWingServer(options = {}) {
           url: null
         };
         slotsDoc.slots = [...(slotsDoc.slots || []), newSlot];
-        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(slotsPath, slotsDoc);
         sendJson(res, 200, {
           projectId: target.id,
           autoForked: target.autoForked,
@@ -1866,6 +1978,44 @@ export async function createWingServer(options = {}) {
           slots: slotsDoc.slots,
           projects: target.autoForked ? listAllProjects() : undefined
         });
+        return;
+      }
+
+      const modelDesignMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/model-design$/.exec(pathname);
+      if (modelDesignMatch && req.method === 'POST') {
+        const [, projectId, slotId] = modelDesignMatch;
+        // At most one 1000 × 720 RGBA view sheet in base64, plus the existing prompt envelope.
+        const body = await readBodyJson(req, 3840000 + 32768).catch(() => {
+          throw new ModelDesignError(400, '建模请求过大或格式错误。');
+        });
+        if (['apply', 'undo'].includes(body?.action)) {
+          if (jobs.runningFor(projectId)) throw new ModelDesignError(409, '这个项目正在构建，请等构建结束再应用模型。');
+          checkModelWrite(workspace.resolveProject(projectId), slotId);
+        }
+        const generation = new AbortController();
+        const cancel = () => generation.abort();
+        res.once('close', cancel);
+        let output;
+        try {
+          if (res.destroyed) return;
+          output = await designModel(projectId, slotId, body, generation.signal);
+        } finally {
+          res.off('close', cancel);
+        }
+        if (Object.hasOwn(output, 'stageUrl')) {
+          broadcast('slot-updated', {
+            projectId: output.projectId,
+            slotId,
+            url: output.stageUrl,
+            stageUrl: output.stageUrl,
+            kind: 'model3d'
+          });
+          if (output.autoForked) {
+            output.projects = listAllProjects();
+            broadcast('project-created', { projectId: output.projectId });
+          }
+        }
+        sendJson(res, 200, output);
         return;
       }
 
@@ -1883,20 +2033,102 @@ export async function createWingServer(options = {}) {
           sendJson(res, 404, { code: 'SLOT_NOT_FOUND', error: '未找到指定资产槽位' });
           return;
         }
+        const model = slot.kind === 'model3d';
+        const owner = physicalModelProject(dir);
+        if (model && (modelDeliveryPending(dir, slotId) || jobs.runningFor(projectId)))
+          throw new ModelDesignError(409, '本槽位或项目正在制作中，请稍后再试。');
+        if (model && body.resume === true) {
+          if (!slot.taskId || !['tripo', 'meshy', 'hunyuan3d', 'rodin'].includes(slot.taskProvider))
+            throw new ModelDesignError(409, '缺少原任务编号或建模服务。');
+          delete slot.taskError;
+          writeJsonAtomic(slotsPath, slotsDoc);
+          followModel(projectId, dir, slot, { rig: false, providerLabel: slot.taskProvider, prompt: slot.taskPrompt });
+          sendJson(res, 200, {
+            projectId,
+            slots: slotsDoc.slots,
+            autoForked: target.autoForked,
+            projects: target.autoForked ? listAllProjects() : undefined,
+            message: '正在继续取回原任务，不会重新提交建模。'
+          });
+          return;
+        }
+        if (model && body.animate) throw new ModelDesignError(400, '请选择三维建模。');
+        if (model && slot.taskId && slot.taskProvider && !slot.taskError)
+          throw new ModelDesignError(409, '已有建模任务，请继续取回原任务。');
         // A voice slot says its line, in the voice its prompt describes.
         const voiced = slot.kind === 'audio_voice';
         const prompt = body.prompt || slot.prompt || slot.label;
-        const gen = body.animate
-          ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
-          : await byok.generateSlotAsset({
-              slotId,
-              label: slot.label,
-              kind: slot.kind || 'sprite2d',
-              prompt: voiced ? slot.line || slot.label || slotId : prompt,
-              voice: voiced ? prompt : '',
-              projectDir: dir,
-              providerOverride: body.provider || null
+        const release = model ? reserveModelSubmission(dir, slotId) : null;
+        if (model && !release) throw new ModelDesignError(409, '正在等待建模任务，请稍后再试。');
+        let gen;
+        try {
+          gen = body.animate
+            ? await byok.generateAnimatedSheet({ slotId, label: slot.label, prompt, projectDir: dir })
+            : await byok.generateSlotAsset({
+                slotId,
+                label: slot.label,
+                kind: slot.kind || 'sprite2d',
+                prompt: voiced ? slot.line || slot.label || slotId : prompt,
+                voice: voiced ? prompt : '',
+                allowPlaceholder: !slotStageUrl(slot),
+                rig: model && wantsRig(slot),
+                projectDir: dir,
+                providerOverride: body.provider || null
+              });
+        } finally {
+          release?.();
+        }
+        const active = workspace.resolveProject(projectId);
+        if (!active || physicalModelProject(active.dir) !== owner)
+          throw new ModelDesignError(409, '工作区已切换，未替换模型。');
+        const latest = projectSlots(dir, projectId);
+        if (
+          !isDeepStrictEqual(
+            slot,
+            latest.slots.find(item => item.id === slotId)
+          )
+        )
+          throw new ModelDesignError(409, '生成期间槽位已变更，请重新查看。');
+        latest.slots = latest.slots.map(item => (item.id === slotId ? slot : item));
+        if (slot.kind === 'model3d') {
+          if (gen.taskId && gen.providerId) {
+            slot.taskId = gen.taskId;
+            slot.taskProvider = gen.providerId;
+            slot.taskPrompt = prompt;
+            delete slot.taskError;
+            writeJsonAtomic(slotsPath, latest);
+            followModel(projectId, dir, slot, { prompt, rig: wantsRig(slot), providerLabel: gen.provider });
+            sendJson(res, 200, {
+              ...gen,
+              projectId,
+              autoForked: target.autoForked,
+              slots: latest.slots,
+              projects: target.autoForked ? listAllProjects() : undefined
             });
+            return;
+          }
+          if (gen.placeholder && slotStageUrl(slot))
+            throw new ModelDesignError(
+              409,
+              '仅生成了示意模型，已保留原模型。请在美术面板选择 Agent 建模或已连接的三维服务。'
+            );
+          if (gen.glbUrl) {
+            for (const key of [
+              'modelStats',
+              'rigBody',
+              'rigProblem',
+              'clips',
+              'taskId',
+              'taskError',
+              'taskProvider',
+              'taskPrompt',
+              'placeholder'
+            ])
+              delete slot[key];
+            if (gen.modelStats) slot.modelStats = gen.modelStats;
+            if (gen.placeholder) slot.placeholder = true;
+          }
+        }
         // Rewrite the files' addresses if autoForked changed projectId
         if (target.autoForked) {
           for (const key of ['url', 'glbUrl', 'previewUrl']) {
@@ -1911,10 +2143,14 @@ export async function createWingServer(options = {}) {
         if (gen.previewUrl) slot.previewUrl = gen.previewUrl;
         else if (!gen.animated) slot.previewUrl = null;
         if (gen.taskId) slot.taskId = gen.taskId;
-        if (gen.glbUrl) slot.glbUrl = gen.glbUrl;
-        else if (gen.url) slot.glbUrl = null;
+        if (gen.glbUrl) {
+          slot.glbUrl = gen.glbUrl;
+          // A generated file supersedes a prior local asset in the next studio edit as well as on stage.
+          if (slot.kind === 'model3d') delete slot.file;
+        } else if (gen.url) slot.glbUrl = null;
+        if (gen.url) slot.url = gen.url;
+        writeJsonAtomic(slotsPath, latest);
         if (gen.url) {
-          slot.url = gen.url;
           broadcast('slot-updated', {
             projectId,
             slotId,
@@ -1925,13 +2161,12 @@ export async function createWingServer(options = {}) {
             kind: slot.kind
           });
         }
-        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
         sendJson(res, 200, {
           ...gen,
           stageUrl: slotStageUrl(slot),
           projectId,
           autoForked: target.autoForked,
-          slots: slotsDoc.slots,
+          slots: latest.slots,
           projects: target.autoForked ? listAllProjects() : undefined
         });
         return;
@@ -1953,7 +2188,23 @@ export async function createWingServer(options = {}) {
         }
 
         // A new file, or none, replaces whatever the slot held, a generated model included.
+        if (slot.kind === 'model3d') checkModelWrite(target, slotId);
         slot.glbUrl = null;
+        if (slot.kind === 'model3d')
+          for (const key of [
+            'modelStats',
+            'rigBody',
+            'rigProblem',
+            'clips',
+            'taskId',
+            'taskError',
+            'taskProvider',
+            'taskPrompt',
+            'lastProvider',
+            'file',
+            'placeholder'
+          ])
+            delete slot[key];
         if (body.clear) {
           slot.url = null;
           slot.taskId = null;
@@ -1969,8 +2220,9 @@ export async function createWingServer(options = {}) {
           const fname = `${slotId}-upload-${Date.now()}.${ext}`;
           fs.writeFileSync(path.join(assetsDir, fname), Buffer.from(m[2], 'base64'));
           slot.url = `/games-live/${projectId}/assets/${fname}`;
+          if (slot.kind === 'model3d') slot.file = 'assets/' + fname;
         }
-        fs.writeFileSync(slotsPath, JSON.stringify(slotsDoc, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(slotsPath, slotsDoc);
         broadcast('slot-updated', { projectId, slotId, url: slot.url, stageUrl: slot.url, kind: slot.kind });
         sendJson(res, 200, {
           projectId,
@@ -2464,11 +2716,19 @@ export async function createWingServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Egret Wing API Server is running. Run `npm run build` or open the Vite dev URL.');
     } catch (err) {
+      if (['MODEL_PLACEHOLDER_BLOCKED', 'MODEL_PROVIDER_UNAVAILABLE', 'MODEL_PLAN_INVALID'].includes(err?.code)) {
+        sendJson(res, err.code === 'MODEL_PLAN_INVALID' ? 502 : 409, {
+          code: err.code,
+          error: err.code === 'MODEL_PLAN_INVALID' ? '模型方案无效，请调整描述后重试。' : err.message
+        });
+        return;
+      }
       if (err instanceof GeneConflict) {
         sendJson(res, 409, { code: 'GENE_CONFLICT', error: err.message });
         return;
       }
       if (
+        err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
         err instanceof CanvasMarksError ||

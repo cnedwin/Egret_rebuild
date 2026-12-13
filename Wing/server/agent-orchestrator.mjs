@@ -25,6 +25,7 @@ import {
   engineProblemKey
 } from './engine-check.mjs';
 import { reconcileSlots, slotCalls, slotReached, slotServes, validTables } from './play-preview.mjs';
+import { createModelBatch } from './model-delivery.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { studioGuidance } from './engine-knowledge.mjs';
@@ -268,7 +269,7 @@ CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
    - ${LOOK_3D_RULE}
 6. Wing Causal Hooks:
    - Live sliders: \`wing.tune('paramKey', defaultVal)\`. RESPECT ALL \`@pinned\` values in <wing_living_memory>!
-   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
+   - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the playable code model. Shape its silhouette, joints and material contrast for the gameplay camera. It must look finished on its own. An optional replacement follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
    - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
    - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\` or loops with \`game.sfx.loop\`, written in quotes, held by a row of the tables, or built from a string ending in \`-\` and a name the code writes in quotes (\`'sfx-' + name\`). An \`audio_bgm\` slot plays in place of \`game.music\` where the game plays its music. Wing drops a slot the code does not use.
    - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.${creating ? TABLES_RULE : ''}
@@ -1084,6 +1085,7 @@ export class AgentOrchestrator {
             height,
             // Then the game plays itself, to show its systems at work and whether it reaches an end.
             autoplaySeconds,
+            checkComposition: typeof round === 'number',
             // A 3D game's world is set beside its style picture, read as each playtest starts.
             style: stylePicture(dir),
             // Its figures, whose poses are drawn for the model sheets drawn of them.
@@ -2249,13 +2251,14 @@ export class AgentOrchestrator {
    */
   async fillModelSlots(projectId, { onSlot = () => {}, pollMs, timeoutMs } = {}) {
     // A service's own command-line tool makes a model only when the creator asks for it: Wing says what waits and costs.
+    const unclaimed = slot => waitsForModel(slot) && !slot.taskId;
     const cli = this.byok.modelCliChoice?.();
     if (cli) {
       const projectDir = this.resolveDir(projectId);
       let waiting = [];
       try {
         waiting = (JSON.parse(fs.readFileSync(path.join(projectDir, 'slots.json'), 'utf8')).slots || []).filter(
-          waitsForModel
+          unclaimed
         );
       } catch {}
       const note = await cliModelsNote(cli, { projectDir, waiting }).catch(error => error?.message || String(error));
@@ -2286,59 +2289,46 @@ export class AgentOrchestrator {
           ? 1
           : 2;
     const wanted = (read().slots || [])
-      .filter(waitsForModel)
+      .filter(unclaimed)
       .map((slot, index) => ({ slot, index, rank: rank(slot) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map(entry => entry.slot)
       .slice(0, MODELS_MADE_AT_ONCE);
+    if (!wanted.length) return [];
+    const submit = createModelBatch({
+      byok: this.byok,
+      dir,
+      projectId,
+      provider,
+      resolveProject: id => this.resolveDir(id),
+      pollMs,
+      timeoutMs,
+      onSlot
+    });
     const tried = [];
     for (const slot of wanted) {
       const label = slot.label || slot.id;
-      const rig = wantsRig(slot);
       try {
         this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${label}」的模型…`);
-        const task = await this.byok.generateSlotAsset({
-          slotId: slot.id,
-          label: slot.label,
-          kind: 'model3d',
-          prompt: slot.prompt,
-          projectDir: dir,
-          providerOverride: provider,
-          rig
-        });
         const stages = {
           check: `🦴 正在检查「${label}」的模型能不能绑骨骼…`,
           rig: `🦴 正在给「${label}」的模型绑骨骼…`,
           animate: `🦴 正在给「${label}」配上待机、行走、攻击、受击、倒下的动作…`
         };
-        const model = await this.byok.awaitModelTask({
-          provider: task.providerId || provider,
-          taskId: task.taskId,
-          projectDir: dir,
-          slotId: slot.id,
-          rig,
-          onStage: stage => this.reportProgress(projectId, 'model', stages[stage] || stage),
-          ...(pollMs ? { pollMs } : {}),
-          ...(timeoutMs ? { timeoutMs } : {})
-        });
-        this.reportProgress(projectId, 'model', modelMadeLine(label, model));
-        // The slots are read again: the creator may have changed them while the model was made.
-        const now = read();
-        const target = (now.slots || []).find(entry => entry.id === slot.id);
-        if (!target) continue;
-        Object.assign(target, { glbUrl: model.glbUrl, lastProvider: task.provider });
-        // What the model can do is kept with it, and what was said of an earlier one is dropped.
-        for (const key of ['rigBody', 'clips', 'rigProblem']) delete target[key];
-        if (model.rig) Object.assign(target, { rigBody: model.rig, clips: model.clips || [] });
-        if (model.rigProblem) target.rigProblem = model.rigProblem;
-        fs.writeFileSync(slotsFile, JSON.stringify(now, null, 2) + '\n', 'utf8');
+        const result = await submit(slot, stage => this.reportProgress(projectId, 'model', stages[stage] || stage));
+        const target = result.slot;
+        if (result.status !== 'ready') {
+          if (result.status !== 'busy')
+            tried.push({ id: slot.id, error: target?.taskError || '等待期间模型槽位已更改，保留现有内容。' });
+          continue;
+        }
+        this.reportProgress(projectId, 'model', modelMadeLine(label, { ...target, rig: target.rigBody }));
         tried.push({
           id: slot.id,
-          glbUrl: model.glbUrl,
-          ...(model.rig ? { rigBody: model.rig, clips: model.clips || [] } : {}),
-          ...(model.rigProblem ? { rigProblem: model.rigProblem } : {})
+          glbUrl: target.glbUrl,
+          ...(target.rigBody ? { rigBody: target.rigBody, clips: target.clips || [] } : {}),
+          ...(target.rigProblem ? { rigProblem: target.rigProblem } : {})
         });
-        onSlot(target);
       } catch (error) {
         tried.push({ id: slot.id, error: error?.message || String(error) });
       }

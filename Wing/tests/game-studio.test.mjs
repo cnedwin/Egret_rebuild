@@ -40,6 +40,7 @@ import {
   stripByteOrderMarks,
   STOP_WHAT_YOU_START,
   USE_THE_LENT_BROWSER,
+  studioEditTask,
   studioTask,
   STUDIO_DIR,
   STUDIO_MAX_MILESTONES
@@ -51,15 +52,18 @@ import { createWingServer } from '../server/index.mjs';
 import { ENGINE_DECLARATIONS } from '../server/ts-modular.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
+  captureComposition,
   checkSystems,
   describePlaytest,
   endedState,
   playtestGame,
+  reviewComposition,
   promisesLater,
   settingButton,
   stateSeries,
   thumbnailOf
 } from '../server/playtest.mjs';
+import { compileParametricModel } from '../server/parametric-model.mjs';
 import { glbClipNames, withoutRetiredSettings } from '../server/multimodal-byok.mjs';
 import {
   DESIGN_CHINESE_FILE,
@@ -294,6 +298,18 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   );
   assert.match(task, /declare them as\s+`sprite2d` slots and show them on the interface/);
   assert.doesNotMatch(task, /The main character, which the creator may replace/);
+  for (const guide of [task, studioEditTask({ mode: '3d', request: 'Refine a figure' })]) {
+    assert.match(guide, /finished model in code/);
+    assert.match(guide, /m\.loft\(\[\[x, y, z, rx, rz\]/);
+    assert.match(guide, /\.smooth\(60\)/);
+    assert.match(guide, /createGeometry3D/);
+    assert.match(guide, /10-composition\.png/);
+    assert.match(guide, /budget: 18000/);
+    assert.match(guide, /toneMapping: 'aces'/);
+    assert.match(guide, /roughness: 0\.28/);
+    assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
+  }
+  assert.doesNotMatch(studioTask({ mode: '2d', brief: 'A walk' }), /m\.loft|10-composition/);
 });
 
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {
@@ -478,6 +494,11 @@ test('a game may import any entry of the engine, which Wing checks against its d
     wrong.problems.some(problem => /diagonal/.test(JSON.stringify(problem))),
     JSON.stringify(wrong.problems)
   );
+  // On macOS a temporary path commonly starts with /var while the compiler runs under /private/var.
+  const alias = path.join(tempDir(t, 'engine-path'), 'linked-project');
+  fs.symlinkSync(dir, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const linked = await checkProjectEngineUse(alias);
+  assert.deepEqual(linked, wrong);
   fs.writeFileSync(path.join(dir, 'src', 'main.ts'), main('vertical'));
   const right = await checkProjectEngineUse(dir);
   assert.deepEqual(right.problems, []);
@@ -1416,19 +1437,39 @@ test('a main model that passes its test is kept at once, one that fails is not, 
   assert.deepEqual(offline.byokStatus.mainModel, { configured: false, offline: true });
 });
 
-/** A GLB file of no mesh whose animations have these names, as a service's animated model names its clips. */
-function glbWithClips(names) {
-  const json = Buffer.from(
-    JSON.stringify({ asset: { version: '2.0' }, animations: names.map(name => ({ name, channels: [], samplers: [] })) })
+/** A real static GLB, with a short translation track shared by the named clips when a service supplies animation. */
+function glbWithClips(names = []) {
+  const { glb } = compileParametricModel({ parts: [{ shape: 'box' }] });
+  if (!names.length) return glb;
+  const jsonEnd = 20 + glb.readUInt32LE(12);
+  const doc = JSON.parse(glb.subarray(20, jsonEnd));
+  const original = glb.subarray(jsonEnd + 8);
+  const track = Buffer.from(Float32Array.from([0, 1, 0, 0, 0, 0, 1, 0]).buffer);
+  const bin = Buffer.concat([original, track]);
+  doc.buffers[0].byteLength = bin.length;
+  const offset = doc.bufferViews.length;
+  doc.bufferViews.push(
+    { buffer: 0, byteOffset: original.length, byteLength: 8 },
+    { buffer: 0, byteOffset: original.length + 8, byteLength: 24 }
   );
+  const input = doc.accessors.length;
+  doc.accessors.push(
+    { bufferView: offset, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+    { bufferView: offset + 1, componentType: 5126, count: 2, type: 'VEC3' }
+  );
+  doc.animations = names.map(name => ({
+    name,
+    channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }],
+    samplers: [{ input, output: input + 1 }]
+  }));
+  const json = Buffer.from(JSON.stringify(doc));
   const chunk = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
-  const header = Buffer.alloc(20);
-  header.write('glTF', 0, 'latin1');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(20 + chunk.length, 8);
+  const header = Buffer.from(glb.subarray(0, 20));
+  header.writeUInt32LE(28 + chunk.length + bin.length, 8);
   header.writeUInt32LE(chunk.length, 12);
-  header.write('JSON', 16, 'latin1');
-  return Buffer.concat([header, chunk]);
+  const binHeader = Buffer.from(glb.subarray(jsonEnd, jsonEnd + 8));
+  binHeader.writeUInt32LE(bin.length);
+  return Buffer.concat([header, chunk, binHeader, bin]);
 }
 
 /**
@@ -1535,7 +1576,7 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
       running: { code: 0, data: { status: 'running' } },
       done: { code: 0, data: { status: 'success', output: { model_url: `${base}/animated.glb` } } }
     }),
-    'GET /model.glb': Buffer.from('glTF model bytes'),
+    'GET /model.glb': glbWithClips(),
     'GET /animated.glb': glbWithClips(moves)
   });
   // Settings an earlier Wing saved: the v2 address and a model Tripo retired.
@@ -1597,7 +1638,7 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(knight.glbUrl))), glbWithClips(moves));
   // The city and the banner keep the model as made.
   const city = slots.find(slot => slot.id === 'city');
-  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(city.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(city.glbUrl))), glbWithClips());
   assert.equal(city.clips, undefined);
   // The creator hears each step of the knight and the moves it was given.
   assert.ok(progress.includes('🦴 正在给「骑士」的模型绑骨骼…'), progress.join('\n'));
@@ -1687,7 +1728,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
     'GET /tasks/rig-1': task({ rigged_character_glb_url: 'unused', basic_animations: {} }),
     'POST /animations': { id: 'moves-1' },
     'GET /tasks/moves-1': (_, { base }) => task({ animation_glb_url: `${base}/animated.glb` }),
-    'GET /model.glb': Buffer.from('glTF model bytes'),
+    'GET /model.glb': glbWithClips(),
     'GET /animated.glb': glbWithClips(moves)
   });
   const wing = await startWing(t, {
@@ -1728,14 +1769,14 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
   assert.match(banner.rigProblem, /Meshy 判断这个模型不能绑骨骼：The model is not a character\./);
   const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
   const kept = slots.find(slot => slot.id === 'banner');
-  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(kept.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(kept.glbUrl))), glbWithClips());
   assert.match(kept.rigProblem, /not a character/);
   // Rigging failed is a model kept still, not a model lost.
   const failing = await modelServiceStandIn(t, {
     'POST /text-to-3d': { id: 'model-1' },
     'GET /tasks/model-1': (_, { base }) => task({ model_urls: { glb: `${base}/model.glb` } }),
     'POST /rigging/check': { status: 402, body: { message: 'Payment required' } },
-    'GET /model.glb': Buffer.from('glTF model bytes')
+    'GET /model.glb': glbWithClips()
   });
   await wing.call('/api/byok', { providers: { meshy: { baseUrl: failing.base } } });
   const model = await wing.app.orchestrator.byok.awaitModelTask({
@@ -1748,7 +1789,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
   });
   assert.match(model.rigProblem, /Meshy HTTP 402: .*Payment required/);
   assert.equal(model.clips, undefined);
-  assert.equal(fs.readFileSync(path.join(dir, 'assets', path.basename(model.glbUrl)), 'utf8'), 'glTF model bytes');
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(model.glbUrl))), glbWithClips());
 });
 
 test('a model reached by its API works in the studio through the actions Wing does for it', async t => {
@@ -3192,7 +3233,7 @@ test('the reply numbers every step, says which systems come later, and tells of 
   );
   assert.match(
     modelSlotsLine(models, null),
-    /^- \*\*3D 模型\*\*：2 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin.*用 Tripo 或 Meshy 时人物和动物还能绑上骨骼/
+    /^- \*\*3D 模型\*\*：2 个模型槽位由游戏代码建模，可继续在导播台精修；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin.*用 Tripo 或 Meshy 时人物和动物还能绑上骨骼/
   );
   // Tencent's and Hyper3D's models are made, not rigged.
   assert.equal(
@@ -3755,6 +3796,52 @@ test('a playtest keeps three pictures of a game played as a new player would', {
 });
 
 // A game of 251 slots, 92 of them drawn, passed every check: the others showed plain boxes, and nothing said so.
+test('a composition never credits a model which left, changed quality or failed during capture', async t => {
+  const outDir = tempDir(t, 'composition');
+  const url = 'http://localhost/stage.html?project=test&quality=low';
+  const frame = { mode: '3d', quality: 'high', drawn: true, ready: ['one'], pending: [], state: {} };
+  for (const changed of [
+    { ready: ['two'] },
+    { quality: 'low' },
+    { pending: ['one'] },
+    { state: { phase: 'results' } },
+    { error: 'failed' }
+  ]) {
+    let closed = false;
+    let target;
+    const frames = ['', frame, { ...frame, ...changed }];
+    const page = {
+      setDefaultTimeout() {},
+      on() {},
+      async goto(value) {
+        target = new URL(value);
+      },
+      async waitForFunction() {},
+      async waitForTimeout() {},
+      async evaluate() {
+        return frames.shift();
+      },
+      async screenshot() {
+        return magentaPicture(16);
+      },
+      async close() {
+        closed = true;
+      }
+    };
+    const result = await captureComposition(
+      { newPage: async () => page },
+      { url, outDir, expectedSlots: ['one', 'two'] }
+    );
+    assert.ok(result.skipped);
+    assert.equal(result.shot, undefined);
+    assert.equal(closed, true);
+    assert.deepEqual(target.searchParams.getAll('quality'), ['high']);
+    assert.equal(target.searchParams.get('project'), 'test');
+    assert.equal(target.searchParams.get('autoplay'), '1');
+    assert.equal(fs.existsSync(path.join(outDir, '10-composition.png')), false);
+  }
+});
+
 test('a playtest tells which slots the game showed only as stand-ins', { skip }, async t => {
   const wing = await startWing(t);
   const id = 'stand-ins';
@@ -3798,6 +3885,8 @@ test('a playtest tells which slots the game showed only as stand-ins', { skip },
     outDir: tempDir(t, 'stand-ins')
   });
   assert.equal(seen.bootError, '');
+  assert.equal(seen.composition, undefined);
+  assert.doesNotMatch(describePlaytest(seen), /3D composition/);
   // The hidden one is not shown; the picture of the hero is.
   assert.deepEqual(seen.art, { shown: 2, standIns: ['rock'] });
   assert.match(
@@ -3835,18 +3924,33 @@ test('a playtest tells which slots the game showed only as stand-ins', { skip },
       '  setup(game, wing) {',
       "    wing.slot3d('tower', { width: 1, height: 2, depth: 1, fallback: () => game.cylinder(0.5, 2, 0x8d9099) });",
       "    wing.slot3d('crate', { width: 1, height: 1, depth: 1, x: 3 });",
-      '    wing.state({ ready: true });',
+      '    wing.state({ quality: game.app.quality, autoplay: wing.autoplay });',
       '  }',
       '});',
       ''
     ].join('\n')
   );
   const seen3d = await playtestGame({
-    url: `${previewOrigin}/stage.html?project=${solid}`,
+    url: `${previewOrigin}/stage.html?project=${solid}&quality=low`,
     outDir: tempDir(t, 'stand-ins-3d')
   });
   assert.equal(seen3d.bootError, '');
   assert.deepEqual(seen3d.art, { shown: 2, standIns: ['crate'] });
+  assert.deepEqual(seen3d.state, { quality: 'low', autoplay: false });
+  const composition = seen3d.composition;
+  assert.ok(composition.shot, composition.skipped);
+  assert.ok(seen3d.shots.includes(composition.shot));
+  assert.ok(thumbnailOf(composition.shot.file));
+  assert.match(describePlaytest(seen3d), /10-composition\.png: .*high quality/);
+  const missing = await reviewComposition({
+    url: `${previewOrigin}/stage.html?project=${solid}`,
+    outDir: tempDir(t, 'missing-model'),
+    expectedSlots: ['absent'],
+    timeoutMs: 3500
+  });
+  assert.ok(missing.skipped);
+  assert.equal(missing.shot, undefined);
+  assert.match(describePlaytest({ composition: missing }), /3D composition unavailable/);
 });
 
 test('a whole game is asked for the pictures its design lists and declares no slot for', t => {

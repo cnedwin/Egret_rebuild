@@ -496,11 +496,13 @@ test("things of a kind the code builds take the model of their kind's slot, and 
   await page.__wingController.setSlot('city', '/m/city-2.glb');
   assert.deepEqual(loaded, ['/m/city-2.glb']);
   assert.deepEqual(applied(), [['city', '/m/city-2.glb']]);
+  assert.deepEqual(page.__wingController.getModelStatus(), { ready: ['city', 'city-capital', 'soldier'], pending: [] });
   // Emptied, the capital shows its kind's model, already loaded for Luoyang.
   loaded.length = 0;
   await page.__wingController.setSlot('city-capital', null);
   assert.deepEqual(loaded, []);
   assert.deepEqual(applied().at(-1), ['city-capital', null]);
+  assert.deepEqual(page.__wingController.getModelStatus(), { ready: ['city', 'soldier'], pending: [] });
   // Luoyang takes a model of its own, and the kind's again when its slot is emptied.
   await page.__wingController.setSlot('city-luoyang', '/m/luoyang.glb');
   await page.__wingController.setSlot('city-luoyang', null);
@@ -1429,6 +1431,9 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   }
   const templateSlots = fs.readFileSync(path.join(gamesRoot, 'five-lanterns', 'slots.json'), 'utf8');
   app = await createWingServer({ gamesRoot, port: 0, protectTemplates: true });
+  // Keep the route independent of the local machine's installed CLI and credentials.
+  const settings = app.byok.loadRawConfig();
+  app.byok.loadRawConfig = () => ({ ...settings, preferred3dProvider: 'agent', preferredBrain: 'builtin-synth' });
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
   // The creator has games of their own, so Wing opens the workbench on one of them rather than the hub.
@@ -1509,7 +1514,25 @@ test('a template slot change lands in one copy, and a model and a sound reach th
   await select.selectOption('snow-shrine-3d');
   await stageRuns('snow-shrine-3d');
   await page.getByTestId('dock-tab-assets').click();
-  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  app.byok.loadRawConfig = () => ({
+    ...settings,
+    preferred3dProvider: 'agent',
+    preferredBrain: 'openai',
+    openai: { apiKey: 'fixture' }
+  });
+  let generation = 0;
+  app.byok.generateMultimodalText = async () => ({
+    provider: 'fixture',
+    text: JSON.stringify({ parts: [{ shape: 'sphere', color: ++generation === 1 ? '#df8422' : '#23a3bf' }] })
+  });
+  async function replaceModel() {
+    await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+    const dialog = page.getByRole('dialog', { name: /Agent 建模/ });
+    await dialog.getByRole('button', { name: '生成预览' }).click();
+    await dialog.getByRole('button', { name: '应用此模型' }).click();
+    await dialog.waitFor({ state: 'detached' });
+  }
+  await replaceModel();
   const firstModel = await modelOnStage('snow-shrine-3d');
   const warnings = () => stage.locator('body').evaluate(() => window.__wingController.runtime.warnings);
   assert.deepEqual(
@@ -1517,9 +1540,10 @@ test('a template slot change lands in one copy, and a model and a sound reach th
     []
   );
   await page.evaluate(() => (window.__slotApplied.length = 0));
-  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  await replaceModel();
   const secondModel = await modelOnStage('snow-shrine-3d');
   assert.notEqual(secondModel, firstModel);
+  assert.equal(generation, 2);
   assert.equal(await select.inputValue(), 'snow-shrine-3d');
   assert.deepEqual(copies(), [copy]);
   const saved = JSON.parse(fs.readFileSync(path.join(gamesRoot, 'snow-shrine-3d', 'slots.json'), 'utf8'));

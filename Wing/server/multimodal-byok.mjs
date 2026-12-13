@@ -27,7 +27,8 @@ import { getUserWingHome } from './memory-engine.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
 import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
-import { settleParts } from './model-check.mjs';
+import { compileParametricModel, PARAMETRIC_MODEL_PROMPT } from './parametric-model.mjs';
+export { settleParametricParts } from './parametric-model.mjs';
 import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
 
 export const PROVIDER_CATALOG = [
@@ -237,6 +238,46 @@ export const PROVIDER_CATALOG = [
 ];
 
 const CATALOG_MAP = new Map(PROVIDER_CATALOG.map(item => [item.id, item]));
+// Use the same automatic order for the panel, the service badge and batch generation.
+const SLOT_MODEL_PROVIDERS = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
+
+function slotModelChoice(cfg, override) {
+  const chosen = override && override !== 'auto' ? override : cfg.preferred3dProvider;
+  return chosen && chosen !== 'auto' ? chosen : SLOT_MODEL_PROVIDERS.find(id => cfg[id]?.apiKey);
+}
+
+function slotModelHint(cfg, primary, writer) {
+  const route = slotModelChoice(cfg);
+  const missing = { badge: '待配置', detail: '指定的建模服务或主模型不可用，请检查 AI 中心。' };
+  if (SLOT_MODEL_PROVIDERS.includes(route))
+    return cfg[route]?.apiKey
+      ? { badge: '专项 3D 已配', detail: `调用 ${CATALOG_MAP.get(route).name} 生成云端 GLB` }
+      : missing;
+  if (isModelCli(route)) return { badge: '建模服务 CLI', detail: `在美术面板用 ${route} 逐个生成模型。` };
+  const local = writer?.kind === 'local-cli';
+  const available = local
+    ? ['codex', 'claude'].includes(writer.id)
+    : primary &&
+      (cfg.preferredBrain === primary ||
+        (cfg.preferredBrain === 'auto' && (!cfg.preferredCli || cfg.preferredCli === 'auto')));
+  if (route === 'agent' || route === 'agent-model' || (!route && (writer || cfg.preferredBrain === 'local-cli'))) {
+    return available
+      ? { preview: true, badge: 'Agent 建模', detail: `在美术面板用 ${writer.name} 设计静态 GLB，预览后再应用。` }
+      : { ...missing, preview: true };
+  }
+  if (
+    (route && route !== 'primary-brain') ||
+    (!primary && route === 'primary-brain') ||
+    (cfg.preferredBrain && !['auto', 'builtin-synth', primary].includes(cfg.preferredBrain))
+  )
+    return missing;
+  return primary
+    ? {
+        badge: '主模型建模',
+        detail: `由 ${CATALOG_MAP.get(primary).name} 设计曲面、部件和材质，Wing 在本地编译静态 GLB。`
+      }
+    : { badge: '内置示意模型', detail: '未连接建模服务或主模型，仅为空槽位生成示意模型。' };
+}
 
 /** The version of Anthropic's API Wing speaks: the latest its documentation listed on 6 December 2026. */
 const ANTHROPIC_VERSION = '2026-10-21';
@@ -1040,8 +1081,8 @@ export class MultimodalByokHub {
         : '🚀 Wing 内置零模板合成引擎 (零配置开箱即玩)';
 
     const nativeImgId = ['openai', 'gemini', 'fal', 'doubao', 'qwen'].find(id => raw[id]?.apiKey);
-    const native3dId = ['tripo', 'hunyuan3d', 'meshy', 'rodin'].find(id => raw[id]?.apiKey);
     const modelService = this.modelFillingProvider();
+    const writers = this.listGameWriters(raw);
     const nativeAudioId = ['elevenlabs', 'minimax'].find(id => raw[id]?.apiKey);
 
     const omniPlan = {
@@ -1068,14 +1109,7 @@ export class MultimodalByokHub {
               ? `无需另购生图服务！由 ${activeBrainSpec.name} 自动编写高精分层渐变 SVG 角色贴图`
               : '由内置高精矢量绘师实时生成角色 SVG 贴图'
         },
-        model3d: {
-          badge: native3dId ? '专项3D已配' : activeBrainSpec ? '主模型拓扑直出GLB' : '内置参数化GLB',
-          detail: native3dId
-            ? `调用 ${CATALOG_MAP.get(native3dId)?.name} (${raw[native3dId].model3d}) 生成云端 GLB`
-            : activeBrainSpec
-              ? `无需另购 3D 服务！由 ${activeBrainSpec.name} 编排三维部件并本地编译标准 .glb 模型`
-              : '本地参数化三维编译器直接生成标准 .glb 网格模型'
-        },
+        model3d: slotModelHint(raw, mainId, writers[0]),
         audio: {
           badge: nativeAudioId ? '专项音频已配' : activeBrainSpec ? '主模型声学作曲' : '内置44.1kHz合成',
           detail: nativeAudioId
@@ -1121,7 +1155,7 @@ export class MultimodalByokHub {
           })
         )
       },
-      gameWriters: this.listGameWriters(raw),
+      gameWriters: writers,
       mainModel,
       // The service that makes a new 3D game's models once it is built; null leaves them as the game's code builds them.
       modelService: modelService
@@ -1662,7 +1696,7 @@ export class MultimodalByokHub {
     signal
   }) {
     const cfg = this.loadRawConfig();
-    // A selection sent for table advice is for one writer only, even if the settings have just changed.
+    // A request with a named writer stays with that writer, even if the settings have just changed.
     const provider = strictProvider ? providerOverride : this.pickAvailableLlm(providerOverride);
     if (!provider || (strictProvider && !cfg[provider]?.apiKey)) return null;
 
@@ -1787,15 +1821,8 @@ export class MultimodalByokHub {
    */
   pick3dProvider() {
     const cfg = this.loadRawConfig();
-    const order = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
-    // The agent's own models in code, or a tool the creator runs a slot at a time: no service makes them on its own.
-    if (cfg.preferred3dProvider === 'agent' || isModelCli(cfg.preferred3dProvider)) return null;
-    if (cfg.preferred3dProvider && cfg.preferred3dProvider !== 'auto') {
-      return order.includes(cfg.preferred3dProvider) && cfg[cfg.preferred3dProvider]?.apiKey
-        ? cfg.preferred3dProvider
-        : null;
-    }
-    return order.find(id => cfg[id]?.apiKey) || null;
+    const route = slotModelChoice(cfg);
+    return SLOT_MODEL_PROVIDERS.includes(route) && cfg[route]?.apiKey ? route : null;
   }
 
   /**
@@ -2116,6 +2143,8 @@ export class MultimodalByokHub {
     projectDir,
     providerOverride = null,
     rig = false,
+    modelPlanner = null,
+    allowPlaceholder = true,
     voice = ''
   }) {
     const cfg = this.loadRawConfig();
@@ -2275,19 +2304,15 @@ export class MultimodalByokHub {
     // B. 3D MODEL SLOTS (`model3d`: Tripo · Tencent Hunyuan 3D · Meshy AI · Hyper3D Rodin)
     // =========================================================================
     if (kind === 'model3d') {
-      const order3d = ['tripo', 'hunyuan3d', 'meshy', 'rodin'];
-      const chosen3d =
-        providerOverride && providerOverride !== 'auto'
-          ? providerOverride
-          : cfg.preferred3dProvider !== 'auto'
-            ? cfg.preferred3dProvider
-            : order3d.find(id => cfg[id]?.apiKey);
+      const unavailable = message => Object.assign(new Error(message), { code: 'MODEL_PROVIDER_UNAVAILABLE' });
+      const chosen3d = slotModelChoice(cfg, providerOverride);
 
       // A service's own command-line tool the creator signed in to makes it, from the game's own model of the slot.
       if (isModelCli(chosen3d))
         return makeCliModel(chosen3d, { projectDir, slotId, label, prompt: effectivePrompt, rig });
       // Each service makes the model as its interface does now (`modelService`), and Wing follows the task to its GLB.
-      if (['tripo', 'meshy', 'hunyuan3d', 'rodin'].includes(chosen3d) && cfg[chosen3d]?.apiKey) {
+      if (SLOT_MODEL_PROVIDERS.includes(chosen3d)) {
+        if (!cfg[chosen3d]?.apiKey) throw unavailable('指定的三维建模服务尚未配置密钥，请检查 AI 中心。');
         const spec = CATALOG_MAP.get(chosen3d);
         const model = cfg[chosen3d].model3d || spec.model3dList[0].id;
         const taskId = await this.modelService(chosen3d).make(effectivePrompt, { rig });
@@ -2300,48 +2325,52 @@ export class MultimodalByokHub {
         };
       }
 
-      // Primary Brain Cross-Modal 3D Compensation + Real Local glTF 2.0 `.glb` Binary Compiler!
-      let parts3d = null;
-      let providerLabel3d = 'Wing 内置三维参数化编译器 (.glb)';
-      const activeBrain3d = this.pickAvailableLlm();
-      if (activeBrain3d) {
-        try {
-          const brain3dRes = await this.generateMultimodalText({
-            systemPrompt:
-              'You are a stylized low-poly 3D game asset technical artist. Compose the target 3D object using 5 to 12 articulated 3D primitives. Return ONLY JSON in ```json ... ``` with schema: { "parts": [ { "name": string, "shape": "box"|"sphere"|"cylinder"|"cone", "pos": [x, y, z], "scale": [sx, sy, sz], "color": "#RRGGBB", "emissive": number (0..1) } ] }. "pos" is the middle of a part and "scale" its full width, height and depth. Center around origin; the object stands on y = 0 and faces +z. Every part touches or slightly overlaps the part it belongs to: nothing floats, no gap shows at a joint, no part hides wholly inside another.',
-            userPrompt: `Design a stylized game-ready 3D asset for "${label}": ${effectivePrompt}`
-          });
-          const parsed3d = extractJsonObjectFromText(brain3dRes?.text);
-          if (parsed3d && Array.isArray(parsed3d.parts) && parsed3d.parts.length >= 2) {
-            parts3d = parsed3d.parts;
-            providerLabel3d = `${brain3dRes.provider} 主模型拓扑编排直出 (.glb)`;
-          }
-        } catch {
-          // Fall back to parametric 3D assembly
-        }
-      }
-      if (!parts3d) {
-        parts3d = buildParametric3dParts(slotId, label, effectivePrompt);
-      }
-      // A model put at numbers is joined where it floats loose, and stood on the ground.
-      parts3d = settleParametricParts(parts3d);
-
-      const ts3d = Date.now();
-      const glbBuffer = compilePartsToGlbBuffer(parts3d);
-      const glbFile = `${slotId}-${ts3d}.glb`;
-      fs.writeFileSync(path.join(assetsDir, glbFile), glbBuffer);
-
-      const previewSvg = render3dPartsPreviewSvg(parts3d, label);
-      const previewFile = `${slotId}-${ts3d}-preview.svg`;
-      fs.writeFileSync(path.join(assetsDir, previewFile), previewSvg, 'utf8');
-
-      return {
-        provider: providerLabel3d,
-        kind: 'model3d',
-        url: `/games-live/${projectId}/assets/${previewFile}`,
-        glbUrl: `/games-live/${projectId}/assets/${glbFile}`,
-        message: `已由 ${providerLabel3d} 生成标准三维模型 (${glbFile}) 与正交预览图`
+      const request = {
+        systemPrompt: PARAMETRIC_MODEL_PROMPT,
+        userPrompt: `Design a 3D game asset for "${label || slotId}": ${effectivePrompt}`
       };
+      // A selected planner owns this request. Invalid output must never silently replace the model with a stand-in.
+      if (chosen3d === 'agent-model' || chosen3d === 'agent') {
+        if (typeof modelPlanner !== 'function') throw unavailable('请选择美术面板的 Agent 建模，先生成预览。');
+        const result = await modelPlanner(request);
+        return writeParametricModel({
+          projectDir,
+          slotId,
+          answer: result?.text,
+          provider: result?.provider || 'Agent'
+        });
+      }
+      if (chosen3d && chosen3d !== 'primary-brain') throw unavailable('未知的三维建模服务。');
+      const preferred = cfg.preferredBrain || 'auto';
+      if (preferred === 'local-cli') throw unavailable('请通过美术面板的 Agent 建模使用本地命令行。');
+      const primary = this.pickAvailableLlm();
+      if (
+        (preferred !== 'auto' && preferred !== 'builtin-synth' && primary !== preferred) ||
+        (!primary && chosen3d === 'primary-brain')
+      )
+        throw unavailable('指定主模型尚未配置，请检查 AI 中心。');
+      if (primary) {
+        const result = await this.generateMultimodalText({
+          ...request,
+          providerOverride: primary,
+          strictProvider: true
+        });
+        return writeParametricModel({
+          projectDir,
+          slotId,
+          answer: result?.text,
+          provider: result?.provider || primary
+        });
+      }
+      if (!allowPlaceholder)
+        throw Object.assign(new Error('未连接建模服务或主模型，已保留原模型。'), { code: 'MODEL_PLACEHOLDER_BLOCKED' });
+      return writeParametricModel({
+        projectDir,
+        slotId,
+        answer: { parts: buildParametric3dParts(slotId, label, effectivePrompt) },
+        placeholder: true,
+        provider: 'Wing 内置示意模型'
+      });
     }
 
     // =========================================================================
@@ -2901,29 +2930,35 @@ function compileAcousticRecipeToWav(recipe, kind = 'audio_sfx') {
   return Buffer.concat([header, pcm]);
 }
 
-/**
- * The parts of a parametric model, each moved so that none floats loose and the model stands on y = 0, by Wing's
- * check of models (`settleParts`): a language model asked for a model in one go puts its parts at numbers, and its
- * heads and roofs floated above what they belong to. The parts keep their shapes, sizes and colours.
- */
-export function settleParametricParts(parts = []) {
-  const list = (Array.isArray(parts) ? parts : []).slice(0, 16);
-  const placeOf = p => (Array.isArray(p.pos) && p.pos.length === 3 ? p.pos.map(Number) : [0, 0.5, 0]);
-  const sizeOf = p =>
-    Array.isArray(p.scale) && p.scale.length === 3 ? p.scale.map(v => Math.max(0.05, Number(v) || 1)) : [1, 1, 1];
-  const shapes = list.map(p => {
-    const geom = buildPrimitiveGeometry(['box', 'sphere', 'cylinder', 'cone'].includes(p.shape) ? p.shape : 'box');
-    const [place, size] = [placeOf(p), sizeOf(p)];
-    const points = [];
-    for (let i = 0; i < geom.pos.length; i += 3) points.push([0, 1, 2].map(k => geom.pos[i + k] * size[k] + place[k]));
-    return { points };
-  });
-  if (shapes.some(shape => !shape.points.every(point => point.every(Number.isFinite)))) return list;
-  const shifts = settleParts(shapes);
-  return list.map((p, i) => ({
-    ...p,
-    pos: placeOf(p).map((value, k) => Math.round((value + shifts[i][k]) * 1000) / 1000)
-  }));
+/** Validate and compile the complete plan before creating either asset. Existing model files are never reused. */
+export function writeParametricModel({ answer, projectDir, slotId, provider, placeholder = false }) {
+  if (typeof slotId !== 'string' || !/^[\p{L}\p{N}._-]{1,128}$/u.test(slotId)) throw new Error('无效的三维模型槽位名');
+  const { glb, previewSvg, stats } = compileParametricModel(answer);
+  const assets = path.join(projectDir, 'assets');
+  fs.mkdirSync(assets, { recursive: true });
+  const stem = slotId + '-' + crypto.randomUUID();
+  const model = stem + '.glb',
+    preview = stem + '-preview.svg';
+  const modelFile = path.join(assets, model);
+  fs.writeFileSync(modelFile, glb, { flag: 'wx' });
+  try {
+    fs.writeFileSync(path.join(assets, preview), previewSvg, { flag: 'wx' });
+  } catch (error) {
+    fs.unlinkSync(modelFile);
+    throw error;
+  }
+  const base = '/games-live/' + path.basename(projectDir) + '/assets/';
+  return {
+    kind: 'model3d',
+    provider,
+    placeholder,
+    modelStats: stats,
+    url: base + preview,
+    glbUrl: base + model,
+    message: placeholder
+      ? '未连接建模服务或主模型，当前为内置示意模型。'
+      : `已由 ${provider} 生成静态 GLB 与预览图，${stats.parts} 个部件，${stats.triangles} 个三角形。`
+  };
 }
 
 function buildParametric3dParts(slotId, label, prompt = '') {
@@ -2993,284 +3028,6 @@ function buildParametric3dParts(slotId, label, prompt = '') {
       emissive: 0.92
     }
   ];
-}
-
-function render3dPartsPreviewSvg(parts, label) {
-  const items = (parts || [])
-    .slice(0, 12)
-    .map(p => {
-      const [x = 0, y = 0.8, z = 0] = Array.isArray(p.pos) ? p.pos : [0, 0.8, 0];
-      const [sx = 0.5, sy = 0.5] = Array.isArray(p.scale) ? p.scale : [0.5, 0.5];
-      const cx = Math.round(128 + (x - z * 0.45) * 56);
-      const cy = Math.round(206 - y * 68 + z * 18);
-      const rw = Math.max(12, Math.round(sx * 48));
-      const rh = Math.max(12, Math.round(sy * 52));
-      const col = /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : '#38bdf8';
-      if (p.shape === 'sphere') {
-        return `<ellipse cx="${cx}" cy="${cy}" rx="${rw}" ry="${rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.45" stroke-width="2"/>`;
-      }
-      if (p.shape === 'cone') {
-        return `<polygon points="${cx},${cy - rh} ${cx + rw},${cy + rh} ${cx - rw},${cy + rh}" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
-      }
-      return `<rect x="${cx - rw}" y="${cy - rh}" width="${rw * 2}" height="${rh * 2}" rx="5" fill="${col}" stroke="#e2e8f0" stroke-opacity="0.4" stroke-width="2"/>`;
-    })
-    .join('\n  ');
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
-    <radialGradient id="stage3d" cx="50%" cy="78%" r="55%">
-      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#090d1a" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="128" cy="208" rx="92" ry="24" fill="url(#stage3d)" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1.5"/>
-  ${items}
-  <text x="128" y="244" text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="sans-serif">GLB 3D · ${String(label || '').slice(0, 14)}</text>
-</svg>`;
-}
-
-function buildPrimitiveGeometry(shape = 'box') {
-  if (shape === 'box') {
-    const pos = new Float32Array([
-      // Front
-      -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
-      // Back
-      0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5,
-      // Top
-      -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
-      // Bottom
-      -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, -0.5, -0.5, 0.5,
-      // Right
-      0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5,
-      // Left
-      -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5
-    ]);
-    const norm = new Float32Array([
-      0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0,
-      -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0
-    ]);
-    const idx = new Uint16Array(36);
-    for (let f = 0; f < 6; f++) {
-      const b = f * 4;
-      idx.set([b, b + 1, b + 2, b, b + 2, b + 3], f * 6);
-    }
-    return { pos, norm, idx };
-  }
-
-  // UV Sphere / Cylinder / Cone generator
-  const segs = 12;
-  const rings = shape === 'sphere' ? 8 : 1;
-  const positions = [];
-  const normals = [];
-  const indices = [];
-
-  if (shape === 'sphere') {
-    for (let r = 0; r <= rings; r++) {
-      const v = r / rings;
-      const phi = v * Math.PI;
-      for (let s = 0; s <= segs; s++) {
-        const u = s / segs;
-        const theta = u * Math.PI * 2;
-        const nx = Math.sin(phi) * Math.cos(theta);
-        const ny = Math.cos(phi);
-        const nz = Math.sin(phi) * Math.sin(theta);
-        positions.push(nx * 0.5, ny * 0.5, nz * 0.5);
-        normals.push(nx, ny, nz);
-      }
-    }
-    for (let r = 0; r < rings; r++) {
-      for (let s = 0; s < segs; s++) {
-        const a = r * (segs + 1) + s;
-        const b = a + segs + 1;
-        indices.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-  } else {
-    const topR = shape === 'cone' ? 0.02 : 0.5;
-    const botR = 0.5;
-    for (let r = 0; r <= 1; r++) {
-      const rad = r === 0 ? botR : topR;
-      const y = r === 0 ? -0.5 : 0.5;
-      for (let s = 0; s <= segs; s++) {
-        const th = (s / segs) * Math.PI * 2;
-        const cx = Math.cos(th);
-        const cz = Math.sin(th);
-        positions.push(cx * rad, y, cz * rad);
-        normals.push(cx, shape === 'cone' ? 0.45 : 0, cz);
-      }
-    }
-    for (let s = 0; s < segs; s++) {
-      const a = s;
-      const b = s + segs + 1;
-      indices.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-  }
-
-  return {
-    pos: new Float32Array(positions),
-    norm: new Float32Array(normals),
-    idx: new Uint16Array(indices)
-  };
-}
-
-function hexToRgb01(hex) {
-  const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
-  if (!m) return [0.22, 0.74, 0.97];
-  const n = parseInt(m[1], 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-/**
- * Spec-Compliant glTF 2.0 Binary (`.glb`) Compiler — Zero External Dependencies!
- */
-function compilePartsToGlbBuffer(parts = []) {
-  const validParts = (Array.isArray(parts) && parts.length ? parts : buildParametric3dParts('prop', 'Prop')).slice(
-    0,
-    16
-  );
-  const binChunks = [];
-  let byteOffset = 0;
-
-  const bufferViews = [];
-  const accessors = [];
-  const materials = [];
-  const meshes = [];
-  const nodes = [];
-
-  function pushAlignedBuffer(typedArr, target) {
-    const rawBuf = Buffer.from(typedArr.buffer, typedArr.byteOffset, typedArr.byteLength);
-    const pad = (4 - (rawBuf.length % 4)) % 4;
-    const bvIdx = bufferViews.length;
-    bufferViews.push({
-      buffer: 0,
-      byteOffset,
-      byteLength: rawBuf.length,
-      ...(target ? { target } : {})
-    });
-    binChunks.push(rawBuf);
-    if (pad > 0) binChunks.push(Buffer.alloc(pad));
-    byteOffset += rawBuf.length + pad;
-    return bvIdx;
-  }
-
-  validParts.forEach((p, idx) => {
-    const shape = ['box', 'sphere', 'cylinder', 'cone'].includes(p.shape) ? p.shape : 'box';
-    const geom = buildPrimitiveGeometry(shape);
-
-    let minX = Infinity,
-      minY = Infinity,
-      minZ = Infinity;
-    let maxX = -Infinity,
-      maxY = -Infinity,
-      maxZ = -Infinity;
-    for (let i = 0; i < geom.pos.length; i += 3) {
-      minX = Math.min(minX, geom.pos[i]);
-      maxX = Math.max(maxX, geom.pos[i]);
-      minY = Math.min(minY, geom.pos[i + 1]);
-      maxY = Math.max(maxY, geom.pos[i + 1]);
-      minZ = Math.min(minZ, geom.pos[i + 2]);
-      maxZ = Math.max(maxZ, geom.pos[i + 2]);
-    }
-
-    const posBv = pushAlignedBuffer(geom.pos, 34962);
-    const normBv = pushAlignedBuffer(geom.norm, 34962);
-    const idxBv = pushAlignedBuffer(geom.idx, 34963);
-
-    const posAcc = accessors.length;
-    accessors.push({
-      bufferView: posBv,
-      componentType: 5126, // FLOAT
-      count: geom.pos.length / 3,
-      type: 'VEC3',
-      min: [minX, minY, minZ],
-      max: [maxX, maxY, maxZ]
-    });
-
-    const normAcc = accessors.length;
-    accessors.push({
-      bufferView: normBv,
-      componentType: 5126,
-      count: geom.norm.length / 3,
-      type: 'VEC3'
-    });
-
-    const idxAcc = accessors.length;
-    accessors.push({
-      bufferView: idxBv,
-      componentType: 5123, // UNSIGNED_SHORT
-      count: geom.idx.length,
-      type: 'SCALAR'
-    });
-
-    const [r, g, b] = hexToRgb01(p.color);
-    const em = Math.max(0, Math.min(1, Number(p.emissive) || 0));
-    const matIdx = materials.length;
-    materials.push({
-      name: `mat_${idx}`,
-      pbrMetallicRoughness: {
-        baseColorFactor: [r, g, b, 1.0],
-        metallicFactor: 0.15,
-        roughnessFactor: 0.65
-      },
-      ...(em > 0 ? { emissiveFactor: [r * em, g * em, b * em] } : {})
-    });
-
-    const meshIdx = meshes.length;
-    meshes.push({
-      name: String(p.name || `part_${idx}`),
-      primitives: [
-        {
-          attributes: { POSITION: posAcc, NORMAL: normAcc },
-          indices: idxAcc,
-          material: matIdx
-        }
-      ]
-    });
-
-    const posArr = Array.isArray(p.pos) && p.pos.length === 3 ? p.pos.map(Number) : [0, 0.5, 0];
-    const scaleArr =
-      Array.isArray(p.scale) && p.scale.length === 3 ? p.scale.map(v => Math.max(0.05, Number(v) || 1)) : [1, 1, 1];
-    nodes.push({
-      name: String(p.name || `node_${idx}`),
-      mesh: meshIdx,
-      translation: posArr,
-      scale: scaleArr
-    });
-  });
-
-  const gltfJson = {
-    asset: { version: '2.0', generator: 'Egret Wing Omni Primary-Brain 3D Compiler' },
-    scene: 0,
-    scenes: [{ name: 'WingScene', nodes: nodes.map((_, i) => i) }],
-    nodes,
-    meshes,
-    materials,
-    accessors,
-    bufferViews,
-    buffers: [{ byteLength: byteOffset }]
-  };
-
-  const jsonBytes = Buffer.from(JSON.stringify(gltfJson), 'utf8');
-  const jsonPad = (4 - (jsonBytes.length % 4)) % 4;
-  const jsonChunkData = jsonPad > 0 ? Buffer.concat([jsonBytes, Buffer.alloc(jsonPad, 0x20)]) : jsonBytes;
-
-  const binChunkData = Buffer.concat(binChunks);
-  const totalLength = 12 + 8 + jsonChunkData.length + 8 + binChunkData.length;
-
-  const header = Buffer.alloc(12);
-  header.writeUInt32LE(0x46546c67, 0); // 'glTF'
-  header.writeUInt32LE(2, 4); // version 2
-  header.writeUInt32LE(totalLength, 8);
-
-  const jsonChunkHeader = Buffer.alloc(8);
-  jsonChunkHeader.writeUInt32LE(jsonChunkData.length, 0);
-  jsonChunkHeader.writeUInt32LE(0x4e4f534a, 4); // 'JSON'
-
-  const binChunkHeader = Buffer.alloc(8);
-  binChunkHeader.writeUInt32LE(binChunkData.length, 0);
-  binChunkHeader.writeUInt32LE(0x004e4942, 4); // 'BIN\0'
-
-  return Buffer.concat([header, jsonChunkHeader, jsonChunkData, binChunkHeader, binChunkData]);
 }
 
 function build4PoseAnimatedSvgFrames(slotId, label, prompt = '') {
