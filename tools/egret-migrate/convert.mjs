@@ -6,6 +6,7 @@ import { createProjectStore, parseProjectTransaction, serializeProjectSnapshot }
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
+import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
@@ -297,15 +298,9 @@ function reviewEngine(selection, apiReview, bytes) {
     node.children.forEach(visit);
   }
   for (const skin of selection.theme?.exmls ?? []) visit(skin.root);
-  const required = [];
-  if (
-    uses.has('egret.BitmapText') ||
-    uses.has('egret.BitmapFont') ||
-    uses.has('eui.BitmapLabel') ||
-    selection.resources.resources.some(item => item.type === 'font')
-  )
-    required.push('bitmapfont');
-  if (uses.has('eui.TextInput') || uses.has('eui.EditableText')) required.push('textInput');
+  const needed = new Set([...uses].map(requiredFeature).filter(Boolean));
+  if (selection.resources.resources.some(item => item.type === 'font')) needed.add('bitmapfont');
+  const required = [...needed].sort();
   const features = engineFeatures(bytes);
   const missing = required.filter(key => !features[key]);
   return {
@@ -360,8 +355,11 @@ export async function convertProject(options) {
     })
   );
   const read = key => inputBytes.get(key);
-  const apiReview = reviewSelectedApis(selection.sources, item => read(item.path));
-  if (options.strictApi && apiReview.issues.length)
+  const apiReview = reviewSelectedApis(selection.sources, item => read(item.path), {
+    typescript: options.typescript,
+    selection
+  });
+  if (options.strictApi && apiReview.status === 'review-required')
     refuse('MIGRATE_API_REVIEW', 'Resolve the selected API warnings before strict conversion.', apiReview);
   const engineReview = reviewEngine(selection, apiReview, engine);
   if (options.strictApi && engineReview.missing.length)
@@ -473,6 +471,7 @@ export async function convertProject(options) {
     target: { version: options.engineVersion, sha256: engineDigest },
     ...(options.previousTarget ? { previousTarget: options.previousTarget } : {}),
     rebuildInputs: {
+      ...(options.strictApi ? { strictApi: true } : {}),
       sourceOrder: options.sources !== undefined,
       bonesMap: selection.bones !== undefined,
       movieAtlases: options.movieAtlases !== undefined,

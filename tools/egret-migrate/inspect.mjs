@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { classicFamily } from './compatibility.mjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -233,7 +234,7 @@ export function inspectLegacyProject(folder, options = {}) {
     return recordInputs(owner, files, read, selection);
   }
   const properties = readJSON(read, 'egretProperties.json');
-  if (/^5\.3\.\d+$/.test(properties?.engineVersion ?? '') && properties.engineVersion === properties.compilerVersion) {
+  if (classicFamily(properties) === '5.3') {
     let metadataBytes = 0;
     const readMetadata = key => {
       const file = read(key, 16 * 1024 * 1024);
@@ -312,18 +313,10 @@ export function inspectLegacyProject(folder, options = {}) {
 }
 
 function inspectClassic(owner, properties, options, read, classic53, limit) {
-  const wing5015 =
-    properties?.egret_version === '5.0.15' &&
-    properties.engineVersion === undefined &&
-    properties.compilerVersion === undefined;
-  const classic51 =
-    ['5.1.7', '5.1.9'].includes(properties?.engineVersion) && properties.compilerVersion === properties.engineVersion;
-  if (
-    !classic53 &&
-    !wing5015 &&
-    !classic51 &&
-    (!/^5\.2\.\d+$/.test(properties?.engineVersion ?? '') || !/^5\.2\.\d+$/.test(properties?.compilerVersion ?? ''))
-  ) {
+  const family = classicFamily(properties);
+  const wing5015 = family === 'wing-5.0.15';
+  const classic51 = family === '5.1';
+  if (family === 'unrecognized') {
     refuse(
       'MIGRATE_VERSION_UNSUPPORTED',
       'Expected matched Egret 5.1.7 or 5.1.9 declarations, Egret 5.2.x declarations, matched Egret 5.3.x declarations or the 5.0.15 Wing project format.'

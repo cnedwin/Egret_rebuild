@@ -20,6 +20,7 @@ import {
   inspectEngineBundle,
   runDoctor
 } from './doctor.mjs';
+import { compatibilityReport } from './compatibility.mjs';
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
@@ -27,13 +28,14 @@ export const MIGRATE_CLI_VERSION = '1.0.4';
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
-egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>]
-egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>]
-egret-migrate convert --source <Egret 5 project> --out <new directory> [--strict-api] [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic]
-egret-migrate upgrade --source <converted project> --out <new directory> [--engine <egret2d.mjs> [--engine-version <7.x.y>]] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats]
+egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
+egret-migrate gap-report --source <Egret 5 project> [--source-order <json>] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate inspect --source <Egret 5 project> [--source-order <json>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate convert --source <Egret 5 project> --out <new directory> [--strict-api] [--engine <egret2d.mjs>] [--engine-version <7.x.y>] [--esbuild <module>] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--typescript <5.9.3 lib/typescript.js>]
+egret-migrate upgrade --source <converted project> --out <new directory> [--engine <egret2d.mjs> [--engine-version <7.x.y>]] [--preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic] [--esbuild <module>] [--backend auto|webgpu|webgl2] [--pixel-ratio <1..2> | --whole-scale] [--sampling exact|hardware] [--pad-hit-area <0..128>] [--semantics | --no-semantics] [--stats] [--typescript <5.9.3 lib/typescript.js>] [--strict-api]
 egret-migrate compile-theme --source <trusted legacy project> --classic <compiled scripts> --theme <relative theme> --playwright <module> --out <new directory> [--entry index.html] [--ready <project.ready>] [--namespaces <namespace,...>] [--executable <browser>]
 egret-migrate compile-classic --source <Egret 5.3 project> --compiler <trusted typescript.js> --out <new directory> [--compiler-sha256 <hash>] [--baseline <receipt>] [--groups <json>] [--theme <relative-path>] [--theme-factories <project profile> | --compiled-theme <compile-theme output>] [--mode debug|release] [--target config|es2015]
-egret-migrate rebuild --source <editable conversion> --out <new directory> [--esbuild <module>] [--transaction <json>]
+egret-migrate rebuild --source <editable conversion> --out <new directory> [--esbuild <module>] [--transaction <json>] [--typescript <5.9.3 lib/typescript.js>] [--strict-api]
 egret-migrate verify [--old <working old HTML> [--max-changed <0..1>]] --converted <conversion directory> --scenario <trusted mjs> [--playwright <module>] --out <new directory>
 egret-migrate preview --run <verified comparison directory> --address <private IPv4> [--qr-module <qrcode.mjs>]
 egret-migrate skill [--out <agent skills directory>]
@@ -187,9 +189,12 @@ export async function verifyMigration(options) {
 }
 
 async function inspectOrConvert(command, values) {
+  if (command === 'compatibility')
+    return compatibilityReport({ symbol: values.symbol, sourceVersion: values['source-version'] });
   if (command === 'doctor') return runDoctor({ cwd: values.cwd, engine: values.engine });
   if (command === 'gap-report') {
     return runGapReport({
+      typescript: values.typescript,
       source: values.source,
       sources: values['source-order'] && readJSON(values['source-order']),
       resources: values.resources,
@@ -205,6 +210,8 @@ async function inspectOrConvert(command, values) {
     const esbuildPath = resolveEsbuildPath(values.esbuild, values.source);
     const semanticsFlag = values['no-semantics'] ? false : values.semantics ? true : undefined;
     return upgradeConvertedProject({
+      typescript: values.typescript,
+      strictApi: Boolean(values['strict-api']),
       source: values.source,
       out: values.out,
       esbuild: await moduleAt(esbuildPath),
@@ -239,6 +246,8 @@ async function inspectOrConvert(command, values) {
   if (command === 'rebuild') {
     const esbuildPath = resolveEsbuildPath(values.esbuild, values.source);
     return rebuildProject({
+      typescript: values.typescript,
+      strictApi: Boolean(values['strict-api']),
       source: values.source,
       out: values.out,
       esbuild: await moduleAt(esbuildPath),
@@ -259,6 +268,7 @@ async function inspectOrConvert(command, values) {
       'The lobby profile selects its source order, resource subset and skins from the repository.'
     );
   const config = {
+    typescript: values.typescript,
     source: path.resolve(values.source),
     profile,
     sources: values['source-order'] && readJSON(values['source-order']),
@@ -306,13 +316,14 @@ async function inspectOrConvert(command, values) {
 }
 
 const commands = {
+  compatibility: { need: [], extra: ['symbol', 'source-version'] },
   doctor: {
     need: [],
     extra: ['cwd', 'engine']
   },
   'gap-report': {
     need: ['source'],
-    extra: ['source-order', 'resources', 'extra-assets', 'theme', 'bones', 'max-sources'],
+    extra: ['typescript', 'source-order', 'resources', 'extra-assets', 'theme', 'bones', 'max-sources'],
     booleans: ['merge-manifests', 'auto-bones']
   },
   'compile-theme': {
@@ -326,6 +337,7 @@ const commands = {
   inspect: {
     need: ['source'],
     extra: [
+      'typescript',
       'profile',
       'source-order',
       'resources',
@@ -344,6 +356,7 @@ const commands = {
   convert: {
     need: ['source', 'out'],
     extra: [
+      'typescript',
       'engine',
       'engine-version',
       'esbuild',
@@ -364,10 +377,20 @@ const commands = {
   },
   upgrade: {
     need: ['source', 'out'],
-    extra: ['engine', 'engine-version', 'preset', 'esbuild', 'backend', 'pixel-ratio', 'sampling', 'pad-hit-area'],
-    booleans: ['whole-scale', 'semantics', 'no-semantics', 'stats']
+    extra: [
+      'typescript',
+      'engine',
+      'engine-version',
+      'preset',
+      'esbuild',
+      'backend',
+      'pixel-ratio',
+      'sampling',
+      'pad-hit-area'
+    ],
+    booleans: ['strict-api', 'whole-scale', 'semantics', 'no-semantics', 'stats']
   },
-  rebuild: { need: ['source', 'out'], extra: ['esbuild', 'transaction'] },
+  rebuild: { need: ['source', 'out'], extra: ['typescript', 'esbuild', 'transaction'], booleans: ['strict-api'] },
   verify: { need: ['converted', 'scenario', 'out'], extra: ['old', 'max-changed', 'playwright', 'executable'] },
   preview: { need: ['run', 'address'], extra: ['qr-module'] },
   skill: { need: [], extra: ['out'] }

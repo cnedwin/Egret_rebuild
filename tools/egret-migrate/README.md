@@ -201,10 +201,31 @@ egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --
 egret-migrate verify --old ./original/index.html --converted ./converted --scenario ./scenario.mjs --out ./comparison
 ```
 
-- `gap-report` scans the wider tree and checks project admission with the selected entry, manifest and script order. `inspect` separates structural eligibility from `routes.web.apiReview` for the selected scripts. Positions use one-based lines and UTF-16 columns. Literal indexed calls and template expressions are checked. Dynamic names need review. Aliases, shadowing, type syntax and computed code still need human judgement.
-- `convert` records `apiReview` and `engineReview`. With `--strict-api`, unsupported uses, host adapter notices and missing detected browser features stop conversion before compilation. Optional entries differ even at the same version. The current checks cover bitmap fonts and EUI `TextInput` / `EditableText`. The default npm 2D build can lack both ports. Use a bundle built with `--with migrate-full` when required. Static name checks can miss custom or dynamically selected controls. Exercise them in the browser.
+- `gap-report` scans the wider tree and checks project admission with the selected entry, manifest and script order. `inspect` separates structural eligibility from `routes.web.apiReview` for the selected scripts. Positions use one-based lines and UTF-16 columns. Literal indexed calls and template expressions are checked. Dynamic names need review. For aliases and shadowed names, use the optional semantic analysis below.
+- `convert` records `apiReview` and `engineReview`. With `--strict-api`, unsupported uses, host adapter notices and missing detected browser features stop conversion before compilation. Optional entries differ even at the same version. The current checks cover bitmap fonts and text editing via EUI `TextInput` / `EditableText` or `egret.TextFieldType.INPUT`. The default npm 2D build can lack both ports. Use a bundle built with `--with migrate-full` when required. Static name checks can miss custom or dynamically selected controls. Exercise them in the browser.
 - To move an existing conversion, use `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.4 --out ./upgraded`. The old digest must still match. Without visual flags this preserves the existing profile, project ID and save namespace. Review `previousTarget`, `target` and `inputChanges`. A custom file without a version banner needs a declared version. Ordinary `rebuild` keeps the pinned engine. Changing origins or storage formats can still require a save migration.
 - Have the scenario call `await player.picture(name)` once for each of the five required checkpoints, alongside `player.checkpoint(name)`. In a paired run, `comparison.json` reports dimensions, digests and the fraction of pixels whose absolute RGB channel differences sum to more than 36. For a stable scene, `--max-changed 0.02` illustrates a per-checkpoint limit of 2%. Enforcement requires `--old` and one comparable image per side for every checkpoint. Missing, repeated or mismatched captures fail that check. Without a limit, the pictures are diagnostic. Verify scores, actions, restart and saved state with separate assertions.
+
+### Check a binding and analyze aliases
+
+```sh
+egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput
+npm install --prefix ./migration-tools --ignore-scripts --save-exact typescript@5.9.3
+TS_API=./migration-tools/node_modules/typescript/lib/typescript.js
+egret-migrate gap-report --source ./original --typescript "$TS_API"
+egret-migrate inspect --source ./original --typescript "$TS_API"
+egret-migrate convert --source ./original --engine ./egret2d.mjs --typescript "$TS_API" --strict-api --out ./reviewed
+egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
+```
+
+Omit `--symbol` to list the Web adapter catalog for 7.2.4. The source version selects a declaration rule. Check the actual project with `inspect`, including the specific Wing 5.0.14 profiles, Wing 5.0.15, matching 5.1.7 or 5.1.9, two 5.2.x declarations or matching 5.3.x with inventory review. The catalog compares 157 first-level names with the adapter and records 20 missing public members observed in 5.2.7. It does not establish availability in every old SDK or the behavior of arbitrary methods.
+
+- `binding` marks an adapter name. `conditional` lists prerequisites in `requires`. For example, `eui.TextInput` requires a theme and the text input port. `adapter-needed` requires host work. `unsupported` identifies a known runtime gap. `typeOnly` permits an erased annotation. Treat `unknown` as unverified.
+- `strictSourceReady` covers the full source scan, including notices. A selected script set can have different findings. Consult `apiReview` and the exact bundle's `engineReview` before packaging. A known parent such as `egret.Event` does not cover `egret.Event.ADDED`.
+- Without `--typescript` the scanner uses lexical rules. The optional compiler is a separate development tool. Its original npm file is checked against a pinned SHA-256 before loading. It reads a virtual program of supplied scripts and follows aliases, local shadows, destructuring and constant keys. The report records the mode, compiler version and digest. Syntax diagnostics require review. This is not a full type check. Function returns, arbitrary object fields, control flow and unavailable modules still need review.
+- Repeat `--typescript` on semantic rebuilds and upgrades. A saved `--strict-api` policy stays active. Neither the compiler nor its local path is shipped with the game. Set `EGRET_MIGRATE_TYPESCRIPT` to the same file to run the optional semantic tests. Set `EGRET_MIGRATE_REFERENCE_527` to the original 5.2.7 build directory to check all 20 public assignments against the pinned egret, game, assetsmanager and eui files.
+
+The dynamic UI fixture pairs the original [5.2.7 EUI](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/eui/eui.js) with the 7.2.4 adapter. Five tab checks cover name binding, click, insertion, removal and programmatic selection. After removal of a preceding page, the original can highlight two rows. The adapter deliberately highlights only the active page. The comparison checks this difference explicitly.
 
 The dynamic UI fixture reads its target from the versioned bundle, checks the delivered digest and accepts a Playwright or playwright-core entry. For the Web adapter, test single-line labels against the original font and compare focus, blur, page restoration and looping tweens. Stage service registration does not implement a game's external service.
 

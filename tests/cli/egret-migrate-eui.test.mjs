@@ -1785,6 +1785,206 @@ test('a programmatic layout can be changed live and scripted touch follows the r
   }
 });
 
+test('a TabBar binds to a ViewStack by page name and tracks state changes, taps and re-entry', async () => {
+  const controls = skin(
+    'NavigationSkin',
+    '<e:TabBar id="tabs" width="200" height="28" dataProvider="{pages}">' +
+      '<e:itemRendererSkinName><e:Skin width="100" height="28"><e:Label id="caption" width="100" height="28" text="{data}"/></e:Skin></e:itemRendererSkinName>' +
+      '</e:TabBar>' +
+      '<e:ViewStack id="pages"><e:Group name="Store" includeIn="shop"/>' +
+      '<e:Group id="bag" name="Bag"/><e:Group id="mapPage" name="Map"/></e:ViewStack>' +
+      '<e:Label id="pageNumber" width="50" height="28" text="{pages.selectedIndex}"/>',
+    'states="normal,shop"'
+  );
+  const { sdk, options, tap } = setup(controls);
+  let root, menu, api;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      api = eui;
+      root = new eui.UILayer();
+      menu = new eui.Component();
+      menu.skinName = 'NavigationSkin';
+      root.addChild(menu);
+      return root;
+    }
+  });
+  try {
+    const { tabs, pages, bag, mapPage } = menu;
+    const names = () => Array.from({ length: tabs.numElements }, (_, i) => tabs.getElementAt(i).caption.text);
+    const selected = () => [tabs.selectedIndex, tabs.selectedItem, pages.selectedChild?.name, menu.pageNumber.text];
+    const click = index =>
+      tabs
+        .getElementAt(index)
+        .dispatchEvent(new engine.Event(tap, { globalX: 1, globalY: 1, session: { pointerId: 7 } }));
+    assert.equal(tabs.dataProvider, pages);
+    assert.deepEqual(names(), ['Bag', 'Map']);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual([pages.length, pages.getItemAt(2), pages.getItemIndex('Map')], [2, '', 1]);
+    assert.equal(pages.numElements, 2);
+    assert.equal(pages.getElementAt(0), bag);
+    assert.equal(pages.getVirtualElementAt(1), mapPage);
+    assert.equal(pages.getElementAt(2), undefined);
+    const changes = [];
+    pages.addEventListener('collectionChange', e => changes.push([e.kind, e.location, e.items]), menu);
+    const properties = [];
+    pages.addEventListener('propertyChange', e => properties.push(e.property), menu);
+    const block = event => event.preventDefault();
+    tabs.addEventListener('changing', block, menu);
+    click(1);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    tabs.removeEventListener('changing', block, menu);
+    click(1);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    assert.deepEqual(
+      [bag.visible, bag.includeInLayout, mapPage.visible, mapPage.includeInLayout],
+      [false, false, true, true]
+    );
+    menu.currentState = 'shop';
+    assert.deepEqual(names(), ['Store', 'Bag', 'Map']);
+    assert.deepEqual(selected(), [2, 'Map', 'Map', '2']);
+    menu.currentState = 'normal';
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    assert.deepEqual(changes, [
+      ['add', 0, ['Store']],
+      ['remove', 0, ['Store']]
+    ]);
+    pages.selectedChild = bag;
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual(properties, Array(4).fill('selectedIndex'));
+    root.removeChild(menu);
+    pages.selectedIndex = 1;
+    assert.equal(tabs.selectedIndex, 0);
+    root.addChild(menu);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    pages.removeChildAt(1);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual([mapPage.visible, mapPage.includeInLayout], [true, true]);
+    pages.removeChildren();
+    assert.deepEqual([pages.length, pages.selectedIndex, tabs.numElements, tabs.selectedIndex], [0, -1, 0, -1]);
+    pages.addChild(mapPage);
+    pages.addChild(bag);
+    assert.deepEqual(names(), ['Map', 'Bag']);
+    pages.setChildIndex(mapPage, 1);
+    assert.deepEqual(names(), ['Bag', 'Map']);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    pages.swapChildrenAt(0, 1);
+    assert.deepEqual(names(), ['Map', 'Bag']);
+    assert.deepEqual(selected(), [0, 'Map', 'Map', '0']);
+    tabs.dataProvider = new api.ArrayCollection(['A', 'B']);
+    pages.selectedIndex = 1;
+    assert.deepEqual([tabs.selectedIndex, tabs.selectedItem], [0, 'A']);
+    pages.selectedIndex = 0;
+    click(1);
+    assert.deepEqual([tabs.selectedIndex, pages.selectedIndex], [1, 0]);
+    assert.throws(() => (tabs.dataProvider = { length: 1, getItemAt() {} }), { code: 'LEGACY_EUI_UNSUPPORTED' });
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('moving a page updates its old stack and bound tabs only after a successful insertion', async () => {
+  const { sdk, options } = setup();
+  let root, api, classic;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui, egret }) {
+      api = eui;
+      classic = egret;
+      return (root = new eui.UILayer());
+    }
+  });
+  try {
+    for (const [receiver, mounted] of [
+      [new api.ViewStack(), true],
+      [new api.ViewStack(), false],
+      [new api.Group(), true],
+      [new classic.Sprite(), true]
+    ]) {
+      const stack = new api.ViewStack();
+      const tabs = new api.TabBar();
+      const [a, b, c] = ['a', 'b', 'c'].map(name => {
+        const page = new api.Group();
+        page.name = name;
+        return stack.addChild(page);
+      });
+      tabs.dataProvider = stack;
+      root.addChild(stack);
+      root.addChild(tabs);
+      stack.selectedIndex = 1;
+      const lost = [];
+      stack.addEventListener('collectionChange', e => lost.push([e.kind, e.location, e.items]), root);
+      const snapshot = () => [
+        stack.selectedIndex,
+        stack.selectedChild?.name,
+        tabs.numElements,
+        tabs.selectedItem,
+        [a, b, c].filter(page => page.parent === stack && page.visible && page.includeInLayout).map(page => page.name)
+      ];
+      if (mounted) root.addChild(receiver);
+      assert.throws(() => receiver.addChildAt(a, 99));
+      assert.deepEqual(lost, []);
+      assert.deepEqual(snapshot(), [1, 'b', 3, 'b', ['b']]);
+      receiver.addChild(b);
+      assert.deepEqual(snapshot(), [0, 'a', 2, 'a', ['a']]);
+      assert.deepEqual(lost, [['remove', 1, ['b']]]);
+      stack.addChildAt(b, 1);
+      stack.selectedIndex = 1;
+      lost.length = 0;
+      receiver.addChild(a);
+      assert.deepEqual(snapshot(), [0, 'b', 2, 'b', ['b']]);
+      assert.equal(a.visible, true);
+      receiver.addChildAt(b, 1);
+      assert.deepEqual(snapshot(), [0, 'c', 1, 'c', ['c']]);
+      assert.deepEqual(lost, [
+        ['remove', 0, ['a']],
+        ['remove', 0, ['b']]
+      ]);
+      assert.equal(b.visible, !(receiver instanceof api.ViewStack));
+      receiver.addChild(c);
+      assert.deepEqual(snapshot(), [-1, undefined, 0, undefined, []]);
+    }
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('a cleared ViewStack leaves its required TabBar ready for a tap on the first page', async () => {
+  const { sdk, options, tap } = setup();
+  let pages, tabs;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      const root = new eui.UILayer();
+      pages = root.addChild(new eui.ViewStack());
+      tabs = root.addChild(new eui.TabBar());
+      pages.addChild(new eui.Group()).name = 'First';
+      pages.addChild(new eui.Group()).name = 'Second';
+      tabs.dataProvider = pages;
+      return root;
+    }
+  });
+  try {
+    pages.selectedIndex = -1;
+    assert.deepEqual(
+      [pages.selectedChild, tabs.requireSelection, tabs.selectedIndex, tabs.selectedItem],
+      [null, true, -1, undefined]
+    );
+    assert.deepEqual(
+      [0, 1].map(i => tabs.getElementAt(i).selected),
+      [false, false]
+    );
+    tabs.getElementAt(0).dispatchEvent(new engine.Event(tap, { globalX: 1, globalY: 1, session: { pointerId: 3 } }));
+    assert.deepEqual([pages.selectedIndex, pages.selectedChild?.name, tabs.selectedItem], [0, 'First', 'First']);
+    assert.deepEqual(
+      [0, 1].map(i => pages.getChildAt(i).visible),
+      [true, false]
+    );
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('tab row selection, clipped progress skins, move notifications and default fonts use legacy contracts', async () => {
   const meterSkin = skin(
     'MeterSkin',

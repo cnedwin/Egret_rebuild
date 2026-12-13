@@ -863,8 +863,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
     return nodes;
   }
 
-  function moveOnStage(node, previous, previousViewportOwner) {
-    if (previousViewportOwner && node.parent !== previousViewportOwner) node.scrollEnabled = false;
+  function moveOnStage(node, previous, finishReparent) {
+    // Engine insertion validates and transfers the child atomically, without calling
+    // the old parent's public removeChild. Notify its EUI owner only after success.
+    finishReparent?.();
     const current = stageOf(node);
     if (current === previous) return;
     if (current !== null) ui?.beginMount();
@@ -1573,17 +1575,17 @@ export function createLegacyBindings(sdk, game, options, ports) {
       }
       addChild(child) {
         const before = stageOf(child);
-        const owner = ui?.viewportOwner(child);
+        const finishReparent = ui?.prepareReparent(child);
         const inserted = super.addChild(child);
-        moveOnStage(inserted, before, owner);
+        moveOnStage(inserted, before, finishReparent);
         return inserted;
       }
 
       addChildAt(child, index) {
         const before = stageOf(child);
-        const owner = ui?.viewportOwner(child);
+        const finishReparent = ui?.prepareReparent(child);
         const inserted = super.addChildAt(child, index);
-        moveOnStage(inserted, before, owner);
+        moveOnStage(inserted, before, finishReparent);
         return inserted;
       }
 

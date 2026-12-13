@@ -203,10 +203,31 @@ egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --
 egret-migrate verify --old ./original/index.html --converted ./converted --scenario ./scenario.mjs --out ./comparison
 ```
 
-- `gap-report` 扫描整个源码树，并按选定的入口、清单和脚本顺序检查工程。`inspect` 分别报告结构是否符合转换条件、选中脚本的 `routes.web.apiReview`。行列从 1 开始，列按 UTF-16 计数。扫描覆盖字面量下标和模板插值，动态成员需要复核。别名、作用域遮蔽、类型语法和动态生成的代码仍需人工判断。
-- `convert` 把 `apiReview` 和 `engineReview` 写入转换记录。使用 `--strict-api` 时，遇到不支持的调用、宿主适配提示或检测到所需浏览器功能缺失，会在编译前停止。同版本的可选模块也可能不同。当前检查覆盖位图字体和 EUI 的 `TextInput` / `EditableText`。npm 默认 2D 包可能缺少这两类端口，需要时选用通过 `--with migrate-full` 构建的引擎。静态名称检查可能漏掉自定义控件或动态选择的控件，仍需在浏览器操作验证。
+- `gap-report` 扫描整个源码树，并按选定的入口、清单和脚本顺序检查工程。`inspect` 分别报告结构是否符合转换条件、选中脚本的 `routes.web.apiReview`。行列从 1 开始，列按 UTF-16 计数。扫描覆盖字面量下标和模板插值，动态成员需要复核。遇到别名和局部同名变量可使用下文的可选语义分析。
+- `convert` 把 `apiReview` 和 `engineReview` 写入转换记录。使用 `--strict-api` 时，遇到不支持的调用、宿主适配提示或检测到所需浏览器功能缺失，会在编译前停止。同版本的可选模块也可能不同。当前检查覆盖位图字体以及 EUI 的 `TextInput` / `EditableText` 或 `egret.TextFieldType.INPUT` 所需的文本输入能力。npm 默认 2D 包可能缺少这两类端口，需要时选用通过 `--with migrate-full` 构建的引擎。静态名称检查可能漏掉自定义控件或动态选择的控件，仍需在浏览器操作验证。
 - 已经转换过的工程可执行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.4 --out ./upgraded`。旧引擎摘要必须仍然匹配。不加显示和交互参数时保留原体验配置、工程 ID 和存档命名空间。复核 `previousTarget`、`target` 与 `inputChanges`。没有版本头的自定义包需要显式声明版本。普通 `rebuild` 仍沿用锁定引擎。变更网站来源或存档格式时仍可能需要迁移存档。
 - 对五个必需检查点，在场景里调用 `player.checkpoint(name)`，并分别调用一次 `await player.picture(name)`。双端运行时，`comparison.json` 报告尺寸、摘要和差异像素比例，RGB 三通道绝对差之和大于 36 才计入差异。对于画面稳定的场景，可用 `--max-changed 0.02` 将每个检查点的上限设为 2%。启用阈值时必须指定 `--old`，且每个检查点两端各有一张可对照的图。缺失、重复或尺寸不符都判为失败。不设阈值时只报告差异。分数、操作结果、重开和读档应分别断言。
+
+### 查询绑定和分析别名
+
+```sh
+egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput
+npm install --prefix ./migration-tools --ignore-scripts --save-exact typescript@5.9.3
+TS_API=./migration-tools/node_modules/typescript/lib/typescript.js
+egret-migrate gap-report --source ./original --typescript "$TS_API"
+egret-migrate inspect --source ./original --typescript "$TS_API"
+egret-migrate convert --source ./original --engine ./egret2d.mjs --typescript "$TS_API" --strict-api --out ./reviewed
+egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
+```
+
+省略 `--symbol` 可列出 7.2.4 的 Web 适配目录。源版本决定工程声明规则，实际工程以 `inspect` 为准。范围包括 Wing 5.0.14 的专用工程、Wing 5.0.15、引擎与编译器同为 5.1.7 或 5.1.9、两者均为 5.2.x，以及需要核查清单的同版本 5.3.x。目录逐项对照了适配器的 157 个一级名称，并标出在 5.2.7 观察到、适配器仍缺失的 20 个公开成员。它无法证明所有旧版 SDK 都有相同的接口，也无法保证任意方法的行为一致。
+
+- `binding` 表示适配器提供此名称。`conditional` 通过 `requires` 列出条件，例如 `eui.TextInput` 需要主题和文本输入端口。`adapter-needed` 表示需要宿主适配，`unsupported` 表示已知运行时缺口，`typeOnly` 表示可用于编译后擦除的类型注解。`unknown` 需另行核实。
+- `strictSourceReady` 涵盖整个源码树的检查和提示。实际参与转换的脚本可能有不同结果。打包前复核 `apiReview` 和针对所选引擎文件的 `engineReview`。例如，存在 `egret.Event` 不能证明存在 `egret.Event.ADDED`。
+- 未指定 `--typescript` 时使用词法扫描。可选编译器是独立的开发工具，加载前会比对 npm 原文件的固定 SHA-256。扫描只在提供的脚本中解析别名、局部同名变量、解构和常量下标。报告记录模式、编译器版本与摘要。遇到语法诊断须复核。此功能不执行完整类型检查，函数返回值、任意对象字段、控制流和未提供的模块仍需核实。
+- 经过语义分析的工程在重建和升级时须再次传入 `--typescript`，已保存的 `--strict-api` 规则会继续生效。编译器及其本地路径不会随游戏分发。将 `EGRET_MIGRATE_TYPESCRIPT` 设为同一文件即可运行可选的语义分析测试。将 `EGRET_MIGRATE_REFERENCE_527` 指向原版 5.2.7 构建目录，可依据已锁定摘要的 egret、game、assetsmanager 和 eui 文件核实全部 20 个公开成员的定义。
+
+动态 UI 示例对照原版 [5.2.7 EUI](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/eui/eui.js) 与 7.2.4 适配器。五个页签检查点覆盖名称绑定、点击、插入、删除及程序选页。删除前置页后，旧版可能同时高亮两项。适配器有意只高亮实际选中页，对照测试会明确检查这项差异。
 
 动态 UI 验收从带版本头的目标引擎读取版本并检查交付摘要，接受 Playwright 或 playwright-core 入口。浏览器适配器应按原版字体核对单行标签，并对照焦点切换、页面恢复和循环缓动。舞台服务注册不会自动实现游戏自定义的外部服务。
 

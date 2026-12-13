@@ -193,6 +193,24 @@ try {
     await page.evaluate(() => stockProbe.reenter());
     await take('reenter');
 
+    run.navigation = [];
+    const navigate = async name => {
+      await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))));
+      const state = await page.evaluate(() => stockProbe.navigation());
+      run.navigation.push({ name, ...state });
+      await page.screenshot({ path: path.join(dir, host + '-' + name + '.png') });
+      console.log(host, name, state);
+    };
+    await navigate('two-tabs');
+    await page.mouse.click(160, 164);
+    await navigate('tap-orders');
+    await page.evaluate(() => stockProbe.expand(true));
+    await navigate('add-stall');
+    await page.evaluate(() => stockProbe.expand(false));
+    await navigate('remove-stall');
+    await page.evaluate(() => stockProbe.select(0));
+    await navigate('select-cargo');
+
     // Keep the original six checkpoints and measure a separate, fixed-height virtual collection.
     await page.evaluate(() => stockProbe.openRange());
     run.range = [];
@@ -215,6 +233,23 @@ try {
     await context.close();
   }
   assert.deepEqual(report.runs.legacy.snapshots, report.runs.converted.snapshots);
+  // Removing a preceding page in 5.2.7 shifts the tab twice and leaves two rows highlighted.
+  // Retain those observations. The migrated highlight must follow the one visible page.
+  for (const host of ['legacy', 'converted']) {
+    const legacy = host === 'legacy';
+    assert.deepEqual(
+      report.runs[host].navigation.map(({ labels, tab, index, page, visible, highlights }) => [
+        labels, tab, index, page, visible, highlights
+      ]),
+      [
+        [['Cargo', 'Orders'], 0, 0, 'Cargo', ['Cargo'], ['Cargo']],
+        [['Cargo', 'Orders'], 1, 1, 'Orders', ['Orders'], ['Orders']],
+        [['Stall', 'Cargo', 'Orders'], 2, 2, 'Orders', ['Orders'], ['Orders']],
+        [['Cargo', 'Orders'], legacy ? 0 : 1, 1, 'Orders', ['Orders'], legacy ? ['Cargo', 'Orders'] : ['Orders']],
+        [['Cargo', 'Orders'], 0, 0, 'Cargo', ['Cargo'], legacy ? ['Cargo', 'Orders'] : ['Cargo']]
+      ]
+    );
+  }
   const picked = run => run.range.map(({index, center, label, selected, lastTap}) => ({index, center, label, selected, lastTap}));
   assert.deepEqual(picked(report.runs.legacy), picked(report.runs.converted));
   assert.deepEqual(

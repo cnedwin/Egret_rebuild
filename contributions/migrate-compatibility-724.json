@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/compatibility.mjs",
+      "originRole": "First-party Web migration binding catalog, classic project version rules and adapter prerequisites. Legacy comparison uses separately supplied Egret 5.2.7 egret, game, assetsmanager and eui libraries at 005e354799c114bbab2ca9582f62642bfe3ff3fd. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/semantic-usage.mjs",
+      "originRole": "First-party optional in-memory semantic reference scan using the separately supplied TypeScript 5.9.3 compiler API as a development tool. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-compatibility-surface.test.mjs",
+      "originRole": "First-party two-way checks of enabled Web adapter names, conditional bindings and known missing public members. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-semantic.test.mjs",
+      "originRole": "First-party semantic migration checks for local source resolution, runtime references, aliases, diagnostics and type erasure. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

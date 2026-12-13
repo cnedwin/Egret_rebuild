@@ -660,6 +660,16 @@ export function createLegacyEui({
     }
   }
   class Group extends Component {
+    get numElements() {
+      return this.numChildren;
+    }
+    getElementAt(index) {
+      if (Number.isInteger(index) && index >= 0 && index < this.numChildren) return this.getChildAt(index);
+      return undefined;
+    }
+    getVirtualElementAt(index) {
+      return this.getElementAt(index);
+    }
     get layout() {
       const data = state(this);
       if (!data.layoutObject && data.layout) {
@@ -1318,7 +1328,8 @@ export function createLegacyEui({
       return this.#provider;
     }
     set dataProvider(value) {
-      if (value != null && !(value instanceof ArrayCollection)) refused('An EUI list requires an ArrayCollection.');
+      if (value != null && !(value instanceof ArrayCollection || value instanceof extended.controls.ViewStack))
+        refused('An EUI list requires an ArrayCollection or ViewStack.');
       if (value === this.#provider) return;
       this.detachProvider();
       this.#provider = value;
@@ -1569,18 +1580,18 @@ export function createLegacyEui({
       requestLayout(this);
     }
     #reconcileRows(event) {
-      const source = this.#provider?.source ?? [];
+      const source = this.#provider;
       const oldRows = this.#rows;
       const selected = this.getElementAt(this.selectedIndex);
       const { first, end, geometry } = this.#window();
       this.#first = first;
       this.#end = end;
-      this.#count = source.length;
+      this.#count = source?.length ?? 0;
       state(this).virtualRows = geometry;
       if (event) this.#requested.clear();
       const indexes = Array.from({ length: end - first }, (_, offset) => first + offset);
       for (const index of this.#requested)
-        if (index < source.length && (index < first || index >= end)) indexes.push(index);
+        if (index < this.#count && (index < first || index >= end)) indexes.push(index);
       if (indexes.length > end - first) indexes.sort((a, b) => a - b);
 
       const next = new Map(indexes.map(index => [index, undefined]));
@@ -1593,16 +1604,16 @@ export function createLegacyEui({
         bucket.push(row);
       }
       for (const index of indexes) {
+        const item = source.getItemAt(index);
         let prior = index;
         if (event?.kind === 'add' && index >= event.location)
           prior = index < event.location + event.items.length ? -1 : index - event.items.length;
         else if (event?.kind === 'remove' && index >= event.location) prior += event.items.length;
         let row;
         if (positional) row = oldRows.get(prior);
-        else if (Object.is(oldRows.get(index)?.data, source[index]) && unused.has(oldRows.get(index)))
-          row = oldRows.get(index);
+        else if (Object.is(oldRows.get(index)?.data, item) && unused.has(oldRows.get(index))) row = oldRows.get(index);
         else {
-          const pool = byData.get(source[index]);
+          const pool = byData.get(item);
           while (pool?.length && !unused.has(pool.at(-1))) pool.pop();
           row = pool?.pop();
         }
@@ -1620,7 +1631,7 @@ export function createLegacyEui({
           next.set(index, row);
         }
         row.itemIndex = index;
-        row.data = source[index];
+        row.data = source.getItemAt(index);
         if (
           event?.kind === 'update' &&
           index === event.location &&
@@ -1680,8 +1691,14 @@ export function createLegacyEui({
     set selectedIndex(value) {
       if (!Number.isInteger(value)) refused('List selection requires an integer index.');
       this.#pendingIndex = this.numElements || value < 0 ? undefined : value;
-      this.#index = this.numElements ? Math.max(this.#required ? 0 : -1, Math.min(this.numElements - 1, value)) : -1;
-      this.#selected = this.dataProvider?.getItemAt(this.#index);
+      // A cleared stack must be able to accept a fresh tap on its first page.
+      const cleared =
+        this instanceof TabBar &&
+        this.dataProvider instanceof extended.controls.ViewStack &&
+        this.dataProvider.selectedIndex === -1;
+      const minimum = this.#required && !cleared ? 0 : -1;
+      this.#index = this.numElements ? Math.max(minimum, Math.min(this.numElements - 1, value)) : -1;
+      this.#selected = this.#index < 0 ? undefined : this.dataProvider?.getItemAt(this.#index);
       for (const row of this.realizedRows) row.selected = row.itemIndex === this.#index;
     }
     get selectedItem() {
@@ -1722,6 +1739,35 @@ export function createLegacyEui({
       row.horizontalAlign = 'justify';
       row.verticalAlign = 'contentJustify';
       this.layout = row;
+    }
+    #switchPage() {
+      if (this.dataProvider instanceof extended.controls.ViewStack)
+        this.dataProvider.selectedIndex = this.selectedIndex;
+    }
+    #followPage(event) {
+      if (event.property === 'selectedIndex' && this.numElements === this.dataProvider.length)
+        this.selectedIndex = this.dataProvider.selectedIndex;
+    }
+    attachProvider() {
+      super.attachProvider();
+      if (stageOf(this) && this.dataProvider instanceof extended.controls.ViewStack) {
+        this.dataProvider.addEventListener('propertyChange', this.#followPage, this);
+        this.addEventListener('change', this.#switchPage, this);
+      }
+    }
+    detachProvider() {
+      if (this.dataProvider instanceof extended.controls.ViewStack) {
+        this.dataProvider.removeEventListener('propertyChange', this.#followPage, this);
+        this.removeEventListener('change', this.#switchPage, this);
+      }
+      super.detachProvider();
+    }
+    rowsChanged(event, previousRow) {
+      // A stack already accounts for inserted and removed pages. Shifting its index again
+      // would select a neighboring tab even though the same page is still visible.
+      if (this.dataProvider instanceof extended.controls.ViewStack)
+        this.selectedIndex = this.dataProvider.selectedIndex;
+      else super.rowsChanged(event, previousRow);
     }
   }
   const ProgressBar = progressClass(Component, game);
@@ -2689,9 +2735,19 @@ export function createLegacyEui({
     endMount() {
       if (--mounting === 0) flushLayout();
     },
-    viewportOwner(child) {
+    prepareReparent(child) {
       const parent = child?.parent;
-      return parent instanceof Scroller && parent.viewport === child ? parent : undefined;
+      if (parent instanceof Scroller && parent.viewport === child)
+        return () => {
+          if (child.parent !== parent) child.scrollEnabled = false;
+        };
+      const release = state(parent)?.releasePage;
+      if (release) {
+        const index = parent.getChildIndex(child);
+        return () => {
+          if (child.parent !== parent) release(child, index);
+        };
+      }
     },
     callGame,
     enter,

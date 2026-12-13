@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<e:Skin xmlns:e="http://ns.egret.com/eui" xmlns:g="*" class="StockPanelSkin" states="ready,detail" width="320" height="220">
+<e:Skin xmlns:e="http://ns.egret.com/eui" xmlns:g="*" class="StockPanelSkin" states="ready,detail,expanded" width="320" height="220">
   <e:Rect width="320" height="220" fillColor="0x203146"/>
   <e:Label id="status" x="10" y="4" width="230" height="30" size="22" text="{hostComponent.model.title}" text.detail="{'Dock ' + hostComponent.model.title}"/>
   <g:StockBadge id="badge" x="245" y="6" width="24" height="24" includeIn="detail"><e:Rect width="24" height="24" fillColor="0xe7bc52"/></g:StockBadge>
   <e:List id="inventory" x="10" y="44" width="210" height="96" useVirtualLayout="false" scrollEnabled="true" itemRenderer="StockRow" dataProvider="{hostComponent.items}">
     <e:layout><e:VerticalLayout gap="0"/></e:layout>
   </e:List>
+  <e:TabBar id="tabs" x="10" y="150" width="210" height="28" dataProvider="{pages}">
+    <e:itemRendererSkinName>
+      <e:Skin width="105" height="28" states="up,down,disabled,upAndSelected,downAndSelected,disabledAndSelected">
+        <e:Rect width="100%" height="28" fillColor="0x456c77" fillColor.upAndSelected="0x98702f"/>
+        <e:Label id="tabLabel" text="{data}" size="16" textAlign="center" width="100%" y="4"/>
+      </e:Skin>
+    </e:itemRendererSkinName>
+  </e:TabBar>
+  <e:ViewStack id="pages" x="10" y="185" width="210" height="30">
+    <e:Group name="Stall" includeIn="expanded"><e:Label text="Stall" size="16"/></e:Group>
+    <e:Group name="Cargo"><e:Label text="Cargo" size="16"/></e:Group>
+    <e:Group name="Orders"><e:Label text="Orders" size="16"/></e:Group>
+  </e:ViewStack>
 </e:Skin>

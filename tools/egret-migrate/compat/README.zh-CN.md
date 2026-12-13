@@ -215,7 +215,7 @@ egret.BitmapData.create('base64', pngBase64, data => {
 
 ### 页签、进度条皮肤与位图计分牌
 
-`eui.TabBar` 可使用 `eui.ArrayCollection`，在必选状态下默认选择第一项，以非虚拟的水平行分配页签宽度。每项沿用原来的渲染器和皮肤。ViewStack 联动需另接适配。赋值 `egret.TextField.default_fontFamily` 影响此后构造的文本框及 EUI 标签，已有标签保留原字体。在组件上监听 `eui.UIEvent.MOVE`，`setLayoutBoundsPosition(x,y)` 改变位置时派发一次不冒泡的移动事件，直接写入 x/y 的改动则在宿主时钟合并通知。
+`eui.TabBar` 可使用 `eui.ArrayCollection`，在必选状态下默认选择第一项，以非虚拟的水平行分配页签宽度。每项沿用原来的渲染器和皮肤。使用 ViewStack 作为数据源时以页面名称作为标题。点击页签可切换页面，设置页面栈的 selectedIndex 或 selectedChild 也会更新页签。增删或重排页面时，高亮与当前页面保持一致。其他自定义集合仍需另接适配。赋值 `egret.TextField.default_fontFamily` 影响此后构造的文本框及 EUI 标签，已有标签保留原字体。在组件上监听 `eui.UIEvent.MOVE`，`setLayoutBoundsPosition(x,y)` 改变位置时派发一次不冒泡的移动事件，直接写入 x/y 的改动则在宿主时钟合并通知。
 
 `eui.ProgressBar` 使用皮肤的 `thumb` 和 `labelDisplay`，支持 `minimum`、`maximum`、`snapInterval`、`value`、`direction` 和 `labelFunction`。`slideDuration = 0` 立即更新，正值通过已有游戏时钟过渡。原引擎独立对照中，宽 120 的行把 20、40、20 的页签排成 30、60、30。最大值 80、步长 5 的反向进度条赋值 43 后显示 45，裁出末尾 68 个单位。迁移端已核对相同结果。
 

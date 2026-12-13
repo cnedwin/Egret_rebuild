@@ -4,220 +4,14 @@
 // emitting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` guidance for AI coding agents.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { logicalPath } from '../lib/file-identity.mjs';
 import { compileExml } from './exml.mjs';
 import { planMigratedResources, mergeResourceManifestTexts } from './legacy-assets.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
-import { inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
-
-const SUPPORTED_EGRET_MEMBERS = new Set([
-  'DisplayObject',
-  'DisplayObjectContainer',
-  'Sprite',
-  'Shape',
-  'Bitmap',
-  'BitmapFillMode',
-  'TextField',
-  'BitmapText',
-  'BitmapFont',
-  'Texture',
-  'BitmapData',
-  'SpriteSheet',
-  'RenderTexture',
-  'MovieClip',
-  'MovieClipDataFactory',
-  'MovieClipEvent',
-  'Point',
-  'Rectangle',
-  'Matrix',
-  'Event',
-  'EventDispatcher',
-  'TouchEvent',
-  'TextEvent',
-  'FocusEvent',
-  'TimerEvent',
-  'ProgressEvent',
-  'IOErrorEvent',
-  'EventPhase',
-  'Timer',
-  'Tween',
-  'Ease',
-  'Sound',
-  'HttpRequest',
-  'HttpMethod',
-  'HttpResponseType',
-  'URLLoader',
-  'URLRequest',
-  'URLVariables',
-  'URLLoaderDataFormat',
-  'URLRequestMethod',
-  'URLRequestHeader',
-  'WebSocket',
-  'ImageLoader',
-  'ByteArray',
-  'Endian',
-  'ColorMatrixFilter',
-  'BlurFilter',
-  'GlowFilter',
-  'DropShadowFilter',
-  'BitmapFilterQuality',
-  'BlendMode',
-  'GradientType',
-  'CapsStyle',
-  'JointStyle',
-  'HorizontalAlign',
-  'VerticalAlign',
-  'TextFieldType',
-  'TextFieldInputType',
-  'HtmlTextParser',
-  'StageScaleMode',
-  'OrientationMode',
-  'RuntimeType',
-  'Capabilities',
-  'MainContext',
-  'HashObject',
-  'ExternalInterface',
-  'localStorage',
-  'callLater',
-  'setTimeout',
-  'clearTimeout',
-  'setInterval',
-  'clearInterval',
-  'getTimer',
-  'startTick',
-  'stopTick',
-  'ticker',
-  'lifecycle',
-  'registerClass',
-  'getDefinitionByName',
-  'getQualifiedClassName',
-  'getQualifiedSuperclassName',
-  'registerImplementation',
-  'getImplementation',
-  'is',
-  'createMap',
-  'log',
-  'warn',
-  'error'
-]);
-
-const SUPPORTED_EUI_MEMBERS = new Set([
-  'Component',
-  'Skin',
-  'Group',
-  'UILayer',
-  'DataGroup',
-  'List',
-  'TabBar',
-  'ViewStack',
-  'Panel',
-  'Scroller',
-  'ItemRenderer',
-  'Image',
-  'Rect',
-  'Label',
-  'EditableText',
-  'TextInput',
-  'BitmapLabel',
-  'Button',
-  'ToggleButton',
-  'CheckBox',
-  'ToggleSwitch',
-  'RadioButton',
-  'RadioButtonGroup',
-  'Range',
-  'SliderBase',
-  'HSlider',
-  'VSlider',
-  'ScrollBarBase',
-  'HScrollBar',
-  'VScrollBar',
-  'ProgressBar',
-  'ArrayCollection',
-  'BasicLayout',
-  'HorizontalLayout',
-  'VerticalLayout',
-  'TileLayout',
-  'ScrollPolicy',
-  'Direction',
-  'Theme',
-  'Watcher',
-  'Binding',
-  'UIEvent',
-  'ItemTapEvent',
-  'CollectionEvent',
-  'CollectionEventKind',
-  'PropertyEvent',
-  'registerCustomComponent',
-  'registerPrecompiledSkins'
-]);
-
-const SUPPORTED_RES_MEMBERS = new Set([
-  'loadConfig',
-  'loadGroup',
-  'isGroupLoaded',
-  'createGroup',
-  'getGroupByName',
-  'getResourceInfo',
-  'hasRes',
-  'getRes',
-  'getResAsync',
-  'getResByUrl',
-  'destroyRes',
-  'setMaxLoadingThread',
-  'addEventListener',
-  'removeEventListener',
-  'ResourceEvent',
-  'ResourceItem',
-  'profile'
-]);
-
-const SUPPORTED_DB_MEMBERS = new Set(['EgretFactory', 'EventObject']);
-const SUPPORTED_PARTICLE_MEMBERS = new Set(['ParticleSystem', 'GravityParticleSystem']);
-
-const API_SUGGESTIONS = Object.freeze({
-  'egret.Geolocation': {
-    action: 'Replace with standard browser `navigator.geolocation` via a host service adapter.',
-    egret7Equivalent: 'navigator.geolocation'
-  },
-  'egret.DeviceOrientation': {
-    action: 'Replace with standard browser `DeviceOrientationEvent` listener.',
-    egret7Equivalent: "window.addEventListener('deviceorientation', ...)"
-  },
-  'egret.Motion': {
-    action: 'Replace with standard browser `DeviceMotionEvent` listener.',
-    egret7Equivalent: "window.addEventListener('devicemotion', ...)"
-  },
-  'egret.Video': {
-    action: 'Migrate full-screen/inline video playback to `@egret/engine/web/video` (`createBrowserVideo`).',
-    egret7Equivalent: '@egret/engine/web/video'
-  },
-  'egret.Graphics': {
-    action: 'Create an `egret.Sprite` or `egret.Shape` and draw through its `graphics` property.',
-    egret7Equivalent: 'egret.Sprite.graphics'
-  },
-  'egret.Stage': {
-    action: 'Read `this.stage` after `egret.Event.ADDED_TO_STAGE` or use the stage owned by the game.',
-    egret7Equivalent: 'egret.MainContext.instance.stage'
-  },
-  'egret.MovieClipData': {
-    action: 'Load the movie data and atlas, then call `generateMovieClipData(name)` on a MovieClipDataFactory.',
-    egret7Equivalent: 'egret.MovieClipDataFactory'
-  },
-  'egret.SoundChannel': {
-    action: 'Use the playback channel returned by `sound.play()`.',
-    egret7Equivalent: 'egret.Sound.play'
-  },
-  'egret.tween': {
-    action: 'Rewrite classic timeline groups as explicit chains with `egret.Tween.get(target)`.',
-    egret7Equivalent: 'egret.Tween / egret.Ease'
-  },
-  'egret.CustomFilter': {
-    action:
-      'Custom WebGL1 GLSL fragment shaders from Egret 5 cannot run directly on WebGL2/WebGPU; port to `RenderEffect2D` or `SharedMaterial2D`.',
-    egret7Equivalent: 'DisplayObject.renderEffect / createSharedMaterial2D'
-  }
-});
+import { hash, refuse, inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
+import { isClassicType, namespaces, reviewUse } from './compatibility.mjs';
+import { collectSemanticUses } from './semantic-usage.mjs';
 
 function walkDirFiles(owner, subDir) {
   const abs = path.join(owner, subDir);
@@ -242,20 +36,6 @@ function walkDirFiles(owner, subDir) {
 
 // Only direct API values count as runtime support. Classic projects also name these
 // types in declarations, including interfaces with no JavaScript representation.
-const typeNames = new Set([
-  'egret.MovieClipData',
-  'egret.SoundChannel',
-  'egret.Graphics',
-  'egret.IHashObject',
-  'egret.IEventDispatcher',
-  'egret.Stage',
-  'eui.IAssetAdapter',
-  'eui.IThemeAdapter',
-  'RES.PromiseTaskReporter',
-  'dragonBones.ArmatureDisplay',
-  'dragonBones.EgretArmatureDisplay'
-]);
-const namespaces = new Set(['egret', 'eui', 'RES', 'dragonBones', 'particle', 'wx', 'egret3d']);
 const expressionStarts = new Set([
   'return',
   'throw',
@@ -402,7 +182,11 @@ function* namespaceUses(source) {
     if (['.', '?.'].includes(before) && !globals.has(owner)) continue;
     if (peek(right) === '!') right++;
     if (wrapped && peek(right) === 'as' && peek(right + 1) === 'any') right += 2;
-    for (let i = 0; i < wrapped && peek(right) === ')'; i++) right++;
+    let remaining = wrapped;
+    while (remaining && peek(right) === ')') {
+      remaining--;
+      right++;
+    }
     if (peek(right) === '?.' && peek(right + 1) === '[') right++;
     let member;
     if (peek(right) === '[') {
@@ -410,7 +194,7 @@ function* namespaceUses(source) {
     } else if (['.', '?.'].includes(peek(right)) && /^[$_\p{ID_Start}]/u.test(peek(right + 1) ?? '')) {
       member = peek(right + 1);
     } else continue;
-    if (typeDepth && typeNames.has(ns + '.' + member)) continue;
+    if (typeDepth && isClassicType(ns + '.' + member)) continue;
 
     // Advance only once through the file, even when many symbols occur on one line.
     while (offset < start) {
@@ -421,142 +205,73 @@ function* namespaceUses(source) {
         lineStart = offset;
       }
     }
-    yield { ns, member, line, column: start - lineStart + 1 };
-  }
-}
-
-function scanTypeScriptApiGaps(filePath, rawSource) {
-  const gaps = [];
-  const supportedHits = new Set();
-  for (const { ns, member, ...pos } of namespaceUses(rawSource)) {
-    if (member === undefined) {
-      gaps.push({
-        severity: 'adapter-needed',
-        category: 'dynamic-api',
-        symbol: ns + '[*]',
-        file: filePath,
-        ...pos,
-        suggestedAction: 'List the possible keys at this lookup and verify each binding on the target host.',
-        egret7Equivalent: 'checkLegacyBindings from @egret/migrate/coverage'
-      });
-      continue;
-    }
-    const full = ns + '.' + member;
-    if (ns === 'egret') {
-      if (SUPPORTED_EGRET_MEMBERS.has(member)) {
-        if (member === 'ExternalInterface') {
-          gaps.push({
-            severity: 'adapter-needed',
-            category: 'host-bridge',
-            symbol: full,
-            file: filePath,
-            ...pos,
-            suggestedAction:
-              'Supply `externalChannel` to `launchLegacyWeb` if native/host container bridge calls are active.',
-            egret7Equivalent: 'launchLegacyWeb({ externalChannel })'
-          });
-        } else {
-          supportedHits.add(full);
-        }
-      } else {
-        const hint = API_SUGGESTIONS[full];
-        gaps.push({
-          severity: 'unsupported',
-          category: 'api',
-          symbol: full,
-          file: filePath,
-          ...pos,
-          suggestedAction:
-            hint?.action ??
-            `Provide a project binding via \`provideBindings\` or migrate \`${full}\` to its Egret 7 equivalent.`,
-          egret7Equivalent: hint?.egret7Equivalent ?? '@egret/engine'
-        });
+    let next = right + (peek(right) === '[' ? 3 : 2);
+    const use = { ns, member, line, column: start - lineStart + 1 };
+    if (member !== undefined) {
+      if (peek(next) === '!') next++;
+      if (remaining && peek(next) === 'as' && peek(next + 1) === 'any') next += 2;
+      while (remaining && peek(next) === ')') {
+        remaining--;
+        next++;
       }
-    } else if (ns === 'eui') {
-      if (SUPPORTED_EUI_MEMBERS.has(member)) supportedHits.add(full);
-      else
-        gaps.push({
-          severity: 'unsupported',
-          category: 'api',
-          symbol: full,
-          file: filePath,
-          ...pos,
-          suggestedAction: `Register custom EUI component or replace \`${full}\` with supported EUI controls.`,
-          egret7Equivalent: '@egret/migrate eui.*'
-        });
-    } else if (ns === 'RES') {
-      if (SUPPORTED_RES_MEMBERS.has(member)) supportedHits.add(full);
-      else
-        gaps.push({
-          severity: 'unsupported',
-          category: 'api',
-          symbol: full,
-          file: filePath,
-          ...pos,
-          suggestedAction: `Replace custom RES analyzer/config call \`${full}\` with standard \`RES.getResAsync\` / \`RES.loadGroup\`.`,
-          egret7Equivalent: '@egret/engine/resources'
-        });
-    } else if (ns === 'dragonBones') {
-      if (SUPPORTED_DB_MEMBERS.has(member)) supportedHits.add(full);
-      else
-        gaps.push({
-          severity: 'unsupported',
-          category: 'api',
-          symbol: full,
-          file: filePath,
-          ...pos,
-          suggestedAction: `Use \`dragonBones.EgretFactory.factory\` and \`dragonBones.EventObject\` instead of internal \`${full}\`.`,
-          egret7Equivalent: 'dragonBones.EgretFactory / @egret/spine'
-        });
-    } else if (ns === 'particle') {
-      if (SUPPORTED_PARTICLE_MEMBERS.has(member)) supportedHits.add(full);
-      else
-        gaps.push({
-          severity: 'unsupported',
-          category: 'api',
-          symbol: full,
-          file: filePath,
-          ...pos,
-          suggestedAction: `Migrate custom particle subclass \`${full}\` to \`particle.GravityParticleSystem\` or \`createParticleEmitter\`.`,
-          egret7Equivalent: '@egret/engine/particles (createParticleEmitter)'
-        });
-    } else if (ns === 'wx') {
-      gaps.push({
-        severity: 'adapter-needed',
-        category: 'platform-sdk',
-        symbol: full,
-        file: filePath,
-        ...pos,
-        suggestedAction:
-          'Guard `wx.*` calls behind `typeof wx !== "undefined"` and provide a browser fallback for each platform service.',
-        egret7Equivalent: 'Project-specific platform adapter'
-      });
-    } else if (ns === 'egret3d') {
-      gaps.push({
-        severity: 'unsupported',
-        category: 'api-3d',
-        symbol: full,
-        file: filePath,
-        ...pos,
-        suggestedAction: 'Port legacy Egret3D scenes to Egret 7 `@egret/3d` (`play3d` / `World3D` / `Scene3D`).',
-        egret7Equivalent: '@egret/3d (World3D / play3d)'
-      });
+      if (peek(next) === '?.' && peek(next + 1) === '[') next++;
+      if (['.', '?.'].includes(peek(next))) use.suffix = [peek(next + 1)];
+      if (peek(next) === '[') {
+        const child = peek(next + 2) === ']' ? literalKey(peek(next + 1)) : undefined;
+        if (child) use.suffix = [child];
+        else use.dynamicSuffix = true;
+      }
     }
+    yield use;
   }
-  return { gaps, supportedHits: [...supportedHits] };
 }
 
-/** Limit runtime warnings to scripts selected by the project, in execution order. */
-export function reviewSelectedApis(sources, read) {
+// The optional compiler is a development tool, supplied explicitly outside the scanned program.
+// Pin the unmodified npm typescript@5.9.3 lib/typescript.js bytes before loading any executable code.
+const compilerDigest = '3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675';
+function loadTypeScript(filename) {
+  const message = 'Provide --typescript with the original typescript@5.9.3 lib/typescript.js.';
+  let file;
+  try {
+    file = fs.realpathSync.native(path.resolve(filename));
+    if (!fs.statSync(file).isFile() || hash(fs.readFileSync(file)) !== compilerDigest)
+      refuse('MIGRATE_TYPESCRIPT', message);
+    return createRequire(import.meta.url)(file);
+  } catch {
+    refuse('MIGRATE_TYPESCRIPT', message);
+  }
+}
+
+/** Review the supplied scripts in order. The default path remains streaming and compiler-free. */
+export function reviewSelectedApis(sources, read, { typescript, selection } = {}) {
   const issues = [];
   const supported = new Set();
-  for (const item of sources) {
-    const { gaps, supportedHits } = scanTypeScriptApiGaps(item.path, read(item).toString('utf8'));
-    for (const name of supportedHits) supported.add(name);
-    for (const gap of gaps) issues.push(gap);
+  let diagnostics = [];
+  let analysis = { mode: 'lexical' };
+  const visit = use => {
+    const { hit, issue, featureUse } = reviewUse(use, selection);
+    if (featureUse) supported.add(featureUse);
+    if (hit) supported.add(hit);
+    if (issue) issues.push(issue);
+  };
+  if (typescript !== undefined) {
+    const ts = loadTypeScript(typescript);
+    const result = collectSemanticUses(
+      ts,
+      sources.map(item => ({ path: item.path, text: read(item).toString('utf8') }))
+    );
+    analysis = { mode: 'semantic', version: ts.version, sha256: compilerDigest };
+    diagnostics = result.diagnostics;
+    result.uses.forEach(visit);
+  } else {
+    for (const item of sources) {
+      for (const use of namespaceUses(read(item).toString('utf8'))) visit({ ...use, file: item.path });
+    }
   }
   return {
-    status: issues.length ? 'review-required' : 'no-known-gaps',
+    status: issues.length || diagnostics.length ? 'review-required' : 'no-known-gaps',
+    analysis,
+    diagnostics,
     supportedApisUsed: [...supported].sort(),
     unsupported: issues.filter(item => item.severity === 'unsupported').length,
     adapterNeeded: issues.filter(item => item.severity === 'adapter-needed').length,
@@ -569,11 +284,14 @@ export function reviewSelectedApis(sources, read) {
 function checkAdmission(owner, options) {
   try {
     const selected = inspectLegacyProject(owner, options);
-    return selected.conversion ?? { status: 'eligible', reasons: [] };
+    return {
+      selection: selected.sources ? selected : undefined,
+      admission: selected.conversion ?? { status: 'eligible', reasons: [] }
+    };
   } catch (error) {
     if (!error.code?.startsWith('MIGRATE_')) throw error;
     const { code, message, details } = error;
-    return { status: 'review-required', reasons: [code], diagnostics: [{ code, message, details }] };
+    return { admission: { status: 'review-required', reasons: [code], diagnostics: [{ code, message, details }] } };
   }
 }
 
@@ -585,8 +303,6 @@ export function generateGapReport(folder, options = {}) {
   const projectIssues = [];
   const exmlIssues = [];
   const assetIssues = [];
-  const apiIssues = [];
-  const supportedApis = new Set();
   const recommendedFlags = [];
   const discoveredBones = [];
 
@@ -624,12 +340,14 @@ export function generateGapReport(folder, options = {}) {
     recommendedFlags.push('--max-sources', String(Math.min(4095, tsFiles.length + 64)));
   }
 
-  for (const tsFile of tsFiles) {
-    const raw = read(tsFile).bytes.toString('utf8');
-    const { gaps, supportedHits } = scanTypeScriptApiGaps(tsFile, raw);
-    for (const h of supportedHits) supportedApis.add(h);
-    for (const gap of gaps) apiIssues.push(gap);
-  }
+  const { selection, admission } = checkAdmission(owner, options);
+  const apiReview = reviewSelectedApis(
+    tsFiles.map(path => ({ path })),
+    item => read(item.path).bytes,
+    { typescript: options.typescript, selection }
+  );
+  const apiIssues = apiReview.issues;
+  projectIssues.push(...apiReview.diagnostics);
 
   const resourceFiles = walkDirFiles(owner, 'resource');
   const exmlFiles = resourceFiles.filter(f => f.endsWith('.exml'));
@@ -760,7 +478,6 @@ export function generateGapReport(folder, options = {}) {
     }
   }
 
-  const admission = checkAdmission(owner, options);
   const blockingApiCount = apiIssues.filter(i => i.severity === 'unsupported').length;
   const totalBlockers =
     projectIssues.length + exmlIssues.length + assetIssues.length + blockingApiCount + admission.reasons.length;
@@ -769,14 +486,16 @@ export function generateGapReport(folder, options = {}) {
     schemaVersion: 1,
     status: totalBlockers === 0 ? 'ready-to-convert' : 'action-required',
     readyToConvert: totalBlockers === 0,
+    strictSourceReady: totalBlockers === 0 && apiIssues.length === 0,
     admission,
+    analysis: apiReview.analysis,
     summary: {
       engineVersion: properties.engineVersion ?? properties.egret_version ?? null,
       modules: modules.map(m => m?.name).filter(Boolean),
       tsSourceCount: tsFiles.length,
       exmlSkinCount: exmlFiles.length,
       resManifestCount: resManifests.length,
-      supportedApiCount: supportedApis.size,
+      supportedApiCount: apiReview.supportedApisUsed.length,
       projectIssueCount: projectIssues.length,
       exmlIssueCount: exmlIssues.length,
       assetIssueCount: assetIssues.length,
@@ -792,7 +511,7 @@ export function generateGapReport(folder, options = {}) {
       api: apiIssues
     },
     ...(findings.length ? { findings } : {}),
-    supportedApisUsed: [...supportedApis].sort()
+    supportedApisUsed: apiReview.supportedApisUsed
   };
 }
 

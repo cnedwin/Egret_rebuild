@@ -16,7 +16,16 @@ function localJson(owner, key) {
 }
 
 /** Rebuild the edited source beside its previous conversion, retaining the save namespace and pinned SDK. */
-export async function rebuildProject({ source, out, esbuild, transaction, upgrade, replacement }) {
+export async function rebuildProject({
+  source,
+  out,
+  esbuild,
+  transaction,
+  upgrade,
+  replacement,
+  typescript,
+  strictApi
+}) {
   const owner = path.resolve(source);
   const previous = localJson(owner, 'conversion.json');
   if (
@@ -31,6 +40,11 @@ export async function rebuildProject({ source, out, esbuild, transaction, upgrad
   }
   const lobby = isEraserProfile(previous.original.profile);
   const known = previous.rebuildInputs;
+  if (previous.apiReview?.analysis?.mode === 'semantic' && !typescript)
+    refuse(
+      'MIGRATE_TYPESCRIPT',
+      'Repeat --typescript with the original typescript@5.9.3 compiler to preserve semantic review.'
+    );
   const exists = key => fs.readdirSync(owner).includes(key);
   const explicitOrder =
     !lobby &&
@@ -66,6 +80,8 @@ export async function rebuildProject({ source, out, esbuild, transaction, upgrad
     projectId: previous.projectId,
     esbuild,
     transaction: edit,
+    typescript,
+    strictApi: known?.strictApi === true || strictApi === true,
     previousInputs: previous.original.inputs,
     ...(savedUpgrade ? { upgrade: savedUpgrade } : {}),
     ...(lobby

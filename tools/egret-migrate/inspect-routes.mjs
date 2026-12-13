@@ -50,13 +50,17 @@ export function inspectRoutes(source, config = {}, options = {}) {
     : inspectLegacyProject(source, config);
   const web = webRoute(report);
   if (report.sources) {
-    web.apiReview = reviewSelectedApis(report.sources, item => {
-      const file = readProjectFile(source, item.path);
-      if (file.identity.sha256 !== item.sha256)
-        refuse('MIGRATE_INPUT_CHANGED', 'A selected source changed during API review.', { path: item.path });
-      return file.bytes;
-    });
-    if (web.apiReview.issues.length) web.nextAction = 'review-selected-apis-before-conversion';
+    web.apiReview = reviewSelectedApis(
+      report.sources,
+      item => {
+        const file = readProjectFile(source, item.path);
+        if (file.identity.sha256 !== item.sha256)
+          refuse('MIGRATE_INPUT_CHANGED', 'A selected source changed during API review.', { path: item.path });
+        return file.bytes;
+      },
+      { typescript: config.typescript, selection: report }
+    );
+    if (web.apiReview.status === 'review-required') web.nextAction = 'review-selected-apis-before-conversion';
   }
   const android = inspectOriginalRoute(source, report, options);
   let sources = report.inventory?.scripts.sourceOrder ?? report.sources?.map(s => s.path) ?? [];

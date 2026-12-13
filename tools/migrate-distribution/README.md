@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-`egret-migrate` is the unified command-line tool, AI coding-agent skill (`SKILL.md` / `SKILL.zh-CN.md`), and runtime compatibility toolkit for migrating supported classic Egret 5 games to **Egret Engine 7.0** while preserving gameplay, EUI skins, skeletal animations, saves, and multiplayer protocols.
+`egret-migrate` is the unified command-line tool, AI coding-agent skill (`SKILL.md` / `SKILL.zh-CN.md`), and runtime compatibility toolkit for migrating supported classic Egret 5 games to **Egret Engine 7** while preserving gameplay, EUI skins, skeletal animations, saves, and multiplayer protocols.
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
@@ -25,6 +25,10 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
 Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `convert`, `rebuild`, `compile-classic`, `compile-theme`, `verify`, and `preview` end to end.
+
+## Reviewing a 7.2.4 migration
+
+Check `egret-migrate --help` for these development options added after 1.0.4. Use `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` to look up a binding and its requirements. Replace the version and symbol with those of your game. For alias-aware analysis, pass `--typescript <trusted typescript@5.9.3 lib/typescript.js>` to gap-report, inspect and convert. Repeat the flag on rebuild and upgrade. The compiler is supplied separately. With `--strict-api`, resolve diagnostics and missing features before compiling. Test the actual 7.2.4 bundle, including text input, tab clicks and page changes.
 
 ## Core CLI commands
 

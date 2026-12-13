@@ -92,7 +92,16 @@ export function buildUpgradeProfile(options = {}) {
   return profile;
 }
 
-export async function upgradeConvertedProject({ source, out, esbuild, engine, engineVersion, ...flags }) {
+export async function upgradeConvertedProject({
+  source,
+  out,
+  esbuild,
+  engine,
+  engineVersion,
+  typescript,
+  strictApi,
+  ...flags
+}) {
   if (engineVersion !== undefined && !engine) refuse('MIGRATE_ARGUMENTS', 'Supply --engine with --engine-version.');
   if (engine !== undefined && !engine) refuse('MIGRATE_ARGUMENTS', 'Choose a browser bundle with --engine.');
   let replacement;
@@ -117,6 +126,8 @@ export async function upgradeConvertedProject({ source, out, esbuild, engine, en
     out: path.resolve(out),
     esbuild,
     replacement,
+    typescript,
+    strictApi,
     upgrade
   });
   return {
