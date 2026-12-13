@@ -2214,6 +2214,69 @@ input[type="range"] {
   border-color: var(--cyan-primary);
 }
 
+.mobile-export {
+  display:grid;
+  gap:12px;
+  padding:15px 16px;
+  background:var(--bg-subtle-card);
+  border:1px solid var(--border-bright);
+  border-radius:var(--radius-md);
+}
+.mobile-row,.mobile-platforms,.mobile-actions,.mobile-result,.mobile-prereq {
+ display:flex;
+ gap:8px;
+ align-items:center;
+ flex-wrap:wrap;
+}
+.mobile-row,.mobile-result,.mobile-prereq{justify-content:space-between}
+.mobile-export strong {font-size:15px}
+.mobile-export button,.mobile-actions select,.publish-more a{
+ min-height:34px;
+ font-size:12.5px;
+ padding:6px 12px;
+}
+.mobile-platforms{
+ gap:2px;
+ background:var(--bg-modal);
+ border:1px solid var(--border-subtle);
+ border-radius:8px;
+ padding:3px;
+}
+.mobile-platforms button,.mobile-export .mobile-link{
+ background:transparent;
+ border:1px solid transparent
+}
+.mobile-platforms button[aria-pressed=true] {
+ border-color:var(--cyan-primary);
+ background:var(--cyan-glow);
+ color:var(--accent-text)
+}
+.mobile-export .mobile-link,.publish-more a {
+ color:var(--accent-text);
+ padding:3px;
+ text-decoration:underline;
+ text-underline-offset:3px;
+}
+.mobile-platforms button:focus-visible,.mobile-export :focus-visible,.publish-more a:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+.mobile-actions select {background:var(--bg-modal);color:var(--text-main);border:1px solid var(--border-bright);border-radius:6px}
+.mobile-export .mobile-primary:not(:disabled){background:var(--cyan-primary);color:#081b20;font-weight:700}
+.mobile-detail,.publish-more,.mobile-export [role=alert]{
+ font-size:12.5px;
+ color:var(--text-secondary);
+ line-height:1.55;
+ overflow-wrap:anywhere;
+}
+.mobile-detail:empty{display:none}
+.mobile-guide{font-size:12.5px;line-height:1.6;color:var(--text-secondary);overflow-wrap:anywhere}
+.mobile-guide summary{cursor:pointer;color:var(--text-main)}
+.mobile-guide p{margin:8px 0 0}
+.mobile-guide code{display:block;background:var(--bg-modal);padding:9px;border-radius:6px;user-select:all}
+.mobile-prereq,.mobile-result{border-top:1px solid var(--border-subtle);padding-top:8px}
+.mobile-result code,.mobile-prereq details{flex-basis:100%;min-width:0}
+.mobile-prereq summary {cursor:pointer}
+.mobile-export [role=alert]{color:var(--text-main);font-weight:600}
+.publish-more{padding:0 4px}
+.publish-more a{display:inline-flex;align-items:center;padding-inline:8px}
 .publish-cards {
   display: grid;
   grid-template-columns: 1fr;

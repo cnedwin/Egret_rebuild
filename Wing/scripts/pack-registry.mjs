@@ -91,7 +91,7 @@ export async function packSnapshot(source, provenance, output, stage) {
     fromWing(file);
     assert.ok(fs.readFileSync(path.join(stage, file), 'utf8').startsWith('#!/usr/bin/env node\n'), file);
   }
-  folder('server', file => /\.(?:mjs|ts|json)$/.test(file));
+  folder('server', file => /\.(?:mjs|ts|json)$/.test(file) || file === 'mobile/worker.rs');
   folder('public', file => !file.startsWith('brand/source/'));
   // The workbench serves public/ first. Keep only Vite's new assets and legal originals in dist/.
   fromWing('dist/index.html');

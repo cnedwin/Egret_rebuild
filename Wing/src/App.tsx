@@ -4,6 +4,7 @@ import { ModelDesign } from './ModelDesign';
 import { TableEditor } from './TableEditor';
 import { mergeDiscovered, type Draft, type Tables } from './table-model';
 import { GeneLab } from './GeneLab';
+import { MobileExport } from './MobileExport';
 import { WechatTestPanel } from './WechatTestPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
@@ -3530,7 +3531,7 @@ export default function App() {
             className="tb-button"
             data-testid="open-publish-modal"
             onClick={() => setPublishModal(true)}
-            title="微信与抖音小游戏调试、上架信息、玩家数据和导出"
+            title="移动应用打包、小游戏调试、上架信息和导出"
           >
             发布与测试
           </button>
@@ -7561,7 +7562,7 @@ export default function App() {
           <div className="modal-card" style={{ width: 'min(780px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>发布与测试 · {bundle?.project?.title}</h2>
-              <button type="button" onClick={() => setPublishModal(false)}>
+              <button type="button" aria-label="关闭发布与测试" onClick={() => setPublishModal(false)}>
                 ✕
               </button>
             </div>
@@ -7570,51 +7571,30 @@ export default function App() {
               ）和锁定的参数。
             </div>
 
-            <div className="publish-cards">
-              <div className="publish-card">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <strong style={{ fontSize: 14, color: 'var(--accent-text)' }}>
-                    单文件买量试玩广告包 (Playable Ad HTML)
-                  </strong>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    单文件包含当前项目选用的白鹭引擎、配表、关卡布局与 MRAID / 穿山甲 / 优量汇 / AppLovin 商店跳转钩子。
-                  </span>
-                </div>
+            <MobileExport
+              key={'mobile-' + activeId}
+              revision={releaseSaved}
+              project={activeId}
+              desktop={desktopStatus?.isDesktopShell === true}
+            />
+            <div className="mobile-row publish-more">
+              <span>其他导出</span>
+              <div className="mobile-actions">
                 <a
+                  data-testid="btn-export-playable"
                   href={`/api/projects/${encodeURIComponent(activeId)}/export/playable.html`}
                   download={`${activeId}-playable.html`}
-                  style={{ textDecoration: 'none', flexShrink: 0 }}
+                  title="单文件试玩广告，包含游戏、配表、布局和商店跳转"
                 >
-                  <button
-                    type="button"
-                    data-testid="btn-export-playable"
-                    style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
-                  >
-                    导出试玩 HTML
-                  </button>
+                  试玩 HTML
                 </a>
-              </div>
-
-              <div className="publish-card">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <strong style={{ fontSize: 14, color: 'var(--text-main)' }}>白鹭多文件工程源码包</strong>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    包含完整 ES Module 代码、<code>tables.json</code>、<code>layout.json</code>、<code>AGENTS.md</code>{' '}
-                    与官方 <code>llms.txt</code>，方便团队 Git 协作二次开发。
-                  </span>
-                </div>
                 <a
+                  data-testid="btn-export-source"
                   href={`/api/projects/${encodeURIComponent(activeId)}/export/source.zip`}
                   download={`${activeId}-egret7-source.zip`}
-                  style={{ textDecoration: 'none', flexShrink: 0 }}
+                  title="包含模块代码、项目资源、配表、布局和开发指南"
                 >
-                  <button
-                    type="button"
-                    data-testid="btn-export-source"
-                    style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
-                  >
-                    导出源码包 (.zip)
-                  </button>
+                  工程源码 ZIP
                 </a>
               </div>
             </div>

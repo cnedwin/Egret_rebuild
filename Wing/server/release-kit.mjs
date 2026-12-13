@@ -116,6 +116,7 @@ export function readRelease(dir) {
     storeUrl: webUrl(doc.storeUrl),
     privacyContact: line(doc.privacyContact, LIMITS.contact),
     analyticsUrl: secureUrl(doc.analyticsUrl),
+    mobile: { appId: doc.mobile?.appId ?? '', versionCode: doc.mobile?.versionCode ?? 1 },
     wechat: platform(doc.wechat),
     douyin: platform(doc.douyin),
     given: {
@@ -128,7 +129,30 @@ export function readRelease(dir) {
 }
 
 /** The fields of `release.json` the creator fills in the publish panel, which an agent's edit never takes away. */
-const CREATOR_FIELDS = ['storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin'];
+const CREATOR_FIELDS = ['storeUrl', 'privacyContact', 'analyticsUrl', 'wechat', 'douyin', 'mobile'];
+
+// A common subset of Java package names, Apple bundle identifiers and HarmonyOS bundle names.
+const reserved = new Set(
+  'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null'.split(
+    ' '
+  )
+);
+export function validateMobileIdentity({ appId, versionCode }) {
+  if (
+    appId !== '' &&
+    (typeof appId !== 'string' ||
+      appId.length < 7 ||
+      appId.length > 96 ||
+      !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){2,}$/.test(appId) ||
+      appId.split('.').some(key => reserved.has(key)))
+  )
+    throw new Error(
+      '应用标识需要 7 至 96 位，至少三段，每段由小写字母开头，可含数字，请避开 Java 关键字。例如 com.studio.game'
+    );
+  if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2100000000)
+    throw new Error('构建号需要 1 至 2100000000 之间的整数');
+  return { appId, versionCode };
+}
 
 /**
  * Writes what the creator gave in the publish panel into `release.json`, keeping what it does not name. Refuses what
@@ -139,6 +163,7 @@ export function writeRelease(dir, patch = {}) {
   const file = path.join(dir, RELEASE_FILE);
   const doc = readJson(file, {});
   const next = { ...doc };
+  if ('mobile' in patch) next.mobile = validateMobileIdentity({ ...readRelease(dir).mobile, ...patch.mobile });
   if ('version' in patch) {
     const version = line(patch.version, 20);
     if (version && !VERSION.test(version)) throw new Error('版本号要写成 1.0.0 这样的三段数字');

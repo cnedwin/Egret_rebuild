@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: Apache-2.0
+import React, { useEffect, useState } from 'react';
+
+const targets = {
+  android: {
+    label: 'Android',
+    ide: 'Android Studio',
+    loader: 'WebView',
+    formats: { apk: '调试 APK', 'release-apk': '签名 APK', aab: '签名 AAB' }
+  },
+  ios: { label: 'iOS', ide: 'Xcode', loader: 'WKWebView', formats: { simulator: '模拟器 App', ipa: '开发签名 IPA' } },
+  harmonyos: {
+    label: 'HarmonyOS',
+    ide: 'DevEco Studio',
+    loader: 'ArkWeb',
+    formats: { hap: '未签名 HAP', 'signed-hap': '签名 HAP' }
+  }
+};
+type Target = keyof typeof targets;
+type Config = {
+  name: string;
+  appId: string;
+  version: string;
+  versionCode: number;
+  orientation: string;
+  engine: string;
+};
+type Result = {
+  state: string;
+  format: string;
+  target: Target;
+  error?: string;
+  result?: {
+    file: string;
+    out: string;
+    artifactSha256?: string;
+    signature: 'verified' | 'debug' | 'unsigned' | 'simulator';
+  };
+};
+type Check = { busy: boolean; job?: Result; missing: string[]; ready: boolean };
+function edit() {
+  const drawer = document.querySelector<HTMLDetailsElement>('[data-testid="release-drawer"]');
+  if (drawer) {
+    drawer.open = true;
+    drawer.querySelector<HTMLInputElement>('[data-testid="release-app-id"]')?.focus();
+    drawer.scrollIntoView({ block: 'start' });
+  }
+}
+const labels = { verified: '签名验证通过', unsigned: '未签名', debug: '调试签名', simulator: '仅模拟器' };
+
+export function MobileExport({ project, desktop, revision }: { project: string; desktop: boolean; revision: number }) {
+  const [target, setTarget] = useState<Target>('android');
+  const [format, setFormat] = useState('apk');
+  const [config, setConfig] = useState<Config>();
+  const [check, setCheck] = useState<Check>();
+  const [problem, setProblem] = useState('');
+  const [retry, refresh] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [copied, copy] = useState<string>();
+  const entry = targets[target];
+  const cmd =
+    'egret-wing mobile ' +
+    (desktop ? 'build' : 'export') +
+    ' ' +
+    target +
+    ' "." ' +
+    (desktop ? '--format ' + format + ' ' : '') +
+    '--out "../' +
+    target +
+    '-' +
+    (desktop ? format : 'project') +
+    '-' +
+    (config?.versionCode || 1) +
+    '"';
+  const route = '/api/projects/' + encodeURIComponent(project) + '/export/';
+  const task = '/api/desktop/mobile/' + encodeURIComponent(project) + '/' + target + '/' + format;
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    setProblem('');
+    setCheck(undefined);
+    async function read() {
+      try {
+        const meta = await fetch(route + 'mobile', { cache: 'no-store' });
+        const data = await meta.json();
+        if (!active) return;
+        if (!meta.ok) {
+          setConfig(undefined);
+          throw new Error(data.error);
+        }
+        setConfig(data);
+        if (desktop) {
+          const response = await fetch(task, { cache: 'no-store' });
+          const status = await response.json();
+          if (!active) return;
+          if (!response.ok) throw new Error(status.error);
+          setCheck(status);
+          if (status.busy) timer = window.setTimeout(read, 1800);
+        }
+      } catch (err) {
+        if (active) setProblem((err as Error).message);
+      }
+    }
+    void read();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [route, task, retry, desktop, revision]);
+  async function act(kind: 'project' | 'build' | 'show') {
+    setPending(true);
+    setProblem('');
+    try {
+      const res =
+        kind === 'project'
+          ? await fetch(route + target + '.zip')
+          : kind === 'show'
+            ? await fetch('/api/desktop/reveal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ targetPath: check?.job?.result?.out })
+              })
+            : await fetch(task, { method: 'POST', headers: { 'X-Wing-Mobile': 'build' } });
+      if (!res.ok) throw new Error((await res.json()).error || '操作未完成，请重试');
+      if (kind === 'project') {
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(await res.blob());
+        link.href = url;
+        link.download = project + '-' + target + '.zip';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } else if (kind === 'build') refresh(n => n + 1);
+    } catch (err) {
+      setProblem((err as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  const job = check?.job;
+  const result = job?.result;
+  const needsId =
+    config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
+  const missing = [...(needsId ? ['请先填写已注册的应用标识。'] : []), ...(check?.missing || [])];
+  const ready = !!config && check?.ready && !missing.length && !check.busy;
+  return (
+    <section className="mobile-export" data-testid="mobile-export" aria-label="移动应用">
+      <div className="mobile-row">
+        <strong>移动应用</strong>
+        <div className="mobile-platforms" role="group" aria-label="目标平台">
+          {(Object.keys(targets) as Target[]).map(id => (
+            <button
+              type="button"
+              key={id}
+              disabled={pending}
+              aria-pressed={id === target}
+              onClick={() => {
+                setTarget(id);
+                setFormat(Object.keys(targets[id].formats)[0]);
+              }}
+            >
+              {targets[id].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mobile-row">
+        <span className="mobile-detail">
+          {config ? (
+            <>
+              <code>{config.appId}</code> · {config.version} ({config.versionCode}) ·{' '}
+              {config.orientation === 'portrait' ? '竖屏' : '横屏'} · Egret {config.engine}
+            </>
+          ) : problem ? (
+            '应用信息需要修正'
+          ) : (
+            '读取应用信息…'
+          )}
+        </span>
+        <button type="button" className="mobile-link" onClick={edit}>
+          编辑上架信息
+        </button>
+      </div>
+      <div className="mobile-row">
+        <span className="mobile-detail">
+          离线 {entry.loader} · {entry.ide} 工程
+        </span>
+        <div className="mobile-actions">
+          <button type="button" disabled={!config || pending} onClick={() => act('project')}>
+            导出工程
+          </button>
+          {desktop && (
+            <>
+              <select aria-label="构建格式" value={format} disabled={pending} onChange={e => setFormat(e.target.value)}>
+                {Object.entries(entry.formats).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="mobile-primary"
+                disabled={!ready || pending}
+                onClick={() => act('build')}
+              >
+                {check?.busy ? '构建中…' : '本机构建'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <div role="status" className="mobile-detail">
+        {!desktop
+          ? '可在桌面版直接构建和签名，也可解压后用开发工具打开。'
+          : check?.busy
+            ? '正在构建，请留意系统确认窗口。可以关闭面板。'
+            : check && !missing.length
+              ? '工具已找到。构建时会核对产物，签名材料留在本机。'
+              : null}
+        {desktop && !!missing.length && (
+          <div className="mobile-prereq">
+            <span>{missing[0]} 仍可导出工程。</span>
+            <button className="mobile-link" type="button" onClick={() => refresh(n => n + 1)}>
+              重新检测
+            </button>
+            {missing.length > 1 && (
+              <details>
+                <summary>查看其余 {missing.length - 1} 项准备工作</summary>
+                {missing.slice(1).map(m => (
+                  <div key={m}>{m}</div>
+                ))}
+              </details>
+            )}
+          </div>
+        )}
+        {result && (
+          <div className="mobile-result">
+            <span>
+              {targets[job.target].label} · {result.file} · {labels[result.signature]}
+            </span>
+            <button type="button" className="mobile-link" onClick={() => act('show')}>
+              打开输出目录
+            </button>
+            <code title={result.artifactSha256}>{result.out}</code>
+          </div>
+        )}
+      </div>
+      <details className="mobile-guide">
+        <summary>签名准备与命令行</summary>
+        <p>
+          {target === 'android'
+            ? '测试可选调试 APK。发布前在 Android Studio 生成或选用原有密钥库，配置路径、别名和本机密码。商店一般使用 AAB。'
+            : target === 'ios'
+              ? '模拟器不需要证书。安装到 iPhone 前，在 Xcode 选择团队、匹配应用标识和设备描述文件，再设置 APPLE_TEAM_ID。'
+              : '未签名 HAP 仅供检查。先在 DevEco Studio 配置签名，指定 WING_HARMONY_SIGN_DIR 指向本机 .sign 目录。'}{' '}
+          使用新的环境变量后请重启 Wing。
+        </p>
+        <div className="mobile-row">
+          <span>在游戏根目录运行，输出到新目录</span>
+          <button
+            type="button"
+            className="mobile-link"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(cmd);
+                copy(cmd);
+              } catch {
+                setProblem('请选中下方命令手动复制');
+              }
+            }}
+          >
+            {copied === cmd ? '已复制' : '复制命令'}
+          </button>
+        </div>
+        <code>{cmd}</code>
+        <p>
+          离线包使用系统浏览器内核，不请求外部资源。已编写 RSDK 原生入口的项目可用 egret export 或 Wing 的
+          wing_export_project。
+        </p>
+      </details>
+      {(problem || job?.error) && <div role="alert">{problem || job?.error}</div>}
+    </section>
+  );
+}

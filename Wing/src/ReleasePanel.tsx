@@ -8,6 +8,7 @@ type PlatformIds = { appId: string; rewardedAdUnit: string };
 /** A game's release as Wing reads it from its `release.json` (see `server/release-kit.mjs`). */
 export type ReleaseInfo = {
   version: string;
+  mobile: { appId: string; versionCode: number };
   name: Pair;
   summary: Pair;
   description: Pair;
@@ -130,6 +131,7 @@ export function ReleasePanel({
         body: JSON.stringify({
           release: {
             version: draft.version,
+            mobile: draft.mobile,
             name: draft.name,
             summary: draft.summary,
             description: draft.description,
@@ -199,6 +201,29 @@ export function ReleasePanel({
             value={draft.version}
             onChange={text(value => ({ ...draft, version: value }))}
             placeholder="1.0.0"
+          />
+        </Field>
+      </div>
+      <div style={grid}>
+        <Field label="移动应用标识">
+          <input
+            style={inputStyle}
+            value={draft.mobile?.appId ?? ''}
+            onChange={text(appId => ({ ...draft, mobile: { ...draft.mobile, appId } }))}
+            placeholder="com.studio.game"
+            data-testid="release-app-id"
+          />
+        </Field>
+        <Field label="移动构建号">
+          <input
+            type="number"
+            min={1}
+            max={2100000000}
+            step={1}
+            style={inputStyle}
+            value={draft.mobile?.versionCode ?? 1}
+            onChange={text(value => ({ ...draft, mobile: { ...draft.mobile, versionCode: Number(value) } }))}
+            data-testid="release-build-number"
           />
         </Field>
       </div>
