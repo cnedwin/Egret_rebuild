@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/model-design.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-delivery.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/server/parametric-model.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/ModelDesign.tsx",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/model-design.css",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/src/model-view.ts",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-design.test.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-delivery.test.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/parametric-model.test.mjs",
+      "originRole": "First-party Wing 3D model creation, review, delivery and regression tests. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

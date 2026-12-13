@@ -165,14 +165,14 @@ function modelsRow(status) {
       ...row,
       state: 'ok',
       value: 'AI 在代码里建模',
-      effect: 'AI 用 Wing 的建模工具在代码里搭出低多边形的人物和建筑，不花服务点数'
+      effect: 'AI 用 Wing 建模工具制作角色与建筑，可使用截面曲线、材质和贴图，可在导播台精修，不消耗外部建模服务点数'
     };
   }
   return {
     ...row,
     state: 'missing',
     value: '没有 3D 服务',
-    effect: '3D 游戏里的人物和建筑由 AI 在代码里用几何体搭成低多边形模型（2D 游戏不受影响）'
+    effect: '3D 游戏可直接用代码制作曲面和其他几何体。可在美术面板用主模型制作静态 GLB，或选外部服务'
   };
 }
 

@@ -270,10 +270,10 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);
   await page.getByText('3D 游戏用 3D 模型，没有 2D 序列帧和骨骼').waitFor();
-  // No 3D model service is set up: the window says the models will be stand-ins until one is.
+  // A code model can carry the game on its own without a 3D service.
   await page
     .getByTestId('spark-model-service')
-    .getByText(/几何体拼成的替身/)
+    .getByText(/直接用代码建模/)
     .waitFor();
   await page.getByTestId('spark-choice-dimension-2d').click();
   assert.equal(await page.getByTestId('spark-model-service').count(), 0);
@@ -382,6 +382,17 @@ test("AI Center's studio settings show each agent's model and effort, phase by p
   // Planning thinks hardest, building hard, fixing less, unless AI Center sets otherwise.
   assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'xhigh');
   assert.equal(await settings.getByTestId('studio-effort-codex-build').inputValue(), 'high');
+  assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'medium');
+  assert.match(await settings.getByTestId('codex-effort-help').textContent(), /会覆盖 Codex/);
+  await settings.getByTestId('codex-align-effort').click();
+  for (const phase of ['fix', 'review']) {
+    assert.equal(await settings.getByTestId('studio-effort-codex-' + phase).inputValue(), 'high');
+    assert.equal(
+      await settings.getByTestId('studio-model-codex-' + phase).inputValue(),
+      await settings.getByTestId('studio-model-codex-build').inputValue()
+    );
+  }
+  assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'xhigh');
   assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'medium');
   const unreadable = await settings.evaluate(block =>
     [...block.querySelectorAll('select')]

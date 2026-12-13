@@ -477,10 +477,15 @@ export function endAgentProcess(child) {
   if (!child?.pid) return;
   if (process.platform === 'win32') {
     try {
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on(
-        'error',
-        () => {}
-      );
+      // The turn may have a restricted PATH. Keep tree cleanup independent of agent discovery.
+      const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+      execFile(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 2500 }, error => {
+        if (error && child.exitCode === null && child.signalCode === null) {
+          try {
+            child.kill();
+          } catch {}
+        }
+      });
       return;
     } catch {}
   }

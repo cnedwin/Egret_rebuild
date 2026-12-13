@@ -9,7 +9,14 @@ import path from 'node:path';
 import test, { after } from 'node:test';
 import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
-import { agentFailure, answerMilestones, describeAgentCommand, readAgentEvent } from '../server/local-agents.mjs';
+import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import {
+  tryRunLocalAgentCli,
+  agentFailure,
+  answerMilestones,
+  describeAgentCommand,
+  readAgentEvent
+} from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
@@ -295,6 +302,157 @@ for (const [id, mode] of [
   });
 }
 
+test('leaving a model preview cancels a pending or running local turn', async t => {
+  const agent = fakeAgent(t, 'codex-pending');
+  const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
+  const turn = new AbortController();
+  const run = () =>
+    tryRunLocalAgentCli(agent.bin, 'codex', 'draft', dir, {
+      textOnly: true,
+      signal: turn.signal,
+      onActivity: () => turn.abort()
+    });
+  assert.equal((await run()).stopped, true);
+  assert.equal((await run()).stopped, true);
+  assert.equal(agent.calls().length, 1);
+  // The preview can release its working directory as soon as cancellation completes, even with PATH empty.
+  fs.rmdirSync(dir);
+});
+
+test('cancelling from the last event wins even if the local agent omitted its final newline', async t => {
+  const agent = fakeAgent(t, 'codex-unterminated');
+  const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
+  const turn = new AbortController();
+  const answer = await tryRunLocalAgentCli(agent.bin, 'codex', 'draft', dir, {
+    textOnly: true,
+    signal: turn.signal,
+    onActivity: () => turn.abort()
+  });
+  assert.equal(turn.signal.aborted, true);
+  assert.equal(answer.stopped, true);
+  assert.equal(answer.ok, false);
+});
+
+test('model refinement hands a single Wing view sheet to a fresh read-only Codex turn', async t => {
+  const agent = fakeAgent(t, 'codex-events');
+  const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
+  const file = path.join(dir, 'model-views.png');
+  const png = encodeRgbaToPng(1000, 720, Buffer.alloc(1000 * 720 * 4, 255));
+  fs.writeFileSync(file, png);
+  const result = await tryRunLocalAgentCli(agent.bin, 'codex', 'refine the rim', dir, {
+    textOnly: true,
+    modelSheet: true
+  });
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.pictures, []);
+  assert.equal(agent.calls().length, 1);
+  const { args, pictures, cwd, specification } = agent.given();
+  assert.deepEqual(pictures, [{ file, bytes: png.length }]);
+  assert.equal(specification, 'refine the rim');
+  assert.ok(samePhysicalPath(cwd, dir));
+  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  assert.equal(path.dirname(args[args.indexOf('--output-last-message') + 1]), dir);
+  for (const option of [
+    '--ephemeral',
+    '--ignore-user-config',
+    '--ignore-rules',
+    'mcp_servers={}',
+    'web_search="disabled"'
+  ])
+    assert.ok(args.includes(option), option);
+  for (const feature of [
+    'shell_tool',
+    'unified_exec',
+    'apps',
+    'plugins',
+    'hooks',
+    'image_generation',
+    'multi_agent',
+    'computer_use',
+    'browser_use',
+    'view_image',
+    'skill_mcp_dependency_install'
+  ])
+    assert.equal(args[args.indexOf(feature) - 1], '--disable', feature);
+  assert.equal(args.at(-1), '-');
+});
+
+test('a model view is never an arbitrary image, a project, a prior session or a different agent', async t => {
+  const agent = fakeAgent(t, 'plain');
+  const dir = fs.realpathSync.native(tempDir(t, 'model-design'));
+  const other = fs.realpathSync.native(tempDir(t, 'ordinary'));
+  const file = path.join(dir, 'model-views.png');
+  const outside = path.join(other, 'model-views.png');
+  const png = encodeRgbaToPng(1000, 720, Buffer.alloc(1000 * 720 * 4, 255));
+  const refuse = async (cwd = dir, overrides = {}, kind = 'codex') => {
+    const result = await tryRunLocalAgentCli(agent.bin, kind, 'refine', cwd, {
+      textOnly: true,
+      modelSheet: true,
+      ...overrides
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /多视图|纯文本/);
+  };
+  await refuse();
+  fs.writeFileSync(file, png);
+  fs.writeFileSync(outside, png);
+  await refuse(other);
+  await refuse(path.basename(dir));
+  await refuse(dir + path.sep + '.');
+  await refuse(dir, {}, 'claude');
+  await refuse(dir, { resume: 'previous' });
+  await refuse(dir, { write: true });
+  await refuse(dir, { textOnly: false });
+  await refuse(dir, { modelSheet: file });
+  await refuse(dir, { images: [file] });
+  await refuse(dir, { images: [outside] });
+  await refuse(dir, { images: null });
+  await refuse(dir, { modelSheet: false, images: [file] });
+  const extra = path.join(dir, 'extra.png');
+  fs.writeFileSync(extra, png);
+  await refuse();
+  fs.unlinkSync(extra);
+  // A valid header alone cannot admit a compressed stream longer than the advertised dimensions.
+  const overlong = encodeRgbaToPng(1000, 721, Buffer.alloc(1000 * 721 * 4));
+  png.copy(overlong, 0, 0, 33);
+  const bad = Buffer.from(png);
+  bad[42] ^= 1;
+  for (const bytes of [
+    encodeRgbaToPng(1001, 720, Buffer.alloc(1001 * 720 * 4)),
+    encodeRgbaToPng(1000, 719, Buffer.alloc(1000 * 719 * 4)),
+    bad,
+    overlong,
+    png.subarray(0, 33),
+    Buffer.concat([png, Buffer.from([0])]),
+    Buffer.alloc(4 * 1024 * 1024 + 1)
+  ]) {
+    fs.writeFileSync(file, bytes);
+    await refuse();
+  }
+  fs.unlinkSync(file);
+  fs.mkdirSync(file);
+  await refuse();
+  fs.rmdirSync(file);
+  fs.linkSync(outside, file);
+  await refuse();
+  fs.unlinkSync(file);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(outside, file);
+    await refuse();
+    fs.unlinkSync(file);
+  }
+  const linked = fs.realpathSync.native(tempDir(t, 'model-design'));
+  fs.rmdirSync(linked);
+  fs.symlinkSync(other, linked, 'junction');
+  await refuse(linked);
+  fs.unlinkSync(linked);
+  // No refusal reached the executable. Ordinary text-only mode still sends no image.
+  const result = await tryRunLocalAgentCli(agent.bin, 'codex', 'text only', dir, { textOnly: true });
+  assert.ok(result.ok, result.error);
+  assert.equal(agent.calls().length, 1);
+  assert.deepEqual(agent.given().pictures, []);
+});
+
 // What each agent's events read as: plain Chinese, a command described by what it does, and never the command itself.
 for (const [id, name, notes] of [
   ['codex', 'OpenAI Codex CLI', ['开始构思这款游戏', '正在构思玩法与画面', '查阅资料', '先搭建海湾和沙滩场景。']],
@@ -538,7 +696,12 @@ test('a game of the other dimension than the one picked is not shown', async t =
   assert.equal(refused.status, 502);
   assert.equal(refused.code, 'AI_GENERATION_FAILED');
   assert.match(refused.error, /你选择了 3D 游戏，写出来的却是 2D 游戏/);
-  assert.ok(agent.given().specification.includes('3D 游戏：用 wingPlay3d 编写'));
+  const task = agent.given().specification;
+  assert.ok(task.includes('3D 游戏：用 wingPlay3d 编写'));
+  assert.match(task, /In 2D, draw/);
+  assert.match(task, /In 3D, build world objects as .*model3d/);
+  assert.match(task, /Math\.PI/);
+  assert.doesNotMatch(task, /Art: draw every character/);
   assert.deepEqual(wing.projects(), before);
 });
 

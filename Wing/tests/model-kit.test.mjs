@@ -50,6 +50,233 @@ function checked(kind) {
   });
 }
 
+test('parts share a mesh by finish, including the defaults, and inspection retains the drawn finish', async () => {
+  const worn = { roughness: 0.72, metallic: 0.54 };
+  const kind = kit.defineModel('kit-finishes', m => {
+    const collar = m.prism(0.3, 0.2, 0xd6a85e).material('metal', worn);
+    m.copy(collar).material('metal', { metallic: 0.54, roughness: 0.72 });
+    m.copy(collar).material('metal', { roughness: 0.21 });
+    m.copy(collar).material('metal');
+    m.prism(0.3, 0.2, 0xe2b968).material('metal', { roughness: 0.35, metallic: 0.8 });
+    m.copy(collar).held();
+    m.copy(collar).glow();
+    m.copy(collar).material('matte', { roughness: 0.72, metallic: 0.54 });
+    worn.roughness = 1;
+  });
+  const children = kind.object().children;
+  const report = built(kind);
+  assert.equal(children.length, 5, 'matching finishes across presets reuse a mesh');
+  assert.equal(report.meshes, children.length);
+  assert.equal(report.parts[7].material, 'matte', 'the review keeps the authored preset');
+  assert.deepEqual(
+    children.slice(0, 4).map(({ material }) => [material.roughness, material.metallic]),
+    [
+      [0.72, 0.54],
+      [0.21, 0.8],
+      [0.35, 0.8],
+      [0.72, 0.54]
+    ]
+  );
+  assert.equal(children[4].material.shading, 'unlit');
+  assert.equal(children[0].material, kind.object().children[0].material);
+  assert.deepEqual(report.parts[0].surface, { roughness: 0.72, metallic: 0.54 });
+  assert.deepEqual(report.parts[3].surface, { roughness: 0.35, metallic: 0.8 });
+  report.parts[0].surface.roughness = 0;
+  assert.equal(children[0].material.roughness, 0.72);
+  assert.equal(report.parts[5].surface.roughness, 0.72);
+  assert.equal(await kind.paint(sheetPixels()), true);
+  assert.equal(children[0].material.map, kind.painting.texture);
+  assert.equal(children[0].material.roughness, 0.72);
+  assert.equal(children[3].material.map, undefined, 'a held part keeps its own finish');
+  for (const key of ['roughness', 'metallic']) {
+    for (const value of [-0.1, 1.1, NaN, Infinity, '0.3']) {
+      assert.throws(() => new kit.ModelBuilder().ball(1, 0).material('matte', { [key]: value }), new RegExp(key));
+    }
+  }
+});
+
+test('the rim follows setup, leaves other lights alone and stays off at low quality', () => {
+  const scene = new E.Scene3D();
+  const sun = scene.addChild(E.createDirectionalLight3D({ castShadow: true }));
+  const renderer = { shadowsEnabled: true, toneMapping: 'none' };
+  const game = { app: { renderer, quality: 'medium' }, scene, sun };
+  const initial = { ...sun.shadow };
+  const rim = { from: [4, 3, -6], color: 0x8acbff, intensity: 1.2 };
+  kit.worldLook(game, { toneMapping: 'aces', shadowExtent: 8, shadowRadius: 1.5, rim });
+  assert.equal(renderer.toneMapping, 'aces');
+  assert.deepEqual(sun.shadow, { ...initial, extent: 8, radius: 1.5 });
+  assert.equal(scene.numChildren, 2);
+  const edge = scene.children[1];
+  const expected = E.createDirectionalLight3D({ color: rim.color });
+  expected.setPosition(...rim.from).lookAt(0, 0, 0);
+  assert.equal(edge.castShadow, false);
+  assert.equal(edge.intensity, 1.2);
+  assert.deepEqual(edge.color, expected.color);
+  expected.quaternion.forEach((value, i) => close(edge.quaternion[i], value, 'direction of the light'));
+  kit.worldLook(game, { rim: { ...rim, from: [0, 0, 0] }, toneMapping: 'unknown' });
+  assert.equal(renderer.toneMapping, 'aces');
+  assert.equal(scene.children[1], edge);
+  kit.worldLook(game, { rim: { ...rim, intensity: 8, color: 0xffffff }, shadowRadius: 10 });
+  assert.equal(scene.numChildren, 2);
+  assert.equal(edge.intensity, 4);
+  assert.equal(sun.shadow.radius, 3);
+  assert.deepEqual([...edge.color], [1, 1, 1]);
+  scene.removeChild(edge);
+  kit.worldLook(game, { rim });
+  assert.equal(scene.children[1], edge, 'a restart removed the old light, setup restores one');
+  kit.worldLook(game, { rim: false });
+  assert.deepEqual(scene.children, [sun]);
+  kit.worldLook(game, { rim });
+  game.app.quality = 'low';
+  renderer.shadowsEnabled = false;
+  sun.shadow.cascades = 2;
+  kit.worldLook(game, { rim, shadowExtent: 3 });
+  assert.deepEqual(scene.children, [sun]);
+  assert.equal(sun.shadow.extent, 8, 'cascaded coverage belongs to the game');
+  assert.equal(renderer.shadowsEnabled, false);
+});
+
+test('a curved loft runs through its sections, closes its tips and keeps its surface when painted', async () => {
+  const sections = [
+    [0, 0, 0, 0, 0],
+    [0.4, 1, -0.1, 0.5, 0.3],
+    [0, 2, 0, 0, 0]
+  ];
+  const body = kit.defineModel('loft-body', m => m.loft(sections, 0x445566).material('metal').ground().name('shell'));
+  assert.equal(body.triangles, 16 * (2 * 2 * 3 - 2));
+  assert.deepEqual(checked(body).problems, []);
+  const { positions, material } = built(body).parts[0];
+  assert.equal(material, 'metal');
+  assert.ok(volume(positions) > 0);
+  const xs = new Map();
+  for (let i = 0; i < positions.length; i += 3) {
+    const y = positions[i + 1],
+      x = positions[i];
+    if (!xs.has(y)) xs.set(y, []);
+    xs.get(y).push(x);
+  }
+  assert.equal(xs.size, 7);
+  close(Math.max(...xs.get(1)) - Math.min(...xs.get(1)), 1, 'widest section');
+  const middle = row => (Math.max(...row) + Math.min(...row)) / 2;
+  close(middle(xs.get(1)) - middle(xs.get(0)), 0.4, 'curve follows section centres');
+  const atThird = xs.get(Math.fround(1 / 3));
+  assert.ok(middle(atThird) - middle(xs.get(0)) > 0.4 / 3, 'approaches the turn smoothly');
+  const mesh = body.object().children[0];
+  const normals = mesh.geometry.getAttribute('normal').data.slice();
+  assert.deepEqual(built(body).parts[0].normals, normals, 'review keeps the game normals');
+  assert.notEqual(built(body).parts[0].normals.buffer, mesh.geometry.getAttribute('normal').data.buffer);
+  for (let i = 0; i < normals.length; i += 3) close(Math.hypot(...normals.slice(i, i + 3)), 1, 'unit normal');
+  assert.equal(await body.paint(sheetPixels()), true);
+  const uvs = mesh.geometry.getAttribute('uv').data;
+  assert.equal(uvs.length, body.triangles * 6);
+  assert.ok(uvs.every(Number.isFinite));
+  assert.deepEqual(mesh.geometry.getAttribute('normal').data, normals);
+  assert.ok(mesh.material.metallic > 0.5);
+});
+
+test('the smooth side joins at the seam, the caps stay flat and an adjacent part keeps its own normals', () => {
+  const sections = [
+    [0, 0, 0, 1, 1],
+    [0, 2, 0, 1, 1]
+  ];
+  const rim = kit.defineModel('loft-rim', m => {
+    const wall = m.loft(sections, 0x808080, { sides: 8, steps: 1 }).smooth(180).ground();
+    m.copy(wall).move(0, 2, 0).smooth(20);
+  });
+  const geometry = rim.object().children[0].geometry;
+  const pos = geometry.getAttribute('position').data;
+  const normal = geometry.getAttribute('normal').data;
+  for (let i = 0; i < 16 * 9; i += 3) {
+    close(normal[i], pos[i], 'radial X');
+    close(normal[i + 1], 0, 'no cap in side');
+    close(normal[i + 2], pos[i + 2], 'radial Z');
+  }
+  for (let i = 16 * 9; i < 32 * 9; i += 3) close(normal[i + 1], pos[i + 1] === 0 ? -1 : 1, 'cap faces out');
+  for (let i = 32 * 9; i < 48 * 9; i += 9) {
+    assert.deepEqual(normal.slice(i, i + 3), normal.slice(i + 3, i + 6));
+    assert.deepEqual(normal.slice(i, i + 3), normal.slice(i + 6, i + 9));
+  }
+  const flat = kit.defineModel('loft-flat', m =>
+    m.loft(sections, 0, { sides: 8, steps: 1, smooth: false, caps: false })
+  );
+  assert.equal(flat.triangles, 16);
+  assert.equal(built(flat).parts[0].normals, undefined, 'flat parts keep the earlier snapshot format');
+  const faceNormals = flat.object().children[0].geometry.getAttribute('normal').data;
+  for (let i = 0; i < faceNormals.length; i++) close(normal[32 * 9 + i], faceNormals[i], '20° crease stays flat');
+});
+
+test('smoothing is opt-in for older parts and uses the final transformed geometry', () => {
+  const normals = k => k.object().children[0].geometry.getAttribute('normal').data;
+  const shape = m => m.box(2, 2, 2, 0).scale(2, 1, 3).turn(0, 90, 0);
+  const box = kit.defineModel('box-default', shape);
+  const hard = kit.defineModel('box-hard', m => shape(m).smooth());
+  const round = kit.defineModel('box-soft', m => shape(m).smooth(100));
+  const original = normals(box),
+    sharp = normals(hard);
+  for (let i = 0; i < original.length; i++) close(sharp[i], original[i], '90° edge stays hard');
+  const positions = round.object().children[0].geometry.getAttribute('position').data;
+  const softened = normals(round);
+  for (let i = 0; i < softened.length; i++)
+    close(softened[i], Math.sign(positions[i]) / Math.sqrt(3), 'angle weighted corner');
+  const m = new kit.ModelBuilder();
+  assert.throws(() => shape(m).smooth(181), /smooth/);
+  assert.throws(() => shape(m).smooth(NaN), /smooth/);
+});
+
+test('loft counts triangles before building, bounds sampling, and leaves the model budget advisory', () => {
+  const m = new kit.ModelBuilder(),
+    rows = [
+      [0, 0, 0, 1, 1],
+      [0, 1, 0, 1, 1]
+    ];
+  for (const bad of [
+    [],
+    [rows[0]],
+    rows.slice().reverse(),
+    [rows[0], rows[0]],
+    [[0, 0, 0, 1, 0], rows[1]],
+    [
+      [0, 0, 0, 0, 0],
+      [0, 1, 0, 0, 0]
+    ],
+    [
+      [0, 0, 0, 0, 0],
+      [0, 1, 0, 0, 0],
+      [0, 2, 0, 1, 1]
+    ],
+    [[NaN, 0, 0, 1, 1], rows[1]],
+    [[1], rows[1]],
+    Array.from({ length: 33 }, (_, y) => [0, y, 0, 1, 1])
+  ])
+    assert.throws(() => m.loft(bad, 0), /loft/);
+  for (const options of [
+    { steps: 0 },
+    { steps: 9 },
+    { sides: 2 },
+    { sides: 49 },
+    { sides: 4.5 },
+    { budget: 8193 },
+    { budget: 0 },
+    { caps: 'no' },
+    { smooth: 1 }
+  ])
+    assert.throws(() => m.loft(rows, 0, options), /loft/);
+  assert.throws(() => m.loft(rows, 0, { budget: 127 }), /128.*127/);
+  assert.throws(
+    () =>
+      m.loft(
+        Array.from({ length: 32 }, (_, y) => [0, y, 0, 1, 1]),
+        0,
+        { sides: 48, steps: 8 }
+      ),
+    /8192/
+  );
+  assert.equal(m.partsOf().length, 0);
+  const model = kit.defineModel('loft-budget', b => b.loft(rows, 0, { budget: 128 }).ground(), { budget: 127 });
+  assert.equal(model.triangles, 128);
+  assert.ok(checked(model).problems.some(p => p.code === 'OVER_BUDGET'));
+});
+
 test('every part the kit makes is closed, faces out and has the size asked for', () => {
   const m = new kit.ModelBuilder();
   const parts = {
@@ -273,7 +500,8 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
     const { task } = prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
     assert.equal(fs.readFileSync(path.join(dir, MODEL_KIT_FILE), 'utf8'), modelKitSource(), name);
     // Its model is the slot's: exported into a .glb for the slot, it had been frozen and hidden from the check.
-    assert.match(task, /never export it into a\s+`\.glb` in `assets\/` for its slot/, name);
+    assert.match(task, /Do not export it to a\s+`\.glb` for its own slot/, name);
+    assert.match(task, /kit has `loft` and `smooth` before using them/, name);
     const models = await import(pathToFileURL(path.join(dir, 'src', 'models.ts')).href);
     for (const kind of kinds(models)) {
       made.push(kind.kind);
@@ -345,16 +573,18 @@ test("a playtest checks the game's models as it plays and shows them in a sheet"
     path.join(dir, 'src', 'main.ts'),
     [
       "import { wingPlay3d } from '@egret/wing/runtime';",
-      "import { defineModel } from './kit/model3d.ts';",
+      "import { defineModel, worldLook } from './kit/model3d.ts';",
       // A lantern whose light floats above its post, and a heap of stones that is ten meshes.
       "const lantern = defineModel('lantern', m => {",
-      "  const post = m.prism(0.08, 1.2, 0x5b4a3a).ground().name('post');",
+      "  const post = m.loft([[0,0,0,.09,.09],[.02,.5,0,.05,.05],[0,1.2,0,.08,.08]], 0x5b4a3a).ground().name('post');",
+      "  post.material('metal', { roughness: 0.39, metallic: 0.6 });",
       "  m.box(0.3, 0.3, 0.3, 0xffd27a).on(post, { y: 0.4 }).glow().name('light');",
       '});',
       'await wingPlay3d({',
       '  width: 960,',
       '  height: 540,',
       '  setup(game, wing) {',
+      "    worldLook(game, { toneMapping: 'aces', shadowExtent: 8, rim: { from: [4, 3, -6], color: 0x8acbff, intensity: 1.2 } });",
       '    game.ground(20, 0x6b8f4e);',
       "    wing.slot3d('lantern', { fallback: () => lantern.add(game, { x: -2 }) });",
       "    wing.slot3d('stones', {",

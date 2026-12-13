@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The modeling kit Wing gives every 3D game, src/kit/model3d.ts: low-poly models built in code from parts placed
-// against each other, a mesh for each material shared by every thing of a kind. Its source is server/kits/model3d.ts.
+// Wing gives each 3D game src/kit/model3d.ts from server/kits/model3d.ts. It builds faceted or smooth models
+// from parts and shares meshes with the same finish across instances.
 //
 // A game's copy that an earlier Wing wrote is replaced by the kit of this one. A copy the game's agent changed is the
 // game's own and stays: Cloudlight Watch's agent had added two-sided faces and instanced props to its kit, and models
@@ -31,7 +31,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // Kit version 3 as first given: painting from a model sheet, before it kept where the sheet's figures lie.
   'ca1bea58d85d28ceaa165fb1e58a97acb2b012d39593533a6373c251dd996420',
   // Kit version 3 before it kept the painting for Wing to draw the painted figure.
-  'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0'
+  'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0',
+  // Final version 3 with sheet painting, before lofts and smooth normals.
+  '9adbab7db2014460e53b99141e6da3a4f6fe3b1bd8ae6e6f7ad955cf21f19d8b'
 ]);
 
 /** The kit as Wing writes it into a game. */

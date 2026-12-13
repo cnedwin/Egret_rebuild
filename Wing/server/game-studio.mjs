@@ -71,6 +71,11 @@ export const STUDIO_DIR = path.join('.wing', 'studio');
 /** How many times Wing plays the game and sends the agent what it saw, unless AI Center says otherwise. */
 export const STUDIO_REVIEW_ROUNDS = 2;
 
+// A reference in other light units can clip fine detail before the reviewer sees it.
+// World3D shaders3D scales direct light by pi. Three.js r187 uses a normalized diffuse BRDF.
+export const DIRECT_LIGHT_GUIDE =
+  'When matching a Three.js r187 standard material in Egret 7.2.4, try the reference directional light intensity divided by Math.PI as a starting sunIntensity (0 to 16). Compare a neutral matte surface at the same exposure, then check highlights in play. ACES curves differ. Keep native presets, emissive values and other light types in their own units.';
+
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
 
@@ -485,18 +490,48 @@ ${
     ? `- In 3D, the world is models. Give each kind of character, creature and building a \`model3d\` slot in
   \`wing.game.json\`, with a \`prompt\` that describes it fully (shape, materials, colours, the style of
   \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
-  \`fallback\` is your own model, built with Wing's modeling kit, \`src/kit/model3d.ts\` (read the top of the file
-  first): \`defineModel('<kind>', m => { ... })\` makes a low-poly model of named parts, each placed against another
-  (\`.on\`, \`.beside\`, \`.sink\`) and mirrored or repeated rather than put at guessed coordinates, and every thing of
-  the kind shares its meshes; the fallback returns \`kind.add(game, { x, z })\`. Build the world to the style picture:
-  before the first model, look at \`assets/style.png\` and write down its colours, its shapes (proportions, stone and
-  crystal cut in facets with \`m.rock\` and \`m.hull\`, how much detail shows) and how its things take the light
-  (\`.material('metal')\`, \`.material('gem')\`, what glows); set \`game.look\` and the kit's \`worldLook\` from its light.
-  After each playtest Wing checks every model, names the part that floats loose, leaves a crack or hides inside
-  another, and shows you a sheet of the models from four sides and \`5-style.png\`, the style picture beside the game
-  as it played: fix what it names, and the three differences from the style picture that matter most. A figure that
-  moves by itself, a person, an animal or a creature, is the hardest to build from parts, so build each one the
-  player meets (the hero, a boss, a creature that comes back) to a model sheet. With your image tool, draw
+  Deliver a **finished model in code** through \`fallback\`, even with no image tool or external model service.
+  Keep existing artist assets and custom kit extensions when editing. Match the creator's references and
+  \`assets/style.png\` or \`assets/style.svg\`. Set an art direction before modeling: camera distance, focal silhouette
+  and pose, proportions, shape language, main light, contact shadows, palette and material contrast. Set
+  \`game.look\` and \`worldLook\` to support it. Give the most screen space and detail to what the player must read.
+- **Model for the shot and the target device.** Spend triangles where the outline bends, simplify distant repeats
+  and share meshes. Use deliberate facets for a faceted design. For a flowing form, shape cross sections instead
+  of stacking primitives. Read \`src/kit/model3d.ts\`: \`defineModel('<kind>', m => { ... })\` builds named parts,
+  aligned with \`.on\`, \`.beside\`, \`.sink\` and mirrored or repeated. Return \`kind.add(game, { x, z })\` from the fallback.
+  Check that the project's kit has \`loft\` and \`smooth\` before using them. For a customized older kit merge needed
+  changes from \`.wing/studio/kit/model3d.ts\` if present, preserving local edits. Import only the project's kit.
+  Use \`m.loft([[x, y, z, rx, rz], ...], color, { sides: 16, steps: 3 })\` for curves: stack at least two ellipses
+  with increasing Y, vary radii and offset X/Z to bend the profile. Keep intentional creases with \`.smooth(60)\`.
+  For custom surfaces, use Egret's \`createGeometry3D\` from \`@egret/3d\` with consistent triangle winding, unit
+  normals and UVs for textures. Split vertices at hard edges and UV seams. Kit v4 limits prism, taper and
+  lathe to 16 sides and ball detail to 2. For close silhouettes use a finer loft or a custom mesh. SDF meshes
+  default to 8,000 triangles in Egret 7.2.4. Inspect the unsimplified shape with \`triangles: 0\` before choosing
+  a shipping budget. For moving detail use mesh UVs and normal or metallic-roughness maps. The 7.2.4 GLB
+  loader reads clearcoat factors but ignores clearcoatTexture. Preserve local gloss with separate materials
+  or approximate it with a roughness map. Choose matte, \`.material('metal')\` or
+  \`.material('gem')\` by surface. Keep movable parts separate with pivots at their joints and animate anticipation,
+  weight transfer and follow-through. Merge fixed parts by material and check frame rate during normal play.
+- **Set a detail budget by screen size.** The default 3,000 triangles per model is a review hint. For a
+  close subject try \`defineModel('hero', buildHero, { budget: 18000 })\`; keep distant repeats simpler. These
+  are starting points. Check frame rate and draw count on the target before trading away a silhouette.
+  Establish large masses and negative space first. Shape secondary forms with bevels, sockets and overlaps.
+  Reserve fine seams, trim, texture changes and edge highlights for the focus. Leave quiet areas around it.
+- **Light the scene, then check it in motion.** Aim a key light across the form and soften the dark side with
+  sky and ground light. Check contact shadows, readable midtones and depth separation. In kit v4 try
+  \`game.look({ sunFrom: [-6,8,5], sun: 0xffdbac, sky: 0xbad9ff })\`, then
+  \`worldLook(game, { toneMapping: 'aces', exposure: 1, shadowExtent: 8, shadowRadius: 1.5,
+    rim: { from: [4,3,-6], color: 0x8acbff, intensity: 1.2 } })\` in setup. Fit shadow extent to the play area.
+  Reapply \`worldLook\` after a quality change or restart.
+  ${DIRECT_LIGHT_GUIDE}
+  Use \`.material('metal', { roughness: 0.28, metallic: 0.6 })\` selectively. Balance roughness and highlights
+  across adjacent materials. Avoid clipped whites and glow that erases detail. Check low quality without rim.
+- **Review what renders.** Compare the four views in \`6-models.png\` and the style comparison in \`5-style.png\`
+  when available. Fix loose joins, cracks and hidden parts. Compare \`10-composition.png\` (a separate high-quality
+  view) with actual gameplay, motion and phone pictures. Repair the biggest visible differences in the model,
+  camera, light and materials, then check the next pictures. Flag unavailable views. Keep play readable at lower
+  quality too.
+- For prominent figures, use a model sheet when you have an image tool. Draw
   \`assets/<id>-sheet.png\`, the figure as the style picture draws it, three times side by side on a plain, flat, light
   grey background: its front, its left side (facing the picture's left edge) and its back, as tall as each other,
   their soles on one line, standing in one pose with its arms held a little away from its body, nothing it holds, no
@@ -510,21 +545,16 @@ ${
   \`6-models.png\` shows it painted. After each playtest Wing lays the model's silhouette on the sheet's from the three
   sides, in \`7-sheets.png\`, and names the heights where it is wider or narrower than the sheet: move and resize those
   parts until they overlap. A figure the game rigs with bones of its own is painted with \`kind.painting\` (see the
-  top of the kit). Without an image
-  tool, give the figure a stand-in that reads at the game's distance, by its silhouette, colours and pose, and spend
-  the detail on the buildings, props and land; a 3D service the creator sets up makes the finished figure from its
-  views.
-  Your model is the slot's model: never export it into a
-  \`.glb\` in \`assets/\` for its slot. A file in a \`model3d\` slot is for a model made elsewhere, and it freezes yours
-  and hides it from Wing's check: a tower defence had exported every model it built, and its changes and its check
-  then reached none of them. The model stands in until a 3D generation service the
-  creator set up makes the slot's model, which then takes its box and follows its place, turn, size and \`visible\`,
+  top of the kit). Without an image tool, build the full figure to the same standard using the style reference,
+  shaped contours, material and vertex colour variation, authored markings and articulated motion.
+  Keep a code model live and reviewable. Do not export it to a \`.glb\` for its own slot: that hides later edits.
+  If the creator chooses a replacement, its file takes the model's box and follows its place, turn, size and \`visible\`,
   but not the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
   \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
   move by itself. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the thing moves.
   Mark the slot of each figure that moves by itself, a person, an animal or a creature, \`"rig": true\`, and every
-  other model slot \`"rig": false\`: the service rigs a figure's model and gives it the clips idle, walk, attack, hit
-  and die, so describe a figure standing, its arms apart from its body, facing the viewer.
+  other model slot \`"rig": false\`. For optional rigging, describe a figure standing, its arms apart from its body,
+  facing the viewer.
 - Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
   \`city-…\` takes the model of the slot \`city\` until its own slot holds one; declare \`city-capital\`, with a prompt
   of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of
@@ -2669,6 +2699,7 @@ export async function runStudio({
       break;
     }
     playtests.push({ round, ...seen });
+    if (seen.composition?.skipped) report('playtest', `ℹ️ 3D 高画质构图未核验：${seen.composition.skipped}`);
     report('playtest', `🖼️ 第 ${round} 轮试玩截图已交给 AI，正在按截图修改…`, { shots: shownShots(seen) });
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
     const names = agentNames((seen.shots || []).map(shot => shot.file));
@@ -2709,6 +2740,7 @@ export async function runStudio({
     }
     playtests.push({ round: playtests.length + 1, ...seen, checkOnly: true });
     report('playtest', done, { shots: shownShots(seen) });
+    if (seen.composition?.skipped) report('playtest', `ℹ️ 3D 高画质构图未核验：${seen.composition.skipped}`);
     return seen;
   };
   if (playtests.at(-1)?.fixed)

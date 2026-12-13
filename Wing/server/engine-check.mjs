@@ -139,8 +139,11 @@ export function readReport(output) {
  * The problems TypeScript finds in a modular project that concern the engine or Wing, each with its file, line,
  * column, code, message and the source line. `checked` is false when the compiler is missing or did not answer.
  */
-export async function checkProjectEngineUse(dir) {
+export async function checkProjectEngineUse(projectDir) {
   if (!engineCheckAvailable()) return { checked: false, problems: [] };
+  // The compiler reports paths relative to its physical working directory. Pass that same spelling
+  // to -p so declarations reached through a symlink still match the project's own types/ entries.
+  const dir = fs.realpathSync.native(projectDir);
   ensureTsToolingFiles(dir);
   const output = await runTsc(dir);
   if (output === null) return { checked: false, problems: [] };

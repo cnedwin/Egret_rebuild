@@ -6023,6 +6023,21 @@ function createWingController(mode, initialConfig, kit = null) {
     getShownWords,
     getSlotArt,
     getStandIns,
+    // Inspect a shared slot once. A holder still loading or left on its code model cannot certify a replacement.
+    getModelStatus() {
+      const ready = new Set();
+      const pending = new Set();
+      for (const [id, holders] of modelHolders) {
+        const source = slotSource(id, true);
+        if (!source || !isModelUrl(slots[source])) continue;
+        for (const { placeholder, model } of holders) {
+          if (!placeholder || placeholder.removed || placeholder.isDisposed) continue;
+          if (!model || model.removed || model.isDisposed) pending.add(source);
+          else if (model.visible !== false && model.node?.visible !== false) ready.add(source);
+        }
+      }
+      return { ready: [...ready].filter(id => !pending.has(id)), pending: [...pending] };
+    },
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
       for (const [k, v] of Object.entries(patch)) {

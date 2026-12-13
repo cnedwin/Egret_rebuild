@@ -17,7 +17,9 @@ registerHooks({
   }
 });
 const kit = await import(pathToFileURL(path.join(wingDir, 'server', 'kits', 'model3d.ts')).href);
-const { checkModel, colourDistance, modelLines, offStyle, paletteOf } = await import('../server/model-check.mjs');
+const { checkModel, colourDistance, modelLines, offStyle, paletteOf, readStandIns } = await import(
+  '../server/model-check.mjs'
+);
 
 const close = (actual, expected, what, within = 1e-6) =>
   assert.ok(Math.abs(actual - expected) <= within, `${what}: ${actual} is not ${expected}`);
@@ -37,6 +39,82 @@ function built(kind) {
   kind.triangles;
   return globalThis.__wingModelKit.kinds.get(kind.kind);
 }
+
+test('the review keeps smooth normals in model space through rotation and nonuniform scale', async () => {
+  const { Object3D } = await import(engineUrl);
+  const kind = kit.defineModel('look-profile', m => {
+    m.loft(
+      [
+        [0, 0, 0, 0.3, 0.25],
+        [0.1, 0.6, 0, 0.4, 0.3],
+        [0.15, 1, 0, 0, 0]
+      ],
+      0xffaaaa
+    ).name('body');
+    m.box(0.5, 0.1, 0.4, 0x333333).name('base');
+  });
+  const root = new Object3D();
+  const child = kind.object();
+  child
+    .setScale(2, 1, 0.5)
+    .setRotation(0, 0, Math.PI / 2)
+    .setPosition(3, 1, 2);
+  root.addChild(child);
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const page = { __wingController: { getStandIns: () => [{ slotId: 'shape', thing: root, count: 1 }] } };
+  try {
+    globalThis.window = page;
+    const [read] = readStandIns();
+    assert.equal(read.parts[0].normals, undefined, 'large normal buffers stay in the browser');
+    const [body, base] = page.__wingModelSheetData[0].parts;
+    assert.equal(base.normals, undefined, 'flat parts still use the existing face normals');
+    const original = built(kind).parts[0].normals;
+    assert.equal(body.normals.length, original.length);
+    for (let i = 0; i < original.length; i += 3) {
+      const n = [-original[i + 1], original[i] / 2, original[i + 2] * 2];
+      const length = Math.hypot(...n);
+      for (let d = 0; d < 3; d++) close(body.normals[i + d], n[d] / length, 'inverse transpose');
+    }
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'window', before);
+    else delete globalThis.window;
+  }
+});
+
+test('inspection skips an oversized model as a whole and keeps the next complete slot', async () => {
+  const huge = kit.defineModel('look-too-large', m => {
+    m.box(1, 1, 1, 0xffcc33);
+    m.box(1, 1, 1, 0xaa4444);
+  });
+  const small = kit.defineModel('look-just-right', m => {
+    m.box(1, 1, 1, 0xeebb33);
+  });
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const objects = [huge, small].map((kind, i) => ({ slotId: i ? 'small' : 'large', thing: kind.object(), count: 1 }));
+  try {
+    globalThis.window = { __wingController: { getStandIns: () => objects } };
+    const limits = { maxTriangles: small.triangles };
+    assert.equal(readStandIns({ ...limits, quiet: true }), 1);
+    const [model, record] = readStandIns(limits);
+    assert.equal(model.slotId, 'small');
+    assert.equal(model.parts.length, 1);
+    assert.deepEqual(record.omitted, ['large']);
+    assert.match(modelLines({ ...record, models: [checkModel(model)] }).join(' '), /not checked.*large/);
+    const close = checkModel({ ...model, budget: 1 });
+    assert.match(modelLines({ models: [close] }).join(' '), /advisory budget.*silhouette/);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'window', before);
+    else delete globalThis.window;
+  }
+});
+
+test('a failed model or image check reaches the agent', () => {
+  assert.match(modelLines({ error: 'unreadable', models: [] }).join(' '), /inspection unavailable.*unreadable/);
+  assert.match(
+    modelLines({ sheetError: 'no canvas', models: [{ slotId: 'shape', problems: [] }] }).join(' '),
+    /four views unavailable.*no canvas/
+  );
+});
 
 const pointsOf = piece => piece.partsOf().flatMap(part => part.points);
 

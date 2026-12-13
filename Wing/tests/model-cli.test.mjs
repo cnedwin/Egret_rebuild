@@ -22,6 +22,38 @@ import {
   viewsOfSlot
 } from '../server/model-cli.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
+
+test('the model badge, the single slot and the batch agree on automatic routing', async t => {
+  const hub = new MultimodalByokHub();
+  const cfg = { preferredBrain: 'auto', preferred3dProvider: 'auto', preferredCli: 'auto' };
+  hub.loadRawConfig = () => cfg;
+  hub.resolveLocalClis = () => [{ id: 'codex', name: 'local Codex', binaryPath: 'fixture' }];
+  const badge = () => hub.getPublicStatus().omniPlan.tasks.model3d;
+  assert.equal(badge().preview, true);
+  assert.match(badge().detail, /local Codex/);
+  cfg.meshy = { apiKey: 'fixture' };
+  cfg.hunyuan3d = { apiKey: 'fixture' };
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-routing-'));
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  hub.modelService = id => ({ make: async () => id + '-fixture' });
+  for (const [preference, expected] of [
+    ['auto', 'meshy'],
+    ['hunyuan3d', 'hunyuan3d']
+  ]) {
+    cfg.preferred3dProvider = preference;
+    const status = hub.getPublicStatus();
+    assert.equal(status.modelService.id, expected);
+    assert.ok(badge().detail.includes(status.modelService.name));
+    assert.equal(hub.modelFillingProvider(), expected);
+    const made = await hub.generateSlotAsset({ kind: 'model3d', slotId: 'tower', label: 'Tower', projectDir });
+    assert.equal(made.taskId, expected + '-fixture');
+  }
+  cfg.preferred3dProvider = 'agent';
+  assert.equal(hub.modelFillingProvider(), null);
+  assert.equal(badge().preview, true);
+  hub.resolveLocalClis = () => [{ id: 'other', name: 'other' }];
+  assert.equal(badge().badge, '待配置');
+});
 import { modelSlotsLine } from '../server/studio-replies.mjs';
 
 /**

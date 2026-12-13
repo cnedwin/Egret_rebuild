@@ -265,7 +265,7 @@ export function modelSlotsLine(slots = [], service = null) {
           ? `；其中 ${figures} 个是人物或动物，${name} 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作`
           : ''
       }`
-    : `- **3D 模型**：${waiting.length} 个模型槽位现在是代码拼成的替身；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin 后，可以按 AI 写的描述生成模型${
+    : `- **3D 模型**：${waiting.length} 个模型槽位由游戏代码建模，可继续在导播台精修；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin 后，可以按 AI 写的描述生成模型${
         figures ? '，用 Tripo 或 Meshy 时人物和动物还能绑上骨骼、配上动作' : ''
       }`;
 }
