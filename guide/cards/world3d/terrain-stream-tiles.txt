@@ -5,11 +5,11 @@ applies: [world3d, play3d]
 triggers: [createTerrainStream3D, createHeightField3D, createNavMesh3D, heightAt, "trees floating", "objects floating above terrain", "scatter plants on terrain", "terrain tiles", "open world terrain", "streamed terrain", "地形分块", "树悬空", "撒草木", "开放世界地形", "地块加载"]
 local: [tile, cx, cz, size, plantTile, dropTile, groundAt, heightsFor, ground]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/flora.mjs, line: 77, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/land.mjs, line: 69, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 86, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 32, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: 687037ac462c48dbfe00523312125b94072ffea4
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/floraPlan.mjs, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/land.mjs, line: 70, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 109, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 46, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Placing things on streamed terrain tiles: centred fields, per-tile scatter

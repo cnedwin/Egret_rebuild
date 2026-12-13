@@ -76,11 +76,11 @@ export default async function (player) {
 
 ## 开发者的智能体读什么
 
-[`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 为智能体提供四条入口：做第一个 2D 交互、建立 3D 场景、接手已有游戏、排查报错。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：
+[`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 按任务、发布目标和宿主引导新建或修改游戏。选玩法时用 `node tools/egret-guide.mjs --area genre 生活模拟` 限定领域。用 `--area workflow` 查询 Wing、EGS、RSDK、抖音和白鹭 5 迁移。遇到未知迁移诊断码时请核对 Migrate 自身的报告。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：
 
 - [`guide/index.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/index.txt) 列出各个领域，每个领域一行，写明卡片数和它们回答什么问题。`guide/areas/<领域>.txt` 列出一个领域的卡片，每张一行：卡片 id、它适用的引擎用法（`play`、`play3d`、`engine`、`world3d`、`web`），以及它回答什么问题。一个领域就是一个卡片文件夹，所以卡片再多，索引也不会变大；每一层都保持在 150 行和 1,500 个 token 以内。
 - `guide/cards/<area>/<id>.txt` 是一个主题，打印出来不超过 800 个 token：简短的规则、一个最小示例，以及规则所依据的测量结果或总结出它的游戏。
-- `node tools/egret-guide.mjs <问题>` 在预算内（默认 2,500 个 token，用 `--budget` 调整）打印最匹配的两到三张卡片。问题可以是英文或中文的词语、引擎名字、错误码或 devtools 提示 id。`--card <id>` 打印一张卡片，`--list` 打印领域索引，`--list <领域>` 打印一个领域的卡片，`--list all` 打印所有领域。
+- `node tools/egret-guide.mjs <问题>` 在预算内（默认 2,500 个 token，用 `--budget` 调整）打印最匹配的至多三张卡片。问题可以是英文或中文的词语、引擎名字、错误码或 devtools 提示 id。`--card <id>` 打印一张卡片，`--list` 打印领域索引，`--list <领域>` 打印一个领域的卡片，`--list all` 打印所有领域。
 - `node tools/egret-guide.mjs --full --out <文件>` 把索引、各领域和所有卡片写成一个文件，供只接受单个文件的工具使用。它是构建产物，不提交到仓库。
 - `node tools/egret.mjs` 把同一份指南做成给智能体用的一个命令：`guide <问题>`、`card <id>`、`list [<领域> | all]`，以及 `explain <错误码>`：它先打印运行时为这个错误码写的中英文句子，再打印提到这个错误码的卡片。
 - 在游戏里，引擎副本带着这份指南。`tools/vendor-game.mjs` 把命令和卡片写到 `vendor/egret/` 下，由 `vendor/egret.mjs` 启动，所以在游戏目录里工作的智能体运行 `node vendor/egret.mjs guide <问题>`，得到的回答与在本仓库里相同，取自游戏固定的那个引擎提交。每次刷新副本都会整体替换这部分，指南删掉的卡片也随之消失。`--no-agent-kit` 不带指南。
@@ -142,7 +142,7 @@ export default async function (player) {
 | 大小 | 每张卡片打印后不超过 800 个 token，文件不超过 1,000 个 token；索引不超过 150 行和 1,500 个 token |
 | 索引 | 每张卡片在索引中恰好出现一次，`applies` 一致；每个链接都能解析 |
 | 证据 | 每张卡片都有包含仓库、路径、行号、提交和引擎版本的证据；指向本仓库的证据必须指向存在的行 |
-| 检索 | 一组固定的 71 个问题（其中 27 个是中文）都把预期的卡片排在第一；回答不超出预算，并且每次运行结果相同 |
+| 检索 | 固定的中英文问题都把预期卡片排在第一，完整回答符合预算要求，每次运行结果相同 |
 | 采集 | 在测试中临时建立的小仓库上，采集能读出引擎版本、导入、测试、说明和修复，并标出过时的卡片 |
 
 名字检查只读取生成文件或源文件，因此会跟随引擎变化，自己不需要另外的台账。它不比较字节，不属于证据通道。

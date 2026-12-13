@@ -1,0 +1,18 @@
+---
+id: egs-session
+title: Reconnect a player to an EGS room
+applies: [engine, web]
+triggers: ["egs", "egret game server", "egs room", "seat grant", "reconnect to room", "房间断线重连", "登录领票", "房间重连"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: GameServer/README.md, line: 53, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Reconnect a player to an EGS room
+
+With a configured server, the trusted backend authorizes one seat after login. Keep secrets, invitations and admin responses out of the game and logs. Exchange the grant at `POST /v1/session` over HTTPS for a fresh ticket on each secure WebSocket attempt. Local development invitations follow a different flow.
+
+Restore the authoritative seat view before enabling input. Discard callbacks from superseded connections. Keep continuous intent bounded and preserve the identity of commands whose result is still unknown. Never replay a purchase as a new command just because its reply was lost.
+
+Test disconnect while waiting for a reply, reconnect, then resume after suspension. Check one live connection for the seat, no duplicate reward and the same result after recovery. Run the test against the chosen persistence mode. A new in-memory process starts a fresh match.

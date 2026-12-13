@@ -45,8 +45,12 @@ In a page served over HTTP, `import { play } from './egret2d.mjs'` loads the oth
 
 ```text
 node tools/build.mjs
-node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>]
+node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--source-commit <sha>]
 ```
+
+The current packer keeps the full `llms.txt` reference readable offline. Its links open the guides, cards and examples on GitHub at the checkout’s `HEAD`. Links to local changes work online once that revision is published and the files are packed again. For exported sources without Git metadata, supply the original 40-character commit SHA with `--source-commit`. The version label alone cannot identify the source.
+
+The browser ZIP records the guide’s source commit and SHA-256 in `report.json`. The npm bundles and GitHub Packages collection carry the same guide bytes from that ZIP. Older releases retain their original links.
 
 | File | For |
 | --- | --- |

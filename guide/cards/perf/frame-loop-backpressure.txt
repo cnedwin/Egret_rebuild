@@ -5,10 +5,10 @@ applies: [engine, web]
 triggers: [createBrowserFrameLoop, frameLoopSource, frames-skipped, host-backlog, loop-failed, host-failed, host-not-active, FRAME_RENDER_FAILED, WEBGL2_BACKPRESSURE, WEBGPU_BACKPRESSURE, CLOCK_DELTA_LIMIT, "requestAnimationFrame loop", "own loop", "tab hidden", "game jumps after tab switch", "frames skipped", "跳帧", "设备丢失", "上下文丢失", "画面停住", "帧循环"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/error-codes.md, line: 25, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-  - { repo: cnedwin/Egret_rebuild, path: devtools/src/core/hints.ts, line: 90, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 446, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/error-codes.md, line: 26, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/Egret_rebuild, path: devtools/src/core/hints.ts, line: 91, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 416, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Let the engine's frame loop pace drawing
@@ -23,7 +23,7 @@ Use the engine's loops instead of writing one:
 | World3D with its own renderer | `createWorld3DView(engine, scope, { renderer, scene, camera, onUpdate, onError })`, then `startWorld3DLoop(engine, onError)` |
 | 2D shared Host made by hand | `createBrowserFrameLoop` from `@egret/engine/web/loop` |
 
-All three large games use `createWorld3DView` and `startWorld3DLoop`: the Engine clock calls `onUpdate`, then the view draws.
+Use one owner for updates and presentation. If Play already drives a World3D scene, do not start another loop for it.
 
 Rules:
 
@@ -31,7 +31,7 @@ Rules:
 - The loop skips a draw while the Host is busy and splits long gaps into steps the clock takes. Keep both behaviours; do not "catch up" by drawing twice.
 - Pass `onError`. A failed loop stops; show the failure and a reload button, as FPS does, rather than a frozen picture.
 - In devtools, `frames-skipped` (a tenth or more of display frames drew nothing) and `host-backlog` (two or more frames pending) mean the GPU side is behind: draw less per frame, not more often. `host-failed` and `host-not-active` name the Host's own failure or state in `subject`.
-- `WEBGL2_CONTEXT_LOST` and `WEBGPU_DEVICE_LOST` are the browser taking the device. Frames are refused until it returns; do not treat them as game bugs.
+- Handle `WEBGL2_CONTEXT_LOST` and `WEBGPU_DEVICE_LOST` separately. Check the Host recovery contract, report the loss and verify a fresh frame after recovery or restart.
 
 ```js
 import { createBrowserFrameLoop } from '@egret/engine/web/loop';

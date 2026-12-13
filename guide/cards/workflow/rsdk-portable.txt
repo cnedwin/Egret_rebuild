@@ -1,0 +1,18 @@
+---
+id: rsdk-portable
+title: Prepare a portable game for a native RSDK host
+applies: [engine, world3d]
+triggers: ["rsdk", "egret runtime sdk", "openGame host", "portable native", "rsdk ios", "原生打包", "原生宿主", "真机安装"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/native-portable-project.md, line: 11, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Prepare a portable game for a native RSDK host
+
+Choose the actual kit, target and supported rendering profile before selecting an API. Start from the portable game entry in `runtime-sdk/examples/portable-square/game.mjs`. Keep rules independent of the browser. The entry opens against the supplied host, returns the stage and page descriptors and handles input, capture and close.
+
+On suspension cancel active contacts. A stale release cannot begin a new press. On permanent close, cancel outstanding work, release the owned scope and retire the engine. A pause alone does not abort the host signal. Confirm storage and audio capabilities before relying on them.
+
+Build from a clean folder and install the signed artifact on the target. Compare one action before and after suspension, then cold restart and restore a save. Record the kit, game revision and device. Stop the test game after collecting evidence.

@@ -5,11 +5,11 @@ applies: [world3d, play3d]
 triggers: [createCloth3D, createRope3D, Cloth3D, Rope3D, frustumCulled, pinPoint, "cloth collapses", "flag shrinks", "rope sags under", "tarp disappears", "rope vanishes", "cloth on a vehicle", "布料", "绳子消失", "篷布不见了", "经幡缩成一团", "绳子松垮", "吊桥缆绳"]
 local: [lashing, tarp, cable, body, from, to]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/play/effects.mjs, line: 104, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/landmarks.mjs, line: 68, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/landmarks.mjs, line: 252, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 17, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: 687037ac462c48dbfe00523312125b94072ffea4
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/play/effects.mjs, line: 135, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/landmarks.mjs, line: 85, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/landmarks.mjs, line: 310, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 38, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Cloth and rope in 3D: whole edges, slack as a share, culling, one-way pins
@@ -27,13 +27,13 @@ for (let c = 0; c < tarp.columns; c++) tarp.pin(c, 0, body); // follows the truc
 const cable = createRope3D({ start: from, end: to, segments: 40, slack: 0.04, pinStart: true, pinEnd: true });
 
 const mesh = tarp.createMesh(lashing);
-mesh.frustumCulled = false; // its bounds stay where it was made (engine 687037a)
+// Keep normal culling on builds with the moving-bounds fix.
 ```
 
 Rules:
 
 - `right` and `down` span the whole cloth. Passed as the spacing, a tarp and every flag shrank to a knot.
 - `slack` is the share added to the straight length. Passed as a factor (1.02), the bridge cables folded under the deck.
-- At `687037a` a cloth or rope mesh keeps the bounding sphere of where it was made, so once it travels with a vehicle it is frustum-culled and vanishes some tens of metres on. Set `frustumCulled = false` on meshes that move far; ones that only sway in place can keep culling.
+- At `687037a` moving cloth could leave its cached bounds. Engine `79cad81` fixed this. Tea Horse Road removed the workaround. Drive far from the spawn, turn the camera away and back, and check that the tarp and lashings follow the truck with culling enabled.
 - `pin` and `pinPoint` with a body make points follow it; they do not push or drag the body back.
 - Call `update(seconds)` once a frame for each, after the vehicle has moved, and keep the iterations low (6–16): they are paid every frame on the main thread.

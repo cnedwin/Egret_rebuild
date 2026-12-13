@@ -5,11 +5,11 @@ applies: [world3d, play3d]
 triggers: [recent-hitch, createCustomShader3D, "first time stutter", "hitch on first use", "pause when an effect first appears", "shader compile", "link status", "warm up", "prewarm", "prepare before play", "pipelines", "freeze on start", "first combat stutter", "第一次卡顿", "首次卡顿", "卡一下", "着色器编译", "预编译", "预热"]
 local: [warm]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/STATUS.md, line: 54, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a, fix: 34208ef }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/view.mjs, line: 1011, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/view.mjs, line: 253, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: db9772ee104e77b5c34e4c59bbc6f7dde7e90419, fix: f3cbec0 }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 121, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/STATUS.md, line: 64, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/view.mjs, line: 1129, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/view.mjs, line: 378, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 265, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Prepare shader programs during loading, not at first use

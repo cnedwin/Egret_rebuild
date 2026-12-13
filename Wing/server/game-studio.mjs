@@ -335,17 +335,22 @@ const TEMPLATE_FILES = [
   'design.zh-CN.md',
   'plan.json',
   'tables.json',
+  'tuning.json',
+  'wing.game.json',
+  'slots.json',
   'release.json'
 ];
 
 /**
- * How far down the new game's kinds `genres` (Wing's reading of its brief, the likeliest first) the template's own kind
- * comes: its `gameGenre` and the kinds its brief reads as. Infinity when they share none.
+ * Rank a template by the first shared genre. Break ties in favour of a declared or leading genre over an
+ * incidental match in a long brief. An exact template name or brief takes precedence within its skeleton.
  */
-function templateFit(meta, genres) {
-  const own = new Set([meta.gameGenre, ...classifyGenres(meta.brief || '')].filter(Boolean));
-  const at = genres.findIndex(genre => own.has(genre));
-  return at < 0 ? Infinity : at;
+function templateFit(meta, genres, request) {
+  if (request && [meta.id, meta.title, meta.brief].includes(request)) return -1;
+  const inferred = classifyGenres(meta.brief || '');
+  const at = genres.findIndex(genre => genre === meta.gameGenre || inferred.includes(genre));
+  if (at < 0) return Infinity;
+  return at * 2 + (genres[at] === meta.gameGenre || genres[at] === inferred[0] ? 0 : 1);
 }
 
 /**
@@ -354,7 +359,7 @@ function templateFit(meta, genres) {
  * comes first among the new game's `genres` is copied (a platformer reads the platformer of the level skeleton, a
  * puzzle its puzzle); of equal fit, or with no kind in common, the first by id.
  */
-export function copyTemplateExample(dir, name, root = TEMPLATES, genres = []) {
+export function copyTemplateExample(dir, name, root = TEMPLATES, genres = [], brief = '') {
   if (!name) return null;
   let entries = [];
   try {
@@ -362,11 +367,12 @@ export function copyTemplateExample(dir, name, root = TEMPLATES, genres = []) {
   } catch {
     return null;
   }
+  const request = String(brief || '').trim();
   const candidates = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
     const meta = readJson(path.join(root, entry.name, 'wing.project.json'));
-    if (meta?.exampleOf === name) candidates.push({ entry, meta, fit: templateFit(meta, genres) });
+    if (meta?.exampleOf === name) candidates.push({ entry, meta, fit: templateFit(meta, genres, request) });
   }
   // A stable sort keeps the order by id among templates of equal fit (Infinity included, so no subtraction).
   const best = candidates.sort((a, b) => (a.fit === b.fit ? 0 : a.fit < b.fit ? -1 : 1))[0];
@@ -1253,7 +1259,7 @@ export function prepareStudioWorkspace({
   if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
   // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
   const example = started
-    ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, classifyGenres(brief))
+    ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, classifyGenres(brief), brief)
     : null;
   writeModelKit(dir, { mode });
   const task = studioTask({

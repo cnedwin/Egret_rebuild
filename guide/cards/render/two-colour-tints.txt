@@ -5,9 +5,9 @@ applies: [engine, web]
 triggers: [createSharedMaterial2D, sharedMaterial, "hit flash", "flash white", "damage flash", "tint sprite", "colour tint", "frozen look", "burning look", "status colour", "受击闪白", "闪白", "着色", "染色", "冰冻效果", "灼烧效果"]
 local: [TINTS, entry, haunt]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 39, commit: 886c81c1c8c0fa2bbc36736c21429aacd07f79ab, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 383, commit: 886c81c1c8c0fa2bbc36736c21429aacd07f79ab, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 40, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 490, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Hit flashes and status colours from two-colour material tints

@@ -2,13 +2,14 @@
 id: genre-physics-puzzle
 title: A physics or falling-sand puzzle
 applies: [engine, web]
-triggers: ["physics puzzle", "angry birds", "trajectory", "launch", "falling sand", "sand puzzle", "cellular automaton", "物理解谜", "弹道", "落沙", "沙画"]
+triggers: ["光路解谜", "physics puzzle", "angry birds", "trajectory", "launch", "falling sand", "sand puzzle", "cellular automaton", "物理解谜", "弹道", "落沙", "沙画"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/play/trajectory.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/src/sim/sand.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 450bb9eb62fec9d3032b35766817844adc6eba33 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/README.md, line: 11, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/play/trajectory.mjs, line: 71, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/src/sim/sand.mjs, line: 16, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: LubanBridge/test/rules.test.mjs, line: 34, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A physics or falling-sand puzzle
@@ -21,6 +22,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `rope-joints-2d`, `pixel-strips`, `geometry-budget-2d`, `gestures`, `balance-from-runs`.
 
-**Done means.** Every level solvable, proved by a solution played in Node; a reset that restores the level exactly; aiming by drag, keys and gamepad; the frame measured with the most bodies or the most sand moving. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Replay a known solution and one deliberate failure with the same inputs after reset. In Luban Bridge, removing the supports exposes a false win that a working bridge alone would miss.
+
+**Done means.** Every level solvable, proved by a solution played in Node; a reset that restores the level exactly; aiming by drag, keys and gamepad; the frame measured with the most bodies or the most sand moving.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Mechanism City and Sand Scroll.

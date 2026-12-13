@@ -5,10 +5,10 @@ applies: [world3d, play3d, engine, web]
 triggers: ["tactics", "strategy", "grand strategy", "turn based", "hex map", "fog of war", "战棋", "策略", "三国", "回合", "六边形", "战争迷雾"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/sim/rules.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: NineProvinces/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 9d801beb0667dac833a57ae20a09b552e862b275 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/README.md, line: 52, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/sim/rules.mjs, line: 41, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: NineProvinces/README.md, line: 37, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A tactics or strategy game on a board or a map
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `tile-board-camera`, `toon-figure-hooks`, `label-pages`, `camera-page-layer`, `terrain-stream-tiles`, `world3d-draw-cost`.
 
-**Done means.** A whole campaign or scenario played AI against AI without a stuck turn; every unit chosen by keys, a pad and a tap; the arrows following the view; the largest map measured. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Turn the camera, select a unit near the board edge and cancel a move. Compare highlighted tiles, remaining actions and hidden information.
+
+**Done means.** A whole campaign or scenario played AI against AI without a stuck turn; every unit chosen by keys, a pad and a tap; the arrows following the view; the largest map measured.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Starbanner Tactics and Nine Provinces Ablaze.

@@ -337,6 +337,15 @@ test('GD06 every card has its front matter: id, title, applies, triggers and evi
 
 /** Questions an agent asks, and the card that must come first. */
 const QUERIES = [
+  ['白鹭5迁移到7.2.4', 'migrate-web'],
+  ['egret-migrate', 'migrate-web'],
+  ['MIGRATE_ENGINE_FEATURES', 'migrate-web'],
+  ['MIGRATE_RES_UNSUPPORTED', 'migrate-web'],
+  ['Wing 切场景后按钮重复触发', 'wing-scene'],
+  ['EGS 房间断线重连', 'egs-session'],
+  ['RSDK iOS 原生打包', 'rsdk-portable'],
+  ['抖音小游戏分包', 'douyin-export'],
+  ['export from Wing to Douyin', 'douyin-export'],
   ['frames-skipped', 'frame-loop-backpressure'],
   ['WEBGL2_BACKPRESSURE', 'frame-loop-backpressure'],
   ['cpu-bound', 'frame-budget'],
@@ -459,7 +468,7 @@ test('GD08 an answer keeps to its budget and is the same every time', () => {
   for (const [query] of QUERIES) {
     const first = answer(cards, query);
     assert.ok(first.ids.length >= 1 && first.ids.length <= 3, query);
-    assert.ok(estimateTokens(first.text) <= DEFAULT_BUDGET + 60, query + ': ' + estimateTokens(first.text));
+    assert.ok(estimateTokens(first.text) <= DEFAULT_BUDGET, query + ': ' + estimateTokens(first.text));
     assert.deepEqual(answer(cards, query), first, query);
     const tight = answer(cards, query, CARD_BUDGET);
     assert.equal(tight.ids.length, 1, query);
@@ -484,7 +493,8 @@ test('GD09 --card, --list, --full and a question with no match', () => {
   assert.equal(none.code, 1);
   assert.match(none.text, /No card matches/);
   assert.equal(run(['--budget', '10', 'touch'], cards).code, 2);
-  const stale = run(['--card', 'world3d-lights-shadows'], cards).text;
+  const sample = { ...cards[0], stale: 'This control reports a changed rendering limit.' };
+  const stale = run(['--card', sample.id], [sample]).text;
   assert.match(stale, /^STALE: /m);
   assert.equal(run(['--full', '--out', path.join(ROOT, 'llms-full.txt')], cards).code, 2);
 });
@@ -629,4 +639,24 @@ test('GD13 CRLF cards preserve parsed metadata, multiline bodies and validation 
       assert.throws(() => parseCard(lines.join(eol) + eol, 'bad-card'), { message });
     }
   }
+});
+
+test('Workflow boundaries and complete response budgets survive broad or unknown questions', () => {
+  assert.deepEqual(answer(cards, '抖音小游戏分包').ids, ['douyin-export']);
+  for (const code of ['MIGRATE_ENGINE_FEATURES', 'MIGRATE_RES_UNSUPPORTED'])
+    assert.ok(read('tools/egret-migrate/convert.mjs').includes("refuse('" + code + "'"));
+  assert.equal(answer(cards, 'MIGRATE_UNKNOWN_DIAGNOSTIC').ok, false);
+  assert.equal(answer(cards, 'MIGRATE_ENGINE_FEATURES MIGRATE_UNKNOWN_DIAGNOSTIC').ok, false);
+  assert.equal(run(['--area', 'ship', '抖音小游戏分包'], cards).code, 1);
+  assert.equal(run(['--area', 'workflow', 'WeChat mini game'], cards).code, 1);
+  assert.equal(run(['--area', 'genre', 'make a game'], cards).code, 1);
+  assert.equal(answer(cards, 'xyzzy'.repeat(2000), CARD_BUDGET).ok, false);
+  assert.ok(estimateTokens(answer(cards, 'xyzzy'.repeat(2000), CARD_BUDGET).text) <= CARD_BUDGET);
+  const result = answer(cards, 'game is slow on phone', CARD_BUDGET, 'guide', () => 'x'.repeat(4000));
+  assert.equal(result.ids.length, 1);
+  assert.ok(estimateTokens(result.text) <= CARD_BUDGET);
+  assert.equal(run(['--area', 'genre', '做一款生活模拟游戏'], cards).text.split(' ')[1], 'genre-story-sim');
+  assert.equal(run(['--area', 'genre', 'qwertyuiop'], cards).code, 1);
+  assert.equal(run(['--area', '../guide', '灯'], cards).code, 2);
+  assert.equal(run(['--area', 'genre', '--full'], cards).code, 2);
 });

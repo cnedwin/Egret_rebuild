@@ -2,13 +2,13 @@
 id: genre-story-sim
 title: A story and life sim: days, places, people and choices
 applies: [engine, web]
-triggers: ["dating sim", "visual novel", "life sim", "affection", "dress up", "calendar", "branching story", "恋爱", "养成", "换装", "好感度", "剧情分支"]
+triggers: ["dating sim", "visual novel", "life sim", "affection", "dress up", "calendar", "branching story", "生活模拟", "恋爱", "养成", "换装", "好感度", "剧情分支"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: c1570b0878d1be8716d06320206f51a62f9e3f32 }
-  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/src/sim.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: c1570b0878d1be8716d06320206f51a62f9e3f32 }
-  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/src/data/events.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: c1570b0878d1be8716d06320206f51a62f9e3f32 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/README.md, line: 11, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/src/sim.mjs, line: 19, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: LoveElective/src/data/events.mjs, line: 15, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A story and life sim: days, places, people and choices
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `game-screens`, `save-data`, `two-languages`, `label-wrap`, `pause-and-overlays`, `touch-labels`.
 
-**Done means.** Every ending reached by a scripted calendar in Node; no event that can never fire; a save after every action, resumed in a new window; all choices by keys, taps and a screen reader. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Replay one morning from the same save with two different choices. Compare the evening dialogue and tomorrow’s available events. Resume after the day changes and check costs once.
+
+**Done means.** Every ending reached by a scripted calendar in Node; no event that can never fire; a save after every action, resumed in a new window; all choices by keys, taps and a screen reader.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Love Elective.

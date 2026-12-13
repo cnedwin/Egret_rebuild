@@ -5,11 +5,11 @@ applies: [play]
 triggers: [play, "game.rect", "game.circle", "rect colour", "change colour", "recolour", "rect position", "rect offset", "centre", "graphics.clear", "改颜色", "方块变色", "矩形偏了", "以中心定位", PLAY_MADE_EVERY_FRAME, "made every frame", "每帧新建"]
 local: [rect, circle, sprite, graphics]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/view.mjs, line: 65, commit: 3c3a780bdf4e25743c37aa95947eb44c39ace864, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/view.mjs, line: 91, commit: 3c3a780bdf4e25743c37aa95947eb44c39ace864, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/ENGINE-NOTES.md, line: 37, commit: 3c3a780bdf4e25743c37aa95947eb44c39ace864, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 2055, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/view.mjs, line: 461, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/view.mjs, line: 343, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/ENGINE-NOTES.md, line: 57, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 2308, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # play's rect and circle sit on their centre and are drawn once
@@ -37,4 +37,4 @@ Rules:
 - Use them for shapes that only move, fade or scale; tween `x`, `y`, `alpha`, `scaleX`, `rotation` freely.
 - For a shape that changes colour or size (a season's particles, a selection frame, a bar), make one `game.sprite()` and redraw its graphics on change; do not remove and remake it every frame. A text, a shape or a sprite that `update` makes in each of 60 frames running is told as the warning `PLAY_MADE_EVERY_FRAME`, and listed by `node vendor/egret.mjs verify`.
 
-Learnt from Magistrate of Peach Creek (ENGINE-NOTES 5), whose petals turn to leaves and snow with the season, and whose focus frame moves between plots.
+Learnt from Magistrate of Peach Creek (ENGINE-NOTES, weather graphics), whose petals turn to leaves and snow with the season, and whose focus frame moves between plots.

@@ -1,0 +1,16 @@
+---
+id: wing-scene
+title: Own callbacks and delayed assets for one Wing screen
+applies: [engine, web]
+triggers: ["egret wing", "wing scenes", "wing scene", "wing project", "wing", "切场景后按钮重复触发", "场景作用域", "界面切换重复", "切场景"]
+local: [wing]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/docs/ARCHITECTURE.md, line: 422, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Own callbacks and delayed assets for one Wing screen
+
+Read the project's engine selection, template metadata, tuning and scene setup. A screen can be set up again after a language change, restart or transition. Bind a screen's subscriptions and delayed work to `wing.scenes.scope`. Check the captured scope's signal before applying a late result. Keep shared state at game lifetime and avoid wrapping a method again on every visit.
+
+Revisit the same scene twice. Change language while a picture is loading and invoke one action after returning. Expect one response, no overlay from the previous scene and no stale picture. Force a refused save before leaving a reward screen. Keep the player there with a retry path until the write succeeds.

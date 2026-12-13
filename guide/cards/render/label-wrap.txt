@@ -5,11 +5,11 @@ applies: [engine, web]
 triggers: [createLabel, wrap, "word wrap", "line break", maxWidth, "long text", "help text", "text overflows", "换行", "自动换行", "长文字", "文字溢出", "说明文字", wrapPlayWords, chooseParagraphProvider]
 local: [wrap, lineHeight]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/src/screens.mjs, line: 25, commit: b218a4b0746d0108e7a0b0cd5aa8a639d7d1bd4b, pin: 450bb9eb62fec9d3032b35766817844adc6eba33 }
-  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/ENGINE-NOTES.md, line: 43, commit: b218a4b0746d0108e7a0b0cd5aa8a639d7d1bd4b, pin: 450bb9eb62fec9d3032b35766817844adc6eba33 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playWidgets.ts, line: 200, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/paragraph/ParagraphProviderChoice.ts, line: 93, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/src/screens.mjs, line: 29, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SandScroll/ENGINE-NOTES.md, line: 48, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/playWidgets.ts, line: 240, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/paragraph/ParagraphProviderChoice.ts, line: 93, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Wrapping a label to a width

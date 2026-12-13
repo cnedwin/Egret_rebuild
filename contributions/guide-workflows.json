@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/cards/workflow/migrate-web.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/egs-session.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/rsdk-portable.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-scene.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/douyin-export.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/areas/workflow.txt",
+      "originRole": "First-party agent routing and workflow guidance based on the cited Wing, RSDK, EGS and Migrate documentation. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/engine-knowledge.test.mjs",
+      "originRole": "First-party regression tests for the agent workspace and guide budget, AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

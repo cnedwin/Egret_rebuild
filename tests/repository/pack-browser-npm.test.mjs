@@ -8,12 +8,36 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { packBrowserNpm } from '../../tools/pack-browser-npm.mjs';
+import { singleFileGuide } from '../../tools/pack-single-file.mjs';
 import { releaseBaseUrl } from '../../tools/pack-release.mjs';
 import { archiveManifest, checkBrowserRelease } from '../../tools/publish-registry.mjs';
 import { archiveFiles } from '../../tools/verify-release.mjs';
 
 const sha = content => createHash('sha256').update(content).digest('hex');
 const row = (file, content) => ({ file, bytes: Buffer.byteLength(content), sha256: sha(content) });
+
+test('a guide from exported sources requires a full revision and exact local link targets', t => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-guide-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const revision = 'ba'.repeat(20);
+  const entry = path.join(dir, 'llms.txt');
+  fs.writeFileSync(path.join(dir, 'Guide.md'), '# Start\n');
+  fs.writeFileSync(entry, '[Open](Guide.md#start) [Outside](https://example.org/)\n');
+  for (const invalid of [undefined, 'main', revision.slice(0, 7), '../' + revision])
+    assert.throws(() => singleFileGuide(dir, invalid), { code: 'SINGLE_FILE_GUIDE' });
+  const guide = singleFileGuide(dir, revision);
+  assert.equal(guide.sourceCommit, revision);
+  assert.equal(
+    guide.bytes.toString(),
+    '[Open](https://github.com/cnedwin/Egret_rebuild/blob/' +
+      revision +
+      '/Guide.md#start) [Outside](https://example.org/)\n'
+  );
+  for (const invalid of ['guide.md', 'missing.md', '../Guide.md', '%2E%2E/Guide.md', '/Guide.md']) {
+    fs.writeFileSync(entry, '[Open](' + invalid + ')\n');
+    assert.throws(() => singleFileGuide(dir, revision), TypeError);
+  }
+});
 
 test('browser npm packages contain their own scripts and the notices from the verified release ZIP', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'egret browser pack '));
@@ -24,15 +48,35 @@ test('browser npm packages contain their own scripts and the notices from the ve
     fs.mkdirSync(input);
     fs.mkdirSync(release);
     const version = '7.0.2';
-    const sourceCommit = 'ba'.repeat(20);
+    const checkout = fs.existsSync(new URL('../../.git', import.meta.url));
+    const { sourceCommit, bytes: guide } = singleFileGuide(undefined, checkout ? undefined : 'ba'.repeat(20));
+    if (checkout) {
+      const head = spawnSync('git', ['rev-parse', 'HEAD'], {
+        cwd: new URL('../../', import.meta.url),
+        encoding: 'utf8'
+      });
+      assert.equal(sourceCommit, head.stdout.trim());
+      assert.throws(() => singleFileGuide(undefined, '0'.repeat(40)), { code: 'SINGLE_FILE_GUIDE' });
+    }
+    const base = 'https://github.com/cnedwin/Egret_rebuild/blob/' + sourceCommit + '/';
+    const entry = fs.readFileSync(new URL('../../llms.txt', import.meta.url), 'utf8');
+    const links = text => [...text.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]);
+    const expectedLinks = links(entry).map(link => base + link);
+    assert.ok(expectedLinks.length > 0);
+    assert.deepEqual(links(guide.toString()), expectedLinks);
+    assert.ok(guide.includes(base + 'llms.txt'));
+    assert.ok(!guide.includes('/blob/main/'));
+    assert.ok(guide.includes('https://cnedwin.github.io/PortedGamesEgret/'));
     const scripts = ['egret2d.js', 'egret2d.mjs', 'egret3d.js', 'egret3d.mjs'];
     const declarations = ['egret2d.d.ts', 'egret2d.ambient.d.ts', 'egret3d.d.ts', 'egret3d.ambient.d.ts'];
     const extras = ['llms.txt', 'LICENSE', 'NOTICE', 'robust-predicates.LICENSE'];
     const members = Object.fromEntries(scripts.map(s => [s, '/*! Egret engine ' + version + ', ' + s + ' */\n']));
     for (const dts of declarations) members[dts] = '// declarations ' + dts + '\n';
     for (const file of extras) members[file] = 'Original release ' + file + '\n';
+    members['llms.txt'] = guide;
     const report = {
       version,
+      guide: { sourceCommit, ...row('llms.txt', guide) },
       files: Object.fromEntries(scripts.map(s => [s, row(s, members[s])])),
       types: Object.fromEntries(declarations.map(d => [d, row(d, members[d])]))
     };
@@ -158,9 +202,25 @@ test('browser npm packages contain their own scripts and the notices from the ve
       () => packBrowserNpm({ release, out: collectionDir, manifestSha256: digest, target: 'wrong' }),
       /Unknown package target/
     );
-    // A malformed release whose manifest and ZIP match must still agree with the browser packer's report.
-    report.files['egret3d.js'].sha256 = '0'.repeat(64);
+    // Matching ZIP and manifest digests cannot compensate for a guide from a different build.
     const badOut = path.join(root, 'failed');
+    report.guide.sourceCommit = '0'.repeat(40);
+    assert.throws(() => packBrowserNpm({ release, out: badOut, manifestSha256: writeInputs() }), /llms.txt source/);
+    report.guide.sourceCommit = sourceCommit;
+    members['llms.txt'] = Buffer.from(guide);
+    members['llms.txt'][0] ^= 1;
+    assert.throws(() => packBrowserNpm({ release, out: badOut, manifestSha256: writeInputs() }), /llms.txt SHA-256/);
+    assert(!fs.existsSync(badOut));
+
+    // Older authenticated ZIPs have no guide record. Keep their original bytes even if they contain relative links.
+    delete report.guide;
+    members['llms.txt'] = 'Original [documentation](DOCUMENTATION.md)\n';
+    const legacy = path.join(root, 'legacy');
+    const old = packBrowserNpm({ release, out: legacy, manifestSha256: writeInputs(), target: 'github' });
+    const oldFiles = archiveFiles(path.join(legacy, old.packages[0].file));
+    assert.equal(oldFiles.get('package/llms.txt'), sha(members['llms.txt']));
+
+    report.files['egret3d.js'].sha256 = '0'.repeat(64);
     assert.throws(() => packBrowserNpm({ release, out: badOut, manifestSha256: writeInputs() }), /egret3d.js SHA-256/);
     assert(!fs.existsSync(badOut));
   } finally {

@@ -4,7 +4,7 @@
 // devtools hint id or plain words. One file is never handed over whole, because a developer pays for every token an
 // agent reads; a question gets the two or three cards that answer it, within a budget.
 //
-//   node tools/egret-guide.mjs <words | API name | ERROR_CODE | hint-id> [--budget <tokens>]
+//   node tools/egret-guide.mjs <words | API name | ERROR_CODE | hint-id> [--area <area>] [--budget <tokens>]
 //   node tools/egret-guide.mjs --card <id>
 //   node tools/egret-guide.mjs --list [<area> | all]
 //   node tools/egret-guide.mjs --full [--out <file>]
@@ -205,6 +205,48 @@ const HAN = /[㐀-䶿一-鿿豈-﫿]/u;
  * without that, which decides whether further cards are close enough to print.
  */
 export function search(cards, query) {
+  const id = normal(query);
+  const direct = cards.find(c => c.id === id);
+  if (direct) return [{ card: direct, exact: true, score: 1000, overlap: 0 }];
+  // These products share vocabulary but have different hosts and diagnostic catalogs.
+  // Never redirect a Douyin build to WeChat or interpret an unknown migration code as engine advice.
+  const migrate = query.match(/\bMIGRATE_[A-Z0-9_]+\b/gi) ?? [];
+  if (migrate.some(code => !/^MIGRATE_(ENGINE_FEATURES|RES_UNSUPPORTED)$/i.test(code))) return [];
+  const product = [
+    ['ship-wechat-minigame', /微信小游戏|\bwechat\b/i],
+    ['douyin-export', /抖音|字节小游戏|\bdouyin\b/i],
+    ['migrate-web', /\begret[- ]migrate\b|\begret\s*5\b|白鹭\s*5|旧项目迁移|迁移报告|\bMIGRATE_/i],
+    ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
+    ['rsdk-portable', /\brsdk\b|\begret runtime sdk\b|原生打包|原生宿主/i],
+    ['wing-scene', /\bwing\b.*(?:scene|scope|按钮|切场景)|场景作用域|界面切换重复/i]
+  ].find(([, pattern]) => pattern.test(query));
+  if (product) {
+    const card = cards.find(c => c.id === product[0]);
+    return card ? [{ card, score: 1000, overlap: 0, exact: false }] : [];
+  }
+  return rank(cards, query);
+}
+
+/** Explicit game-type selection uses the same ranking in a checkout and in Wing. */
+export function searchGenre(cards, query) {
+  const recipes = cards.filter(card => card.id.startsWith('genre-'));
+  const wanted = normal(query);
+  if (recipes.some(card => card.id === wanted)) return search(recipes, query);
+  const joined = wanted.replace(/ /g, '');
+  const asked = new Set(terms(query));
+  return rank(recipes, query).filter(
+    ({ card, exact }) =>
+      exact ||
+      card.triggers.some(value => {
+        const word = normal(String(value));
+        if (HAN.test(word)) return joined.includes(word.replace(/ /g, ''));
+        const tokens = terms(word);
+        return tokens.length > 0 && tokens.every(term => asked.has(term));
+      })
+  );
+}
+
+function rank(cards, query) {
   const wanted = normal(query);
   const joined = wanted.replace(/ /g, '');
   const queryTerms = [...new Set(terms(query))];
@@ -285,12 +327,16 @@ export function answer(
   command = COMMAND,
   footer = rest => `(${rest} more cards matched less well; ${command} --list shows the areas.)\n`
 ) {
-  const found = search(cards, query);
+  const found =
+    cards.length && cards.every(c => c.id.startsWith('genre-')) ? searchGenre(cards, query) : search(cards, query);
   if (found.length === 0)
     return {
       ok: false,
       ids: [],
-      text: `No card matches "${query}". Cards: ${cards.map(card => card.id).join(', ')}\n`
+      text: ('No card matches "' + query.slice(0, 120) + '". Use ' + command + ' --list to see the areas.\n').slice(
+        0,
+        budget * 4
+      )
     };
   // Further cards are printed while they are close to the best one; an exact match is always close.
   const top = Math.max(...found.map(result => result.overlap));
@@ -300,14 +346,20 @@ export function answer(
     if (chosen.length === MAX_CARDS) break;
     if (chosen.length > 0 && result.overlap < top * 0.4 && !result.exact) break;
     const printed = render(result.card);
-    const cost = estimateTokens(printed);
-    if (chosen.length > 0 && spent + cost > budget) continue;
+    const cost = estimateTokens((chosen.length ? '\n' : '') + printed);
+    if (spent + cost > budget) continue;
     chosen.push({ id: result.card.id, printed });
     spent += cost;
   }
   const rest = found.length - chosen.length;
   const more = rest > 0 ? footer(rest) : '';
-  return { ok: true, ids: chosen.map(item => item.id), text: chosen.map(item => item.printed).join('\n') + more };
+  if (!chosen.length) return { ok: false, ids: [], text: 'No card fits the budget.\n'.slice(0, budget * 4) };
+  const body = chosen.map(item => item.printed).join('\n');
+  return {
+    ok: true,
+    ids: chosen.map(item => item.id),
+    text: estimateTokens(body + more) <= budget ? body + more : body
+  };
 }
 
 /** Every area's list after the index. */
@@ -323,7 +375,7 @@ export function fullText(cards = loadCards(), index = readIndex(), guide = GUIDE
 function usage(command) {
   return [
     'Usage:',
-    `  ${command} <words | API name | ERROR_CODE | hint-id> [--budget <tokens>]`,
+    `  ${command} <words | API name | ERROR_CODE | hint-id> [--area <area>] [--budget <tokens>]`,
     `  ${command} --card <id>`,
     `  ${command} --list [<area> | all]`,
     `  ${command} --full [--out <file>]`,
@@ -345,10 +397,14 @@ export function run(args, cards, options = {}) {
     mode = 'search',
     card,
     area,
+    filter,
     out;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--budget') {
+    if (arg === '--area') {
+      filter = args[++i];
+      if (!filter || !listAreas(guide).includes(filter)) return { code: 2, text: 'Choose a guide area from --list.\n' };
+    } else if (arg === '--budget') {
       budget = Number(args[++i]);
       if (!Number.isInteger(budget) || budget < CARD_BUDGET)
         return { code: 2, text: `--budget takes a whole number of at least ${CARD_BUDGET}.\n` };
@@ -364,6 +420,7 @@ export function run(args, cards, options = {}) {
     else if (arg.startsWith('--')) return { code: 2, text: 'Unknown option ' + arg + '\n' + usage(command) };
     else words.push(arg);
   }
+  if (filter && mode !== 'search') return { code: 2, text: '--area applies to a search only.\n' };
   if (mode === 'list') {
     if (area === undefined) return { code: 0, text: readIndex(guide) };
     if (area === 'all') return { code: 0, text: allAreas(guide) };
@@ -392,7 +449,8 @@ export function run(args, cards, options = {}) {
     };
   }
   if (words.length === 0) return { code: 2, text: usage(command) };
-  const result = answer(cards, words.join(' '), budget, command);
+  const selected = filter ? cards.filter(c => c.file.startsWith('cards/' + filter + '/')) : cards;
+  const result = answer(selected, words.join(' '), budget, command);
   return { code: result.ok ? 0 : 1, text: result.text };
 }
 

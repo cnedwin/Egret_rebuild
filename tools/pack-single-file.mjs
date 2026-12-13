@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...|studio]
+// Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with camera,tilemap,...|studio] [--source-commit <sha>]
 // Writes the engine as one file, and report.json saying what is in each file and how large it is, with llms.txt and the
 // licences beside them:
 //   egret2d.js    for <script src>; everything is on the global `Egret`, so a game is `Egret.play({ ... })`
@@ -10,12 +10,14 @@
 // WebGL2 and the WebGPU host included, so a page needs no import map and no other file. The bundler is not a
 // dependency of the repository: the person packing names an installed copy, as the browser checks name an installed
 // Playwright. Build first.
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fingerprintFile } from './lib/file-identity.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 /** The entries one file holds, in the order their names are taken. */
@@ -229,6 +231,34 @@ export function singleFileTypes(entries, base, from = root) {
   };
 }
 
+/** Keep the complete reference offline. The browser ZIP and all three registry packages share its pinned links. */
+export function singleFileGuide(from = root, sourceCommit) {
+  if (fs.existsSync(path.join(from, '.git'))) {
+    const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], {
+      cwd: from,
+      encoding: 'utf8'
+    }).trim();
+    if (sourceCommit !== undefined && sourceCommit !== head)
+      throw refuse('SINGLE_FILE_GUIDE', 'The guide source commit must match the checkout.');
+    sourceCommit = head;
+  }
+  if (!/^[0-9a-f]{40}$/.test(sourceCommit))
+    throw refuse('SINGLE_FILE_GUIDE', 'Outside a Git checkout, supply --source-commit with the full source SHA.');
+
+  const repo = 'https://github.com/cnedwin/Egret_rebuild/blob/';
+  const base = repo + sourceCommit + '/';
+  fingerprintFile(from, 'llms.txt');
+  const page = fs.readFileSync(path.join(from, 'llms.txt'), 'utf8');
+  const pinned = page.replaceAll(repo + 'main/', base).replace(/\]\(([^)\n]+)\)/g, (link, target) => {
+    if (/^https?:\/\/|^#/.test(target)) return link;
+    // A URL can resolve a misspelling or an escape differently from this filesystem. Check every component.
+    const file = decodeURIComponent(target.split('#', 1)[0]);
+    fingerprintFile(from, file);
+    return '](' + base + target + ')';
+  });
+  return { sourceCommit, bytes: Buffer.from(pinned) };
+}
+
 /** The sizes of a file: as written, and as a server sends it. */
 export function fileSizes(bytes) {
   return {
@@ -260,9 +290,12 @@ export function groupOf(file) {
 async function main(args) {
   const options = {};
   for (let i = 0; i < args.length; i += 2) {
-    if (!['--esbuild', '--out', '--version', '--with'].includes(args[i]) || args[i + 1] === undefined)
+    if (
+      !['--esbuild', '--out', '--version', '--with', '--source-commit'].includes(args[i]) ||
+      args[i + 1] === undefined
+    )
       throw new TypeError(
-        'Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with bitmapfont,text-input]'
+        'Usage: node tools/pack-single-file.mjs --esbuild <installed esbuild module> --out <new directory> [--version <version>] [--with bitmapfont,text-input] [--source-commit <sha>]'
       );
     options[args[i].slice(2)] = args[i + 1];
   }
@@ -336,7 +369,9 @@ async function main(args) {
     }
   };
   const report = { version, bundler: 'esbuild ' + esbuild.version, sets: {}, files: {}, types: {} };
-  const files = [],
+  const guide = singleFileGuide(root, options['source-commit']);
+  report.guide = { sourceCommit: guide.sourceCommit, ...fileSizes(guide.bytes) };
+  const files = [['llms.txt', guide.bytes]],
     made = [];
   for (const [base, entries, what, works] of [
     ['egret2d', [...SINGLE_FILE_ENTRIES, ...extraEntries], 'the 2D engine', 'play'],
@@ -413,13 +448,12 @@ async function main(args) {
   }
   // What a release hands over with the files: the page an agent reads, and the licences of what is in them.
   const handed = [
-    ['llms.txt', 'llms.txt'],
     ['LICENSE', 'LICENSE'],
     ['NOTICE', 'NOTICE'],
     ['third-party/robust-predicates-' + predicates.version + '.LICENSE', 'robust-predicates.LICENSE']
   ];
   for (const [from, to] of handed) fs.copyFileSync(path.join(root, from), path.join(out, to));
-  report.alongside = handed.map(([, to]) => to);
+  report.alongside = ['llms.txt', ...handed.map(([, to]) => to)];
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   const kib = bytes => (bytes / 1024).toFixed(1) + ' KiB';
   for (const [file, sizes] of Object.entries(report.files))

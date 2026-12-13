@@ -5,9 +5,9 @@ applies: [play, engine, web]
 triggers: [drawCircle, drawRect, drawRoundRect, Graphics, "moving sprites", "many notes", "bullets", "particles drawn by hand", "circles slow", "frame time doubles", "software rendering slow", "batch", "draw calls", "移动的圆", "圆形很卡", "大量精灵", "合批", "帧时间翻倍"]
 local: [drawNote, disc, labels]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/view.mjs, line: 31, commit: 6e7d5bbf96d4dea53c9bcd43b4df269dceab1fc5, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 23, commit: 6e7d5bbf96d4dea53c9bcd43b4df269dceab1fc5, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/view.mjs, line: 171, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 37, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Draw many moving sprites from rectangles

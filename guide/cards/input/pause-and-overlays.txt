@@ -5,17 +5,18 @@ applies: [engine, web, world3d, play, play3d]
 triggers: ["pause", "pause button", "pause on phone", "pause when tab hidden", "resume", "menu over game", "dialog over canvas", "overlay", "modal", "keys held after menu", "input after resume", "game keeps running in background", "focus", "暂停", "暂停键", "切后台", "继续游戏", "弹窗", "菜单", "对话框", "恢复后按键"]
 local: [setPaused, readInput]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/main.mjs, line: 262, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: f1fbd9093c47dd83a770a0a13aa88901edc0b90d, fix: ee391d0 }
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/input.mjs, line: 138, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: db9772ee104e77b5c34e4c59bbc6f7dde7e90419, fix: 46a3909 }
-  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/src/main.mjs, line: 511, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: c049bc385441647ae3fc4bad96d9ff93cbf4fbb3, fix: 1c47df4 }
-  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/src/hud.mjs, line: 307, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: c049bc385441647ae3fc4bad96d9ff93cbf4fbb3, fix: b26ad51 }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 303, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/main.mjs, line: 247, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/test/input.test.mjs, line: 161, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/src/main.mjs, line: 552, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/test/input-quality.test.mjs, line: 38, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 251, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/test/input.test.mjs, line: 130, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Pause, menus and dialogs over a running game
 
-Each of these games had to fix how play stops and starts again. Rally had no way to pause a race on a phone until a button went under the minimap. Jelly Pandas' pause did nothing while a thumb held the stick, because the browser sent no `click` for the second finger. SnowTemple first threw away held keys while a lesson page was open, so the hero stood still when it closed.
+Test pause while one hand keeps moving. Rally checks that a deliberate second-finger release pauses, while a swipe does not. SnowTemple preserves held movement during a lesson and suppresses pending taps in settings.
 
 In `play`, `game.pause()` and `game.resume()` stop updates, timers and tweens; `game.button` still works, so the pause menu is made of buttons. A page made by hand keeps a mode and steps nothing while paused:
 
@@ -37,4 +38,4 @@ Rules:
 - Listen for releases on the window in the capture phase; a finger or button lifted over the dialog must still end its hold.
 - A dialog (`aria-modal`) focuses its first choice, keeps Tab inside and restores focus on close. Scope gameplay shortcuts with `const release = game.keys.claim('Tab', () => playing)`; a false predicate preserves native menu/page navigation. Native modals take priority; call release to unregister.
 - Hold sound and simulation together: pause the music with the game, and do not count paused time towards timers or scores.
-- Test it in Node: open an overlay mid-hold, release over it, close it, and check the next step's input. SnowTemple does this in `test/input-quality.test.mjs`.
+- Open a menu mid-hold, release over it and close. Verify that old taps do not fire and a new press works. Repeat after losing focus.

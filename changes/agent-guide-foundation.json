@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Find the right host and a runnable example",
+    "body": "The agent guide separates product workflows, supports focused searches and refreshes game references. New standalone packages link to their source revision. Wing supplies the configuration used by template rules and limits injected guidance."
+  },
+  "zh": {
+    "title": "找到正确的宿主和可测试的示例",
+    "body": "智能体指南区分各产品的工作流程，支持按领域检索，并更新游戏案例引用。新生成的独立包链接到对应的源码版本。Wing 补齐模板规则依赖的配置，并限制注入的指南长度。"
+  }
+}
