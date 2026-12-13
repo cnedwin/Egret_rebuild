@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Migrate 1.1.1 targets Egret 7.2.5",
+    "body": "The CLI and agent skill now default to Egret 7.2.5 for new conversions. Automatic discovery skips older bundles. Rebuilding an existing project keeps its pinned engine. Use upgrade with a 7.2.5 bundle to change engines, check the recorded versions and SHA-256 digests, then retest gameplay and saved progress."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.1.1 默认面向白鹭 7.2.5",
+    "body": "CLI 和智能体技能默认将新工程迁移到白鹭 7.2.5。自动发现会跳过旧版引擎。重建已有工程时沿用锁定的引擎。要更换引擎，可用 upgrade 指定 7.2.5 引擎文件，核对记录中的版本和 SHA-256 摘要，再复测玩法与存档。"
+  }
+}

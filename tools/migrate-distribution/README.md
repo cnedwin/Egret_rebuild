@@ -6,16 +6,16 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-The release page provides the CLI archive and portable skill ZIP. Use the following registry commands once the chosen registry lists the version. [Migrate 1.1.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0)
+Migrate 1.1.1 targets Egret 7.2.5 by default for new conversions. Look for `migrate-v1.1.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
 
 ```sh
-npm install --save-exact @egret/migrate@1.1.0
+npm install --save-exact @egret/migrate@1.1.1
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.1.0
+npm install --save-exact @cnedwin/egret-migrate@1.1.1
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -26,7 +26,9 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `convert`, `rebuild`, `compile-classic`, `compile-theme`, `verify`, and `preview` end to end.
 
-## Reviewing a 7.2.4 migration
+## Reviewing a 7.2.5 migration
+
+Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.2.5. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. Use `egret-migrate doctor --engine ./egret2d.mjs` to check the engine version and SHA-256. `rebuild` keeps the pinned engine. To move to 7.2.5, run `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.5 --out ./upgraded`. Check `previousTarget` and `target` in `conversion.json`. Repeat the same scenario and save checks in the new directory and retain the earlier results separately.
 
 Use `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` to look up a binding and its requirements. Replace the version and symbol with those of your game. In `gap-report`, review `adapters` for custom modules and repeated host calls. Check the selected scripts with `inspect`. Use `convert --strict-api` to stop on reported API and engine gaps.
 
@@ -36,10 +38,10 @@ If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, add `--auto-sou
 
 `rebuild` and `upgrade` preserve recorded strict checks, order inference and historical sRGB approval. Repeat `--typescript` for semantic conversions.
 
-Check the exact browser bundle. The default `@egret/2d@7.2.4` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.2.4 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.4) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
+Check the exact browser bundle. The default `@egret/2d@7.2.5` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.2.5 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.5) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
 
 ```sh
-node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.4 --with migrate-full --out ./migrate-engine
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.5 --with migrate-full --out ./migrate-engine
 egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```
 

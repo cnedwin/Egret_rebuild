@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { MIGRATE_VERSION } from './compat/versions.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { hash, json } from './inspect.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
@@ -14,7 +15,7 @@ import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-export const MIGRATE_VERSION = '1.1.0';
+export { MIGRATE_VERSION };
 
 export async function packMigrate(options) {
   const out = path.resolve(options.out);

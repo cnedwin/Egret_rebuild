@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/migrate-111.json",
+      "originRole": "First-party bilingual change entry for Egret Migrate 1.1.1 and the Egret 7.2.5 conversion target. Independently authored with AI assistance from the CLI and compatibility sources. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/compat/versions.mjs",
+      "originRole": "First-party Egret Migrate 1.1.1 and Egret 7.2.5 version constants shared by the CLI, release tooling and compatibility layer. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

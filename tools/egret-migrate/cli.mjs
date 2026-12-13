@@ -7,6 +7,7 @@ import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
 import { samePhysicalPath } from '../lib/file-identity.mjs';
 import { pictureChange, verifyGame } from '../verify-game.mjs';
+import { MIGRATE_VERSION as MIGRATE_CLI_VERSION } from './compat/versions.mjs';
 import { rebuildProject } from './rebuild.mjs';
 import { compileTheme } from './compile-theme.mjs';
 import { compileClassic } from './compile-classic.mjs';
@@ -17,14 +18,14 @@ import {
   discoverEngineBundle,
   discoverModulePath,
   engineBannerVersion,
-  inspectEngineBundle,
+  engineInstallHint,
   runDoctor
 } from './doctor.mjs';
 import { compatibilityReport } from './compatibility.mjs';
 import { runGapReport } from './gap-report.mjs';
 import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 
-export const MIGRATE_CLI_VERSION = '1.1.0';
+export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
@@ -291,15 +292,11 @@ async function inspectOrConvert(command, values) {
       compiler: values.compiler,
       compilerSha256: values['compiler-sha256']
     });
-  const bundle = values.engine ? inspectEngineBundle(values.engine) : discoverEngineBundle(undefined, config.source);
+  const bundle = discoverEngineBundle(values.engine && path.resolve(values.engine), config.source);
   const enginePath = bundle?.path;
   const engineVersion = values['engine-version'] ?? bundle?.version;
-  if (!enginePath || !engineVersion) {
-    refuse(
-      'MIGRATE_ARGUMENTS',
-      'Provide --engine <egret2d.mjs> and --engine-version <7.x.y>, or place a versioned egret2d.mjs / @egret/2d in the workspace.'
-    );
-  }
+  if (!enginePath) refuse('MIGRATE_ARGUMENTS', engineInstallHint(values.engine));
+  if (!engineVersion) refuse('MIGRATE_ARGUMENTS', 'Supply --engine-version <7.x.y> for an unmarked browser bundle.');
   const esbuildPath = resolveEsbuildPath(values.esbuild, config.source);
   const upgrade = values.preset !== undefined ? buildUpgradeProfile({ preset: values.preset }) : undefined;
   return convertProject({

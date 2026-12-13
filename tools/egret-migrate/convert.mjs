@@ -6,6 +6,7 @@ import { createProjectStore, parseProjectTransaction, serializeProjectSnapshot }
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
+import { MIGRATE_VERSION } from './compat/versions.mjs';
 import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { loadTypeScript } from './semantic-usage.mjs';
@@ -202,7 +203,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
         actorKind: 'legacy-converter',
         intent: 'Import the admitted stage and resource records',
         toolId: 'egret-migrate',
-        toolVersion: '1.1.0'
+        toolVersion: MIGRATE_VERSION
       },
       scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
       operations: [
