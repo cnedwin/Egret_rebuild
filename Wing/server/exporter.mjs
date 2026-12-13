@@ -20,6 +20,7 @@ import {
   gamePlaysMusic,
   gameSlotKinds,
   normalizeSlots,
+  projectTables,
   slotSoundMap,
   slotStageUrl,
   validSegment
@@ -83,7 +84,7 @@ function browserSlotFile(slot, files) {
 export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
-  const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
+  const tablesDoc = projectTables(projectDir);
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const slotsDoc = readSlots(projectDir, project.mode);
   const modular = fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
@@ -199,7 +200,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath }) {
   <script>${engineJs}</script>
   <script type="module">
     window.__WING_STANDALONE_EGRET__ = true;
-    window.__WING_INLINE_BOOT__ = ${JSON.stringify(inlineBoot).replace(/<\/script>/gi, '<\\/script>')};
+    window.__WING_INLINE_BOOT__ = ${JSON.stringify(inlineBoot).replaceAll('<', '\\u003c')};
     window.triggerPlayableCta = function(url = ${JSON.stringify(release.storeUrl).replaceAll('<', '\\u003c')}) {
       if (window.mraid?.open && url) window.mraid.open(url);
       else if (window.FbPlayableAd?.onCTAClick) window.FbPlayableAd.onCTAClick();
@@ -921,7 +922,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     "(typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis)." +
     (platform === 'wechat' ? '__WING_WECHAT_HOST__' : '__WING_DOUYIN_HOST__');
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
-  const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
+  const tablesDoc = projectTables(projectDir);
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const wechat = platform !== 'douyin';
   const modular = fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
@@ -1239,7 +1240,7 @@ function filesBelow(dir, sub) {
 export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath }) {
   const project = JSON.parse(fs.readFileSync(path.join(projectDir, 'wing.project.json'), 'utf8'));
   const tuningDoc = readJsonIfExists(path.join(projectDir, 'tuning.json'), { parameters: [] });
-  const tablesDoc = readJsonIfExists(path.join(projectDir, 'tables.json'), {});
+  const tablesDoc = projectTables(projectDir);
   const layoutDoc = readJsonIfExists(path.join(projectDir, 'layout.json'), { overrides: {}, props: [] });
   const slotsDoc = readSlots(projectDir, project.mode);
   const modular = fs.existsSync(path.join(projectDir, 'src', 'main.ts'));
@@ -1394,7 +1395,7 @@ ${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${i
 <body style="margin:0;background:#0B141B;overflow:hidden;font-family:Inter,'Noto Sans SC','Microsoft YaHei UI',sans-serif">
 <script>
   window.__WING_STANDALONE_EGRET__ = true;
-  window.__WING_INLINE_BOOT__ = ${JSON.stringify(pageBoot).replace(/<\/script>/gi, '<\\/script>')};
+  window.__WING_INLINE_BOOT__ = ${JSON.stringify(pageBoot).replaceAll('<', '\\u003c')};
 </script>
 <script type="module" src="./game.mjs"></script>
 </body>

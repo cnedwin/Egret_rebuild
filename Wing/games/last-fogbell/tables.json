@@ -1,6 +1,33 @@
 {
   "salvagers": {
     "label": "打捞者",
+    "columns": {
+      "hp": {
+        "label": "初始生命",
+        "unit": "点",
+        "description": "打捞者满血出发，途中治疗也只能恢复到这个数值。"
+      },
+      "walk": {
+        "label": "行走速度",
+        "unit": "米/秒",
+        "description": "决定站立行走时加速后能达到的速度。"
+      },
+      "crouch": {
+        "label": "蹲行速度",
+        "unit": "米/秒",
+        "description": "数值越大，蹲行通过同一段路用时越短。"
+      },
+      "roll": {
+        "label": "翻滚距离",
+        "unit": "米",
+        "description": "决定一次完整翻滚在没有障碍物时能前进多远。"
+      },
+      "rollCooldown": {
+        "label": "翻滚冷却",
+        "unit": "秒",
+        "description": "从开始翻滚算起，经过这段时间才能再次翻滚。"
+      }
+    },
     "rows": [
       {
         "id": "foldlamp",
@@ -36,6 +63,13 @@
   },
   "maps": {
     "label": "城区",
+    "columns": {
+      "seconds": {
+        "label": "城区时限",
+        "unit": "秒",
+        "description": "超时未撤离就会失败，缩短时限时请核对渡口班表。"
+      }
+    },
     "rows": [
       {
         "id": "quay",

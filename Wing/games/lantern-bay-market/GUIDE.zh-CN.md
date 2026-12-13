@@ -170,7 +170,9 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `sounds` | 22 | 一个合成音效 | `id`、`recipe` |
 | `music` | 3 | 一段场景配乐 | `id`、`mood`、`seed`、`tempo`、`bars`、`volume` |
 
-各行如何相连：菜的 `next` 指向下一级（留空为 `null` 时，按同链、下一品级自动补上）。食谱指向自己的备料器（其 `item` 是一级菜）和摊位。摊位每档一张立面，每升一档一个价格（`renovationPrices[0]` 买第二档）。一道菜的售价是其品级的 `stallRates.perMinute` 乘以铺面档次的 `multiplier`。食谱、摊位、人物和街饰的 `minLevel` 列合成每个街级的开放清单。订单所需的菜，其食谱必须在订单的 `minLevel` 时已开放。`levels.music` 和灯宴的 `music` 指向 `music` 行，`generators.sound` 指向 `sounds` 行。`streetLayouts` 中的位置是街景坐标，街景横幅从屏幕往下 50 单位处开始。每张表、每一列都有读者：`loadData` 读取除 `strings` 和 `credits` 之外的所有表，这两张由 Wing 读取，分别用于 `wing.text` 和制作名单面板。制作名单写明出自 AI，并请创作者换上自己的署名。
+各行如何相连：菜的 `next` 指向下一级（留空为 `null` 时，按同链、下一品级自动补上）。食谱指向自己的备料器（其 `item` 是一级菜）和摊位。摊位每档一张立面，每升一档一个价格（`renovationPrices[0]` 买第二档）。一道菜的售价是其品级的 `stallRates.perMinute` 乘以铺面档次的 `multiplier`。食谱、摊位、人物和街饰的 `minLevel` 列合成每个街级的开放清单。订单所需的菜，其食谱必须在订单的 `minLevel` 时已开放。`levels.music` 和灯宴的 `music` 指向 `music` 行，`generators.sound` 指向 `sounds` 行。`streetLayouts` 中的位置是街景坐标，街景横幅从屏幕往下 50 单位处开始。`loadData` 读取除 `strings` 和 `credits` 之外的所有表，这两张由 Wing 读取，分别用于 `wing.text` 和制作名单面板。制作名单写明出自 AI，并请创作者换上自己的署名。
+
+**预录配乐。** `music` 行的 `id` 指定场景配乐，`volume` 控制播放音量。修改 `mood`、`seed`、`tempo`、`bars` 或 `levels` 和 `goals` 中的 `intensity` 不会改变预录的循环音乐。要更换曲目，请替换对应的 `bay-*` 音频文件。
 
 内容有误时，`loadData` 会拒绝载入，并在消息里指明出错的行：引用缺失、立面或翻新价的数量与档次不符、可陈列的品级没有底价、街级顺序不对、摊位锚点不在步道范围内，或已开放的摊位发不出任何常规订单。
 

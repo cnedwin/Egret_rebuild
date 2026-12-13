@@ -1,6 +1,40 @@
 {
   "runRules": {
     "label": "末班渡船",
+    "columns": {
+      "hp": {
+        "label": "初始生命",
+        "unit": "点",
+        "description": "新航次的生命等于此值加上灯棚的生命加成，续玩会保留存档中的剩余生命。"
+      },
+      "contactGrace": {
+        "label": "受击保护时间",
+        "unit": "秒",
+        "description": "受伤后暂时免受下一次伤害，时间越长越不容易被围攻耗尽生命。"
+      },
+      "levelBase": {
+        "label": "升级基础经验",
+        "unit": "点经验",
+        "description": "决定首次升级需要的经验，提高此值也会等量提高后续各级的经验门槛。"
+      },
+      "levelStep": {
+        "label": "每级增加经验",
+        "unit": "点经验",
+        "description": "从第二级起，每升一级就给下次升级增加这部分经验需求，后期还会额外增加。"
+      },
+      "coinChance": {
+        "label": "普通敌人掉币概率",
+        "unit": "0～1",
+        "description": "每次击败普通敌人都会判定一次，填 0.1 表示有 10% 的机会掉落港币。",
+        "min": 0,
+        "max": 1
+      },
+      "winBonus": {
+        "label": "胜利奖励",
+        "unit": "港币",
+        "description": "成功靠岸时，在本航次已获得的港币之外再结算这笔奖励。"
+      }
+    },
     "rows": [
       {
         "id": "ferry",
@@ -4857,6 +4891,24 @@
   },
   "scores": {
     "label": "配乐",
+    "columns": {
+      "mood": {
+        "label": "乐曲情绪",
+        "description": "仅记录乐曲风格，场景实际播放预录音频。",
+        "readOnly": true
+      },
+      "tempo": {
+        "label": "原曲速度",
+        "unit": "拍/分",
+        "description": "预录音乐按音频文件的原速播放，更换曲目请替换对应的配乐槽。",
+        "readOnly": true
+      },
+      "seed": {
+        "label": "作曲种子",
+        "description": "仅记录合成时的种子，预录音乐不会重新生成。",
+        "readOnly": true
+      }
+    },
     "rows": [
       {
         "id": "front",

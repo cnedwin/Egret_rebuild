@@ -3468,6 +3468,28 @@
   },
   "heroes": {
     "label": "候场侠客",
+    "columns": {
+      "hp": {
+        "label": "初始气血",
+        "unit": "点",
+        "description": "决定开局时的气血，解锁对应天赋后改用天赋值。"
+      },
+      "speed": {
+        "label": "水平移速",
+        "unit": "像素/秒",
+        "description": "决定侠客向左或向右加速后能达到的基础速度。"
+      },
+      "light": {
+        "label": "轻击伤害",
+        "unit": "点",
+        "description": "决定轻击命中的基础伤害，解锁对应天赋后改用天赋值。"
+      },
+      "heavy": {
+        "label": "重击伤害",
+        "unit": "点",
+        "description": "决定重击命中的基础伤害，解锁对应天赋后改用天赋值。"
+      }
+    },
     "rows": [
       {
         "id": "needle",
@@ -3777,6 +3799,23 @@
   },
   "strikes": {
     "label": "击拍",
+    "columns": {
+      "windup": {
+        "label": "起手时间",
+        "unit": "秒",
+        "description": "从出招到开始判断是否命中的时间，越短越快出手。"
+      },
+      "active": {
+        "label": "命中判定时长",
+        "unit": "秒",
+        "description": "这段时间越长，越容易击中移动的对手，每招对同一目标只判定一次。"
+      },
+      "recovery": {
+        "label": "收招时间",
+        "unit": "秒",
+        "description": "命中判定结束后，还需等待这段时间才能再次出招。"
+      }
+    },
     "rows": [
       {
         "id": "light",

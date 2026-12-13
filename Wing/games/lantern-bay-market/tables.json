@@ -38,6 +38,36 @@
   },
   "economy": {
     "label": "营业规程",
+    "columns": {
+      "initialEnergy": {
+        "label": "初始体力",
+        "unit": "点",
+        "description": "决定新开局时可用于备料的体力，已有存档沿用原来的体力。",
+        "min": 0,
+        "step": 1
+      },
+      "energyCap": {
+        "label": "体力恢复上限",
+        "unit": "点",
+        "description": "体力达到这个数值时停止自然恢复。",
+        "min": 0,
+        "step": 1
+      },
+      "recoveryMs": {
+        "label": "每点体力恢复间隔",
+        "unit": "毫秒",
+        "description": "在线和离线时每隔这段时间恢复一点体力，间隔越短恢复越快。",
+        "min": 1,
+        "step": 1
+      },
+      "offlineCapMs": {
+        "label": "离线收益时长上限",
+        "unit": "毫秒",
+        "description": "离线时间超过上限后不再累计摊位收入，体力仍按实际离线时间恢复。",
+        "min": 1,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "bay",
@@ -2740,6 +2770,25 @@
   },
   "music": {
     "label": "湾口配乐",
+    "columns": {
+      "tempo": {
+        "label": "录音速度",
+        "unit": "拍/分钟",
+        "description": "配乐已预录，改变节拍速度需要更换音频文件。",
+        "readOnly": true
+      },
+      "bars": {
+        "label": "录音长度",
+        "unit": "小节",
+        "description": "配乐已预录，改变小节数需要更换音频文件。",
+        "readOnly": true
+      },
+      "volume": {
+        "label": "配乐音量",
+        "unit": "倍",
+        "description": "这个倍率与玩家设置的音乐音量相乘，设为 0 可静音。"
+      }
+    },
     "rows": [
       {
         "id": "opening",

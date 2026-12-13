@@ -331,6 +331,9 @@ function codexSessionPictures(threadId) {
  * its cause, and a message that says what to do; it is no crash. A build that stalls while the agent works ends the
  * agent and answers with `stalled` (`build-jobs.mjs`). Every line the agent writes is a heartbeat of its build.
  *
+ * `textOnly` asks for a single answer in an empty, private working folder supplied and removed by the caller.
+ * It accepts no files or prior session, requests no tools and never collects pictures or reads a session log.
+ *
  * `sandbox` is the Codex sandbox mode of AI Center (`codexSandboxArgs`): on Windows every `codex exec` is passed it
  * unless it is `auto`. An answer carries `sessionBytes`, the size of its session's log, when Wing can find it.
  */
@@ -344,12 +347,16 @@ export async function tryRunLocalAgentCli(
     onActivity,
     images = [],
     write = false,
+    textOnly = false,
     resume = '',
     model = '',
     effort = '',
     sandbox = 'auto'
   } = {}
 ) {
+  if (textOnly && (write || resume || images.length || !['claude', 'codex'].includes(kind))) {
+    return { ok: false, error: '纯文本建议仅支持 Codex 或 Claude Code 的独立只读会话。' };
+  }
   // A build the creator stopped starts no agent.
   if (buildStopped()) return { ok: false, stopped: true, error: '构建已停止' };
   // On Windows the agent runs in a job of its own; the helper that makes one is built once.
@@ -361,7 +368,10 @@ export async function tryRunLocalAgentCli(
       : 'Read the full specification from stdin and output ONLY the requested JSON code block.';
     const lastMessageFile =
       kind === 'codex'
-        ? path.join(os.tmpdir(), `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`)
+        ? path.join(
+            textOnly ? cwd : os.tmpdir(),
+            `wing-agent-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`
+          )
         : null;
     const references = images.filter(file => fs.existsSync(file));
     if (references.length && kind !== 'codex') {
@@ -377,6 +387,8 @@ export async function tryRunLocalAgentCli(
         args.push('--permission-mode', 'acceptEdits');
         args.push('--allowedTools', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'LS');
       }
+      if (textOnly)
+        args.push('--tools', '', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--no-session-persistence');
       if (resume) args.push('--resume', resume);
       args.push(...agentArgs('claude', { model, effort }));
       const outside = references.filter(file => !path.resolve(file).startsWith(path.resolve(cwd) + path.sep));
@@ -408,6 +420,23 @@ export async function tryRunLocalAgentCli(
         lastMessageFile,
         ...agentArgs('codex', { model, effort })
       ];
+      if (textOnly) {
+        // A read-only shell alone would still leave user-configured MCP servers and plugins available.
+        args.push('--ignore-user-config', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"');
+        for (const feature of [
+          'shell_tool',
+          'unified_exec',
+          'apps',
+          'plugins',
+          'hooks',
+          'image_generation',
+          'multi_agent',
+          'computer_use',
+          'browser_use'
+        ]) {
+          args.push('--disable', feature);
+        }
+      }
       // Codex looks at raster pictures only; an SVG reference is left out. They come before the `-` that reads the prompt.
       for (const file of references) if (PICTURE_TYPES[path.extname(file).toLowerCase()]) args.push('--image', file);
       args.push('-');
@@ -467,7 +496,7 @@ export async function tryRunLocalAgentCli(
       if (kind === 'claude' && typeof event.session_id === 'string' && event.session_id) sessionId = event.session_id;
       if (kind === 'claude' && event.type === 'system' && typeof event.model === 'string') ranModel = event.model;
       const read = readAgentEvent(kind, event);
-      if (read.picture) {
+      if (!textOnly && read.picture) {
         pictures.push(read.picture);
         report({ note: `画好第 ${pictures.length} 张图` });
       }
@@ -624,13 +653,13 @@ export async function tryRunLocalAgentCli(
         // be read leaves what was asked.
         let logged = null;
         try {
-          logged = kind === 'codex' ? codexSessionModel(threadId || resume) : null;
+          logged = !textOnly && kind === 'codex' ? codexSessionModel(threadId || resume) : null;
         } catch {}
         const ran = logged || (ranModel || model || effort ? { model: ranModel || model, effort } : null);
         return {
           ok: true,
           text,
-          pictures: takePictures(),
+          pictures: textOnly ? [] : takePictures(),
           session,
           ...(ran ? { ran } : {}),
           ...size

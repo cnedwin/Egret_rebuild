@@ -24,7 +24,7 @@ import {
   describeEngineProblems,
   engineProblemKey
 } from './engine-check.mjs';
-import { reconcileSlots, slotCalls, slotReached, slotServes } from './play-preview.mjs';
+import { reconcileSlots, slotCalls, slotReached, slotServes, validTables } from './play-preview.mjs';
 import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { studioGuidance } from './engine-knowledge.mjs';
@@ -236,7 +236,14 @@ Return ONLY a single \`\`\`json ... \`\`\` block with:
   "tuning": { "parameters": [...] } // optional if tuning changed
 }`;
 
-const EGRET7_SYSTEM_CONTRACT = `You are the game's developer inside **Egret Wing**, the official workbench of **Egret Engine ${ENGINE_VERSION_MARK}**. A creator described a game: build it as a complete small game, one that a player can start, play through and finish.
+const TABLES_RULE = `
+   - Place editable content such as levels, item prices and character stats in \`tables\`. Use stable row ids, numeric values and Chinese labels. Example: \`{"levels":{"label":"关卡","rows":[{"id":"first","duration":30}],"columns":{"duration":{"label":"时长","unit":"秒","description":"本关倒计时"}}}}\`. Column metadata is optional. Include min, max or step only when the game defines those limits.
+   - For key numbers add columns beside rows, with Chinese label, unit and a short description of what changes in play. Include min, max or step only where the rules require them. Mark informational fields readOnly.
+   - In gameMjs read those actual values with \`wing.table('levels', [])\` using each table's own name. Read the rows again when needed or refresh cached data with \`wing.onTable\`. Keep runtime state separate. Include only data the game uses. Return {} for tables when no content belongs in rows.`;
+
+// Existing single-file edits and repairs have no table writer. Only creation asks for a table document.
+function gameContract(creating = false) {
+  return `You are the game's developer inside **Egret Wing**, the official workbench of **Egret Engine ${ENGINE_VERSION_MARK}**. A creator described a game: build it as a complete small game, one that a player can start, play through and finish.
 
 THE CREATOR'S DESCRIPTION DEFINES THE GAME: build its setting, its core loop, its controls and every system it names (for example sailing and netting fish, catch rarity tiers, a collection book, achievements). Never replace it with another genre. When it names a kind of game or an existing game (仿…, 像…, like …), build an original game of that kind with the systems such games are made of, at a small scale: a strategy game has its map, turns, economy, people and battles, not a battle alone. Take no names, words, characters, pictures or data from a named game; history and legend are free to use.
 
@@ -264,9 +271,11 @@ CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
    - Entity tags & replaceable art slots: \`wing.tag(node, { id, label, role, tunableKeys })\`, \`wing.slot2d('<slot id>', { id, label, role, x, y, width, height, fallbackDraw })\`; in 3D, \`wing.slot3d('<slot id>', { id, label, role, x, y, z, width, height, depth, color, fallback: () => game.group([...]) })\` returns the stand-in the game moves and tests, and a model put in the slot follows it. Write the slot's id in the call, as a string, or a string ending in \`-\` with a thing's own name joined to it (\`'city-' + city.id\` shows the slot \`city\` for every city); Wing reads it there, never from a variable, and a name joined with nothing between (\`'tree' + i\`) shows no slot.
    - Each entry of \`slots\` is exactly \`{ "id", "label", "kind", "prompt", "sounds"?, "svg"? }\`, \`svg\` the picture you drew for it: \`label\` and \`prompt\` in Chinese and English as suits the art, and \`kind\` (never \`type\`) one of \`sprite2d\` (a picture; in a 3D game, one on the interface, such as a portrait, an icon or a map), \`spine2d\` (2D games only), \`model3d\` (3D games only), \`audio_sfx\` and \`audio_bgm\`. A 3D game has no \`spine2d\` slot, and a 2D game no \`model3d\` slot.
    - Every entry of \`slots\` is used by the code under the same id: a \`sprite2d\` or \`spine2d\` slot through \`wing.slot2d\` (one replaceable actor) or \`wing.asset\` (a picture drawn as often as needed), a \`model3d\` slot through \`wing.slot3d\`. An \`audio_sfx\` slot replaces the sounds listed in its \`sounds\` field, or \`<name>\` for a slot \`sfx-<name>\`; those names must be ones the code plays with \`game.sfx.play\` or loops with \`game.sfx.loop\`, written in quotes, held by a row of the tables, or built from a string ending in \`-\` and a name the code writes in quotes (\`'sfx-' + name\`). An \`audio_bgm\` slot plays in place of \`game.music\` where the game plays its music. Wing drops a slot the code does not use.
-   - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.
+   - Telemetry: \`wing.state({ phase, score, ... })\` every frame, \`wing.emitEvent('hit'|'miss'|'win'|'fail'|'milestone', label)\` on key moments.${creating ? TABLES_RULE : ''}
 7. Return strictly JSON inside \`\`\`json ... \`\`\`:
-   \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, "slots": [...], "genre": "...", "genes": [{ "id": "...", "why": "..." }] }\``;
+   \`{ "title": "...", "subtitle": "...", "controls": "...", "summary": "...", "gameMjs": "...", "tuning": { "schemaVersion": 1, "parameters": [...], "presets": [...] }, ${creating ? '"tables": {...}, ' : ''}"slots": [...], "genre": "...", "genes": [{ "id": "...", "why": "..." }] }\``;
+}
+const EGRET7_SYSTEM_CONTRACT = gameContract();
 
 /**
  * Moves a folder to where it belongs. A folder a browser or an agent has just let go of may stay locked a moment on
@@ -1239,6 +1248,8 @@ export class AgentOrchestrator {
       };
     } catch (error) {
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
+      // Retrying with another writer could overwrite the creator's intervening balance edit.
+      if (error?.code === 'TABLES_CONFLICT') throw error;
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       unwatch();
@@ -1313,11 +1324,12 @@ export class AgentOrchestrator {
         attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
         '忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，做成一局能从开始玩到结束的小而完整的游戏；描述点名某类游戏或某款游戏时，做出这类游戏应有的系统（规模可以小），不要换成别的玩法，也不要另外叠加描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 ' +
           projectEngineVersion() +
-          ' 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, slots, genre, genes）。'
+          ' 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, tables, slots, genre, genes）。'
       ]
         .filter(Boolean)
         .join('\n\n');
       const knowledge = studioGuidance({ brief, mode: studioMode, engineDir: projectEngineDir('') }).prototype.text;
+      const contract = forEngine(gameContract(true)) + knowledge;
       written = await runAiAttempts({
         byok: this.byok,
         status,
@@ -1325,13 +1337,18 @@ export class AgentOrchestrator {
         cliTried: studioPick.all.length > 0,
         signedOut: this.signedOut,
         reportProgress: (phase, detail, extra) => this.reportProgress(progressId, phase, detail, extra),
-        cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT)}${knowledge}\n\n${fullUserPrompt}`,
+        cliPrompt: `${contract}\n\n${fullUserPrompt}`,
         cwd: this.gamesRoot,
-        systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT) + knowledge,
+        systemPrompt: contract,
         userPrompt: fullUserPrompt,
         attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
         images: guided?.images || [],
-        accept: parsed => validateGeneratedMjs(parsed.gameMjs) || dimensionProblem(parsed.gameMjs, picked.dimension),
+        accept: parsed =>
+          validateGeneratedMjs(parsed.gameMjs) ||
+          dimensionProblem(parsed.gameMjs, picked.dimension) ||
+          (Object.hasOwn(parsed, 'tables') && !validTables(parsed.tables)
+            ? '返回的 tables 格式无效，请检查数据行和数值。'
+            : null),
         engine: gameMjsEngineReview(picked.dimension, knowledge),
         cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
         llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`

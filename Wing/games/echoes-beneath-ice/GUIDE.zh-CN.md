@@ -190,7 +190,7 @@
 | `rewards` | 6 | 一岸的还声 | `id`、`bossId`、`echoSound`、`instrumentZh`、`instrumentEn` | `playEcho`、`returnEchoes`、`rewardFor`（带本岸的剑式和下一位守关者） |
 | `inputFeel` | 1 | 操作手感 | `stickRadius`、`stickDeadzone`、`swipeDistance`、`assistFrames`、`dragYaw`、`dragPitch`、`padYaw`、`padPitch`、`maxYaw`、`minPitch`、`maxPitch`、`restPitch`、`returnDelay`、`returnSpeed` | `createControls`、`scenes/arena.ts` |
 | `touchButtons` | 4 | 一个触屏键 | `id`（`light`、`heavy`、`dodge`、`guard`）、`text`（`strings` 的 id）、`x`、`y`、`r` | `createControls` |
-| `music` | 5 | 一首配乐 | `id`（`audio_bgm` 槽）、`mood`、`seed`、`tempo`、`bars`、`intensity` | `audio.ts` 的 `score` |
+| `music` | 5 | 一首配乐 | `id`（`audio_bgm` 槽）、`mood`、`seed`、`tempo`、`bars`、`intensity` | `audio.ts` 的 `score` 检查 `id`。其他字段记录乐曲信息。要更换预录的循环音乐，请替换对应 `*-bgm` 槽中的音频。|
 | `soundCues` | 46 | 一个合成音效 | `id`、`recipe`（`wave`、`from`、`to`、`seconds`、`volume`、`noise`；多层音效为一个列表） | `prepareAudio` |
 | `strings` | 132 | 一条界面词句 | `id`、`zh`、`en` | `wing.text` |
 | `credits` | 3 | 一行署名 | `id`、`role`、`name`、`roleZh`、`roleEn`、`nameZh`、`nameEn` | Wing 的制作人员面板、结局 |

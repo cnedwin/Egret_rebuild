@@ -571,6 +571,45 @@ export function bootMeta(dir, slots = []) {
   };
 }
 
+// Bound the recursive consumers of table data, counting the root object as the first container.
+const MAX_TABLE_DEPTH = 64;
+
+/** Both bare row arrays and named sheets are supported. Reject numbers that could be rounded or saved as null. */
+export function validTables(tables) {
+  if (!tables || typeof tables !== 'object' || Array.isArray(tables)) return false;
+  // A __proto__ key in the object literal of an exported game would set a prototype instead of a data field.
+  function portable(value, depth = 0) {
+    if (typeof value === 'number')
+      return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+    if (!value || typeof value !== 'object') return true;
+    return (
+      depth < MAX_TABLE_DEPTH &&
+      !Object.hasOwn(value, '__proto__') &&
+      Object.values(value).every(child => portable(child, depth + 1))
+    );
+  }
+  return (
+    Object.entries(tables).every(([id, table]) => id.trim() && (Array.isArray(table) || Array.isArray(table?.rows))) &&
+    portable(tables)
+  );
+}
+
+/** A missing file allows the game's defaults. A broken one must not silently ship or be overwritten as defaults. */
+export function projectTables(dir) {
+  const file = projectFile(dir, 'tables.json');
+  if (!file && !fs.lstatSync(path.join(dir, 'tables.json'), { throwIfNoEntry: false })) return {};
+  if (!file) throw new Error('请使用项目目录中的普通文件 tables.json。');
+  let tables;
+  try {
+    tables = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error('无法读取 tables.json，' + error.message);
+  }
+  if (!validTables(tables))
+    throw new Error(`tables.json 格式无效，请检查数据行和数值。大编号请用字符串，嵌套不能超过 ${MAX_TABLE_DEPTH} 层。`);
+  return tables;
+}
+
 export function projectBoot(dir, projectId, revision) {
   function read(name, fallback) {
     const file = projectFile(dir, name);
@@ -588,7 +627,7 @@ export function projectBoot(dir, projectId, revision) {
     kinds: gameSlotKinds(dir, revision),
     gameMusic: gamePlaysMusic(dir, revision),
     sounds: slotSoundMap(slots.slots),
-    tables: read('tables.json', {}),
+    tables: projectTables(dir),
     layout: layoutFile ? readAssetJson(dir, projectId, layoutFile) : { overrides: {}, props: [] },
     seed: 'wing-' + projectId,
     ...bootMeta(dir, slots.slots)
@@ -889,7 +928,11 @@ export async function startPreview({
       if (event === 'tuning-live') payload = { patch };
       else if (event === 'slot-updated') payload = { slotId, url };
       else if (event === 'project-updated') payload = { reason };
-      else return;
+      // Only the read-only preview needs a reload. Its game may derive values once at setup.
+      else if (event === 'tables-saved') {
+        event = 'project-updated';
+        payload = { reason: 'tables-saved' };
+      } else return;
       for (const client of wss.clients) {
         if (client.readyState === 1 && client.projectId === projectId && resolveProject(projectId)) {
           client.send(JSON.stringify({ event, projectId, ...payload }));

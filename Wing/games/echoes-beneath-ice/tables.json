@@ -1,6 +1,28 @@
 {
   "playerStats": {
     "label": "剑客属性",
+    "columns": {
+      "hp": {
+        "label": "初始生命",
+        "unit": "点",
+        "description": "决定檀涉开局的生命和回复上限。"
+      },
+      "stamina": {
+        "label": "体力上限",
+        "unit": "点",
+        "description": "体力越多，连续出招、格挡和闪步的余地越大。"
+      },
+      "dodgeCost": {
+        "label": "闪步消耗",
+        "unit": "点体力",
+        "description": "每次闪步扣除这些体力，体力不足时无法闪步。"
+      },
+      "regenPerSecond": {
+        "label": "体力恢复速度",
+        "unit": "点/秒",
+        "description": "恢复延迟结束后，体力按此速度恢复，格挡时还会乘以格挡恢复系数。"
+      }
+    },
     "rows": [
       {
         "id": "tanshe",
@@ -34,6 +56,18 @@
   },
   "duelRules": {
     "label": "对决定步",
+    "columns": {
+      "parryWindow": {
+        "label": "完美弹反窗口",
+        "unit": "帧",
+        "description": "面对可格挡的正面攻击时，窗口越长，越容易在命中前按下格挡触发弹反。"
+      },
+      "parryPosture": {
+        "label": "弹反架势伤害",
+        "unit": "点",
+        "description": "每次完美弹反给守关者积累这些架势，积满即可破势。"
+      }
+    },
     "rows": [
       {
         "id": "ice",
@@ -4308,6 +4342,35 @@
   },
   "music": {
     "label": "场景配乐",
+    "columns": {
+      "mood": {
+        "label": "乐曲情绪",
+        "description": "仅记录乐曲风格，场景实际播放预录音频。",
+        "readOnly": true
+      },
+      "seed": {
+        "label": "作曲种子",
+        "description": "仅记录合成时的种子，预录音乐不会重新生成。",
+        "readOnly": true
+      },
+      "tempo": {
+        "label": "原曲速度",
+        "unit": "拍/分",
+        "description": "预录音乐按音频文件的原速播放，更换曲目请替换对应的配乐槽。",
+        "readOnly": true
+      },
+      "bars": {
+        "label": "原曲长度",
+        "unit": "小节",
+        "description": "预录音乐的循环时长由音频文件决定。",
+        "readOnly": true
+      },
+      "intensity": {
+        "label": "原曲强度",
+        "description": "仅记录乐曲强度，预录音乐的音量可在游戏设置中调整。",
+        "readOnly": true
+      }
+    },
     "rows": [
       {
         "id": "theme-bgm",

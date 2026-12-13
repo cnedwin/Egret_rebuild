@@ -1,6 +1,41 @@
 {
   "runRules": {
     "label": "守夜规矩",
+    "columns": {
+      "shotSeconds": {
+        "label": "单发飞行时限",
+        "unit": "秒",
+        "description": "一发爆竹达到时限后就会结束飞行，缩短时限可减少来回弹跳的时间。"
+      },
+      "ammo": {
+        "label": "每回合基础装填量",
+        "unit": "发",
+        "description": "用完这回合的爆竹后，场上剩余的纸兽就会行动。",
+        "min": 1,
+        "step": 1
+      },
+      "gateHp": {
+        "label": "初始门火",
+        "unit": "点",
+        "description": "决定开局时的基础门火，永久升级会在此基础上增加门火上限。",
+        "min": 1,
+        "step": 1
+      },
+      "waveReward": {
+        "label": "每波基础奖励",
+        "unit": "文",
+        "description": "每清完一波纸兽就获得这笔钱，另计永久升级的加成。",
+        "min": 0,
+        "step": 1
+      },
+      "victoryReward": {
+        "label": "整夜通关奖励",
+        "unit": "文",
+        "description": "守完整夜后，在每波奖励之外再获得这笔钱。",
+        "min": 0,
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "eve",
@@ -772,6 +807,14 @@
   },
   "waves": {
     "label": "岁时阵谱",
+    "columns": {
+      "healthBonus": {
+        "label": "纸兽生命加成",
+        "unit": "点",
+        "description": "本波普通纸兽的生命值增加这么多，首领不受影响。",
+        "step": 1
+      }
+    },
     "rows": [
       {
         "id": "first-knock",

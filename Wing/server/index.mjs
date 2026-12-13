@@ -5,12 +5,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { WebSocketServer } from 'ws';
 import {
   acceptsAuthority,
   bindWorkbench,
   projectBoot,
   projectSlots,
+  projectTables,
+  validTables,
   slotStageUrl,
   startPreview,
   validSegment
@@ -23,6 +26,7 @@ import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
+import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
@@ -45,7 +49,13 @@ import { releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
 import { importLegacyEgret5Project } from './legacy-migrator.mjs';
-import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide, WorkspaceManager } from './workspace-manager.mjs';
+import {
+  FEATURED_TEMPLATE_IDS,
+  templateCover,
+  templateGuide,
+  WorkspaceManager,
+  writeJsonAtomic
+} from './workspace-manager.mjs';
 import {
   ENGINE_MINIMUM,
   ENGINE_MINIMUM_REASON,
@@ -536,8 +546,7 @@ export async function createWingServer(options = {}) {
     if (!resolved.isTemplate) refreshTsToolingFiles(dir);
     const project = workspace.decorateMeta(dir, resolved.storageSource, resolved.isTemplate);
     const tuning = JSON.parse(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'));
-    const tablesFile = path.join(dir, 'tables.json');
-    const tables = fs.existsSync(tablesFile) ? JSON.parse(fs.readFileSync(tablesFile, 'utf8')) : {};
+    const tables = projectTables(dir);
     const layoutFile = path.join(dir, 'layout.json');
     const layout = fs.existsSync(layoutFile)
       ? JSON.parse(fs.readFileSync(layoutFile, 'utf8'))
@@ -1984,15 +1993,36 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const adviceMatch = /^\/api\/projects\/([^/]+)\/table-advice$/.exec(pathname);
+      if (adviceMatch && req.method === 'POST') {
+        workspace.requireProject(adviceMatch[1]);
+        const result = await proposeTableValues(await readBodyJson(req).catch(() => null), { byok });
+        sendJson(res, 200, result);
+        return;
+      }
+
       const tablesMatch = /^\/api\/projects\/([^/]+)\/tables$/.exec(pathname);
       if (tablesMatch && req.method === 'POST') {
-        const target = ensureWritableTarget(tablesMatch[1]);
+        // A stale or invalid edit must not create a copy of a template or replace a creator's work.
+        const body = await readBodyJson(req).catch(() => null);
+        if (!validTables(body?.tables) || !Object.keys(body.tables).length) {
+          sendJson(res, 400, {
+            code: 'TABLES_INVALID',
+            error: '请提交有效的配表，每张表需要一组数据行。大编号请用字符串。'
+          });
+          return;
+        }
+        const current = projectTables(workspace.requireProject(tablesMatch[1]).dir);
+        if (Object.hasOwn(body, 'baseTables') && !isDeepStrictEqual(body.baseTables, current)) {
+          sendJson(res, 409, { code: 'TABLES_CONFLICT', error: '配表已在其他地方更改，请重新载入后再编辑。' });
+          return;
+        }
+        const nextTables = { ...current, ...body.tables };
+        // Only the tab that sent this save should switch from the template to its new copy.
+        const target = workspace.ensureWritableTarget(tablesMatch[1]);
         const projectId = target.id;
-        const body = await readBodyJson(req);
-        const dir = target.dir;
-        const tablesPath = path.join(dir, 'tables.json');
-        const nextTables = body.tables && typeof body.tables === 'object' ? body.tables : {};
-        fs.writeFileSync(tablesPath, JSON.stringify(nextTables, null, 2) + '\n', 'utf8');
+        writeJsonAtomic(path.join(target.dir, 'tables.json'), nextTables);
+        if (target.autoForked) broadcast('project-created', { projectId });
         broadcast('tables-saved', { projectId, tables: nextTables });
         sendJson(res, 200, {
           projectId,
@@ -2438,11 +2468,20 @@ export async function createWingServer(options = {}) {
         sendJson(res, 409, { code: 'GENE_CONFLICT', error: err.message });
         return;
       }
-      if (err instanceof GuidedError || err instanceof CanvasMarksError || err instanceof RoadmapError) {
+      if (
+        err instanceof TableAdviceError ||
+        err instanceof GuidedError ||
+        err instanceof CanvasMarksError ||
+        err instanceof RoadmapError
+      ) {
         sendJson(res, err.status, { code: err.code, error: err.message });
         return;
       }
       // A build the creator stopped left the game as it was; one refused waits for the build already running.
+      if (err?.code === 'TABLES_CONFLICT') {
+        sendJson(res, 409, { code: err.code, error: err.message });
+        return;
+      }
       if (err instanceof BuildStopped) {
         sendJson(res, 409, { code: err.code, error: '已停止。游戏保持开始前的样子，新游戏不会创建。' });
         return;

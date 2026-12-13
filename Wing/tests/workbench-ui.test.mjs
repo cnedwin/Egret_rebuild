@@ -68,6 +68,110 @@ async function openWing(
   return { page, app, home, gamesRoot };
 }
 
+test('table drafts preview typed changes, stay with the project and save only on confirmation', { skip }, async t => {
+  const { page, home, gamesRoot } = await openWing(t, {
+    templates: ['five-lanterns', 'lantern-bay-market'],
+    games: []
+  });
+  page.setDefaultTimeout(15000);
+  const get = id => page.getByTestId(id);
+  const select = get('project-select');
+  await get('project-hub').waitFor();
+  await select.selectOption('five-lanterns');
+  await get('project-hub').waitFor({ state: 'hidden' });
+  const open = async () => {
+    await get('dock-tab-tuning').click();
+    await get('subtab-tables').click();
+    await get('table-select').selectOption('cards');
+  };
+  await open();
+  const cell = get('cell-cards-0-value');
+  assert.equal(await cell.inputValue(), '6');
+  const source = path.join(gamesRoot, 'five-lanterns', 'tables.json');
+  const before = fs.readFileSync(source, 'utf8');
+  const saves = [];
+  page.on('request', r => {
+    if (r.url().endsWith('/tables') && r.method() === 'POST') saves.push(r.url());
+  });
+  await cell.fill('-');
+  assert.ok(await get('table-save').isDisabled());
+  await cell.fill('12');
+  await select.selectOption('lantern-bay-market');
+  await page.locator('[data-testid="table-select"] option[value="boardLayouts"]').waitFor({ state: 'attached' });
+  assert.equal(await get('table-diff').count(), 0);
+  await select.selectOption('five-lanterns');
+  await open();
+  assert.equal(await cell.inputValue(), '12');
+  await get('table-tools').locator('summary').click();
+  await get('table-column').selectOption(JSON.stringify(['value']));
+  assert.equal(await get('grid-value-0').inputValue(), '12');
+  assert.equal(await get('grid-value-1').inputValue(), '4');
+  assert.equal(await get('grid-value-3').count(), 0, 'a guard card has no attack damage');
+  assert.match(await get('table-summary').innerText(), /均值.*范围/);
+  await get('grid-value-0').fill('10');
+  assert.equal(await cell.inputValue(), '10');
+  await get('grid-value-0').fill('12');
+  await get('grid-check-1').uncheck();
+  await get('table-scale').click();
+  assert.equal(await cell.inputValue(), '13.2');
+  assert.equal(await get('grid-value-1').inputValue(), '4');
+  await get('table-discard').click();
+  await cell.fill('12');
+  await get('table-search').fill('灯花');
+  await get('table-column').selectOption(JSON.stringify(['value']));
+  await get('table-percent').fill('50');
+  await get('table-scale').click();
+  assert.equal(await cell.inputValue(), '18');
+  assert.match(await get('table-diff').innerText(), /6\s*→\s*18/);
+  let sent;
+  await page.route('**/table-advice', async route => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({ json: { changes: [{ id: 'c0', value: 14 }], summary: '只调整灯花' } });
+  });
+  await get('table-goal').fill('调整数值');
+  await get('table-suggest').click();
+  await page.getByText('只调整灯花').waitFor();
+  assert.equal(sent.cells.length, 1);
+  assert.equal(sent.cells[0].value, 18);
+  assert.equal(await cell.inputValue(), '18');
+  assert.ok(await get('table-save').isDisabled());
+  await get('table-accept').click();
+  assert.equal(await cell.inputValue(), '14');
+  assert.deepEqual(saves, []);
+  await get('table-save').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'five-lanterns');
+  const fork = await select.inputValue();
+  const target = path.join(home, 'projects', fork, 'tables.json');
+  assert.equal(fs.readFileSync(source, 'utf8'), before);
+  assert.equal(JSON.parse(fs.readFileSync(target)).cards.rows[0].value, 14);
+  await open();
+  assert.equal(await cell.inputValue(), '14');
+  await cell.fill('15');
+  const other = JSON.parse(fs.readFileSync(target));
+  other.cards.rows[0].value = 17;
+  fs.writeFileSync(target, JSON.stringify(other));
+  await get('table-save').click();
+  await page.getByText(/配表已在其他地方更改/).waitFor();
+  assert.equal(await cell.inputValue(), '15');
+  assert.ok(await get('table-save').isDisabled());
+  fs.writeFileSync(target, '{');
+  await get('table-discard').click();
+  await page.getByText(/重载失败，已保留草稿/).waitFor();
+  assert.equal(await cell.inputValue(), '15');
+  fs.writeFileSync(target, JSON.stringify(other));
+  await get('table-discard').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="cell-cards-0-value"]')?.value === '17');
+  await cell.fill('13');
+  await get('table-save').click();
+  await get('table-diff').waitFor({ state: 'hidden' });
+  assert.equal(JSON.parse(fs.readFileSync(target)).cards.rows[0].value, 13);
+  assert.equal(saves.length, 3);
+  await page.reload();
+  await select.selectOption(fork);
+  await open();
+  assert.equal(await cell.inputValue(), '13');
+});
+
 /** A Codex stand-in that writes its plan at once, then takes a minute over each step, recording each call's process. */
 function slowStudioCodex(t, pids) {
   const dir = tempDir(t, 'ui-agent');
