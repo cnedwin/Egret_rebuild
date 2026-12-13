@@ -149,7 +149,9 @@ export function engineInstallHint(explicitEngine) {
   if (explicitEngine || process.env.EGRET_MIGRATE_ENGINE)
     return 'Check the path to the selected browser bundle (--engine or EGRET_MIGRATE_ENGINE).';
   return (
-    'No local Egret ' + TARGET_ENGINE_VERSION + ' browser bundle found. Run `npm install --save-exact @egret/2d@' +
+    'No local Egret ' +
+    TARGET_ENGINE_VERSION +
+    ' browser bundle found. Run `npm install --save-exact @egret/2d@' +
     TARGET_ENGINE_VERSION +
     '` or copy the matching egret2d.mjs into the project. To select another build, pass --engine <egret2d.mjs>.'
   );
