@@ -5,10 +5,10 @@ applies: [world3d, play3d]
 triggers: [Raycaster3D, setFromCamera, projectToViewport3D, "isometric", "tactics", "grid", "tile picking", "screen to tile", "arrow keys rotate", "health badge", "战棋", "斜45度", "点选格子", "方向键随视角", "血条跟随"]
 local: [rig, tile, bounds, quarter, steps]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/stage.mjs, line: 139, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/play.mjs, line: 116, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/ENGINE-NOTES.md, line: 28, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/stage.mjs, line: 183, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/play.mjs, line: 163, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/ENGINE-NOTES.md, line: 33, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A tile board seen at 45 degrees: picking tiles, arrow keys that follow the view, labels over pieces

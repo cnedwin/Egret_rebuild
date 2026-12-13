@@ -5,10 +5,10 @@ applies: [world3d, play3d]
 triggers: [createToonMaterial3D, createCustomShader3D, customFragment, "Material3D.clone", uniforms, "team colour", "palette swap", "rim light", "cel shading", "anime", "卡通渲染", "阵营换色", "边缘光", "变灰", "受击闪白", "克隆材质"]
 local: [material, team, grey, flash, uniforms, worldPosition]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/toon.mjs, line: 80, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/figures.mjs, line: 98, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/ENGINE-NOTES.md, line: 7, commit: db3de4bf2216225eb7683bb6c0dcfd0fa2303578, pin: b3b594351e8017ce43a7c3cb20c769403806553e }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/toon.mjs, line: 80, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/src/view/figures.mjs, line: 127, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: StarBanner/ENGINE-NOTES.md, line: 9, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Toon figures: rim light, team colours and per-unit tints in one fragment hook

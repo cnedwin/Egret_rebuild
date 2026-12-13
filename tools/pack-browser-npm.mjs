@@ -146,6 +146,11 @@ export function packBrowserNpm({ release, manifestSha256, out, target = 'npm' })
     const members = releaseMembers(work);
     const report = JSON.parse(members.get('report.json'));
     assert.equal(report.version, record.version, 'Browser report version');
+    // Older ZIPs bind the guide through the archive digest alone. Preserve every authenticated member byte for byte.
+    if (report.guide !== undefined) {
+      assert.equal(report.guide?.sourceCommit, record.sourceCommit, 'llms.txt source commit');
+      checkFile(members.get('llms.txt'), report.guide, 'llms.txt');
+    }
     for (const script of scripts) {
       checkFile(members.get(script), assets.get(script), script);
       checkFile(members.get(script), report.files[script], script);

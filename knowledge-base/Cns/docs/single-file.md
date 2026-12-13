@@ -45,8 +45,12 @@ await play({
 
 ```text
 node tools/build.mjs
-node tools/pack-single-file.mjs --esbuild <已安装的 esbuild 模块> --out <新目录> [--version <版本>]
+node tools/pack-single-file.mjs --esbuild <已安装的 esbuild 模块> --out <新目录> [--version <版本>] [--source-commit <提交号>]
 ```
+
+当前打包工具保留完整的 `llms.txt` 供离线阅读。文档、卡片和示例链接指向 GitHub 上与当前检出版本 `HEAD` 对应的文件。若要在线查看本地改动，需先提交并发布对应版本，再重新打包。若导出的源码没有 Git 元数据，用 `--source-commit` 传入原始提交的 40 位 SHA。单靠版本号无法确定源码提交。
+
+浏览器 ZIP 的 `report.json` 记录指南的源码提交和 SHA-256。npm 浏览器包和 GitHub Packages 合集都原样使用该 ZIP 中的指南。历史发行版保留原有链接。
 
 | 文件 | 用途 |
 | --- | --- |

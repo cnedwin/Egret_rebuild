@@ -1,0 +1,18 @@
+---
+id: migrate-web
+title: Move an Egret 5 game to a checked Egret 7 browser bundle
+applies: [engine, web]
+triggers: ["egret migrate", "egret 5 migration", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/README.md, line: 192, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+---
+
+# Move an Egret 5 game to a checked Egret 7 browser bundle
+
+Keep the original game playable. Start with `egret-migrate doctor --engine ./egret2d.mjs`. Run `gap-report` and `inspect` on a copy of the source before converting to a new directory. Check the actual script order, resource manifest, dynamic calls and host dependencies.
+
+For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Even the same 7.2.4 version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
+
+Run one trusted scenario against both games. Compare the first action, round end, restart, first action after restart and restored save using observable state and matched pictures. Record unsupported paths separately. Conversion alone does not establish parity.

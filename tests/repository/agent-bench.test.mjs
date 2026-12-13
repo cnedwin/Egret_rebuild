@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { POINTS, PROMPT, briefAsks, loadBriefs, main, recipeAsks, scoreGame, table } from '../../tools/agent-bench.mjs';
-import { loadCards } from '../../tools/egret-guide.mjs';
+import { loadCards, searchGenre } from '../../tools/egret-guide.mjs';
 import { TARGETS } from '../../tools/egret-new.mjs';
 
 const cards = loadCards();
@@ -33,6 +33,9 @@ test('AB01 twelve briefs of twelve kinds, each with a recipe, a target and the s
     assert.ok(brief.target in TARGETS, brief.id + ' target');
     const card = cards.find(one => one.id === 'genre-' + brief.genre);
     assert.ok(card, brief.id + ' has the recipe genre-' + brief.genre);
+    for (const language of ['en', 'zh']) {
+      assert.equal(searchGenre(cards, brief.text[language])[0]?.card.id, card.id, brief.id + ' ' + language);
+    }
     const en = briefAsks(brief),
       zh = briefAsks(brief, 'zh');
     assert.ok(en.length >= 3, brief.id + ' asks ' + en.length);

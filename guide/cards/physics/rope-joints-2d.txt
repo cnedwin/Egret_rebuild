@@ -5,10 +5,10 @@ applies: [engine, web]
 triggers: [addJoint, removeJoint, setKind, createPhysicsWorld, PHYSICS_STEP_REENTRANT, "rope joint", "hanging weight", "cut the rope", "swing on a rope", "kinematic to dynamic", "绳子", "吊着的重物", "剪断绳子", "绳索关节", "摆动", "托住的物体"]
 local: [weight, rope]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/sim/sim.mjs, line: 196, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4, fix: 9e36464 }
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/sim/sim.mjs, line: 371, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/ENGINE-NOTES.md, line: 22, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: 687037ac462c48dbfe00523312125b94072ffea4
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/sim/sim.mjs, line: 196, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/sim/sim.mjs, line: 371, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/ENGINE-NOTES.md, line: 22, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Hanging weights on rope joints, cut with removeJoint

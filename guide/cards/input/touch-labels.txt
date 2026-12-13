@@ -5,11 +5,11 @@ applies: [web, world3d, play, play3d]
 triggers: ["text too small on phone", "unreadable on phone", "buttons too small", "tap target", "touch target size", "44px", "keyboard hints on touch", "button labels", "aria label", "upgrade cards hard to read", "字太小", "看不清", "按钮太小", "点不准", "触屏按钮", "按键提示"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/touch.css, line: 102, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: db9772ee104e77b5c34e4c59bbc6f7dde7e90419, fix: 94bb21a }
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/hud.mjs, line: 233, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: f1fbd9093c47dd83a770a0a13aa88901edc0b90d, fix: ee391d0 }
-  - { repo: cnedwin/PortedGamesEgret, path: JY/web/style.css, line: 680, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: b6a392a61348a5ba53a48a0d4fbed514ffd87afe, fix: 7e61c85 }
-  - { repo: cnedwin/PortedGamesEgret, path: LanternShadows/style.css, line: 66, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 2fb4646c1ccec058d31c6f93cc2193061add1979 }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/ui/menus.mjs, line: 370, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/test/race-hud.test.mjs, line: 15, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: JY/test/native-battle-ui.test.mjs, line: 60, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: LanternShadows/src/native-ui.mjs, line: 103, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Labels and targets that read and press on a phone
@@ -36,10 +36,10 @@ for (const control of touchButtons) control.setAttribute('aria-label', t().touch
 
 Rules:
 
-- A target is at least 44 × 44 CSS pixels, with a few pixels between targets. JY lays its d-pad and actions out as `repeat(n, minmax(44px, 1fr))`.
-- Body text 12 px or more, titles 14 px or more on a coarse pointer; check the longest translation, not the English.
+- Aim for at least 44 × 44 CSS pixels with space between targets. JY checks primary command bounds against the safe area and each other.
+- Try 12 px body text and 14 px titles as starting sizes. Check the longest label in each language on a phone.
 - Hide keyboard hints (`kbd`, "press R") for touch, and give touch its own short label where the desktop one names a key: Jelly Pandas shows "Reroll" instead of the key form.
-- Give icon buttons an `aria-label` in both languages; a person with a screen reader and an automated check both read it.
+- Give page icons an `aria-label` in the active language; a person with a screen reader and an automated check both read it.
 - Let long card text wrap (`overflow-wrap: anywhere`) instead of clipping; Chinese and English differ greatly in width.
 - Keep a hover-only explanation reachable by a tap, or drop it; there is no hover on a phone.
 - In `play`, `game.button` draws on the stage and scales with it: size it in stage units so it is at least 44 CSS pixels at the smallest window you support.

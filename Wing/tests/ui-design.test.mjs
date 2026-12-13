@@ -18,6 +18,18 @@ const portrait = { width: 450, height: 800 };
 const control = (name, x, y, width, height, role = null) => ({ name, role, x, y, width, height });
 const kinds = report => uiFindings(report).map(finding => finding.kind);
 
+test('a walk reports the direct checks it recorded and the registered screens it missed', () => {
+  const scenes = Array.from({ length: 13 }, (_, i) => 'room-' + (i + 1));
+  const screens = scenes.slice(0, 12).map(id => ({ id }));
+  const partial = journeyLines({ scenes, screens }).join('\n');
+  assert.match(partial, /directly checked 12 of 13 registered screens/);
+  assert.match(partial, /Unchecked: room-13\./);
+  assert.doesNotMatch(partial, /opened each/);
+  assert.equal(journeyLines({ scenes: scenes.map(id => ({ id })), screens }).join('\n'), partial);
+  assert.match(journeyLines({ scenes, screens: [] }).join('\n'), /directly checked 0 of 13/);
+  assert.doesNotMatch(journeyLines({ scenes: scenes.slice(0, 12), screens }).join('\n'), /Unchecked/);
+});
+
 test('a screen leads with one action to take, readable and pressable on a phone', () => {
   // On a phone 390 wide, a stage 450 wide shows a unit at 0.87 CSS pixels.
   assert.equal(Math.round(phoneScale(portrait, { width: 390, height: 844 }) * 100) / 100, 0.87);

@@ -5,10 +5,10 @@ applies: [engine, world3d, web]
 triggers: ["vendor", "vendor-game.mjs", "SOURCE.md", "engine pin", "update the engine", "refresh engine", "import map", "node-register.mjs", "game without npm", "static page no build", "复制引擎", "更新引擎", "引擎版本", "vendor/egret.mjs", "guide in the game", "leave the guide out"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 159, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/vendor/SOURCE.md, line: 3, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: f1fbd9093c47dd83a770a0a13aa88901edc0b90d }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/vendor/SOURCE.md, line: 3, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 207, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/vendor/SOURCE.md, line: 3, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/vendor/SOURCE.md, line: 3, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Copy a pinned engine build into a game folder
@@ -35,6 +35,6 @@ Rules:
 
 - Name every entry the game imports, including ones loaded with `import()` at run time, or the page fails on the first missing file.
 - Refresh the engine as its own commit: re-run the tool, run the game's tests, play it once on each backend it supports, then update the README or STATUS with the new pin. Mixing a refresh with gameplay changes hides which one broke a run.
-- After a refresh, re-read the game's known issues. A limit recorded against an older pin may be gone (FPS records eight point lights a frame; the current engine adds tiled lights, see `world3d-lights-shadows`).
+- Recheck old workarounds at the new pin. FPS now uses tiled lights by default. See `world3d-lights-shadows` for a controlled comparison.
 - Do not edit files under `vendor/`. A fix belongs in the engine, then a new copy. `--no-agent-kit` leaves the guide out of a copy that must stay small.
 - Record the pin in any public result: a frame time or a device check is evidence for that pin only.

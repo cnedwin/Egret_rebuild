@@ -5,10 +5,10 @@ applies: [play, engine, web]
 triggers: ["tower defence", "tower defense", "waves", "build towers", "tower slots", "auto turret", "塔防", "守城", "波次", "建塔"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/src/sim/world.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/sim/world.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/README.md, line: 27, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/src/sim/world.mjs, line: 76, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/sim/world.mjs, line: 19, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A tower defence: waves along a path, towers on slots
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `sim-view-split`, `balance-from-runs`, `sprite-swarm` (many moving enemies), `still-background` (the map), `play-page-controls` (build slots as page buttons), `sequence-markers` (walk cycles), `two-colour-tints` (hit flashes).
 
-**Done means.** The first wave within five seconds of Start; a tower placed by a tap and by keys; every wave beaten by the bot in Node at each difficulty; the busiest wave measured, not guessed; a run resumed from its save. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Drop outside a slot before placing a tower. Check the balance after each attempt. Make the last enemy fall as an upgrade opens and settle the wave once.
+
+**Done means.** The first wave within five seconds of Start; a tower placed by a tap and by keys; every wave beaten by the bot in Node at each difficulty; the busiest wave measured, not guessed; a run resumed from its save.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Canal Watch and Night Wardens.

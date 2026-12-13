@@ -5,15 +5,15 @@ applies: [world3d, play3d, engine, web]
 triggers: [loadGltfFromUrl3D, loadGltf3D, openBrowserAssetBundle, writeAssetBundle, pickQualityVariant, ASSET_LOAD_FAILED, ASSET_PROVIDER_MISSING, WEB_RESOURCE_HTTP_STATUS, WEB_RESOURCE_DEADLINE_EXCEEDED, "loading screen", "load models", "glb", "gltf", "model fails to load", "slow start", "progress bar", "cache busting", "asset bundle", "offline", "加载模型", "模型加载", "加载失败", "加载进度", "资源加载"]
 local: [loadModels, describeModel, onProgress]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/asset-models.mjs, line: 82, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 42, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 104, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/asset-models.mjs, line: 85, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 65, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 137, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Load models and files with progress, a deadline and a way to retry
 
-FPS loads all its GLB art before the title appears. Its loader is a good pattern:
+FPS stages loading by role, limits concurrency and cancels work when its owner closes. For a small required group, share a deadline and report completed requests, including failures.
 
 ```js
 const signal = AbortSignal.timeout(90_000);
@@ -29,12 +29,12 @@ const assets = await Promise.all(files.map(async file => {
 
 Rules:
 
-- Start loading at once, in parallel with making the engine and renderer, and await both before the title.
+- Start the first screen’s assets with the renderer. Gate later actions only on the files they need.
 - Give every request one shared deadline (`AbortSignal.timeout`) and a size cap (`maxBytes`). A stalled request otherwise leaves a loading bar forever.
 - Load each file once even when several roles share it; keep a map from file to promise.
 - Count progress per file in a `finally`, so failures advance the bar too.
-- Required art missing is an error screen with a reload button in the player's language, not a half-drawn game. Optional art falls back to models made in code (FPS keeps `?art=original` for comparisons).
-- Dispose what was loaded when loading is abandoned. Each loaded asset has one `dispose()`.
+- On missing required art show a localized failure and retry action. Use a fallback only for optional art.
+- A rejected `Promise.all` does not cancel its siblings. Cancel outstanding work, retire completed assets and release late results if the scene has closed. Retry with a new signal. Test by leaving during a delayed load and re-entering.
 - Add a version to file URLs (`?v=<build>`) so a new release is not served stale from a cache.
 - Simplify and texture-compress bought or generated models before shipping; FPS and Rally keep a README beside them with source and changes.
 - Load per quality: `pickQualityVariant({ low: 'hero-low.glb', high: 'hero-high.glb' }, quality)`.

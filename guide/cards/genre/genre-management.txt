@@ -5,10 +5,10 @@ applies: [play, engine, web, world3d]
 triggers: ["city builder", "management", "idle", "tycoon", "economy", "sect management", "production chain", "经营", "模拟经营", "放置", "建造", "门派经营"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/sim/world.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-  - { repo: cnedwin/PortedGamesEgret, path: Wulin/src/core/battle.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/README.md, line: 16, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: PeachCreek/src/sim/world.mjs, line: 249, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Wulin/src/core/battle.mjs, line: 121, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A management or city-building game: build, produce, wait, grow
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `balance-from-runs`, `save-data`, `game-screens`, `ui-callbacks`, `touch-labels`, `pause-and-overlays`.
 
-**Done means.** The first building placed within ten seconds; pacing tuned from bot runs, with the numbers written down; time away applied once and capped; every sheet usable by keys and a screen reader. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Preview and cancel a building, then confirm it. Check the plot and payment together. Reopen twice at the same time and compare offline earnings.
+
+**Done means.** The first building placed within ten seconds; pacing tuned from bot runs, with the numbers written down; time away applied once and capped; every sheet usable by keys and a screen reader.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Magistrate of Peach Creek and Wulin.

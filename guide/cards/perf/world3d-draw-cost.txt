@@ -5,11 +5,11 @@ applies: [world3d, play3d]
 triggers: [createWorld3DStats, InstancedMesh3D, PlanarReflection3D, createWater3D, present-bound, "too many triangles", "draw calls", "gpu bound", "slow on phone", "reflection cost", "water reflection slow", "pixel ratio", "dynamic resolution", "quality setting", "手机上卡", "帧率低", "三角形太多", "绘制次数", "倒影", "水面倒影", "画质"]
 local: [DETAIL]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/view.mjs, line: 254, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: db9772ee104e77b5c34e4c59bbc6f7dde7e90419, fix: ddd18ce }
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/scenery.mjs, line: 457, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: f1fbd9093c47dd83a770a0a13aa88901edc0b90d, fix: ee391d0 }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 56, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 32, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/view.mjs, line: 353, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/scenery.mjs, line: 457, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 58, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/world/flora.mjs, line: 61, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Cut what a World3D frame draws before cutting effects
@@ -29,9 +29,9 @@ Rules, in order of cost saved per look lost:
 3. Detail that is small on screen: fewer segments. Merge static scenery into a few meshes per material (FPS).
 4. Extra views (mirrors, reflections): smaller `reflectionSize`, fewer layers, no shadows, a render `interval`.
 5. Shadows: fewer cascades, smaller `mapSize`, `castShadow` only on things whose shadow reads.
-6. Pixels: cap the pixel ratio. All three large games pass `maxPixelRatio: 1.5` to `createWorld3DView` and offer `?ratio=1`. `createWorld3DApp` also lowers resolution while the smoothed rate stays under 45 fps (`dynamicResolution`).
+6. Measure a lower pixel ratio against the same camera path. Jelly Pandas caps `maxPixelRatio` at 1.5 by default. `createWorld3DApp` supports `dynamicResolution`.
 7. Only then turn off post effects (ambient occlusion, bloom, depth of field), and as a quality tier, not for everyone.
 
-Offer high, medium and low quality on the title screen and say "lower the quality if the frame rate drops". Each game in the collection does.
+Offer quality settings and keep the player’s choice. For distant details, compare `cullDistance` with switching to a simpler mesh.
 
-Why the order: post effects are a few full-screen passes; triangles, draw calls and mirror passes scale with the scene and are where the measured savings were.
+Repeat the busiest frame and compare frame times as well as draw counts. A lower triangle count alone cannot establish a speedup.

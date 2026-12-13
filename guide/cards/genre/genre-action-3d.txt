@@ -5,10 +5,10 @@ applies: [world3d, play3d]
 triggers: ["3d action", "third person", "first person", "shooter", "fps", "duel", "melee", "combat feel", "三维动作", "第三人称", "第一人称", "射击", "对决", "打击感"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 5792d800a4932da81ddf6af9314a430c41cb0f30 }
-  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/src/rules/game.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/sim.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/README.md, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/src/rules/game.mjs, line: 93, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/sim.mjs, line: 63, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A 3D action game: melee, shooting or duels
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `action-body-feedback`, `prepare-programs`, `world3d-draw-cost`, `world3d-lights-shadows`, `model-in-code`, `asset-loading`, `touch-controls`.
 
-**Done means.** A hit felt in the body and in sound within the frame it lands; programs prepared while loading, so the first fight does not stall; every encounter won by a scripted bot in Node; keys, a pad and the glass. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Hold movement, start an attack and switch thumbs. Compare a clean hit with a dodge from the same camera, then try again after an interruption.
+
+**Done means.** Visible impact tied to the hit event, with audio latency checked separately, programs prepared while loading, so the first fight does not stall; every encounter won by a scripted bot in Node; keys, a pad and the glass.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Five Regiments, Snow at the Mountain Temple and Operation Cutoff.

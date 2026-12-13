@@ -5,11 +5,11 @@ applies: [play, play3d, engine, world3d, web]
 triggers: [play, play3d, createBrowserGame, createWorld3DApp, createWorld3DView, startWorld3DLoop, pickWorld3DBackend, "which import", "which entry", "entry point", "import map", "webgl2 or webgpu", "start a game", "backend choice", "用哪个入口", "导入哪个", "从哪里开始", "选择后端"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/entry-points.md, line: 9, commit: ec17a5a22eff057b89a2926f638eb51938344459, pin: ec17a5a22eff057b89a2926f638eb51938344459 }
-  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 32, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: 264e17227b06298858a06b9fdfe0c4a3a427e13a }
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/main.mjs, line: 427, commit: 63971d5012e7776b675e1a4fbecb8e092a6fa09a, pin: db9772ee104e77b5c34e4c59bbc6f7dde7e90419 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 95, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: ec17a5a22eff057b89a2926f638eb51938344459
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/entry-points.md, line: 66, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/PortedGamesEgret, path: FPS/src/main.mjs, line: 37, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/main.mjs, line: 495, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/ENGINE-NOTES.md, line: 120, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Choose the smallest entry that does the job
@@ -26,11 +26,11 @@ Start at the top of this table and go down only when the game needs what the row
 
 Rules:
 
-- `@egret/engine` and every feature entry run without a page. Only `@egret/engine/web/...` and the two backend entries touch the browser. Keep the rules on the first kind (see `sim-view-split`).
+- Keep rules in DOM-free entries. Use browser adapters for page input and drawing (see `sim-view-split`).
 - The root entry loads no Host. A page imports exactly one backend entry, or picks one at run time.
 - Pick the backend once, before anything is made. The large games read `?backend=webgpu` and import the matching entry; `createWorld3DApp` and `pickWorld3DBackend` do the same and fall back to WebGL2 when there is no adapter.
-- WebGL2 is the default in all three large games. WebGPU needs its own device checks before it is called done.
-- Every factory is `create...` and returns an object with `dispose()`. Put long-lived objects in a scope: `scope.use(renderer)`.
+- Test the chosen backend on the target device. A direct dynamic import below selects a module and does no adapter detection or fallback.
+- Register disposable resources with their owner, for example `scope.use(renderer)`. Follow the lifetime contract of each factory.
 
 ```js
 const useWebGPU = new URLSearchParams(location.search).get('backend') === 'webgpu';

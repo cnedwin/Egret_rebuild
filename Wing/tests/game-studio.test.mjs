@@ -12,13 +12,14 @@ import { WorkspaceManager } from '../server/workspace-manager.mjs';
 import test from 'node:test';
 import { decodePngToRgba, encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { geneCards } from '../server/codirector.mjs';
-import { engineKnowledgeSection, readEngineCards } from '../server/engine-knowledge.mjs';
+import { engineKnowledgeSection, readEngineCards, writeEngineKnowledge } from '../server/engine-knowledge.mjs';
 import { EngineVersions, engineVersions, useEngineVersions } from '../server/engine-versions.mjs';
 import {
   appendJournal,
   applyStudioEdit,
   boundJournal,
   briefNumbers,
+  copyTemplateExample,
   editRoadmap,
   ensureJournal,
   JOURNAL_FILE,
@@ -43,6 +44,7 @@ import {
   STUDIO_DIR,
   STUDIO_MAX_MILESTONES
 } from '../server/game-studio.mjs';
+import { gameTestFiles } from '../server/game-tests.mjs';
 import { moveFolder } from '../server/agent-orchestrator.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
@@ -2758,10 +2760,13 @@ test('a Studio edit keeps the source engine for its stage, guide and declaration
     await prepareStudioEdit({ dir, source, previewId: 'studio-copy', projectId: 'game', request: 'Add a lantern' });
     const expected = engines.resolveProject(source);
     assert.equal(engines.resolveProject(dir).version, expected.version);
-    assert.deepEqual(
-      fs.readFileSync(path.join(dir, STUDIO_DIR, 'engine', 'llms.txt')),
-      fs.readFileSync(path.join(expected.dir, 'egret2d', 'llms.txt'))
-    );
+    // The selected engine supplies the guide. An edit resolves links exactly as a fresh workspace does.
+    const fresh = tempDir(t, 'studio-source-guide');
+    writeEngineKnowledge(fresh, { engineDir: expected.dir });
+    const guide = fs.readFileSync(path.join(dir, STUDIO_DIR, 'engine', 'llms.txt'));
+    assert.deepEqual(guide, fs.readFileSync(path.join(fresh, 'llms.txt')));
+    if (choice !== 'builtin') assert.deepEqual(guide, fs.readFileSync(path.join(expected.dir, 'egret2d', 'llms.txt')));
+    else assert.ok(guide.includes('](docs/play.md)'));
     for (const file of ENGINE_DECLARATIONS) {
       assert.deepEqual(
         fs.readFileSync(path.join(dir, 'types', 'egret', path.basename(file))),
@@ -3848,6 +3853,26 @@ test('Wing plays the changed copy of a game before it brings the change back, an
   assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
 });
 
+test('every official template brief selects its own rules with the same tests and data, without assets', t => {
+  const root = path.resolve(import.meta.dirname, '../games');
+  const dir = tempDir(t, 'template-rules');
+  const templates = fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory());
+  assert.ok(templates.length >= 12);
+  for (const { name } of templates) {
+    const source = path.join(root, name);
+    const { exampleOf, brief } = JSON.parse(fs.readFileSync(path.join(source, 'wing.project.json'), 'utf8'));
+    const selected = copyTemplateExample(dir, exampleOf, root, classifyGenres(brief));
+    assert.equal(selected?.id, name);
+    const copy = path.join(dir, name);
+    assert.deepEqual(gameTestFiles(copy), gameTestFiles(source));
+    for (const file of ['tables.json', 'tuning.json', 'wing.game.json', 'slots.json']) {
+      assert.deepEqual(fs.readFileSync(path.join(copy, file)), fs.readFileSync(path.join(source, file)));
+    }
+    assert.ok(!fs.existsSync(path.join(copy, 'assets')));
+    assert.ok(!fs.existsSync(path.join(copy, 'wing.project.json')));
+  }
+});
+
 test('a new game reads the official template grown from its skeleton, without its art', t => {
   const templates = tempDir(t, 'templates');
   const template = path.join(templates, 'ember-horde');
@@ -3895,6 +3920,9 @@ test('of several templates grown from one skeleton, a new game reads the one of 
   };
   assert.deepEqual(read('做一款横版平台跳跃闯关游戏，主角会二段跳'), ['b-paper-hero']);
   assert.deepEqual(read('做一款解谜游戏，推箱子过关'), ['a-glass-puzzle']);
+  // An exact id or title also identifies a template even without a genre word.
+  assert.deepEqual(read('b-paper-hero'), ['b-paper-hero']);
+  assert.deepEqual(read('纸侠'), ['b-paper-hero']);
   // A game of neither kind reads the first by id.
   assert.deepEqual(read('做一款关卡游戏'), ['a-glass-puzzle']);
 });

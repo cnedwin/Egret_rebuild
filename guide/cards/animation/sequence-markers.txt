@@ -5,10 +5,10 @@ applies: [engine, web]
 triggers: [createSequenceController, SequencePlayer, createSequenceClip, ANIMATION_OPTIONS_INVALID, "sprite sheet animation", "frame animation", "walk cycle", "animation marker", "animation event", "footstep event", "pause animation", "帧动画", "序列帧", "走路动画", "动画标记", "动画事件", "脚步"]
 local: [walk, warden, dust, makeWarden, frameTime]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 201, commit: 886c81c1c8c0fa2bbc36736c21429aacd07f79ab, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 474, commit: 886c81c1c8c0fa2bbc36736c21429aacd07f79ab, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/ENGINE-NOTES.md, line: 8, commit: 886c81c1c8c0fa2bbc36736c21429aacd07f79ab, pin: a778bed53ecdbf9c65e9abc5624d4b3751a4331d }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 211, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/src/view/field.mjs, line: 587, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: NightWardens/ENGINE-NOTES.md, line: 8, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Frame walks from one atlas, and a sequence controller with markers for the big ones

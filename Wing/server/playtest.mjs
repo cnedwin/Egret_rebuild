@@ -607,7 +607,7 @@ const HAN = /\p{Script=Han}/u;
 
 /**
  * A player's walk through the game after its self-play, on the same page, so that what the self-play saved is there:
- * the front as a returning player finds it, then every screen the game registers with a picture of each, Escape on a
+ * the front as a returning player finds it, then up to twelve registered screens with a picture of each, Escape on a
  * screen of play, and the game shown in its other language. Returns what was seen, with Wing's report of the
  * foundation (`getShellReport`). A game whose foundation is missing walks the same, and the gaps are what it shows.
  */
@@ -1402,10 +1402,18 @@ export function journeyLines(journey) {
         : 'The self-play saved nothing with wing.progress.'
     }`
   );
-  if (screens.length) {
+  const registered = (journey.scenes ?? []).map(scene => (typeof scene === 'string' ? scene : scene.id));
+  if (screens.length || registered.length) {
     const failing = screens.filter(screen => screen.errors?.length);
+    const checked = new Set(screens.map(screen => screen.id));
+    const missed = registered.filter(id => !checked.has(id));
+    const count = registered.length
+      ? `${registered.length - missed.length} of ${registered.length} registered`
+      : checked.size;
     lines.push(
-      `It opened each screen the game registers: ${screens.map(screen => screen.id).join(', ')}.${
+      `Wing directly checked ${count} screens${checked.size ? ': ' + [...checked].join(', ') : ''}.${
+        missed.length ? ` Unchecked: ${missed.join(', ')}.` : ''
+      }${
         failing.length
           ? ` Errors on ${failing.map(screen => `\`${screen.id}\` (${screen.errors[0].slice(0, 120)})`).join('; ')}: a screen must open from any other.`
           : ''

@@ -9,6 +9,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { engineGuideDir } from './mcp-server.mjs';
 
 const WING_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -124,6 +126,7 @@ const ENGINE_EXAMPLES = {
 const CARD_AREAS = [
   'game',
   'genre',
+  'workflow',
   'entries',
   'structure',
   'input',
@@ -205,24 +208,17 @@ export function engineGuidePath(mode = '2d', engineDir = path.join(WING_DIR, 've
   return bundles.map(bundle => path.join(engineDir, bundle, 'llms.txt')).find(file => fs.existsSync(file)) || null;
 }
 
-function frontMatter(text) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!match) return {};
-  const fields = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const field = /^(\w+):\s*(.*)$/.exec(line);
-    if (field) fields[field[1]] = field[2];
-  }
-  let triggers = [];
-  try {
-    triggers = JSON.parse(fields.triggers || '[]');
-  } catch {}
-  return { id: fields.id, title: fields.title, triggers: Array.isArray(triggers) ? triggers.map(String) : [] };
+// Use only the tools shipped with Wing or in its own checkout. A caller's root supplies card data, never code.
+function guideTools() {
+  const dir = engineGuideDir();
+  return dir && createRequire(import.meta.url)(path.join(dir, 'tools', 'egret-guide.mjs'));
 }
 
 /** Every card of the guide: its area, file, id, title, the words it answers to and its text. */
 export function readEngineCards(root = engineKnowledgeRoot()) {
   if (!root) return [];
+  const tools = guideTools();
+  if (!tools) return [];
   const cards = [];
   for (const area of CARD_AREAS) {
     const dir = path.join(root, 'guide', 'cards', area);
@@ -233,8 +229,8 @@ export function readEngineCards(root = engineKnowledgeRoot()) {
       .sort()) {
       const file = path.join(dir, name);
       const text = fs.readFileSync(file, 'utf8');
-      const meta = frontMatter(text);
-      if (meta.id) cards.push({ area, file, name, ...meta, text });
+      const card = tools.parseCard(text, file);
+      if (card.id) cards.push({ area, name, ...card });
     }
   }
   return cards;
@@ -251,19 +247,26 @@ function readFirst(card) {
  * defence for 塔防. Each comes with the cards it says to read first.
  */
 export function genreRecipesFor(text, cards = readEngineCards()) {
-  const said = String(text || '').toLowerCase();
+  const said = String(text || '');
+  const genres = cards.filter(card => card.area === 'genre');
   const byId = new Map(cards.map(card => [card.id, card]));
-  return cards
-    .filter(card => card.area === 'genre')
-    .map(card => ({ card, hits: card.triggers.filter(word => word && said.includes(word.toLowerCase())).length }))
-    .filter(found => found.hits > 0)
-    .sort((a, b) => b.hits - a.hits)
-    .map(({ card }) => ({
-      card,
-      first: readFirst(card)
-        .map(id => byId.get(id))
-        .filter(Boolean)
-    }));
+  const searchGenre = guideTools()?.searchGenre;
+  // Older packaged guides have the parser but no genre-specific search.
+  const ranked = searchGenre
+    ? searchGenre(genres, said)
+    : genres
+        .map(card => ({
+          card,
+          hits: card.triggers.filter(word => word && said.toLowerCase().includes(String(word).toLowerCase())).length
+        }))
+        .filter(found => found.hits > 0)
+        .sort((a, b) => b.hits - a.hits);
+  return ranked.map(({ card }) => ({
+    card,
+    first: readFirst(card)
+      .map(id => byId.get(id))
+      .filter(Boolean)
+  }));
 }
 
 /** What a workspace's `engine/README.md` says: what lies where, and how a game in Wing differs from the guide's. */
@@ -302,6 +305,36 @@ ${
 }`;
 }
 
+const REPOSITORY = 'https://github.com/cnedwin/Egret_rebuild/blob/';
+
+/** Downloaded releases have engine.json. A built-in bundle carries its own package.json instead. */
+function guideRevision(file) {
+  const bundle = path.dirname(file);
+  for (const manifest of [path.resolve(bundle, '..', 'engine.json'), path.join(bundle, 'package.json')]) {
+    try {
+      const { version } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+      if (/^\d+\.\d+\.\d+$/.test(version)) return 'v' + version;
+    } catch {}
+  }
+  return 'main';
+}
+
+/** Use only files copied on this pass. A reused workspace may still contain files from a different engine. */
+function workspaceGuide(file, copies) {
+  const revision = guideRevision(file);
+  return fs
+    .readFileSync(file, 'utf8')
+    .replace(`<${REPOSITORY}main/llms.txt>`, `<${REPOSITORY}${revision}/llms.txt>`)
+    .replace(/\]\(([^()\s#]+)(#[^()\s]*)?\)/g, (link, target, anchor = '') => {
+      // New standalone bundles pin their links to a source revision. Retain that pin for online-only pages.
+      const online = target.startsWith(REPOSITORY);
+      const source = online ? target.slice(REPOSITORY.length).replace(/^[^/]+\//, '') : target.replace(/^\.\//, '');
+      if (copies.has(source)) return `](${copies.get(source)}${anchor})`;
+      if (online || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(target)) return link;
+      return `](${REPOSITORY}${revision}/${source}${anchor})`;
+    });
+}
+
 /**
  * Writes what an AI can read of the engine under `dir` (`engine/` in a workspace): the llms.txt, the documents for
  * the game's dimension, the guide's cards and the example games. `brief` picks the recipes named in the index.
@@ -313,14 +346,16 @@ export function writeEngineKnowledge(
 ) {
   fs.mkdirSync(dir, { recursive: true });
   const written = [];
+  const copies = new Map();
   const copy = (from, to) => {
     if (!from || !fs.existsSync(from)) return false;
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
-    written.push(path.relative(dir, to).split(path.sep).join('/'));
+    const target = path.relative(dir, to).split(path.sep).join('/');
+    written.push(target);
+    copies.set(path.relative(root, from).split(path.sep).join('/'), target);
     return true;
   };
-  copy(engineGuidePath(mode, engineDir), path.join(dir, 'llms.txt'));
   const docs = root
     ? ENGINE_DOCS[mode === '3d' ? '3d' : '2d'].filter(name =>
         copy(path.join(root, 'knowledge-base', 'en', 'docs', name), path.join(dir, 'docs', name))
@@ -344,6 +379,11 @@ export function writeEngineKnowledge(
     : [];
   const cards = readEngineCards(root);
   for (const card of cards) copy(card.file, path.join(dir, 'guide', 'cards', card.area, card.name));
+  const guideFile = engineGuidePath(mode, engineDir);
+  if (guideFile) {
+    fs.writeFileSync(path.join(dir, 'llms.txt'), workspaceGuide(guideFile, copies));
+    written.push('llms.txt');
+  }
   const recipes = genreRecipesFor(brief, cards).slice(0, 2);
   fs.writeFileSync(
     path.join(dir, 'README.md'),
@@ -361,32 +401,37 @@ export function writeEngineKnowledge(
 }
 
 /**
- * The engine as a part of a prompt for a model without file tools: the llms.txt, then the recipe closest to the
- * description and the cards it says to read first, within `budget` characters.
+ * A prompt for a model without file tools. Reserve the matching recipe before deciding whether the whole guide
+ * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample.
  */
 export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 60000, engineDir = undefined } = {}) {
+  if (!(budget > 0)) return '';
   const guideFile = engineGuidePath(mode, engineDir);
   const guide = guideFile ? fs.readFileSync(guideFile, 'utf8').trim() : '';
-  const parts = [];
-  if (guide) {
-    parts.push(
-      `EGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${guide}\n</egret_engine_guide>`
-    );
-  }
-  let used = parts.join('').length;
   const [recipe] = genreRecipesFor(brief);
-  if (recipe) {
-    for (const card of [recipe.card, ...recipe.first]) {
-      const block = `<egret_engine_card id="${card.id}">\n${card.text.replace(/^---[\s\S]*?---\s*/, '').trim()}\n</egret_engine_card>`;
-      if (used + block.length > budget) break;
-      parts.push(block);
-      used += block.length;
-    }
-    parts.splice(
-      1,
-      0,
-      'CARDS OF THE ENGINE GUIDE, each learnt from games built on the engine: the recipe for this kind of game, then the cards it says to read first. Where a card names files or commands, keep the idea in the one game you write.'
-    );
+  const block = card => `\n\n<egret_engine_card id="${card.id}">\n${card.body}\n</egret_engine_card>`;
+  const intro =
+    '\n\nCARDS OF THE ENGINE GUIDE. Use the recipe and its recommended reading for the game in Wing. Adapt any files and commands to the tools available here.';
+  let cards = recipe ? block(recipe.card) : '';
+  if (cards.length > budget) cards = '';
+  if (cards && intro.length + cards.length <= budget) cards = intro + cards;
+  let heading = '';
+  if (guide) {
+    const full = `\n\nEGRET ENGINE 7'S OWN GUIDE: its llms.txt, shipped with the engine this game runs on. It is the authority for every engine call; where Wing's notes above differ from it, follow the guide. Its links point to documents you cannot open: what you need is here.\n<egret_engine_guide>\n${guide}\n</egret_engine_guide>`;
+    const opening = guide
+      .split(/\r?\n\r?\n/)
+      .slice(0, 2)
+      .join('\n\n');
+    const short = `\n\nOpening of the engine guide\n<egret_engine_guide>\n${opening}\n</egret_engine_guide>`;
+    if (full.length + cards.length <= budget) heading = full;
+    else if (short.length + cards.length <= budget) heading = short;
   }
-  return parts.length ? `\n\n${parts.join('\n\n')}` : '';
+  if (cards) {
+    for (const card of recipe.first) {
+      const next = block(card);
+      if (heading.length + cards.length + next.length > budget) break;
+      cards += next;
+    }
+  }
+  return heading + cards;
 }

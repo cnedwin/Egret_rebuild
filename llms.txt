@@ -1,20 +1,20 @@
 # Egret
 
-> Egret Engine 7 is an open-source TypeScript game engine for browser 2D and World3D, with native mobile builds through the Egret Runtime SDK (RSDK). Start a 2D browser game with `play` and `egret2d.js`, or a 3D browser game with `play3d` and `egret3d.js`. Both also have module entry points.
-
-Check the [release archives](knowledge-base/en/docs/release-archives.md) for the published version and downloads, or inspect the actual installed package or engine copy before choosing APIs. This `main` entry can describe development newer than the released package. See [documentation](DOCUMENTATION.md) · [简体中文](DOCUMENTATION.zh-CN.md). Play the community showcase at <https://cnedwin.github.io/PortedGamesEgret/>.
+> Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
 ## Choose what you need
 
-- [Create the first 2D interaction](guide/cards/game/first-playable-world.txt) to give the player a visible target, a change in the scene and a next action. Read [action feedback](guide/cards/game/action-body-feedback.txt) for movement, landing or impact.
-- [Start a 3D scene](knowledge-base/en/docs/play3d.md) with a controllable object, a camera and a goal. Load the [rolling-ball game](examples/play/roll3d.mjs) when you need a complete example; use `play3dAttached` from a World3D browser entry when you already own a configured renderer, scene and camera. Its session accepts `setWorld(options)` to replace a borrowed world without restarting the interface, or `setWorld(undefined)` for UI-only presentation.
-- [Work on an existing game](guide/cards/entries/choose-entry.txt) by checking its engine version and imports. Use the [public entry points](knowledge-base/en/docs/entry-points.md) to find the features available in that build.
-- Decide where the game ships before its first screen. A [web page or shared link](guide/cards/ship/ship-web-page.txt), a [phone app in a store](guide/cards/ship/ship-mobile-app.txt), a [WeChat mini game](guide/cards/ship/ship-wechat-minigame.txt) and a [Steam game](guide/cards/ship/ship-steam-desktop.txt) ask different things of input, screens, size, saves and services. A compatible browser game can use the [WeChat export](knowledge-base/en/docs/wechat-minigame.md) and needs target-platform acceptance.
-- For Android, iOS and HarmonyOS native apps, start with the [portable RSDK game entry](knowledge-base/en/docs/native-portable-project.md), [platform status](knowledge-base/en/docs/runtime-sdk.md) and renderer and service limits. Keep game rules independent of the browser. Native packaging uses a game entry and host services matched to the target; it does not turn arbitrary browser DOM, Canvas, WebGL or WebGPU calls into native rendering. Build, sign and verify each target on real hardware.
-- Build menus, shops, settings and results as [screens described as data](guide/cards/input/game-screens.txt): named parts bound to the state, red dots, questions, key hints and loading, placed in the safe part of any screen and tested by name. Holds, swipes, pinches and dragging into slots are [gestures](guide/cards/input/gestures.txt).
-- [Investigate an error](guide/cards/errors/read-engine-errors.txt) using the exact error code, cause and what the player did. For [2D geometry limits and a black screen after a glow](guide/cards/perf/geometry-budget-2d.txt), check the action frame and the scenery already attached to the stage.
+- [Create the first 2D interaction](guide/cards/game/first-playable-world.txt). Name a target, the player's action and the visible change it causes. Compare [a success with a near miss](guide/cards/game/action-body-feedback.txt) from the same camera before adding content.
+- [Start a 3D scene](knowledge-base/en/docs/play3d.md) with a controllable object, a camera and a goal. Try the [rolling ball](examples/play/roll3d.mjs).
+- [Work on an existing game](guide/cards/entries/choose-entry.txt). Check its [public entries](knowledge-base/en/docs/entry-points.md) and [release](knowledge-base/en/docs/release-archives.md). Development builds may have newer APIs.
+- [Choose a workflow](guide/areas/workflow.txt) for Wing scenes, Egret 5 migration, EGS sessions, Douyin export or RSDK. For Android, iOS or HarmonyOS use a [portable entry](knowledge-base/en/docs/native-portable-project.md) and check [host limits](knowledge-base/en/docs/runtime-sdk.md) on a device.
+- Pick the target early. A [web page](guide/cards/ship/ship-web-page.txt), [mobile app](guide/cards/ship/ship-mobile-app.txt), [WeChat mini game](guide/cards/ship/ship-wechat-minigame.txt) and [Steam game](guide/cards/ship/ship-steam-desktop.txt) have different input, size and save requirements.
+- Build [menus and results](guide/cards/input/game-screens.txt) in the safe area. Test [gestures](guide/cards/input/gestures.txt), interrupted actions, retry and saved state.
+- [Investigate an error](guide/cards/errors/read-engine-errors.txt) with the exact code, cause and preceding action. If adding a glow freezes the canvas, check [2D geometry limits](guide/cards/perf/geometry-budget-2d.txt).
 
-To start a game folder from a built checkout, run `node tools/egret.mjs new <folder> --target web|mobile|wechat|steam [--genre tower-defence|rhythm|…]`: a small whole game with its rules tested in Node, an engine copy, and an AGENTS.md that says how to work on it. Browse the [guide index](guide/index.txt) or, in a checkout, run `node tools/egret-guide.mjs <symptom, API name or error code>`. Use `--card <id>` to read one card. In a game folder with an engine copy, run `node vendor/egret.mjs guide <question>`, `node vendor/egret.mjs explain <ERROR_CODE>` for an error, `node vendor/egret.mjs check` before running the game, and `node vendor/egret.mjs notes` after a refresh to learn which of the game's ENGINE-NOTES the engine has fixed. Use the online entry to follow links from a standalone download <https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt>.
+Browse the [guide index](guide/index.txt). In a built checkout use `node tools/egret-guide.mjs <question>` or `--area genre <brief>` for a recipe. Start with `node tools/egret.mjs new <folder> --target web|mobile|wechat|steam [--genre <kind>]`. In a generated game run `node vendor/egret.mjs guide <question>`, `explain <ERROR_CODE>`, `check` or `notes` through the same launcher. Read only the sections you need.
+
+[Documentation](DOCUMENTATION.md) · [简体中文](DOCUMENTATION.zh-CN.md) · [WeChat export](knowledge-base/en/docs/wechat-minigame.md) · Community games <https://cnedwin.github.io/PortedGamesEgret/> · Online entry <https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt>.
 
 If the brief sets a source-size limit and you have file tools, count the final UTF-8 bytes. In a checkout, `node -p "require('node:fs').statSync('main.mjs').size"` reports the bytes for that file. Include each file covered by the limit. If over, trim secondary decoration and verify the first action again.
 
@@ -223,6 +223,8 @@ Parts are `panel` (`layout` `'free'`, `'row'` or `'column'`, `gap`, `padding`, `
 - [Run the examples](examples/play/README.md) to open these games with the checkout server.
 
 ## 3D
+
+Use `play3dAttached` from a World3D browser entry when you already own the renderer, scene and camera. On that session `setWorld(options)` replaces a borrowed world and `setWorld(undefined)` leaves just the interface.
 
 `play3d` is `play` with a world of three dimensions under it. The page loads `egret3d.js` instead of `egret2d.js`, and the script starts with `const { play3d } = Egret;`. Everything above is the same and is the flat interface over the picture, in the units of `width` and `height`: `game.text`, `game.button`, `game.keys`, `game.pointer`, `game.sfx`, `game.tween`, `game.after`, `game.flash`, `game.restart`. What is added is the world. `x` is right, `y` is up, `z` is towards the camera; a ball of radius 0.5 on a ground of 24 reads well.
 

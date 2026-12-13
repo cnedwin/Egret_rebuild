@@ -5,11 +5,11 @@ applies: [engine, web, world3d, play, play3d]
 triggers: [createUiRoot, createActionControl, UI_BUSY, POINTER_INPUT_CALLBACK_FAILED, ASYNC_EVENT_HANDLER, "async onActivate", "open settings from a button", "dialog from a button throws", "callback returns a promise", "按钮里打开设置", "按钮回调报错", "异步回调", "弹窗打不开", "点按钮就报错"]
 local: [startRound, openSettings, action]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/main.mjs, line: 113, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/ui/card.mjs, line: 30, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/ui/kit.mjs, line: 92, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/ENGINE-NOTES.md, line: 240, commit: 9e41205055730fd7de02d00ececd49fb7c25eca3, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: 687037ac462c48dbfe00523312125b94072ffea4
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/src/main.mjs, line: 109, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/ui/card.mjs, line: 145, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/ui/kit.mjs, line: 95, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: MechanismCity/ENGINE-NOTES.md, line: 259, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Control callbacks return at once; open new UI roots after the press

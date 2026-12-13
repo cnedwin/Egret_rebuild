@@ -2,13 +2,13 @@
 id: genre-tabletop
 title: A tabletop game against computer players: cards or tiles, turns and scoring
 applies: [play, engine, web]
-triggers: ["mahjong", "card game", "board game", "poker", "tiles", "ai opponents", "麻将", "棋牌", "牌桌", "电脑对手"]
+triggers: ["桌游", "计分牌组", "dominoes", "mahjong", "card game", "board game", "poker", "tiles", "ai opponents", "麻将", "棋牌", "牌桌", "电脑对手"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/sim/game.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/sim/score.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/README.md, line: 48, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/sim/game.mjs, line: 35, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/sim/score.mjs, line: 50, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A tabletop game against computer players: cards or tiles, turns and scoring
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `play-turned-table`, `play-resolution`, `sprite-swarm` (many tiles), `still-background` (the felt), `keyboard-shortcuts`, `two-languages`.
 
-**Done means.** Every scoring rule tested on hands written by hand; many hands played by four bots without a stuck turn; every call by a key and a button; an auto-play switch. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Keep the same hand and vary the order of legal calls. Check score and turn ownership after a cancel, a timeout and a reload.
+
+**Done means.** Every scoring rule tested on hands written by hand; many hands played by four bots without a stuck turn; every call by a key and a button; an auto-play switch.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Taiwan Sixteen-Tile Mahjong.

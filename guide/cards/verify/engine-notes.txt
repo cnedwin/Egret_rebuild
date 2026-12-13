@@ -5,10 +5,10 @@ applies: [play, play3d, engine, world3d, web]
 triggers: ["ENGINE-NOTES", "engine note", "engine bug", "engine gap", "workaround", "is it fixed", "fixed in the engine", "remove the workaround", "notes --check", "engine-note header", "引擎笔记", "引擎缺口", "绕过办法", "修好了吗", "去掉绕过"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: tools/egret-notes.mjs, line: 1, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-  - { repo: cnedwin/Egret_rebuild, path: guide/resolved.json, line: 1, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/ENGINE-NOTES.md, line: 9, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/Egret_rebuild, path: tools/egret-notes.mjs, line: 93, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/Egret_rebuild, path: guide/resolved.json, line: 167, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/ENGINE-NOTES.md, line: 10, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Write the engine's faults into ENGINE-NOTES, and ask which are fixed

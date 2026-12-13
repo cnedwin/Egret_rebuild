@@ -5,11 +5,11 @@ applies: [play]
 triggers: [play, "resolution", "pixel ratio", "large stage slow", "1280x720 slow", "full screen canvas slow", "frame time", "software rendering", "降低分辨率", "画布太大", "帧时间", "全屏画布卡", pixelRatio]
 local: [root, host]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/main.mjs, line: 96, commit: 936d1e620d68027d54e4fcc7eba047b0248d7ff7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/view.mjs, line: 17, commit: 936d1e620d68027d54e4fcc7eba047b0248d7ff7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/ENGINE-NOTES.md, line: 23, commit: 936d1e620d68027d54e4fcc7eba047b0248d7ff7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 110, commit: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5, pin: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/main.mjs, line: 107, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/view.mjs, line: 65, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/ENGINE-NOTES.md, line: 27, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/play/BrowserPlay.ts, line: 974, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Draw play at fewer pixels than its stage, with pixelRatio
@@ -27,6 +27,6 @@ Rules:
 
 - Lower `pixelRatio` before cutting what the game draws, and keep text large enough to read at the lower ratio: words drawn at 0.75 are softer.
 - Do not scale `game.world` or a root sprite to fake a smaller stage any more; the old workaround moved every play-drawn effect off its place.
-- Unless given, the ratio is the screen's `devicePixelRatio`, at most 2: on a phone, `pixelRatio: 1` already draws a quarter of the pixels of the default.
+- The default follows `devicePixelRatio` up to 2. At a default of 2, choosing 1 draws a quarter as many pixels. `wholeScale` requires a ratio of 1.
 
 Learnt from Taiwan Sixteen-Tile Mahjong (ENGINE-NOTES 3); `pixelRatio` came with engine `e7184a8`.

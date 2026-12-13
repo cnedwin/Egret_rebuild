@@ -5,10 +5,11 @@ applies: [play, play3d, engine, world3d]
 triggers: ["impact feedback", "squash and stretch", "landing feels weightless", "drift feedback", "hit anticipation", "动作发飘", "落地没重量", "打击感", "漂移手感", "果冻弹性", "受击反馈"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/panda.mjs, line: 431, commit: 11524576027ae522062a2740a5e4952af46e972f, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/view.mjs, line: 606, commit: 11524576027ae522062a2740a5e4952af46e972f, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/src/sim/brain.mjs, line: 55, commit: 11524576027ae522062a2740a5e4952af46e972f, pin: 5792d800a4932da81ddf6af9314a430c41cb0f30 }
-engine: 5792d800a4932da81ddf6af9314a430c41cb0f30
+  - { repo: cnedwin/PortedGamesEgret, path: jelly-pandas/src/panda.mjs, line: 455, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/view.mjs, line: 606, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FiveRegiments/src/sim/brain.mjs, line: 55, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/test/view-motion.test.mjs, line: 23, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Let the playable body tell the player what happened
@@ -18,3 +19,5 @@ Choose one player verb and the event that proves it succeeded. Make its cue surv
 For a counterable attack, expose the wind-up before impact. In Five Regiments mounted opponents time a guard against the oncoming Bull Charge from facing, separation and time to contact. A counter should be available after the visible cue. Pick an animation that fits the character and its silhouette.
 
 Verify one successful action and its near miss with the real camera. The two states should be distinguishable in a still or short clip. Keep collision, damage and timing in the rules; animation reads the event. Camera shake, text and sound can reinforce it.
+
+Record the input, the rule event, the first changed pose and the first accepted follow-up for one action. In SnowTemple, smoothing between rule ticks must still show a new action or restart immediately. A background pulse supplies no evidence of that response.

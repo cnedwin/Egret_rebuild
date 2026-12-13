@@ -5,10 +5,10 @@ applies: [play, engine, web]
 triggers: ["detective", "deduction", "mystery", "evidence", "case file", "verdict", "fill in the blanks", "推理", "探案", "证物", "断案", "填空"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/src/sim/rules.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/src/sim/cases/index.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 95897d78095ae8fda9e34dbc13bbbd15db8eaa12 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/README.md, line: 34, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/src/sim/rules.mjs, line: 143, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: InquestScrolls/src/sim/cases/index.mjs, line: 12, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A deduction game: evidence, notes and a verdict
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `label-pages`, `label-wrap`, `touch-labels`, `two-languages`, `game-screens`; for a mini game `ship-wechat-minigame`.
 
-**Done means.** Every case solved by its audit in Node, and every wrong verdict told why; the whole game played by keys alone; text that fits at 390 pixels wide in both languages. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Submit a plausible wrong answer. Check that the hint points to evidence the player can reach without revealing the verdict.
+
+**Done means.** Every case solved by its audit in Node, and every wrong verdict told why; the whole game played by keys alone; text that fits at 390 pixels wide in both languages.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from The Inquest Scrolls.

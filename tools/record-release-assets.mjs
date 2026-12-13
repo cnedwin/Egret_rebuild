@@ -27,6 +27,7 @@ export function recordReleaseAssets(directory, browserReport, version, sourceCom
   assert.equal(release.version, version);
   assert.equal(release.baseUrl, releaseBaseUrl(version));
   assert.equal(browser.version, version);
+  assert.equal(browser.guide?.sourceCommit, sourceCommit, 'llms.txt source commit');
   assert.deepEqual(Object.keys(browser.files).sort(), [...scripts].sort());
 
   const packages = RELEASE_PACKAGES.map(name => '@egret/' + name);

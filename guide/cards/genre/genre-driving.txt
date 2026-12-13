@@ -5,10 +5,10 @@ applies: [world3d, play3d]
 triggers: ["racing", "kart", "driving", "off road", "drift", "convoy", "lap", "赛车", "卡丁车", "驾驶", "越野", "漂移", "车队"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/sim.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/play/convoy.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: 687037ac462c48dbfe00523312125b94072ffea4 }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/README.md, line: 9, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: Rally/src/sim.mjs, line: 33, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/play/convoy.mjs, line: 31, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A driving or racing game: a vehicle, a track or a road, and rivals
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `terrain-stream-tiles`, `cloth-and-rope`, `world3d-draw-cost`, `prepare-programs`, `touch-controls`, `action-body-feedback`.
 
-**Done means.** Every rival finishes every track without a stall; a lap driven by keys, a pad and buttons on the glass (the kart may accelerate by itself on touch); the busiest stretch of road measured. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Enter the same bend at the same speed. Release the drift early and late, then compare tyre marks, exit speed and the next steering input.
+
+**Done means.** Every rival finishes every track without a stall; a lap driven by keys, a pad and buttons on the glass (the kart may accelerate by itself on touch); the busiest stretch of road measured.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Jinxiu Rally and Tea Horse Road.

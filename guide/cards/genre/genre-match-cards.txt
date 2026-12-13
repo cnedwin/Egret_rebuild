@@ -5,10 +5,10 @@ applies: [engine, web]
 triggers: ["match three", "match-3 board", "swap tiles", "card battler", "deck", "combo chain", "三消", "消除", "卡牌对战", "卡组"]
 local: []
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/README.md, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/src/core/board.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/src/core/battle.mjs, line: 1, commit: b0e1fba24a4d10c22700cd25743f9e6998679fd7, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/README.md, line: 13, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/src/core/board.mjs, line: 333, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: FivePhases/src/core/battle.mjs, line: 212, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # A match-three board with a card battle
@@ -21,6 +21,10 @@ engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
 
 **Read first.** `sim-view-split`, `gestures` (swap by drag or by two taps), `game-screens`, `two-colour-tints`, `synthesized-audio`.
 
-**Done means.** No board starts with a match or without a move, which tests prove over many seeds; a swap by drag, by two taps and by keys; a whole encounter played by the rules in Node. `npm test` plays the rules; `node vendor/egret.mjs check` gives no error; `node vendor/egret.mjs verify` passes with its pictures looked at.
+**Replay.** Cancel a swap and compare the board and energy. Finish a cascade, pause at the last match and resume. Charge and reward the turn once.
+
+**Done means.** No board starts with a match or without a move, which tests prove over many seeds; a swap by drag, by two taps and by keys; a whole encounter played by the rules in Node.
+
+**Verify.** Run the project’s rule tests. In a vendored web game with the agent kit, run `node vendor/egret.mjs check` and `node vendor/egret.mjs verify`. Inspect the captures and list unplayed routes.
 
 Learnt from Five Phases.

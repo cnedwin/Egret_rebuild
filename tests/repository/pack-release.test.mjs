@@ -123,7 +123,7 @@ test('RA03 what is not a release is refused before anything is written', () => {
 test('RA04 each archive holds the built files, the licence and the notice, and release.json records it', {
   skip: !built && 'the packages are not built'
 }, () => {
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-release-test-')), 'release');
+  const out = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-release-test-')), 'release');
   try {
     const record = packRelease({ version: '0.3.0-test.1', out });
     assert.deepEqual(
@@ -205,7 +205,7 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
     // The release index binds the tagged package set and browser packer's verified bytes to the same commit.
     const version = record.version;
     const sourceCommit = 'ab'.repeat(20);
-    const report = { version, files: {} };
+    const report = { version, files: {}, guide: { sourceCommit } };
     const reportFile = path.join(path.dirname(out), 'report.json');
     for (const name of ['egret2d.js', 'egret2d.mjs', 'egret3d.js', 'egret3d.mjs']) {
       const bytes = Buffer.from('/*! Egret engine ' + version + ', fixture */\n');
@@ -214,6 +214,7 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
     }
     fs.writeFileSync(reportFile, JSON.stringify(report));
     for (const name of ['egret-browser.zip', 'egret-first-game.zip']) fs.writeFileSync(path.join(out, name), name);
+    assert.throws(() => recordReleaseAssets(out, reportFile, version, '0'.repeat(40)), /llms.txt source/);
     recordReleaseAssets(out, reportFile, version, sourceCommit);
     const complete = JSON.parse(fs.readFileSync(path.join(out, 'release.json'), 'utf8'));
     assert.equal(complete.sourceCommit, sourceCommit);

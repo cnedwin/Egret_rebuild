@@ -5,9 +5,9 @@ applies: [play, engine, web]
 triggers: ["game.gestures", "game.dragAndDrop", createGestures, createDragAndDrop, "long press", "hold to", "double tap", "swipe", "pinch", "pinch zoom", "two fingers", "drag and drop", "drag item", "drop on slot", "inventory drag", "drag card", "ghost image", GESTURE_OPTIONS_INVALID, "长按", "双击", "滑动", "双指缩放", "拖拽", "拖放", "拖到格子", "背包拖动", "拖动卡牌"]
 local: [showDetails, nextPage, equip, put]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/gestures.md, line: 1, commit: 49e1c88aeca7aa28f34f46cc5eb103a1cc159ce5, pin: 49e1c88aeca7aa28f34f46cc5eb103a1cc159ce5 }
-  - { repo: cnedwin/Egret_rebuild, path: examples/play/verify-gestures.mjs, line: 1, commit: 49e1c88aeca7aa28f34f46cc5eb103a1cc159ce5, pin: 49e1c88aeca7aa28f34f46cc5eb103a1cc159ce5 }
-engine: 49e1c88aeca7aa28f34f46cc5eb103a1cc159ce5
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/gestures.md, line: 10, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+  - { repo: cnedwin/Egret_rebuild, path: examples/play/verify-gestures.mjs, line: 25, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Long press, swipe, pinch and drag and drop on a sprite

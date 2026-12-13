@@ -5,10 +5,10 @@ applies: [engine, web, play]
 triggers: [createBrowserAudio, "output timestamp", "output latency", "rhythm game", "music game", "beat sync", "audio sync", "audio latency", "notes out of sync", "song position", "judge timing", "input latency", "calibration", "音游", "节奏游戏", "音画同步", "对拍", "延迟校准", "判定不准", "音频延迟"]
 local: [heardAt, voice, timeStamp, offset, kindOf, judge, getOutputTimestamp, outputLatency]
 evidence:
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 65, commit: 6e7d5bbf96d4dea53c9bcd43b4df269dceab1fc5, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/main.mjs, line: 112, commit: 6e7d5bbf96d4dea53c9bcd43b4df269dceab1fc5, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 30, commit: 6e7d5bbf96d4dea53c9bcd43b4df269dceab1fc5, pin: b5628eb9997b67cf6163a388f5aa06f321f3833a }
-engine: 2e53f45fdd7b487ec68110a6f0f9cbc683a73cd5
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/audio/sound.mjs, line: 140, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/src/main.mjs, line: 276, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+  - { repo: cnedwin/PortedGamesEgret, path: OperaDrums/ENGINE-NOTES.md, line: 45, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
+engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # The clock of a rhythm game, from the music voice and event time stamps
@@ -25,8 +25,8 @@ const voice = audio.mixer.play(backing, { bus: 'music', whileSilent: 'start' });
 function heardAt(ms = performance.now()) {           // ms: performance.now() or event.timeStamp
   const { context, mixer } = audio, position = voice.position;
   if (mixer.state !== 'running') return position;
-  const stamp = context.getOutputTimestamp();
-  if (!(stamp?.performanceTime > 0)) return position - (context.outputLatency || 0);
+  const stamp = context.getOutputTimestamp?.();
+  if (!(stamp?.performanceTime > 0)) return position - (context.outputLatency || context.baseLatency || 0) + (ms - performance.now()) / 1000;
   return position - (context.currentTime - stamp.contextTime) + (ms - stamp.performanceTime) / 1000;
 }
 
@@ -41,6 +41,6 @@ Rules:
 - Judge with `event.timeStamp`, which is in `performance.now()` time; a frame-polled input (a gamepad) can be up to a frame late, so say so.
 - Let players measure their own delay: play clicks at known times, take the median of (heard time − click time) over eight or more strokes, and subtract it. Real headphones, Bluetooth above all, add far more than a headless test shows.
 - Render the whole backing as one sound and start it once; do not schedule each note as its own voice.
-- Check in a browser that the clock never runs backwards and steps with page time between frames.
+- Check progression during playback, pause and resume. The fallback estimates output time. Verify the perceived offset separately on each audio route.
 
 Learnt from Opera Drums (ENGINE-NOTES 4).
