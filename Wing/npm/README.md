@@ -35,4 +35,4 @@ npx --no-install wing-douyin five-lanterns
 
 For MCP, connect to the running workbench at `http://127.0.0.1:4777/mcp`, or start the separate stdio command `egret-wing-mcp` from the project's npm bin directory. Open a game in the workbench to inspect its gameplay suggestions. Editing through a coding agent requires configuring an agent. Browser playtests use a local supported browser. Node dependencies retain their own licenses. The package includes Egret's license and notice, licenses for the bundled UI libraries, and the Spine runtime license in `dist/vendor/spine/LICENSE`.
 
-For offline app projects, start with `egret-wing mobile --help`. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
+For offline app projects, start with `npx --no-install egret-wing mobile --help`. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
