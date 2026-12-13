@@ -65,6 +65,6 @@ prepush 不启动浏览器。按改动选取已定义的 Canvas/WebGPU 检查，
 
 从[开放议题](https://github.com/cnedwin/Egret_rebuild/issues)中选择一项小任务，在[公开看板](https://github.com/users/cnedwin/projects/2)核对进度。可参与的任务必须写明从哪里开始、预期结果、验证方法和评审人。遇到阻碍时，写明缺少的依赖和下一步。维护者审查证据后再标记完成。仅凭议题或 PR 标签无法确认验收。
 
-[议题 #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 已关闭，保留了早期的上手演练记录。请按[新人清单](knowledge-base/Cns/docs/getting-started.md#完整演练首次贡献)把自己的验证结果写入草稿 PR 或相关的开放议题。
+[议题 #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 邀请首次参与者在 Windows 上从自己的 fork 开始，按公开说明完成上手演练。请按[新人清单](knowledge-base/Cns/docs/getting-started.md#完整演练首次贡献)把验证结果写入草稿 PR，并将链接附在该议题中。
 
 按[架构计划](knowledge-base/Cns/docs/architecture-and-engineering-plan.md)选择评审范围：纯文字变更需要内容/链接/双语评审；环境/CI/验证变更需要干净环境及拒绝路径证据；渲染/资源/动画变更另需受影响的真实浏览器检查。这些附加评审不替代必需的完整合并门禁，不能从维护者账户 CI 推断外部 fork、真人或设备结果。

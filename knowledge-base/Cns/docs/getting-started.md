@@ -47,7 +47,7 @@ Edwin（`@cnedwin`）是当前集成联系人。CODEOWNERS 用于路由评审请
 
 当前账本生成、依赖感知本地反馈及当前/资源/历史 Node 26 流程已在声明范围可用。完整合并检查仍须执行。设备与素材验收仍需指定硬件和获授权的素材。参见 [M0 记录](m0-community-foundations.md)及 [M1 工程准入](m1-rendering-resource-plan.md)。
 
-[议题 #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 已关闭，其中记录了技术演练和通过 [#76](https://github.com/cnedwin/Egret_rebuild/pull/76) 合入的文档修正。要评估新贡献者的真实上手体验，仍需由首次参与项目的独立贡献者按公开说明使用自己的 fork，亲自完成流程并反馈结果。
+[议题 #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 跟踪独立新贡献者的首次演练，其中记录了技术演练和通过 [#76](https://github.com/cnedwin/Egret_rebuild/pull/76) 合入的文档修正。要评估新贡献者的真实上手体验，仍需由首次参与项目的独立贡献者按公开说明使用自己的 fork，亲自完成流程并反馈结果。
 
 ## 完整演练首次贡献
 

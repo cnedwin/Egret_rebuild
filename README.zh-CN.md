@@ -57,7 +57,7 @@ npm start
 
 | 游戏需求 | 推荐路径 |
 | --- | --- |
-| 游戏来自 Wing，依赖浏览器接口，可以离线运行 | 在「发布」面板[导出开发工具工程](knowledge-base/Cns/docs/wing-mobile-builds.md)。Android 使用 WebView，iOS 使用 WKWebView，HarmonyOS 使用 ArkWeb。应用会阻止外部网络请求。 |
+| 游戏来自 Wing，依赖浏览器接口，可以离线运行 | 在「发布与测试 → 移动应用」中[导出开发工具工程](knowledge-base/Cns/docs/wing-mobile-builds.md)。Android 使用 WebView，iOS 使用 WKWebView，HarmonyOS 使用 ArkWeb。应用会阻止外部网络请求。 |
 | 游戏需要原生渲染 | 使用 [RSDK](#白鹭原生打包方案-rsdk) 和可移植游戏入口，逐个平台核对需要的渲染效果与宿主接口。 |
 
 浏览器可以直接导出工程 ZIP，无需签名凭据。桌面版 Wing 会在构建前检查本机工具与签名材料。要在 Android Studio、Xcode 或 DevEco Studio 中同步游戏内容，可调用 [`egret-wing mobile sync`](knowledge-base/Cns/docs/wing-mobile-builds.md#从开发工具调用-wing)。
@@ -77,8 +77,8 @@ npm start
 | [白鹭引擎 7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5) | World3D 按绘制负载自动调节画质，优先保留近景细节，并撤回无效的调整。 |
 | [Egret Wing 1.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.6) | 12 款模板均使用白鹭引擎 7.2.5。发布面板可导出移动应用工程，Windows 安装器会在升级前备份原安装目录。 |
 | [RSDK 1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) | 三套源码包均可为符合条件的静态 GLB 模型生成远景层级。兼容的 Android 和 iOS 播放器会按目标帧率和设备热状态调节画质。 |
-| [白鹭游戏服务器 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | 支持在一台机器上启动多个游戏进程、查看剩余容量并调整进程数量。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0) | 将迁移命令行工具、编码助手技能和白鹭 5 兼容层整合到同一套工具中。 |
+| [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | 支持在一台机器上启动多个游戏进程、查看剩余容量并调整进程数量。[安装与升级](GameServer/release/README.zh-CN.md) |
+| [Egret Migrate 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.1) | 命令行和智能体技能默认把受支持的白鹭 5 Web 2D 游戏迁移到引擎 7.2.5。重建已有工程时沿用原引擎。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

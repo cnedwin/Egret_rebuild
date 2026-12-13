@@ -9,8 +9,8 @@ English | [简体中文](../../Cns/docs/core-progress.md)
 | [Egret Engine 7.2.5](release-archives.md) | Start with the editable browser example. World3D can adjust detail as rendering load changes. |
 | [Egret Wing 1.0.6](wing-mobile-builds.md) | All 12 templates use Engine 7.2.5. Export an offline project for Android, iOS or HarmonyOS. The game runs in the system web view. |
 | [RSDK 1.0.8](rsdk-developer-preview.md) | Use a portable game entry with the native build kits. Compatible Android and iOS players adjust quality to the target frame rate and thermal state. |
-| [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Run a multiplayer session, reconnect a player and check room capacity. |
-| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.md) | Inspect a supported Egret 5 Web 2D project and compare the migrated game with the original. |
+| [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Try a multiplayer session, reconnect a player and check room capacity. The published 0.4.2 client pins Engine 7.2.4. |
+| [Egret Migrate 1.1.1](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.md) | Convert a supported Egret 5 Web 2D project to 7.2.5. Use `rebuild` to keep its pinned engine or `upgrade` to change it. |
 
 When selecting target devices, check the limits of the available evidence.
 
@@ -192,7 +192,7 @@ The [Android report](android-device-validation.md) records finite WebGPU/WebGL2 
 
 For X-MTouch/2, Fold7 completed 100 scene lifecycles per backend. Earlier runs supplied ten actual losses per backend. Follow-up images matched after losing each canvas separately. The WebGL2 30-minute run completed cleanup. The historical WebGPU run retained an outer cleanup exception. Frame and input budgets, iPhone/IME/accessibility coverage, and independent authorized Spine assets remain separate. [Mixed-scene results](m4-core-acceptance-plan.md#fold7-scene-lifecycle-and-restored-images-22-november-2026)
 
-M0 listed the [newcomer rehearsal #52](https://github.com/cnedwin/Egret_rebuild/issues/52) and [scenario, rights and device checks #54](https://github.com/cnedwin/Egret_rebuild/issues/54) as open on November 30. Each affected only its own acceptance criteria. Issue #52 has since closed. The record covers a technical rehearsal and a [merged documentation fix](https://github.com/cnedwin/Egret_rebuild/pull/76). Verifying first-time onboarding still requires a separate report from an independent contributor. See the [first-contribution guide](getting-started.md#rehearse-the-first-contribution).
+M0 listed the [newcomer rehearsal #52](https://github.com/cnedwin/Egret_rebuild/issues/52) and [scenario, rights and device checks #54](https://github.com/cnedwin/Egret_rebuild/issues/54) as open on November 30. Each affected only its own acceptance criteria. The record covers a technical rehearsal and a [merged documentation fix](https://github.com/cnedwin/Egret_rebuild/pull/76). Verifying first-time onboarding still requires a separate report from an independent contributor. See the [first-contribution guide](getting-started.md#rehearse-the-first-contribution).
 
 ## Next development phase
 

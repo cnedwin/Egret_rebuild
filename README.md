@@ -57,7 +57,7 @@ Already have a project? Run `npm install @egret/engine` for modules. For a singl
 
 | Game | Choose this route |
 | --- | --- |
-| An offline Wing game that uses browser APIs | In **Publish**, [export an IDE project](knowledge-base/en/docs/wing-mobile-builds.md). Android uses WebView, iOS uses WKWebView and HarmonyOS uses ArkWeb. The app blocks external requests. |
+| An offline Wing game that uses browser APIs | In **Publish & Test → Mobile apps** (发布与测试 → 移动应用), [export an IDE project](knowledge-base/en/docs/wing-mobile-builds.md). Android uses WebView, iOS uses WKWebView and HarmonyOS uses ArkWeb. The app blocks external requests. |
 | A game that needs a native renderer | Use [RSDK](#egret-runtime-sdk-rsdk) with a portable game entry. Check the effects and host APIs you need on each target. |
 
 The browser can export a project ZIP without signing credentials. Wing Desktop checks local tools and signing material before building. To refresh game files from Android Studio, Xcode or DevEco Studio, use [`egret-wing mobile sync`](knowledge-base/en/docs/wing-mobile-builds.md#invoke-wing-from-an-ide).
@@ -77,8 +77,8 @@ Each product has its own release cycle. Select a version to get its files.
 | [Egret Engine 7.2.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5) | World3D automatically adjusts quality based on rendering load, prioritizes nearby detail and reverses ineffective changes. |
 | [Egret Wing 1.0.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.6) | All 12 templates use Engine 7.2.5. Export mobile app projects from the publish panel. The Windows installer backs up the previous installation before upgrading. |
 | [RSDK 1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) | All three source kits can generate distant levels of detail for eligible static GLB models. Compatible Android and iOS players adapt quality to target frame rates and the device’s thermal state. |
-| [Egret Game Server 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
-| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.0) | A migration CLI, a coding-agent skill and compatibility adapters for supported Egret 5 projects. |
+| [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
+| [Egret Migrate 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.1) | The CLI and agent skill target Engine 7.2.5 for new conversions of supported Egret 5 Web 2D games. Rebuilds keep the original engine. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

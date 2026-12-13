@@ -6,7 +6,7 @@
 
 下表固定到 7.2.5 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/Wing/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
-[7.2.5 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5)公开后可使用以下下载链接。具体源提交见发行清单。npm 和 GitHub Packages 各自独立发布。
+[7.2.5 正式版](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5)从提交 [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e) 构建。17 个附件的 SHA-256 均已核对。[npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114332142) 已发布七个包，[GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114340098) 已发布浏览器归档。
 
 | 开发方式 | 下载 |
 | --- | --- |
@@ -157,7 +157,7 @@ npm 会从同一发行版取得 `@egret/contracts` 和 `@egret/runtime`。需要
 
 ## 通过 npm 使用已构建的浏览器脚本
 
-五个模块包按功能提供导入入口。另外两个 npm 包分发与各自版本对应的 GitHub 浏览器脚本，适合单文件部署。需要 7.2.5 时，可直接下载上表的 GitHub 浏览器包。
+五个模块包按功能提供导入入口。另外两个 npm 包分发与各自版本对应的 GitHub 浏览器脚本，适合单文件部署。可使用 `@egret/2d@7.2.5` 或 `@egret/3d@7.2.5` 固定本版。
 
 | 游戏需要 | 安装 | 模块入口 | 可直接部署的脚本 |
 | --- | --- | --- | --- |

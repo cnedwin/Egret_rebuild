@@ -9,8 +9,8 @@
 | [白鹭引擎 7.2.5](release-archives.md) | 从可编辑的浏览器示例开始。World3D 可随渲染负载变化调整细节。 |
 | [Egret Wing 1.0.6](wing-mobile-builds.md) | 12 款模板均使用引擎 7.2.5。可导出 Android、iOS 或 HarmonyOS 离线应用工程，游戏在系统网页容器内运行。 |
 | [RSDK 1.0.8](rsdk-developer-preview.md) | 通过可移植的游戏入口接入原生构建套件。兼容的 Android 和 iOS 播放器会根据目标帧率和设备热状态调节画质。 |
-| [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。 |
-| [Egret Migrate 1.1.0](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) | 检查受支持的白鹭 5 Web 2D 工程，对照原版试玩迁移后的游戏。 |
+| [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。已发布的 0.4.2 客户端固定使用引擎 7.2.4。 |
+| [Egret Migrate 1.1.1](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) | 将受支持的白鹭 5 Web 2D 工程迁移到 7.2.5。用 `rebuild` 保留锁定的引擎，用 `upgrade` 更换引擎。 |
 
 选择目标平台时，以下三项仍需留意。
 
@@ -192,7 +192,7 @@ M1.1–M1.5 工程已集成，[#55](https://github.com/cnedwin/Egret_rebuild/iss
 
 X-MTouch/2 已在 Fold7 的每个后端分别完成 100 次场景生命周期。此前每个后端各有十次实际设备丢失，补测分别丢失两个画布后的恢复画面一致。WebGL2 的 30 分钟运行完成清理；早期 WebGPU 长跑保留外层清理异常。帧时与输入预算、iPhone／输入法／读屏，以及授权 Spine 内容仍各自验收。[混合场景记录](m4-core-acceptance-plan.md)
 
-11 月 30 日，M0 的[新人演练 #52](https://github.com/cnedwin/Egret_rebuild/issues/52)与[场景、授权及设备验收 #54](https://github.com/cnedwin/Egret_rebuild/issues/54)均处于开放状态，各自只影响对应的验收结论。#52 随后已关闭。技术演练和[已合入的文档修正](https://github.com/cnedwin/Egret_rebuild/pull/76)已有记录，独立新贡献者的真实上手体验仍需单独验收。参见[首次贡献指南](getting-started.md#完整演练首次贡献)。
+11 月 30 日，M0 的[新人演练 #52](https://github.com/cnedwin/Egret_rebuild/issues/52)与[场景、授权及设备验收 #54](https://github.com/cnedwin/Egret_rebuild/issues/54)均处于开放状态，各自只影响对应的验收结论。技术演练和[已合入的文档修正](https://github.com/cnedwin/Egret_rebuild/pull/76)已有记录，独立新贡献者的真实上手体验仍需单独验收。参见[首次贡献指南](getting-started.md#完整演练首次贡献)。
 
 ## 下一开发阶段
 

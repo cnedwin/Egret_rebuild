@@ -47,7 +47,7 @@ Contributors may request translation/metadata assistance in the PR. The final in
 
 Current ledger generation, dependency-aware local feedback and current/resource/historical Node 26 workflows are available within their documented scope. Complete merge checks remain mandatory. Device and asset checks still require the specified hardware and authorized materials. See the [M0 record](m0-community-foundations.md) and [M1 engineering entry](m1-rendering-resource-plan.md).
 
-[Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) is closed. It records a technical rehearsal and the documentation fix merged in [#76](https://github.com/cnedwin/Egret_rebuild/pull/76). Assessing the experience of a first-time contributor still requires an independent person to follow the public instructions, use their own fork and report what happened.
+[Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) tracks the independent first contribution. It records a technical rehearsal and the documentation fix merged in [#76](https://github.com/cnedwin/Egret_rebuild/pull/76). Assessing the experience of a first-time contributor still requires an independent person to follow the public instructions, use their own fork and report what happened.
 
 ## Rehearse the first contribution
 
