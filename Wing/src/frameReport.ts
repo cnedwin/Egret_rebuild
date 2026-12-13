@@ -28,6 +28,56 @@ export function telemetryValue(value: unknown): number | '—' {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : '—';
 }
 
+const tiers = new Map([
+  ['high', '高'],
+  ['medium', '中'],
+  ['low', '低']
+]);
+const qualityReasons = new Map([
+  ['steady', '稳定'],
+  ['uncertain', '持续慢帧'],
+  ['update', '更新耗时过高'],
+  ['paced', '按目标帧率运行'],
+  ['draw', '绘制压力'],
+  ['gpu', 'GPU 超时'],
+  ['post', '后处理耗时过高'],
+  ['trial', '试调绘制比例'],
+  ['benefit', '试调有效'],
+  ['rollback', '试调无收益'],
+  ['recover', '逐步恢复']
+]);
+const resultLabels = new Map([
+  ['testing', '试调中'],
+  ['kept', '上次试调已保留'],
+  ['reverted', '上次试调已撤回']
+]);
+const ms = (value: unknown) => {
+  const n = telemetryValue(value);
+  return n === '—' ? n : n.toFixed(1);
+};
+
+/** Decode only known stage values. Older engines can report a tier without a timing window. */
+export function qualityLines(value: unknown): string[] {
+  if (!value || typeof value !== 'object') return [];
+  const { tier, scale, stats } = value as Record<string, unknown>;
+  const name = typeof tier === 'string' && tiers.get(tier);
+  if (!name || typeof scale !== 'number' || !(scale > 0 && scale <= 1)) return [];
+  const title = `画质 ${name} · 绘制比例 ${Math.round(100 * scale)}%`;
+  if (!stats || typeof stats !== 'object') return [title];
+  const s = stats as Record<string, unknown>;
+  const reason = typeof s.reason === 'string' && qualityReasons.get(s.reason);
+  const effects = typeof s.effects === 'string' && tiers.get(s.effects);
+  if (!reason || !effects || telemetryValue(s.frameMs) === '—') return [title];
+  const lines = [
+    `${title} · 后处理 ${effects}`,
+    `${reason} · 帧间隔 ${ms(s.frameMs)} ms`,
+    `更新 ${ms(s.updateMs)} · 提交 ${ms(s.submitMs)} · GPU ${ms(s.gpuMs)} ms`
+  ];
+  const label = typeof s.outcome === 'string' && resultLabels.get(s.outcome);
+  if (label) lines.push(`${label} · ${ms(s.beforeMs)} → ${ms(s.afterMs)} ms`);
+  return lines;
+}
+
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error('帧报告格式或汇总数值不一致，请选择 FrameReport3D 的 JSON 文件。');
 }

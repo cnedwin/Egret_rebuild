@@ -316,6 +316,20 @@ export interface World3DApp extends Disposable {
   readonly quality: World3DQuality;
   /** The share of the quality's pixel ratio drawn at, 1 without dynamic resolution. */
   readonly resolutionScale: number;
+  /** Automatic policy's last full foreground window, in milliseconds. Absent while fixed or warming up. */
+  readonly qualityStats?:
+    | Readonly<{
+        reason: string;
+        effects: World3DQuality;
+        frameMs: number;
+        updateMs: number;
+        submitMs: number;
+        gpuMs: number | null;
+        outcome: 'testing' | 'kept' | 'reverted' | null;
+        beforeMs: number | null;
+        afterMs: number | null;
+      }>
+    | undefined;
   /** The view showing now, if any. */
   readonly view: World3DView | undefined;
   /**
@@ -430,6 +444,7 @@ export async function createWorld3DApp(
       : resolutionTiming(options.dynamicResolution === true ? {} : options.dynamicResolution);
   const resolution = timing?.controller;
   const costs = automatic ? new AdaptiveFrame3D() : undefined;
+  const effectsTier = () => adaptation?.effects ?? quality;
   const scale = () => adaptation?.scale ?? resolution?.scale ?? 1;
 
   let backend: World3DBackend =
@@ -532,7 +547,9 @@ export async function createWorld3DApp(
     Object.defineProperty(post, 'bloomLevels', {
       enumerable: true,
       configurable: true,
-      get: () => authoredLevels ?? (!adaptation || quality === 'high' ? originalLevels : quality === 'medium' ? 3 : 2),
+      get: () =>
+        authoredLevels ??
+        (!adaptation || effectsTier() === 'high' ? originalLevels : effectsTier() === 'medium' ? 3 : 2),
       set: (value: number) => {
         authoredLevels = value;
       }
@@ -546,7 +563,7 @@ export async function createWorld3DApp(
       Object.defineProperty(owner, key, {
         enumerable: true,
         configurable: true,
-        get: () => authored ?? WORLD3D_QUALITY_PRESETS[quality][setting],
+        get: () => authored ?? WORLD3D_QUALITY_PRESETS[setting === 'shadows' ? quality : effectsTier()][setting],
         set: (value: boolean) => {
           authored = value;
         }
@@ -570,7 +587,7 @@ export async function createWorld3DApp(
       get: () =>
         captures === 0 &&
         (enabled ??
-          (WORLD3D_QUALITY_PRESETS[quality].post ||
+          (WORLD3D_QUALITY_PRESETS[effectsTier()].post ||
             post.custom !== undefined ||
             post.dof ||
             post.outlineLayers !== 0 ||
@@ -647,7 +664,7 @@ export async function createWorld3DApp(
         else {
           // RAF spacing includes the work performed by the preceding frame.
           const gpu = costs?.poll(renderer, seconds, adaptation.needsGpuSample);
-          const next = adaptation.update(delta, lastUpdate, lastSubmit, gpu);
+          const next = adaptation.update(delta, lastUpdate, lastSubmit, gpu, costs?.postBound);
           if (next !== quality) {
             quality = next;
             setDetailTier3D(renderer, quality);
@@ -672,6 +689,9 @@ export async function createWorld3DApp(
     fellBack: asked === 'webgpu' && backend === 'webgl2',
     get quality() {
       return quality;
+    },
+    get qualityStats() {
+      return adaptation?.stats;
     },
     get resolutionScale() {
       return scale();

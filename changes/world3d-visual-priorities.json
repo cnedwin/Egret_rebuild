@@ -2,10 +2,10 @@
   "date": "2026-12-13",
   "en": {
     "title": "World3D protects foreground detail during automatic quality changes",
-    "body": "Large visible models, tap targets and followed subjects keep their authored detail. Shadows prioritize nearby casters, and automatic mirror reuse now checks receiver size and scene motion. WebGL2, WebGPU and compatible native scenes retain explicit settings."
+    "body": "Large visible models, tap targets and followed subjects keep their authored detail. Shadows prioritize nearby casters, and automatic mirror reuse now checks receiver size and scene motion. WebGL2, WebGPU and compatible native scenes retain explicit settings. Sustained post-processing pressure can trigger an effects-only trial. Wing reports available readings in its stage performance panel."
   },
   "zh": {
     "title": "World3D 自动调节画质时优先保留近景细节",
-    "body": "大面积可见模型、点击目标和相机跟随对象保留原有细节。阴影优先保护近处投影物，自动复用镜面前会检查接收面大小和场景运动。WebGL2、WebGPU 和兼容的原生场景均保留显式设置。"
+    "body": "大面积可见模型、点击目标和相机跟随对象保留原有细节。阴影优先保护近处投影物，自动复用镜面前会检查接收面大小和场景运动。WebGL2、WebGPU 和兼容的原生场景均保留显式设置。后处理持续超时可单独试调，Wing 在舞台性能面板展示可用读数。"
   }
 }

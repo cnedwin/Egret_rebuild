@@ -627,17 +627,72 @@ test('automatic quality protects update-bound scenes, rolls back an ineffective 
     loop.step(25, 200);
     assert.equal(app.resolutionScale, 1, 'an over-budget game update cannot be fixed by reducing scene resolution');
     assert.equal(app.quality, 'high');
+    assert.equal(app.qualityStats.reason, 'update');
+    assert.ok(app.qualityStats.updateMs >= 18);
+    assert.equal(app.qualityStats.gpuMs, null);
     work = false;
     loop.step(1, 1500);
+    assert.equal(app.qualityStats, undefined);
     loop.step(155, 20);
     assert.ok(app.resolutionScale < 1, 'sustained missed deadlines can try a single mild adjustment');
     assert.equal(app.quality, 'high');
+    const trial = app.qualityStats;
+    assert.equal(trial.outcome, 'testing');
     loop.step(130, 20);
+    assert.equal(trial.outcome, 'testing', 'snapshots stay independent');
+    assert.equal(app.qualityStats.outcome, 'reverted');
+    assert.ok(Math.abs(app.qualityStats.afterMs - 20) < 0.01);
     assert.equal(app.resolutionScale, 1, 'no improvement at 50 fps restores the original size');
     loop.step(200, 20);
     assert.equal(app.resolutionScale, 1, 'an unchanged load cannot immediately repeat a failed trial');
     loop.step(75, 50);
     assert.equal(app.quality, 'medium', 'a switch to sustained severe drawing pressure can still lower detail');
+  } finally {
+    app.dispose();
+    dispose();
+  }
+});
+
+test('late post-processing limits only automatic effects, then validates the result and respects a manual lock', async t => {
+  const loop = frames(t);
+  const { scene, camera, dispose } = boxScene();
+  const { canvas } = glContext(),
+    gl = canvas.getContext('webgl2');
+  const timer = { QUERY_COUNTER_BITS_EXT: 91, TIME_ELAPSED_EXT: 92, GPU_DISJOINT_EXT: 93 };
+  let last,
+    polls = 0;
+  gl.getExtension = name => (name === 'EXT_disjoint_timer_query_webgl2' ? timer : null);
+  gl.getQuery = (_, key) => (key === timer.QUERY_COUNTER_BITS_EXT ? 64 : null);
+  gl.beginQuery = (_, query) => {
+    last = query;
+  };
+  // The final pass of this opaque main view is its post chain.
+  gl.getQueryParameter = (query, key) => {
+    if (key === gl.QUERY_RESULT_AVAILABLE) return true;
+    if (query !== last) return 100000;
+    polls++;
+    return 22000000;
+  };
+  const app = await webgl2.createWorld3DApp(canvas);
+  try {
+    app.renderer.postProcess.fxaa = true;
+    app.show(scene, camera);
+    loop.step(86, 40);
+    assert.ok(polls > 0 && polls <= 6);
+    assert.equal(app.quality, 'high');
+    assert.equal(app.resolutionScale, 1);
+    assert.equal(app.renderer.postProcess.bloomLevels, 3);
+    assert.equal(app.renderer.postProcess.fxaa, true);
+    assert.equal(app.qualityStats.effects, 'medium');
+    assert.equal(app.qualityStats.reason, 'post');
+    assert.ok(app.qualityStats.gpuMs >= 22);
+    loop.step(102, 17);
+    assert.equal(app.qualityStats.outcome, 'kept');
+    assert.ok(app.qualityStats.beforeMs > app.qualityStats.afterMs);
+    assert.equal(app.renderer.postProcess.bloomLevels, 3);
+    app.setQuality('high');
+    assert.equal(app.qualityStats, undefined);
+    assert.equal(app.renderer.postProcess.bloomLevels, 5);
   } finally {
     app.dispose();
     dispose();

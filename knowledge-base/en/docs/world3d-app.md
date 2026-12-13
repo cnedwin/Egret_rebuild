@@ -68,6 +68,12 @@ For mixed work, uncertain timing or sustained rates from 45 to below 54 FPS, the
 
 An explicit tier in the options, URL or saved settings locks tier changes. So does `app.setQuality`, even with the current value. These choices still permit dynamic resolution. Disabling or customizing `dynamicResolution` leaves tier selection to the game. In automatic mode, writes to the shadow and post-processing switches take precedence over presets, including writes of the current value. Strengths alone do not activate a pass. For mobile native games see [RSDK](rsdk-native-full-runtime.md).
 
+### Inspect automatic changes
+
+When more than 60% of a complete GPU interval is post-processing, and such samples account for most of the over-budget window's GPU readings, the app first tries one lower effects tier. Model detail, the base preset and scene scale stay put. The same two-window, 5% improvement rule applies. Missing pass times or a broken timer cannot authorize this choice. Explicit settings still win.
+
+Open Wing’s stage performance panel to inspect the base tier, drawing scale, automatic effects tier and last decision. An app exposes `qualityStats` on demand after a full foreground window. It gives mean frame spacing, CPU update and submission times, the mean of available sparse GPU samples and the last trial outcome with before and after times in milliseconds. The readings overlap and must not be added. A dash means a reading is missing. A fixed choice or interrupted window clears the snapshot. A Wing installation with an older bundled engine can show only the available tier and scale. Neither preview nor export needs new game code.
+
 ### Detail in the automatic browser loop
 
 The standard WebGL2 and WebGPU apps use the same timing windows for scene detail. A tier change takes effect on the next draw. No extra loop, asset conversion or quality settings are required.

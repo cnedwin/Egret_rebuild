@@ -5924,7 +5924,11 @@ function createWingController(mode, initialConfig, kit = null) {
       const holderCount = countSlotHolders();
       const drawCalls = Math.max(2, Math.ceil(entities.size * 0.62) + holderCount);
       const vramMb = Number((6.4 + svgRasterCache.size * 0.28 + holderCount * 0.35 + entities.size * 0.04).toFixed(1));
+      // Read at the existing studio cadence. Do not export renderer objects or start another frame timer.
+      const app =
+        runtime.mode === '3d' && typeof window !== 'undefined' && window.parent !== window && runtime.rawGame?.app;
       postToWorkbench('telemetry', {
+        ...(app ? { worldQuality: { tier: app.quality, scale: app.resolutionScale, stats: app.qualityStats } } : {}),
         frame: runtime.frameCount,
         fps: runtime.lowEndSim ? Math.min(30, runtime.fps) : runtime.fps,
         time: Number((runtime.rawGame?.time || 0).toFixed(2)),
