@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Check Egret 5 migrations against the selected Egret 7.2.4 build",
+    "body": "Inspect selected APIs and optional engine features before compilation. Upgrade a converted project without changing its save namespace and compare checkpoint pictures against the original. Web labels, lifecycle handling and repeating tweens follow the classic behavior more closely."
+  },
+  "zh": {
+    "title": "按选定的白鹭 7.2.4 构建核对白鹭 5 迁移结果",
+    "body": "编译前检查选中脚本的 API 和可选引擎功能。替换已转换工程的引擎时保留存档命名空间，可按检查点与原版画面对照。改进网页标签位置、生命周期处理和循环缓动。"
+  }
+}

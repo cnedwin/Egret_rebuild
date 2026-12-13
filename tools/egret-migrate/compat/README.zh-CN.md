@@ -4,6 +4,14 @@
 
 Egret Migrate 会把本模块带入转换后的浏览器游戏。原业务包可继续继承 `egret.ByteArray`，并通过 `egret.Endian.LITTLE_ENDIAN` 指定小端序。其他宿主可从源码目录运行 `npm install ./tools/egret-migrate`，再通过 `import { ByteArray, Endian } from '@egret/legacy/protocol'` 引入。本模块无依赖，可在没有 DOM 和宿主文本编解码器的环境执行。
 
+### 网页端的经典事件和皮肤
+
+5.2.7 对照覆盖 `egret.Event` 的子对象添加和移除、渲染失效、离开舞台以及创建、释放和派发辅助方法。适配器保留 `Event.dispatchEvent` 文档约定的 `data` 参数，参照版本的辅助方法会丢失该参数。`Event.ENDED` 只提供常量，未增加视频解码。调用 `RES.loadConfig` 失败时会派发 `CONFIG_LOAD_ERROR` 并拒绝返回的 Promise。
+
+其他接入项包括横纵两轴各两个两端对齐常量、`MainContext` 的电脑和移动设备取值、`BitmapText` 缺失空格的宽度系数，以及 `MovieClipEvent`、`CollectionEvent`、`ItemTapEvent`、`UIEvent` 的派发方法。主题和位图字体的前置要求见兼容性报告。
+
+列表支持多选和 EXML 字面量集合。游戏模块内的 `skins.MenuPage` 等引用解析为已接纳的皮肤名称，不创建全局构造函数。声明式补间组支持针对局部部件的部分数值属性动画。在实际播放器中检查时间轴效果、自定义组件、焦点和列表选择。网格按行排列。
+
 ### 项目自有 SDK 方法
 
 旧游戏调用项目自有 SDK 的方法时，可向 `launchLegacyWeb` 或 `openLegacyAndroid` 传入 `provideBindings(base, scope)`。它在第一个业务脚本执行前运行，可向已启用的 `egret`、`eui`、`RES` 或 `dragonBones` 命名空间新增方法或值。既有类和方法保持身份一致，重名会在启动时报出。异步操作应归属于本局游戏。例如 `provideBindings: (base, scope) => ({RES: {loadPortrait: id => portraits.acquire(id, scope.signal)}})` 可让原业务继续调用自己的头像资源服务。
@@ -118,7 +126,7 @@ egret.Tween.get(pin, { loop: true })
 const Scene = egret.getDefinitionByName('market.Shop');
 ```
 
-当前支持 `get`、`removeTweens`、`removeAllTweens`、`to`、`wait`、`set`、`call` 和 `setPaused`，以及 `paused`、`override`、`loop` 选项。数值属性支持插值，离散值在段尾应用。一次更新跨过多个动作时按原次序触发。可用曲线包括线性、二至五次幂、正弦和圆弧，以及对应的缓入、缓出、缓入缓出。涉及时间轴跳转、插件、onChange 事件、按帧计时或全局暂停后独立推进的用法仍需适配。
+当前支持 `get`、`removeTweens`、`removeAllTweens`、`to`、`wait`、`set`、`call` 和 `setPaused`，以及 `paused`、`override`、`loop`、`useTicks`、`onChange`、`onChangeObj` 选项。数值属性支持插值，离散值在段尾应用。一次更新跨过多个动作时按原次序触发。可用曲线包括线性、二至五次幂、正弦和圆弧，以及对应的缓入、缓出、缓入缓出。涉及时间轴跳转、插件或全局暂停后独立推进的用法仍需适配。
 
 按名查询可解析已登记的业务类型、EUI 自定义控件、预编译皮肤构造函数，以及已加载经典命名空间的自有定义。缺失的类型返回 `null`。闭包内的类可以先用 `egret.registerClass(Shop, 'market.Shop')` 登记。仅有静态 EXML 描述时没有可返回的构造函数。
 
@@ -215,7 +223,7 @@ egret.BitmapData.create('base64', pngBase64, data => {
 
 ### 页签、进度条皮肤与位图计分牌
 
-`eui.TabBar` 可使用 `eui.ArrayCollection`，在必选状态下默认选择第一项，以非虚拟的水平行分配页签宽度。每项沿用原来的渲染器和皮肤。ViewStack 联动需另接适配。赋值 `egret.TextField.default_fontFamily` 影响此后构造的文本框及 EUI 标签，已有标签保留原字体。在组件上监听 `eui.UIEvent.MOVE`，`setLayoutBoundsPosition(x,y)` 改变位置时派发一次不冒泡的移动事件，直接写入 x/y 的改动则在宿主时钟合并通知。
+`eui.TabBar` 可使用 `eui.ArrayCollection`，在必选状态下默认选择第一项，以非虚拟的水平行分配页签宽度。每项沿用原来的渲染器和皮肤。使用 ViewStack 作为数据源时以页面名称作为标题。点击页签可切换页面，设置页面栈的 selectedIndex 或 selectedChild 也会更新页签。增删或重排页面时，高亮与当前页面保持一致。其他自定义集合仍需另接适配。赋值 `egret.TextField.default_fontFamily` 影响此后构造的文本框及 EUI 标签，已有标签保留原字体。在组件上监听 `eui.UIEvent.MOVE`，`setLayoutBoundsPosition(x,y)` 改变位置时派发一次不冒泡的移动事件，直接写入 x/y 的改动则在宿主时钟合并通知。
 
 `eui.ProgressBar` 使用皮肤的 `thumb` 和 `labelDisplay`，支持 `minimum`、`maximum`、`snapInterval`、`value`、`direction` 和 `labelFunction`。`slideDuration = 0` 立即更新，正值通过已有游戏时钟过渡。原引擎独立对照中，宽 120 的行把 20、40、20 的页签排成 30、60、30。最大值 80、步长 5 的反向进度条赋值 43 后显示 45，裁出末尾 68 个单位。迁移端已核对相同结果。
 

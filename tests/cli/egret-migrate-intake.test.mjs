@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectLegacyProject } from '../../tools/egret-migrate/inspect.mjs';
+import { discoverEngineBundle, runDoctor } from '../../tools/egret-migrate/doctor.mjs';
+import { upgradeConvertedProject } from '../../tools/egret-migrate/upgrade.mjs';
 import { rebuildProject } from '../../tools/egret-migrate/rebuild.mjs';
 import { convertProject } from '../../tools/egret-migrate/convert.mjs';
 
@@ -28,6 +30,91 @@ function fixture(t) {
   write('resource/default.res.json', { groups: [], resources: [] });
   return { root, write, properties, out: path.join(dir, 'output') };
 }
+
+test('a declared engine version cannot mislabel a different browser build', async t => {
+  const { root, write, out } = fixture(t);
+  write('engine.mjs', '/*! Egret engine 7.2.4, browser build */\nexport {};');
+  const options = {
+    source: root,
+    out,
+    engine: path.join(root, 'engine.mjs'),
+    engineVersion: '7.2.2',
+    esbuild: {
+      transform() {
+        assert.fail('mismatch must stop before compilation');
+      }
+    }
+  };
+  await assert.rejects(convertProject(options), { code: 'MIGRATE_TARGET_VERSION' });
+  assert.equal(fs.existsSync(out), false);
+});
+
+test('upgrade changes the engine deliberately and retains authored edits, settings and the save namespace', async t => {
+  const { root, write, out } = fixture(t);
+  const esbuild = { transform: async code => ({ code }) };
+  write('engine.mjs', '/*! Egret engine 7.2.2 */\nexport {};');
+  const upgrade = { preset: 'pixel-crisp', wholeScale: true };
+  const original = await convertProject({
+    source: root,
+    out,
+    engine: path.join(root, 'engine.mjs'),
+    engineVersion: '7.2.2',
+    esbuild,
+    upgrade
+  });
+  const engine = path.join(root, 'new.mjs');
+  const next = out + '-new';
+  const edited = 'class Main extends egret.Sprite { lives = 4; }';
+  fs.writeFileSync(path.join(out, 'src/Main.ts'), edited);
+  write('new.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
+  const args = { source: out, out: next, engine, esbuild };
+  await assert.rejects(upgradeConvertedProject({ ...args, engineVersion: '7.2.3' }), {
+    code: 'MIGRATE_TARGET_VERSION'
+  });
+  await assert.rejects(upgradeConvertedProject({ ...args, engine: undefined, engineVersion: '7.2.4' }), {
+    code: 'MIGRATE_ARGUMENTS'
+  });
+  assert.equal(fs.existsSync(next), false);
+  const changed = await upgradeConvertedProject(args);
+  assert.deepEqual(changed.previousTarget, original.target);
+  assert.equal(changed.target.version, '7.2.4');
+  assert.notEqual(changed.target.sha256, original.target.sha256);
+  assert.equal(changed.projectId, original.projectId);
+  assert.deepEqual(changed.upgradeApplied, upgrade);
+  assert.deepEqual(changed.inputChanges.changed, ['src/Main.ts']);
+  assert.equal(fs.readFileSync(path.join(next, 'src/Main.ts'), 'utf8'), edited);
+  const web = path.join(next, 'web');
+  assert.deepEqual(fs.readFileSync(path.join(web, 'egret2d.mjs')), fs.readFileSync(engine));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(web, 'project.json'))).versions.engineVersion, '7.2.4');
+  assert.match(fs.readFileSync(path.join(web, 'game.mjs'), 'utf8'), /engineVersion: project\.versions\.engineVersion/);
+  const rebuilt = await rebuildProject({ source: next, out: next + '-rebuild', esbuild });
+  assert.deepEqual(rebuilt.target, changed.target);
+  assert.equal(rebuilt.projectId, original.projectId);
+  fs.appendFileSync(path.join(out, 'web/egret2d.mjs'), ' ');
+  await assert.rejects(upgradeConvertedProject({ ...args, out: next + '-tampered' }), {
+    code: 'MIGRATE_REBUILD_ENGINE'
+  });
+});
+
+test('doctor finds an import-only @egret/2d without executing its entry and rejects an unversioned file', async t => {
+  const { root, write } = fixture(t);
+  write('node_modules/@egret/2d/package.json', {
+    name: '@egret/2d',
+    version: '7.2.4',
+    type: 'module',
+    exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
+  });
+  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.2.4 */\nthrow new Error("do not run");');
+  const pkg = discoverEngineBundle(undefined, root);
+  assert.equal(pkg?.version, '7.2.4');
+  assert.equal(pkg?.path, fs.realpathSync(path.join(root, 'node_modules/@egret/2d/egret2d.mjs')));
+  write('node_modules/esbuild/package.json', { main: 'index.js' });
+  write('node_modules/esbuild/index.js', 'module.exports = { transform() {}, version: "fixture" };');
+  write('unknown.mjs', 'export {};');
+  const report = await runDoctor({ cwd: root, engine: 'unknown.mjs' });
+  assert.equal(report.status, 'incomplete');
+  assert.ok(report.recommendations.some(s => s.includes('--engine-version')));
+});
 
 test('5.3 intake retains order and aggregates missing local inputs and external work without executing the project', async t => {
   const { root, write, properties, out } = fixture(t);
@@ -60,7 +147,8 @@ test('5.3 intake retains order and aggregates missing local inputs and external 
   assert.deepEqual(inventory.scripts.extraInitial, ['vendor/billing.js']);
   assert.equal(inventory.htmlBootstrap.requiresReview, true);
   assert.deepEqual(inventory.scripts.declarations, ['src/Types.d.ts']);
-  assert.deepEqual(inventory.modulesNeedingAdapters, ['socket', 'billing']);
+  // The classic socket module uses the WebSocket bridge. A separate SDK still needs review.
+  assert.deepEqual(inventory.modulesNeedingAdapters, ['billing']);
   assert.deepEqual(inventory.themes[0].missing, ['resource/Card.exml']);
   const second = inventory.resourceManifests[1];
   assert.deepEqual(second.missing, ['resource/absent.png']);

@@ -355,7 +355,7 @@ test('runtime parity: multi-filter chains, blend modes, graphics bitmap fill, al
       const main = new egret.Sprite();
       // Capabilities additions
       assert.equal(egret.Capabilities.language, 'zh-CN');
-      assert.equal(egret.Capabilities.engineVersion, '7.2.2');
+      assert.equal(egret.Capabilities.engineVersion, '7.2.4');
       assert.equal(egret.Capabilities.boundingClientWidth, 960);
       assert.equal(egret.Capabilities.boundingClientHeight, 640);
 
@@ -918,15 +918,15 @@ test('TypeScript classic transform expands const enum, injects egret.registerCla
 });
 
 test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones convert, and experience upgrade preserving projectId', async t => {
-  const scratchEsbuild =
+  const esbuildPath =
     process.env.EGRET_MIGRATE_ESBUILD ||
-    'C:/Users/cnedw/.gemini/antigravity/brain/fcc2c130-1998-429e-827e-3279f983bfc1/scratch/bundler/node_modules/esbuild';
-  if (!fs.existsSync(scratchEsbuild)) {
-    t.skip('Scratch esbuild not present in environment');
+    path.resolve(import.meta.dirname, '../../integrations/node_modules/esbuild/lib/main.js');
+  if (!fs.existsSync(esbuildPath)) {
+    t.skip('Set EGRET_MIGRATE_ESBUILD or install the integration tools.');
     return;
   }
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-agent-cli-'));
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'egret-agent-cli-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
   const oldDir = path.join(tmp, 'old-game');
@@ -1035,7 +1035,7 @@ test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones conve
     semantics: true
   });
   const prevEnv = process.env.EGRET_MIGRATE_ESBUILD;
-  process.env.EGRET_MIGRATE_ESBUILD = scratchEsbuild;
+  process.env.EGRET_MIGRATE_ESBUILD = esbuildPath;
   try {
     const docReport = await runDoctor({ cwd: oldDir, engine: engineStub });
     assert.equal(docReport.status, 'ready');

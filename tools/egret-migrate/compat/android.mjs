@@ -327,7 +327,7 @@ export async function openLegacyAndroid(services, options) {
         }
       },
       openEditor: androidClassicEditor(services),
-      environment: androidEnvironment(logs.logger),
+      environment: androidEnvironment(logs.logger, options.engineVersion),
       loadSound: music.load,
       resourceUsage() {
         const status = raster.textPageUsage?.();

@@ -112,6 +112,7 @@ function resourcesFor(
   const dispatcher = new EventDispatcher();
   const ResourceEvent = Object.freeze({
     CONFIG_COMPLETE: 'configComplete',
+    CONFIG_LOAD_ERROR: 'configLoadError',
     GROUP_COMPLETE: 'groupComplete',
     GROUP_PROGRESS: 'groupProgress',
     GROUP_LOAD_ERROR: 'groupLoadError',
@@ -435,12 +436,16 @@ function resourcesFor(
       if (game.scope.signal.aborted) return Promise.reject(game.scope.signal.reason);
       const cleanUrl = stripUrlQuery(url);
       const admittedConfigs = plan?.admittedConfigs ?? (plan?.configUrl ? [plan.configUrl] : []);
-      if (plan === undefined || !admittedConfigs.includes(cleanUrl) || root !== plan.root) {
-        return Promise.reject(
-          Object.assign(new Error('Only the configuration admitted by migration can be loaded.'), {
-            code: 'LEGACY_WEB_CONFIG_UNSUPPORTED'
-          })
-        );
+      // The classic assets manager accepts directory roots with or without the final separator.
+      const sameRoot = root === plan?.root || (typeof root === 'string' && root !== '' && root + '/' === plan?.root);
+      if (plan === undefined || !admittedConfigs.includes(cleanUrl) || !sameRoot) {
+        const failure = Promise.resolve().then(() => {
+          emit(ResourceEvent.CONFIG_LOAD_ERROR, { groupName: '', itemsLoaded: 0, itemsTotal: 0, resItem: null });
+          refuse('LEGACY_WEB_CONFIG_UNSUPPORTED', 'Only the configuration admitted by migration can be loaded.');
+        });
+        // Event-driven 5.x clients often leave the returned promise unobserved.
+        if (dispatcher.hasEventListener(ResourceEvent.CONFIG_LOAD_ERROR)) void failure.catch(() => {});
+        return failure;
       }
       configured = true;
       const task = Promise.resolve().then(() => emit(ResourceEvent.CONFIG_COMPLETE));
@@ -759,7 +764,52 @@ export function createLegacyBindings(sdk, game, options, ports) {
     ];
   }
 
+  // Pools are local to this game and keyed by the requested class, including subclasses.
+  const pools = new WeakMap();
+  const borrowed = new WeakMap();
+  const released = new WeakSet();
+
   class LegacyEvent {
+    static create(EventClass, type, bubbles = false, cancelable = false) {
+      if (EventClass !== LegacyEvent && !(EventClass?.prototype instanceof LegacyEvent))
+        refuse('LEGACY_WEB_EVENT_POOL', 'Expected a legacy event class.');
+      const cached = pools.get(EventClass)?.pop();
+      const event = cached ?? new EventClass(type, bubbles, cancelable);
+      if (cached) {
+        released.delete(event);
+        event.type = type;
+        event.bubbles = Boolean(bubbles);
+        event.cancelable = Boolean(cancelable);
+        prevented.delete(event);
+      }
+      borrowed.set(event, EventClass);
+      return event;
+    }
+    static release(event) {
+      const EventClass = borrowed.get(event);
+      if (!EventClass || activeLegacy.has(event))
+        refuse('LEGACY_WEB_EVENT_POOL', 'Release a pooled event exactly once, after dispatch.');
+      borrowed.delete(event);
+      released.add(event);
+      event.clean();
+      let pool = pools.get(EventClass);
+      if (!pool) pools.set(EventClass, (pool = []));
+      if (pool.length < 64) pool.push(event);
+    }
+    clean() {
+      this.data = null;
+      targets.set(this, null);
+    }
+    static dispatchEvent(target, type, bubbles = false, data = undefined) {
+      const event = LegacyEvent.create(LegacyEvent, type, bubbles);
+      try {
+        // Follow the documented data parameter even on SDK revisions that lost it.
+        event.data = data;
+        return target.dispatchEvent(event);
+      } finally {
+        LegacyEvent.release(event);
+      }
+    }
     get hashCode() {
       return this.$hashCode;
     }
@@ -799,6 +849,11 @@ export function createLegacyBindings(sdk, game, options, ports) {
     }
   }
   Object.assign(LegacyEvent, {
+    ADDED: 'added',
+    REMOVED: 'removed',
+    RENDER: 'render',
+    ENDED: 'ended',
+    LEAVE_STAGE: 'leaveStage',
     ADDED_TO_STAGE: added,
     REMOVED_FROM_STAGE: removed,
     COMPLETE: 'complete',
@@ -863,27 +918,78 @@ export function createLegacyBindings(sdk, game, options, ports) {
     return nodes;
   }
 
-  function moveOnStage(node, previous, previousViewportOwner) {
-    if (previousViewportOwner && node.parent !== previousViewportOwner) node.scrollEnabled = false;
+  // The engine admits and commits a transfer atomically. Expose the old edge
+  // only for synchronous departure signals, never before a failed insertion.
+  let departure;
+  function onOldRoute(node, parent, send, left) {
+    departure = { node, parent, left };
+    try {
+      send();
+    } finally {
+      departure = undefined;
+    }
+  }
+
+  // Reentrant edits must use the actual parent. Restore an interrupted listener's
+  // view afterwards only if that child did not move again and the route is acyclic.
+  function committedEdit(edit) {
+    if (!departure) return edit();
+    const current = departure;
+    departure = undefined;
+    const destination = current.node.parent;
+    try {
+      return edit();
+    } finally {
+      if (!current.node.isDisposed && !current.parent.isDisposed && current.node.parent === destination) {
+        let at = current.parent;
+        while (at && at !== current.node) at = at.parent;
+        if (!at) departure = current;
+      }
+    }
+  }
+
+  function moveOnStage(node, previous, oldParent, destination, finishReparent) {
+    finishReparent?.();
+    if (node.isDisposed || node.parent !== destination || oldParent === destination) return;
     const current = stageOf(node);
-    if (current === previous) return;
-    if (current !== null) ui?.beginMount();
+    if (oldParent) {
+      onOldRoute(node, oldParent, () => {
+        if (node.willTrigger?.(LegacyEvent.REMOVED)) node.dispatchEventWith(LegacyEvent.REMOVED, true);
+      });
+      if (previous) {
+        const left = new Set();
+        for (const child of subtree(node)) {
+          if (node.isDisposed || node.parent !== destination) return;
+          if (child.isDisposed || stageOf(child) !== current) continue;
+          // On a same-stage move preserve the EUI bindings and texture leases.
+          if (!current) {
+            ui?.leave?.(child);
+            labels.get(child)?.leave();
+          }
+          if (!child.isDisposed && stageOf(child) === current) {
+            onOldRoute(node, oldParent, () => child.dispatchEvent(new sdk.Event(unstaged, undefined)), left);
+            // The next descendant still sees its old stage but its ancestors have already left.
+            left.add(child);
+          }
+        }
+      }
+    }
+    if (!destination || node.isDisposed || node.parent !== destination) return;
+    if (node.willTrigger?.(LegacyEvent.ADDED)) node.dispatchEventWith(LegacyEvent.ADDED, true);
+    if (!current || node.isDisposed || node.parent !== destination) return;
+    ui?.beginMount();
     try {
       for (const child of subtree(node)) {
         if (child.isDisposed || stageOf(child) !== current) continue;
-        if (current === null) {
-          ui?.leave?.(child);
-          labels.get(child)?.leave();
-          if (!child.isDisposed && stageOf(child) === null) child.dispatchEvent(new sdk.Event(unstaged, undefined));
-        } else {
+        if (!previous) {
           child.syncLegacyMask?.();
           ui?.enter(child);
           labels.get(child)?.enter();
-          if (!child.isDisposed && stageOf(child) === current) child.dispatchEvent(new sdk.Event(staged, undefined));
         }
+        if (!child.isDisposed && stageOf(child) === current) child.dispatchEvent(new sdk.Event(staged, undefined));
       }
     } finally {
-      if (current !== null) ui?.endMount();
+      ui?.endMount();
     }
   }
 
@@ -899,7 +1005,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       #listeners = [];
 
       get stage() {
-        return stageOf(this);
+        return departure?.left?.has(this) ? null : stageOf(this);
       }
 
       addEventListener(type, handler, receiver, capture = false, priority = 0) {
@@ -922,6 +1028,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
           this.on(
             descriptor,
             event => {
+              // In 5.x non-bubbling events do not visit ancestor capture listeners.
+              if (!descriptor.bubbles && capture && !pointerTypes.has(type)) return;
               let adapted = event.payload instanceof LegacyEvent ? event.payload : nativeEvents.get(event);
               if (!adapted) {
                 if (pointerTypes.has(type)) {
@@ -970,7 +1078,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
           for (const off of removers) off();
         };
         this.#listeners.push({ type, handler, receiver, capture, remove });
-        if (type === LegacyEvent.ENTER_FRAME && Base !== sdk.EventDispatcher) frameEvents.track(this);
+        if ((type === LegacyEvent.ENTER_FRAME || type === LegacyEvent.RENDER) && Base !== sdk.EventDispatcher)
+          frameEvents.track(this, type);
       }
 
       once(type, handler, receiver, capture = false, priority = 0) {
@@ -987,8 +1096,12 @@ export function createLegacyBindings(sdk, game, options, ports) {
             entry.type === type && entry.handler === handler && entry.receiver === receiver && entry.capture === capture
         );
         if (index >= 0) this.#listeners.splice(index, 1)[0].remove();
-        if (type === LegacyEvent.ENTER_FRAME && Base !== sdk.EventDispatcher && !this.hasEventListener(type))
-          frameEvents.untrack(this);
+        if (
+          (type === LegacyEvent.ENTER_FRAME || type === LegacyEvent.RENDER) &&
+          Base !== sdk.EventDispatcher &&
+          !this.hasEventListener(type)
+        )
+          frameEvents.untrack(this, type);
       }
 
       hasEventListener(type) {
@@ -1006,6 +1119,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
 
       dispatchEvent(event) {
         if (!(event instanceof LegacyEvent)) return super.dispatchEvent(event);
+        if (released.has(event)) refuse('LEGACY_WEB_EVENT_POOL', 'Cannot dispatch a released event.');
         if (
           (pointerTypes.has(event.type) && !(event instanceof TouchEvent)) ||
           event.type === added ||
@@ -1207,6 +1321,22 @@ export function createLegacyBindings(sdk, game, options, ports) {
       #ownMaskBitmap = null;
       #maskFallbackClip = false;
       #maskSerial = 0;
+      #explicitWidth;
+      #explicitHeight;
+
+      // Classic container sizes are layout hints, even before drawing. They never rescale children.
+      get width() {
+        return this.#explicitWidth ?? this.measureLegacyBounds().width;
+      }
+      set width(value) {
+        this.#explicitWidth = Number.isFinite(value) ? value : undefined;
+      }
+      get height() {
+        return this.#explicitHeight ?? this.measureLegacyBounds().height;
+      }
+      set height(value) {
+        this.#explicitHeight = Number.isFinite(value) ? value : undefined;
+      }
 
       get filters() {
         return classicFilters.read(this);
@@ -1553,6 +1683,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
         if (!child || child.parent !== this) return -1;
         return super.getChildIndex(child);
       }
+      setChildIndex(child, index) {
+        const at = Number(index) | 0;
+        super.setChildIndex(child, at < 0 || at >= this.numChildren ? this.numChildren - 1 : at);
+      }
       swapChildren(child1, child2) {
         const i1 = super.getChildIndex(child1);
         const i2 = super.getChildIndex(child2);
@@ -1570,35 +1704,46 @@ export function createLegacyBindings(sdk, game, options, ports) {
         this.#clearBitmapMask(true);
         classicFilters.release(this);
         super.dispose();
+        frameEvents.untrack(this, LegacyEvent.RENDER);
+        frameEvents.untrack(this, LegacyEvent.ENTER_FRAME);
+      }
+      get parent() {
+        return departure?.node === this ? departure.parent : super.parent;
+      }
+      #insert(child, insert) {
+        return committedEdit(() => {
+          const before = stageOf(child);
+          const oldParent = child?.parent;
+          const finishReparent = ui?.prepareReparent(child);
+          const inserted = insert();
+          moveOnStage(inserted, before, oldParent, this, finishReparent);
+          return inserted;
+        });
       }
       addChild(child) {
-        const before = stageOf(child);
-        const owner = ui?.viewportOwner(child);
-        const inserted = super.addChild(child);
-        moveOnStage(inserted, before, owner);
-        return inserted;
+        return this.#insert(child, () => super.addChild(child));
       }
 
       addChildAt(child, index) {
-        const before = stageOf(child);
-        const owner = ui?.viewportOwner(child);
-        const inserted = super.addChildAt(child, index);
-        moveOnStage(inserted, before, owner);
-        return inserted;
+        return this.#insert(child, () => super.addChildAt(child, index));
       }
 
       removeChild(child) {
-        const before = stageOf(child);
-        const removed = super.removeChild(child);
-        moveOnStage(removed, before);
-        return removed;
+        return committedEdit(() => {
+          const before = stageOf(child);
+          const removed = super.removeChild(child);
+          moveOnStage(removed, before, this, undefined);
+          return removed;
+        });
       }
 
       removeChildren() {
-        const before = stageOf(this);
-        const removed = before === null ? [] : Array.from({ length: this.numChildren }, (_, i) => this.getChildAt(i));
-        super.removeChildren();
-        for (const child of removed) moveOnStage(child, before);
+        committedEdit(() => {
+          const before = stageOf(this);
+          const removed = Array.from({ length: this.numChildren }, (_, i) => this.getChildAt(i));
+          super.removeChildren();
+          for (const child of removed.reverse()) moveOnStage(child, before, this, undefined);
+        });
       }
 
       removeChildAt(index) {
@@ -1974,6 +2119,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
     #editing = false;
     #type = 'dynamic';
     #autoHitArea;
+    #labelShift = 0;
     #password = false;
     #rawText = '';
     inputType = TextFieldInputType.TEXT;
@@ -2009,6 +2155,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
         this.removeEventListener(tap, this.setFocus, this);
         editor.detach(this);
       }
+      if (this.#label && ports.measureBaselineShift) this.onLegacyTextReady?.();
       this.updateLegacyInputArea();
     }
     updateLegacyInputArea() {
@@ -2030,7 +2177,8 @@ export function createLegacyBindings(sdk, game, options, ports) {
         const display = this.#label.display;
         const b = display.getBounds();
         const lx = display.x + b.x;
-        const ly = display.y + b.y;
+        // Moving the painted glyphs must not move the field's interactive box.
+        const ly = display.y - this.#labelShift + b.y;
         const minX = this.#width !== undefined ? Math.min(0, lx) : lx;
         const minY = this.#height !== undefined ? Math.min(0, ly) : ly;
         const maxX = Math.max(this.#width ?? 0, lx + b.width);
@@ -2143,6 +2291,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
       const remaining = this.#width === undefined ? 0 : this.#width - bounds.width;
       display.x =
         (this.#textAlign === 'center' ? remaining / 2 : this.#textAlign === 'right' ? remaining : 0) - bounds.x;
+      if (ports.measureBaselineShift) {
+        this.#labelShift = ports.measureBaselineShift(this) ?? 0;
+        display.y = this.#labelShift;
+      }
       this.updateLegacyInputArea();
     }
     onLegacyTextReady() {
@@ -2359,6 +2511,7 @@ export function createLegacyBindings(sdk, game, options, ports) {
       this.#flowOwner?.dispose();
       this.#flowOwner = undefined;
       this.#label = undefined;
+      this.#labelShift = 0;
       owner?.dispose();
       if (clearHitArea && !this.isDisposed) this.updateLegacyInputArea();
     }
@@ -2486,10 +2639,22 @@ export function createLegacyBindings(sdk, game, options, ports) {
     }
   }
 
+  // The host may pin an orientation. Otherwise retain the player's requested policy.
+  const orientationPolicy = ports.environment?.orientation === undefined ? options : ports.environment;
   const stageWidth = () => game.screen?.width ?? options.width;
   const stageHeight = () => game.screen?.height ?? options.height;
   let frameRateValue = options.frameRate ?? 60;
   class Stage extends Container {
+    invalidate() {
+      frameEvents.invalidate();
+    }
+    // Early templates register adapters on the stage. Both spellings share the game's own registry.
+    registerImplementation(name, instance) {
+      gameServices.registerImplementation(name, instance);
+    }
+    getImplementation(name) {
+      return gameServices.getImplementation(name);
+    }
     get scaleMode() {
       return stagePolicy(game.scope, ports.environment, 'scaleMode');
     }
@@ -2497,10 +2662,19 @@ export function createLegacyBindings(sdk, game, options, ports) {
       stagePolicy(game.scope, ports.environment, 'scaleMode', value);
     }
     get orientation() {
-      return stagePolicy(game.scope, ports.environment, 'orientation');
+      return stagePolicy(game.scope, orientationPolicy, 'orientation');
     }
     set orientation(value) {
-      stagePolicy(game.scope, ports.environment, 'orientation', value);
+      stagePolicy(game.scope, orientationPolicy, 'orientation', value);
+    }
+    setContentSize(width, height) {
+      if (game.scope.signal.aborted)
+        throw Object.assign(new Error('Legacy binding is closed.'), { code: 'LEGACY_BINDINGS_CLOSED' });
+      // A classic bootstrap may reassert the design size even when the live screen has a different aspect.
+      if (width !== options.width || height !== options.height)
+        throw Object.assign(new Error('Recreate the mounted game to change its design size.'), {
+          code: 'LEGACY_SCREEN_POLICY_FIXED'
+        });
     }
     get stageWidth() {
       return stageWidth();
@@ -2637,8 +2811,10 @@ export function createLegacyBindings(sdk, game, options, ports) {
       EventDispatcher,
       LegacyEvent,
       game,
+      getTweenServices: () => gameServices,
       callLater: callback => gameServices.callLater(callback, undefined),
       measureLine: ports.measureLine,
+      measureBaselineShift: ports.measureBaselineShift,
       graphemes: ports.graphemes,
       theme: options.theme,
       stageOf,
@@ -2731,13 +2907,23 @@ export function createLegacyBindings(sdk, game, options, ports) {
       sharedTickSub = undefined;
     }
   };
-  const ticker = Object.freeze({ pause: () => game.engine.clock.pause(), resume: () => game.engine.clock.resume() });
+  const ticker = Object.freeze({
+    pause() {
+      if (!game.scope.signal.aborted) game.engine.clock.pause();
+    },
+    resume() {
+      if (!game.scope.signal.aborted) game.engine.clock.resume();
+    }
+  });
   const { lifecycle } = frameEvents;
   const unsubscribeVisibility = ports.onVisibility?.(hidden => frameEvents.setActive(!hidden));
+  const leaveStage = () => stage.dispatchEventWith(LegacyEvent.LEAVE_STAGE);
+  options.canvas?.addEventListener?.('pointerleave', leaveStage);
   game.scope.signal.addEventListener(
     'abort',
     () => {
       unsubscribeVisibility?.();
+      options.canvas?.removeEventListener?.('pointerleave', leaveStage);
       stopObservePointer?.();
       pointerBegins.clear();
       for (const entry of tickEntries) entry.active = false;
@@ -2967,6 +3153,7 @@ export async function launchLegacyWeb(sdk, options) {
     width: options.width,
     height: options.height,
     fit: options.fit ?? 'contain',
+    ...(options.clearColor !== undefined ? { clearColor: options.clearColor } : {}),
     backend: upgrade.backend ?? 'webgl2',
     blendSpace: upgrade.blendSpace ?? 'srgb',
     effects: true,
@@ -2997,7 +3184,7 @@ export async function launchLegacyWeb(sdk, options) {
         return { drawingLabels: labels.drawing, queuedLabels: labels.queued, atlasPages: labels.atlasPages };
       },
       openEditor: browserClassicEditor(sdk, options.canvas, game),
-      environment: browserEnvironment(view, game.backend, options.fit ?? 'contain'),
+      environment: browserEnvironment(view, game.backend, options.fit ?? 'contain', options.engineVersion),
       checkImageOrigin(url, mode) {
         const destination = new URL(url, doc.baseURI);
         if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password)
@@ -3051,6 +3238,35 @@ export async function launchLegacyWeb(sdk, options) {
         }
         return response.json();
       },
+      // Egret 5 puts the middle baseline halfway down a font-size line. The
+      // browser label draws on the alphabetic baseline one font size down.
+      measureBaselineShift(field) {
+        if (field.type !== 'dynamic' || !field.text || /[\r\n]/.test(field.text)) return undefined;
+        measureContext ??= doc.createElement?.('canvas')?.getContext?.('2d');
+        if (typeof measureContext?.measureText !== 'function') return undefined;
+        const ctx = measureContext;
+        ctx.font =
+          (field.italic ? 'italic ' : '') + (field.bold ? 'bold ' : '') + field.size + 'px ' + field.fontFamily;
+        const previous = ctx.textBaseline;
+        try {
+          ctx.textBaseline = 'middle';
+          const middle = ctx.measureText('Hg');
+          let distance;
+          if (Number.isFinite(middle.alphabeticBaseline)) distance = -middle.alphabeticBaseline;
+          else {
+            ctx.textBaseline = 'alphabetic';
+            distance = ctx.measureText('Hg').actualBoundingBoxAscent - middle.actualBoundingBoxAscent;
+          }
+          if (!Number.isFinite(distance)) return undefined;
+          // Keep the already rasterized glyphs on their density's pixel grid.
+          const metrics = field.legacyTextDisplay?.getStatus?.()?.metrics;
+          const density = metrics?.raster?.density ?? 1;
+          const baseline = metrics?.lines?.[0]?.baselineY ?? field.size;
+          return Math.round((distance + field.size / 2 - baseline) * density) / density;
+        } finally {
+          ctx.textBaseline = previous;
+        }
+      },
       measureLine(words, font) {
         measureContext ??= doc.createElement?.('canvas').getContext('2d');
         if (!measureContext) return undefined;
@@ -3062,9 +3278,34 @@ export async function launchLegacyWeb(sdk, options) {
         for (const part of segmenter.segment(text)) yield part.segment;
       },
       onVisibility(listener) {
-        const visibility = () => listener(doc.hidden);
-        doc.addEventListener?.('visibilitychange', visibility);
-        return () => doc.removeEventListener?.('visibilitychange', visibility);
+        // A page can enter the back/forward cache before its document reports that it is hidden.
+        let pageHidden = false;
+        const sync = () => listener(pageHidden || Boolean(doc.hidden));
+        const events = [
+          [doc, 'visibilitychange', sync],
+          [view, 'blur', () => listener(true)],
+          [view, 'focus', sync],
+          [
+            view,
+            'pagehide',
+            () => {
+              pageHidden = true;
+              sync();
+            }
+          ],
+          [
+            view,
+            'pageshow',
+            () => {
+              pageHidden = false;
+              sync();
+            }
+          ]
+        ];
+        for (const [target, name, callback] of events) target.addEventListener?.(name, callback);
+        return () => {
+          for (const [target, name, callback] of events) target.removeEventListener?.(name, callback);
+        };
       }
     });
     boundGraphicsLogs = graphicsLogs;

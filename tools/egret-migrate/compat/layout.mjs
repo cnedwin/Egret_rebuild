@@ -66,9 +66,26 @@ field(TileLayout.prototype, 'requestedColumnCount', 0, n => Number.isSafeInteger
 field(TileLayout.prototype, 'requestedRowCount', 0, n => Number.isSafeInteger(n) && n >= 0);
 field(TileLayout.prototype, 'columnWidth', NaN, n => Number.isNaN(n) || (Number.isFinite(n) && n > 0));
 field(TileLayout.prototype, 'rowHeight', NaN, n => Number.isNaN(n) || (Number.isFinite(n) && n > 0));
-field(TileLayout.prototype, 'columnAlign', 'left', v => ['left', 'justifyUsingGap', 'justifyUsingWidth'].includes(v));
-field(TileLayout.prototype, 'rowAlign', 'top', v => ['top', 'justifyUsingGap', 'justifyUsingHeight'].includes(v));
-field(TileLayout.prototype, 'orientation', 'rows', value => value === 'rows');
+export const ColumnAlign = Object.freeze({
+  LEFT: 'left',
+  JUSTIFY_USING_GAP: 'justifyUsingGap',
+  JUSTIFY_USING_WIDTH: 'justifyUsingWidth'
+});
+export const RowAlign = Object.freeze({
+  TOP: 'top',
+  JUSTIFY_USING_GAP: 'justifyUsingGap',
+  JUSTIFY_USING_HEIGHT: 'justifyUsingHeight'
+});
+export const TileOrientation = Object.freeze({ ROWS: 'rows', COLUMNS: 'columns' });
+field(TileLayout.prototype, 'columnAlign', ColumnAlign.LEFT, v => Object.values(ColumnAlign).includes(v));
+field(TileLayout.prototype, 'rowAlign', RowAlign.TOP, v => Object.values(RowAlign).includes(v));
+field(TileLayout.prototype, 'orientation', TileOrientation.ROWS, value => value === TileOrientation.ROWS);
+field(TileLayout.prototype, 'horizontalAlign', 'justify', value =>
+  ['left', 'center', 'right', 'justify'].includes(value)
+);
+field(TileLayout.prototype, 'verticalAlign', 'justify', value =>
+  ['top', 'middle', 'bottom', 'justify'].includes(value)
+);
 
 export const ScrollPolicy = Object.freeze({ AUTO: 'auto', OFF: 'off', ON: 'on' });
 export function checkScrollPolicy(value) {

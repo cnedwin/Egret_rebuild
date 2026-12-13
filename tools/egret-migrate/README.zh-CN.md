@@ -16,13 +16,13 @@ Egret Migrate 是面向受支持的经典白鹭 5 Web 2D 源工程的本地 CLI�
 
 把一个 `egret.ColorMatrixFilter` 放进显示对象的 `filters` 数组，浏览器适配器通过已有的共享效果组处理整棵显示子树。4×5 矩阵每行包含四个通道系数和一个按字节计的偏移值。给滤镜的 `matrix` 属性重新赋值会更新所有已使用它的节点，设 `filters = null` 或 `[]` 可移除矩阵并由宿主归还离屏目标。节点已有的遮罩和模糊配置保留，效果组数量沿用共享宿主上限。
 
-Windows Edge 158 分别以原版 5.3.10 WebGL 和新版 WebGL2 绘制[自制面板和贴图](../../tests/fixtures/migrate-editor/filters.js)。两处不透明红色的采样值都由 `(255,0,0,255)` 变成 `(0,32,255,255)`，清除矩阵后还原，迁移资源可正常销毁。经典 BlurFilter 和 GlowFilter 可保留原始参数；应用超过上限或两轴不等的配置（包括 10×10 模糊、35×35 辉光）会报 `LEGACY_FILTER_RADIUS_UNSUPPORTED`。半径在范围内时，原版与共享采样核心仍有差异，应用会报 `LEGACY_FILTER_KERNEL_UNVERIFIED`。Android 迁移适配器通过 `services.capabilities.subtreeEffects` 读取宿主能力。支持 EGR6 的宿主可以对子树应用一个颜色矩阵，旧帧协议会报 `LEGACY_ANDROID_FILTER_UNSUPPORTED`。保留白鹭 5 原引擎的 Android 绑定有自己的兼容范围。
+Windows Edge 158 分别以原版 5.3.10 WebGL 和新版 WebGL2 绘制[自制面板和贴图](../../tests/fixtures/migrate-editor/filters.js)。两处不透明红色的采样值都由 `(255,0,0,255)` 变成 `(0,32,255,255)`，清除矩阵后还原，迁移资源可正常销毁。Web 适配器对模糊的单轴半径支持 0 至 8，对发光或投影的单轴模糊半径支持 0 至 16。两轴取平均值。两轴半径不同时外观可能变化，需要对照画面。超限会报 `LEGACY_FILTER_RADIUS_UNSUPPORTED`。Android 迁移适配器通过 `services.capabilities.subtreeEffects` 读取宿主能力。支持 EGR6 的宿主可以对子树应用一个颜色矩阵，旧帧协议会报 `LEGACY_ANDROID_FILTER_UNSUPPORTED`。保留白鹭 5 原引擎的 Android 绑定有自己的兼容范围。
 
 ## 迁移控件的文字编辑
 
 经典 `egret.TextField` 设为 `egret.TextFieldType.INPUT` 后，与 `eui.EditableText` 使用同一套编辑会话。数量框可设 `inputType = egret.TextFieldInputType.TEL`、`restrict = '0-9'` 和 `maxChars = 3`。控件上台后，轻点或调用 `setFocus()` 打开编辑器。在每次冒泡的 `egret.Event.CHANGE` 中读取 `field.text`，在控件或父节点监听 `egret.FocusEvent.FOCUS_IN`、`FOCUS_OUT`。编辑之外由业务代码给 `text` 赋值不会触发用户改值事件。
 
-浏览器单文件包含引擎已有的系统文字输入端口，Android 使用配套播放器里的原生编辑框。两端支持普通和电话输入；迁移适配器接受不限制字符和显式的 `0-9` 约束。密码字段和其他字符规则需要另做适配。本轮验证覆盖单行字段，中文输入法组合、编辑时父节点持续移动、辅助技术和生产表单仍需在具体游戏验收。
+网页编辑需要包含 `createBrowserTextInput` 的构建。Android 使用配套播放器里的原生编辑框。适配器接受普通文字、电话及密码输入请求，并支持 `a-zA-Z0-9_` 等字符范围。在目标宿主验证键盘、密码遮挡和字符限制。本轮验证覆盖单行字段，中文输入法组合、编辑时父节点持续移动、辅助技术和生产表单仍需在具体游戏验收。
 
 [同一份自制控件](../../tests/fixtures/migrate-editor/board.js) 在 Windows Edge 158 分别加载原版 5.3.10 和新版浏览器宿主，在 Android 17 的 Fold7 上使用裁剪 V8。三端的父节点都按 `focusIn(1) → change(14) → change(142) → focusOut(142)` 收到事件，目标均为正在编辑的字段。在手机继续输入第四位会被长度限制拦下；关闭视图后两页文字均释放，占用为零字节。数字通过自动操作实际系统输入控件完成。
 
@@ -118,7 +118,7 @@ egret-migrate verify --old <old-built-index.html> --converted <new-project> --sc
 egret-migrate preview --run <new-evidence-directory> --address <LAN-IPv4> --qr-module <qrcode.mjs>
 ```
 
-工具读取经典 HTML 的舞台声明、引擎与编译器配置、`manifest.json` 中有序的游戏脚本，以及本地 RES 清单。已接纳 `egret`、`game`、`res`、`assetsmanager`、`promise`、受支持范围内的 `eui` 和 `dragonBones` 模块。浏览器适配器提供测试所覆盖的显示、监听、图片和 JSON 资源组及本地存储操作。可以用 `--source-order` 提供按加载顺序排列的工程内 `src/*.ts` 路径数组，用 `--resources` 指定另一份工程内资源清单。自定义运行时模块和动态舞台尺寸需要按工程适配。
+工具读取经典 HTML 的舞台声明、引擎与编译器配置、`manifest.json` 中有序的游戏脚本，以及本地 RES 清单。已接纳 `egret`、`game`、`res`、`assetsmanager`、`promise`、受支持范围内的 `tween`、`particle`、`eui` 和 `dragonBones` 模块。白鹭 5.1 工程支持引擎与编译器版本一致的 5.1.7 和 5.1.9。浏览器适配器提供测试所覆盖的显示、监听、图片和 JSON 资源组及本地存储操作。可以用 `--source-order` 提供按加载顺序排列的工程内 `src/*.ts` 路径数组，用 `--resources` 指定另一份工程内资源清单。自定义运行时模块和动态舞台尺寸需要按工程适配。
 
 经典 5.1 工程支持引擎与编译器同时声明为 5.1.7 或同时声明为 5.1.9 的项目。
 
@@ -171,7 +171,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 `index.html` 的 `data-scale-mode` 会保留。`showAll`、`noBorder` 和 `exactFit` 的舞台保持设计尺寸。`fixedWidth`、`fixedHeight`、`fixedNarrow` 和 `fixedWide` 按白鹭 5 的方式计算舞台。窗口变化时，`stage.stageWidth` 和 `stage.stageHeight` 跟着变化，EUI 按新尺寸重新排布各个根节点，舞台派发 `egret.Event.RESIZE`。`noScale` 在 `inspect` 时被拒绝。
 
-传统 RES 图集支持未旋转帧、裁切偏移和已声明子键，复用同一张原生纹理页和现有 SpriteSheet API。页路径来自原声明，裸子键和带图集名的帧键都能解析到同一帧。已兼容的 PNG 保持字节一致；受支持但超出目标解码范围的旧 PNG 可离线规范为 RGBA8，对照解码像素并记录输入输出 SHA-256。非 sRGB 色彩配置和未知语义元数据需要明确适配。缺失、歧义及旋转帧需要明确修复。
+传统 RES 图集支持普通帧和显式声明的旋转帧、裁切偏移和已声明子键，复用同一张原生纹理页和现有 SpriteSheet API。页路径来自原声明，裸子键和带图集名的帧键都能解析到同一帧。已兼容的 PNG 保持字节一致；受支持但超出目标解码范围的旧 PNG 可离线规范为 RGBA8，对照解码像素并记录输入输出 SHA-256。非 sRGB 色彩配置和未知语义元数据需要明确适配。名称缺失或有歧义时需要明确修复。
 
 为每组已接纳的 DragonBones 骨骼、图集描述及纹理提供本地 JSON 映射：
 
@@ -181,7 +181,7 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 在 `inspect` 和 `convert` 中传入 `--bones <映射.json>`。这些名称是 RES 键，图集声明必须匹配选定的 PNG 及其尺寸。已确认的图集页改名需要在该映射中显式设置 `"allowRenamedPage": true`，报告保存原路径并检查尺寸。转换后的 Web JSON 路径保存中性的原生骨骼描述，兼容工厂通过白鹭 7 显示节点、纹理租约和引擎时钟播放。新游戏没有随附 DragonBones 运行时或商用 Spine SDK，可编辑输出保留原资源。
 
-当前支持局部变换的 DragonBones 5.x 刚性图片骨骼、父节点优先的层级、普通附件顺序、未旋转的裁切矩形、有限的动画通道、线性与阶跃插值、有限和循环片段以及受支持的插槽显示和透明度变化。0.3 版新增关闭缩放继承、单帧保持姿态和加法混合图片插槽。权重网格、IK、形变时间线、动态绘制顺序、非线性缓动和多层混合仍需单独转换，遇到超出支持范围的声明会给出诊断。Agent 可在工程所有者授权下适配源码或导出，也可通过白鹭 7 的 Spine 路径接入具备单独许可的数据，再做姿态与行为验证。自动转换至 Spine 和任意 DragonBones 骨骼仍待完成。
+当前支持局部变换的 DragonBones 5.x 刚性图片骨骼、父节点优先的层级、普通附件顺序、裁切和旋转矩形、有限的动画通道、线性与阶跃插值、符合要求的曲线数据、有限和循环片段以及受支持的插槽显示和透明度变化。0.3 版新增关闭缩放继承、单帧保持姿态和加法混合图片插槽。权重网格、IK、形变时间线、动态绘制顺序、未支持的缓动和多层混合仍需单独转换，遇到超出支持范围的声明会给出诊断。Agent 可在工程所有者授权下适配源码或导出，也可通过白鹭 7 的 Spine 路径接入具备单独许可的数据，再做姿态与行为验证。自动转换至 Spine 和任意 DragonBones 骨骼仍待完成。
 
 基础布局支持边约束和百分比尺寸。`eui.ArrayCollection` 变更会更新使用自定义行渲染器的 `List` 或 `DataGroup`。应与旧版对照选中、取消、行顺序和纵向滚动。固定行高的纵向虚拟列表会复用滚出视区的列表项，行高不一致时保留完整布局。普通 Group 也可作为 Scroller 视口。通过旧版容器移动它时，滚动状态会随即解除。混用白鹭 7 原生容器时，应先设置 `scroller.viewport = null`，再移动 Group。按行排列的 TileLayout 支持固定尺寸的单元格、横纵间距和内边距。每个按钮各自拥有内联皮肤的命名部件。用可运行的旧版对照导航、状态切换和存档进度。按列排列、运行中换肤和描边文字仍需单独适配。自定义事件支持冒泡和取消，指针和舞台事件由引擎派发。
 
@@ -191,16 +191,68 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 局域网验收使用私有地址，安装 [qrcode-generator 模块](https://www.npmjs.com/package/qrcode-generator/v/2.0.4) 并传入它的 `dist/qrcode.mjs`。已授权 USB 调试的 Android 可以把预览绑定到 `127.0.0.1`，用输出的端口配置 `adb reverse`。预览 15 分钟后失效。终端报告的构建 SHA-256 对应桌面验收所用的浏览器文件。
 
+## 核对白鹭 7.2.4 迁移结果
+
+以下选项在 1.0.4 之后的开发分支中加入。已安装的 CLI 如果还没在 `--help` 中列出这些选项，可在仓库用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
+
+```sh
+egret-migrate doctor --engine ./egret2d.mjs
+egret-migrate gap-report --source ./original --auto-bones
+egret-migrate inspect --source ./original --auto-bones
+egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --engine-version 7.2.4 --strict-api --out ./converted
+egret-migrate verify --old ./original/index.html --converted ./converted --scenario ./scenario.mjs --out ./comparison
+```
+
+- `gap-report` 扫描整个源码树，并按选定的入口、清单和脚本顺序检查工程。`inspect` 分别报告结构是否符合转换条件、选中脚本的 `routes.web.apiReview`。行列从 1 开始，列按 UTF-16 计数。扫描覆盖字面量下标和模板插值，动态成员需要复核。遇到别名和局部同名变量可使用下文的可选语义分析。
+- `convert` 把 `apiReview` 和 `engineReview` 写入转换记录。使用 `--strict-api` 时，遇到不支持的调用、宿主适配提示或检测到所需浏览器功能缺失，会在编译前停止。同版本的可选模块也可能不同。当前检查覆盖位图字体以及 EUI 的 `TextInput` / `EditableText` 或 `egret.TextFieldType.INPUT` 所需的文本输入能力。npm 默认 2D 包可能缺少这两类端口，需要时选用通过 `--with migrate-full` 构建的引擎。静态名称检查可能漏掉自定义控件或动态选择的控件，仍需在浏览器操作验证。
+- 已经转换过的工程可执行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.4 --out ./upgraded`。旧引擎摘要必须仍然匹配。不加显示和交互参数时保留原体验配置、工程 ID 和存档命名空间。复核 `previousTarget`、`target` 与 `inputChanges`。没有版本头的自定义包需要显式声明版本。普通 `rebuild` 仍沿用锁定引擎。变更网站来源或存档格式时仍可能需要迁移存档。
+- 对五个必需检查点，在场景里调用 `player.checkpoint(name)`，并分别调用一次 `await player.picture(name)`。双端运行时，`comparison.json` 报告尺寸、摘要和差异像素比例，RGB 三通道绝对差之和大于 36 才计入差异。对于画面稳定的场景，可用 `--max-changed 0.02` 将每个检查点的上限设为 2%。启用阈值时必须指定 `--old`，且每个检查点两端各有一张可对照的图。缺失、重复或尺寸不符都判为失败。不设阈值时只报告差异。分数、操作结果、重开和读档应分别断言。
+
+### 查询绑定和分析别名
+
+```sh
+egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput
+npm install --prefix ./migration-tools --ignore-scripts --save-exact typescript@5.9.3
+TS_API=./migration-tools/node_modules/typescript/lib/typescript.js
+egret-migrate gap-report --source ./original --typescript "$TS_API"
+egret-migrate inspect --source ./original --typescript "$TS_API"
+egret-migrate convert --source ./original --engine ./egret2d.mjs --typescript "$TS_API" --strict-api --out ./reviewed
+egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
+```
+
+省略 `--symbol` 可列出 7.2.4 的 Web 适配目录。源版本决定工程声明规则，实际工程以 `inspect` 为准。范围包括 Wing 5.0.14 的专用工程、Wing 5.0.15、引擎与编译器同为 5.1.7 或 5.1.9、两者均为 5.2.x，以及需要核查清单的同版本 5.3.x。目录逐项核对启用后的 160 个一级名称。对照 5.2.7 核实的另外 20 个公开成员均已接入，使用时仍须满足列出的模块和宿主要求。它无法证明所有旧版 SDK 都有相同的接口，也无法保证任意方法的行为一致。
+
+- `binding` 表示适配器提供此名称。`conditional` 通过 `requires` 列出条件，例如 `eui.TextInput` 需要主题和文本输入端口。`adapter-needed` 表示需要宿主适配，`unsupported` 表示已知运行时缺口，`typeOnly` 表示可用于编译后擦除的类型注解。`unknown` 需另行核实。
+- `strictSourceReady` 涵盖整个源码树的检查和提示。实际参与转换的脚本可能有不同结果。打包前复核 `apiReview` 和针对所选引擎文件的 `engineReview`。例如，存在 `egret.Event` 不能证明存在 `egret.Event.ADDED`。
+- 未指定 `--typescript` 时使用词法扫描。可选编译器是独立的开发工具，加载前会比对 npm 原文件的固定 SHA-256。扫描只在提供的脚本中解析别名、局部同名变量、解构和常量下标。报告记录模式、编译器版本与摘要。遇到语法诊断须复核。此功能不执行完整类型检查，函数返回值、任意对象字段、控制流和未提供的模块仍需核实。
+- 经过语义分析的工程在重建和升级时须再次传入 `--typescript`，已保存的 `--strict-api` 规则会继续生效。编译器及其本地路径不会随游戏分发。将 `EGRET_MIGRATE_TYPESCRIPT` 设为同一文件即可运行可选的语义分析测试。将 `EGRET_MIGRATE_REFERENCE_527` 指向原版 5.2.7 构建目录，可依据已锁定摘要的 egret、game、assetsmanager 和 eui 文件核实全部 20 个公开成员的定义。
+
+### 大型经典游戏
+
+保留原工程。若缺少生成的脚本清单，用 `--source-order` 提供经核对的业务脚本顺序。跨文件共享命名空间的经典脚本会按顺序整体编译。指定 `--typescript` 时，打包前由同一个已验证的编译器转译命名空间脚本。外部模块导入需要项目适配。启用 `--auto-bones` 后，仅声明但未使用的 DragonBones 模块可以保持休眠。代码确有引用或骨骼数据不完整时仍须复核。
+
+编译后的皮肤或图集索引超过工程事务限制时，转换器会将它们保存为纳入文件清单的 `web/legacy-layout.json` 并重试。随 `project.json` 一起交付整个 `web/` 目录。从原主题和清单重建可重新生成该文件及其摘要。工程限制保持不变。
+
+验收前请查看[经典行为说明](compat/README.zh-CN.md)。分别测试原始检出和每份适配副本，记录源版本、资源改动、启动环境和最后一个可操作步骤。登录、渲染、存档和完整对局都需要单独验证。
+
+对于简单的经典网页，迁移工具会将 `html`、`body` 或 `.egret-player` 上三位或六位十六进制的不透明背景色保存为 `stage.clearColor`，优先采用播放器底色。Web 播放器只接收颜色数值。外部样式表、响应式规则、图片、透明色和脚本动态修改仍需单独检查。动态 UI 对照会在库存面板外采样一个像素。
+
+动态 UI 示例对照原版 [5.2.7 EUI](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/eui/eui.js) 与 7.2.4 适配器。五个页签检查点覆盖名称绑定、点击、插入、删除及程序选页。删除前置页后，旧版可能同时高亮两项。适配器有意只高亮实际选中页，对照测试会明确检查这项差异。
+
+动态 UI 验收从带版本头的目标引擎读取版本并检查交付摘要，接受 Playwright 或 playwright-core 入口。浏览器适配器应按原版字体核对单行标签，并对照焦点切换、页面恢复和循环缓动。舞台服务注册不会自动实现游戏自定义的外部服务。
+
+实现与回归验证使用了 AI 辅助。行为参考包括原版 [5.2.7 网页文字和计时实现](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/egret/egret.js)、[Tween](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/tween/tween.js)、[5.3.10 舞台](https://github.com/egret-labs/egret-core/blob/fc784edde01d00cfad66203d89ec957b28ff6ad3/src/egret/display/Stage.ts) 和 [Web 生命周期](https://github.com/egret-labs/egret-core/blob/fc784edde01d00cfad66203d89ec957b28ff6ad3/build/egret/egret.web.js)。可选对照测试使用单独提供的 SDK 和 TypeScript-Plus，兼容代码独立实现。
+
 ## 在 Agent 中使用
 
-三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.0，保留玩法和存档，验证一局能完整玩完，并升级为超清丝滑体验。”
+三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.2.4，保留玩法和存档，验证一局能完整玩完，并升级为超清丝滑体验。”
 
 ### Agent 自动化诊断与体验合成闭环
 
 - `egret-migrate doctor [--cwd <目录>] [--engine <egret2d.mjs>]`：零配置环境体检，自动发现工作区或全局安装的 `egret2d.mjs` / `@egret/2d`、`esbuild`、`playwright` 与 `qrcode-generator`，并检测单文件引擎包是否已集成 `--with migrate-full` 子系统（`bitmapfont`、`textInput`、`particles`、`gestures`、`semantics`）。
-- `egret-migrate gap-report --source <旧工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`：**无需旧版白鹭专属编译器**的全工程单次遍历扫描器，一次性汇总 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复指引与 `egret7Equivalent` 白鹭 7 等价写法，以及自动配对的龙骨映射（`discoveredBones`）。
-- `egret-migrate convert` 与 `rebuild`：自动完成 `const enum` 展开与 `egret.registerClass` 反射元数据注入、编译报错精确回溯至 `src/*.ts:行号`、`.res.json` 与图集子帧 `scale9grid` 九宫格及旋转子图、文本/XML/JSON/多页位图字体、`particle.GravityParticleSystem` 粒子系统、全套 EUI 表单控件/边缘约束/虚拟化 `List` 与 `TileLayout` / `Scroller` 惯性投掷滚动、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）、多路并发音效池与背景音乐、`URLLoader` 以及龙骨 `EventObject` 事件/曲线缓动/淡入融合/插槽染色。
-- `egret-migrate verify [--old <旧版HTML>] --converted <新工程> --scenario <场景脚本.mjs> --out <证据目录>`：提供 `--old` 时执行新旧双端同屏对照；缺少旧版编译产物时可省略 `--old`，独立完成五步闭环验收。
+- `egret-migrate gap-report --source <旧工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`：**无需旧版白鹭专属编译器**的全工程静态扫描器，一次性汇总 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复指引与 `egret7Equivalent` 白鹭 7 等价写法，以及自动配对的龙骨映射（`discoveredBones`）。
+- `egret-migrate convert` 与 `rebuild`：自动完成 `const enum` 展开与 `egret.registerClass` 反射元数据注入、编译报错精确回溯至 `src/*.ts:行号`、`.res.json` 与图集子帧 `scale9grid` 九宫格及旋转子图、文本/XML/JSON/多页位图字体、`particle.GravityParticleSystem` 粒子系统、支持的 EUI 表单控件/边缘约束/虚拟化 `List` 与 `TileLayout` / `Scroller` 惯性投掷滚动、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）、多路并发音效池与背景音乐、`URLLoader` 以及龙骨 `EventObject` 事件/曲线缓动/淡入融合/插槽染色。
+- `egret-migrate verify [--old <旧版HTML>] --converted <新工程> --scenario <场景脚本.mjs> --out <证据目录>`：提供 `--old` 时执行原版与转换版的同场景对照；缺少旧版编译产物时可省略 `--old`，独立完成五步闭环验收。
 - `egret-migrate upgrade --source <已转换工程> --out <升级工程> --preset classic-parity|hd-smooth|pixel-crisp|mobile-ergonomic`：在完整保留 `projectId` 存档命名空间的前提下，一键开启 WebGPU 优先渲染、2× HiDPI 超清或像素整数倍缩放、硬件采样快路径、静态图层缓存、移动端 44px 触控热区自适应扩展，以及面向读屏软件与浏览器 Agent 的实时 EUI DOM ARIA 语义树投影。
 
 ## 首次验收

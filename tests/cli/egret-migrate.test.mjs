@@ -4,13 +4,29 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { PNG } from 'pngjs';
 import { runCli } from '../../tools/egret-migrate/cli.mjs';
-import { convertProject } from '../../tools/egret-migrate/convert.mjs';
+import { buildGameModuleSource, convertProject } from '../../tools/egret-migrate/convert.mjs';
 import { inspectLegacyProject } from '../../tools/egret-migrate/inspect.mjs';
 import { runGapReport } from '../../tools/egret-migrate/gap-report.mjs';
 import { normalizeLegacyPng } from '../../tools/egret-migrate/legacy-assets.mjs';
+
+test('generated game binds only admitted skins.Name aliases outside the authored script scope', () => {
+  const src = [{ key: 'src/Main.ts', bytes: Buffer.from('class Main { skinName = skins.MenuPage }') }];
+  const theme = {
+    exmls: [{ className: 'skins.MenuPage' }, { className: 'skins.__proto__' }, { className: 'other.Badge' }, {}]
+  };
+  const { code, prefixLines } = buildGameModuleSource(src, 'Main', theme);
+  const binding = code.split('\n').find(line => line.startsWith('const skins = '));
+  assert.ok(binding);
+  assert.ok(code.indexOf(binding) < code.indexOf('createMain('));
+  assert.ok(binding.includes('"MenuPage":"skins.MenuPage"'));
+  assert.doesNotMatch(binding, /__proto__|Badge/);
+  assert.equal(code.split('\n')[prefixLines], '// src/Main.ts');
+  assert.ok(!buildGameModuleSource(src, 'Main').code.includes('const skins = '));
+});
 
 test('explicit lobby arguments cannot silently select another project or an unreviewed input list', async () => {
   const refuseArguments = args => assert.rejects(runCli(args), { code: 'MIGRATE_ARGUMENTS' });
@@ -76,6 +92,428 @@ test('normalizing a tagged source atlas preserves its sRGB intent and produces a
   assert.equal(normalizeLegacyPng(result, 'effect.png'), result);
   assert.ok(result.includes(intent));
   assert.deepEqual(PNG.sync.read(result).data, PNG.sync.read(source).data);
+});
+
+test('gap-report checks the actual source order and does not admit a project with no entry', t => {
+  const { folder, write } = oldProject(t);
+  assert.equal(runGapReport({ source: folder }).admission?.status, 'eligible');
+  write('manifest.json', { game: ['bin-debug/Absent.js'] });
+  const missing = runGapReport({ source: folder });
+  assert.equal(missing.readyToConvert, false);
+  assert.ok(missing.admission.reasons.includes('MIGRATE_INPUT_FILE'));
+  const order = ['src/State.ts', 'src/Main.ts'];
+  assert.equal(runGapReport({ source: folder, sources: order }).readyToConvert, true);
+  write('index.html', '<title>missing bootstrap</title>');
+  const noEntry = runGapReport({ source: folder, sources: order });
+  assert.equal(noEntry.readyToConvert, false);
+  assert.ok(noEntry.admission.reasons.includes('MIGRATE_ENTRY'));
+});
+
+test('API review follows selected scripts and can stop conversion before compilation', async t => {
+  const { folder, write } = oldProject(t);
+  write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
+  write('src/Main.ts', 'class Main extends egret.Sprite { start() { new egret["Video"](); wx.login(); } }');
+  write('src/Unused.ts', 'new egret.CustomFilter();');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-strict-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const out = path.join(target, 'new');
+  let compiled = false;
+  const args = {
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild: {
+      async transform(code) {
+        compiled = true;
+        return { code };
+      }
+    }
+  };
+  await assert.rejects(convertProject({ ...args, strictApi: true }), { code: 'MIGRATE_API_REVIEW' });
+  assert.equal(compiled, false);
+  assert.equal(fs.existsSync(out), false);
+  const { inspectRoutes } = await import('../../tools/egret-migrate/inspect-routes.mjs');
+  const review = inspectRoutes(folder).routes.web.apiReview;
+  assert.deepEqual(
+    review.issues.map(issue => issue.symbol),
+    ['egret.Video', 'wx.login']
+  );
+  assert.equal(review.status, 'review-required');
+  assert.equal(review.unsupported, 1);
+  assert.equal(review.adapterNeeded, 1);
+  const receipt = await convertProject(args);
+  assert.deepEqual(receipt.apiReview, review);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'conversion.json'))).apiReview, review);
+});
+
+test('verify rejects a mislabeled historical build even when its stored digest and both declared versions agree', async t => {
+  const { folder, write } = oldProject(t);
+  const engine = '/*! Egret engine 7.2.2 */\nexport {};';
+  write('web/egret2d.mjs', engine);
+  write('web/project.json', { projectId: 'p_sample', versions: { engineVersion: '7.2.4' } });
+  const { hash } = await import('../../tools/egret-migrate/inspect.mjs');
+  write('conversion.json', {
+    status: 'converted',
+    projectId: 'p_sample',
+    browserFiles: ['egret2d.mjs'],
+    target: { version: '7.2.4', sha256: hash(engine) }
+  });
+  write('scenario.mjs', 'throw new Error("do not run")');
+  await assert.rejects(
+    runCli([
+      'verify',
+      '--converted',
+      folder,
+      '--scenario',
+      path.join(folder, 'scenario.mjs'),
+      '--out',
+      path.join(folder, 'unused'),
+      '--playwright',
+      path.join(folder, 'missing.mjs')
+    ]),
+    { code: 'MIGRATE_VERIFY_TARGET' }
+  );
+  assert.equal(fs.existsSync(path.join(folder, 'unused')), false);
+});
+
+test('engine checks distinguish two bundles of the same version before a missing text port reaches gameplay', async t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'game' }, { name: 'assetsmanager' }, { name: 'eui' }]
+  });
+  write('resource/default.thm.json', { skins: {}, exmls: [] });
+  write('src/Main.ts', 'class Main extends egret.Sprite { field = new eui.TextInput(); }');
+  const minimal = '/*! Egret engine 7.2.4 */\nexport function createBrowserGame() {}';
+  write('engine.mjs', minimal);
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-modules-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const args = {
+    source: folder,
+    out: path.join(target, 'review'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild: { transform: async code => ({ code }) }
+  };
+  const report = await convertProject(args);
+  assert.deepEqual(report.engineReview.missing, ['textInput']);
+  assert.deepEqual(report.engineReview.required, ['textInput']);
+  const out = path.join(target, 'strict');
+  await assert.rejects(convertProject({ ...args, out, strictApi: true }), { code: 'MIGRATE_ENGINE_FEATURES' });
+  assert.equal(fs.existsSync(out), false);
+  write('engine.mjs', minimal + '\nexport function createBrowserTextInput() {}');
+  const full = await convertProject({ ...args, out, strictApi: true });
+  assert.deepEqual(full.engineReview.missing, []);
+  assert.notEqual(full.target.sha256, report.target.sha256);
+});
+
+test('migration compares only matching checkpoint pictures and only enforces an explicit threshold', async t => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'migration-checkpoints-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const names = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
+  const records = ['old', 'new/browser'].map((folder, index) => {
+    const root = path.join(dir, folder);
+    fs.mkdirSync(root, { recursive: true });
+    return names.map(name => {
+      const picture = path.join(root, 'played-' + name + '.png');
+      const png = new PNG({ width: 2, height: 1 });
+      png.data.fill(255);
+      if (index && name === 'restart') png.data[0] = 0;
+      fs.writeFileSync(picture, PNG.sync.write(png));
+      return picture;
+    });
+  });
+  const { compareMigrationPictures } = await import('../../tools/egret-migrate/cli.mjs');
+  const [original, current] = records;
+  const report = compareMigrationPictures(dir, original, current);
+  assert.equal(report.mode, 'report');
+  assert.equal(report.passed, null);
+  assert.deepEqual(
+    report.checkpoints.map(item => item.changed),
+    [0, 0, 0.5, 0, 0]
+  );
+  assert.equal(compareMigrationPictures(dir, original, current, 0).passed, false);
+  assert.equal(compareMigrationPictures(dir, original, current, 0.5).passed, true);
+  assert.equal(compareMigrationPictures(dir, original, [...current, current[1]], 1).passed, false);
+  assert.equal(compareMigrationPictures(dir, original, [original[0], ...current.slice(1)], 1).passed, false);
+  fs.writeFileSync(current[1], PNG.sync.write(new PNG({ width: 3, height: 1 })));
+  assert.equal(compareMigrationPictures(dir, original, current, 1).passed, false);
+  for (const value of ['-1', '1.5', '0.2no', '']) {
+    await assert.rejects(
+      runCli([
+        'verify',
+        '--old',
+        'old',
+        '--converted',
+        'missing',
+        '--scenario',
+        's',
+        '--out',
+        'unused',
+        '--max-changed=' + value
+      ]),
+      { code: 'MIGRATE_ARGUMENTS' }
+    );
+  }
+  await assert.rejects(
+    runCli(['verify', '--converted', 'missing', '--scenario', 's', '--out', 'unused', '--max-changed', '0.01']),
+    { code: 'MIGRATE_ARGUMENTS' }
+  );
+});
+
+test('compatibility query separates version eligibility, conditional bindings and unknowns', async () => {
+  const { compatibilityReport } = await import('../../tools/egret-migrate/compatibility.mjs');
+  for (const [sourceVersion, family] of [
+    ['5.0.14', 'eraser-only'],
+    ['5.0.15', 'wing-5.0.15'],
+    ['5.1.8', 'unrecognized'],
+    ['5.1.7', '5.1'],
+    ['5.1.9', '5.1'],
+    ['5.2.7', '5.2'],
+    ['5.3.10', '5.3'],
+    ['5.4.0', 'unrecognized']
+  ]) {
+    const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
+    assert.equal(report.source.family, family);
+    assert.equal(report.target, '7.2.4');
+    assert.equal(report.entries.length, 1);
+    assert.equal(report.entries[0].status, 'binding');
+  }
+  function row(symbol) {
+    return compatibilityReport({ symbol }).entries[0];
+  }
+  assert.equal(row('egret.Event.ADDED').observedIn, '5.2.7');
+  assert.ok(compatibilityReport({ sourceVersion: '5.3.10' }).source.requirements.includes('compilerVersion'));
+  assert.deepEqual(row('eui.TextInput').requires, ['theme', 'textInput']);
+  assert.deepEqual(row('egret.BitmapText').requires, ['bitmapfont']);
+  assert.equal(row('egret.ExternalInterface').status, 'adapter-needed');
+  assert.equal(row('egret.Stage').typeOnly, true);
+  assert.equal(row('egret.Video').status, 'unsupported');
+  assert.equal(row('wx.login').status, 'adapter-needed');
+  assert.equal(row('egret.Sprite.unverified').status, 'unknown');
+  assert.equal(row('egret.__proto__').status, 'unknown');
+  assert.throws(() => compatibilityReport({ symbol: 'egret.Sprite.' }), { code: 'MIGRATE_ARGUMENTS' });
+  assert.throws(() => compatibilityReport({ sourceVersion: '5.2' }), { code: 'MIGRATE_ARGUMENTS' });
+});
+
+test('verified event names pass while missing module switches block strict admission with actionable locations', async t => {
+  const { folder, write } = oldProject(t);
+  const { inspectRoutes } = await import('../../tools/egret-migrate/inspect-routes.mjs');
+  write(
+    'src/Main.ts',
+    'class Main extends egret.Sprite { start(){\n egret.Event.ADDED; egret["Event"]?.REMOVED; egret.Event.ADDED_TO_STAGE;\n eui.Button; particle.ParticleSystem; dragonBones.EgretFactory.factory; } }'
+  );
+  const report = runGapReport({ source: folder });
+  assert.deepEqual(
+    report.issues.api.filter(x => x.severity === 'unsupported'),
+    []
+  );
+  assert.deepEqual(
+    report.supportedApisUsed.filter(name => name.startsWith('egret.Event.')),
+    ['egret.Event.ADDED', 'egret.Event.REMOVED']
+  );
+  const review = inspectRoutes(folder).routes.web.apiReview;
+  assert.equal(review.analysis.mode, 'lexical');
+  assert.deepEqual(
+    review.issues.filter(x => x.category === 'binding-disabled').map(x => [x.symbol, x.line]),
+    [
+      ['eui.Button', 3],
+      ['particle.ParticleSystem', 3],
+      ['dragonBones.EgretFactory', 3]
+    ]
+  );
+  assert.equal(review.issues[0].column, 2);
+  assert.ok(review.issues.every(x => x.suggestedAction));
+  assert.deepEqual(report.issues.api, review.issues);
+  assert.equal(report.strictSourceReady, false);
+  write('src/Main.ts', 'class Main extends egret.Sprite { run(name:string){egret.Event[name]; } }');
+  const dynamic = runGapReport({ source: folder });
+  assert.equal(dynamic.readyToConvert, true);
+  assert.equal(dynamic.strictSourceReady, false);
+  assert.equal(dynamic.issues.api[0].symbol, 'egret.Event[*]');
+  write('src/Main.ts', 'class Main extends egret.Sprite { run(key:string){egret.TextFieldType[key];} }');
+  for (const typescript of new Set([undefined, process.env.EGRET_MIGRATE_TYPESCRIPT])) {
+    const input = runGapReport({ source: folder, typescript });
+    assert.deepEqual(
+      input.issues.api.map(x => x.symbol),
+      ['egret.TextFieldType[*]']
+    );
+    assert.equal(input.strictSourceReady, false);
+  }
+  write('src/Main.ts', 'class Main extends egret.Sprite {}');
+  assert.equal(runGapReport({ source: folder }).strictSourceReady, true);
+});
+
+test('refuses a modified optional TypeScript compiler before loading it', t => {
+  const { folder, write } = oldProject(t);
+  write('typescript.js', 'throw new Error("must never execute")');
+  assert.throws(() => runGapReport({ source: folder, typescript: path.join(folder, 'typescript.js') }), {
+    code: 'MIGRATE_TYPESCRIPT'
+  });
+});
+
+test('semantic strict review follows the selected program through rebuilds and upgrades', {
+  skip: !process.env.EGRET_MIGRATE_TYPESCRIPT
+}, async t => {
+  const { folder, write } = oldProject(t);
+  const typescript = process.env.EGRET_MIGRATE_TYPESCRIPT;
+  const { inspectRoutes } = await import('../../tools/egret-migrate/inspect-routes.mjs');
+  const { rebuildProject } = await import('../../tools/egret-migrate/rebuild.mjs');
+  const { upgradeConvertedProject } = await import('../../tools/egret-migrate/upgrade.mjs');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-semantic-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
+  write('src/State.ts', 'const api = egret;');
+  write(
+    'src/Main.ts',
+    'class Main extends api.Sprite { run(egret:any){ egret.Fake; new api.Video(); api.Event.REMOVED; } }'
+  );
+  write('src/Unused.ts', 'new egret.CustomFilter();');
+  const review = inspectRoutes(folder, { typescript }).routes.web.apiReview;
+  assert.deepEqual(
+    review.issues.map(x => x.symbol),
+    ['egret.Video']
+  );
+  assert.ok(review.supportedApisUsed.includes('egret.Event.REMOVED'));
+  assert.equal(review.analysis.mode, 'semantic');
+  assert.equal(review.analysis.version, '5.9.3');
+  assert.match(review.analysis.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(review).includes(typescript), false);
+  const gap = runGapReport({ source: folder, typescript });
+  assert.deepEqual(
+    gap.issues.api.map(x => x.symbol),
+    ['egret.Video', 'egret.CustomFilter']
+  );
+  const out = path.join(target, 'new');
+  let calls = 0;
+  const esbuild = {
+    transform: async code => {
+      calls++;
+      return { code };
+    }
+  };
+  const args = {
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild,
+    typescript,
+    strictApi: true
+  };
+  await assert.rejects(convertProject(args), { code: 'MIGRATE_API_REVIEW' });
+  write('src/Main.ts', 'class Main extends api.Sprite { prop = ; }');
+  assert.equal(inspectRoutes(folder, { typescript }).routes.web.apiReview.diagnostics[0].code, 'TS1109');
+  await assert.rejects(convertProject(args), { code: 'MIGRATE_API_REVIEW' });
+  assert.equal(calls, 0);
+  assert.equal(fs.existsSync(out), false);
+  write('src/Main.ts', 'class Main extends api.Sprite { run(egret:any){ egret.Fake; } }');
+  const ok = await convertProject(args);
+  assert.deepEqual(ok.apiReview.supportedApisUsed, ['egret.Sprite']);
+  assert.equal(ok.rebuildInputs.strictApi, true);
+  const next = { source: out, out: path.join(target, 'next'), esbuild };
+  await assert.rejects(rebuildProject(next), { code: 'MIGRATE_TYPESCRIPT' });
+  const rebuilt = await rebuildProject({ ...next, typescript });
+  assert.deepEqual(rebuilt.apiReview, ok.apiReview);
+  fs.writeFileSync(path.join(out, 'src/Main.ts'), 'class Main extends api.Sprite { v=new api.Video(); }');
+  await assert.rejects(upgradeConvertedProject({ ...next, out: path.join(target, 'last'), typescript }), {
+    code: 'MIGRATE_API_REVIEW'
+  });
+  assert.equal(calls, 2);
+});
+
+test('wrapped member access keeps the receiver and text input checks depend on the selected constant', async t => {
+  const { folder, write } = oldProject(t);
+  write('src/Main.ts', '(egret.Event).REMOVED; egret.Event!.ADDED; get(egret.Event).ENDED; ((egret).Event).RENDER;');
+  assert.deepEqual(
+    runGapReport({ source: folder }).supportedApisUsed.filter(name => name.startsWith('egret.Event.')),
+    ['egret.Event.ADDED', 'egret.Event.REMOVED', 'egret.Event.RENDER']
+  );
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-text-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport function createBrowserGame() {}');
+  const args = {
+    source: folder,
+    out: path.join(target, 'strict'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    strictApi: true,
+    esbuild: { transform: async code => ({ code }) }
+  };
+  write(
+    'src/Main.ts',
+    'class Main extends egret.Sprite { start(){ new egret.TextField().type=egret.TextFieldType["INPUT"]; } }'
+  );
+  await assert.rejects(convertProject(args), { code: 'MIGRATE_ENGINE_FEATURES' });
+  assert.equal(fs.existsSync(args.out), false);
+  write(
+    'src/Main.ts',
+    'class Main extends egret.Sprite { start(){ new egret.TextField().type=egret.TextFieldType.DYNAMIC; } }'
+  );
+  assert.deepEqual((await convertProject(args)).engineReview.required, []);
+});
+
+test('classic solid page colors become numeric stage clears without copying CSS, scripts or external assets', t => {
+  const { folder, write } = oldProject(t);
+  const bootstrap = fs.readFileSync(path.join(folder, 'index.html'), 'utf8');
+  function color(head, attrs = '') {
+    write('index.html', head + bootstrap.replace('<div ', '<div ' + attrs + ' '));
+    return inspectLegacyProject(folder).stage.clearColor;
+  }
+  assert.equal(color('<style>html,body{margin:0;background:#101926}.egret-player{width:100%}</style>'), 0x101926);
+  assert.equal(color('<style>body {background-color: #abc;}</style>'), 0xaabbcc);
+  assert.equal(color('<style>body{background:#fff}.egret-player{background:#123456}</style>'), 0x123456);
+  assert.equal(color('<style>body{background:#fff}</style>', 'style="background-color:#DEF"'), 0xddeeff);
+  assert.equal(color('<script>const html="<style>body{background:#123}</style>"</script>'), undefined);
+  assert.equal(color('<!-- <style>body{background:#123}</style> -->'), undefined);
+  for (const css of [
+    'body{background:url(test.png) #fff}',
+    'body{background:#abc8}',
+    'body{background:var(--color)}',
+    '@media print{body{background:#fff}}',
+    '.dialog body{background:#fff}',
+    'body{background:#fff;background-image:url(x)}',
+    'body{background:#fff}.egret-player{background:url(x)}'
+  ]) {
+    assert.equal(color('<style>' + css + '</style>'), undefined, css);
+  }
+});
+
+test('auto-bones leaves an unused template module dormant and rejects unresolved skeletons and script references', async t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.4',
+    compilerVersion: '5.2.4',
+    modules: [{ name: 'egret' }, { name: 'game' }, { name: 'assetsmanager' }, { name: 'dragonBones' }]
+  });
+  assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_BONES_MANIFEST' });
+  const options = { autoBones: true };
+  assert.deepEqual(inspectLegacyProject(folder, options).dormantModules, ['dragonBones']);
+  assert.equal(inspectLegacyProject(folder, options).bones, undefined);
+  write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-dormant-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const esbuild = { transform: async code => ({ code }) };
+  const out = path.join(target, 'converted');
+  await convertProject({
+    ...options,
+    source: folder,
+    out,
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild,
+    strictApi: true
+  });
+  const { rebuildProject } = await import('../../tools/egret-migrate/rebuild.mjs');
+  const again = await rebuildProject({ source: out, out: path.join(target, 'rebuilt'), esbuild });
+  assert.deepEqual(again.original.dormantModules, ['dragonBones']);
+  write('src/State.ts', 'const factory=dragonBones.EgretFactory.factory;');
+  assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_BONES_MANIFEST' });
+  write('src/State.ts', 'class State {}');
+  write('resource/settings.json', { version: '5.5', armature: [] });
+  assert.throws(() => inspectLegacyProject(folder, options), { code: 'MIGRATE_BONES_MANIFEST' });
 });
 
 function oldProject(t) {
@@ -278,6 +716,48 @@ test('inspect admits a declared EUI theme, intact EXML and local atlas subkeys t
   );
   write('resource/icons.json', { file: '../outside.png', frames: { star: { x: 1, y: 2, w: 10, h: 12 } } });
   assert.throws(() => inspectLegacyProject(folder), { code: 'MIGRATE_RES_UNSUPPORTED' });
+});
+
+test('deep theme records use a tracked browser file and preserve the default project limits', async t => {
+  const { folder, write } = oldProject(t);
+  write('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'eui' }]
+  });
+  write('resource/default.thm.json', { skins: {}, exmls: ['resource/PanelSkin.exml'] });
+  write(
+    'resource/PanelSkin.exml',
+    '<e:Skin xmlns:e="http://ns.egret.com/eui" class="PanelSkin">' +
+      '<e:Group>'.repeat(16) +
+      '<e:Label text="leaf"/>' +
+      '</e:Group>'.repeat(16) +
+      '</e:Skin>'
+  );
+  write('engine.mjs', 'export function createBrowserGame(){}\n');
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-deep-theme-'));
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const options = {
+    source: folder,
+    out: path.join(target, 'out'),
+    engine: path.join(folder, 'engine.mjs'),
+    engineVersion: '7.2.4',
+    esbuild: { transform: async code => ({ code }) }
+  };
+  const receipt = await convertProject(options);
+  const read = key => fs.readFileSync(path.join(options.out, 'web', key));
+  const project = JSON.parse(read('project.json'));
+  const client = project.entities.find(x => x.id === 'e_client').data;
+  assert.equal(client.theme, undefined);
+  assert.equal(client.layoutFile, 'legacy-layout.json');
+  assert.ok(receipt.browserFiles.includes(client.layoutFile));
+  const file = project.files.find(x => x.path === client.layoutFile);
+  const bytes = read(client.layoutFile);
+  assert.equal(file.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(file.byteLength, bytes.length);
+  assert.deepEqual(JSON.parse(bytes), { theme: receipt.original.theme });
+  assert.match(read('game.mjs').toString(), /fetch\(['"]\.\/legacy-layout\.json['"]\)/);
+  assert.ok(fs.readFileSync(path.join(options.out, 'history.json'), 'utf8').includes(file.sha256));
 });
 
 test('a repeat image fill in a skin converts with its authored value and is no finding of inspect, gap-report or the conversion report', async t => {

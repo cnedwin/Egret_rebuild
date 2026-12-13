@@ -15,6 +15,8 @@ export function createEuiControls({
   EditableText,
   Label,
   EventDispatcher,
+  UIEvent,
+  CollectionEvent,
   events,
   state,
   requestLayout,
@@ -297,7 +299,7 @@ export function createEuiControls({
         this.on(game.pointer.events.begin, event => {
           if (!this.enabled || session) return;
           session = event.payload.session;
-          this.dispatchEventWith('changeStart');
+          UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_START);
           applyAt(event.payload);
         })
       );
@@ -312,7 +314,7 @@ export function createEuiControls({
               this.dispatchEvent(new sdk.Event(events.change, undefined));
             }
             this.#pendingValue = undefined;
-            this.dispatchEventWith('changeEnd');
+            UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_END);
           }
         })
       );
@@ -533,52 +535,97 @@ export function createEuiControls({
   }
 
   class ViewStack extends Group {
-    #selectedIndex = 0;
+    #selectedIndex = -1;
+    constructor() {
+      super();
+      state(this).releasePage = (page, index) => this.#releasePage(page, index);
+    }
+    get length() {
+      return this.numChildren;
+    }
+    getItemAt(index) {
+      return this.getElementAt(index)?.name ?? '';
+    }
+    getItemIndex(name) {
+      for (let i = 0; i < this.length; i++) if (this.getItemAt(i) === name) return i;
+      return -1;
+    }
     get selectedIndex() {
-      return this.numChildren === 0 ? -1 : Math.min(this.#selectedIndex, this.numChildren - 1);
+      return this.#selectedIndex;
     }
     set selectedIndex(value) {
-      const next = Math.max(0, Math.trunc(Number(value) || 0));
-      if (this.#selectedIndex === next) {
-        this.#syncVisibility();
-        return;
-      }
-      this.#selectedIndex = next;
-      this.#syncVisibility();
-      this.dispatchEvent(new sdk.Event(events.change, undefined));
+      this.#select(Number(value) | 0);
     }
     get selectedChild() {
-      const idx = this.selectedIndex;
-      return idx >= 0 && idx < this.numChildren ? this.getChildAt(idx) : null;
+      return this.getElementAt(this.selectedIndex) ?? null;
     }
     set selectedChild(child) {
-      const idx = child ? this.getChildIndex(child) : -1;
-      if (idx >= 0) this.selectedIndex = idx;
+      const index = this.getChildIndex(child);
+      if (index >= 0) this.selectedIndex = index;
+    }
+    #select(index) {
+      const changed = index !== this.#selectedIndex;
+      this.#selectedIndex = index;
+      for (let i = 0; i < this.length; i++) this.#show(this.getChildAt(i), i === index);
+      requestLayout(this);
+      if (changed) this.dispatchEvent(new sdk.Event(events.propertyChange, { property: 'selectedIndex' }));
+    }
+    #show(child, visible) {
+      if (child.visible !== visible) child.visible = visible;
+      if ('includeInLayout' in child && child.includeInLayout !== visible) child.includeInLayout = visible;
+    }
+    #notify(kind, location, items) {
+      CollectionEvent.dispatchCollectionEvent(this, CollectionEvent.COLLECTION_CHANGE, kind, location, -1, items);
     }
     addChild(child) {
-      const node = super.addChild(child);
-      this.#syncVisibility();
-      return node;
+      return this.addChildAt(child, this.numChildren);
     }
     addChildAt(child, index) {
+      const oldIndex = this.getChildIndex(child);
+      const active = this.selectedChild;
       const node = super.addChildAt(child, index);
-      this.#syncVisibility();
+      const added = this.getChildIndex(node);
+      if (oldIndex >= 0) {
+        if (oldIndex !== added) this.#reordered(active);
+      } else {
+        // Preserve an authored selectedIndex while EXML is still assembling the initial children.
+        if (this.selectedIndex === -1) this.#select(added);
+        else if (this.stage && active) this.#select(this.getChildIndex(active));
+        else this.#select(this.selectedIndex);
+        this.#notify('add', added, [node.name]);
+      }
       return node;
+    }
+    setChildIndex(child, index) {
+      const active = this.selectedChild;
+      super.setChildIndex(child, index);
+      this.#reordered(active);
+    }
+    swapChildren(first, second) {
+      const active = this.selectedChild;
+      super.swapChildren(first, second);
+      if (first !== second) this.#reordered(active);
+    }
+    #reordered(active) {
+      if (active) this.#select(this.getChildIndex(active));
+      this.#notify('refresh', -1, []);
     }
     removeChild(child) {
+      const index = this.getChildIndex(child);
       const node = super.removeChild(child);
-      this.#syncVisibility();
+      this.#releasePage(node, index);
       return node;
     }
-    #syncVisibility() {
-      const active = this.selectedIndex;
-      for (let i = 0; i < this.numChildren; i++) {
-        const child = this.getChildAt(i);
-        const show = i === active;
-        child.visible = show;
-        if ('includeInLayout' in child) child.includeInLayout = show;
-      }
-      requestLayout(this);
+    #releasePage(page, index) {
+      this.#show(page, true);
+      let next = this.selectedIndex;
+      if (index === next) next = this.length ? 0 : -1;
+      else if (index < next) next--;
+      this.#select(next);
+      this.#notify('remove', index, [page.name]);
+    }
+    removeChildren() {
+      for (let i = this.length - 1; i >= 0; i--) this.removeChildAt(i);
     }
   }
 
@@ -602,7 +649,7 @@ export function createEuiControls({
       }
     }
     #onCloseTap() {
-      this.dispatchEventWith('closing');
+      if (!UIEvent.dispatchUIEvent(this, UIEvent.CLOSING, true, true)) return;
       if (!this.isDisposed && this.parent) this.parent.removeChild(this);
     }
   }

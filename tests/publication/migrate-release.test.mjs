@@ -102,6 +102,21 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       assert.equal(ver.status, 0, ver.stderr);
       assert.equal(ver.stdout.trim(), '1.0.4');
 
+      const lookup = spawnSync(
+        process.execPath,
+        [bin, 'compatibility', '--source-version', '5.2.7', '--symbol', 'eui.TextInput'],
+        { encoding: 'utf8' }
+      );
+      assert.equal(lookup.status, 0, lookup.stderr);
+      const { target, entries } = JSON.parse(lookup.stdout);
+      assert.equal(target, '7.2.4');
+      assert.deepEqual(entries[0].requires, ['theme', 'textInput']);
+      for (const edition of ['README.md', 'README.zh-CN.md']) {
+        const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
+        assert.match(guide, /egret-migrate compatibility/);
+        assert.match(guide, /--typescript/);
+      }
+
       const skillsOut = path.join(temp, 'skills-' + pkg.registry);
       const exportSkill = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });
       assert.equal(exportSkill.status, 0, exportSkill.stderr);

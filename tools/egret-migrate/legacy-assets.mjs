@@ -15,7 +15,7 @@ const DATA_EXTENSIONS = Object.freeze({
   xml: ['.xml', '.fnt', '.plist', '.tmx', '.tsx', '.svg'],
   text: ['.txt', '.csv', '.cfg', '.ini', '.fnt', '.xml', '.md', '.glsl', '.vert', '.frag'],
   sound: ['.wav', '.mp3', '.ogg', '.m4a', '.aac', '.webm'],
-  bin: ['.bin', '.dat', '.bytes', '.pb', '.proto', '.dbbin', '.skel', '.atlas', '.zip']
+  bin: ['.bin', '.dat', '.bytes', '.pb', '.proto', '.dbbin', '.skel', '.atlas', '.zip', '.pack']
 });
 
 function parseScale9Grid(raw, context) {

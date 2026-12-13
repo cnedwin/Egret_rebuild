@@ -17,6 +17,8 @@ export interface LegacyAndroidNetwork {
 
 export interface LegacyAndroidOptions {
   readonly projectId: string;
+  /** Target engine version exposed to classic scripts through egret.Capabilities. */
+  readonly engineVersion?: string;
   readonly width: number;
   readonly height: number;
   readonly scriptGroup: string;

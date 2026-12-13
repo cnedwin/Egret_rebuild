@@ -176,6 +176,73 @@ test('a nested static theme creates named parts before childrenCreated and suppo
   }
 });
 
+test('classic browser text keeps its middle baseline inside the original line and touch boxes', async () => {
+  const menu = skin(
+    'MenuSkin',
+    '<e:Label id="title" size="20" width="90" height="31" text="Run"/>' +
+      '<e:Button id="action" width="100" height="31" label="Run" skinName="ButtonSkin"/>'
+  );
+  const { sdk, options } = setup(menu);
+  // These canvas readings model two fonts and an older browser with only ink extents.
+  const context = {
+    textBaseline: 'alphabetic',
+    measureText(words) {
+      const middle = this.textBaseline === 'middle';
+      const width = words.length * 10;
+      if (this.font.includes('Other')) return { width, actualBoundingBoxAscent: middle ? 10 : 13 };
+      if (this.font.includes('Unknown')) return { width };
+      const distance = this.font.includes('16px') ? 4.125 : 5.25;
+      return { width, alphabeticBaseline: middle ? -distance : 0 };
+    }
+  };
+  options.canvas.ownerDocument.createElement = () => ({ getContext: () => context });
+  let panel, field;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ egret, eui }) {
+      const root = new egret.DisplayObjectContainer();
+      panel = new eui.Component();
+      panel.skinName = 'MenuSkin';
+      root.addChild(panel);
+      field = new egret.TextField();
+      field.width = 60;
+      field.height = 31;
+      field.size = 20;
+      field.text = 'Run';
+      root.addChild(field);
+      return root;
+    }
+  });
+  try {
+    const title = panel.title;
+    assert.equal(field.legacyTextDisplay.y, -5);
+    assert.deepEqual(field.hitArea, { x: 0, y: 0, width: 60, height: 31 });
+    assert.equal(title.legacyTextDisplay.y, -5);
+    title.verticalAlign = 'middle';
+    assert.equal(title.legacyTextDisplay.y, 1);
+    title.verticalAlign = 'bottom';
+    assert.equal(title.legacyTextDisplay.y, 6);
+    assert.equal(panel.action.labelDisplay.legacyTextDisplay.y, 4);
+    assert.deepEqual(panel.action.hitArea, { x: 0, y: 0, width: 100, height: 31 });
+    field.type = 'input';
+    assert.equal(field.legacyTextDisplay.y, 0);
+    field.type = 'dynamic';
+    assert.equal(field.legacyTextDisplay.y, -5);
+    field.text = 'two\nlines';
+    title.fontFamily = 'Other';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(field.legacyTextDisplay.y, 0);
+    assert.equal(title.legacyTextDisplay.y, 4);
+    title.verticalAlign = 'top';
+    title.fontFamily = 'Unknown';
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(title.legacyTextDisplay.y, 0);
+    assert.equal(context.textBaseline, 'alphabetic');
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('horizontal and basic layout position children against box edges, center and programmatic size changes', async () => {
   const menuSkin = skin(
     'MenuSkin',
@@ -548,6 +615,7 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
       '" xmlns:g="game.*" class="MenuSkin" states="ready,detail" width="200" height="120">' +
       '<e:Label id="status" text="{model.title}" text.detail="{\'Detail: \' + hostComponent.model.title}"/>' +
       '<g:Badge id="badge" includeIn="detail" caption="{model.title}"/>' +
+      '<e:EditableText id="editor" width="120" height="50" verticalAlign="middle"/><g:Title id="titleText" text="Start" lineSpacing="3" size="18" textColor="0x123456" bold="false"/>' +
       '<e:List id="inventory" width="180" height="80" itemRenderer="game.Row" dataProvider="{items}">' +
       '<e:itemRendererSkinName><e:Skin height="24"><e:Label id="title" text="{data.name}"/></e:Skin></e:itemRendererSkinName>' +
       '</e:List></e:Skin>'
@@ -577,6 +645,13 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
         model = { title: 'Stall' };
         items = new eui.ArrayCollection([first, second]);
       }
+      class Title extends eui.Label {
+        childrenCreated() {
+          super.childrenCreated();
+          this.text += '!';
+        }
+      }
+      eui.registerCustomComponent('game.Title', Title);
       eui.registerCustomComponent('game.Badge', Badge);
       eui.registerCustomComponent('game.Row', Row);
       new eui.Theme('resource/default.thm.json');
@@ -587,6 +662,18 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
     }
   });
   try {
+    assert.equal(menu.editor.verticalAlign, 'middle');
+    assert.throws(
+      () => {
+        menu.editor.verticalAlign = 'wrong';
+      },
+      { code: 'LEGACY_EUI_UNSUPPORTED' }
+    );
+    assert.equal(menu.titleText.text, 'Start!');
+    assert.deepEqual(
+      [menu.titleText.size, menu.titleText.lineSpacing, menu.titleText.textColor, menu.titleText.bold],
+      [18, 3, 0x123456, false]
+    );
     assert.deepEqual([menu.currentState, menu.status.text, menu.badge.parent == null], ['ready', 'Stall', true]);
     const original = menu.model;
     menu.currentState = 'detail';
@@ -678,6 +765,64 @@ test('closing the host restores model descriptors, including a conditional part 
   assert.equal(menu.more.isDisposed, true);
   model.title = 'Closed';
   assert.equal(model.title, 'Closed');
+});
+
+test('multiple selection follows rows across edits, taps, cancellation and single-selection mode', async () => {
+  const panel = skin(
+    'MenuSkin',
+    '<e:List id="list" allowMultipleSelection="true" width="80" height="80" dataProvider="{items}"><e:itemRendererSkinName><e:Skin height="20"/></e:itemRendererSkinName></e:List>'
+  );
+  const { sdk, options, tap } = setup(panel);
+  let menu;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      new eui.Theme('resource/default.thm.json');
+      class Menu extends eui.Component {}
+      menu = new Menu();
+      menu.items = new eui.ArrayCollection(['A', 'B', 'C']);
+      return menu;
+    }
+  });
+  try {
+    const list = menu.list;
+    const click = index =>
+      list
+        .getElementAt(index)
+        .dispatchEvent(new engine.Event(tap, { globalX: 2, globalY: 2, session: { pointerId: 1 } }));
+    list.selectedIndices = [2, 0];
+    assert.deepEqual(list.selectedItems, ['C', 'A']);
+    assert.equal(list.selectedIndex, 2);
+    assert.deepEqual(
+      [...list.realizedRows].map(r => r.selected),
+      [true, false, true]
+    );
+    list.selectedIndices.length = 0;
+    assert.deepEqual(list.selectedIndices, [2, 0]);
+    menu.items.addItemAt('D', 0);
+    assert.deepEqual(list.selectedIndices, [3, 1]);
+    menu.items.removeItemAt(1);
+    assert.deepEqual(list.selectedIndices, [2]);
+    const cancel = e => e.preventDefault();
+    list.addEventListener('changing', cancel, menu);
+    click(1);
+    assert.deepEqual(list.selectedIndices, [2]);
+    list.removeEventListener('changing', cancel, menu);
+    click(1);
+    assert.deepEqual(list.selectedIndices, [1, 2]);
+    click(1);
+    assert.deepEqual(list.selectedItems, ['C']);
+    list.requireSelection = true;
+    click(2);
+    assert.deepEqual(list.selectedIndices, [2]);
+    list.selectedItems = ['B', 'C'];
+    assert.deepEqual(list.selectedIndices, [1, 2]);
+    list.allowMultipleSelection = false;
+    assert.deepEqual(list.selectedIndices, [1]);
+    assert.equal(list.selectedItem, 'B');
+  } finally {
+    await game.dispose();
+  }
 });
 
 test('list selection follows the same duplicate occurrence across inserts and removals, preserving collection event contracts', async () => {
@@ -1715,6 +1860,206 @@ test('a programmatic layout can be changed live and scripted touch follows the r
     );
   } finally {
     await host.dispose();
+  }
+});
+
+test('a TabBar binds to a ViewStack by page name and tracks state changes, taps and re-entry', async () => {
+  const controls = skin(
+    'NavigationSkin',
+    '<e:TabBar id="tabs" width="200" height="28" dataProvider="{pages}">' +
+      '<e:itemRendererSkinName><e:Skin width="100" height="28"><e:Label id="caption" width="100" height="28" text="{data}"/></e:Skin></e:itemRendererSkinName>' +
+      '</e:TabBar>' +
+      '<e:ViewStack id="pages"><e:Group name="Store" includeIn="shop"/>' +
+      '<e:Group id="bag" name="Bag"/><e:Group id="mapPage" name="Map"/></e:ViewStack>' +
+      '<e:Label id="pageNumber" width="50" height="28" text="{pages.selectedIndex}"/>',
+    'states="normal,shop"'
+  );
+  const { sdk, options, tap } = setup(controls);
+  let root, menu, api;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      api = eui;
+      root = new eui.UILayer();
+      menu = new eui.Component();
+      menu.skinName = 'NavigationSkin';
+      root.addChild(menu);
+      return root;
+    }
+  });
+  try {
+    const { tabs, pages, bag, mapPage } = menu;
+    const names = () => Array.from({ length: tabs.numElements }, (_, i) => tabs.getElementAt(i).caption.text);
+    const selected = () => [tabs.selectedIndex, tabs.selectedItem, pages.selectedChild?.name, menu.pageNumber.text];
+    const click = index =>
+      tabs
+        .getElementAt(index)
+        .dispatchEvent(new engine.Event(tap, { globalX: 1, globalY: 1, session: { pointerId: 7 } }));
+    assert.equal(tabs.dataProvider, pages);
+    assert.deepEqual(names(), ['Bag', 'Map']);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual([pages.length, pages.getItemAt(2), pages.getItemIndex('Map')], [2, '', 1]);
+    assert.equal(pages.numElements, 2);
+    assert.equal(pages.getElementAt(0), bag);
+    assert.equal(pages.getVirtualElementAt(1), mapPage);
+    assert.equal(pages.getElementAt(2), undefined);
+    const changes = [];
+    pages.addEventListener('collectionChange', e => changes.push([e.kind, e.location, e.items]), menu);
+    const properties = [];
+    pages.addEventListener('propertyChange', e => properties.push(e.property), menu);
+    const block = event => event.preventDefault();
+    tabs.addEventListener('changing', block, menu);
+    click(1);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    tabs.removeEventListener('changing', block, menu);
+    click(1);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    assert.deepEqual(
+      [bag.visible, bag.includeInLayout, mapPage.visible, mapPage.includeInLayout],
+      [false, false, true, true]
+    );
+    menu.currentState = 'shop';
+    assert.deepEqual(names(), ['Store', 'Bag', 'Map']);
+    assert.deepEqual(selected(), [2, 'Map', 'Map', '2']);
+    menu.currentState = 'normal';
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    assert.deepEqual(changes, [
+      ['add', 0, ['Store']],
+      ['remove', 0, ['Store']]
+    ]);
+    pages.selectedChild = bag;
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual(properties, Array(4).fill('selectedIndex'));
+    root.removeChild(menu);
+    pages.selectedIndex = 1;
+    assert.equal(tabs.selectedIndex, 0);
+    root.addChild(menu);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    pages.removeChildAt(1);
+    assert.deepEqual(selected(), [0, 'Bag', 'Bag', '0']);
+    assert.deepEqual([mapPage.visible, mapPage.includeInLayout], [true, true]);
+    pages.removeChildren();
+    assert.deepEqual([pages.length, pages.selectedIndex, tabs.numElements, tabs.selectedIndex], [0, -1, 0, -1]);
+    pages.addChild(mapPage);
+    pages.addChild(bag);
+    assert.deepEqual(names(), ['Map', 'Bag']);
+    pages.setChildIndex(mapPage, 1);
+    assert.deepEqual(names(), ['Bag', 'Map']);
+    assert.deepEqual(selected(), [1, 'Map', 'Map', '1']);
+    pages.swapChildrenAt(0, 1);
+    assert.deepEqual(names(), ['Map', 'Bag']);
+    assert.deepEqual(selected(), [0, 'Map', 'Map', '0']);
+    tabs.dataProvider = new api.ArrayCollection(['A', 'B']);
+    pages.selectedIndex = 1;
+    assert.deepEqual([tabs.selectedIndex, tabs.selectedItem], [0, 'A']);
+    pages.selectedIndex = 0;
+    click(1);
+    assert.deepEqual([tabs.selectedIndex, pages.selectedIndex], [1, 0]);
+    assert.throws(() => (tabs.dataProvider = { length: 1, getItemAt() {} }), { code: 'LEGACY_EUI_UNSUPPORTED' });
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('moving a page updates its old stack and bound tabs only after a successful insertion', async () => {
+  const { sdk, options } = setup();
+  let root, api, classic;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui, egret }) {
+      api = eui;
+      classic = egret;
+      return (root = new eui.UILayer());
+    }
+  });
+  try {
+    for (const [receiver, mounted] of [
+      [new api.ViewStack(), true],
+      [new api.ViewStack(), false],
+      [new api.Group(), true],
+      [new classic.Sprite(), true]
+    ]) {
+      const stack = new api.ViewStack();
+      const tabs = new api.TabBar();
+      const [a, b, c] = ['a', 'b', 'c'].map(name => {
+        const page = new api.Group();
+        page.name = name;
+        return stack.addChild(page);
+      });
+      tabs.dataProvider = stack;
+      root.addChild(stack);
+      root.addChild(tabs);
+      stack.selectedIndex = 1;
+      const lost = [];
+      stack.addEventListener('collectionChange', e => lost.push([e.kind, e.location, e.items]), root);
+      const snapshot = () => [
+        stack.selectedIndex,
+        stack.selectedChild?.name,
+        tabs.numElements,
+        tabs.selectedItem,
+        [a, b, c].filter(page => page.parent === stack && page.visible && page.includeInLayout).map(page => page.name)
+      ];
+      if (mounted) root.addChild(receiver);
+      assert.throws(() => receiver.addChildAt(a, 99));
+      assert.deepEqual(lost, []);
+      assert.deepEqual(snapshot(), [1, 'b', 3, 'b', ['b']]);
+      receiver.addChild(b);
+      assert.deepEqual(snapshot(), [0, 'a', 2, 'a', ['a']]);
+      assert.deepEqual(lost, [['remove', 1, ['b']]]);
+      stack.addChildAt(b, 1);
+      stack.selectedIndex = 1;
+      lost.length = 0;
+      receiver.addChild(a);
+      assert.deepEqual(snapshot(), [0, 'b', 2, 'b', ['b']]);
+      assert.equal(a.visible, true);
+      receiver.addChildAt(b, 1);
+      assert.deepEqual(snapshot(), [0, 'c', 1, 'c', ['c']]);
+      assert.deepEqual(lost, [
+        ['remove', 0, ['a']],
+        ['remove', 0, ['b']]
+      ]);
+      assert.equal(b.visible, !(receiver instanceof api.ViewStack));
+      receiver.addChild(c);
+      assert.deepEqual(snapshot(), [-1, undefined, 0, undefined, []]);
+    }
+  } finally {
+    await game.dispose();
+  }
+});
+
+test('a cleared ViewStack leaves its required TabBar ready for a tap on the first page', async () => {
+  const { sdk, options, tap } = setup();
+  let pages, tabs;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      const root = new eui.UILayer();
+      pages = root.addChild(new eui.ViewStack());
+      tabs = root.addChild(new eui.TabBar());
+      pages.addChild(new eui.Group()).name = 'First';
+      pages.addChild(new eui.Group()).name = 'Second';
+      tabs.dataProvider = pages;
+      return root;
+    }
+  });
+  try {
+    pages.selectedIndex = -1;
+    assert.deepEqual(
+      [pages.selectedChild, tabs.requireSelection, tabs.selectedIndex, tabs.selectedItem],
+      [null, true, -1, undefined]
+    );
+    assert.deepEqual(
+      [0, 1].map(i => tabs.getElementAt(i).selected),
+      [false, false]
+    );
+    tabs.getElementAt(0).dispatchEvent(new engine.Event(tap, { globalX: 1, globalY: 1, session: { pointerId: 3 } }));
+    assert.deepEqual([pages.selectedIndex, pages.selectedChild?.name, tabs.selectedItem], [0, 'First', 'First']);
+    assert.deepEqual(
+      [0, 1].map(i => pages.getChildAt(i).visible),
+      [true, false]
+    );
+  } finally {
+    await game.dispose();
   }
 });
 

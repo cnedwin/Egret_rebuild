@@ -3,6 +3,7 @@
 // Applies Egret 7 visual, performance, touch-ergonomic, and DOM-accessibility upgrades to a converted Egret 5 project
 // while preserving its deterministic projectId, save namespace, and asset ownership.
 import path from 'node:path';
+import { inspectEngineBundle } from './doctor.mjs';
 import { rebuildProject } from './rebuild.mjs';
 import { refuse } from './inspect.mjs';
 
@@ -91,16 +92,46 @@ export function buildUpgradeProfile(options = {}) {
   return profile;
 }
 
-export async function upgradeConvertedProject({ source, out, esbuild, ...flags }) {
-  const upgrade = buildUpgradeProfile(flags);
+export async function upgradeConvertedProject({
+  source,
+  out,
+  esbuild,
+  engine,
+  engineVersion,
+  typescript,
+  strictApi,
+  ...flags
+}) {
+  if (engineVersion !== undefined && !engine) refuse('MIGRATE_ARGUMENTS', 'Supply --engine with --engine-version.');
+  if (engine !== undefined && !engine) refuse('MIGRATE_ARGUMENTS', 'Choose a browser bundle with --engine.');
+  let replacement;
+  if (engine) {
+    const bundle = inspectEngineBundle(engine);
+    if (!bundle || !(engineVersion ?? bundle.version)) {
+      refuse('MIGRATE_TARGET_VERSION', 'Choose a versioned browser bundle or specify its exact --engine-version.');
+    }
+    replacement = {
+      engine: bundle.path,
+      engineVersion: engineVersion ?? bundle.version,
+      expectedEngineSha256: bundle.sha256
+    };
+  }
+  // An engine-only upgrade must not change a game's rendering or input policy.
+  const changeProfile =
+    !replacement ||
+    Object.entries(flags).some(([key, value]) => (key === 'wholeScale' ? value === true : value !== undefined));
+  const upgrade = changeProfile ? buildUpgradeProfile(flags) : undefined;
   const report = await rebuildProject({
     source: path.resolve(source),
     out: path.resolve(out),
     esbuild,
+    replacement,
+    typescript,
+    strictApi,
     upgrade
   });
   return {
     ...report,
-    upgradeApplied: upgrade
+    upgradeApplied: report.upgrade ?? null
   };
 }

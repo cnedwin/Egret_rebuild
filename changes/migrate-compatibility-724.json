@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Check Egret 5 games against 7.2.4 and migrate classic event and EUI behavior",
+    "body": "The Web adapter covers 20 additional classic members. Conversion preserves ordered namespaces, linked tabs, multiselect lists and static skin data. Large compiled layouts can travel as tracked files. Optional TypeScript 5.9.3 analysis follows aliases, and strict checks carry over to rebuilds and upgrades."
+  },
+  "zh": {
+    "title": "面向 7.2.4 检查白鹭 5 游戏并迁移经典事件与 EUI 行为",
+    "body": "Web 适配器新增 20 个经典接口。转换时保留跨文件命名空间的顺序、联动页签、多选列表和静态皮肤数据。大型布局可作为有校验记录的独立文件随包交付。可选的 TypeScript 5.9.3 分析支持追踪别名，重建和升级时沿用严格检查。"
+  }
+}

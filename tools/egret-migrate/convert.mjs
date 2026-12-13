@@ -6,11 +6,56 @@ import { createProjectStore, parseProjectTransaction, serializeProjectSnapshot }
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
+import { requiredFeature } from './compatibility.mjs';
+import { loadTypeScript, reviewSelectedApis } from './gap-report.mjs';
+import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
 import { normalizeLegacyPng } from './legacy-assets.mjs';
 import { socketOrigin } from './lobby-session.mjs';
 import { buildMappedSources, mapGeneratedLine } from './ts-transform.mjs';
+
+// esbuild can reject valid namespace members such as methods with a
+// default argument of this.currentLevel. Use the same verified compiler
+// selected for semantic review when available. Keep one script so partial
+// namespaces can see exports declared in earlier files.
+async function lowerNamespaceScript(script, options) {
+  const sourcefile = 'ordered-legacy-scripts.ts';
+  if (options.typescript === undefined) {
+    const result = await options.esbuild.transform(script, {
+      loader: 'ts',
+      sourcefile,
+      target: 'es2022',
+      tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } },
+      legalComments: 'inline'
+    });
+    return result.code;
+  }
+
+  const ts = loadTypeScript(options.typescript);
+  const result = ts.transpileModule(script, {
+    fileName: sourcefile,
+    reportDiagnostics: true,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      useDefineForClassFields: false,
+      experimentalDecorators: true,
+      newLine: ts.NewLineKind.LineFeed
+    }
+  });
+  const errors = result.diagnostics
+    .filter(d => d.category === ts.DiagnosticCategory.Error)
+    .map(d => {
+      const point = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start) : undefined;
+      return {
+        text: ts.flattenDiagnosticMessageText(d.messageText, '\n'),
+        location: point && { line: point.line + 1, column: point.character }
+      };
+    });
+  if (errors.length) throw Object.assign(new Error('Could not compile namespace scripts.'), { errors });
+  return result.outputText;
+}
 
 const schema = '1.0';
 const versions = { resourceFormatVersion: schema, toolProtocolVersion: schema };
@@ -54,6 +99,7 @@ const extraAssetMimes = Object.freeze({
   '.skel': 'application/octet-stream',
   '.atlas': 'application/octet-stream',
   '.zip': 'application/octet-stream',
+  '.pack': 'application/octet-stream',
   '.m4a': 'audio/mp4',
   '.aac': 'audio/mp4',
   '.webm': 'audio/webm'
@@ -103,6 +149,8 @@ function outputOwner(original, output) {
   refuse('MIGRATE_OUTPUT_OWNER', 'Choose a new output directory outside the original project.');
 }
 
+const layoutPath = 'legacy-layout.json';
+
 function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedProjectId, network, moviePages, upgrade) {
   const boneBindings = selection.bones?.map(({ descriptor: _descriptor, ...binding }) => binding);
   const hasParticles = Array.isArray(selection.modules) && selection.modules.includes('particle');
@@ -141,29 +189,57 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
       ...(upgrade ? { upgrade } : {})
     }
   };
-  const importResult = store.commit({
-    command: 'edit',
-    projectId,
-    transactionId: 't_import_legacy_client',
-    toolProtocolVersion: schema,
-    baseRevision: 0,
-    source: {
-      actorId: 'a_egret_migrate',
-      actorKind: 'legacy-converter',
-      intent: 'Import the admitted stage and resource records',
-      toolId: 'egret-migrate',
-      toolVersion: '1.0.4'
-    },
-    scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
-    operations: [
-      ...assetFiles.map(file => ({ op: 'putFile', file })),
-      { op: 'putEntity', entity },
-      { op: 'setRoots', roots: [entity.id] }
-    ]
-  });
+  const commitImport = () =>
+    store.commit({
+      command: 'edit',
+      projectId,
+      transactionId: 't_import_legacy_client',
+      toolProtocolVersion: schema,
+      baseRevision: 0,
+      source: {
+        actorId: 'a_egret_migrate',
+        actorKind: 'legacy-converter',
+        intent: 'Import the admitted stage and resource records',
+        toolId: 'egret-migrate',
+        toolVersion: '1.0.4'
+      },
+      scope: { entityIds: [entity.id], fileIds: assetFiles.map(file => file.id), metadata: false, roots: true },
+      operations: [
+        ...assetFiles.map(file => ({ op: 'putFile', file })),
+        { op: 'putEntity', entity },
+        { op: 'setRoots', roots: [entity.id] }
+      ]
+    });
+  let importResult = commitImport();
+  let layoutAsset;
+  // Keep the Project SDK limits and history format intact. A deeply nested
+  // skin or a large atlas index can outgrow one transaction. Store only the
+  // compiled layout as a tracked file and retry the same atomic import.
+  if (
+    importResult.status !== 'committed' &&
+    (selection.theme || selection.sheets) &&
+    importResult.diagnostics.some(d => d.code === 'PROJECT_LIMIT_EXCEEDED')
+  ) {
+    const bytes = Buffer.from(JSON.stringify({ theme: selection.theme, sheets: selection.sheets }));
+    if (bytes.length > 64 * 1024 * 1024 || assetFiles.some(file => file.path === layoutPath))
+      refuse('MIGRATE_PROJECT_REFUSED', 'The compiled layout exceeds its file limit or conflicts with an asset.');
+    layoutAsset = { key: layoutPath, bytes };
+    assetFiles.push({
+      id: 'f_legacy_layout',
+      path: layoutPath,
+      role: 'asset',
+      mediaType: 'application/json',
+      byteLength: bytes.length,
+      sha256: hash(bytes)
+    });
+    delete entity.data.theme;
+    delete entity.data.sheets;
+    entity.data.layoutFile = layoutPath;
+    importResult = commitImport();
+  }
   if (importResult.status !== 'committed')
     refuse('MIGRATE_PROJECT_REFUSED', 'The import did not commit.', importResult.diagnostics);
-  if (editText === undefined) return { store, receipt: importResult.receipt, repair: null };
+  if (editText === undefined) return { store, layoutAsset, receipt: importResult.receipt, repair: null };
 
   const edited = store.commit(take(parseProjectTransaction(editText)));
   if (edited.status !== 'committed')
@@ -184,8 +260,9 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
     !isDeepStrictEqual(repairedData.network, network) ||
     !isDeepStrictEqual(repairedData.resources, selection.resources) ||
     !isDeepStrictEqual(repairedData.moviePages, moviePages.length ? moviePages : undefined) ||
-    !isDeepStrictEqual(repairedData.theme, selection.theme) ||
-    !isDeepStrictEqual(repairedData.sheets, selection.sheets) ||
+    repairedData.layoutFile !== layoutAsset?.key ||
+    !isDeepStrictEqual(repairedData.theme, layoutAsset ? undefined : selection.theme) ||
+    !isDeepStrictEqual(repairedData.sheets, layoutAsset ? undefined : selection.sheets) ||
     !isDeepStrictEqual(repairedData.bones, boneBindings) ||
     repairedData.manifest !== selection.manifest ||
     repairedData.stage?.entry !== selection.stage.entry ||
@@ -198,7 +275,7 @@ function snapshotOf(selection, assetFiles, engineVersion, editText, rememberedPr
   ) {
     refuse('MIGRATE_REBUILD_REQUIRED', 'Resource layout changes require a new conversion.');
   }
-  return { store, receipt: importResult.receipt, repair: edited.receipt };
+  return { store, layoutAsset, receipt: importResult.receipt, repair: edited.receipt };
 }
 
 export function buildGameModuleSource(sources, entry, theme, network) {
@@ -238,14 +315,32 @@ export function buildGameModuleSource(sources, entry, theme, network) {
     });`
       : 'egret.registerClass(' + entry + ', ' + JSON.stringify(entry) + '); return new ' + entry + '();';
 
+  // Egret's theme loader exposes qualified skin names. Keep the aliases private
+  // to the generated module so a game's own namespace still takes precedence.
+  const aliases = Object.create(null);
+  for (const { className } of theme?.exmls ?? []) {
+    const name = /^skins\.([A-Za-z_$][\w$]*)$/.exec(className)?.[1];
+    if (name && !['constructor', 'prototype', '__proto__'].includes(name)) aliases[name] = className;
+  }
+  const skinBindings = Object.keys(aliases).length
+    ? 'const skins = Object.freeze(Object.assign(Object.create(null),' + JSON.stringify(aliases) + '));\n'
+    : '';
   const prefix = `import * as sdk from './egret2d.mjs';
 import { launchLegacyWeb } from './legacy-web.mjs';
 ${lobbyImport}${tableImport}const response = await fetch('./project.json');
 if (!response.ok) throw new Error('Could not open the migrated project');
 const project = await response.json();
-const { stage, manifest, admittedConfigs, resources, theme, sheets, bones, particles, moviePages, upgrade } = project.entities.find(item => item.id === 'e_client').data;
-${socketSetup}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
-  canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId,
+const client = project.entities.find(item => item.id === 'e_client').data;
+const { stage, manifest, admittedConfigs, resources, bones, particles, moviePages, upgrade } = client;
+let { theme, sheets } = client;
+if (client.layoutFile) {
+  if (client.layoutFile !== '${layoutPath}') throw new Error('Unexpected migrated layout path');
+  const layout = await fetch('./${layoutPath}');
+  if (!layout.ok) throw new Error('Could not open the migrated layout');
+  ({theme, sheets} = await layout.json());
+}
+${socketSetup}${skinBindings}const host = await ${network ? 'launchLobbyHost(socket, () => ' : ''}launchLegacyWeb(sdk, {
+  canvas: document.querySelector('canvas'), ...stage, projectId: project.projectId, engineVersion: project.versions.engineVersion,
   theme, sheets, moviePages, nativeBones: bones !== undefined, particles: particles === true, upgrade,
   resources: {
     configUrl: manifest,
@@ -264,13 +359,24 @@ ${socketSetup}const host = await ${network ? 'launchLobbyHost(socket, () => ' : 
   createMain({egret, RES, eui, dragonBones, particle}) {`;
 
   const prefixLines = prefix.split('\n').length;
-  const { concatenated, lineRanges } = buildMappedSources(sources);
+  const { concatenated, lineRanges, hasNamespace, externalModule } = buildMappedSources(sources);
+  if (hasNamespace && externalModule) {
+    refuse('MIGRATE_COMPILE', 'The ordered namespace scripts must be classic scripts.', [
+      { ...externalModule, message: 'External imports and module exports require a project-specific adapter.' }
+    ]);
+  }
   const entryAlreadyRegistered =
     !network &&
     new RegExp(`\\bregisterClass\\s*\\(\\s*${entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(concatenated);
   const effectiveMain = !network && entryAlreadyRegistered ? `return new ${entry}();` : main;
-  const code = `${prefix}\n${concatenated}\n${registrations}\n    ${effectiveMain}\n  }\n})${network ? ')' : ''};\nexport { host };\n`;
-  return { code, lineRanges, prefixLines };
+  const wrap = scripts =>
+    `${prefix}\n${scripts}\n${registrations}\n    ${effectiveMain}\n  }\n})${network ? ')' : ''};\nexport { host };\n`;
+  return {
+    code: wrap(concatenated),
+    lineRanges,
+    prefixLines,
+    ...(hasNamespace ? { namespaceScript: concatenated, wrap } : {})
+  };
 }
 
 function changedInputs(before, after) {
@@ -282,6 +388,29 @@ function changedInputs(before, after) {
       .filter(file => oldFiles.has(file.path) && oldFiles.get(file.path) !== file.sha256)
       .map(file => file.path),
     removed: before.filter(file => !newFiles.has(file.path)).map(file => file.path)
+  };
+}
+
+// A version alone does not identify which optional browser ports the builder included.
+function reviewEngine(selection, apiReview, bytes) {
+  const uses = new Set(apiReview.supportedApisUsed);
+  function visit(node) {
+    uses.add('eui.' + node.type);
+    if (node.inlineSkin) visit(node.inlineSkin);
+    if (node.itemRendererSkin) visit(node.itemRendererSkin);
+    node.children.forEach(visit);
+  }
+  for (const skin of selection.theme?.exmls ?? []) visit(skin.root);
+  const needed = new Set([...uses].map(requiredFeature).filter(Boolean));
+  if (selection.resources.resources.some(item => item.type === 'font')) needed.add('bitmapfont');
+  const required = [...needed].sort();
+  const features = engineFeatures(bytes);
+  const missing = required.filter(key => !features[key]);
+  return {
+    required,
+    missing,
+    features,
+    ...(missing.length ? { suggestedAction: 'Choose a matching Egret 7 bundle built with --with migrate-full.' } : {})
   };
 }
 
@@ -311,6 +440,13 @@ export async function convertProject(options) {
   if (options.expectedEngineSha256 !== undefined && engineDigest !== options.expectedEngineSha256) {
     refuse('MIGRATE_REBUILD_ENGINE', 'The pinned Egret browser bundle changed during the rebuild.');
   }
+  const declaredVersion = engineBannerVersion(engine);
+  if (declaredVersion && declaredVersion !== options.engineVersion) {
+    refuse('MIGRATE_TARGET_VERSION', 'The requested version does not match the Egret browser bundle.', {
+      requested: options.engineVersion,
+      detected: declaredVersion
+    });
+  }
   const browserModules = browserAdapterFiles();
   const inputBytes = new Map(
     selection.inputs.map(item => {
@@ -322,6 +458,15 @@ export async function convertProject(options) {
     })
   );
   const read = key => inputBytes.get(key);
+  const apiReview = reviewSelectedApis(selection.sources, item => read(item.path), {
+    typescript: options.typescript,
+    selection
+  });
+  if (options.strictApi && apiReview.status === 'review-required')
+    refuse('MIGRATE_API_REVIEW', 'Resolve the selected API warnings before strict conversion.', apiReview);
+  const engineReview = reviewEngine(selection, apiReview, engine);
+  if (options.strictApi && engineReview.missing.length)
+    refuse('MIGRATE_ENGINE_FEATURES', 'The chosen browser bundle lacks required features.', engineReview);
   const sources = selection.sources.map(file => ({ key: file.path, bytes: read(file.path) }));
   const replacements = new Map();
   for (const conversion of selection.bones ?? []) {
@@ -381,7 +526,7 @@ export async function convertProject(options) {
       byteLength: vendor.length
     });
   }
-  const { store, receipt, repair } = snapshotOf(
+  const { store, receipt, repair, layoutAsset } = snapshotOf(
     selection,
     assetFiles,
     options.engineVersion,
@@ -391,15 +536,29 @@ export async function convertProject(options) {
     movie.plans,
     options.upgrade
   );
+  if (layoutAsset) assets.push(layoutAsset);
   const {
     code: generatedTs,
     lineRanges,
-    prefixLines
+    prefixLines,
+    namespaceScript,
+    wrap
   } = buildGameModuleSource(sources, selection.stage.entry, selection.theme, network);
   let bundled;
+  let diagnosticOffset = prefixLines;
   try {
-    bundled = await options.esbuild.transform(generatedTs, {
-      loader: 'ts',
+    // Namespace declarations are legal at script scope, never inside a method.
+    // Lower the whole ordered script together so merged namespaces share symbols.
+    // The result still executes inside createMain, with the usual injected host.
+    let input = generatedTs;
+    if (namespaceScript !== undefined) {
+      diagnosticOffset = 0;
+      input = wrap(await lowerNamespaceScript(namespaceScript, options));
+      // The second pass validates generated JavaScript, no longer the source lines.
+      diagnosticOffset = undefined;
+    }
+    bundled = await options.esbuild.transform(input, {
+      loader: namespaceScript === undefined ? 'ts' : 'js',
       format: 'esm',
       sourcefile: 'generated-legacy-client.ts',
       target: 'es2022',
@@ -410,7 +569,10 @@ export async function convertProject(options) {
       'MIGRATE_COMPILE',
       'Fix the indicated source and run conversion again from a new copy.',
       error.errors?.map(item => {
-        const mapped = mapGeneratedLine(lineRanges, prefixLines, item.location?.line);
+        const mapped =
+          diagnosticOffset === undefined
+            ? undefined
+            : mapGeneratedLine(lineRanges, diagnosticOffset, item.location?.line);
         return {
           message: item.text,
           ...(mapped ? { file: mapped.file, line: mapped.line } : { line: item.location?.line }),
@@ -424,8 +586,12 @@ export async function convertProject(options) {
     schemaVersion: 1,
     status: 'converted',
     original: selection,
+    apiReview,
+    engineReview,
     target: { version: options.engineVersion, sha256: engineDigest },
+    ...(options.previousTarget ? { previousTarget: options.previousTarget } : {}),
     rebuildInputs: {
+      ...(options.strictApi ? { strictApi: true } : {}),
       sourceOrder: options.sources !== undefined,
       bonesMap: selection.bones !== undefined,
       movieAtlases: options.movieAtlases !== undefined,
@@ -453,6 +619,12 @@ export async function convertProject(options) {
       ...assets.map(file => file.key)
     ]
   };
+  // A successful conversion must leave a report that rebuild can read.
+  const reportLimit = 64 * 1024 * 1024;
+  let reportText = json(report);
+  if (Buffer.byteLength(reportText) > reportLimit) reportText = JSON.stringify(report) + '\n';
+  if (Buffer.byteLength(reportText) > reportLimit)
+    refuse('MIGRATE_PROJECT_REFUSED', 'The conversion report exceeds the rebuild limit.');
   fs.mkdirSync(out);
   for (const item of selection.inputs) write(out, item.path, read(item.path));
   if (options.transaction !== undefined) write(out, 'project-transaction.json', options.transaction);
@@ -485,6 +657,6 @@ export async function convertProject(options) {
   write(out, 'web/egret2d.mjs', engine);
   write(out, 'web/project.json', snapshot);
   write(out, 'history.json', take(store.exportHistory()));
-  write(out, 'conversion.json', json(report));
+  write(out, 'conversion.json', reportText);
   return report;
 }

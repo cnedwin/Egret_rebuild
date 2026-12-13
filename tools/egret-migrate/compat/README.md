@@ -4,6 +4,14 @@
 
 Egret Migrate includes this module in converted browser games. Existing packet subclasses can extend `egret.ByteArray` and choose `egret.Endian.LITTLE_ENDIAN`. Another host can install the local package (`npm install ./tools/egret-migrate` from a checkout) and import `{ ByteArray, Endian } from '@egret/legacy/protocol'`. This module has no dependencies and uses neither DOM nor host text codecs.
 
+### Classic events and skins on the Web
+
+The 5.2.7 comparisons cover `egret.Event` child insertion and removal, render invalidation, stage exit and the create, release and dispatch helpers. The adapter preserves the documented `data` argument of `Event.dispatchEvent`, which the reference helper drops. `Event.ENDED` is a constant and adds no video decoder. A failed `RES.loadConfig` dispatches `CONFIG_LOAD_ERROR` and rejects its promise.
+
+Other bindings include both justification constants on each alignment axis, PC and mobile values on `MainContext`, the missing-space factor on `BitmapText` and dispatch helpers for `MovieClipEvent`, `CollectionEvent`, `ItemTapEvent` and `UIEvent`. Check the theme and bitmap font requirements in the compatibility report.
+
+Lists support multiple selection and literal EXML collections. Skin references such as `skins.MenuPage` resolve to admitted names within the game module. They do not create global constructors. Declared tween groups support a bounded set of local part animations with numeric properties. Verify timeline effects, custom components, focus and row selection in the actual player. Tile placement is row-major.
+
 ### Project-owned SDK methods
 
 When a legacy game calls methods supplied by its own SDK, pass `provideBindings(base, scope)` to `launchLegacyWeb` or `openLegacyAndroid`. It runs before the first business script. Return additional named values under an enabled `egret`, `eui`, `RES` or `dragonBones` namespace. Existing methods and classes keep their identity. A name collision is reported at startup. Attach asynchronous work to the game scope. For example, `provideBindings: (base, scope) => ({RES: {loadPortrait: id => portraits.acquire(id, scope.signal)}})` retains an application's asset service and its original business call.
@@ -118,7 +126,7 @@ egret.Tween.get(pin, { loop: true })
 const Scene = egret.getDefinitionByName('market.Shop');
 ```
 
-The adapter supports `get`, `removeTweens`, `removeAllTweens`, `to`, `wait`, `set`, `call` and `setPaused`, including the `paused`, `override` and `loop` options. It interpolates numeric properties and applies discrete values at the end. Multiple actions crossed by one update run in their original order. Linear, quadratic, cubic, quartic, quintic, sine and circular curves support in/out/in-out variants where applicable. Applications using timeline seeking, plugins, onChange events, tick-based duration or independent advancement through global pause still require adaptation.
+The adapter supports `get`, `removeTweens`, `removeAllTweens`, `to`, `wait`, `set`, `call` and `setPaused`, including the `paused`, `override`, `loop`, `useTicks`, `onChange` and `onChangeObj` options. It interpolates numeric properties and applies discrete values at the end. Multiple actions crossed by one update run in their original order. Linear, quadratic, cubic, quartic, quintic, sine and circular curves support in/out/in-out variants where applicable. Applications using timeline seeking, plugins or independent advancement through global pause still require adaptation.
 
 A name resolves to its registered class, a known EUI custom control or precompiled skin constructor, or an own definition in the loaded classic namespace. Missing definitions return `null`. Explicitly register closure-local classes with `egret.registerClass(Shop, 'market.Shop')` before using their names. A static EXML descriptor alone has no constructor to return.
 
@@ -215,7 +223,7 @@ Run `node --test tests/cli/egret-migrate-textures.test.mjs`. A generated 4 × 2 
 
 ### Tabs, progress skins and bitmap scores
 
-`eui.TabBar` accepts an `eui.ArrayCollection`, selects the first item when required, and uses a nonvirtual horizontal row with justified widths by default. A tab still uses its own renderer and skin. ViewStack-backed synchronization requires a separate adapter. Assigning `egret.TextField.default_fontFamily` changes the family for subsequently constructed text fields and EUI labels. Existing labels retain their chosen family. Listen to `eui.UIEvent.MOVE` on the component. A real change to `setLayoutBoundsPosition(x,y)` emits one non-bubbling event; direct x/y assignments coalesce on the host clock.
+`eui.TabBar` accepts an `eui.ArrayCollection`, selects the first item when required, and uses a nonvirtual horizontal row with justified widths by default. A tab still uses its own renderer and skin. With a ViewStack as the provider, page names supply the titles. Tab clicks select a page and setting the stack's selectedIndex or selectedChild updates the tabs. Insertions, removals and reordering keep the active page and highlight together. Other custom collections still require an adapter. Assigning `egret.TextField.default_fontFamily` changes the family for subsequently constructed text fields and EUI labels. Existing labels retain their chosen family. Listen to `eui.UIEvent.MOVE` on the component. A real change to `setLayoutBoundsPosition(x,y)` emits one non-bubbling event; direct x/y assignments coalesce on the host clock.
 
 `eui.ProgressBar` consumes the `thumb` and `labelDisplay` skin parts. Set `minimum`, `maximum`, `snapInterval`, `value`, `direction` or `labelFunction` as needed. `slideDuration = 0` shows changes immediately. A positive duration uses the shared game clock. In the independent old-runtime comparison, a 120-unit row arranged 20/40/20-unit tabs as 30/60/30. A right-to-left bar set to 43 of 80 with a five-unit step reported 45 and clipped its thumb to the last 68 units. The same cases pass on the migration host.
 

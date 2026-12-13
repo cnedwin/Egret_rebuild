@@ -80,6 +80,7 @@ test('deferred classic entry uses a single engine for EUI, packaged RES, touch, 
               width: 320,
               height: 180,
               projectId: 'p_routes_fixture',
+              engineVersion: '7.2.3',
               scriptGroup: 'courier',
               entry: 'CourierMain',
               resources: {
@@ -113,6 +114,7 @@ test('deferred classic entry uses a single engine for EUI, packaged RES, touch, 
   try {
     await session.start();
     assert.deepEqual(scripts, ['courier']);
+    assert.equal(globalThis.egret.Capabilities.engineVersion, '7.2.3');
     assert.equal(owner.stage.numChildren, 1);
     assert.deepEqual(globalThis.courierObservation, {
       selected: 0,
@@ -123,9 +125,14 @@ test('deferred classic entry uses a single engine for EUI, packaged RES, touch, 
       controls: 3
     });
     const event = type => session.input({ type, id: 0, x: 64, y: 90 });
+    const { lifecycle, ticker } = globalThis.egret;
+    lifecycle.onPause = ticker.pause;
+    lifecycle.onResume = ticker.resume;
     event('down');
     session.pause();
+    assert.equal(owner.clock.state, 'paused');
     session.resume();
+    assert.equal(owner.clock.state, 'running');
     event('up');
     assert.equal(globalThis.courierObservation.selected, 0);
     event('down');

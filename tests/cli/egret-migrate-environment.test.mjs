@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { inspectLegacyProject } from '../../tools/egret-migrate/inspect.mjs';
 import vm from 'node:vm';
 import {
   androidEnvironment,
@@ -70,6 +72,124 @@ test('capabilities use the active backend and device, including iPad desktop use
     [native.runtimeType, native.os, native.isMobile, native.renderMode, native.scaleMode],
     ['native', 'Android', true, 'gles3', 'showAll']
   );
+});
+
+test('legacy hosts report the target version, including an explicitly selected older browser or player', () => {
+  assert.equal(browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.2.4');
+  assert.equal(androidEnvironment().engineVersion, '7.2.4');
+  assert.equal(browserEnvironment({}, 'webgl2', 'contain', '7.2.3').engineVersion, '7.2.3');
+  assert.equal(androidEnvironment(undefined, '7.1.0-beta.1').engineVersion, '7.1.0-beta.1');
+});
+
+test('classic bootstrap reasserts the declared orientation and design size without resizing the mount', async t => {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-screen-')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(folder, 'src'));
+  fs.mkdirSync(path.join(folder, 'resource'));
+  fs.writeFileSync(
+    path.join(folder, 'egretProperties.json'),
+    JSON.stringify({
+      engineVersion: '5.2.4',
+      compilerVersion: '5.2.4',
+      modules: [{ name: 'egret' }, { name: 'game' }, { name: 'assetsmanager' }]
+    })
+  );
+  fs.writeFileSync(path.join(folder, 'src/Main.ts'), 'class Main extends egret.Sprite {}');
+  fs.writeFileSync(path.join(folder, 'resource/default.res.json'), '{"resources":[],"groups":[]}');
+  function inspect(orientation) {
+    fs.writeFileSync(
+      path.join(folder, 'index.html'),
+      `<div class="egret-player" data-entry-class="Main" data-content-width="1920" data-content-height="1080" data-orientation="${orientation}"></div>`
+    );
+    return inspectLegacyProject(folder, { sources: ['src/Main.ts'] }).stage;
+  }
+  assert.equal(inspect('auto').orientation, undefined);
+  assert.equal(inspect('unknown').orientation, undefined);
+  assert.equal(inspect('portrait').orientation, 'portrait');
+  assert.equal(inspect('landscapeFlipped').orientation, 'landscapeFlipped');
+  const options = inspect('landscape ');
+  assert.equal(options.orientation, 'landscape');
+  const engine = await sdk.createEngine({
+    host: { surface: {}, start() {}, stop() {}, async close() {}, setTimeout: () => () => {} }
+  });
+  try {
+    const scope = engine.createScope();
+    const game = {
+      scope,
+      engine,
+      stage: engine.stage,
+      screen: { width: 1920, height: 1440 },
+      pointer: { events: { tap: sdk.createEventType('tap', { bubbles: true }) } }
+    };
+    const {
+      api: { egret }
+    } = createLegacyBindings(
+      sdk,
+      game,
+      { ...options, projectId: 'p_screen' },
+      {
+        environment: browserEnvironment({}, 'webgl2', 'contain'),
+        storage: () => ({})
+      }
+    );
+    const stage = egret.MainContext.instance.stage;
+    assert.equal(stage.orientation, egret.OrientationMode.LANDSCAPE);
+    stage.orientation = egret.OrientationMode.LANDSCAPE;
+    stage.setContentSize(1920, 1080);
+    assert.deepEqual([stage.stageWidth, stage.stageHeight], [1920, 1440]);
+    assert.throws(() => stage.setContentSize(1920, 1440), { code: 'LEGACY_SCREEN_POLICY_FIXED' });
+    assert.throws(
+      () => {
+        stage.orientation = 'portrait';
+      },
+      { code: 'LEGACY_SCREEN_POLICY_FIXED' }
+    );
+    scope.dispose();
+    assert.throws(() => stage.setContentSize(1920, 1080), { code: 'LEGACY_BINDINGS_CLOSED' });
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test('the Stage and namespace share one implementation registry until the binding closes', async () => {
+  const engine = await sdk.createEngine({
+    host: { surface: {}, start() {}, stop() {}, async close() {}, setTimeout: () => () => {} }
+  });
+  try {
+    const scope = engine.createScope();
+    const game = {
+      scope,
+      engine,
+      stage: engine.stage,
+      pointer: { events: { tap: sdk.createEventType('tap', { bubbles: true }) } }
+    };
+    const {
+      api: { egret }
+    } = createLegacyBindings(
+      sdk,
+      game,
+      { width: 320, height: 180, projectId: 'p_implementations' },
+      { storage: () => ({}) }
+    );
+    const stage = egret.MainContext.instance.stage;
+    const assets = {},
+      replacement = {};
+    stage.registerImplementation('eui.IAssetAdapter', assets);
+    assert.equal(egret.getImplementation('eui.IAssetAdapter'), assets);
+    egret.registerImplementation('eui.IAssetAdapter', replacement);
+    assert.equal(stage.getImplementation('eui.IAssetAdapter'), replacement);
+    assert.throws(() => stage.registerImplementation('__proto__', assets), TypeError);
+    scope.dispose();
+    assert.equal(stage.getImplementation('eui.IAssetAdapter'), undefined);
+    assert.throws(() => stage.registerImplementation('eui.IAssetAdapter', assets), { code: 'LEGACY_BINDINGS_CLOSED' });
+    egret.ticker.pause();
+    assert.equal(engine.clock.state, 'running');
+    engine.clock.pause();
+    egret.ticker.resume();
+    assert.equal(engine.clock.state, 'paused');
+  } finally {
+    await engine.dispose();
+  }
 });
 
 test('classic stage and capabilities are scoped, policies are read from the mount, and logs preserve receivers', async () => {

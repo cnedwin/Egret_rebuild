@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { classicFamily } from './compatibility.mjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,7 @@ export const supportedModules = new Set([
   'eui',
   'dragonBones',
   'tween',
+  'socket',
   'particle'
 ]);
 const scaleModes = {
@@ -78,6 +80,43 @@ function readJSON(read, key) {
   }
 }
 
+// Preserve unambiguous solid colors only. Never transfer author CSS, URLs or expressions
+// to the new page. Player paint covers the body and the body covers the root.
+function classicClearColor(html, player) {
+  const page = html.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
+  const colors = new Map();
+  function apply(selector, declarations) {
+    for (const field of declarations.split(';')) {
+      const rule = field.trim();
+      if (!/^background\b/i.test(rule)) continue;
+      const color = /^background(?:-color)?\s*:\s*#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(rule)?.[1];
+      if (!color) return false;
+      const digits = color.length === 3 ? [...color].map(c => c + c).join('') : color;
+      colors.set(selector, Number.parseInt(digits, 16));
+    }
+    return true;
+  }
+  for (const [, source] of page.matchAll(/<style(?:\s+type\s*=\s*["']text\/css["'])?\s*>([\s\S]*?)<\/style\s*>/gi)) {
+    const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/[@\\'"]/.test(css)) return;
+    for (const block of css.split('}')) {
+      if (!block.trim()) continue;
+      const parts = block.split('{');
+      if (parts.length !== 2) return;
+      for (const selector of parts[0].split(',')) {
+        const key = selector.trim();
+        if (['html', 'body', '.egret-player'].includes(key) && !apply(key, parts[1])) return;
+      }
+    }
+  }
+  for (const [, tag, attrs] of page.matchAll(/<(html|body)\b([^>]*)>/gi)) {
+    const inline = /(?:^|\s)style\s*=\s*(["'])(.*?)\1/is.exec(attrs)?.[2];
+    if (inline && !apply(tag.toLowerCase(), inline)) return;
+  }
+  if (!apply('.egret-player', player.get('style') ?? '')) return;
+  return colors.get('.egret-player') ?? colors.get('body') ?? colors.get('html');
+}
+
 function readStage(html) {
   const tags = [...html.matchAll(/<div\b[^>]*>/gi)].map(
     ([tag]) =>
@@ -86,10 +125,12 @@ function readStage(html) {
   const players = tags.filter(tag => tag.get('class')?.split(/\s+/).includes('egret-player'));
   if (players.length !== 1) refuse('MIGRATE_ENTRY', 'Expected one classic egret-player bootstrap.');
   const player = players[0];
+  const clearColor = classicClearColor(html, player);
   const entry = player.get('data-entry-class');
   const width = Number(player.get('data-content-width'));
   const height = Number(player.get('data-content-height'));
   const scaleMode = player.get('data-scale-mode') ?? 'showAll';
+  const orientation = player.get('data-orientation')?.trim();
   const rawFrameRate = player.get('data-frame-rate');
   const frameRate = rawFrameRate !== undefined ? Number(rawFrameRate) : undefined;
   if (
@@ -104,6 +145,8 @@ function readStage(html) {
     width,
     height,
     fit: scaleModes[scaleMode],
+    ...(['portrait', 'landscape', 'landscapeFlipped'].includes(orientation) ? { orientation } : {}),
+    ...(clearColor !== undefined ? { clearColor } : {}),
     ...(frameRate !== undefined ? { frameRate } : {})
   };
 }
@@ -190,7 +233,14 @@ function autoDiscoverDragonBonesPairs(plan, read) {
     usedAtlases.add(matched.name);
     pairs.push({ skeleton: ske.name, atlas: matched.name, texture });
   }
-  return pairs;
+  return {
+    pairs,
+    hasCandidates: Boolean(
+      skeletons.length ||
+        atlases.length ||
+        plan.files.some(file => /(?:_(?:ske|tex)\.json|\.dbbin)$/i.test(file.sourcePath))
+    )
+  };
 }
 
 function findResManifestPaths(owner, resourceRoot) {
@@ -233,7 +283,7 @@ export function inspectLegacyProject(folder, options = {}) {
     return recordInputs(owner, files, read, selection);
   }
   const properties = readJSON(read, 'egretProperties.json');
-  if (/^5\.3\.\d+$/.test(properties?.engineVersion ?? '') && properties.engineVersion === properties.compilerVersion) {
+  if (classicFamily(properties) === '5.3') {
     let metadataBytes = 0;
     const readMetadata = key => {
       const file = read(key, 16 * 1024 * 1024);
@@ -312,18 +362,10 @@ export function inspectLegacyProject(folder, options = {}) {
 }
 
 function inspectClassic(owner, properties, options, read, classic53, limit) {
-  const wing5015 =
-    properties?.egret_version === '5.0.15' &&
-    properties.engineVersion === undefined &&
-    properties.compilerVersion === undefined;
-  const classic51 =
-    ['5.1.7', '5.1.9'].includes(properties?.engineVersion) && properties.compilerVersion === properties.engineVersion;
-  if (
-    !classic53 &&
-    !wing5015 &&
-    !classic51 &&
-    (!/^5\.2\.\d+$/.test(properties?.engineVersion ?? '') || !/^5\.2\.\d+$/.test(properties?.compilerVersion ?? ''))
-  ) {
+  const family = classicFamily(properties);
+  const wing5015 = family === 'wing-5.0.15';
+  const classic51 = family === '5.1';
+  if (family === 'unrecognized') {
     refuse(
       'MIGRATE_VERSION_UNSUPPORTED',
       'Expected matched Egret 5.1.7 or 5.1.9 declarations, Egret 5.2.x declarations, matched Egret 5.3.x declarations or the 5.0.15 Wing project format.'
@@ -385,10 +427,18 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
       })
     : undefined;
   let bones;
-  const resolvedBonePairs =
-    options.bones ??
-    (hasModule('dragonBones') && options.autoBones ? autoDiscoverDragonBonesPairs(result.plan, read) : undefined);
-  if (hasModule('dragonBones') || resolvedBonePairs !== undefined) {
+  const discovered =
+    hasModule('dragonBones') && options.autoBones && options.bones === undefined
+      ? autoDiscoverDragonBonesPairs(result.plan, read)
+      : undefined;
+  // Templates often declare the SDK without shipping a skeleton. An explicit mapping, a
+  // partial atlas or a script referencing the namespace still requires normal validation.
+  const dormant =
+    discovered &&
+    !discovered.hasCandidates &&
+    !sources.some(item => /dragonBones|\.dbbin\b/i.test(read(item.path).bytes.toString('utf8')));
+  const resolvedBonePairs = options.bones ?? discovered?.pairs;
+  if (!dormant && (hasModule('dragonBones') || resolvedBonePairs !== undefined)) {
     if (!Array.isArray(resolvedBonePairs) || !resolvedBonePairs.length || resolvedBonePairs.length > 128)
       refuse(
         'MIGRATE_BONES_MANIFEST',
@@ -470,6 +520,7 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
     ...(result.sheets === undefined ? {} : { sheets: result.sheets }),
     ...(theme === undefined ? {} : { theme }),
     ...(bones === undefined ? {} : { bones }),
+    ...(dormant ? { dormantModules: ['dragonBones'] } : {}),
     ...(findings.length ? { findings } : {})
   };
 }

@@ -24,6 +24,21 @@ export function validateClassicBitmapFont(source) {
   }
 }
 
+const emptyFactor = 0.33;
+
+// Classic atlas JSON uses the first nonempty glyph height for a missing space.
+// The new layout otherwise infers its advance from the tallest glyph on the line.
+function classicSpaces(source) {
+  if (!source.frames || Object.hasOwn(source.frames, ' ')) return source;
+  for (const frame of Object.values(source.frames)) {
+    const height = frame.sourceH ?? frame.h + (frame.offY ?? 0);
+    if (height <= 0) continue;
+    const space = { x: 0, y: 0, w: 0, h: 0, sourceW: Math.ceil(height * emptyFactor) };
+    return { ...source, frames: { ...source.frames, ' ': space } };
+  }
+  return source;
+}
+
 export function bitmapFontResources(sdk, HashObject = class {}) {
   const fonts = new WeakMap();
   class BitmapFont extends HashObject {}
@@ -40,7 +55,7 @@ export function bitmapFontResources(sdk, HashObject = class {}) {
           }
         );
       validateClassicBitmapFont(source);
-      const font = sdk.parseBitmapFont(source);
+      const font = sdk.parseBitmapFont(classicSpaces(source));
       const urls = Array.isArray(pageUrls) ? pageUrls : [pageUrls];
       if (!font.pages.length || font.pages.length !== urls.length)
         throw Object.assign(new Error('Bitmap font page count does not match its resolved PNG list.'), {
@@ -93,6 +108,7 @@ export function bitmapFontResources(sdk, HashObject = class {}) {
 /** Classic egret.BitmapText display object usable outside EUI. */
 export function classicBitmapTextClass(Container, fonts) {
   return class BitmapText extends Container {
+    static EMPTY_FACTOR = emptyFactor;
     #text = '';
     #font = null;
     #active;

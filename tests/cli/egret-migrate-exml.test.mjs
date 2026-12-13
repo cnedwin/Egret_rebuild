@@ -7,6 +7,58 @@ const namespace = 'http://ns.egret.com/eui';
 const skin = inner =>
   '<e:Skin xmlns:e="' + namespace + '" class="skins.Panel" width="480" height="320">' + inner + '</e:Skin>';
 
+test('custom skinName property elements follow the parent component across declared prefixes', () => {
+  const source = prefix =>
+    skin(
+      '<c:Action xmlns:c="game.*" xmlns:x="other.*"><' +
+        prefix +
+        ':skinName><e:Skin><e:Label id="caption"/></e:Skin></' +
+        prefix +
+        ':skinName></c:Action>'
+    );
+  for (const prefix of ['c', 'e', 'x']) {
+    const node = compileExml(source(prefix), { path: 'resource/Panel.exml' }).root.children[0];
+    assert.equal(node.className, 'game.Action');
+    assert.equal(node.inlineSkin.children[0].properties.id, 'caption');
+  }
+  assert.throws(() => compileExml(source('missing'), { path: 'resource/Panel.exml' }), {
+    code: 'MIGRATE_EXML_UNSUPPORTED'
+  });
+  assert.throws(
+    () =>
+      compileExml(
+        source('x')
+          .replace('<e:Skin><e:Label', '<x:Skin><e:Label')
+          .replace('</e:Skin></x:skinName>', '</x:Skin></x:skinName>'),
+        { path: 'resource/Panel.exml' }
+      ),
+    { code: 'MIGRATE_EXML_UNSUPPORTED' }
+  );
+});
+test('custom image grids preserve rectangle types and reject zero-sized centers', () => {
+  const parse = value =>
+    compileExml(skin('<c:Picture xmlns:c="game.*" scale9Grid="' + value + '"/>'), { path: 'resource/Panel.exml' }).root
+      .children[0];
+  assert.deepEqual(parse('3,5,8,1').properties.scale9Grid, { x: 3, y: 5, width: 8, height: 1 });
+  assert.throws(() => parse('3,5,0,1'), { code: 'MIGRATE_EXML_UNSUPPORTED' });
+});
+
+test('static renderer state and editable text alignment survive a theme round trip', () => {
+  const parse = value =>
+    compileExml(
+      skin(
+        '<e:List><e:itemRendererSkinName><e:Skin currentState="' +
+          value +
+          '"><e:EditableText verticalAlign="middle"/></e:Skin></e:itemRendererSkinName></e:List>'
+      ),
+      { path: 'resource/Panel.exml' }
+    ).root.children[0].itemRendererSkin;
+  assert.equal(parse('up').initialState, 'up');
+  assert.equal(parse('up').children[0].properties.verticalAlign, 'middle');
+  for (const bad of ['a,b', 'a.b', '__proto__', '{expr}'])
+    assert.throws(() => parse(bad), { code: 'MIGRATE_EXML_UNSUPPORTED' });
+});
+
 test('EXML compiles visible parts, fixed and fluid layout values, and literal text without executing code', () => {
   const file = 'resource/skins/Panel.exml';
   const result = compileExml(

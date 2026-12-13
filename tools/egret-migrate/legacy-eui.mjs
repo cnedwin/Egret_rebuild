@@ -7,6 +7,9 @@ import {
   HorizontalLayout,
   VerticalLayout,
   TileLayout,
+  RowAlign,
+  ColumnAlign,
+  TileOrientation,
   ScrollPolicy,
   checkScrollPolicy,
   layoutFromDescriptor,
@@ -28,7 +31,9 @@ export function createLegacyEui({
   EventDispatcher,
   LegacyEvent,
   game,
+  getTweenServices,
   measureLine,
+  measureBaselineShift,
   callLater,
   graphemes,
   stageSize,
@@ -259,16 +264,16 @@ export function createLegacyEui({
   }
 
   function tileGrid(children, availableWidth, properties, availableHeight, totalCount = children.length) {
-    const cellW =
+    let cellW =
       Number.isFinite(properties.columnWidth) && properties.columnWidth > 0
         ? properties.columnWidth
         : Math.max(0, ...children.map(child => child.width));
-    const cellH =
+    let cellH =
       Number.isFinite(properties.rowHeight) && properties.rowHeight > 0
         ? properties.rowHeight
         : Math.max(0, ...children.map(child => child.height));
-    const gapX = properties.horizontalGap ?? 6;
-    const gapY = properties.verticalGap ?? 6;
+    let gapX = properties.horizontalGap ?? 6;
+    let gapY = properties.verticalGap ?? 6;
     const stepX = cellW + gapX || 1;
     const stepY = cellH + gapY || 1;
     let preferred;
@@ -280,8 +285,21 @@ export function createLegacyEui({
     } else preferred = Math.round(Math.sqrt((totalCount * stepY) / stepX));
     const columns = Math.max(1, Math.min(Math.max(1, totalCount), preferred));
     const rows = Math.max(1, Math.ceil(totalCount / columns));
+    const spareX = availableWidth - cellW * columns;
+    const spareY = availableHeight - cellH * rows;
+    if (spareX > 0) {
+      if (properties.columnAlign === ColumnAlign.JUSTIFY_USING_GAP) gapX = spareX / Math.max(1, columns - 1);
+      if (properties.columnAlign === ColumnAlign.JUSTIFY_USING_WIDTH)
+        cellW = Math.max(0, (availableWidth - gapX * (columns - 1)) / columns);
+    }
+    if (spareY > 0) {
+      if (properties.rowAlign === RowAlign.JUSTIFY_USING_GAP) gapY = spareY / Math.max(1, rows - 1);
+      if (properties.rowAlign === RowAlign.JUSTIFY_USING_HEIGHT)
+        cellH = Math.max(0, (availableHeight - gapY * (rows - 1)) / rows);
+    }
     return {
       columns,
+      rows,
       cellWidth: cellW,
       cellHeight: cellH,
       stepX: cellW + gapX,
@@ -558,7 +576,8 @@ export function createLegacyEui({
         callLater(() => {
           if (this.#pendingMove !== origin) return;
           this.#pendingMove = undefined;
-          if (!this.isDisposed && stageOf(this) && (this.x !== x || this.y !== y)) this.dispatchEventWith('move');
+          if (!this.isDisposed && stageOf(this) && (this.x !== x || this.y !== y))
+            UIEvent.dispatchUIEvent(this, UIEvent.MOVE);
         });
       }
       get x() {
@@ -582,7 +601,7 @@ export function createLegacyEui({
         super.x = x;
         super.y = y;
         this.#pendingMove = undefined;
-        if (changed && this.hasEventListener('move')) this.dispatchEventWith('move');
+        if (changed && this.hasEventListener('move')) UIEvent.dispatchUIEvent(this, UIEvent.MOVE);
       }
       dispose() {
         detachObservers(this);
@@ -659,6 +678,25 @@ export function createLegacyEui({
     }
   }
   class Group extends Component {
+    #touchThrough = false;
+    get touchThrough() {
+      return this.#touchThrough;
+    }
+    set touchThrough(value) {
+      if (this.#touchThrough === Boolean(value)) return;
+      this.#touchThrough = Boolean(value);
+      requestLayout(this);
+    }
+    get numElements() {
+      return this.numChildren;
+    }
+    getElementAt(index) {
+      if (Number.isInteger(index) && index >= 0 && index < this.numChildren) return this.getChildAt(index);
+      return undefined;
+    }
+    getVirtualElementAt(index) {
+      return this.getElementAt(index);
+    }
     get layout() {
       const data = state(this);
       if (!data.layoutObject && data.layout) {
@@ -798,7 +836,7 @@ export function createLegacyEui({
       return innerSize(this)?.width ?? 0;
     }
   }
-  class UILayer extends Component {}
+  class UILayer extends Group {}
   class Skin extends Group {}
 
   class Rect extends Component {
@@ -888,6 +926,14 @@ export function createLegacyEui({
   }
 
   class Image extends sized(Bitmap) {
+    createChildren() {}
+    childrenCreated() {}
+    get pixelHitTest() {
+      return false;
+    }
+    set pixelHitTest(value) {
+      if (value) refused('Per-pixel EUI image hit testing requires a texture readback adapter.');
+    }
     #source;
     #fillMode = 'scale';
     #grid;
@@ -966,6 +1012,8 @@ export function createLegacyEui({
   }
 
   class Label extends sized(TextField) {
+    createChildren() {}
+    childrenCreated() {}
     #textAlign = 'left';
     #lineSpacing = 0;
     wordWrap = true;
@@ -1103,13 +1151,17 @@ export function createLegacyEui({
       }
       const visual = this.legacyTextDisplay;
       if (!visual) return;
+      const shift = this.#totalLines === 1 ? measureBaselineShift?.(this) : undefined;
+      // Classic single-line alignment uses the font size, independent of raster padding.
       const blockHeight =
-        this.#totalLines === 1 ? visual.getBounds().height : this.size + (this.#totalLines - 1) * step;
+        this.#totalLines === 1 && shift === undefined
+          ? visual.getBounds().height
+          : this.size + (this.#totalLines - 1) * step;
       const top = height === undefined ? 0 : alignment(this.#verticalAlign, Math.max(0, height - blockHeight));
       for (const [i, line] of [visual, ...this.#rows].entries()) {
         const b = line.getBounds();
         line.x = width === undefined ? 0 : alignment(this.#textAlign, width - b.width) - b.x;
-        line.y = top + i * step - (height === undefined ? 0 : b.y);
+        line.y = shift === undefined ? top + i * step - (height === undefined ? 0 : b.y) : Math.round(top) + shift;
       }
     }
     onLegacyTextReady() {
@@ -1184,6 +1236,75 @@ export function createLegacyEui({
     }
   }
 
+  // The three EUI dispatchers skip unobserved events. Release on throws as well,
+  // including a renderer whose data accessor fails before dispatch.
+  function dispatchEui(target, EventType, type, bubbles, cancelable, prepare) {
+    if (!target.hasEventListener(type)) return true;
+    const event = LegacyEvent.create(EventType, type, bubbles, cancelable);
+    try {
+      prepare?.(event);
+      return target.dispatchEvent(event);
+    } finally {
+      LegacyEvent.release(event);
+    }
+  }
+  class UIEvent extends LegacyEvent {
+    static MOVE = 'move';
+    static COMPLETE = 'complete';
+    static CREATION_COMPLETE = 'creationComplete';
+    static CHANGE = 'change';
+    static CHANGING = 'changing';
+    static CHANGE_START = 'changeStart';
+    static CHANGE_END = 'changeEnd';
+    static CLOSING = 'closing';
+    static dispatchUIEvent(target, type, bubbles = false, cancelable = false) {
+      return dispatchEui(target, UIEvent, type, bubbles, cancelable);
+    }
+  }
+  class ItemTapEvent extends LegacyEvent {
+    static ITEM_TAP = 'itemTap';
+    static CHANGE = 'change';
+    static CHANGING = 'changing';
+    item = null;
+    itemRenderer = null;
+    itemIndex = -1;
+    clean() {
+      super.clean();
+      this.item = this.itemRenderer = null;
+      this.itemIndex = -1;
+    }
+    static dispatchItemTapEvent(target, type, renderer) {
+      return dispatchEui(target, ItemTapEvent, type, false, false, event => {
+        event.item = renderer.data;
+        event.itemIndex = renderer.itemIndex;
+        event.itemRenderer = renderer;
+      });
+    }
+  }
+  class CollectionEvent extends LegacyEvent {
+    static COLLECTION_CHANGE = 'collectionChange';
+    constructor(type, bubbles = false, cancelable = false, kind, location, oldLocation, items, oldItems) {
+      super(type, bubbles, cancelable);
+      this.#initialize(kind, location, oldLocation, items, oldItems);
+    }
+    #initialize(kind, location, oldLocation, items, oldItems) {
+      this.kind = kind;
+      this.location = Number(location) | 0;
+      this.oldLocation = Number(oldLocation) | 0;
+      this.items = items || [];
+      this.oldItems = oldItems || [];
+    }
+    clean() {
+      super.clean();
+      this.items = this.oldItems = null;
+    }
+    static dispatchCollectionEvent(target, type, kind, location, oldLocation, items, oldItems) {
+      return dispatchEui(target, CollectionEvent, type, false, false, event => {
+        event.#initialize(kind, location, oldLocation, items, oldItems);
+      });
+    }
+  }
+
   class ArrayCollection extends EventDispatcher {
     #source;
     constructor(source = []) {
@@ -1212,7 +1333,15 @@ export function createLegacyEui({
         throw new RangeError('ArrayCollection index out of range.');
     }
     #notify(kind, location, items = [], oldItems = []) {
-      this.dispatchEvent(new sdk.Event(events.collectionChange, { kind, location, oldLocation: -1, items, oldItems }));
+      CollectionEvent.dispatchCollectionEvent(
+        this,
+        CollectionEvent.COLLECTION_CHANGE,
+        kind,
+        location,
+        -1,
+        items,
+        oldItems
+      );
     }
     addItem(item) {
       this.addItemAt(item, this.length);
@@ -1234,6 +1363,19 @@ export function createLegacyEui({
       this.#source[index] = item;
       this.#notify('replace', index, [item], [old]);
       return old;
+    }
+    replaceAll(value) {
+      const next = value || [];
+      if (!Array.isArray(next)) refused('ArrayCollection requires an array.');
+      const before = this.length;
+      const after = next.length;
+      // Listeners observe each edit on the old array. Adopting the final
+      // reference through the source setter would also send a spurious reset.
+      for (let remaining = before - after; remaining > 0; remaining--) this.removeItemAt(after);
+      const shared = Math.min(before, after);
+      for (let i = 0; i < shared; i++) this.replaceItemAt(next[i], i);
+      for (let i = shared; i < after; i++) this.addItemAt(next[i], i);
+      this.#source = next;
     }
     itemUpdated(item) {
       const index = this.getItemIndex(item);
@@ -1313,7 +1455,8 @@ export function createLegacyEui({
       return this.#provider;
     }
     set dataProvider(value) {
-      if (value != null && !(value instanceof ArrayCollection)) refused('An EUI list requires an ArrayCollection.');
+      if (value != null && !(value instanceof ArrayCollection || value instanceof extended.controls.ViewStack))
+        refused('An EUI list requires an ArrayCollection or ViewStack.');
       if (value === this.#provider) return;
       this.detachProvider();
       this.#provider = value;
@@ -1454,39 +1597,27 @@ export function createLegacyEui({
                   : 0;
           }
           if (this.#rowHeight > 0 && this.#colWidth > 0) {
-            const gapX = p.horizontalGap ?? 6,
-              gapY = p.verticalGap ?? 6;
             const padX = (p.paddingLeft ?? 0) + (p.paddingRight ?? 0);
             const padY = (p.paddingTop ?? 0) + (p.paddingBottom ?? 0);
-            const availW = typeof width === 'number' ? Math.max(0, width - padX) : undefined;
-            const stepX = this.#colWidth + gapX,
-              stepY = this.#rowHeight + gapY;
-            const prefCols =
-              p.requestedColumnCount > 0
-                ? p.requestedColumnCount
-                : availW !== undefined
-                  ? Math.max(1, Math.floor((availW + gapX) / stepX))
-                  : 1;
-            const columns = Math.max(1, Math.min(count, prefCols));
-            const totalRows = Math.ceil(count / columns);
-            const extent = totalRows * stepY - gapY;
-            const top = p.paddingTop ?? 0;
+            const availW = typeof width === 'number' ? Math.max(0, width - padX) : this.#colWidth;
+            const grid = tileGrid(
+              [{ width: this.#colWidth, height: this.#rowHeight }],
+              availW,
+              p,
+              Math.max(0, height - padY),
+              count
+            );
+            const { columns, rows, stepY, height: extent } = grid;
+            const gapY = stepY - grid.cellHeight;
             const scroll = Math.min(this.scrollV, Math.max(0, padY + extent - height));
-            const firstRow = Math.max(0, Math.floor((scroll - top + gapY) / stepY));
-            const endRow = Math.min(totalRows, Math.max(firstRow, Math.ceil((scroll + height - top) / stepY)));
-            const first = Math.min(count, firstRow * columns);
-            const end = Math.min(count, endRow * columns);
+            const origin =
+              p.verticalAlign === 'bottom' ? (p.paddingBottom ?? 0) + scroll : (p.paddingTop ?? 0) - scroll;
+            const firstRow = Math.max(0, Math.floor((gapY - origin) / stepY));
+            const endRow = Math.min(rows, Math.max(firstRow, Math.ceil((height - origin) / stepY)));
             return {
-              first,
-              end,
-              geometry: {
-                kind: 'tile',
-                columns,
-                stepX,
-                stepY,
-                extent,
-                width: columns * stepX - gapX
-              }
+              first: Math.min(count, firstRow * columns),
+              end: Math.min(count, endRow * columns),
+              geometry: { kind: 'tile', ...grid, extent }
             };
           }
         }
@@ -1564,18 +1695,18 @@ export function createLegacyEui({
       requestLayout(this);
     }
     #reconcileRows(event) {
-      const source = this.#provider?.source ?? [];
+      const source = this.#provider;
       const oldRows = this.#rows;
       const selected = this.getElementAt(this.selectedIndex);
       const { first, end, geometry } = this.#window();
       this.#first = first;
       this.#end = end;
-      this.#count = source.length;
+      this.#count = source?.length ?? 0;
       state(this).virtualRows = geometry;
       if (event) this.#requested.clear();
       const indexes = Array.from({ length: end - first }, (_, offset) => first + offset);
       for (const index of this.#requested)
-        if (index < source.length && (index < first || index >= end)) indexes.push(index);
+        if (index < this.#count && (index < first || index >= end)) indexes.push(index);
       if (indexes.length > end - first) indexes.sort((a, b) => a - b);
 
       const next = new Map(indexes.map(index => [index, undefined]));
@@ -1588,16 +1719,16 @@ export function createLegacyEui({
         bucket.push(row);
       }
       for (const index of indexes) {
+        const item = source.getItemAt(index);
         let prior = index;
         if (event?.kind === 'add' && index >= event.location)
           prior = index < event.location + event.items.length ? -1 : index - event.items.length;
         else if (event?.kind === 'remove' && index >= event.location) prior += event.items.length;
         let row;
         if (positional) row = oldRows.get(prior);
-        else if (Object.is(oldRows.get(index)?.data, source[index]) && unused.has(oldRows.get(index)))
-          row = oldRows.get(index);
+        else if (Object.is(oldRows.get(index)?.data, item) && unused.has(oldRows.get(index))) row = oldRows.get(index);
         else {
-          const pool = byData.get(source[index]);
+          const pool = byData.get(item);
           while (pool?.length && !unused.has(pool.at(-1))) pool.pop();
           row = pool?.pop();
         }
@@ -1615,7 +1746,7 @@ export function createLegacyEui({
           next.set(index, row);
         }
         row.itemIndex = index;
-        row.data = source[index];
+        row.data = source.getItemAt(index);
         if (
           event?.kind === 'update' &&
           index === event.location &&
@@ -1652,6 +1783,10 @@ export function createLegacyEui({
     #index = -1;
     #pendingIndex;
     #selected;
+    #multiple = false;
+    #indices = [];
+    #items = [];
+    #pendingIndices;
     #required = false;
     constructor() {
       super();
@@ -1663,11 +1798,18 @@ export function createLegacyEui({
       while (row && row.parent !== this) row = row.parent;
       const index = this.getElementIndex(row);
       if (index < 0 || row.enabled === false) return;
-      if (index !== this.#index && this.dispatchEvent(new sdk.Event(events.changing, undefined))) {
-        this.selectedIndex = index;
+      const chosen = this.#indices.includes(index);
+      const changes = this.#multiple ? !chosen || !this.#required || this.#indices.length > 1 : index !== this.#index;
+      if (changes && this.dispatchEvent(new sdk.Event(events.changing, undefined))) {
+        if (this.#multiple) {
+          // Egret 5 builds the next selection by prepending each retained index.
+          const next = this.#indices.filter(i => i !== index).reverse();
+          if (!chosen) next.unshift(index);
+          this.selectedIndices = next;
+        } else this.selectedIndex = index;
         this.dispatchEvent(new sdk.Event(events.change, undefined));
       }
-      this.dispatchEvent(new sdk.Event(events.itemTap, { item: row.data, itemIndex: index, itemRenderer: row }));
+      ItemTapEvent.dispatchItemTapEvent(this, ItemTapEvent.ITEM_TAP, row);
     }
     get selectedIndex() {
       return this.#index;
@@ -1675,9 +1817,53 @@ export function createLegacyEui({
     set selectedIndex(value) {
       if (!Number.isInteger(value)) refused('List selection requires an integer index.');
       this.#pendingIndex = this.numElements || value < 0 ? undefined : value;
-      this.#index = this.numElements ? Math.max(this.#required ? 0 : -1, Math.min(this.numElements - 1, value)) : -1;
-      this.#selected = this.dataProvider?.getItemAt(this.#index);
-      for (const row of this.realizedRows) row.selected = row.itemIndex === this.#index;
+      // A cleared stack must be able to accept a fresh tap on its first page.
+      const cleared =
+        this instanceof TabBar &&
+        this.dataProvider instanceof extended.controls.ViewStack &&
+        this.dataProvider.selectedIndex === -1;
+      const minimum = this.#required && !cleared ? 0 : -1;
+      const index = this.numElements ? Math.max(minimum, Math.min(this.numElements - 1, value)) : -1;
+      this.#pendingIndices = undefined;
+      this.#commitSelection(index < 0 ? [] : [index]);
+    }
+    #commitSelection(indices) {
+      this.#indices = indices;
+      this.#items = indices.map(index => this.dataProvider.getItemAt(index));
+      this.#index = indices[0] ?? -1;
+      this.#selected = this.#items[0];
+      const selected = new Set(indices);
+      for (const row of this.realizedRows) row.selected = selected.has(row.itemIndex);
+    }
+    get allowMultipleSelection() {
+      return this.#multiple;
+    }
+    set allowMultipleSelection(value) {
+      this.#multiple = Boolean(value);
+      if (!this.#multiple && (this.#indices.length > 1 || this.#pendingIndices))
+        this.selectedIndex = this.#pendingIndices?.[0] ?? this.#index;
+    }
+    get selectedIndices() {
+      return this.#indices.slice();
+    }
+    set selectedIndices(value) {
+      if (!Array.isArray(value) || !value.every(Number.isInteger)) refused('List selection requires integer indices.');
+      const indices = [...new Set(value)].filter(i => i >= 0 && (!this.numElements || i < this.numElements));
+      if (!this.#multiple) {
+        this.selectedIndex = indices[0] ?? -1;
+        return;
+      }
+      this.#pendingIndex = undefined;
+      this.#pendingIndices = !this.numElements && indices.length ? indices : undefined;
+      if (!indices.length && this.#required && this.numElements) indices.push(0);
+      this.#commitSelection(this.numElements ? indices : []);
+    }
+    get selectedItems() {
+      return this.#items.slice();
+    }
+    set selectedItems(items) {
+      if (!Array.isArray(items)) refused('List selection requires an array of items.');
+      this.selectedIndices = items.map(item => this.dataProvider?.getItemIndex(item) ?? -1);
     }
     get selectedItem() {
       return this.#selected;
@@ -1690,9 +1876,26 @@ export function createLegacyEui({
     }
     set requireSelection(value) {
       this.#required = Boolean(value);
-      this.selectedIndex = this.#index;
+      if (this.#required && this.#index < 0 && this.numElements) this.selectedIndex = 0;
     }
     rowsChanged(event, previousRow) {
+      if (this.#multiple && this.#pendingIndex === undefined) {
+        this.selectedIndices =
+          this.#pendingIndices ??
+          this.#indices.map((index, position) => {
+            if (event?.kind === 'add') return index >= event.location ? index + event.items.length : index;
+            if (event?.kind === 'remove')
+              return index < event.location
+                ? index
+                : index < event.location + event.items.length
+                  ? -1
+                  : index - event.items.length;
+            if (event?.kind === 'replace' || Object.is(this.dataProvider?.getItemAt(index), this.#items[position]))
+              return index;
+            return this.dataProvider?.getItemIndex(this.#items[position]) ?? -1;
+          });
+        return;
+      }
       let index = this.#index;
       if (this.#pendingIndex !== undefined) index = this.#pendingIndex;
       else if (index >= 0) {
@@ -1717,6 +1920,35 @@ export function createLegacyEui({
       row.horizontalAlign = 'justify';
       row.verticalAlign = 'contentJustify';
       this.layout = row;
+    }
+    #switchPage() {
+      if (this.dataProvider instanceof extended.controls.ViewStack)
+        this.dataProvider.selectedIndex = this.selectedIndex;
+    }
+    #followPage(event) {
+      if (event.property === 'selectedIndex' && this.numElements === this.dataProvider.length)
+        this.selectedIndex = this.dataProvider.selectedIndex;
+    }
+    attachProvider() {
+      super.attachProvider();
+      if (stageOf(this) && this.dataProvider instanceof extended.controls.ViewStack) {
+        this.dataProvider.addEventListener('propertyChange', this.#followPage, this);
+        this.addEventListener('change', this.#switchPage, this);
+      }
+    }
+    detachProvider() {
+      if (this.dataProvider instanceof extended.controls.ViewStack) {
+        this.dataProvider.removeEventListener('propertyChange', this.#followPage, this);
+        this.removeEventListener('change', this.#switchPage, this);
+      }
+      super.detachProvider();
+    }
+    rowsChanged(event, previousRow) {
+      // A stack already accounts for inserted and removed pages. Shifting its index again
+      // would select a neighboring tab even though the same page is still visible.
+      if (this.dataProvider instanceof extended.controls.ViewStack)
+        this.selectedIndex = this.dataProvider.selectedIndex;
+      else super.rowsChanged(event, previousRow);
     }
   }
   const ProgressBar = progressClass(Component, game);
@@ -1841,7 +2073,7 @@ export function createLegacyEui({
             if (!current.moved) {
               current.moved = true;
               consumed = current.session;
-              this.dispatchEventWith('changeStart');
+              UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_START);
             }
             if (current.viewport !== this.viewport || !this.stage) return;
             const view = current.viewport;
@@ -1881,11 +2113,11 @@ export function createLegacyEui({
                 if (changed) this.dispatchEventWith('change');
                 if (Math.hypot(vx, vy) < 12) {
                   this.stopAnimation();
-                  this.dispatchEventWith('changeEnd');
+                  UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_END);
                 }
               });
             } else {
-              this.dispatchEventWith('changeEnd');
+              UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_END);
             }
           }
         })
@@ -1910,6 +2142,29 @@ export function createLegacyEui({
     }
   }
   class EditableText extends sized(TextField) {
+    #verticalAlign = 'top';
+    get verticalAlign() {
+      return this.#verticalAlign;
+    }
+    set verticalAlign(value) {
+      if (!['top', 'middle', 'bottom'].includes(value)) refused('Unsupported editable text alignment.');
+      this.#verticalAlign = value;
+      this.alignText();
+    }
+    onLegacyTextReady() {
+      super.onLegacyTextReady();
+      this.alignText();
+    }
+    alignText() {
+      const display = this.legacyTextDisplay;
+      if (!display || this.isDisposed) return;
+      const height = state(this).arrangedheight ?? state(this).explicitheight;
+      const shift = measureBaselineShift?.(this);
+      const bounds = display.getBounds();
+      const remaining = Math.max(0, (height ?? 0) - (shift === undefined ? bounds.height : this.size));
+      const top = alignment(this.#verticalAlign, remaining);
+      display.y = shift === undefined ? top - (height === undefined ? 0 : bounds.y) : Math.round(top) + shift;
+    }
     prompt = '';
     promptColor = 0x888888;
     constructor() {
@@ -1927,6 +2182,8 @@ export function createLegacyEui({
     EditableText,
     Label,
     EventDispatcher,
+    UIEvent,
+    CollectionEvent,
     events,
     state,
     requestLayout,
@@ -1972,6 +2229,36 @@ export function createLegacyEui({
     'includeInLayout'
   ]);
 
+  // A custom tag is untyped during EXML parsing. Convert inherited label
+  // literals once its constructor is known, leaving author-defined fields alone.
+  function labelLiteral(key, value) {
+    if (typeof value !== 'string') return value;
+    if (['size', 'lineSpacing', 'stroke', 'maxChars'].includes(key)) {
+      const number = Number(value);
+      if (
+        !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ||
+        Math.abs(number) > 1_000_000 ||
+        (key === 'size' && number <= 0) ||
+        (key === 'stroke' && (number < 0 || number > 512))
+      )
+        refused('Invalid numeric Label property ' + key + '.');
+      return number;
+    }
+    if (key === 'textColor' || key === 'strokeColor') {
+      if (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value)) {
+        const hex = value.slice(1);
+        return Number.parseInt(hex.length === 3 ? [...hex].map(c => c + c).join('') : hex, 16);
+      }
+      if (!/^(?:0x[\da-f]{1,6}|\d+)$/i.test(value) || Number(value) > 0xffffff) refused('Invalid Label color.');
+      return Number(value);
+    }
+    if (['bold', 'italic', 'multiline', 'wordWrap'].includes(key)) {
+      if (value !== 'true' && value !== 'false') refused('Invalid boolean Label property ' + key + '.');
+      return value === 'true';
+    }
+    return value;
+  }
+
   function refreshProperties(node, owner, active) {
     const data = state(node);
     const descriptor = data.descriptor;
@@ -1993,7 +2280,8 @@ export function createLegacyEui({
     }
     const keys = new Set([...Object.keys(values), ...data.applied.keys()]);
     for (const key of keys) {
-      const value = values[key];
+      const value =
+        descriptor.type === 'Custom' && node instanceof Label ? labelLiteral(key, values[key]) : values[key];
       const overridden = Object.hasOwn(descriptor.overrides?.[owner.currentState] ?? {}, key);
       const binding = value?.binding;
       const previous = data.applied.get(key);
@@ -2063,6 +2351,9 @@ export function createLegacyEui({
     const id = descriptor.properties.id;
     if (id) skinPart(owner, id, node);
     refreshProperties(node, owner, false);
+    // A compiled skin can be shared. Each instance owns its collection and mutable rows.
+    if (descriptor.inlineRows)
+      node.dataProvider = new ArrayCollection(descriptor.inlineRows.map(item => ({ ...item })));
     if (descriptor.children.length) {
       const children = descriptor.children.map(child => construct(child, owner, groups));
       groups.push({ parent: node, children });
@@ -2289,7 +2580,12 @@ export function createLegacyEui({
         vr && vr.kind !== 'horizontal'
           ? vr.extent
           : included.reduce((value, child) => value + child.height, 0) + Math.max(0, included.length - 1) * gap;
-      const grid = layout === 'TileLayout' ? tileGrid(included, innerWidth, p) : undefined;
+      const grid =
+        layout === 'TileLayout'
+          ? vr?.kind === 'tile'
+            ? vr
+            : tileGrid(included, innerWidth, p, innerHeight)
+          : undefined;
       let cellIndex = 0;
       let cursorX =
         left +
@@ -2312,15 +2608,22 @@ export function createLegacyEui({
             child.y = cursorY + child.anchorOffsetY + (vr?.kind === 'vertical' ? child.itemIndex * vr.step : 0);
             if (vr?.kind !== 'vertical') cursorY += child.height + gap;
           } else if (grid) {
-            if (vr?.kind === 'tile') {
-              const idx = child.itemIndex;
-              child.x = left + (idx % vr.columns) * vr.stepX + child.anchorOffsetX;
-              child.y = cursorY + Math.floor(idx / vr.columns) * vr.stepY + child.anchorOffsetY;
-            } else {
-              child.x = left + (cellIndex % grid.columns) * grid.stepX + child.anchorOffsetX;
-              child.y = top + Math.floor(cellIndex / grid.columns) * grid.stepY + child.anchorOffsetY;
-              cellIndex++;
-            }
+            const idx = vr?.kind === 'tile' ? child.itemIndex : cellIndex++;
+            const dx = (idx % grid.columns) * grid.stepX;
+            const dy = Math.floor(idx / grid.columns) * grid.stepY;
+            const scroll = vr?.kind === 'tile' && node.scrollEnabled ? node.scrollV : 0;
+            const x = p.horizontalAlign === 'right' ? innerWidth - grid.cellWidth - dx : dx;
+            const y = p.verticalAlign === 'bottom' ? innerHeight - grid.cellHeight - dy : dy;
+            if ((p.horizontalAlign ?? 'justify') === 'justify')
+              state(child).arrangedwidth = clamp(child, 'width', Math.round(grid.cellWidth));
+            if ((p.verticalAlign ?? 'justify') === 'justify')
+              state(child).arrangedheight = clamp(child, 'height', Math.round(grid.cellHeight));
+            child.x =
+              Math.round(left + x + alignment(p.horizontalAlign, grid.cellWidth - child.width)) + child.anchorOffsetX;
+            child.y =
+              Math.round(top + y + alignment(p.verticalAlign, grid.cellHeight - child.height)) +
+              child.anchorOffsetY -
+              scroll;
           } else if (layout === 'BasicLayout') placeBasic(child, properties, width, height);
           else refused('Unsupported EUI layout ' + layout + '.');
         }
@@ -2334,7 +2637,10 @@ export function createLegacyEui({
         arrange(child);
       }
       if (node instanceof Label) node.alignText();
-      if (node instanceof EditableText) node.updateLegacyInputArea();
+      if (node instanceof EditableText) {
+        node.alignText();
+        node.updateLegacyInputArea();
+      }
       if (node instanceof TextField) updateRaster(node);
       else if (node.numChildren > children.length) {
         for (let i = 0; i < node.numChildren; i++) {
@@ -2353,7 +2659,7 @@ export function createLegacyEui({
         const padX = width > 0 && width < minTap ? (minTap - width) / 2 : 0;
         const padY = height > 0 && height < minTap ? (minTap - height) / 2 : 0;
         node.hitArea =
-          width > 0 && height > 0
+          !(node instanceof Group && node.touchThrough) && width > 0 && height > 0
             ? {
                 x: (data.viewportOffsetX ?? 0) - padX,
                 y: (data.viewportOffset ?? 0) - padY,
@@ -2391,9 +2697,59 @@ export function createLegacyEui({
     );
   }
 
+  function attachTweenGroup(node, group) {
+    const { Tween, Ease } = getTweenServices();
+    let handles = [];
+    let paused = false;
+    const pause = () => {
+      for (const handle of handles) handle.setPaused(true);
+      paused = true;
+    };
+    const stop = () => {
+      pause();
+      handles = [];
+      paused = false;
+    };
+    const part = new EventDispatcher();
+    part.pause = pause;
+    part.stop = stop;
+    part.play = position => {
+      if (position !== undefined && position !== 0) refused('Only playback from the start or resume is supported.');
+      if (paused && position === undefined) {
+        for (const handle of handles) handle.setPaused(false);
+        paused = false;
+        return;
+      }
+      stop();
+      let pending = group.tracks.length;
+      for (const track of group.tracks) {
+        const handle = Tween.get(node[track.target]);
+        handles.push(handle);
+        for (const step of track.steps) {
+          if (step.kind === 'Wait') handle.wait(step.duration);
+          else if (step.kind === 'Set') handle.set(step.values);
+          else handle.to(step.values, step.duration, Ease[step.ease]);
+        }
+        handle.call(() => {
+          if (--pending === 0) {
+            handles = [];
+            part.dispatchEvent(new LegacyEvent('complete'));
+          }
+        });
+      }
+    };
+    skinPart(node, group.id, part);
+    (state(node).skinTweens ??= []).push([group.id, part]);
+  }
+
   function detachSkin(node) {
     const data = state(node);
     if (!data?.skinApplied) return;
+    for (const [id, group] of data.skinTweens ?? []) {
+      group.stop();
+      if (node[id] === group) node[id] = null;
+    }
+    data.skinTweens = undefined;
     data.stopCompiledBindings?.();
     data.stopCompiledBindings = undefined;
     data.startCompiledBindings = undefined;
@@ -2512,11 +2868,12 @@ export function createLegacyEui({
       data.skinStates = skin.states ?? [];
       if (data.currentState && data.skinStates.length && !data.skinStates.includes(data.currentState))
         refused('Unknown initial EUI state: ' + data.currentState);
-      data.currentState ||= data.skinStates[0] ?? '';
+      data.currentState ||= skin.initialState ?? data.skinStates[0] ?? '';
       const groups = [];
       const parts = skin.children.map(descriptor => construct(descriptor, node, groups));
       groups.push({ parent: node, children: parts });
       data.skinParts = groups.flatMap(group => group.children);
+      for (const group of skin.tweenGroups ?? []) attachTweenGroup(node, group);
       data.refreshState = () => applyState(node, groups);
       data.refreshState();
       for (const group of groups)
@@ -2544,7 +2901,7 @@ export function createLegacyEui({
       if (initial !== undefined) attachSkin(node, initial);
       else data.acceptInitialSkin = true;
       const complete = () => {
-        if (!node.isDisposed) node.dispatchEvent(new sdk.Event(events.creationComplete, undefined));
+        if (!node.isDisposed) UIEvent.dispatchUIEvent(node, UIEvent.CREATION_COMPLETE);
       };
       const finishChildren = () => {
         if (node.isDisposed) return;
@@ -2597,7 +2954,7 @@ export function createLegacyEui({
     if (
       !(typeof name === 'string' && /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(name)) ||
       typeof ctor !== 'function' ||
-      !(ctor.prototype instanceof Component) ||
+      !(ctor.prototype instanceof Component || ctor.prototype instanceof Image || ctor.prototype instanceof Label) ||
       compiledTypes.has(name) ||
       (customTypes.has(name) && customTypes.get(name) !== ctor)
     )
@@ -2621,6 +2978,9 @@ export function createLegacyEui({
       HorizontalLayout,
       VerticalLayout,
       TileLayout,
+      RowAlign,
+      ColumnAlign,
+      TileOrientation,
       ScrollPolicy,
       Direction,
       Theme,
@@ -2643,8 +3003,8 @@ export function createLegacyEui({
         for (const [control, target] of Object.entries(defaults))
           if (entries.has(target)) compiledDefaults.set(control, target);
       },
-      ItemTapEvent: Object.freeze({ ITEM_TAP: 'itemTap', CHANGE: 'change', CHANGING: 'changing' }),
-      CollectionEvent: Object.freeze({ COLLECTION_CHANGE: 'collectionChange' }),
+      ItemTapEvent,
+      CollectionEvent,
       CollectionEventKind: Object.freeze({
         ADD: 'add',
         REMOVE: 'remove',
@@ -2661,16 +3021,7 @@ export function createLegacyEui({
           return target.dispatchEvent(event);
         }
       }),
-      UIEvent: Object.freeze({
-        MOVE: 'move',
-        COMPLETE: 'complete',
-        CREATION_COMPLETE: 'creationComplete',
-        CHANGE: 'change',
-        CHANGING: 'changing',
-        CHANGE_START: 'changeStart',
-        CHANGE_END: 'changeEnd',
-        CLOSING: 'closing'
-      })
+      UIEvent
     }),
     resolveDefinition(name) {
       return customTypes.get(name) ?? compiledTypes.get(name);
@@ -2684,9 +3035,19 @@ export function createLegacyEui({
     endMount() {
       if (--mounting === 0) flushLayout();
     },
-    viewportOwner(child) {
+    prepareReparent(child) {
       const parent = child?.parent;
-      return parent instanceof Scroller && parent.viewport === child ? parent : undefined;
+      if (parent instanceof Scroller && parent.viewport === child)
+        return () => {
+          if (child.parent !== parent) child.scrollEnabled = false;
+        };
+      const release = state(parent)?.releasePage;
+      if (release) {
+        const index = parent.getChildIndex(child);
+        return () => {
+          if (child.parent !== parent) release(child, index);
+        };
+      }
     },
     callGame,
     enter,

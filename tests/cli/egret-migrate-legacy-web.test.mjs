@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
+import { getEventListeners } from 'node:events';
 import assert from 'node:assert/strict';
 import * as engine from '@egret/engine';
 import { createPointerInput } from '@egret/engine/input';
@@ -333,6 +334,70 @@ const resources = {
   resources: [{ name: 'level', type: 'json', url: 'resource/level.json' }],
   groups: [{ name: 'preload', keys: ['level'] }]
 };
+
+test('legacy templates see their bundle version and pause the game once per browser transition', async () => {
+  const { sdk, canvas } = host();
+  const view = Object.assign(new EventTarget(), canvas.ownerDocument.defaultView);
+  const doc = Object.assign(new EventTarget(), { defaultView: view, hidden: false });
+  canvas.ownerDocument = doc;
+  const events = [];
+  let ticks = 0;
+  const game = await launchLegacyWeb(sdk, {
+    canvas,
+    width: 320,
+    height: 180,
+    projectId: 'p_lifecycle',
+    engineVersion: '7.2.3',
+    resources,
+    createMain({ egret }) {
+      assert.equal(egret.Capabilities.engineVersion, '7.2.3');
+      egret.lifecycle.addLifecycleListener(context => {
+        context.onUpdate = () => ticks++;
+      });
+      egret.lifecycle.onPause = () => {
+        events.push('pause');
+        egret.ticker.pause();
+      };
+      egret.lifecycle.onResume = () => {
+        events.push('resume');
+        egret.ticker.resume();
+      };
+      return new egret.DisplayObjectContainer();
+    }
+  });
+  try {
+    game.engine.advanceTime(0);
+    game.engine.advanceTime(0.016);
+    assert.ok(ticks > 0);
+    const before = ticks;
+    view.dispatchEvent(new Event('blur'));
+    assert.equal(game.engine.clock.state, 'paused');
+    doc.hidden = true;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    view.dispatchEvent(new Event('pagehide'));
+    view.dispatchEvent(new Event('focus'));
+    game.engine.advanceTime(2);
+    assert.equal(ticks, before);
+    assert.deepEqual(events, ['pause']);
+    doc.hidden = false;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    assert.deepEqual(events, ['pause']);
+    view.dispatchEvent(new Event('pageshow'));
+    view.dispatchEvent(new Event('focus'));
+    assert.deepEqual(events, ['pause', 'resume']);
+    assert.equal(game.engine.clock.state, 'running');
+    game.engine.advanceTime(2.01);
+    game.engine.advanceTime(2.026);
+    assert.ok(ticks > before);
+    view.dispatchEvent(new Event('pagehide'));
+    view.dispatchEvent(new Event('pageshow'));
+    assert.deepEqual(events, ['pause', 'resume', 'pause', 'resume']);
+  } finally {
+    await game.dispose();
+  }
+  for (const event of ['focus', 'blur', 'pagehide', 'pageshow']) assert.deepEqual(getEventListeners(view, event), []);
+  assert.deepEqual(getEventListeners(doc, 'visibilitychange'), []);
+});
 
 test('legacy Main starts under a real display tree and input calls an old-style listener on its this object', async () => {
   const { sdk, canvas, trace, tap } = host();

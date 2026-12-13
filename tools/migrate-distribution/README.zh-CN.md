@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 是将受支持的经典白鹭 5（Egret 5）游戏迁移至**白鹭引擎 7.0** 的一体化命令行工具、AI 编码 Agent 技能包（`SKILL.md` / `SKILL.zh-CN.md`）与运行时兼容桥接套件，旨在配合 **Codex / Claude Code / WorkBuddy** 自动完成旧工程盘点、转换、重建与双端实机对照，保留原有玩法与交互体验。
+`egret-migrate` 是将受支持的经典白鹭 5（Egret 5）游戏迁移至**白鹭引擎 7** 的一体化命令行工具、AI 编码 Agent 技能包（`SKILL.md` / `SKILL.zh-CN.md`）与运行时兼容桥接套件，旨在配合 **Codex / Claude Code / WorkBuddy** 自动完成旧工程盘点、转换、重建与双端实机对照，保留原有玩法与交互体验。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
@@ -25,6 +25,10 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
 导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`），自动串联调用 `inspect`、`convert`、`rebuild`、`compile-classic`、`compile-theme`、`verify` 与 `preview`。
+
+## 核查 7.2.4 迁移
+
+以下为 1.0.4 之后的开发选项，先用 `egret-migrate --help` 确认是否可用。参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。分析别名时，给 gap-report、inspect 和 convert 传入 `--typescript <可信的 typescript@5.9.3 lib/typescript.js>`。重建和升级时再次传入，编译器需单独提供。使用 `--strict-api` 时，应在编译前解决诊断和功能缺口。在实际的 7.2.4 引擎文件上验证文本输入、点击页签和切换页面。
 
 ## 常用 CLI 命令
 

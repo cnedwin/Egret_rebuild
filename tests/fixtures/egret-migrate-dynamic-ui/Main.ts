@@ -11,6 +11,8 @@ class StockPanel extends eui.Component {
   inventory!: eui.List;
   status!: eui.Label;
   badge!: StockBadge;
+  tabs!: eui.TabBar;
+  pages!: eui.ViewStack;
 }
 class Main extends eui.UILayer {
   protected createChildren(): void {
@@ -37,6 +39,20 @@ class Main extends eui.UILayer {
         count: menu.items.length, scroll: menu.inventory.scrollV,
         firstLabel: (menu.inventory.getElementAt(0) as any)?.titlePart?.text ?? null
       }),
+      navigation: () => {
+        const { tabs, pages } = menu;
+        const rows = Array.from({ length: tabs.numElements }, (_, i) =>
+          tabs.getElementAt(i) as eui.ItemRenderer & { tabLabel: eui.Label });
+        return {
+          labels: rows.map(row => row.tabLabel.text),
+          highlights: rows.filter(row => row.selected).map(row => row.data),
+          tab: tabs.selectedIndex, index: pages.selectedIndex, page: pages.selectedChild?.name,
+          visible: Array.from({ length: pages.numElements }, (_, i) => pages.getElementAt(i))
+            .filter(child => child.visible).map(child => child.name)
+        };
+      },
+      expand: (expanded: boolean) => { menu.currentState = expanded ? "expanded" : "ready"; },
+      select: (index: number) => { menu.pages.selectedIndex = index; },
       openRange: () => {
         beforeRange = StockRow.created;
         menu.inventory.useVirtualLayout = true;

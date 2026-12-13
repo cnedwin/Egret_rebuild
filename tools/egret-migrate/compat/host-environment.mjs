@@ -27,7 +27,9 @@ const classicFit = {
   fixedWide: 'fixedWide'
 };
 
-export function browserEnvironment(view, backend, fit) {
+const defaultEngineVersion = '7.2.4';
+
+export function browserEnvironment(view, backend, fit, engineVersion = defaultEngineVersion) {
   const nav = view?.navigator,
     ua = nav?.userAgent ?? '',
     platform = nav?.userAgentData?.platform ?? nav?.platform ?? '';
@@ -53,7 +55,7 @@ export function browserEnvironment(view, backend, fit) {
     isMobile,
     os,
     language: typeof nav?.language === 'string' && nav.language ? nav.language : 'zh-CN',
-    engineVersion: '7.2.2',
+    engineVersion,
     supportVersion: 'Unknown',
     boundingClientWidth: view?.innerWidth ?? 0,
     boundingClientHeight: view?.innerHeight ?? 0,
@@ -62,7 +64,7 @@ export function browserEnvironment(view, backend, fit) {
   };
 }
 
-export function androidEnvironment(logger) {
+export function androidEnvironment(logger, engineVersion = defaultEngineVersion) {
   // EgretPlayerView measures the surface with the smaller axis scale. Its GLES3 player draws a fixed design.
   return {
     runtimeType: 'native',
@@ -70,7 +72,7 @@ export function androidEnvironment(logger) {
     isMobile: true,
     os: 'Android',
     language: 'zh-CN',
-    engineVersion: '7.2.2',
+    engineVersion,
     supportVersion: 'Unknown',
     boundingClientWidth: 0,
     boundingClientHeight: 0,
@@ -153,6 +155,8 @@ export function legacyHost(scope, stage, environment = {}, identity = createHash
         return scope.signal.aborted ? undefined : environment[key];
       }
     });
+  const DEVICE_PC = 'web',
+    DEVICE_MOBILE = 'native';
   const instance = Object.freeze({
     get stage() {
       return scope.signal.aborted ? null : stage;
@@ -169,7 +173,14 @@ export function legacyHost(scope, stage, environment = {}, identity = createHash
     OrientationMode,
     RuntimeType,
     Capabilities: Object.freeze(Capabilities),
-    MainContext: Object.freeze({ instance }),
+    MainContext: Object.freeze({
+      instance,
+      DEVICE_PC,
+      DEVICE_MOBILE,
+      get deviceType() {
+        return scope.signal.aborted ? undefined : environment.isMobile ? DEVICE_MOBILE : DEVICE_PC;
+      }
+    }),
     HashObject: identity.HashObject,
     createMap: () => Object.create(null),
     log: log('log'),
