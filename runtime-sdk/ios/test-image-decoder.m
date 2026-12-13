@@ -22,6 +22,29 @@ static NSData *encode(NSData *rgba, size_t width, size_t height, CFStringRef typ
     return ok ? encoded : nil;
 }
 
+// A neutral 8x16 baseline JPEG with two vertical blocks per component.
+// Each DC zero and AC end-of-block consumes one zero bit. Six blocks need
+// twelve bits, then four one bits of fill, followed immediately by EOI.
+static NSData *verticalJpeg(BOOL truncated) {
+    uint8_t header[]={0xff,0xd8,0xff,0xdb,0,67,0};
+    NSMutableData *jpeg=[NSMutableData dataWithBytes:header length:sizeof(header)];
+    uint8_t quantizers[64];
+    memset(quantizers,1,sizeof(quantizers));
+    [jpeg appendBytes:quantizers length:sizeof(quantizers)];
+    uint8_t tables[]={0xff,0xc4,0,74};
+    [jpeg appendBytes:tables length:sizeof(tables)];
+    for (int i=0;i<4;i++) {
+        uint8_t table[18]={(uint8_t)((i/2)*16+i%2),1};
+        [jpeg appendBytes:table length:sizeof(table)];
+    }
+    uint8_t scan[]={0xff,0xc0,0,17,8,0,16,0,8,3,1,0x12,0,2,0x12,0,3,0x12,0,
+                    0xff,0xda,0,12,3,1,0,2,0x11,3,0x11,0,63,0,0,15};
+    [jpeg appendBytes:scan length:sizeof(scan)-(truncated?1:0)];
+    uint8_t end[]={0xff,0xd9};
+    [jpeg appendBytes:end length:sizeof(end)];
+    return jpeg;
+}
+
 int main(void) {
     @autoreleasepool {
         uint8_t input[]={64,127,220,1,0,255,0,255,0,0,255,255,77,88,99,0};
@@ -41,6 +64,14 @@ int main(void) {
         if (EgretDecodeImage([webp subdataWithRange:NSMakeRange(0,webp.length-1)],&width,&height)) return 38;
         NSData *animated=[[NSData alloc] initWithBase64EncodedString:@"UklGRpQAAABXRUJQVlA4WAoAAAASAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GOgAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMIQAAAC8BQAAQH7D/AoKC/6MTEBT5P5qAoOg506OzF8AuRPQ/AgBBTk1GJgAAAAAAAAAAAAEAAAEAAGQAAABWUDhMDgAAAC8BQAAABxAR/Q9ERP8D" options:0];
         if (EgretDecodeImage(animated,&width,&height)) return 39;
+        raw=EgretDecodeImage(verticalJpeg(NO),&width,&height);
+        if (width!=8 || height!=16 || raw.length!=8*16*4) return 40;
+        const uint8_t *gray=raw.bytes;
+        for (int i=0;i<8*16*4;i++) if (gray[i]!=(i%4==3?255:128)) return 41;
+        if (EgretDecodeImage(verticalJpeg(YES),&width,&height)) return 42;
+        NSMutableData *shortHeader=[verticalJpeg(NO) mutableCopy];
+        [shortHeader replaceBytesInRange:NSMakeRange(shortHeader.length-8,6) withBytes:NULL length:0];
+        if (EgretDecodeImage(shortHeader,&width,&height)) return 43;
         // Each source quadrant has a distinct dominant color; sample their centers away from JPEG boundaries.
         const uint8_t palette[][4]={{255,0,0,255},{0,255,0,255},{0,0,255,255},{255,255,0,255}};
         const uint8_t oriented[][4]={{0,1,2,3},{1,0,3,2},{3,2,1,0},{2,3,0,1},

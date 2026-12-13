@@ -739,12 +739,12 @@ public final class ProjectReplayTapeTest {
         int[] sameViews={0,0};WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
         require(Arrays.equals(sameViews,mapViews));
         // Adaptive sampling changes no page bindings and cannot override authored filters or anisotropy.
-        for(int code:new int[]{0x800,0x1009}){
+        for(int code:new int[]{0x800,0x1009,0x2085,0x2780}){
             sampler.putInt(smp+16,code);Arrays.fill(sameViews,0);
             WorldProjectPacket.visitTexturePages(sampler,page->sameViews[0]+=page,page->sameViews[1]+=page);
             require(Arrays.equals(sameViews,mapViews));
         }
-        for(int code:new int[]{0x1800,0x2000,0x803,0x100c,0x810,0x1020,0x840,0x1080,0xc00}){
+        for(int code:new int[]{0x1800,0x2000,0x2090,0x20c0,0x2880,0x4080,0x803,0x100c,0x810,0x1020,0x840,0x1080,0xc00}){
             sampler.putInt(smp+16,code);
             invalidBatch(()->WorldProjectPacket.visitTexturePages(sampler,page->{}));
         }

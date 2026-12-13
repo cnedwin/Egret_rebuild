@@ -14,6 +14,7 @@ import {
   createPlaySession, createPlay3DSession, createGestures, synthesizeSfx, wrapPlayWords
 } from '@egret/native-play3d-session';
 import {wingAssets,wingHost} from './wing-assets.mjs';
+import {wingGlyphFont} from './wing-glyphs.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
 import {wingWorld} from './wing-world.mjs';
 import {wingVectors} from './wing-vector.mjs';
@@ -125,22 +126,34 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   const {surface,input,pause,resume,dispose} = inputSurface(width,height,hostPorts);
+  hostPorts.canvas = surface;
   const media = wingAssets(services, assets, spatial);
   const pump = framePump(services,hostPorts);
   const design = {width,height};
-  let active, attachedSun, requested = false, closed = false;
+  let active, attachedSun, setupFailure, requested = false, closed = false;
 
   async function startFlat(options) {
     const game = {
       ...services.views, ...media,
-      engine:services.engine, scope:services.scope, stage:services.engine.stage, frame:design,
+      createGlyphFont:options=>wingGlyphFont(services,media,options),
+      // Play text and its asynchronous atlas display must retire together.
+      // The native UI scope closes on host abort, before project teardown.
+      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design,
       screen:planScreen({box:design, design, insets:options.insets}),
       toStage(x,y){return {x,y};},
       dispose
     };
+    // Authored scene changes often discard the restart promise. A native
+    // player has no window-level unhandledrejection reporter; preserve the
+    // original setup error for its next capture unless a retry supersedes it.
+    async function setup(game) {
+      setupFailure = undefined;
+      try { await options.setup?.(game); }
+      catch (error) { setupFailure = {error}; throw error; }
+    }
     // Native atlas labels rasterize at density two. Measure with the same
     // provider synchronously so setup can place text before texture upload.
-    return createPlaySession({...options,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : 2)},{
+    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : 2)},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio,
       measureTextInk(lines,{family,size,weight,italic}) {
@@ -155,7 +168,7 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
 
   async function attachWorld(options) {
     if (typeof options.world !== 'function') throw TypeError('Expected an attached Wing world');
-    const app = await world.attach().ready;
+    const app = await world.attach({canvas:surface}).ready;
     return startFlat({...options,transparent:true,async setup(game) {
       await options.setup?.(game);
       const {scene,camera,sun} = options.world();
@@ -200,7 +213,10 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
     return {
       input, pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
-      update:pump.update, close,
+      update(now) {
+        if (setupFailure) throw setupFailure.error;
+        pump.update(now);
+      }, close,
       ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})
     };
   } catch (error) {
@@ -235,7 +251,7 @@ export async function openWingGame(host, project, options = {}) {
     width, height, clearColor:background, blendSpace:'linear', requires,
     create(services) {
       compact = wingVectors(services);
-      if (mode === '3d') world = wingWorld(services,width,height,report,hooks);
+      if (mode === '3d') world = wingWorld(services,width,height,report,hooks,host.worldAdaptiveAnisotropy===true);
       return run(host,services,project,world);
     }
   }, host, {

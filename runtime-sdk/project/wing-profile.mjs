@@ -17,8 +17,10 @@ export function wingCapabilities(mode) {
   return [...flat, 'world3d', ...world.map(key => 'world3d.' + key)];
 }
 
-export function wingWorldOptions() {
-  const enabled = {};
+export function wingWorldOptions(adaptiveAnisotropy=false) {
+  // Wing resolves quality on the actual renderer. Ordinary native worlds
+  // retain strict SMP1 semantics unless they opt in explicitly.
+  const enabled = {adaptiveAnisotropy};
   for (const lane of world) enabled[lane === 'composable' ? 'composableWorld3D' : lane] = true;
   return enabled;
 }

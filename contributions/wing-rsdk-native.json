@@ -17,6 +17,11 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/server/native-stems.mjs",
+      "originRole": "First-party playback of packaged stem recordings on the existing native mixer, authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "Wing/server/native-surface.mjs",
       "originRole": "First-party Wing compiler and platform adapters for local game code, assets and effects. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
@@ -81,8 +86,23 @@
       "criticalComment": true
     },
     {
+      "path": "runtime-sdk/project/wing-glyphs.mjs",
+      "originRole": "First-party native bitmap counter atlas using the public Egret bitmap font parser and native text services. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "runtime-sdk/project/wing-palette.mjs",
       "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-particles.mjs",
+      "originRole": "First-party CPU evaluation of game particles for the native renderer using public World3D inputs. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/wing-particles.test.mjs",
+      "originRole": "First-party native particle adapter behavior checks with AI assistance under Apache-2.0.",
       "criticalComment": true
     },
     {

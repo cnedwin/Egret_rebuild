@@ -361,6 +361,7 @@ impl EgretRenderer {
 
     unsafe fn upload_indices(&mut self) -> bool {
         if self.indices.is_empty() { return true; }
+        frame::gles_mixed_indices(&mut self.batches, &mut self.indices);
         if self.index_buffer == 0 {
             glGenBuffers(1, &mut self.index_buffer);
             if self.index_buffer == 0 { return false; }
@@ -854,9 +855,9 @@ pub unsafe extern "C" fn egret_renderer_release(ptr: *mut EgretRenderer, page: u
     })
 }
 
-/// SMP1 minimum LOD support independent of the composable frame revision.
+/// SMP1 minimum LOD (v1), plus optional device-limited anisotropy (v2).
 #[no_mangle]
-pub extern "C" fn egret_renderer_world_adaptive_sampler_version()->u32{1}
+pub extern "C" fn egret_renderer_world_adaptive_sampler_version()->u32{2}
 /// Independent segmented E3G2 geometry stream; ordinary E3G1 limits remain unchanged.
 #[no_mangle]
 pub extern "C" fn egret_renderer_world_segmented_geometry_version()->u32{1}

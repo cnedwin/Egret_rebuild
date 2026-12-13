@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A legacy directional tile or bounded SHD2 atlas. All GPU names belong to the current EGL generation.
 use super::{Mesh, PendingMeshes, PendingInstances,HookGpuProgram,UvTransformUniforms};
-use crate::world_shader::hooks::HookProgram;
+use crate::world_shader::{hooks::HookProgram, linked_shadow_programs};
 use crate::{gl::*, gles::{link_program,link_program_diagnostic}, world_frame::{Draw,WorldFrame}};
 use std::{collections::BTreeMap, ptr};
 
@@ -130,7 +130,7 @@ impl ShadowMap {
         self.prepare(self.size) && self.prepare_instances()
     }
     pub(super) fn program_count(&self) -> usize {
-        usize::from(self.program!=0)+usize::from(self.instance_program!=0)
+        linked_shadow_programs([self.program, self.instance_program]).count()
     }
     pub unsafe fn trim(&mut self, size: u32) {
         if size == self.size { return; }
@@ -144,8 +144,11 @@ impl ShadowMap {
     pub unsafe fn destroy(&self) {
         glDeleteTextures(1, &self.texture);
         glDeleteFramebuffers(1, &self.framebuffer);
-        glDeleteProgram(self.program);
-        glDeleteProgram(self.instance_program);
+        // Both variants are lazy. Android's emulator can latch INVALID_VALUE
+        // for glDeleteProgram(0) on the GL thread across EGL recreation.
+        for name in linked_shadow_programs([self.program, self.instance_program]) {
+            glDeleteProgram(name);
+        }
     }
 
     unsafe fn prepare(&mut self, size: u32) -> bool {

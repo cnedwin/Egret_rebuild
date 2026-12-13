@@ -820,6 +820,9 @@ unsafe fn decode(
     if !allowed { return 1; }
     let Some(frame) = WorldFrame::parse(bytes) else { return 1; };
     if frame.coded_hud&&!coded_profile{return 1;}
+    // Metal advertises SMP1 mip floors only, and admits the full authored
+    // anisotropy range without a device-fit flag.
+    if frame.draws.iter().any(|draw| draw.sampler_codes.iter().any(|code| code & crate::world_frame::ADAPTIVE_ANISOTROPY != 0)) { return 1; }
     let layered_hud=if let Some(rows)=frame.layer_placements.as_ref(){
         let Some(cache)=layer_cache.as_ref()else{return 1;};
         let dimension=|offset:usize|frame.overlay.get(offset..offset+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes)as f32;
@@ -1354,6 +1357,9 @@ mod tests {
                 assert!(!row.is_null());assert_eq!(slice::from_raw_parts(row,5),expected);
             }
             egret_world3d_finish_resident(world,0);
+            packet[smp+24..smp+28].copy_from_slice(&0x2085u32.to_le_bytes());
+            assert_eq!(decode(&packet),1, "Metal v1 must not treat the GLES fit flag as a mip floor");
+            assert!(egret_world3d_get_samplers(world,0).is_null());
             packet[smp+24..smp+28].copy_from_slice(&0x840u32.to_le_bytes());
             assert_eq!(decode(&packet),1);
             assert!(egret_world3d_get_samplers(world,0).is_null());

@@ -274,7 +274,7 @@ function requestTextureLevels(requests, items, tier, list, mirrorList) {
 
 // SMP1 is sparse and sorted: one immutable sampler state for each actual
 // texture semantic, even when two uses share the same resident image page.
-function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
+function encodeSamplers(items,owner,available,mipEdges,mirrorList,adaptiveAnisotropy) {
   const rows=[],states=new Set();
   for(const [draw,{material:m}] of items.entries()){
     const adaptive=owner && detailMaterial3D(m,owner,mirrorList);
@@ -282,6 +282,9 @@ function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
       if(!map)continue;
       let code=samplerCode(map);
       if(code===undefined)reject('unsupported texture sampler');
+      // Mark only a valid anisotropic state. An unsupported strict request
+      // must still fail, and the independent mip floor has its own bits.
+      if(adaptiveAnisotropy && code&0x780)code |= 0x2000;
       if(adaptive && detailTexture3D(map)){
         const edge=mipEdges.get(map.source);
         if(edge)code |= detailMip3D(owner,edge,edge,2)<<11;
@@ -289,7 +292,7 @@ function encodeSamplers(items,owner,available,mipEdges,mirrorList) {
       if(code){rows.push([draw,semantic,code]);states.add(code);}
       if(owner && (rows.length>1024 || states.size>64 || 8+12*rows.length>available)) {
         // Drop only the optional floors. Recheck the entire authored lane at its original limits.
-        return encodeSamplers(items);
+        return encodeSamplers(items,undefined,undefined,undefined,undefined,adaptiveAnisotropy);
       }
       if(rows.length>1024||states.size>64)reject('native texture sampler budget exceeded');
     }
@@ -338,7 +341,7 @@ function mergeStreamDefinitions(visible, base) {
   return retained ?? new Map();
 }
 
-export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false } = {}) {
+export function createWorldProjectEncoder({ portableSkin = false, allowStreaming = true, advancedStream = false, allowTransparent = false, customRegistry, allowReflection = false, allowInstancing = false, composable = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false,hookRegistry, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false,composableLargeInstances = false,composableHdrInstances = false, composableSceneScale = false,segmentedGeometry=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLayeredHud=false,composableSrgbHud=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false } = {}) {
   if(typeof composableLinearFog!=='boolean'||(composableLinearFog&&!(composable&&composableLighting)))reject('linear fog requires composable lighting');
   if(typeof composableSkyCube!=='boolean'||(composableSkyCube&&!(composable&&composableIbl)))reject('sky cube requires composable IBL');
   if(typeof composableThinTransmission!=='boolean'||(composableThinTransmission&&!composable))reject('thin transmission requires an explicit composable frame');
@@ -648,7 +651,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         for(const lane of Object.values(blocks))if(lane)reserved+=8+lane.byteLength;
         available=Math.min(WORLD_FX_MAX_BYTES,limit-recoverySize+lightingBytes)-reserved;
       }
-      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges,reflected?.mirrorList) : undefined;
+      const samplers=composableSamplers || owner ? encodeSamplers(items,owner,available,timing?.mipEdges,reflected?.mirrorList,adaptiveAnisotropy) : undefined;
       if(materialLane||reflected?.block||postLane||samplers||hookDraws||tiledLane||depthPostLane||sceneScaleLane||
           iblLane||shadowLane||uvTransformLane||billboardLane||linearFogLane||skyLane||waterLane||thinLane) {
         recoveryAux=encodeWorldFx({...blocks,samplers});

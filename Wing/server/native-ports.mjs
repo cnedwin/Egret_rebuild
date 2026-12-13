@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Per-session Wing bindings. Game methods are lexically scoped in the compiled
 // entry. No global object, prototype or native network service is modified.
+import { nativeStems } from './native-stems.mjs';
 import { createNativeAudio } from '@egret/native-audio';
 import { copyImageData2DPixels } from '@egret/engine';
-import { createSurface } from './native-surface.mjs';
+import { createSurface, canvasObservers } from './native-surface.mjs';
 
 const unavailable = message => Object.assign(new Error(message), { name: 'NotSupportedError' });
 
@@ -150,21 +151,26 @@ function playback(host, pathFor, ranges) {
       clips.add(sound);
       return sound;
     };
+    const stems = nativeStems(host, mixer, descriptors.decode.value);
     // A host that cannot suspend individual buses keeps its transport on
     // lifecycle events. Pause only the current music voice for game menus.
     if (!player.limitations.gamePause) {
-      descriptors.suspend.value = () => mixer.music?.pause();
-      descriptors.resume.value = () => mixer.music?.resume();
+      descriptors.suspend.value = () => {
+        stems.mute(true);
+        mixer.music?.pause();
+      };
+      descriptors.resume.value = () => {
+        stems.mute(false);
+        mixer.music?.resume();
+      };
     }
     return {
       mixer: Object.freeze(Object.defineProperties({}, descriptors)),
-      context: {
-        get state() {
-          return mixer.state;
-        }
-      },
+      context: stems.context,
+      createInput: stems.createInput,
       dispose() {
         disposed = true;
+        stems.dispose();
         for (const clip of clips) clip.release();
         clips.clear();
       }
@@ -372,7 +378,8 @@ export async function createWingPorts(
     { once: true }
   );
   const location = new PackagedURL('/game.mjs');
-  const createCanvas = (w, h) => createSurface(host.raster, w, h, copyImageData2DPixels);
+  const canvases = canvasObservers(hostPorts.canvas, signal);
+  const createCanvas = (w, h) => canvases.track(createSurface(host.raster, w, h, copyImageData2DPixels));
   const links = new Set();
   const document = {
     ...events(),
@@ -447,6 +454,37 @@ export async function createWingPorts(
     Audio,
     Image,
     ImageData,
+    // The native player exposes a fixed design rectangle and touch input.
+    // Rotating its physical display does not change this logical viewport.
+    matchMedia(query) {
+      const media = String(query);
+      const matches = media
+        .toLowerCase()
+        .split(',')
+        .some(group =>
+          group.split(/\s+and\s+/).every(part => {
+            const rule = part.replace(/\s+/g, '');
+            if (/^\((any-)?(pointer:coarse|hover:none)\)$/.test(rule)) return true;
+            if (rule === '(orientation:landscape)') return width > height;
+            if (rule === '(orientation:portrait)') return width <= height;
+            if (rule === 'screen' || rule === 'all') return true;
+            const size = /^\((min|max)-(width|height):(\d+(?:\.\d+)?)px\)$/.exec(rule);
+            if (!size) return false;
+            const extent = size[2] === 'width' ? width : height;
+            return size[1] === 'min' ? extent >= +size[3] : extent <= +size[3];
+          })
+        );
+      const listener = events();
+      return {
+        ...listener,
+        media,
+        matches,
+        addListener: fn => listener.addEventListener('change', fn),
+        removeListener: fn => listener.removeEventListener('change', fn)
+      };
+    },
+    HTMLCanvasElement: canvases.HTMLCanvasElement,
+    ResizeObserver: canvases.ResizeObserver,
     createImageBitmap,
     fetch,
     requestAnimationFrame,
@@ -469,6 +507,7 @@ export async function createWingPorts(
   const emit = (type, detail = {}) => {
     if (signal.aborted) return;
     if (type === 'tick') {
+      canvases.flush();
       const now = performance.now();
       for (const [id, callback] of [...frames]) if (frames.delete(id)) callback(now);
       for (const [id, timer] of [...intervals])

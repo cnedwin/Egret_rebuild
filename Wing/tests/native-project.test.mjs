@@ -6,9 +6,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { nativeStems } from '../server/native-stems.mjs';
 import { prepareEffects } from '../server/native-effects.mjs';
 import { nativeProject } from '../server/native-project.mjs';
-import { createSurface } from '../server/native-surface.mjs';
+import { createSurface, canvasObservers } from '../server/native-surface.mjs';
 import { projectBoot, projectSlots, slotStageUrl } from '../server/play-preview.mjs';
 import { OFFICIAL_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
 
@@ -111,7 +112,7 @@ test('module URLs, edits, UTF-8 table boundaries, native tuning and immutable pa
   assert.equal(boot.tuning.hp, 25);
   assert.match(boot.slots.icon, /^assets\/[0-9a-f]{64}\.png$/);
   assert.equal(entries[boot.slots.icon].toString(), 'picture');
-  assert.equal(manifest.assets.length, parts.length + 2);
+  assert.deepEqual(manifest.assets, [...parts, boot.slots.icon, 'assets/lamp.webp', 'wing-effects.wav'].sort());
   assert.equal(manifest.orientation, 'portrait');
   const code = entries['game.mjs'].toString();
   assert.match(code, /authored-entry/);
@@ -219,6 +220,70 @@ test('the native mixer admits exact generated cues from the packaged bank and re
       [bank.ranges[0], bank.ranges.at(-1)]
     );
     await assert.rejects(player.mixer.decode(wave({ ...recipe, from: 335 })), /AUDIO_DECODE_FAILED/);
+    const pending = new Set();
+    let time = 2;
+    const stems = nativeStems(
+      {
+        signal: lifetime.signal,
+        audio: {
+          onTick(fn) {
+            pending.add(fn);
+            return () => pending.delete(fn);
+          }
+        }
+      },
+      player.mixer,
+      bytes => player.mixer.decode(bytes),
+      () => time
+    );
+    try {
+      const bus = player.mixer.buses[0].name;
+      const score = await stems.context.decodeAudioData(await player.readBytes(bank.path));
+      const line = stems.createInput(bus, { volume: 0 });
+      const first = stems.context.createBufferSource();
+      const second = stems.context.createBufferSource();
+      for (const source of [first, second]) {
+        source.buffer = score;
+        source.loop = true;
+        source.connect(line.input);
+        source.start(stems.context.currentTime + 0.035);
+      }
+      assert.equal(pending.size, 1);
+      for (const tick of pending) tick();
+      assert.equal(plays.length, 2);
+      time += 0.04;
+      for (const tick of pending) tick();
+      assert.equal(pending.size, 0);
+      assert.deepEqual(
+        plays.slice(2).map(p => [p.spec.loop, p.spec.gain]),
+        [
+          [true, 0],
+          [true, 0]
+        ]
+      );
+      line.setVolume(0.6, { timeConstant: 0.05 });
+      stems.mute(true);
+      stems.mute(false);
+      const unsupported = stems.context.createBufferSource();
+      unsupported.buffer = score;
+      unsupported.connect(line.input);
+      unsupported.playbackRate.value = 1.25;
+      assert.throws(() => unsupported.start(), /sample rate/);
+      assert.throws(() => first.start(), /live input/);
+      const cancelled = stems.context.createBufferSource();
+      cancelled.buffer = score;
+      cancelled.connect(line.input);
+      cancelled.start(4);
+      line.dispose();
+      assert.equal(pending.size, 0);
+      first.stop();
+      first.disconnect();
+      assert.throws(() => line.setVolume(0.2), /disposed/);
+      score.release();
+    } finally {
+      stems.dispose();
+    }
+    assert.throws(() => stems.createInput('music'), /closed/);
   } finally {
     lifetime.abort();
     player.dispose();
@@ -259,4 +324,43 @@ test('translated lanterns, panoramic transparency masks and filtered title marks
   ctx.stroke();
   assert.equal(ctx.getImageData(3, 2, 1, 1).data[3], 255);
   assert.equal(ctx.getImageData(3, 7, 1, 1).data[3], 255);
+});
+
+test('native canvas observers follow only the owning surface, coalesce resizes and disconnect', () => {
+  const lifetime = new AbortController();
+  const screen = { clientWidth: 320, clientHeight: 180 };
+  const ports = canvasObservers(screen, lifetime.signal);
+  const scratch = ports.track(createSurface(undefined, 2, 4));
+  assert.ok(screen instanceof ports.HTMLCanvasElement);
+  assert.ok(scratch instanceof ports.HTMLCanvasElement);
+  assert.ok(!({ ...screen } instanceof ports.HTMLCanvasElement));
+  const sizes = [];
+  const observer = new ports.ResizeObserver((entries, self) => {
+    assert.equal(self, observer);
+    sizes.push(entries.map(({ contentRect: rect }) => [rect.width, rect.height]));
+  });
+  assert.throws(() => observer.observe({}), TypeError);
+  observer.observe(screen);
+  observer.observe(scratch);
+  ports.flush();
+  ports.flush();
+  scratch.width = 3;
+  scratch.width = 4;
+  ports.flush();
+  observer.unobserve(screen);
+  screen.clientHeight++;
+  ports.flush();
+  observer.disconnect();
+  scratch.width = 1;
+  ports.flush();
+  observer.observe(screen);
+  lifetime.abort();
+  ports.flush();
+  assert.deepEqual(sizes, [
+    [
+      [320, 180],
+      [2, 4]
+    ],
+    [[4, 4]]
+  ]);
 });

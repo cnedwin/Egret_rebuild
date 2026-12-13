@@ -127,7 +127,7 @@ function storeBoot(boot, entries) {
 }
 
 const portNames =
-  'window, globalThis, document, navigator, localStorage, location, CustomEvent, URL, URLSearchParams, Audio, Image, ImageData, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
+  'window, globalThis, document, navigator, localStorage, location, CustomEvent, URL, URLSearchParams, Audio, Image, ImageData, HTMLCanvasElement, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
 
 // Each open creates a fresh lexical scope. Nothing is installed on the JS VM's
 // global object and all imported game modules share this one Wing controller.
@@ -161,6 +161,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     'wing-profile.mjs',
     'wing-session.mjs',
     'wing-assets.mjs',
+    'wing-glyphs.mjs',
+    'wing-particles.mjs',
+    'player-text-assets.mjs',
     'wing-world.mjs',
     'wing-vector.mjs',
     'wing-textures.mjs',
@@ -230,6 +233,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     ].join('\n')
   );
   entries['wing-ports.mjs'] = fs.readFileSync(new URL('./native-ports.mjs', import.meta.url));
+  entries['native-stems.mjs'] = fs.readFileSync(new URL('./native-stems.mjs', import.meta.url));
   entries['native-surface.mjs'] = fs.readFileSync(new URL('./native-surface.mjs', import.meta.url));
   const inventory = Object.keys(entries)
     .sort()

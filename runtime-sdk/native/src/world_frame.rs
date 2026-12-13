@@ -158,10 +158,20 @@ fn parse_surface_maps(bytes:&[u8],draws:usize)->Option<Vec<SurfaceMaps>> {
 // E3DB SMP1 changes sampling, never image orientation or page ownership.
 // Bits 0..10 retain wrap S/T, mag/min filter, no mip and anisotropy minus one.
 // Bits 11..12 allow a minimum LOD of 1 or 2 only for ordinary trilinear sampling.
+// Bit 13 permits a device-limited anisotropic request. It cannot change
+// other sampling modes or turn an invalid authored state into a valid one.
+pub(crate) const ADAPTIVE_ANISOTROPY: u32 = 0x2000;
 fn valid_sampler_code(code:u32)->bool {
-    let min_lod=code>>11;
-    code!=0 && min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
+    let min_lod=(code & !ADAPTIVE_ANISOTROPY)>>11;
+    code!=0 && (code&ADAPTIVE_ANISOTROPY==0 || code&0x780!=0) &&
+        min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
         (code&0x780==0 || code&0x70==0) && (min_lod==0 || code&0x7f0==0)
+}
+#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+pub(crate) fn sampler_anisotropy(code: u32, maximum: f32) -> Option<f32> {
+    let requested = ((code >> 7) & 15) as f32 + 1.;
+    if requested <= maximum { return Some(requested); }
+    (code & ADAPTIVE_ANISOTROPY != 0).then_some(maximum)
 }
 fn parse_sampler_rows(bytes:&[u8],draws:usize)->Option<Vec<[u32;5]>> {
     if bytes.len()<8 || bytes.get(..4)?!=b"SMP1" {return None;}
@@ -1692,6 +1702,22 @@ pub(crate) mod tests {
                             (smp+28,3),(smp+32,3)] {
             let mut bad=packet.clone();set(&mut bad,at,value);
             assert!(WorldFrame::parse(&bad).is_none(),"bad sampler field {at} {value}");
+        }
+    }
+
+    #[test]
+    fn wing_anisotropy_uses_the_context_limit_without_relaxing_strict_rows() {
+        let strict = (8 - 1) << 7 | 5;
+        let wing = strict | ADAPTIVE_ANISOTROPY;
+        let (packet, _) = composable_sampler_fixture(strict, wing);
+        let frame = WorldFrame::parse(&packet).expect("strict and Wing samplers on shared pages");
+        assert_eq!(frame.draws[1].sampler_codes[4], wing);
+        for (limit, expected) in [(1., 1.), (4., 4.), (8., 8.), (16., 8.)] {
+            assert_eq!(sampler_anisotropy(wing, limit), Some(expected));
+            assert_eq!(sampler_anisotropy(strict, limit), (limit >= 8.).then_some(8.));
+        }
+        for invalid in [ADAPTIVE_ANISOTROPY, wing | 16, wing | 32, wing | 64, wing | 0x800, wing | 0x4000] {
+            assert!(!valid_sampler_code(invalid));
         }
     }
 

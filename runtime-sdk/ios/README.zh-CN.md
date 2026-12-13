@@ -269,6 +269,8 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG、JPEG 和静态 WebP 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
 
+部分编码器将 4:4:4 基线 JPEG 的每个分量存为垂直排列的两个块。若 ImageIO 已解码像素却报告文件意外结束，解码器会先验证支持的单扫描布局、每个编码块和末尾填充，再接受这张图。扫描数据被截断时，即使保留了结束标记也会拒绝。
+
 `host.images.page(slot, image)` 生成可交给 `currentPages()` 的图页，显示对象使用该页的 `source` 建立纹理绑定。`host.images.updateRegion(page, x, y, patchImage)` 生成相同槽位和尺寸的新页。如需改变尺寸，使用 `page(slot, anotherImage)`。为新图像绑定纹理租约，并在 `currentPages()` 返回的新数组中发布新页。局部更新会创建新的不可变 CPU 图像，上传修改后的整页。在独立 2D 场景中，同槽替换期间新旧纹理同时计入 Metal 的 64 MiB 图集预算。上传被拒绝时，该槽的原纹理仍然有效。再次请求同一帧号会复用先前的捕获。重建渲染器时，宿主根据当前页描述从 CPU 图像重新上传。
 
 [七个场景的测试游戏](examples/advanced-2d/board.mjs) 通过引擎正常的显示对象使用这些接口。在 Mac 上运行 `node runtime-sdk/ios/examples/advanced-2d/prepare.mjs <新的工程目录>`，再按上文开发签名 IPA 命令打包。点击舞台切换场景，当前场景会自动存档。用 `node runtime-sdk/ios/examples/advanced-2d/check-screen.mjs <场景名> <系统截图.png>` 核对画面参考色。场景名依次是 `atlas`、`mesh`、`material`、`effects`、`png`、`patch` 和 `jpeg`。[真机验证记录](../../verification/devices/ios-advanced-2d-device.json)

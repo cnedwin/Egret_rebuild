@@ -70,7 +70,7 @@ class PreviewKitTest(unittest.TestCase):
                             self.assertIn(guide + name, members)
                     self.assertIn("runtime-sdk/examples/preview-game/project.json", members)
                     for file in ("shared-game.mjs", "shared-game.d.ts", "shared-game-capabilities.mjs",
-                                 "wing-session.mjs", "wing-world.mjs", "wing-vector.mjs", "wing-assets.mjs", "wing-profile.mjs", "wing-palette.mjs", "wing-textures.mjs",
+                                 "wing-session.mjs", "wing-world.mjs", "wing-vector.mjs", "wing-assets.mjs", "wing-profile.mjs", "wing-palette.mjs", "wing-textures.mjs", "wing-glyphs.mjs", "wing-particles.mjs",
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
                                  "portable-engine-project.mjs","portable-viewport.mjs","world-etc2-packet.mjs","world-etc2-resource.mjs", "world-texture-residency.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)

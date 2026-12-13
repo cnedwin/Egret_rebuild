@@ -12,8 +12,10 @@ import {
   createStandardMaterial3D
 } from '@egret/engine/world3d';
 import { createIosScene } from '../ios/scene.mjs';
+import { createHarmonySession } from '../harmonyos/session.mjs';
 import { createAndroidPortableProject } from './portable-android.mjs';
 import { createPortableWorld3D } from './portable-world3d.mjs';
+import { wingWorldOptions } from './wing-profile.mjs';
 
 function samplers(packet) {
   const view = new DataView(packet),
@@ -37,7 +39,7 @@ function samplers(packet) {
   return [];
 }
 
-async function start(t, platform, { adaptive = true, custom = false, override } = {}) {
+async function start(t, platform, { adaptive = true, custom = false, override, wing = false, version = 1 } = {}) {
   const width = 144,
     height = 96;
   const scene = new Scene3D(),
@@ -58,13 +60,14 @@ async function start(t, platform, { adaptive = true, custom = false, override } 
     return mesh;
   };
   const mesh = add();
-  const world = createPortableWorld3D(() => ({ scene, camera }), {
-    residentGeometry: true,
-    streamGeometry: true,
-    composableWorld3D: true,
-    composableSamplers: custom
-  });
   async function openGame(host) {
+    const world = createPortableWorld3D(() => ({ scene, camera }), {
+      residentGeometry: true,
+      streamGeometry: true,
+      composableWorld3D: true,
+      composableSamplers: custom,
+      ...(wing && { adaptiveAnisotropy: wingWorldOptions(host.worldAdaptiveAnisotropy).adaptiveAnisotropy })
+    });
     const engine = await createEngine({ host });
     return {
       width,
@@ -90,7 +93,7 @@ async function start(t, platform, { adaptive = true, custom = false, override } 
     worldInstancingVersion: () => 1,
     worldMixedMaterialsVersion: () => 1,
     worldComposableVersion: () => 20,
-    ...(adaptive ? { worldAdaptiveSamplerVersion: () => 1 } : {}),
+    ...(adaptive ? { worldAdaptiveSamplerVersion: () => version } : {}),
     now: () => time,
     pageBinaryVersion: () => 1,
     pageBinary: upload,
@@ -132,6 +135,47 @@ async function start(t, platform, { adaptive = true, custom = false, override } 
     recover: () => session.recoverWorldFrame(1, frame - 1)
   };
 }
+
+test('Only a negotiated GLES Wing player marks legal anisotropy and retains the marker on recovery', async t => {
+  for (const [platform, version, wing, adapts] of [
+    ['Android', 2, true, true],
+    ['Android', 2, false, false],
+    ['Android', 1, true, false],
+    ['Android', 0, true, false],
+    ['iOS', 1, true, false]
+  ]) {
+    const f = await start(t, platform, { custom: true, wing, version });
+    f.map.anisotropy = 8;
+    const expected = [[0, 0, (7 << 7) | (adapts ? 0x2000 : 0)]];
+    assert.deepEqual(samplers(f.advance()), expected);
+    assert.equal(f.map.anisotropy, 8);
+    f.map.anisotropy = 1;
+    assert.deepEqual(samplers(f.recover()), expected);
+    assert.deepEqual(samplers(f.advance()), []);
+    f.map.anisotropy = 8;
+    f.map.magFilter = 'nearest';
+    assert.throws(() => f.advance(), /sampler/i);
+  }
+});
+
+test('HarmonyOS negotiates Wing anisotropy independently of ordinary sampler support', async t => {
+  for (const [samplers, adaptive] of [[false, true], [true, false], [true, true]]) {
+    let negotiated;
+    const session = createHarmonySession(async host => {
+      negotiated = host.worldAdaptiveAnisotropy;
+      return { width: 1, height: 1, pages: [], capture() {}, close() {} };
+    }, {}, undefined, {
+      mixedWorld3D: true,
+      instancedWorld3D: true,
+      composableWorld3D: true,
+      composableSamplers: samplers,
+      adaptiveAnisotropy: adaptive
+    });
+    t.after(() => session.close());
+    await session.ready;
+    assert.equal(negotiated, samplers && adaptive ? true : undefined);
+  }
+});
 
 for (const platform of ['Android', 'iOS']) {
   test(
@@ -199,7 +243,7 @@ for (const platform of ['Android', 'iOS']) {
     for (const [custom, adaptive, codes] of [
       [false, true, [1, 0x801]],
       [true, false, [0x800]],
-      [true, true, [0x840, 0x1080, 0x1800]]
+      [true, true, [0x840, 0x1080, 0x1800, 0x2085]]
     ]) {
       const altered = await start(t, platform, { custom, adaptive, override });
       for (const code of codes) {

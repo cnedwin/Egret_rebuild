@@ -412,3 +412,70 @@ export function createSurface(raster, width = 300, height = 150, copyImageData2D
   };
   return canvas;
 }
+
+// Native input and scratch canvases have one owner. Report their actual
+// logical extents on the game clock, including the first observation.
+export function canvasObservers(screen, signal) {
+  const surfaces = new WeakSet();
+  const observers = new Set();
+  class HTMLCanvasElement {
+    constructor() {
+      throw new TypeError('Use document.createElement("canvas")');
+    }
+    static [Symbol.hasInstance](target) {
+      return target === screen || surfaces.has(target);
+    }
+  }
+  class ResizeObserver {
+    #targets = new Map();
+    #notify;
+    constructor(notify) {
+      if (typeof notify !== 'function') throw new TypeError('ResizeObserver needs a callback');
+      this.#notify = notify;
+    }
+    observe(target) {
+      signal.throwIfAborted();
+      if (!(target instanceof HTMLCanvasElement)) throw new TypeError('Expected a Wing canvas');
+      if (!this.#targets.has(target)) this.#targets.set(target, null);
+      observers.add(this);
+    }
+    unobserve(target) {
+      this.#targets.delete(target);
+      if (!this.#targets.size) observers.delete(this);
+    }
+    disconnect() {
+      this.#targets.clear();
+      observers.delete(this);
+    }
+    flush() {
+      const entries = [];
+      for (const [target, previous] of this.#targets) {
+        const width = target.clientWidth ?? target.width;
+        const height = target.clientHeight ?? target.height;
+        if (previous?.width === width && previous?.height === height) continue;
+        this.#targets.set(target, { width, height });
+        const contentRect = { width, height, top: 0, left: 0, x: 0, y: 0, right: width, bottom: height };
+        entries.push({ target, contentRect });
+      }
+      if (entries.length) this.#notify(entries, this);
+    }
+  }
+  signal.addEventListener(
+    'abort',
+    () => {
+      for (const observer of observers) observer.disconnect();
+    },
+    { once: true }
+  );
+  return {
+    HTMLCanvasElement,
+    ResizeObserver,
+    track(surface) {
+      surfaces.add(surface);
+      return surface;
+    },
+    flush() {
+      if (observers.size) for (const observer of [...observers]) observer.flush();
+    }
+  };
+}

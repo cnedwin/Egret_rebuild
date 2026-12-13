@@ -3,6 +3,7 @@ import {
   createAssetRef, createAssetType, createImageData2D, createTexture, isTexture, copyImageData2DPixels
 } from '@egret/engine';
 import { Texture3D, loadGltf3D } from '@egret/engine/world3d';
+import {decodeBytes} from './player-text-assets.mjs';
 
 const MiB = 1024 * 1024;
 const valid = name => typeof name === 'string' && name.length > 0 && name.length <= 1024 &&
@@ -78,6 +79,24 @@ export function wingAssets(services, paths, spatial) {
     return path;
   }
   function file(url) { return index.get(key(url)); }
+  // Small authored sprites (e.g. emitter chips) may be inline. Only the
+  // packaged player decoder accepts them, under the small-asset byte limit.
+  const maxInline = 256 * 1024;
+  function imageKey(url) {
+    if (typeof url !== 'string' || !url.startsWith('data:')) return key(url);
+    const prefix = /^data:image\/(?:png|jpeg);base64,/i.exec(url)?.[0];
+    const length = url.length - (prefix?.length ?? 0);
+    if (!prefix || !length || length % 4 || length > Math.ceil(maxInline / 3) * 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(url.slice(prefix.length))) {
+      throw TypeError('Invalid or oversized inline Wing image');
+    }
+    return url;
+  }
+  function imageBytes(id, lifetime) {
+    if (!id.startsWith('data:')) return read(file(id), lifetime, 16 * MiB);
+    if (lifetime.aborted) throw lifetime.reason;
+    return decodeBytes(id.slice(id.indexOf(',') + 1), maxInline);
+  }
   async function read(path, lifetime, limit) {
     const chunks = [];
     let length = 0;
@@ -105,7 +124,7 @@ export function wingAssets(services, paths, spatial) {
   engine.assets.register(type, {
     async load(ref, context) {
       const image = pending.get(ref.id) ?? await images.decode(
-        await read(file(ref.id), context.signal, 16 * MiB), context.signal);
+        await imageBytes(ref.id, context.signal), context.signal);
       if (context.signal.aborted) throw context.signal.reason;
       const bytes = image.width * image.height * 4;
       if (image.width > 4096 || image.height > 4096 || bytes > 16 * MiB || bytes + resident > 48 * MiB)
@@ -133,21 +152,25 @@ export function wingAssets(services, paths, spatial) {
       texture.dispose();
     }
   });
-  async function lease(id) {
-    const asset = await engine.assets.acquire(createAssetRef(type, id), {signal: scope.signal});
-    if (scope.signal.aborted) {
+  async function lease(id, owner = scope) {
+    if (scope.signal.aborted) throw scope.signal.reason;
+    const asset = await engine.assets.acquire(createAssetRef(type, id), {signal: owner.signal});
+    try {
+      if (scope.signal.aborted) throw scope.signal.reason;
+      if (owner.signal.aborted) throw owner.signal.reason;
+      return owner.use(asset);
+    } catch (error) {
       asset.release();
-      throw scope.signal.reason;
+      throw error;
     }
-    return scope.use(asset);
   }
-  async function textureFromPixels(width, height, pixels) {
+  async function textureFromPixels(width, height, pixels, owner = scope) {
     const id = 'pixels:' + (++serial);
     const image = createImageData2D({width, height,
       pixels: pixels instanceof Uint8ClampedArray ? new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength) : pixels
     });
     pending.set(id, image);
-    try { return await lease(id); }
+    try { return await lease(id, owner); }
     finally { pending.delete(id); }
   }
   async function textureFromCanvas(source) {
@@ -172,7 +195,7 @@ export function wingAssets(services, paths, spatial) {
     return {width, height, data};
   }
   async function loadTexture3D(url, {signal: lifetime = signal, flipY = true, ...options} = {}) {
-    const bytes = await read(file(url), lifetime, 16 * MiB);
+    const bytes = await imageBytes(imageKey(url), lifetime);
     const source = await decode(bytes, lifetime, flipY);
     if (lifetime.aborted) throw lifetime.reason;
     signal.throwIfAborted();
@@ -193,7 +216,7 @@ export function wingAssets(services, paths, spatial) {
     return model;
   }
   return {
-    async loadTexture(url) { return lease(key(url)); },
+    async loadTexture(url) { return lease(imageKey(url)); },
     textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D
   };
 }

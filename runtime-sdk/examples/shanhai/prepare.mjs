@@ -142,7 +142,8 @@ async function stage(files, output) {
     }
     put(name,input);
   }
-  for (const file of ['wing-session.mjs','wing-assets.mjs','wing-world.mjs','wing-profile.mjs','wing-palette.mjs','wing-vector.mjs','wing-textures.mjs'])
+  for (const file of ['wing-session.mjs','wing-assets.mjs','wing-world.mjs','wing-profile.mjs','wing-palette.mjs','wing-vector.mjs','wing-textures.mjs',
+    'wing-glyphs.mjs','wing-particles.mjs','player-text-assets.mjs'])
     put(file,readFileSync(path.join(sdk,file)));
 
   put('native-materials.mjs',nativeMaterials(files));

@@ -140,6 +140,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldMixedMaterialsVersion",
                     Number(egret_renderer_world_mixed_materials_version())), "publish mixed-material capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSegmentedGeometryVersion",Number(egret_renderer_world_segmented_geometry_version())),"publish segmented geometry capability");
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldAdaptiveSamplerVersion",
+                    Number(egret_renderer_world_adaptive_sampler_version())), "publish sampler adaptation capability");
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyWorldComposableVersion",
                     Number(egret_renderer_world_composable_version())), "publish composable capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldComposableGlslHooksVersion",

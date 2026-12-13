@@ -45,7 +45,7 @@ uint32_t egret_renderer_world_composable_version(void);
 uint32_t egret_renderer_world_program_prewarm_version(void);
 int32_t egret_renderer_prepare_world_programs(EgretRenderer *renderer,const uint8_t *catalog,size_t length);
 uint32_t egret_renderer_world_program_count(const EgretRenderer *renderer);
-/* SMP1 minimum LOD in bits 11..12 for trilinear samplers. */
+/* SMP1 v1 admits a minimum LOD in bits 11..12. v2 also admits Wing device-fit anisotropy in bit 13. */
 uint32_t egret_renderer_world_adaptive_sampler_version(void);
 /* Independent E3G2 admission and live transaction payload counters. */
 uint32_t egret_renderer_world_segmented_geometry_version(void);

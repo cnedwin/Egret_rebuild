@@ -60,7 +60,7 @@ function fixture(mode,start,extras={}) {
     }
   };
   const project = {...design,mode,start,assets:{'assets/a.png':'assets/packed.png'},...extras};
-  return {host,reads,open:()=>openWingGame(host,project,{clock:()=>now}),elapse:delta=>{now+=delta;}};
+  return {host,reads,abort:()=>controller.abort(),open:()=>openWingGame(host,project,{clock:()=>now}),elapse:delta=>{now+=delta;}};
 }
 
 function encode(game,tick) {
@@ -68,6 +68,46 @@ function encode(game,tick) {
   const pages = new Map(game.currentPages().map(({source,slot})=>[source,slot]));
   return encodeProjectFrame(frame,tick,pages);
 }
+
+test('native glyph counters share an outlined atlas, respect scope cleanup and reject invalid pages',async()=>{
+  const {open,host} = fixture('2d',async({play,egret:{createBitmapText}})=>{
+    await play({...design,async setup(game) {
+      const counter = {characters:'0123456789−', fontSize:56, italic:true, strokeWidth:4, strokeColor:0x142020};
+      for (const invalid of [{characters:'00'},{characters:'\n'},{characters:'a'.repeat(129)},
+        {characters:'\ud800'},{fontSize:129},{strokeWidth:17},{fontFamilies:[]}])
+        await assert.rejects(game.browser.createGlyphFont({...counter,...invalid}),/BROWSER_GAME_OPTIONS_INVALID/);
+      const atlas = await game.browser.createGlyphFont(counter);
+      assert.equal(atlas.pages.length,1);
+      const label = createBitmapText({font:atlas.font,pages:atlas.pages,letterSpacing:-8});
+      label.text='−24';
+      assert.ok(label.width>60);
+      label.dispose();
+      atlas.dispose();
+      atlas.dispose();
+      const owner=game.browser.engine.createScope();
+      const scoped=await game.browser.createGlyphFont({...counter,scope:owner});
+      assert.ok(scoped.pages[0].value);
+      owner.dispose();
+      assert.throws(()=>scoped.pages[0].value,/ASSET_LEASE_RELEASED/);
+      scoped.dispose();
+      await assert.rejects(game.browser.createGlyphFont({...counter,scope:owner}),/BROWSER_GAME_OPTIONS_INVALID/);
+    }});
+  });
+  const draw = host.raster.drawText;
+  let paints=0;
+  host.raster.drawText=(w,h,runs)=>{
+    paints++;
+    assert.equal(runs.map(r=>r.text).join(''),'0123456789−');
+    assert.equal(runs[0].strokeWidth,4);
+    assert.equal(runs[0].strokeColor,'#142020');
+    assert.equal(runs[0].color,'#ffffff');
+    assert.ok(runs.every(r=>r.x>=0&&r.x<w&&r.y>=0&&r.y<h));
+    return draw(w,h,runs);
+  };
+  const game=await open();
+  try { assert.equal(paints,2); }
+  finally { await game.close(); }
+});
 
 test('Wing Play drives the original tap, gesture surface, scaled engine clock, assets and storage',async()=>{
   let active,marker,taps=0;
@@ -200,6 +240,18 @@ test('Wing Play3D renders the game scene and restores borrowed resources after s
   let scene,mesh,material,geometry;
   const {open} = fixture('3d',({play3d,egret})=>play3d({...design,setup(game){
     scene = game.scene;
+    const renderer = game.app.renderer;
+    assert.equal(renderer.canvas,game.canvas);
+    assert.ok('clientWidth' in renderer.canvas);
+    assert.equal(renderer.canvas.clientWidth,design.width);
+    assert.equal(renderer.canvas.clientHeight,design.height);
+    const resize = renderer.resizeToDisplaySize;
+    // A game may wrap the renderer's public resize function while sampling
+    // its quality budget. The native player owns the actual drawable.
+    renderer.resizeToDisplaySize = ratio => resize.call(renderer,Math.min(1,ratio));
+    assert.equal(renderer.resizeToDisplaySize(2),false);
+    assert.equal(renderer.canvas.width,design.width);
+    assert.equal(renderer.canvas.height,design.height);
     game.box(1,1,1,0x44ddaa);
     geometry = egret.createGeometry3D({positions:[-1,0,0,1,0,0,0,1,0]});
     geometry.setMorphTargets([{name:'rise',position:Float32Array.of(0,0,0,0,0,0,0,1,0)}]);
@@ -228,4 +280,58 @@ test('Wing Play3D renders the game scene and restores borrowed resources after s
     geometry.dispose();material.dispose();
     await game.close();
   }
+});
+
+test('Wing reads bounded inline PNG and JPEG through the native decoder without resolving a path',async()=>{
+  const {open,reads} = fixture('2d',async({play})=>{
+    await play({...design,async setup(game){
+      const png = 'data:image/png;base64,AQID';
+      const a = await game.browser.loadTexture(png);
+      const b = await game.browser.loadTexture(png);
+      assert.equal(b.value,a.value);
+      await game.browser.loadTexture('data:image/jpeg;base64,AQID');
+      for (const bad of ['data:image/svg+xml;base64,AQID','data:image/png,bytes',
+        'data:image/png;base64,', 'data:image/png;base64,!!!=', 'data:image/jpeg;base64,' + 'A'.repeat(360000)]) {
+        await assert.rejects(game.browser.loadTexture(bad));
+      }
+    }});
+  });
+  const game = await open();
+  try { assert.deepEqual(reads,[]); }
+  finally { await game.close(); }
+});
+
+test('a rejected Wing scene setup reaches the native frame and a successful retry clears it',async()=>{
+  let active, interrupted = false;
+  const failure = new Error('failed to build stage');
+  const {open} = fixture('2d',async({play,hostPorts})=>{
+    active = await play({...design,async setup(game){
+      assert.equal(game.canvas,hostPorts.canvas);
+      if (interrupted) throw failure;
+      game.rect(24,24,8,8,0xffffff);
+    }});
+  });
+  const game = await open();
+  try {
+    assert.ok(encode(game,0).length>24);
+    interrupted = true;
+    await assert.rejects(active.restart(),error=>error===failure);
+    assert.throws(()=>game.capture(1),error=>error===failure);
+    interrupted = false;
+    await active.restart();
+    assert.ok(encode(game,2).length>24);
+  } finally { await game.close(); }
+});
+
+test('closing the native host retires pending Play text together with its atlas',async()=>{
+  let active;
+  const {open,abort} = fixture('2d',async({play})=>{active=await play(design);});
+  const game = await open();
+  try {
+    const label = active.text('End',{x:6,y:6,size:20});
+    const settled = label.ready.catch(error=>error.name);
+    abort();
+    assert.equal(label.isDisposed,true);
+    assert.equal(await settled,'AbortError');
+  } finally {await game.close();}
 });

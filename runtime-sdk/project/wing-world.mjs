@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
 import {createNativeWorldPageRegistry} from '@egret/native-world-pages';
-import {Attribute3D, Geometry3D, Mesh3D, VolumetricFog3D, Water3D} from '@egret/engine/world3d';
+import {Attribute3D, Geometry3D, Mesh3D, Trail3D, VolumetricFog3D, Water3D} from '@egret/engine/world3d';
 
 import {wingWorldOptions} from './wing-profile.mjs';
 import {createWingPalette} from './wing-palette.mjs';
 import {createWingTextures} from './wing-textures.mjs';
+import {createWingParticles} from './wing-particles.mjs';
 
 function postSettings(renderer) {
   const p = renderer.postProcess;
@@ -25,14 +26,15 @@ function postSettings(renderer) {
 // encoding. Game updates, restarts, retained geometry replay and failed frames
 // never observe a rewritten shader, shadow setting or animation source.
 function borrowed(callback) {
-  const changes = [];
+  const changes = [], cleanup = [];
   const set = (item,key,value) => {
     if (item[key] === value) return;
     changes.push([item,key,item[key]]);
     item[key] = value;
   };
-  try { return callback(set); }
+  try { return callback(set,cleanup); }
   finally {
+    for (const release of cleanup) release();
     for (let i = changes.length-1; i >= 0; i--) {
       const [item,key,value] = changes[i];
       item[key] = value;
@@ -44,27 +46,33 @@ function borrowed(callback) {
 // stable between frames, sharing authored buffers except for per-mesh morphs.
 function geometryAdapter(report) {
   const cache = new WeakMap(), colors = new WeakMap();
-  function colorAttribute(source) {
+  function colorAttribute(source,gain) {
     const attr = source.getAttribute('color');
     if (!attr) return;
     const old = colors.get(attr);
-    if (old?.version === attr.version) return old.result;
+    if (old?.version === attr.version && old.gain===gain) return old.result;
     let result = attr;
-    if (attr.data.some(n => n > 1 || n < 0)) {
+    if (gain>1 || attr.data.some(n => n > 1 || n < 0)) {
       report('normalized-vertex-color');
       const scale = attr.normalized && attr.data instanceof Uint8Array ? 255 :
         attr.normalized && attr.data instanceof Uint16Array ? 65535 : 1;
-      result = new Attribute3D(Float32Array.from(attr.data,n => Math.min(1,Math.max(0,n/scale))),attr.itemSize);
+      result = old && old.result!==attr && old.result.data.length===attr.data.length
+        ? old.result : new Attribute3D(new Float32Array(attr.data.length),attr.itemSize);
+      for (let i=0; i<attr.data.length; i++) {
+        const divisor=scale*(i%attr.itemSize===3 ? 1 : gain);
+        result.data[i]=Math.min(1,Math.max(0,attr.data[i]/divisor));
+      }
+      result.touch();
     }
-    colors.set(attr,{version:attr.version,result});
+    colors.set(attr,{version:attr.version,gain,result});
     return result;
   }
-  return mesh => {
+  return (mesh,gain=1) => {
     const source = mesh.geometry;
     if (source.topology !== 'triangles' || !source.vertexCount || source.isDisposed) return source;
     const targets = source.morphTargets;
     const missing = !source.getAttribute('normal');
-    const color = colorAttribute(source);
+    const color = colorAttribute(source,gain);
     if (source.index && !missing && !targets.length && color === source.getAttribute('color')) return source;
     const owner = targets.length ? mesh : source;
     let item = cache.get(owner);
@@ -108,27 +116,27 @@ function geometryAdapter(report) {
   };
 }
 
-function visitMaterials(scene, set, visit) {
+function visitMaterials(scene, visit) {
   scene.traverse(node=>{
     if (!(node instanceof Mesh3D)) return;
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      // Data maps are sampled without the base color transfer curve.
-      for (const key of ['normalMap','metallicRoughnessMap','occlusionMap']) {
-        if (material[key]) set(material[key],'colorSpace','linear');
-      }
-      visit?.(node,material);
+      visit(node,material);
     }
   });
 }
 
 /** A Play3D surface submits scene resources on the same player tick as the HUD. */
-export function wingWorld(services, width, height, report, hooks) {
+export function wingWorld(services, width, height, report, hooks, adaptiveAnisotropy) {
   const pages = createNativeWorldPageRegistry({signal:services.signal, lastSlot:95});
   let view, fitEye, quality = 'high';
   const palette = createWingPalette();
   const textures = createWingTextures(report);
+  const particles = createWingParticles(report);
   const geometry = geometryAdapter(report), hidden = new WeakMap(), shaderKeys = new Set();
   const renderer = {
+    // The player sizes the physical drawable. The game can measure and
+    // observe the same logical surface as Play, without reallocating it.
+    resizeToDisplaySize() { return false; },
     shadowsEnabled:true, exposure:1, toneMapping:'aces', postProcess:createPostProcessSettings3D(),
     renderReflectionPass(scene, camera, pass) {
       if (scene !== view?.scene) throw Error('Expected the active Wing world for reflection');
@@ -151,7 +159,7 @@ export function wingWorld(services, width, height, report, hooks) {
     },
     dispose() { pages.dispose(); fitEye = view = undefined; }
   };
-  function prepare({scene,sun,reflection},set) {
+  function prepare({scene,camera,sun,reflection},set) {
     scene.traverse(node => {
       if (node instanceof VolumetricFog3D && node.visible) {
         report('volume-as-distance-fog');
@@ -167,15 +175,45 @@ export function wingWorld(services, width, height, report, hooks) {
         set(node,'intensity',node.intensity*(1-Math.cos(node.angle))/2);
       }
       if (node instanceof Mesh3D) {
-        set(node,'geometry',geometry(node));
+        let gain=1;
+        if (node instanceof Trail3D && node.visible && node.beforeRender && !node.geometry.isDisposed) {
+          // Ribbons produce camera-facing vertices lazily. Build once before
+          // taking normals and colors, including on the first active frame.
+          camera.updateWorldMatrix();
+          node.beforeRender(camera);
+          set(node,'beforeRender',undefined);
+          gain=Math.max(1,...node.color,...node.endColor);
+          if (gain>1) {
+            report('trail-hdr-as-tint');
+            const tint=Float32Array.from(node.material.color,x=>Math.min(16,x*gain));
+            set(node.material,'color',tint);
+          }
+        }
+        set(node,'geometry',geometry(node,gain));
         palette(node,set);
       }
     });
-    visitMaterials(scene,set,(node,material) => {
+    visitMaterials(scene,(node,material) => {
       if (node instanceof VolumetricFog3D) return;
       if (Number.isFinite(material.roughness) && (material.roughness > 1 || material.roughness < 0)) {
         report('normalized-roughness');
         set(material,'roughness',Math.max(0,Math.min(1,material.roughness)));
+      }
+      if (material.shading==='unlit' && material.alphaMode==='opaque' && !material.map &&
+          !material.vertexColors && !material.shader && material.color.some(channel=>channel>1)) {
+        // Opaque base colors are normalized on the wire. Put the authored
+        // radiance in the HDR emission lane so bright accents still bloom.
+        report('unlit-hdr-as-emission');
+        set(material,'shading','standard');
+        set(material,'emissive',material.color);
+        set(material,'emissiveIntensity',1);
+        set(material,'color',new Float32Array(3));
+        set(material,'metallic',1);
+      }
+      if (material.polygonOffset) {
+        // Projected decals retain their geometric normal displacement.
+        report('geometric-depth-offset');
+        set(material,'polygonOffset',undefined);
       }
       if (material.flatShading) {
         // Wing procedural models supply independent face normals on triangle arrays.
@@ -227,17 +265,19 @@ export function wingWorld(services, width, height, report, hooks) {
     }
   }
   return {
-    attach: () => ({ready:Promise.resolve(app)}),
+    attach({canvas}) {
+      renderer.canvas = canvas;
+      return {ready:Promise.resolve(app)};
+    },
     worldPages() {
       return borrowed(set => {
-        visitMaterials(view.scene,set);
         textures.plan(view.scene,set);
         return pages.capture(view.scene);
       });
     },
     compose(current) {
       let snapshot;
-      const options = wingWorldOptions();
+      const options = wingWorldOptions(adaptiveAnisotropy);
       if (hooks) {
         options[hooks.flag] = hooks.declarations;
         for (const {shader} of hooks.declarations) shaderKeys.add(shader.key);
@@ -246,7 +286,8 @@ export function wingWorld(services, width, height, report, hooks) {
       return {...native,encode(...args){
         snapshot = current();
         try {
-          return borrowed(set => {
+          return borrowed((set,cleanup) => {
+            particles(snapshot.scene,snapshot.camera,set,cleanup);
             prepare(snapshot,set);
             textures.apply(set);
             return native.encode(...args);
