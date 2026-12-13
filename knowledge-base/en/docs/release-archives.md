@@ -6,7 +6,7 @@ Egret Engine 7.2.5 adjusts World3D detail to the work a device is doing. Existin
 
 The links below pin the editable starter, browser files and modular archives to 7.2.5. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/Wing/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
-Use these downloads once the [7.2.5 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5) is public. Check the release manifest for the exact source commit. The npm and GitHub Packages versions become available separately.
+The [7.2.5 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.5) was built from [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e). All 17 attachments were checked against their SHA-256 digests. The seven [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114332142) packages and the browser archive on [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114340098) are available.
 
 | Use case | Download |
 | --- | --- |
@@ -157,7 +157,7 @@ npm then fetches `@egret/contracts` and `@egret/runtime` from the same release. 
 
 ## Install the prebuilt browser scripts from npm
 
-The five modular packages provide feature-specific imports. Two additional npm packages distribute the prebuilt browser scripts from their corresponding GitHub release. Download the GitHub browser archive above if you need 7.2.5.
+The five modular packages provide feature-specific imports. Two additional npm packages distribute the prebuilt browser scripts from their corresponding GitHub release. Use `@egret/2d@7.2.5` or `@egret/3d@7.2.5` to pin this release.
 
 | Game | Install | Module entry | Script to copy |
 | --- | --- | --- | --- |

@@ -2,6 +2,26 @@
 
 [English](../../en/docs/core-progress.md) | 简体中文
 
+## 当前版本与待验事项
+
+| 指南 | 从哪里开始 |
+| --- | --- |
+| [白鹭引擎 7.2.5](release-archives.md) | 从可编辑的浏览器示例开始。World3D 可随渲染负载变化调整细节。 |
+| [Egret Wing 1.0.6](wing-mobile-builds.md) | 12 款模板均使用引擎 7.2.5。可导出 Android、iOS 或 HarmonyOS 离线应用工程，游戏在系统网页容器内运行。 |
+| [RSDK 1.0.8](rsdk-developer-preview.md) | 通过可移植的游戏入口接入原生构建套件。兼容的 Android 和 iOS 播放器会根据目标帧率和设备热状态调节画质。 |
+| [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.zh-CN.md) | 运行多人对局，测试玩家重连并检查房间容量。已发布的 0.4.2 客户端固定使用引擎 7.2.4。 |
+| [Egret Migrate 1.1.1](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/README.zh-CN.md) | 将受支持的白鹭 5 Web 2D 工程迁移到 7.2.5。用 `rebuild` 保留锁定的引擎，用 `upgrade` 更换引擎。 |
+
+选择目标平台时，以下三项仍需留意。
+
+- [统一游戏入口 #640](https://github.com/cnedwin/Egret_rebuild/issues/640)。[入口与能力检查](rsdk-shared-game-entry.md)已实现。[Fold7 实测](rsdk-native-adaptive-rendering.md)覆盖三款游戏的指定场景。其余游戏与宿主组合仍需真机验证，包括 iOS 和 HarmonyOS。
+- [原生实例化 #641](https://github.com/cnedwin/Egret_rebuild/issues/641)。[#669](https://github.com/cnedwin/Egret_rebuild/pull/669) 为 GLES3 和 Metal 增加了持久实例缓冲。[后续验收](rsdk-native-instancing.md)仍需在真机上使用相同场景和输入，对比像素、绘制次数、传输量、耗时和内存。
+- [混合场景 #92](https://github.com/cnedwin/Egret_rebuild/issues/92)。[#664](https://github.com/cnedwin/Egret_rebuild/pull/664) 在 Windows Edge 上验证了 20 个 Spine 角色与 200 个序列动画的图形恢复。完整混合场景仍需在指定设备上核对生命周期、帧耗时和输入响应。
+
+## 2026 年 11 月 30 日历史回顾
+
+以下各节保留当时的结果、限制和计划。文中的“当前”和“开放”均以这次核对记录为准。
+
 2026 年 11 月 30 日对照主干 [d0b183fa](https://github.com/cnedwin/Egret_rebuild/commit/d0b183fa12103e6d9213e7a0474f51a82f2cb9e3) 核对实现状态。本次实现状态审阅早于同日的 [7.0.4 GitHub 发行](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.0.4)；注册表可用性独立核对。 本文覆盖公共引擎、开发工具和各端运行时。发行文件、包版本和安装方法见[发行指南](release-archives.md)。
 
 ## 团队现在可以交付什么
@@ -172,7 +192,7 @@ M1.1–M1.5 工程已集成，[#55](https://github.com/cnedwin/Egret_rebuild/iss
 
 X-MTouch/2 已在 Fold7 的每个后端分别完成 100 次场景生命周期。此前每个后端各有十次实际设备丢失，补测分别丢失两个画布后的恢复画面一致。WebGL2 的 30 分钟运行完成清理；早期 WebGPU 长跑保留外层清理异常。帧时与输入预算、iPhone／输入法／读屏，以及授权 Spine 内容仍各自验收。[混合场景记录](m4-core-acceptance-plan.md)
 
-M0 的[独立新贡献者演练 #52](https://github.com/cnedwin/Egret_rebuild/issues/52)及[剩余场景／权利／设备资格 #54](https://github.com/cnedwin/Egret_rebuild/issues/54)同样保持开放。它们阻塞相应声明，不阻塞无关实现。
+11 月 30 日，M0 的[新人演练 #52](https://github.com/cnedwin/Egret_rebuild/issues/52)与[场景、授权及设备验收 #54](https://github.com/cnedwin/Egret_rebuild/issues/54)均处于开放状态，各自只影响对应的验收结论。技术演练和[已合入的文档修正](https://github.com/cnedwin/Egret_rebuild/pull/76)已有记录，独立新贡献者的真实上手体验仍需单独验收。参见[首次贡献指南](getting-started.md#完整演练首次贡献)。
 
 ## 下一开发阶段
 

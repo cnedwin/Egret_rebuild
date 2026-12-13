@@ -31,7 +31,7 @@ Doctor 只读，报告实际父子进程 Node 版本、所需工具和本地包�
 
 ## 首次贡献
 
-1. 查看[公开看板](https://github.com/users/cnedwin/projects/2)、里程碑和 Issues。[Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52)是范围明确的新人入口。认领 `good first issue` 前，确认代码入口、预期结果、验证命令和评审人齐备。
+1. 浏览[开放议题](https://github.com/cnedwin/Egret_rebuild/issues)，核对[公开看板](https://github.com/users/cnedwin/projects/2)和[里程碑](https://github.com/cnedwin/Egret_rebuild/milestones)。认领 `good first issue` 前，确认从哪里开始、预期改动、验证命令和评审人。
 2. Fork 后创建分支，完成集中修改。欢迎问题报告、复现样例、翻译和设备测试。
 3. 迭代时运行 `pnpm check:quick`，完成构建、实际包边界、上手工具及无界面示例检查；它不是合并门禁。
 4. 提交草稿 PR，说明问题、行为、验证、兼容和来源/AI 辅助。可使用中英文任一语言；维护方协助双语与当前账本，历史证据不重新生成。
@@ -45,13 +45,15 @@ Edwin（`@cnedwin`）是当前集成联系人。CODEOWNERS 用于路由评审请
 
 贡献者可在 PR 中请求翻译或元数据协助，补齐后的最终集成树必须重新检查。公开 CI 不授予仓库写权限；首次 fork 贡献可能需要维护者批准运行。必需 job 缺失、失败或取消时，最终 `M0 / merge-ready` 不得通过。
 
-当前账本生成、依赖感知本地反馈及当前/资源/历史 Node 26 流程已在声明范围可用，完整合并检查仍强制执行。独立真人/fork 与不可用设备/素材资格继续开放，参见 [M0 记录](m0-community-foundations.md)及 [M1 工程准入](m1-rendering-resource-plan.md)。
+当前账本生成、依赖感知本地反馈及当前/资源/历史 Node 26 流程已在声明范围可用。完整合并检查仍须执行。设备与素材验收仍需指定硬件和获授权的素材。参见 [M0 记录](m0-community-foundations.md)及 [M1 工程准入](m1-rendering-resource-plan.md)。
+
+[议题 #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 跟踪独立新贡献者的首次演练，其中记录了技术演练和通过 [#76](https://github.com/cnedwin/Egret_rebuild/pull/76) 合入的文档修正。要评估新贡献者的真实上手体验，仍需由首次参与项目的独立贡献者按公开说明使用自己的 fork，亲自完成流程并反馈结果。
 
 ## 完整演练首次贡献
 
 实际贡献使用自己的 fork：在 GitHub 选择 Fork，复制该 fork 的克隆地址，克隆后创建如 `docs/onboarding-note` 的分支。修改前记录 `git rev-parse HEAD`。PR 的 base 指向上游仓库，head 指向自己的 fork/分支，不直接推送上游 main。维护者账户下的本地克隆不能验证外部 fork 首次运行的批准流程。
 
-完成上述环境和示例步骤后，在 [Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) 或草稿 PR 中记录以下清单：
+完成环境配置并试运行示例后，按下表将结果记录在草稿 PR 或相关的开放议题中。
 
 | 步骤 | 记录与预期结果 |
 | --- | --- |

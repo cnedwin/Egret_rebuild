@@ -59,9 +59,11 @@ Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检
 
 [RSDK 1.0.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.2) 已从 [源码提交 `71c28af3`](https://github.com/cnedwin/Egret_rebuild/commit/71c28af3879af344e8972d10157f67c8e36d04f1) 发行，并于 2026年12月1日（UTC）在 GitHub、公共 npm 与 GitHub Packages 完成核验。[RSDK 1.0.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.3) 已于 2026年12月2日（UTC）从 [源码提交 `dc9bbc03`](https://github.com/cnedwin/Egret_rebuild/commit/dc9bbc039115f377434a94340444ec12519c7f12) 正式发行，全部 10 项发行附件以及 GitHub Packages 两个对应包（`@cnedwin/egret-rsdk@1.0.3` 与 `@cnedwin/egret-rsdk-build-tools@1.0.3`）均已完成空工程安装核验；公共 npm `@egret/rsdk@1.0.3` 与 `@egret/rsdk-build-tools@1.0.3` 已在公共 npm 提供。[RSDK 1.0.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.4) 已于 2026年12月8日（UTC）从 [源码提交 `e300d91f`](https://github.com/cnedwin/Egret_rebuild/commit/e300d91f4523a156f65f11978a3c67c97a7be62f) 发行，含 10 项发行附件；2026年12月10日的公共 npm 读回显示 `@egret/rsdk` 与 `@egret/rsdk-build-tools` 的 `latest=1.0.4`。发行产物验证不等同于新一轮签名应用真机或商店验收。
 
-- [rsdk-v1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) 在 GitHub 上开放下载后，可获取三个平台归档和 `SHA256SUMS`。
-- 公共 npm 提供 1.0.8 后，运行 `npm install --save-exact @egret/rsdk@1.0.8` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.8` 安装启动工具。
-- GitHub Packages 提供 1.0.8 后，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.8` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.8` 安装启动工具。
+RSDK 1.0.8 从提交 [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e) 构建。GitHub 上 10 个发行附件的 SHA-256 均已核对。源码归档包和启动工具包已分别通过 [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114858728) 和 [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114185648) 的安装验证。
+
+- 从 [rsdk-v1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8) 下载三个平台归档和 `SHA256SUMS`。
+- 使用公共 npm 时，运行 `npm install --save-exact @egret/rsdk@1.0.8` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.0.8` 安装启动工具。
+- 使用 GitHub Packages 时，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.0.8` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.8` 安装启动工具。
 
 SDK 包提供三个平台 ZIP 和校验文件；独立的 build-tools 包固定依赖同一注册表中的同版 SDK，并提供 `egret-rsdk` 启动工具。使用 Node.js 26.7.0，并将 Python 3 加入 PATH（Windows 下为 `python`，Unix 下为 `python3`）。例如在工程中安装 build-tools 后，可以运行：
 

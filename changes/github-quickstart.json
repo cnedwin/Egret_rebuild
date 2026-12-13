@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Try a game and choose a mobile build path",
+    "body": "The repository home page links to two playable games. It explains how to install Wing, when to export an offline project and when to use a native RSDK host. The contribution guide now directs newcomers to open work."
+  },
+  "zh": {
+    "title": "从试玩到选择移动端打包方式",
+    "body": "仓库首页新增两款游戏的试玩入口，分别介绍 Wing 安装方式、离线工程导出和 RSDK 原生打包。贡献指南引导新参与者查找开放任务。"
+  }
+}

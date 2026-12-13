@@ -31,7 +31,7 @@ For a first code edit, change a displayed heading in `examples/mobile/index.html
 
 ## First contribution
 
-1. Check the [public board](https://github.com/users/cnedwin/projects/2), milestones and Issues. [Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) is the bounded newcomer entry. Before claiming a `good first issue`, confirm it has a code entry, expected result, verification command and reviewer.
+1. Browse [open issues](https://github.com/cnedwin/Egret_rebuild/issues) and check the [public board](https://github.com/users/cnedwin/projects/2) and [milestones](https://github.com/cnedwin/Egret_rebuild/milestones). Before claiming a `good first issue`, confirm where to start, what should change, which command verifies it and who will review it.
 2. Fork, create a branch and make a focused change. Questions, reproduction samples, translations and device testing are welcome.
 3. Run `pnpm check:quick` during iteration. It builds, checks actual package boundaries, exercises onboarding tools and runs the headless example; it is not the merge gate.
 4. Open a draft PR with the problem, behavior, verification, compatibility and sources/AI assistance. English or Chinese drafts are accepted. Maintainers help complete bilingual content and current ledgers; historical evidence is never regenerated.
@@ -45,13 +45,15 @@ Edwin (`@cnedwin`) is the current integration contact. CODEOWNERS routes review 
 
 Contributors may request translation/metadata assistance in the PR. The final integrated tree must be checked after those updates. Public CI runs without repository write permission; initial fork contributions may need maintainer approval to run. Missing/failed/cancelled required jobs cannot produce the final `M0 / merge-ready` pass.
 
-Current ledger generation, dependency-aware local feedback and current/resource/historical Node 26 workflows are available within their documented scope. Complete merge checks remain mandatory. Independent human/fork and unavailable device/asset qualification stay open; see the [M0 record](m0-community-foundations.md) and [M1 engineering entry](m1-rendering-resource-plan.md).
+Current ledger generation, dependency-aware local feedback and current/resource/historical Node 26 workflows are available within their documented scope. Complete merge checks remain mandatory. Device and asset checks still require the specified hardware and authorized materials. See the [M0 record](m0-community-foundations.md) and [M1 engineering entry](m1-rendering-resource-plan.md).
+
+[Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) tracks the independent first contribution. It records a technical rehearsal and the documentation fix merged in [#76](https://github.com/cnedwin/Egret_rebuild/pull/76). Assessing the experience of a first-time contributor still requires an independent person to follow the public instructions, use their own fork and report what happened.
 
 ## Rehearse the first contribution
 
 Use your own fork for an actual contribution. On GitHub choose Fork, copy that fork's clone URL, clone it and create a branch such as `docs/onboarding-note`. Record `git rev-parse HEAD` before editing. Keep the upstream repository as the PR base and your fork/branch as the head; do not push directly to upstream main. A local clone using the maintainer account does not validate an external fork's first-run approval path.
 
-Follow the environment and example steps above, then record this compact checklist in [Issue #52](https://github.com/cnedwin/Egret_rebuild/issues/52) or the draft PR:
+After trying the setup and example, use this checklist to record the results in your draft PR or a relevant open issue.
 
 | Step | Record and expected result |
 | --- | --- |
