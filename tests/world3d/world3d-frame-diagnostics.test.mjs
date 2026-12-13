@@ -2,7 +2,7 @@
 // Controlled clock/renderer ports: CPU phase and RAF observations, not GPU timings.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld3DView, startWorld3DLoop } from '@egret/engine/webgl2/world3d';
+import { createFrameTrace3D, createWorld3DView, startWorld3DLoop } from '@egret/engine/webgl2/world3d';
 
 test('WDT01 World3D view separates update and render and preserves a refused draw', () => {
   const samples = [],
@@ -404,4 +404,28 @@ test('WDT bounded timeline distinguishes pending GPU results, clips history and 
   assert.throws(() => t.record({ frameMs: NaN }));
   assert.throws(() => t.report({ p95Ms: -1 }));
   assert.throws(() => t.report({ p95: 10 }));
+});
+
+test('memory budgets use same-frame region sums, expire with the window and distinguish missing observations', () => {
+  const trace = createFrameTrace3D({ capacity: 2 });
+  trace.record({ frameMs: 16, geometryBytes: 90, regionResidentBytes: 80, regionLoadingBytes: 5 });
+  trace.record({
+    frameMs: 24,
+    geometryBytes: 60,
+    regionResidentBytes: 20,
+    regionLoadingBytes: 40,
+    sharedVertexBytes: 12
+  });
+  const a = trace.report({ peakRegionBytes: 85, peakGeometryBytes: 89 });
+  assert.equal(a.peakRegionBytes, 85);
+  assert.equal(a.peakGeometryBytes, 90);
+  assert.deepEqual(a.exceeded, ['peakGeometryBytes']);
+  assert.equal(a.frames[1].sharedVertexBytes, 12);
+  trace.record({ frameMs: 10, regionResidentBytes: 100 });
+  assert.equal(trace.report().peakRegionBytes, 60);
+  trace.record({ frameMs: 11, geometryBytes: 0 });
+  assert.equal(trace.report().peakGeometryBytes, 0);
+  assert.equal(trace.report().peakRegionBytes, null);
+  assert.equal(trace.report({ peakRegionBytes: 100 }).pass, false);
+  assert.throws(() => trace.record({ frameMs: 10, geometryBytes: 1.1 }), { code: 'WORLD3D_INPUT_INVALID' });
 });

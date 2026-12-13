@@ -165,15 +165,21 @@ export function createBasisTranscoder3D(
       if (!call(file, 'startTranscoding'))
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: transcoding could not start');
       const levels: Uint8Array[] = [];
-      for (let level = 0; level < (format ? info.levelCount : 1); level++) {
+      // Basis indexes the original container. Keep the file intact and skip work before the selected mip.
+      const first = info.firstLevel ?? 0;
+      if (!Number.isInteger(first) || first < 0 || first >= info.levelCount)
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: firstLevel');
+      const width = Math.max(1, info.width >> first),
+        height = Math.max(1, info.height >> first);
+      for (let level = first; level < (format ? info.levelCount : first + 1); level++) {
         const size = call(file, 'getImageTranscodedSizeInBytes', level, 0, 0, target) as number,
           pixels = new Uint8Array(size);
         if (!call(file, 'transcodeImage', pixels, level, 0, 0, target, 0, -1, -1))
           throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: level ' + level + ' could not be transcoded');
         levels.push(pixels);
       }
-      if (!format) return { source: { width: info.width, height: info.height, data: levels[0]! }, colorSpace };
-      return { source: { width: info.width, height: info.height, format, levels }, colorSpace };
+      if (!format) return { source: { width, height, data: levels[0]! }, colorSpace };
+      return { source: { width, height, format, levels }, colorSpace };
     } finally {
       call(file, 'close');
       call(file, 'delete');

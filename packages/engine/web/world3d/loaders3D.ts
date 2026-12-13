@@ -15,35 +15,108 @@ export interface LoadOptions3D {
   readonly signal?: AbortSignal;
   /** Upper bound for one downloaded file, in bytes. Defaults to 256 MiB. */
   readonly maxBytes?: number;
+  /** Budget the start of parsing and image decodes through a region stream. */
+  readonly schedule?: RegionLoad3D['schedule'];
 }
 
 /** Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. */
 export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
+  readonly maxKtx2Edge?: number;
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
   extends LoadOptions3D,
-    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'decodeMeshopt' | 'decodeDraco'> {
-  /** A region context budgets the start of glTF parsing and ordinary ImageBitmap decodes. Extension work may run inline. */
-  readonly schedule?: RegionLoad3D['schedule'];
+    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco'> {
+  /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
+  readonly bytes?: Uint8Array;
 }
 
 const DEFAULT_MAX_BYTES = 268435456;
 
-async function fetchBytes(url: string, options: LoadOptions3D): Promise<Uint8Array> {
+function byteLimit(options: LoadOptions3D): number {
+  const limit = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'maxBytes');
+  return limit;
+}
+function checkActive(options: LoadOptions3D): void {
+  if (options.signal?.aborted)
+    throw new World3DError('WORLD3D_RESOURCE_FAILED', 'load cancelled', options.signal.reason);
+}
+export async function fetchBytes(url: string, options: LoadOptions3D): Promise<Uint8Array> {
+  const limit = byteLimit(options);
+  checkActive(options);
   let response: Response;
   try {
     response = await fetch(url, options.signal ? { signal: options.signal } : {});
   } catch (cause) {
     throw new World3DError('WORLD3D_RESOURCE_FAILED', url, cause);
   }
-  if (!response.ok) throw new World3DError('WORLD3D_RESOURCE_FAILED', url + ' (HTTP ' + response.status + ')');
-  const limit = options.maxBytes ?? DEFAULT_MAX_BYTES,
-    declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > limit) throw new World3DError('WORLD3D_BUDGET', url);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > limit) throw new World3DError('WORLD3D_BUDGET', url);
+  const declared = Number(response.headers.get('content-length') ?? 0);
+  if (!response.ok || declared > limit) {
+    void response.body?.cancel().catch(() => {});
+    if (!response.ok) throw new World3DError('WORLD3D_RESOURCE_FAILED', url + ' (HTTP ' + response.status + ')');
+    throw new World3DError('WORLD3D_BUDGET', url);
+  }
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > limit) throw new World3DError('WORLD3D_BUDGET', url);
+    return bytes;
+  }
+  // Count decoded bytes, even with chunked transfers or content encoding. Preallocate
+  // only for moderate known lengths, after data arrives, and tolerate incorrect hints.
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  let direct: Uint8Array | undefined;
+  // A cache or host response may keep reading even when the original fetch signal is aborted.
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    checkActive(options);
+    for (;;) {
+      const { done, value } = await reader.read();
+      checkActive(options);
+      if (done) break;
+      if (!value.length) continue;
+      if (value.length > limit - length) throw new World3DError('WORLD3D_BUDGET', url);
+      if (
+        !length &&
+        Number.isSafeInteger(declared) &&
+        declared > value.length &&
+        declared <= 32 * 1024 * 1024 &&
+        !response.headers.has('content-encoding')
+      )
+        direct = new Uint8Array(declared);
+      if (direct && length + value.length <= direct.length) direct.set(value, length);
+      else {
+        if (direct) {
+          chunks.push(direct.subarray(0, length));
+          direct = undefined;
+        }
+        chunks.push(value);
+      }
+      length += value.length;
+    }
+  } catch (error) {
+    // The signal may have fired before a host returned the response. Cancelling a closed reader is safe.
+    cancel();
+    if (error instanceof World3DError) throw error;
+    throw new World3DError('WORLD3D_RESOURCE_FAILED', url, error);
+  } finally {
+    options.signal?.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
+  if (direct) return direct.length === length ? direct : direct.slice(0, length);
+  if (chunks.length === 1) return chunks[0]!;
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
   return bytes;
 }
 async function decode(blob: Blob, url: string, flipY = false): Promise<ImageBitmap> {
@@ -60,8 +133,23 @@ async function decode(blob: Blob, url: string, flipY = false): Promise<ImageBitm
   }
 }
 
+async function decodeStep<T>(options: LoadOptions3D, start: () => Promise<T>): Promise<T> {
+  const run = () => {
+    checkActive(options);
+    return start();
+  };
+  return options.schedule ? options.schedule('decode', run) : run();
+}
+
 function textureOptions(options: TextureLoadOptions3D): TextureOptions3D {
-  const { signal: _signal, maxBytes: _maxBytes, transcodeKtx2: _transcode, ...rest } = options;
+  const {
+    signal: _signal,
+    maxBytes: _maxBytes,
+    schedule: _schedule,
+    maxKtx2Edge: _edge,
+    transcodeKtx2: _transcode,
+    ...rest
+  } = options;
   return rest;
 }
 /**
@@ -72,7 +160,13 @@ export async function loadTexture3D(url: string, options: TextureLoadOptions3D =
   const bytes = await fetchBytes(url, options);
   if (isKtx23D(bytes)) {
     // KTX2 rows are stored top-down and cannot be flipped once block-compressed.
-    const parsed = await parseKtx23D(bytes, options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {});
+    const parsed = await decodeStep(options, () =>
+      parseKtx23D(bytes, {
+        ...(options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {}),
+        ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge })
+      })
+    );
+    checkActive(options);
     const levels = 'levels' in parsed.source ? parsed.source.levels.length : 1;
     return new Texture3D(parsed.source, {
       ...textureOptions(options),
@@ -82,12 +176,17 @@ export async function loadTexture3D(url: string, options: TextureLoadOptions3D =
       name: options.name ?? url
     });
   }
-  const bitmap = await decode(new Blob([bytes as BlobPart]), url, options.flipY ?? true);
-  // The bitmap is already oriented, so the texture itself must not flip again.
-  const texture = new Texture3D(bitmap, { ...textureOptions(options), flipY: false, name: options.name ?? url });
-  // The decoded bitmap is owned by the texture from here on.
-  texture.onDispose(() => bitmap.close());
-  return texture;
+  const bitmap = await decodeStep(options, () => decode(new Blob([bytes as BlobPart]), url, options.flipY ?? true));
+  try {
+    checkActive(options);
+    // The bitmap is already oriented, so the texture itself must not flip again.
+    const texture = new Texture3D(bitmap, { ...textureOptions(options), flipY: false, name: options.name ?? url });
+    texture.onDispose(() => bitmap.close());
+    return texture;
+  } catch (error) {
+    bitmap.close();
+    throw error;
+  }
 }
 /** Load six square images in +X, -X, +Y, -Y, +Z, -Z order as a cube texture. */
 export async function loadCubeTexture3D(
@@ -96,19 +195,29 @@ export async function loadCubeTexture3D(
 ): Promise<CubeTexture3D> {
   if (!Array.isArray(urls) || urls.length !== 6) throw new World3DError('WORLD3D_INPUT_INVALID', 'cube urls');
   const settled = await Promise.allSettled(
-    urls.map(async url => decode(new Blob([(await fetchBytes(url, options)) as BlobPart]), url))
+    urls.map(async url => {
+      const bytes = await fetchBytes(url, options);
+      return decodeStep(options, () => decode(new Blob([bytes as BlobPart]), url));
+    })
   );
   const bitmaps = settled.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []));
   const failure = settled.find(result => result.status === 'rejected');
-  if (failure) {
+  const close = () => {
     for (const bitmap of bitmaps) bitmap.close();
-    throw (failure as PromiseRejectedResult).reason;
+  };
+  try {
+    if (failure) throw failure.reason;
+    checkActive(options);
+    const edge = bitmaps[0]!.width;
+    if (!edge || bitmaps.some(face => face.width !== edge || face.height !== edge))
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'cube face dimensions');
+    const texture = new CubeTexture3D(bitmaps, { ...textureOptions(options), name: options.name ?? urls[0]! });
+    texture.onDispose(close);
+    return texture;
+  } catch (error) {
+    close();
+    throw error;
   }
-  const texture = new CubeTexture3D(bitmaps, { ...options, name: options.name ?? urls[0]! });
-  texture.onDispose(() => {
-    for (const bitmap of bitmaps) bitmap.close();
-  });
-  return texture;
 }
 
 /** Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. */
@@ -144,12 +253,15 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
     return bitmap;
   };
   try {
-    const bytes = await fetchBytes(base.href, options);
+    const bytes = options.bytes ?? (await fetchBytes(base.href, options));
+    if (!(bytes instanceof Uint8Array)) throw new World3DError('WORLD3D_INPUT_INVALID', 'glTF bytes');
+    if (bytes.byteLength > byteLimit(options)) throw new World3DError('WORLD3D_BUDGET', base.href);
     const asset = await deferred(() =>
       loadGltf3D(bytes, {
         decodeImage,
         loadBuffer: uri => fetchBytes(resolve(uri), options),
         ...(options.transcodeKtx2 ? { transcodeKtx2: options.transcodeKtx2 } : {}),
+        ...(options.maxKtx2Edge === undefined ? {} : { maxKtx2Edge: options.maxKtx2Edge }),
         ...(options.decodeMeshopt ? { decodeMeshopt: options.decodeMeshopt } : {}),
         ...(options.decodeDraco ? { decodeDraco: options.decodeDraco } : {})
       })

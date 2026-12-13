@@ -16,6 +16,8 @@ import { HealthPanel } from './HealthPanel';
 import { ProjectHub } from './ProjectHub';
 import type { HubProject } from './ProjectHub';
 import { ServicesCard } from './ServicesCard';
+import { FrameReportPanel } from './FrameReportPanel';
+import { telemetryValue } from './frameReport';
 
 interface TuningParam {
   key: string;
@@ -981,15 +983,10 @@ export default function App() {
   const [scenes, setScenes] = useState<Array<{ id: string; label: string; icon: string }>>([]);
   const [currentScene, setCurrentScene] = useState<string | null>(null);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntity | null>(null);
-  const [telemetry, setTelemetry] = useState<any>({
-    fps: 60,
-    time: 0,
-    entityCount: 0,
-    drawCalls: 4,
-    vramMb: 6.8,
-    lowEndSim: false,
-    events: []
-  });
+  const [telemetry, setTelemetry] = useState<any>({});
+  const fps = telemetryValue(telemetry.fps);
+  const drawCalls = telemetryValue(telemetry.drawCalls);
+  const stageTime = telemetryValue(telemetry.time);
   const [snapshots, setSnapshots] = useState<any[]>([]);
   const [activeScrubIdx, setActiveScrubIdx] = useState<number | null>(null);
   const [stageError, setStageError] = useState<string>('');
@@ -1352,6 +1349,10 @@ export default function App() {
   };
 
   const [previewOrigin, setPreviewOrigin] = useState('');
+  // The previous stage's measurements must not stand in for a new project or preview.
+  useEffect(() => {
+    setTelemetry({});
+  }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token]);
   const [bundledVersion, setBundledVersion] = useState('');
 
   /** The keyboard to the game: after a control of the stage is used, the arrows and keys move the game, not the page. */
@@ -2840,7 +2841,7 @@ export default function App() {
       body: JSON.stringify({
         projectId: activeId,
         text: quickSparkText.trim(),
-        scene: selectedEntity ? `选中:${selectedEntity.label}` : `试玩 ${telemetry.time || 0}s 处`,
+        scene: selectedEntity ? `选中:${selectedEntity.label}` : stageTime === '—' ? '试玩' : `试玩 ${stageTime}s 处`,
         snapshotDataUrl: capturedMoment?.snapshot?.dataUrl || null,
         momentTime: capturedMoment?.snapshot?.time ?? telemetry.time ?? null,
         entityLabel: selectedEntity?.label || null
@@ -3727,41 +3728,51 @@ export default function App() {
                     setProfilerOpen(v => !v);
                     setMoreMenuOpen(false);
                   }}
-                  title="点击展开商业性能剖析器（DrawCall / 显存 / 低端机模拟 / 存档金币测试）"
+                  title="查看舞台性能、导入本地 3D 帧报告或测试存档"
                 >
                   <span
                     className="status-dot"
-                    style={telemetry.lowEndSim ? { background: '#fbbf24', boxShadow: '0 0 8px #fbbf24' } : undefined}
+                    style={
+                      fps === '—'
+                        ? { background: 'var(--text-muted)' }
+                        : telemetry.lowEndSim
+                          ? { background: 'var(--gold-pin)' }
+                          : undefined
+                    }
                   />
                   <span>
-                    {telemetry.fps || 60} FPS{uiMode === 'pro' ? ` · DC ${telemetry.drawCalls || 4}` : ''} ▾
+                    {fps} FPS{uiMode === 'pro' ? ` · DC ${drawCalls}` : ''} ▾
                   </span>
                 </button>
 
                 {profilerOpen && (
                   <div className="profiler-popover">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: 12.5, color: 'var(--text-main)' }}>商业性能与存档经济沙盒</strong>
-                      <span style={{ fontSize: 10.5, color: 'var(--emerald-ok)' }}>WebGL2 实时遥测</span>
+                      <strong style={{ fontSize: 12.5, color: 'var(--text-main)' }}>舞台性能与存档测试</strong>
+                      <span style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                        {fps === '—' ? '等待采样' : '舞台实时数据'}
+                      </span>
                     </div>
                     <div className="profiler-grid">
                       <div className="profiler-stat">
                         <span>实时帧率 (FPS)</span>
-                        <strong>{telemetry.fps || 60} FPS</strong>
+                        <strong>{fps} FPS</strong>
                       </div>
                       <div className="profiler-stat">
-                        <span>渲染批次 (DrawCalls)</span>
-                        <strong>{telemetry.drawCalls || 4} 批</strong>
+                        <span>估算绘制次数 (DC)</span>
+                        <strong>{drawCalls} 次</strong>
                       </div>
                       <div className="profiler-stat">
                         <span>估算纹理显存 (VRAM)</span>
-                        <strong>{telemetry.vramMb || 6.8} MB</strong>
+                        <strong>{telemetryValue(telemetry.vramMb)} MB</strong>
                       </div>
                       <div className="profiler-stat">
                         <span>活动实体节点</span>
-                        <strong>{telemetry.entityCount || 0} 个</strong>
+                        <strong>{telemetryValue(telemetry.entityCount)} 个</strong>
                       </div>
                     </div>
+
+                    <FrameReportPanel key={activeId} />
 
                     <button
                       type="button"
@@ -3788,7 +3799,8 @@ export default function App() {
                       }}
                     >
                       <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        跨局存档 (`wing.save`) 商业数值联调：当前星币 <strong>{telemetry.saveData?.coins ?? 0}</strong>
+                        跨局存档 (`wing.save`) 商业数值联调：当前星币{' '}
+                        <strong>{telemetry.saveData?.coins ?? '—'}</strong>
                       </span>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -4310,11 +4322,7 @@ export default function App() {
             {uiMode === 'pro' && (
               <div className="timeline-track" aria-label="15秒因果事件流">
                 <span className="timeline-prefix" data-testid="timeline-prefix">
-                  因果{' '}
-                  {Number(telemetry.time || 0)
-                    .toFixed(1)
-                    .padStart(5, ' ')}
-                  s
+                  因果 {stageTime === '—' ? '—' : stageTime.toFixed(1).padStart(5, ' ')}s
                 </span>
                 {(() => {
                   const latestEv =

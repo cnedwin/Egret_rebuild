@@ -58,6 +58,8 @@ export class PlanarReflection3D {
   clipBias = 0.05;
   /** Draw the mirror image on every Nth call only; in between, the last image is kept. 1 draws every time. */
   interval = 1;
+  /** Set up reflection-only detail on actual draws. The returned cleanup runs synchronously, including on draw failure. */
+  prepareDraw: ((scene: Scene3D, camera: Camera3D) => void | (() => void)) | undefined;
   /** Only objects on these layers appear in the mirror image: leave small or distant things out to save time. */
   layerMask = 0xffffffff;
   /** false leaves shadows out of the mirror image, which saves the shadow passes for it. */
@@ -72,6 +74,7 @@ export class PlanarReflection3D {
   #drawn:
     | {
         renderer: ReflectionRenderer3D;
+        prepareDraw: PlanarReflection3D['prepareDraw'];
         scene: Scene3D;
         version: number;
         toneMapping: string | undefined;
@@ -222,6 +225,7 @@ export class PlanarReflection3D {
       !scheduled &&
       drawn?.renderer === renderer &&
       drawn.scene === scene &&
+      drawn.prepareDraw === this.prepareDraw &&
       drawn.version === this.target.version &&
       drawn.toneMapping === toneMapping &&
       drawn.shadows === shadows &&
@@ -234,12 +238,27 @@ export class PlanarReflection3D {
     )
       return true;
     this.#drawn = undefined;
-    const result = renderer.renderReflectionPass
-      ? renderer.renderReflectionPass(scene, this.camera, pass)
-      : this.renderLegacy(renderer, scene, hidden);
+    // Reusing a reflection must skip the scene traversal a detail switch may perform.
+    const prepareDraw = this.prepareDraw;
+    const restore = prepareDraw?.(scene, this.camera);
+    let result: boolean;
+    try {
+      result = renderer.renderReflectionPass
+        ? renderer.renderReflectionPass(scene, this.camera, pass)
+        : this.renderLegacy(renderer, scene, hidden);
+    } catch (cause) {
+      try {
+        restore?.();
+      } catch (cleanup) {
+        throw new AggregateError([cause, cleanup], 'WORLD3D_REFLECTION_FAILED');
+      }
+      throw cause;
+    }
+    restore?.();
     if (result)
       this.#drawn = {
         renderer,
+        prepareDraw,
         scene,
         version: this.target.version,
         toneMapping,

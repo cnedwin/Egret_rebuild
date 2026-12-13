@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/region-budget.test.mjs",
+      "originRole": "First-party World3D region reservation, cancellation, retention and buffer lifetime tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-webgl2-shared-attributes.test.mjs",
+      "originRole": "First-party public WebGL2 static attribute reuse, failure, restoration and disposal tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/FrameReportPanel.tsx",
+      "originRole": "First-party Wing local frame report import and summary controls; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/frameReport.ts",
+      "originRole": "First-party Wing validation of frame timing, memory peaks and telemetry; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/frame-report.test.mjs",
+      "originRole": "First-party Wing frame report validation and local browser tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-residency.md",
+      "originRole": "First-party guide to World3D working sets, geometry ownership, mip selection and frame reports; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-residency.md",
+      "originRole": "First-party Chinese edition of the World3D working set and frame reporting guide; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-residency.json",
+      "originRole": "First-party changelog entry for World3D GPU sharing, streaming and Wing reports; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-residency.md",
+      "zh": "knowledge-base/Cns/docs/world3d-residency.md"
+    }
+  ]
+}

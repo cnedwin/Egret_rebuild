@@ -505,6 +505,23 @@ export class WebGL2Renderer3D implements Renderer3D {
     return this.#gl;
   }
 
+  /**
+   * On-demand snapshot of this renderer's geometry buffer payloads in bytes. Static vertex attributes shared
+   * by identity count once. `sharedVertexBytes` is the extra storage avoided across bindings, excluded from
+   * `totalBytes`. Indices include wireframes. Excludes instance streams, textures and driver overhead.
+   * Collecting a snapshot walks the resident geometry cache.
+   */
+  get geometryMemory(): Readonly<{
+    vertexBuffers: number;
+    vertexBytes: number;
+    indexBuffers: number;
+    indexBytes: number;
+    sharedVertexBytes: number;
+    totalBytes: number;
+  }> {
+    return this.#resources.geometryMemory;
+  }
+
   /** Actual scene rendering size; the stable presentation canvas can have different backing dimensions. */
   get renderSize(): Readonly<{ width: number; height: number }> {
     return this.#presentationSize ?? { width: this.canvas.width, height: this.canvas.height };
@@ -793,7 +810,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection),
       target
     ));
-    list.build(scene, camera, reflection);
+    const drawShadows = this.shadowsEnabled && (reflection?.shadows ?? true);
+    list.build(scene, camera, reflection, drawShadows);
     info.frame = list.frame;
     info.drawCalls = info.triangles = 0;
     info.visited = list.stats.visited;
@@ -801,7 +819,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     info.lightsDropped = list.stats.lightsDropped;
     this.resetState();
     this.bindFrameBlock();
-    this.renderShadows(camera, this.shadowsEnabled && (reflection?.shadows ?? true));
+    this.renderShadows(camera, drawShadows);
     // Surfaces that fade near solid geometry read its depth, drawn once up front.
     this.#sceneDepthReady =
       list.transparent.some(item => item.material.softness > 0) && this.renderSceneDepth(camera, target);

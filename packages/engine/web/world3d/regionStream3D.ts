@@ -7,6 +7,10 @@ export interface StreamRegion3D {
   readonly x: number;
   readonly z: number;
   readonly radius?: number;
+  /** Upper bound for the owned result, required when maxBytes is set. Stable for a given id. */
+  readonly bytes?: number;
+  /** Total during a load, including the result and temporary work. Defaults to bytes. Cover retries and fallback. */
+  readonly peakBytes?: number;
 }
 export interface StreamFocus3D {
   readonly x: number;
@@ -31,6 +35,10 @@ export interface RegionStreamOptions3D<T> {
   readonly radius?: number;
   readonly aheadSeconds?: number;
   readonly maxRegions?: number;
+  /** Cap the sum of resident and in-flight estimates. Omit to disable byte accounting. */
+  readonly maxBytes?: number;
+  /** Extra distance for keeping loading or ready regions. Nearer demand always wins. */
+  readonly retainDistance?: number;
   readonly concurrency?: number;
   /** Number of additional loads after rejection, one attempt per pump at most. */
   readonly retries?: number;
@@ -67,6 +75,8 @@ interface Step {
 interface Region<T> {
   id: string;
   active: boolean;
+  bytes: number;
+  peakBytes: number;
   state: Exclude<RegionStatus3D, 'absent'>;
   result?: T;
   controller?: AbortController;
@@ -83,10 +93,16 @@ function limit(value: number, min: number, max: number, integer = false): number
 }
 
 /** Prioritize occupied regions, then prefetch along velocity. Only the current request may publish. */
-export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T> {
+export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): RegionStream3D<T> & {
+  /** Estimated bytes and lifetime high-water mark. All zero when maxBytes is omitted. */
+  readonly memory: { readonly residentBytes: number; readonly loadingBytes: number; readonly peakBytes: number };
+} {
   if (typeof options?.load !== 'function' || typeof options.dispose !== 'function')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'region callbacks');
   const radius = limit(options.radius ?? 32, 0, 1e9);
+  const keepRadius = radius + limit(options.retainDistance ?? 0, 0, 1e9);
+  const maxBytes =
+    options.maxBytes === undefined ? undefined : limit(options.maxBytes, 1, Number.MAX_SAFE_INTEGER, true);
   const ahead = limit(options.aheadSeconds ?? 0.5, 0, 60);
   const maximum = limit(options.maxRegions ?? 32, 1, 4096, true);
   const concurrency = limit(options.concurrency ?? 3, 1, 64, true);
@@ -99,6 +115,9 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
   const now = options.now ?? (() => performance.now());
   let current = new Map<string, Region<T>>(),
     running = 0,
+    residentBytes = 0,
+    loadingBytes = 0,
+    peakBytes = 0,
     frame = 0,
     closed = false,
     pumping = false;
@@ -122,7 +141,11 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
   function clear(r: Region<T>): void {
     r.controller?.abort();
     for (const step of r.steps.splice(0)) step.cancel();
-    if (r.state === 'ready') free(r.id, r.result!);
+    if (r.state === 'ready') {
+      free(r.id, r.result!);
+      // A dispose hook can reenter pump before the result has actually been released.
+      residentBytes -= r.bytes;
+    }
   }
   function focus(regions: readonly StreamRegion3D[], p: StreamFocus3D): void {
     open();
@@ -131,7 +154,14 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
     if (![p.x, p.z, vx, vz].every(Number.isFinite)) throw new World3DError('WORLD3D_INPUT_INVALID', 'stream focus');
     const length = vx * vx + vz * vz;
     const ids = new Set<string>();
-    const wanted: { id: string; active: boolean; distance: number; along: number }[] = [];
+    const wanted: {
+      id: string;
+      active: boolean;
+      distance: number;
+      along: number;
+      bytes: number;
+      peakBytes: number;
+    }[] = [];
     let required = 0;
     for (const region of regions) {
       const { id, radius: extent = 0 } = region,
@@ -140,18 +170,52 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
       if (typeof id !== 'string' || !id || ids.has(id) || ![dx, dz, extent].every(Number.isFinite) || extent < 0)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'stream region');
       ids.add(id);
+      const existing = maxBytes !== undefined || keepRadius > radius ? current.get(id) : undefined;
+      const bytes = maxBytes === undefined ? 0 : limit(region.bytes ?? 0, 1, Number.MAX_SAFE_INTEGER, true);
+      const peakBytes =
+        maxBytes === undefined || region.peakBytes === undefined
+          ? bytes
+          : limit(region.peakBytes, bytes, Number.MAX_SAFE_INTEGER, true);
+      if (existing && (existing.bytes !== bytes || existing.peakBytes !== peakBytes))
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'region size changed');
       const along = length ? Math.max(0, Math.min(1, (dx * vx + dz * vz) / length)) : 0;
       const distance = Math.hypot(dx - vx * along, dz - vz * along) - extent;
-      if (distance > radius) continue;
+      if (
+        distance > radius &&
+        (distance > keepRadius || (existing?.state !== 'ready' && existing?.state !== 'loading'))
+      )
+        continue;
       const active = Math.hypot(dx, dz) <= extent;
       if (active && ++required > maximum) throw new World3DError('WORLD3D_BUDGET', 'occupied regions');
-      wanted.push({ id, active, distance, along });
+      wanted.push({ id, active, distance, along, bytes, peakBytes });
     }
     wanted.sort((a, b) => Number(b.active) - Number(a.active) || a.distance - b.distance || a.along - b.along);
+    // Plan before mutating the previous focus. Leave enough headroom to finish even
+    // the largest remaining load when every other selected result is already resident.
+    let count = Math.min(maximum, wanted.length);
+    if (maxBytes !== undefined) {
+      count = 0;
+      let planned = 0;
+      let scratch = 0;
+      for (const candidate of wanted) {
+        if (count === maximum) break;
+        const { id, active, bytes, peakBytes } = candidate;
+        const extra = current.get(id)?.state === 'ready' ? 0 : peakBytes - bytes;
+        const margin = Math.max(scratch, extra);
+        if (bytes > maxBytes - planned - margin) {
+          if (active) throw new World3DError('WORLD3D_BUDGET', 'occupied region bytes');
+          continue;
+        }
+        planned += bytes;
+        scratch = margin;
+        wanted[count++] = candidate;
+      }
+    }
     const previous = current;
     current = new Map();
-    for (const { id, active } of wanted.slice(0, maximum)) {
-      const r = previous.get(id) ?? { id, active, state: 'queued', attempts: 0, steps: [] };
+    for (let i = 0; i < count; i++) {
+      const { id, active, bytes, peakBytes } = wanted[i]!;
+      const r = previous.get(id) ?? { id, active, bytes, peakBytes, state: 'queued', attempts: 0, steps: [] };
       r.active = active;
       current.set(id, r);
     }
@@ -169,6 +233,18 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
     let failure: { cause: unknown } | undefined;
     r.attempts++;
     running++;
+    let reserved = r.peakBytes;
+    loadingBytes += reserved;
+    peakBytes = Math.max(peakBytes, residentBytes + loadingBytes);
+    // Promise.all can reject while a sibling decode still owns temporary buffers.
+    // Keep the slot and reservation through cancellation until started stages settle.
+    let pending = 1;
+    const finish = () => {
+      if (--pending === 0) {
+        running--;
+        loadingBytes -= reserved;
+      }
+    };
     try {
       const context: RegionLoad3D = {
         attempt: r.attempts,
@@ -182,7 +258,14 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
               stage,
               start: () => {
                 try {
-                  resolve(start());
+                  const value = start();
+                  if (maxBytes === undefined) resolve(value);
+                  else {
+                    const task = Promise.resolve(value);
+                    pending++;
+                    task.then(finish, finish);
+                    resolve(task);
+                  }
                 } catch (error) {
                   reject(error);
                 }
@@ -196,6 +279,9 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
         ? options.fallback!(r.id, context, r.fallback.cause)
         : options.load(r.id, context));
       if (live()) {
+        reserved -= r.bytes;
+        loadingBytes -= r.bytes;
+        residentBytes += r.bytes;
         r.result = value;
         r.state = 'ready';
       } else free(r.id, value);
@@ -211,11 +297,14 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
         failure = { cause: error };
       }
     } finally {
-      running--;
+      finish();
       for (const step of r.steps.splice(0)) step.cancel();
       delete r.controller;
+      // A cache hit can win a race while a scheduled decode is waiting for cancellation.
+      // Retain the reservation until that work settles, but never strand its abort signal.
+      if (r.state === 'ready' && pending > 0) controller.abort();
     }
-    // A retry from onError must see an empty old queue and a free slot.
+    // A retry from onError must see an empty old queue. Unsettled stages retain their slot.
     if (failure) {
       // One failed fetch can leave other parts of the same model in flight.
       // Detach the attempt first: an abort listener may start its replacement.
@@ -238,6 +327,7 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
             r.steps.length ||
             (r.state === 'queued' &&
               running < concurrency &&
+              (maxBytes === undefined || r.peakBytes <= maxBytes - residentBytes - loadingBytes) &&
               r.lastStart !== frame &&
               (r.retryAt === undefined || since >= r.retryAt))
           ) {
@@ -265,6 +355,9 @@ export function createRegionStream3D<T>(options: RegionStreamOptions3D<T>): Regi
   return {
     focus,
     pump,
+    get memory() {
+      return { residentBytes, loadingBytes, peakBytes };
+    },
     get size() {
       return current.size;
     },

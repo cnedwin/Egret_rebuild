@@ -15,6 +15,12 @@ export interface FrameSample3D {
   readonly decodeMs?: number;
   readonly uploadMs?: number;
   readonly heapBytes?: number;
+  /** Sampled geometry allocation and bytes avoided through sharing, distinct from JS heap. */
+  readonly geometryBytes?: number;
+  readonly sharedVertexBytes?: number;
+  /** Report both estimates in the same sample to measure combined region pressure. */
+  readonly regionResidentBytes?: number;
+  readonly regionLoadingBytes?: number;
   readonly resources?: number;
   readonly cacheHits?: number;
   readonly cacheMisses?: number;
@@ -37,6 +43,8 @@ export interface FrameBudget3D {
   readonly p99Ms?: number;
   readonly maxMs?: number;
   readonly consecutiveSlow?: number;
+  readonly peakGeometryBytes?: number;
+  readonly peakRegionBytes?: number;
 }
 export interface FrameRecord3D extends FrameSample3D {
   readonly sequence: number;
@@ -56,6 +64,8 @@ export interface FrameReport3D {
   readonly p99Ms: number | null;
   readonly maxMs: number | null;
   readonly slowMs: number;
+  readonly peakGeometryBytes?: number | null;
+  readonly peakRegionBytes?: number | null;
   readonly exceeded: readonly (keyof FrameBudget3D)[];
   readonly pass: boolean;
 }
@@ -90,7 +100,12 @@ const fields = [
   'rebuiltVertices',
   'reusedBatches'
 ] as const;
-const checks = ['p95Ms', 'p99Ms', 'maxMs', 'consecutiveSlow'] as const;
+const memoryFields = ['geometryBytes', 'sharedVertexBytes', 'regionResidentBytes', 'regionLoadingBytes'] as const;
+const checks = ['p95Ms', 'p99Ms', 'maxMs', 'consecutiveSlow', 'peakGeometryBytes', 'peakRegionBytes'] as const;
+function byteCount(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'frame bytes');
+  return value;
+}
 function valid(value: number): number {
   if (!Number.isFinite(value) || value < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'frame trace sample');
   return value;
@@ -124,6 +139,13 @@ export function createFrameTrace3D(options: FrameTraceOptions3D = {}): FrameTrac
         const value = sample[key];
         if (value !== undefined) (copy as Record<string, number>)[key] = valid(value);
       }
+      for (const key of memoryFields) {
+        const value = sample[key];
+        if (value !== undefined) (copy as Record<string, number>)[key] = byteCount(value);
+      }
+      const { regionResidentBytes, regionLoadingBytes }: FrameSample3D = copy;
+      if (regionResidentBytes !== undefined && regionLoadingBytes !== undefined)
+        byteCount(regionResidentBytes + regionLoadingBytes);
       ring[count % capacity] = { sample: copy, metrics };
       count++;
     },
@@ -137,6 +159,8 @@ export function createFrameTrace3D(options: FrameTraceOptions3D = {}): FrameTrac
         throw new World3DError('WORLD3D_INPUT_INVALID', 'unknown frame budget');
       const frames: FrameRecord3D[] = [];
       const times: number[] = [];
+      let peakGeometryBytes: number | null = null,
+        peakRegionBytes: number | null = null;
       let slowFrames = 0,
         consecutiveSlow = 0,
         run = 0;
@@ -145,6 +169,10 @@ export function createFrameTrace3D(options: FrameTraceOptions3D = {}): FrameTrac
         const { sample, metrics } = ring[i % capacity]!;
         frames.push(resolveFrame(i, sample, metrics));
         times.push(sample.frameMs);
+        const { geometryBytes, regionResidentBytes, regionLoadingBytes } = sample;
+        if (geometryBytes !== undefined) peakGeometryBytes = Math.max(peakGeometryBytes ?? 0, geometryBytes);
+        if (regionResidentBytes !== undefined && regionLoadingBytes !== undefined)
+          peakRegionBytes = Math.max(peakRegionBytes ?? 0, regionResidentBytes + regionLoadingBytes);
         if (sample.frameMs > slowMs) {
           slowFrames++;
           run++;
@@ -153,11 +181,19 @@ export function createFrameTrace3D(options: FrameTraceOptions3D = {}): FrameTrac
       }
       times.sort((a, b) => a - b);
       const percentile = (p: number) => times[Math.ceil(times.length * p) - 1] ?? null;
-      const stats = { p95Ms: percentile(0.95), p99Ms: percentile(0.99), maxMs: percentile(1), consecutiveSlow };
+      const stats = {
+        p95Ms: percentile(0.95),
+        p99Ms: percentile(0.99),
+        maxMs: percentile(1),
+        consecutiveSlow,
+        peakGeometryBytes,
+        peakRegionBytes
+      };
       const exceeded = checks.filter(k => {
         const limit = budget[k];
         if (limit === undefined) return false;
-        valid(limit);
+        if (k === 'peakRegionBytes' || k === 'peakGeometryBytes') byteCount(limit);
+        else valid(limit);
         if (k === 'consecutiveSlow' && !Number.isSafeInteger(limit))
           throw new World3DError('WORLD3D_INPUT_INVALID', 'frame count');
         const value = stats[k];

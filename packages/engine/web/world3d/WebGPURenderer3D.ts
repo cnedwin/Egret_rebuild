@@ -132,6 +132,9 @@ interface BufferGpu {
  * attributes has changed, or when one is marked dynamic, so that a later change packs only that attribute again.
  */
 interface StreamGpu {
+  /** Every plan using this stream holds one reference. Streams with any dynamic slot stay private. */
+  owners: number;
+  key: string | undefined;
   gpu: BufferGpu | undefined;
   readonly layout: StreamLayout3D;
   readonly vertexCount: number;
@@ -140,9 +143,14 @@ interface StreamGpu {
   readonly attributes: (Attribute3D | undefined)[];
   readonly versions: number[];
 }
+const POSITION_LAYOUT: StreamLayout3D = {
+  slots: [{ name: 'position', location: 0, offset: 0, components: 3, integer: false }],
+  words: 3,
+  key: 'position'
+};
 interface GeometryGpu {
   /** The positions, alone: depth and shadow passes read only them, and they are what changes most often. */
-  position: (BufferGpu & { attribute: Attribute3D }) | undefined;
+  position: StreamGpu | undefined;
   /** Shared geometry can be drawn with and without skinning or instances in the same command buffer. */
   readonly surfaces: Map<number, { streams: StreamGpu[]; serial: number }>;
   hints: number;
@@ -380,6 +388,9 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Pipelines being made in the background, by key; only failed optional depth hooks stay refused. */
   readonly #pendingPipelines = new Map<string, PipelineJob3D | 'refused'>();
   readonly #geometries = new Map<Geometry3D, GeometryGpu>();
+  readonly #staticStreams = new Map<string, StreamGpu>();
+  readonly #attributeIds = new WeakMap<Attribute3D, number>();
+  #nextAttributeId = 0;
   readonly #instances = new Map<InstancedMesh3D, InstanceGpu>();
   readonly #textures = new Map<Texture3D | CubeTexture3D, TextureGpu>();
   readonly #targets = new Map<RenderTarget3D, TargetGpu>();
@@ -395,6 +406,7 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #mipPipelines = new Map<GPUTextureFormat, GPURenderPipeline>();
   readonly #shadowSlots = new Map<Light3D, number>();
   readonly #depthFrames: { buffer: GPUBuffer; group: GPUBindGroup }[] = [];
+  #smallShadowAtlas = false;
   #shadowTexture: GPUTexture | undefined;
   #shadowView: GPUTextureView | undefined;
   #frameGroup: GPUBindGroup | undefined;
@@ -567,6 +579,7 @@ export class WebGPURenderer3D implements Renderer3D {
     for (const entry of this.#targets.values()) entry.unsubscribe();
     for (const entry of this.#materials.values()) entry.unsubscribe();
     this.#geometries.clear();
+    this.#staticStreams.clear();
     this.#textures.clear();
     this.#targets.clear();
     this.#materials.clear();
@@ -1092,25 +1105,21 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#geometries.set(geometry, (entry = created));
     }
     const position = geometry.getAttribute('position');
-    if (!position) {
-      this.#memory.destroy(entry.position?.buffer);
-      entry.position = undefined;
-    } else if (entry.position?.attribute !== position || entry.position.version !== position.version) {
-      const next = this.writeBuffer(
-        entry.position,
-        convertVertexAttribute3D('position', position),
-        BUFFER_USAGE.VERTEX
-      );
-      entry.position = { buffer: next.buffer, bytes: next.bytes, version: position.version, attribute: position };
-    }
-    const hints = surfaceHints3D(geometry);
+    // Include the dynamic flags of the reserved position and skin slots when deciding whether to share.
+    const hints =
+      surfaceHints3D(geometry) |
+      (position?.dynamic ? 1 : 0) |
+      (geometry.getAttribute('joints')?.dynamic ? 1 << 5 : 0) |
+      (geometry.getAttribute('weights')?.dynamic ? 1 << 6 : 0);
     if (entry.layoutVersion !== geometry.layoutVersion || entry.hints !== hints) {
       entry.hints = hints;
       entry.inputVersion++;
+      entry.position = this.restream(entry.position, position && POSITION_LAYOUT, geometry);
       for (const [budget, plan] of entry.surfaces)
         plan.streams = this.planSurface(geometry, budget, hints, plan.streams);
-      entry.skin = this.restream(entry.skin, skinLayout3D(geometry), geometry.vertexCount);
+      entry.skin = this.restream(entry.skin, skinLayout3D(geometry), geometry);
     }
+    if (entry.position) this.packStream(entry.position, geometry);
     if (entry.skin) this.packStream(entry.skin, geometry);
     const index = geometry.index;
     if (index) {
@@ -1171,18 +1180,17 @@ export class WebGPURenderer3D implements Renderer3D {
     const entry = this.#geometries.get(geometry);
     if (!entry) return;
     this.#geometries.delete(geometry);
-    this.#memory.destroy(entry.position?.buffer);
-    for (const plan of entry.surfaces.values())
-      for (const stream of plan.streams) this.#memory.destroy(stream.gpu?.buffer);
-    this.#memory.destroy(entry.skin?.gpu?.buffer);
+    this.releaseStream(entry.position);
+    for (const plan of entry.surfaces.values()) for (const stream of plan.streams) this.releaseStream(stream);
+    this.releaseStream(entry.skin);
     this.#memory.destroy(entry.index?.buffer);
     this.#memory.destroy(entry.wire?.buffer);
     this.#memory.destroy(entry.morph?.buffer);
   }
   private planSurface(geometry: Geometry3D, budget: number, hints: number, old: StreamGpu[]): StreamGpu[] {
     const layouts = surfaceLayouts3D(geometry, budget, hints);
-    for (let i = layouts.length; i < old.length; i++) this.#memory.destroy(old[i]!.gpu?.buffer);
-    return layouts.map((layout, i) => this.restream(old[i], layout, geometry.vertexCount)!);
+    for (let i = layouts.length; i < old.length; i++) this.releaseStream(old[i]);
+    return layouts.map((layout, i) => this.restream(old[i], layout, geometry)!);
   }
 
   /** Prewarming a future automatic batch must reserve the slot that its instance data will occupy. */
@@ -1207,28 +1215,64 @@ export class WebGPURenderer3D implements Renderer3D {
     return plan.streams;
   }
 
-  /**
-   * The stream for a new layout or vertex count: `current` when both are the same, else a new one with nothing packed
-   * that keeps the device buffer of `current` while it is large enough.
-   */
+  /** Key only when planning a layout. Versions invalidate the contents, not the identity of the stream. */
+  private streamKey(layout: StreamLayout3D, geometry: Geometry3D): string | undefined {
+    let key = layout.key + ':' + geometry.vertexCount;
+    for (const slot of layout.slots) {
+      const attribute = geometry.getAttribute(slot.name)!;
+      if (attribute.dynamic) return undefined;
+      let id = this.#attributeIds.get(attribute);
+      if (id === undefined) this.#attributeIds.set(attribute, (id = ++this.#nextAttributeId));
+      key += ':' + id;
+    }
+    return key;
+  }
+
+  private releaseStream(stream: StreamGpu | undefined): void {
+    if (!stream || --stream.owners > 0) return;
+    if (stream.key !== undefined) this.#staticStreams.delete(stream.key);
+    this.#memory.destroy(stream.gpu?.buffer);
+  }
+
+  /** Reuse complete static streams across LODs. Only a sole owner can repurpose a buffer for a different source. */
   private restream(
     current: StreamGpu | undefined,
     layout: StreamLayout3D | undefined,
-    vertexCount: number
+    geometry: Geometry3D
   ): StreamGpu | undefined {
     if (!layout) {
-      this.#memory.destroy(current?.gpu?.buffer);
+      this.releaseStream(current);
       return undefined;
     }
-    if (current && current.layout.key === layout.key && current.vertexCount === vertexCount) return current;
-    return {
-      gpu: current?.gpu,
-      layout,
-      vertexCount,
-      records: undefined,
-      attributes: layout.slots.map(() => undefined),
-      versions: layout.slots.map(() => -1)
-    };
+    const key = this.streamKey(layout, geometry);
+    const shared = key === undefined ? undefined : this.#staticStreams.get(key);
+    if (shared) {
+      if (current !== shared) {
+        shared.owners++;
+        this.releaseStream(current);
+      }
+      return shared;
+    }
+    if (current && current.owners > 1) {
+      this.releaseStream(current);
+      current = undefined;
+    }
+    if (current?.key !== undefined) this.#staticStreams.delete(current.key);
+    const vertexCount = geometry.vertexCount;
+    if (current && current.layout.key === layout.key && current.vertexCount === vertexCount) current.key = key;
+    else
+      current = {
+        owners: 1,
+        key,
+        gpu: current?.gpu,
+        layout,
+        vertexCount,
+        records: undefined,
+        attributes: layout.slots.map(() => undefined),
+        versions: layout.slots.map(() => -1)
+      };
+    if (key !== undefined) this.#staticStreams.set(key, current);
+    return current;
   }
   /**
    * Pack the attributes of a stream that changed since the buffer was written, and write the records. A stream whose
@@ -1252,11 +1296,13 @@ export class WebGPURenderer3D implements Renderer3D {
         attribute = geometry.getAttribute(slot.name)!,
         data = attribute.data;
       if (
-        data instanceof Float32Array &&
-        attribute.itemSize === slot.components &&
-        data.length === stream.vertexCount * layout.words
+        layout === POSITION_LAYOUT ||
+        (data instanceof Float32Array &&
+          attribute.itemSize === slot.components &&
+          data.length === stream.vertexCount * layout.words)
       ) {
-        stream.gpu = this.writeBuffer(stream.gpu, data, BUFFER_USAGE.VERTEX);
+        const column = data instanceof Float32Array ? data : convertVertexAttribute3D(slot.name, attribute);
+        stream.gpu = this.writeBuffer(stream.gpu, column, BUFFER_USAGE.VERTEX);
         stream.records = undefined;
         attributes[0] = attribute;
         versions[0] = attribute.version;
@@ -2239,7 +2285,7 @@ export class WebGPURenderer3D implements Renderer3D {
         pass.setVertexBuffer(
           slot,
           stream === 'position'
-            ? gpu.position.buffer
+            ? gpu.position.gpu!.buffer
             : typeof stream === 'number'
               ? surfaces[stream]!.gpu!.buffer
               : stream === 'skin'
@@ -2302,15 +2348,23 @@ export class WebGPURenderer3D implements Renderer3D {
         this.draw(pass, item, 'depth', flags);
     }
   }
-  private ensureShadowAtlas(): GPUTextureView {
-    if (!this.#shadowTexture) {
-      const size = this.#shadowAtlasSize;
-      this.#shadowTexture = this.#memory.texture(this.device, 'shadows', {
-        size: [size, size],
-        format: SHADOW_FORMAT,
-        usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+  private ensureShadowAtlas(enabled: boolean): GPUTextureView {
+    // A comparison binding is required even when the pass draws no shadows. Allocate
+    // the full atlas lazily, then keep it across alternating mirror and main views.
+    if (!this.#shadowTexture || (enabled && this.#smallShadowAtlas)) {
+      const size = enabled ? this.#shadowAtlasSize : 1;
+      const { texture, view } = this.#memory.prepare(() => {
+        const texture = this.#memory.texture(this.device, 'shadows', {
+          size: [size, size],
+          format: SHADOW_FORMAT,
+          usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING
+        });
+        return { texture, view: texture.createView() };
       });
-      this.#shadowView = this.#shadowTexture.createView();
+      this.#memory.destroy(this.#shadowTexture);
+      this.#shadowTexture = texture;
+      this.#shadowView = view;
+      this.#smallShadowAtlas = !enabled;
     }
     return this.#shadowView!;
   }
@@ -2596,7 +2650,8 @@ export class WebGPURenderer3D implements Renderer3D {
       viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection),
       target
     );
-    list.build(scene, camera, reflection);
+    const drawShadows = this.shadowsEnabled && (reflection?.shadows ?? true);
+    list.build(scene, camera, reflection, drawShadows);
     this.#serial++;
     this.#objectCount = 0;
     info.frame = list.frame;
@@ -2605,12 +2660,12 @@ export class WebGPURenderer3D implements Renderer3D {
     info.culled = list.stats.culled;
     info.lightsDropped = list.stats.lightsDropped;
 
-    const atlas = this.ensureShadowAtlas();
+    const atlas = this.ensureShadowAtlas(drawShadows);
     const plans = planShadows3D(
       this.#frameData,
       list,
       this.#shadowAtlasSize,
-      this.shadowsEnabled && (reflection?.shadows ?? true),
+      drawShadows,
       true,
       this.#shadowSlots,
       camera
@@ -2686,7 +2741,9 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     this.#softDepth = soft;
     const sceneDepthView = soft ? this.#sceneDepth!.view : atlas;
+    // The frame and transmission groups both sample the atlas. Rebind when replacing the one-texel view.
     const frameKey =
+      (this.#smallShadowAtlas ? 'fallback|' : 'atlas|') +
       (environment ? scene.environment!.id + ':' + scene.environment!.version : '-') +
       (soft ? '|d' + this.#sceneDepthSerial : '');
     if (!this.#frameGroup || this.#frameGroupKey !== frameKey) {
