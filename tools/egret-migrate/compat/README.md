@@ -126,7 +126,7 @@ egret.Tween.get(pin, { loop: true })
 const Scene = egret.getDefinitionByName('market.Shop');
 ```
 
-The adapter supports `get`, `removeTweens`, `removeAllTweens`, `to`, `wait`, `set`, `call` and `setPaused`, including the `paused`, `override` and `loop` options. It interpolates numeric properties and applies discrete values at the end. Multiple actions crossed by one update run in their original order. Linear, quadratic, cubic, quartic, quintic, sine and circular curves support in/out/in-out variants where applicable. Applications using timeline seeking, plugins, onChange events, tick-based duration or independent advancement through global pause still require adaptation.
+The adapter supports `get`, `removeTweens`, `removeAllTweens`, `to`, `wait`, `set`, `call` and `setPaused`, including the `paused`, `override`, `loop`, `useTicks`, `onChange` and `onChangeObj` options. It interpolates numeric properties and applies discrete values at the end. Multiple actions crossed by one update run in their original order. Linear, quadratic, cubic, quartic, quintic, sine and circular curves support in/out/in-out variants where applicable. Applications using timeline seeking, plugins or independent advancement through global pause still require adaptation.
 
 A name resolves to its registered class, a known EUI custom control or precompiled skin constructor, or an own definition in the loaded classic namespace. Missing definitions return `null`. Explicitly register closure-local classes with `egret.registerClass(Shop, 'market.Shop')` before using their names. A static EXML descriptor alone has no constructor to return.
 

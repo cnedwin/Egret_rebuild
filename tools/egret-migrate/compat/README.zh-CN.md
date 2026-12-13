@@ -126,7 +126,7 @@ egret.Tween.get(pin, { loop: true })
 const Scene = egret.getDefinitionByName('market.Shop');
 ```
 
-当前支持 `get`、`removeTweens`、`removeAllTweens`、`to`、`wait`、`set`、`call` 和 `setPaused`，以及 `paused`、`override`、`loop` 选项。数值属性支持插值，离散值在段尾应用。一次更新跨过多个动作时按原次序触发。可用曲线包括线性、二至五次幂、正弦和圆弧，以及对应的缓入、缓出、缓入缓出。涉及时间轴跳转、插件、onChange 事件、按帧计时或全局暂停后独立推进的用法仍需适配。
+当前支持 `get`、`removeTweens`、`removeAllTweens`、`to`、`wait`、`set`、`call` 和 `setPaused`，以及 `paused`、`override`、`loop`、`useTicks`、`onChange`、`onChangeObj` 选项。数值属性支持插值，离散值在段尾应用。一次更新跨过多个动作时按原次序触发。可用曲线包括线性、二至五次幂、正弦和圆弧，以及对应的缓入、缓出、缓入缓出。涉及时间轴跳转、插件或全局暂停后独立推进的用法仍需适配。
 
 按名查询可解析已登记的业务类型、EUI 自定义控件、预编译皮肤构造函数，以及已加载经典命名空间的自有定义。缺失的类型返回 `null`。闭包内的类可以先用 `egret.registerClass(Shop, 'market.Shop')` 登记。仅有静态 EXML 描述时没有可返回的构造函数。
 
