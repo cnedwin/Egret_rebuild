@@ -97,7 +97,7 @@ export interface World3DDeviceHints {
   readonly stored?: string | null;
   /** True when the main pointer is a finger. */
   readonly coarsePointer?: boolean;
-  /** @deprecated Viewport dimensions no longer predict rendering capacity. Accepted for source compatibility. */
+  /** Accepted for source compatibility. The shorter side of a window no longer selects a tier. */
   readonly shortSide?: number;
   /** `navigator.deviceMemory`, in gigabytes, where the browser reports it. */
   readonly deviceMemory?: number;

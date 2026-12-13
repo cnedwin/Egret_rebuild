@@ -30,6 +30,7 @@ import {
 import { linearColor3D } from '../../rendering/world3d/GeometryBuilder3D.js';
 import { Raycaster3D } from '../../rendering/world3d/Raycast3D.js';
 import { mat4Identity, mat4Multiply, quatToEuler, vec3TransformMat4 } from '../../rendering/world3d/math3D.js';
+import { adaptiveViews3D } from './adaptiveFrame3D.js';
 import { createWorld3DApp } from './app3D.js';
 import type { World3DApp } from './app3D.js';
 import { createWorld3DView, PlayWeatherParticles3D } from './World3DView.js';
@@ -1629,11 +1630,17 @@ export async function createPlay3DSession(
         delete tapErrors.failure;
         throw cause;
       }
-      tapped(current as unknown as PlayGame);
-      if (!running()) return;
-      update?.(seconds, current);
-      if (!running()) return;
-      after(seconds);
+      const costs = app?.view && adaptiveViews3D.get(app.view);
+      const start = costs ? performance.now() : 0;
+      try {
+        tapped(current as unknown as PlayGame);
+        if (!running()) return;
+        update?.(seconds, current);
+        if (!running()) return;
+        after(seconds);
+      } finally {
+        if (costs && app?.view && adaptiveViews3D.get(app.view) === costs) costs.playMs += performance.now() - start;
+      }
     }
   }).catch(async (cause: unknown) => {
     try {

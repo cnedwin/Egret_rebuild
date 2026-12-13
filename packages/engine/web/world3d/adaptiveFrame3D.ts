@@ -17,6 +17,9 @@ interface MeasuredRenderer extends Renderer3D {
 export const adaptiveViews3D = new WeakMap<World3DView, AdaptiveFrame3D>();
 
 export class AdaptiveFrame3D {
+  // play3d runs its input and simulation on a separate flat-game clock.
+  // Consume all of its work once, even when one draw spans several ticks.
+  playMs = 0;
   updateMs = 0;
   submitMs = 0;
   drawn = false;
@@ -29,10 +32,12 @@ export class AdaptiveFrame3D {
     this.#pending = undefined;
     this.#next = 0;
     this.requested = false;
+    this.playMs = 0;
     this.begin();
   }
   begin(): void {
-    this.updateMs = this.submitMs = 0;
+    this.updateMs = this.playMs;
+    this.playMs = this.submitMs = 0;
     this.drawn = false;
   }
 
