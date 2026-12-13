@@ -79,6 +79,43 @@ function readJSON(read, key) {
   }
 }
 
+// Preserve unambiguous solid colors only. Never transfer author CSS, URLs or expressions
+// to the new page. Player paint covers the body and the body covers the root.
+function classicClearColor(html, player) {
+  const page = html.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
+  const colors = new Map();
+  function apply(selector, declarations) {
+    for (const field of declarations.split(';')) {
+      const rule = field.trim();
+      if (!/^background\b/i.test(rule)) continue;
+      const color = /^background(?:-color)?\s*:\s*#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(rule)?.[1];
+      if (!color) return false;
+      const digits = color.length === 3 ? [...color].map(c => c + c).join('') : color;
+      colors.set(selector, Number.parseInt(digits, 16));
+    }
+    return true;
+  }
+  for (const [, source] of page.matchAll(/<style(?:\s+type\s*=\s*["']text\/css["'])?\s*>([\s\S]*?)<\/style\s*>/gi)) {
+    const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/[@\\'"]/.test(css)) return;
+    for (const block of css.split('}')) {
+      if (!block.trim()) continue;
+      const parts = block.split('{');
+      if (parts.length !== 2) return;
+      for (const selector of parts[0].split(',')) {
+        const key = selector.trim();
+        if (['html', 'body', '.egret-player'].includes(key) && !apply(key, parts[1])) return;
+      }
+    }
+  }
+  for (const [, tag, attrs] of page.matchAll(/<(html|body)\b([^>]*)>/gi)) {
+    const inline = /(?:^|\s)style\s*=\s*(["'])(.*?)\1/is.exec(attrs)?.[2];
+    if (inline && !apply(tag.toLowerCase(), inline)) return;
+  }
+  if (!apply('.egret-player', player.get('style') ?? '')) return;
+  return colors.get('.egret-player') ?? colors.get('body') ?? colors.get('html');
+}
+
 function readStage(html) {
   const tags = [...html.matchAll(/<div\b[^>]*>/gi)].map(
     ([tag]) =>
@@ -87,6 +124,7 @@ function readStage(html) {
   const players = tags.filter(tag => tag.get('class')?.split(/\s+/).includes('egret-player'));
   if (players.length !== 1) refuse('MIGRATE_ENTRY', 'Expected one classic egret-player bootstrap.');
   const player = players[0];
+  const clearColor = classicClearColor(html, player);
   const entry = player.get('data-entry-class');
   const width = Number(player.get('data-content-width'));
   const height = Number(player.get('data-content-height'));
@@ -105,6 +143,7 @@ function readStage(html) {
     width,
     height,
     fit: scaleModes[scaleMode],
+    ...(clearColor !== undefined ? { clearColor } : {}),
     ...(frameRate !== undefined ? { frameRate } : {})
   };
 }

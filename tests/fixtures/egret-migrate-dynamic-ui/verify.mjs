@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
 import { convertProject } from '../../../tools/egret-migrate/convert.mjs';
 import { inspectEngineBundle } from '../../../tools/egret-migrate/doctor.mjs';
 import { checkNodeVersion, isAllowedPlaywright, PLAYWRIGHT_RULE } from '../../../tools/lib/tool-versions.mjs';
@@ -178,7 +179,11 @@ try {
       await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))));
       const state = await page.evaluate(() => stockProbe.snapshot());
       run.snapshots.push({ name, ...state });
-      await page.screenshot({ path: path.join(dir, host + '-' + name + '.png') });
+      const picture = await page.screenshot({ path: path.join(dir, host + '-' + name + '.png') });
+      if (name === 'open') {
+        // The lower corner is outside the stock panel and reveals the page through the old canvas.
+        run.background = [...PNG.sync.read(picture).data.subarray(-4)];
+      }
       console.log(host, name, state);
     };
     await take('open');
@@ -232,6 +237,8 @@ try {
     }
     await context.close();
   }
+  assert.deepEqual(report.runs.legacy.background, [16, 25, 38, 255]);
+  assert.deepEqual(report.runs.converted.background, report.runs.legacy.background);
   assert.deepEqual(report.runs.legacy.snapshots, report.runs.converted.snapshots);
   // Removing a preceding page in 5.2.7 shifts the tab twice and leaves two rows highlighted.
   // Retain those observations. The migrated highlight must follow the one visible page.

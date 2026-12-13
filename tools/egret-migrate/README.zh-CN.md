@@ -227,6 +227,8 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 - 未指定 `--typescript` 时使用词法扫描。可选编译器是独立的开发工具，加载前会比对 npm 原文件的固定 SHA-256。扫描只在提供的脚本中解析别名、局部同名变量、解构和常量下标。报告记录模式、编译器版本与摘要。遇到语法诊断须复核。此功能不执行完整类型检查，函数返回值、任意对象字段、控制流和未提供的模块仍需核实。
 - 经过语义分析的工程在重建和升级时须再次传入 `--typescript`，已保存的 `--strict-api` 规则会继续生效。编译器及其本地路径不会随游戏分发。将 `EGRET_MIGRATE_TYPESCRIPT` 设为同一文件即可运行可选的语义分析测试。将 `EGRET_MIGRATE_REFERENCE_527` 指向原版 5.2.7 构建目录，可依据已锁定摘要的 egret、game、assetsmanager 和 eui 文件核实全部 20 个公开成员的定义。
 
+对于简单的经典网页，迁移工具会将 `html`、`body` 或 `.egret-player` 上三位或六位十六进制的不透明背景色保存为 `stage.clearColor`，优先采用播放器底色。Web 播放器只接收颜色数值。外部样式表、响应式规则、图片、透明色和脚本动态修改仍需单独检查。动态 UI 对照会在库存面板外采样一个像素。
+
 动态 UI 示例对照原版 [5.2.7 EUI](https://github.com/egret-labs/egret-core/blob/005e354799c114bbab2ca9582f62642bfe3ff3fd/build/eui/eui.js) 与 7.2.4 适配器。五个页签检查点覆盖名称绑定、点击、插入、删除及程序选页。删除前置页后，旧版可能同时高亮两项。适配器有意只高亮实际选中页，对照测试会明确检查这项差异。
 
 动态 UI 验收从带版本头的目标引擎读取版本并检查交付摘要，接受 Playwright 或 playwright-core 入口。浏览器适配器应按原版字体核对单行标签，并对照焦点切换、页面恢复和循环缓动。舞台服务注册不会自动实现游戏自定义的外部服务。

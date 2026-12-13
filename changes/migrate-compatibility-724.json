@@ -2,10 +2,10 @@
   "date": "2026-12-13",
   "en": {
     "title": "Inspect Egret 5 bindings and migrate linked EUI tabs",
-    "body": "Query Web adapter requirements for 7.2.4 and optionally trace aliases with TypeScript 5.9.3. Strict source review persists across rebuilds and upgrades. A TabBar backed by a ViewStack now follows page changes and highlights only the active page after removal."
+    "body": "Query Web adapter requirements for 7.2.4 and optionally trace aliases with TypeScript 5.9.3. Strict source review persists across rebuilds and upgrades. The Web player retains simple hexadecimal page backgrounds. A TabBar backed by a ViewStack now follows page changes and highlights only the active page after removal."
   },
   "zh": {
     "title": "核查白鹭 5 接口并迁移联动的 EUI 页签",
-    "body": "可查询 7.2.4 Web 适配器的接口要求，按需用 TypeScript 5.9.3 追踪别名。严格源码检查会在重建和升级时保留。TabBar 使用 ViewStack 作为数据源时可随页面联动，删除页面后只高亮当前页。"
+    "body": "可查询 7.2.4 Web 适配器的接口要求，按需用 TypeScript 5.9.3 追踪别名。严格源码检查会在重建和升级时保留。Web 播放器可保留简单页面的十六进制背景色。TabBar 使用 ViewStack 作为数据源时可随页面联动，删除页面后只高亮当前页。"
   }
 }

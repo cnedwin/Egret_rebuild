@@ -434,6 +434,32 @@ test('wrapped member access keeps the receiver and text input checks depend on t
   assert.deepEqual((await convertProject(args)).engineReview.required, []);
 });
 
+test('classic solid page colors become numeric stage clears without copying CSS, scripts or external assets', t => {
+  const { folder, write } = oldProject(t);
+  const bootstrap = fs.readFileSync(path.join(folder, 'index.html'), 'utf8');
+  function color(head, attrs = '') {
+    write('index.html', head + bootstrap.replace('<div ', '<div ' + attrs + ' '));
+    return inspectLegacyProject(folder).stage.clearColor;
+  }
+  assert.equal(color('<style>html,body{margin:0;background:#101926}.egret-player{width:100%}</style>'), 0x101926);
+  assert.equal(color('<style>body {background-color: #abc;}</style>'), 0xaabbcc);
+  assert.equal(color('<style>body{background:#fff}.egret-player{background:#123456}</style>'), 0x123456);
+  assert.equal(color('<style>body{background:#fff}</style>', 'style="background-color:#DEF"'), 0xddeeff);
+  assert.equal(color('<script>const html="<style>body{background:#123}</style>"</script>'), undefined);
+  assert.equal(color('<!-- <style>body{background:#123}</style> -->'), undefined);
+  for (const css of [
+    'body{background:url(test.png) #fff}',
+    'body{background:#abc8}',
+    'body{background:var(--color)}',
+    '@media print{body{background:#fff}}',
+    '.dialog body{background:#fff}',
+    'body{background:#fff;background-image:url(x)}',
+    'body{background:#fff}.egret-player{background:url(x)}'
+  ]) {
+    assert.equal(color('<style>' + css + '</style>'), undefined, css);
+  }
+});
+
 function oldProject(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));

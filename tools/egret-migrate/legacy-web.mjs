@@ -2992,6 +2992,7 @@ export async function launchLegacyWeb(sdk, options) {
     width: options.width,
     height: options.height,
     fit: options.fit ?? 'contain',
+    ...(options.clearColor !== undefined ? { clearColor: options.clearColor } : {}),
     backend: upgrade.backend ?? 'webgl2',
     blendSpace: upgrade.blendSpace ?? 'srgb',
     effects: true,
