@@ -543,6 +543,7 @@ export async function tryRunLocalAgentCli(
     let stdout = '';
     let stderr = '';
     let settled = false;
+    let interruption = null;
     // What the event stream says: the plain lines among it, the text written so far, the answer and any failure.
     let pending = '';
     let plain = '';
@@ -561,7 +562,7 @@ export async function tryRunLocalAgentCli(
     let ranModel = '';
     const pictures = [];
     const report = ({ note, plan } = {}) => {
-      if (!onActivity) return;
+      if (!onActivity || interruption || settled) return;
       if (note === lastNote) note = undefined;
       const now = Date.now();
       if (!note && !plan && now - reportedAt < AGENT_ACTIVITY_INTERVAL_MS) return;
@@ -685,27 +686,23 @@ export async function tryRunLocalAgentCli(
       cancelSignal?.removeEventListener('abort', stop);
       resolve(answer);
     };
-    timer = setTimeout(() => {
-      if (settled) return;
-      endAgentProcess(child);
-      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-      settle({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
-    }, timeoutMs);
-    // Stopping the build ends the agent at once and answers that it was stopped.
-    const stop = () => {
-      if (settled) return;
-      endAgentProcess(child);
-      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-      settle({ ok: false, stopped: true, error: '构建已停止' });
+    // A stop takes precedence over any buffered answer. Let the child release its working directory before
+    // the caller removes it. As on normal exit, inherited pipes must not keep the turn open indefinitely.
+    const interrupt = result => {
+      if (settled || interruption) return;
+      interruption = result;
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(null, null), AGENT_EXIT_GRACE_MS);
+      if (!exited) endAgentProcess(child);
     };
+    timer = setTimeout(() => {
+      interrupt({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
+    }, timeoutMs);
+    const stop = () => interrupt({ ok: false, stopped: true, error: '构建已停止' });
     leaveBuild = onBuildStop(stop);
     cancelSignal?.addEventListener('abort', stop, { once: true });
-    // A build that has heard nothing for its stall time ends the agent: it hung, and the build goes on without it.
     leaveStall = onBuildStall(({ minutes }) => {
-      if (settled) return;
-      endAgentProcess(child);
-      if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
-      settle({
+      interrupt({
         ok: false,
         stalled: true,
         crashed: true,
@@ -728,7 +725,7 @@ export async function tryRunLocalAgentCli(
       stderr += chunk;
     });
     child.on('error', err => {
-      if (settled) return;
+      if (settled || interruption) return;
       if (lastMessageFile) fs.rm(lastMessageFile, { force: true }, () => {});
       settle({ ok: false, error: '无法启动：' + err.message });
     });
@@ -802,6 +799,14 @@ export async function tryRunLocalAgentCli(
       child.stdout?.destroy();
       child.stderr?.destroy();
       endTurnProcesses(child);
+      if (interruption) {
+        if (lastMessageFile) {
+          try {
+            fs.rmSync(lastMessageFile, { force: true });
+          } catch {}
+        }
+        return settle(interruption);
+      }
       let result;
       try {
         result = answerOf(code, signal);
@@ -814,7 +819,7 @@ export async function tryRunLocalAgentCli(
     };
     child.on('exit', (code, signal) => {
       exited = { code, signal };
-      grace = setTimeout(() => finish(code, signal), AGENT_EXIT_GRACE_MS);
+      if (!settled && !interruption) grace = setTimeout(() => finish(code, signal), AGENT_EXIT_GRACE_MS);
     });
     child.on('close', (code, signal) => finish(exited ? exited.code : code, exited ? exited.signal : signal));
   });

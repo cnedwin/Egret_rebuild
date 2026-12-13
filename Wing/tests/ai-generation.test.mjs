@@ -315,6 +315,8 @@ test('leaving a model preview cancels a pending or running local turn', async t 
   assert.equal((await run()).stopped, true);
   assert.equal((await run()).stopped, true);
   assert.equal(agent.calls().length, 1);
+  // The preview can release its working directory as soon as cancellation completes, even with PATH empty.
+  fs.rmdirSync(dir);
 });
 test('model refinement hands a single Wing view sheet to a fresh read-only Codex turn', async t => {
   const agent = fakeAgent(t, 'codex-events');
