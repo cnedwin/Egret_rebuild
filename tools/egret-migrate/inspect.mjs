@@ -23,6 +23,7 @@ export const supportedModules = new Set([
   'eui',
   'dragonBones',
   'tween',
+  'socket',
   'particle'
 ]);
 const scaleModes = {
@@ -129,6 +130,7 @@ function readStage(html) {
   const width = Number(player.get('data-content-width'));
   const height = Number(player.get('data-content-height'));
   const scaleMode = player.get('data-scale-mode') ?? 'showAll';
+  const orientation = player.get('data-orientation')?.trim();
   const rawFrameRate = player.get('data-frame-rate');
   const frameRate = rawFrameRate !== undefined ? Number(rawFrameRate) : undefined;
   if (
@@ -143,6 +145,7 @@ function readStage(html) {
     width,
     height,
     fit: scaleModes[scaleMode],
+    ...(['portrait', 'landscape', 'landscapeFlipped'].includes(orientation) ? { orientation } : {}),
     ...(clearColor !== undefined ? { clearColor } : {}),
     ...(frameRate !== undefined ? { frameRate } : {})
   };
@@ -230,7 +233,14 @@ function autoDiscoverDragonBonesPairs(plan, read) {
     usedAtlases.add(matched.name);
     pairs.push({ skeleton: ske.name, atlas: matched.name, texture });
   }
-  return pairs;
+  return {
+    pairs,
+    hasCandidates: Boolean(
+      skeletons.length ||
+        atlases.length ||
+        plan.files.some(file => /(?:_(?:ske|tex)\.json|\.dbbin)$/i.test(file.sourcePath))
+    )
+  };
 }
 
 function findResManifestPaths(owner, resourceRoot) {
@@ -417,10 +427,18 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
       })
     : undefined;
   let bones;
-  const resolvedBonePairs =
-    options.bones ??
-    (hasModule('dragonBones') && options.autoBones ? autoDiscoverDragonBonesPairs(result.plan, read) : undefined);
-  if (hasModule('dragonBones') || resolvedBonePairs !== undefined) {
+  const discovered =
+    hasModule('dragonBones') && options.autoBones && options.bones === undefined
+      ? autoDiscoverDragonBonesPairs(result.plan, read)
+      : undefined;
+  // Templates often declare the SDK without shipping a skeleton. An explicit mapping, a
+  // partial atlas or a script referencing the namespace still requires normal validation.
+  const dormant =
+    discovered &&
+    !discovered.hasCandidates &&
+    !sources.some(item => /dragonBones|\.dbbin\b/i.test(read(item.path).bytes.toString('utf8')));
+  const resolvedBonePairs = options.bones ?? discovered?.pairs;
+  if (!dormant && (hasModule('dragonBones') || resolvedBonePairs !== undefined)) {
     if (!Array.isArray(resolvedBonePairs) || !resolvedBonePairs.length || resolvedBonePairs.length > 128)
       refuse(
         'MIGRATE_BONES_MANIFEST',
@@ -502,6 +520,7 @@ function inspectClassic(owner, properties, options, read, classic53, limit) {
     ...(result.sheets === undefined ? {} : { sheets: result.sheets }),
     ...(theme === undefined ? {} : { theme }),
     ...(bones === undefined ? {} : { bones }),
+    ...(dormant ? { dormantModules: ['dragonBones'] } : {}),
     ...(findings.length ? { findings } : {})
   };
 }

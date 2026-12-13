@@ -128,6 +128,9 @@ const SUPPORTED_EUI_MEMBERS = new Set([
   'HorizontalLayout',
   'VerticalLayout',
   'TileLayout',
+  'TileOrientation',
+  'RowAlign',
+  'ColumnAlign',
   'ScrollPolicy',
   'Direction',
   'Theme',
@@ -233,48 +236,25 @@ const bindings = new Map([
 export const namespaces = new Set([...bindings.keys(), 'wx', 'egret3d']);
 export const isClassicType = name => typeNames.has(name);
 
-const deepGaps = new Map();
-function missing(parent, keys, action) {
-  for (const key of keys) deepGaps.set(parent + '.' + key, action);
+// Deliberately bounded to public assignments checked against the pinned 5.2.7 libraries.
+const classicMembers = new Map();
+function registerMembers(parent, keys, suite) {
+  for (const key of keys)
+    classicMembers.set(parent + '.' + key, 'tests/cli/egret-migrate-classic-' + suite + '.test.mjs');
 }
-missing(
+registerMembers(
   'egret.Event',
-  ['ADDED', 'REMOVED', 'RENDER', 'ENDED', 'LEAVE_STAGE'],
-  'Handle this lifecycle explicitly. Stage attachment events do not cover every parent change.'
+  ['ADDED', 'REMOVED', 'RENDER', 'ENDED', 'LEAVE_STAGE', 'create', 'release', 'dispatchEvent'],
+  'events'
 );
+registerMembers('RES.ResourceEvent', ['CONFIG_LOAD_ERROR'], 'events');
 for (const axis of ['HorizontalAlign', 'VerticalAlign'])
-  missing(
-    'egret.' + axis,
-    ['JUSTIFY', 'CONTENT_JUSTIFY'],
-    'Compute the target positions and available size in the layout instead of relying on this alignment constant.'
-  );
-missing(
-  'egret.Event',
-  ['create', 'release', 'dispatchEvent'],
-  'Use an explicit event and dispatch it on the target. Avoid depending on the old event pool.'
-);
-missing(
-  'egret.MainContext',
-  ['DEVICE_PC', 'DEVICE_MOBILE'],
-  'Select an input policy using capabilities from the host.'
-);
-missing('egret.BitmapText', ['EMPTY_FACTOR'], 'Measure spaces against the selected bitmap font.');
-missing(
-  'egret.MovieClipEvent',
-  ['dispatchMovieClipEvent'],
-  'Dispatch the corresponding clip event from the timeline adapter.'
-);
-missing(
-  'RES.ResourceEvent',
-  ['CONFIG_LOAD_ERROR'],
-  'Handle loadConfig failures directly and dispatch an application event if needed.'
-);
+  registerMembers('egret.' + axis, ['JUSTIFY', 'CONTENT_JUSTIFY'], 'members');
+registerMembers('egret.MainContext', ['DEVICE_PC', 'DEVICE_MOBILE'], 'members');
+registerMembers('egret.BitmapText', ['EMPTY_FACTOR'], 'members');
+registerMembers('egret.MovieClipEvent', ['dispatchMovieClipEvent'], 'members');
 for (const event of ['CollectionEvent', 'ItemTapEvent', 'UIEvent'])
-  missing(
-    'eui.' + event,
-    ['dispatch' + event],
-    'Use the public control or collection operation that causes this event or implement a matching dispatch adapter.'
-  );
+  registerMembers('eui.' + event, ['dispatch' + event], 'members');
 
 const switches = new Map([
   ['eui', 'theme'],
@@ -320,17 +300,17 @@ const sourceRequirements = new Map([
 
 function describe(symbol) {
   const [ns, member, ...rest] = symbol.split('.');
-  if (deepGaps.has(symbol))
+  if (classicMembers.has(symbol)) {
+    const requires = [switches.get(ns), requiredFeature(ns + '.' + member)].filter(Boolean);
     return {
       symbol,
       observedIn: '5.2.7',
-      binding: false,
-      status: 'unsupported',
-      category: 'api',
-      suggestedAction: deepGaps.get(symbol),
-      egret7Equivalent: 'Project adapter',
-      evidence: [surfaceTest]
+      binding: true,
+      status: requires.length ? 'conditional' : 'binding',
+      requires,
+      evidence: [surfaceTest, classicMembers.get(symbol)]
     };
+  }
   if (ns === 'wx')
     return {
       symbol,
@@ -402,7 +382,12 @@ for (const [ns, members] of bindings)
     const symbol = ns + '.' + name;
     catalog.set(symbol, describe(symbol));
   }
-for (const name of [...typeNames, ...Object.keys(API_SUGGESTIONS), ...deepGaps.keys(), ...engineRequirements.keys()])
+for (const name of [
+  ...typeNames,
+  ...Object.keys(API_SUGGESTIONS),
+  ...classicMembers.keys(),
+  ...engineRequirements.keys()
+])
   catalog.set(name, describe(name));
 
 const deepParents = new Set(
@@ -471,7 +456,7 @@ export function reviewUse({ ns, member, suffix = [], dynamicSuffix = false, file
       issue: {
         ...position,
         severity: 'adapter-needed',
-        symbol: name,
+        symbol: rule.symbol,
         category: 'binding-disabled',
         suggestedAction: actions.get(key),
         egret7Equivalent: 'Enable the ' + key + ' binding'

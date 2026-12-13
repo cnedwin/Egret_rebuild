@@ -155,6 +155,8 @@ export function legacyHost(scope, stage, environment = {}, identity = createHash
         return scope.signal.aborted ? undefined : environment[key];
       }
     });
+  const DEVICE_PC = 'web',
+    DEVICE_MOBILE = 'native';
   const instance = Object.freeze({
     get stage() {
       return scope.signal.aborted ? null : stage;
@@ -171,7 +173,14 @@ export function legacyHost(scope, stage, environment = {}, identity = createHash
     OrientationMode,
     RuntimeType,
     Capabilities: Object.freeze(Capabilities),
-    MainContext: Object.freeze({ instance }),
+    MainContext: Object.freeze({
+      instance,
+      DEVICE_PC,
+      DEVICE_MOBILE,
+      get deviceType() {
+        return scope.signal.aborted ? undefined : environment.isMobile ? DEVICE_MOBILE : DEVICE_PC;
+      }
+    }),
     HashObject: identity.HashObject,
     createMap: () => Object.create(null),
     log: log('log'),

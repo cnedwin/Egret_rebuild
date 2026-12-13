@@ -7,98 +7,103 @@
 const SAFE_QNAME =
   /^[$A-Z_a-z\u3400-\u4dbf\u4e00-\u9fff][$\w\u3400-\u4dbf\u4e00-\u9fff]*(?:\.[$A-Z_a-z\u3400-\u4dbf\u4e00-\u9fff][$\w\u3400-\u4dbf\u4e00-\u9fff]*)*$/;
 const ID_START = /[$A-Z_a-z\u3400-\u4dbf\u4e00-\u9fff]/;
-const ID_CONT = /[$\w\u3400-\u4dbf\u4e00-\u9fff]/;
+const expressionStarts = new Set([
+  'return',
+  'throw',
+  'case',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+  'in',
+  'of',
+  'yield',
+  'await',
+  'instanceof',
+  'else',
+  'do'
+]);
+const controlHeads = new Set(['if', 'while', 'with', 'for', 'switch', 'catch']);
+
+// Keep UTF-16 offsets into the unmodified source. Template text and regexp bodies are data.
+// Interpolation expressions are scanned in the same pass, including nested templates.
+export function* sourceTokens(source) {
+  const substitutions = [];
+  const parentheses = [];
+  const word = /[$_\p{ID_Start}][$_\u200c\u200d\p{ID_Continue}]*/uy;
+  const regexp =
+    /\/(?:\\[^\r\n\u2028\u2029]|\[(?:\\[^\r\n\u2028\u2029]|[^\]\\\r\n\u2028\u2029])*\]|[^/\\[\r\n\u2028\u2029])+\/[a-z]*/iy;
+  const trivia = /(?:\s+|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?(?:\*\/|$))/y;
+  let depth = 0;
+  let operand = true;
+  let previous;
+  for (let i = 0; i < source.length; ) {
+    trivia.lastIndex = i;
+    if (trivia.test(source)) {
+      i = trivia.lastIndex;
+      continue;
+    }
+    const start = i;
+    const ch = source[i++];
+    const resume = ch === '}' && depth === substitutions.at(-1);
+    const grouping = ch === '(' && operand;
+    word.lastIndex = regexp.lastIndex = start;
+    if (ch === '"' || ch === "'" || ch === '`' || resume) {
+      if (resume) substitutions.pop();
+      const delimiter = resume ? '`' : ch;
+      operand = false;
+      while (i < source.length) {
+        const c = source[i++];
+        if (c === delimiter) break;
+        if (c === '\\') i++;
+        if (delimiter === '`' && c === '$' && source[i] === '{') {
+          substitutions.push(depth);
+          i++;
+          operand = true;
+          break;
+        }
+      }
+    } else if (ch === '/' && operand && regexp.test(source)) {
+      i = regexp.lastIndex;
+      operand = false;
+    } else if (word.test(source)) {
+      i = word.lastIndex;
+      operand = expressionStarts.has(source.slice(start, i));
+    } else {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      if (ch === '(') parentheses.push(controlHeads.has(previous));
+      if ((ch === '?' && source[i] === '.') || ((ch === '+' || ch === '-') && source[i] === ch)) i++;
+      operand = ch === ')' ? parentheses.pop() : i === start + 1 && !/[\d.\]}]/.test(ch);
+    }
+    previous = source.slice(start, i);
+    yield { text: previous, start, grouping };
+  }
+}
 
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Tokenize TypeScript into structural tokens (identifiers, `{`, `}`, `;`, `<`, `>`, `,`, `.`) while skipping comments, strings, templates, and regexes. */
+// Share the scanner with gap-report. Keep literal tokens as separators so
+// their contents cannot be confused with identifiers or adjacent operators.
 function scanTokens(source) {
-  const tokens = [];
-  const len = source.length;
-  let i = 0;
+  return Array.from(sourceTokens(source), ({ text, start }) => ({
+    kind: ID_START.test(text[0]) ? 'id' : text === '?.' ? '.' : text,
+    text,
+    start,
+    end: start + text.length
+  }));
+}
 
-  while (i < len) {
-    const ch = source[i];
-    // Whitespace
-    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
-      i++;
-      continue;
-    }
-    // Line comment
-    if (ch === '/' && source[i + 1] === '/') {
-      i += 2;
-      while (i < len && source[i] !== '\n') i++;
-      continue;
-    }
-    // Block comment
-    if (ch === '/' && source[i + 1] === '*') {
-      i += 2;
-      while (i < len && !(source[i] === '*' && source[i + 1] === '/')) i++;
-      i += 2;
-      continue;
-    }
-    // Single or double quoted string
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
-      i++;
-      while (i < len && source[i] !== quote && source[i] !== '\n') {
-        if (source[i] === '\\') i += 2;
-        else i++;
-      }
-      if (i < len && source[i] === quote) i++;
-      continue;
-    }
-    // Template literal (including nested ${...} expressions)
-    if (ch === '`') {
-      i++;
-      let tplDepth = 0;
-      while (i < len) {
-        if (source[i] === '\\') {
-          i += 2;
-          continue;
-        }
-        if (tplDepth === 0 && source[i] === '`') {
-          i++;
-          break;
-        }
-        if (source[i] === '$' && source[i + 1] === '{') {
-          tplDepth++;
-          i += 2;
-          continue;
-        }
-        if (tplDepth > 0 && source[i] === '{') {
-          tplDepth++;
-          i++;
-          continue;
-        }
-        if (tplDepth > 0 && source[i] === '}') {
-          tplDepth--;
-          i++;
-          continue;
-        }
-        i++;
-      }
-      continue;
-    }
-    // Identifier / keyword
-    if (ID_START.test(ch)) {
-      const start = i;
-      i++;
-      while (i < len && ID_CONT.test(source[i])) i++;
-      tokens.push({ kind: 'id', text: source.slice(start, i), start, end: i });
-      continue;
-    }
-    // Punctuation
-    if ('{};<>.,=()'.includes(ch)) {
-      tokens.push({ kind: ch, text: ch, start: i, end: i + 1 });
-      i++;
-      continue;
-    }
-    i++;
+function methodNamedImport(tokens, start) {
+  if (tokens[start + 1]?.kind !== '(') return false;
+  let depth = 1;
+  for (let i = start + 2; i < tokens.length; i++) {
+    if (tokens[i].kind === '(') depth++;
+    if (tokens[i].kind === ')' && --depth === 0) return tokens[i + 1]?.kind === '{';
   }
-  return tokens;
+  return false;
 }
 
 function skipAngleBrackets(tokens, idx) {
@@ -129,7 +134,7 @@ function readDottedName(tokens, idx) {
 }
 
 /** Transform one classic Egret 5 TypeScript file, preserving exact original line numbers. */
-export function transformLegacyTypeScript(code) {
+export function transformLegacyTypeScript(code, features = {}) {
   const tokens = scanTokens(code);
   const edits = [];
   const braceStack = [];
@@ -150,6 +155,18 @@ export function transformLegacyTypeScript(code) {
         edits.push({ start: tok.end, end: tok.end, replacement: top.injection });
       }
       continue;
+    }
+
+    // The generated host takes classic scripts only. A TypeScript alias to
+    // an existing namespace stays local. An import from a module does not.
+    if (tok.kind === 'id' && (tok.text === 'import' || tok.text === 'export') && tokens[t - 1]?.kind !== '.') {
+      const alias = tokens[t + 1]?.kind === 'id' && tokens[t + 2]?.kind === '=';
+      const externalAlias = alias && tokens[t + 3]?.text === 'require' && tokens[t + 4]?.kind === '(';
+      const moduleImport =
+        tok.text === 'import' &&
+        ((!alias && (!braceStack.length || (tokens[t + 1]?.kind === '(' && !methodNamedImport(tokens, t)))) ||
+          externalAlias);
+      if (moduleImport || (tok.text === 'export' && !braceStack.length)) features.moduleOffset ??= tok.start;
     }
 
     // Rewrite `[declare] [export] const enum` -> `[export] enum`
@@ -176,6 +193,7 @@ export function transformLegacyTypeScript(code) {
         (prev?.kind === 'id' && prev.text === 'export' && prev2?.kind === 'id' && prev2.text === 'declare');
       const dotted = readDottedName(tokens, t + 1);
       if (!isDeclare && dotted && tokens[dotted.next]?.kind === '{') {
+        features.hasNamespace = true;
         const prevNsLen = nsStack.length;
         for (const part of dotted.name.split('.')) nsStack.push(part);
         braceStack.push({ kind: 'namespace', prevNsLen });
@@ -272,10 +290,16 @@ export function transformLegacyTypeScript(code) {
 export function buildMappedSources(sources) {
   const segments = [];
   const lineRanges = [];
+  const features = { hasNamespace: false };
+  let externalModule;
   let currentLine = 1;
   for (const { key, bytes } of sources) {
     const raw = bytes.toString('utf8');
-    const transformed = transformLegacyTypeScript(raw);
+    const transformed = transformLegacyTypeScript(raw, features);
+    if (!externalModule && features.moduleOffset !== undefined) {
+      const lines = raw.slice(0, features.moduleOffset).split('\n');
+      externalModule = { file: key, line: lines.length, column: lines.at(-1).length };
+    }
     const header = '// ' + key;
     const chunk = header + '\n' + transformed;
     const lineCount = transformed.split('\n').length;
@@ -289,6 +313,8 @@ export function buildMappedSources(sources) {
   }
   return {
     concatenated: segments.join('\n'),
+    hasNamespace: features.hasNamespace,
+    externalModule,
     lineRanges
   };
 }

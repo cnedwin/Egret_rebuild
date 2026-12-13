@@ -4,6 +4,14 @@
 
 Egret Migrate 会把本模块带入转换后的浏览器游戏。原业务包可继续继承 `egret.ByteArray`，并通过 `egret.Endian.LITTLE_ENDIAN` 指定小端序。其他宿主可从源码目录运行 `npm install ./tools/egret-migrate`，再通过 `import { ByteArray, Endian } from '@egret/legacy/protocol'` 引入。本模块无依赖，可在没有 DOM 和宿主文本编解码器的环境执行。
 
+### 网页端的经典事件和皮肤
+
+5.2.7 对照覆盖 `egret.Event` 的子对象添加和移除、渲染失效、离开舞台以及创建、释放和派发辅助方法。适配器保留 `Event.dispatchEvent` 文档约定的 `data` 参数，参照版本的辅助方法会丢失该参数。`Event.ENDED` 只提供常量，未增加视频解码。调用 `RES.loadConfig` 失败时会派发 `CONFIG_LOAD_ERROR` 并拒绝返回的 Promise。
+
+其他接入项包括横纵两轴各两个两端对齐常量、`MainContext` 的电脑和移动设备取值、`BitmapText` 缺失空格的宽度系数，以及 `MovieClipEvent`、`CollectionEvent`、`ItemTapEvent`、`UIEvent` 的派发方法。主题和位图字体的前置要求见兼容性报告。
+
+列表支持多选和 EXML 字面量集合。游戏模块内的 `skins.MenuPage` 等引用解析为已接纳的皮肤名称，不创建全局构造函数。声明式补间组支持针对局部部件的部分数值属性动画。在实际播放器中检查时间轴效果、自定义组件、焦点和列表选择。网格按行排列。
+
 ### 项目自有 SDK 方法
 
 旧游戏调用项目自有 SDK 的方法时，可向 `launchLegacyWeb` 或 `openLegacyAndroid` 传入 `provideBindings(base, scope)`。它在第一个业务脚本执行前运行，可向已启用的 `egret`、`eui`、`RES` 或 `dragonBones` 命名空间新增方法或值。既有类和方法保持身份一致，重名会在启动时报出。异步操作应归属于本局游戏。例如 `provideBindings: (base, scope) => ({RES: {loadPortrait: id => portraits.acquire(id, scope.signal)}})` 可让原业务继续调用自己的头像资源服务。

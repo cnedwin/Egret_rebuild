@@ -92,6 +92,7 @@ export async function rebuildProject({
           sources: explicitOrder ? localJson(owner, 'source-order.json') : undefined,
           movieAtlases: known?.movieAtlases ? localJson(owner, 'movie-atlases.json') : undefined,
           bones: hasBones ? localJson(owner, 'bones-map.json') : undefined,
+          autoBones: !hasBones && previous.original.dormantModules?.includes('dragonBones') === true,
           ...(known?.maxSources !== undefined ? { maxSources: known.maxSources } : {}),
           ...(known?.mergeManifests ? { mergeManifests: true } : {}),
           ...(Array.isArray(known?.extraAssets) ? { extraAssets: known.extraAssets } : {})

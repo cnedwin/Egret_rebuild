@@ -15,6 +15,8 @@ export function createEuiControls({
   EditableText,
   Label,
   EventDispatcher,
+  UIEvent,
+  CollectionEvent,
   events,
   state,
   requestLayout,
@@ -297,7 +299,7 @@ export function createEuiControls({
         this.on(game.pointer.events.begin, event => {
           if (!this.enabled || session) return;
           session = event.payload.session;
-          this.dispatchEventWith('changeStart');
+          UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_START);
           applyAt(event.payload);
         })
       );
@@ -312,7 +314,7 @@ export function createEuiControls({
               this.dispatchEvent(new sdk.Event(events.change, undefined));
             }
             this.#pendingValue = undefined;
-            this.dispatchEventWith('changeEnd');
+            UIEvent.dispatchUIEvent(this, UIEvent.CHANGE_END);
           }
         })
       );
@@ -573,9 +575,7 @@ export function createEuiControls({
       if ('includeInLayout' in child && child.includeInLayout !== visible) child.includeInLayout = visible;
     }
     #notify(kind, location, items) {
-      this.dispatchEvent(
-        new sdk.Event(events.collectionChange, { kind, location, items, oldLocation: -1, oldItems: [] })
-      );
+      CollectionEvent.dispatchCollectionEvent(this, CollectionEvent.COLLECTION_CHANGE, kind, location, -1, items);
     }
     addChild(child) {
       return this.addChildAt(child, this.numChildren);
@@ -649,7 +649,7 @@ export function createEuiControls({
       }
     }
     #onCloseTap() {
-      this.dispatchEventWith('closing');
+      if (!UIEvent.dispatchUIEvent(this, UIEvent.CLOSING, true, true)) return;
       if (!this.isDisposed && this.parent) this.parent.removeChild(this);
     }
   }

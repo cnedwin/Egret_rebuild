@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import * as sdk from '@egret/engine';
 import { createBitmapText, parseBitmapFont } from '@egret/engine/bitmapfont';
 import { compatibilityReport } from '../../tools/egret-migrate/compatibility.mjs';
+import { reviewSelectedApis } from '../../tools/egret-migrate/gap-report.mjs';
 import { checkLegacyBindings } from '../../tools/egret-migrate/compat/coverage.mjs';
 import { createLegacyBindings } from '../../tools/egret-migrate/legacy-web.mjs';
 
@@ -51,7 +52,7 @@ test('the compatibility catalog and all enabled first-level web bindings agree i
       actual.push(symbol);
     }
   }
-  assert.equal(actual.length, 157);
+  assert.equal(actual.length, 160);
   assert.deepEqual(declared.toSorted(), actual.sort());
 });
 
@@ -108,7 +109,7 @@ test('the 5.2.7 reference catalog identifies public assignments in the original 
   }
 });
 
-test('known gaps in public Egret 5.2.7 members match the enabled web bindings', async t => {
+test('all 20 verified public Egret 5.2.7 members are bound and admitted by both scanners', async t => {
   const api = await bindings(t, { theme, nativeBones: true, particles: true });
   const symbols = [
     'egret.Event.ADDED',
@@ -139,7 +140,29 @@ test('known gaps in public Egret 5.2.7 members match the enabled web bindings', 
       { namespace, members: [parent, member], dynamic: false }
     ]);
     assert.equal(binding.status, 'present', symbol);
-    assert.equal(actual.status, 'requires-binding', symbol);
-    assert.equal(catalog.find(row => row.symbol === symbol)?.status, 'unsupported', symbol);
+    assert.equal(actual.status, 'present', symbol);
+    const row = compatibilityReport({ symbol }).entries[0];
+    const requires = namespace === 'eui' ? ['theme'] : parent === 'BitmapText' ? ['bitmapfont'] : [];
+    assert.equal(row.binding, true, symbol);
+    assert.equal(row.status, requires.length ? 'conditional' : 'binding', symbol);
+    assert.deepEqual(row.requires, requires, symbol);
+    assert.equal(row.observedIn, '5.2.7');
+    assert.deepEqual(
+      catalog.find(entry => entry.symbol === symbol),
+      row
+    );
+  }
+  const source = Buffer.from(symbols.join('; ') + ';');
+  for (const typescript of new Set([undefined, process.env.EGRET_MIGRATE_TYPESCRIPT])) {
+    const review = selection => reviewSelectedApis([{ path: 'src/Main.ts' }], () => source, { typescript, selection });
+    const enabled = review({ theme });
+    assert.deepEqual(enabled.issues, []);
+    for (const name of symbols) assert.ok(enabled.supportedApisUsed.includes(name), name);
+    const disabled = review({ modules: [] });
+    assert.deepEqual(
+      disabled.issues.map(item => item.symbol),
+      symbols.filter(name => name.startsWith('eui.'))
+    );
+    assert.ok(disabled.issues.every(item => item.category === 'binding-disabled'));
   }
 });

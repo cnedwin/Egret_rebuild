@@ -147,7 +147,8 @@ test('5.3 intake retains order and aggregates missing local inputs and external 
   assert.deepEqual(inventory.scripts.extraInitial, ['vendor/billing.js']);
   assert.equal(inventory.htmlBootstrap.requiresReview, true);
   assert.deepEqual(inventory.scripts.declarations, ['src/Types.d.ts']);
-  assert.deepEqual(inventory.modulesNeedingAdapters, ['socket', 'billing']);
+  // The classic socket module uses the WebSocket bridge. A separate SDK still needs review.
+  assert.deepEqual(inventory.modulesNeedingAdapters, ['billing']);
   assert.deepEqual(inventory.themes[0].missing, ['resource/Card.exml']);
   const second = inventory.resourceManifests[1];
   assert.deepEqual(second.missing, ['resource/absent.png']);

@@ -12,6 +12,7 @@ import { convertDragonBones } from './dragonbones.mjs';
 import { hash, refuse, inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
 import { isClassicType, namespaces, reviewUse } from './compatibility.mjs';
 import { collectSemanticUses } from './semantic-usage.mjs';
+import { sourceTokens } from './ts-transform.mjs';
 
 function walkDirFiles(owner, subDir) {
   const abs = path.join(owner, subDir);
@@ -32,82 +33,6 @@ function walkDirFiles(owner, subDir) {
     }
   }
   return found.sort();
-}
-
-// Only direct API values count as runtime support. Classic projects also name these
-// types in declarations, including interfaces with no JavaScript representation.
-const expressionStarts = new Set([
-  'return',
-  'throw',
-  'case',
-  'typeof',
-  'void',
-  'delete',
-  'new',
-  'in',
-  'of',
-  'yield',
-  'await',
-  'instanceof',
-  'else',
-  'do'
-]);
-const controlHeads = new Set(['if', 'while', 'with', 'for', 'switch', 'catch']);
-
-// Keep UTF-16 offsets into the unmodified source. Template text and regexp bodies are data.
-// Interpolation expressions are scanned in the same pass, including nested templates.
-function* sourceTokens(source) {
-  const substitutions = [];
-  const parentheses = [];
-  const word = /[$_\p{ID_Start}][$_\u200c\u200d\p{ID_Continue}]*/uy;
-  const regexp =
-    /\/(?:\\[^\r\n\u2028\u2029]|\[(?:\\[^\r\n\u2028\u2029]|[^\]\\\r\n\u2028\u2029])*\]|[^/\\[\r\n\u2028\u2029])+\/[a-z]*/iy;
-  const trivia = /(?:\s+|\/\/[^\n\r\u2028\u2029]*|\/\*[\s\S]*?(?:\*\/|$))/y;
-  let depth = 0;
-  let operand = true;
-  let previous;
-  for (let i = 0; i < source.length; ) {
-    trivia.lastIndex = i;
-    if (trivia.test(source)) {
-      i = trivia.lastIndex;
-      continue;
-    }
-    const start = i;
-    const ch = source[i++];
-    const resume = ch === '}' && depth === substitutions.at(-1);
-    const grouping = ch === '(' && operand;
-    word.lastIndex = regexp.lastIndex = start;
-    if (ch === '"' || ch === "'" || ch === '`' || resume) {
-      if (resume) substitutions.pop();
-      const delimiter = resume ? '`' : ch;
-      operand = false;
-      while (i < source.length) {
-        const c = source[i++];
-        if (c === delimiter) break;
-        if (c === '\\') i++;
-        if (delimiter === '`' && c === '$' && source[i] === '{') {
-          substitutions.push(depth);
-          i++;
-          operand = true;
-          break;
-        }
-      }
-    } else if (ch === '/' && operand && regexp.test(source)) {
-      i = regexp.lastIndex;
-      operand = false;
-    } else if (word.test(source)) {
-      i = word.lastIndex;
-      operand = expressionStarts.has(source.slice(start, i));
-    } else {
-      if (ch === '{') depth++;
-      if (ch === '}') depth--;
-      if (ch === '(') parentheses.push(controlHeads.has(previous));
-      if ((ch === '?' && source[i] === '.') || ((ch === '+' || ch === '-') && source[i] === ch)) i++;
-      operand = ch === ')' ? parentheses.pop() : i === start + 1 && !/[\d.\]}]/.test(ch);
-    }
-    previous = source.slice(start, i);
-    yield { text: previous, start, grouping };
-  }
 }
 
 const globals = new Set(['window', 'globalThis']);
@@ -229,7 +154,7 @@ function* namespaceUses(source) {
 // The optional compiler is a development tool, supplied explicitly outside the scanned program.
 // Pin the unmodified npm typescript@5.9.3 lib/typescript.js bytes before loading any executable code.
 const compilerDigest = '3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675';
-function loadTypeScript(filename) {
+export function loadTypeScript(filename) {
   const message = 'Provide --typescript with the original typescript@5.9.3 lib/typescript.js.';
   let file;
   try {

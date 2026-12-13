@@ -13,12 +13,27 @@
     },
     {
       "path": "tests/cli/egret-migrate-compatibility-surface.test.mjs",
-      "originRole": "First-party two-way checks of enabled Web adapter names, conditional bindings and known missing public members. Independently authored with AI assistance. Apache-2.0.",
+      "originRole": "First-party two-way checks of enabled Web adapter names, conditional bindings and the 20 verified classic public members. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {
       "path": "tests/cli/egret-migrate-semantic.test.mjs",
       "originRole": "First-party semantic migration checks for local source resolution, runtime references, aliases, diagnostics and type erasure. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-classic-events.test.mjs",
+      "originRole": "First-party controlled tests of classic event routing, container sizing and resource admission with optional legacy SDK comparisons. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-classic-members.test.mjs",
+      "originRole": "First-party controls for classic event payloads, bitmap text, layout, skin declarations and optional legacy SDK comparisons. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-inline-data.test.mjs",
+      "originRole": "First-party tests of classic collections, project script ordering, TypeScript namespace compilation and local resource admission. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     }
   ],

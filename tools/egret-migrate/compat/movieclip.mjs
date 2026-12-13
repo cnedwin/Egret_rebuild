@@ -124,6 +124,26 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
     { once: true }
   );
 
+  class MovieClipEvent extends LegacyEvent {
+    static FRAME_LABEL = frameLabel;
+    constructor(type, bubbles = false, cancelable = false, label = null) {
+      super(type, bubbles, cancelable);
+      this.frameLabel = label;
+    }
+    clean() {
+      super.clean();
+      this.frameLabel = null;
+    }
+    static dispatchMovieClipEvent(target, type, label = null) {
+      const event = LegacyEvent.create(MovieClipEvent, type);
+      try {
+        event.frameLabel = label;
+        return target.dispatchEvent(event);
+      } finally {
+        LegacyEvent.release(event);
+      }
+    }
+  }
   class MovieClipDataFactory {
     #source;
     #texture;
@@ -230,9 +250,7 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
     }
     #emitFrame() {
       for (const name of this.#record?.events.get(this.#frame) ?? []) {
-        const event = new LegacyEvent(frameLabel);
-        event.frameLabel = name;
-        this.dispatchEvent(event);
+        MovieClipEvent.dispatchMovieClipEvent(this, frameLabel, name);
       }
     }
     _advanceClip(seconds) {
@@ -392,5 +410,5 @@ export function createLegacyMovieClips({ sdk, game, Container, LegacyEvent, text
     }
   }
 
-  return { MovieClipDataFactory, MovieClip, MovieClipEvent: Object.freeze({ FRAME_LABEL: frameLabel }) };
+  return { MovieClipDataFactory, MovieClip, MovieClipEvent };
 }

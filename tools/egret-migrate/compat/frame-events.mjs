@@ -2,12 +2,23 @@
 /** Each game owns its frame listeners, including those on displays temporarily off stage. */
 export function createFrameEvents(game, stageOfGame, report) {
   const displays = new Set();
+  const renderers = new Set();
+  let invalidated = false;
+  const receivers = type => (type === 'render' ? renderers : displays);
   const updates = new Map();
   let clock;
   let active = true;
   const signal = game.scope.signal;
+  function broadcast(targets, type) {
+    // New listeners cannot grow the broadcast in progress.
+    for (const display of [...targets]) {
+      if (signal.aborted) return;
+      if (display.isDisposed) targets.delete(display);
+      else if (targets.has(display)) display.dispatchEventWith(type);
+    }
+  }
   function syncClock() {
-    if (!displays.size && !updates.size) {
+    if (!displays.size && !updates.size && !invalidated) {
       clock?.dispose();
       clock = undefined;
     } else if (!clock && !signal.aborted) {
@@ -22,16 +33,19 @@ export function createFrameEvents(game, stageOfGame, report) {
             }
           }
         }
-        // Adding a new display during dispatch takes effect on the next broadcast.
-        for (const display of [...displays]) {
-          if (signal.aborted) return;
-          if (display.isDisposed) {
-            displays.delete(display);
-            continue;
+        try {
+          // Invalidations made from RENDER itself are coalesced into this frame.
+          if (invalidated) {
+            try {
+              broadcast(renderers, 'render');
+            } finally {
+              invalidated = false;
+            }
           }
-          display.dispatchEventWith('enterFrame');
+          broadcast(displays, 'enterFrame');
+        } finally {
+          syncClock();
         }
-        syncClock();
       });
     }
   }
@@ -74,7 +88,9 @@ export function createFrameEvents(game, stageOfGame, report) {
   signal.addEventListener(
     'abort',
     () => {
+      invalidated = false;
       displays.clear();
+      renderers.clear();
       updates.clear();
       syncClock();
     },
@@ -83,14 +99,19 @@ export function createFrameEvents(game, stageOfGame, report) {
   return {
     lifecycle,
     setActive,
-    track(display) {
+    invalidate() {
+      if (signal.aborted || invalidated) return;
+      invalidated = true;
+      syncClock();
+    },
+    track(display, type) {
       if (!signal.aborted) {
-        displays.add(display);
+        receivers(type).add(display);
         syncClock();
       }
     },
-    untrack(display) {
-      displays.delete(display);
+    untrack(display, type) {
+      receivers(type).delete(display);
       syncClock();
     }
   };

@@ -615,6 +615,7 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
       '" xmlns:g="game.*" class="MenuSkin" states="ready,detail" width="200" height="120">' +
       '<e:Label id="status" text="{model.title}" text.detail="{\'Detail: \' + hostComponent.model.title}"/>' +
       '<g:Badge id="badge" includeIn="detail" caption="{model.title}"/>' +
+      '<e:EditableText id="editor" width="120" height="50" verticalAlign="middle"/><g:Title id="titleText" text="Start" lineSpacing="3" size="18" textColor="0x123456" bold="false"/>' +
       '<e:List id="inventory" width="180" height="80" itemRenderer="game.Row" dataProvider="{items}">' +
       '<e:itemRendererSkinName><e:Skin height="24"><e:Label id="title" text="{data.name}"/></e:Skin></e:itemRendererSkinName>' +
       '</e:List></e:Skin>'
@@ -644,6 +645,13 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
         model = { title: 'Stall' };
         items = new eui.ArrayCollection([first, second]);
       }
+      class Title extends eui.Label {
+        childrenCreated() {
+          super.childrenCreated();
+          this.text += '!';
+        }
+      }
+      eui.registerCustomComponent('game.Title', Title);
       eui.registerCustomComponent('game.Badge', Badge);
       eui.registerCustomComponent('game.Row', Row);
       new eui.Theme('resource/default.thm.json');
@@ -654,6 +662,18 @@ test('live bindings, state parts, a custom renderer and an ArrayCollection stay 
     }
   });
   try {
+    assert.equal(menu.editor.verticalAlign, 'middle');
+    assert.throws(
+      () => {
+        menu.editor.verticalAlign = 'wrong';
+      },
+      { code: 'LEGACY_EUI_UNSUPPORTED' }
+    );
+    assert.equal(menu.titleText.text, 'Start!');
+    assert.deepEqual(
+      [menu.titleText.size, menu.titleText.lineSpacing, menu.titleText.textColor, menu.titleText.bold],
+      [18, 3, 0x123456, false]
+    );
     assert.deepEqual([menu.currentState, menu.status.text, menu.badge.parent == null], ['ready', 'Stall', true]);
     const original = menu.model;
     menu.currentState = 'detail';
@@ -745,6 +765,64 @@ test('closing the host restores model descriptors, including a conditional part 
   assert.equal(menu.more.isDisposed, true);
   model.title = 'Closed';
   assert.equal(model.title, 'Closed');
+});
+
+test('multiple selection follows rows across edits, taps, cancellation and single-selection mode', async () => {
+  const panel = skin(
+    'MenuSkin',
+    '<e:List id="list" allowMultipleSelection="true" width="80" height="80" dataProvider="{items}"><e:itemRendererSkinName><e:Skin height="20"/></e:itemRendererSkinName></e:List>'
+  );
+  const { sdk, options, tap } = setup(panel);
+  let menu;
+  const game = await launchLegacyWeb(sdk, {
+    ...options,
+    createMain({ eui }) {
+      new eui.Theme('resource/default.thm.json');
+      class Menu extends eui.Component {}
+      menu = new Menu();
+      menu.items = new eui.ArrayCollection(['A', 'B', 'C']);
+      return menu;
+    }
+  });
+  try {
+    const list = menu.list;
+    const click = index =>
+      list
+        .getElementAt(index)
+        .dispatchEvent(new engine.Event(tap, { globalX: 2, globalY: 2, session: { pointerId: 1 } }));
+    list.selectedIndices = [2, 0];
+    assert.deepEqual(list.selectedItems, ['C', 'A']);
+    assert.equal(list.selectedIndex, 2);
+    assert.deepEqual(
+      [...list.realizedRows].map(r => r.selected),
+      [true, false, true]
+    );
+    list.selectedIndices.length = 0;
+    assert.deepEqual(list.selectedIndices, [2, 0]);
+    menu.items.addItemAt('D', 0);
+    assert.deepEqual(list.selectedIndices, [3, 1]);
+    menu.items.removeItemAt(1);
+    assert.deepEqual(list.selectedIndices, [2]);
+    const cancel = e => e.preventDefault();
+    list.addEventListener('changing', cancel, menu);
+    click(1);
+    assert.deepEqual(list.selectedIndices, [2]);
+    list.removeEventListener('changing', cancel, menu);
+    click(1);
+    assert.deepEqual(list.selectedIndices, [1, 2]);
+    click(1);
+    assert.deepEqual(list.selectedItems, ['C']);
+    list.requireSelection = true;
+    click(2);
+    assert.deepEqual(list.selectedIndices, [2]);
+    list.selectedItems = ['B', 'C'];
+    assert.deepEqual(list.selectedIndices, [1, 2]);
+    list.allowMultipleSelection = false;
+    assert.deepEqual(list.selectedIndices, [1]);
+    assert.equal(list.selectedItem, 'B');
+  } finally {
+    await game.dispose();
+  }
 });
 
 test('list selection follows the same duplicate occurrence across inserts and removals, preserving collection event contracts', async () => {

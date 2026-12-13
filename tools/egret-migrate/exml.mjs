@@ -66,7 +66,7 @@ const skinHostControls = new Set([
 ]);
 const fields = source => new Set(source.split(' '));
 const commonNumbers = fields(
-  'x y width height minWidth minHeight maxWidth maxHeight left right top bottom horizontalCenter verticalCenter percentWidth percentHeight anchorOffsetX anchorOffsetY scaleX scaleY rotation alpha'
+  'x y width height minWidth minHeight maxWidth maxHeight left right top bottom horizontalCenter verticalCenter percentWidth percentHeight anchorOffsetX anchorOffsetY scaleX scaleY rotation skewX skewY alpha'
 );
 const commonBooleans = fields('visible touchEnabled touchChildren includeInLayout');
 const commonStrings = fields('id name');
@@ -94,7 +94,7 @@ const controlNumbers = {
 };
 const controlBooleans = {
   TabBar: fields('requireSelection scrollEnabled useVirtualLayout'),
-  List: fields('requireSelection scrollEnabled useVirtualLayout'),
+  List: fields('requireSelection allowMultipleSelection scrollEnabled useVirtualLayout'),
   DataGroup: fields('scrollEnabled useVirtualLayout'),
   EditableText: fields('bold italic multiline displayAsPassword'),
   TextInput: fields('enabled displayAsPassword editable'),
@@ -110,7 +110,7 @@ const controlBooleans = {
   HScrollBar: fields('enabled liveDragging autoVisibility'),
   VScrollBar: fields('enabled liveDragging autoVisibility'),
   Component: fields('enabled'),
-  Group: fields('enabled scrollEnabled'),
+  Group: fields('enabled scrollEnabled touchThrough'),
   ViewStack: fields('enabled'),
   Panel: fields('enabled'),
   Rect: fields('enabled'),
@@ -131,7 +131,7 @@ const controlStrings = {
   DataGroup: fields('itemRenderer itemRendererSkinName skinName'),
   ItemRenderer: fields('skinName'),
   Image: fields('source scaleMode'),
-  EditableText: fields('text fontFamily textAlign inputType restrict prompt'),
+  EditableText: fields('text fontFamily textAlign verticalAlign inputType restrict prompt'),
   TextInput: fields('text prompt restrict inputType skinName'),
   Label: fields('text fontFamily textAlign verticalAlign'),
   Button: fields('label icon skinName'),
@@ -159,6 +159,8 @@ const tileNumberFields = fields(
   'horizontalGap verticalGap paddingLeft paddingRight paddingTop paddingBottom requestedColumnCount requestedRowCount columnWidth rowHeight'
 );
 const tileAlignments = {
+  horizontalAlign: fields('left center right justify'),
+  verticalAlign: fields('top middle bottom justify'),
   orientation: fields('rows'),
   columnAlign: fields('left justifyUsingGap justifyUsingWidth'),
   rowAlign: fields('top justifyUsingGap justifyUsingHeight')
@@ -432,13 +434,17 @@ function readProperties(node, path, ids, layout = false) {
     if (key === 'class' && type === 'Skin') continue;
     if (type === 'ProgressBar' && key === 'direction' && !['ltr', 'rtl', 'ttb', 'btt'].includes(value))
       exmlFailure(path, node.offset, 'Unsupported progress direction.', {}, src);
-    if (type === 'Rect' && key === 'locked' && ['true', 'false'].includes(value)) continue;
+    if (!layout && type !== 'Skin' && key === 'locked' && ['true', 'false'].includes(value)) continue;
     if (type === 'Image' && key === 'fillMode' && ['scale', 'clip', 'repeat'].includes(value)) {
       // The bridge tiles repeat with the picture's untrimmed size, as Egret does.
       properties.set(key, value);
       continue;
     }
-    if (type === 'Image' && key === 'scale9Grid') {
+    if (type === 'Image' && key === 'pixelHitTest' && value === 'false') continue;
+    if (
+      (type === 'Image' || (!layout && node.namespace !== euiNamespace && !value.includes('{'))) &&
+      key === 'scale9Grid'
+    ) {
       const values = value.split(',').map(part => literalNumber(part.trim(), path, node.offset, key, src));
       if (values.length !== 4 || values.some(n => n < 0) || !values[2] || !values[3])
         exmlFailure(path, node.offset, 'Expected a nonnegative nine-slice rectangle with a positive center.', {}, src);
@@ -545,6 +551,96 @@ function readProperties(node, path, ids, layout = false) {
   return Object.fromEntries(properties);
 }
 
+// EUI's Object attributes have type "any" and are compiled as strings, even for
+// numeric-looking values. Admit literal rows only, without interpreting expressions.
+function inlineRows(declaration, path) {
+  function childrenOf(node, type) {
+    if (node.namespace !== euiNamespace || node.local !== type || node.attributes.size || node.children.length !== 1)
+      exmlFailure(path, node.offset, 'Expected one static list provider with a single array.', {}, node.sourceText);
+    return node.children[0];
+  }
+  const collection = declaration.local === 'dataProvider' ? childrenOf(declaration, 'dataProvider') : declaration;
+  const array = childrenOf(collection, 'ArrayCollection');
+  if (array.namespace !== euiNamespace || array.local !== 'Array' || array.attributes.size)
+    exmlFailure(path, array.offset, 'Expected one inline Array of Object records.', {}, array.sourceText);
+  return array.children.map(row => {
+    if (row.namespace !== euiNamespace || row.local !== 'Object' || row.children.length)
+      exmlFailure(path, row.offset, 'Expected a literal Object record.', {}, row.sourceText);
+    for (const [key, value] of row.attributes) {
+      if (!isIdentifier(key) || key.includes('.') || key === 'id' || /[{}]/.test(value))
+        exmlFailure(path, row.offset, 'Unsupported inline list field.', { property: key }, row.sourceText);
+    }
+    return Object.fromEntries(row.attributes);
+  });
+}
+
+// Lower only local display-part tracks. No generated code, object paths or arbitrary setters.
+function compileTweenGroup(group, path) {
+  const allowed = fields('x y scaleX scaleY rotation skewX skewY alpha');
+  const requireShape = (node, valid) => {
+    if (!valid)
+      exmlFailure(
+        path,
+        node.offset,
+        'Expected a static TweenGroup targeting local skin parts.',
+        { element: node.local },
+        node.sourceText
+      );
+  };
+  const id = group.attributes.get('id');
+  requireShape(group, id && group.attributes.size === 1 && group.children.length);
+  const tracks = group.children.map(item => {
+    const target = /^\{([$\w]+)\}$/.exec(item.attributes.get('target'))?.[1];
+    requireShape(
+      item,
+      item.namespace === group.namespace &&
+        item.local === 'TweenItem' &&
+        item.attributes.size === 1 &&
+        isIdentifier(target) &&
+        item.children.length
+    );
+    const steps = item.children.map(step => {
+      const kind = step.local;
+      const attributes = step.attributes;
+      requireShape(
+        step,
+        step.namespace === group.namespace && ['Wait', 'To', 'Set'].includes(kind) && step.children.length <= 1
+      );
+      const duration = literalNumber(attributes.get('duration') ?? '0', path, step.offset, 'duration', step.sourceText);
+      const ease = attributes.get('ease') ?? 'linear';
+      requireShape(
+        step,
+        duration >= 0 &&
+          /^(?:none|linear|(?:quad|cubic|quart|quint|sine|circ|expo|bounce|back|elastic)(?:In|Out|InOut))$/.test(ease)
+      );
+      for (const key of attributes.keys())
+        requireShape(step, (kind !== 'Set' && key === 'duration') || (kind === 'To' && key === 'ease'));
+      const values = {};
+      for (const props of step.children) {
+        const obj = props.children[0];
+        requireShape(
+          props,
+          kind !== 'Wait' &&
+            props.namespace === group.namespace &&
+            props.local === 'props' &&
+            !props.attributes.size &&
+            props.children.length === 1 &&
+            obj.namespace === euiNamespace &&
+            obj.local === 'Object' &&
+            !obj.children.length
+        );
+        for (const [key, value] of obj.attributes) {
+          requireShape(obj, allowed.has(key));
+          values[key] = literalNumber(value.replace(/^\{([^{}]+)\}$/, '$1'), path, obj.offset, key, obj.sourceText);
+        }
+      }
+      return { kind, duration, ease, values };
+    });
+    return { target, steps };
+  });
+  return { id, tracks };
+}
+
 function compileNode(node, path, ids, knownStates = []) {
   const custom = node.namespace !== euiNamespace;
   const src = node.sourceText;
@@ -557,6 +653,12 @@ function compileNode(node, path, ids, knownStates = []) {
   }
   for (const [key, value] of node.attributes) {
     if (key === 'states' && node.local === 'Skin') continue;
+    if (key === 'currentState' && node.local === 'Skin') {
+      if (!isIdentifier(value) || value.includes('.') || (knownStates.length && !knownStates.includes(value)))
+        exmlFailure(path, node.offset, 'Unknown initial skin state.', { state: value }, src);
+      metadata.initialState = value;
+      continue;
+    }
     if (key === 'includeIn' || key === 'excludeFrom') {
       const names = stateNames(value, path, node);
       if (
@@ -608,6 +710,9 @@ function compileNode(node, path, ids, knownStates = []) {
           }
         };
         checkDeclIds(child.children);
+        for (const decl of child.children)
+          if (decl.namespace === 'egret.tween.*' && decl.local === 'TweenGroup')
+            (metadata.tweenGroups ??= []).push(compileTweenGroup(decl, path));
         continue;
       }
       if (
@@ -620,7 +725,9 @@ function compileNode(node, path, ids, knownStates = []) {
       continue;
     }
     if (
-      child.namespace === euiNamespace &&
+      // Egret 5 resolves a property by its parent's type and the child's
+      // local name. An editor may have preserved an older component prefix.
+      (child.namespace === euiNamespace || custom) &&
       child.local === 'skinName' &&
       (skinHostControls.has(node.local) || custom)
     ) {
@@ -665,6 +772,18 @@ function compileNode(node, path, ids, knownStates = []) {
       )
         exmlFailure(path, child.offset, 'Expected a single inline renderer skin.', {}, src);
       metadata.itemRendererSkin = compileNode(child.children[0], path, new Set());
+    } else if (
+      child.namespace === euiNamespace &&
+      ['ArrayCollection', 'dataProvider'].includes(child.local) &&
+      ['List', 'DataGroup', 'TabBar'].includes(node.local)
+    ) {
+      if (
+        metadata.inlineRows ||
+        properties.dataProvider ||
+        [...special.values()].some(fields => fields.has('dataProvider'))
+      )
+        exmlFailure(path, child.offset, 'A list may declare only one data provider.', {}, src);
+      metadata.inlineRows = inlineRows(child, path);
     } else if (child.namespace === euiNamespace && child.local === 'layout') {
       const definition = child.children[0];
       if (
@@ -683,6 +802,20 @@ function compileNode(node, path, ids, knownStates = []) {
         exmlFailure(path, child.offset, 'List children require an item renderer skin.', {}, src);
       children.push(compileNode(child, path, ids, knownStates));
     }
+  }
+  if (metadata.tweenGroups) {
+    const targets = new Set();
+    const collect = parts => {
+      for (const part of parts) {
+        if (part.properties.id) targets.add(part.properties.id);
+        collect(part.children);
+      }
+    };
+    collect(children);
+    for (const group of metadata.tweenGroups)
+      for (const track of group.tracks)
+        if (!targets.has(track.target))
+          exmlFailure(path, node.offset, 'Tween target must name a local skin part.', { target: track.target }, src);
   }
   return {
     type: custom ? 'Custom' : node.local,

@@ -4,6 +4,14 @@
 
 Egret Migrate includes this module in converted browser games. Existing packet subclasses can extend `egret.ByteArray` and choose `egret.Endian.LITTLE_ENDIAN`. Another host can install the local package (`npm install ./tools/egret-migrate` from a checkout) and import `{ ByteArray, Endian } from '@egret/legacy/protocol'`. This module has no dependencies and uses neither DOM nor host text codecs.
 
+### Classic events and skins on the Web
+
+The 5.2.7 comparisons cover `egret.Event` child insertion and removal, render invalidation, stage exit and the create, release and dispatch helpers. The adapter preserves the documented `data` argument of `Event.dispatchEvent`, which the reference helper drops. `Event.ENDED` is a constant and adds no video decoder. A failed `RES.loadConfig` dispatches `CONFIG_LOAD_ERROR` and rejects its promise.
+
+Other bindings include both justification constants on each alignment axis, PC and mobile values on `MainContext`, the missing-space factor on `BitmapText` and dispatch helpers for `MovieClipEvent`, `CollectionEvent`, `ItemTapEvent` and `UIEvent`. Check the theme and bitmap font requirements in the compatibility report.
+
+Lists support multiple selection and literal EXML collections. Skin references such as `skins.MenuPage` resolve to admitted names within the game module. They do not create global constructors. Declared tween groups support a bounded set of local part animations with numeric properties. Verify timeline effects, custom components, focus and row selection in the actual player. Tile placement is row-major.
+
 ### Project-owned SDK methods
 
 When a legacy game calls methods supplied by its own SDK, pass `provideBindings(base, scope)` to `launchLegacyWeb` or `openLegacyAndroid`. It runs before the first business script. Return additional named values under an enabled `egret`, `eui`, `RES` or `dragonBones` namespace. Existing methods and classes keep their identity. A name collision is reported at startup. Attach asynchronous work to the game scope. For example, `provideBindings: (base, scope) => ({RES: {loadPortrait: id => portraits.acquire(id, scope.signal)}})` retains an application's asset service and its original business call.
