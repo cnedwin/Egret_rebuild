@@ -1705,7 +1705,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.device.queue.writeBuffer(entry.buffer, 0, data);
     const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: entry.buffer } }];
     let key = '';
-    const adaptive = detailMaterial3D(material);
+    const adaptive = detailMaterial3D(material, this.#list);
     // Ground layers borrow the slots of the maps they stand in for; a missing layer reads the first.
     (splat
       ? [

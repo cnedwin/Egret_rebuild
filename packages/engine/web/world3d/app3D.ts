@@ -19,8 +19,13 @@ import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { createAdaptiveQuality3D } from './adaptiveQuality3D.js';
 // Reuse the same timing policy from the existing native host helper. The browser entry exports stay unchanged.
 export { createAdaptiveQuality3D, setDetailTier3D };
-export { detailMaterial3D, detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.js';
-export { reflectionInterval3D, reflectionRevision3D } from '../../rendering/world3d/Water3D.js';
+export {
+  detailMaterial3D,
+  detailMip3D,
+  detailTexture3D,
+  detailShadowTier3D
+} from '../../rendering/world3d/detail3D.js';
+export { reflectionInterval3D, reflectionRevision3D, reflectionGuard3D } from '../../rendering/world3d/Water3D.js';
 import type { World3DViewTiming } from './World3DView.js';
 import type { World3DLoopTiming } from './host3D.js';
 import type { OrbitControls3D } from './OrbitControls3D.js';

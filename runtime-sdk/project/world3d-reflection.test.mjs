@@ -238,6 +238,14 @@ for(const platform of ['android','ios'])test(platform+' adapts standalone REF1 c
     sequence(36);
     assert.deepEqual(sequence(4),[0,0,0,1]);
     checkTerrain(coarse);
+    shared.setPosition(.1,.8,0);
+    assert.deepEqual(sequence(2),[1,0],'moving content refreshes immediately');
+    shared.material.touch();
+    assert.deepEqual(sequence(2),[1,0]);
+    ground.setScale(10,.1,10);
+    assert.deepEqual(sequence(2),[1,1],'a dominant receiver stays current');
+    ground.setScale(1);
+    assert.deepEqual(sequence(2),[1,0]);
     camera.setPosition(.0001,3,6);
     assert.equal(next().update,1);
     camera.fov++;

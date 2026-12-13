@@ -1558,7 +1558,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     };
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean): void {
-    this.#resources.adaptiveMaps = detailMaterial3D(material);
+    this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false): void {

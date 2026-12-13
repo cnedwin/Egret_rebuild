@@ -4,14 +4,16 @@
 // wave formula runs in both shading languages and on the CPU, so objects can
 // float on what the player sees.
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
-import { type DetailTier3D, detailTier3D } from './detail3D.js';
+import { Lod3D, terrainLodHooks3D } from './helpers3D.js';
+import { Light3D } from './Light3D.js';
+import { type DetailTier3D, detailTier3D, reflectionObservers3D } from './detail3D.js';
 import { Camera3D } from './Camera3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { Material3D, createCustomShader3D, createStandardMaterial3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
-import type { Object3D, Scene3D } from './Object3D.js';
+import { type Object3D, type Scene3D, transformPending3D } from './Object3D.js';
 import { RenderTarget3D, TEXTURE3D_LIMITS } from './Texture3D.js';
-import { colorFromHex, mat4Invert, quatFromRotationMatrix } from './math3D.js';
+import { colorFromHex, mat4Multiply, mat4Invert, quatFromRotationMatrix } from './math3D.js';
 
 /** Output and inclusion settings shared by reflection draws and program preparation. */
 export interface PlanarReflectionPass3D {
@@ -61,6 +63,188 @@ export function reflectionInterval3D(mirror: PlanarReflection3D, tier: DetailTie
   return tier === 'low' ? 4 : tier === 'medium' ? 2 : 1;
 }
 
+// Only a known, small receiver and bounded static content authorize skipping a draw.
+// Project the eight bounds corners. A sphere would classify a shallow floor as a full-screen mirror.
+const receiverMatrix = new Float32Array(16);
+function secondaryReceiver(mesh: Mesh3D, camera: Camera3D): boolean {
+  const m = mat4Multiply(receiverMatrix, camera.viewProjectionMatrix, mesh.matrixWorld);
+  const box = mesh.geometry.boundingBox;
+  let left = Infinity,
+    right = -Infinity,
+    bottom = Infinity,
+    top = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const x = box[i & 1 ? 3 : 0]!,
+      y = box[i & 2 ? 4 : 1]!,
+      z = box[i & 4 ? 5 : 2]!;
+    const w = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+    if (!(w > 0)) return false;
+    const u = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / w;
+    const v = (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / w;
+    left = Math.min(left, u);
+    right = Math.max(right, u);
+    bottom = Math.min(bottom, v);
+    top = Math.max(top, v);
+  }
+  // The full NDC rectangle has area four. Keep a quarter or more at full rate.
+  return (right - left) * (top - bottom) < 1;
+}
+
+// Capture in the ordinary mirror list walk, including the roots of skipped subtrees.
+// A reuse attempt compares only these bounded records. Never search a scene for a receiver.
+class ReflectionGuard3D {
+  readonly nodes: Object3D[];
+  readonly values: unknown[];
+  valid = true;
+  receiver = false;
+  checking = false;
+  at = 0;
+
+  constructor(
+    readonly pass: PlanarReflectionPass3D,
+    readonly camera: Camera3D,
+    readonly scene: Scene3D,
+    previous?: ReflectionGuard3D
+  ) {
+    this.nodes = previous?.nodes ?? [];
+    this.values = previous?.values ?? [];
+    this.nodes.length = this.values.length = 0;
+    this.receiver = scene.numChildren === 0 && pass.hidden.length === 0;
+    if (
+      scene.overrideMaterial ||
+      scene.numChildren >= 64 ||
+      pass.hidden.length > 1 ||
+      (!this.receiver && !pass.hidden.length)
+    )
+      this.valid = false;
+  }
+
+  private check(value: unknown): void {
+    if (!this.checking) this.values.push(value);
+    else if (this.values[this.at++] !== value) this.valid = false;
+  }
+
+  observe(node: Object3D): void {
+    if (!this.valid) return;
+    if (!this.checking) {
+      if (this.nodes.length === 64) {
+        this.valid = false;
+        return;
+      }
+      this.nodes.push(node);
+    }
+    this.check(node.parent);
+    this.check(node.numChildren);
+    this.check(node.visible);
+    this.check(node.layers);
+    this.check(node.worldVersion);
+    this.check(node.castShadow);
+    this.check(node.receiveShadow);
+    this.check(node.renderOrder);
+    if (node === this.scene) {
+      const scene = this.scene;
+      this.check(scene.background);
+      this.check(scene.backgroundIntensity);
+      this.check(scene.environment);
+      this.check(scene.environment?.version);
+      this.check(scene.environmentIntensity);
+      if (scene.fog || scene.clippingPlanes.length) this.valid = false;
+    }
+    if (node instanceof Lod3D) this.valid = false;
+    if (node instanceof Light3D) {
+      this.check(node.intensity);
+      this.check(node.range);
+      this.check(node.angle);
+      this.check(node.penumbra);
+      this.check(node.color[0]);
+      this.check(node.color[1]);
+      this.check(node.color[2]);
+    }
+    if (!(node instanceof Mesh3D)) return;
+    const material = node.material,
+      geometry = node.geometry;
+    if (
+      Array.isArray(material) ||
+      material.shader ||
+      material.splat ||
+      material.billboard ||
+      material.screenSpace ||
+      material.transmission > 0 ||
+      material.alphaMode !== 'opaque' ||
+      material.emissiveMap ||
+      material.normalMap ||
+      material.metallicRoughnessMap ||
+      material.lightMap ||
+      material.occlusionMap ||
+      (material.map &&
+        (material.map.hasTransform || 'videoWidth' in material.map.source || 'getContext' in material.map.source)) ||
+      node.isInstanced ||
+      node.skeleton ||
+      geometry.morphTargets.length ||
+      (node.beforeRender && node.beforeRender !== terrainLodHooks3D.get(node))
+    ) {
+      this.valid = false;
+      return;
+    }
+    if (node === this.pass.hidden[0]) {
+      if (
+        material.reflectionMap !== this.pass.target.texture ||
+        !material.visible ||
+        !node.visible ||
+        (node.layers & this.camera.layerMask) === 0 ||
+        material.shading !== 'standard' ||
+        (!this.checking && !secondaryReceiver(node, this.camera))
+      )
+        this.valid = false;
+      this.receiver = true;
+    }
+    this.check(geometry);
+    this.check(geometry.version);
+    this.check(geometry.boundsVersion);
+    this.check(geometry.isDisposed);
+    this.check(material);
+    this.check(material.visible);
+    this.check(material.version);
+    this.check(material.isDisposed);
+    this.check(material.color[0]);
+    this.check(material.color[1]);
+    this.check(material.color[2]);
+    this.check(material.opacity);
+    this.check(material.roughness);
+    this.check(material.metallic);
+    this.check(material.emissiveIntensity);
+    this.check(material.emissive[0]);
+    this.check(material.emissive[1]);
+    this.check(material.emissive[2]);
+    this.check(material.map);
+    this.check(material.map?.version);
+  }
+
+  stable(): boolean {
+    if (!this.valid || !this.receiver || this.scene.overrideMaterial) return false;
+    this.at = 0;
+    this.checking = true;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const node = this.nodes[i]!;
+      if (transformPending3D(node)) return false;
+      this.observe(node);
+      if (!this.valid) return false;
+    }
+    return this.at === this.values.length;
+  }
+}
+
+export function reflectionGuard3D(
+  pass: PlanarReflectionPass3D,
+  camera: Camera3D,
+  scene: Scene3D,
+  previous?: ReflectionGuard3D
+): ReflectionGuard3D {
+  const guard = new ReflectionGuard3D(pass, camera, scene, previous);
+  if (guard.valid) reflectionObservers3D.set(pass, guard);
+  return guard;
+}
+
 /**
  * A mirror camera and the target it draws into. Each frame, before the main
  * view, call `render` with the plane of the mirror; assign `texture` to a
@@ -99,6 +283,7 @@ export class PlanarReflection3D {
         version: number;
         interval: number;
         age: number;
+        guard: ReflectionGuard3D | undefined;
         view: Float32Array | undefined;
         exposure: unknown;
         toneMapping: string | undefined;
@@ -277,6 +462,7 @@ export class PlanarReflection3D {
       drawn.plane.every((value, index) => value === plane[index]) &&
       drawn.hidden.length === pass.hidden.length &&
       drawn.hidden.every((object, index) => object === pass.hidden[index]) &&
+      (!automatic || drawn.guard?.stable()) &&
       mirrorContents.has(this.target) &&
       (renderer.reuseReflection?.(this.target) ?? true)
     ) {
@@ -286,6 +472,8 @@ export class PlanarReflection3D {
     this.#drawn = undefined;
     // Reusing a reflection must skip the scene traversal a detail switch may perform.
     const view = automatic ? this.camera.viewProjectionMatrix.slice() : undefined;
+    // The previous browser draw has retired. Native hosts retain independent acknowledged snapshots.
+    const guard = automatic && !this.prepareDraw ? reflectionGuard3D(pass, camera, scene, drawn?.guard) : undefined;
     const prepareDraw = this.prepareDraw;
     const restore = prepareDraw?.(scene, this.camera);
     let result: boolean;
@@ -311,6 +499,7 @@ export class PlanarReflection3D {
         version: this.target.version,
         interval,
         age: 0,
+        guard,
         view,
         exposure,
         toneMapping,

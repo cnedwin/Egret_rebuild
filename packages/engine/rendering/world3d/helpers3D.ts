@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Debug and authoring helpers: line geometries for grids, axes and bounds,
 // plus level-of-detail switching by distance or by size on screen.
+import { largeProjection3D, protectSize3D } from './detail3D.js';
 import { Camera3D } from './Camera3D.js';
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D, shareResource3D } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
@@ -223,11 +224,41 @@ export function chooseLod3D(
   z: number,
   camera: Camera3D | undefined,
   scale: number,
-  show: boolean
+  show: boolean,
+  near?: WeakSet<object>
 ): number {
   const levels = lod.levels;
   if (levels.length === 0) return -1;
   const screen = levels[0]!.screenSize !== undefined;
+  if (screen && !camera) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
+  // Reuse the existing screen measurement, which can include a whole authored subtree.
+  // Distance groups get no extra traversal. An unbounded group keeps its authored thresholds.
+  const size = screen ? lod.screenSizeFor(x, y, z, camera!) : 0;
+  if (scale > 1 && camera && near) {
+    const first = levels[0]!.object;
+    if (screen) {
+      // Screen thresholds use radial distance. A subject near the side of a wide view
+      // can cover much more than that, so use its axial depth for protection alone.
+      let coverage = size;
+      if (camera.projectionKind === 'perspective') {
+        const m = lod.matrixWorld,
+          v = camera.viewMatrix;
+        const depth = -(v[2]! * m[12]! + v[6]! * m[13]! + v[10]! * m[14]! + v[14]!);
+        const distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!);
+        coverage = depth > 0 ? (size * distance) / depth : Infinity;
+      }
+      if (protectSize3D(near, lod, coverage)) scale = 1;
+    } else if (
+      !(first instanceof Mesh3D) ||
+      first.numChildren ||
+      first.skeleton ||
+      first.isInstanced ||
+      first.geometry.morphTargets.length ||
+      first.beforeRender ||
+      largeProjection3D(camera, first.worldBoundingSphere, near, lod)
+    )
+      scale = 1;
+  }
   const previous = show ? (shownScale3D.get(lod) ?? 1) : 1;
   const from = show && previous === scale ? lod.currentLevel : -1;
   const band = lod.hysteresis ?? (screen ? 0.1 : 0),
@@ -235,10 +266,8 @@ export function chooseLod3D(
   // Cross the next threshold earlier, without skipping a level or rewriting authored values.
   let chosen = 0;
   if (screen) {
-    if (camera === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'camera');
-    const size = lod.screenSizeFor(x, y, z, camera) / scale;
     for (let i = 1; i < levels.length; i++)
-      if (size <= levels[i]!.screenSize! * (i <= from ? 1 + half : 1 - half)) chosen = i;
+      if (size / scale <= levels[i]!.screenSize! * (i <= from ? 1 + half : 1 - half)) chosen = i;
   } else {
     const m = lod.matrixWorld,
       distance = Math.hypot(x - m[12]!, y - m[13]!, z - m[14]!) * scale;
@@ -259,7 +288,7 @@ export function chooseLod3D(
 // Only these built-in hooks understand the distance scale. Do not change beforeRender's public calling convention.
 export const terrainLodHooks3D = new WeakMap<
   Mesh3D,
-  (camera: Camera3D, scale?: number, show?: boolean) => Geometry3D
+  (camera: Camera3D, scale?: number, show?: boolean, near?: WeakSet<object>) => Geometry3D
 >();
 
 /** A screen layer to make: its order and opacity, whether it updates itself, and which way its rows run. */

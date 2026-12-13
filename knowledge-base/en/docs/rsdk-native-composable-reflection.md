@@ -31,7 +31,7 @@ const world = createPortableWorld3D(() => ({
 });
 ```
 
-With [automatic quality](rsdk-native-full-runtime.md), a stable view refreshes every 1, 2 or 4 calls from high to low. Changing view or projection, switching intervals or calling `mirror.invalidate()` requires a fresh capture. The sample's explicit interval of 4 overrides the automatic cadence, including during camera motion. Assigning 1 requests a fresh draw every time.
+With [automatic quality](rsdk-native-full-runtime.md), a single known receiver with projected bounds below a quarter of the view may refresh every 1, 2 or 4 calls from high to low. The same [bounded observation](world3d-app.md) as in the browser limits reuse to simple stable content with at most 64 observed nodes. Movement, a view or projection change, a change of interval or `mirror.invalidate()` requires a fresh capture. The sample's explicit interval of 4 overrides the automatic cadence, including during camera motion. Assigning 1 requests a fresh draw every time.
 
 The reflector owns one RGBA8 sRGB color target and one depth plane, each at most 2048 by 2048 pixels. The receiver is a whole, ordinary opaque Standard draw and is hidden from its reflected camera. Assign zero strength (and optionally omit the descriptor) to retire the target; a subsequent active frame refreshes it immediately. To force refresh while still active (for example a cut), change the optional unsigned `reflection.refreshToken` supplied by the adapter. Acknowledgment alone authorizes reuse; another target, generation, configuration or failed write never does.
 

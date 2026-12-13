@@ -111,6 +111,7 @@ async function start(t, platform, { adaptive = true, custom = false, override } 
   await session.start();
   if (!android) assert.ok(session.publish());
   return {
+    mesh,
     map: mesh.material.map,
     material: mesh.material,
     add,
@@ -143,6 +144,11 @@ for (const platform of ['Android', 'iOS']) {
       const low = f.advance(40);
       assert.deepEqual(samplers(low), [[0, 0, 0x1000]]);
       assert.equal(new DataView(low).getUint32(168, true), 0, 'no geometry reupload');
+      f.mesh.setScale(2);
+      assert.deepEqual(samplers(f.advance()), [], 'a prominent visible mesh keeps full detail');
+      assert.deepEqual(samplers(f.recover()), []);
+      f.mesh.setScale(1);
+      assert.deepEqual(samplers(f.advance()), [[0, 0, 0x1000]]);
       f.map.magFilter = 'nearest';
       assert.deepEqual(samplers(f.recover()), [[0, 0, 0x1000]], 'recovery uses the captured sampler');
       f.map.magFilter = 'linear';

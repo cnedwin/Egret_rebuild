@@ -99,6 +99,11 @@ for (const platform of ['Android', 'iOS']) {
       assert.deepEqual(advance(40), { id: medium, batches: 1, reset: 0 });
       assert.deepEqual(advance(40), { id: low, batches: 1, reset: 0 });
       assert.deepEqual(next(), { id: low, batches: 0, reset: 0 });
+      lod.setScale(3);
+      assert.equal(next().id, high, 'a large foreground model keeps the authored distance');
+      assert.equal(inspect(session.recoverWorldFrame(epoch, index - 1)).id, high);
+      lod.setScale(1);
+      assert.equal(next().id, low);
       // A retry replays the captured frame even after the game changes its visible selection.
       lod.select(0, 0, 2);
       assert.equal(lod.currentLevel, 0);
