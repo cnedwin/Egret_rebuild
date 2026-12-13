@@ -36,6 +36,15 @@ If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, add `--auto-sou
 
 `rebuild` and `upgrade` preserve recorded strict checks, order inference and historical sRGB approval. Repeat `--typescript` for semantic conversions.
 
+Check the exact browser bundle. The default `@egret/2d@7.2.4` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.2.4 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.4) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
+
+```sh
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.4 --with migrate-full --out ./migrate-engine
+egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
+```
+
+Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256. The installed CLI and the engine build are separate.
+
 ## Core CLI commands
 
 ```sh

@@ -36,6 +36,15 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 `rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版 sRGB 配置授权。经过语义分析的工程须再次传入 `--typescript`。
 
+请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.2.4` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.2.4 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.4)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
+
+```sh
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.4 --with migrate-full --out ./migrate-engine
+egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
+```
+
+给 `convert` 传入 `--engine ./migrate-engine/egret2d.mjs` 并保留文件的 SHA-256。安装 CLI 和构建引擎是两个独立步骤。
+
 ## 常用 CLI 命令
 
 ```sh

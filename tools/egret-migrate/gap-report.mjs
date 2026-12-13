@@ -270,14 +270,12 @@ export function generateGapReport(folder, options = {}) {
     if (diagnostic.code === 'MIGRATE_MODULE_UNSUPPORTED')
       for (const name of diagnostic.details?.modules ?? []) if (typeof name === 'string') external.add(name);
   }
-  const adapters = [...external]
-    .sort()
-    .map(module => ({
-      kind: 'module',
-      module,
-      file: 'egretProperties.json',
-      suggestedAction: 'Review the declared module and replace its host calls with local bindings before conversion.'
-    }));
+  const adapters = [...external].sort().map(module => ({
+    kind: 'module',
+    module,
+    file: 'egretProperties.json',
+    suggestedAction: 'Review the declared module and replace its host calls with local bindings before conversion.'
+  }));
   const calls = new Map();
   for (const { severity, symbol, category, file, line, column, suggestedAction, egret7Equivalent } of apiIssues) {
     if (severity !== 'adapter-needed') continue;
