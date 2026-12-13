@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/model-lod.mjs",
+      "originRole": "First-party offline GLB selection, simplification, visual sampling and content cache shared by Wing and portable exports. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/slot-lod.mjs",
+      "originRole": "First-party bounded worker preparation for preview and exported model slots using the bundled public Egret SDK. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/model-lod-fixture.mjs",
+      "originRole": "First-party procedural sphere, GLB and two-pixel PNG fixtures shared by the public model checks. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/model-lod.test.mjs",
+      "originRole": "First-party Wing preview, export, fallback, interaction and lifetime tests using the public World3D SDK. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-model-lod.mjs",
+      "originRole": "First-party optional portable index validation and camera selection for composable geometry batches. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/portable-model-lod.test.mjs",
+      "originRole": "First-party portable model, image page, batch, mirror and recovery tests using built public World3D entries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-offline-lod.md",
+      "originRole": "First-party guide to automatic distant levels, eligibility, compatibility and local evidence. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-offline-lod.md",
+      "originRole": "First-party Chinese edition of the automatic distant model level guide and local evidence. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-offline-lod.json",
+      "originRole": "First-party bilingual changelog for distant levels in Wing and RSDK. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-offline-lod.md",
+      "zh": "knowledge-base/Cns/docs/world3d-offline-lod.md"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const common = new Set([
   '.node-version', 'LICENSE', 'NOTICE', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
   'tsconfig.json', 'tsconfig.base.json', 'tools/build.mjs', 'tools/generate-project-format.mjs',
-  'tools/pack-single-file.mjs', 'tools/content/png.mjs', 'tools/lib/file-identity.mjs',
+  'tools/pack-single-file.mjs', 'tools/content/png.mjs', 'Wing/server/model-lod.mjs', 'tools/lib/file-identity.mjs',
   'third-party/jsonc-parser-3.3.1.LICENSE', 'third-party/pngjs-7.0.0.LICENSE',
   'third-party/robust-predicates-3.0.3.LICENSE', 'third-party/spine-core-4.3.13.LICENSE',
   'packages/contracts/schema/project-format.schema.json',
@@ -64,7 +64,7 @@ for (const file of [
 for (const file of ['commands', 'host', 'project-clips', 'project-effects', 'project-frame', 'project-affine-clip-probe', 'project-affine-clip-fixtures', 'project-spine-tint-probe','project-static-layers','project-static-layer-fixtures','project-layer-worldhud-fixtures','coded-color-frame','coded-color-fixtures', 'pumpedHost', 'scene'])
   common.add('runtime-sdk/scene/' + file + '.mjs');
 for (const file of ['glb-container', 'input-files', 'host-services', 'editor-mailbox', 'player-storage', 'player-text-assets', 'portable-model',
-  'portable-model-format','portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-metal-source','world3d-depth-post','world3d-scene-scale','world3d-ibl','world3d-advanced-shadows','world3d-uv-transform','world3d-billboard','world3d-fog-sky','world3d-fog-sky-probe','world3d-fog-sky-fixtures','world3d-water','world3d-water-probe','world3d-water-fixtures','world3d-thin-transmission','world3d-thin-transmission-probe','world3d-thin-transmission-fixtures','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host','native-game-views','native-view-confirm','native-paragraph-provider',
+  'portable-model-format', 'portable-model-lod', 'portable-viewport', 'portable-images','world-etc2-packet','world-etc2-resource', 'portable-scene', 'portable-world3d', 'prepare-portable-glb', 'world3d-frame', 'world3d-instances', 'world3d-lighting', 'world3d-custom-fragment', 'world3d-reflection', 'world3d-post','world3d-glsl-hooks','world3d-metal-source','world3d-depth-post','world3d-scene-scale','world3d-ibl','world3d-advanced-shadows','world3d-uv-transform','world3d-billboard','world3d-fog-sky','world3d-fog-sky-probe','world3d-fog-sky-fixtures','world3d-water','world3d-water-probe','world3d-water-fixtures','world3d-thin-transmission','world3d-thin-transmission-probe','world3d-thin-transmission-fixtures','native-world3d-helpers','native-audio','native-world-pages','native-atlas-labels','native-ui-host','native-game-views','native-view-confirm','native-paragraph-provider',
   'game-capabilities', 'shared-game', 'shared-game-capabilities', 'native-play3d-session',
   'portable-engine-project', 'native-asset-reader', 'player-project', 'player-raster', 'portable-run-raster', 'player-text-pages', 'network', 'network-profile', 'network-mailbox'])
   common.add('runtime-sdk/project/' + file + '.mjs');

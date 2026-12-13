@@ -10,7 +10,7 @@ import { WebSocketServer } from 'ws';
 import {
   acceptsAuthority,
   bindWorkbench,
-  projectBoot,
+  previewBoot,
   projectSlots,
   projectTables,
   validTables,
@@ -1394,7 +1394,7 @@ export async function createWingServer(options = {}) {
         const projectId = bootMatch[1];
         const dir = resolveProjectDir(projectId);
         const revParam = parsedUrl.searchParams.get('rev');
-        sendJson(res, 200, projectBoot(dir, projectId, findRevision(projectId, revParam)));
+        sendJson(res, 200, await previewBoot(dir, projectId, findRevision(projectId, revParam)));
         return;
       }
 

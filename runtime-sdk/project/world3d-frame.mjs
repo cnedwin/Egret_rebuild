@@ -2,6 +2,7 @@
 import {CODED_COLOR_MAGIC,codedColorBody} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {encodeWorldPost} from './world3d-post.mjs';
+import {createModelLevelSelector} from './portable-model-lod.mjs';
 import {createAdaptiveQuality3D,setDetailTier3D,detailShadowTier3D,detailMaterial3D,detailMip3D,detailTexture3D} from './native-world3d-helpers.mjs';
 import {encodeWorldSceneScale} from './world3d-scene-scale.mjs';
 import {encodeWorldDepthPost} from './world3d-depth-post.mjs';
@@ -371,6 +372,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   // New composable frames reuse the browser collector's bounded automatic batches.
   // Legacy profiles preserve their explicit-group behavior.
   list.autoInstanceThreshold = composable ? 8 : 0;
+  const selectLevels = composable && !allowReflection ? createModelLevelSelector() : undefined;
   let previous;
   let trimRequested = false;
   function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages, sample = undefined) {
@@ -459,6 +461,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     const reflected=reflectionPlanner?.({scene,camera,descriptor:reflection,main:{...main,list},frameId,tier,
       prior:acknowledged ? previous.reflectionState : undefined,mainExposure:basePost.exposure??1});
     const items=reflected?.items??main.items,lighting=reflected?.lighting??main.bytes;
+    const selected = selectLevels && tracked && !shadows && sceneScale === undefined && custom === undefined
+      ? selectLevels(items, camera) : undefined;
     const advancedShadow=reflected?.advancedShadow??main.advancedShadow,shadowLane=advancedShadow?.bytes;
     let reflectionState=reflected?.state;
     let auxiliary = lighting, lightingBytes = lighting?.byteLength ?? 0;
@@ -539,7 +543,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       const reflectionMap=allowReflection && (reflected?.receivers.has(index)||isDisabledReflection(item.material)||
         ((advancedShadow?.shadowOnly.has(index)||(lighting&&(lighting[policyStart+index]&8))) && isNativeReflectionMap(item.material)));
       supportedDraw(item,allowTransparent,Boolean(customRegistry),reflectionMap,allowInstancing,composable,composablePbrMaps,composableParticles,composableAdvancedTransparency,Boolean(hookRegistry),composableBillboards,waterPlan?.rows.has(index),thinPlan?.rows.has(index));
-      const packed = packGeometry(cache, item.geometry, extended, skinFormat, segmentedGeometry);
+      const geometry = selected ? selected(item.geometry) : item.geometry;
+      const packed = packGeometry(cache, geometry, extended, skinFormat, segmentedGeometry);
       const skeleton = item.mesh.skeleton;
       if (allowInstancing && skeleton && !portableSkin && !advancedStream)
         reject('ordinary skinning still requires its explicit profile');
@@ -551,14 +556,14 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
           paletteBytes += 4 + 64 * count;
         }
       }
-      if (!geometryBytes.has(item.geometry)) {
+      if (!geometryBytes.has(geometry)) {
         const bytes = packed.bytes;
         size += bytes.length;
         totalGeometry += bytes.length;
         if (totalGeometry > residentLimit) reject('visible geometry exceeds residency budget');
         if (geometryBytes.size >= 64) reject('more than 64 distinct visible geometries in the frame');
-        geometryBytes.set(item.geometry, bytes);
-        if (base?.get(item.geometry) === bytes) {
+        geometryBytes.set(geometry, bytes);
+        if (base?.get(geometry) === bytes) {
           reusedCount++;
           reusedBytes += bytes.length;
         }
@@ -688,7 +693,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       offset += 4 + skeleton.boneMatrices.byteLength;
     }
     for (const item of items) {
-      v.setUint32(offset, item.geometry.id, true);
+      v.setUint32(offset, (selected ? selected(item.geometry) : item.geometry).id, true);
       // The palette already contains world transforms. Apply only the original mesh bind matrix.
       vector(v, offset + 4, item.mesh.skeleton ? item.mesh.bindMatrix : item.mesh.matrixWorld, 16);
       vector(v, offset + 68, item.material.color, 3);

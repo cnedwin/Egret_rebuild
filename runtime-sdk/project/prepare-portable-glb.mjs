@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
-import { open, unlink } from 'node:fs/promises';
+import { open, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { decodeContentPng } from '../../tools/content/png.mjs';
 import { MAX_GLB_BYTES } from './glb-container.mjs';
-import { IMAGE_HEADER, IMAGE_MAGIC, PORTABLE_IMAGE } from './portable-model-format.mjs';
+import { IMAGE_HEADER, IMAGE_MAGIC, PORTABLE_IMAGE, LEVEL_MAGIC, levelChecksum } from './portable-model-format.mjs';
+import { cachedModelLevel, compileModelLevel } from '../../Wing/server/model-lod.mjs';
+
+// A detached build kit has the SDK packages but no workspace links. Resolve the
+// public entry from the kit's own export map, never from the game being packaged.
+async function preparationKit() {
+  const manifest = new URL('../../packages/engine/package.json', import.meta.url);
+  const pkg = JSON.parse(await readFile(manifest, 'utf8'));
+  const entry = pkg.exports?.['./world3d']?.import;
+  if (pkg.name === '@egret/engine' && entry?.startsWith('./dist/')) return import(new URL(entry, manifest).href);
+}
+const world = await preparationKit().catch(() => undefined);
 
 const align4 = value => Math.ceil(value / 4) * 4;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -151,6 +162,30 @@ export function preparePortableGlb(source, {decodeJpeg,composableSamplers=false,
   out.fill(0x20, 20, 20 + jsonLength); out.set(json, 20);
   out.writeUInt32LE(binLength, 20 + jsonLength); out.write('BIN\0', 24 + jsonLength);
   for (const { offset, payload } of parts) out.set(payload, binaryStart + offset);
+  // Finish and validate the original before considering optional geometry.
+  // The old JSON and BIN chunks stay intact and the whole file still fits 8 MiB.
+  if (world) {
+    try {
+      const level = cachedModelLevel(input, 'portable-ELD1', sha => compileModelLevel(input, world, sha));
+      if (level) {
+        const indices = Buffer.from(level.indices, 'base64');
+        const length = total + 16 + align4(indices.length);
+        if (length <= MAX_GLB_BYTES) {
+          const packed = Buffer.alloc(length);
+          packed.set(out);
+          packed.writeUInt32LE(length, 8);
+          packed.writeUInt32LE(length - total - 8, total);
+          packed.writeUInt32LE(LEVEL_MAGIC, total + 4);
+          packed.writeUInt32LE(indices.length / 2, total + 8);
+          packed.set(indices, total + 12);
+          packed.writeUInt32LE(levelChecksum(packed), length - 4);
+          return packed;
+        }
+      }
+    } catch {
+      // A level must never prevent exporting the already valid original model.
+    }
+  }
   return out;
 }
 

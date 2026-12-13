@@ -1642,6 +1642,12 @@ function createWingController(mode, initialConfig, kit = null) {
   const slotKindNames = new Set(Array.isArray(initialConfig.kinds) ? initialConfig.kinds.map(String) : []);
   /** Models loaded once for all the stand-ins that show them, by address, with how many hold each. */
   const loadedModels = new Map();
+  const modelLevels = new Map();
+  if (mode === '3d' && Array.isArray(initialConfig.modelLevels)) {
+    for (const row of initialConfig.modelLevels) {
+      if (Array.isArray(row) && Object.hasOwn(slots, row[0])) modelLevels.set(slots[row[0]], row[1]);
+    }
+  }
 
   /** Whether a slot id names one of the things of the slot `name`: `city-luoyang` of `city`, or of `city-`. */
   function belongsTo(slotId, name) {
@@ -3204,6 +3210,7 @@ function createWingController(mode, initialConfig, kit = null) {
       } catch {}
       holder.model = null;
     }
+    holder.useOriginal = null;
     holder.motion = null;
     if (holder.asset) {
       releaseModel(holder.asset);
@@ -3434,6 +3441,141 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
+  // A level contains only indices into the loaded mesh. Check the actual loaded
+  // streams as the file may have been replaced since the stage received boot.json.
+  async function withModelLevel(asset, level) {
+    let far;
+    try {
+      const mesh = asset.scene.children[0],
+        geometry = mesh.geometry,
+        material = mesh.material;
+      if (
+        !kit?.Lod3D?.prototype?.addScreenLevel ||
+        !globalThis.crypto?.subtle ||
+        mesh.constructor !== kit.Mesh3D ||
+        asset.animations.length ||
+        asset.scene.children.length !== 1 ||
+        mesh.children.length ||
+        mesh.skeleton ||
+        geometry.morphTargets.length ||
+        geometry.groups.length ||
+        geometry.topology !== 'triangles' ||
+        geometry.vertexCount > 16384 ||
+        material.alphaMode !== 'opaque' ||
+        material.side !== 'front' ||
+        material.shader ||
+        material.wireframe ||
+        material.transmission ||
+        material.shading !== 'standard' ||
+        material.normalMap ||
+        material.metallicRoughnessMap ||
+        material.emissiveMap ||
+        material.occlusionMap ||
+        material.map?.hasTransform ||
+        Boolean(material.map) !== level.textured ||
+        level.version !== 1 ||
+        !Number.isInteger(level.before) ||
+        level.before < 2048 ||
+        !Number.isInteger(level.after) ||
+        level.after < 1 ||
+        level.before > 32768 ||
+        level.after * 2 > level.before ||
+        level.before * 3 !== geometry.index.count ||
+        typeof level.indices !== 'string' ||
+        level.indices.length !== level.after * 8
+      )
+        return asset;
+      const indices = Uint8Array.from(atob(level.indices), char => char.charCodeAt(0));
+      if (indices.length !== level.after * 6) return asset;
+      const streams = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('uv')]
+        .filter(Boolean)
+        .map(a => a.data);
+      if (geometry.attributes.size !== streams.length) return asset;
+      streams.push(geometry.index.data, indices);
+      const bytes = new Uint8Array(streams.reduce((total, stream) => total + stream.byteLength, 0));
+      let at = 0;
+      for (const stream of streams) {
+        bytes.set(new Uint8Array(stream.buffer, stream.byteOffset, stream.byteLength), at);
+        at += stream.byteLength;
+      }
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+      if (Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') !== level.sha256) return asset;
+      const data = new Uint16Array(indices.buffer);
+      if (data.some(id => id >= geometry.vertexCount)) return asset;
+      far = new kit.Geometry3D();
+      for (const [name, attribute] of geometry.attributes) far.setAttribute(name, attribute);
+      far.setIndex(data);
+      const layout = geometry.layoutVersion,
+        map = material.map;
+      const versions = [geometry, geometry.index, ...geometry.attributes.values(), material, map]
+        .filter(Boolean)
+        .map(resource => [resource, resource.version]);
+      return {
+        ...asset,
+        far,
+        unchanged(near) {
+          if (
+            near.geometry !== geometry ||
+            geometry.layoutVersion !== layout ||
+            near.material !== material ||
+            material.map !== map ||
+            near.skeleton ||
+            near.beforeRender ||
+            geometry.groups.length ||
+            geometry.morphTargets.length ||
+            geometry.topology !== 'triangles' ||
+            material.alphaMode !== 'opaque' ||
+            material.wireframe ||
+            material.map?.hasTransform
+          )
+            return false;
+          for (const [resource, version] of versions)
+            if (resource.version !== version || resource.dynamic) return false;
+          return true;
+        },
+        dispose() {
+          try {
+            far.dispose();
+          } finally {
+            asset.dispose();
+          }
+        }
+      };
+    } catch {
+      try {
+        far?.dispose();
+      } catch {}
+      return asset;
+    }
+  }
+
+  // Only the displayed copy receives a group. Keep the same business object, source
+  // mesh and material when a later onTap registration needs its original triangles.
+  function showModelLevel(holder, scene, asset) {
+    if (!asset.far || scene === asset.scene || tapCallbacks.has(holder.placeholder)) return;
+    const near = scene.children[0];
+    let group;
+    const restore = (force = true) => {
+      if (!force && asset.unchanged(near)) return;
+      near.visible = true;
+      if (near.parent !== scene) scene.addChild(near);
+      group?.removeFromParent();
+      holder.useOriginal = null;
+    };
+    try {
+      group = new kit.Lod3D();
+      const far = near.clone(false);
+      far.geometry = asset.far;
+      far.visible = false;
+      far.pickable = false;
+      group.addScreenLevel(near).addScreenLevel(far, 0.05);
+      scene.addChild(group);
+      holder.useOriginal = restore;
+    } catch {
+      restore();
+    }
+  }
+
   /**
    * The model at `url`, loaded once however many stand-ins show it: a hold on it, which the stand-in lets go with
    * `releaseModel`. A load that fails is tried again by the next stand-in.
@@ -3441,7 +3583,9 @@ function createWingController(mode, initialConfig, kit = null) {
   function holdModel(url) {
     let entry = loadedModels.get(url);
     if (!entry) {
-      const loading = runtime.loadGltf(url);
+      const level = modelLevels.get(url);
+      const original = runtime.loadGltf(url);
+      const loading = level ? original.then(asset => withModelLevel(asset, level)) : original;
       entry = { url, users: 0, resolved: null, loading };
       loadedModels.set(url, entry);
       const made = entry;
@@ -3567,6 +3711,7 @@ function createWingController(mode, initialConfig, kit = null) {
       }
       // Each stand-in shows a copy of the model, sharing its geometries and materials.
       const scene = typeof asset.scene?.clone === 'function' ? asset.scene.clone(true) : asset.scene;
+      showModelLevel(holder, scene, asset);
       const model = g.add(scene, { x: holder.placeholder.x, y: holder.placeholder.y, z: holder.placeholder.z });
       const ph = holder.placeholder;
       const ratios = [ph.halfX / model.halfX, ph.halfY / model.halfY, ph.halfZ / model.halfZ].filter(
@@ -5488,7 +5633,9 @@ function createWingController(mode, initialConfig, kit = null) {
             if (thing && typeof thing === 'object' && typeof callback === 'function') {
               tapCallbacks.set(thing, [...(tapCallbacks.get(thing) || []), callback]);
               // A stand-in whose model is already placed passes the tap on to it.
-              const model = standInHolders.get(thing)?.[1]?.model;
+              const holder = standInHolders.get(thing)?.[1];
+              holder?.useOriginal?.();
+              const model = holder?.model;
               if (model) target.onTap(model, callback);
             }
             return target.onTap(thing, callback, ...rest);
@@ -5544,6 +5691,7 @@ function createWingController(mode, initialConfig, kit = null) {
   function stepModels(dt) {
     for (const [, holder] of standIns()) {
       if (!holder.model) continue;
+      holder.useOriginal?.(false);
       stepMotion(holder, dt);
       followStandIn(holder);
     }

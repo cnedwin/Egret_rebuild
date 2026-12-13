@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { loadGltf3D } from '@egret/engine/world3d';
 import { readGlbContainer } from './glb-container.mjs';
+import { originalModelBytes, registerModelLevel } from './portable-model-lod.mjs';
 import { supportsWorldTexture } from './world3d-frame.mjs';
 import {worldUvTransform} from './world3d-uv-transform.mjs';
 import { IMAGE_HEADER, IMAGE_MAGIC, PORTABLE_IMAGE } from './portable-model-format.mjs';
@@ -28,7 +29,8 @@ export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onP
   const bytes = await readGlbContainer(assets, path, signal, onProgress);
   if (signal?.aborted) throw signal.reason;
   const decoded = new Map();
-  const model = await loadGltf3D(bytes, { strictFourInfluences:true, async decodeImage(request) {
+  const original = originalModelBytes(bytes);
+  const model = await loadGltf3D(original, { strictFourInfluences:true, async decodeImage(request) {
     if (signal?.aborted) throw signal.reason;
     if (request.bytes?.buffer !== bytes.buffer) throw new Error('Expected a model-local image view');
     const key = request.bytes.byteOffset + ':' + request.bytes.length;
@@ -40,7 +42,9 @@ export async function loadPortableGlb(assets, path, { firstPage = 1, signal, onP
   } });
   try {
     if (signal?.aborted) throw signal.reason;
-    return bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry,composableSamplers,composableUvTransform);
+    const owned = bindModelPages(model, new Set(decoded.values()), firstPage, streamGeometry,composableSamplers,composableUvTransform);
+    if (original !== bytes) registerModelLevel(bytes, original.length, model);
+    return owned;
   } catch (cause) { model.dispose(); throw cause; }
 }
 

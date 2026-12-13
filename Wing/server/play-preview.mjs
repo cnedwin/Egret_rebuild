@@ -6,6 +6,8 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { parse, tokenizer } from 'acorn';
 import { ICON_SLOT, readRelease } from './release-kit.mjs';
+import { maxModelBytes } from './model-lod.mjs';
+import { slotLevels } from './slot-lod.mjs';
 import { motionforgePreviewPage } from './spine-character.mjs';
 import { transpileModuleForLiveStage, transpileModuleTextForLiveStage } from './ts-modular.mjs';
 
@@ -634,6 +636,32 @@ export function projectBoot(dir, projectId, revision) {
   };
 }
 
+/** Resolve only GLBs already visible in this project's stage. Never follow a slot into another project. */
+export async function previewBoot(dir, projectId, revision) {
+  const boot = projectBoot(dir, projectId, revision);
+  const levels = await slotLevels(boot.slots, (_id, url) => {
+    const prefix = '/games-live/' + encodeURIComponent(projectId) + '/';
+    const file = decodeURIComponent(url.startsWith(prefix) ? url.slice(prefix.length) : url.replace(/^\.\//, '')).split(
+      /[?#]/,
+      1
+    )[0];
+    if (!/^assets\/.+\.glb$/i.test(file) || !file.startsWith('assets/') || !file.split('/').every(validSegment))
+      return null;
+    const source = projectFile(dir, file);
+    if (!source) return null;
+    const fd = fs.openSync(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+    try {
+      const info = fs.fstatSync(fd);
+      if (!info.isFile() || info.size > maxModelBytes) return null;
+      const bytes = Buffer.alloc(info.size);
+      return fs.readSync(fd, bytes) === bytes.length ? bytes : null;
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+  return { ...boot, ...levels };
+}
+
 function readAddress(file) {
   const address = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (
@@ -775,7 +803,7 @@ export async function startPreview({
   stageEngine = () => null,
   engineFile = () => null
 }) {
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     try {
@@ -821,7 +849,7 @@ export async function startPreview({
           return sendJson(
             res,
             200,
-            projectBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev')))
+            await previewBoot(dir, id, withHistory && readRevision(dir, url.searchParams.get('rev')))
           );
         }
         // The workbench previews a MotionForge hero with MotionForge's own player; a game never loads this page.
