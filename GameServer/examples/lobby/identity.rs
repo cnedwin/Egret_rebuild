@@ -34,6 +34,9 @@ pub struct Logins {
     #[serde(skip)]
     identities: Arc<BTreeMap<Identity, String>>,
     pending: HashMap<String, (String, u64)>,
+    #[cfg(feature = "apple-services")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    apple: Option<AppleChallenges>,
 }
 
 fn key(code: &str) -> String {
@@ -57,6 +60,10 @@ impl Logins {
 
     pub fn expire(&mut self, now: u64) {
         self.pending.retain(|_, (_, end)| now < *end);
+        #[cfg(feature = "apple-services")]
+        if let Some(apple) = &mut self.apple {
+            apple.pending.retain(|_, flow| now < flow.expires);
+        }
     }
 
     // Resolve the account before waiting on its local gate. Consumption and
@@ -129,6 +136,95 @@ impl Logins {
             return Err(Status::UNAUTHORIZED);
         }
         Ok(player)
+    }
+}
+
+// Only digests and revocation counters enter the shared, signed lobby snapshot.
+// Taking a challenge is a single transition even across different lobby nodes.
+#[cfg(feature = "apple-services")]
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct AppleChallenge {
+    pub nonce_hash: [u8; 32],
+    session: Option<String>,
+    expires: u64,
+    epoch: u64,
+}
+
+#[cfg(feature = "apple-services")]
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct AppleChallenges {
+    pending: HashMap<String, AppleChallenge>,
+    epoch: u64,
+    revoked: HashMap<String, u64>,
+}
+
+#[cfg(feature = "apple-services")]
+impl Logins {
+    pub fn apple_start(&mut self, session: Option<&str>, now: u64) -> Result<Value, Status> {
+        let flows = self.apple.get_or_insert_with(Default::default);
+        if flows.pending.len() >= 256 {
+            return Err(Status::TOO_MANY_REQUESTS);
+        }
+        let random = || {
+            let [a, b]: [u128; 2] = rand::random();
+            format!("{a:032x}{b:032x}")
+        };
+        let state = random();
+        let nonce = random();
+        let expires = now + 300;
+        flows.pending.insert(
+            key(&state),
+            AppleChallenge {
+                nonce_hash: Sha256::digest(nonce.as_bytes()).into(),
+                session: session.map(key),
+                expires,
+                epoch: flows.epoch,
+            },
+        );
+        Ok(json!({"state":state,"nonce":nonce,"expiresAt":expires}))
+    }
+
+    pub fn apple_take(
+        &mut self,
+        state: &str,
+        session: Option<&str>,
+        now: u64,
+    ) -> Result<AppleChallenge, Status> {
+        let flows = self.apple.as_mut().ok_or(Status::UNAUTHORIZED)?;
+        let id = key(state);
+        let flow = flows.pending.get(&id).ok_or(Status::UNAUTHORIZED)?;
+        if now >= flow.expires || flow.session != session.map(key) {
+            return Err(Status::UNAUTHORIZED);
+        }
+        flows.pending.remove(&id).ok_or(Status::UNAUTHORIZED)
+    }
+
+    pub fn apple_player(
+        &self,
+        identity: &Identity,
+        flow: &AppleChallenge,
+        now: u64,
+    ) -> Result<String, Status> {
+        let player = self.identities.get(identity).ok_or(Status::FORBIDDEN)?;
+        if now >= flow.expires
+            || self
+                .apple
+                .as_ref()
+                .and_then(|a| a.revoked.get(player))
+                .is_some_and(|epoch| *epoch > flow.epoch)
+        {
+            return Err(Status::UNAUTHORIZED);
+        }
+        Ok(player.clone())
+    }
+
+    // Reject verified responses that were still in flight when access was revoked.
+    // Fresh user consent may start a new login. The operator owns the static mapping.
+    pub fn apple_revoke(&mut self, player: &str) {
+        self.pending.retain(|_, (id, _)| id != player);
+        let flows = self.apple.get_or_insert_with(Default::default);
+        flows.epoch += 1;
+        flows.revoked.insert(player.to_string(), flows.epoch);
     }
 }
 

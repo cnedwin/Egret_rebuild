@@ -163,7 +163,7 @@ Keep the exact archive, receipt and sibling `symbols/` directory private. The dS
 
 ## Optional Game Center plugin
 
-Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Only a reviewed privacy manifest and plugin configuration belong in that directory. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
+Store this data in `native/ios/plugins.json` next to the game's project metadata. Omit the file to leave GameKit unlinked. Use your own identifiers from App Store Connect and enable Game Center for the App ID and signing profiles. Both lists are required. Each admits up to 100 unique IDs matching `[A-Za-z0-9][A-Za-z0-9._-]{0,99}`. An empty list disables that panel. The package command regenerates settings, framework selection and entitlements. Keep only the reviewed privacy manifest, plugin configuration and optional origin profile there. Never put signing keys or executable scripts there. Supply a privacy declaration once, in the project or through the CLI.
 
 ```json
 {"schemaVersion":1,"gameCenter":{"leaderboardIDs":["island.best"],"achievementIDs":["island.first"]}}
@@ -185,6 +185,37 @@ async function showScores(services, signal) {
 ```
 
 Call this from a player action. Preserve offline play on cancellation or unavailable service. The same channel supports `status`, `showAchievements`, `submitScore` with leaderboardID and a safe integer score, and `reportAchievement` with achievementID and integer percentComplete from 0 through 100. An AbortSignal stops waiting. It cannot reverse a score already sent. Check [Game Center](https://developer.apple.com/game-center/) authentication, system UI and submitted results on a configured account before release.
+
+## Sign in with Apple and StoreKit 2
+
+Select one or both services in `native/ios/plugins.json`. The optional `gameCenter` entry can share this file. Register the App ID, sign-in capability, matching profiles and products in the relevant Apple accounts. Use 1–100 unique product IDs with the same spelling rules as the leaderboard IDs. The packager links only selected services.
+
+```json
+{"schemaVersion":1,"signInWithApple":{},"storeKit":{"productIDs":["island.coin","island.pass"]}}
+```
+
+For EGS, include the lobby origin in `native/ios/network.json`, for example `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`. Omit the CLI network flag when using this file. Include any Wing tuning origin too. Configure the [EGS lobby](../../GameServer/examples/lobby/README.md) separately. Keep private keys, tokens and signed orders out of project files, logs and saves.
+
+Use the matching EGS client build. Check `services.sharedGameCapabilities` for `host.signInWithApple` and `host.storeKit`. Call sign-in and purchase from player actions. An existing EGS login also works for purchases.
+
+```js
+import { createAppleGameCloud } from '@egret/egs-client/cloud-native';
+
+const cloud = createAppleGameCloud(services, { url: 'https://api.example.org/lobby' });
+const { apple } = cloud;
+await apple.signIn();
+await apple.recover();
+const items = await apple.products();
+const buy = async id => {
+  const order = await apple.purchase(id);
+  if (order.status === 'purchased') return apple.entitlements();
+  return order.status;
+};
+```
+
+Display Apple's localized prices. Serialize operations. On login, foreground return and a changed `await apple.updates()` revision, call `recover()` and refresh `entitlements()`. Bind a player-visible restore button to `restore()`. It also checks previously granted items missing on this device against EGS. Retry failed confirmations. Never grant from a local receipt or a pending or canceled purchase. After a timeout, reuse the same unique request ID for the same `consume(productID, quantity, requestID)` action. Use `apple.account()` to obtain the configured account deletion page. Distinguish `apple.revoke()` from deletion. Call `cloud.dispose()` on shutdown.
+
+Exercise two accounts on one device, cancellation, delayed approval, interruption before finish, refunds and restoration in a configured sandbox before release. Controlled local checks do not prove service eligibility. See [unfinished transactions](https://developer.apple.com/documentation/storekit/transaction/unfinished) and [Sign in with Apple](https://developer.apple.com/documentation/signinwithapple/verifying-a-user).
 
 ## Build a playable development IPA
 

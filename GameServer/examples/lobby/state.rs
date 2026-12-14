@@ -160,8 +160,12 @@ impl Store {
         self.sessions.remove(&session_key(token));
     }
 
-    pub fn login(&mut self, player: &str, access: Access, now: u64) -> Value {
+    pub fn revoke_sessions(&mut self, player: &str) {
         self.sessions.retain(|_, entry| entry.player != player);
+    }
+
+    pub fn login(&mut self, player: &str, access: Access, now: u64) -> Value {
+        self.revoke_sessions(player);
         let token = format!("{:032x}", rand::random::<u128>());
         self.sessions.insert(
             session_key(&token),

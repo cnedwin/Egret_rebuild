@@ -132,6 +132,7 @@ export function iosInputs(projectDir, portable = false) {
   if (ios) {
     find(ios, 'PrivacyInfo.xcprivacy', 1048576);
     find(ios, 'plugins.json', 65536);
+    find(ios, 'network.json', 65536);
     if (portable && fs.readdirSync(ios).length !== Object.keys(entries).length) fail();
     const config = entries['game/native/ios/plugins.json'];
     if (config) iosPlugins(config);
@@ -139,19 +140,27 @@ export function iosInputs(projectDir, portable = false) {
   return entries;
 }
 
-// RSDK checks the exact Game Center identifiers and signed entitlements.
+// Native targets only use reviewed, data-only services. The RSDK packager
+// independently validates these fields, entitlement grants and signed files.
 export function iosPlugins(bytes) {
   if (!bytes) return [];
+  const hasKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const ids = list => Array.isArray(list) && list.length <= 100 && new Set(list).size === list.length &&
+    list.every(item => typeof item === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(item));
+  const service = {
+    gameCenter: data => hasKeys(data, ['leaderboardIDs', 'achievementIDs']) &&
+      ids(data.leaderboardIDs) && ids(data.achievementIDs),
+    storeKit: data => hasKeys(data, ['productIDs']) && ids(data.productIDs) && data.productIDs.length > 0,
+    signInWithApple: data => hasKeys(data, [])
+  };
   try {
     const data = JSON.parse(bytes);
-    if (data.schemaVersion === 1 && Object.keys(data).every(key => ['schemaVersion', 'gameCenter'].includes(key))) {
-      if (!Object.hasOwn(data, 'gameCenter')) return [];
-      const { leaderboardIDs, achievementIDs } = data.gameCenter;
-      if (Object.keys(data.gameCenter).length === 2 && Array.isArray(leaderboardIDs) && Array.isArray(achievementIDs))
-        return ['gameCenter'];
-    }
+    const plugins = Object.keys(data).filter(key => key !== 'schemaVersion').sort();
+    if (data.schemaVersion === 1 && plugins.every(key => Object.hasOwn(service, key) && service[key](data[key])))
+      return plugins;
   } catch {}
-  throw new Error('请检查 native/ios/plugins.json 的格式和 Game Center 设置。');
+  throw new Error('请检查 native/ios/plugins.json 的格式、服务设置和产品标识。');
 }
 
 function readGame(dir, includeNetwork, hasIcon) {

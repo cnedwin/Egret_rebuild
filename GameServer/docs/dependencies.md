@@ -10,14 +10,14 @@ The optional `model-http` feature also enables `serde_json/float_roundtrip` for 
 
 The inventory covers [the server manifest](../Cargo.toml) with [its lockfile](../Cargo.lock) and [the optional compute manifest](../compute/Cargo.toml) with [its lockfile](../compute/Cargo.lock). The server starts a Node.js worker. The separate compute host uses Wasmtime. The example [WebAssembly guest](../compute/guest.rs) builds directly with `rustc` using `core` and has no Cargo dependencies of its own.
 
-The table and license counts cover the full server with `model-http`. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 15 direct and 146 transitive dependencies, or 161 external package IDs. The local fleet uses the existing locked HTTP/1 crates `hyper` and `hyper-util` directly for loopback traffic. This adds two package IDs to the default build and none to the full graph. The following size measurements predate this change. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,745,552-byte executable by default and an 9,020,672-byte executable with `--features model-http`. The default executable was 36.31% smaller in this local build.
+The table and license counts were rechecked on 14 December 2026. The optional `apple-services` feature includes `model-http` and uses four already locked packages directly for token encoding, signatures and certificate checks. The full graph adds no packages. Apple services stay out of the default build. The default build omits `reqwest` and its TLS dependencies while retaining the same lockfile. Its all-platform resolution contains 15 direct and 146 transitive dependencies, or 161 external package IDs. The local fleet uses the existing locked HTTP/1 crates `hyper` and `hyper-util` directly for loopback traffic. This adds two package IDs to the default build and none to the full graph. The following size measurements predate this change. On macOS 27.2.1 arm64 with Rust 1.100.0, `cargo build --locked --release` on the same development sources produced a 5,745,552-byte executable by default and an 9,020,672-byte executable with `--features model-http`. The default executable was 36.31% smaller in this local build.
 
 | Scope | Direct | Transitive | Total external package IDs | Lockfile SHA-256 |
 | --- | ---: | ---: | ---: | --- |
-| Server | 16 | 206 | 222 | `e3fcedb14727abe66e3f0a97f60fa69fa1f9d0718feb926039a7268bb9f5577b` |
+| Server | 20 | 202 | 222 | `511059d6dbdd2b7c73b9db94701f2aaafde5a5dfe45593dd9b817006aea7133c` |
 | Compute | 4 | 103 | 107 | `5db8dedcffac883c53876a716e1ea076e67ffccfdaab38ffd1307741068a5e38` |
 
-All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 17 distinct direct dependencies also had license files in the downloaded source.
+All external packages resolve to crates.io. Both graphs include 48 of the same package IDs, giving 281 distinct IDs. Versions of the same crate count separately. The locally cached `.crate` archives matched every SHA-256 in the lockfiles. Every extracted Cargo manifest had a license declaration matching the metadata. All 21 distinct direct dependencies also had license files in the downloaded source.
 
 ### Direct versions
 
@@ -34,6 +34,10 @@ The package links identify the exact registry releases. The source column record
 | [hyper-util](https://crates.io/crates/hyper-util/0.1.22) | `0.1.22` | Server | `MIT` | [hyperium/hyper-util](https://github.com/hyperium/hyper-util) |
 | [rand](https://crates.io/crates/rand/0.9.5) | `0.9.5` | Server | `MIT OR Apache-2.0` | [rust-random/rand](https://github.com/rust-random/rand) |
 | [reqwest](https://crates.io/crates/reqwest/0.12.28) | `0.12.28` | Server (`model-http`) | `MIT OR Apache-2.0` | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest) |
+| [base64](https://crates.io/crates/base64/0.22.1) | `0.22.1` | Server (`apple-services`) | `MIT OR Apache-2.0` | [marshallpierce/rust-base64](https://github.com/marshallpierce/rust-base64) |
+| [ring](https://crates.io/crates/ring/0.17.14) | `0.17.14` | Server (`apple-services`) | `Apache-2.0 AND ISC` | [briansmith/ring](https://github.com/briansmith/ring) |
+| [rustls-pki-types](https://crates.io/crates/rustls-pki-types/1.16.0) | `1.16.0` | Server (`apple-services`) | `MIT OR Apache-2.0` | [rustls/pki-types](https://github.com/rustls/pki-types) |
+| [rustls-webpki](https://crates.io/crates/rustls-webpki/0.103.17) | `0.103.17` | Server (`apple-services`) | `ISC` | [rustls/webpki](https://github.com/rustls/webpki) |
 | [serde](https://crates.io/crates/serde/1.0.230) | `1.0.230` | Server | `MIT OR Apache-2.0` | [serde-rs/serde](https://github.com/serde-rs/serde) |
 | [serde_json](https://crates.io/crates/serde_json/1.0.157) | `1.0.157` | Server + Compute | `MIT OR Apache-2.0` | [serde-rs/json](https://github.com/serde-rs/json) |
 | [sha2](https://crates.io/crates/sha2/0.10.9) | `0.10.9` | Server + Compute | `MIT OR Apache-2.0` | [RustCrypto/hashes](https://github.com/RustCrypto/hashes) |
@@ -49,7 +53,7 @@ Counts exclude the direct dependencies listed above. The table preserves each [C
 
 | License expression | Server | Compute |
 | --- | ---: | ---: |
-| `MIT OR Apache-2.0` | 115 | 53 |
+| `MIT OR Apache-2.0` | 113 | 53 |
 | `MIT` | 26 | 4 |
 | `Apache-2.0 WITH LLVM-exception` | 0 | 26 |
 | `Apache-2.0 OR MIT` | 12 | 6 |
@@ -62,11 +66,10 @@ Counts exclude the direct dependencies listed above. The table preserves each [C
 | `Apache-2.0 OR BSL-1.0 OR MIT` | 2 | 0 |
 | `Apache-2.0 OR ISC OR MIT` | 2 | 0 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 | 0 |
-| `ISC` | 2 | 0 |
+| `ISC` | 1 | 0 |
 | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | 2 | 0 |
 | `Apache-2.0` | 1 | 0 |
 | `Apache-2.0 / MIT` | 0 | 1 |
-| `Apache-2.0 AND ISC` | 1 | 0 |
 | `Apache-2.0 OR BSL-1.0` | 1 | 0 |
 | `BSD-2-Clause OR MIT OR Apache-2.0` | 0 | 1 |
 | `BSD-3-Clause` | 1 | 0 |

@@ -39,12 +39,16 @@ export function createIosScene(bridge,openGame) {
   const networkAdmitted=Number.isInteger(networkVersion) && networkVersion>=1 && typeof bridge.networkWake==='function' && typeof bridge.networkClose==='function';
   const gameCenterAdmitted=typeof bridge.gameCenterVersion==='function' && bridge.gameCenterVersion()===1 &&
     typeof bridge.gameCenterWake==='function' && typeof bridge.gameCenterClose==='function';
+  const applePlugins=typeof bridge.appleServicesWake==='function' && typeof bridge.appleServicesClose==='function'
+    ? ['signInWithApple','storeKit'].filter(name=>typeof bridge[name+'Version']==='function' && bridge[name+'Version']()===1) : [];
   let scene;
   const mailbox=editorAdmitted ? createNativeEditorMailbox(
     (id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event)) : undefined;
   const network=networkAdmitted ? createNativeNetworkMailbox((id,ok)=>scene.hostResult(id,ok)) : undefined;
   const gameCenter=gameCenterAdmitted ? createNativeRequestMailbox('egret.gameCenter',(id,ok)=>scene.hostResult(id,ok)) : undefined;
-  const native=mailbox || network || gameCenter ? Object.assign(Object.create(bridge),{
+  const apple=applePlugins.length ? createNativeRequestMailbox(applePlugins.map(id=>'egret.'+id),
+    (id,ok)=>scene.hostResult(id,ok)) : undefined;
+  const native=mailbox || network || gameCenter || apple ? Object.assign(Object.create(bridge),{
     hostStart(id,action,json){
       if(action==='egret.editText' && mailbox){
         const accepted=mailbox.bridge.hostStart(id,action,json);
@@ -56,6 +60,10 @@ export function createIosScene(bridge,openGame) {
         if(accepted)bridge.gameCenterWake();
         return accepted;
       }
+      if(apple && apple.bridge.hostStart(id,action,json)){
+        bridge.appleServicesWake();
+        return true;
+      }
       if(network){
         const accepted=network.bridge.hostStart(id,action,json);
         if(accepted)bridge.networkWake();
@@ -66,9 +74,10 @@ export function createIosScene(bridge,openGame) {
     hostCancel(id){
       if(mailbox){mailbox.bridge.hostCancel(id);bridge.editorWake();}
       if(gameCenter){gameCenter.bridge.hostCancel(id);bridge.gameCenterWake();}
+      if(apple){apple.bridge.hostCancel(id);bridge.appleServicesWake();}
       if(network){network.bridge.hostCancel(id);bridge.networkWake();}
     },
-    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id);}
+    hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id) ?? apple?.bridge.hostTake(id);}
   }) : bridge;
   scene=createPortableScene(native,host => {
     const text = createGlyphRasterizer(bridge,host.signal);
@@ -79,13 +88,15 @@ export function createIosScene(bridge,openGame) {
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : []),
     ...(gameCenterAdmitted ? ['host.gameCenter'] : []),
+    ...applePlugins.map(name=>'host.'+name),
     ...(networkAdmitted ? ['network'] : [])
   ]});
-  if(!mailbox && !network && !gameCenter)return scene;
+  if(!mailbox && !network && !gameCenter && !apple)return scene;
   let closing;
   return Object.freeze({...scene,
     ...(mailbox && {editorRequests:mailbox.pull,editorResult:mailbox.deliver,editorNativeEvent:mailbox.event}),
     ...(gameCenter && {gameCenterRequests:gameCenter.pull,gameCenterResult:gameCenter.deliver}),
+    ...(apple && {appleServicesRequests:apple.pull,appleServicesResult:apple.deliver}),
     ...(network && {networkRequests:network.pull,networkResult:network.deliver}),
     pause(){
       try{mailbox?.pause();}
@@ -98,6 +109,7 @@ export function createIosScene(bridge,openGame) {
         // Native sockets belong to the scene, not the UIViewController. Detach
         // as soon as lifetime aborts, without waiting for slow game cleanup.
         if(gameCenter){gameCenter.close();bridge.gameCenterClose();}
+        if(apple){apple.close();bridge.appleServicesClose();}
         if(network){network.close();bridge.networkClose();}
       }
       return closing;

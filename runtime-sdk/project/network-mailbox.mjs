@@ -5,8 +5,9 @@ export function createNativeNetworkMailbox(notify) {
   return createNativeRequestMailbox('network.request',notify);
 }
 
-// Each provider admits exactly one action and owns its own queue and replies.
+// Providers own their queue. Multiplexed providers receive the validated action on each job.
 export function createNativeRequestMailbox(admittedAction,notify) {
+  const actions=Array.isArray(admittedAction) ? new Set(admittedAction) : undefined;
   let closed = false;
   const jobs = new Map();
   const cancels = new Set();
@@ -14,8 +15,8 @@ export function createNativeRequestMailbox(admittedAction,notify) {
   return {
     bridge: {
       hostStart(id, action, json) {
-        if (closed || action !== admittedAction || jobs.size + cancels.size >= 32 || jobs.has(id)) return false;
-        jobs.set(id, { id, json, pulled: false });
+        if (closed || (actions ? !actions.has(action) : action !== admittedAction) || jobs.size + cancels.size >= 32 || jobs.has(id)) return false;
+        jobs.set(id, { id, action, json, pulled: false });
         return true;
       },
       hostCancel(id) {
@@ -42,7 +43,7 @@ export function createNativeRequestMailbox(admittedAction,notify) {
         if (pending.length >= 8) break;
         if (job.pulled) continue;
         job.pulled = true;
-        pending.push({ id: job.id, json: job.json });
+        pending.push({ id: job.id, json: job.json, ...(actions && {action:job.action}) });
       }
       return pending;
     },

@@ -3,7 +3,7 @@
 /// <reference path="../../../runtime-sdk/project/android-player-network.d.ts" />
 import { createPlayerNetwork } from '@egret/native-player-network';
 import type { PlayerServices } from '@egret/android-player-project';
-import { createNativeGameCloud } from '../cloud-native.mjs';
+import { createNativeGameCloud, createAppleGameCloud } from '../cloud-native.mjs';
 import { createNativeGameTransport, createNativeGameTicketProvider } from '../native.mjs';
 import { createGameClient, type GameTicketOptions } from '../index.mjs';
 
@@ -18,4 +18,14 @@ export async function connectNative(services: PlayerServices, url: string) {
 
 export function issueNative(services: PlayerServices, options: GameTicketOptions) {
   return createNativeGameTicketProvider(createPlayerNetwork(services.host), options);
+}
+
+export async function connectApple(services: PlayerServices, url: string) {
+  const cloud = createAppleGameCloud({ ...services, sharedGameCapabilities: ['host.storeKit'],
+    network: createPlayerNetwork(services.host) }, { url });
+  const result = await cloud.apple.purchase('island.coin');
+  if (result.status === 'purchased') void result.transactionID;
+  // @ts-expect-error Games cannot supply another player's Apple purchase token.
+  await cloud.apple.purchase('island.coin', 'other-account');
+  return cloud;
 }

@@ -141,7 +141,7 @@ const commonGroups = [
   /^packages\/engine\/(?:rendering|web)\/(?:[\w-]+\/)*[\w.-]+\.ts$/,
   /^runtime-sdk\/native\/(?:src\/[\w-]+\.(?:rs|vert|frag)|include\/[\w-]+\.h)$/
 ];
-const iosApp = /^runtime-sdk\/ios\/app\/[\w-]+\.(?:m|h|plist|metal)$/;
+const iosApp = /^runtime-sdk\/ios\/app\/[\w-]+\.(?:m|h|plist|metal|swift)$/;
 const harmonyGroups = [
   /^runtime-sdk\/harmonyos\/project\/(?:AppScope|entry\/src\/main)\/resources\/(?:[\w-]+\/)*[\w.-]+\.(?:json|svg)$/,
   /^runtime-sdk\/harmonyos\/project\/entry\/src\/main\/cpp\/[\w-]+\.(?:cpp|h)$/,

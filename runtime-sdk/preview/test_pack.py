@@ -153,7 +153,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/project/editor-mailbox.mjs", members)
                     for file in ("native-audio.mjs", "native-audio.d.ts", "native-exact-host.d.ts", "native-world-pages.mjs", "native-atlas-labels.mjs", "native-ui-host.mjs", "world3d-depth-post.mjs","world3d-water.mjs","world3d-water-probe.mjs","world3d-water-fixtures.mjs","world3d-fog-sky.mjs","world3d-fog-sky-probe.mjs","world3d-fog-sky-fixtures.mjs","world3d-scene-scale.mjs","native-world3d-helpers.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
-                    for item in ("NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m", "NativeNetwork.h", "NativeNetwork.m"):
+                    for item in ("AppleServices.swift", "AppleStoreKit.swift", "AppleSignIn.swift", "NativeTextEditor.h", "NativeTextEditor.m", "NativeEditorCheck.m", "NativeNetwork.h", "NativeNetwork.m"):
                         self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
                     for item in ("raster.mjs", "app/RunRaster.h", "app/RunRaster.m", "app/RunRasterBindings.m"):
                         self.assertEqual("runtime-sdk/ios/" + item in members, target == "ios")

@@ -57,7 +57,13 @@ export async function buildRsdkIos({
     '--orientation',
     orientation
   ];
-  if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
+  const inputs = fs.existsSync(projectDir) ? iosInputs(projectDir) : {};
+  const profile = inputs['game/native/ios/network.json'];
+  if (receipt.tuning && profile) {
+    const { origins } = JSON.parse(profile.toString('utf8'));
+    if (!Array.isArray(origins) || !origins.includes(new URL(receipt.tuning.url).origin))
+      throw new Error('请将数值更新服务的 HTTPS 来源加入 native/ios/network.json。');
+  } else if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
   if (iconSha256) {
     const icon = path.join(cwd, 'icon.png');
     const stat = fs.lstatSync(icon);
@@ -69,7 +75,6 @@ export async function buildRsdkIos({
       throw new Error('iOS 图标与已确认的游戏不一致。');
     args.push('--app-icon', icon);
   }
-  const inputs = fs.existsSync(projectDir) ? iosInputs(projectDir) : {};
   try {
     // Xcode's Python interpreter is always absolute. Only local build tools are resolved from PATH.
     await run('/usr/bin/python3', args, { PATH: path.dirname(process.execPath) + path.delimiter + (env.PATH || '') });

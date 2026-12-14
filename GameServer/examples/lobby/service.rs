@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+#[cfg(feature = "apple-services")]
+#[path = "apple_login.rs"]
+mod apple_login;
 #[path = "live.rs"]
 mod live;
 #[path = "oauth.rs"]
 mod oauth;
+#[cfg(feature = "apple-services")]
+#[path = "storekit.rs"]
+mod storekit;
 use crate::{
     egs::Egs,
     identity::{Identity, Logins},
@@ -147,6 +153,10 @@ impl IdentityProvider for Accounts {
 
 pub(crate) struct Lobby {
     github: Option<oauth::GitHub>,
+    #[cfg(feature = "apple-services")]
+    apple: Option<apple_login::Apple>,
+    #[cfg(feature = "apple-services")]
+    storekit: Option<storekit::StoreKit>,
     live: Option<live::Live>,
     accounts: Box<dyn IdentityProvider>,
     local: Option<Mutex<Registry>>,
@@ -599,6 +609,8 @@ pub async fn run() -> Result<()> {
     let admin = env::var("EGS_ADMIN_KEY")?;
     let admission = Admission::load()?;
     let streams = limit("EGS_LOBBY_MAX_STREAMS", 128, 2048)?;
+    #[cfg(feature = "apple-services")]
+    let apple = apple_login::Apple::load()?;
     let accounts = Box::new(Accounts::load(&admin)?);
     let logins = Logins::load(|id| accounts.active(id))?;
     let mut egs = Egs::new(env::var("EGS_PORT")?.parse()?, admin.clone())?;
@@ -657,7 +669,12 @@ pub async fn run() -> Result<()> {
             let key = if admission == Admission::default() {
                 Key::derive(&admin, &config)?
             } else {
-                Key::derive(&admin, &(config, admission))?
+                Key::derive(&admin, &(&config, admission))?
+            };
+            #[cfg(feature = "apple-services")]
+            let key = match &apple {
+                Some(provider) => Key::derive(&admin, &(config, admission, provider.scope()))?,
+                None => key,
             };
             db.enable_shared(key, &registry).await?;
             None
@@ -677,18 +694,27 @@ pub async fn run() -> Result<()> {
         Router::new()
             .route("/lobby/live", get(live::upgrade))
             .route("/lobby/{action}", post(route)),
-    )
-    .layer(axum::middleware::map_response(no_store))
-    .with_state(Arc::new(Lobby {
-        live,
-        github: oauth::GitHub::load()?,
-        local,
-        gates: Mutex::default(),
-        accounts,
-        saves,
-        egs,
-        calls: Semaphore::new(16),
-    }));
+    );
+    #[cfg(feature = "apple-services")]
+    let storekit = storekit::StoreKit::load(saves.as_ref()).await?;
+    #[cfg(feature = "apple-services")]
+    let app = storekit::routes(apple_login::routes(app));
+    let app = app
+        .layer(axum::middleware::map_response(no_store))
+        .with_state(Arc::new(Lobby {
+            #[cfg(feature = "apple-services")]
+            apple,
+            #[cfg(feature = "apple-services")]
+            storekit,
+            live,
+            github: oauth::GitHub::load()?,
+            local,
+            gates: Mutex::default(),
+            accounts,
+            saves,
+            egs,
+            calls: Semaphore::new(16),
+        }));
     println!("{}", json!({"port":listener.local_addr()?.port()}));
     axum::serve(listener, app).await?;
     Ok(())

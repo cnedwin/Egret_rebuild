@@ -11,6 +11,9 @@
 #import "GameAudio.h"
 #import "NativeTextEditor.h"
 #import "NativeNetwork.h"
+#if EGRET_APPLE_SERVICES
+#import "EgretPlayer-Swift.h"
+#endif
 #if EGRET_GAME_CENTER
 #import "GameCenter.h"
 #endif
@@ -80,8 +83,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)cancelContacts;
 - (void)queueEditorDrain;
 - (void)queueNetworkDrain;
-#if EGRET_GAME_CENTER
-- (void)queueGameCenterDrain;
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
+- (void)queuePluginDrain;
 #endif
 - (void)drainEditor;
 - (void)beginDiagnostics;
@@ -96,7 +99,12 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     BOOL _networkDrainScheduled;
 #if EGRET_GAME_CENTER
     EgretGameCenter *_gameCenter;
-    BOOL _gameCenterDrainScheduled;
+#endif
+#if EGRET_APPLE_SERVICES
+    EgretAppleServices *_appleServices;
+#endif
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
+    BOOL _pluginDrainScheduled;
 #endif
     BOOL _editorDrainScheduled, _editorCheckPending;
     id<MTLDevice> _device;
@@ -203,9 +211,22 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         }];
         if(!_network){[self fail:@"Invalid packaged network profile"];return;}
     }
-#if EGRET_GAME_CENTER
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
     NSURL *plugins=[NSBundle.mainBundle URLForResource:@"ios-plugins" withExtension:@"json"];
     NSData *manifest=plugins ? [NSData dataWithContentsOfURL:plugins] : nil;
+#endif
+#if EGRET_APPLE_SERVICES
+    if (manifest) {
+        _appleServices=[[EgretAppleServices alloc] initWithProfile:manifest presenter:self
+            reply:^(uint32_t request,BOOL ok,NSString *text){
+                GameHost *host=owner;
+                if (host && !host->_closed && !host->_receipt[@"failure"])
+                    [host->_context[@"EgretIosScene"] invokeMethod:@"appleServicesResult" withArguments:@[@(request),@(ok),text]];
+            }];
+    }
+    if (!_appleServices) { [self fail:@"Invalid packaged Apple services profile"];return; }
+#endif
+#if EGRET_GAME_CENTER
     if (manifest) {
         _gameCenter=[[EgretGameCenter alloc] initWithProfile:manifest presenter:self
             reply:^(uint32_t request,BOOL ok,NSString *text){
@@ -359,25 +380,33 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [host queueNetworkDrain];
     });
 }
-#if EGRET_GAME_CENTER
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
 // Defer platform UI until the current JavaScript call has returned. Drain a
 // bounded batch per turn so cancellation can win before a queued login starts.
-- (void)queueGameCenterDrain {
-    if (_gameCenterDrainScheduled || !_gameCenter || _closed || _receipt[@"failure"]) return;
-    _gameCenterDrainScheduled=YES;
+- (void)drainPlugin:(id)provider requests:(NSString *)method {
+    if (!provider || _closed || _receipt[@"failure"]) return;
+    JSValue *scene=_context[@"EgretIosScene"];
+    if (!scene.isObject || scene[method].isUndefined) return;
+    JSValue *result=[scene invokeMethod:method withArguments:@[]];
+    if (!result.isArray) return;
+    NSArray *jobs=result.toArray;
+    [provider dispatchJobs:jobs];
+    if (jobs.count==8) [self queuePluginDrain];
+}
+- (void)queuePluginDrain {
+    if (_pluginDrainScheduled || _closed || _receipt[@"failure"]) return;
+    _pluginDrainScheduled=YES;
     __weak GameHost *owner=self;
     dispatch_async(dispatch_get_main_queue(), ^{
         GameHost *host=owner;
         if (!host) return;
-        host->_gameCenterDrainScheduled=NO;
-        if (host->_closed || host->_receipt[@"failure"] || !host->_gameCenter) return;
-        JSValue *scene=host->_context[@"EgretIosScene"];
-        if (!scene.isObject || scene[@"gameCenterRequests"].isUndefined) return;
-        JSValue *result=[scene invokeMethod:@"gameCenterRequests" withArguments:@[]];
-        if (!result.isArray) return;
-        NSArray *jobs=result.toArray;
-        [host->_gameCenter dispatchJobs:jobs];
-        if (jobs.count==8) [host queueGameCenterDrain];
+        host->_pluginDrainScheduled=NO;
+#if EGRET_GAME_CENTER
+        [host drainPlugin:host->_gameCenter requests:@"gameCenterRequests"];
+#endif
+#if EGRET_APPLE_SERVICES
+        [host drainPlugin:host->_appleServices requests:@"appleServicesRequests"];
+#endif
     });
 }
 #endif
@@ -390,6 +419,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)resumeInput {
     [_context[@"EgretIosScene"] invokeMethod:@"resume" withArguments:@[]];
     [self queueEditorDrain];
+#if EGRET_APPLE_SERVICES
+    if (!_suspended) [_appleServices setSuspended:NO];
+#endif
 }
 - (BOOL)verifyInputRouting {
     // Controlled native bridge exercise with the same coordinate and identity path as UITouch.
@@ -431,6 +463,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     if (_receipt[@"failure"]) return;
     [_editor retire];
     [_network close];
+#if EGRET_APPLE_SERVICES
+    [_appleServices close];
+    _appleServices=nil;
+#endif
 #if EGRET_GAME_CENTER
     [_gameCenter close];
     _gameCenter=nil;
@@ -506,10 +542,27 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host=owner;
         return host && host->_gameCenter && !host->_closed ? 1 : 0;
     };
-    bridge[@"gameCenterWake"] = ^{ [owner queueGameCenterDrain]; };
+    bridge[@"gameCenterWake"] = ^{ [owner queuePluginDrain]; };
     bridge[@"gameCenterClose"] = ^{
         GameHost *host=owner;
         if (host) { [host->_gameCenter close];host->_gameCenter=nil; }
+    };
+#endif
+#if EGRET_APPLE_SERVICES
+    uint32_t (^pluginVersion)(void) = ^uint32_t {
+        GameHost *host=owner;
+        return host && host->_appleServices && !host->_closed ? 1 : 0;
+    };
+#if EGRET_APPLE_SIGN_IN
+    bridge[@"signInWithAppleVersion"] = pluginVersion;
+#endif
+#if EGRET_STORE_KIT
+    bridge[@"storeKitVersion"] = pluginVersion;
+#endif
+    bridge[@"appleServicesWake"] = ^{ [owner queuePluginDrain]; };
+    bridge[@"appleServicesClose"] = ^{
+        GameHost *host=owner;
+        if (host) { [host->_appleServices close];host->_appleServices=nil; }
     };
 #endif
     bridge[@"networkWake"] = ^{ [owner queueNetworkDrain]; };
@@ -1131,6 +1184,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)finishDiagnostic:(NSString *)status {
     [_editor retire];
     [_network close];
+#if EGRET_APPLE_SERVICES
+    [_appleServices close];
+    _appleServices=nil;
+#endif
 #if EGRET_GAME_CENTER
     [_gameCenter close];
     _gameCenter=nil;
@@ -1241,6 +1298,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)suspendGame {
     if (_suspended || _closed) return;
     _suspended = YES;
+#if EGRET_APPLE_SERVICES
+    [_appleServices setSuspended:YES];
+#endif
 #if EGRET_GAME_CENTER
     [_gameCenter setSuspended:YES];
 #endif
@@ -1312,6 +1372,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _resizePacket = nil;
     [_editor retire];
     [_network close];
+#if EGRET_APPLE_SERVICES
+    [_appleServices close];
+    _appleServices=nil;
+#endif
 #if EGRET_GAME_CENTER
     [_gameCenter close];
     _gameCenter=nil;
