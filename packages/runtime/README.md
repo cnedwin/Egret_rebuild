@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 Egret's experimental logic package depends only on `@egret/contracts`. It receives event descriptors, synchronous cleanup values and narrow lifecycle ports injected by Engine, and provides cancellation, Scope, display trees, synchronous dispatch and CPU asset acquisition/leases. It maintains Scope ownership, object-to-Engine binding, parent/child relationships and event state.
 
 ## Engineering preview 0.52.0 — display anchor offsets

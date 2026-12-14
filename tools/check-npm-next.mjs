@@ -3,6 +3,7 @@
 // Release workflow: --preflight | --plan | --sync <release-tag>. Only --sync can write, via GitHub OIDC.
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { AGENT_PACKAGES } from './agent-kit/stage.mjs';
 import { RELEASE_PACKAGES, RELEASE_VERSION } from './pack-release.mjs';
 import { assertTrustedPublishing, BROWSER_PACKAGES, PRODUCT_RELEASES } from './publish-registry.mjs';
 import path from 'node:path';
@@ -43,14 +44,14 @@ export function compareVersions(a, b) {
 }
 
 /** Parse the product prefix once. Both independently versioned products have a hyphen even on stable releases. */
-export function releaseTarget(tag) {
+export function releaseTarget(tag, agentTools = false) {
   const match = /^(?:(rsdk|migrate|egs)-)?v(.+)$/.exec(tag);
   if (!match || !valid(match[2])) throw new TypeError('Invalid npm release tag');
   return {
     version: match[2],
     names: match[1]
       ? PRODUCT_RELEASES[match[1]].packages
-      : [...RELEASE_PACKAGES.map(name => '@egret/' + name), ...BROWSER_PACKAGES]
+      : [...RELEASE_PACKAGES.map(name => '@egret/' + name), ...BROWSER_PACKAGES, ...(agentTools ? AGENT_PACKAGES : [])]
   };
 }
 
@@ -86,8 +87,11 @@ async function readTags(name) {
  * npm publish itself moves a tag. Reject a late dispatch before that point. After installation, require the
  * intended stable release on latest. A newer preview must survive a stable maintenance release.
  */
-export async function reconcileNext(tag, { read = readTags, write, wait = delay, preflight = false } = {}) {
-  const { version, names } = releaseTarget(tag);
+export async function reconcileNext(
+  tag,
+  { read = readTags, write, wait = delay, preflight = false, agentTools = false } = {}
+) {
+  const { version, names } = releaseTarget(tag, agentTools);
   const preview = version.includes('-');
   async function inspect(name, confirm = false) {
     for (let i = 0; i < 6; i++) {
@@ -141,6 +145,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (args.length !== 1) throw new TypeError('Expected one release tag');
     if (mode === '--sync') assertTrustedPublishing();
     const rows = await reconcileNext(args[0], {
+      agentTools: process.env.EGRET_AGENT_PACKAGES === 'true',
       preflight: mode === '--preflight',
       write: mode === '--sync' ? setNext : undefined
     });

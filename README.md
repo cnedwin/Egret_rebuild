@@ -47,7 +47,7 @@ Already have a project? Run `npm install @egret/engine` for modules. For a singl
 | Make a 2D game | [`play`](knowledge-base/en/docs/play.md) sets up the canvas and game loop. Try input, collisions and sound in the [examples](examples/README.md). |
 | Combine 3D and UI | Use [`play3d`](knowledge-base/en/docs/play3d.md) for a playable scene. Explore [World3D](knowledge-base/en/docs/world3d.md) for glTF models, lighting and shadows. |
 | Refine a 3D asset | [Preview and edit a model in Wing](Wing/README.md#shape-and-check-a-3d-model). For eligible static GLB files, [prepare a second level of detail](knowledge-base/en/docs/world3d-offline-lod.md) for distant views. |
-| Work with a coding agent | Point it to [llms.txt](llms.txt) and the [first playable interaction](guide/cards/game/first-playable-world.txt). Ask it to show what changes when the player acts. |
+| Work with a coding agent | Point it to [llms.txt](llms.txt) and the [first playable interaction](guide/cards/game/first-playable-world.txt). See [offline guidance and npm coverage](knowledge-base/en/docs/agent-guide.md#what-a-developers-agent-reads). Ask it to show what changes when the player acts. |
 | Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
 | Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
 | Build a mobile app | [Choose Wing or RSDK](#mobile-apps) for Android, iOS or HarmonyOS. |

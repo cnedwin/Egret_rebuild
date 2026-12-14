@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 Optional Spine asset SDK using official Core 4.3.13. Egret's own adapter is Apache-2.0; Core uses its [original license](../../third-party/spine-core-4.3.13.LICENSE), including the conditional licensed-user distribution route. Read the [contract and qualification limits](../../knowledge-base/en/docs/spine-content-ingress.md) before integration. Default Engine imports remain separate; this private workspace package is not published on npm.
 
 With Node 26.7.0 and pnpm 11.25.0, run `pnpm build`. Supply an existing admitted manifest with the documented Spine/atlas profiles:

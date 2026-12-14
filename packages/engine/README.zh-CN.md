@@ -2,7 +2,11 @@
 
 [English](README.md) | 简体中文
 
-白鹭实验性公共门面，装配 `@egret/runtime` 与 `@egret/contracts`，管理逻辑生命周期、显示／帧访问、CPU 资源及 surface 独占预留；物理资源和安全归还由宿主负责。根入口保持无 DOM；两个浏览器宿主是独立入口，均须显式导入：`@egret/engine/webgpu` 与 `@egret/engine/webgl2`。Engine 为渲染准备固定使用 `robust-predicates` 3.0.3。
+网页小游戏可从 `@egret/engine/play` 的 `play` 或 `@egret/engine/webgl2/world3d` 的 `play3d` 开始。根入口不依赖 DOM。直接管理资源和显示生命周期时使用根入口，按需引入图形宿主。
+
+先读安装目录的 `llms.txt`。在项目根目录运行 `node node_modules/@egret/engine/tools/guide-cli.mjs --card first-playable-world` 查阅离线指南。要为现有游戏添加本地说明，使用同一个命令，把参数改为 `init`。已有指令不会被覆盖。
+
+以下是各次工程预览的历史记录。当前版本以本包的 `package.json` 为准。
 
 ## 工程预览 0.56.0 — 可恢复位图资源替换
 

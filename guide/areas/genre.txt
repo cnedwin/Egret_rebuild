@@ -9,7 +9,7 @@ A recipe for each kind of game the games repository holds: its loop, its files, 
 - [genre-deduction](../cards/genre/genre-deduction.txt) · play engine web · Cases as data, an audit that proves each has one answer, long text.
 - [genre-story-sim](../cards/genre/genre-story-sim.txt) · engine web · A calendar, places and people as data, every ending reached in Node.
 - [genre-rpg](../cards/genre/genre-rpg.txt) · engine web world3d · Quests, a party and fights as rules; the main quest finished in Node.
-- [genre-side-scroller](../cards/genre/genre-side-scroller.txt) · engine web · Fixed-step rules for the hero and bosses, a camera and tiles, a pad.
+- [genre-side-scroller](../cards/genre/genre-side-scroller.txt) · engine web play · Fixed-step rules for the hero and bosses, a camera and tiles, a pad.
 - [genre-rhythm](../cards/genre/genre-rhythm.txt) · play engine web · Charts as data, judging from event times against the music's clock.
 - [genre-management](../cards/genre/genre-management.txt) · play engine web world3d · An economy stepped by time, pacing tuned by a bot, time away applied once.
 - [genre-tabletop](../cards/genre/genre-tabletop.txt) · play engine web · Turns, calls and scoring as rules; thousands of hands played by bots.

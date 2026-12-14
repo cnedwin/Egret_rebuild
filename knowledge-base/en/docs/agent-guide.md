@@ -33,6 +33,16 @@ See the [paired first-draft study](first-playable-entry-study.md) for the record
 
 The [Rainstorm Ferry comparison](agent-guide-routing-study.md) records which pages each agent opened on its own and what each unedited opening let the player do.
 
+## Check the first action and restart
+
+The current source guide has 145 cards. In a checkout, run `node tools/egret-guide.mjs --card <id>` for one of these checks.
+
+- `geometry-budget-2d` shows how to build a glow from three flat discs. Try it when capture runs out of triangles as the player scores.
+- `hud-geometry-budget` separates capture from WebGL2 preparation. For `WEBGL2_GEOMETRY_RANGE`, read the cause first. If it identifies a preparation budget, replay with the 2D overlay detached, then add its layers back individually. Check for a fresh picture after each action even if the score keeps changing.
+- `play-touch-button` gives a complete `game.touchButton` call. Supply both centre coordinates in stage units even when testing with keys on desktop.
+
+On 2026-12-14, four diagnostic copies of first drafts used Egret 7.2.5 in Chrome 157 on Windows with WebGL2 through SwiftShader at 960 × 540. Three copies replaced radial glows with flat discs. The fourth supplied the missing button coordinates. Each replayed its original 20-second route without a page error, showed a change on screen and accepted another action after restart. One replay used simulated touch after restart. This checks the suggested edits. The original drafts remain unchanged. New first drafts, physical touch and player preference require separate tests.
+
 ## Run a playtest and retry a project edit
 
 Give the agent a locally built game and a trusted, self-contained scenario module. Use [`verify-game`'s browser player](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/verify-game.mjs) to operate rendered controls. After checking the game's response, record `first-action`, `restart` and `first-action-after-restart` with `player.checkpoint(name)`, in that order. The checkout includes a [small beacon game and scenario](https://github.com/cnedwin/Egret_rebuild/tree/main/examples/agent-playtest). Use the existing [single-file build](single-file.md) to generate its `egret2d.mjs`. Copy the example HTML and game module beside the bundle in a build folder.
@@ -94,18 +104,46 @@ In Wing, send `{"query":"renderer.info.textureResidency","projectId":"lantern"}`
 
 ### Retrieval comparison and release checks
 
-On 2026-12-14 the [paired record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json) compared the first card on the same requests with commit `34299ab1`. The 40 development questions moved from 9 to 40 exact target IDs. The new guide contains 143 cards, including 27 added here. Some target cards did not exist before. On twelve additional phrasings, first-pass matches rose from 2 to 10. The two misses concerned hints after undo and an idle title. After adding those phrases the same twelve matched. Only the first pass measures new wording. These counts combine coverage and ranking. They do not measure generated game quality. The three template rule replays below passed separately.
+On 2026-12-14 the [paired record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json) compared the first card on the same requests with commit `34299ab1`. The 40 development questions moved from 9 to 40 exact target IDs. That revision had 143 cards, including 27 additions. Some target cards did not exist before. On twelve additional phrasings, first-pass matches rose from 2 to 10. The two misses concerned hints after undo and an idle title. After adding those phrases the same twelve matched. Only the first pass measures new wording. These counts combine coverage and ranking. They do not measure generated game quality. The three template rule replays below passed separately.
 
 Run `node --test tests/repository/guide-context.test.mjs` to check the task set. For comparison use the same queries from `tests/repository/guide-requests.json` with each revision's own `answer(loadCards(), query)`. Keep the first ID or a miss. Engine release builds check the index, cards, API reference and commit links in the browser ZIP before publication. Wing checks the bundled guide through MCP and searches each extracted registry archive. Existing shipped bundles keep their original links.
 
 ## What a developer's agent reads
+
+### Published packages on 2026-12-14
+
+For a public npm install, check the package before asking an agent to read a local file. The modular packages (`@egret/engine`, `runtime`, `contracts`, `project`, `spine`) at 7.2.5 omit the guide. Open the [7.2.5 entry](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt) and [card index](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt) online. Both `@egret/2d` and `@egret/3d` at 7.2.5 include `llms.txt` at their package root with online links pinned to the release commit. Neither includes local cards.
+
+With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/vendor/egret-knowledge/tools/egret-guide.mjs --card first-playable-world`. That archive includes 116 cards. The path is specific to that package layout. Updating the source guide does not change installed copies.
+
+### Offline projects without Wing
+
+The following describes the source build. The public 7.2.5 packages above remain unchanged. Use the archives from a verified engine release that includes `agentTools` in `release.json`. Check that the official packages are available before using registry commands.
+
+- New game. With the official initializer installed, run `npm create egret my-game` for a paddle game or `npm create egret my-game -- --3d` for a rolling ball. In the new directory run `npm install` and `npm start`. The initializer pins the engine, creates `AGENTS.md` and `CLAUDE.md` in the game root, and supplies a local guide under `.egret`. Open the agent in that directory. The game runs independently of those development files.
+- Existing game. If the installed engine contains `tools/guide-cli.mjs`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For an older engine, install the separate `@egret/guide` archive as a development dependency and run the local `egret-guide` command. Both support `init` as an explicit step. It adds missing instruction files, leaves existing ones alone and stops before changing any file if `.egret` already exists. With custom instructions, add the local query below to the file your agent reads. Installing a dependency alone never edits the game.
+- Every modular and standalone npm distribution carries a pinned `llms.txt` in the new build. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
+
+In a generated or initialized game, run the following from its root. The case catalog is local. Its links open the original sources online.
+
+```sh
+node .egret/tools/guide-cli.mjs --card first-playable-world
+node .egret/tools/guide-cli.mjs "game.touchButton" --budget 800
+node .egret/tools/guide-cli.mjs --cases
+node .egret/tools/guide-cli.mjs --case cloudlight-watch
+node .egret/tools/guide-cli.mjs --phase content --genre driving
+```
+
+Each release packages the reviewed cards and case catalog alongside the same search code. To add a lesson, follow the [review loop](#the-loop) below. Only checked-in cards enter the packages. The project tools never send gameplay or source files back to the engine team.
+
+### Reading the engine checkout
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) routes new and existing games by task, target and host. Search one area with `node tools/egret-guide.mjs --area genre "a life sim"` when choosing a recipe. Use `--area workflow` for Wing, EGS, RSDK, Douyin and Egret 5 migration. An unknown migration diagnostic requires a check against Migrate's own report. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:
 
 - [`guide/index.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/index.txt) names the areas, each in one line with its number of cards and what they answer. `guide/areas/<area>.txt` lists the cards of one area, one line each: the id, the ways of using the engine it applies to (`play`, `play3d`, `engine`, `world3d`, `web`) and what it answers. An area is a folder of cards, so the index stays small however many cards there are; each level stays under 150 lines and 1,500 tokens.
 - `guide/cards/<area>/<id>.txt` is one topic in under 800 tokens as printed: short rules, a minimal example, and the measured reason or the game a rule was learnt from.
 - `node tools/egret-guide.mjs <question>` prints up to three relevant cards within a budget (2,500 tokens by default, `--budget` to change it). A question may be words in English or Chinese, an engine name, an error code or a devtools hint id. `--card <id>` prints one card, `--list` the index of areas, `--list <area>` the cards of an area and `--list all` every area.
-- `node tools/egret-guide.mjs --full --out <file>` writes the index, the areas and every card as one file for tools that want a single file. It is a build output and is not committed.
+- `node tools/egret-guide.mjs --full --out <file>` writes the index, the areas and every card as one file for tools that want a single file. Specify one new file. Repeated output options and existing paths are rejected. Keep the export out of version control.
 - `node tools/egret.mjs` is the same guide as one command for an agent: `guide <question>`, `card <id>`, `list [<area> | all]` and `explain <ERROR_CODE>`, which prints the runtime's sentence for the code in English and Chinese and then the cards that name it.
 - In a game, the engine copy carries the guide. `tools/vendor-game.mjs` writes the command and the cards under `vendor/egret/` and starts them with `vendor/egret.mjs`, so an agent working in the game's folder runs `node vendor/egret.mjs guide <question>` and gets the same answer as in this repository, from the engine commit the game is pinned to. The copy is replaced whole on every refresh, so a card the guide dropped leaves with it. `--no-agent-kit` leaves the guide out.
 - `node vendor/egret.mjs check` reads the game's own files, outside `vendor/`, for the mistakes agents make most with this engine, before the game is run. It reports:

@@ -1,7 +1,7 @@
 ---
 id: genre-side-scroller
 title: A side-scrolling action game: run, jump, combos and bosses
-applies: [engine, web]
+applies: [engine, web, play]
 triggers: ["platformer", "side scroller", "beat em up", "combo", "boss fight", "jump", "横版", "动作", "平台跳跃", "连招", "打boss"]
 local: []
 evidence:
@@ -19,7 +19,9 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 **Entries.** `@egret/engine/web/game` with `@egret/engine/camera`, `@egret/engine/tilemap` and `@egret/engine/particles`; `@egret/spine` for skeletal puppets; `@egret/engine/web/gamepad`.
 
-**Read first.** `action-body-feedback`, `touch-controls`, `keyboard-shortcuts`, `sequence-markers`, `two-colour-tints`, `asset-provenance`.
+**Before adding scenery.** Keep a small window of nearby tiles. Detach offscreen sections and use flat translucent shapes for glows. A 2D capture allows 65,536 mesh triangles. Check a landing with the reward, rain and trail all visible, then jump again.
+
+**Read first.** `geometry-budget-2d`, `action-body-feedback`, `touch-controls`, `keyboard-shortcuts`, `sequence-markers`, `two-colour-tints`, `asset-provenance`.
 
 **Replay.** Jump just before landing and just after leaving a ledge. Check the boundaries of both grace periods and clear held input on respawn.
 

@@ -19,10 +19,11 @@ import {
   RELEASE_PACKAGES,
   RELEASE_VERSION
 } from '../../tools/pack-release.mjs';
-import { archiveFiles } from '../../tools/verify-release.mjs';
+import { archiveFiles, verifyRelease } from '../../tools/verify-release.mjs';
 import { assertTrustedPublishing, checkRegistryRelease, readBack } from '../../tools/publish-registry.mjs';
 
 const coded = code => error => error?.code === code;
+const checkout = fs.existsSync(new URL('../../.git', import.meta.url));
 const built = fs.existsSync(new URL('../../packages/engine/dist/index.js', import.meta.url));
 function manifestOf(file) {
   const tar = zlib.gunzipSync(fs.readFileSync(file));
@@ -83,7 +84,17 @@ test('RA02 the manifest of an archive has the version, is not private, and names
     '@egret/runtime': 'https://example.test/r/egret-runtime-0.2.0.tgz',
     'robust-predicates': '3.0.3'
   });
-  assert.deepEqual(out.files, ['dist', 'README.md', 'README.zh-CN.md', 'LICENSE', 'NOTICE']);
+  assert.deepEqual(out.files, [
+    'dist',
+    'README.md',
+    'README.zh-CN.md',
+    'LICENSE',
+    'NOTICE',
+    'llms.txt',
+    'guide',
+    'tools',
+    'engine-version.json'
+  ]);
   // For the registry the same packages are named by the version alone.
   assert.deepEqual(releaseManifest(source, '0.2.0', null, names).dependencies, {
     '@egret/contracts': '0.2.0',
@@ -117,6 +128,9 @@ test('RA03 what is not a release is refused before anything is written', () => {
   for (const baseUrl of ['http://example.test/r/', 'https://example.test/r', 'ftp://x/', 'relative/', ''])
     assert.throws(() => packRelease({ version: '0.1.0', out, baseUrl }), coded('RELEASE_BASE_URL'));
   assert.equal(fs.existsSync(out), false);
+  const mismatch = { version: '0.1.0', out, sourceCommit: checkout ? '0'.repeat(40) : undefined };
+  assert.throws(() => packRelease(mismatch), coded('SINGLE_FILE_GUIDE'));
+  assert.throws(() => verifyRelease(mismatch), coded('SINGLE_FILE_GUIDE'));
   assert.throws(() => packRelease({ version: '0.1.0', out: os.tmpdir() }), coded('RELEASE_OUT'));
 });
 
@@ -125,7 +139,7 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
 }, () => {
   const out = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-release-test-')), 'release');
   try {
-    const record = packRelease({ version: '0.3.0-test.1', out });
+    const record = packRelease({ version: '0.3.0-test.1', out, sourceCommit: checkout ? undefined : 'ba'.repeat(20) });
     assert.deepEqual(
       record.packages.map(item => item.name),
       RELEASE_PACKAGES.map(name => '@egret/' + name)
@@ -142,12 +156,18 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
         'package/package.json',
         'package/LICENSE',
         'package/NOTICE',
+        'package/llms.txt',
         'package/dist/index.js',
         'package/dist/index.d.ts'
       ])
         assert.ok(files.has(required), item.file + ' lacks ' + required);
       assert.deepEqual(
-        names.filter(name => !/^package\/(dist\/|package\.json$|LICENSE$|NOTICE$|README(\.zh-CN)?\.md$)/.test(name)),
+        names.filter(name => {
+          if (/^package\/(dist\/|package\.json$|LICENSE$|NOTICE$|llms\.txt$|README(\.zh-CN)?\.md$)/.test(name))
+            return false;
+          const kit = /^package\/(guide\/|tools\/(egret-guide|guide-cli|install)\.mjs$|engine-version\.json$)/;
+          return item.name !== '@egret/engine' || !kit.test(name);
+        }),
         [],
         item.file
       );
@@ -196,6 +216,32 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
       checkRegistryRelease(out).map(item => item.name + '@' + item.version + ' ' + item.tag),
       record.packages.map(item => item.name + '@0.3.0-test.1 next')
     );
+    assert.deepEqual(
+      checkRegistryRelease(out, true)
+        .slice(-2)
+        .map(row => row.name),
+      ['@egret/guide', 'create-egret']
+    );
+    const entry = archiveFiles(path.join(out, record.packages[0].file)).get('package/llms.txt');
+    for (const item of [...record.agentTools, ...record.packages]) {
+      const files = archiveFiles(path.join(out, item.file));
+      assert.equal(files.get('package/llms.txt'), entry);
+      if (['@egret/engine', '@egret/guide', 'create-egret'].includes(item.name)) {
+        for (const file of [
+          'guide/index.txt',
+          'guide/cases.json',
+          'tools/guide-cli.mjs',
+          'guide/cards/input/play-touch-button.txt'
+        ])
+          assert.ok(files.has('package/' + file), item.name + ' lacks ' + file);
+        assert.ok(![...files.keys()].some(name => name.startsWith('package/guide/studies/')));
+      }
+    }
+    const guide = path.join(out, record.agentTools[0].file);
+    const intact = fs.readFileSync(guide);
+    fs.appendFileSync(guide, 'changed');
+    assert.throws(() => checkRegistryRelease(out, true), coded('REGISTRY_DIGEST'));
+    fs.writeFileSync(guide, intact);
     const engine = path.join(out, registryArchiveName('@egret/engine', '0.3.0-test.1'));
     const original = fs.readFileSync(engine);
     fs.copyFileSync(path.join(out, archiveName('@egret/engine', '0.3.0-test.1')), engine);
@@ -204,7 +250,7 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
     checkRegistryRelease(out);
     // The release index binds the tagged package set and browser packer's verified bytes to the same commit.
     const version = record.version;
-    const sourceCommit = 'ab'.repeat(20);
+    const sourceCommit = record.guideCommit;
     const report = { version, files: {}, guide: { sourceCommit } };
     const reportFile = path.join(path.dirname(out), 'report.json');
     for (const name of ['egret2d.js', 'egret2d.mjs', 'egret3d.js', 'egret3d.mjs']) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]
+// Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]
 // Packs the release with the archives naming each other by file address, installs the engine, the project tools and
 // the Spine package into a new project outside this checkout with npm, and imports them there. It then installs the
 // five registry archives together into a second project, where each finds the others by version, and imports them
@@ -7,6 +7,8 @@
 // with the same contents: all that may differ is how one names another. It needs the network for the third-party
 // dependencies.
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { loadCards, caseGuide } from './egret-guide.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -78,6 +80,8 @@ function installAndLoad(consumer, wanted, version, npm) {
   for (const directory of RELEASE_PACKAGES) {
     const name = '@egret/' + directory;
     const installed = JSON.parse(fs.readFileSync(path.join(consumer, 'node_modules', name, 'package.json'), 'utf8'));
+    const entry = path.join(consumer, 'node_modules', name, 'llms.txt');
+    if (!fs.existsSync(entry)) fail('Missing guide in ' + name);
     if (installed.version !== version || 'private' in installed) fail(name + ' was installed as ' + installed.version);
   }
   fs.writeFileSync(
@@ -99,17 +103,59 @@ function installAndLoad(consumer, wanted, version, npm) {
   return check.stdout.trim();
 }
 
-export function verifyRelease({ version, archives, npm = 'npm' }) {
+/** Compare the installed copy with every reviewed card. Never execute a game's project files. */
+function verifyAgentTools(consumer, version) {
+  const tools = path.join(consumer, 'node_modules');
+  const guide = path.join(tools, '@egret/guide');
+  const entry = digest(path.join(guide, 'llms.txt'));
+  for (const name of [...RELEASE_PACKAGES.map(dir => '@egret/' + dir), 'create-egret'])
+    assert.equal(digest(path.join(tools, name, 'llms.txt')), entry, name);
+  const check = (cwd, script, ...args) => {
+    const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    return result.stdout.trim();
+  };
+  const cli = path.join(guide, 'tools/guide-cli.mjs');
+  assert.equal(check(consumer, cli, '--version'), version);
+  const engine = path.join(tools, '@egret/engine');
+  assert.deepEqual(loadCards(path.join(engine, 'guide')), loadCards());
+  assert.match(check(consumer, path.join(engine, 'tools/guide-cli.mjs'), '触屏按钮'), /play-touch-button/);
+  assert.deepEqual(loadCards(path.join(guide, 'guide')), loadCards());
+  assert.equal(check(consumer, cli, '--case', 'cloudlight-watch'), caseGuide('cloudlight-watch').trim());
+  for (const kind of ['2d', '3d']) {
+    check(consumer, path.join(tools, 'create-egret/tools/create.mjs'), kind, ...(kind === '3d' ? ['--3d'] : []));
+    const game = path.join(consumer, kind);
+    const local = '.egret/tools/guide-cli.mjs';
+    assert.equal(digest(path.join(game, 'llms.txt')), entry);
+    assert.deepEqual(loadCards(path.join(game, '.egret/guide')), loadCards());
+    assert.match(check(game, local, 'game.touchButton'), /play-touch-button/);
+    assert.match(check(game, local, '首次操作'), /first-playable-world/);
+  }
+}
+
+export function verifyRelease({ version, archives, sourceCommit, npm = 'npm' }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-release-check-')),
     local = path.join(work, 'archives');
   try {
-    const record = packRelease({ version, out: local, baseUrl: pathToFileURL(local).href + '/', npm });
+    const record = packRelease({ version, sourceCommit, out: local, baseUrl: pathToFileURL(local).href + '/', npm });
     if (record.packages.length !== RELEASE_PACKAGES.length || record.registry.length !== RELEASE_PACKAGES.length)
       fail('expected ' + RELEASE_PACKAGES.length + ' archives of each kind');
     if (archives !== undefined) {
       const published = JSON.parse(fs.readFileSync(path.join(archives, 'release.json'), 'utf8'));
       if (published.version !== version || published.baseUrl !== releaseBaseUrl(version))
         fail('release.json is for ' + published.version + ' at ' + published.baseUrl);
+      assert.equal(published.guideCommit, record.guideCommit);
+      assert.deepEqual(
+        published.agentTools.map(row => row.name),
+        record.agentTools.map(row => row.name)
+      );
+      for (const item of record.agentTools) {
+        const row = published.agentTools.find(other => other.name === item.name);
+        assert.equal(row.file, item.file);
+        assert.equal(row.tag, item.tag);
+        assert.equal(row.sha256, digest(path.join(archives, item.file)));
+        assert.deepEqual(archiveFiles(path.join(archives, item.file)), archiveFiles(path.join(local, item.file)));
+      }
       const names = new Set(record.packages.map(item => item.name));
       for (const [kind, baseUrl] of [
         ['packages', published.baseUrl],
@@ -151,11 +197,12 @@ export function verifyRelease({ version, archives, npm = 'npm' }) {
     // The registry archives name each other by version alone: installed together, each finds the others among them.
     installAndLoad(
       path.join(work, 'registry-consumer'),
-      record.registry.map(item => path.join(local, item.file)),
+      [...record.registry, ...record.agentTools].map(item => path.join(local, item.file)),
       version,
       npm
     );
-    return { version, packages: record.packages.map(item => item.name), loaded };
+    verifyAgentTools(path.join(work, 'registry-consumer'), version);
+    return { version, packages: [...record.packages, ...record.agentTools].map(item => item.name), loaded };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -165,13 +212,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const options = {},
     args = process.argv.slice(2);
   for (let i = 0; i < args.length; i += 2) {
-    const key = { '--version': 'version', '--archives': 'archives' }[args[i]];
+    const key = { '--version': 'version', '--archives': 'archives', '--source-commit': 'sourceCommit' }[args[i]];
     if (key === undefined || args[i + 1] === undefined || key in options)
-      throw new TypeError('Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]');
+      throw new TypeError(
+        'Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]'
+      );
     options[key] = args[i + 1];
   }
   if (options.version === undefined)
-    throw new TypeError('Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]');
+    throw new TypeError(
+      'Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]'
+    );
   if (options.archives !== undefined) options.archives = path.resolve(options.archives);
   const result = verifyRelease(options);
   console.log(

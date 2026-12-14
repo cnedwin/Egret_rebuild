@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+使用编程智能体时，请先读发行包根目录的 `llms.txt`。其中的指南链接固定到该版本的源码提交。
+
 可选 Spine 资产 SDK，使用官方 Core 4.3.13。白鹭适配器为 Apache-2.0，Core 遵循其[原始许可](../../third-party/spine-core-4.3.13.LICENSE)，包括附带条件的使用者授权分发路径。接入前请阅读[契约与验收边界](../../knowledge-base/Cns/docs/spine-content-ingress.md)。默认 Engine 导入保持独立；本 private 工作区包尚未发布 npm。
 
 在 Node 26.7.0、pnpm 11.25.0 下运行 `pnpm build`，提供符合所述 Spine／图集配置的既有准入清单：

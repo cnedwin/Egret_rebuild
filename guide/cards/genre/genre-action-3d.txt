@@ -19,7 +19,9 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 **Entries.** `@egret/engine/world3d` with `@egret/engine/webgpu/world3d` or `@egret/engine/webgl2/world3d`; `@egret/engine/input/gamepad`.
 
-**Read first.** `action-body-feedback`, `prepare-programs`, `world3d-draw-cost`, `world3d-lights-shadows`, `model-in-code`, `asset-loading`, `touch-controls`.
+**Play controls.** A keyboard-only game can omit touch widgets. To offer touch on a 960 × 540 stage use `game.touchButton('Pulse', { x: 880, y: 460, key: 'space' })` in setup. Omitting either coordinate stops setup even with a keyboard. Check first contact with the 2D HUD and effects enabled.
+
+**Read first.** `play-touch-button`, `hud-geometry-budget`, `action-body-feedback`, `prepare-programs`, `world3d-draw-cost`, `world3d-lights-shadows`, `model-in-code`, `asset-loading`, `touch-controls`.
 
 **Replay.** Hold movement, start an attack and switch thumbs. Compare a clean hit with a dodge from the same camera, then try again after an interruption.
 
