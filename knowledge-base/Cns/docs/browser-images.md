@@ -9,6 +9,8 @@
 | `createBrowserTextureProvider` | 只接受 PNG，按固定选项读取，浏览器给不出这些选项时拒绝 | 锁定确切字节、要求处处一致的资源清单 |
 | `decodeBrowserImage`、`textureFromCanvas`、`createBrowserImageTextureProvider` | PNG、JPEG、WebP、GIF 和 AVIF，浏览器能显示的都行；也接受游戏自己画的画布 | 其他所有情况：照片、压缩过的美术、代码画出来的图 |
 
+如果 PNG 内含 `caBX` 块，可以[在浏览器游戏中按 URL 加载图片](browser-game.md)。游戏可以在显示时略去该块。直接调用 `createBrowserTextureProvider` 或使用严格的资源清单纹理加载器时，仍会因该块返回 `WEB_PNG_PROFILE_UNSUPPORTED`。
+
 **验证了什么、没验证什么。** 宽松路线在 Node 中用替身画布和解码器验证，包括退回到图片元素的路径。在无头 Chromium 中，它读取了画好的画布；用较小的 `maxPixels` 解码了该浏览器生成的 PNG、JPEG 和 WebP；把 5,000 × 1,000 的画布缩到 4,096 × 819；在移除 `createImageBitmap` 后经图片元素完成解码。没有在 Safari 和手机上运行。
 
 ## 从字节到纹理

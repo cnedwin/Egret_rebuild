@@ -50,6 +50,59 @@ async function boundedGameImageBytes(response: Response): Promise<Uint8Array<Arr
   return bytes;
 }
 
+// Check every original chunk, including the one omitted for display. Build the PNG CRC-32 table
+// only for a candidate with a complete, bounded chunk walk.
+function gamePngChecksums(view: DataView): boolean {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < table.length; i++) {
+    let value = i;
+    for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
+    table[i] = value;
+  }
+  for (let at = 8; at < view.byteLength; ) {
+    const checksum = at + 8 + view.getUint32(at);
+    let crc = 0xffffffff;
+    for (let i = at + 4; i < checksum; i++) crc = (crc >>> 8) ^ table[(crc ^ view.getUint8(i)) & 255]!;
+    if (~crc >>> 0 !== view.getUint32(checksum)) return false;
+    at = checksum + 4;
+  }
+  return true;
+}
+
+// Only an ordinary game URL may omit one pre-image caBX from its private download. The original
+// byte and chunk limits apply. On any doubt, let the strict provider diagnose the unmodified input.
+// It still owns image structure, colour and decoding. This makes no claim about the credentials.
+function gamePngBytes(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 8 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a) return bytes;
+  let chunks = 0,
+    start = 0,
+    end = 0,
+    imageBytes = 0;
+  for (let at = 8; at + 12 <= bytes.length; ) {
+    const size = view.getUint32(at);
+    const next = at + 12 + size;
+    if (++chunks > 1024 || next > bytes.length) return bytes;
+    const type = String.fromCharCode(bytes[at + 4]!, bytes[at + 5]!, bytes[at + 6]!, bytes[at + 7]!);
+    if (at === 8) {
+      if (type !== 'IHDR' || size !== 13) return bytes;
+    } else if (type === 'caBX') {
+      if (start || !size) return bytes;
+      start = at;
+      end = next;
+    } else if (type === 'IDAT') {
+      if (!start) return bytes;
+      imageBytes += size;
+    } else if (type === 'IEND') {
+      if (!imageBytes || size !== 0 || next !== bytes.length || !gamePngChecksums(view)) return bytes;
+      bytes.copyWithin(start, end);
+      return bytes.subarray(0, bytes.length - (end - start));
+    } else if (type !== 'sRGB' && type !== 'gAMA' && type !== 'cHRM') return bytes;
+    at = next;
+  }
+  return bytes;
+}
+
 /** The textures of a game, and the end of its image provider. */
 export interface GameTextures {
   /** A texture of the image at a URL, leased for the game's scope. */
@@ -116,7 +169,7 @@ export function createGameTextures(engine: Engine, scope: Scope): GameTextures {
           texture.dispose();
           throw context.signal.reason;
         }
-        pendingPngBytes.set(context, bytes);
+        pendingPngBytes.set(context, format === 'png' ? gamePngBytes(bytes) : bytes);
         const texture = await images.load(ref, context);
         pngTextures.add(texture);
         return texture;

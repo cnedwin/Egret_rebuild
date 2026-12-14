@@ -57,6 +57,8 @@ game.loop.start();
 
 `await game.loadTexture(url)` 加载图片并给出其纹理的租约，可用于 `new Bitmap(lease)` 或 `graphics.beginBitmapFill(lease)`；租约属于 `game.scope`，同一地址加载两次得到同一张纹理。PNG 使用严格解码器；其他识别为浏览器图片的格式（JPEG、WebP、GIF、AVIF）采用浏览器解码。上述格式之外的源素材请使用[内容构建](content-build-pipeline.md)。`game.host` 是 Host，可读取它的状态。
 
+**带内容凭证的 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 支持在首个 `IDAT` 前含一个非空 `caBX` 块的非交错 PNG，限每通道 8 位的 RGB 或 RGBA 图像。游戏会核对每个块的 CRC，仅从内存副本中移除 `caBX`，再交给[严格 PNG 解码器](浏览器PNG纹理Provider契约.md)。8 MiB 和 1,024 个块的上限均按原文件计算。加载图片不会修改原文件，也不会验证内容凭证。
+
 **有界图片准入。** 单个游戏最多同时接纳四个不同的图片操作（网络读取、编码字节检查、解码及退休）。额外最多 256 个等待操作，按照 FIFO 次序进入，不提前发出网络请求或占用已解码图片额度。所属资源取得操作取消时，尚在等待的操作会被移除；游戏 Scope 释放也取消剩余等待工作。进行中的操作取消后仍保留占用，直到其原始网络/解码工作实际结束，不能因取消提前退还原生工作额度。等待队列已满时，新请求的资源失败原因是 `WEB_PNG_JOB_LIMIT`（指出等待队列上限）。既有单图编码／解码限制、严格资源／manifest provider 的独立准入机制保持不变。普通头像组可直接 `await Promise.all(urls.map(url => game.loadTexture(url)))`，无需应用自己实现四并发节流，但仍受有限队列及资源限制约束。
 
 `tests/web/browser-game.test.mjs` 中的队列回归通过公开 BrowserGame API 暂时扣住真实回环 HTTP 响应：第五、第六次请求只有在前面的占用释放后进入，等待上限明确，释放游戏时尚未进入的请求不会发出。该受控宿主验证准入和生命周期，不证明原生解码像素或浏览器性能基线。
