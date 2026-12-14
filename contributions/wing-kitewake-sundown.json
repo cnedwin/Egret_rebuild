@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/kitewake/src/drivers.ts",
+      "originRole": "First-party Kitewake procedural models for eight seated craft workers and their facial features, hairstyles and clothing. Authored with OpenAI Astra 6.3 Ultra assistance using this template's own artwork and Wing modelling kit. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/src/karts.ts",
+      "originRole": "First-party Kitewake procedural models for two sculpted kart frames, wheels, fittings, livery and folded sails. Authored with OpenAI Astra 6.3 Ultra assistance using this template's own artwork and Wing modelling kit. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/src/riverside.ts",
+      "originRole": "First-party Kitewake procedural models for riverside trees, ferry architecture and festival gates. Authored with OpenAI Astra 6.3 Ultra assistance using this template's own artwork and Wing modelling kit. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -7,7 +7,7 @@ type PaperCut = {
 };
 // Coordinates describe one half of a sheet, from the lower binding to the crown.
 // The same woodblock is printed on the compact folded sheet and the deployed wing.
-const paperCuts:Record<string,PaperCut>={
+export const paperCuts:Record<string,PaperCut>={
   sui:{paper:0xe44435,shadow:0xb32d37,silk:0xffc25d,ink:0x973946,width:.64,height:1.08,
     outline:[[0,0],[1,.58],[0,1]],stamp:[[.10,.46],[.44,.58],[.19,.75],[.30,.59]]},
   yan:{paper:0x326368,shadow:0x213e47,silk:0xeac384,ink:0x344261,width:.65,height:.96,
@@ -25,42 +25,14 @@ const paperCuts:Record<string,PaperCut>={
   cen:{paper:0x52827b,shadow:0x345b59,silk:0xd8a761,ink:0x28515a,width:.76,height:.91,
     outline:[[0,0],[.47,.25],[.86,.36],[1,.63],[.72,.64],[.87,.84],[.53,.84],[0,1]],stamp:[[.12,.46],[.39,.62],[.58,.59],[.72,.65],[.56,.48],[.38,.50],[.13,.37]]}
 };
-export function personalLivery(id:string){
-  const dye=paperCuts[id]??paperCuts.sui!;
-  return defineModel('livery-'+id,m=>{
-    const apron=m.box(1.52,.32,.14,dye.ink,{bevel:.046}).ground().name('woven-apron');
-    const cloth=m.box(1.42,.22,.068,dye.paper,{bevel:.022}).beside(apron,'back').sink(.030).name('dyed-weft');
-    const cap=m.box(.33,.24,.85,dye.paper,{bevel:.075}).beside(apron,'right',{z:.31}).sink(.16).name('mudguard');m.mirror('x',cap);
-    const piping=m.box(.095,.040,.66,dye.silk,{bevel:.014}).on(cap).sink(.020).name('mudguard-selvedge');m.mirror('x',piping);
-    for(const x of [-.48,-.26,.26,.48]){
-      m.box(.066,.20,.035,dye.silk).turn(0,0,x>0?-32:32).beside(cloth,'back',{x}).sink(.014).name('woven-diagonal');
-    }
-  });
-}
-export const wheelTally=defineModel('wheel-tally',m=>{
-  const axle=m.extrude([[-1,.54],[1,.54],[.94,.08],[.77,.17],[.61,0],[.54,.16],
-    [-.54,.16],[-.61,0],[-.77,.17],[-.94,.08]],.12,0x102935).ground().name('indigo-axle-standard');
-  for(const x of [-.60,-.31]){
-    const feather=m.extrude([[-.21,.148],[-.022,.148],[.213,0],[-.022,-.148],[-.21,-.148],[.017,0]],
-      .035,0xffecac).beside(axle,'back',{x,y:.038}).sink(.011).glow().name('ivory-feather');
-    m.mirror('x',feather);
-  }
-  const end=m.extrude([[-.08,.12],[.09,.12],[.055,-.09],[0,-.04],[-.055,-.10]],.032,0xffedbc)
-    .beside(axle,'back',{x:.825,y:-.035}).sink(.012).glow().name('pale-outer-tally');
-  m.mirror('x',end);
-  m.extrude([[-.105,0],[0,.11],[.105,0],[0,-.11]],.047,0xf2ae55)
-    .beside(axle,'back',{y:.029}).sink(.023).name('amber-kite-seal');
-  m.box(1.89,.055,.10,0x456377).on(axle).sink(.028).name('woven-top-edge');
-  m.all().turn(30,0,0).ground();
-});
-export function personalKite(id:string,opened=false,pilot=false){
+export function openSail(id:string,pilot=false){
   const cut=paperCuts[id]??paperCuts.sui!;
-  const wide=opened ? 2.12*cut.width/.69 : cut.width*1.05;
-  const tall=opened ? 2.15*cut.height : cut.height;
-  const base=opened?.34:.085;
-  return defineModel((opened?'kite-open-':'kite-folded-')+id+(pilot?'-pilot':''),m=>{
-    const binding=m.box(opened?.32:.45,.14,.22,cut.ink,{bevel:.035}).ground().name('binding');
-    if(opened)m.taper(.092,.06,base+.1,0xcb965b,6).on(binding).sink(.14).name('bamboo-socket');
+  const wide=2.12*cut.width/.69;
+  const tall=2.15*cut.height;
+  const base=.34;
+  return defineModel('kite-open-'+id+(pilot?'-pilot':''),m=>{
+    const binding=m.box(.32,.14,.22,cut.ink,{bevel:.035}).ground().name('binding');
+    m.taper(.092,.06,base+.1,0xcb965b,6).on(binding).sink(.14).name('bamboo-socket');
     function sheet(points:Point[],color:number,depth:number,z:number,name:string){
       const outline:Point[]=points.map(([x,y])=>[x*wide,base+y*tall]);
       const xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1]);
@@ -68,41 +40,30 @@ export function personalKite(id:string,opened=false,pilot=false){
         (Math.min(...ys)+Math.max(...ys))/2,z).name(name);
     }
     // The dark selvedge shows the cut of each wing even against a bright sky or a neighbouring kart.
-    if(opened){
-      for(let i=1;i<cut.outline.length;i++){
-        const [ax,ay]=cut.outline[i-1], [bx,by]=cut.outline[i];
-        const hem=m.limb([ax*wide,base+ay*tall,0],[bx*wide,base+by*tall,0],
-          .043,0x253e47,{sides:5}).name('bound-wing-edge');
-        m.mirror('x',hem);
-      }
-    }else{
-      const edged:Point[]=cut.outline.map(([x,y])=>[x*1.065,.5+(y-.5)*1.06]);
-      const border=sheet(edged,0x283941,.052,0,'indigo-selvedge');m.mirror('x',border);
+    for(let i=1;i<cut.outline.length;i++){
+      const [ax,ay]=cut.outline[i-1], [bx,by]=cut.outline[i];
+      const hem=m.limb([ax*wide,base+ay*tall,0],[bx*wide,base+by*tall,0],
+        .043,0x253e47,{sides:5}).name('bound-wing-edge');
+      m.mirror('x',hem);
     }
     // Matte paper takes the changing light during launch. The gilt print and
     // pale underside binding stay legible in the darker lake reflection.
     sheet(cut.outline,cut.paper,.066,0,'right-dyed-paper');
     const left=sheet(cut.outline.map(([x,y])=>[-x,y]),pilot?0xffecc1:cut.shadow,.066,0,'left-folded-facing');
     if(pilot)left.glow();
-    if(opened){
-      // The reverse is backed with a wide strip of unbleached paper, visible when the wing banks.
-      // Along the water it separates the dyed tips, the central spine and their mirrored silhouettes.
-      const lining:Point[]=cut.outline.map(([x,y])=>[x*.81,.48+(y-.48)*.84]);
-      const light=sheet(lining,0xffdda0,.014,.039,'mulberry-paper-lining').glow();
-      m.mirror('x',light);
-      const print=sheet(cut.stamp,cut.ink,.021,.059,'reverse-block-print');
-      m.mirror('x',print);
-      if(pilot){
-        // The pilot turns a corner of the pale lining over the top and stamps it
-        // with the artisan's own block. One light panel identifies their sail in a warm-coloured pack.
-        const fold:Point[]=cut.outline.map(([x,y])=>[x*.42,.48+(y-.48)*.91]);
-        sheet(fold,0xffedba,.019,-.062,'turned-paper-facing').glow();
-        sheet(cut.stamp.map(([x,y])=>[-x,y]),0x263f47,.024,-.084,'pilot-block').glow();
-      }
-    }
-    if(pilot && !opened){
-      // Keep the same light paper and dark stamp when the player's kite folds.
-      sheet(cut.stamp.map(([x,y])=>[-x,y]),0x244654,.032,-.041,'folded-pilot-block').glow();
+    // The reverse is backed with a wide strip of unbleached paper, visible when the wing banks.
+    // Along the water it separates the dyed tips, the central spine and their mirrored silhouettes.
+    const lining:Point[]=cut.outline.map(([x,y])=>[x*.81,.48+(y-.48)*.84]);
+    const light=sheet(lining,0xffdda0,.014,.039,'mulberry-paper-lining').glow();
+    m.mirror('x',light);
+    const print=sheet(cut.stamp,cut.ink,.021,.059,'reverse-block-print');
+    m.mirror('x',print);
+    if(pilot){
+      // The pilot turns a corner of the pale lining over the top and stamps it
+      // with the artisan's own block. One light panel identifies their sail in a warm-coloured pack.
+      const fold:Point[]=cut.outline.map(([x,y])=>[x*.42,.48+(y-.48)*.91]);
+      sheet(fold,0xffedba,.019,-.062,'turned-paper-facing').glow();
+      sheet(cut.stamp.map(([x,y])=>[-x,y]),0x263f47,.024,-.084,'pilot-block').glow();
     }
     const mark=sheet(cut.stamp,cut.silk,.032,-.041,'woodblock-print');
     if(!pilot)m.mirror('x',mark);
@@ -111,22 +72,15 @@ export function personalKite(id:string,opened=false,pilot=false){
     for(const face of [-1,1]){
       const z=face*.056;
       const sprig:Point[]=[[.12,.51],[.23,.64],[.41,.71],[.33,.60]];
-      const leaf=sheet(sprig,cut.silk,.025,(opened && face>0 ? .053 : face*.043),"silk-leaf-print");
+      const leaf=sheet(sprig,cut.silk,.025,(face>0 ? .053 : face*.043),"silk-leaf-print");
       m.mirror("x",leaf);
-      m.limb([0,base,z],[0,crown,z],opened?.043:.034,0xffdd94,{end:.022,sides:5}).name('split-bamboo-spine');
+      m.limb([0,base,z],[0,crown,z],.043,0xffdd94,{end:.022,sides:5}).name('split-bamboo-spine');
       const spar=m.limb([0,base+tall*.43,z],[wide*shoulder[0],base+tall*shoulder[1],z],
-        opened?.044:.035,0xffdc90,{end:.018,sides:5}).name('arched-bamboo-spar');
+        .044,0xffdc90,{end:.018,sides:5}).name('arched-bamboo-spar');
       m.mirror('x',spar);
-      m.box(opened?.15:.095,opened?.12:.077,.051,0x394247,{bevel:.015})
+      m.box(.15,.12,.051,0x394247,{bevel:.015})
         .at(0,base+tall*.43,face*.080).name('cross-lashing');
     }
-    // Print both faces of the silk. The water sees the underside of the open kite.
-    if(!opened){
-      const frontPrint=sheet(cut.stamp,cut.silk,.028,.042,'outer-woodblock-print');
-      m.mirror('x',frontPrint);
-    }
-    // Cut cloth in a zigzag so its broad face reads from the rear and from the garage's side.
-    // Each folded tail starts in the paper, crosses the back of the locker and streams into free air.
     type TailSection=[number,number,number,number];
     function ribbon(a:TailSection,b:TailSection,color:number,name:string){
       const corners:[number,number,number][]=[];
@@ -135,39 +89,28 @@ export function personalKite(id:string,opened=false,pilot=false){
       const strip=m.hull(corners,color).name(name);
       m.mirror('x',strip);
     }
-    if(!opened){
-      const knot:TailSection=[wide*.58,base+tall*.53,-.042,.057];
-      const first:TailSection=[wide*.80,base+tall*.39,-.28,.080];
-      const bend:TailSection=[wide*.70,base+tall*.45,-.57,.077];
-      const end:TailSection=[wide*1.10,base+tall*.27,-.90,.013];
-      ribbon(knot,first,cut.silk,'silk-tail-knot');
-      ribbon(first,bend,cut.paper,'dyed-silk-tail');
-      ribbon(bend,end,cut.silk,'turning-tail-tip');
+    // The pale reverse-side binding makes the wing tips readable in the lake mirror.
+    const hem=m.limb([0,base+.06,.035],[wide*shoulder[0],base+tall*shoulder[1],.035],
+      .049,cut.silk,{end:.031,sides:4}).glow().name('silk-faced-rib');
+    m.mirror('x',hem);
+    const root:TailSection=[wide*.30,base+tall*.28,-.026,.09];
+    const fold:TailSection=[wide*.45,base+tall*.14,-.39,.13];
+    const tip:TailSection=[wide*.41,base-.09,-.87,.10];
+    ribbon(root,fold,cut.silk,'ribbon-tie');
+    ribbon(fold,tip,cut.paper,'trailing-silk');
+    ribbon(tip,[wide*.60,base-.21,-1.22,.018],cut.silk,'silk-tail-tip');
+    // The spread sail supports the kart almost horizontally. Its reverse and silken
+    // hems remain broad in the planar water view, including on the last turn into the pier.
+    // The bent bow pulls each tip away from the keel. Bend the paper, print and
+    // bamboo together so their shared seam stays closed on either face.
+    for(const part of m.partsOf()){
+      const vertices=part.points;
+      for(let i=0;i<vertices.length;i+=3)vertices[i+2]+=Math.abs(vertices[i])*.42;
     }
-    if(opened){
-      // The pale reverse-side binding makes the wing tips readable in the lake mirror.
-      const hem=m.limb([0,base+.06,.035],[wide*shoulder[0],base+tall*shoulder[1],.035],
-        .049,cut.silk,{end:.031,sides:4}).glow().name('silk-faced-rib');
-      m.mirror('x',hem);
-      const root:TailSection=[wide*.30,base+tall*.28,-.026,.09];
-      const fold:TailSection=[wide*.45,base+tall*.14,-.39,.13];
-      const tip:TailSection=[wide*.41,base-.09,-.87,.10];
-      ribbon(root,fold,cut.silk,'ribbon-tie');
-      ribbon(fold,tip,cut.paper,'trailing-silk');
-      ribbon(tip,[wide*.60,base-.21,-1.22,.018],cut.silk,'silk-tail-tip');
-      // The spread sail supports the kart almost horizontally. Its reverse and silken
-      // hems remain broad in the planar water view, including on the last turn into the pier.
-      // The bent bow pulls each tip away from the keel. Bend the paper, print and
-      // bamboo together so their shared seam stays closed on either face.
-      for(const part of m.partsOf()){
-        const vertices=part.points;
-        for(let i=0;i<vertices.length;i+=3)vertices[i+2]+=Math.abs(vertices[i])*.42;
-      }
-      m.all().turn(81,0,0).ground(.72);
-      const [x,y,z]=binding.middle;
-      const line=m.limb([.25,.01,-.12],[x+.085,y,z],.027,0xffdf93,{end:.021,sides:5}).name('bridle-cord');
-      m.mirror('x',line);
-    }
+    m.all().turn(81,0,0).ground(.72);
+    const [x,y,z]=binding.middle;
+    const line=m.limb([.25,.01,-.12],[x+.085,y,z],.027,0xffdf93,{end:.021,sides:5}).name('bridle-cord');
+    m.mirror('x',line);
   });
 }
 /** The same printed silk, stretched upright by a single flying line after the race. */
@@ -213,19 +156,74 @@ export function releasedKite(id:string){
 }
 export function barrierModel(kind:string){
   return defineModel('obstacle-'+kind,m=>{
+    const reed=0xd4944c, newCut=0xffcc70, cord=0x713a31, red=0xe8472c, cream=0xffeaac;
     if(kind==='basket'){
-      const bowl=m.taper(.40,.68,.58,0xb87a44,10).scale(1,1,.77).ground().name('reed-body');
-      m.prism(.67,.085,0xe9b968,10).scale(1,1,.77).on(bowl).sink(.05).name('woven-rim');return;
+      // Turn back down the inside of the rim so the camera sees an empty basket.
+      m.lathe([[0,0],[.411,0],[.591,.214],[.675,.52],[.605,.52],[.52,.23],[.381,.072],[0,.072]],
+        0xb76d37,12).scale(1,1,.524).ground().name('open-reed-basket');
+      for(let i=0;i<12;i++){
+        const a=(i+.5)*Math.PI/6,x=Math.cos(a),z=Math.sin(a)*.53;
+        m.limb([.415*x,.028,.415*z],[.681*x,.50,.681*z],.023,newCut,{sides:4}).name('willow-rib');
+      }
+      for(const [y,r] of [[.12,.534],[.27,.624],[.367,.661],[.479,.697]]){
+        const join=(i:number):[number,number,number]=>{
+          const a=(i+.5)*Math.PI/6;
+          return [Math.cos(a)*r,y,Math.sin(a)*r*.52];
+        };
+        for(let i=0;i<12;i++)m.limb(join(i),join(i+1),.034,y===.367?red:newCut,
+          {sides:4}).name('woven-band');
+      }
+      for(const s of [-1,1]){
+        m.extrude([[-.183,0],[-.155,.116],[-.087,.175],[.087,.175],[.155,.116],[.183,0],
+          [.123,0],[.079,.114],[-.079,.114],[-.123,0]],.051,cord)
+          .turn(0,90,0).at(.576*s,.573,0).name('braided-loop');
+      }
+      return;
     }
-    const rail=m.box(2.1,.14,.28,0xc68b49).ground(.17).name('crossbar');
-    const upright=m.box(.13,.94,.15,0x925a37).on(rail,{x:.91}).sink(.32).name('stake');m.mirror('x',upright);
-    m.box(2.14,.13,.18,0xe6b066).on(upright,{x:-.91}).sink(.06).name('upper-bar');
-    if(kind==='rack')m.box(1.23,.68,.055,0xc95c4a).on(rail).sink(.04).name('silk-panel');
+    for(const side of [-1,1]){
+      const x=.843*side;
+      m.extrude([[-.341,0],[.341,0],[.23,.132],[.07,.213],[-.098,.213],[-.234,.116]],.147,cord)
+        .turn(0,90,0).at(x,.1065,0).name('splinter-foot');
+      m.taper(.086,.066,1.054,reed,7).ground(.04).move(x,0,0).name('split-post');
+      for(const y of [.247,.918]){
+        m.prism(.10,.118,red,6).at(x,y,0).name('dyed-binding');
+        for(const face of [-1,1])
+          m.limb([x-.065,y+.068,.102*face],[x+.065,y-.068,.102*face],.022,cord,{sides:4}).name('diagonal-tie');
+      }
+    }
+    for(const y of [.247,.918]){
+      m.prism(.074,2.14,reed,8).turn(0,0,90).at(0,y,.053).name('hollow-cane');
+      for(const side of [-1,1])
+        m.prism(.082,.063,newCut,8).turn(0,0,90).at(.973*side,y,.053).name('bamboo-node');
+    }
+    if(kind==='rack'){
+      const cloth=m.extrude([[-.72,.35],[.72,.35],[.7,-.302],[.422,-.38],[.12,-.313],
+        [.025,-.17],[-.069,-.386],[-.367,-.36],[-.68,-.286]],.067,red).at(0,.58,0).name('tearaway-silk');
+      m.box(1.42,.045,.087,newCut).at(0,.786,0).name('woven-stripe');
+      m.extrude([[0,.185],[.223,0],[.052,.043],[0,-.185],[-.052,.043],[-.223,0]],.086,cream)
+        .at(0,cloth.middle[1]-.026,0).name('kite-print');
+      for(const s of [-1,1])
+        m.box(.122,.252,.081,cord).turn(0,0,s*28).at(s*.54,.55,0).name('maker-mark');
+    }else{
+      for(let i=-1;i<=1;i++){
+        const x=i*.543;
+        for(const dir of [-1,1])
+          m.limb([x-.272*dir,.227,dir*.068],[x+.272*dir,.949,dir*.068],.031,cord,{sides:5}).name('hemp-cross');
+        m.box(.127,.127,.215,red).turn(0,0,45).at(x,.585,0).name('break-knot');
+      }
+      for(const x of [-.54,0,.54])m.taper(.054,.04,.893,newCut,5).turn(0,0,8*x).at(x,.59,0).name('picket');
+    }
   });
 }
+
 export const forkFlag=defineModel('fork-reed',m=>{
-  const post=m.prism(.07,2.05,0xac713c,6).ground().name('reed-staff');
-  m.extrude([[0,0],[.93,.19],[.60,.36],[.94,.57],[0,.55]],.04,0xf3b643).on(post,{x:.43}).sink(.61).name('forked-streamer');
+  m.taper(.062,.039,2,0xa8572c,7).ground().name('reed-staff');
+  m.lathe([[.078,0],[.074,.067],[0,.172]],0xffc459,7).at(0,1.964,0).name('spear-leaf');
+  m.extrude([[0,0],[.418,-.034],[.872,.063],[.598,.289],[.919,.565],[.412,.487],[0,.534]],.052,0xf7b12c)
+    .at(.451,1.643,0).name('reed-swallowtail');
+  m.extrude([[-.191,.19],[.082,.142],[.227,0],[.082,-.146],[-.191,-.187],[.005,0]],.066,0xc53e29)
+    .at(.344,1.613,0).name('fork-chevron');
+  for(const y of [1.386,1.871])m.prism(.071,.081,0xd73b29,6).at(0,y,0).name('red-knot');
 });
 export function prizeTail(id:string,color:number){
   return defineModel('ribbon-tail-'+id,m=>{
@@ -235,13 +233,20 @@ export function prizeTail(id:string,color:number){
   });
 }
 
-
-/** Five reeds share a root at the waterline; the seed heads turn amber in the setting light. */
+/** Five curved seed stalks and folded jade blades share a root at the waterline. */
 export const reedClump=defineModel('reeds-bank',m=>{
   for(let i=0;i<5;i++){
-    const a=i*2.4,x=.48*Math.sin(a),z=.41*Math.cos(a),y=1.12+(i%3)*.21;
-    m.limb([x*.12,0,z*.12],[x,y,z],.035,0x60795c,{end:.018,sides:4}).name('stem-'+i);
-    m.limb([x*.87,y-.18,z*.87],[x*1.05,y+.09,z*1.05],.064,0xc69052,{end:.035,sides:5}).name('seed-'+i);
-    m.limb([x*.44,y*.41,z*.44],[x*1.35,y*.72,z*1.35],.075,0x6f8556,{end:.006,sides:3}).name('blade-'+i);
+    const a=i*2.4,u=Math.cos(a),v=Math.sin(a),h=[1.08,1.31,1.00,1.22,.91][i]!;
+    const x=u*.338,z=v*.30;
+    m.loft([[x*.13,0,z*.13,.032,.027],[x*.39,h*.58,z*.39,.021,.019],[x,h,z,.019,.017]],
+      0x41604f,{sides:4,steps:1}).ground().move(x*.565,0,z*.565).name('green-stalk');
+    m.limb([x*.97,h-.027,z*.97],[x*1.31,h+.22,z*1.31],.039,0xc87d39,{end:.067,sides:6}).name('reed-spike');
+    m.limb([x*1.19,h+.128,z*1.19],[x*1.46,h+.31,z*1.46],.075,0xfbd579,{end:.008,sides:6}).name('seed-fluff');
+    for(const s of [-1,1]){
+      const dx=.47*u+.39*v*s,dz=.41*v-.35*u*s;
+      m.hull([[x*.21,.095,z*.21],[dx*.54,h*.66,dz*.54],[dx*.33,h*.40,dz*.33],
+        [dx*.42+v*.072,h*.52,dz*.42-u*.072],[dx*.42-v*.072,h*.52,dz*.42+u*.072],[dx,h*.76,dz]],
+        s>0?0x68905a:0x2e7063).name('folded-blade');
+    }
   }
 });

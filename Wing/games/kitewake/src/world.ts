@@ -1,15 +1,15 @@
 import {raceShowcase} from './showcase.ts';
-import { type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, createStandardMaterial3D, createWater3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
+import { type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, createWater3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import {angleDelta, buildCourse, clamp, sampleCourse, type Course} from './course.ts';
 import { session } from './session.ts';
 import type {LakeLanding} from './race-features.ts';
 import {wetSurface,tyreFootprint,featuresFor,sampleBranch,sampleLake,sampleRoute} from './course-features.ts';
-import {personalKite,releasedKite,reedClump,personalLivery,barrierModel,forkFlag,prizeTail,wheelTally} from './festival-models.ts';
+import {openSail,releasedKite,reedClump,barrierModel,forkFlag,prizeTail} from './festival-models.ts';
 import type {CarState} from './state.ts';
-import {carModel, ferryModel, steerWheelModel, rearWheelModel, plainModel, finModel, braceModel, driverModel, gateModel, firGate, lanternGate, dockModel, shedModel, firModel, willowModel} from './models.ts';
+import {carModel, ferryModel, steerWheelModel, rearWheelModel, plainModel, finModel, braceModel, personalLivery, wheelTally, foldedSail, driverModel, gateModel, firGate, lanternGate, dockModel, shedModel, firModel, willowModel} from './models.ts';
 import {createBanks} from './banks.ts';
-import {createLandscape,lakeLevelY,paintSky} from './landscape.ts';
+import {createLandscape,lakeLevelY,paintSky,quayFloor} from './landscape.ts';
 import {createSilkWake} from './silk-wake.ts';
 import {tileGate,shuttleGate,cloudGate,roofKiln,ridgeWinch,inletBeacon} from './dusk-landmarks.ts';
 
@@ -53,8 +53,8 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       : wing.slot3d('part-plain',{width:1.92,height:.31,depth:.48,fallback:()=>plainModel.add(game)});
   const driver=wing.slot3d('driver-'+driverArt,{width:.82,height:1.03,depth:.66,fallback:()=>driverModel(driverArt).add(game)});
   const livery=wing.slot3d('livery-'+driverArt,{width:1.86,height:.35,depth:.85,fallback:()=>personalLivery(driverArt).add(game)});
-  const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>personalKite(driverArt,false,marked).add(game)});
-  const open=wing.slot3d('kite-open-'+driverArt,{width:4.32,height:2.03,depth:2.35,fallback:()=>personalKite(driverArt,true,marked).add(game)});
+  const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>foldedSail(driverArt,marked).add(game)});
+  const open=wing.slot3d('kite-open-'+driverArt,{width:4.32,height:2.03,depth:2.35,fallback:()=>openSail(driverArt,marked).add(game)});
   open.visible=false;
   const ribbon=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon && session.loadout.driverId===driverId);
   const tail=ribbon?wing.slot3d('ribbon-tail-'+ribbon.art,{width:.23,height:.11,depth:.78,fallback:()=>prizeTail(ribbon.id,parseInt(ribbon.color.slice(1),16)).add(game)}):undefined;
@@ -103,10 +103,10 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
     kite.rotationX-=(inspection?14:12)+windPitch;
     // 赛道上收拢的纸鸢斜绑在座后、贴近尾箱平放：追尾镜头里不再挡住车手与车身。
     if(!inspection){
-      mount(kite,-1.02,ferry?.66:.70,.30);
-      kite.rotationX=pitch-62-windPitch*.6;
-      kite.rotationZ=lean-8-windTremor*.5-steerNorm*3;
-      kite.scale=.74;
+      mount(kite,-.72,ferry?.83:.88,.16);
+      kite.rotationX=pitch-38-windPitch*.6;
+      kite.rotationZ=lean-6-windTremor*.5-steerNorm*3;
+      kite.scale=.675;
     }
     open.visible=spread>.01;kite.visible=!open.visible;
     if(open.visible){
@@ -172,53 +172,31 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
  * 金霞潋滟江湾、临江重檐渡亭、晒绢染坊、轻拂堤柳、群鸢凌空，以及停在青石渡阶旁随风呼吸的主角竹木飞鸢赛车。
  */
 export function createTitleShowcase(game:Play3DGame,wing:Wing){
-  game.look({background:0xf49d43,sky:0xffebca,ground:0x1d434e,light:.82,
-    sun:0xffcc78,sunIntensity:2.12,sunFrom:[-.78,.36,.52],fog:.0015});
-  worldLook(game,{bloom:.22,occlusion:.45,vignette:.07,saturation:1.10,contrast:1.12});
+  game.look({background:0xf49d43,sky:0xfff2d7,ground:0x546073,light:1.06,
+    sun:0xffd292,sunIntensity:1.87,sunFrom:[-.7,.42,-.53],fog:.003});
+  worldLook(game,{bloom:.19,occlusion:.37,vignette:.1,saturation:1.03,contrast:1.06,
+    rim:{from:[.52,.35,.78],color:0xffc369,intensity:.84}});
   enableDuskShadows(game);
   game.camera.node.far=580;
 
   const refCourse=session.course ?? buildCourse(session.data.tracks[0]!);
   const sky=paintSky(refCourse);
-  sky.mesh.setRotation(0,.62,0);
+  sky.mesh.setRotation(0,.58,0);
   game.scene.addChild(sky.mesh);
 
   const waterY=-.78;
-  const water=createWater3D({width:420,depth:420,segments:32,roughness:.52,
+  const water=createWater3D({width:420,depth:420,segments:32,roughness:.48,
     amplitude:.016,rippleStrength:.020,wavelength:7.5,speed:.52,clarity:0,reflectionSize:512});
   const mirrorMat=Array.isArray(water.material)?water.material[0]!:water.material;
-  mirrorMat.color.set([.86,.78,.70]);
-  mirrorMat.metallic=.96;
-  mirrorMat.reflectionDistortion=.005;
+  mirrorMat.color.set([.065,.14,.19]);
+  mirrorMat.metallic=.95;
+  mirrorMat.reflectionDistortion=.016;
   mirrorMat.reflectionStrength=.74;
   water.setPosition(0,waterY,0);
   game.scene.addChild(water);
 
-  // Sculpted bluestone quay terrace & waterfront stone steps
-  const quayGeo=createGeometry3D({
-    positions:[
-      // Top stone terrace (-18..14, y=0, -14..4.2)
-      -18,0,-14, -18,0,4.2, 14,0,4.2, -18,0,-14, 14,0,4.2, 14,0,-14,
-      // Quay front riser & two steps down into water (z=4.2..5.8)
-      -18,0,4.2, -18,-.28,4.2, 14,-.28,4.2, -18,0,4.2, 14,-.28,4.2, 14,0,4.2,
-      -18,-.28,4.2, -18,-.28,4.95, 14,-.28,4.95, -18,-.28,4.2, 14,-.28,4.95, 14,-.28,4.2,
-      -18,-.28,4.95, -18,-.58,4.95, 14,-.58,4.95, -18,-.28,4.95, 14,-.58,4.95, 14,-.28,4.95,
-      -18,-.58,4.95, -18,-.58,5.7, 14,-.58,5.7, -18,-.58,4.95, 14,-.58,5.7, 14,-.58,4.95,
-      -18,-.58,5.7, -18,-1.3,5.7, 14,-1.3,5.7, -18,-.58,5.7, 14,-1.3,5.7, 14,-.58,5.7
-    ],
-    normals:[
-      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
-      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1,
-      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
-      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1,
-      0,1,0,0,1,0,0,1,0, 0,1,0,0,1,0,0,1,0,
-      0,0,1,0,0,1,0,0,1, 0,0,1,0,0,1,0,0,1
-    ]
-  });
-  const quayMat=createStandardMaterial3D({color:0x9c7b5c,roughness:.88,metallic:.02,side:'double'});
-  const quayMesh=new Mesh3D(quayGeo,quayMat);
-  quayMesh.receiveShadow=true;
-  game.scene.addChild(quayMesh);
+  const quay=quayFloor();
+  game.scene.addChild(quay.mesh);
 
   const props:PlayThing3D[]=[];
   const addProp=(thing:PlayThing3D,x:number,y:number,z:number,rotY=0,scale=1)=>{
@@ -226,12 +204,12 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
   };
 
   // Double-eave ferry pavilion overhanging the river edge + silk-drying workshop behind
-  addProp(wing.slot3d('dock-house',{width:7.45,height:5.14,depth:4.73,fallback:()=>dockModel.add(game)}),6.4,-.44,2.8,-24,1.02);
-  addProp(wing.slot3d('shed-silk',{width:7.45,height:5.14,depth:4.73,fallback:()=>shedModel.add(game)}),-5.6,0,-5.4,26,.96);
+  addProp(wing.slot3d('dock-house',{width:7.45,height:5.14,depth:4.73,fallback:()=>dockModel.add(game)}),4.7,waterY-.055,20.6,153,.83);
+  addProp(wing.slot3d('shed-silk',{width:7.45,height:5.14,depth:4.73,fallback:()=>shedModel.add(game)}),-12.5,waterY-.09,38.5,174,.70);
 
   // Swaying waterfront weeping willows, river firs & golden shoreline reeds
   const willows=[
-    addProp(wing.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)}),-7.6,0,5.2,18,1.18),
+    addProp(wing.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)}),-7.32,-.32,4.65,18,1.34),
     addProp(wing.slot3d('tree-willow',{width:3.25,height:3.5,depth:2.7,fallback:()=>willowModel.add(game)}),11.2,0,-.8,-42,1.26)
   ];
   addProp(wing.slot3d('tree-fir',{width:2.7,height:5.1,depth:2.7,fallback:()=>firModel.add(game)}),-10.5,0,-3.2,12,1.15);
@@ -240,17 +218,14 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
     addProp(wing.slot3d('reeds-bank',{width:1.3,height:1.64,depth:1.15,fallback:()=>reedClump.add(game)}),rx,waterY+.06,rz,rot,.95);
   }
 
-  // Hero refined bamboo kite-kart parked on the sunlit right-center quay with unfolded breathing swallow kite!
+  // The folded sail clears the driver even at the two ends of the camera orbit.
   const loadout=session.loadout;
   const heroKart=createKart(game,wing,loadout.driverId,loadout.vehicleId,loadout.partId,true,true);
-  const rivalDriver=session.data.drivers.find(d=>d.id!==loadout.driverId)?.id??session.data.drivers[1]!.id;
-  const rivalKart=createKart(game,wing,rivalDriver,session.data.vehicles[1]?.id??loadout.vehicleId,session.data.parts[1]?.id??loadout.partId,false,false);
-  rivalKart.pose(3.4,0,-1.2,.72,0,0,0,-10,[0,0,0,0],0,0);
 
   // Soaring backlit swallow kites high over the dusk river bay
   const skyKites=['sui','yan','lin','ge','cen'].map((art,i)=>{
     const k=wing.slot3d('festival-sail-'+art,{width:3.5,height:3.3,depth:.22,fallback:()=>releasedKite(art).add(game)});
-    const bx=-8+i*6.8, by=7.4+(i%3)*2.1, bz=24+(i%2)*8;
+    const bx=-5+i*7.9, by=5.5+(i%3)*1.56, bz=24+(i%2)*8;
     k.x=bx;k.y=by;k.z=bz;k.scale=.76+(i%3)*.12;
     props.push(k);
     return {kite:k,bx,by,bz,phase:i*1.4};
@@ -260,9 +235,8 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
   function step(dt:number){
     age+=dt; frame++;
     const calm=game.reducedMotion;
-    const breath=calm?.36:.34+.06*Math.sin(age*1.35);
     // Hero kart sits in the open right-center bay; the left third stays clear for the title scroll card.
-    heroKart.pose(-2.55,0,1.75,2.52,calm?0:Math.sin(age*1.1)*.6,0,breath,16,[.3,.3,.2,.2],age,6);
+    heroKart.pose(-2.55,0,1.75,2.52,calm?0:Math.sin(age*1.1)*.6,0,0,12,[.3,.3,.2,.2],age,6);
 
     if(!calm){
       willows.forEach((w,i)=>{w.rotationZ=Math.sin(age*1.3+i*1.8)*1.8;});
@@ -281,9 +255,9 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
     const orbit=calm?0:Math.sin(age*.28)*.08 + game.keys.axis().x*.05;
     const lift=calm?0:Math.cos(age*.22)*.06;
     const camX=-.9+Math.sin(-.34+orbit)*5.6;
-    const camZ=1.1-Math.cos(-.34+orbit)*5.6;
+    const camZ=1.56-Math.cos(-.34+orbit)*5.6;
     const camY=1.62+lift;
-    const aimX=-.55, aimY=1.05, aimZ=3.1;
+    const aimX=-.25, aimY=.37, aimZ=3.1;
     game.camera.x=camX;game.camera.y=camY;game.camera.z=camZ;game.camera.fov=54;
     game.camera.lookAt(aimX,aimY,aimZ);
     game.camera.node.setPosition(camX,camY,camZ);
@@ -296,18 +270,19 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
   return {
     step,
     dispose(){
-      heroKart.dispose();rivalKart.dispose();
+      heroKart.dispose();
       for(const p of props)game.remove(p);
-      for(const m of [sky.mesh,quayMesh,water])m.removeFromParent();
-      sky.dispose();quayGeo.dispose();quayMat.dispose();water.dispose();
+      for(const m of [sky.mesh,quay.mesh,water])m.removeFromParent();
+      sky.dispose();quay.dispose();water.dispose();
     }
   };
 }
 
 export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:CarState[]){
-  game.look({background:0xf6ab49,sky:0xffedce,ground:0x214954,light:.79,
-    sun:0xffcc7b,sunIntensity:2.02,sunFrom:[-.86,.33,.32],fog:.0013});
-  worldLook(game,{bloom:.19,occlusion:.46,vignette:.055,saturation:1.08,contrast:1.12});
+  game.look({background:0xf6ab49,sky:0xffeed3,ground:0x4e6a7a,light:.99,
+    sun:0xffd797,sunIntensity:1.8,sunFrom:[-.86,.33,.32],fog:.0013});
+  worldLook(game,{bloom:.19,occlusion:.46,vignette:.055,saturation:1.03,contrast:1.055,
+    rim:{from:[.6,.32,-.6],color:0xc7dfff,intensity:.55}});
   enableDuskShadows(game);
   game.camera.node.far=595;
   const landscape=createLandscape(game,course);

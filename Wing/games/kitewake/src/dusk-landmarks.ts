@@ -1,165 +1,206 @@
-import {defineModel} from './kit/model3d.ts';
+import {defineModel,type ModelBuilder,type Vec3} from './kit/model3d.ts';
+import {riverRoof} from './riverside.ts';
 
-// 取色自绢印风格稿：墨青剪影托住赭石中段，檐脊与帆缘迎夕光。窑火自发光，铜件才反光。
-const slate=0x294650, slateDeep=0x1b3139, clay=0xad6041, clayDark=0x874730, stone=0x686058, timber=0x70412e;
-const cane=0xde9b50, duskLandmarksGold=0xf7bd63, sail=0xefcd8f, red=0xb94530;
+const duskStone=0x586069, duskInk=0x193946, duskCedar=0x723f33, duskClay=0xaa5136;
+const duskCane=0xe49e47, duskGold=0xffc963, duskRed=0xc93424, duskIvory=0xffe5ad;
 
 export const tileGate=defineModel('gate-tile',m=>{
-  for(const x of [-4.95,4.95]){
-    const foot=m.box(1.14,.52,1.48,stone,{bevel:.10}).ground().move(x,0,0).name('bridge-foot');
-    const pier=m.box(.84,3.48,1.16,clay,{bevel:.06}).on(foot).sink(.04).name('kiln-brick-pier');
-    m.box(1.24,.34,1.64,cane,{bevel:.04}).on(pier).sink(.04).name('eave-bracket');
-  }
-  const beam=m.box(10.96,.32,1.38,timber,{bevel:.04}).at(0,4.42,0).name('covered-bridge-beam');
-  const roof=m.wedge(12.10,1.26,2.48,slate).on(beam).sink(.04).name('blue-tile-roof');
-  m.prism(.14,12.12,clay,10).turn(0,0,90).on(roof).sink(.08).name('fired-ridge');
   for(const side of [-1,1]){
-    for(let i=-5;i<=5;i++){
-      m.limb([i,5.70,0],[i,4.64,side*1.20],.065,0x587275,{sides:6}).name('rounded-tile');
+    const x=4.95*side;
+    m.box(1.14,.54,1.48,duskStone,{bevel:.094}).ground().move(x,0,0).name('bridge-foot');
+    m.box(.88,3.49,1.16,duskClay).at(x,2.13,0).name('fired-pier');
+    for(let i=0;i<6;i++)m.box(.943,.106,1.22,i%3?0xbb6a48:duskStone).at(x,.71+.54*i,0).name('brick-string');
+    for(const face of [-1,1]){
+      m.box(.59,2.24,.12,duskCedar).at(x,2.13,face*.601).name('window-reveal');
+      m.box(.39,2.02,.09,0xffa545).at(x,2.13,face*.655).glow().name('lit-lattice');
+      for(const y of [1.5,2.13,2.76])m.box(.49,.085,.08,duskCedar).at(x,y,face*.70).name('mullion');
+    }
+    m.box(1.25,.24,1.51,duskCane).at(x,3.87,0).name('bracket-seat');
+    m.box(1.67,.24,1.82,duskCedar).at(x,4.09,0).name('tenoned-beam');
+    m.extrude([[0,0],[.34,0],[.34,.36],[.69,.39],[.79,.64],[1.29,.77],[2.04,.83],[2.04,1.13],[0,1.13]],
+      .69,duskCedar).scale(-side,1,1).at(side*3.64,3.85,0).name('bracket-arch');
+  }
+  m.box(11.41,.33,1.91,duskInk).at(0,4.35,0).name('covered-bridge');
+  m.box(11.79,.095,2.02,duskCane).at(0,4.46,0).name('honey-fascia');
+  riverRoof(m,4.63,6.01,1.22,1.02,true);
+  for(let i=-7;i<=7;i++){
+    for(const face of [-1,1]){
+      const x=i*.649;
+      const rise=.44*(i/8)**6;
+      m.limb([x,5.69+.25*rise,0],[x*1.05,4.94+.63*rise,face*.62],.052,0x42717a,{sides:5}).name('barrel-tile');
+      m.limb([x*1.05,4.94+.63*rise,face*.62],[x*1.099,4.69+rise,face*1.21],.052,0x42717a,{sides:5}).name('tile-lip');
     }
   }
 });
 
 export const shuttleGate=defineModel('gate-shuttle',m=>{
-  for(const side of [-1,1]){
-    const foot=m.rock(1.4,.76,1.4,stone,{seed:4}).ground().move(side*5.68,0,0).name('rock-anchor');
-    m.limb([side*5.68,.46,0],[side*4.54,6.15,0],.21,timber,{end:.15,sides:8}).name('leaning-derrick');
-    m.limb([side*6.21,.43,-1.28],[side*4.60,5.96,0],.14,cane,{sides:8}).name('back-stay');
-    m.rock(.8,.66,.82,stone,{seed:6}).beside(foot,'back',{x:side*.53}).ground().name('stay-anchor');
-    m.limb([side*4.54,6.00,0],[side*1.74,4.98,0],.07,duskLandmarksGold,{sides:6}).material('metal').name('sling');
+  for(const s of [-1,1]){
+    const x=s*5.68;
+    m.rock(1.54,.87,1.54,duskStone,{seed:14,corners:15}).ground().move(x,0,0).name('cliff-anchor');
+    m.rock(.96,.67,1.01,0x867667,{seed:24,corners:10}).ground().move(6.11*s,0,-.94).name('stay-anchor');
+    m.limb([x,.31,0],[s*4.5,6.32,0],.21,duskCedar,{end:.161,sides:8}).name('lift-mast');
+    m.limb([s*6.09,.34,-1.09],[s*4.56,5.89,0],.128,duskCane,{end:.11,sides:7}).name('sloping-stay');
+    for(const y of [1.17,4.76,5.65]){
+      m.prism(.248,.192,duskRed,8).turn(0,0,s*11).at(x-s*.196*(y-.31),y,0).name('bound-collar');
+    }
+    const crown:Vec3=[4.62*s,5.91,0];
+    m.limb(crown,[s*1.76,4.94,0],.057,duskGold).name('hemp-sling');
+    for(const z of [-.19,.19])
+      m.limb([s*2.55,6.04,z],[s*1.46,5.05,z],.043,duskCane).name('shuttle-line');
+    m.prism(.394,.39,duskRed,10).turn(90).at(...crown).name('pulley');
+    m.prism(.232,.491,duskGold,10).turn(90).at(...crown).name('brass-axle');
+    m.limb([s*4.83,4.84,0],[s*3.31,6.12,0],.109,duskCedar).name('queen-post');
   }
-  m.box(9.54,.22,.30,slate,{bevel:.03}).at(0,6.07,0).name('cross-tree');
-  const shuttle=m.extrude([[-2.36,0],[-1.48,.34],[1.50,.27],[2.36,0],[1.42,-.31],[-1.46,-.27]],.38,red)
-    .at(0,4.82,0).name('hanging-shuttle');
-  m.box(1.62,.19,.055,duskLandmarksGold).beside(shuttle,'front').sink(.014).material('metal').name('silk-winding');
+  m.box(9.99,.266,.366,duskInk).at(0,6.073,0).name('winding-beam');
+  m.extrude([[-2.44,.089],[-1.64,.322],[1.64,.322],[2.44,.089],[1.56,-.336],[0,-.409],[-1.56,-.336]],
+    .43,duskRed).at(0,4.83,0).name('lacquer-shuttle');
+  m.extrude([[-1.93,.051],[-1.45,.127],[1.45,.127],[1.93,.051],[1.34,-.15],[-1.34,-.15]],
+    .459,duskCedar).at(0,4.854,0).name('shuttle-eye');
+  for(let i=-4;i<=4;i++)m.prism(.41,.189,i%2?duskGold:duskIvory,10).turn(0,0,90).at(i*.178,4.85,0).name('silk-wrap');
+  for(const side of [-1,1])m.prism(.125,.51,duskGold,6).turn(90).at(side*1.495,4.86,0).name('brass-rivet');
 });
 
+/** Split panels follow two battens. Their folded centre bows toward approaching
+ * drivers, while the pointed outer corners stay fixed to their spars. */
 export const cloudGate=defineModel('gate-cloud',m=>{
+  // A slim forestay above the spread sails leaves the central arch open.
+  for(let i=-4;i<4;i++){
+    const stay=(k:number):Vec3=>[1.57*k,5.934+.029*k*k,.06];
+    m.limb(stay(i),stay(i+1),.026,duskCedar,{sides:4}).name('forestay');
+  }
   for(const side of [-1,1]){
-    const shoe=m.taper(.56,.42,.66,stone,10).ground().move(side*6.28,0,0).name('mooring-stone');
-    const mast=m.taper(.17,.09,5.95,timber,10).on(shoe).sink(.09).name('sail-mast');
-    m.ball(.20,duskLandmarksGold,1).on(mast).sink(.09).material('metal').name('mast-cap');
-    const cloth=m.extrude([[0,0],[-side*2.92,2.17],[-side*1.51,2.58],[0,2.26]],.07,side<0?sail:red)
-      .at(side*4.85,4.79,0).name('split-sail');
-    m.limb([side*6.28,3.51,.05],[side*3.43,5.61,.05],.075,cane,{sides:7}).name('lower-spar');
-    m.box(.12,2.32,.15,cane).beside(cloth,side<0?'left':'right').sink(.08).name('luff');
+    const x=6.28*side;
+    m.lathe([[.56,0],[.54,.233],[.39,.49],[.46,.66]],duskStone,8).at(x,.33,0).name('mooring-stone');
+    m.taper(.176,.092,6.06,duskRed,8).at(x,3.49,0).name('mast');
+    m.ball(.21,duskGold,1).at(x,6.57,0).name('mast-orb');
+    for(const y of [.76,3.37,6.23])m.prism(.196,.15,duskCane,7).at(x,y,0).name('sail-hank');
+    const base:Vec3=[x,3.36,0], peak:Vec3=[x,6.25,0], tip:Vec3=[3.31*side,5.68,0];
+    const fold:Vec3=[4.99*side,5.17,-.42];
+    const silk=side>0?duskRed:duskIvory;
+    const mark=side>0?duskGold:duskRed;
+    function patch(a:Vec3,b:Vec3,c:Vec3,tint:number){
+      m.hull([a,b,c,...[a,b,c].map(([x,y,z]):Vec3=>[x,y,z+.074])],tint).name('split-panel');
+    }
+    patch(base,fold,peak,silk);
+    patch(tip,fold,peak,side>0?0xff7537:0xffc56c);
+    patch(base,tip,fold,side>0?0x9f2f2c:0xffcc82);
+    m.limb(base,tip,.089,duskCane,{end:.046}).name('lower-batten');
+    m.limb(peak,tip,.088,duskCedar,{end:.04}).name('upper-batten');
+    m.limb([x,4.41,0],fold,.081,mark).name('wind-stripe');
+    m.limb(peak,fold,.062,mark).name('head-stripe');
+    m.limb(tip,fold,.061,mark).name('bowed-seam');
+    m.limb([x,.72,0],tip,.033,duskGold,{sides:4}).name('guy');
+    m.limb(tip,[3.41*side,5.21,0],.02,duskRed).name('corner-string');
+    m.extrude([[-.105,.25],[.105,.24],[.132,-.148],[0,-.077],[-.118,-.25]],.067,mark)
+      .at(3.41*side,5.08,0).name('wind-tag');
   }
 });
 
-/** 馒头砖窑 (roof-kiln)：圆润砖砌穹顶、砖肋、拱形窑口内透温暖橙红窑火发光层、砖砌拔风高烟囱与窑侧柴垛 */
+/** The arched stokehole is edged with individually keyed bricks. */
 export const roofKiln=defineModel('roof-kiln',m=>{
-  const base=m.box(6.1,.52,5.2,stone,{bevel:.14}).ground().name('kiln-slab');
-  // Smooth 14-sided curved brick mantou dome
-  const belly=m.lathe([
-    [2.24,0],[2.38,.52],[2.28,1.14],[1.92,1.74],[1.32,2.22],[.62,2.46],[0,2.54]
-  ],clay,14).on(base).sink(.05).name('fired-dome');
-  // Brick belt courses & buttress ribs
-  for(const [ry,rr] of [[.58,2.40],[1.22,2.25]]){
-    m.prism(rr,.10,clayDark,14).on(base,{y:ry}).sink(.04).name('brick-course');
+  m.box(6.1,.45,5.13,duskStone,{bevel:.136}).ground().name('stone-hearth');
+  m.lathe([[2.16,0],[2.42,.37],[2.327,1.15],[2.09,1.64],[1.63,2.08],[.87,2.39],[.32,2.50]],
+    0xb65a39,14).ground(.38).name('fired-dome');
+  for(const [h,r] of [[.73,2.45],[1.37,2.397],[1.94,2.2],[2.33,1.872],[2.641,1.27]]){
+    m.taper(r,r-.052,.122,0x773931,14).at(0,h,0).name('header-course');
   }
-  for(const a of [-Math.PI*.35,Math.PI*.35,-Math.PI*.72,Math.PI*.72]){
-    m.box(.26,1.65,.38,clayDark,{bevel:.04}).turn(0,a*180/Math.PI,0)
-      .on(base,{x:Math.sin(a)*2.12,z:Math.cos(a)*2.12}).sink(.08).name('kiln-buttress');
+  for(let i=0;i<10;i++){
+    const a=.82+i*.515, x=Math.sin(a),z=Math.cos(a);
+    m.limb([x*2.32,.47,z*2.32],[x*2.34,1.67,z*2.34],.142,0x824134,{end:.092,sides:5}).name('buttress');
+    m.limb([x*2.34,1.67,z*2.34],[x*1.56,2.52,z*1.56],.093,0x824134,{end:.061,sides:5}).name('vault-rib');
   }
-  // Tall rear brick draft chimney with slate cap
-  const stackBase=m.box(1.12,1.6,1.12,clayDark,{bevel:.08}).on(base,{z:-1.92}).sink(.06).name('chimney-pedestal');
-  const stack=m.taper(.52,.38,2.95,0x8d523d,10).on(stackBase).sink(.10).name('smoke-stack');
-  const collar=m.prism(.48,.16,slate,10).on(stack).sink(.04).name('chimney-collar');
-  m.cone(.58,.36,slateDeep,10).on(collar).sink(.03).name('chimney-hood');
-
-  // Arched brick kiln mouth + warm glowing orange-crimson fire chamber & hearth embers
-  const archTunnel=m.extrude([[-.96,0],[.96,0],[.92,.82],[.58,1.26],[0,1.40],[-.58,1.26],[-.92,.82]],.68,clayDark)
-    .on(base,{z:2.05}).sink(.05).name('kiln-arch');
-  const fireChamber=m.extrude([[-.68,0],[.68,0],[.64,.66],[.38,1.02],[0,1.14],[-.38,1.02],[-.64,.66]],.18,0xff6a28)
-    .beside(archTunnel,'front',{y:-.08}).sink(.15).glow().name('fire-chamber');
-  m.box(.96,.22,.16,0xffbe4f,{bevel:.04}).beside(fireChamber,'front',{y:-.36}).sink(.10).glow().name('bright-embers');
-
-  // Stacked firewood logs beside the kiln mouth
-  for(const [row,count] of [[0,3],[1,2]] as const){
-    for(let k=0;k<count;k++){
-      m.prism(.14,.92,row?0x8c5b3c:timber,8).turn(90,0,0)
-        .on(base,{x:-2.35+(k+(row?.5:0))*.28,y:row*.23,z:.95}).sink(.04).name('firewood-log');
-    }
+  m.lathe([[.69,0],[.596,1.81],[.363,3.42],[.497,3.61]],0x924833,10)
+    .ground(.862).move(0,0,-1.63).name('draught-stack');
+  for(const y of [3.28,4.41])m.prism(.623,.156,duskInk,10).at(0,y,-1.63).name('flue-hoop');
+  for(const side of [-1,1])m.box(.129,.38,.4,duskCedar).at(.321*side,4.62,-1.63).name('vent');
+  m.lathe([[.676,0],[.351,.138],[.136,.387]],duskInk,8).at(0,4.94,-1.63).name('smoke-cowl');
+  m.extrude([[-1,0],[1,0],[1,.64],[.85,1.15],[.49,1.49],[0,1.61],[-.49,1.49],[-.85,1.15],[-1,.64]],
+    .69,duskCedar).ground(.416).move(0,0,2.15).name('brick-throat');
+  m.extrude([[-.746,0],[.746,0],[.739,.678],[.574,1.071],[0,1.309],[-.574,1.071],[-.739,.678]],
+    .115,duskInk).ground(.448).move(0,0,2.48).name('blackened-mouth');
+  for(let i=-3;i<=3;i++){
+    const a=i*Math.PI/7;
+    m.box(.368,.249,.37,i%2?0xd4814d:0x97472d,{bevel:.018})
+      .turn(0,0,-a*180/Math.PI).at(.887*Math.sin(a),1.053+.887*Math.cos(a),2.411).name('arch-brick');
   }
+  for(const side of [-1,1]){
+    m.box(.265,.784,.332,duskClay).at(.884*side,.824,2.419).name('jamb');
+    for(let i=0;i<3;i++)
+      m.prism(.142,.818,0x915438,7).turn(90).at(side*(1.93+.262*i),.565,1.704).name('oak-log');
+  }
+  m.extrude([[-.687,0],[.687,0],[.67,.28],[.41,.143],[.27,.652],[.041,.386],[-.16,.884],
+    [-.308,.34],[-.477,.573],[-.541,.205],[-.662,.363]],.076,0xff642a)
+    .ground(.452).move(0,0,2.541).glow().name('kiln-fire');
+  m.extrude([[-.562,0],[.57,0],[.52,.154],[.254,.11],[.038,.354],[-.26,.122],[-.49,.252]],
+    .055,0xffd463).ground(.46).move(0,0,2.588).glow().name('live-coals');
 });
 
-/** 双齿轮木架缆索绞车 (ridge-winch)：青石基座、榫卯斜撑木架、缠绳滚筒、双啮合黄铜大齿轮与摇柄 */
+/** A narrow drum between open spoke wheels. Build the cheeks from spokes and
+ * rim segments so the skyline and the rope are visible through the wheel. */
 export const ridgeWinch=defineModel('ridge-winch',m=>{
-  const base=m.box(4.2,.62,3.3,stone,{bevel:.15}).ground().name('winch-bed');
-  for(const side of [-1,1]){
-    const sill=m.box(.34,.26,2.82,timber,{bevel:.04}).on(base,{x:side*1.48}).sink(.05).name('trestle-sill');
-    for(const z of [-1.08,1.08]){
-      m.limb([side*1.48,sill.top-.04,z],[side*1.48,3.26,0],.16,timber,{end:.14,sides:8}).name('trestle-leg');
+  m.box(4.26,.57,3.32,duskStone,{bevel:.129}).ground().name('anchoring-block');
+  const y=3.02;
+  m.prism(.152,4.19,duskGold,10).turn(0,0,90).at(0,y,0).name('brass-axle');
+  for(const s of [-1,1]){
+    const x=1.54*s;
+    m.box(.421,.211,2.972,duskCedar).at(x,.61,0).name('trestle-foot');
+    for(const z of [-1.22,1.22]){
+      m.limb([x,.627,z],[x,y,0],.192,duskCedar,{end:.136,sides:6}).name('fir-trestle');
+      m.prism(.207,.168,duskRed,6).turn(-z*22,0,0).at(x,1.03,z*.83).name('leg-binding');
     }
-    m.box(.32,.32,.46,slate,{bevel:.04}).at(side*1.48,3.22,0).name('bearing-block');
+    m.box(.422,.412,.543,duskInk,{bevel:.08}).at(x,y,0).name('bearing');
+    m.prism(.357,.21,duskRed,12).turn(0,0,90).at(s*1.861,y,0).name('hub');
+    const point=(angle:number,r:number):Vec3=>[1.182*s,y+r*Math.sin(angle),r*Math.cos(angle)];
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      m.limb(point(a,1.17),point(a+Math.PI/6,1.17),.122,duskRed,{sides:6}).name('wheel-felloe');
+      m.limb(point(a,.105),point(a,1.199),.097,i%2?duskCedar:duskCane,{end:.073,sides:4}).name('spoke');
+      m.prism(.092,.31,duskGold,4).turn(0,0,90).at(...point(a,1.158)).name('rivet');
+    }
   }
-  // Main iron/brass axle & wound hemp-cable drum
-  const axle=m.prism(.14,3.88,0x434f56,10).turn(0,0,90).at(0,3.22,0).material('metal').name('main-axle');
-  const drum=m.prism(.74,2.18,cane,14).turn(0,0,90).alignTo(axle,'y','center').name('wound-rope-drum');
-  for(let k=-4;k<=4;k++){
-    m.prism(.77,.14,k%2?0xc7833d:0xe7ad63,14).turn(0,0,90).at(k*.22,3.22,0).name('rope-coil-'+k);
+  for(let i=-5;i<=5;i++)
+    m.lathe([[.654,0],[.777,.055],[.777,.129],[.654,.191]],i%3?duskCane:0xbb7139,10)
+      .turn(0,0,90).at(i*.189,y,0).name('twisted-hemp-coil');
+  for(const z of [-.733,.733]){
+    m.limb([z,.557,z],[z,y,z],.071,duskGold).name('fall-line');
+    m.prism(.205,.12,duskCedar,8).at(z,.604,z).name('eyelet');
   }
-  for(const side of [-1,1]){
-    m.prism(1.06,.14,red,12).turn(0,0,90).beside(drum,side<0?'left':'right').sink(.03).name('reel-flange');
-  }
-  // Meshing dual spur gears (large drive gear + lower pinion gear + hand crank)
-  const bigGear=m.prism(.96,.14,duskLandmarksGold,12).turn(0,0,90).at(1.74,3.22,0).material('metal').name('drive-gear');
-  for(let t=0;t<12;t++){
-    const deg=t*30;
-    m.box(.13,.18,.18,duskLandmarksGold).turn(deg,0,0)
-      .at(1.74,3.22+Math.cos(deg*Math.PI/180)*.98,Math.sin(deg*Math.PI/180)*.98).material('metal').name('big-tooth');
-  }
-  const smallAxleY=1.96, smallAxleZ=.88;
-  m.box(.26,1.52,.28,timber).on(base,{x:1.68,z:smallAxleZ}).sink(.06).name('pinion-post');
-  const pinion=m.prism(.48,.15,0xd28e48,10).turn(0,0,90).at(1.74,smallAxleY,smallAxleZ).material('metal').name('pinion-gear');
-  for(let t=0;t<8;t++){
-    const deg=t*45;
-    m.box(.14,.14,.14,0xd28e48).turn(deg,0,0)
-      .at(1.74,smallAxleY+Math.cos(deg*Math.PI/180)*.50,smallAxleZ+Math.sin(deg*Math.PI/180)*.50).material('metal').name('pinion-tooth');
-  }
-  // Crank shaft, arm & wooden handle
-  m.prism(.085,.30,0x39464d,8).turn(0,0,90).at(1.82,smallAxleY,smallAxleZ).material('metal').name('pinion-shaft');
-  const crank=m.box(.09,.66,.11,0x39464d).at(1.92,smallAxleY+.26,smallAxleZ).material('metal').name('crank-arm');
-  m.prism(.065,.42,timber,8).turn(0,0,90).on(crank,{x:.18}).sink(.06).name('crank-handle');
-  void bigGear; void pinion;
+  m.limb([1.938,y,0],[1.938,y-.633,.586],.116,duskInk,{sides:6}).name('crank');
+  m.prism(.083,.317,duskRed,7).turn(0,0,90).at(2.064,y-.633,.586).name('grip');
 });
 
-/** 石雕须弥座重檐航标引灯塔 (inlet-beacon)：八角束腰须弥石座、收分朱红塔身、双层八角飞檐灯室、暖金引航灯芯与风向幡 */
+function octagonEave(m:ModelBuilder,y:number,r:number){
+  const hood=m.lathe([[.66,-.10],[1,0],[.562,.152],[.333,.322],[.089,.571]],duskInk,8)
+    .scale(r).ground(y-.1*r).name('octagonal-eave');
+  // Pull the rim's eight corners outwards into upward-looking dragon heads.
+  for(let k=0;k<8;k++){
+    const a=(k+.5)*Math.PI/4,x=Math.sin(a)*r,z=Math.cos(a)*r;
+    m.limb([x*.498,y+.169*r,z*.498],[x,y+.011,z],.048,duskCane,{end:.062,sides:4}).name('raised-seam');
+    m.limb([x*.938,y+.014,z*.938],[x*1.125,y+.181*r,z*1.125],.076,duskInk,{end:.023,sides:4}).name('wing-tip');
+  }
+  return hood;
+}
+
 export const inletBeacon=defineModel('inlet-beacon',m=>{
-  // Octagonal carved Sumeru pedestal (须弥座：下枭、束腰、上仰莲)
-  const lowerPlinth=m.prism(1.88,.42,stone,8).ground().name('sumeru-plinth');
-  const waist=m.prism(1.42,.34,0x524c46,8).on(lowerPlinth).sink(.04).name('sumeru-waist');
-  const lotusDeck=m.taper(1.48,1.74,.32,0x7d746b,8).on(waist).sink(.04).name('lotus-cornice');
+  m.lathe([[1.89,0],[1.89,.26],[1.41,.44],[1.41,.71],[1.68,.891],[1.64,1.061]],duskStone,8).ground().name('lotus-plinth');
+  m.prism(1.749,.087,0xb87c48,8).at(0,.939,0).name('gilt-border');
+  m.lathe([[1.01,0],[.765,.366],[.613,1.731],[.893,1.966]],duskRed,8).ground(.974).name('tapered-tower');
+  m.prism(1.04,.191,duskInk,8).at(0,1.296,0).name('stone-band');
+  octagonEave(m,2.919,1.367);
+  m.taper(.587,.47,1.573,0xb6482c,8).at(0,4.025,0).name('lantern-neck');
+  m.lathe([[.515,0],[1.07,.29],[1.08,.472]],duskCedar,8).at(0,4.811,0).name('gallery');
+  m.prism(1.112,.099,duskGold,8).at(0,5.037,0).name('lip');
+  m.lathe([[.609,0],[.783,.145],[.787,.989],[.62,1.172]],0xffb136,8)
+    .at(0,5.606,0).glow().name('oil-paper-lamp');
   for(let k=0;k<8;k++){
     const a=(k+.5)*Math.PI/4;
-    m.box(.22,.28,.22,stone,{bevel:.04}).turn(0,a*180/Math.PI,0)
-      .on(lotusDeck,{x:Math.sin(a)*1.48,z:Math.cos(a)*1.48}).sink(.04).name('baluster-post');
+    m.prism(.067,1.204,duskCedar,5).at(.773*Math.sin(a),5.602,.773*Math.cos(a)).name('pavilion-column');
   }
-
-  // Tapered octagonal tower shaft with stone quoins & lower eave skirt
-  const lowerShaft=m.taper(.78,.60,2.25,red,8).on(lotusDeck).sink(.06).name('lower-beacon-shaft');
-  const midEave=m.cone(1.38,.52,slate,8).on(lowerShaft).sink(.08).name('first-story-eave');
-  for(let k=0;k<8;k++){
-    const a=k*Math.PI/4;
-    m.limb([Math.sin(a)*1.12,midEave.bottom+.10,Math.cos(a)*1.12],
-           [Math.sin(a)*1.52,midEave.bottom+.28,Math.cos(a)*1.52],.055,slateDeep,{end:.03,sides:5}).name('mid-eave-horn');
-  }
-  const upperShaft=m.taper(.56,.46,1.62,red,8).on(midEave).sink(.22).name('upper-beacon-shaft');
-
-  // Octagonal wooden gallery & bright glowing amber-gold beacon lantern chamber
-  const gallery=m.prism(1.08,.24,timber,8).on(upperShaft).sink(.05).name('lamp-gallery');
-  const lantern=m.taper(.68,.62,1.18,0xffbe55,8).on(gallery).sink(.04).glow().name('silk-beacon-light');
-  for(let k=0;k<4;k++){
-    m.box(.07,1.16,1.32,timber).turn(0,k*45,0).alignTo(lantern,'y','center').name('lantern-lattice');
-  }
-  // Upper flying-corner octagonal pavilion roof + brass spire + crimson wind-streamer
-  const capEave=m.cone(1.34,.78,slate,8).on(lantern).sink(.06).name('beacon-roof');
-  for(let k=0;k<8;k++){
-    const a=k*Math.PI/4;
-    m.limb([Math.sin(a)*1.08,capEave.bottom+.08,Math.cos(a)*1.08],
-           [Math.sin(a)*1.48,capEave.bottom+.30,Math.cos(a)*1.48],.055,slateDeep,{end:.028,sides:5}).name('top-eave-horn');
-  }
-  const spire=m.taper(.12,.04,1.35,duskLandmarksGold,8).on(capEave).sink(.12).material('metal').name('brass-spire');
-  m.ball(.15,duskLandmarksGold,1).on(spire,{y:-.45}).sink(.15).material('metal').name('spire-orb');
-  m.extrude([[0,0],[1.42,.42],[.86,.58],[1.18,.88],[0,.76]],.05,red).on(capEave,{x:.68,y:.56}).sink(.14).name('wind-tongue');
+  m.prism(.823,.073,0xe46c2e,8).at(0,5.842,0).name('lamp-hoop');
+  const canopy=octagonEave(m,6.199,1.318);
+  const spire=m.lathe([[.164,0],[.188,.142],[.079,.297],[.047,1.207],[0,1.391]],duskGold,8)
+    .on(canopy).sink(.095).name('beacon-finial');
+  m.extrude([[0,0],[.434,-.136],[.919,-.091],[1.362,.117],[.983,.335],[1.377,.668],[.697,.434],[0,.56]],
+    .063,duskRed).at(.682,spire.top-.54,0).name('dusk-swallowtail');
+  m.box(.224,.224,.083,duskGold).turn(0,0,45).at(.371,spire.top-.607,0).name('wind-seal');
 });
