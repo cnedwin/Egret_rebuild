@@ -2,10 +2,10 @@
   "date": "2026-12-14",
   "en": {
     "title": "Prepare iOS Metal libraries during packaging",
-    "body": "iOS builds precompile fixed shaders and declared project variants with the available Metal compiler. The player creates draw pipelines on demand, reuses compiled state across renderer reconstruction and exposes first-frame signposts."
+    "body": "iOS builds precompile fixed shaders and declared project variants with the available Metal compiler. The player creates custom material pipelines on demand, reuses compiled state across renderer reconstruction and exposes first-frame signposts."
   },
   "zh": {
     "title": "在打包阶段准备 iOS Metal 库",
-    "body": "iOS 构建使用可用的 Metal 编译器预编译固定着色器和工程声明的变体。播放器按需创建绘制管线，在重建渲染器时复用编译结果，并提供首帧耗时标记。"
+    "body": "iOS 构建使用可用的 Metal 编译器预编译固定着色器和工程声明的变体。播放器按需创建自定义材质管线，在重建渲染器时复用编译结果，并提供首帧耗时标记。"
   }
 }
