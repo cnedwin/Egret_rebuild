@@ -1,0 +1,18 @@
+---
+id: wing-engine-selection
+title: Resolve a game’s selected engine before suggesting calls
+applies: [engine, web]
+triggers: ["wing.project.json","Wing engine version","pinned engine","内置引擎","工程版本","锁定引擎"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/server/engine-versions.mjs, line: 8, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Resolve a game’s selected engine before suggesting calls
+
+Read the engine selection in `wing.project.json`. A numbered selection, the builtin engine and an inherited default are different. Resolve the actual installed release and inspect its own declarations and guide. A source commit on a card identifies a reference, never the local binary.
+
+**Replay.** Open a pinned project and one inheriting the default. Compare the selected releases and reopen the pinned project after changing only the default.
+
+项目选择、实际安装和卡片依据分别核对。没有解析出的版本就说明未知。

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/cards/assets/picture-decode.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/audio/external-mixer.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/game/async-restart.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/game/timer-catchup.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/embedded-focus.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/input/floating-stick-area.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/perf/automatic-quality.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/perf/geometry-warmup.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/perf/texture-residency.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/clipped-controls.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/idle-menu.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/market-keyed-rows.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/market-labels.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-balance-tables.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-engine-selection.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-gameplay-genes.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-mobile-runtime.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-mobile-signing.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-mobile-sync.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-model-review.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/workflow/wing-template-copy.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/auto-instance-programs.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/instance-streams.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/mirror-refresh.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/offline-glb-lod.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/protected-detail.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/scene-look.txt",
+      "originRole": "First-party task guidance based on the cited Egret and Wing sources. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tests/repository/guide-context.test.mjs",
+      "originRole": "First-party guide regression and paraphrased game scenarios for command and project resolution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "tests/repository/guide-requests.json",
+      "originRole": "First-party guide regression and paraphrased game scenarios for command and project resolution. AI-assisted, Apache-2.0."
+    },
+    {
+      "path": "verification/agent-guide-20261214.json",
+      "originRole": "First-party paired guide lookup results and Wing template rule replays. AI-assisted, Apache-2.0."
+    }
+  ],
+  "documents": []
+}

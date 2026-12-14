@@ -1,0 +1,18 @@
+---
+id: picture-decode
+title: Diagnose WebP covers and interrupted picture loads
+applies: [play, web]
+triggers: ["game.image","webp cover","webp 加载","封面解码","图片解码失败","图片加载取消"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 307, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Diagnose WebP covers and interrupted picture loads
+
+Use `await game.image(url, options)` for a browser picture. Inspect response bytes, size and decoder support before changing the extension. PNG remains strictly checked. Limit concurrent work and expose a retry for unsupported or failed responses.
+
+**Replay.** Try a valid WebP, an HTML error body and cancellation during setup. Relaunch and check exactly one valid image appears, with no late result from the old game.
+
+先检查响应内容与解码能力。关闭后重试不能挂回旧图片。

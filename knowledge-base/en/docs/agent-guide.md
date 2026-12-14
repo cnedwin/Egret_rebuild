@@ -74,6 +74,30 @@ export default async function (player) {
 - For `heap: true`, use unique names in one document. After each chapter settles, Chromium collects garbage and reports retained JavaScript heap bytes. An optional `heapBudget` requires at least two samples. `maxBytes` limits the highest reading and `growthBytes` limits its increase over the first. Measure frame timing separately because collection and screenshots can stall a frame. Assess GPU and device memory on hardware.
 - Read `checks.played.network`, `comparisons` and `heap` in the verification report. In the staged playtest report they are under `verification.checks.played`.
 
+## Choose guidance for an existing game
+
+Start with the build the player runs. A card's engine hash records its sources. A Wing project can select a different engine, and two Wing installations can expose different mobile commands even if their version strings match.
+
+```sh
+node tools/egret-guide.mjs --project ./game "app.qualityStats"
+node tools/egret.mjs guide --project ./game "Wing Android APK"
+node tools/egret-guide.mjs --area workflow "gameplay genes"
+```
+
+For a vendored game run `node vendor/egret.mjs guide --project . "game.look"` from the game root after refreshing its agent kit. The option accepts a question or a single card. It reads bounded local metadata, without running project code or fetching packages. Wing choices, local bundle records, a vendor source commit and installed npm packages are separate signals. An uninstalled dependency range, a source commit or a selection alone cannot confirm a running version. Resolve conflicts against the actual entry. For a different or unconfirmed build, verify the referenced feature locally. A reference version records where the advice was checked, without setting a minimum.
+
+In Wing, send `{"query":"renderer.info.textureResidency","projectId":"lantern"}` to `wing_search_egret_guide` with an existing project ID. Only plain questions accept that ID. The server resolves the workspace and its runtime. During edits, a specific request can add one complete task card after the recipe and phase checks, within the same 5,000-character section. Use the selected release for calls and the task card for what to test.
+
+- For a frame cost change, inspect [automatic quality](world3d-app.md), [residency](world3d-residency.md) and [distant levels](world3d-offline-lod.md) separately. Compare the same route and camera.
+- For [mobile builds](wing-mobile-builds.md), check the installed command and host receipt. The older Wing 1.0.6 release exports offline web projects. On builds with the dual runtime selector, native is the default and H5 is an explicit choice. Never claim native rendering after an H5 build.
+- When an edit changes a game rule, repeat a successful action and a near miss in the same starting state. Preserve the old save and test after reopening. A rule replay cannot assess the feel of a new game.
+
+### Retrieval comparison and release checks
+
+On 2026-12-14 the [paired record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json) compared the first card on the same requests with commit `34299ab1`. The 40 development questions moved from 9 to 40 exact target IDs. The new guide contains 143 cards, including 27 added here. Some target cards did not exist before. On twelve additional phrasings, first-pass matches rose from 2 to 10. The two misses concerned hints after undo and an idle title. After adding those phrases the same twelve matched. Only the first pass measures new wording. These counts combine coverage and ranking. They do not measure generated game quality. The three template rule replays below passed separately.
+
+Run `node --test tests/repository/guide-context.test.mjs` to check the task set. For comparison use the same queries from `tests/repository/guide-requests.json` with each revision's own `answer(loadCards(), query)`. Keep the first ID or a miss. Engine release builds check the index, cards, API reference and commit links in the browser ZIP before publication. Wing checks the bundled guide through MCP and searches each extracted registry archive. Existing shipped bundles keep their original links.
+
 ## What a developer's agent reads
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) routes new and existing games by task, target and host. Search one area with `node tools/egret-guide.mjs --area genre "a life sim"` when choosing a recipe. Use `--area workflow` for Wing, EGS, RSDK, Douyin and Egret 5 migration. An unknown migration diagnostic requires a check against Migrate's own report. The smallest example responds to Space. The full games link to their runnable checkout sources. With a source-size limit, count the final UTF-8 bytes before delivering the game. Use the [geometry budget card](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt) when procedural 2D effects cause the frame capture to refuse a scene. Read more as you need it:

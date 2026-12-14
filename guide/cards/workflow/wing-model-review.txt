@@ -1,0 +1,18 @@
+---
+id: wing-model-review
+title: Inspect a model in its playable camera before adopting it
+applies: [engine, web]
+triggers: ["Wing model","model preview","模型预览","模型检查","检查模型","模型尺寸"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/README.md, line: 23, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Inspect a model in its playable camera before adopting it
+
+Keep the original model and a reversible copy. Inspect its scale, pivot, facing and bounds beside a known prop before changing the camera. Compare a close shot and a play-distance silhouette. Check the game importer independently of the model preview.
+
+**Replay.** Move past a prop, switch the viewport size and reload the saved project. Look for sinking feet, missing textures and a displaced hit target.
+
+以游戏镜头核对比例、落地位置和碰撞。保留原模型。

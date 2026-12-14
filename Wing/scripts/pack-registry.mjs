@@ -187,6 +187,16 @@ export async function packSnapshot(source, provenance, output, stage) {
     for (const file of [...payload, 'package.json']) {
       assert.ok(fs.readFileSync(path.join(extracted, file)).equals(fs.readFileSync(path.join(stage, file))), file);
     }
+    // Search the extracted kit in isolation. A complete archive can still contain a stale router or area.
+    const kit = path.join(extracted, 'vendor/egret-knowledge');
+    const guide = await import(pathToFileURL(path.join(kit, 'tools/egret-guide.mjs')).href);
+    const cards = guide.loadCards();
+    for (const [query, id] of [
+      ['Wing Android APK', 'wing-mobile-runtime'],
+      ['玩法基因', 'wing-gameplay-genes'],
+      ['renderer.info.textureResidency', 'texture-residency']
+    ])
+      assert.equal(guide.answer(cards, query).ids[0], id, name + ' / ' + query);
     packages.push({
       name,
       registry,

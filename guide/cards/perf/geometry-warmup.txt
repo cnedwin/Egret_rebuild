@@ -1,0 +1,18 @@
+---
+id: geometry-warmup
+title: Spread WebGL2 geometry uploads across loading frames
+applies: [world3d, play3d, web]
+triggers: ["renderer.prepareGeometries","geometry warmup","预热几何","几何预热","首帧上传","模型首次上传"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 275, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Spread WebGL2 geometry uploads across loading frames
+
+Collect the live geometry objects visible on the first route. On WebGL2 await `renderer.prepareGeometries([roof.geometry, wall.geometry])` for that small set during loading. Reuse the very same objects in the draws. Prepare programs separately. Avoid warming an entire level blindly.
+
+**Replay.** Separate preparation duration from the first visible submission. Compare cold and prepared runs in fresh sessions with the same camera, uploads and peak memory.
+
+只预热首段路径需要的几何，分开记录准备时间和首次绘制。

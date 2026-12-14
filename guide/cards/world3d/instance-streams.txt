@@ -1,0 +1,18 @@
+---
+id: instance-streams
+title: Update transforms independently of instance colors
+applies: [world3d, play3d, web]
+triggers: ["setMatrixAt updates","setColorAt updates","instance colors","实例颜色","实例矩阵","雪花上传","实例数量"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 121, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Update transforms independently of instance colors
+
+Set transforms through `mesh.setMatrixAt(index, matrix)` and color through `mesh.setColorAt(index, color)`. Keep static colors intact while particles move. Treat active count and capacity separately. Recheck bounds when exposing previously inactive elements.
+
+**Replay.** Start with one visible element. Activate a second outside the first bounds, then move only the first. Compare visibility, tint and per-backend bytes after warmup.
+
+扩容后检查新增实例的颜色与裁剪。移动时不要重写固定颜色。

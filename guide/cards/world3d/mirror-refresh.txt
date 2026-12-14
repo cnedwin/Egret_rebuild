@@ -1,0 +1,18 @@
+---
+id: mirror-refresh
+title: Reuse a water reflection without changing the main view
+applies: [world3d, play3d, web]
+triggers: ["reflection.interval","reflection.createPass","mirror refresh","水面反射","反射复用","倒影更新"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 551, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Reuse a water reflection without changing the main view
+
+Keep the main view unchanged. Prepare the WebGL2 reflection descriptor with `reflection.createPass(camera, hidden)` and the actual reflection options. Vary only the reflection interval. Keep the same renderer, scene and target. Check scene changes that invalidate reuse.
+
+**Replay.** Drive under a bridge at a fixed speed. Compare refresh and reuse counts per application frame, the reflected trees, water edges and shadows after returning.
+
+主视图和倒影视图分开统计。改变间隔后检查重返画面。

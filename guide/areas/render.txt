@@ -6,3 +6,7 @@
 - [two-colour-tints](../cards/render/two-colour-tints.txt) · engine web · Hit flashes and status colours from two-colour material tints.
 - [pixel-strips](../cards/render/pixel-strips.txt) · engine web · Pixels that change every frame, as strips of textureFromPixels.
 - [camera-page-layer](../cards/render/camera-page-layer.txt) · engine web · A still map on a page canvas that follows the 2D camera.
+- [market-labels](../cards/render/market-labels.txt) · play web · Keep dense menu labels aligned with their actions.
+- [market-keyed-rows](../cards/render/market-keyed-rows.txt) · play web · Refresh a scrollable shop without losing the selected item.
+- [clipped-controls](../cards/render/clipped-controls.txt) · play web · Align clipped controls with focus and hit testing.
+- [idle-menu](../cards/render/idle-menu.txt) · play web · Stop redrawing an idle title without dropping its first action.

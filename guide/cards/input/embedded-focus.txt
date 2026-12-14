@@ -1,0 +1,18 @@
+---
+id: embedded-focus
+title: Return keyboard control to an embedded game
+applies: [play, web]
+triggers: ["embedded focus","keyboard focus","网页嵌入","键盘焦点","按键粘住","页面按钮抢键"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 146, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Return keyboard control to an embedded game
+
+Keep page controls reachable when the game shares the document. Respect the embedded focus policy. Reserve only shortcuts the game actually needs and release those claims with the screen. Clear held movement on focus loss.
+
+**Replay.** Hold a direction, move focus to a page button, release and activate it. Return to the game. Expect one page action and no stuck direction or double activation.
+
+按住方向键切走，松开后回到游戏。页面和游戏只响应各自的键。

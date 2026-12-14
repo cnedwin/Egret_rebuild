@@ -29,7 +29,7 @@ Rules, in order of cost saved per look lost:
 3. Detail that is small on screen: fewer segments. Merge static scenery into a few meshes per material (FPS).
 4. Extra views (mirrors, reflections): smaller `reflectionSize`, fewer layers, no shadows, a render `interval`.
 5. Shadows: fewer cascades, smaller `mapSize`, `castShadow` only on things whose shadow reads.
-6. Measure a lower pixel ratio against the same camera path. Jelly Pandas caps `maxPixelRatio` at 1.5 by default. `createWorld3DApp` supports `dynamicResolution`.
+6. Check automatic-quality first on standard browser loops. Record the actual resolution and tier on the same route before changing either. Measure a lower pixel ratio against the same camera path. Jelly Pandas caps `maxPixelRatio` at 1.5 by default. `createWorld3DApp` supports `dynamicResolution`.
 7. Only then turn off post effects (ambient occlusion, bloom, depth of field), and as a quality tier, not for everyone.
 
 Offer quality settings and keep the player’s choice. For distant details, compare `cullDistance` with switching to a simpler mesh.

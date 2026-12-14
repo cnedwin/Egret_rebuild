@@ -1,0 +1,18 @@
+---
+id: auto-instance-programs
+title: Prewarm programs for a camera entering an instanced grove
+applies: [world3d, play3d, web]
+triggers: ["includeAutoInstancing option","auto instancing","automatic instancing variants","automatic instancing","首次合批","自动实例化","转镜头卡顿","首次实例化"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 246, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Prewarm programs for a camera entering an instanced grove
+
+For a WebGL2 camera turn, supply representative meshes with the real materials, shadow reception, fog and environment to `renderer.preparePrograms(draws, { includeAutoInstancing: true })`. Geometry-only requests cannot predict grouping. Configure the view first and request separate shadow and depth passes where used.
+
+**Replay.** Turn from a few visible trees into the full grove. Count synchronous link checks during the turn, compare color and shadows, and report preparation time separately.
+
+让镜头跨过首次合批阈值。预热后再核对颜色和阴影。

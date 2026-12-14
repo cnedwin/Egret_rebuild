@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Agent guidance checks the project and the requested task",
+    "body": "Use `--project` for local questions or pass a Wing `projectId` to the MCP guide. Find 27 new cards on game editing, mobile builds, UI and World3D. Engine and Wing release checks now exercise the distributed guides. See the [agent guide](docs/agent-guide.md)."
+  },
+  "zh": {
+    "title": "Agent 指南根据工程和任务提供建议",
+    "body": "本地检索可用 `--project`，在 Wing 的 MCP 指南中可传入 `projectId`。新增 27 张卡片，涵盖游戏编辑、移动端构建、界面和 World3D。引擎和 Wing 的发行检查会验证随包指南。详见 [Agent 指南](docs/agent-guide.md)。"
+  }
+}

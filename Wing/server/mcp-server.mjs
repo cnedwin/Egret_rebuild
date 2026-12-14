@@ -32,6 +32,18 @@ function guideRequest(args) {
     });
   };
   if (!args || typeof args !== 'object' || Array.isArray(args)) usage();
+  // Only a workspace id can select a project. A query is never parsed as CLI arguments.
+  if (Object.hasOwn(args, 'projectId')) {
+    if (
+      typeof args.projectId !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(args.projectId) ||
+      typeof args.query !== 'string' ||
+      !args.query.trim() ||
+      Object.keys(args).length !== 2
+    )
+      usage();
+    return args.query.trim();
+  }
   const fields = Object.keys(args);
   for (const key of fields) {
     if (!['query', 'case', 'phase', 'genre'].includes(key) || typeof args[key] !== 'string' || !args[key].trim())
@@ -210,6 +222,10 @@ export const WING_MCP_TOOLS = [
         query: {
           type: 'string',
           description: 'Symptom, API, error code, hint or card id. 症状、接口、错误码、提示或卡片编号。'
+        },
+        projectId: {
+          type: 'string',
+          description: 'Optional Wing workspace ID for a plain query. 普通检索可附带工作区项目编号。'
         },
         case: { type: 'string', description: 'Full game title or project id. 完整游戏名或项目编号。' },
         phase: { type: 'string', enum: GUIDE_PHASES },
@@ -418,13 +434,20 @@ export function createMcpDispatcher({
         if (result.code === 2) throw Object.assign(new Error(result.text.trim()), { code: 'EGRET_CLI_USAGE' });
         return result.text;
       }
+      let project;
+      if (args.projectId) {
+        const { dir } = workspace.requireProject(args.projectId);
+        const { projectEngineVersion } = await import('./engine-versions.mjs');
+        project = guide.inspectProject(dir, projectEngineVersion(dir));
+      }
       // The answer `egret guide` prints: the cards that rank best within its budget, or that no card matches.
       return guide.answer(
         guide.loadCards(),
         request,
         guide.DEFAULT_BUDGET,
         undefined,
-        rest => `(${rest} more cards matched less well; ask again in other words, or with a card's id.)\n`
+        rest => `(${rest} more cards matched less well; ask again in other words, or with a card's id.)\n`,
+        project
       ).text;
     }
     if (name === 'wing_explain_error') {

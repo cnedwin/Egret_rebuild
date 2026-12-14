@@ -1,0 +1,18 @@
+---
+id: scene-look
+title: Adjust fog without losing a moving landmark
+applies: [world3d, play3d, web]
+triggers: ["game.look","game.weather","雾太浓","雾的颜色","夜景光照","天气切换"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play3d.md, line: 105, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Adjust fog without losing a moving landmark
+
+In play3d choose a base look and adjust the fields you need. Try `game.look({ fog: 0.02 })` for haze. Fog follows the background color. Use a density from 0 to 1 and keep sun intensity separate. Weather particles and fog are independent.
+
+**Replay.** Keep the camera fixed. Switch between dusk and haze, then walk toward the same landmark. Compare its silhouette, the sky and glowing targets.
+
+雾的颜色跟随背景。从同一视角核对远处路标和发光目标。

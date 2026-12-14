@@ -74,7 +74,7 @@ test('MG01 every tool is described in English first, and the explain and check t
   }
   const byName = new Map(WING_MCP_TOOLS.map(tool => [tool.name, tool]));
   const search = byName.get('wing_search_egret_guide').inputSchema;
-  assert.deepEqual(Object.keys(search.properties), ['query', 'case', 'phase', 'genre']);
+  assert.deepEqual(Object.keys(search.properties), ['query', 'projectId', 'case', 'phase', 'genre']);
   assert.deepEqual(search.properties.phase.enum, ['prototype', 'content', 'delivery']);
   assert.equal(search.minProperties, 1);
   assert.equal(search.additionalProperties, false);
@@ -166,6 +166,8 @@ test('MG07 reject mixed modes, incomplete requests and CLI flags in structured s
     { phase: 'prototype', genre: 42 },
     { phase: 'content', query: ' --full' },
     { phase: 'prototype', query: '-h' },
+    { query: 'save', projectId: '../' },
+    { query: 'save', projectId: 'lantern', case: 'x' },
     { query: 'save', out: 'file' }
   ]) {
     const reply = await call(mcp, 'wing_search_egret_guide', args);
@@ -257,6 +259,15 @@ test('MG05 a packaged Wing answers from the guide it carries, with no checkout a
     assert.equal(fs.realpathSync.native(kit.guide.ROOT), fs.realpathSync.native(packed));
     const mcp = dispatcher(root, () => loadEngineGuide(packed));
     await checkGuideModes(mcp);
+    const selected = await call(mcp, 'wing_search_egret_guide', { query: 'app.qualityStats', projectId: 'lantern' });
+    assert.match(textOf(selected), /^=== automatic-quality .*\nProject: .*Wing runtime=/);
+    for (const [query, expected] of [
+      ['Wing 原生打包 Android APK', 'wing-mobile-runtime'],
+      ['renderer.info.textureResidency', 'texture-residency'],
+      ['玩法基因', 'wing-gameplay-genes']
+    ]) {
+      assert.equal(printedIds(textOf(await call(mcp, 'wing_search_egret_guide', { query })))[0], expected);
+    }
     const query = 'save data private window';
     assert.deepEqual(
       printedIds(textOf(await call(mcp, 'wing_search_egret_guide', { query }))),

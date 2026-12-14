@@ -1,0 +1,19 @@
+---
+id: protected-detail
+title: Keep the player legible while distant detail changes
+applies: [world3d, play3d, web]
+triggers: ["detail protection","automatic detail","近景保护","主角变糊","远处细节","点击目标降级"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 89, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Keep the player legible while distant detail changes
+
+Inspect automatic detail separately from base quality. Check the subject size, camera follow target and interaction bindings before changing authored LOD thresholds. A large foreground subject can keep its original detail while distant decorations step down.
+
+**Replay.** Frame a small prop beside the hero and walk toward both. Compare the silhouette, tap target and transitions at each detail tier.
+
+降档时同时核对前景角色和远景道具。保留交互目标的清晰度。

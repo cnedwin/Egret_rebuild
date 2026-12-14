@@ -1,0 +1,18 @@
+---
+id: clipped-controls
+title: Align clipped controls with focus and hit testing
+applies: [play, web]
+triggers: ["clipped button","clipped focus","裁掉还能点","裁剪焦点","隐形按钮","按钮看不见还能点"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-views.md, line: 287, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Align clipped controls with focus and hit testing
+
+Give a parent panel its real transform and clip. Use shared view semantics instead of keeping a second set of old page rectangles. Keep only the visible portion interactive and return focus to an eligible control when a dialog closes.
+
+**Replay.** Translate and scale the parent, partly clip the button, then hide it completely. Compare pointer input, keyboard focus, tester activation and the projected semantic bounds.
+
+父级移动后核对部分裁剪，再确认完全裁掉的操作无法触发。

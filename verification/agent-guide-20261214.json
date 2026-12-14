@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-14",
+  "baseline": "34299ab11cca321aac39e3529e320a5d6ca3bc12",
+  "scope": "First returned guide card for paraphrased game requests. Expected IDs include new cards. No agent generation, player study or device rating.",
+  "columns": [
+    "scenario",
+    "query",
+    "expected",
+    "baselineFirst",
+    "candidateFirst"
+  ],
+  "development": [
+    ["五营争锋", "石门关转镜头卡顿，树林首次合批", "auto-instance-programs", "frame-budget", "auto-instance-programs"],
+    ["风雪山神庙", "水面反射复用时如何预热？", "mirror-refresh", "prepare-programs", "mirror-refresh"],
+    ["风雪山神庙", "雪花实例矩阵一直动，颜色不变", "instance-streams", null, "instance-streams"],
+    ["风雪山神庙", "WebGL2 怎样分摊模型首次上传？", "geometry-warmup", "choose-entry", "geometry-warmup"],
+    ["锦绣飞车", "如何读 renderer.info.textureResidency 判断过桥峰值", "texture-residency", "pixel-strips", "texture-residency"],
+    ["锦绣飞车", "World3D 自动画质", "automatic-quality", "world3d-draw-cost", "automatic-quality"],
+    ["锦绣飞车", "app.qualityStats", "automatic-quality", "ship-mobile-app", "automatic-quality"],
+    ["墨羽七斩", "World3D 手机上的主角变糊了，怎样让远景先降级？", "protected-detail", "world3d-draw-cost", "protected-detail"],
+    ["墨羽七斩", "GLB 离线 LOD", "offline-glb-lod", "asset-loading", "offline-glb-lod"],
+    ["墨羽七斩", "雾太浓，如何改 game.look？", "scene-look", "two-colour-tints", "scene-look"],
+    ["桃溪县令", "按钮看不见还能点", "clipped-controls", null, "clipped-controls"],
+    ["桃溪县令", "营建单滚动列表刷新", "market-keyed-rows", null, "market-keyed-rows"],
+    ["桃溪县令", "静止标题持续重绘", "idle-menu", null, "idle-menu"],
+    ["哪吒闹海", "集市文字缓存满了按钮没字", "market-labels", null, "market-labels"],
+    ["哪吒闹海", "game.touchStick 的暂停区怎么排除？", "floating-stick-area", "touch-controls", "floating-stick-area"],
+    ["哪吒闹海", "自定义混音器还要第二个音频上下文吗", "external-mixer", null, "external-mixer"],
+    ["五行照夜", "玩法基因", "wing-gameplay-genes", null, "wing-gameplay-genes"],
+    ["五行照夜", "Wing 修改数值表并验证存档", "wing-balance-tables", "wing-scene", "wing-balance-tables"],
+    ["五行照夜", "用 Wing 打包离线 H5 到鸿蒙 HAP", "wing-mobile-runtime", "wing-scene", "wing-mobile-runtime"],
+    ["墨羽七斩", "Wing iOS IPA", "wing-mobile-runtime", "wing-scene", "wing-mobile-runtime"],
+    ["游戏重开", "重开后按钮会触发两次", "wing-scene", null, "wing-scene"],
+    ["橡皮三国杀", "白鹭5迁移", "migrate-web", "migrate-web", "migrate-web"],
+    ["墨羽七斩", "把微信小游戏迁到抖音", "douyin-export", "douyin-export", "douyin-export"],
+    ["五行照夜", "微信小游戏分包", "ship-wechat-minigame", "ship-wechat-minigame", "ship-wechat-minigame"],
+    ["风雪山神庙", "RSDK iOS 原生打包", "rsdk-portable", "rsdk-portable", "rsdk-portable"],
+    ["一灯缀夜", "两帧之间丢输入", "polish-quick-tap", "polish-quick-tap", "polish-quick-tap"],
+    ["灯湾夜市", "离线收益重复领取", "polish-late-claim", "polish-late-claim", "polish-late-claim"],
+    ["潮光显影", "撤销后提示错了", "polish-hint-after-undo", "polish-hint-after-undo", "polish-hint-after-undo"],
+    ["樱林", "When the camera enters a forest on WebGL2, how do I prepare automatic instancing variants?", "auto-instance-programs", "prepare-programs", "auto-instance-programs"],
+    ["港口", "Frame peaks during replacement, what is counted in texture residency?", "texture-residency", "pixel-strips", "texture-residency"],
+    ["场景", "远景的建筑想在构建的时候给 GLB 减面，带蒙皮也行吗？", "offline-glb-lod", "asset-loading", "offline-glb-lod"],
+    ["主菜单", "The title is idle. How do I render on demand?", "idle-menu", "genre-management", "idle-menu"],
+    ["商店", "货架刷新后要让选中的商品保持不变", "market-keyed-rows", null, "market-keyed-rows"],
+    ["打包", "Wing 能给 Android 导出只有本地网页的安装包吗", "wing-mobile-runtime", "wing-scene", "wing-mobile-runtime"],
+    ["移动", "Use Wing to sync my exported Android project without losing signing settings", "wing-mobile-sync", "wing-scene", "wing-mobile-sync"],
+    ["编辑", "Wing 切换数值配表后为什么原有存档会出错？", "wing-balance-tables", "wing-scene", "wing-balance-tables"],
+    ["按键", "重新进入关卡后，一次点击会买两件物品", "wing-scene", null, "wing-scene"],
+    ["多端", "Ship a Douyin mini game to WeChat", "ship-wechat-minigame", "ship-wechat-minigame", "ship-wechat-minigame"],
+    ["镜头", "Why did my scene resolution change when I set an explicit quality tier?", "automatic-quality", "world3d-draw-cost", "automatic-quality"],
+    ["迁移", "Can I upgrade an Egret 5 game with an existing adapter?", "migrate-web", "migrate-web", "migrate-web"]
+  ],
+  "newPhrasingsBeforeFollowup": [
+    ["五营争锋", "林子外几棵松树还好，一转身自动实例化时第一次就卡住了", "auto-instance-programs", null, "auto-instance-programs"],
+    ["桃溪县令", "建筑面板滚动列表里怎么按稳定 ID 换行数据？", "market-keyed-rows", "label-wrap", "market-keyed-rows"],
+    ["哪吒闹海", "怎么在浮动摇杆起手区域里给右上角的按钮让位置", "floating-stick-area", "touch-controls", "floating-stick-area"],
+    ["墨羽七斩", "Wing 导出 Android 时要怎么选网页和原生？", "wing-mobile-runtime", "wing-scene", "wing-mobile-runtime"],
+    ["风雪山神庙", "The river reflects every frame. Can I lower the mirror refresh rate?", "mirror-refresh", "still-background", "mirror-refresh"],
+    ["灯湾夜市", "离线收益重复领取会把钱记到下一张单上", "polish-late-claim", "polish-late-claim", "polish-late-claim"],
+    [
+      "潮光显影",
+      "撤销之后新的提示走不到终局了",
+      "polish-hint-after-undo",
+      null,
+      null
+    ],
+    ["五行照夜", "Try a gameplay gene on my existing puzzle without changing the original", "wing-gameplay-genes", "genre-physics-puzzle", "wing-gameplay-genes"],
+    ["锦绣飞车", "Why did app.qualityStats change after I touched the slider?", "automatic-quality", "ship-mobile-app", "automatic-quality"],
+    ["风雪山神庙", "给静态石塔做远景简化，原本的 GLB 能直接用吗？", "offline-glb-lod", "asset-loading", "offline-glb-lod"],
+    ["一灯缀夜", "两帧之间丢输入怎么保住短按", "polish-quick-tap", "polish-quick-tap", "polish-quick-tap"],
+    [
+      "桃溪县令",
+      "标题画面不动时能不能让渲染停一下？",
+      "idle-menu",
+      null,
+      null
+    ]
+  ],
+  "afterFollowup": [
+    ["潮光显影", "撤销之后新的提示走不到终局了", "polish-hint-after-undo", null, "polish-hint-after-undo"],
+    ["桃溪县令", "标题画面不动时能不能让渲染停一下？", "idle-menu", null, "idle-menu"]
+  ],
+  "templateRuleReplays": [
+    {
+      "id": "polish-quick-tap",
+      "status": "passed"
+    },
+    {
+      "id": "polish-late-claim",
+      "status": "passed"
+    },
+    {
+      "id": "polish-hint-after-undo",
+      "status": "passed"
+    }
+  ]
+}

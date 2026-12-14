@@ -16,3 +16,5 @@ Choose the actual kit, target and supported rendering profile before selecting a
 On suspension cancel active contacts. A stale release cannot begin a new press. On permanent close, cancel outstanding work, release the owned scope and retire the engine. A pause alone does not abort the host signal. Confirm storage and audio capabilities before relying on them.
 
 Build from a clean folder and install the signed artifact on the target. Compare one action before and after suspension, then cold restart and restore a save. Record the kit, game revision and device. Stop the test game after collecting evidence.
+
+Building from Wing? Check the installed mobile command first with the wing-mobile-runtime card. An offline web project and a native game have different entry requirements.

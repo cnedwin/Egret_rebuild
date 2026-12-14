@@ -1,0 +1,18 @@
+---
+id: wing-gameplay-genes
+title: Test a gameplay gene through one changed decision
+applies: [engine, web]
+triggers: ["gameplay genes","try on a copy","玩法基因","提炼玩法","试玩后保留","二创对照"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/docs/GAMEPLAY-GENES.md, line: 10, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Test a gameplay gene through one changed decision
+
+Open Gameplay genes and inspect the receiving game for the event and state the rule needs. For energy after a clear, find both a clear event and a spendable energy pool. Try one change on a copy. Preserve the original controls and assets. Copying a brief alone runs no agent.
+
+**Replay.** Set up the same starting state manually. Trigger the rule, avoid it, then compare the next decision against the original. Saves and seeds do not synchronize. Record a tie or a runtime problem honestly.
+
+先查触发条件。两版都玩过、实际触发过，再判断是否保留。

@@ -1,0 +1,18 @@
+---
+id: wing-balance-tables
+title: Tune encounter numbers without changing saved identities
+applies: [engine, web]
+triggers: ["wing.table","Wing tables","balance sheet","数值表","配表","关卡数值","调整敌人血量"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/README.md, line: 39, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Tune encounter numbers without changing saved identities
+
+Open the balance sheet and inspect which code reads `wing.table('enemies', [])` during setup. In a copy, reduce early enemy health once. Exclude bosses, read-only cells and unrelated rows. A percentage applies to the current draft. Preserve ids and validate the range before saving and restarting preview.
+
+**Replay.** Load the same old save in each copy. Check the first two encounters, boss health and the exported table after relaunch. A changed cell with unchanged gameplay suggests a different reader.
+
+配表要核对读取点、旧存档和导出结果。不要改行标识。
