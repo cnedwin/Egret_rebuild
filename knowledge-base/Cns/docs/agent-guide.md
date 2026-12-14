@@ -84,7 +84,7 @@ node tools/egret.mjs guide --project ./game "Wing Android APK"
 node tools/egret-guide.mjs --area workflow "玩法基因"
 ```
 
-游戏自带引擎副本时，刷新配套工具后，在游戏根目录执行 `node vendor/egret.mjs guide --project . "game.look"`。这个选项适用于普通问题和单张卡片。工具只读大小受限的本地元数据，不执行项目代码，也不联网下载依赖。分别查看 Wing 的版本选择、本地引擎记录、副本来源提交和已安装的 npm 包。仅有依赖范围、源码提交号或版本选择时，无法确认实际运行的版本。出现冲突要核对游戏入口。版本不同或尚未确认时，应先确认本机具备该能力。参考版本说明建议在哪个版本上核对过，不能据此推断最低支持版本。
+游戏自带引擎副本时，刷新配套工具后，在游戏根目录执行 `node vendor/egret.mjs guide --project . "game.look"`。这个选项适用于普通问题和单张卡片。工具只读大小受限的本地元数据，不执行项目代码，也不联网下载依赖。分别查看 Wing 的版本选择、本地引擎记录、副本来源提交和已安装的公共 npm 包与 GitHub Packages。若 `@cnedwin/egret-browser` 和 `@egret/engine` 版本不同，先看游戏实际导入了哪个入口。仅有依赖范围、源码提交号或版本选择时，无法确认实际运行的版本。出现冲突要核对游戏入口。版本不同或尚未确认时，应先确认本机具备该能力。参考版本说明建议在哪个版本上核对过，不能据此推断最低支持版本。
 
 在 Wing 中，向 `wing_search_egret_guide` 传入 `{"query":"renderer.info.textureResidency","projectId":"lantern"}`，将编号换成已有工程。只有普通问题接受工程编号。服务端从工作区解析工程和运行版本。编辑时，明确的请求可以在玩法配方和阶段检查之后追加一张完整的任务卡，总长度仍限制在 5,000 个字符以内。调用方式以所选发行版为准，按任务卡复验。
 

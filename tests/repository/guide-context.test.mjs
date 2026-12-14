@@ -76,3 +76,20 @@ test('unknown releases, malformed manifests and source pins cannot impersonate a
     assert.equal(run([...args, ...options], cards).code, 2);
   assert.equal(run(['--project', path.join(root, 'missing'), 'quality'], cards).code, 2);
 });
+
+test('resolve both registries and keep Wing mobile questions distinct from API names', t => {
+  const { root, put } = fixture(t);
+  for (const [name, version] of [
+    ['@cnedwin/egret-browser', '7.2.2'],
+    ['@egret/engine', '7.2.5']
+  ])
+    put('node_modules/' + name + '/package.json', { name, version });
+  const result = run(['--project', root, 'app.qualityStats'], cards);
+  assert.match(result.text, /@cnedwin\/egret-browser=7\.2\.2.*CONFLICT.*engine unconfirmed.*Check the selected build/);
+  for (const query of ['Wing Android app.qualityStats', 'Wing iOS app.qualityStats'])
+    assert.equal(answer(cards, query).ids[0], 'automatic-quality');
+  for (const query of ['Wing 同步 Android 工程', 'Wing Android 同步导出工程并保留签名'])
+    assert.equal(answer(cards, query).ids[0], 'wing-mobile-sync');
+  for (const query of ['app.qualityStat', 'game.restar', 'renderer.info.textureResidenc'])
+    assert.equal(answer(cards, query).ok, false, query);
+});

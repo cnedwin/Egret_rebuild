@@ -189,7 +189,7 @@ test('a specific editing request gets at most one whole task card from the guide
   fs.mkdirSync(bundle);
   fs.writeFileSync(path.join(bundle, 'llms.txt'), 'Older engine API');
   fs.writeFileSync(path.join(engineDir, 'engine.json'), '{"version":"7.2.1"}');
-  const request = '如何用 app.qualityStats 确认降档？';
+  const request = 'Wing Android app.qualityStats';
   const { text } = studioGuidance({ request, mode: '3d', engineDir }).content;
   assert.match(text, /<egret_task_card id="automatic-quality">[\s\S]*7\.2\.1[\s\S]*Check the selected build/);
   assert.ok(text.includes('**Replay.**') && text.endsWith('</egret_task_card>'));

@@ -327,17 +327,19 @@ export function inspectProject(directory, resolvedEngine) {
   const copy = read('vendor/SOURCE.md')?.match(/Egret Engine community rebuild, commit .([a-f0-9]{40})., copied by/);
   if (copy) notes.push('vendor commit=' + copy[1]);
   const deps = manifest('package.json')?.dependencies;
-  for (const pkg of ['engine', '2d', '3d', 'wing', 'rsdk', 'migrate']) {
-    const name = '@egret/' + pkg;
+  const engines = ['@egret/engine', '@egret/2d', '@egret/3d', '@cnedwin/egret-browser'];
+  const tools = ['wing', 'rsdk', 'rsdk-build-tools', 'migrate', 'egs', 'egs-client'];
+  for (const name of [...engines, ...tools.flatMap(tool => ['@egret/' + tool, '@cnedwin/egret-' + tool])]) {
     const installed = manifest('node_modules/' + name + '/package.json');
     const version = installed?.name === name && stableVersion(installed.version);
     if (version) {
-      if (['engine', '2d', '3d'].includes(pkg)) record(name, version);
+      if (engines.includes(name)) record(name, version);
       else notes.push(name + '=' + version);
     } else if (deps?.[name]) notes.push(name + ' declared only');
   }
   const cli =
     read('node_modules/@egret/wing/server/mobile-cli.mjs') ??
+    read('node_modules/@cnedwin/egret-wing/server/mobile-cli.mjs') ??
     read('Wing/server/mobile-cli.mjs') ??
     read('server/mobile-cli.mjs');
   if (cli)
@@ -392,9 +394,9 @@ export function search(cards, query) {
   let workflow;
   if (wing && mobile) {
     // Syncing a signed project keeps the signing setup. The requested operation wins over a side condition.
-    if (/\bsync\b|同步工程|更新导出/i.test(host)) workflow = 'wing-mobile-sync';
+    if (/\bsync\b|同步|更新导出/i.test(host)) workflow = 'wing-mobile-sync';
     else if (/签名|证书|signing/i.test(host)) workflow = 'wing-mobile-signing';
-    else if (/打包|构建|导出|离线|原生|发布|\b(?:app|build|export|ipa|hap|apk|aab|runtime|package)\b/i.test(host))
+    else if (/打包|构建|导出|离线|原生|发布|\b(?:app(?!\.)|build|export|ipa|hap|apk|aab|runtime|package)\b/i.test(host))
       workflow = 'wing-mobile-runtime';
   }
   const product = [
@@ -416,13 +418,14 @@ export function search(cards, query) {
     return card ? [{ card, score: 1000, overlap: 0, exact: false, routed: true }] : [];
   }
   // A complete API name outweighs unrelated English words in a mixed-language issue.
-  const names = new Set((query.match(/[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+/gi) || []).map(normal));
+  const members = text => (text.match(/[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+/gi) || []).map(normal);
+  const names = new Set(members(query));
   if (names.size) {
     const exact = cards.filter(c => !isPolish(c) && c.triggers.some(t => names.has(normal(String(t)))));
     if (exact.length) return rank(exact, query);
     // A bare unknown member must not fall through to a common object name like “app”.
     if (names.has(id) && /^(app|game|renderer|wing)\./.test(id)) {
-      const documented = cards.filter(c => !isPolish(c) && normal(c.body).includes(id));
+      const documented = cards.filter(c => !isPolish(c) && members(c.body).includes(id));
       return rank(documented, query);
     }
   }
