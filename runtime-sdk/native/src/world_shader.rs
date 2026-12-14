@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! CPU validation of the optional native CustomShader3D fragment catalog and draw table.
 //! No shader code is executed here; a GLES host owns compilation and program retirement.
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
 
 #[path = "world_glsl_hooks.rs"]
 pub(crate) mod hooks;
@@ -206,7 +207,7 @@ impl FragmentCatalog {
             let start = offset.checked_add(ENTRY)?;
             let end = start.checked_add(length)?;
             offset = start.checked_add((length.checked_add(3)?) & !3)?;
-            let source = std::str::from_utf8(bytes.get(start..end)?).ok()?;
+            let source = core::str::from_utf8(bytes.get(start..end)?).ok()?;
             if !valid_source(source)
                 || bytes.get(end..offset)?.iter().any(|&c| c != 0)
                 || programs

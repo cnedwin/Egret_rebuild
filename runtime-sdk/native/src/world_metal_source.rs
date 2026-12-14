@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Validate the trusted authored MSL stage and its explicitly provided resources.
 //! Metal still compiles the source; this is structural admission, not isolation.
+use alloc::vec::Vec;
 fn identifier(s:&str)->bool{let mut b=s.bytes();b.next().is_some_and(|v|v==b'_'||v.is_ascii_alphabetic())&&b.all(|v|v==b'_'||v.is_ascii_alphanumeric())}
 fn tokens(source:&str)->Option<Vec<&str>>{
     let b=source.as_bytes();if b.is_empty()||b.len()>8192||b.iter().any(|&c|!matches!(c,b'\t'|b'\n'|b'\r'|b' '..=b'~')){return None;}

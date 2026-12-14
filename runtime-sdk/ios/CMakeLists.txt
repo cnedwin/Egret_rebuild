@@ -57,6 +57,16 @@ endforeach()
 if(EXISTS "${EGRET_SCENE_DIR}/spine-core-4.3.13.LICENSE")
   list(APPEND resources "${EGRET_SCENE_DIR}/spine-core-4.3.13.LICENSE")
 endif()
+# Reconfigure an existing Xcode project when the staged privacy manifest appears
+# or disappears. The signed product is checked independently by package-game.py.
+file(GLOB privacy_manifest CONFIGURE_DEPENDS "${EGRET_SCENE_DIR}/PrivacyInfo.xcprivacy")
+if(privacy_manifest)
+  if(NOT privacy_manifest STREQUAL "${EGRET_SCENE_DIR}/PrivacyInfo.xcprivacy" OR
+     IS_SYMLINK "${privacy_manifest}" OR IS_DIRECTORY "${privacy_manifest}")
+    message(FATAL_ERROR "Expected a regular staged PrivacyInfo.xcprivacy")
+  endif()
+  list(APPEND resources "${privacy_manifest}")
+endif()
 if(EXISTS "${EGRET_SCENE_DIR}/network-profile.json")
   list(APPEND resources "${EGRET_SCENE_DIR}/network-profile.json")
 endif()
@@ -97,6 +107,11 @@ set_target_properties(EgretPlayer PROPERTIES
   XCODE_ATTRIBUTE_INSTALL_PATH "/Applications"
   XCODE_ATTRIBUTE_SKIP_INSTALL NO
   XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+  XCODE_ATTRIBUTE_GCC_GENERATE_DEBUGGING_SYMBOLS YES
+  XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT "dwarf-with-dsym"
+  # CMake overrides CONFIGURATION_BUILD_DIR. Xcode only collects symbols under
+  # its archive build products root, even if the matching dSYM exists elsewhere.
+  XCODE_ATTRIBUTE_DWARF_DSYM_FOLDER_PATH "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)"
   XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
   XCODE_GENERATE_SCHEME YES)
 target_compile_definitions(EgretPlayer PRIVATE

@@ -142,6 +142,25 @@ open "$IOS_WORK/organizer/Game.xcarchive"
 
 The local Release archive has a verified development signature. In Xcode Organizer, validate the archive and select distribution signing before upload. The packager performs no upload. Its receipt records `distribution: "organizer"` and `distributionSigned: false`. Select `--format ipa` for a development export to registered devices. Neither local output establishes App Review acceptance.
 
+## Check a local App Store export
+
+For a game you can distribute, start with the Organizer settings above and a new build number. Use certificates with private keys and matching profiles already on the Mac, first for development and then for App Store distribution with an explicit app ID. Xcode selects them locally. No provisioning updates, uploads or tester invitations run here. Set `PRIVACY_FILE` to the publisher's reviewed PrivacyInfo.xcprivacy file. Omit the option only after confirming the app needs no declaration.
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/store" \
+  --format app-store --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" \
+  --display-name "$GAME_NAME" --app-icon "$APP_ICON" --orientation landscape \
+  --version 1.0.0 --build-number 2 --privacy-manifest "$PRIVACY_FILE"
+python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
+```
+
+Review `release-check.json` even on failure. Its `artifact` identifies the archive or exported IPA. A passing archive can still fail export. This single-app route checks the SDK (26 or later), icon, launch configuration, secure transport setting and absence of QA file sharing, extensions and bundled debug files. On export it verifies the distribution certificate, team, exact app, profile, signed capability grants and disabled debugger. It conservatively requires the TestFlight beta entitlement in both profile and signature. See [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles). Require a matching IPA digest and a completed `package-receipt.json` with `distributionSigned` and `exportedApp.distributionProfileVerified` both true. Apple validation, processing, installation and review are separate steps.
+
+The scanner checks selected imports and selectors for file timestamps, boot time, disk space, active keyboards and user defaults per bundle. A missing reason or unreadable image blocks the store route. Static checks can miss dynamic calls or flag unrelated selectors. Check actual uses against [approved reasons](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api), [SDK requirements](https://developer.apple.com/support/third-party-SDK-requirements/) and [privacy disclosures](https://developer.apple.com/app-store/app-privacy-details/). The tool never selects reasons. The iOS release decoder uses Rust core and alloc with system allocation and math. An abort no longer pulls in a device-side backtrace symbolizer and its file metadata access.
+
+Keep the exact archive, receipt and sibling `symbols/` directory private. The dSYM UUID must match the app, with Objective-C and Rust source locations. Both the minified scene and its external source map have SHA-256 bindings. The map can include game source. Never ship it in an app or commit these outputs. Test phone orientation separately from resizable iPad windows. Select an installed tablet explicitly with `verify-simulator.py --device-name "iPad (A16)"` alongside the usual app and output arguments.
+
 ## Build a playable development IPA
 
 On a Mac with Xcode, build the workspace using the versions above and install the Rust `aarch64-apple-ios` target. Set `EGRET_BUNDLE_ID` to your registered app identifier and `APPLE_TEAM_ID` to its signing team. Xcode must already have a development certificate and a current provisioning profile that covers the app and the iPhone you will use. The packager uses Xcode's **Debugging** export method and existing signing assets. [Apple’s guide to development devices](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)

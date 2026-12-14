@@ -142,6 +142,25 @@ open "$IOS_WORK/organizer/Game.xcarchive"
 
 工具在本地生成 Release 归档并核验开发签名。上传前请在 Xcode Organizer 验证归档并选择发行签名。打包工具不会上传。回执中的 `distribution: "organizer"` 和 `distributionSigned: false` 标识这一步的状态。要为已登记设备导出开发版，请选择 `--format ipa`。本地构建结果不能代表 App 审核结论。
 
+## 核验本地 App Store 导出
+
+对拥有发行权的游戏，沿用上面的 Organizer 设置并递增构建号。Mac 上应已安装开发与 App Store 发行证书、对应私钥和描述文件，发行使用明确的 App ID。Xcode 先在本地选择开发签名，再重签为发行包。此流程不修改开发者账户、不上传、不邀请测试员。将 `PRIVACY_FILE` 指向发行方核对过的 PrivacyInfo.xcprivacy 文件。只有确认应用无需声明时才省略该参数。
+
+```bash
+python3 runtime-sdk/ios/package-game.py --project "$PROJECT" \
+  --esbuild "$OUT/bundler/node_modules/esbuild" --out "$IOS_WORK/store" \
+  --format app-store --team-id "$APPLE_TEAM_ID" --bundle-id "$EGRET_BUNDLE_ID" \
+  --display-name "$GAME_NAME" --app-icon "$APP_ICON" --orientation landscape \
+  --version 1.0.0 --build-number 2 --privacy-manifest "$PRIVACY_FILE"
+python3 runtime-sdk/ios/ios_privacy.py "$IOS_WORK/store/Game.xcarchive" --json
+```
+
+即使失败也要查看 `release-check.json` 中的 `artifact`，区分归档与导出的 IPA。归档通过后仍可能导出失败。此流程只支持一个应用，检查 SDK（26 或更新）、图标、启动配置和安全传输设置，排除 QA 文件共享、应用扩展及包内调试文件。导出时核验发行证书、团队、明确的应用身份、描述文件、签名权限和禁止调试设置。工具保守要求描述文件和签名都携带 TestFlight 测试权限。参见 [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)。应核对 IPA 摘要及完整的 `package-receipt.json`，确认 `distributionSigned` 与 `exportedApp.distributionProfileVerified` 均为真。Apple 验证、处理、安装和审核需要分别确认。
+
+工具逐包检查文件时间戳、系统启动时间、磁盘空间、活跃键盘和用户默认设置相关的部分导入符号与选择器。缺少理由或无法读取二进制会阻止商店导出。静态扫描可能漏掉动态调用，也可能命中同名方法。请按真实用途核对[获准理由](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)、[第三方 SDK 要求](https://developer.apple.com/support/third-party-SDK-requirements/)和[隐私披露](https://developer.apple.com/app-store/app-privacy-details/)。工具不会代选理由。iOS 发布版解码器使用 Rust core、alloc 及系统内存分配和数学函数，异常终止时无需引入设备端回溯符号解析及其文件元数据访问。
+
+请私下保存本次归档、回执和同级的 `symbols/` 目录。dSYM 的 UUID 必须匹配应用，且包含 Objective-C 与 Rust 源码位置。压缩场景脚本及外置源映射分别绑定 SHA-256。映射可能包含游戏源码，勿打进应用或提交这些产物。请分别验证手机方向和可调整大小的 iPad 窗口。在常规应用和输出参数之外，用 `verify-simulator.py --device-name "iPad (A16)"` 显式指定已安装的平板模拟器。
+
 ## 构建可在真机游玩的开发版 IPA
 
 在装有 Xcode 的 Mac 上，按上文的固定版本构建工作区，并安装 Rust 的 `aarch64-apple-ios` 目标。将 `EGRET_BUNDLE_ID` 设为已登记的应用标识，将 `APPLE_TEAM_ID` 设为对应的签名团队。Xcode 中需要已有开发证书和有效的描述文件，且描述文件覆盖该应用和要使用的 iPhone。打包工具使用 Xcode 的 **Debugging** 导出方式及已有签名材料。[Apple 开发设备分发指南](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)

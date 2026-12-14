@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! EGR7 frame-local bounded clip descriptors. No native handles or page IDs.
+use alloc::vec::Vec;
 use super::{word, Error};
 
 pub(super) const AFFINE_MAGIC: u32 = 0x37524745;
@@ -24,8 +25,8 @@ fn take<'a>(bytes: &mut &'a [u8], length: usize) -> Result<&'a [u8], Error> {
 
 fn decode_rect(bytes: &[u8]) -> Result<EgretAffineClip2D, Error> {
     let field = |at| f32::from_bits(word(bytes, at));
-    let inverse = std::array::from_fn(|i| field(4 * i));
-    let rect = std::array::from_fn(|i| field(24 + 4 * i));
+    let inverse = core::array::from_fn(|i| field(4 * i));
+    let rect = core::array::from_fn(|i| field(24 + 4 * i));
     let [a, b, c, d, _, _] = inverse;
     let det = f64::from(a) * f64::from(d) - f64::from(b) * f64::from(c);
     if inverse

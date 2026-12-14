@@ -157,7 +157,8 @@ class PreviewKitTest(unittest.TestCase):
                         self.assertEqual("runtime-sdk/ios/app/" + item in members, target == "ios")
                     for item in ("raster.mjs", "app/RunRaster.h", "app/RunRaster.m", "app/RunRasterBindings.m"):
                         self.assertEqual("runtime-sdk/ios/" + item in members, target == "ios")
-                    self.assertEqual("runtime-sdk/ios/package-game.py" in members, target == "ios")
+                    for module in ("package-game", "ios_distribution", "ios_privacy", "ios_symbols"):
+                        self.assertEqual(f"runtime-sdk/ios/{module}.py" in members, target == "ios")
                     self.assertEqual("runtime-sdk/harmonyos/prepare.mjs" in members, target == "harmonyos")
                     self.assertEqual("runtime-sdk/harmonyos/project/entry/src/main/cpp/RuntimeHost.cpp" in members,
                                      target == "harmonyos")

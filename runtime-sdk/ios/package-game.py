@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build a simulator app, local archive for Organizer, or development IPA."""
+"""Build a simulator app, local archive for Organizer, development IPA, or local App Store export."""
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -14,6 +13,13 @@ import sys
 import tempfile
 import unicodedata
 from xml.sax.saxutils import escape
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # Leave extracted, digest-verified source kits unchanged.
+
+from ios_distribution import (check_distribution_identity, check_grants, check_manifest_copy,
+                              inspect_release, stage_privacy, store_options)
+from ios_symbols import verify_symbols
 
 
 IOS = Path(__file__).resolve().parent
@@ -60,7 +66,7 @@ def validate_options(args):
     if args.format != "simulator" and (not args.team_id or not re.fullmatch(r"[A-Z0-9]{10}", args.team_id)):
         raise ValueError("Supply your existing signing team with --team-id or APPLE_TEAM_ID.")
     fields = (args.display_name, args.version, args.build_number, args.orientation)
-    if args.format == "archive" or any(item is not None for item in fields):
+    if args.format in ("archive", "app-store") or any(item is not None for item in fields):
         if not all(fields):
             raise ValueError("Supply --display-name, --version, --build-number and --orientation together.")
         if (not args.display_name.strip() or len(args.display_name) > 50 or "$" in args.display_name or
@@ -70,9 +76,9 @@ def validate_options(args):
             raise ValueError("Supply a three-part marketing version.")
         if not 1 <= args.build_number <= 2100000000:
             raise ValueError("Supply a positive build number up to 2100000000.")
-    if args.format == "archive" and (args.bundle_id.lower().startswith("org.example.") or
-                                     args.bundle_id.lower() == "org.egret.runtime.ios.sample" or not args.app_icon):
-        raise ValueError("An Organizer archive requires your own bundle ID and app icon.")
+    if args.format in ("archive", "app-store") and (args.bundle_id.lower().startswith(("org.example.", "com.example."))
+            or args.bundle_id.lower() == "org.egret.runtime.ios.sample" or not args.app_icon):
+        raise ValueError("A release archive requires your own bundle ID and app icon.")
 
 
 def stage_metadata(args, scene):
@@ -114,7 +120,7 @@ def verify_identity(app, bundle, scene, expected_name, named_project, version=No
 
 
 def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expected_name=None, named_project=False,
-               version=None, build_number=None, metal=None):
+               version=None, build_number=None, metal=None, distribution=False):
     """Match the application, signing certificate and grants to the embedded profile."""
     def output(*args):
         return subprocess.check_output(args, stderr=log)
@@ -123,16 +129,7 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
     output("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
     entitlements = plistlib.loads(output("/usr/bin/codesign", "-d", "--entitlements", ":-", app))
     profile = plistlib.loads(output("/usr/bin/security", "cms", "-D", "-i", app / "embedded.mobileprovision"))
-    grant = profile["Entitlements"]
-    signed_id = entitlements.get("application-identifier", "")
-    allowed = grant.get("application-identifier", "")
-    matches = allowed == signed_id or (allowed.endswith("*") and signed_id.startswith(allowed[:-1]))
-    if not (matches and any(signed_id == prefix + "." + bundle for prefix in profile["ApplicationIdentifierPrefix"])
-            and team in profile["TeamIdentifier"] and entitlements.get("com.apple.developer.team-identifier") == team
-            and grant.get("get-task-allow") is True and entitlements.get("get-task-allow") is True
-            and "iOS" in profile["Platform"] and profile.get("ProvisionedDevices")
-            and profile["ExpirationDate"] > datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)):
-        raise ValueError("The embedded profile does not grant this application's current iOS development signature.")
+    check_grants(profile, entitlements, bundle, team, distribution)
     # codesign may succeed without writing a certificate for an ad hoc signature.
     with tempfile.TemporaryDirectory(dir=temporary, prefix="signer-") as certificate_dir:
         prefix = Path(certificate_dir) / "certificate-"
@@ -140,9 +137,12 @@ def verify_app(app, bundle, team, scene, temporary, log, rust_notice_sha, expect
         leaf = Path(certificate_dir) / "certificate-0"
         if not leaf.is_file() or leaf.read_bytes() not in profile["DeveloperCertificates"]:
             raise ValueError("The application signing certificate is missing or differs from the profile.")
+        if distribution:
+            check_distribution_identity(app, leaf, team, log)
     if "arm64" not in output("/usr/bin/lipo", "-archs", app / info["CFBundleExecutable"]).decode().split():
         raise ValueError("The signed application has no arm64 device executable.")
-    return {"displayName": display_name, "signedArm64": True, "developmentProfileVerified": True,
+    verified = "distributionProfileVerified" if distribution else "developmentProfileVerified"
+    return {"displayName": display_name, "signedArm64": True, verified: True,
             **verify_content(app, scene, rust_notice_sha, metal)}
 
 
@@ -155,6 +155,7 @@ def verify_metal(app, metal):
 
 def verify_content(app, scene, rust_notice_sha, metal=None):
     verify_rust_notice(app, rust_notice_sha)
+    check_manifest_copy(scene, app)
     resources = ["scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
                  "LICENSE", "NOTICE", "robust-predicates.LICENSE"]
     if (scene / "network-profile.json").is_file() != (app / "network-profile.json").is_file():
@@ -210,12 +211,15 @@ def package(args):
             raise ValueError(f"{name} failed ({result.returncode}). See {logfile}. Retry in a new output directory.")
 
     prepare = ["node", IOS / "prepare.mjs", "--project", project, "--esbuild", esbuild, "--out", scene]
+    if args.format != "simulator":
+        prepare.append("--private-symbols")
     if args.network:
         prepare.extend(["--network", args.network.resolve(strict=True)])
     if args.app_icon:
         prepare.extend(["--app-icon", args.app_icon.absolute()])
     step("prepare", prepare)
     stage_metadata(args, scene)
+    stage_privacy(args.privacy_manifest, scene)
     kind = "simulator" if args.format == "simulator" else "device"
     step("build", ["/bin/bash", IOS / "build.sh", kind, build, scene])
     product = build / kind / "product/EgretPlayer.app"
@@ -246,7 +250,8 @@ def package(args):
     else:
         name, named = args.display_name, True
     command = ["/bin/bash", IOS / "package-device.sh", build / "device/EgretIosPlayer.xcodeproj", archive]
-    if args.format == "archive":
+    distribution = args.format == "app-store"
+    if distribution or args.format == "archive":
         command.append("--archive-only")
     else:
         options.write_bytes(plistlib.dumps({"method": "debugging", "destination": "export", "signingStyle": "automatic",
@@ -261,23 +266,44 @@ def package(args):
             checks = (args.bundle_id, args.team_id, scene, scratch, log, rust_notice_sha, name, named,
                       args.version, args.build_number, metal)
             archive_proof = verify_app(archived_app, *checks)
-            if args.format == "archive":
+            identity["symbols"] = verify_symbols(archive, archived_app)
+            preflight = {**inspect_release(archived_app), "artifact": "archive"}
+            identity["releaseCheck"] = preflight
+            (out / "release-check.json").write_bytes((json.dumps(preflight, indent=2) + "\n").encode())
+            if distribution or args.format == "archive":
                 properties = plistlib.loads((archive / "Info.plist").read_bytes())["ApplicationProperties"]
                 if any(properties.get(key) != value for key, value in (
                         ("CFBundleIdentifier", args.bundle_id), ("CFBundleVersion", str(args.build_number)),
                         ("CFBundleShortVersionString", args.version))):
                     raise ValueError("Archive metadata differs from the app.")
+            if args.format == "archive":
                 save_receipt(out, archive, {**identity, "displayName": name, "method": "xcodebuild archive",
                                             "distribution": "organizer", "distributionSigned": False,
                                             "archive": archive.name, "archivedApp": archive_proof})
                 return
+            if distribution:
+                if not preflight["ok"]:
+                    raise ValueError("App Store export blocked. Review release-check.json.")
+                options.write_bytes(plistlib.dumps(store_options(args.team_id)))
+                step("distribution", ["xcodebuild", "-exportArchive", "-archivePath", archive,
+                                      "-exportOptionsPlist", options, "-exportPath", exported])
             ipa = one(exported, "*.ipa")
             subprocess.run(["/usr/bin/ditto", "-x", "-k", ipa, scratch], stdout=log, stderr=log, check=True)
-            package_proof = verify_app(one(scratch / "Payload", "*.app"), *checks)
+            packaged = one(scratch / "Payload", "*.app")
+            package_proof = verify_app(packaged, *checks, distribution=distribution)
+            if verify_symbols(archive, packaged) != identity["symbols"]:
+                raise ValueError("Exported symbols differ from the archive.")
+            result = {**inspect_release(packaged), "artifact": "exported-ipa"}
+            (out / "release-check.json").write_bytes((json.dumps(result, indent=2) + "\n").encode())
+            if distribution and not result["ok"]:
+                raise ValueError("Exported application blocked. Review release-check.json.")
+            identity["releaseCheck"] = result
         except (OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.CalledProcessError) as error:
             log.write((str(error) + "\n").encode("utf-8"))
-            raise ValueError(f"Verification failed. See {out / 'verify.log'}. The original outputs were preserved.") from error
-    receipt = {"method": "xcodebuild -exportArchive", "distribution": "debugging", "destination": "export",
+            raise ValueError(f"Verification failed. See {out / 'verify.log'} and any release-check.json or distribution.log. The original outputs were preserved.") from error
+    receipt = {"method": "xcodebuild -exportArchive", "destination": "export",
+               "distribution": "app-store-connect" if distribution else "debugging",
+               "distributionSigned": distribution, "uploaded": False,
                **identity, "displayName": name, "archive": archive.relative_to(out).as_posix(),
                "ipa": ipa.relative_to(out).as_posix(), "ipaBytes": ipa.stat().st_size, "ipaSha256": digest(ipa),
                "archivedApp": archive_proof, "exportedApp": package_proof}
@@ -296,12 +322,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("project", "out", "esbuild"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--format", choices=("ipa", "archive", "simulator"), default="ipa")
+    parser.add_argument("--format", choices=("ipa", "archive", "simulator", "app-store"), default="ipa")
     parser.add_argument("--display-name")
     parser.add_argument("--version")
     parser.add_argument("--build-number", type=int)
     parser.add_argument("--orientation", choices=("landscape", "portrait"))
     parser.add_argument("--app-icon", type=Path)
+    parser.add_argument("--privacy-manifest", type=Path, help="Your reviewed Apple PrivacyInfo.xcprivacy file.")
     parser.add_argument("--network", type=Path, help="Explicit TLS origin profile; omit for an offline game.")
     parser.add_argument("--bundle-id", default=os.environ.get("EGRET_BUNDLE_ID"))
     parser.add_argument("--team-id", default=os.environ.get("APPLE_TEAM_ID"))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! E3G2 stages an exact 68-byte vertex layout and u32 index stream in
 //! canonical, nonoverlapping packets. It never produces a partial mesh.
-use std::collections::BTreeSet;
+use alloc::{collections::BTreeSet, vec::Vec};
 use super::{WorldFrame,SKIN_STRIDE,TEXTURED_LIMIT};
 
 pub(super) const SEGMENTED_LIMIT:usize=64*1024*1024;

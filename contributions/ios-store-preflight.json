@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "runtime-sdk/ios/ios_distribution.py",
+      "originRole": "Local iOS release inspection, privacy staging and distribution entitlement checks. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/ios_privacy.py",
+      "originRole": "Per-bundle iOS manifest and selected required-reason API checks. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/ios_symbols.py",
+      "originRole": "Private dSYM and script mapping verification for iOS archives and IPA exports. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/native/src/ios_runtime.rs",
+      "originRole": "Heap, scalar math and immutable lookup data for the iOS aborting Rust library. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/test_ios_distribution.py",
+      "originRole": "Offline distribution, metadata and provisioning controls. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test_ios_privacy.py",
+      "originRole": "Controlled iOS manifest ownership and Mach-O scanner tests. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test_ios_symbols.py",
+      "originRole": "iPad orientation, native UUID and private script mapping tests. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ]
+}

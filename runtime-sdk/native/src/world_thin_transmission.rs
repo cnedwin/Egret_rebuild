@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Thin Standard transmission shares the bounded opaque+sky snapshot, never Water3D geometry/hooks.
-use std::collections::{BTreeMap,BTreeSet};
+use alloc::collections::{BTreeMap,BTreeSet};
 const HEADER:usize=24;
 const ROW:usize=16;
 const MAX_ROWS:usize=256;

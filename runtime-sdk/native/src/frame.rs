@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Painter-ordered baseline (EGR1), project quads (EGR2/EGR3), and indexed project meshes (EGR4).
+use alloc::vec::Vec;
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::{Float32, Float64};
 #[path = "frame_indexed.rs"]
 mod indexed;
 #[path = "frame_affine_clip.rs"]
@@ -73,7 +76,7 @@ impl AtlasMapping {
         }
         let [left, top, right, bottom] = edges;
         let (mut w, mut h) = (right - left, bottom - top);
-        if turn % 2 != 0 { std::mem::swap(&mut w, &mut h); }
+        if turn % 2 != 0 { core::mem::swap(&mut w, &mut h); }
         if w == 0 || h == 0 || w > width - x || h > height - y { return Err(Error::Invalid); }
         Ok(Self { logical: [width as i32, height as i32], trim: [x as i32, y as i32], turn: turn as i32 })
     }
@@ -182,7 +185,7 @@ impl ProjectEffect {
                 if glow.outline { (glow.spread * s + 0.5).floor().clamp(1., 16.) as i32 }
                 else { radius(glow.spread, s) }
             });
-            kernel.shift = std::array::from_fn(|axis| (glow.offset[axis] * scale[axis] + 0.5).floor() as i32);
+            kernel.shift = core::array::from_fn(|axis| (glow.offset[axis] * scale[axis] + 0.5).floor() as i32);
         }
         kernel
     }
@@ -680,8 +683,8 @@ mod indexed_tests {
             assert!(parse(&bad).is_err(), "offset {offset}");
         }
         assert!(parse(&layered(&[quad(false)])).is_err());
-        assert!(parse(&layered(std::slice::from_ref(&exit))).is_err());
-        assert!(parse(&layered(std::slice::from_ref(&enter))).is_err());
+        assert!(parse(&layered(core::slice::from_ref(&exit))).is_err());
+        assert!(parse(&layered(core::slice::from_ref(&enter))).is_err());
         let nested=[vec![enter.clone(); 5],vec![exit.clone(); 5]].concat();
         assert!(parse(&layered(&nested)).is_err());
         let many=(0..9).flat_map(|_| [enter.clone(),exit.clone()]).collect::<Vec<_>>();

@@ -81,7 +81,7 @@ const lanternPortable = ['prepare.mjs', 'prepare-portable.mjs', 'portable.mjs', 
     'main.mjs', 'campaign.mjs', 'model.mjs', 'overlay.mjs', 'check-portable.mjs',
     'portable-audio.mjs', 'prepare-audio.mjs', 'check-portable-audio.mjs'].map(file => 'runtime-sdk/examples/lantern-shadows/' + file);
 
-const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'metal-libraries.mjs', 'packed-audio.mjs', 'prepare-media.mjs', 'prepare-model.mjs', 'prepare.mjs', 'entry.mjs',
+const ios = new Set(['CMakeLists.txt', 'build.sh', 'package-device.sh', 'package-game.py', 'ios_distribution.py', 'ios_privacy.py', 'ios_symbols.py', 'metal-libraries.mjs', 'packed-audio.mjs', 'prepare-media.mjs', 'prepare-model.mjs', 'prepare.mjs', 'entry.mjs',
   'scene.mjs', 'glyphs.mjs', 'raster.mjs', 'images.mjs', 'packaged-assets.mjs', 'asset-example.mjs', 'fixture-game.mjs',
   'observe-project.mjs', 'prepare-astc.mjs', 'encode-astc.m'].map(file => 'runtime-sdk/ios/' + file));
 for (const language of ['en','Cns']) ios.add('knowledge-base/'+language+'/docs/rsdk-ios-astc.md');

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Per-view overflow point lights. The wire carries only finite light rows;
 //! each native backend builds the same bounded tile table for its actual viewport.
+use alloc::vec::Vec;
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::Float64;
 use super::{floats,word};
 pub(crate) const TABLE_WIDTH:usize=512;
 pub(crate) const TABLE_ROWS:usize=17;
@@ -21,7 +24,7 @@ pub(crate) struct TiledLights {
 impl TiledLights {
     pub fn parse(bytes:&[u8],direct:&[Point],reflection:bool)->Option<Self> {
         if bytes.len()<20 || &bytes[..4]!=b"TIL1" {return None;}
-        let [main,flags,mirror_direct,mirror_tiled]=std::array::from_fn(|i|word(bytes,4+i*4)as usize);
+        let [main,flags,mirror_direct,mirror_tiled]=core::array::from_fn(|i|word(bytes,4+i*4)as usize);
         if flags>1 || (flags==1)!=reflection || main>MAX_LIGHTS || mirror_tiled>MAX_LIGHTS || mirror_direct>8 ||
             (flags==0 && (mirror_direct!=0 || mirror_tiled!=0)) || (main!=0 && direct.len()!=8) ||
             (mirror_tiled!=0 && mirror_direct!=8) || bytes.len()!=20+28*(main+mirror_direct+mirror_tiled) {return None;}

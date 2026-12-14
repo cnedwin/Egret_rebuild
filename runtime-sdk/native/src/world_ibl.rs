@@ -2,6 +2,7 @@
 //! One environment cube with bounded face identity and scene/material intensity.
 //! Faces name already-owned, uncompressed world RGBA pages. The backend charges
 //! any generated cube allocation and revalidates actual page ownership.
+use alloc::vec::Vec;
 const HEADER:usize=60;
 const ROW:usize=8;
 
@@ -21,7 +22,7 @@ impl IblPlan {
         if bytes.len()!=HEADER.checked_add(draw_count.checked_mul(ROW)?)?||bytes.get(..4)?!=b"IBL1"{return None;}
         let word=|at:usize|bytes.get(at..at+4).and_then(|s|s.try_into().ok()).map_or(0,u32::from_le_bytes);
         let cube_id=word(8);let cube_version=word(12);let edge=word(16);let flags=word(20);
-        let scene_intensity=f32::from_bits(word(24));let faces=std::array::from_fn(|i|word(28+i*4));
+        let scene_intensity=f32::from_bits(word(24));let faces=core::array::from_fn(|i|word(28+i*4));
         if word(4) as usize!=bytes.len()||cube_id==0||cube_version==0||edge>1024||!edge.is_power_of_two()||
             flags&!15!=0||!(0. ..=16.).contains(&scene_intensity)||faces.iter().any(|slot|!(1..=255).contains(slot))||
             word(52)as usize!=draw_count||word(56)!=0{return None;}

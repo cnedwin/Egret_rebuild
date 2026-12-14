@@ -38,11 +38,13 @@ def choose_simulator(runtime_version=None, device_name=None):
     ios = [r for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"]
            and (runtime_version is None or r["version"] == runtime_version)]
     ios.sort(key=lambda r: tuple(int(n) for n in r["version"].split(".")), reverse=True)
+    # Preserve the default iPhone run. A tablet run must be selected explicitly.
+    family = "iPad" if device_name and device_name.startswith("iPad") else "iPhone"
     for runtime in ios:
-        for phone in installed.get(runtime["identifier"], []):
-            if (phone.get("isAvailable") and "iPhone" in phone["name"] and phone.get("deviceTypeIdentifier")
-                    and (device_name is None or phone["name"] == device_name)):
-                return phone["deviceTypeIdentifier"], runtime["identifier"]
+        for device in installed.get(runtime["identifier"], []):
+            if (device.get("isAvailable") and family in device["name"] and device.get("deviceTypeIdentifier")
+                    and (device_name is None or device["name"] == device_name)):
+                return device["deviceTypeIdentifier"], runtime["identifier"]
     raise RuntimeError(f"No available iOS Simulator pair: runtime={runtime_version or 'any'}, device={device_name or 'any iPhone'}")
 
 
@@ -127,7 +129,7 @@ def main():
     parser.add_argument("--full-app", type=Path, help="Play into the second yard party in the full native game")
     parser.add_argument("--yard-app", type=Path, help="Run the original two-party yard transition on this same boot")
     parser.add_argument("--runtime-version", help="Exact available Simulator runtime version")
-    parser.add_argument("--device-name", help="Exact available iPhone simulator model name")
+    parser.add_argument("--device-name", help="Exact available iPhone or iPad simulator model name")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     stage = "choose-simulator"

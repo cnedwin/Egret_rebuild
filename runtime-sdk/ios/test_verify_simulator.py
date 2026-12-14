@@ -15,6 +15,7 @@ class SimulatorReadinessTests(unittest.TestCase):
     def test_pinned_runtime_and_phone_do_not_silently_drift(self):
         devices = {"devices": {
             "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+                {"name": "iPad (A16)", "deviceTypeIdentifier": "padA16", "isAvailable": True},
                 {"name": "iPhone 17", "deviceTypeIdentifier": "phone17", "isAvailable": True},
                 {"name": "iPhone 16", "deviceTypeIdentifier": "phone16", "isAvailable": True}],
             "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
@@ -26,6 +27,12 @@ class SimulatorReadinessTests(unittest.TestCase):
             import json
             return json.dumps(devices if args[1] == "devices" else runtimes)
         with patch.object(verify, "sim", side_effect=inventory):
+            self.assertEqual(verify.choose_simulator("26.2"),
+                             ("phone17", "com.apple.CoreSimulator.SimRuntime.iOS-26-2"))
+            self.assertEqual(verify.choose_simulator("26.2", "iPad (A16)"),
+                             ("padA16", "com.apple.CoreSimulator.SimRuntime.iOS-26-2"))
+            with self.assertRaisesRegex(RuntimeError, "iPad"):
+                verify.choose_simulator("27.0", "iPad (A16)")
             self.assertEqual(verify.choose_simulator("26.2", "iPhone 16"),
                              ("phone16", "com.apple.CoreSimulator.SimRuntime.iOS-26-2"))
             with self.assertRaisesRegex(RuntimeError, "26.1"):
