@@ -445,6 +445,58 @@ static BOOL checkPbrMaps(NSString *dir,id<MTLDevice> device) {
 }
 
 // Exact raw versus compressed comparisons use independent native world roles.
+static BOOL checkAstc(NSString *dir,id<MTLDevice> device) {
+    NSError *error=nil;
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:&error];
+    MetalFrame *reference=[[MetalFrame alloc] initWithDevice:device error:&error];
+    NSData *rgba=load(dir,@"astc-0.rgba");
+    if (!frame || !reference || ![reference upload:rgba slot:1 width:256 height:256 worldColor:YES]) return NO;
+    NSUInteger raw=reference.residentTexturePayloadBytes;
+    NSUInteger charge=[frame uploadMaterial:rgba slot:1 width:256 height:256];
+    if (![device supportsFamily:MTLGPUFamilyApple2]) return charge==raw && !frame.astcUploads;
+    if (charge!=87408 || charge!=frame.residentTexturePayloadBytes || frame.astcUploads!=1 ||
+        frame.astcBytes!=charge || frame.astcRgbaBytes!=raw || frame.astcCandidates!=1) return NO;
+
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+        width:144 height:96 mipmapped:NO];
+    desc.usage=MTLTextureUsageRenderTarget;desc.storageMode=MTLStorageModePrivate;
+    id<MTLTexture> target=[device newTextureWithDescriptor:desc];
+    NSData *packet=load(dir,@"astc.bin"), *expected=nil;
+    for (MetalFrame *renderer in @[reference,frame]) {
+        if (!target || !stageMixedBatches(renderer,dir,@"astc",1,&error) ||
+            ![renderer draw:packet target:target drawable:nil error:&error]) return NO;
+        NSData *image=[renderer readback:target];
+        if (image.length!=144*96*4) return NO;
+        const uint8_t *a=image.bytes, *b=expected.bytes;
+        // Linear checker average .5 through the shared ACES fit gives sRGB 206.
+        if (abs((int)a[4*(48*144+72)]-206)>2) {
+            NSLog(@"Unexpected checkerboard mip value %u",a[4*(48*144+72)]);return NO;
+        }
+        if (expected) for (NSUInteger i=0;i<image.length;i++) if (abs((int)a[i]-b[i])>2) return NO;
+        expected=image;
+    }
+    if ([frame draw:load(dir,@"etc2-forged-hud.bin") target:target drawable:nil error:&error]) return NO;
+    // Incorrect pixel bytes, truncation, same-length corruption and non-opaque
+    // sources must each take the ordinary path even on a capable Apple GPU.
+    NSMutableData *changed=[rgba mutableCopy];
+    ((uint8_t *)changed.mutableBytes)[0]^=1;
+    for (NSData *fallback in @[changed,load(dir,@"astc-1.rgba"),load(dir,@"astc-2.rgba"),load(dir,@"astc-3.rgba")]) {
+        if ([frame uploadMaterial:fallback slot:1 width:256 height:256]!=raw ||
+            frame.residentTexturePayloadBytes!=raw || frame.astcUploads!=1) return NO;
+    }
+    if ([frame uploadMaterial:load(dir,@"astc-reduced.rgba") slot:1 width:128 height:128]!=21872 ||
+        frame.astcUploads!=2 || [frame uploadMaterial:load(dir,@"astc-shared.rgba") slot:1 width:128 height:128]!=21872 ||
+        frame.astcUploads!=3 || [frame uploadMaterial:load(dir,@"astc-corrupt-tail.rgba") slot:1 width:128 height:128]!=87380 ||
+        frame.astcUploads!=3 || ![frame releasePage:1] || frame.residentTexturePayloadBytes) return NO;
+    if ([frame uploadMaterial:rgba slot:1 width:256 height:256]!=charge ||
+        [frame uploadMaterial:rgba slot:1 width:255 height:256] || frame.residentTexturePayloadBytes!=charge) return NO;
+    [frame releasePages];
+    if (frame.residentTexturePayloadBytes) return NO;
+    printf("Metal ASTC 4x4 %lu -> %lu bytes, sRGB mip pixels, integrity fallback, HUD exclusion and release passed\n",
+        (unsigned long)raw,(unsigned long)charge);
+    return YES;
+}
+
 static BOOL checkCompressedEtc2(NSString *dir,id<MTLDevice> device) {
     NSDictionary *manifest=[NSJSONSerialization JSONObjectWithData:load(dir,@"world-etc2.json") options:0 error:nil];
     NSUInteger size=[manifest[@"size"] unsignedIntegerValue],payload=[manifest[@"compressedPayloadBytes"] unsignedIntegerValue];
@@ -1925,7 +1977,7 @@ int main(int argc, const char *argv[]) {
         }
         [frame releasePages];
         printf("%lu Metal frames, %zu pixel probes passed on %s\n",(unsigned long)cases.count,checked,device.name.UTF8String);
-        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkFogSky([dir stringByAppendingPathComponent:@"fog-sky"],device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures([dir stringByAppendingPathComponent:@"metal-hooks"],device,@"world-metal-hooks.json") || !checkMetalWater([dir stringByAppendingPathComponent:@"metal-water"],device) || !checkMetalThin([dir stringByAppendingPathComponent:@"metal-thin"],device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers([dir stringByAppendingPathComponent:@"static-layers"],device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi([dir stringByAppendingPathComponent:@"coded-color"],device)) return 1;
+        if (!checkInstances(dir,device) || !checkMixed(dir,device) || !checkComposable(dir,device) || !checkComposableLighting(dir,device) || !checkComposableShadow(dir,device) || !checkPbrMaps(dir,device) || !checkCompressedEtc2(dir,device) || !checkAstc(dir,device) || !checkComposableParticles(dir,device) || !checkMasks(dir,device) || !checkReflection(dir,device) || !checkHdrPost(dir,device) || !checkComposableSamplers(dir,device) || !checkComposedPipeline(dir,device) || !checkComposableTransparency(dir,device) || !checkTiledLights(dir,device) || !checkDepthPost(dir,device) || !checkLargeInstances(dir,device) || !checkSegmentedGeometry(dir,device) || !checkIbl(dir,device) || !checkFogSky([dir stringByAppendingPathComponent:@"fog-sky"],device) || !checkAdvancedShadows(dir,device) || !checkAffineClips(dir,device) || !checkWorldSourceFixtures(dir,device,@"world-surface-extensions.json") || !checkWorldSourceFixtures([dir stringByAppendingPathComponent:@"metal-hooks"],device,@"world-metal-hooks.json") || !checkMetalWater([dir stringByAppendingPathComponent:@"metal-water"],device) || !checkMetalThin([dir stringByAppendingPathComponent:@"metal-thin"],device) || !checkSpineTint([dir stringByAppendingPathComponent:@"spine-tint"],device) || !checkStaticLayers([dir stringByAppendingPathComponent:@"static-layers"],device) || !checkLayeredWorldHud(dir,device) || !checkCodedColorUi([dir stringByAppendingPathComponent:@"coded-color"],device)) return 1;
     }
     return 0;
 }

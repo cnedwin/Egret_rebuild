@@ -17,6 +17,7 @@ import {writeLightingFixtures} from './lighting-metal-fixtures.mjs';
 import {writeShadowFixtures} from './shadow-metal-fixtures.mjs';
 import {writePbrMapFixtures} from './pbr-map-metal-fixtures.mjs';
 import {writeEtc2Fixtures} from './etc2-metal-fixtures.mjs';
+import {writeAstcFixtures} from './astc-metal-fixtures.mjs';
 import {writeParticleFixtures} from './particle-metal-fixtures.mjs';
 import {writeReflectionFixtures} from './reflection-metal-fixtures.mjs';
 import {writeHdrPostFixtures} from './hdr-post-metal-fixtures.mjs';
@@ -243,6 +244,7 @@ if (import.meta.main) {
     const app = join(dir,'MetalCheck.app','Contents');
     mkdirSync(join(app,'MacOS'),{recursive:true});
     mkdirSync(join(app,'Resources'),{recursive:true});
+    await writeAstcFixtures(dir,join(app,'Resources'));
     for (const name of ['Quad','World']) copyFileSync(join(root,'runtime-sdk/ios/app',name+'.metal'),
       join(app,'Resources',name+'.metal.txt'));
     execFileSync('cargo',['build','--locked','--offline','--features','metal-host-tests',

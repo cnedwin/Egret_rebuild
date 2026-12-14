@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalFrame.h"
+#import "AstcPages.h"
 #import "MetalWorld.h"
 #import "MetalProject2D.h"
 #import "FrameBuffers.h"
@@ -53,6 +54,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_worldPages;
     NSMutableDictionary<NSNumber *,id<MTLTexture>> *_dataPages;
     NSMutableDictionary<NSNumber *,NSNumber *> *_pageCharges;
+    NSDictionary *_astcPages;
     NSUInteger _residentBytes;
     NSUInteger _residentGeneration;
     EgretLayerCache2D *_layerCache;
@@ -94,6 +96,9 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _quad = [cache quadProgram:error];
     if (!_quad) return nil;
     _pipeline = [MetalFrame quadPipeline:_quad cache:cache error:error];
+    if (@available(iOS 13.0,macOS 11.0,*)) {
+        if ([_device supportsFamily:MTLGPUFamilyApple2]) _astcPages=astcIndex();
+    }
     if (!_pipeline) return nil;
     _decoder = egret_frame2d_create();
     _pages = [NSMutableDictionary new];
@@ -176,28 +181,37 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     if(@available(iOS 13.0,macOS 10.15,*))return device&&[device supportsFamily:MTLGPUFamilyApple2];
     return NO;
 }
-- (id<MTLTexture>)etc2Texture:(NSData *)packet info:(EgretEtc2Info)info linearData:(BOOL)linearData {
-    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:(linearData?MTLPixelFormatEAC_RGBA8:MTLPixelFormatEAC_RGBA8_sRGB)
-        width:info.width height:info.height mipmapped:YES];
+// Both EAC RGBA8 and ASTC 4x4 use 16 bytes per 4x4 block. Callers have
+// already checked the complete chain, including the final one-block mips.
+- (id<MTLTexture>)blockTexture:(NSData *)packet offset:(NSUInteger)at width:(NSUInteger)w height:(NSUInteger)h
+    format:(MTLPixelFormat)format {
+    MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+        width:w height:h mipmapped:YES];
     desc.usage=MTLTextureUsageShaderRead;desc.storageMode=MTLStorageModeShared;
     id<MTLTexture> texture=[_device newTextureWithDescriptor:desc];
-    if(!texture||texture.mipmapLevelCount!=info.level_count)return nil;
-    const uint8_t *bytes=packet.bytes;NSUInteger at=20,w=info.width,h=info.height;
-    for(NSUInteger level=0;level<info.level_count;level++){
+    if(!texture)return nil;
+    const uint8_t *bytes=packet.bytes;
+    for(NSUInteger level=0;level<texture.mipmapLevelCount;level++){
         NSUInteger row=((w+3)/4)*16,length=row*((h+3)/4);
+        if(at>packet.length||length>packet.length-at)return nil;
         [texture replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:level withBytes:bytes+at bytesPerRow:row];
         at+=length;w=MAX(1,w/2);h=MAX(1,h/2);
     }
-    return texture;
+    return at==packet.length ? texture : nil;
 }
 - (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot {
     EgretEtc2Info info={0};
     if(slot<1||slot>255||![MetalFrame supportsCompressedEtc2:_device]||egret_etc2_page_info(packet.bytes,packet.length,&info))return NO;
     NSUInteger bytes=info.payload_bytes*((info.roles&1?1:0)+(info.roles&2?1:0));
     if(self.residentTexturePayloadBytes+bytes>TextureBudget)return NO;
-    id<MTLTexture> color=info.roles&1?[self etc2Texture:packet info:info linearData:NO]:nil;
-    id<MTLTexture> linearData=info.roles&2?[self etc2Texture:packet info:info linearData:YES]:nil;
-    if(((info.roles&1)&&!color)||((info.roles&2)&&!linearData)||egret_frame2d_world_only_page(_decoder,(uint32_t)slot,info.roles))return NO;
+    id<MTLTexture> color=info.roles&1?[self blockTexture:packet offset:20 width:info.width height:info.height format:MTLPixelFormatEAC_RGBA8_sRGB]:nil;
+    id<MTLTexture> linearData=info.roles&2?[self blockTexture:packet offset:20 width:info.width height:info.height format:MTLPixelFormatEAC_RGBA8]:nil;
+    if(((info.roles&1)&&!color)||((info.roles&2)&&!linearData))return NO;
+    return [self publishBlocks:slot color:color data:linearData bytes:bytes];
+}
+- (BOOL)publishBlocks:(NSUInteger)slot color:(id<MTLTexture>)color data:(id<MTLTexture>)linearData bytes:(NSUInteger)bytes {
+    uint32_t roles=(color?1:0)|(linearData?2:0);
+    if(egret_frame2d_world_only_page(_decoder,(uint32_t)slot,roles))return NO;
     // No HUD texture or generated RGBA mip storage. Keep the old generation
     // alive through all allocations, then atomically publish exactly its roles.
     NSNumber *key=@(slot);_residentBytes+=bytes;_residentBytes-=[_pageCharges[key] unsignedIntegerValue];_pageCharges[key]=@(bytes);
@@ -207,6 +221,30 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     _pageVersions[key]=@(++_pageSerial);
 #endif
     return YES;
+}
+- (NSUInteger)uploadMaterial:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height {
+    if (slot<1 || slot>255 || !width || !height || width>4096 || height>4096 ||
+        width*height*4!=rgba.length || rgba.length>16*1024*1024) return 0;
+    NSUInteger charge=pageBytes(width,height,YES);
+    if (@available(iOS 13.0,macOS 11.0,*)) {
+        if (_astcPages && width>=128 && height>=128) @autoreleasepool {
+            _astcCandidates++;
+            NSUInteger resident=self.residentTexturePayloadBytes;
+            NSUInteger offset=0;
+            NSData *blocks=resident<TextureBudget ? astcPayload(_astcPages,rgba,width,height,TextureBudget-resident,&offset) : nil;
+            if (blocks) {
+                NSUInteger bytes=blocks.length-offset;
+                id<MTLTexture> color=[self blockTexture:blocks offset:offset width:width height:height format:MTLPixelFormatASTC_4x4_sRGB];
+                if (color && [self publishBlocks:slot color:color data:nil bytes:bytes]) {
+                    _astcUploads++;
+                    _astcBytes+=bytes;
+                    _astcRgbaBytes+=charge;
+                    return bytes;
+                }
+            }
+        }
+    }
+    return [self upload:rgba slot:slot width:width height:height worldColor:YES] ? charge : 0;
 }
 - (NSUInteger)residentTexturePayloadBytes{return _residentBytes+self.residentLayerBytes+_world.environmentCubeBytes;}
 - (NSUInteger)residentLayerBytes{return egret_layers2d_resident_bytes(_layerCache);}

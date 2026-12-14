@@ -2,6 +2,10 @@
 // A portable page owns one immutable source. Only complete world-only ETC2 chains can be reduced.
 import {capturedEtc2Layout, capturedEtc2Packet, etc2Layout} from './world-etc2-packet.mjs';
 
+// Only immutable registry snapshots of exclusive material base colors may
+// try the host's optional offline cache. Preserve the portable page shape.
+export const materialColorPages = new WeakSet();
+
 const MiB = 1024 * 1024;
 const pressure = 32 * MiB, release = 24 * MiB, peak = 64 * MiB, upload = 8 * MiB;
 
@@ -51,9 +55,9 @@ export function createTextureResidency(bridge, platform) {
       pressured = changed = false;
     },
     // Record only an accepted publication, preserving an unchanged page's level across atlas snapshots.
-    publish(page) {
+    publish(page, materialCharge) {
       remove(page.slot);
-      const bytes = charge(page, apple);
+      const bytes = materialCharge ?? charge(page, apple);
       full += bytes;
       resident += bytes;
       const chain = capturedEtc2Layout(page);

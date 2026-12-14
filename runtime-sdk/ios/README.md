@@ -4,6 +4,14 @@
 
 This host runs bundled Egret 7 games with JavaScriptCore, Rust and Metal. It accepts standalone 2D and indexed World3D with skeletal animation, streamed geometry and a 2D HUD. Both use the same stage, input routes, local resources and application lifecycle. The default 320 × 192 fixture animates 40 cards using one atlas. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) shows two textured fighters in one scene.
 
+Wing projects using native world pages can automatically prepare a [bounded ASTC cache for GLB base colors](../../knowledge-base/en/docs/rsdk-ios-astc.md). Matching textures upload directly to Metal. The cache can add up to 10 MiB to the app.
+
+## iOS media preparation
+
+The iOS packager stores identical physical files once. Each asset retains its logical path. For a canonical 16-bit PCM WAV with one or two channels, the Mac tries lossless ALAC in CAF and adopts it only after a smaller result and an exact PCM round trip. The native reader reconstructs the original WAV header and samples for arbitrary byte ranges. Other inputs keep their original format. Whole tracks of at least ten seconds stream from disk. Short sounds and eligible cue banks use the bounded PCM cache.
+
+The optional `nativeModels` list in `project.json` identifies GLB assets intended for the model loader. Wing supplies eligible 3D slots on iOS and leaves models with prepared LOD levels unchanged. The Shanhai exporter identifies its models automatically. Keep any file that requires byte-for-byte access out of this list. The build keeps a smaller representation only for supported layouts up to 8 MiB. It may narrow indices, quantize unit-range UVs and normalized skin weights to 16 bits, share duplicate data and remove redundant constant translation or scale keys. Position, normal and joint arrays remain unchanged. UVs and weights may differ slightly. Unsupported extensions, including precompressed meshes, retain the original bytes.
+
 ## Metal startup
 
 The normal build compiles the bundled Quad, World, water and thin transmission libraries for the selected iOS SDK when Xcode's Metal compiler is installed. The simulator and device outputs are separate. The packager checks the exact library names and SHA-256 values in the product, archive and exported app. An unavailable compiler leaves the source route enabled. A failed compilation or a damaged library fails explicitly.
@@ -265,7 +273,7 @@ The hosted macOS 15 ARM64 gate explicitly pairs Xcode 26.2 with iOS SDK and Simu
 
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/ios/images.test.mjs runtime-sdk/ios/project-2d.test.mjs
-xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal -framework AVFoundation \
   runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$OUT/check-bridge"
 "$OUT/check-bridge" "$OUT/scene"
 node runtime-sdk/ios/check-metal-project.mjs

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Prepare iOS material textures for direct Metal upload",
+    "body": "iOS builds can prepare a bounded ASTC cache for opaque GLB base colors. Metal uploads matching mip chains directly and falls back to ordinary pixels if needed. Games keep their existing APIs, text and HUD rendering."
+  },
+  "zh": {
+    "title": "iOS 打包时预制材质纹理，供 Metal 直接上传",
+    "body": "iOS 打包时可为 GLB 中的不透明基色贴图生成有容量上限的 ASTC 缓存。Metal 直接上传匹配的多级纹理，必要时回退到原始像素。游戏 API、文字和 HUD 渲染保持原样。"
+  }
+}

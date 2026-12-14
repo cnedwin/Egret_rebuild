@@ -251,7 +251,8 @@ export async function openWingGame(host, project, options = {}) {
     width, height, clearColor:background, blendSpace:'linear', requires,
     create(services) {
       compact = wingVectors(services);
-      if (mode === '3d') world = wingWorld(services,width,height,report,hooks,host.worldAdaptiveAnisotropy===true);
+      if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
+        host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
       return run(host,services,project,world);
     }
   }, host, {

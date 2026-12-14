@@ -8,7 +8,7 @@ import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 import {inspectEtc2Packet} from './world-etc2-packet.mjs';
-import {createTextureResidency} from './world-texture-residency.mjs';
+import {createTextureResidency,materialColorPages} from './world-texture-residency.mjs';
 // Wire identifiers only; 2D-only games must not load the World3D engine module.
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
@@ -51,7 +51,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
     if(page.compression!==undefined && (page.compression!=='etc2-rgba8'||!compressedEtc2Admitted||(!worldColor&&!worldData)))throw Error(`${platform} ETC2 world-only page is not enabled`);
     sources.add(page.source);
     slots.set(page.slot,page);
-    if(page.compression===undefined)bindings.set(page.source,page.slot);
+    if(page.compression===undefined && !materialColorPages.has(page))bindings.set(page.source,page.slot);
     // Only ordinary World3D pages have a guaranteed generated chain. Page dimensions,
     // not mutable properties on an opaque texture source, govern its minimum precision.
     if ((worldColor || worldData) && !page.compression && page.width>=512 && page.height>=512) {
@@ -124,6 +124,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services,
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
+    ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
       ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
       ...(maskAdmitted ? ['ui.alphaMask'] : []),
@@ -700,10 +701,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       textureResidency?.remove(slot);
     }
     for (const [page,data] of uploads) {
+      let materialCharge;
       if(page.compression==='etc2-rgba8') {if(!bridge.uploadEtc2(page.slot,data))return false;}
+      else if (platform==='iOS' && typeof bridge.uploadMaterial==='function' && materialColorPages.has(page)) {
+        materialCharge=bridge.uploadMaterial(page.slot,page.width,page.height,data);
+        if (!Number.isSafeInteger(materialCharge)||materialCharge<=0||materialCharge>64*1024*1024) return false;
+      }
       else if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
       resident.set(page.slot,page);
-      textureResidency?.publish(page);
+      textureResidency?.publish(page,materialCharge);
     }
     atlas = next;
     pagesDirty = false;

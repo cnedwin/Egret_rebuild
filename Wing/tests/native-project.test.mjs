@@ -44,6 +44,20 @@ function sample(t) {
   return { dir, put, options: { ...sources, projectDir: dir } };
 }
 
+test('only iOS 3D model slots are eligible for GLB preparation', async t => {
+  const { options, put } = sample(t);
+  put('wing.project.json', { id: 'mirror', title: 'Mirror', width: 320, height: 400, mode: '3d' });
+  put('assets/hero.glb', 'model');
+  put('assets/raw.glb', 'loose');
+  put('slots.json', { slots: [{ id: 'hero', kind: 'model3d', file: 'assets/hero.glb' }] });
+  for (const target of ['ios', 'android']) {
+    const { entries } = await nativeProject(options, target);
+    const manifest = JSON.parse(entries['project.json']);
+    assert.deepEqual(manifest.nativeModels, target === 'ios' ? ['assets/hero.glb'] : undefined);
+    assert.ok(manifest.assets.includes('assets/raw.glb'));
+  }
+});
+
 // Exercise the same checked-in sources used by the editor. No network, project
 // scripts, signed builds or generated source trees are required by this test.
 test('every official game compiles its original module graph and assets to a portable RSDK project', async () => {

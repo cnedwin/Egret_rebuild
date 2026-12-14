@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/app/PackedAudio.h",
+      "originRole": "Bounded, lossless range reads of packaged Apple Lossless clips. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/packed-audio.mjs",
+      "originRole": "Verified PCM-preserving audio conversion during iOS builds. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/packed-audio.test.mjs",
+      "originRole": "Lossless packaging, supported format and native readback controls. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/prepare-media.mjs",
+      "originRole": "iOS staging, logical resource identity and content deduplication. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/prepare-model.mjs",
+      "originRole": "Conservative GLB preparation for declared native model assets. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/prepare-model.test.mjs",
+      "originRole": "Geometry, animation, model staging and fallback regressions. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-packed-audio.m",
+      "originRole": "Native Apple Lossless and PCM interval readback controls. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
