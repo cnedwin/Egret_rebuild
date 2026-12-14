@@ -15,7 +15,7 @@
 | 弹反窗口 | `heroIntent`（`src/swordplay.ts:133–140`）只在可起防的帧上、且是新的一次按下时记下 `parryPressedFrame`。`strikeHero`（`swordplay.ts:207–249`）按无敌、完美弹反、格挡、实伤的顺序判定一次近身命中或飞弹：正面来的可挡招，若格挡按下距今不足 `parryWindow`（8）帧，就交给 `openRiposte` |
 | 规则效果 | `openRiposte`（`src/posture.ts:43–53`）累计 `perfectParries`，把 `riposteDamage`（4，习回芦再加 6）存为 `riposteBonusDamage`，有效到 `riposteUntil`（`riposteWindow` 32，习折响再加 12），结算敛釉的体力返还，把守关者设为 `parried` 并加 `parryPosture`（32），可能因此破势。`recoverPosture`（`posture.ts:56–72`）让守关者停住 `parryStun` 帧。窗口内第一次轻击取走这份加伤（`takeRiposte`；`swordplay.ts:27–49` 的 `drawSword`）；`collectQi`（`src/qi.ts:13–35`）加 `parryQi`（20，习开腔再加 9） |
 | 时间几乎停住 | `src/scenes/arena.ts:110–115` 收到 `parry` 事件时把 `g.timeScale` 设为滑杆 `parryTimeScale`（0.06），并按真实时间保持 `parryHoldSeconds`（0.22 秒，`:92–95`），所以规则仍在推进，约 0.28 秒一步。刀光拖尾和水面按同样的速率推进（`src/world.ts`），剑客保持 `bind` 姿势（`world.ts`） |
-| 火花 | `riposteIce`（`src/riposteIce.ts`）：`start`（`:71–85`）在 `bladeContact`（`world.ts`）从两副骨架的刃段之间找出的接触点上放置 24 颗加色铜星的 `ParticleEmitter3D`（`:53–56`）、十一芒铜星（`:57–64`）和一盏暖光灯（`:65`）；留弧期间火花以 0.4 倍速运动（`:112`） |
+| 火花 | `riposteIce`（`src/riposteIce.ts`）：`start`（`:71–85`）在 `bladeContact`（`world.ts`）从两副骨架的刃段之间找出的接触点上放置 24 颗加色铜星的 `ParticleEmitter3D`（`:52–55`）、十一芒铜星（`:56–63`）和一盏暖光灯（`:64`）；留弧期间火花以 0.4 倍速运动（`:111`） |
 | 弧线与裂纹 | `world.ts` 从 `src/rig.ts` 中左小腿下的 `plantedSole` 锚点起笔。`riposteIce.ts` 在 `parryHoldSeconds` 内画完剑弧。三条裂纹各有暗缝、蓝色断面和浅色冰唇，0.5 秒内张开，到 `fractureTime`（1.65 秒）时淡出。墨迹不进入倒影。 |
 | 声音与事件 | `combatSound`（`src/audio.ts:46–63`）播放 `parry`；`arena.ts:130–133` 另加 `fracture`，并发出带守关者架势的 `hit` 事件 |
 | 半血门槛 | `strikeKeeper`（`swordplay.ts:168–201`）从不把守关者打到 `round(maxBossHp × hpFraction)` 以下（`bossPhases` 中第一阶段 `hpFraction` 为 0.5，第二阶段为 0），第一阶段的处决也恰好斩到这里（`src/execution.ts:45–60`）。随后 `touchMidpoint`（`src/phase.ts:62–96`）设 `bossPhase` 为 2、`bossStage` 为 `submerged`，清空架势、飞弹、回剑、剑路和格挡，把 `resumePoint` 设为 `submerged/<首领>`，并发出 `phaseBreak` |
@@ -428,6 +428,6 @@
 
 《冰下还声》是 Egret Wing 的第一方游戏，始于 `wing.project.json` 中的 `brief`，以 Egret Engine 7.0.6 和 `action3d` 模板为基础。2026 年 12 月 7 至 8 日，OpenAI Codex CLI（工具名记录在 `synthesizedBy`）与 `gpt-6.2-astra` 协助完成 `plan.json` 中最初的八个里程碑，涵盖设计、代码、测试、商店页和美术。Claude Code（Anthropic）复核并完善模板，处理图片，撰写初版导读与设计文档英文版。
 
-早期版本在 `traveller-skin`、`keeper-skin`、`bell-hall` 和 `bell-frame` 四个槽中使用 Tripo P1 模型，绑定、斗笠结构与动作在本地制作。当前版本不再随附或选用这四个 GLB。现有第一方 TypeScript 模型、动画与湖岸场景由 Astra 6.3 Ultra 协助制作，使用 Wing 建模工具第 4 版，以项目原有的 `assets/style.jpg`、头像和七张角色设定图为参考。
+早期版本在 `traveller-skin`、`keeper-skin`、`bell-hall` 和 `bell-frame` 四个槽中使用 [Tripo P1 模型](https://github.com/cnedwin/Egret_rebuild/blob/4d067147bcb2a400b3bf28b5f3db7e0d18922bc1/contributions/egret-wing.json#L681-L891)，绑定、斗笠结构与动作在本地制作。当时的生成使用了 Tripo 积分，分发依据见[服务条款第 5.2 节](https://www.tripo3d.ai/terms)。当前版本不再随附或选用这四个 GLB。现有第一方 TypeScript 模型、动画与湖岸场景由 Astra 6.3 Ultra 协助制作，使用 Wing 建模工具第 4 版，以项目原有的 `assets/style.jpg`、头像和七张角色设定图为参考。
 
 第一方作品随 Egret Wing 按 Apache-2.0 许可发布。`assets/` 中随附六段 WAV 格式的器物还声。即时音效由引擎合成。五段本地 MP3 循环改编自贝多芬的公版《钢琴奏鸣曲》Op. 27 No. 2，未使用第三方录音。
