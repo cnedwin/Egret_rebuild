@@ -199,6 +199,13 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   entries[effects.path] = effects.bytes;
   const assetNames = [...new Set([...Object.values(assets), ...bootFiles, effects.path])].sort();
   const required = wingCapabilities(mode);
+  // Prepared levels are authenticated against the original vertex streams.
+  // Keep those bytes, and any loose binary assets outside the model slots.
+  const pinned = new Set((boot.modelLevels ?? []).map(([id]) => boot.slots[id]));
+  const nativeModels =
+    target === 'ios' && mode === '3d'
+      ? [...new Set(Object.values(boot.slots).filter(file => /\.glb$/i.test(file) && !pinned.has(file)))].sort()
+      : [];
   const code = await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true });
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   entries['project.json'] = json({
@@ -212,6 +219,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     ...(requiredV8Features.length && { requiredV8Features }),
     pages: [],
     assets: assetNames,
+    ...(nativeModels.length && { nativeModels }),
     nativeCapabilities: { required }
   });
   entries['game.mjs'] = launchModule(

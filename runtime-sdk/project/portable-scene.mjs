@@ -8,7 +8,7 @@ import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 import {inspectEtc2Packet} from './world-etc2-packet.mjs';
-import {createTextureResidency} from './world-texture-residency.mjs';
+import {createTextureResidency,materialColorPages} from './world-texture-residency.mjs';
 // Wire identifiers only; 2D-only games must not load the World3D engine module.
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
@@ -700,10 +700,15 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       textureResidency?.remove(slot);
     }
     for (const [page,data] of uploads) {
+      let materialCharge;
       if(page.compression==='etc2-rgba8') {if(!bridge.uploadEtc2(page.slot,data))return false;}
+      else if (platform==='iOS' && typeof bridge.uploadMaterial==='function' && materialColorPages.has(page)) {
+        materialCharge=bridge.uploadMaterial(page.slot,page.width,page.height,data);
+        if (!Number.isSafeInteger(materialCharge)||materialCharge<=0||materialCharge>64*1024*1024) return false;
+      }
       else if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
       resident.set(page.slot,page);
-      textureResidency?.publish(page);
+      textureResidency?.publish(page,materialCharge);
     }
     atlas = next;
     pagesDirty = false;

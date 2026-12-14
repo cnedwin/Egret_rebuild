@@ -163,6 +163,7 @@ async function stage(files, output) {
   }
   assets.sort();
   const project={name:'山海·夺天',width:1100,height:630,orientation:'landscape',entry:'main.mjs',script:'main.mjs',
+    nativeModels:assets.filter(name=>name.endsWith('.glb')),
     portableEntry:'game.mjs',pages:[],assets,nativeMetal,nativeCapabilities:{required:wingCapabilities('3d')}};
   put('project.json',JSON.stringify(project,null,2));
   put('main.mjs',`import { installAndroidPortableProject } from '@egret/android-player-portable';

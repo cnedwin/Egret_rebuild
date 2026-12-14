@@ -6,7 +6,9 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {workspaceModules} from '../../tools/pack-single-file.mjs';
-import {readProject, stageAssets, writeReferenceAssets} from './packaged-assets.mjs';
+import {stageIosAssets} from './prepare-media.mjs';
+import {readProject, writeReferenceAssets} from './packaged-assets.mjs';
+import {prepareAstc} from './prepare-astc.mjs';
 import {readNetworkProfile} from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
 const {values} = parseArgs({options: {esbuild:{type:'string'}, out:{type:'string'}, entry:{type:'string'}, project:{type:'string'}, 'app-icon':{type:'string'}, network:{type:'string'}, 'observe-project':{type:'boolean'}, 'capability-report':{type:'boolean'}, sourcemap:{type:'boolean', default:false}}});
@@ -16,7 +18,7 @@ if (!values.esbuild || !values.out) throw Error('Supply --esbuild <module-direct
 const network = values.network ? await readNetworkProfile(values.network) : undefined;
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = path.resolve(values.out);
-const project=values.project ? await readProject(path.resolve(values.project)) : undefined;
+const project=values.project ? await readProject(path.resolve(values.project),true) : undefined;
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root,'runtime-sdk/ios/fixture-game.mjs'));
 try { await lstat(target); throw Error('Prepared bundle destination already exists'); }
 catch(error) { if(error.code!=='ENOENT') throw error; }
@@ -92,7 +94,11 @@ try {
   const bootstrap = await readFile(path.join(root,'runtime-sdk/android/player/v8/project-bootstrap.js'),'utf8');
   await writeFile(path.join(stage,'bootstrap.js'),bootstrap);
   if (!values.entry && !project) await writeReferenceAssets(stage);
-  else await stageAssets(stage,project?.assets);
+  else await stageIosAssets(stage,project?.assets);
+  const usesNativePages = Object.values(result.metafile.outputs).some(output =>
+    Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
+      path.resolve(file)===path.join(root,'runtime-sdk/project/native-world-pages.mjs')));
+  if (project && usesNativePages) await prepareAstc(stage);
   // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
   if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');
   if (project?.nativeMetal !== undefined) {

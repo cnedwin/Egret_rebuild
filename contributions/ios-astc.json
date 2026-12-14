@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/prepare-astc.mjs",
+      "originRole": "Bounded staged GLB base-color discovery, quality checks and iOS cache packaging. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/encode-astc.m",
+      "originRole": "Build-only macOS helper using the public AppleTextureEncoder SDK for ASTC encoding and decoded error measurement. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/AstcPages.h",
+      "originRole": "iOS app-bundle lookup and byte-exact validation of material mip payloads. Independently prepared with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/astc-metal-fixtures.mjs",
+      "originRole": "Original synthetic GLB, sRGB checkerboard and corruption fixtures for Metal. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/astc.test.mjs",
+      "originRole": "Controlled iOS material role, pixel ownership and optional build cache tests. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/rsdk-ios-astc.md",
+      "originRole": "English iOS material texture packaging and verification guide. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/rsdk-ios-astc.md",
+      "originRole": "Chinese iOS material texture packaging and verification guide. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/rsdk-ios-astc.md",
+      "zh": "knowledge-base/Cns/docs/rsdk-ios-astc.md"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Reduce iOS media storage while preserving asset contracts",
+    "body": "The iOS packager deduplicates identical files, compacts eligible model slots and verifies lossless audio conversion. Original WAV reads, shared cues and prepared model levels remain available."
+  },
+  "zh": {
+    "title": "减少 iOS 媒体资源占用",
+    "body": "iOS 打包器对相同文件去重，压缩符合条件的模型槽资源，并验证音频无损转换。保留原始 WAV 字节读取、共用音效片段和已生成的模型细节层级。"
+  }
+}

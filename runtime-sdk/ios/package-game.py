@@ -168,6 +168,11 @@ def verify_content(app, scene, rust_notice_sha, metal=None):
     if (scene / "spine-core-4.3.13.LICENSE").is_file():
         resources.append("spine-core-4.3.13.LICENSE")
     resources.extend(file.name for file in scene.glob("asset-*.data"))
+    # An outdated Xcode folder must never silently reuse another game's cache.
+    astc = {file.name for file in scene.glob("astc-*")}
+    if astc != {file.name for file in app.glob("astc-*")}:
+        raise ValueError("The game contains an unexpected or missing ASTC resource.")
+    resources.extend(sorted(astc))
     for name in resources:
         if digest(scene / name) != digest(app / name):
             raise ValueError(f"The signed copy of {name} differs from the prepared game.")

@@ -4,6 +4,8 @@
 
 This host runs bundled Egret 7 games with JavaScriptCore, Rust and Metal. It accepts standalone 2D and indexed World3D with skeletal animation, streamed geometry and a 2D HUD. Both use the same stage, input routes, local resources and application lifecycle. The default 320 × 192 fixture animates 40 cards using one atlas. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) shows two textured fighters in one scene.
 
+Projects using native world pages can automatically prepare a [bounded ASTC cache for GLB base colors](../../knowledge-base/en/docs/rsdk-ios-astc.md). Matching textures upload directly to Metal. The cache can add up to 10 MiB to the app.
+
 ## Metal startup
 
 The normal build compiles the bundled Quad, World, water and thin transmission libraries for the selected iOS SDK when Xcode's Metal compiler is installed. The simulator and device outputs are separate. The packager checks the exact library names and SHA-256 values in the product, archive and exported app. An unavailable compiler leaves the source route enabled. A failed compilation or a damaged library fails explicitly.

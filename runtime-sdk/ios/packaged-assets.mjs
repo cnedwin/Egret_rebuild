@@ -6,19 +6,25 @@ import path from 'node:path';
 import {inputFile, relativeName} from '../project/input-files.mjs';
 import {readNativeCapabilityRequirements,readNativeFrameRate} from '../project/game-capabilities.mjs';
 
-export async function readProject(project) {
+export async function readProject(project, ios = false) {
   const desc=JSON.parse(await readFile(await inputFile(project,'project.json'),'utf8'));
   const entryName=relativeName(desc.portableEntry??desc.script??'main.mjs');
   const entry=await inputFile(project,entryName);
   if (!Array.isArray(desc.assets??[])) throw Error('Expected a project assets array');
   const names=new Set(['project.json',entryName.toLowerCase()]);
+  const models=ios ? desc.nativeModels ?? [] : [];
+  if (!Array.isArray(models) || models.length>(desc.assets?.length ?? 0) ||
+      models.some(name=>typeof name!=='string' || !/\.glb$/i.test(name))) throw Error('Invalid nativeModels list');
+  const selected=new Set(models);
+  if (selected.size!==models.length) throw Error('Duplicate native model');
   const assets=[];
   for (const name of desc.assets??[]) {
     relativeName(name);
     if (name.length>1024 || names.has(name.toLowerCase())) throw Error('Conflicting or oversized project asset name: '+name);
     names.add(name.toLowerCase());
-    assets.push({name,source:await inputFile(project,name)});
+    assets.push({name,source:await inputFile(project,name),...(selected.delete(name)&&{model:true})});
   }
+  if (selected.size) throw Error('Unlisted native model');
   const orientation=desc.orientation;
   if (orientation !== undefined && orientation !== 'landscape' && orientation !== 'portrait') {
     throw Error('Project orientation must be landscape or portrait');

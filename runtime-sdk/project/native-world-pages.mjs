@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {Mesh3D,Texture3D,isTexturePixels3D} from '@egret/engine/world3d';
 import {validateIblCube} from './world3d-ibl.mjs';
+import {materialColorPages} from './world-texture-residency.mjs';
 
 const COLOR = ['map','emissiveMap'];
 const DATA = ['normalMap','metallicRoughnessMap','occlusionMap'];
@@ -29,13 +30,13 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
     if(!scene||typeof scene.traverse!=='function')throw TypeError('Expected a native World3D scene');
     const used=new Map();
     let total=0;
-    function add(texture,role) {
+    function add(texture,role,base=false) {
       if(texture===undefined)return;
       if(!(texture instanceof Texture3D)||texture.isDisposed||texture.colorSpace!==role)
         throw TypeError('Native world texture must be live with its declared color space');
-      addSource(texture.source,texture,role);
+      addSource(texture.source,texture,role,base);
     }
-    function addSource(source,owner,role){
+    function addSource(source,owner,role,base=false){
       if(!isTexturePixels3D(source)||!Number.isInteger(source.width)||!Number.isInteger(source.height)||
           source.width<1||source.height<1||source.width>4096||source.height>4096||
           source.data.byteLength!==source.width*source.height*4||source.data.byteLength>16*1024*1024)
@@ -46,9 +47,10 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
         if(total>maxBytes)throw RangeError('Native world page byte budget reached');
         if(used.size>=lastSlot-firstSlot+1)throw RangeError('Native world page slot budget reached');
         used.set(source,item={source,width:source.width,height:source.height,pixels:source.data,
-          worldColor:false,worldData:false,versions:new Map()});
+          worldColor:false,worldData:false,materialColor:true,versions:new Map()});
       }
       item.versions.set(owner,owner.version);
+      if(!base)item.materialColor=false;
       if(role==='srgb')item.worldColor=true;else item.worldData=true;
     }
     if(scene.environment!==undefined){
@@ -60,7 +62,7 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
       if(!(node instanceof Mesh3D))return;
       for(const material of Array.isArray(node.material)?node.material:[node.material]) {
         if(material?.isDisposed)throw Error('A disposed native material remains bound to a mesh');
-        for(const slot of COLOR)add(material?.[slot],'srgb');
+        for(const slot of COLOR)add(material?.[slot],'srgb',slot==='map'&&material?.alphaMode==='opaque');
         for(const slot of DATA)add(material?.[slot],'linear');
         // Reflection targets and unsupported material samplers retain their
         // independent render contracts; IBL above owns only the authored cube faces.
@@ -84,7 +86,8 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
       check();
       const old=entries.get(source);
       const slot=old?.page.slot??allocate();
-      const viewsChanged=!old||old.page.worldColor!==item.worldColor||old.page.worldData!==item.worldData;
+      const viewsChanged=!old||old.page.worldColor!==item.worldColor||old.page.worldData!==item.worldData||
+        materialColorPages.has(old.page)!==item.materialColor;
       const contentChanged=!old||old.page.width!==item.width||old.page.height!==item.height||
         [...item.versions].some(([texture,version])=>!old.versions.has(texture)||old.versions.get(texture)!==version);
       const pixelChanged=contentChanged&&(!old||old.pixels.byteLength!==item.pixels.byteLength||
@@ -97,6 +100,7 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
         // immutable even when a caller writes to its copy.
         pixels(){check();return pixels.slice();}
       }):old.page;
+      if(item.materialColor && page!==old?.page)materialColorPages.add(page);
       next.set(source,{page,pixels,versions:item.versions});
     }
     check();

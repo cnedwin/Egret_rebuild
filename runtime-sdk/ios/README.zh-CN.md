@@ -4,6 +4,8 @@
 
 宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带骨骼动画、分批几何和 2D 界面的索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示两个带贴图角色在同一场景交战。
 
+使用原生世界纹理页的工程可自动为 [GLB 基色贴图生成有容量上限的 ASTC 缓存](../../knowledge-base/Cns/docs/rsdk-ios-astc.md)。命中的纹理直接上传到 Metal，应用最多增加 10 MiB。
+
 ## Metal 启动
 
 安装 Xcode 的 Metal 编译器后，常规构建按目标 SDK 预编译 Quad、World、水面和薄透射库。模拟器与真机分开生成。打包器核对构建产物、归档和导出应用中的库名与 SHA-256。缺少编译器时保留源码路径。编译失败或库损坏时明确报错。

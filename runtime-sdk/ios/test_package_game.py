@@ -167,6 +167,26 @@ else:
         installed.write_bytes(notice.read_bytes())
         module.verify_rust_notice(self.project, expected)
 
+    def test_astc_resources_follow_the_exact_prepared_game(self):
+        spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        app = self.root / "fixture.app"
+        app.mkdir()
+        (app / "rust-library.html").write_bytes(b"rust")
+        rust = module.digest(app / "rust-library.html")
+        for name in ("scene.js", "bootstrap.js", "assets.json", "Quad.metal.txt", "World.metal.txt",
+                     "LICENSE", "NOTICE", "robust-predicates.LICENSE", "astc-pages.json", "astc-128x128-test.data"):
+            for directory in (self.project, app):
+                (directory / name).write_bytes(b"fixture")
+        module.verify_content(app, self.project, rust)
+        (app / "astc-128x128-test.data").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            module.verify_content(app, self.project, rust)
+        (app / "astc-pages.json").unlink()
+        with self.assertRaisesRegex(ValueError, "ASTC"):
+            module.verify_content(app, self.project, rust)
+
     def test_each_checked_application_must_supply_its_own_signing_certificate(self):
         spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
         module = importlib.util.module_from_spec(spec)

@@ -108,7 +108,8 @@
     }
     return [_engine startAndReturnError:&error];
 }
-- (AVAudioPCMBuffer *)buffer:(NSString *)path {
+- (AVAudioPCMBuffer *)buffer:(NSString *)path first:(double)first count:(double)count
+                      stream:(AVAudioFile **)stream {
     AVAudioPCMBuffer *cached=[_buffers objectForKey:path];
     if (cached) return cached;
     NSUInteger size=0;
@@ -117,25 +118,20 @@
     NSError *error=nil;
     AVAudioFile *file=[[AVAudioFile alloc] initForReading:url commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
     AVAudioFormat *format=file.processingFormat;
-    if (!file || !format.channelCount || format.channelCount>2 || file.length<=0
-        || file.length>16*1024*1024/(sizeof(float)*format.channelCount)) return nil;
+    if (!file || !format.channelCount || format.channelCount>2 || file.length<=0 ||
+        file.length>(AVAudioFramePosition)3600*192000) return nil;
+    // Avoid decoding entire long soundtracks on the main thread. Short slices
+    // of a shared cue bank still benefit from a single cached PCM allocation.
+    const BOOL full=first==0 && (count==0 || count==file.length);
+    const NSUInteger frames=16*1024*1024/(sizeof(float)*format.channelCount);
+    if (file.length>(AVAudioFramePosition)frames || (full && file.length>=format.sampleRate*10)) {
+        *stream=file;
+        return nil;
+    }
     AVAudioPCMBuffer *pcm=[[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:(AVAudioFrameCount)file.length];
     if (!pcm || ![file readIntoBuffer:pcm error:&error] || !pcm.frameLength) return nil;
     [_buffers setObject:pcm forKey:path cost:pcm.frameLength*format.channelCount*sizeof(float)];
     return pcm;
-}
-- (AVAudioFile *)streamingFile:(NSString *)path {
-    NSUInteger size=0;
-    NSURL *url=[_assets URLForAsset:path bytes:&size];
-    if (!url || !size || size>16*1024*1024) return nil;
-    NSError *error=nil;
-    AVAudioFile *file=[[AVAudioFile alloc] initForReading:url commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
-    AVAudioFormat *format=file.processingFormat;
-    if (!file || !format.channelCount || format.channelCount>2 || file.length<=0) return nil;
-    AVAudioFramePosition maxCached=(AVAudioFramePosition)(16*1024*1024/(sizeof(float)*format.channelCount));
-    // Short clips belong to the cached PCM buffer path; stream longer soundtracks up to 1h @ 192 kHz.
-    if (file.length<=maxCached || file.length>(AVAudioFramePosition)3600*192000) return nil;
-    return file;
 }
 - (void)schedule:(EgretVoice *)voice key:(NSNumber *)key {
     __weak GameAudio *owner=self;
@@ -170,8 +166,8 @@
     if (_closed || _suspended || _interrupted || _voices.count>=24 || _next>=INT32_MAX || ![path isKindOfClass:NSString.class] ||
         !isfinite(first) || !isfinite(count) || first<0 || count<0 || first!=floor(first) || count!=floor(count) ||
         !isfinite(gain) || gain<0 || gain>1 || !isfinite(pan) || pan< -1 || pan>1) return 0;
-    AVAudioPCMBuffer *pcm=[self buffer:path];
     AVAudioFile *stream=nil;
+    AVAudioPCMBuffer *pcm=[self buffer:path first:first count:count stream:&stream];
     AVAudioFormat *format=nil;
     AVAudioFramePosition startFrame=0;
     AVAudioFrameCount length=0;
@@ -188,7 +184,6 @@
         }
         format=pcm.format;
     } else {
-        stream=[self streamingFile:path];
         if (!stream || first>=(double)stream.length || count>(double)stream.length-first) { _refused++; [self report]; return 0; }
         startFrame=(AVAudioFramePosition)first;
         length=count ? (AVAudioFrameCount)count : (AVAudioFrameCount)(stream.length-startFrame);
@@ -207,7 +202,7 @@
     if (_meter) {
         if (_plays[path] || _plays.count<48) _plays[path]=@([_plays[path] unsignedIntegerValue]+1);
         if (_recent.count==24) [_recent removeObjectAtIndex:0];
-        [_recent addObject:@{@"path":path,@"first":@((unsigned)first),@"count":@(length),@"loop":@(loop)}];
+        [_recent addObject:@{@"path":path,@"first":@((unsigned)first),@"count":@(length),@"loop":@(loop),@"streamed":@(stream!=nil)}];
     }
     return key.intValue;
 }
