@@ -15,7 +15,103 @@ public final class PlayerFramePacerTest {
         }
         check(Math.abs(frames-expected)<=1, screenHz+" / "+requested+" saw "+frames);
     }
+    private static void thermalRate(int requested, int displayHz, int status, int expected) {
+        PlayerFramePacer pacer = new PlayerFramePacer(requested);
+        pacer.displayRate(displayHz);
+        pacer.thermalStatus(status);
+        check(pacer.targetRate()==expected,"wrong thermal cap for "+requested+" at "+displayHz+" Hz, status "+status);
+        int pressure=status>=3?3:2;
+        check(pacer.worldFrameStatus()==pressure*256+Math.min(expected,displayHz),"bridge and admission disagree");
+        int frames=0;
+        for(int i=0;i<displayHz*5;i++){
+            if(pacer.admit(Math.round(i*1e9/displayHz)))frames++;
+        }
+        check(Math.abs(frames-Math.min(expected,displayHz)*5)<=1,"thermal cap must change actual admissions");
+        pacer.thermalStatus(0);
+        pacer.admit(5_000_000_000L);
+        pacer.admit(20_000_000_000L);
+        if(pressure==3)pacer.admit(35_000_000_000L);
+        check(pacer.targetRate()==requested,"release must restore the configured rate, including zero");
+        check(pacer.worldFrameStatus()==256+Math.min(requested,displayHz),"bridge must restore the original budget");
+    }
+    private static void thermalRecovery() {
+        final long second=1_000_000_000L;
+        PlayerFramePacer pacer=new PlayerFramePacer(120);
+        pacer.thermalStatus(5);
+        check(pacer.worldFrameStatus()==3*256+30,"severe heat takes effect before admission");
+        pacer.thermalStatus(0);
+        pacer.admit(0);
+        pacer.admit(15*second-1);
+        check(pacer.worldFrameStatus()==3*256+30,"need a full cool interval");
+        pacer.admit(15*second);
+        check(pacer.worldFrameStatus()==2*256+60,"recover just one tier at the exact boundary");
+        pacer.admit(30*second-1);
+        check(pacer.worldFrameStatus()==2*256+60,"no early full recovery");
+        pacer.admit(30*second);
+        check(pacer.worldFrameStatus()==256+120,"second cool interval restores full rate");
+
+        pacer.thermalStatus(2);
+        pacer.thermalStatus(0);
+        pacer.admit(31*second);
+        pacer.admit(45*second);
+        pacer.thermalStatus(1);
+        pacer.thermalStatus(0);
+        pacer.admit(46*second);
+        check(pacer.targetRate()==60,"brief reheating cancels pending recovery");
+        pacer.reset();
+        pacer.admit(90*second);
+        check(pacer.targetRate()==60,"time in background does not count");
+        pacer.admit(104*second);
+        pacer.admit(100*second);
+        pacer.admit(105*second);
+        check(pacer.targetRate()==60,"clock rollback restarts the interval");
+
+        pacer.thermalStatus(-1);
+        pacer.admit(200*second);
+        check(pacer.thermalStatus()==-1&&pacer.worldFrameStatus()==2*256+60,"unknown cannot clear measured heat");
+        pacer.thermalStatus(0);
+        pacer.admit(201*second);
+        pacer.thermalStatus(0);
+        for(int t=202;t<216;t++){
+            pacer.admit(t*second);
+            pacer.discard(); // e.g. a deferred layer frame, still in the foreground.
+        }
+        pacer.admit(216*second);
+        check(pacer.targetRate()==120,"repeated readings and deferred draws do not restart the timer");
+        pacer.thermalStatus(7);
+        check(pacer.worldFrameStatus()==120,"unknown future readings cannot fabricate heat");
+
+        pacer.thermalStatus(3);
+        pacer.thermalStatus(2);
+        pacer.admit(217*second);
+        pacer.admit(300*second);
+        pacer.admit(350*second);
+        check(pacer.worldFrameStatus()==2*256+60,"never recover above the observed limit");
+
+        PlayerFramePacer idle=new PlayerFramePacer(0,true);
+        idle.displayRates(PlayerFramePacer.RATE_120,120);
+        idle.thermalStatus(1);
+        idle.thermalStatus(0);
+        for(int i=0;i<24;i++){
+            check(idle.admit(i*20_000_000L),"idle sample");
+            idle.unchanged();
+        }
+        check(idle.thermalStatus()==0&&idle.effectiveThermalClass()==2,"distinguish cooling from observed status");
+        check(idle.admit(15*second),"cooling while idle");
+        idle.unchanged();
+        check(idle.worldFrameStatus()==256+60,"release pressure without waking an idle surface");
+        check(idle.admit(16*second),"wake after recovery");
+        idle.complete(1);
+        check(idle.worldFrameStatus()==256+120,"changed frame restores the cooled active target");
+    }
     public static void main(String[] args) {
+        thermalRecovery();
+        for(int hz:new int[]{60,90,120}){
+            for(int requested:new int[]{0,30,60,90,120}){
+                int warm=(requested==0?hz:requested)>60?60:30;
+                for(int status=1;status<=6;status++)thermalRate(requested,hz,status,status<=2?warm:30);
+            }
+        }
         for (int refresh : new int[]{60,90,120}) {
             for (int request : new int[]{0,30,60,90,120}) {
                 rate(refresh,request,(request==0?refresh:Math.min(refresh,request))*10);
@@ -59,13 +155,13 @@ public final class PlayerFramePacerTest {
         }
         check(adaptive.targetRate()==60,"fast draws cannot override measured moderate thermals");
         adaptive.thermalStatus(0);
-        check(adaptive.targetRate()==60,"confirmed thermal recovery has brief hysteresis");
-        for(int i=0;i<59;i++){
+        check(adaptive.targetRate()==60,"confirmed thermal recovery has hysteresis");
+        for(int i=0;i<900;i++){
             check(adaptive.admit(clock),"thermal recovery admission");
             adaptive.complete(2_000_000);
             clock+=16_666_667;
         }
-        check(adaptive.targetRate()==60,"do not release thermal cap on the first cool frame");
+        check(adaptive.targetRate()==60,"short recovery cannot release the cap");
         check(adaptive.admit(clock),"final thermal recovery admission");
         adaptive.complete(2_000_000);
         clock+=16_666_667;
@@ -85,16 +181,15 @@ public final class PlayerFramePacerTest {
         check(adaptive.targetRate()==60,"static idle mode is re-entered after sustained identical captures");
         adaptive.reset();
         check(adaptive.targetRate()==120,"a resumed surface begins active rather than inheriting idle hint");
-        adaptive.thermalStatus(2);
-        adaptive.thermalStatus(-1);
-        check(adaptive.targetRate()==120,"unknown thermal status is not fabricated moderate pressure");
-        PlayerFramePacer fixed=new PlayerFramePacer(90);
-        fixed.displayRates(PlayerFramePacer.RATE_60);
-        fixed.thermalStatus(5);
-        check(fixed.targetRate()==90,"explicit legacy cap must not be rewritten");
         PlayerFramePacer display=new PlayerFramePacer(0);
-        display.thermalStatus(5);check(display.targetRate()==0,"legacy display pacing remains unchanged");
+        display.thermalStatus(-1);
         check(display.worldFrameStatus()==0,"no frame intent, no fabricated thermal signal");
+        display.thermalStatus(1);
+        check(display.targetRate()==30,"warm legacy sessions without a display use a conservative limit");
+        display.displayRate(119.9f);
+        check(display.worldFrameStatus()==2*256+60,"legacy sessions follow active refresh under heat");
+        display.displayRate(59.94f);
+        check(display.worldFrameStatus()==2*256+30,"slower legacy displays get the lower limit");
         for(int target:new int[]{30,60,90,120}){
             PlayerFramePacer capped=new PlayerFramePacer(target);
             capped.displayRate(120);
@@ -103,6 +198,7 @@ public final class PlayerFramePacerTest {
             check(capped.worldFrameStatus()==Math.min(60,target),"slow display limits quality budget");
             check(capped.targetRate()==target,"quality observation must not rewrite the pacer");
         }
+        adaptive.thermalStatus(-1);
         adaptive.displayRates(PlayerFramePacer.RATE_120,60);
         check(adaptive.worldFrameStatus()==60,"active refresh limits the reported intent");
         adaptive.displayRates(PlayerFramePacer.RATE_120,119.98f);
@@ -110,11 +206,16 @@ public final class PlayerFramePacerTest {
         adaptive.thermalStatus(2);
         check(adaptive.worldFrameStatus()==2*256+60,"moderate heat caps the active request");
         adaptive.thermalStatus(5);
-        check(adaptive.worldFrameStatus()==3*256+60,"emergency heat uses the highest pressure class");
+        check(adaptive.worldFrameStatus()==3*256+30,"emergency heat uses the highest pressure class");
         adaptive.thermalStatus(1);
-        check(adaptive.worldFrameStatus()==256+60,"cool reading precedes the pacer's recovery");
-        adaptive.thermalStatus(-1);
-        check(adaptive.worldFrameStatus()==120,"unavailable readings release the heat flag");
+        check(adaptive.worldFrameStatus()==3*256+30,"quality protection persists with the cadence limit");
+        adaptive.displayRates(PlayerFramePacer.RATE_60,60);
+        adaptive.reset();
+        check(adaptive.targetRate()==30,"mode changes and surface reset cannot clear thermal pressure");
+        adaptive.displayRates(PlayerFramePacer.RATE_120,120);
+        check(adaptive.admit(clock),"first severe frame");
+        adaptive.complete(1);
+        check(adaptive.targetRate()==30,"active draws cannot lift the cap");
         check(PlayerFramePacer.thermalClass(7)==0,"unknown future statuses are not interpreted");
         System.out.println("Native display deadline, frame cap and thermal bridge passed.");
     }

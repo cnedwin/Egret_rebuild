@@ -61,6 +61,8 @@ jobs:
           test "$(xcrun --sdk iphoneos --show-sdk-version)" = '26.2'
           test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = '26.2'
           python3 -B -m unittest discover -s runtime-sdk/ios -p test_verify_simulator.py
+          xcrun clang -std=c11 -Wall -Wextra -Werror runtime-sdk/ios/test-thermal-pacing.c -o "$RUNNER_TEMP/thermal-pacing"
+          "$RUNNER_TEMP/thermal-pacing"
       - name: Prepare the existing Egret scene
         run: |
           npm install --global pnpm@11.25.0 --ignore-scripts

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Automatic thermal pacing on Android and iOS",
+    "body": "Native games respond to system thermal pressure without a new project setting. The player caps cadence immediately and relaxes one restriction level per 15 seconds of stable foreground cooling. World3D detail recovers gradually. Wing now adapts default bloom levels while respecting explicit game settings."
+  },
+  "zh": {
+    "title": "Android 与 iOS 原生游戏自动温控限帧",
+    "body": "系统报告热压力后，播放器立即限制帧率，无需新增工程配置。前台持续稳定降温每满 15 秒放宽一级限制，World3D 细节逐步恢复。Wing 默认泛光层数随画质调整，保留游戏显式设置。"
+  }
+}

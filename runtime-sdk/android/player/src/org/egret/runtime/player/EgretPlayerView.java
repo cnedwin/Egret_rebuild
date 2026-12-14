@@ -44,8 +44,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private PlayerFramePacer framePacer;
     // The script bridge may run off the UI thread. Publish one coherent value.
     private volatile int worldFrameStatus;
-    private long nextDisplaySampleNs;
-    private PlayerAdaptiveDisplay adaptiveDisplay;
+    private PlayerAdaptiveDisplay displayPolicy;
     private PlayerGraphics.Frame pendingPresentation,lastPresentation;
     private PlayerGraphics.SurfaceStamp pendingPresentationStamp,lastPresentationStamp;
     private long issuedFrameStartNs,retainedFrameSkips;
@@ -139,7 +138,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surface.setEGLContextFactory(graphics);
             surface.setPreserveEGLContextOnPause(false);
             surface.setContentDescription("Egret game");
-            if(mode==null&&project.adaptiveFrames)adaptiveDisplay=new PlayerAdaptiveDisplay(activity,surface,framePacer);
+            if(mode==null)displayPolicy=new PlayerAdaptiveDisplay(activity,surface,framePacer);
             controls = new PlayerInput(this, activity, surface, project);
             if (mode != null && project.dynamicViewport) throw new IllegalArgumentException("A fixed capture benchmark cannot use dynamicViewport");
             if (mode != null) benchmark = new ProjectBenchmark(mode, expectedDigest, activity.getFilesDir(), project.width, project.height);
@@ -270,8 +269,10 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         foreground = true;
         framePacer.reset();
-        nextDisplaySampleNs=0;
-        if(adaptiveDisplay!=null)adaptiveDisplay.start();
+        if(displayPolicy!=null){
+            displayPolicy.start();
+            worldFrameStatus=framePacer.worldFrameStatus();
+        }
         foregroundStartNs = SystemClock.elapsedRealtimeNanos();
         if (surfacePaused) {
             surface.onResume();
@@ -295,7 +296,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         audio.stop();
         elapsedNs += SystemClock.elapsedRealtimeNanos() - foregroundStartNs;
         foreground = false;
-        if(adaptiveDisplay!=null)adaptiveDisplay.stop();
+        if(displayPolicy!=null)displayPolicy.stop();
         cancelFrame();
         if (scripts != null) {
             if (scriptReady) scripts.invoke("EgretPlayerProject.pause()");
@@ -330,12 +331,11 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     boolean isPlaying() { return foreground && scriptReady && !ending; }
-    boolean adaptiveResourceSampling(){return adaptiveDisplay!=null;}
-    int worldFrameStatusV1(){
-        if(ending||benchmark!=null)return 0;
-        if(adaptiveDisplay!=null)return worldFrameStatus;
-        return worldFrameStatus|(PlayerFramePacer.thermalClass(PlayerAdaptiveDisplay.readThermalStatus(activity))<<8);
-    }
+    // Thermal pacing is automatic. Retention, resource sampling and
+    // surface refresh hints still require the adaptive project option.
+    private boolean adaptiveFrames(){return displayPolicy!=null&&framePacer.isAdaptive();}
+    boolean adaptiveResourceSampling(){return adaptiveFrames();}
+    int worldFrameStatusV1(){return ending||benchmark!=null?0:worldFrameStatus;}
 
     /** Queue trusted catalog preparation on the same GL owner as subsequent draws. */
     private Runnable prepareWorldPrograms(String json, ProjectHostServices.Reply reply){
@@ -483,7 +483,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if (ending || token != epoch || surfacePaused) return;
         // Even a same-context replacement may have discarded the prior window buffer.
         invalidatePresentation();
-        if(adaptiveDisplay!=null)adaptiveDisplay.surfaceReady();
+        if(displayPolicy!=null)displayPolicy.surfaceReady();
         if (contextAtLastReady != graphics.contexts) {
             framePacer.reset();
             // Invalidate an outstanding JS or native callback when a context is
@@ -517,13 +517,9 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         scheduled = false;
         if (!isPlaying() || !gpuReady || (layerSession&&layerReadyEpoch!=epoch) || busy || !viewportReady()) return;
         // Benchmark playback keeps its original deterministic cadence.
-        if(adaptiveDisplay!=null)adaptiveDisplay.update();
-        if (benchmark == null && !framePacer.admit(vsyncNs)) { schedule(); return; }
-        if(adaptiveDisplay!=null)worldFrameStatus=framePacer.worldFrameStatus();
-        else if(benchmark==null&&framePacer.targetRate()>0&&vsyncNs>=nextDisplaySampleNs){
-            nextDisplaySampleNs=vsyncNs+1_000_000_000L;
-            android.view.Display display=surface.getDisplay();
-            framePacer.displayRate(display==null?0:display.getRefreshRate());
+        if(displayPolicy!=null){
+            displayPolicy.update();
+            if(!framePacer.admit(vsyncNs)){schedule();return;}
             worldFrameStatus=framePacer.worldFrameStatus();
         }
         requestedViewport = usesDynamicViewport() ? viewport : null;
@@ -531,7 +527,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if (benchmark != null && benchmark.redrawTerminal(this)) return;
         double elapsedMs = benchmark != null ? benchmark.elapsedMs() :
             (elapsedNs + SystemClock.elapsedRealtimeNanos() - foregroundStartNs) / 1000000.0;
-        issuedFrameStartNs = adaptiveDisplay==null?0:SystemClock.elapsedRealtimeNanos();
+        issuedFrameStartNs = adaptiveFrames()?SystemClock.elapsedRealtimeNanos():0;
         timing.begin();
         long base = benchmark != null && benchmark.needsFullFrame() ? -1 : acknowledgedFrame;
         scripts.frame(epoch, elapsedMs, base, -1);
@@ -561,7 +557,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             try { benchmark.enqueued(frame); }
             catch (IOException error) { fail(error.getMessage()); return; }
         }
-        if(adaptiveDisplay!=null && !layerSession){
+        if(adaptiveFrames() && !layerSession){
             PlayerGraphics.SurfaceStamp stamp=graphics.surfaceStamp();
             if(canKeepPresentation(frame,stamp)){
                 // Capture and audio ticks already ran. Confirm the logical capture,
@@ -571,7 +567,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 frame.packet.retire();
                 retainedFrameSkips++;
                 requestedViewport=null;busy=false;
-                framePacer.unchanged();adaptiveDisplay.update();
+                framePacer.unchanged();displayPolicy.update();
                 schedule();return;
             }
             pendingPresentation=frame;pendingPresentationStamp=stamp;
@@ -652,7 +648,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         busy = false;
         requestedViewport = null;
         PlayerGraphics.Frame previous = lastPresentation;
-        if(adaptiveDisplay!=null){
+        if(adaptiveFrames()){
             PlayerGraphics.Frame rendered=pendingPresentation;
             if(rendered==submitted&&pendingPresentationStamp==drawnStamp&&drawnStamp==graphics.surfaceStamp()&&
                 !layerSession&&PlayerStaticFrame.opaqueView(rendered.packet.view())){
@@ -660,7 +656,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             }else {lastPresentation=null;lastPresentationStamp=null;}
             pendingPresentation=null;pendingPresentationStamp=null;
             if(issuedFrameStartNs!=0)framePacer.complete(SystemClock.elapsedRealtimeNanos()-issuedFrameStartNs);
-            adaptiveDisplay.update();
+            displayPolicy.update();
         }
         // GL finished its borrow before posting this acknowledgement. Only a
         // retained presentation can still compare these bytes on the UI thread.
@@ -713,7 +709,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         mainThread();
         if (ending) return;
         ending = true;
-        if(adaptiveDisplay!=null)adaptiveDisplay.stop();
+        if(displayPolicy!=null)displayPolicy.stop();
         invalidatePresentation();
         back.clear();
         hostServices.close();
@@ -813,8 +809,9 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 .put("effectiveFrameRate",framePacer==null?0:framePacer.targetRate())
                 .put("framePacerSwitches",framePacer==null?0:framePacer.switches())
                 .put("thermalStatus",framePacer==null?-1:framePacer.thermalStatus())
-                .put("surfaceFrameRateHint",adaptiveDisplay==null?-1:adaptiveDisplay.hint())
-                .put("surfaceFrameRateHintAccepted",adaptiveDisplay!=null&&adaptiveDisplay.hintAccepted())
+                .put("effectiveThermalClass",framePacer==null?0:framePacer.effectiveThermalClass())
+                .put("surfaceFrameRateHint",displayPolicy==null?-1:displayPolicy.hint())
+                .put("surfaceFrameRateHintAccepted",displayPolicy!=null&&displayPolicy.hintAccepted())
                 .put("retainedFrameSkips",retainedFrameSkips)
                 .put("viewportRevision", viewport == null ? 0 : viewport.revision)
                 .put("viewportPixelWidth",viewport==null?0:viewport.width).put("viewportPixelHeight",viewport==null?0:viewport.height)
