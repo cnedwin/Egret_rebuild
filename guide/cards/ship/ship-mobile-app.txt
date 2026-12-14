@@ -26,3 +26,5 @@ Plan for repeated launches, offline play and interrupted saves.
 - **The store.** Check current signing, privacy, rating and submission requirements with the destination store. Verify optional platform services separately.
 
 Before shipping: install a signed release build cold on representative real phones, play a long session, kill and reopen mid-level, and update over an old save. Separate local installation from actual store submission.
+
+Building from Wing? Check the installed mobile command first with the wing-mobile-runtime card. An offline web project and a native game have different entry requirements.

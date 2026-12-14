@@ -1,0 +1,18 @@
+---
+id: floating-stick-area
+title: Reserve the pause control inside a floating stick region
+applies: [play, web]
+triggers: ["game.touchStick","floating stick","dead zone","浮动摇杆","摇杆死区","摇杆抢暂停"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 371, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Reserve the pause control inside a floating stick region
+
+Set `game.touchStick({ floating: { area, deadZonePx: 8, exclude } })`. Define the area and exclusion predicate in game coordinates. Use CSS pixels for the dead zone. Recompute the pause rectangle after resizing. Read movement via `game.keys.axis()`.
+
+**Replay.** Start outside pause, drag off canvas and add another contact. Pause and resume before releasing. Confirm the old pointer cannot move the hero and a new press can.
+
+暂停区用舞台坐标，死区用页面像素。暂停后旧指不能接管。

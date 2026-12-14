@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/publish-github-browser.yml'
+      - 'llms.txt'
+      - 'guide/**'
+      - 'tools/egret-guide.mjs'
+      - 'tests/repository/guide*'
+      - 'tests/repository/llms.test.mjs'
       - 'tools/pack-browser-npm.mjs'
       - 'tools/browser-distribution/**'
       - 'tools/github-browser-distribution/**'
@@ -35,6 +40,11 @@ jobs:
       - run: npm install --global pnpm@11.25.0 --ignore-scripts
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
+      - name: Check the guide against the built public API and game requests
+        run: >-
+          node --test tests/repository/llms.test.mjs tests/repository/guide.test.mjs
+          tests/repository/guide-context.test.mjs tests/repository/guide-polish.test.mjs
+          tests/repository/api-reference.test.mjs
       - name: Pack and install the five packages, in both forms
         run: |
           node tools/pack-release.mjs --version "${TAG#v}" --out "$RUNNER_TEMP/release"
@@ -63,6 +73,10 @@ jobs:
           unzip -p "$release/egret-first-game.zip" package.json | jq -e --arg version "$version" --arg url "$engine" '.version == $version and .dependencies["@egret/engine"] == $url'
           commit=$(git rev-parse HEAD)
           test "$commit" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          unzip -p "$release/egret-browser.zip" llms.txt > "$RUNNER_TEMP/guide.txt"
+          for card in workflow/wing-mobile-runtime perf/automatic-quality perf/texture-residency world3d/offline-glb-lod; do
+            grep -Fq "https://github.com/cnedwin/Egret_rebuild/blob/$commit/guide/cards/$card.txt)" "$RUNNER_TEMP/guide.txt"
+          done
           node tools/record-release-assets.mjs "$release" "$browser/report.json" "$version" "$commit"
       - name: Rehearse all three browser packages from the release snapshot
         run: |

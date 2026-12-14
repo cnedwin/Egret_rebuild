@@ -5,3 +5,11 @@
 - [rsdk-portable](../cards/workflow/rsdk-portable.txt) · engine world3d · Prepare a portable game for a native RSDK host.
 - [wing-scene](../cards/workflow/wing-scene.txt) · engine web · Own callbacks and delayed assets for one Wing screen.
 - [douyin-export](../cards/workflow/douyin-export.txt) · web engine · Export a Wing game for the Douyin mini game host.
+- [wing-mobile-runtime](../cards/workflow/wing-mobile-runtime.txt) · engine web · Choose the mobile host before building a Wing game.
+- [wing-mobile-sync](../cards/workflow/wing-mobile-sync.txt) · engine web · Refresh an exported IDE project without overwriting signing work.
+- [wing-balance-tables](../cards/workflow/wing-balance-tables.txt) · engine web · Tune encounter numbers without changing saved identities.
+- [wing-gameplay-genes](../cards/workflow/wing-gameplay-genes.txt) · engine web · Test a gameplay gene through one changed decision.
+- [wing-engine-selection](../cards/workflow/wing-engine-selection.txt) · engine web · Resolve a game’s selected engine before suggesting calls.
+- [wing-model-review](../cards/workflow/wing-model-review.txt) · engine web · Inspect a model in its playable camera before adopting it.
+- [wing-template-copy](../cards/workflow/wing-template-copy.txt) · engine web · Preserve the original when editing a built-in game.
+- [wing-mobile-signing](../cards/workflow/wing-mobile-signing.txt) · engine web · Separate a signed phone build from store publication.

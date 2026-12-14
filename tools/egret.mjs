@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The engine's command for a coding agent: ask the guide, read a card or an area, and explain an error code.
 //
-//   node tools/egret.mjs guide <words | API name | ERROR_CODE | hint-id> [--budget <tokens>]
+//   node tools/egret.mjs guide <words | API name | ERROR_CODE | hint-id> [--project <game-directory>] [--budget <tokens>]
 //   node tools/egret.mjs card <id>
 //   node tools/egret.mjs list [<area> | all]
 //   node tools/egret.mjs explain <ERROR_CODE>

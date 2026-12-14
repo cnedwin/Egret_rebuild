@@ -1,0 +1,18 @@
+---
+id: market-keyed-rows
+title: Refresh a scrollable shop without losing the selected item
+applies: [play, web]
+triggers: ["view.replaceChildren","keyed rows","货架刷新","动态列表","滚动列表","背包刷新"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-views.md, line: 180, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Refresh a scrollable shop without losing the selected item
+
+Keep a named scroll panel and stable row names tied to item identifiers. Call `view.replaceChildren(panelName, rows)` for membership changes. Bind prices separately. Keep persistent actions outside the list and resolve purchases by item id.
+
+**Replay.** Scroll to a middle item, reorder stock and remove a row. Tab to the next visible control and buy once. Check the intended item, focus and scroll offset.
+
+用物品标识保留行身份，排序后核对选中项和扣款。

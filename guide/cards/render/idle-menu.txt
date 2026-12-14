@@ -1,0 +1,18 @@
+---
+id: idle-menu
+title: Stop redrawing an idle title without dropping its first action
+applies: [play, web]
+triggers: ["game.invalidate","renderMode on demand","idle title","按需渲染","标题画面不动","菜单不动","静止时停止绘制","静止标题","标题持续重绘"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 92, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Stop redrawing an idle title without dropping its first action
+
+For a static 2D menu use `renderMode: 'on-demand'` in play. Call `game.invalidate()` after external visible changes. Keep input and simulation separate from drawing. Retain continuous rendering for a moving world unless every change wakes it.
+
+**Replay.** Count submissions while idle. Resize, complete a late image and deliver a first key, pointer and pad action separately. Check that each change appears and each action fires once.
+
+分别统计更新和绘制。静止后第一次操作就要生效。

@@ -1,0 +1,18 @@
+---
+id: market-labels
+title: Keep dense menu labels aligned with their actions
+applies: [play, web]
+triggers: ["dense menu","missing labels","文字消失","按钮没字","文字缓存","密集标签"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/ui-views.md, line: 303, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Keep dense menu labels aligned with their actions
+
+Bind each label and accessible name to the same text. Hide the outgoing view before showing the next. The default 32 reusable slots differ from the limit on live and retired generations. Respect byte limits, inspect refusals and avoid manufacturing a new label per frame.
+
+**Replay.** Display 48 differently priced items. Flip pages, edit a price and close. Compare a screenshot with the semantic names, including the last action, and check resources after retirement.
+
+不能只看语义树。反复翻页后核对屏幕文字和末尾按钮。

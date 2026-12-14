@@ -276,6 +276,95 @@ export function caseGuide(title, guide = GUIDE) {
   ].join('\n');
 }
 
+// A source pin identifies evidence. Only installed manifests and local project choices
+// identify a game. Never import the project, resolve its dependencies or run its CLI.
+const stableVersion = value =>
+  typeof value === 'string' && /^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/.test(value) ? value : undefined;
+
+export function inspectProject(directory, resolvedEngine) {
+  const root = fs.realpathSync(directory);
+  if (!fs.statSync(root).isDirectory()) throw new TypeError('Expected a game directory');
+  const notes = [];
+  function read(file) {
+    try {
+      const target = fs.realpathSync(path.join(root, file));
+      const rel = path.relative(root, target);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) return;
+      const stat = fs.statSync(target);
+      if (stat.isFile() && stat.size <= 128 * 1024) return fs.readFileSync(target, 'utf8');
+    } catch {
+      // A missing optional input provides no version, never a fallback to the newest release.
+    }
+  }
+  function manifest(file) {
+    const raw = read(file);
+    if (raw === undefined) return;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      notes.push('invalid ' + file);
+    }
+  }
+  const choice = (manifest('wing.project.json') ?? manifest('.wing/studio/edit-engine.json'))?.engine;
+  const selected = stableVersion(choice);
+  if (choice !== undefined)
+    notes.push('Wing selection=' + (selected || (['builtin', 'default'].includes(choice) ? choice : 'unknown')));
+  const sources = new Set();
+  function record(name, version) {
+    const value = stableVersion(version);
+    if (value) {
+      notes.push(name + '=' + value);
+      sources.add(value);
+    }
+  }
+  const resolved = stableVersion(resolvedEngine);
+  if (resolved) record('Wing runtime', resolved);
+  record('engine.json', manifest('engine.json')?.version);
+  for (const dir of ['egret2d', 'egret3d']) {
+    const bundle = manifest(dir + '/package.json');
+    if (bundle?.name === '@egret/' + dir.slice(-2)) record(dir, bundle.version);
+  }
+  const copy = read('vendor/SOURCE.md')?.match(/Egret Engine community rebuild, commit .([a-f0-9]{40})., copied by/);
+  if (copy) notes.push('vendor commit=' + copy[1]);
+  const deps = manifest('package.json')?.dependencies;
+  const engines = ['@egret/engine', '@egret/2d', '@egret/3d', '@cnedwin/egret-browser'];
+  const tools = ['wing', 'rsdk', 'rsdk-build-tools', 'migrate', 'egs', 'egs-client'];
+  for (const name of [...engines, ...tools.flatMap(tool => ['@egret/' + tool, '@cnedwin/egret-' + tool])]) {
+    const installed = manifest('node_modules/' + name + '/package.json');
+    const version = installed?.name === name && stableVersion(installed.version);
+    if (version) {
+      if (engines.includes(name)) record(name, version);
+      else notes.push(name + '=' + version);
+    } else if (deps?.[name]) notes.push(name + ' declared only');
+  }
+  const cli =
+    read('node_modules/@egret/wing/server/mobile-cli.mjs') ??
+    read('node_modules/@cnedwin/egret-wing/server/mobile-cli.mjs') ??
+    read('Wing/server/mobile-cli.mjs') ??
+    read('server/mobile-cli.mjs');
+  if (cli)
+    notes.push(
+      'Wing mobile runtime selector=' +
+        (cli.includes('[--runtime native|h5]') ? 'listed' : 'unconfirmed. Do not assume native or use --runtime')
+    );
+  const conflict = sources.size > 1 || (selected && sources.size && !sources.has(selected));
+  if (conflict) notes.push('CONFLICT: verify the engine actually loaded');
+  const engine = !conflict && !copy && (resolved || choice === undefined || selected) ? [...sources][0] : undefined;
+  if (!engine) notes.push('engine unconfirmed');
+  return { engine, summary: notes.join(', ') };
+}
+
+/** Use the documented baseline as a reminder to inspect local APIs, never as a claimed introduction date. */
+export function projectNotice(card, project) {
+  if (!project) return '';
+  const baseline = stableVersion(card.meta?.baseline);
+  const warning =
+    baseline && project.engine !== baseline
+      ? ' Reference ' + baseline + ' differs or is unresolved. Check the selected build before using this feature.'
+      : '';
+  return 'Project: ' + project.summary + '.' + warning + '\n';
+}
+
 export function search(cards, query) {
   const id = normal(query);
   const direct = cards.find(c => c.id === id);
@@ -284,8 +373,6 @@ export function search(cards, query) {
   // Never redirect a Douyin build to WeChat or interpret an unknown migration code as engine advice.
   const migrate = query.match(/\bMIGRATE_[A-Z0-9_]+\b/gi) ?? [];
   if (migrate.some(code => !/^MIGRATE_(ENGINE_FEATURES|RES_UNSUPPORTED)$/i.test(code))) return [];
-  const checks = matchingChecks(cards, query);
-  if (checks.length) return checks;
   let host = query;
   if (/微信|\bwechat\b/i.test(query) && /抖音|字节小游戏|\bdouyin\b/i.test(query)) {
     const targets = [
@@ -296,17 +383,54 @@ export function search(cards, query) {
     if (targets.length !== 1) return [];
     host = targets[0][1];
   }
+  const checks = matchingChecks(cards, query);
+  if (checks.length && host === query) return checks;
+  // A complete API name outweighs unrelated English words in a mixed-language issue.
+  const members = text => (text.match(/[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+/gi) || []).map(normal);
+  const names = new Set(members(query));
+  const namedCards = () => cards.filter(c => !isPolish(c) && c.triggers.some(t => names.has(normal(String(t)))));
+  if (names.has(id) && /^(app|game|renderer|wing)\./.test(id)) {
+    const exact = namedCards();
+    if (exact.length) return rank(exact, query);
+    // A bare unknown member must not fall through to a common object name like “app”.
+    const documented = cards.filter(c => !isPolish(c) && members(c.body).includes(id));
+    return rank(documented, query);
+  }
+  // Recognize a workflow by the operation and its target, even in a sentence with no word boundaries.
+  // Keep explicit platform routing above generic terms such as “mobile” and “export”.
+  const wing = /\bwing\b/i.test(host);
+  const mobile = /android|ios\b|harmonyos|鸿蒙|苹果|安卓|\b(?:ipa|hap|apk|aab|h5|mobile)\b|原生打包|移动端打包/i.test(
+    host
+  );
+  let workflow;
+  if (wing && mobile) {
+    // Syncing a signed project keeps the signing setup. The requested operation wins over a side condition.
+    if (/\bsync\b|同步|更新导出/i.test(host)) workflow = 'wing-mobile-sync';
+    else if (/签名|证书|signing/i.test(host)) workflow = 'wing-mobile-signing';
+    else if (/打包|构建|导出|离线|原生|发布|\b(?:app(?!\.)|build|export|ipa|hap|apk|aab|runtime|package)\b/i.test(host))
+      workflow = 'wing-mobile-runtime';
+  }
   const product = [
     ['ship-wechat-minigame', /微信(?:小游戏)?|\bwechat\b/i],
     ['douyin-export', /抖音|字节小游戏|\bdouyin\b/i],
     ['migrate-web', /\begret[- ]migrate\b|\begret\s*5\b|白鹭\s*5|旧项目迁移|迁移报告|\bMIGRATE_/i],
     ['egs-session', /\begs\b|\begret game server\b|登录领票|房间(?:断线)?重连/i],
+    ...(workflow ? [[workflow, /./]] : []),
+    ['wing-engine-selection', /\bwing\b.*(?:引擎版本|升级引擎|选择引擎|engine (?:selection|version|upgrade))/i],
+    ['wing-balance-tables', /\bwing\b.*(?:修改表格|数值表|配表|balance (?:sheet|table))/i],
     ['rsdk-portable', /\brsdk\b|\begret runtime sdk\b|原生打包|原生宿主/i],
-    ['wing-scene', /\bwing\b.*(?:scene|scope|按钮|切场景)|场景作用域|界面切换重复/i]
-  ].find(([, pattern]) => pattern.test(host));
+    [
+      'wing-scene',
+      /wing\.scenes\.scope|场景作用域|界面切换重复|(?:重开|切场景|切换界面|返回|重启).*按钮.*(?:两次|多次|重复)|\bwing\b.*(?:scene|scope|切场景)/i
+    ]
+  ].find(([id, pattern]) => id && pattern.test(host));
   if (product) {
     const card = cards.find(c => c.id === product[0]);
-    return card ? [{ card, score: 1000, overlap: 0, exact: false }] : [];
+    return card ? [{ card, score: 1000, overlap: 0, exact: false, routed: true }] : [];
+  }
+  if (names.size) {
+    const exact = namedCards();
+    if (exact.length) return rank(exact, query);
   }
   return rank(
     cards.filter(card => !isPolish(card)),
@@ -371,7 +495,8 @@ function rank(cards, query) {
       const word = trigger.replace(/ /g, '');
       if (trigger === wanted || !HAN.test(trigger) || !joined.includes(word)) continue;
       const length = Math.min(1, [...word].length / 4);
-      overlap += (20 * length * Math.log(1 + cards.length / hanCards.get(trigger))) / rarest;
+      // A complete Chinese phrase is stronger evidence than the individual words in an English host name.
+      overlap += (36 * length * Math.log(1 + cards.length / hanCards.get(trigger))) / rarest;
     }
     for (const term of queryTerms) {
       const weight = idf.get(term);
@@ -389,10 +514,11 @@ function rank(cards, query) {
 const short = sha => (typeof sha === 'string' ? sha.slice(0, 9) : 'unknown');
 
 /** A card as it is printed: its title line, a stale warning if it has one, the body and where it was learnt. */
-export function render(card) {
+export function render(card, project) {
   const lines = [
     `=== ${card.id} · applies to ${card.applies.join(', ')} · checked against engine ${short(card.engine)}`
   ];
+  if (project) lines.push(projectNotice(card, project).trimEnd());
   if (card.stale) lines.push('STALE: ' + card.stale);
   lines.push('', card.body, '');
   const sources = card.evidence.map(item => {
@@ -412,7 +538,8 @@ export function answer(
   query,
   budget = DEFAULT_BUDGET,
   command = COMMAND,
-  footer = rest => `(${rest} more cards matched less well; ${command} --list shows the areas.)\n`
+  footer = rest => `(${rest} more cards matched less well; ${command} --list shows the areas.)\n`,
+  project
 ) {
   const found =
     cards.length && cards.every(c => c.id.startsWith('genre-')) ? searchGenre(cards, query) : search(cards, query);
@@ -430,11 +557,14 @@ export function answer(
   const chosen = [];
   let spent = 0;
   for (const result of found) {
-    if (chosen.length === MAX_CARDS) break;
+    if (chosen.length === MAX_CARDS || (budget <= CARD_BUDGET && chosen.length)) break;
     if (chosen.length > 0 && result.overlap < top * 0.4 && !result.exact) break;
-    const printed = render(result.card);
+    const printed = render(result.card, project);
     const cost = estimateTokens((chosen.length ? '\n' : '') + printed);
-    if (spent + cost > budget) continue;
+    if (spent + cost > budget) {
+      if (!chosen.length) break;
+      continue;
+    }
     chosen.push({ id: result.card.id, printed });
     spent += cost;
   }
@@ -490,6 +620,7 @@ export function run(args, cards, options = {}) {
     phase,
     genre,
     title,
+    directory,
     out;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -499,6 +630,9 @@ export function run(args, cards, options = {}) {
       if (arg === '--phase') phase = value;
       else if (arg === '--genre') genre = value;
       else title = value;
+    } else if (arg === '--project') {
+      if (directory || !args[i + 1] || args[i + 1].startsWith('--')) return { code: 2, text: usage(command) };
+      directory = args[++i];
     } else if (arg === '--area') {
       filter = args[++i];
       if (!filter || !listAreas(guide).includes(filter)) return { code: 2, text: 'Choose a guide area from --list.\n' };
@@ -517,6 +651,16 @@ export function run(args, cards, options = {}) {
     else if (arg === '--help' || arg === '-h') return { code: 0, text: usage(command) };
     else if (arg.startsWith('--')) return { code: 2, text: 'Unknown option ' + arg + '\n' + usage(command) };
     else words.push(arg);
+  }
+  let project;
+  if (directory) {
+    if (title || phase || genre || !['search', 'card'].includes(mode) || out !== undefined)
+      return { code: 2, text: usage(command) };
+    try {
+      project = inspectProject(directory);
+    } catch {
+      return { code: 2, text: 'Cannot inspect this project directory.\n' };
+    }
   }
   if (title || phase || genre) {
     if (mode !== 'search' || filter || out !== undefined) return { code: 2, text: usage(command) };
@@ -548,7 +692,9 @@ export function run(args, cards, options = {}) {
   }
   if (mode === 'card') {
     const found = cards.find(item => item.id === card);
-    return found ? { code: 0, text: render(found) } : { code: 1, text: `No card has the id "${card}".\n` };
+    if (found && estimateTokens(render(found, project)) > budget)
+      return { code: 1, text: 'No card fits the budget.\n' };
+    return found ? { code: 0, text: render(found, project) } : { code: 1, text: `No card has the id "${card}".\n` };
   }
   if (mode === 'full') {
     const text = fullText(cards, readIndex(guide), guide);
@@ -567,7 +713,7 @@ export function run(args, cards, options = {}) {
   }
   if (words.length === 0) return { code: 2, text: usage(command) };
   const selected = filter ? cards.filter(c => c.file.startsWith('cards/' + filter + '/')) : cards;
-  const result = answer(selected, words.join(' '), budget, command);
+  const result = answer(selected, words.join(' '), budget, command, undefined, project);
   return { code: result.ok ? 0 : 1, text: result.text };
 }
 

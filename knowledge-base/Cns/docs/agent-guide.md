@@ -74,6 +74,30 @@ export default async function (player) {
 - 使用 `heap: true` 时在同一文档内连续操作，使用不同的采样名称。每章稳定后，Chromium 先回收垃圾，再记录保留的 JavaScript 堆字节数。可选的 `heapBudget` 至少要求两次采样，`maxBytes` 限制采样峰值，`growthBytes` 限制峰值相对首个样本的增量。垃圾回收和截图可能阻塞帧，请另跑一轮测量帧时间。GPU 和整机内存需在设备上单独评估。
 - 查看验证报告 `checks.played` 下的 `network`、`comparisons` 和 `heap`。暂存试玩报告里的路径为 `verification.checks.played`。
 
+## 为已有游戏选择指南
+
+先确认玩家实际运行的版本。卡片上的引擎提交号记录了依据。Wing 工程可以选择不同的引擎，即使两个 Wing 安装的版本号相同，移动端命令也可能不同。
+
+```sh
+node tools/egret-guide.mjs --project ./game "app.qualityStats"
+node tools/egret.mjs guide --project ./game "Wing Android APK"
+node tools/egret-guide.mjs --area workflow "玩法基因"
+```
+
+游戏自带引擎副本时，刷新配套工具后，在游戏根目录执行 `node vendor/egret.mjs guide --project . "game.look"`。这个选项适用于普通问题和单张卡片。工具只读大小受限的本地元数据，不执行项目代码，也不联网下载依赖。分别查看 Wing 的版本选择、本地引擎记录、副本来源提交和已安装的公共 npm 包与 GitHub Packages。若 `@cnedwin/egret-browser` 和 `@egret/engine` 版本不同，先看游戏实际导入了哪个入口。仅有依赖范围、源码提交号或版本选择时，无法确认实际运行的版本。出现冲突要核对游戏入口。版本不同或尚未确认时，应先确认本机具备该能力。参考版本说明建议在哪个版本上核对过，不能据此推断最低支持版本。
+
+在 Wing 中，向 `wing_search_egret_guide` 传入 `{"query":"renderer.info.textureResidency","projectId":"lantern"}`，将编号换成已有工程。只有普通问题接受工程编号。服务端从工作区解析工程和运行版本。编辑时，明确的请求可以在玩法配方和阶段检查之后追加一张完整的任务卡，总长度仍限制在 5,000 个字符以内。调用方式以所选发行版为准，按任务卡复验。
+
+- 帧时发生变化时，沿相同路线用同一镜头分别检查[自动画质](world3d-app.md)、[纹理驻留](world3d-residency.md)和[远景模型](world3d-offline-lod.md)。
+- [打包移动应用](wing-mobile-builds.md)前先核对本机命令及宿主记录。Wing 1.0.6 正式版导出离线网页工程。具备双运行时选择的构建默认使用原生模式，H5 需要显式选择。H5 构建不能作为原生渲染的验收依据。
+- 修改玩法后，从相同起点分别走一次成功和差一点失败的操作。保留旧存档并重开核对。规则回放无法判断新游戏的手感。
+
+### 检索对照与发行检查
+
+2026 年 12 月 14 日的[成对记录](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/agent-guide-20261214.json)用相同问题对照了 `34299ab1` 和新版的第一张卡。40 条开发用例从 9 条命中目标编号提高到 40 条。指南新增 27 张卡，共 143 张，部分目标卡在旧版中尚不存在。另取 12 条新问法，首次命中从 2 条提高到 10 条，漏掉了撤销后的提示和静止标题。补充口语表达后复跑，同组 12 条均命中。只有首次结果反映对新问法的识别能力。这些数据同时受覆盖面和排序影响，不能用来评价生成游戏的品质。下文的三项模板规则回放已单独通过。
+
+执行 `node --test tests/repository/guide-context.test.mjs` 检查任务集。复做对照时，取 `tests/repository/guide-requests.json` 中的相同问题，分别用各版自己的 `answer(loadCards(), query)`，记录首个编号或未命中。引擎正式发布前检查索引、卡片、API 参考和浏览器压缩包内的提交链接。Wing 通过 MCP 检查随包指南，并从两个解包后的注册表归档中执行检索。已发行版本保留原有链接。
+
 ## 开发者的智能体读什么
 
 [`llms.txt`](https://github.com/cnedwin/Egret_rebuild/blob/main/llms.txt) 按任务、发布目标和宿主引导新建或修改游戏。选玩法时用 `node tools/egret-guide.mjs --area genre 生活模拟` 限定领域。用 `--area workflow` 查询 Wing、EGS、RSDK、抖音和白鹭 5 迁移。遇到未知迁移诊断码时请核对 Migrate 自身的报告。最小示例能响应空格键，完整游戏则直达仓库里的可运行源码。如果需求限定了源码大小，交付前请计算最终文件的 UTF-8 字节数。程序化 2D 特效触发帧捕获拒绝时，可以查阅[几何预算卡](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/perf/geometry-budget-2d.txt)。更多内容按需读取：

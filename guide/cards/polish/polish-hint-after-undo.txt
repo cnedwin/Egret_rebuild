@@ -4,7 +4,7 @@ title: Offer one useful move from the current puzzle
 applies: [play, engine]
 phase: content
 genres: [physics-puzzle]
-triggers: ["hint follows the original solution","hint after undo is wrong","puzzle hint makes no progress","提示只会照着标准答案走","撤销后提示错了","跟着提示还是解不开"]
+triggers: ["hint follows the original solution","hint after undo is wrong","puzzle hint makes no progress","提示只会照着标准答案走","撤销后提示错了","撤销之后新的提示","撤销后提示失效","悔棋后提示错误","跟着提示还是解不开"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: Wing/games/tidelight/tests/hints.test.ts, line: 123, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }

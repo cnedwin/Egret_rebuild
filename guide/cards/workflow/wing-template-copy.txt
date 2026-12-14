@@ -1,0 +1,18 @@
+---
+id: wing-template-copy
+title: Preserve the original when editing a built-in game
+applies: [engine, web]
+triggers: ["template isolation","edit template","模板副本","修改模板","模板存档","原版对照"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: Wing/README.md, line: 15, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Preserve the original when editing a built-in game
+
+Make one editable copy of a template before changing gameplay. Keep original art and a reproducible starting save. Record which project received the edit. Export the saved copy and compare it to a new run of the original.
+
+**Replay.** Change one early action, reload both projects and repeat the same input. Check the original still behaves as before and the export uses the new rule.
+
+在可编辑副本里试改，重开两个工程核对原作和导出版本。

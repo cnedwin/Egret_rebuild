@@ -182,3 +182,17 @@ test('production guidance uses the selected engine, even with only a short older
   assert.match(text, /Release rules/);
   assert.doesNotMatch(text, /Extra details/);
 });
+
+test('a specific editing request gets at most one whole task card from the guide with its version caution', t => {
+  const engineDir = temporary(t);
+  const bundle = path.join(engineDir, 'egret3d');
+  fs.mkdirSync(bundle);
+  fs.writeFileSync(path.join(bundle, 'llms.txt'), 'Older engine API');
+  fs.writeFileSync(path.join(engineDir, 'engine.json'), '{"version":"7.2.1"}');
+  const request = 'Wing Android app.qualityStats';
+  const { text } = studioGuidance({ request, mode: '3d', engineDir }).content;
+  assert.match(text, /<egret_task_card id="automatic-quality">[\s\S]*7\.2\.1[\s\S]*Check the selected build/);
+  assert.ok(text.includes('**Replay.**') && text.endsWith('</egret_task_card>'));
+  assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
+  assert.doesNotMatch(studioGuidance({ request, mode: '2d', engineDir }).content.text, /egret_task_card/);
+});

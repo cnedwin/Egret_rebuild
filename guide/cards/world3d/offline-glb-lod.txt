@@ -1,0 +1,19 @@
+---
+id: offline-glb-lod
+title: Check eligibility for automatic distant GLB levels
+applies: [world3d, play3d, web]
+triggers: ["offline lod","glb lod","simplify glb","离线 LOD","离线减面","GLB 减面","减面","远景","远景减面","静态模型简化"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-offline-lod.md, line: 9, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Check eligibility for automatic distant GLB levels
+
+Use Wing preview, single-page export or the portable model builder. Start with a local static opaque GLB up to 2 MiB with one indexed triangle primitive and 2,048 to 32,768 triangles. Animation, skinning, transforms, cutouts and existing levels can prevent conversion. Preserve authored data. The builder may reject a candidate on visual error.
+
+**Replay.** Check the near silhouette and distant triangle count. Compare the same route with a skinned model that should stay untouched. Never simplify on every frame.
+
+远景简化在构建期完成。未达质量要求的模型保留原样。

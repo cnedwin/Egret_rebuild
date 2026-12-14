@@ -1,0 +1,19 @@
+---
+id: automatic-quality
+title: Read automatic quality decisions before reducing detail
+applies: [world3d, play3d, web]
+triggers: ["app.qualityStats","automatic quality","explicit quality tier","resolution change","quality tier","World3D automatic quality","自动画质","自适应画质","画质降档","自动降画质","动态分辨率"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 75, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Read automatic quality decisions before reducing detail
+
+In a standard browser app, sample `app.qualityStats` after a complete foreground window. Record base quality, scale, effects and the last decision alongside frame intervals. A manual setting or `app.setQuality` even with the same value locks the tier. Resolution may still change. Timings overlap. A blank reading is unavailable. A fixed choice or interrupted window clears the snapshot. Check the installed app before calling this getter on a custom loop.
+
+**Replay.** Repeat one populated route from a fresh start and compare a fixed preset with the automatic policy. Keep resolution policy explicit and watch the subject near the camera.
+
+先看完整前台窗口里的画质决策。锁档和锁分辨率是两件事。

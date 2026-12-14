@@ -1,11 +1,11 @@
 name: Egret Wing
 on:
   pull_request:
-    paths: ['Wing/**', '.github/workflows/wing.yml']
+    paths: ['Wing/**', 'guide/**', 'tools/egret-guide.mjs', '.github/workflows/wing.yml']
   push:
     branches: [main]
     tags: ['wing-v*']
-    paths: ['Wing/**', '.github/workflows/wing.yml']
+    paths: ['Wing/**', 'guide/**', 'tools/egret-guide.mjs', '.github/workflows/wing.yml']
   workflow_dispatch:
     inputs:
       tag:

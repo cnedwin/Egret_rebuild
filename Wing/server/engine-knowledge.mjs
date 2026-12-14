@@ -38,6 +38,8 @@ const ENGINE_DOCS = {
     'play3d.md',
     'play.md',
     'world3d-app.md',
+    'world3d-residency.md',
+    'world3d-offline-lod.md',
     'world3d.md',
     'ui-views.md',
     'graphics.md',
@@ -431,7 +433,21 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
   const cards = readEngineCards();
   const explicit = cards.find(card => card.area === 'genre' && (card.id === genre || card.id === 'genre-' + genre));
   const recipe = explicit || genreRecipesFor(brief, cards)[0]?.card || genreRecipesFor(request, cards)[0]?.card;
-  const recommend = guideTools()?.recommendPolish;
+  const tools = guideTools();
+  const recommend = tools?.recommendPolish;
+  // Only an explicit editing request can introduce a task card. Preserve the recipe and replay checks first.
+  const match = request.trim() && tools?.search(cards, request)[0];
+  const task =
+    match &&
+    (match.exact ||
+      match.routed ||
+      match.card.triggers.some(
+        trigger => request.toLowerCase().includes(String(trigger).toLowerCase()) && String(trigger).length >= 3
+      ))
+      ? match.card
+      : undefined;
+  const guideFile = engineGuidePath(mode, engineDir);
+  const version = guideFile && guideRevision(guideFile).match(/^v(.+)$/)?.[1];
   const api = apiExcerpt(mode, engineDir);
   const query = [request, brief].join('\n');
   const section = phase => {
@@ -460,6 +476,14 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
         const replay = /^\*\*Replay\.\*\* (.+)$/m.exec(body)?.[1];
         if (replay) checks.push({ phase, id: card.id, replay });
       }
+    }
+    if (task && !['polish', 'genre'].includes(task.area) && (mode === '3d' || !task.applies.includes('world3d'))) {
+      const notice = tools.projectNotice(task, {
+        engine: version,
+        summary: 'selected engine=' + (version || 'unconfirmed')
+      });
+      const block = '\n\n<egret_task_card id="' + task.id + '">\n' + notice + task.body + '\n</egret_task_card>';
+      if (text.length + block.length <= STUDIO_GUIDE_LIMIT) text += block;
     }
     return { text, checks };
   };

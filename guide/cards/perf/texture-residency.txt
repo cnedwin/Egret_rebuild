@@ -1,0 +1,19 @@
+---
+id: texture-residency
+title: Distinguish resident texture bytes from upload peaks
+applies: [world3d, play3d, web]
+triggers: ["renderer.info.textureResidency","texture residency","peakBytes usage","驻留纹理","纹理驻留","贴图显存","显存峰值"]
+local: []
+baseline: 7.2.5
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-residency.md, line: 48, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Distinguish resident texture bytes from upload peaks
+
+On a built-in renderer, copy `{ ...renderer.info.textureResidency }` at a fixed viewpoint. Compare residentBytes with fullBytes. Check pendingBytes and peakBytes during replacement. replacementUploadBytes includes staged uploads later cancelled. The counts exclude cubes, render targets, CPU storage and driver overhead.
+
+**Replay.** Load, approach and leave the same area twice. Record changes in bytes, failures and evictions and compare detail after recovery. Measure frame times separately.
+
+区分常驻、替换期峰值和实际上传。该计数不能代表整机显存。

@@ -1,0 +1,18 @@
+---
+id: timer-catchup
+title: Keep wave timing stable across a long simulation step
+applies: [play, web]
+triggers: ["timer drift","wave timer","漏波次","定时器漂移","加速漏怪","倍速出怪"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 285, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Keep wave timing stable across a long simulation step
+
+Use the gameplay clock for repeated waves. A single long step can contain multiple due calls. Count each wave once and stop the timer when the level ends. Do not add another catch-up loop around a repeating timer.
+
+**Replay.** Run at normal speed and high time scale, insert one long step, then compare wave count against elapsed gameplay seconds. End a round from a callback and check the next round starts clean.
+
+按游戏时间核对波次。长步内可能多次触发回调。

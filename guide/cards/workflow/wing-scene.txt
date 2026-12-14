@@ -2,7 +2,7 @@
 id: wing-scene
 title: Own callbacks and delayed assets for one Wing screen
 applies: [engine, web]
-triggers: ["egret wing", "wing scenes", "wing scene", "wing project", "wing", "切场景后按钮重复触发", "场景作用域", "界面切换重复", "切场景"]
+triggers: ["重复响应","重复扣款","重新进入关卡","触发两次","egret wing", "wing scenes", "wing scene", "wing project", "wing", "切场景后按钮重复触发", "场景作用域", "界面切换重复", "切场景"]
 local: [wing]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: Wing/docs/ARCHITECTURE.md, line: 422, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }

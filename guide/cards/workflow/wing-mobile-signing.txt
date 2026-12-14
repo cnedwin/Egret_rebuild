@@ -1,0 +1,18 @@
+---
+id: wing-mobile-signing
+title: Separate a signed phone build from store publication
+applies: [engine, web]
+triggers: ["mobile signing","signed hap","release apk signing","签名准备","证书打包","签名归档"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wing-mobile-builds.md, line: 30, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Separate a signed phone build from store publication
+
+Use the installed Wing mobile doctor for the selected target and format. Set the app identity and version in the project. Keep private signing material out of the source tree and prompts. A simulator build cannot certify device signing.
+
+**Replay.** Install a signed build and update it with the same identity and a higher version code. Recover the prior save. Record installation separately from any store review.
+
+签名留在本地。覆盖升级后验证存档，安装成功不能代替商店审核。

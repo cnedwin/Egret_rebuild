@@ -1,0 +1,18 @@
+---
+id: wing-mobile-sync
+title: Refresh an exported IDE project without overwriting signing work
+applies: [engine, web]
+triggers: ["Wing sync","IDE sync","update exported project","同步工程","导出后更新","保留签名"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/wing-mobile-builds.md, line: 62, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Refresh an exported IDE project without overwriting signing work
+
+Run `egret-wing mobile sync android ./game --out ./native-android` only on a compatible existing export with the same identity and runtime. Keep build tools outside IDE pre-actions that would call themselves. If content was edited or the identity, icon, orientation, engine or version changed, export to a fresh directory.
+
+**Replay.** Change one game string and sync. Compare the receipt and the IDE files. A conflicting manual game edit must stop the update.
+
+同步只更新匹配的导出。保留原签名工程，用新目录接收不同身份的包。

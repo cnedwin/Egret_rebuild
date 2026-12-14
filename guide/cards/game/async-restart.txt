@@ -1,0 +1,18 @@
+---
+id: async-restart
+title: Make a restart safe during setup and shutdown
+applies: [play, web]
+triggers: ["game.restart","game.dispose","async restart","重开两次","反复重开","重开失败","重开后","加载中退出","重复重开"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 301, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Make a restart safe during setup and shutdown
+
+Await `game.restart()` and present a retry on a failed setup. Concurrent restarts share setup work. Keep a cancellation owner for external loads. Await `game.dispose()` on terminal exit and handle interrupted setup separately. Remove listeners owned by the old screen.
+
+**Replay.** Restart twice during one delayed load. Exit before completion, finish the old load and check no obsolete view or handler returns. Repeat with failure then retry.
+
+重开时延迟加载，退出后再返回结果，确认没有旧界面挂回。

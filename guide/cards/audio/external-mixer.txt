@@ -1,0 +1,18 @@
+---
+id: external-mixer
+title: Avoid a second audio context on the first action
+applies: [play, web]
+triggers: ["audio false","custom mixer","second audio context","自定义混音器","第二个音频上下文","音频初始化"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 221, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+---
+
+# Avoid a second audio context on the first action
+
+If the game owns its entire mixer, pass `audio: false` to play or play3d. Manage unlock, pause, resume and teardown in the owner. Do not depend on the default sound presets on that path.
+
+**Replay.** Count contexts before setup and at the first tap. Compare the tap to first visible response and confirm a sound plays after resuming. Separate an API event from a listening test.
+
+自管音频要负责解锁和销毁。不要把初始化卡顿推迟到第一次点击。
