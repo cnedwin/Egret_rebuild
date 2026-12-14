@@ -2,10 +2,10 @@
   "date": "2026-12-14",
   "en": {
     "title": "Deliver optional iOS media on demand and profile extended sessions",
-    "body": "Wing and RSDK prepare verified media for an operator-managed HTTPS origin. The native host resumes transfers and checks cached content. The simulator collector observes frame submissions and memory without recording video. The Android, iOS and HarmonyOS kits include the Shanhai surface color helper when used by the adapter. Each kit is tested by loading its game preparation entry after extraction."
+    "body": "Wing and RSDK prepare verified media for an operator-managed HTTPS origin. The native host resumes transfers and checks cached content. The simulator collector observes frame submissions and memory without recording video."
   },
   "zh": {
     "title": "iOS 支持按需媒体分包与长时间运行采样",
-    "body": "Wing 与 RSDK 生成供自有 HTTPS 站点托管的媒体文件。原生宿主支持断点续传并校验缓存。模拟器可记录帧提交和内存变化，无须录制视频。Android、iOS 和鸿蒙套件随《山海》适配器提供所需的地表颜色模块，并在解压后逐一测试游戏准备入口。"
+    "body": "Wing 与 RSDK 生成供自有 HTTPS 站点托管的媒体文件。原生宿主支持断点续传并校验缓存。模拟器可记录帧提交和内存变化，无须录制视频。"
   }
 }
