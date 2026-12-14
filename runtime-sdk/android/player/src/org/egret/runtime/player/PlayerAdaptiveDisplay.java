@@ -18,28 +18,33 @@ final class PlayerAdaptiveDisplay {
     private boolean running;
     private int hint=-1;
     private boolean hintAccepted;
-    private long nextRefreshNs;
+    private long nextRefreshNs, nextThermalPollNs;
 
     PlayerAdaptiveDisplay(Activity activity, GLSurfaceView view, PlayerFramePacer pacer){
         this.activity=activity;this.view=view;this.pacer=pacer;
     }
     void start(){
         if(running)return;
-        running=true;nextRefreshNs=0;hint=-1;
+        running=true;nextRefreshNs=nextThermalPollNs=0;hint=-1;
         if(Build.VERSION.SDK_INT>=29){
+            // Register first so that a change during the initial sample is not lost.
             try{thermal=new Thermal29(activity,this);thermal.start();}
-            catch(RuntimeException denied){thermal=null;pacer.thermalStatus(-1);}
+            catch(RuntimeException denied){stopThermal();}
         }
         update();
     }
     void stop(){
         if(!running)return;
         running=false;
+        stopThermal();
+        if(pacer.isAdaptive())request(0);
+        hint=-1;
+    }
+    private void stopThermal(){
         if(thermal!=null){
             try{thermal.stop();}catch(RuntimeException ignored){}
             thermal=null;
         }
-        request(0);hint=-1;
     }
     private void thermal(int status){
         if(running){pacer.thermalStatus(status);apply();}
@@ -52,8 +57,16 @@ final class PlayerAdaptiveDisplay {
         long now=SystemClock.elapsedRealtimeNanos();
         if(now>=nextRefreshNs){
             nextRefreshNs=now+1_000_000_000L;
+            // Poll at most once per second if the listener or initial read failed.
+            if(Build.VERSION.SDK_INT>=29&&now>=nextThermalPollNs&&
+                (nextThermalPollNs==0||thermal==null||pacer.thermalStatus()<0)){
+                nextThermalPollNs=nextRefreshNs;
+                pacer.thermalStatus(Thermal29.read(activity));
+            }
             Display display=view.getDisplay();
-            if(display!=null){
+            if(display==null||!pacer.isAdaptive()){
+                pacer.displayRate(display==null?0:display.getRefreshRate());
+            }else{
                 int rates=PlayerFramePacer.RATE_60;
                 Display.Mode active=display.getMode();
                 // Prefer modes at the same physical resolution. A cadence hint must
@@ -70,7 +83,7 @@ final class PlayerAdaptiveDisplay {
         apply();
     }
     private void apply(){
-        if(running&&hint!=pacer.targetRate())request(pacer.targetRate());
+        if(running&&pacer.isAdaptive()&&hint!=pacer.targetRate())request(pacer.targetRate());
     }
     private void request(int rate){
         Surface surface=view.getHolder().getSurface();
@@ -87,35 +100,32 @@ final class PlayerAdaptiveDisplay {
     int hint(){return hint;}
     boolean hintAccepted(){return hintAccepted;}
 
-    // Fixed and display-paced sessions have no adaptive listener. Only an
-    // active automatic World3D session requests this occasional reading.
-    static int readThermalStatus(Activity activity){
-        if(Build.VERSION.SDK_INT>=29){
-            try{return Thermal29.read(activity);}catch(RuntimeException unavailable){}
-        }
-        return -1;
-    }
-
     // Keep API 29-only references out of the older Android class load path.
     private static final class Thermal29 {
-        final PowerManager manager;
-        final PowerManager.OnThermalStatusChangedListener listener;
-        final Activity activity;
-        final PlayerAdaptiveDisplay owner;
+        private final PowerManager manager;
+        private final PowerManager.OnThermalStatusChangedListener listener;
+        private PlayerAdaptiveDisplay owner;
         static int read(Activity activity){
-            PowerManager manager=(PowerManager)activity.getSystemService(Activity.POWER_SERVICE);
-            return manager==null?-1:manager.getCurrentThermalStatus();
+            try{return manager(activity).getCurrentThermalStatus();}
+            catch(RuntimeException unavailable){return -1;}
+        }
+        private static PowerManager manager(Activity activity){
+            PowerManager manager=(PowerManager)activity.getApplicationContext().getSystemService(Activity.POWER_SERVICE);
+            if(manager==null)throw new IllegalStateException("Thermal service unavailable");
+            return manager;
         }
         Thermal29(Activity activity,PlayerAdaptiveDisplay owner){
-            this.activity=activity;this.owner=owner;
-            manager=(PowerManager)activity.getSystemService(Activity.POWER_SERVICE);
-            if(manager==null)throw new IllegalStateException("Thermal service unavailable");
-            listener=status->{if(owner.thermal==this)owner.thermal(status);};
+            this.owner=owner;
+            manager=manager(activity);
+            listener=status->{
+                if(this.owner!=null&&this.owner.thermal==this)this.owner.thermal(status);
+            };
         }
-        void start(){
-            owner.thermal(manager.getCurrentThermalStatus());
-            manager.addThermalStatusListener(activity.getMainExecutor(),listener);
+        void start(){manager.addThermalStatusListener(listener);}
+        void stop(){
+            // Main-thread callbacks queued before stop cannot reach a resumed player.
+            owner=null;
+            manager.removeThermalStatusListener(listener);
         }
-        void stop(){manager.removeThermalStatusListener(listener);}
     }
 }

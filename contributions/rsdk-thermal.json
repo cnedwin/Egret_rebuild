@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/app/ThermalPacing.h",
+      "originRole": "Foreground thermal pacing policy for the iOS Metal player. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/test-thermal-pacing.c",
+      "originRole": "Controlled monotonic clock and thermal pressure regression tests for the iOS player. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

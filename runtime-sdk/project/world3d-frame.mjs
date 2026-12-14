@@ -402,7 +402,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
   const selectLevels = composable && !allowReflection ? createModelLevelSelector() : undefined;
   let previous;
   let trimRequested = false;
-  function encode({ scene, camera, shadows, reflection, post, sceneScale }, hud, pages, epoch, previousFrameId, dataPages = pages, sample = undefined) {
+  function encode({ scene, camera, shadows, reflection, post, sceneScale, defaultBloomLevels = 4 }, hud, pages, epoch, previousFrameId, dataPages = pages, sample = undefined) {
     if (!(hud instanceof Uint8Array) || hud.byteLength < 24) reject('HUD length');
     const outer=new DataView(hud.buffer,hud.byteOffset,hud.byteLength);
     const layered=outer.getUint32(0,true)===LAYER_WORLD_HUD;
@@ -461,7 +461,7 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
       }
     }
     const tier = controller?.level ?? 'high';
-    const postLane=post===undefined ? undefined : encodeWorldPost(basePost, tier === 'low' ? 2 : tier === 'medium' ? 3 : 4);
+    const postLane=post===undefined ? undefined : encodeWorldPost(basePost, tier === 'low' ? 2 : tier === 'medium' ? 3 : defaultBloomLevels);
     camera.aspect = width / height;
     if(ssao!==undefined||custom!==undefined)camera.updateProjectionMatrix();
     const depthPostLane=encodeWorldDepthPost(camera,ssao,custom,{metal:composableMetalPost});

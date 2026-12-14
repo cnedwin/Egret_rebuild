@@ -58,4 +58,6 @@ Galaxy Z Fold7（Android 17、裁剪 V8 15.7.112.19、GLES3）上，两个路标
 
 ## Android 自适应呈现与画质
 
+从 API 29 起，系统报告升温时，播放器会自动限制帧率与适用的 World3D 细节。前台持续稳定降温每满 15 秒放宽一级限制。固定帧率和跟随屏幕的游戏同样生效。参阅[温控策略](../../knowledge-base/Cns/docs/rsdk-native-full-runtime.md)。
+
 采用实际经过时间推进模拟的项目可在 project.json 中选择 `"androidAdaptiveFrames": true`，不与数字 nativeFrameRate 同时使用。参阅[运行时契约](../../knowledge-base/Cns/docs/rsdk-native-adaptive-rendering.md)，了解视口所有权、刷新提示、静态帧、二进制传输、驻留几何与字形采样。

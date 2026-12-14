@@ -8,14 +8,14 @@ import {createWingPalette} from './wing-palette.mjs';
 import {createWingTextures} from './wing-textures.mjs';
 import {createWingParticles} from './wing-particles.mjs';
 
-function postSettings(renderer) {
+function postSettings(renderer, automaticBloom) {
   const p = renderer.postProcess;
   const {brightness, contrast, saturation, vignette} = p;
   const effects = p.enabled ? {
     brightness, contrast, saturation, vignette, fxaa: p.fxaa,
     ...(p.bloom && {bloom: {
       threshold: p.bloomThreshold, knee: p.bloomKnee, intensity: p.bloomIntensity,
-      levels: Math.min(6,p.bloomLevels)
+      ...(!automaticBloom && {levels: Math.min(6,p.bloomLevels)})
     }}),
     ...(p.ssao && {ssao: {radius: p.ssaoRadius, intensity: p.ssaoIntensity, bias: p.ssaoBias}})
   } : {};
@@ -144,6 +144,15 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       return true;
     }
   };
+  // Only the renderer's original settings belong to automatic quality. A
+  // game writing even the initial number explicitly owns the level count.
+  const defaults = renderer.postProcess;
+  let bloomLevels = defaults.bloomLevels, automaticBloom = true;
+  Object.defineProperty(defaults,'bloomLevels',{
+    configurable:true, enumerable:true,
+    get:()=>bloomLevels,
+    set(value){ automaticBloom=false; bloomLevels=value; }
+  });
   const app = {
     renderer, engine:services.engine,
     get quality() { return quality; },
@@ -311,7 +320,9 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
         for (const node of hidden.get(reflection.mirror.target) ?? []) receivers.add(node);
         reflection.hidden = [...receivers];
       }
-      return {...view,sun,shadows,reflection,post:postSettings(renderer)};
+      const automatic = automaticBloom && renderer.postProcess === defaults;
+      return {...view,sun,shadows,reflection,post:postSettings(renderer,automatic),
+        ...(automatic && {defaultBloomLevels:bloomLevels})};
     },
     dispose:app.dispose
   };

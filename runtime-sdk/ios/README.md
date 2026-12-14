@@ -4,6 +4,8 @@
 
 This host runs bundled Egret 7 games with JavaScriptCore, Rust and Metal. It accepts standalone 2D and indexed World3D with skeletal animation, streamed geometry and a 2D HUD. Both use the same stage, input routes, local resources and application lifecycle. The default 320 × 192 fixture animates 40 cards using one atlas. The [Fodder Yard duel](../../knowledge-base/en/docs/native-portable-model.md#streaming-the-fodder-yard-duel) shows two textured fighters in one scene.
 
+During play, the Metal host automatically limits cadence and eligible World3D detail when the system reports heat. It relaxes one restriction level after each 15 seconds of stable cooling in the foreground. No additional project setting is required. See the [thermal policy](../../knowledge-base/en/docs/rsdk-native-full-runtime.md).
+
 ## Build on a Mac
 
 Use Xcode with an installed iOS Simulator runtime, CMake 3.24 or newer, Node 26.7.0, pnpm 11.25.0 and Rust 1.100.0. The sample targets iOS 16.4 and later. Start from the repository root. Choose a new output directory. Preparing the scene bundles the built workspace and its distribution notices.

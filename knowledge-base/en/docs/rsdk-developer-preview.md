@@ -8,7 +8,7 @@ RSDK **1.0.8** is a separately versioned SDK and build toolkit, distributed as t
 
 The three kits use the World3D sources prepared for Egret Engine 7.2.5. The [portable model builder](world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
 
-On Android and iOS, [automatic quality](rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. Compatible players can report frame targets and thermal state. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
+On Android and iOS, [automatic quality](rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. On supported systems the player automatically limits cadence under thermal pressure, including in 2D games. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
 
 Compatible Android and iOS hosts can replace eligible [ETC2 textures](rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
 

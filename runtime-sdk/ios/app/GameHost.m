@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "GameHost.h"
+#import "ThermalPacing.h"
 #import "MetalFrame.h"
 #import "AssetReads.h"
 #import "GlyphAtlas.h"
@@ -98,6 +99,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     id<MTLDevice> _device;
     MetalFrame *_frame;
     EgretTouchSurface *_surface;
+    EgretThermalPacing _thermal;
+    uint32_t _requestedRate;
     NSMapTable<NSObject *,NSNumber *> *_touchIds;
     uint32_t _nextTouchId;
     UILabel *_label;
@@ -151,8 +154,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             [self fail:@"Invalid native frame-rate request"];return;
         }
         // MetalKit negotiates the actual display cadence; this is a request, not a GPU time claim.
-        _surface.preferredFramesPerSecond = rate.integerValue;
         _surface.paused = YES;
+        _requestedRate = rate.intValue;
+        _surface.preferredFramesPerSecond = _requestedRate;
+        [self startThermalPacing];
         _surface.delegate = self;
         [self.view insertSubview:_surface belowSubview:_label];
     }
@@ -178,6 +183,50 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         if(!_network){[self fail:@"Invalid packaged network profile"];return;}
     }
     [self openScripts];
+}
+- (void)updateThermalPressure:(uint32_t)pressure atTime:(double)now {
+    EgretThermalUpdate(&_thermal, pressure, now);
+    uint32_t rate = EgretThermalRate(&_thermal, _requestedRate);
+    if (_surface.preferredFramesPerSecond != rate) _surface.preferredFramesPerSecond = rate;
+}
+- (void)refreshThermalPressure {
+    if (_closed || _suspended || _diagnose || !_surface) return;
+    uint32_t pressure = 0;
+    switch (NSProcessInfo.processInfo.thermalState) {
+        case NSProcessInfoThermalStateNominal: pressure = 1; break;
+        case NSProcessInfoThermalStateFair: pressure = 2; break;
+        case NSProcessInfoThermalStateSerious:
+        case NSProcessInfoThermalStateCritical: pressure = 3; break;
+        default: break;
+    }
+    [self updateThermalPressure:pressure atTime:CACurrentMediaTime()];
+}
+- (void)thermalStateChanged:(NSNotification *)notification {
+    // Foundation posts on a global queue. Read the current state on the
+    // owning queue so an old notification cannot replay a stale reading.
+    __weak GameHost *owner = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [owner refreshThermalPressure]; });
+}
+- (void)startThermalPacing {
+    if (_closed || _suspended || _diagnose || !_surface) return;
+    // Foundation requires a thermalState read before registering. Sample
+    // again after registration to cover a change between the two operations.
+    [self refreshThermalPressure];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(thermalStateChanged:)
+        name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    [self refreshThermalPressure];
+}
+- (void)stopThermalPacing {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    EgretThermalUpdate(&_thermal, 0, 0);
+}
+- (uint32_t)worldFrameStatus {
+    if (_closed || _suspended || _diagnose || !_surface) return 0;
+    NSInteger target = _surface.preferredFramesPerSecond;
+    NSInteger limit = _surface.window.windowScene.screen.maximumFramesPerSecond;
+    if (limit > 0 && limit < target) target = limit;
+    if (target != 30 && target != 60 && target != 90 && target != 120) target = 0;
+    return (_thermal.pressure << 8) | (uint32_t)target;
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
@@ -426,25 +475,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         return host&&host->_frame&&packet&&[host->_frame releaseLayer:packet error:NULL];
     };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
-    // Read on demand from the live Metal view. A high refresh display does
-    // not raise the game's preference, nor does the bridge change pacing.
-    bridge[@"worldFrameStatusV1"] = ^uint32_t {
-        GameHost *host=owner;
-        if(!host || host->_closed || host->_diagnose || !host->_surface)return 0;
-        NSInteger target=host->_surface.preferredFramesPerSecond;
-        NSInteger limit=host->_surface.window.windowScene.screen.maximumFramesPerSecond;
-        if(limit>0 && limit<target)target=limit;
-        if(target!=30 && target!=60 && target!=90 && target!=120)target=0;
-        uint32_t pressure=0;
-        switch(NSProcessInfo.processInfo.thermalState){
-            case NSProcessInfoThermalStateNominal:
-            case NSProcessInfoThermalStateFair: pressure=1;break;
-            case NSProcessInfoThermalStateSerious: pressure=2;break;
-            case NSProcessInfoThermalStateCritical: pressure=3;break;
-            default: break;
-        }
-        return (pressure<<8)|(uint32_t)target;
-    };
+    bridge[@"worldFrameStatusV1"] = ^uint32_t { return [owner worldFrameStatus]; };
     bridge[@"diagnostics"] = @(_diagnose);
     bridge[@"decodeImage"] = ^NSDictionary *(JSValue *input) {
         GameHost *host=owner;
@@ -1049,6 +1080,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {}
 - (void)drawInMTKView:(MTKView *)view {
     if (_closed || _suspended || !_ready) return;
+    if (_thermal.observed && _thermal.observed < _thermal.pressure)
+        [self updateThermalPressure:_thermal.observed atTime:CACurrentMediaTime()];
     JSValue *scene=_context[@"EgretIosScene"];
     if(!_resizePacket&&_layerSession&&![[scene invokeMethod:@"captureReady" withArguments:@[]] toBool])return;
     id<CAMetalDrawable> drawable = view.currentDrawable;
@@ -1099,6 +1132,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)suspendGame {
     if (_suspended || _closed) return;
     _suspended = YES;
+    [self stopThermalPacing];
     _resizePacket = nil;
     [_audio suspend];
     _surface.paused = YES;
@@ -1116,6 +1150,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)resumeGame {
     if (!_suspended || _closed) return;
     _suspended = NO;
+    [self startThermalPacing];
     [_audio resume];
     if (!_ready || !_device) { [self resumeInput]; if (_ready && _diagnose && !_finished) [self beginDiagnostics]; return; }
     if (_device && !_finished && [self restoreRenderer]) {
@@ -1141,6 +1176,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)closeGame {
     if (_closed) return;
     _closed = YES;
+    [self stopThermalPacing];
     _resizePacket = nil;
     [_editor retire];
     [_network close];

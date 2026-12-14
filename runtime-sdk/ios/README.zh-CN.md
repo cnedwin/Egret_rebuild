@@ -4,6 +4,8 @@
 
 宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带骨骼动画、分批几何和 2D 界面的索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示两个带贴图角色在同一场景交战。
 
+游戏运行时，Metal 宿主会在系统报告升温时自动限制帧率与适用的 World3D 细节。前台持续稳定降温每满 15 秒放宽一级限制，无需增加工程配置。参阅[温控策略](../../knowledge-base/Cns/docs/rsdk-native-full-runtime.md)。
+
 ## 在 Mac 上构建
 
 需要安装 iOS 模拟器运行时的 Xcode、CMake 3.24 或更新版本、Node 26.7.0、pnpm 11.25.0 及 Rust 1.100.0。示例最低支持 iOS 16.4。在仓库根目录运行，选择新的输出目录。资源准备阶段打包当前编译的引擎并附带发行许可。

@@ -58,4 +58,6 @@ On a Galaxy Z Fold7 running Android 17, the original C and Rust outputs both mat
 
 ## Adaptive Android presentation and quality
 
+On API 29 and later, the player automatically caps cadence and eligible World3D detail when the system reports heat. It relaxes one restriction level after each 15 seconds of stable cooling in the foreground. This also covers fixed and display-paced games. See the [thermal policy](../../knowledge-base/en/docs/rsdk-native-full-runtime.md).
+
 An elapsed-time project may opt into `"androidAdaptiveFrames": true` in project.json instead of a numeric nativeFrameRate. See the [runtime contract](../../knowledge-base/en/docs/rsdk-native-adaptive-rendering.md) for viewport ownership, refresh hints, static captures, binary transfers, geometry and glyph sampling.

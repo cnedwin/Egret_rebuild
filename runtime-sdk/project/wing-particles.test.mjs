@@ -27,6 +27,70 @@ function hud(tick) {
   [0x32524745,tick,320,192,0,0].forEach((n,i)=>data.setUint32(4*i,n,true));
   return bytes;
 }
+for (const profile of ['android','ios']) {
+  test('Wing '+profile+' adapts default bloom across thermal frame caps and respects authored levels',async()=>{
+    const world=wingWorld({},320,192,()=>{});
+    const app=await world.attach({canvas:{}}).ready;
+    const post=app.renderer.postProcess, scene=new Scene3D();
+    const geometry=createQuadGeometry3D(),material=createUnlitMaterial3D();
+    scene.addChild(new Mesh3D(geometry,material));
+    scene.background=[0,0,0];
+    app.show(scene,createPerspectiveCamera3D().setPosition(0,0,6));
+    post.enabled=true;
+    const initial=post.bloomLevels;
+    const native=world.compose(()=>world.world3D());
+    let tick=0,rate=60,pressure=1;
+    const clock={ms:0,profile,readFrameStatus(controller){controller.setNativeConditions(rate,pressure);}};
+    function levels(bytes) {
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      const word=offset=>view.getUint32(offset,true);
+      const end=bytes.length-word(8),start=end-(word(16)>>>16);
+      assert.equal(word(start),0x31584657);
+      for(let offset=start+16;offset<end;offset+=8+word(offset+4)){
+        if(word(offset)===0x31545350)return word(offset+16);
+      }
+      assert.fail('missing bloom packet');
+    }
+    function advance(count) {
+      let bytes;
+      for(let i=0;i<count;i++){
+        clock.ms+=1000/rate;
+        bytes=native.encode(hud(tick),new Map(),1,tick-1,undefined,clock);
+        tick++;
+      }
+      return levels(bytes);
+    }
+    try {
+      assert.equal(advance(65),initial);
+      pressure=2;rate=30;
+      assert.equal(advance(90),3,'warm');
+      pressure=3;
+      assert.equal(advance(90),2,'severe');
+      assert.equal(levels(native.recover(1,tick-1)),2);
+      app.renderer.postProcess={...post,bloomLevels:6};
+      assert.equal(advance(1),6,'a replacement settings object belongs to the game');
+      app.renderer.postProcess=post;
+      assert.equal(advance(1),2);
+      assert.equal(post.bloomLevels,initial,'automatic detail leaves authored settings intact');
+      pressure=2;
+      assert.equal(advance(455),2,'still warm');
+      pressure=1;rate=60;
+      assert.equal(advance(630),2,'no immediate upgrade with a higher target');
+      assert.equal(advance(680),3);
+      assert.equal(advance(620),initial);
+      post.bloomLevels=initial;
+      pressure=3;rate=30;
+      assert.equal(advance(125),initial,'writing the default explicitly takes ownership');
+      post.bloomLevels=1;
+      assert.equal(advance(1),1);
+    } finally {
+      world.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+  });
+}
+
 function close(a,b) {
   assert.equal(a.length,b.length);
   for (let i=0; i<a.length; i++) assert.ok(Math.abs(a[i]-b[i])<1e-5,a[i]+' != '+b[i]);
