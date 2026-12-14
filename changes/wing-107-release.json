@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Wing 1.0.7 with Egret Engine 7.2.6",
+    "body": "All 12 offline templates use the 7.2.6 Studio runtime and matching declarations. Replay recorded actions in Echoes Beneath Ice and Kitewake to compare the final game state. Mobile export now defaults to native projects with a matching RSDK kit. Choose H5 for offline web games."
+  },
+  "zh": {
+    "title": "Wing 1.0.7 内置白鹭引擎 7.2.6",
+    "body": "12 款离线模板使用 7.2.6 Studio 运行时及配套类型声明。《冰下还声》和《霞渡放鸢》支持回放已录制的操作并核对终点的游戏状态。移动端默认使用匹配的 RSDK 工具包导出原生工程，离线网页游戏可选 H5。"
+  }
+}
