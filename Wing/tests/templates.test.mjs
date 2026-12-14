@@ -211,11 +211,22 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(previewOrigin + '/stage.html?project=lantern-bay-market');
-    const waitForScene = scene =>
-      page.waitForFunction(id => window.__wingController?.runtime.latestState?.scene === id, scene);
-    await waitForScene('title');
+    // A state update can precede the first canvas submission. Click the actual play surface once.
+    await page.waitForFunction(() => {
+      const ctrl = window.__wingController;
+      if (ctrl?.runtime.latestState?.scene !== 'title') return false;
+      const game = ctrl.runtime.rawGame;
+      return (
+        game.browser.getStartupTiming().firstSubmitMs !== undefined &&
+        document.elementFromPoint(225, 712) === game.canvas
+      );
+    });
     await page.mouse.click(225, 712);
-    await waitForScene('market');
+    // Entry saves immediately. The scene changes after the counter art decodes, then the next update
+    // publishes the board. Check each boundary so a missed tap is distinct from a slow first frame.
+    await page.waitForFunction(() => window.__wingController.wing.progress.has('auto'));
+    await page.waitForFunction(() => window.__wingController.wing.scenes.current === 'market');
+    await page.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'market');
     // Wait for the full row/column and tier descriptions to acquire their text bounds.
     await page.evaluate(async () => {
       const labels = [];
@@ -233,16 +244,34 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
       await page.mouse.click(225, 457);
     } else {
       await page.mouse.move(167, 457);
-      await page.mouse.down();
-      // Cross the 12-unit drag threshold on the first move, while still over the source cell.
-      // A slow browser can otherwise turn the first 7.25 units into a hold and open the food panel.
-      await page.mouse.move(225, 457, { steps: 3 });
+      // A half-second between Playwright commands is a real long press. Hold gameplay time only
+      // until the pointer crosses the 12-unit drag threshold, still inside the source cell.
+      const speed = await page.evaluate(() => {
+        const game = window.__wingController.runtime.rawGame;
+        const previous = game.timeScale;
+        game.timeScale = 0;
+        return previous;
+      });
+      try {
+        await page.mouse.down();
+        await page.mouse.move(186, 457);
+      } finally {
+        await page.evaluate(previous => {
+          window.__wingController.runtime.rawGame.timeScale = previous;
+        }, speed);
+      }
+      await page.mouse.move(225, 457, { steps: 2 });
       await page.mouse.up();
     }
     try {
-      await page.waitForFunction(() => window.__wingController.runtime.latestState.highestMergedTier === 3, null, {
-        timeout: 5000
-      });
+      await page.waitForFunction(
+        () => {
+          const state = window.__wingController.runtime.latestState;
+          return state.scene === 'market' && state.highestMergedTier === 3;
+        },
+        null,
+        { timeout: 5000 }
+      );
     } catch (cause) {
       const state = await page.evaluate(() => window.__wingController.runtime.latestState);
       throw new Error(`${method} ended in ${state.scene} at tier ${state.highestMergedTier}: ${errors.join(', ')}`, {
