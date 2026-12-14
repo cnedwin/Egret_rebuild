@@ -137,6 +137,7 @@ for (const file of ['legacy-web.mjs', 'legacy-eui.mjs', 'legacy-bones.mjs'])
 // Source groups mirror the TS projects and native compilers. Artifact, vendor, test and private trees
 // cannot enter via directory recursion. Only first-party Spine adapter sources travel in the kits.
 const commonGroups = [
+  /^runtime-sdk\/examples\/shanhai\/surface-colors\.mjs$/,
   /^packages\/(?:contracts|runtime|engine|project|spine)\/src\/(?:[\w-]+\/)*[\w.-]+\.ts$/,
   /^packages\/engine\/(?:rendering|web)\/(?:[\w-]+\/)*[\w.-]+\.ts$/,
   /^runtime-sdk\/native\/(?:src\/[\w-]+\.(?:rs|vert|frag)|include\/[\w-]+\.h)$/

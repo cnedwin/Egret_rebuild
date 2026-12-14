@@ -173,6 +173,9 @@ class PreviewKitTest(unittest.TestCase):
                                  (target, VERSION, commit))
                 verify = ["node", "runtime-sdk/preview/verify.mjs"]
                 subprocess.run(verify, cwd=kit, check=True)
+                # A valid digest cannot detect a missing import in the producer's inventory.
+                subprocess.run(["node", "--input-type=module", "--eval",
+                                "await import('./runtime-sdk/examples/shanhai/prepare.mjs')"], cwd=kit, check=True)
                 manifest_file = kit / "kit.json"
                 recorded_manifest = manifest_file.read_bytes()
                 for field in ("sourceCommit", "engineVersion"):
