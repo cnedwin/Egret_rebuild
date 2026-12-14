@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Smaller standalone Android games in Wing",
+    "body": "Wing compresses native libraries in signed standalone RSDK APKs. Android extracts them at install time. The player also drops unused native code and checks JNI exports against Java declarations."
+  },
+  "zh": {
+    "title": "Wing 缩小 Android 独立发行包",
+    "body": "Wing 自动压缩 RSDK 签名独立 APK 的原生库，由 Android 在安装时解压。播放器还会移除无用的原生代码，并按 Java 声明核对 JNI 导出函数。"
+  }
+}

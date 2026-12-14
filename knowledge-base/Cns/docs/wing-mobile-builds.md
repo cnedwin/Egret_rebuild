@@ -6,6 +6,8 @@
 
 依赖浏览器接口的离线游戏可选 **H5 快速打包** 或 `--runtime h5`。导出的 IDE 工程使用 Android WebView、iOS WKWebView 或鸿蒙 ArkWeb 加载本地网页，沿用选定的本地引擎。网页禁用外部请求和商店跳转。请在相应系统浏览器内验证 WebGL、输入、存储和音频。
 
+Wing 在构建 Android RSDK 独立发行包 `release-apk` 时自动压缩原生库，减少下载体积。安装时系统需要额外的空间解压原生库。调试 APK、H5 和 AAB 仍沿用原来的打包方式。
+
 ## 准备原生套件
 
 使用配套引擎源码，或包含 `runtime-sdk/project/wing-session.mjs` 的[原生构建套件](rsdk-developer-preview.md)。解压后先校验，再安装工具。将 `EGRET_RSDK_ROOT` 设为套件根目录的绝对路径，或者放到 `~/.egret-wing/rsdk/<target>` 或 `~/.egret-wing/rsdk`。Wing 所在的完整源码目录优先于后两个位置。显式指定的根目录优先级最高。工程引擎和套件版本需一致。旧版套件可能尚未包含 Wing 适配器。
