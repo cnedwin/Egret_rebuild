@@ -32,6 +32,14 @@
     {
       "path": "Wing/tests/visual-review.test.mjs",
       "originRole": "First-party Egret Wing visual pairing, projection and model review tests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/studio-texture.mjs",
+      "originRole": "First-party Egret Wing bounded PNG display-copy preparation preserving original source bytes and embedded provenance. Format reference https://spec.c2pa.org/specifications/specifications/2.3/specs/_attachments/C2PA_Specification.pdf. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/studio-texture.test.mjs",
+      "originRole": "First-party Egret Wing synthetic texture compatibility, source preservation, edit, size optimization and browser regressions. Independently authored with OpenAI Codex assistance. Apache-2.0."
     }
   ],
   "documents": []

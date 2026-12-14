@@ -13,9 +13,11 @@
  * then are the changed files brought back to the game.
  */
 import crypto from 'node:crypto';
+import { decodePng } from './motionforge/lib/png.mjs';
+import { studioTexture, hasPngManifest, displayTextureName } from './studio-texture.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodePngToRgba, encodeRgbaToPng } from './atlas-baker.mjs';
+import { encodeRgbaToPng } from './atlas-baker.mjs';
 import { studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
@@ -1574,6 +1576,12 @@ export async function prepareStudioEdit({
     const inFolder = url.startsWith(own) ? url.slice(own.length).split(/[?#]/)[0] : '';
     const { file: _file, ...rest } = slot;
     if (inFolder && PICTURE_FILE.test(inFolder) && fs.existsSync(path.join(dir, inFolder))) {
+      const original = assetFile(dir, slot.file);
+      if (original && displayTextureName(path.posix.basename(inFolder))) {
+        const existing = studioTexture(dir, original, slot.cutout ? cutoutPixels : null, true);
+        if (existing !== original && path.relative(dir, existing).split(path.sep).join('/') === inFolder)
+          return { ...rest, file: slot.file };
+      }
       return { ...rest, file: inFolder };
     }
     return url ? rest : slot;
@@ -1955,7 +1963,11 @@ export function readStudioResult(dir, { starter = '' } = {}) {
 
 /** Makes a flat magenta background transparent, softening the edge and taking the magenta out of it. */
 export function cutoutMagenta(file) {
-  const { width, height, rgba } = decodePngToRgba(fs.readFileSync(file));
+  fs.writeFileSync(file, cutoutPixels(fs.readFileSync(file)));
+}
+
+function cutoutPixels(bytes) {
+  const { width, height, data: rgba } = decodePng(bytes);
   for (let at = 0; at < rgba.length; at += 4) {
     const [r, g, b] = [rgba[at], rgba[at + 1], rgba[at + 2]];
     // How far the colour is from pure magenta: 0 on it.
@@ -1968,7 +1980,7 @@ export function cutoutMagenta(file) {
       rgba[at + 2] = Math.max(0, b - spill / 2);
     }
   }
-  fs.writeFileSync(file, encodeRgbaToPng(width, height, rgba));
+  return encodeRgbaToPng(width, height, rgba);
 }
 
 /**
@@ -2007,11 +2019,12 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
       ledger.used.push(picture);
     }
     if (file && fs.existsSync(file)) {
-      const name = path.relative(dir, file).split(path.sep).join('/');
+      const display = /\.png$/i.test(file) ? studioTexture(dir, file, slot.cutout ? cutoutPixels : null) : file;
+      const name = path.relative(dir, display).split(path.sep).join('/');
       if (/\.svg$/i.test(file)) {
         const svg = cleanSvg(fs.readFileSync(file, 'utf8'));
         if (svg) fs.writeFileSync(file, svg);
-      } else if (slot.cutout && /\.png$/i.test(file)) {
+      } else if (slot.cutout && display === file && /\.png$/i.test(file) && !hasPngManifest(fs.readFileSync(file))) {
         const digest = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
         if (ledger.cut[name] !== digest) {
           try {
