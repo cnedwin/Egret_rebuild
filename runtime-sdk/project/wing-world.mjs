@@ -126,8 +126,9 @@ function visitMaterials(scene, visit) {
 }
 
 /** A Play3D surface submits scene resources on the same player tick as the HUD. */
-export function wingWorld(services, width, height, report, hooks, adaptiveAnisotropy) {
-  const pages = createNativeWorldPageRegistry({signal:services.signal, lastSlot:95});
+export function wingWorld(services, width, height, report, hooks, adaptiveAnisotropy, exclusiveWorld=false) {
+  // Only this adapter separates all HUD uploads from the world range.
+  const pages = createNativeWorldPageRegistry({signal:services.signal, lastSlot:95, exclusiveWorld});
   let view, fitEye, quality = 'high';
   const palette = createWingPalette();
   const textures = createWingTextures(report);

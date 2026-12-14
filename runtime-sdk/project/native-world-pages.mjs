@@ -11,7 +11,7 @@ const DATA = ['normalMap','metallicRoughnessMap','occlusionMap'];
  * owning or rewriting its materials. The outer portable scene remains the GPU
  * publication/recovery owner. One CPU identity may need both native views.
  */
-export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes=48*1024*1024,signal}={}) {
+export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes=48*1024*1024,signal,exclusiveWorld=false}={}) {
   if(!Number.isInteger(firstSlot)||!Number.isInteger(lastSlot)||firstSlot<1||lastSlot>255||firstSlot>lastSlot||
       !Number.isSafeInteger(maxBytes)||maxBytes<4||maxBytes>64*1024*1024)
     throw RangeError('Invalid native world page registry limits');
@@ -47,7 +47,7 @@ export function createNativeWorldPageRegistry({firstSlot=1,lastSlot=191,maxBytes
         if(total>maxBytes)throw RangeError('Native world page byte budget reached');
         if(used.size>=lastSlot-firstSlot+1)throw RangeError('Native world page slot budget reached');
         used.set(source,item={source,width:source.width,height:source.height,pixels:source.data,
-          worldColor:false,worldData:false,materialColor:true,versions:new Map()});
+          worldColor:false,worldData:false,materialColor:exclusiveWorld===true,versions:new Map()});
       }
       item.versions.set(owner,owner.version);
       if(!base)item.materialColor=false;

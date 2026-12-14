@@ -65,7 +65,10 @@ test('one immutable physical file serves identical aliases and model preparation
     return readProject(root,true);
   };
   for (const names of [['a.glb','a.glb'],['A.glb'],['b.bin'],[3],{}]) await assert.rejects(project(names));
+  assert.equal((await project(undefined)).nativeModels,undefined);
+  await assert.rejects(project(null));
   const {assets}=await project(['a.glb']);
+  assert.equal((await readProject(root)).nativeModels,undefined);
   assert.deepEqual(assets.map(row=>Boolean(row.model)),[true,false,false]);
   await stageIosAssets(out,assets);
   const manifest=JSON.parse(await readFile(path.join(out,'assets.json')));

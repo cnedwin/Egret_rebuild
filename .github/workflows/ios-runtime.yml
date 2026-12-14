@@ -97,7 +97,7 @@ jobs:
           done
       - name: Verify iOS binary transfers and frame buffer reuse
         run: |
-          xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+          xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal -framework AVFoundation \
             runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$RUNNER_TEMP/check-bridge"
           "$RUNNER_TEMP/check-bridge" "$RUNNER_TEMP/scene"
       - name: Verify matched Metal instance frames when the runner exposes a Metal device

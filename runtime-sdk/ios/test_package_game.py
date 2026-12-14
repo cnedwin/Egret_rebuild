@@ -180,6 +180,11 @@ else:
             for directory in (self.project, app):
                 (directory / name).write_bytes(b"fixture")
         module.verify_content(app, self.project, rust)
+        stale = app / "asset-stale.data"
+        stale.write_bytes(b"unused")
+        with self.assertRaisesRegex(ValueError, "unexpected or missing asset"):
+            module.verify_content(app, self.project, rust)
+        stale.unlink()
         (app / "astc-128x128-test.data").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "differs"):
             module.verify_content(app, self.project, rust)

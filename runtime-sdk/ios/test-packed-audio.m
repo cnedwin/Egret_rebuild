@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "app/PackedAudio.h"
+#import "app/AssetReads.h"
 
 #define REQUIRE(condition) do { if (!(condition)) { fprintf(stderr,"failed at line %d: %s\n",__LINE__,#condition); return 1; } } while (0)
 
@@ -16,6 +17,12 @@ static BOOL equalRange(NSURL *url, NSData *source, NSUInteger offset, NSUInteger
 int main(int argc, char **argv) {
     @autoreleasepool {
         REQUIRE(argc==4 || argc==5);
+        REQUIRE(!EgretStreamAudio(480000,2,48000,0,500));
+        REQUIRE(!EgretStreamAudio(480000,2,48000,1,0));
+        REQUIRE(EgretStreamAudio(480000,2,48000,0,480000));
+        REQUIRE(EgretStreamAudio(480000,2,48000,0,0));
+        REQUIRE(!EgretStreamAudio(479999,2,48000,0,0));
+        REQUIRE(EgretStreamAudio(2097153,2,48000,0,256));
         NSURL *original=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
         NSURL *url=[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[2]]];
         NSString *digest=[NSString stringWithUTF8String:argv[3]];
@@ -23,6 +30,31 @@ int main(int argc, char **argv) {
         NSUInteger bytes=source.length, stored=[NSData dataWithContentsOfURL:url].length;
         REQUIRE(bytes>46 && stored<bytes && [url.pathExtension isEqual:@"data"]);
         REQUIRE(EgretCheckPackedAudio(url,stored,digest));
+        if (argc==4) {
+            // Exercise manifest lookup and repeated pulls through the real worker.
+            NSBundle *bundle=[NSBundle bundleWithPath:url.URLByDeletingLastPathComponent.path];
+            __block NSString *status=nil;
+            AssetReads *reads=[[AssetReads alloc] initWithBundle:bundle diagnostics:YES
+                completion:^(int identifier,NSString *result) { if (identifier==7) status=result; }];
+            REQUIRE([reads startRange:7 path:@"copy.wav" offset:3 length:(int)bytes-4]);
+            NSMutableData *received=[NSMutableData new];
+            NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+10;
+            for (;;) {
+                while (!status && NSProcessInfo.processInfo.systemUptime<deadline)
+                    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+                if ([status isEqual:@"eof"]) break;
+                REQUIRE(status && !status.length);
+                NSData *part=[reads takeBytes:7];
+                REQUIRE(part.length && part.length<=65536);
+                [received appendData:part];
+                status=nil;
+                REQUIRE([reads next:7]);
+            }
+            REQUIRE([received isEqual:[source subdataWithRange:NSMakeRange(3,bytes-4)]]);
+            REQUIRE([reads.diagnostics[@"liveRequests"] intValue]==0);
+            REQUIRE([reads.diagnostics[@"packedAudioParts"] intValue]>0);
+            [reads close];
+        }
         REQUIRE(!EgretCheckPackedAudio(url,stored+1,digest) && !EgretCheckPackedAudio(url,stored-1,digest));
         REQUIRE(!EgretCheckPackedAudio(url,stored,@"invalid"));
         REQUIRE(!EgretReadPackedAudio(original,bytes,0,1));

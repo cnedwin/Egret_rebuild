@@ -4,6 +4,13 @@
 #include <math.h>
 #include <string.h>
 
+// Apply the same threshold before and after a shared bank has been cached.
+static inline BOOL EgretStreamAudio(AVAudioFramePosition frames, AVAudioChannelCount channels,
+                                    double rate, double first, double count) {
+    const BOOL full=first==0 && (count==0 || count==frames);
+    return frames*channels*sizeof(float)>16*1024*1024 || (full && frames>=rate*10);
+}
+
 // Run on the serial asset worker, once per request before opening the decoder.
 // A partial or damaged stream must not publish a plausible prefix of a WAV.
 static inline BOOL EgretCheckPackedAudio(NSURL *url, NSUInteger storedBytes, NSString *storedSha256) {

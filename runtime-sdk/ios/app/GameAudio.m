@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "GameAudio.h"
 #import "AssetReads.h"
+#import "PackedAudio.h"
 #import <AVFoundation/AVFoundation.h>
 #import <math.h>
 #import <stdatomic.h>
@@ -15,6 +16,7 @@
 @property(nonatomic) uint64_t generation;
 @property(nonatomic) BOOL loop;
 @property(nonatomic) BOOL needsReschedule;
+@property(nonatomic) NSUInteger queuedSegments;
 @property(nonatomic) float gain;
 @end
 @implementation EgretVoice
@@ -74,6 +76,7 @@
     if (!m) return;
     [_engine.mainMixerNode installTapOnBus:0 bufferSize:1024 format:nil
         block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
+            (void)when;
             float *const *channels=buffer.floatChannelData;
             if (!channels) return;
             unsigned loud=0, maximum=0;
@@ -91,7 +94,7 @@
             while (maximum>prior && !atomic_compare_exchange_weak(&m->peak,&prior,maximum)) {}
         }];
     __weak GameAudio *owner=self;
-    _reportTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){[owner report];}];
+    _reportTimer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer){(void)timer; [owner report];}];
 }
 - (BOOL)startEngine {
     if (_closed || _suspended || _interrupted) return NO;
@@ -111,7 +114,8 @@
 - (AVAudioPCMBuffer *)buffer:(NSString *)path first:(double)first count:(double)count
                       stream:(AVAudioFile **)stream {
     AVAudioPCMBuffer *cached=[_buffers objectForKey:path];
-    if (cached) return cached;
+    if (cached && !EgretStreamAudio(cached.frameLength,cached.format.channelCount,
+                                    cached.format.sampleRate,first,count)) return cached;
     NSUInteger size=0;
     NSURL *url=[_assets URLForAsset:path bytes:&size];
     if (!url || !size || size>16*1024*1024) return nil;
@@ -122,9 +126,7 @@
         file.length>(AVAudioFramePosition)3600*192000) return nil;
     // Avoid decoding entire long soundtracks on the main thread. Short slices
     // of a shared cue bank still benefit from a single cached PCM allocation.
-    const BOOL full=first==0 && (count==0 || count==file.length);
-    const NSUInteger frames=16*1024*1024/(sizeof(float)*format.channelCount);
-    if (file.length>(AVAudioFramePosition)frames || (full && file.length>=format.sampleRate*10)) {
+    if (EgretStreamAudio(file.length,format.channelCount,format.sampleRate,first,count)) {
         *stream=file;
         return nil;
     }
@@ -132,6 +134,30 @@
     if (!pcm || ![file readIntoBuffer:pcm error:&error] || !pcm.frameLength) return nil;
     [_buffers setObject:pcm forKey:path cost:pcm.frameLength*format.channelCount*sizeof(float)];
     return pcm;
+}
+// Queue the next loop before playing the first. Completion only replenishes
+// the queue. Never let a retired generation schedule into a restarted voice.
+- (void)fillStream:(EgretVoice *)voice key:(NSNumber *)key {
+    __weak GameAudio *owner=self;
+    __weak EgretVoice *expected=voice;
+    const uint64_t generation=voice.generation;
+    voice.needsReschedule=NO;
+    while (voice.queuedSegments<(voice.loop ? 2u : 1u)) {
+        voice.queuedSegments++;
+        [voice.node scheduleSegment:voice.file startingFrame:voice.startFrame frameCount:voice.frameCount atTime:nil
+            completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
+                (void)type;
+                dispatch_async(dispatch_get_main_queue(),^{
+                    GameAudio *host=owner; EgretVoice *v=expected;
+                    if (!host || !v || v.generation!=generation || host->_voices[key]!=v) return;
+                    v.queuedSegments--;
+                    if (!v.loop) { [host stop:key.intValue]; return; }
+                    if (!host->_closed && !host->_suspended && !host->_interrupted && host->_engine.isRunning)
+                        [host fillStream:v key:key];
+                    else v.needsReschedule=YES;
+                });
+            }];
+    }
 }
 - (void)schedule:(EgretVoice *)voice key:(NSNumber *)key {
     __weak GameAudio *owner=self;
@@ -148,17 +174,8 @@
                 });
             }];
     } else if (voice.file) {
-        [voice.node scheduleSegment:voice.file startingFrame:voice.startFrame frameCount:voice.frameCount atTime:nil
-            completionCallbackType:AVAudioPlayerNodeCompletionDataPlayedBack completionHandler:^(AVAudioPlayerNodeCompletionCallbackType type) {
-                (void)type;
-                dispatch_async(dispatch_get_main_queue(),^{
-                    GameAudio *host=owner; EgretVoice *v=expected;
-                    if (!host || !v || v.generation!=generation || host->_voices[key]!=v) return;
-                    if (!v.loop) { [host stop:key.intValue]; return; }
-                    if (!host->_closed && !host->_suspended && !host->_interrupted && host->_engine.isRunning) [host schedule:v key:key];
-                    else v.needsReschedule=YES;
-                });
-            }];
+        voice.queuedSegments=0;
+        [self fillStream:voice key:key];
     }
     [voice.node play];
 }
@@ -225,7 +242,10 @@
 - (void)reschedulePendingLoops {
     for (NSNumber *key in _voices.allKeys) {
         EgretVoice *v=_voices[key];
-        if (v && v.loop && v.needsReschedule) { [v.node stop]; [self schedule:v key:key]; }
+        if (v && v.loop && v.needsReschedule) {
+            if (v.queuedSegments && v.node.isPlaying) [self fillStream:v key:key];
+            else { [v.node stop]; [self schedule:v key:key]; }
+        }
     }
 }
 - (BOOL)setMaster:(double)value {

@@ -167,7 +167,10 @@ def verify_content(app, scene, rust_notice_sha, metal=None):
         resources.append("frame-rate.txt")
     if (scene / "spine-core-4.3.13.LICENSE").is_file():
         resources.append("spine-core-4.3.13.LICENSE")
-    resources.extend(file.name for file in scene.glob("asset-*.data"))
+    assets = {file.name for file in scene.glob("asset-*.data")}
+    if assets != {file.name for file in app.glob("asset-*.data")}:
+        raise ValueError("The game contains an unexpected or missing asset.")
+    resources.extend(sorted(assets))
     # An outdated Xcode folder must never silently reuse another game's cache.
     astc = {file.name for file in scene.glob("astc-*")}
     if astc != {file.name for file in app.glob("astc-*")}:

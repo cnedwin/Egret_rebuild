@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {packAudio} from './packed-audio.mjs';
+import {stageIosAssets} from './prepare-media.mjs';
 
 function wave(channels, rate, frames, noise = false) {
   const stride = channels * 2;
@@ -61,11 +62,20 @@ test('ALAC assets preserve every WAV byte, native seeks, stream boundaries and p
   {skip:process.platform!=='darwin'}, async t => {
     const dir = await fixture(t), check = path.join(dir,'audio-check');
     execFileSync('xcrun',['--sdk','macosx','clang','-Wall','-Wextra','-Werror','-O2','-fobjc-arc',
-      '-framework','Foundation','-framework','AVFoundation','test-packed-audio.m','-o',check],
+      '-framework','Foundation','-framework','AVFoundation','test-packed-audio.m','app/AssetReads.m','-o',check],
       {cwd:import.meta.dirname});
     const source = path.join(dir,'source.wav'), damaged = path.join(dir,'bad.data');
     for (const input of [wave(1,22050,28665),wave(2,48000,70001)]) {
       await writeFile(source,input);
+      const bundle=path.join(dir,'audio-'+input.length);
+      await mkdir(bundle);
+      await stageIosAssets(bundle,['cue.wav','copy.wav'].map(name=>({name,source})));
+      const manifest=JSON.parse(await readFile(path.join(bundle,'assets.json')));
+      const cue=manifest['cue.wav'];
+      assert.equal(cue.sha256,createHash('sha256').update(input).digest('hex'));
+      assert.deepEqual(cue,manifest['copy.wav']);
+      assert.deepEqual((await readdir(bundle)).sort(),[cue.resource,'assets.json']);
+      execFileSync(check,[source,path.join(bundle,cue.resource),cue.storedSha256]);
       let previous;
       for (const name of ['clip.data','duplicate.data']) {
         const target = path.join(dir,name);

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/rsdk-ios-astc.md)
 
-Wing 3D 游戏可继续使用普通 GLB 文件和现有图像 API。iOS 工程使用原生世界纹理页注册表时，Mac 上的 `prepare.mjs --project` 会寻找不透明的基色贴图。打包工具调用 Apple SDK 的 `AppleTextureEncoder.h` 和 `libate`，生成 ASTC 4×4 sRGB 多级纹理链。无需配置游戏、下载压缩器或在手机上编码。
+Wing 3D 游戏可继续使用普通 GLB 文件和现有图像 API。旧版工程用当前 Wing 适配器重新导出后即可自动生成模型声明。iOS 工程使用 Wing 世界适配器和原生世界纹理页注册表时，Mac 上的 `prepare.mjs --project` 会寻找不透明的基色贴图。打包工具调用 Apple SDK 的 `AppleTextureEncoder.h` 和 `libate`，生成 ASTC 4×4 sRGB 多级纹理链。无需配置游戏、下载压缩器或在手机上编码。
 
 ## 空间与画质
 
@@ -14,7 +14,7 @@ Wing 在资源紧张时可以选取较小的基础层，每个基础层都按实
 
 ## 上传与恢复
 
-播放器检查设备是否支持 [Apple GPU 家族 2 或更新家族](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf)。只有注册表中专供不透明基色使用的纹理页可以命中缓存。HUD、文字、普通 2D 页、环境立方体各面、自发光贴图及材质数据贴图均沿用原路径。上传到 Metal 前，宽高和像素字节必须匹配缓存，选中压缩块区间的长度和 SHA-256 也必须完全一致。像素变化、缓存缺失、数据损坏、设备不支持或压缩纹理分配失败时，按现有限额回退到普通 RGBA 路径。Mac 编码器不可用时，游戏仍可使用原路径。
+播放器检查设备是否支持 [Apple GPU 家族 2 或更新家族](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf)。只有把世界纹理槽与 HUD 槽分开的 Wing 适配器在支持的宿主上启用这条路径。仅专供不透明基色的纹理页可以命中缓存，共用注册表保留普通 RGBA 页。HUD、文字、普通 2D 页、环境立方体各面、自发光贴图及材质数据贴图均沿用原路径。上传到 Metal 前，宽高和像素字节必须匹配缓存，选中压缩块区间的长度和 SHA-256 也必须完全一致。像素变化、缓存缺失、数据损坏、设备不支持或压缩纹理分配失败时，按现有限额回退到普通 RGBA 路径。Mac 编码器不可用时，游戏仍可使用原路径。
 
 Metal 直接上传匹配的每一级纹理，按选中的压缩块字节量计入原有的 64 MiB 纹理驻留预算。CPU 图像和 JS 传输仍然存在。附加缓存以安装包空间换取更小的 GPU 纹理载荷，并省去每次上传时生成多级纹理的工作。[预制 ETC2 路径](rsdk-native-compressed-etc2.md)继续独立判断接入条件。
 

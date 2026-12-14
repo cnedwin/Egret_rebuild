@@ -12,7 +12,7 @@ export async function readProject(project, ios = false) {
   const entry=await inputFile(project,entryName);
   if (!Array.isArray(desc.assets??[])) throw Error('Expected a project assets array');
   const names=new Set(['project.json',entryName.toLowerCase()]);
-  const models=ios ? desc.nativeModels ?? [] : [];
+  const models=ios && desc.nativeModels!==undefined ? desc.nativeModels : [];
   if (!Array.isArray(models) || models.length>(desc.assets?.length ?? 0) ||
       models.some(name=>typeof name!=='string' || !/\.glb$/i.test(name))) throw Error('Invalid nativeModels list');
   const selected=new Set(models);
@@ -31,7 +31,11 @@ export async function readProject(project, ios = false) {
   }
   const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const nativeFrameRate=readNativeFrameRate(desc.nativeFrameRate);
-  return {entry,assets,orientation,...(desc.nativeMetal!==undefined&&{nativeMetal:desc.nativeMetal}),...(nativeFrameRate!==undefined&&{nativeFrameRate}),...(capabilities !== undefined && {capabilities})};
+  return {entry,assets,orientation,
+    ...(ios && desc.nativeModels!==undefined && {nativeModels:models}),
+    ...(desc.nativeMetal!==undefined && {nativeMetal:desc.nativeMetal}),
+    ...(nativeFrameRate!==undefined && {nativeFrameRate}),
+    ...(capabilities!==undefined && {capabilities})};
 }
 
 const fileName=name=>'asset-'+createHash('sha256').update(name,'utf8').digest('hex')+'.data';

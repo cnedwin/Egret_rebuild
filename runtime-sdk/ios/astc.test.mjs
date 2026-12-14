@@ -31,7 +31,7 @@ test('only internal GLB base colors are considered, independently of mesh buffer
 });
 
 test('the iOS cache sees only registry-owned exclusive base colors, including after role changes',async()=>{
-  const {file,data}=model(),registry=createNativeWorldPageRegistry();
+  const {file,data}=model(),registry=createNativeWorldPageRegistry({exclusiveWorld:true});
   const gltf=await loadGltf3D(new Uint8Array(file),{decodeImage({bytes}){
     const image=PNG.sync.read(Buffer.from(bytes));
     return {width:image.width,height:image.height,data:new Uint8Array(image.data)};
@@ -52,15 +52,21 @@ test('the iOS cache sees only registry-owned exclusive base colors, including af
     upload(slot){calls.push('raw'+slot);return true;},
     release(){return true;}
   };
-  const player=async(platform,host)=>{
+  const player=async(platform,host,owner=registry)=>{
     const game=createPortableScene(host,async()=>({width:32,height:32,
-      pages:[...registry.capture(scene),{slot:2,width:256,height:256,source:{},worldColor:true,pixels:()=>data}],
+      pages:[...owner.capture(scene),{slot:2,width:256,height:256,source:{},worldColor:true,pixels:()=>data}],
       capture(){},close(){}}),platform);
     try{await game.start();assert.ok(game.publish());}
     finally{await game.close();}
     return calls.splice(0);
   };
   try{
+    const shared=createNativeWorldPageRegistry();
+    try {
+      // Without separate HUD slots the same source can be sampled in 2D.
+      assert.equal(shared.capture(scene)[0].source,source);
+      assert.deepEqual(await player('iOS',bridge,shared),['raw1','raw2']);
+    } finally {shared.dispose();}
     assert.deepEqual(await player('iOS',bridge),['astc','raw2']);
     assert.deepEqual(await player('Android',bridge),['raw1','raw2']);
     assert.deepEqual(await player('iOS',{...bridge,uploadMaterial:undefined}),['raw1','raw2']);

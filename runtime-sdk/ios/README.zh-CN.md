@@ -4,7 +4,13 @@
 
 宿主用 JavaScriptCore、Rust 和 Metal 运行随应用打包的白鹭 7 游戏。纯 2D 场景，以及带骨骼动画、分批几何和 2D 界面的索引 World3D 场景，共用舞台、输入、包内资源和应用生命周期。默认的 320 × 192 示例用一张图集驱动 40 张卡片。[草料场首战](../../knowledge-base/Cns/docs/native-portable-model.md#草料场首战的分批上传)演示两个带贴图角色在同一场景交战。
 
-使用原生世界纹理页的工程可自动为 [GLB 基色贴图生成有容量上限的 ASTC 缓存](../../knowledge-base/Cns/docs/rsdk-ios-astc.md)。命中的纹理直接上传到 Metal，应用最多增加 10 MiB。
+使用原生世界纹理页的 Wing 工程可自动为 [GLB 基色贴图生成有容量上限的 ASTC 缓存](../../knowledge-base/Cns/docs/rsdk-ios-astc.md)。命中的纹理直接上传到 Metal，应用最多增加 10 MiB。
+
+## iOS 媒体预处理
+
+iOS 打包器只保存一份相同的物理文件，保留各自的逻辑路径。对于规范的单声道或双声道 16 位 PCM WAV，Mac 会尝试用 CAF 封装无损 ALAC。只有体积更小且解码后的 PCM 逐字节相同时才采用。原生读取器按任意字节范围还原原始 WAV 头与采样值。其他输入保留原格式。整段播放且时长至少十秒的音轨从磁盘流式读取，短音效和符合条件的共用音效库使用有上限的 PCM 缓存。
+
+`project.json` 的可选列表 `nativeModels` 标记供模型加载器使用的 GLB。Wing 在 iOS 上自动选取符合条件的 3D 资源槽，已有 LOD 数据的模型保持不变。《山海·夺天》导出器自动标记模型。需要逐字节访问原文件的资源应排除在此列表之外。打包器只对不超过 8 MiB 的受支持布局采用更小的表示，可缩窄索引，将单位区间的 UV 和归一化蒙皮权重量化为 16 位，共享重复数据，删除平移和缩放轨道上多余的恒定关键帧。位置、法线和关节数组不变，UV 与权重可能有微小偏差。已有压缩网格等不支持的扩展保留原始字节。
 
 ## Metal 启动
 
@@ -267,7 +273,7 @@ Metal 编码器把工程的顶点、索引和可选颜色数据合并为一次�
 
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/ios/images.test.mjs runtime-sdk/ios/project-2d.test.mjs
-xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal -framework AVFoundation \
   runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$OUT/check-bridge"
 "$OUT/check-bridge" "$OUT/scene"
 node runtime-sdk/ios/check-metal-project.mjs

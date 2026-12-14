@@ -98,7 +98,11 @@ try {
   const usesNativePages = Object.values(result.metafile.outputs).some(output =>
     Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
       path.resolve(file)===path.join(root,'runtime-sdk/project/native-world-pages.mjs')));
-  if (project && usesNativePages) await prepareAstc(stage);
+  const usesWingWorld = Object.values(result.metafile.outputs).some(output =>
+    Object.entries(output.inputs).some(([file,use]) => use.bytesInOutput>0 &&
+      path.resolve(file)===path.join(path.dirname(gameEntry),'wing-world.mjs')));
+  // Older Wing exports have no model declaration or world-only slot guarantee.
+  if (project?.nativeModels && usesNativePages && usesWingWorld) await prepareAstc(stage);
   // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
   if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');
   if (project?.nativeMetal !== undefined) {
