@@ -193,7 +193,7 @@ Each modular package is packed twice. `egret-<name>-<version>.tgz` pins its depe
 
 For the engine, create and push a `v<version>` tag on the commit to distribute. For a `wing-vX.Y.Z` tag, follow [the stable Wing procedure](#publish-a-stable-wing-release-to-npm). The release workflow reads that tag, builds the tagged commit, and uses the same version for the browser files, package archives and starter. GitHub marks versions with a prerelease suffix as prereleases.
 
-Once the GitHub release is published, download `release.json` and the five `npm-*.tgz` archives into a new directory, and run `node tools/publish-registry.mjs --release <directory>` with an npm login that may publish to `@egret`. It holds each archive to `release.json`, publishes the packages in dependency order under `next`, or `latest` for a version without a prerelease suffix, and reads each package's integrity back from the registry. A package already on the registry with the same bytes is left as it is, so the command can be run again after an interruption. `--dry-run` shows what npm would send. For `7.0.1-rc.3`, the `latest` tag was moved separately after publication.
+Once the GitHub release is published, download `release.json` and the five module archives listed in `release.json.registry` into a new directory, and run `node tools/publish-registry.mjs --release <directory>` with an npm login that may publish to `@egret`. It holds each archive to `release.json`, publishes the packages in dependency order under `next`, or `latest` for a version without a prerelease suffix, and reads each package's integrity back from the registry. A package already on the registry with the same bytes is left as it is, so the command can be run again after an interruption. `--dry-run` shows what npm would send. For `7.0.1-rc.3`, the `latest` tag was moved separately after publication.
 
 A release can also reach npm without an npm login on any computer, through npm trusted publishing. Each of the seven `@egret` packages names this repository, the workflow file `npm-publish.yml` and the environment `npm` as its trusted publisher, with `npm publish` allowed (on npmjs.com: the package's Settings, then Trusted Publisher, then GitHub Actions). Then run the [npm workflow](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml) from `main` with the release `tag`, its 40-character `source_commit` and the 64-character `manifest_sha256` from the GitHub asset record for `release.json`. It verifies the tag, the commit and the manifest, refuses a stable tag that is not the latest GitHub release, and packs `@egret/2d` and `@egret/3d` with the packer of the tagged commit. The publication job runs `node tools/publish-registry.mjs --trusted --release <directory> --browser <directory>`: the five modular and two browser packages are held to their records, published in order and read back. A separate job with no OIDC permission installs them by name in an empty project. npm attaches provenance to packages published this way. A trusted publisher that has not published within two days of being added lapses and must be added again.
 
@@ -207,9 +207,9 @@ The workflow checks tags before publishing. Stable releases publish to `latest`.
 
 Inspect with `node tools/check-npm-next.mjs --plan v7.2.5` or supply an `rsdk-v`, `egs-v` or `migrate-v` tag. To repair tags only, run the same workflow on `main` with the same three release inputs and select `tags_only`. Every npm archive must already match its recorded integrity. For stable releases, `latest` must match the release. This mode never publishes or changes `latest`. Sequential writes can partially succeed. Check the summary, fix any permission errors and rerun. The job rechecks before each retry, skips current tags and confirms the whole product from the public registry. Use this workflow as the only tag writer. Its concurrency group serializes runs, but npm has no conditional tag update to guard against an external write between a read and a write.
 
-For npm staged publishing, first check the release manifest, then run `npm stage publish <archive> --tag latest --access public` for each verified `npm-*.tgz` in dependency order. After approval on npm, read back `dist.integrity` and `dist-tags` for every public package and install by name in an empty project. Use `--tag next` when staging a candidate.
+For staged publishing, select the files in the `registry` array, in order. Never select by filename pattern. Include `agentTools` only after explicitly authorizing both tool packages and checking ownership. The publication script requires `--agent-tools` for that choice. Verify each selected archive against the manifest, then run `npm stage publish <archive> --tag latest --access public` for each selected file. After approval on npm, read back `dist.integrity` and `dist-tags` for every public package and install by name in an empty project. Use `--tag next` when staging a candidate.
 
-Use a version that public npm does not list to rehearse local packaging and installation of the five npm archives.
+Use an unpublished version to rehearse the five modules and two agent tools. For an extracted source tree without Git metadata, append `--source-commit <full-sha>` to both the pack and verify commands. Use the original 40-character commit ID. In a checkout it must match HEAD.
 
 ```sh
 node tools/build.mjs
@@ -218,7 +218,7 @@ node tools/verify-release.mjs --version 0.0.0-check.1 --archives ../release
 node tools/publish-registry.mjs --release ../release --dry-run
 ```
 
-The install check uses a second set of archives with local file URLs so it can run before publication. It also installs the five registry archives together into a second project, where each finds the others by version. npm downloads third-party dependencies, and the check compares the package payloads against the release archives.
+The install check uses a second set of archives with local file URLs so it can run before publication. A second project installs all five registry modules and both agent tools together, checks version resolution and exercises the offline guide and both game starters. npm downloads third-party dependencies, and the check compares the package payloads against the release archives.
 
 ## Publish a stable Wing release to npm
 
@@ -246,7 +246,7 @@ The [GitHub Packages workflow](https://github.com/cnedwin/Egret_rebuild/blob/mai
 
 ## Earlier engineering preview evidence
 
-- `tests/repository/pack-release.test.mjs`: versions and addresses, the manifest, refusals, and the contents of all five archives.
+- `tests/repository/pack-release.test.mjs`: versions and addresses, the manifest, refusals, and the contents of the module and agent tool archives.
 - On Linux with Node 26.7.0 and npm, the archives of `0.1.0-preview.1` were installed into a clean project outside the repository, and `@egret/engine`, `@egret/engine/web/game`, `@egret/project` and `@egret/spine` were imported there.
 
 A pre-release rehearsal installed the engine from locally addressed archives in a new Windows project. Headless Edge 157 rendered the square, advanced it by 32 stage units on a click, then by 64 on Space after editing and reloading. The archive-install check uses npm. Independent newcomer, display timing and other package managers have separate acceptance. [Handoff status](https://github.com/cnedwin/Egret_rebuild/issues/93)

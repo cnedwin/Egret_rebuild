@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>]
+// Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>] [--source-commit <sha>]
 // Writes two installable archives for each package of the workspace, and release.json naming them.
 // The packages in the repository stay private and at 0.0.0; an archive has the version given, is not private, has the
 // licence and notice, and names the other packages of the workspace in one of two ways:
@@ -92,7 +92,7 @@ function fingerprint(file) {
   return { bytes: bytes.byteLength, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
 }
 /** Packs every package into `out`, which must not exist yet. Returns what release.json holds. */
-export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), npm = 'npm' }) {
+export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), sourceCommit, npm = 'npm' }) {
   if (typeof version !== 'string' || !RELEASE_VERSION.test(version))
     throw refuse('RELEASE_VERSION', 'not a version: ' + JSON.stringify(version));
   if (typeof baseUrl !== 'string' || !/^(https:\/\/|file:\/\/\/)[^\s]*\/$/.test(baseUrl))
@@ -102,7 +102,7 @@ export function packRelease({ version, out, baseUrl = releaseBaseUrl(version), n
     JSON.parse(fs.readFileSync(path.join(root, 'packages', directory, 'package.json'), 'utf8'))
   );
   const names = new Set(manifests.map(manifest => manifest.name));
-  const guide = singleFileGuide();
+  const guide = singleFileGuide(root, sourceCommit);
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-release-'));
   fs.mkdirSync(out, { recursive: true });
   const packages = [],
@@ -195,16 +195,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const options = {},
     args = process.argv.slice(2);
   for (let i = 0; i < args.length; i += 2) {
-    const key = { '--version': 'version', '--out': 'out', '--base-url': 'baseUrl' }[args[i]];
+    const key = { '--version': 'version', '--out': 'out', '--base-url': 'baseUrl', '--source-commit': 'sourceCommit' }[
+      args[i]
+    ];
     if (key === undefined || args[i + 1] === undefined || key in options)
       throw new TypeError(
-        'Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>]'
+        'Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>] [--source-commit <sha>]'
       );
     options[key] = args[i + 1];
   }
   if (options.version === undefined || options.out === undefined)
     throw new TypeError(
-      'Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>]'
+      'Usage: node tools/pack-release.mjs --version <version> --out <new directory> [--base-url <address>] [--source-commit <sha>]'
     );
   options.out = path.resolve(options.out);
   const record = packRelease(options);

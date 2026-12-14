@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]
+// Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]
 // Packs the release with the archives naming each other by file address, installs the engine, the project tools and
 // the Spine package into a new project outside this checkout with npm, and imports them there. It then installs the
 // five registry archives together into a second project, where each finds the others by version, and imports them
@@ -133,11 +133,11 @@ function verifyAgentTools(consumer, version) {
   }
 }
 
-export function verifyRelease({ version, archives, npm = 'npm' }) {
+export function verifyRelease({ version, archives, sourceCommit, npm = 'npm' }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-release-check-')),
     local = path.join(work, 'archives');
   try {
-    const record = packRelease({ version, out: local, baseUrl: pathToFileURL(local).href + '/', npm });
+    const record = packRelease({ version, sourceCommit, out: local, baseUrl: pathToFileURL(local).href + '/', npm });
     if (record.packages.length !== RELEASE_PACKAGES.length || record.registry.length !== RELEASE_PACKAGES.length)
       fail('expected ' + RELEASE_PACKAGES.length + ' archives of each kind');
     if (archives !== undefined) {
@@ -212,13 +212,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const options = {},
     args = process.argv.slice(2);
   for (let i = 0; i < args.length; i += 2) {
-    const key = { '--version': 'version', '--archives': 'archives' }[args[i]];
+    const key = { '--version': 'version', '--archives': 'archives', '--source-commit': 'sourceCommit' }[args[i]];
     if (key === undefined || args[i + 1] === undefined || key in options)
-      throw new TypeError('Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]');
+      throw new TypeError(
+        'Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]'
+      );
     options[key] = args[i + 1];
   }
   if (options.version === undefined)
-    throw new TypeError('Usage: node tools/verify-release.mjs --version <version> [--archives <directory>]');
+    throw new TypeError(
+      'Usage: node tools/verify-release.mjs --version <version> [--archives <directory>] [--source-commit <sha>]'
+    );
   if (options.archives !== undefined) options.archives = path.resolve(options.archives);
   const result = verifyRelease(options);
   console.log(

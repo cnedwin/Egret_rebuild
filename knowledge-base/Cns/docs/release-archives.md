@@ -193,7 +193,7 @@ npm install --save-exact @cnedwin/egret-browser@7.2.5
 
 发布引擎时，在准备发行的提交上创建并推送 `v<版本>` 标签。`wing-vX.Y.Z` 标签使用 [Wing 正式版的 npm 发布流程](#将-wing-正式版发布到-npm)。发行工作流从该标签取号，编译这一提交，用同一编号生成浏览器单文件、npm 归档和入门工程，再把全部文件附到同一份 GitHub Release。带预发行标识的版本在 GitHub 上标为候选版。
 
-GitHub Release 发布后，把 `release.json` 和五个 `npm-*.tgz` 归档下载到一个新目录，用有权向 `@egret` 发布的 npm 账号运行 `node tools/publish-registry.mjs --release <目录>`。它逐个核对归档与 `release.json` 的记录，按依赖顺序发布：候选版用 `next` 标签，不带预发行标识的版本用 `latest`。发布后再从注册表读回每个包的完整性校验值并比对。注册表上已有且字节相同的包会跳过，所以中断后可以重新运行。加 `--dry-run` 只显示 npm 将要上传的内容。`7.0.1-rc.3` 发布后，维护者单独将 `latest` 标签移到了该版本。
+GitHub Release 发布后，把 `release.json` 和发行清单中 `registry` 列出的五个模块归档下载到一个新目录，用有权向 `@egret` 发布的 npm 账号运行 `node tools/publish-registry.mjs --release <目录>`。它逐个核对归档与 `release.json` 的记录，按依赖顺序发布：候选版用 `next` 标签，不带预发行标识的版本用 `latest`。发布后再从注册表读回每个包的完整性校验值并比对。注册表上已有且字节相同的包会跳过，所以中断后可以重新运行。加 `--dry-run` 只显示 npm 将要上传的内容。`7.0.1-rc.3` 发布后，维护者单独将 `latest` 标签移到了该版本。
 
 发行版也可以通过 npm 的受信任发布（trusted publishing）发到 npm，任何电脑上都不需要登录 npm。七个 `@egret` 包各自把本仓库、工作流文件 `npm-publish.yml` 和环境 `npm` 设为受信任的发布者，并允许 `npm publish`（在 npmjs.com 上依次进入包的 Settings、Trusted Publisher、GitHub Actions）。然后从 `main` 运行 [npm 工作流](https://github.com/cnedwin/Egret_rebuild/blob/main/.github/workflows/npm-publish.yml)，填入发行版的 `tag`、该标签对应的 40 位 `source_commit`，以及 GitHub 资源记录中 `release.json` 的 64 位 `manifest_sha256`。它核对标签、提交和清单，拒绝不是 GitHub 最新发行版的正式版标签，并用该标签所在提交的打包工具生成 `@egret/2d` 和 `@egret/3d`。随后由发布作业运行 `node tools/publish-registry.mjs --trusted --release <目录> --browser <目录>`。五个模块包和两个浏览器包逐个核对记录、按顺序发布并读回比对。之后由没有 OIDC 权限的独立作业在空项目中按包名安装。以这种方式发布的包会附带 npm 的来源证明（provenance）。受信任的发布者添加后两天内没有完成发布就会失效，需要重新添加。
 
@@ -207,9 +207,9 @@ EGS 使用 `egs-v<version>` 和 `egs-release.json`。工作流校验 `@egret/egs
 
 只读检查可运行 `node tools/check-npm-next.mjs --plan v7.2.5`，也可传入以 `rsdk-v`、`egs-v` 或 `migrate-v` 开头的标签。仅需修复标签时，在 `main` 运行同一工作流，填写与发布时相同的三项参数并勾选 `tags_only`。此模式要求全部归档已在 npm 上且完整性与记录一致，正式版还要求 `latest` 已指向该版本。它不会发布包或修改 `latest`。标签逐包写入，可能只有一部分成功。失败时查看摘要，按需修正权限后重跑。作业在每次重试前重新核对，跳过已同步的标签，最后从公共注册表读回该产品的全部标签。请统一通过这个工作流写标签。工作流会串行执行，但 npm 不支持带条件的标签更新，无法阻止其他工具在读写之间抢先改标。
 
-如果通过 npm 的暂存发布流程操作，先核对发行清单，再对每个已核验的 `npm-*.tgz` 依次运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
+使用 npm 暂存发布时，默认只按顺序选取 `registry` 数组中的归档，不使用文件名通配符。仅在核实两个工具包的归属且明确批准发布后，才追加 `agentTools`。通过脚本发布时需显式传入 `--agent-tools`。逐一核验所选归档后运行 `npm stage publish <归档> --tag latest --access public`。在 npm 批准暂存条目后，从公共注册表逐包读回 `dist.integrity` 和 `dist-tags`，再在空工程用包名安装。候选版在暂存时用 `--tag next`。
 
-本地演练五个 npm 归档的打包和安装时，使用公共 npm 尚未收录的版本号。
+本地演练五个模块和两个工具的打包与安装时，请使用未发布的版本号。解压的源码目录没有 Git 元数据时，给打包和验证命令都追加 `--source-commit <完整提交号>`，填写原始源码的 40 位提交号。在 Git 工作区中，它必须与 HEAD 一致。
 
 ```sh
 node tools/build.mjs
@@ -218,7 +218,7 @@ node tools/verify-release.mjs --version 0.0.0-check.1 --archives ../release
 node tools/publish-registry.mjs --release ../release --dry-run
 ```
 
-安装检查另打一套使用本地文件地址的归档，以便在发布前运行。它还会把五个注册表归档一起装进第二个工程，确认各包能按版本号找到彼此。npm 会下载第三方依赖，检查脚本会将安装包内容与发行归档逐一比较。
+安装检查另打一套使用本地文件地址的归档，以便在发布前运行。第二个工程同时安装五个注册表模块和两个工具，核对依赖版本，验证离线指南和两种建项示例。npm 会下载第三方依赖，检查脚本会将安装包内容与发行归档逐一比较。
 
 ## 将 Wing 正式版发布到 npm
 
@@ -246,7 +246,7 @@ Wing 的发布和恢复流程须串行执行，直到最后的 CLI 健康检查�
 
 ## 早期工程预览的验证记录
 
-- `tests/repository/pack-release.test.mjs`：版本与地址、清单、拒绝的情况，以及全部五个归档的内容。
+- `tests/repository/pack-release.test.mjs`：版本与地址、清单、拒绝的情况，以及模块与工具归档的内容。
 - 在 Linux 上用 Node 26.7.0 和 npm，把 `0.1.0-preview.1` 的归档装进仓库外的干净工程，并在那里导入了 `@egret/engine`、`@egret/engine/web/game`、`@egret/project` 和 `@egret/spine`。
 
 发布前演练在 Windows 干净目录从本地归档安装引擎。无头 Edge 157 绘制了方块，点击后移动 32 个舞台单位，修改并刷新后按空格移动 64 个单位。归档安装演练使用 npm。独立新人、呈现时延和其他包管理器另行验收。[交付进度](https://github.com/cnedwin/Egret_rebuild/issues/93)

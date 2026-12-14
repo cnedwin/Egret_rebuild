@@ -5,11 +5,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { AGENT_PACKAGES, stageAgentTool } from '../../tools/agent-kit/stage.mjs';
-import { loadCards, ROOT } from '../../tools/egret-guide.mjs';
+import { estimateTokens, loadCards, ROOT } from '../../tools/egret-guide.mjs';
 import { singleFileGuide } from '../../tools/pack-single-file.mjs';
 
-const release = singleFileGuide();
+const checkout = fs.existsSync(new URL('../../.git', import.meta.url));
+const release = singleFileGuide(undefined, checkout ? undefined : 'ba'.repeat(20));
 const version = '7.2.5';
 const read = file => fs.readFileSync(file, 'utf8');
 const run = (cwd, file, ...args) => spawnSync(process.execPath, [file, ...args], { cwd, encoding: 'utf8' });
@@ -54,6 +56,7 @@ test('create both playable projects, pin the reference and search locally after 
   fs.renameSync(stage, path.join(root, 'moved'));
   const game = path.join(root, '游戏 3d');
   const local = (...args) => ok(run(game, '.egret/tools/guide-cli.mjs', ...args));
+  assert.match(local('模型质量差', '--budget', '800'), /model-in-code/);
   assert.match(local('game.touchButton'), /play-touch-button/);
   assert.match(local('屏幕外的几何预算'), /geometry-budget-2d/);
   assert.match(local('--cases'), /cloudlight-watch.*云灯守望/);
@@ -75,11 +78,38 @@ test('guide init keeps the game, lockfile and existing instructions, and refuses
   assert.equal(fs.existsSync(path.join(root, '.egret')), false);
   assert.notEqual(run(root, cli, 'init', 'other').status, 0);
   assert.notEqual(run(root, cli, '--full', '--out', 'AGENTS.md').status, 0);
+  assert.match(ok(run(root, cli, '模型质量差', '--budget', '800')), /model-in-code/);
+  assert.notEqual(run(root, cli, '--full', '--out', 'new.txt', '--out', 'AGENTS.md').status, 0);
+  assert.equal(fs.existsSync(path.join(root, 'new.txt')), false);
+  assert.notEqual(run(root, cli, '--full', '--out').status, 0);
+  ok(run(root, cli, '--full', '--out', 'new.txt'));
+  assert.match(read(path.join(root, 'new.txt')), /play-touch-button/);
+  assert.notEqual(run(root, cli, '--full', '--out', 'new.txt').status, 0);
   assert.match(ok(run(root, cli, 'init')), /7.2.2/);
   assert.notEqual(run(root, cli, 'init').status, 0);
   for (const file of old) assert.equal(read(path.join(root, file)), 'Keep ' + file + '\r\n');
   assert.equal(read(path.join(root, '.egret/llms.txt')), release.bytes.toString());
   assert.match(ok(run(root, '.egret/tools/guide-cli.mjs', '--card', 'play-touch-button')), /7.2.2/);
+});
+
+test('all packed cards fit the smallest budget with declared or installed engine context', async t => {
+  const { root, stage } = fixture(t, '@egret/guide');
+  const guide = await import(pathToFileURL(path.join(stage, 'tools/egret-guide.mjs')).href);
+  const cards = guide.loadCards();
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ dependencies: { '@egret/engine': version } }));
+  for (const installed of [false, true]) {
+    if (installed) {
+      const pkg = path.join(root, 'node_modules/@egret/engine');
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@egret/engine', version }));
+    }
+    for (const card of cards) {
+      const result = guide.run(['--project', root, '--card', card.id, '--budget', '800'], cards);
+      assert.equal(result.code, 0, card.id);
+      assert.match(result.text, installed ? /@egret\/engine=7\.2\.5/ : /declared only/);
+      assert.ok(estimateTokens(result.text) <= 800, card.id);
+    }
+  }
 });
 
 test('a reserved guide directory stops initialization before writing root instructions', t => {

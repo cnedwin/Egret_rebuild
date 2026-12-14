@@ -24,9 +24,6 @@ try {
   } else if (args.length === 1 && args[0] === '--version') {
     console.log(header.version);
   } else {
-    const output = args.indexOf('--out');
-    if (output >= 0 && args[output + 1] && fs.lstatSync(args[output + 1], { throwIfNoEntry: false }))
-      throw new Error('Choose a new file for --out. Existing files are preserved.');
     const query =
       args.length &&
       !args.some(flag =>

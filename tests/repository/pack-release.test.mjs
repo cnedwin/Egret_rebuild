@@ -19,10 +19,11 @@ import {
   RELEASE_PACKAGES,
   RELEASE_VERSION
 } from '../../tools/pack-release.mjs';
-import { archiveFiles } from '../../tools/verify-release.mjs';
+import { archiveFiles, verifyRelease } from '../../tools/verify-release.mjs';
 import { assertTrustedPublishing, checkRegistryRelease, readBack } from '../../tools/publish-registry.mjs';
 
 const coded = code => error => error?.code === code;
+const checkout = fs.existsSync(new URL('../../.git', import.meta.url));
 const built = fs.existsSync(new URL('../../packages/engine/dist/index.js', import.meta.url));
 function manifestOf(file) {
   const tar = zlib.gunzipSync(fs.readFileSync(file));
@@ -127,6 +128,9 @@ test('RA03 what is not a release is refused before anything is written', () => {
   for (const baseUrl of ['http://example.test/r/', 'https://example.test/r', 'ftp://x/', 'relative/', ''])
     assert.throws(() => packRelease({ version: '0.1.0', out, baseUrl }), coded('RELEASE_BASE_URL'));
   assert.equal(fs.existsSync(out), false);
+  const mismatch = { version: '0.1.0', out, sourceCommit: checkout ? '0'.repeat(40) : undefined };
+  assert.throws(() => packRelease(mismatch), coded('SINGLE_FILE_GUIDE'));
+  assert.throws(() => verifyRelease(mismatch), coded('SINGLE_FILE_GUIDE'));
   assert.throws(() => packRelease({ version: '0.1.0', out: os.tmpdir() }), coded('RELEASE_OUT'));
 });
 
@@ -135,7 +139,7 @@ test('RA04 each archive holds the built files, the licence and the notice, and r
 }, () => {
   const out = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'egret-release-test-')), 'release');
   try {
-    const record = packRelease({ version: '0.3.0-test.1', out });
+    const record = packRelease({ version: '0.3.0-test.1', out, sourceCommit: checkout ? undefined : 'ba'.repeat(20) });
     assert.deepEqual(
       record.packages.map(item => item.name),
       RELEASE_PACKAGES.map(name => '@egret/' + name)

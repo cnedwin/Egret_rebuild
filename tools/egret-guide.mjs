@@ -647,11 +647,14 @@ export function run(args, cards, options = {}) {
       mode = 'list';
       if (args[i + 1] !== undefined && !args[i + 1].startsWith('--')) area = args[++i];
     } else if (arg === '--full') mode = 'full';
-    else if (arg === '--out') out = args[++i];
-    else if (arg === '--help' || arg === '-h') return { code: 0, text: usage(command) };
+    else if (arg === '--out') {
+      if (out !== undefined || !args[i + 1] || args[i + 1].startsWith('--')) return { code: 2, text: usage(command) };
+      out = args[++i];
+    } else if (arg === '--help' || arg === '-h') return { code: 0, text: usage(command) };
     else if (arg.startsWith('--')) return { code: 2, text: 'Unknown option ' + arg + '\n' + usage(command) };
     else words.push(arg);
   }
+  if (out !== undefined && mode !== 'full') return { code: 2, text: usage(command) };
   let project;
   if (directory) {
     if (title || phase || genre || !['search', 'card'].includes(mode) || out !== undefined)
@@ -705,7 +708,14 @@ export function run(args, cards, options = {}) {
     if (!inside.startsWith('..') && !path.isAbsolute(inside) && !/^work[\\/]/.test(inside))
       return { code: 2, text: 'Write the full file outside the repository or under work/: ' + target + '\n' };
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, text);
+    // Check at creation so a concurrent writer or a symlink cannot replace a project file.
+    try {
+      fs.writeFileSync(target, text, { flag: 'wx' });
+    } catch (error) {
+      if (error.code === 'EEXIST')
+        return { code: 2, text: 'Choose a new file for --out. Existing files are preserved.\n' };
+      throw error;
+    }
     return {
       code: 0,
       text: `Wrote ${cards.length} cards and the index to ${target} (about ${estimateTokens(text)} tokens).\n`
