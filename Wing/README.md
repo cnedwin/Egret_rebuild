@@ -10,6 +10,26 @@ Wing is a theater. The **stage** in the middle plays the game. On the right is t
 
 ---
 
+## From a brief to a playable scene
+
+Describe the game and choose **先做可玩版** to start with the core loop. Use **更多方式** for guided creation. Open the draft during a studio build. The stage distinguishes loading from receiving your first input. An input alone cannot tell you whether the game responded. Finish the loaded round before switching to a completed build. Draft saves are temporary.
+
+- The current brief takes priority over earlier art preferences. Automatic Codex selection can request Ultra for creative turns when the selected model advertises it. Explicit phase choices in AI Center take precedence. An unconfirmed request is labelled in the work report. Studio agents read detailed art and implementation guides by task.
+- In a supported scene, choose **复看 5s** for immediate playback. To save a moment, press **Alt+Space** and choose **封存进灵感盒**. The arena in Echoes Beneath Ice and the race in Kitewake can restore a rule checkpoint and apply recorded actions at fixed steps. Return to the recorded scene to replay. The result compares rule state at the end. Effects, audio and pixels can differ. **清除回放** clears the local clips for that project and keeps notes and pictures. At most four clips are kept per project.
+- Compare compatible revisions side by side. Wing checks the current asset bytes, layout, tables and slots against a saved fingerprint. Changed or unverifiable inputs block a new comparison. Older snapshots without fingerprints can show current resources for reference only. History uses separate browser storage and restricts networking and payment requests. Use trusted projects. This isolation does not secure hostile code.
+- For 3D review, inspect the actual shot. A loaded model may be outside the frame. An anchor inside it may still be occluded. Exposure hints and paired shots help locate problems. They cannot judge the art direction.
+- After keeping the same change in two distinct games of a genre through explicit comparisons, open **玩法基因 → 提炼** to opt into an optional check for future games. Only fixed check text is offered to the agent. A rejection withdraws it. Switch the option off to stop reuse.
+
+### Comparing two studio runs
+
+In a repository checkout, run [studio-benchmark.mjs](scripts/studio-benchmark.mjs) twice in **separate, fresh output directories**. The benchmark replaces its output home. Use the same briefs, options and `--studio-agents settings.json`. The settings file maps an agent to `plan`, `build`, `fix` and `review`, each with `model` and `effort`. Keep credentials out of it. Set `--autoplay 12` in both benchmark runs to set a 12-second final autoplay budget (default 20). End screens and checks may add time. To compare them, run
+
+```sh
+node Wing/scripts/compare-studio.mjs --a run1 --b run2 --briefs-a briefs.json --briefs-b briefs.json --autoplay-a 12 --autoplay-b 12 --out comparison
+```
+
+Give reviewers only `review.html` after checking that the briefs and images can be shared. Keep `private-key.json` separate until votes are in. It records whether the model receipts and declared budgets could be checked. Matched settings do not imply identical computation. Screenshots at the same test step can differ in timing. Verify controls and game feel by playing both versions.
+
 ## Theater capabilities
 
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)

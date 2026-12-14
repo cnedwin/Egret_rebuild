@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/compare-studio.mjs",
+      "originRole": "First-party Egret Wing offline randomized visual ballot with run identity, configuration and image checks. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/preview-identity.mjs",
+      "originRole": "First-party Egret Wing bounded asset inventory for revision comparisons. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/visual-review.mjs",
+      "originRole": "First-party Egret Wing in-frame anchor and luminance checks for sampled studio playtests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/compare-studio.test.mjs",
+      "originRole": "First-party Egret Wing blind comparison and inconsistent benchmark receipt tests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/preview-identity.test.mjs",
+      "originRole": "First-party Egret Wing revision identity and historical preview HTTP and browser tests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/replay-checkpoints.test.mjs",
+      "originRole": "First-party Egret Wing fixed-step replay and recovery tests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/replay-workbench.test.mjs",
+      "originRole": "First-party Egret Wing browser checks for saved moments and independent revision storage. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/visual-review.test.mjs",
+      "originRole": "First-party Egret Wing visual pairing, projection and model review tests. Independently authored with OpenAI Codex assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -8,7 +8,7 @@
  * It runs real agents and spends their quota, so it is not part of the test suite:
  *
  *   node scripts/studio-benchmark.mjs --briefs <briefs.json> --out <folder> [--agent codex] [--build core|whole]
- *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record] [--fresh-sessions]
+ *                                     [--grow 0] [--rounds 1] [--autoplay 20] [--record] [--fresh-sessions] [--studio-agents <settings.json>]
  *
  * `--fresh-sessions` turns on AI Center's `studioFreshSessions` for the run: each milestone, and each check after the
  * milestones, in an agent session of its own, handed on through the game's journal. Run once with it and once without
@@ -38,6 +38,20 @@ const grow = Math.max(0, Number(option('grow', 0)) || 0);
 const rounds = Math.max(0, Math.min(4, Number(option('rounds', 1))));
 const freshSessions = process.argv.includes('--fresh-sessions');
 
+// Compare with explicit, identical phase settings without reading a personal provider file.
+const file = option('studio-agents', null);
+let studioAgents;
+if (process.argv.includes('--studio-agents')) {
+  if (!file) throw new Error('Missing --studio-agents file');
+  const { savedAgentChoices, AGENT_PHASES } = await import('../server/agent-models.mjs');
+  const source = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+  const choices = savedAgentChoices(source)[agent];
+  if (!AGENT_PHASES.every(phase => choices?.[phase]?.model && choices[phase].effort)) {
+    throw new Error('Supply a model and effort for each phase of the selected agent');
+  }
+  studioAgents = { [agent]: choices };
+}
+
 const home = path.join(out, 'home');
 fs.rmSync(home, { recursive: true, force: true });
 fs.mkdirSync(home, { recursive: true });
@@ -47,6 +61,7 @@ fs.writeFileSync(
     preferredBrain: 'local-cli',
     preferredCli: agent,
     studioReviewRounds: rounds,
+    ...(studioAgents ? { studioAgents } : {}),
     ...(freshSessions ? { studioFreshSessions: true } : {})
   })
 );
@@ -259,7 +274,11 @@ const results = [];
 const save = () => {
   fs.writeFileSync(
     path.join(out, 'results.json'),
-    JSON.stringify({ agent, build, grow, rounds, freshSessions, at: new Date().toISOString(), results }, null, 2) + '\n'
+    JSON.stringify(
+      { agent, build, grow, rounds, freshSessions, autoplaySeconds, at: new Date().toISOString(), results },
+      null,
+      2
+    ) + '\n'
   );
   fs.writeFileSync(path.join(out, 'report.md'), reportOf(results));
 };
@@ -276,6 +295,7 @@ try {
     });
     const record = {
       id: item.id,
+      choices: { ...(item.choices || {}), build },
       brief: item.brief,
       ok: created.status === 200,
       seconds: Math.round((Date.now() - started) / 1000),
