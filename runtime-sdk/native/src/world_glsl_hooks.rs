@@ -2,6 +2,10 @@
 //! Bounded trusted GLES hook catalog and immutable draw-local uniform snapshots.
 //! This independently checks the JS wire; it is not shader-language isolation.
 use alloc::{borrow::ToOwned, string::String, vec::Vec};
+// The shared parser uses only array and str from the standard prelude's
+// library. Resolve these paths to core on the allocation-only iOS target.
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use core as std;
 const HEADER:usize=16; const ENTRY:usize=20; const ROW:usize=72;
 const MAX_SOURCES:usize=16; const MAX_VARIANTS:u32=32; const MAX_SOURCE:usize=8192; const MAX_BYTES:usize=65532;
 fn word(bytes:&[u8],at:usize)->Option<u32>{Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))}
@@ -63,10 +67,10 @@ impl HookCatalog{
             let id=word(bytes,at)?;let mask=word(bytes,at+4)?;let lengths=[word(bytes,at+8)? as usize,word(bytes,at+12)? as usize,word(bytes,at+16)? as usize];at=at.checked_add(ENTRY)?;
             if id as usize!=index||!(1..=15).contains(&mask)||lengths.iter().all(|&n|n==0)||lengths.iter().any(|&n|n>MAX_SOURCE){return None;}
             variants+=mask.count_ones();if variants>MAX_VARIANTS{return None;}
-            let mut stages:[String;3]=core::array::from_fn(|_|String::new());
+            let mut stages:[String;3]=std::array::from_fn(|_|String::new());
             for (i,&length) in lengths.iter().enumerate(){
                 let end=at.checked_add(length)?;let next=at.checked_add(length.checked_add(3)?&!3)?;
-                let source=core::str::from_utf8(bytes.get(at..end)?).ok()?;
+                let source=std::str::from_utf8(bytes.get(at..end)?).ok()?;
                 if (length!=0&&!(if dialect==0{valid_stage(source,i)}else{crate::world_metal_source::valid_stage(source,i)}))||bytes.get(end..next)?.iter().any(|&c|c!=0){return None;}
                 stages[i]=source.to_owned();at=next;
             }
