@@ -76,7 +76,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | --- | --- |
 | [Egret Engine 7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) | Create a 2D or 3D game with an offline guide. Browser games can load supported PNG textures with embedded content credentials. |
 | [Egret Wing 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.7) | All 12 offline templates use Engine 7.2.6. Replay recorded actions in Echoes Beneath Ice and Kitewake to compare the final game state. Mobile exports default to native RSDK projects. |
-| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS prepares textures and Metal libraries at build time. |
+| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
 | [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | Start multiple game processes on one machine, check capacity and adjust the process count. [Install and upgrade](GameServer/release/README.md) |
 | [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.2) | New conversions of supported Egret 5 Web 2D projects select a local 7.2.6 engine by default. Supported PNGs with content credentials keep their original bytes. `rebuild` preserves the pinned engine. |
 

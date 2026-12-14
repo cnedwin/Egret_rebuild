@@ -76,7 +76,7 @@ npm start
 | --- | --- |
 | [白鹭引擎 7.2.6](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.2.6) | 建项时即可选择 2D 或 3D 玩法并获得离线指南。浏览器游戏可加载符合条件且带内容凭证的 PNG 纹理。 |
 | [Egret Wing 1.0.7](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.0.7) | 12 款离线模板均使用引擎 7.2.6。《冰下还声》和《霞渡放鸢》可回放操作，核对结束时的游戏状态。移动端默认导出 RSDK 原生工程。 |
-| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制纹理与 Metal 库。 |
+| [RSDK 1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9) | Android 和 iOS 支持原生地表和水面着色。Android 减少帧数据复制，iOS 可在打包时预制符合条件的纹理与 Metal 库。 |
 | [白鹭游戏服务器（EGS）0.4.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.4.2) | 支持在一台机器上启动多个游戏进程、查看剩余容量并调整进程数量。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.1.2) | 受支持的白鹭 5 Web 2D 工程首次迁移时默认选择本地引擎 7.2.6。符合要求且带内容凭证的 PNG 会保留原始字节。`rebuild` 沿用锁定的引擎。 |
 

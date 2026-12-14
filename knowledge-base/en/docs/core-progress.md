@@ -10,7 +10,7 @@ These are stable releases. Preview results and device coverage are listed separa
 | --- | --- |
 | [Egret Engine 7.2.6](release-archives.md) | Start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6) to an existing project. The [guide](agent-guide.md#offline-projects-without-wing) works offline. |
 | [Egret Wing 1.0.7](wing-mobile-builds.md) | The 12 offline templates use Engine 7.2.6. Use the matching RSDK 1.0.9 kit for native exports or select offline H5 for games that need browser APIs. |
-| [RSDK 1.0.9](rsdk-developer-preview.md) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS prepares textures and Metal libraries at build time. |
+| [RSDK 1.0.9](rsdk-developer-preview.md) | Android and iOS support native terrain and water shaders. Android reduces frame data copies. iOS can prepare eligible textures and Metal libraries at build time. |
 | [Egret Game Server (EGS) 0.4.2](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/README.md) | Try a multiplayer session, reconnect a player and check room capacity. The published 0.4.2 client pins Engine 7.2.4. |
 | [Egret Migrate 1.1.2](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.1.2/tools/egret-migrate/README.md) | New Egret 5 Web 2D conversions select a local 7.2.6 engine by default. Use `rebuild` to keep its pinned engine or `upgrade` to change it. |
 
