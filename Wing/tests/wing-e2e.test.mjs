@@ -1834,6 +1834,7 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       await page.getByTestId('btn-check-ota').click();
       await apply.click();
       // Separate the real rollback transaction from the five-second UI deadline.
+      const rollbackStarted = performance.now();
       const [rollback] = await Promise.all([
         page.waitForResponse(
           response =>
@@ -1845,6 +1846,7 @@ test('Signed Ed25519 & trusted npm OTA hot-update materializes user-space slots,
       ]);
       assert.equal(rollback.status(), 200);
       assert.equal(await rollback.finished(), null);
+      t.diagnostic(`Rollback response completed after ${Math.round(performance.now() - rollbackStarted)} ms.`);
       await banner.waitFor({ state: 'hidden', timeout: 5000 });
       assert.equal(resolveBootWingRoot({ baseRootDir: baseInstallDir, homeDir }).isOtaSlot, false);
     } finally {

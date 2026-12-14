@@ -30,7 +30,13 @@ const FILE_SECONDS = {
   'ui-design.test.mjs': 19,
   'templates.test.mjs': 205,
   'asset-slots.test.mjs': 12,
-  'wing-e2e.test.mjs': 38,
+  // Budget in comparable units for software rendering. In #853 a replay took 212 s
+  // on Windows, phone preview 142 s and signed updates 76 s. These estimates only
+  // distribute work. They do not change deadlines, assertions or which tests run.
+  'replay-workbench.test.mjs': 110,
+  'douyin-panel.test.mjs': 66,
+  'wing-e2e.test.mjs': 72,
+  'studio-texture.test.mjs': 35,
   // Estimated, not yet measured on the runner: two turns wait out the three seconds after their agent exits.
   'agent-processes.test.mjs': 11,
   // Estimated from a Windows run of 31 s: stand-in agents, engine checks, a JPEG decoded and two builds in the browser.
@@ -40,6 +46,7 @@ const FILE_SECONDS = {
   'engine-versions.test.mjs': 27
 };
 const OTHER_FILE_SECONDS = 4;
+const RENDER_JOURNEYS = new Set(['replay-workbench.test.mjs', 'douyin-panel.test.mjs', 'wing-e2e.test.mjs']);
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -77,8 +84,13 @@ export function planParts(total, files = fs.readdirSync(path.join(wing, 'tests')
   }
   // The longest first, each to the part that has the least so far.
   const parts = Array.from({ length: total }, () => ({ seconds: 0, units: [] }));
+  const assigned = new Set();
   for (const unit of [...units].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))) {
-    const part = parts.reduce((least, part) => (part.seconds < least.seconds ? part : least));
+    // Keep long interactive journeys on distinct runners while there are enough parts.
+    const separate = RENDER_JOURNEYS.has(unit.file) && assigned.size < total;
+    const eligible = separate ? parts.filter(part => !assigned.has(part)) : parts;
+    const part = eligible.reduce((least, part) => (part.seconds < least.seconds ? part : least));
+    if (separate) assigned.add(part);
     part.units.push(unit);
     part.seconds += unit.seconds;
   }

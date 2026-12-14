@@ -104,6 +104,7 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   await stage.contentFrame().locator('canvas').first().waitFor({ state: 'detached' });
   await page.getByTestId('douyin-tab').click();
   const panel = page.getByRole('region', { name: '抖音小游戏调试' });
+  const phoneStart = performance.now();
   await panel.getByTestId('douyin-play').click();
   const frame = panel.getByTestId('douyin-frame');
   const phone = frame.contentFrame();
@@ -120,6 +121,7 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
       }),
     'test-douyin'
   );
+  t.diagnostic(`Douyin preview storage verified after ${Math.round(performance.now() - phoneStart)} ms.`);
   assert.match(await panel.innerText(), /网页模拟/);
   await panel.getByTestId('douyin-pause').click();
   await panel.getByRole('button', { name: '继续试玩' }).waitFor();
@@ -170,6 +172,7 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
   await page.getByTestId('btn-verify-weapp').waitFor();
   assert.equal(await page.getByTestId('douyin-launch-result').count(), 0);
   assert.equal(await page.getByTestId('wechat-cli').inputValue(), '');
+  const wechatStart = performance.now();
   await page.getByTestId('wechat-play').click();
   const wechat = page.getByTestId('wechat-frame').contentFrame();
   assert.equal(
@@ -180,5 +183,6 @@ test('Douyin uses the selected Web game, local package APIs and IDE-only QR guid
       .evaluate(() => localStorage.getItem('isolated')),
     null
   );
+  t.diagnostic(`WeChat preview storage verified after ${Math.round(performance.now() - wechatStart)} ms.`);
   assert.deepEqual(failures, []);
 });

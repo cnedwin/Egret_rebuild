@@ -68,14 +68,22 @@ test('a saved moment survives reload, refuses a different scene and replays with
   const get = id => page.getByTestId(id);
   const status = get('replay-status');
   async function replayResult(button) {
+    const started = performance.now();
     await button.click();
     // Keep the usual deadline for the first response. A five-second clip can take over 30 seconds on
     // software rendering. Only a running replay needs more time. Report refusals or mismatches immediately.
     const report = status.locator('span');
     await report.waitFor();
+    const acknowledged = performance.now();
     const result = report.filter({ hasNotText: '正在复看' });
-    await result.waitFor({ timeout: 90_000 });
-    return result.innerText();
+    try {
+      await result.waitFor({ timeout: 90_000 });
+      return await result.innerText();
+    } finally {
+      t.diagnostic(
+        `Replay acknowledged after ${Math.round(acknowledged - started)} ms. Result wait ${Math.round(performance.now() - acknowledged)} ms.`
+      );
+    }
   }
   async function stage() {
     const frame = await (await get('main-stage-iframe').elementHandle()).contentFrame();
