@@ -40,10 +40,18 @@ import {
 } from './game-review.mjs';
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
+import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { projectTables, slotCalls, slotReached, tableWords } from './play-preview.mjs';
-import { checkSystems, describeLook, describePlaytest, journeyLines, thumbnailOf } from './playtest.mjs';
+import {
+  checkSystems,
+  describeLook,
+  describePlaytest,
+  journeyLines,
+  thumbnailOf,
+  linkVisualRetest
+} from './playtest.mjs';
 import { bundleModularTsProject, ensureTsToolingFiles } from './ts-modular.mjs';
 import { noteCheckpoint, pauseBuild, throwIfStopped } from './build-jobs.mjs';
 import {
@@ -524,6 +532,11 @@ ${
     rim: { from: [4,3,-6], color: 0x8acbff, intensity: 1.2 } })\` in setup. Fit shadow extent to the play area.
   Reapply \`worldLook\` after a quality change or restart.
   ${DIRECT_LIGHT_GUIDE}
+  Verify silhouette and negative space at play size, then neutral light versus authored light. Compare anticipation,
+  contact and recovery poses. Give detail to visible joints and contours by screen coverage and time on camera.
+  Honor intentional low contrast and high-key or dark briefs. Check occlusion in the actual frame. If the slot is
+  wrong, fix binding first. Try one reversible change to the largest readability issue, compare the same motion
+  from the same camera and undo regressions. If the camera, frame or seed differs, say the views differ.
   Use \`.material('metal', { roughness: 0.28, metallic: 0.6 })\` selectively. Balance roughness and highlights
   across adjacent materials. Avoid clipped whites and glow that erases detail. Check low quality without rim.
 - **Review what renders.** Compare the four views in \`6-models.png\` and the style comparison in \`5-style.png\`
@@ -701,6 +714,46 @@ export function briefNumbers(brief) {
   return found.slice(0, 12);
 }
 
+// Distil the decision and failure case. Template palettes, plots and numbers stay in the reference game.
+export const FIRST_PLAY_CHECKS = Object.freeze({
+  'cloudlight-watch':
+    'After a nonfatal leak, build or upgrade on the exposed route. Check the cost and next wave warning.',
+  'echoes-beneath-ice': 'Defend early and on contact. Keep both actors and the tell in frame. Compare the recovery.',
+  'five-lanterns': 'Change the last legal play. Trace resolution order and explain the changed result.',
+  'fogharbor-lamplighter':
+    'As enemies crowd a pier, steer around a marked hazard. Check the warning and an open lane remain readable.',
+  'inkfeather-seven': 'Continue a combo and deliberately break it. Align the contact pose, stroke and sound.',
+  kitewake: 'Enter a turn at the same speed. Release early and late. Compare the line, speed and visible exit.',
+  'lamplit-verse': 'Make two legal choices for the same goal. Show the reason their scores differ.',
+  'lantern-bay-market': 'Complete an order and try to deliver it twice. Check inventory and payment.',
+  'last-fogbell': 'Start boarding just before the deadline. Check the required fare, hold time and actual cutoff.',
+  'stitch-of-light': 'Repeat a difficult jump. Check takeoff, landing, miss and time back in control.',
+  'thousand-doors': 'Change the launch angle. Compare the first impact, bounce order, damage and where the shot ends.',
+  tidelight: 'Redirect the path and undo. Check the target, the full path and restored state.'
+});
+
+export function creationGenres(brief) {
+  const request = String(brief || '').trim();
+  if (!request) return [];
+  for (const id of Object.keys(FIRST_PLAY_CHECKS)) {
+    const sample = readJson(path.join(TEMPLATES, id, 'wing.project.json'));
+    if (sample && [sample.title, sample.brief, id].includes(request)) return gameKinds(sample);
+  }
+  return classifyGenres(request);
+}
+
+function firstPlayCheck(example, brief) {
+  const id = example?.id;
+  if (!id || !Object.hasOwn(FIRST_PLAY_CHECKS, id)) return '';
+  const source = readJson(path.join(TEMPLATES, id, 'wing.project.json'));
+  if (!source || !Number.isFinite(templateFit(source, classifyGenres(brief), String(brief || '').trim()))) return '';
+  return (
+    'A playtest analogy only where the action fits: ' +
+    FIRST_PLAY_CHECKS[id] +
+    ' Never add a mechanic just for this check.'
+  );
+}
+
 /** The task as the agent reads it in `AGENTS.md`. */
 export function studioTask({
   mode = '2d',
@@ -714,6 +767,7 @@ export function studioTask({
   build = 'core',
   skeleton = null,
   example = null,
+  splitGuides = false,
   // Each milestone in a session of its own, handed over through the journal (`JOURNAL_FILE`).
   journal = false
 }) {
@@ -730,6 +784,9 @@ the files yourself; do not answer with code.
 ${brief}
 ${choicesPrompt ? `\n${choicesPrompt}\n` : ''}${guidedPrompt ? `\n${guidedPrompt}\n` : ''}${references.length ? `\nReference pictures from the creator: ${references.map(file => `\`${file}\``).join(', ')}. Look at each one.\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator's taste:\n${memoryBrief}\n` : ''}
 The game is ${dimension}, on a stage ${width}×${height}.
+Current explicit requests take precedence over project art choices, which take precedence over optional past preferences. Respect locked values and runtime constraints. Where a reference conflicts, drop the conflicting suggestion.
+Choose one signature action. In design.md show how the player discovers it, the immediate response, a consequential choice and a fast retry. Keep those visible from the actual play camera.
+${firstPlayCheck(example, brief)}
 
 ## What done means
 
@@ -870,10 +927,7 @@ player) applies; their commands, test runs and project layout do not.
 - ${USE_THE_LENT_BROWSER}
 - ${SCRATCH_RULE}
 
-${journal ? `${JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
-${artSection(mode)}
-${HOOKS_SECTION}
-${TESTS_SECTION}
+${journal ? `${JOURNAL_SECTION}\n` : ''}${splitGuides ? 'Before any implementation read .wing/studio/build.md (foundation, hooks, tests). Before planning art or changing pictures, models or lighting read .wing/studio/art.md. Apply both checklists to the finished milestone.' : FOUNDATION_SECTION + '\n' + artSection(mode) + '\n' + HOOKS_SECTION + '\n' + TESTS_SECTION}
 ## Genes
 
 \`.wing/studio/genes.md\` lists Wing's gameplay genes. Only add a mechanic when the creator asks. List up to four relevant
@@ -1148,6 +1202,9 @@ export function milestonePrompt(
     retry
       ? `A session before you began this milestone and ended before it was done. Read ${JOURNAL_FILE} and the files to see what it left, and finish the milestone.`
       : '',
+    index === 0
+      ? 'First leave a bootable slice of the requested game in src/main.ts. Make one real input cause visible feedback and a result the player can retry. Keep it playable while you finish this milestone, without waiting for approval.'
+      : '',
     milestone.build ? `Build: ${milestone.build}` : '',
     milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
     scaleLine(plan),
@@ -1292,11 +1349,14 @@ export function prepareStudioWorkspace({
   if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
   // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
   const example = started
-    ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, classifyGenres(brief), brief)
+    ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, creationGenres(brief), brief)
     : null;
   writeModelKit(dir, { mode });
+  fs.writeFileSync(path.join(studio, 'build.md'), [FOUNDATION_SECTION, HOOKS_SECTION, TESTS_SECTION].join('\n'));
+  fs.writeFileSync(path.join(studio, 'art.md'), artSection(mode));
   const task = studioTask({
     mode,
+    splitGuides: true,
     width,
     height,
     brief,
@@ -2400,12 +2460,15 @@ export async function runStudio({
   };
 
   // Wing's playtests and the reviewer's turns stop with the build, as the agent's turns do; each has a deadline.
+  let previousCapture;
   const play = async round => {
     throwIfStopped();
     const seen = await withDeadline(playtest(round), deadlines.playtest, () => ({
       skipped: `试玩 ${minutes(deadlines.playtest)} 分钟没有结束，这一轮跳过`
     }));
     throwIfStopped();
+    linkVisualRetest(seen, previousCapture);
+    if (seen?.shots?.length) previousCapture = seen;
     return seen;
   };
   const engineCheck = () =>
@@ -2427,6 +2490,7 @@ export async function runStudio({
   const first = await turn(task, {
     guidePhase: edit ? 'content' : 'prototype',
     images: references,
+    creative: !edit || references.length > 0,
     phase: edit ? 'build' : 'plan',
     begin: true,
     step: edit ? 'the change' : 'the plan',
@@ -2560,6 +2624,7 @@ export async function runStudio({
       const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
       // With fresh sessions, each milestone is a session of its own, which its checks below continue.
       let answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: fresh }), {
+        creative: index === 0,
         guidePhase: index === 0 ? 'prototype' : 'content',
         images: lookImages,
         label,
@@ -2571,6 +2636,7 @@ export async function runStudio({
       if (fresh && !answer.ok && answer.crashed) {
         report('milestone', `⚠️ 第 ${index + 1} 步时 AI 意外退出（${answer.error}），正在开一个新会话重做这一步…`);
         answer = await turn(milestonePrompt(plan, index, { look, through: now, journal: true, retry: true }), {
+          creative: index === 0,
           guidePhase: index === 0 ? 'prototype' : 'content',
           images: lookImages,
           label,
@@ -2761,11 +2827,14 @@ export async function runStudio({
       };
     };
     // The reviewer's turns end in time, as the builder's do.
-    const reviewTurn = (prompt, options) =>
-      withDeadline(review(prompt + guideFor('delivery'), options), deadlines.review, () => ({
+    const reviewTurn = async (prompt, options) => {
+      const answer = await withDeadline(review(prompt + guideFor('delivery'), options), deadlines.review, () => ({
         ok: false,
         error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
       }));
+      if (answer?.ran) worked.push({ phase: 'review', ...answer.ran });
+      return answer;
+    };
     const first = shown(lastSeen);
     const findings = [
       ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
@@ -2903,10 +2972,17 @@ export function stageReport(seen) {
 export function workedSummary(worked) {
   const seen = new Map();
   for (const entry of worked) {
-    const key = `${entry.phase}|${entry.model || ''}|${entry.effort || ''}`;
+    const key = `${entry.phase}|${entry.model || ''}|${entry.effort || ''}|${entry.receipt || ''}`;
     const known = seen.get(key);
     if (known) known.turns += 1;
-    else seen.set(key, { phase: entry.phase, model: entry.model || '', effort: entry.effort || '', turns: 1 });
+    else
+      seen.set(key, {
+        phase: entry.phase,
+        model: entry.model || '',
+        effort: entry.effort || '',
+        ...(entry.receipt ? { receipt: entry.receipt } : {}),
+        turns: 1
+      });
   }
   return [...seen.values()];
 }

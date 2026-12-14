@@ -32,6 +32,7 @@ export type GeneLabData = {
   hidden: Entry[];
   discoveries: Entry[];
   learned: Entry[];
+  lessons?: { id: string; name: string; count: number; check: string; enabled: boolean }[];
   trial: Trial | null;
   comparison?: { projectId: string; scope: string; name: string; sourceChanged: boolean; state: Trial['state'] } | null;
 };
@@ -41,7 +42,18 @@ export type GeneLabProps = {
   busy: boolean;
   onTry: (id: string) => void;
   onAction: (
-    action: 'hide' | 'restore' | 'learn' | 'forget' | 'keep' | 'reject' | 'tie' | 'unclear' | 'problem',
+    action:
+      | 'use-check'
+      | 'drop-check'
+      | 'hide'
+      | 'restore'
+      | 'learn'
+      | 'forget'
+      | 'keep'
+      | 'reject'
+      | 'tie'
+      | 'unclear'
+      | 'problem',
     id: string,
     compared?: boolean
   ) => void;
@@ -274,7 +286,7 @@ function LabBody({ lab, busy, onAction, onTry, onOriginal }: GeneLabProps) {
     { id: 'trial', label: '试验', count: trial ? 1 : 0 },
     { id: 'ideas', label: '建议', count: visible.length },
     { id: 'game', label: '本作', count: present.length + blocked.length },
-    { id: 'library', label: '提炼', count: discoveries.length + learned.length },
+    { id: 'library', label: '提炼', count: discoveries.length + learned.length + (lab.lessons?.length || 0) },
     { id: 'hidden', label: '已隐藏', count: hidden.length }
   ].filter(tab => tab.count);
   const current = views.find(tab => tab.id === view) ?? views[0];
@@ -324,6 +336,23 @@ function LabBody({ lab, busy, onAction, onTry, onOriginal }: GeneLabProps) {
         {current.id === 'library' && (
           <>
             <Entries title="从本作提炼" items={discoveries} action="learn" {...actions} />
+            {lab.lessons?.map(lesson => (
+              <div key={lesson.id} className="gene-empty">
+                <strong>
+                  {lesson.name} · 已在 {lesson.count} 个同类项目中保留
+                </strong>
+                <p>{lesson.check}</p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={lesson.enabled}
+                    disabled={busy}
+                    onChange={() => onAction(lesson.enabled ? 'drop-check' : 'use-check', lesson.id)}
+                  />
+                  新建同类游戏时建议此检查，仅传检查文字
+                </label>
+              </div>
+            ))}
             <Entries title="我的提炼" items={learned} action="forget" {...actions} />
           </>
         )}

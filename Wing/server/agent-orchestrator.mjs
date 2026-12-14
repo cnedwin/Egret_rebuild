@@ -30,9 +30,11 @@ import { generateAgentSpineCharacter } from './asset-pipeline.mjs';
 import { markNotes, markedPrompt, pinnedEntity, prepareEditPictures } from './canvas-marks.mjs';
 import { studioGuidance } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
-import { GENES, classifyGenres, readGeneChoice } from './gameplay-genes.mjs';
+import { lessonBrief } from './gene-lab.mjs';
+import { GENES, readGeneChoice } from './gameplay-genes.mjs';
 import {
   JOURNAL_FILE,
+  creationGenres,
   STUDIO_AGENTS,
   DIRECT_LIGHT_GUIDE,
   STUDIO_DIR,
@@ -840,7 +842,7 @@ export class AgentOrchestrator {
         references: [...uploads.images, ...(guided?.images || [])],
         build: picked.build,
         // The game starts from Wing's skeleton of its kind, which already runs and holds a whole game's structure.
-        skeleton: skeletonFor({ mode, genres: classifyGenres(brief) }),
+        skeleton: skeletonFor({ mode, genres: creationGenres(brief) }),
         journal: freshSessions
       });
       const raw = this.byok.loadRawConfig?.() || {};
@@ -1012,7 +1014,10 @@ export class AgentOrchestrator {
       report: tell,
       // The consistency review after a whole build, as AI Center sets it (`game-quality.mjs`).
       consistencyReview: raw.studioConsistencyReview,
-      run: (prompt, { resume = '', images = [], label = '', guide = '', phase = resume ? 'fix' : 'build' } = {}) => {
+      run: (
+        prompt,
+        { resume = '', images = [], label = '', guide = '', phase = resume ? 'fix' : 'build', creative = false } = {}
+      ) => {
         const later = turns++ > 0;
         const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
@@ -1021,7 +1026,7 @@ export class AgentOrchestrator {
           tell('cli', doing, { turn: phase });
           return model.run(prompt, { resume, images, guide });
         }
-        const choice = agentChoice(raw, cli.id, phase);
+        const choice = agentChoice(raw, cli.id, phase, undefined, creative);
         // The model and effort travel with the report, for the build's view to show beside the agent's name.
         tell('cli', doing, {
           turn: phase,
@@ -1045,7 +1050,7 @@ export class AgentOrchestrator {
         // A model reached by its API has no tools to read the folder with: it is not asked to review.
         if (cli.kind === 'model')
           return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
-        const choice = agentChoice(raw, cli.id, 'review');
+        const choice = agentChoice(raw, cli.id, 'review', undefined, images.length > 0);
         tell('review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
           turn: 'review',
           model: choice.model || '',
@@ -1376,7 +1381,12 @@ export class AgentOrchestrator {
     const picked = creatorChoices(choices);
     this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
     this.memory.learnFromUserPrompt(brief);
-    const memoryBrief = this.memory.buildAgentMemoryBrief(null);
+    const memoryBrief = [
+      this.memory.buildAgentMemoryBrief(null),
+      lessonBrief(this.memory.getGeneNotebook(), creationGenres(brief)[0])
+    ]
+      .filter(Boolean)
+      .join('\n');
     const status = this.byok.getPublicStatus();
     let offlineNotice = '';
 
@@ -1523,7 +1533,7 @@ export class AgentOrchestrator {
       height: picked.orientation === 'portrait' ? 800 : picked.orientation === 'landscape' ? 540 : spec.height || 540,
       genre: 'custom-spark',
       // The kind of game, and the gameplay genes the writer found fitting: the workbench offers them to the creator.
-      gameGenre: String(spec.genre || classifyGenres(brief)[0] || ''),
+      gameGenre: String(spec.genre || creationGenres(brief)[0] || ''),
       genes: readGeneChoice(spec.genes),
       brief,
       controls: spec.controls || '方向键 / WASD 或触屏操作',

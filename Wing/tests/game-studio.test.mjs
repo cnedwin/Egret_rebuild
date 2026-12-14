@@ -19,6 +19,8 @@ import {
   applyStudioEdit,
   boundJournal,
   briefNumbers,
+  FIRST_PLAY_CHECKS,
+  creationGenres,
   copyTemplateExample,
   editRoadmap,
   ensureJournal,
@@ -189,9 +191,14 @@ test('the studio folder holds the task, the engine to read, the genes, the types
     choicesPrompt: '创作者在新建时的选择（必须遵守）：\n- 竖屏',
     references: [reference]
   });
-  const task = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
-  assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), task);
-  assert.equal(prepared.task, task);
+  const outline = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), outline);
+  assert.equal(prepared.task, outline);
+  assert.match(outline, /\.wing\/studio\/build\.md/);
+  const task = [
+    outline,
+    ...['art.md', 'build.md'].map(name => fs.readFileSync(path.join(dir, STUDIO_DIR, name), 'utf8'))
+  ].join('\n');
   assert.match(prepared.guidance.prototype.text, /genre-tower-defence/);
   assert.match(prepared.guidance.prototype.text, /polish-/);
   assert.match(task, /一个塔防游戏：在路口建炮塔守住城门/);
@@ -276,7 +283,10 @@ test('the studio folder holds the task, the engine to read, the genes, the types
 test("a 3D game's task asks for models of kinds in its world and pictures on its interface", t => {
   const dir = tempDir(t, 'studio-3d-art');
   prepareStudioWorkspace({ dir, mode: '3d', brief: '一款三国题材的回合制大战略游戏，写实 3D' });
-  const task = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  const outline = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  assert.match(outline, /\.wing\/studio\/art\.md/);
+  assert.doesNotMatch(outline, /m\.loft/);
+  const task = outline + '\n' + fs.readFileSync(path.join(dir, STUDIO_DIR, 'art.md'), 'utf8');
   // A 3D game reads what its world can hold beyond play3d, and how to reach it from a play3d game.
   const engine = path.join(dir, STUDIO_DIR, 'engine');
   for (const name of ['world3d.md', 'ui-views.md', 'screen-fit.md', 'game-kit.md', 'graphics.md']) {
@@ -973,7 +983,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
   assert.match(
     told,
-    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh；搭建 model-best · high；修改 model-best · medium/
+    /- \*\*模型与思考强度\*\*：规划 model-best · xhigh（请求值，实际未确认）；搭建 model-best · high（请求值，实际未确认）；修改 model-best · medium（2 轮）（请求值，实际未确认）/
   );
   // The design the game is built to, and its rule tests as Wing ran them.
   assert.match(told, /- \*\*设计文档\*\*：`design\.md` 写了 7 节，美术 4 项、声音 3 项、验收 2 条/);
@@ -4095,6 +4105,13 @@ test('every official template brief selects its own rules with the same tests an
     const { exampleOf, brief } = JSON.parse(fs.readFileSync(path.join(source, 'wing.project.json'), 'utf8'));
     const selected = copyTemplateExample(dir, exampleOf, root, classifyGenres(brief));
     assert.equal(selected?.id, name);
+    assert.ok(FIRST_PLAY_CHECKS[name]);
+    assert.deepEqual(creationGenres(name), creationGenres(brief));
+    if (name === 'inkfeather-seven') assert.equal(creationGenres(brief)[0], 'survivors');
+    if (name === 'tidelight') assert.equal(creationGenres(brief)[0], 'physics-puzzle');
+    const task = studioTask({ brief, example: selected });
+    assert.ok(task.includes(FIRST_PLAY_CHECKS[name]));
+    assert.ok(!studioTask({ brief: '...', example: selected }).includes(FIRST_PLAY_CHECKS[name]));
     const copy = path.join(dir, name);
     assert.deepEqual(gameTestFiles(copy), gameTestFiles(source));
     for (const file of ['tables.json', 'tuning.json', 'wing.game.json', 'slots.json']) {

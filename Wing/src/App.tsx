@@ -75,6 +75,8 @@ interface PinEntry {
 }
 
 interface SparkEntry {
+  replay?: Record<string, unknown>;
+  revision?: number;
   id: string;
   projectId?: string | null;
   text: string;
@@ -173,6 +175,7 @@ interface PendingBuild {
  * the creator switched to it or last refreshed it, and when that was.
  */
 interface StageDraft {
+  owner: string;
   buildId: string;
   studioId: string;
   loadedAt: number;
@@ -975,6 +978,8 @@ export default function App() {
   // Stage & Direct Canvas Editor state
   const [viewMode, setViewMode] = useState<'landscape' | 'portrait' | 'split'>('landscape');
   const [compareRev, setCompareRev] = useState<number>(1);
+  const compareReady = useRef(false);
+
   const [stageReloadToken, setStageReloadToken] = useState<number>(1);
   // The latest step of an engine download the server told: the engine menu follows it.
   const [engineEvent, setEngineEvent] = useState<{ job: EngineJob; at: number } | null>(null);
@@ -1029,6 +1034,12 @@ export default function App() {
   const [quickSparkOpen, setQuickSparkOpen] = useState<boolean>(false);
   const [quickSparkText, setQuickSparkText] = useState<string>('');
   const [capturedMoment, setCapturedMoment] = useState<any>(null);
+  const pendingMoment = useRef<{ id: string; project: string } | null>(null);
+  function closeQuickSpark() {
+    pendingMoment.current = null;
+    setCapturedMoment(null);
+    setQuickSparkOpen(false);
+  }
 
   const [byokModal, setByokModal] = useState<boolean>(false);
   const [byokFilter, setByokFilter] = useState<'all' | 'brain' | 'image' | 'model3d' | 'audio'>('all');
@@ -1100,6 +1111,9 @@ export default function App() {
   const [stageDraft, setStageDraft] = useState<StageDraft | null>(null);
   const stageDraftRef = useRef<StageDraft | null>(null);
   stageDraftRef.current = stageDraft;
+  useEffect(() => {
+    closeQuickSpark();
+  }, [activeId, stageDraft?.token]);
   // A new game's build the creator chose to watch on the stage, offered by the stage's switch while it runs.
   const [draftOffer, setDraftOffer] = useState('');
   // What the version being made reported going wrong, kept apart from the game's own errors and repairs.
@@ -1109,6 +1123,7 @@ export default function App() {
   // How the stage was held before it played a new game being made, held its own way.
   const viewBeforeDraft = useRef<'landscape' | 'portrait' | 'split' | null>(null);
   const draftBuild = stageDraft ? buildById(stageDraft.buildId) : null;
+  const draftFinished = draftBuild?.state === 'done';
   const offeredBuild = builds.running.find(build => build.id === draftOffer && build.studioId) ?? null;
   const stageBuild = draftBuild ?? offeredBuild ?? (activeBuild?.studioId ? activeBuild : null);
   // The copy's files the agent changed since the creator loaded it, and whether it works in another copy now.
@@ -1220,7 +1235,10 @@ export default function App() {
       codexSandbox: status.studio?.codexSandbox || 'auto',
       studioConsistencyReview: status.studio?.consistencyReview ?? 'whole',
       studioAgents: Object.fromEntries(
-        Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [kind, { ...agent.choices }])
+        Object.entries(status.studio?.agents || {}).map(([kind, agent]: [string, any]) => [
+          kind,
+          { ...agent.overrides }
+        ])
       ),
       providers: provDraft
     });
@@ -1376,6 +1394,35 @@ export default function App() {
   useEffect(() => {
     setTelemetry({});
   }, [previewOrigin, activeId, stageReloadToken, stageDraft?.studioId, stageDraft?.token]);
+  const compareRecorded = Boolean(bundle?.revisions?.find((r: any) => r.revision === compareRev)?.recordedAssets);
+  useEffect(() => {
+    compareReady.current = false;
+  }, [compareRev, activeId, previewOrigin, viewMode, stageReloadToken]);
+  const [draftProgress, setDraftProgress] = useState<'loading' | 'ready' | 'tried'>('loading');
+  const [replayReport, setReplayReport] = useState({ main: '', compare: '' });
+  useEffect(() => {
+    setReplayReport({ main: '', compare: '' });
+  }, [compareRev, activeId, previewOrigin, viewMode, stageReloadToken, stageDraft?.token]);
+  function replayMoment(replay?: Record<string, unknown>) {
+    if (stageDraftRef.current) return;
+    const split = viewMode === 'split';
+    setReplayReport({
+      main: '',
+      compare:
+        split && !compareRecorded
+          ? '此版本缺少资源记录，仅供画面参考'
+          : split && !compareReady.current
+            ? '对照舞台未就绪，本次只复看当前版本'
+            : ''
+    });
+    postToStage({
+      type: 'replay-recent',
+      seconds: 5,
+      ...(replay ? { replay } : {}),
+      broadcastToCompare: split && compareRecorded && compareReady.current
+    });
+  }
+
   const [bundledVersion, setBundledVersion] = useState('');
 
   /** The keyboard to the game: after a control of the stage is used, the arrows and keys move the game, not the page. */
@@ -1403,6 +1450,7 @@ export default function App() {
   function showDraft(build: BuildSnapshot) {
     if (!build.studioId) return;
     setDraftErrors([]);
+    setDraftProgress('loading');
     setPaused(false);
     setInspectMode(false);
     setDraftOffer(build.id);
@@ -1411,13 +1459,20 @@ export default function App() {
       viewBeforeDraft.current ??= viewMode;
       setViewMode(size.width >= size.height ? 'landscape' : 'portrait');
     }
-    setStageDraft({ buildId: build.id, studioId: build.studioId, loadedAt: Date.now(), token: Date.now() });
+    setStageDraft({
+      owner: activeId,
+      buildId: build.id,
+      studioId: build.studioId,
+      loadedAt: Date.now(),
+      token: Date.now()
+    });
   }
 
   /** Plays the current version on the stage again, running: the version being made could not be paused or edited. */
   function showCurrent() {
     setStageDraft(null);
     setDraftErrors([]);
+    setDraftProgress('loading');
     setPaused(false);
     setInspectMode(false);
     setEditTool('move');
@@ -1429,6 +1484,7 @@ export default function App() {
   /** Loads the version being made again, with what the agent changed since; only when the creator asks. */
   function refreshDraft() {
     setDraftErrors([]);
+    setDraftProgress('loading');
     setStageDraft(draft =>
       draft
         ? {
@@ -1441,12 +1497,17 @@ export default function App() {
     );
   }
 
-  // When the build ends, the stage plays the current version again, which is now the new one; a build of another game
-  // than the one opened is not played on its stage.
+  // A creator who is already playing can finish the loaded round before switching to the completed build.
   useEffect(() => {
     if (!stageDraft) return;
     const build = buildById(stageDraft.buildId);
     if (!build) return;
+    if (
+      build.state === 'done' &&
+      draftProgress === 'tried' &&
+      (!build.projectId || build.projectId === activeId || stageDraft.owner === activeId)
+    )
+      return;
     if (build.projectId && build.projectId !== activeId) {
       showCurrent();
       return;
@@ -1460,7 +1521,7 @@ export default function App() {
         ? '制作完成了，舞台已切回当前版本，现在玩的就是新版本'
         : '这次制作结束了，舞台已切回当前版本'
     );
-  }, [stageDraft, builds, activeId]);
+  }, [stageDraft, builds, activeId, draftProgress]);
   useEffect(() => {
     if (!stageNotice) return;
     const timer = window.setTimeout(() => setStageNotice(''), 7000);
@@ -2123,9 +2184,31 @@ export default function App() {
   // Listen to Stage postMessage + Alt+Space global Spark shortcut
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (!previewOrigin || e.origin !== previewOrigin || e.source !== mainIframeRef.current?.contentWindow) return;
+      if (!previewOrigin || e.origin !== previewOrigin || !e.source) return;
+      const compare = e.source === compareIframeRef.current?.contentWindow;
+      if (!compare && e.source !== mainIframeRef.current?.contentWindow) return;
       const d = e.data;
       if (!d || d.source !== 'egret-wing-stage') return;
+      if (compare && d.type === 'ready') compareReady.current = true;
+      if (compare && d.type === 'runtime-error') compareReady.current = false;
+      if (!stageDraftRef.current && ['replay-started', 'replay-finished', 'replay-unavailable'].includes(d.type)) {
+        const result =
+          d.type === 'replay-unavailable'
+            ? plainText(String(d.reason || '无法复看')).slice(0, 100)
+            : d.type === 'replay-started'
+              ? '正在复看…'
+              : d.cancelled
+                ? '已中止'
+                : d.matched === true
+                  ? '终点状态一致'
+                  : d.matched === false
+                    ? '终点状态有差异'
+                    : '已结束，未核对终点';
+        setReplayReport(prior => ({ ...prior, [compare ? 'compare' : 'main']: result }));
+        if (!compare && typeof d.paused === 'boolean') setPaused(d.paused);
+        return;
+      }
+      if (compare) return;
       if (stageDraftRef.current) {
         // The version still being made tells the creator only: its errors are a quiet note under the stage, and none
         // of what it reports reaches the game, its layout, its health or Wing's repairs.
@@ -2133,7 +2216,10 @@ export default function App() {
           setDraftErrors(list => [...list, plainText(String(d.message || '运行异常'))].slice(-5));
         } else if (d.type === 'telemetry') {
           setTelemetry(d);
+        } else if (d.type === 'draft-input') {
+          setDraftProgress('tried');
         } else if (d.type === 'ready') {
+          setDraftProgress(value => (value === 'tried' ? value : 'ready'));
           if (!document.activeElement || document.activeElement === document.body) focusStage();
         }
         return;
@@ -2227,8 +2313,10 @@ export default function App() {
           notify(`已定位舞台对象：${d.entity.label} (${d.entity.source})`);
         }
       } else if (d.type === 'moment-captured') {
+        const pending = pendingMoment.current;
+        if (!pending || pending.id !== d.requestId || pending.project !== activeIdRef.current) return;
+        pendingMoment.current = null;
         setCapturedMoment(d.captured || null);
-        setQuickSparkOpen(true);
       } else if (d.type === 'marks-changed') {
         const pins: MarkPin[] = Array.isArray(d.pins) ? d.pins : [];
         setMarks({ strokes: Number(d.strokes) || 0, pins });
@@ -2238,13 +2326,13 @@ export default function App() {
         );
       } else if (d.type === 'marked-frame') {
         markFrameWaiters.current.get(String(d.requestId))?.(d);
-      } else if (d.type === 'forward-compare-replay') {
+      } else if (d.type === 'forward-compare-replay' && d.replay && compareRecorded && compareReady.current) {
         compareIframeRef.current?.contentWindow?.postMessage(
           {
             target: 'egret-wing-stage',
             type: 'replay-recent',
             seconds: d.seconds || 5,
-            inputs: d.inputs || null
+            replay: d.replay
           },
           previewOrigin
         );
@@ -2316,7 +2404,7 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision, previewOrigin]);
+  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {
@@ -2458,8 +2546,13 @@ export default function App() {
    * game's: there the capsule takes words only, and the stage is not asked for its frame.
    */
   function openQuickSparkCapture() {
-    if (stageDraftRef.current) setCapturedMoment(null);
-    else postToStage({ type: 'capture-moment', label: '灵感胶囊瞬间', requestId: `spark-${Date.now()}` });
+    setCapturedMoment(null);
+    pendingMoment.current = null;
+    if (!stageDraftRef.current) {
+      const id = 'spark-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+      pendingMoment.current = { id, project: activeId };
+      postToStage({ type: 'capture-moment', label: '灵感胶囊瞬间', requestId: id });
+    }
     setQuickSparkOpen(true);
   }
 
@@ -2870,27 +2963,62 @@ export default function App() {
     );
   }
 
+  function clearReplays() {
+    setConfirmRequest({
+      title: '清除本项目的本机回放？',
+      body: '会删除保存在本机的操作和规则状态，保留截图和文字。',
+      confirmLabel: '清除回放',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/sparks/clear-replays', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ projectId: activeId })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '清除失败');
+          if (activeIdRef.current === activeId)
+            setBundle((prev: any) => (prev ? { ...prev, sparks: data.sparks } : prev));
+        } catch (err: any) {
+          notify(err?.message || '清除失败');
+        }
+      }
+    });
+  }
+
   async function handleSaveQuickSpark(e: React.FormEvent) {
     e.preventDefault();
     if (!quickSparkText.trim() && !capturedMoment?.snapshot?.dataUrl) return;
-    const res = await fetch('/api/sparks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        projectId: activeId,
-        text: quickSparkText.trim(),
-        scene: selectedEntity ? `选中:${selectedEntity.label}` : stageTime === '—' ? '试玩' : `试玩 ${stageTime}s 处`,
-        snapshotDataUrl: capturedMoment?.snapshot?.dataUrl || null,
-        momentTime: capturedMoment?.snapshot?.time ?? telemetry.time ?? null,
-        entityLabel: selectedEntity?.label || null
-      })
-    });
-    const data = await res.json();
-    setBundle((prev: any) => (prev ? { ...prev, sparks: data.sparks } : prev));
-    setQuickSparkText('');
-    setCapturedMoment(null);
-    setQuickSparkOpen(false);
-    notify('灵感已收入胶囊盒，不打断当前试玩！');
+    try {
+      const res = await fetch('/api/sparks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: activeId,
+          text: quickSparkText.trim(),
+          scene: selectedEntity ? `选中:${selectedEntity.label}` : stageTime === '—' ? '试玩' : `试玩 ${stageTime}s 处`,
+          snapshotDataUrl: capturedMoment?.snapshot?.dataUrl || null,
+          revision: bundle?.project?.revision,
+          replay: capturedMoment?.replay || null,
+          momentTime: capturedMoment?.snapshot?.time ?? telemetry.time ?? null,
+          entityLabel: selectedEntity?.label || null
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '未保存瞬间');
+      if (activeIdRef.current !== activeId) return;
+      setBundle((prev: any) => (prev ? { ...prev, sparks: data.sparks } : prev));
+      setQuickSparkText('');
+      closeQuickSpark();
+      notify(
+        data.sparks?.find((s: SparkEntry) => s.id === data.spark.id)?.replay
+          ? '已保存画面和操作，可在灵感胶囊中复看'
+          : '灵感已收入胶囊盒，不打断当前试玩！'
+      );
+    } catch (err: any) {
+      notify(err?.message || '保存失败，请重试');
+    }
   }
 
   /** Changes the game's roadmap: a step skipped, moved or added. */
@@ -3982,7 +4110,10 @@ export default function App() {
             )}
             {viewMode === 'split' && (
               <div className="canvas-frame split">
-                <div className="split-tag">对照基线 r{compareRev}</div>
+                <div className="split-tag">
+                  对照基线 r{compareRev}
+                  {!compareRecorded && ' · 使用当前资源，仅供参考'}
+                </div>
                 <iframe
                   ref={compareIframeRef}
                   title="历史对照版本舞台"
@@ -4007,25 +4138,31 @@ export default function App() {
                   <div className="draft-ribbon" data-testid="draft-ribbon">
                     <span className="agent-progress-dot" aria-hidden="true" />
                     <span>
-                      制作中的版本
+                      {draftFinished ? '本局草稿' : '制作中的版本'}
                       {draftBuild?.milestone?.index
                         ? ` · 第 ${draftBuild.milestone.index} 步「${draftBuild.milestone.titles[draftBuild.milestone.index - 1] || ''}」`
                         : draftBuild?.title
                           ? ` · ${draftBuild.title}`
                           : ''}
                     </span>
-                    <em>未完成，存档不会保留</em>
+                    <em>{draftFinished ? '新版已就绪，本局存档不会保留' : '未完成，存档不会保留'}</em>
                   </div>
-                  {(draftChanged > 0 || draftMoved) && (
-                    <button
-                      type="button"
-                      className="draft-refresh"
-                      data-testid="draft-refresh"
-                      onClick={refreshDraft}
-                      title="AI 改过的文件要重新载入才看得到；你正在玩的这一局会从头开始"
-                    >
-                      ⟳ {draftMoved ? 'AI 换到了新的一步' : `AI 又改了 ${draftChanged} 个文件`} · 刷新看看
+                  {draftFinished ? (
+                    <button type="button" className="draft-refresh" data-testid="play-finished" onClick={showCurrent}>
+                      结束本局，玩新版
                     </button>
+                  ) : (
+                    (draftChanged > 0 || draftMoved) && (
+                      <button
+                        type="button"
+                        className="draft-refresh"
+                        data-testid="draft-refresh"
+                        onClick={refreshDraft}
+                        title="AI 改过的文件要重新载入才看得到；你正在玩的这一局会从头开始"
+                      >
+                        ⟳ {draftMoved ? 'AI 换到了新的一步' : `AI 又改了 ${draftChanged} 个文件`} · 刷新看看
+                      </button>
+                    )
                   )}
                 </div>
               )}
@@ -4080,9 +4217,29 @@ export default function App() {
             </div>
           </div>
 
+          {!stageDraft && (replayReport.main || replayReport.compare) && (
+            <div className="draft-note" role="status" data-testid="replay-status">
+              {replayReport.main && <span>当前 · {replayReport.main}</span>}
+              {replayReport.compare && <span>对照 · {replayReport.compare}</span>}
+              <button
+                type="button"
+                aria-label="收起回放结果"
+                onClick={() => setReplayReport({ main: '', compare: '' })}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {stageDraft && (
             <div className="draft-note" data-testid="draft-note" role="status">
-              <span>这是 AI 正在做的版本，可能缺东西或者报错；它报的错只记在这里，不会打断制作，也不会触发修复。</span>
+              <span data-testid="draft-progress">
+                {draftProgress === 'loading'
+                  ? '正在打开草稿'
+                  : draftProgress === 'tried'
+                    ? '草稿已收到你的操作'
+                    : '已加载，试试第一步操作'}{' '}
+                · 报错只记在这里，不会打断制作，也不会触发修复。
+              </span>
               {draftErrors.length > 0 && (
                 <span className="draft-errors" data-testid="draft-errors">
                   它刚报错：{draftErrors.at(-1)}
@@ -4135,26 +4292,14 @@ export default function App() {
                       重开
                     </button>
 
-                    {uiMode === 'pro' && (
-                      <button
-                        type="button"
-                        title="以相同随机种子重放刚才 5 秒真实按键对比手感"
-                        onClick={() => {
-                          setActiveScrubIdx(null);
-                          setPaused(false);
-                          setInspectMode(false);
-                          postToStage({
-                            type: 'replay-recent',
-                            seconds: 5,
-                            broadcastToCompare: viewMode === 'split'
-                          });
-                          notify('正在重放刚才 5 秒真实操作序列…');
-                        }}
-                      >
-                        重放 5s
-                      </button>
-                    )}
-
+                    <button
+                      type="button"
+                      data-testid="review-last"
+                      title="支持回放的关卡可复看最近 5 秒操作，结束后回到原处"
+                      onClick={() => replayMoment()}
+                    >
+                      复看 5s
+                    </button>
                     <span
                       style={{
                         fontSize: 11.5,
@@ -5147,13 +5292,26 @@ export default function App() {
                         <img className="spark-thumb" src={sp.snapshotDataUrl} alt="试玩瞬间快照" />
                       )}
                       <div>
-                        <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>[{sp.scene}]</span>
+                        <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>
+                          [{sp.revision ? 'r' + sp.revision + ' · ' : ''}
+                          {sp.scene}]
+                        </span>
                         <span>{sp.text}</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                           {sp.status === 'adopted' ? '已融入工程' : '待激活胶囊'}
                         </span>
+                        {sp.replay && (
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            disabled={!!stageDraft}
+                            onClick={() => replayMoment(sp.replay)}
+                          >
+                            复看操作
+                          </button>
+                        )}
                         {sp.status !== 'adopted' && (
                           <button
                             type="button"
@@ -5450,13 +5608,19 @@ export default function App() {
                         {projectIs3d && bundle?.modelReview && (
                           <details className="model-review">
                             <summary>
-                              最近一次云端模型复查 · 上场 {bundle.modelReview.ready.length}/
+                              最近一次云端模型复查 · 加载 {bundle.modelReview.ready.length}/
                               {bundle.modelReview.expectedSlots.length}
                             </summary>
                             {bundle.modelReview.image ? (
                               <>
                                 <img src={bundle.modelReview.image} alt="模型到齐后独立试玩的高画质画面" />
                                 确认已加载 · {bundle.modelReview.ready.join('、')}
+                                {bundle.modelReview.projected && (
+                                  <div>
+                                    截图前后锚点均在画幅内 · {bundle.modelReview.projected.join('、') || '暂无'}
+                                    （可能被遮挡）
+                                  </div>
+                                )}
                               </>
                             ) : (
                               '未取得有效截图，请在舞台检查。'
@@ -6079,9 +6243,9 @@ export default function App() {
                     </div>
                     <form
                       onSubmit={e => {
-                        // The description is ready: the creator chooses how the game is made.
+                        // Start directly with the creator's selections. Guided creation remains optional.
                         e.preventDefault();
-                        if (newSparkBrief.trim() && !creatingGame) setSparkStage('choose');
+                        if (sparkStage === 'form') void handleCreateFromSpark();
                       }}
                       style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
                     >
@@ -6292,6 +6456,17 @@ export default function App() {
                           />
                         </label>
 
+                        {sparkStage === 'form' && (
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            data-testid="spark-options"
+                            onClick={() => setSparkStage('choose')}
+                            disabled={creatingGame || !newSparkBrief.trim()}
+                          >
+                            更多方式
+                          </button>
+                        )}
                         <button
                           type="submit"
                           data-testid="new-spark-submit"
@@ -6299,10 +6474,15 @@ export default function App() {
                           disabled={creatingGame || !newSparkBrief.trim() || sparkStage === 'choose'}
                           style={{ padding: '8px 18px' }}
                         >
-                          {creatingGame ? '正在制作…' : '开始生成'}
+                          {creatingGame ? '正在制作…' : sparkChoices.build === 'whole' ? '生成完整游戏' : '先做可玩版'}
                         </button>
                       </div>
 
+                      {sparkStage === 'form' && !creatingGame && (
+                        <div data-testid="first-play-timing" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {createTiming}
+                        </div>
+                      )}
                       {sparkStage === 'choose' && !creatingGame && (
                         <div className="spark-modes" data-testid="spark-modes" role="group" aria-label="生成方式">
                           <button
@@ -6404,11 +6584,11 @@ export default function App() {
 
       {/* MODAL 2: Quick Spark Capsule (`Alt + Space`) + Instant Capsule Box */}
       {quickSparkOpen && (
-        <div className="modal-backdrop" onClick={() => setQuickSparkOpen(false)}>
+        <div className="modal-backdrop" onClick={closeQuickSpark}>
           <div className="modal-card" style={{ width: 'min(540px, 100%)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>记下灵感</h2>
-              <button type="button" onClick={() => setQuickSparkOpen(false)}>
+              <button type="button" onClick={closeQuickSpark}>
                 ✕
               </button>
             </div>
@@ -6429,7 +6609,10 @@ export default function App() {
                   style={{ width: 112, height: 63, objectFit: 'cover', borderRadius: 6 }}
                 />
                 <div style={{ fontSize: 11.5, color: 'var(--gold-text)' }}>
-                  已自动附带试玩 {capturedMoment.snapshot.time}s 处画面快照与最近输入序列
+                  试玩 {capturedMoment.snapshot.time}s ·{' '}
+                  {capturedMoment.replay
+                    ? '保存画面和操作，最近 4 段操作仅保留在本机'
+                    : '保存画面，当前没有可复看的操作'}
                 </div>
               </div>
             )}
@@ -6444,7 +6627,7 @@ export default function App() {
                 onChange={e => setQuickSparkText(e.target.value)}
               />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" onClick={() => setQuickSparkOpen(false)}>
+                <button type="button" onClick={closeQuickSpark}>
                   关闭
                 </button>
                 <button type="submit" data-testid="quick-spark-save" className="btn-spark">
@@ -6466,7 +6649,12 @@ export default function App() {
                 }}
               >
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--gold-text)' }}>
-                  已封存的灵感胶囊（共 {(bundle?.sparks || []).length} 条，随时一键融入游戏）
+                  已封存的灵感胶囊（共 {(bundle?.sparks || []).length} 条）
+                  {bundle.sparks.some((s: SparkEntry) => s.replay) && (
+                    <button type="button" onClick={clearReplays}>
+                      清除回放
+                    </button>
+                  )}
                 </span>
                 {(bundle?.sparks || []).map((sp: SparkEntry) => (
                   <div
@@ -6476,9 +6664,29 @@ export default function App() {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <div>
-                        <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>[{sp.scene}]</span>
+                        <span style={{ fontSize: 10.5, color: 'var(--gold-text)', marginRight: 6 }}>
+                          [{sp.revision ? 'r' + sp.revision + ' · ' : ''}
+                          {sp.scene}]
+                        </span>
                         <span>{sp.text}</span>
                       </div>
+                      {sp.snapshotDataUrl && (
+                        <img className="spark-thumb" src={sp.snapshotDataUrl} alt="保存时的画面" loading="lazy" />
+                      )}
+                      {sp.replay && (
+                        <button
+                          className="btn-outline"
+                          type="button"
+                          data-testid="spark-replay"
+                          disabled={!!stageDraft}
+                          onClick={() => {
+                            closeQuickSpark();
+                            replayMoment(sp.replay);
+                          }}
+                        >
+                          复看操作
+                        </button>
+                      )}
                       {sp.status === 'adopted' ? (
                         <span style={{ fontSize: 10.5, color: '#34d399', whiteSpace: 'nowrap' }}>已融入</span>
                       ) : (
@@ -6488,7 +6696,7 @@ export default function App() {
                           style={{ padding: '3px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
                           disabled={projectBusy}
                           onClick={() => {
-                            setQuickSparkOpen(false);
+                            closeQuickSpark();
                             setDockTab('chat');
                             void handleSendIterate(`实现灵感胶囊中的想法：${sp.text}`, sp.id);
                           }}
@@ -6924,13 +7132,13 @@ export default function App() {
                           const agent = byokStatus?.studio?.agents?.[kind];
                           if (!agent) return null;
                           const own = kind === 'codex' ? 'Codex' : 'Claude Code';
-                          const choices = { ...agent.choices, ...byokDraft.studioAgents?.[kind] };
+                          const choices = { ...(agent.automatic ?? agent.choices), ...byokDraft.studioAgents?.[kind] };
                           return (
                             <div key={kind} className="studio-agent-models" data-testid={`studio-models-${kind}`}>
                               <span>{own} 的模型与思考强度</span>
                               {kind === 'codex' && (
                                 <small data-testid="codex-effort-help">
-                                  指定的阶段强度会覆盖 Codex 全局设置。独立建模沿用「搭建」参数，使用临时只读会话。Codex
+                                  自动模式会在模型支持时为创意规划、首个可玩版本、独立建模和看图评审选用极限强度。手动指定的阶段强度优先。独立建模沿用「搭建」参数，使用临时只读会话。Codex
                                   不读取个人配置，留空使用命令行默认值。高强度可能更慢、消耗更多额度。保存后对后续任务生效。
                                   <button
                                     type="button"
@@ -6942,7 +7150,11 @@ export default function App() {
                                         ...byokDraft,
                                         studioAgents: {
                                           ...byokDraft.studioAgents,
-                                          codex: { ...choices, fix: { ...choices.build }, review: { ...choices.build } }
+                                          codex: {
+                                            ...byokDraft.studioAgents?.codex,
+                                            fix: { ...choices.build },
+                                            review: { ...choices.build }
+                                          }
                                         }
                                       })
                                     }
@@ -6952,7 +7164,7 @@ export default function App() {
                                 </small>
                               )}
                               {(['plan', 'build', 'fix', 'review'] as const).map(phase => {
-                                const choice = byokDraft.studioAgents?.[kind]?.[phase] ?? agent.choices?.[phase] ?? {};
+                                const choice = choices[phase] ?? {};
                                 const supported = (slug: string) => {
                                   const list = agent.models?.find((item: any) => item.slug === slug)?.efforts;
                                   return (agent.efforts || []).filter(
@@ -6965,7 +7177,6 @@ export default function App() {
                                     studioAgents: {
                                       ...byokDraft.studioAgents,
                                       [kind]: {
-                                        ...agent.choices,
                                         ...byokDraft.studioAgents?.[kind],
                                         [phase]: { ...choice, ...patch }
                                       }
@@ -6999,10 +7210,21 @@ export default function App() {
                                     </select>
                                     <select
                                       data-testid={`studio-effort-${kind}-${phase}`}
-                                      value={choice.effort ?? ''}
+                                      value={byokDraft.studioAgents?.[kind]?.[phase] ? (choice.effort ?? '') : 'auto'}
                                       disabled={phase !== 'build' && byokDraft.studioOn === false}
-                                      onChange={e => choose({ effort: e.target.value })}
+                                      onChange={e => {
+                                        if (e.target.value !== 'auto') return choose({ effort: e.target.value });
+                                        const remaining = { ...byokDraft.studioAgents?.[kind] };
+                                        delete remaining[phase];
+                                        setByokDraft({
+                                          ...byokDraft,
+                                          studioAgents: { ...byokDraft.studioAgents, [kind]: remaining }
+                                        });
+                                      }}
                                     >
+                                      <option value="auto">
+                                        自动匹配 · {agent.automatic?.[phase]?.effort || '随模型'}
+                                      </option>
                                       <option value="">默认思考强度</option>
                                       {supported(choice.model).map((effort: string) => (
                                         <option key={effort} value={effort}>

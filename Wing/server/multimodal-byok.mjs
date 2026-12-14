@@ -1149,6 +1149,9 @@ export class MultimodalByokHub {
               {
                 models,
                 efforts: AGENT_EFFORTS[kind],
+                automatic: Object.fromEntries(
+                  AGENT_PHASES.map(phase => [phase, agentChoice({}, kind, phase, models, true)])
+                ),
                 overrides: savedAgentChoices(raw.studioAgents)?.[kind] || {},
                 choices: Object.fromEntries(AGENT_PHASES.map(phase => [phase, agentChoice(raw, kind, phase, models)]))
               }

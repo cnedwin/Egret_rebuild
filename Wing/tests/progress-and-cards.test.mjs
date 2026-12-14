@@ -84,7 +84,7 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个海边开船捕鱼的游戏，有收集和成就系统');
-  await page.getByRole('button', { name: /开始生成/ }).click();
+  await page.getByTestId('spark-options').click();
   await page.getByTestId('spark-mode-quick').click();
 
   const run = page.getByTestId('spark-progress-banner');
@@ -160,7 +160,7 @@ test('a guided creation walks the creator through each pick and opens the game m
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花');
-  await page.getByRole('button', { name: /开始生成/ }).click();
+  await page.getByTestId('spark-options').click();
   // The creator is asked how the game is made; the guided way starts with the design document.
   await page.getByTestId('spark-modes').waitFor();
   await page.getByTestId('spark-mode-guided').click();
@@ -379,21 +379,26 @@ test("AI Center's studio settings show each agent's model and effort, phase by p
       await settings.getByTestId(`studio-effort-${kind}-${phase}`).waitFor();
     }
   }
-  // Planning thinks hardest, building hard, fixing less, unless AI Center sets otherwise.
-  assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'xhigh');
-  assert.equal(await settings.getByTestId('studio-effort-codex-build').inputValue(), 'high');
-  assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'medium');
-  assert.match(await settings.getByTestId('codex-effort-help').textContent(), /会覆盖 Codex/);
+  // The visible auto choice must not turn into a saved override on unrelated edits.
+  for (const id of ['codex-plan', 'codex-build', 'claude-fix'])
+    assert.equal(await settings.getByTestId('studio-effort-' + id).inputValue(), 'auto');
+  assert.match(await settings.getByTestId('codex-effort-help').textContent(), /手动指定的阶段强度优先/);
+  const buildEffort = await settings.getByTestId('studio-effort-codex-build').locator('option:checked').innerText();
+  assert.match(buildEffort, /自动匹配/);
   await settings.getByTestId('codex-align-effort').click();
   for (const phase of ['fix', 'review']) {
-    assert.equal(await settings.getByTestId('studio-effort-codex-' + phase).inputValue(), 'high');
+    assert.equal(await settings.getByTestId('studio-effort-codex-' + phase).inputValue(), buildEffort.split(' · ')[1]);
     assert.equal(
       await settings.getByTestId('studio-model-codex-' + phase).inputValue(),
       await settings.getByTestId('studio-model-codex-build').inputValue()
     );
   }
-  assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'xhigh');
-  assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'medium');
+  assert.equal(await settings.getByTestId('studio-effort-codex-plan').inputValue(), 'auto');
+  assert.equal(await settings.getByTestId('studio-effort-claude-fix').inputValue(), 'auto');
+  const fix = settings.getByTestId('studio-effort-codex-fix');
+  await fix.selectOption('auto');
+  assert.equal(await fix.inputValue(), 'auto');
+  assert.match(await fix.locator('option:checked').innerText(), /自动匹配/);
   const unreadable = await settings.evaluate(block =>
     [...block.querySelectorAll('select')]
       .map(select => {
