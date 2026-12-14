@@ -548,6 +548,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host = owner;
         if (host) [host->_timers removeObjectForKey:@(identifier)];
     };
+    if ([NSBundle.mainBundle URLForResource:@"astc-pages" withExtension:@"json"]) {
+        bridge[@"uploadMaterial"] = ^NSUInteger(int slot,int width,int height,JSValue *data) {
+            GameHost *host=owner;
+            NSData *pixels=bufferData(data,16*1024*1024);
+            return host && pixels ? [host->_frame uploadMaterial:pixels slot:slot width:width height:height] : 0;
+        };
+    }
     bridge[@"uploadEtc2"]=^BOOL(int slot,JSValue *data){GameHost *host=owner;NSData *packet=bufferData(data,6*1024*1024);return host&&host->_frame&&packet&&[host->_frame uploadEtc2:packet slot:slot];};
     bridge[@"upload"] = ^BOOL(int slot, int width, int height, JSValue *data, BOOL worldColor, BOOL worldData) {
         GameHost *host = owner;

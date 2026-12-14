@@ -34,6 +34,9 @@
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height worldColor:(BOOL)worldColor;
 - (BOOL)upload:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height
     worldColor:(BOOL)worldColor worldData:(BOOL)worldData;
+/// Registry-owned base colors only. Return the published payload charge or zero on refusal.
+- (NSUInteger)uploadMaterial:(NSData *)rgba slot:(NSUInteger)slot width:(NSUInteger)width height:(NSUInteger)height;
+@property(nonatomic,readonly) NSUInteger astcCandidates, astcUploads, astcBytes, astcRgbaBytes;
 + (BOOL)supportsCompressedEtc2:(id<MTLDevice>)device;
 - (BOOL)uploadEtc2:(NSData *)packet slot:(NSUInteger)slot;
 @property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;

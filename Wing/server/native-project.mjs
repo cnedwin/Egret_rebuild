@@ -70,7 +70,7 @@ export function validateMetadata(dir) {
   }
 }
 
-async function portableBoot(dir, id, version, assets, entries, mode) {
+async function portableBoot(dir, id, version, assets, entries, mode, slots) {
   const boot = projectBoot(dir, id);
   const prefix = '/games-live/' + encodeURIComponent(id) + '/';
   const resolve = value => {
@@ -80,7 +80,7 @@ async function portableBoot(dir, id, version, assets, entries, mode) {
     if (Object.hasOwn(assets, name)) return assets[name];
     return assets[decodeURIComponent(name)];
   };
-  for (const slot of projectSlots(dir, id).slots) {
+  for (const slot of slots) {
     if (!slot.id || (!boot.slots[slot.id] && !slot.file)) continue;
     const file = resolve(boot.slots[slot.id]) ?? resolve(slot.file);
     if (!file) throw new Error('原生资源必须随包提供，请检查资源槽 ' + slot.id);
@@ -193,12 +193,26 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const engineModulePath = path.join(vendorDir, 'egret' + mode, 'egret' + mode + '.mjs');
   const assets = packagedAssets(dir, entries);
   const { name, orientation, version } = mobileSettings(dir);
-  const boot = await portableBoot(dir, id, version, assets, entries, mode);
+  const slots = projectSlots(dir, id).slots;
+  const boot = await portableBoot(dir, id, version, assets, entries, mode, slots);
   const bootFiles = storeBoot(boot, entries);
   const effects = await prepareEffects(boot.tables);
   entries[effects.path] = effects.bytes;
   const assetNames = [...new Set([...Object.values(assets), ...bootFiles, effects.path])].sort();
   const required = wingCapabilities(mode);
+  // Prepared levels are authenticated against the original vertex streams.
+  // Keep those bytes, and any loose binary assets outside the model slots.
+  const nativeModels = [];
+  if (target === 'ios' && mode === '3d') {
+    const pinned = new Set((boot.modelLevels ?? []).map(([id]) => boot.slots[id]));
+    const models = new Set();
+    for (const { id, kind } of slots) {
+      const file = boot.slots[id];
+      if (kind !== 'model3d') pinned.add(file);
+      else if (typeof file === 'string' && /\.glb$/i.test(file)) models.add(file);
+    }
+    nativeModels.push(...[...models].filter(file => !pinned.has(file)).sort());
+  }
   const code = await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true });
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   entries['project.json'] = json({
@@ -212,6 +226,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     ...(requiredV8Features.length && { requiredV8Features }),
     pages: [],
     assets: assetNames,
+    ...(target === 'ios' && mode === '3d' && { nativeModels }),
     nativeCapabilities: { required }
   });
   entries['game.mjs'] = launchModule(

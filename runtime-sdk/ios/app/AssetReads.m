@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "AssetReads.h"
+#import "PackedAudio.h"
 #include <errno.h>
 #include <unistd.h>
 
@@ -7,6 +8,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 
 @interface AssetRequest : NSObject
 @property(nonatomic,strong) NSURL *url;
+@property(nonatomic,copy) NSString *storedSha256;
+@property(nonatomic) NSUInteger logicalBytes, storedBytes;
+// Only the serial worker touches this once the request has started.
+@property(nonatomic) BOOL verified;
 @property(nonatomic,copy) NSString *format;
 @property(nonatomic,copy) NSString *result;
 @property(nonatomic,strong) NSMutableData *binary;
@@ -26,7 +31,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     NSUInteger _workerOps;
     BOOL _diagnose;
     NSUInteger _chunkStreams, _deliveredParts, _deliveredBytes, _canceledPulls, _lateResults;
-    NSUInteger _binaryTransfers, _base64Transfers;
+    NSUInteger _binaryTransfers, _base64Transfers, _audioParts, _audioFailures;
 }
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int,NSString *))completion {
     if ((self=[super init])) {
@@ -50,6 +55,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     if (_closed || _requests[@(identifier)]!=request) {
         if (_diagnose && [request.format isEqual:@"chunks"]) _lateResults++;
         return;
+    }
+    if (_diagnose && request.storedSha256) {
+        if (!status.length) _audioParts++;
+        else if (![status isEqual:@"eof"]) _audioFailures++;
     }
     request.running=NO;
     request.result=value;
@@ -84,9 +93,14 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
             const NSUInteger wanted=(NSUInteger)MIN(size-offset,chunks ? ChunkMaximum : WholeMaximum);
             NSError *error=nil;
             // File bytes land in the final caller-owned allocation, never in a recycled frame slot.
-            bytes=[NSMutableData dataWithLength:wanted];
+            if (!request.storedSha256) bytes=[NSMutableData dataWithLength:wanted];
             NSUInteger filled=0;
-            if (wanted) {
+            if (wanted && request.storedSha256) {
+                if (!request.verified)
+                    request.verified=EgretCheckPackedAudio(url,request.storedBytes,request.storedSha256);
+                bytes=request.verified ? EgretReadPackedAudio(url,request.logicalBytes,(NSUInteger)offset,wanted) : nil;
+                filled=bytes.length;
+            } else if (wanted) {
                 NSFileHandle *file=[NSFileHandle fileHandleForReadingFromURL:url error:&error];
                 while (file && bytes && filled<wanted) {
                     ssize_t n=pread(file.fileDescriptor,(uint8_t *)bytes.mutableBytes+filled,wanted-filled,(off_t)(offset+filled));
@@ -115,15 +129,25 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     id entry=_manifest[path];
     if ([entry isKindOfClass:NSDictionary.class]) {
         NSString *resource=entry[@"resource"];
-        NSNumber *size=entry[@"bytes"];
+        NSNumber *size=entry[@"bytes"], *stored=size;
+        if (entry[@"codec"]) {
+            stored=entry[@"storedBytes"];
+            NSString *sha=entry[@"storedSha256"];
+            if (![entry[@"codec"] isEqual:@"alac-caf-v1"] ||
+                ![size isKindOfClass:NSNumber.class] || size.doubleValue<46 || size.doubleValue>16*1024*1024 ||
+                size.doubleValue!=size.unsignedIntegerValue || ![stored isKindOfClass:NSNumber.class] ||
+                stored.doubleValue<52 || stored.doubleValue>=size.doubleValue || stored.doubleValue!=stored.unsignedIntegerValue ||
+                ![sha isKindOfClass:NSString.class] || sha.length!=64 ||
+                ![resource isEqual:[NSString stringWithFormat:@"asset-%@.data",sha]]) return nil;
+        }
         NSString *safe=@"^asset-[a-f0-9]{64}\\.data$";
         if ([resource isKindOfClass:NSString.class] && [resource rangeOfString:safe options:NSRegularExpressionSearch].location!=NSNotFound
             && [size isKindOfClass:NSNumber.class] && size.doubleValue>=0 && size.doubleValue<=9007199254740991.0) {
             NSURL *url=[_bundle URLForResource:resource.stringByDeletingPathExtension withExtension:@"data"];
             id actual=nil;
             if ([url getResourceValue:&actual forKey:NSURLFileSizeKey error:NULL] && [actual isKindOfClass:NSNumber.class] &&
-                [actual unsignedLongLongValue]==size.unsignedLongLongValue) {
-                if (bytes) *bytes=[actual unsignedLongLongValue];
+                [actual unsignedLongLongValue]==stored.unsignedLongLongValue) {
+                if (bytes) *bytes=size.unsignedIntegerValue;
                 return url;
             }
         }
@@ -144,6 +168,11 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     AssetRequest *request=[AssetRequest new];
     NSUInteger size=0;
     request.url=[self URLForAsset:path bytes:&size];
+    if (request.url && _manifest[path][@"codec"]) {
+        request.logicalBytes=size;
+        request.storedBytes=[_manifest[path][@"storedBytes"] unsignedIntegerValue];
+        request.storedSha256=_manifest[path][@"storedSha256"];
+    }
     if(length>=0 && request.url && (NSUInteger)offset+(NSUInteger)length>size)return NO;
     // The worker already seeks to the exact offset; cap this owner at the
     // admitted end of the range instead of publishing a full-file prefix.
@@ -196,7 +225,7 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     return @{@"chunkStreams":@(_chunkStreams),@"deliveredParts":@(_deliveredParts),@"deliveredBytes":@(_deliveredBytes),
              @"canceledPulls":@(_canceledPulls),@"lateResults":@(_lateResults),@"liveRequests":@(_requests.count),
              @"workerOperations":@(_workerOps),@"binaryTransfers":@(_binaryTransfers),
-             @"base64Transfers":@(_base64Transfers)};
+             @"base64Transfers":@(_base64Transfers),@"packedAudioParts":@(_audioParts),@"packedAudioFailures":@(_audioFailures)};
 }
 - (void)close {
     _closed=YES;
