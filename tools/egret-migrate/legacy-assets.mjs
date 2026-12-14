@@ -5,6 +5,7 @@ import { validateClassicBitmapFont } from './compat/bitmap-label.mjs';
 import { createHash } from 'node:crypto';
 import { crc32, inflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
+import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { planLegacyResourceManifestConversion } from '../../packages/project/dist/legacy-res-plan.js';
 import { logicalPath } from '../lib/file-identity.mjs';
 
@@ -185,12 +186,40 @@ const pngDepths = new Map([
 const convertible = new Set(['PLTE', 'tRNS', 'tEXt', 'iTXt', 'zTXt', 'pHYs', 'tIME', 'bKGD', 'sBIT', 'oFFs']);
 const colorMetadata = new Set(['sRGB', 'gAMA', 'cHRM', 'iCCP']);
 
+// A file may be both an image and raw data. Resolve each manifest's local indices before
+// combining declarations by the complete source path, regardless of discovery order.
+export function collectAssetUses(plan, uses = new Map(), manifest) {
+  for (const file of plan.files) {
+    if (!uses.has(file.sourcePath)) uses.set(file.sourcePath, { file, manifest, imageFile: false, binaryFile: false });
+  }
+  for (const item of plan.resources) {
+    const use = uses.get(plan.files[item.fileIndex].sourcePath);
+    if (item.type === 'image') use.imageFile = true;
+    if (item.type === 'bin') use.binaryFile = true;
+  }
+  return uses;
+}
+
+export function hasPngSignature(bytes) {
+  return bytes.length >= 8 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(4) === 0x0d0a1a0a;
+}
+
 /** Normalize old PNGs offline, retaining the exact decoded RGBA8 plane and sRGB intent. */
-export function normalizeLegacyPng(bytes, key, { allowLegacySrgb = false, onIccTransform } = {}) {
-  if (path.posix.extname(key).toLowerCase() !== '.png') return bytes;
+export function normalizeLegacyPng(
+  bytes,
+  key,
+  {
+    imageFile = false,
+    binaryFile = false,
+    allowLegacySrgb = false,
+    onIccTransform,
+    engineVersion = TARGET_ENGINE_VERSION
+  } = {}
+) {
+  if (path.posix.extname(key).toLowerCase() !== '.png' && !(imageFile && hasPngSignature(bytes))) return bytes;
   if (
     bytes.length < 33 ||
-    bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+    !hasPngSignature(bytes) ||
     bytes.readUInt32BE(8) !== 13 ||
     bytes.toString('latin1', 12, 16) !== 'IHDR'
   )
@@ -239,6 +268,12 @@ export function normalizeLegacyPng(bytes, key, { allowLegacySrgb = false, onIccT
       end = true;
     } else if (type === 'IHDR') {
       if (at !== 8) refused('Duplicate PNG header.', { path: key, type });
+    } else if (type === 'caBX') {
+      if (engineVersion !== TARGET_ENGINE_VERSION)
+        refused('This PNG requires the Egret ' + TARGET_ENGINE_VERSION + ' Web texture loader.', { path: key, type });
+      if (chunks.has(type) || image.length || !length)
+        refused('Expected one nonempty caBX chunk before the first IDAT.', { path: key, type });
+      chunks.set(type, data);
     } else if (colorMetadata.has(type)) {
       if (chunks.has(type) || image.length || palette)
         refused('Duplicate or misplaced PNG color metadata.', { path: key, type });
@@ -278,6 +313,19 @@ export function normalizeLegacyPng(bytes, key, { allowLegacySrgb = false, onIccT
     at = next;
   }
   if (!end || !compressedBytes) refused('PNG image data or end marker missing.', { path: key });
+  if (chunks.has('caBX')) {
+    // Only the game loader can omit this chunk in its temporary display copy. Never re-encode
+    // or slice a file carrying credentials. Count the original bytes and both boundary chunks.
+    if (!native) refused('A PNG containing caBX must be usable without re-encoding.', { path: key, type: 'caBX' });
+    if (
+      bytes.length > 8 * 1024 * 1024 ||
+      chunks.size + image.length + 2 > 1024 ||
+      width > 4096 ||
+      height > 4096 ||
+      width * height > 4194304
+    )
+      refused('The original PNG exceeds the Web texture limits.', { path: key, type: 'caBX' });
+  }
   const srgb = chunks.get('sRGB'),
     gamma = chunks.get('gAMA'),
     chromaticity = chunks.get('cHRM'),
@@ -306,6 +354,13 @@ export function normalizeLegacyPng(bytes, key, { allowLegacySrgb = false, onIccT
     for (let offset = 0; offset < size; offset += stride)
       if (raster[offset] > 4) refused('Invalid PNG scanline filter.', { path: key, type: 'IDAT' });
     return bytes;
+  }
+  if (imageFile && binaryFile) {
+    const suggestedAction = 'Use separate image and binary copies with distinct RES paths.';
+    refused('Re-encoding this PNG would change the bytes read by its bin alias. ' + suggestedAction, {
+      path: key,
+      suggestedAction
+    });
   }
   let converted;
   try {

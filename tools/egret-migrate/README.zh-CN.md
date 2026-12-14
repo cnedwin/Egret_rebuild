@@ -4,7 +4,7 @@
 
 Egret Migrate 是面向受支持的经典白鹭 5 Web 2D 源工程的本地 CLI。它复用白鹭 7 的工程存储和现有浏览器验收工具。保留旧源码和可运行的浏览器构建，用它们对照验收新工程。
 
-Migrate 1.1.1 的 CLI 和技能默认以白鹭 7.2.5 为新工程的迁移目标。自动发现仅选择本地版本为 7.2.5 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-725-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
+Migrate 1.1.2 的 CLI 和技能默认以白鹭 7.2.6 为新工程的迁移目标。自动发现仅选择本地版本为 7.2.6 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。`rebuild` 沿用原工程锁定的引擎。要更换引擎，请按[迁移核查步骤](#核对白鹭-726-迁移结果)使用 `upgrade`，在新目录复测玩法与存档。
 
 可选的本地包 `@egret/legacy` 通过 `@egret/legacy/web` 提供原浏览器适配器，通过 `@egret/legacy/protocol` 提供无需 DOM 的二进制协议读写。从源码目录运行 `npm install ./tools/egret-migrate` 即可安装。转换产物已包含这些模块。字段类型和容量边界见[协议兼容指南](compat/README.zh-CN.md)。
 
@@ -97,10 +97,10 @@ egret-migrate compile-classic --source ./old-client --compiler ./original-tools/
 
 ## 安装和运行
 
-[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.1` 后，可从该版本下载 CLI 归档。也可在对应注册表列出该版本后，从公共 npm 安装 `@egret/migrate@1.1.1`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.1.1`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
+[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.2` 后，可从该版本下载 CLI 归档。也可在对应注册表列出该版本后，从公共 npm 安装 `@egret/migrate@1.1.2`，或从 GitHub Packages 安装 `@cnedwin/egret-migrate@1.1.2`。CLI 支持将内置技能导出至 Codex、Claude Code 或 WorkBuddy。
 
 ```text
-npm install --save-exact @egret/migrate@1.1.1
+npm install --save-exact @egret/migrate@1.1.2
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -108,7 +108,7 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.1.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.1.2.tgz
 ```
 
 使用安装后的 `egret-migrate` 命令，也可以直接运行 `node <tool-folder>/node_modules/@egret/migrate/bin.mjs`。CLI 可以在引擎仓库之外运行。准备固定版本的白鹭 7 `egret2d.mjs`（7.0.2 或更高；7.2.0 起精灵表帧的平铺填充会平铺，7.0 上按拉伸绘制）、esbuild 模块和带 Chromium 的 Playwright。扫码预览另需 qrcode-generator 2.0.4。使用时显式传入这些工具的路径。
@@ -193,22 +193,22 @@ Windows 对照使用两个隔离的 Chromium 157 会话、软件 WebGL2 和未�
 
 局域网验收使用私有地址，安装 [qrcode-generator 模块](https://www.npmjs.com/package/qrcode-generator/v/2.0.4) 并传入它的 `dist/qrcode.mjs`。已授权 USB 调试的 Android 可以把预览绑定到 `127.0.0.1`，用输出的端口配置 `adb reverse`。预览 15 分钟后失效。终端报告的构建 SHA-256 对应桌面验收所用的浏览器文件。
 
-## 核对白鹭 7.2.5 迁移结果
+## 核对白鹭 7.2.6 迁移结果
 
-用 `egret-migrate --version` 确认版本为 1.1.1。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
+用 `egret-migrate --version` 确认版本为 1.1.2。在完成构建的仓库中，也可以用 `node tools/egret-migrate/bin.mjs` 替换下方的 `egret-migrate`。保留可玩的旧版，在副本上操作。以下命令假定已安装 esbuild、Playwright，并已确认场景脚本可信。
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs
 egret-migrate gap-report --source ./original --auto-bones
 egret-migrate inspect --source ./original --auto-bones
-egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --engine-version 7.2.5 --strict-api --out ./converted
+egret-migrate convert --source ./original --auto-bones --engine ./egret2d.mjs --engine-version 7.2.6 --strict-api --out ./converted
 egret-migrate verify --old ./original/index.html --converted ./converted --scenario ./scenario.mjs --out ./comparison
 ```
 
-- 核对 `doctor` 返回的 `engine.version` 和 `engine.sha256`，确认使用的是 7.2.5 引擎文件。转换后，`conversion.json` 中的 `target.version` 与 `target.sha256` 应与之相符，`web/project.json` 中的 `versions.engineVersion` 也应为 7.2.5。保留此前 7.2.4 的验收记录，为 7.2.5 单独运行同一场景并保存结果。
+- 核对 `doctor` 返回的 `engine.version` 和 `engine.sha256`，确认使用的是 7.2.6 引擎文件。转换后，`conversion.json` 中的 `target.version` 与 `target.sha256` 应与之相符，`web/project.json` 中的 `versions.engineVersion` 也应为 7.2.6。保留此前 7.2.5 的验收记录，为 7.2.6 单独运行同一场景并保存结果。
 - `gap-report` 扫描整个源码树，并按选定的入口、清单和脚本顺序检查工程。`inspect` 分别报告结构是否符合转换条件、选中脚本的 `routes.web.apiReview`。行列从 1 开始，列按 UTF-16 计数。扫描覆盖字面量下标和模板插值，动态成员需要复核。遇到别名和局部同名变量可使用下文的可选语义分析。
 - `convert` 把 `apiReview` 和 `engineReview` 写入转换记录。使用 `--strict-api` 时，遇到不支持的调用、宿主适配提示或检测到所需浏览器功能缺失，会在编译前停止。同版本的可选模块也可能不同。当前检查覆盖位图字体以及 EUI 的 `TextInput` / `EditableText` 或 `egret.TextFieldType.INPUT` 所需的文本输入能力。npm 默认 2D 包可能缺少这两类端口，需要时选用通过 `--with migrate-full` 构建的引擎。静态名称检查可能漏掉自定义控件或动态选择的控件，仍需在浏览器操作验证。
-- 已经转换过的工程可执行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.5 --out ./upgraded`。旧引擎摘要必须仍然匹配。不加显示和交互参数时保留原体验配置、工程 ID 和存档命名空间。复核 `previousTarget`、`target` 与 `inputChanges`。没有版本头的自定义包需要显式声明版本。普通 `rebuild` 仍沿用锁定引擎。变更网站来源或存档格式时仍可能需要迁移存档。
+- 已经转换过的工程可执行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.6 --out ./upgraded`。旧引擎摘要必须仍然匹配。不加显示和交互参数时保留原体验配置、工程 ID 和存档命名空间。复核 `previousTarget`、`target` 与 `inputChanges`。没有版本头的自定义包需要显式声明版本。普通 `rebuild` 仍沿用锁定引擎。变更网站来源或存档格式时仍可能需要迁移存档。
 - 对五个必需检查点，在场景里调用 `player.checkpoint(name)`，并分别调用一次 `await player.picture(name)`。双端运行时，`comparison.json` 报告尺寸、摘要和差异像素比例，RGB 三通道绝对差之和大于 36 才计入差异。对于画面稳定的场景，可用 `--max-changed 0.02` 将每个检查点的上限设为 2%。启用阈值时必须指定 `--old`，且每个检查点两端各有一张可对照的图。缺失、重复或尺寸不符都判为失败。不设阈值时只报告差异。分数、操作结果、重开和读档应分别断言。
 
 ### 查询绑定和分析别名
@@ -223,7 +223,7 @@ egret-migrate convert --source ./original --engine ./egret2d.mjs --typescript "$
 egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 ```
 
-省略 `--symbol` 可列出 7.2.5 的 Web 适配目录。源版本决定工程声明规则，实际工程以 `inspect` 为准。范围包括 Wing 5.0.14 的专用工程、Wing 5.0.15、引擎与编译器同为 5.1.7 或 5.1.9、两者均为 5.2.x，以及需要核查清单的同版本 5.3.x。目录逐项核对启用后的 160 个一级名称。对照 5.2.7 核实的另外 20 个公开成员均已接入，使用时仍须满足列出的模块和宿主要求。它无法证明所有旧版 SDK 都有相同的接口，也无法保证任意方法的行为一致。
+省略 `--symbol` 可列出 7.2.6 的 Web 适配目录。源版本决定工程声明规则，实际工程以 `inspect` 为准。范围包括 Wing 5.0.14 的专用工程、Wing 5.0.15、引擎与编译器同为 5.1.7 或 5.1.9、两者均为 5.2.x，以及需要核查清单的同版本 5.3.x。目录逐项核对启用后的 160 个一级名称。对照 5.2.7 核实的另外 20 个公开成员均已接入，使用时仍须满足列出的模块和宿主要求。它无法证明所有旧版 SDK 都有相同的接口，也无法保证任意方法的行为一致。
 
 - `binding` 表示适配器提供此名称。`conditional` 通过 `requires` 列出条件，例如 `eui.TextInput` 需要主题和文本输入端口。`adapter-needed` 表示需要宿主适配，`unsupported` 表示已知运行时缺口，`typeOnly` 表示可用于编译后擦除的类型注解。`unknown` 需另行核实。
 - `strictSourceReady` 涵盖整个源码树的检查和提示。实际参与转换的脚本可能有不同结果。打包前复核 `apiReview` 和针对所选引擎文件的 `engineReview`。除 `egret.Event` 外，还要逐项核对 `egret.Event.ADDED` 等具体成员。
@@ -237,6 +237,8 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 - 对缺少 `manifest.json` 的受支持经典工程（5.0.15、5.1 或 5.2），可自动**推断脚本顺序**。给 `gap-report`、`inspect` 和 `convert` 传入 `--auto-source-order --typescript "$TS_API"`。核对 `sourceOrderPlan.ordered` 并实测启动。工具依据显式引用和能识别的初始化依赖排序，动态调用可能漏检。已有清单时优先沿用清单。遇到循环依赖，可改用 `--source-order ./order.json`，在 JSON 数组中按核对过的顺序列出相对工程根目录的 TypeScript 路径。专用工程和 5.3 工程仍按各自规则检查。
 - **检查宿主接口时**，`gap-report` 的 `adapters` 会列出待复核的模块，并按接口名称汇总重复的宿主调用，给出首次出现位置和使用次数。实现对应的宿主行为后，再运行严格转换。
 - **验证 EUI 界面时**，给组件设置皮肤后即可访问内联子皮肤的部件，创建回调仍在上舞台时触发。传入 `--typescript` 后，转换器可预编译赋给已识别 EUI 控件 `.skinName` 的匿名 EXML 字符串。可直接使用字面量，或在同一文件里先把字面量赋给 `const`。在播放器中验证动态绑定和状态切换。含插值或从网络下载的 XML 需要单独适配，播放器只查找预编译过的字符串。
+- **图片与二进制文件共用路径**。只有 Web 构建能保留原始字节时，RES 的 `image` 和 `bin` 才能共用同一张 PNG。图片需要重新编码时，请将图片和二进制副本分放到不同路径，为 `bin` 保留原始字节。两个声明位于不同清单时也适用。
+- **带内容凭据的 PNG**。对于白鹭 7.2.6，`gap-report` 和 `convert` 接受首个 `IDAT` 之前只有一个非空 `caBX` 块、各块 CRC 正确且可直接显示的非隔行 RGB8 或 RGBA8 图片。原文件最多 8 MiB、1,024 个块，单边不超过 4,096 像素，总计不超过 4,194,304 像素。可编辑工程和 Web 目录保留原始字节。游戏通过 URL 加载纹理时仅在临时解码副本中略去该块。工具和引擎都不验证凭据。旧版目标、需要重新编码或拆分的图片仍须另行处理。
 - **检查 PNG 颜色时**，先查看 `gap-report` 的 `issues.assets`。工具按摘要识别受支持的标准 sRGB 配置。如果 `requiredOption` 提示 `--allow-legacy-srgb`，请先复核旧配置的白点，再给 `gap-report` 和 `convert` 加上该参数。它只放行工具已识别的旧版 sRGB 配置。未知或非 sRGB 配置须重新导出为标准 sRGB。在 `conversion.json` 的 `resourceTransforms` 中核对涉及的文件及摘要。
 
 `rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版颜色配置授权。经过语义分析的工程须再次传入 `--typescript "$TS_API"`。修改后请复核启动顺序和画面颜色。
@@ -255,7 +257,7 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 
 ## 在 Agent 中使用
 
-三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.2.5，保留玩法和存档，验证一局能完整玩完，并升级为超清丝滑体验。”
+三个客户端共用包里的 `skill/SKILL.md`。Codex 放在 `.agents/skills/egret-migrate`，Claude Code 放在 `.claude/skills/egret-migrate`，WorkBuddy 用本地技能上传导入同一个目录。文件和命令权限由各自客户端控制。可以直接说：“把这个白鹭 5 游戏迁到 7.2.6，保留玩法和存档，验证一局能完整玩完，并升级为超清丝滑体验。”
 
 ### Agent 自动化诊断与体验合成闭环
 

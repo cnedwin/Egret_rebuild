@@ -85,11 +85,70 @@ test('a saved moment survives reload, refuses a different scene and replays with
       );
     }
   }
-  async function stage() {
+  async function stage(label) {
     const frame = await (await get('main-stage-iframe').elementHandle()).contentFrame();
     await frame.waitForURL(url => url.searchParams.get('project') === project);
-    await frame.waitForFunction(() => window.__wingController?.runtime.latestState?.scene === 'title');
-    return frame;
+    // Echoes reports its scene in update. Its setup already has a game, and neither step
+    // guarantees that the animated shore and its title UI have reached their renderers.
+    const started = performance.now();
+    const budget = 30_000;
+    let phase = 'title';
+    try {
+      const marker = await frame.waitForFunction(
+        () => {
+          if (window.__stageBootError) throw Error(window.__stageBootError);
+          const runtime = window.__wingController?.runtime;
+          const game = runtime?.rawGame;
+          if (!game || runtime.latestState?.scene !== 'title') return;
+          const { lastSerial, pendingFrames } = game.browser.host.getStatus();
+          return { frame: game.app.renderer.info.frame, lastSerial, pendingFrames };
+        },
+        undefined,
+        { timeout: budget }
+      );
+      const title = await marker.jsonValue();
+      const elapsed = performance.now() - started;
+      t.diagnostic(`${label} title after ${Math.round(elapsed)} ms: ${JSON.stringify(title)}`);
+      phase = 'title rendering';
+      assert.ok(elapsed < budget, `${label} title used the entire render budget`);
+      const rendered = await frame.waitForFunction(
+        async initial => {
+          const { runtime } = window.__wingController;
+          const game = runtime.rawGame;
+          const { frame, drawCalls } = game.app.renderer.info;
+          const { host } = game.browser;
+          const { lastSerial, pendingFrames } = host.getStatus();
+          if (
+            runtime.latestState.scene === 'title' &&
+            frame > initial.frame &&
+            drawCalls > 0 &&
+            lastSerial > initial.lastSerial
+          ) {
+            // Wait for the UI work already submitted, even while later frames keep arriving.
+            await host.whenIdle();
+            return { frame, drawCalls, lastSerial, pendingAtSubmit: pendingFrames };
+          }
+        },
+        title,
+        { timeout: budget - elapsed }
+      );
+      const draw = await rendered.jsonValue();
+      t.diagnostic(
+        `${label} title rendered after ${Math.round(performance.now() - started)} ms: ${JSON.stringify(draw)}`
+      );
+      return frame;
+    } catch (error) {
+      t.diagnostic(`${label} ${phase} failed after ${Math.round(performance.now() - started)} ms.`);
+      throw error;
+    }
+  }
+  async function openSpark(label) {
+    const started = performance.now();
+    try {
+      await get('open-quick-spark').click();
+    } finally {
+      t.diagnostic(`${label} quick spark click took ${Math.round(performance.now() - started)} ms.`);
+    }
   }
   async function play(frame) {
     await get('main-stage-iframe').focus();
@@ -107,12 +166,12 @@ test('a saved moment survives reload, refuses a different scene and replays with
   await get('project-hub').waitFor();
   await get('project-select').selectOption(project);
   await get('project-hub').waitFor({ state: 'hidden' });
-  const first = await stage();
+  const first = await stage('Initial');
   await play(first);
   // Review the move while it is still recent. The live game keeps recording during the save dialog,
   // and on a slow renderer each display frame advances at most 0.1 seconds of the replay.
   assert.equal(await replayResult(get('review-last')), '当前 · 终点状态一致');
-  await get('open-quick-spark').click();
+  await openSpark('Save');
   await page
     .getByText(/保存画面和操作/)
     .first()
@@ -127,8 +186,8 @@ test('a saved moment survives reload, refuses a different scene and replays with
   assert.ok(clip.actions.some(action => action.guard));
 
   await page.reload();
-  const second = await stage();
-  await get('open-quick-spark').click();
+  const second = await stage('Reload');
+  await openSpark('Reload');
   assert.match(await replayResult(get('spark-replay')), /场景|关卡/);
   await status.getByRole('button', { name: '收起回放结果' }).click();
   await status.waitFor({ state: 'hidden' });

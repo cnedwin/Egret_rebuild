@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/migrate-112.json",
+      "originRole": "First-party bilingual change entry for Egret Migrate 1.1.2, the Egret 7.2.6 Web target and credential-bearing PNG handling. Independently authored with AI assistance from the migration CLI and browser texture sources. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -1,16 +1,18 @@
-# Android, iOS and HarmonyOS RSDK 1.0.8 build toolkit
+# Android, iOS and HarmonyOS RSDK 1.0.9 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.0.8** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.0.9** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
 
-## What is included in 1.0.8
+## What is included in 1.0.9
 
-The three kits use the World3D sources prepared for Egret Engine 7.2.5. The [portable model builder](world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
+Check `engineVersion` in `kit.json` against the engine selected in Wing before preparing a game. A 1.0.9 kit pairs with Engine 7.2.6. On iOS, test local media first, then exercise on-demand downloads offline and after reconnecting. Check privacy declarations and signing separately before distribution.
 
-On Android and iOS, [automatic quality](rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. On supported systems the player automatically limits cadence under thermal pressure, including in 2D games. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
+The three kits use the World3D sources prepared for Egret Engine 7.2.6. The [portable model builder](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/en/docs/world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
 
-Compatible Android and iOS hosts can replace eligible [ETC2 textures](rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
+On Android and iOS, [automatic quality](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/en/docs/rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. On supported systems the player automatically limits cadence under thermal pressure, including in 2D games. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
+
+Compatible Android and iOS hosts can replace eligible [ETC2 textures](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/en/docs/rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
 
 ### Earlier 1.0.7 additions
 
@@ -28,7 +30,7 @@ On Android and iOS, the next read can acknowledge the preceding text message in 
 
 ### Earlier 1.0.5 additions
 
-The Android kit adds `runtime-sdk/android/player/check-page-alignment.mjs`. It checks that the 64-bit native libraries of an APK, AAB or AAR load on devices with 16 KB memory pages, which Google Play requires of apps that target Android 15 or later. It reads the files with Node alone and fails when a library has a `PT_LOAD` alignment below 16 KB, ends its `PT_GNU_RELRO` segment in a 16 KB page that holds later writable data, or is stored uncompressed in an APK at an offset that is not a multiple of 16 KB. The RSDK preview workflow runs it on the player AAR and the game APKs it builds from the Android kit, and the Android steps below run it too. [16 KB page compatibility](android-project-player.md#check-16-kb-page-compatibility)
+The Android kit adds `runtime-sdk/android/player/check-page-alignment.mjs`. It checks that the 64-bit native libraries of an APK, AAB or AAR load on devices with 16 KB memory pages, which Google Play requires of apps that target Android 15 or later. It reads the files with Node alone and fails when a library has a `PT_LOAD` alignment below 16 KB, ends its `PT_GNU_RELRO` segment in a 16 KB page that holds later writable data, or is stored uncompressed in an APK at an offset that is not a multiple of 16 KB. The RSDK preview workflow runs it on the player AAR and the game APKs it builds from the Android kit, and the Android steps below run it too. [16 KB page compatibility](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/en/docs/android-project-player.md#check-16-kb-page-compatibility)
 
 The [1.0.5 kits](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.5) included the engine sources from the Egret Engine 7.2.0 release commit. The native hosts, build commands and portable game contract carried forward from 1.0.4. Each archive records its own source commit and file checksums.
 
@@ -47,7 +49,7 @@ Compared with RSDK 1.0.2, the 1.0.3 source kits add commercial runtime resilienc
 
 Compared with RSDK 1.0.1, the 1.0.2 source kits picked up the integrated native runtime profiles and the engine source needed to build them:
 
-- [Native full runtime](rsdk-native-full-runtime.md), through [#657](https://github.com/cnedwin/Egret_rebuild/pull/657): composable 3D materials, lighting, shadows and post-processing, bounded host-specific shaders, native text, clipping, layered UI, declarative views and native interactions. The documented independent capability checks, resource budgets and platform-specific limits still apply.
+- [Native full runtime](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.0.9/knowledge-base/en/docs/rsdk-native-full-runtime.md), through [#657](https://github.com/cnedwin/Egret_rebuild/pull/657): composable 3D materials, lighting, shadows and post-processing, bounded host-specific shaders, native text, clipping, layered UI, declarative views and native interactions. The documented independent capability checks, resource budgets and platform-specific limits still apply.
 - [Android offscreen painting and game audio transport](https://github.com/cnedwin/Egret_rebuild/blob/1f1d9511ac14e6235d4cc876a17891ced4215ed6/knowledge-base/en/docs/rsdk-native-offscreen-canvas.md), [#658](https://github.com/cnedwin/Egret_rebuild/pull/658): bounded rasterization of authored procedural artwork, game audio pause/resume and larger optional semantic trees. These additions are Android host capabilities, not a generic Canvas2D or DOM emulation layer.
 - [Android adaptive native rendering](https://github.com/cnedwin/Egret_rebuild/blob/1f1d9511ac14e6235d4cc876a17891ced4215ed6/knowledge-base/en/docs/rsdk-native-adaptive-rendering.md), [#660](https://github.com/cnedwin/Egret_rebuild/pull/660): opt-in adaptive frame scheduling, exact static 2D buffer reuse, direct V8 binary raster and texture transfer, compact streamed geometry ownership, scoped diagnostics and optional linear glyph sampling. Existing manifests retain the previous defaults. Measured results and limits are recorded in that guide.
 
@@ -61,9 +63,13 @@ The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_reb
 
 RSDK 1.0.8 was built from [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e). All 10 GitHub release attachments were checked against their SHA-256 digests. Both package variants passed installation checks on [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114858728) and [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114185648).
 
-- From [rsdk-v1.0.8](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.8), download the three platform archives and `SHA256SUMS`.
-- On public npm, install the source archives with `npm install --save-exact @egret/rsdk@1.0.8`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.8`.
-- For GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.8` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.8` for the launcher.
+### Install 1.0.9
+
+Use the following commands once the selected registry lists this version.
+
+- From [rsdk-v1.0.9](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.0.9), download the three platform archives and `SHA256SUMS`.
+- On public npm, install the source archives with `npm install --save-exact @egret/rsdk@1.0.9`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.0.9`.
+- For GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.0.9` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.0.9` for the launcher.
 
 The SDK package carries all three platform ZIPs and checksum manifest as ordinary files. The separate build-tools package pins the matching SDK package from the same registry and provides the `egret-rsdk` launcher. Use Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). For example, after installing the build-tools package in a project:
 
@@ -93,7 +99,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.0.8.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.0.9.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

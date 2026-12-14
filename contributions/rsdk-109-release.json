@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-109-release.json",
+      "originRole": "First-party bilingual changelog entry for RSDK 1.0.9 build kit and Studio engine alignment. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

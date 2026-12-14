@@ -277,7 +277,7 @@ test('compatibility query separates version eligibility, conditional bindings an
   ]) {
     const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
     assert.equal(report.source.family, family);
-    assert.equal(report.target, '7.2.5');
+    assert.equal(report.target, '7.2.6');
     assert.equal(report.entries.length, 1);
     assert.equal(report.entries[0].status, 'binding');
   }
@@ -716,7 +716,7 @@ test('a missing manifest suggests a reviewed or inferred script order', t => {
 });
 
 function oldProject(t) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-'));
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-')));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const write = (relative, body) => {
     const destination = path.join(folder, relative);
@@ -745,6 +745,203 @@ function oldProject(t) {
   write('resource/settings.json', { lives: 3 });
   return { folder, write };
 }
+
+function taggedCard(count) {
+  const src = PNG.sync.write({ width: 1, height: 1, data: Buffer.from([23, 45, 67, 255]) });
+  const credential = Buffer.alloc(13);
+  credential.writeUInt32BE(1);
+  credential.write('caBX', 4);
+  credential[8] = 31;
+  credential.writeUInt32BE(crc32(credential.subarray(4, 9)), 9);
+  return Buffer.concat([src.subarray(0, 33), ...Array(count).fill(credential), src.subarray(33)]);
+}
+
+test('Egret 5 RES preserves caBX bytes in editable and Web files on 7.2.6 and refuses an older target', async t => {
+  const { folder, write } = oldProject(t);
+  const key = 'resource/card.png';
+  const bytes = taggedCard(1);
+  fs.writeFileSync(path.join(folder, key), bytes);
+  write('resource/default.res.json', { groups: [], resources: [{ name: 'card', type: 'image', url: 'card.png' }] });
+  assert.deepEqual(runGapReport({ source: folder }).issues.assets, []);
+
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-png-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const out = path.join(dir, 'converted');
+  const engine = path.join(folder, 'engine.mjs');
+  const esbuild = { transform: async code => ({ code }) };
+  const convert = engineVersion => {
+    write('engine.mjs', '/*! Egret engine ' + engineVersion + ' */\nexport {};');
+    return convertProject({ source: folder, out, engine, engineVersion, esbuild });
+  };
+  await assert.rejects(convert('7.2.5'), { code: 'MIGRATE_RES_UNSUPPORTED' });
+  assert.equal(fs.existsSync(out), false);
+  const report = await convert('7.2.6');
+  assert.equal(report.resourceTransforms, undefined);
+  const { rebuildProject } = await import('../../tools/egret-migrate/rebuild.mjs');
+  const copy = path.join(dir, 'rebuilt');
+  const rebuilt = await rebuildProject({ source: out, out: copy, esbuild });
+  assert.deepEqual(rebuilt.target, report.target);
+  for (const root of [folder, out, path.join(out, 'web'), copy, path.join(copy, 'web')])
+    assert.deepEqual(fs.readFileSync(path.join(root, key)), bytes);
+});
+
+test('RES image declarations check PNG content across filenames and leave binary-only files alone', async t => {
+  const { folder, write } = oldProject(t);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-res-image-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  write('engine.mjs', 'export {};');
+  let id = 0;
+  const convert = (engineVersion = '7.2.6') =>
+    convertProject({
+      source: folder,
+      out: path.join(dir, String(++id)),
+      engine: path.join(folder, 'engine.mjs'),
+      engineVersion,
+      esbuild: { transform: async code => ({ code }) }
+    });
+  const manifest = (...resources) => write('resource/default.res.json', { groups: [], resources });
+  const put = (url, bytes) => fs.writeFileSync(path.join(folder, 'resource', url), bytes);
+  const image = url => ({ name: 'card', type: 'image', url });
+  const issues = () => runGapReport({ source: folder }).issues.assets;
+  const rejected = async (url, engineVersion) =>
+    assert.rejects(convert(engineVersion), error => {
+      assert.equal(error.code, 'MIGRATE_RES_UNSUPPORTED');
+      assert.equal(error.details.path, 'resource/' + url);
+      assert.equal(error.details.type, 'caBX');
+      return true;
+    });
+  const names = ['card.jpg', 'card', 'card.dat', 'card.webp'];
+  for (const url of names) {
+    manifest(image(url));
+    put(url, taggedCard(1));
+    await rejected(url, '7.2.5');
+    put(url, taggedCard(2));
+    assert.deepEqual(
+      issues().map(item => item.assetPath),
+      ['resource/' + url]
+    );
+    await rejected(url, '7.2.6');
+  }
+  const bin = { name: 'data', type: 'bin', url: 'card.dat' };
+  manifest(bin, image('card.dat'));
+  assert.equal(issues().length, 1);
+  await rejected('card.dat', '7.2.6');
+  manifest(bin);
+  assert.deepEqual(issues(), []);
+  await convert('7.2.5');
+  assert.deepEqual(fs.readFileSync(path.join(dir, String(id), 'web/resource/card.dat')), taggedCard(2));
+
+  write('resource/other.res.json', { groups: [], resources: [image('card.dat')] });
+  assert.deepEqual(
+    issues().map(item => item.assetPath),
+    ['resource/card.dat']
+  );
+  fs.unlinkSync(path.join(folder, 'resource/other.res.json'));
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  put('broken.png', jpeg);
+  manifest(image('broken.png'));
+  assert.deepEqual(
+    issues().map(item => item.assetPath),
+    ['resource/broken.png']
+  );
+  await assert.rejects(convert(), { code: 'MIGRATE_RES_UNSUPPORTED', message: /PNG signature/ });
+
+  put('photo.jpg', jpeg);
+  for (const url of names) put(url, taggedCard(1));
+  manifest(...[...names, 'photo.jpg'].map((url, i) => ({ ...image(url), name: 'image' + i })));
+  assert.deepEqual(issues(), []);
+  await convert();
+  const web = path.join(dir, String(id), 'web');
+  const files = JSON.parse(fs.readFileSync(path.join(web, 'project.json'))).files;
+  for (const url of names) {
+    assert.deepEqual(fs.readFileSync(path.join(web, 'resource', url)), taggedCard(1));
+    assert.equal(files.find(file => file.path === 'resource/' + url).mediaType, 'image/png');
+  }
+  assert.deepEqual(fs.readFileSync(path.join(web, 'resource/photo.jpg')), jpeg);
+});
+
+test('RES refuses PNG re-encoding through a shared bin alias in either order and across manifests', async t => {
+  const { folder, write } = oldProject(t);
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-bin-alias-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  write('engine.mjs', 'export {};');
+  const plain = taggedCard(0);
+  const text = Buffer.from('Name\0Original');
+  const chunk = Buffer.alloc(text.length + 12);
+  chunk.writeUInt32BE(text.length);
+  chunk.write('tEXt', 4);
+  text.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  const original = Buffer.concat([plain.subarray(0, 33), chunk, plain.subarray(33)]);
+  const put = (key, bytes) => fs.writeFileSync(path.join(folder, 'resource', key), bytes);
+  const bin = { name: 'data', type: 'bin', url: 'card.dat' };
+  const image = { name: 'sprite', type: 'image', url: 'card.dat?v=2' };
+  const manifest = (...resources) => write('resource/default.res.json', { groups: [], resources });
+  const issues = mergeManifests => runGapReport({ source: folder, mergeManifests }).issues.assets;
+  const convert = (out, mergeManifests = false) =>
+    convertProject({
+      source: folder,
+      out,
+      mergeManifests,
+      engine: path.join(folder, 'engine.mjs'),
+      engineVersion: '7.2.6',
+      esbuild: { transform: async code => ({ code }) }
+    });
+  put('card.dat', original);
+  const hint = /separate image and binary copies/i;
+  for (const split of [false, true]) {
+    for (const [first, second] of [
+      [bin, image],
+      [image, bin]
+    ]) {
+      if (split) {
+        manifest(first);
+        write('resource/other.res.json', { groups: [], resources: [second] });
+      } else manifest(first, second);
+      const out = path.join(dir, 'refused');
+      await assert.rejects(convert(out, split), error => {
+        assert.equal(error.code, 'MIGRATE_RES_UNSUPPORTED');
+        assert.equal(error.details.path, 'resource/card.dat');
+        assert.match(error.message, hint);
+        return true;
+      });
+      assert.equal(fs.existsSync(out), false);
+      for (const merge of split ? [true, false] : [false]) {
+        const problems = issues(merge);
+        assert.equal(problems.length, 1);
+        assert.equal(problems[0].assetPath, 'resource/card.dat');
+        assert.match(problems[0].suggestedAction, hint);
+      }
+    }
+  }
+  fs.unlinkSync(path.join(folder, 'resource/other.res.json'));
+  // An independent copy with identical bytes is a different file.
+  put('sprite.dat', original);
+  manifest(bin, { ...image, url: 'sprite.dat' });
+  assert.deepEqual(issues(false), []);
+  const separate = path.join(dir, 'separate');
+  const result = await convert(separate);
+  assert.deepEqual(
+    result.resourceTransforms.map(row => row.path),
+    ['resource/sprite.dat']
+  );
+  assert.deepEqual(fs.readFileSync(path.join(separate, 'web/resource/card.dat')), original);
+  const converted = fs.readFileSync(path.join(separate, 'web/resource/sprite.dat'));
+  assert.notDeepEqual(converted, original);
+  assert.deepEqual(PNG.sync.read(converted).data, PNG.sync.read(original).data);
+
+  manifest(image, bin);
+  for (const [name, bytes] of [
+    ['plain', plain],
+    ['credentials', taggedCard(1)]
+  ]) {
+    put('card.dat', bytes);
+    assert.deepEqual(issues(false), []);
+    const out = path.join(dir, name);
+    assert.equal((await convert(out)).resourceTransforms, undefined);
+    assert.deepEqual(fs.readFileSync(path.join(out, 'web/resource/card.dat')), bytes);
+  }
+});
 
 test('converts declared text, binary and audio files without changing their bytes or RES types', async t => {
   const { folder, write } = oldProject(t);

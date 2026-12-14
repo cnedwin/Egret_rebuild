@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "en": {
+    "title": "Egret Migrate 1.1.2 targets Egret 7.2.6",
+    "body": "New Egret 5 Web conversions select a local 7.2.6 bundle. Supported PNGs with one nonempty caBX chunk before the first IDAT keep their original bytes in both the editable project and the Web build. The game omits the chunk only when decoding a URL texture. Credentials are not authenticated. Rebuild keeps the pinned engine. Use upgrade to switch engines and retest gameplay and saves."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.1.2 默认面向白鹭 7.2.6",
+    "body": "新转换的白鹭 5 Web 工程默认选用本地 7.2.6 引擎。符合要求的 PNG 如果在首个 IDAT 前带有一个非空 caBX 块，可编辑工程和 Web 构建都会保留原始字节。游戏仅在解码 URL 纹理时略去该块，不验证凭据真伪。rebuild 沿用锁定的引擎。要更换引擎，请使用 upgrade 并复测玩法与存档。"
+  }
+}

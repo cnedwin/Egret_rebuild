@@ -2,6 +2,8 @@
 
 English | [简体中文](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/browser-distribution/README.zh-CN.md)
 
+For coding agents, start with `llms.txt` in the installed package root. Its guide links are pinned to the release commit.
+
 These two distributions carry the prebuilt Egret Engine browser scripts. Each contains an ES module and a classic script. For selective imports such as UI, text, Spine or project services, use the corresponding entries in the five modular packages. To identify the source release, read the version in the installed package’s `package.json` and open the matching GitHub release tag. [Release history](https://github.com/cnedwin/Egret_rebuild/releases)
 
 | Game | Install | Module entry | Script to copy |

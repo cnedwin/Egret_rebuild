@@ -10,6 +10,35 @@ import { zipSync } from 'fflate';
 const sources = path.resolve(import.meta.dirname, '../desktop/win32');
 const setup = path.join(sources, 'EgretWingSetup.cs');
 
+test('the npm package, lock, Tauri apps, Windows launcher and setup share one release version', () => {
+  const read = file => fs.readFileSync(path.resolve(sources, '../..', file), 'utf8');
+  const { version } = JSON.parse(read('package.json'));
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[''].version, version);
+  for (const file of ['desktop/tauri.conf.json', 'desktop/tauri/tauri.conf.json']) {
+    assert.equal(JSON.parse(read(file)).version, version, file);
+  }
+  const cargo = read('desktop/tauri/Cargo.toml')
+    .split(/^\[/m)
+    .find(section => section.startsWith('package]'));
+  assert.equal(cargo?.match(/^version = "([^"]+)"$/m)?.[1], version);
+  for (const file of ['EgretWingLauncher.cs', 'EgretWingSetup.cs']) {
+    const source = read('desktop/win32/' + file);
+    const attributes = [...source.matchAll(/^\[assembly: (Assembly(?:File|Informational)?Version)\("([^"]+)"\)\]$/gm)];
+    assert.deepEqual(
+      attributes.map(([, name, value]) => [name, value]).sort(),
+      [
+        ['AssemblyFileVersion', version + '.0'],
+        ['AssemblyInformationalVersion', version],
+        ['AssemblyVersion', version + '.0']
+      ],
+      file
+    );
+  }
+});
+
 test('setup keeps a DPI-aware keyboard route, checks the selected installation and never kills user processes', () => {
   const source = fs.readFileSync(setup, 'utf8');
   assert.match(source, /AutoScaleMode\.Dpi/);

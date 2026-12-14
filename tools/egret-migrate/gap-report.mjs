@@ -6,7 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { logicalPath } from '../lib/file-identity.mjs';
 import { compileExml } from './exml.mjs';
-import { planMigratedResources, mergeResourceManifestTexts, normalizeLegacyPng } from './legacy-assets.mjs';
+import {
+  planMigratedResources,
+  mergeResourceManifestTexts,
+  normalizeLegacyPng,
+  collectAssetUses
+} from './legacy-assets.mjs';
 import { convertDragonBones } from './dragonbones.mjs';
 import { inspectLegacyProject, readProjectFile, supportedModules } from './inspect.mjs';
 import { isClassicType, namespaces, reviewUse } from './compatibility.mjs';
@@ -325,10 +330,8 @@ export function generateGapReport(folder, options = {}) {
     recommendedFlags.push('--auto-bones');
   }
 
-  const checkedAssets = new Set();
-  function checkAsset(f, resPath) {
-    if (checkedAssets.has(f.sourcePath)) return;
-    checkedAssets.add(f.sourcePath);
+  const uses = new Map();
+  function checkAsset({ file: f, manifest: resPath, imageFile, binaryFile }) {
     let asset;
     try {
       asset = read(f.sourcePath).bytes;
@@ -342,9 +345,13 @@ export function generateGapReport(folder, options = {}) {
       });
       return;
     }
-    if (/\.png$/i.test(f.sourcePath)) {
+    if (imageFile || /\.png$/i.test(f.sourcePath)) {
       try {
-        normalizeLegacyPng(asset, f.destinationPath, { allowLegacySrgb: options.allowLegacySrgb === true });
+        normalizeLegacyPng(asset, f.destinationPath, {
+          imageFile,
+          binaryFile,
+          allowLegacySrgb: options.allowLegacySrgb === true
+        });
       } catch (error) {
         if (error.code !== 'MIGRATE_RES_UNSUPPORTED') throw error;
         const requiredOption = error.details?.requiredOption;
@@ -355,23 +362,25 @@ export function generateGapReport(folder, options = {}) {
           message: error.message,
           ...(error.details?.profileSha256 ? { profileSha256: error.details.profileSha256 } : {}),
           ...(requiredOption ? { requiredOption } : {}),
-          suggestedAction: requiredOption
-            ? 'Review the historical sRGB profile before opting in with ' + requiredOption + '.'
-            : 'Check the image data and color profile, then re-export a valid sRGB PNG.'
+          suggestedAction:
+            error.details?.suggestedAction ??
+            (requiredOption
+              ? 'Review the historical sRGB profile before opting in with ' + requiredOption + '.'
+              : 'Check the image data and color profile, then re-export a valid sRGB PNG.')
         });
       }
     }
   }
 
   // Explicit manifests and extra asset directories need not be part of the RES discovery scan.
-  for (const file of selection?.resources?.files ?? [])
-    checkAsset(file, options.resources ?? 'resource/default.res.json');
+  if (selection?.resources)
+    collectAssetUses(selection.resources, uses, options.resources ?? 'resource/default.res.json');
   for (const resPath of resManifests) {
     try {
       const root = path.posix.dirname(resPath);
       const text = read(resPath).bytes.toString('utf8');
       const planned = planMigratedResources(text, root, read);
-      for (const file of planned.plan.files) checkAsset(file, resPath);
+      collectAssetUses(planned.plan, uses, resPath);
       // Also check DragonBones candidates inside this manifest
       if (modules.some(m => m?.name === 'dragonBones')) {
         const jsons = planned.plan.resources.filter(r => r.type === 'json');
@@ -436,6 +445,8 @@ export function generateGapReport(folder, options = {}) {
       });
     }
   }
+
+  for (const use of uses.values()) checkAsset(use);
 
   // Test merged manifests if multiple exist
   if (resManifests.length > 1) {

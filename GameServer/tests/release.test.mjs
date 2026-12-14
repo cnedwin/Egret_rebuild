@@ -60,7 +60,7 @@ test('the EGS release refuses mismatched versions, an altered producer and an ex
   const engineFile = 'Wing/vendor/egret2d/package.json';
   const original = read(repo, engineFile);
   const engine = json(repo, engineFile);
-  for (const change of [{ name: '@egret/3d' }, { version: 'latest' }, { version: '^7.2.5' }]) {
+  for (const change of [{ name: '@egret/3d' }, { version: 'latest' }, { version: '^' + engine.version }]) {
     writeFileSync(join(repo, engineFile), JSON.stringify({ ...engine, ...change }));
     snapshot();
     assert.throws(() => pack('wrong-engine'), /engine package/i);

@@ -13,7 +13,7 @@ import { loadTypeScript } from './semantic-usage.mjs';
 import { engineBannerVersion, engineFeatures } from './doctor.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { prepareMovieAtlases } from './movie-atlases.mjs';
-import { normalizeLegacyPng } from './legacy-assets.mjs';
+import { collectAssetUses, hasPngSignature, normalizeLegacyPng } from './legacy-assets.mjs';
 import { socketOrigin } from './lobby-session.mjs';
 import { buildMappedSources, mapGeneratedLine } from './ts-transform.mjs';
 
@@ -477,8 +477,12 @@ export async function convertProject(options) {
     replacements.set(conversion.atlasPath, neutral);
   }
   const resourceTransforms = [];
-  function normalizeImage(bytes, key) {
+  const uses = collectAssetUses(selection.resources);
+  function normalizeImage(bytes, key, { imageFile, binaryFile } = {}) {
     return normalizeLegacyPng(bytes, key, {
+      imageFile,
+      binaryFile,
+      engineVersion: options.engineVersion,
       allowLegacySrgb: options.allowLegacySrgb === true,
       onIccTransform: record => resourceTransforms.push(record)
     });
@@ -494,7 +498,8 @@ export async function convertProject(options) {
     .map(file => {
       const original = read(file.sourcePath);
       const count = resourceTransforms.length;
-      const bytes = replacements.get(file.sourcePath) ?? normalizeImage(original, file.destinationPath);
+      const use = uses.get(file.sourcePath);
+      const bytes = replacements.get(file.sourcePath) ?? normalizeImage(original, file.destinationPath, use);
       if (bytes !== original && !replacements.has(file.sourcePath) && count === resourceTransforms.length)
         resourceTransforms.push({
           path: file.destinationPath,
@@ -502,12 +507,16 @@ export async function convertProject(options) {
           inputSha256: hash(original),
           outputSha256: hash(bytes)
         });
-      return { key: file.destinationPath, bytes };
+      return { key: file.destinationPath, bytes, png: use.imageFile && hasPngSignature(bytes) };
     });
   assets.push(...movie.assets);
-  const assetFiles = assets.map(({ key, bytes }, index) => {
+  const assetFiles = assets.map(({ key, bytes, png }, index) => {
     const extension = path.posix.extname(key).toLowerCase();
-    const mime = extraAssetMimes[extension] ?? browserBuildTypes[extension]?.split(';')[0];
+    const declared = extraAssetMimes[extension] ?? browserBuildTypes[extension]?.split(';')[0];
+    const mime =
+      png && (!extension || declared?.startsWith('image/') || declared === 'application/octet-stream')
+        ? 'image/png'
+        : declared;
     if (
       !mime ||
       !(

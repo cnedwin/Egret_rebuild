@@ -6,16 +6,16 @@
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
-Migrate 1.1.1 默认将新工程迁移到白鹭 7.2.5。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.1` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
+Migrate 1.1.2 默认将新工程迁移到白鹭 7.2.6。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.1.2` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
 
 ```sh
-npm install --save-exact @egret/migrate@1.1.1
+npm install --save-exact @egret/migrate@1.1.2
 ```
 
 或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.1.1
+npm install --save-exact @cnedwin/egret-migrate@1.1.2
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -26,9 +26,11 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`），自动串联调用 `inspect`、`convert`、`rebuild`、`compile-classic`、`compile-theme`、`verify` 与 `preview`。
 
-## 核查 7.2.5 迁移
+## 核查 7.2.6 迁移
 
-自动发现仅选择本地版本为 7.2.5 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.2.5，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.5 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
+自动发现仅选择本地版本为 7.2.6 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.2.6，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.2.6 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
+
+目标为 7.2.6 时，如果非交错的 8 位 RGB 或 RGBA PNG 满足浏览器纹理限制，且首个 IDAT 前仅有一个非空 caBX 块，可以保留原始字节。每个块都须通过 CRC 校验。加载不会验证凭证真伪。如果工程锁定旧引擎，或图片需要重新编码，请保留原图，另用兼容的运行时副本。
 
 参照 `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` 查询游戏所用版本、接口及其要求。查看 `gap-report` 的 `adapters`，核对自定义模块和重复的宿主调用，再用 `inspect` 检查选中的脚本。使用 `convert --strict-api`，让报告中的接口和引擎功能缺口阻止转换。
 
@@ -38,10 +40,10 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 `rebuild` 和 `upgrade` 沿用已记录的严格检查、自动排序和旧版 sRGB 配置授权。经过语义分析的工程须再次传入 `--typescript`。
 
-请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.2.5` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.2.5 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.5)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
+请核对实际使用的浏览器引擎文件。默认的 `@egret/2d@7.2.6` 不含位图字体和文本编辑能力。严格转换返回 `MIGRATE_ENGINE_FEATURES` 时，选择含所需模块的同版本引擎。例如，先在本地构建 [v7.2.6 引擎源码](https://github.com/cnedwin/Egret_rebuild/tree/v7.2.6)，将 `ESBUILD` 指向已安装的 esbuild 模块，再从仓库根目录运行以下命令，输出到新目录。
 
 ```sh
-node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.5 --with migrate-full --out ./migrate-engine
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.2.6 --with migrate-full --out ./migrate-engine
 egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```
 

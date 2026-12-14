@@ -20,11 +20,13 @@ import type { DisplayObject, Engine, Graphics, Motion, Scope } from '__egret_typ
 import type { Random } from '__egret_types_egret2d__/packages/engine/dist/kit.d.ts';
 import type { BrowserGamepadInput } from '__egret_types_egret2d__/packages/engine/dist/web/gamepad.d.ts';
 import type { ScreenPin } from '__egret_types_egret2d__/packages/engine/dist/web/screen.d.ts';
+import { createBrowserFrameLoop } from '__egret_types_egret2d__/packages/engine/dist/web/loop.d.ts';
 import type { BrowserGame, BrowserGameBackend, BrowserGameOptions, BrowserGameWarning } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
-import { PlayText } from '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts';
+import { createPlayTexts, PlayText } from '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts';
 import type { PlayTextOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts';
 import type { BrowserWakeLockStatus } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
 import type { PlayStickOptions, PlayTouchButtonOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playTouch.d.ts';
+import { createPlayAudio } from '__egret_types_egret2d__/packages/engine/dist/web/play/playAudio.d.ts';
 import type { PlayTiles, PlayTilesOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playOverlap.d.ts';
 import type { PlayMusic, PlaySfx } from '__egret_types_egret2d__/packages/engine/dist/web/play/playAudio.d.ts';
 import type { PlayBar, PlayBarOptions, PlayMenuOptions, PlaySayOptions, PlayToastOptions, PlayToastHandle } from '__egret_types_egret2d__/packages/engine/dist/web/play/playWidgets.d.ts';
@@ -664,6 +666,18 @@ export function playPressOrigin(game: PlayGame): {
 } | undefined;
 /** Starts a game in the page. See the guide `play.md`. */
 export function play(options: PlayOptions): Promise<PlayGame>;
+/** Internal adaptation point. An injected host owns the frame pump, clock, input and texture pages. */
+interface PlaySessionHost {
+    readonly game: BrowserGame;
+    readonly surface: HTMLCanvasElement;
+    readonly events: Window;
+    readonly createLoop: typeof createBrowserFrameLoop;
+    readonly storage: PlaySaveStorage;
+    readonly mixer?: Parameters<typeof createPlayAudio>[0]['mixer'];
+    readonly measureTextInk?: Parameters<typeof createPlayTexts>[0]['measureTextInk'];
+}
+/** Shared game logic stays in Play. The public launcher always creates a browser host. */
+export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame>;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/index.d.ts' {
 export { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
@@ -4751,6 +4765,112 @@ export function pinBox(area: ScreenRect, box: ScreenRect, pin: ScreenPin): {
     readonly y: number;
 };
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/web/loop.d.ts' {
+export { createBrowserFrameLoop } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts';
+export type { BrowserFrameLoop, BrowserFrameLoopOptions, BrowserFrameLoopSnapshot, BrowserFrameTiming, BrowserFrameLoopState, FrameLoopEngine, FrameLoopHost } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts' {
+/** What the loop asks of an Engine: its clock's limit, time and frames. `F` is what `renderSharedFrame` takes. */
+export interface FrameLoopEngine<F> {
+    readonly clock: {
+        readonly maxDeltaSeconds: number;
+    };
+    advanceTime(sourceSeconds: number): unknown;
+    renderSharedFrame(options: F): unknown;
+}
+/** What the loop asks of a Host: how many frames it holds that it has not finished. Both shared Hosts have it. */
+export interface FrameLoopHost {
+    getStatus(): {
+        readonly pendingFrames: number;
+    };
+}
+/** An observational CPU sample for one browser callback. Render return is not GPU completion or presentation. */
+export interface BrowserFrameTiming {
+    readonly id: number;
+    readonly rafTimestampMs: number;
+    readonly callbackStartMs: number;
+    readonly callbackEndMs: number;
+    readonly updateMs: number;
+    readonly decisionMs: number;
+    readonly hostCheckMs: number;
+    readonly prepareMs: number;
+    readonly renderMs: number;
+    /** CPU duration of afterFrame, present only when that callback is configured. */
+    readonly afterFrameMs?: number;
+    /** Observed only when the loop actually checked Host admission. */
+    readonly pendingFrames?: number;
+    readonly outcome: 'retained' | 'backpressure' | 'rendered' | 'retry' | 'interrupted' | 'failed';
+}
+/** A frame loop to run: its engine, frame and host, its update, how long a step and a catch-up may be, and its frame requests. */
+export interface BrowserFrameLoopOptions<F> {
+    readonly engine: FrameLoopEngine<F>;
+    /** The frame to draw: its size and clear colour. A function is called for each frame that is drawn. */
+    readonly frame: F | (() => F);
+    /** The Host the Engine draws with. With it, a frame is skipped while the Host holds `maxPendingFrames`, instead of being refused. */
+    readonly host?: FrameLoopHost;
+    /** How many unfinished frames a Host takes; 2, as both shared Hosts take unless they are made with another number. */
+    readonly maxPendingFrames?: number;
+    /** One step of the game, called before each frame with the seconds since the step before: 0 at first, never more than `maxStepSeconds`. */
+    readonly update?: (deltaSeconds: number) => void;
+    /** After the update, return false to retain the frame already displayed. Time and input still advance. */
+    readonly shouldRender?: () => boolean;
+    /** Optional presentation-only preparation after the wanted-frame and Host admission checks. The Host may still refuse the attempt. */
+    readonly beforeRender?: () => void;
+    /** Synchronous presentation work at the end of each live display turn, after the primary frame decision/submission. */
+    readonly afterFrame?: () => void;
+    /** Opt-in bounded recovery of a failed render call, never of clock/update/preparation errors. */
+    readonly renderRetry?: {
+        readonly maxConsecutive: number;
+        readonly shouldRetry: (error: unknown, consecutiveFailure: number) => boolean;
+    };
+    /** The longest step, in seconds. A tab that was hidden comes back with one step of this length. Defaults to 0.1, and is never more than the Engine's clock takes. */
+    readonly maxStepSeconds?: number;
+    /**
+     * How much of a long gap is played back. A frame that took longer than `maxStepSeconds` is given as several
+     * steps of at most that length, up to this many seconds in all, before one frame is drawn; the rest of the gap
+     * is dropped. 0, the default, gives one step of the longest length, so a slow device plays slower instead of
+     * jumping. A tab that comes back from being hidden still loses the time it was hidden beyond this.
+     */
+    readonly catchUpSeconds?: number;
+    /** Opt-in CPU timings on the browser time origin. Observer exceptions do not affect the loop. */
+    readonly onFrameTiming?: (sample: BrowserFrameTiming) => void;
+    /** Told once of what stopped the loop. Without it the failure is thrown from the display's callback, where the console shows it. */
+    readonly onError?: (error: unknown) => void;
+    /** The display's frame callback and its cancellation; `requestAnimationFrame` and `cancelAnimationFrame` by default. */
+    readonly requestFrame?: (callback: (milliseconds: number) => void) => number;
+    readonly cancelFrame?: (handle: number) => void;
+}
+/** Whether a frame loop is idle, running, failed or closed. */
+export type BrowserFrameLoopState = 'idle' | 'running' | 'failed' | 'closed';
+/** A frame loop as it is now: its state, its steps, frames and skipped frames, its seconds and any failure. */
+export interface BrowserFrameLoopSnapshot {
+    readonly state: BrowserFrameLoopState;
+    /** Steps taken, frames drawn, and frames skipped because the Host was busy. */
+    readonly steps: number;
+    readonly frames: number;
+    readonly skipped: number;
+    /** The seconds of game time the loop has given the Engine's clock. */
+    readonly seconds: number;
+    readonly failure: unknown;
+    /** Number of render failures explicitly accepted for retry, present only with a configured policy. */
+    readonly recoveredRenderFailures?: number;
+}
+/** Steps the Engine and draws a frame on each animation frame of the browser. */
+export interface BrowserFrameLoop {
+    readonly state: BrowserFrameLoopState;
+    /** Starts, or starts again after `stop`. The time spent stopped is not played back. */
+    start(): void;
+    stop(): void;
+    snapshot(): BrowserFrameLoopSnapshot;
+    dispose(): void;
+}
+/**
+ * The frame loop of a game in a page. On each frame the display shows, it advances the Engine's clock, which moves
+ * tweens and sequences, calls `update`, and draws one frame. It keeps a step short after the page was hidden, and it
+ * skips a frame, without failing, while the Host has not finished the frames it holds.
+ */
+export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop;
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts' {
 export { createBrowserGame } from '__egret_types_egret2d__/packages/engine/dist/web/game/BrowserGame.d.ts';
 export type { StaticGraphicsTextureOptions } from '__egret_types_egret2d__/packages/engine/dist/web/shared/staticGraphicsTexture.d.ts';
@@ -6088,112 +6208,6 @@ import type { BitmapFont, BitmapText, BitmapTextLayout, BitmapTextLayoutOptions,
 export function layoutBitmapText(font: BitmapFont, text: string, options?: BitmapTextLayoutOptions): BitmapTextLayout;
 /** Draws text in a bitmap font as one mesh for each page it uses, laid out again whenever what it shows changes. */
 export function createBitmapText(options: BitmapTextOptions): BitmapText;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/loop.d.ts' {
-export { createBrowserFrameLoop } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts';
-export type { BrowserFrameLoop, BrowserFrameLoopOptions, BrowserFrameLoopSnapshot, BrowserFrameTiming, BrowserFrameLoopState, FrameLoopEngine, FrameLoopHost } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts';
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFrameLoop.d.ts' {
-/** What the loop asks of an Engine: its clock's limit, time and frames. `F` is what `renderSharedFrame` takes. */
-export interface FrameLoopEngine<F> {
-    readonly clock: {
-        readonly maxDeltaSeconds: number;
-    };
-    advanceTime(sourceSeconds: number): unknown;
-    renderSharedFrame(options: F): unknown;
-}
-/** What the loop asks of a Host: how many frames it holds that it has not finished. Both shared Hosts have it. */
-export interface FrameLoopHost {
-    getStatus(): {
-        readonly pendingFrames: number;
-    };
-}
-/** An observational CPU sample for one browser callback. Render return is not GPU completion or presentation. */
-export interface BrowserFrameTiming {
-    readonly id: number;
-    readonly rafTimestampMs: number;
-    readonly callbackStartMs: number;
-    readonly callbackEndMs: number;
-    readonly updateMs: number;
-    readonly decisionMs: number;
-    readonly hostCheckMs: number;
-    readonly prepareMs: number;
-    readonly renderMs: number;
-    /** CPU duration of afterFrame, present only when that callback is configured. */
-    readonly afterFrameMs?: number;
-    /** Observed only when the loop actually checked Host admission. */
-    readonly pendingFrames?: number;
-    readonly outcome: 'retained' | 'backpressure' | 'rendered' | 'retry' | 'interrupted' | 'failed';
-}
-/** A frame loop to run: its engine, frame and host, its update, how long a step and a catch-up may be, and its frame requests. */
-export interface BrowserFrameLoopOptions<F> {
-    readonly engine: FrameLoopEngine<F>;
-    /** The frame to draw: its size and clear colour. A function is called for each frame that is drawn. */
-    readonly frame: F | (() => F);
-    /** The Host the Engine draws with. With it, a frame is skipped while the Host holds `maxPendingFrames`, instead of being refused. */
-    readonly host?: FrameLoopHost;
-    /** How many unfinished frames a Host takes; 2, as both shared Hosts take unless they are made with another number. */
-    readonly maxPendingFrames?: number;
-    /** One step of the game, called before each frame with the seconds since the step before: 0 at first, never more than `maxStepSeconds`. */
-    readonly update?: (deltaSeconds: number) => void;
-    /** After the update, return false to retain the frame already displayed. Time and input still advance. */
-    readonly shouldRender?: () => boolean;
-    /** Optional presentation-only preparation after the wanted-frame and Host admission checks. The Host may still refuse the attempt. */
-    readonly beforeRender?: () => void;
-    /** Synchronous presentation work at the end of each live display turn, after the primary frame decision/submission. */
-    readonly afterFrame?: () => void;
-    /** Opt-in bounded recovery of a failed render call, never of clock/update/preparation errors. */
-    readonly renderRetry?: {
-        readonly maxConsecutive: number;
-        readonly shouldRetry: (error: unknown, consecutiveFailure: number) => boolean;
-    };
-    /** The longest step, in seconds. A tab that was hidden comes back with one step of this length. Defaults to 0.1, and is never more than the Engine's clock takes. */
-    readonly maxStepSeconds?: number;
-    /**
-     * How much of a long gap is played back. A frame that took longer than `maxStepSeconds` is given as several
-     * steps of at most that length, up to this many seconds in all, before one frame is drawn; the rest of the gap
-     * is dropped. 0, the default, gives one step of the longest length, so a slow device plays slower instead of
-     * jumping. A tab that comes back from being hidden still loses the time it was hidden beyond this.
-     */
-    readonly catchUpSeconds?: number;
-    /** Opt-in CPU timings on the browser time origin. Observer exceptions do not affect the loop. */
-    readonly onFrameTiming?: (sample: BrowserFrameTiming) => void;
-    /** Told once of what stopped the loop. Without it the failure is thrown from the display's callback, where the console shows it. */
-    readonly onError?: (error: unknown) => void;
-    /** The display's frame callback and its cancellation; `requestAnimationFrame` and `cancelAnimationFrame` by default. */
-    readonly requestFrame?: (callback: (milliseconds: number) => void) => number;
-    readonly cancelFrame?: (handle: number) => void;
-}
-/** Whether a frame loop is idle, running, failed or closed. */
-export type BrowserFrameLoopState = 'idle' | 'running' | 'failed' | 'closed';
-/** A frame loop as it is now: its state, its steps, frames and skipped frames, its seconds and any failure. */
-export interface BrowserFrameLoopSnapshot {
-    readonly state: BrowserFrameLoopState;
-    /** Steps taken, frames drawn, and frames skipped because the Host was busy. */
-    readonly steps: number;
-    readonly frames: number;
-    readonly skipped: number;
-    /** The seconds of game time the loop has given the Engine's clock. */
-    readonly seconds: number;
-    readonly failure: unknown;
-    /** Number of render failures explicitly accepted for retry, present only with a configured policy. */
-    readonly recoveredRenderFailures?: number;
-}
-/** Steps the Engine and draws a frame on each animation frame of the browser. */
-export interface BrowserFrameLoop {
-    readonly state: BrowserFrameLoopState;
-    /** Starts, or starts again after `stop`. The time spent stopped is not played back. */
-    start(): void;
-    stop(): void;
-    snapshot(): BrowserFrameLoopSnapshot;
-    dispose(): void;
-}
-/**
- * The frame loop of a game in a page. On each frame the display shows, it advances the Engine's clock, which moves
- * tweens and sequences, calls `update`, and draws one frame. It keeps a step short after the page was hidden, and it
- * skips a frame, without failing, while the Host has not finished the frames it holds.
- */
-export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/pointer.d.ts' {
 export { createBrowserPointerInput } from '__egret_types_egret2d__/packages/engine/dist/web/input/BrowserPointerInput.d.ts';
@@ -7723,6 +7737,13 @@ export interface PlayTextsContext {
     readonly browser: BrowserGame;
     /** The page whose canvas measures a text as it is made; without one a text's size is known once it is drawn. */
     readonly page: Document | undefined;
+    /** A host that measures text in the same face and units as its own atlas. */
+    readonly measureTextInk?: (lines: readonly string[], style: {
+        readonly family: string;
+        readonly size: number;
+        readonly weight: number;
+        readonly italic: boolean;
+    }) => readonly Pick<TextMetrics, 'width' | 'actualBoundingBoxLeft' | 'actualBoundingBoxRight' | 'actualBoundingBoxAscent' | 'actualBoundingBoxDescent'>[];
     /** The game's font family now, for a text that names none. */
     readonly fontFamily: () => string;
     /** The game's pixel ratio, to which a text in the UI is snapped. */
@@ -8173,71 +8194,9 @@ export function createRequest<A extends unknown[], R>(send: (...args: A) => R | 
 /** The words of a key or a button, as a player reads them on a key cap. */
 export function keyCap(key: string, device: 'keyboard' | 'gamepad'): string;
 }
-declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playOverlap.d.ts' {
-import type { DisplayObject, Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
-/** A map of tiles to make: the size of a tile, where its top left corner is, its colours, which characters are solid, and its layer. */
-export interface PlayTilesOptions {
-    /** The width and height of one tile; 32 unless given. */
-    readonly size?: number;
-    readonly x?: number;
-    readonly y?: number;
-    /** The colour of each character's tiles; `#` is grey and the rest are not drawn unless given. */
-    readonly colors?: Readonly<Record<string, number>>;
-    /** The characters that are solid; `'#'` unless given. */
-    readonly solid?: string;
-    readonly layer?: Sprite;
-}
-/** A map of tiles: read and change its cells, and push a sprite out of its solid ones. */
-export interface PlayTiles {
-    /** The sprite the tiles are drawn in. */
-    readonly sprite: Sprite;
-    readonly columns: number;
-    readonly rows: number;
-    readonly size: number;
-    /** The character of a cell, or `''` outside the map. */
-    at(column: number, row: number): string;
-    /** Changes the character of a cell and draws the map again. */
-    set(column: number, row: number, character: string): void;
-    /** The cell under a point of the layer the map is in: `{ column, row }`. */
-    cellAt(x: number, y: number): {
-        column: number;
-        row: number;
-    };
-    /** Whether a point of the layer the map is in is on a solid tile. */
-    solidAt(x: number, y: number): boolean;
-    /** How far to move `a` out of the solid tiles it overlaps, `{ x, y }`, or `undefined` when it overlaps none. */
-    pushOut(a: DisplayObject): {
-        x: number;
-        y: number;
-    } | undefined;
-}
-/** An upright box on the stage. */
-export interface StageBox {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-}
-export const boxOf: (node: DisplayObject) => StageBox | undefined;
-export const seen: (node: DisplayObject) => boolean;
-/** Whether what two sprites draw overlaps, taken as upright boxes; `shrink` takes that much off every side of both. */
-export function overlaps(a: DisplayObject, b: DisplayObject, shrink?: number): boolean;
-/** The first of the sprites that overlaps `a`, or undefined. */
-export function hits<T extends DisplayObject>(a: DisplayObject, others: readonly T[], shrink?: number): T | undefined;
-/** Every one of the sprites that overlaps `a`. */
-export function hitsAll<T extends DisplayObject>(a: DisplayObject, others: readonly T[], shrink?: number): T[];
-/** How far to move `a` so that it no longer overlaps `b`, by the shorter way out, or undefined. */
-export function pushOut(a: DisplayObject, b: DisplayObject): {
-    x: number;
-    y: number;
-} | undefined;
-/** Whether the middles of what two sprites draw are within `distance` of each other. */
-export function near(a: DisplayObject, b: DisplayObject, distance: number): boolean;
-/** A map of tiles from rows of characters, drawn in one sprite that `sprite` makes in a layer. */
-export function createPlayTiles(rows: readonly string[], o: PlayTilesOptions, sprite: (layer: Sprite) => Sprite, world: Sprite): PlayTiles;
-}
 declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playAudio.d.ts' {
 import type { Scope } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { createBrowserAudio } from '__egret_types_egret2d__/packages/engine/dist/web/audio.d.ts';
 import type { SfxRecipe } from '__egret_types_egret2d__/packages/engine/dist/web/play/playSfx.d.ts';
 import type { MusicMood, MusicOptions } from '__egret_types_egret2d__/packages/engine/dist/web/play/playMusic.d.ts';
 /** A sound that goes on until it is stopped: music, an engine, the wind. Change it while it plays. */
@@ -8297,8 +8256,11 @@ export interface PlaySfx {
     volume: number;
     muted: boolean;
 }
+type MixerLike = ReturnType<typeof createBrowserAudio>['mixer'];
 /** What a game's sound is made with. */
 export interface PlayAudioContext {
+    /** An injected mixer remains owned by the host. */
+    readonly mixer?: MixerLike;
     /** Whether the game has a mixer of its own; without one every call is heard as silence. */
     readonly enabled: boolean;
     readonly scope: Scope;
@@ -8325,6 +8287,131 @@ export interface PlayAudio {
 }
 /** Makes the sound of a game. */
 export function createPlayAudio(context: PlayAudioContext): PlayAudio;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/audio.d.ts' {
+export { createBrowserAudio, createWebAudioBackend } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
+export type { BrowserAudio, BrowserAudioOptions, BrowserAudioInput, BrowserAudioInputOptions, BrowserAudioGlide, WebAudioBackend, WebAudioBackendOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts' {
+import type { AudioBackend, AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio.d.ts';
+/** Browser audio to make: its audio context, what unlocks it, whether it pauses when the page is hidden, and its limiter. */
+export interface BrowserAudioOptions extends Omit<AudioMixerOptions, 'backend' | 'locked'> {
+    /** An output the page made. It is used as it is and is not closed with the mixer. Without it one is made. */
+    readonly context?: BaseAudioContext;
+    /** Where the first touch or key of the person is listened for. Defaults to the document. */
+    readonly unlockTarget?: EventTarget;
+    /** Silence while the page is hidden. Defaults to true. */
+    readonly pauseWhenHidden?: boolean;
+    /**
+     * Told what failed where nothing could be returned: in a listener of the page, or after the
+     * output was asked to start or stop. Without it the failure is reported to the page.
+     */
+    readonly onError?: (cause: unknown) => void;
+    /**
+     * A limiter on the way out, so many sounds at once do not clip. `true` uses a gentle setting that leaves
+     * ordinary transients alone; an object sets the compressor itself. Off by default.
+     */
+    readonly limiter?: boolean | BrowserAudioLimiter;
+}
+/** The compressor of the limiter, in its own units: decibels for threshold and knee, seconds for the times. */
+export interface BrowserAudioLimiter {
+    readonly threshold?: number;
+    readonly knee?: number;
+    readonly ratio?: number;
+    readonly attack?: number;
+    readonly release?: number;
+}
+/** The Web Audio half of browser sound alone: its output, what unlocks it, whether it pauses when hidden, its limiter. */
+export interface WebAudioBackendOptions {
+    readonly context?: BaseAudioContext;
+    readonly unlockTarget?: EventTarget;
+    readonly pauseWhenHidden?: boolean;
+    readonly onError?: (cause: unknown) => void;
+    readonly limiter?: boolean | BrowserAudioLimiter;
+}
+/**
+ * A backend for `createAudioMixer` that plays through Web Audio. Give `locked` to the mixer as it is made, and then the
+ * mixer to `attach`, so the lock follows the first touch and the sound pauses while the page is hidden.
+ */
+export interface WebAudioBackend extends AudioBackend {
+    readonly context: BaseAudioContext;
+    /** What every sound passes on its way out, once the mixer has made its master bus. */
+    readonly output: AudioNode | undefined;
+    /** Whether the output is waiting for the person to touch the page before it may sound. */
+    readonly locked: boolean;
+    /** The mixer made on this backend: its lock follows the output from now on. Once only. */
+    attach(mixer: AudioMixer): void;
+    /** Feed a caller-owned Web Audio graph into a named mixer bus after attaching the mixer. */
+    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
+}
+/** A sound mixer playing through Web Audio, with its context and output node. */
+export interface BrowserAudio {
+    readonly mixer: AudioMixer;
+    readonly context: BaseAudioContext;
+    /** What every sound passes on its way out. An analyser of the page can listen here. */
+    readonly output: AudioNode;
+    /** Feed a caller-owned Web Audio graph into a named mixer bus. */
+    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
+    /** The same as disposing the mixer. A scope can own the sound of a game through this. */
+    dispose(): void;
+}
+/** Initial levels for an external input. Optional pan and lowpass enable those processors. */
+export interface BrowserAudioInputOptions {
+    /** 0 to 1. Defaults to 1. */
+    readonly volume?: number;
+    /** Independent attenuation, 0 to 1. Defaults to 1. */
+    readonly duck?: number;
+    /** Native equal-power stereo pan, -1 to 1. Omitted means no panner. */
+    readonly pan?: number;
+    /** Initial lowpass cutoff in Hz, greater than zero and no higher than Nyquist. Omit to bypass. */
+    readonly lowpass?: number;
+}
+/** An exponential approach to a parameter's new value, with a time constant in seconds. */
+export interface BrowserAudioGlide {
+    /** (0, 60]; by default a short linear ramp prevents steps. */
+    readonly timeConstant?: number;
+}
+/** A mixer-owned input strip; its upstream generators, decoded buffers and transport are caller-owned. */
+export interface BrowserAudioInput {
+    readonly input: AudioNode;
+    readonly disposed: boolean;
+    setVolume(value: number, options?: BrowserAudioGlide): void;
+    setDuck(value: number, options?: BrowserAudioGlide): void;
+    /** Present only when pan was requested and the host has a native stereo panner. */
+    readonly setPan?: (value: number, options?: BrowserAudioGlide) => void;
+    /** Present only if a lowpass filter was requested. */
+    readonly setLowpass?: (frequency: number, options?: BrowserAudioGlide) => void;
+    dispose(): void;
+}
+/**
+ * A Web Audio backend for a mixer the page makes itself with `createAudioMixer`:
+ *
+ *     const backend = createWebAudioBackend();
+ *     const mixer = createAudioMixer({ backend, locked: backend.locked });
+ *     backend.attach(mixer);
+ *
+ * `createBrowserAudio` does these three steps in one call.
+ */
+export function createWebAudioBackend(options?: WebAudioBackendOptions): WebAudioBackend;
+/**
+ * Sound for a page on Web Audio. A page may not sound before the person has touched it: until
+ * then the mixer is locked, music asked for waits, and the first touch or key lets it start.
+ */
+export function createBrowserAudio(options?: BrowserAudioOptions): BrowserAudio;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/audio.d.ts' {
+/** Optional sound for a 2D game, free of the DOM; importing it creates no output and starts no work. */
+export { createAudioMixer } from '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts';
+export type { AudioBackend, AudioBackendBus, AudioBackendSound, AudioBackendStart, AudioBackendVoice, AudioBus, AudioBusOptions, AudioBusSnapshot, AudioEndReason, AudioFade, AudioMixer, AudioMixerOptions, AudioMixerSnapshot, AudioMixerState, AudioMusicOptions, AudioPlayOptions, AudioSound, AudioVoice, AudioVoiceState } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts' {
+import type { AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
+/**
+ * Volumes, voices and one music over a backend that makes the sound. It keeps no clock of its own
+ * and starts no work: a fade is a line the backend follows, and the end of a voice is told by it.
+ */
+export function createAudioMixer(options: AudioMixerOptions): AudioMixer;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playSfx.d.ts' {
 /** The wave of a tone. `noise` is a new random level `from`..`to` times a second, which gives it a pitch. */
@@ -8396,6 +8483,69 @@ export interface MusicPiece {
 export function composeMusic(options?: MusicOptions, rate?: number): MusicPiece;
 /** How loud each part is at an intensity from 0 to 1: the pad always, then the bass, the drums and the tune. */
 export function musicMix(intensity: number): Record<MusicPart, number>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playOverlap.d.ts' {
+import type { DisplayObject, Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+/** A map of tiles to make: the size of a tile, where its top left corner is, its colours, which characters are solid, and its layer. */
+export interface PlayTilesOptions {
+    /** The width and height of one tile; 32 unless given. */
+    readonly size?: number;
+    readonly x?: number;
+    readonly y?: number;
+    /** The colour of each character's tiles; `#` is grey and the rest are not drawn unless given. */
+    readonly colors?: Readonly<Record<string, number>>;
+    /** The characters that are solid; `'#'` unless given. */
+    readonly solid?: string;
+    readonly layer?: Sprite;
+}
+/** A map of tiles: read and change its cells, and push a sprite out of its solid ones. */
+export interface PlayTiles {
+    /** The sprite the tiles are drawn in. */
+    readonly sprite: Sprite;
+    readonly columns: number;
+    readonly rows: number;
+    readonly size: number;
+    /** The character of a cell, or `''` outside the map. */
+    at(column: number, row: number): string;
+    /** Changes the character of a cell and draws the map again. */
+    set(column: number, row: number, character: string): void;
+    /** The cell under a point of the layer the map is in: `{ column, row }`. */
+    cellAt(x: number, y: number): {
+        column: number;
+        row: number;
+    };
+    /** Whether a point of the layer the map is in is on a solid tile. */
+    solidAt(x: number, y: number): boolean;
+    /** How far to move `a` out of the solid tiles it overlaps, `{ x, y }`, or `undefined` when it overlaps none. */
+    pushOut(a: DisplayObject): {
+        x: number;
+        y: number;
+    } | undefined;
+}
+/** An upright box on the stage. */
+export interface StageBox {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+export const boxOf: (node: DisplayObject) => StageBox | undefined;
+export const seen: (node: DisplayObject) => boolean;
+/** Whether what two sprites draw overlaps, taken as upright boxes; `shrink` takes that much off every side of both. */
+export function overlaps(a: DisplayObject, b: DisplayObject, shrink?: number): boolean;
+/** The first of the sprites that overlaps `a`, or undefined. */
+export function hits<T extends DisplayObject>(a: DisplayObject, others: readonly T[], shrink?: number): T | undefined;
+/** Every one of the sprites that overlaps `a`. */
+export function hitsAll<T extends DisplayObject>(a: DisplayObject, others: readonly T[], shrink?: number): T[];
+/** How far to move `a` so that it no longer overlaps `b`, by the shorter way out, or undefined. */
+export function pushOut(a: DisplayObject, b: DisplayObject): {
+    x: number;
+    y: number;
+} | undefined;
+/** Whether the middles of what two sprites draw are within `distance` of each other. */
+export function near(a: DisplayObject, b: DisplayObject, distance: number): boolean;
+/** A map of tiles from rows of characters, drawn in one sprite that `sprite` makes in a layer. */
+export function createPlayTiles(rows: readonly string[], o: PlayTilesOptions, sprite: (layer: Sprite) => Sprite, world: Sprite): PlayTiles;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playWidgets.d.ts' {
 import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
@@ -9812,19 +9962,6 @@ export interface ContentLoader {
     load(scope: Scope, roots: readonly string[], options?: ManifestGroupOptions): ContentGroup;
     dispose(): void;
 }
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/audio.d.ts' {
-/** Optional sound for a 2D game, free of the DOM; importing it creates no output and starts no work. */
-export { createAudioMixer } from '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts';
-export type { AudioBackend, AudioBackendBus, AudioBackendSound, AudioBackendStart, AudioBackendVoice, AudioBus, AudioBusOptions, AudioBusSnapshot, AudioEndReason, AudioFade, AudioMixer, AudioMixerOptions, AudioMixerSnapshot, AudioMixerState, AudioMusicOptions, AudioPlayOptions, AudioSound, AudioVoice, AudioVoiceState } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/audio/audioMixer.d.ts' {
-import type { AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio/audioTypes.d.ts';
-/**
- * Volumes, voices and one music over a backend that makes the sound. It keeps no clock of its own
- * and starts no work: a fade is a line the backend follows, and the end of a voice is told by it.
- */
-export function createAudioMixer(options: AudioMixerOptions): AudioMixer;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/camera.d.ts' {
 /** Optional 2D camera: a view of a world container that follows, zooms, shakes and moves layers at their own speed. */
@@ -12735,117 +12872,6 @@ export interface Video {
     snapshot(): VideoSnapshot;
     dispose(): void;
 }
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/audio.d.ts' {
-export { createBrowserAudio, createWebAudioBackend } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
-export type { BrowserAudio, BrowserAudioOptions, BrowserAudioInput, BrowserAudioInputOptions, BrowserAudioGlide, WebAudioBackend, WebAudioBackendOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts';
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserAudio.d.ts' {
-import type { AudioBackend, AudioMixer, AudioMixerOptions } from '__egret_types_egret2d__/packages/engine/dist/audio.d.ts';
-/** Browser audio to make: its audio context, what unlocks it, whether it pauses when the page is hidden, and its limiter. */
-export interface BrowserAudioOptions extends Omit<AudioMixerOptions, 'backend' | 'locked'> {
-    /** An output the page made. It is used as it is and is not closed with the mixer. Without it one is made. */
-    readonly context?: BaseAudioContext;
-    /** Where the first touch or key of the person is listened for. Defaults to the document. */
-    readonly unlockTarget?: EventTarget;
-    /** Silence while the page is hidden. Defaults to true. */
-    readonly pauseWhenHidden?: boolean;
-    /**
-     * Told what failed where nothing could be returned: in a listener of the page, or after the
-     * output was asked to start or stop. Without it the failure is reported to the page.
-     */
-    readonly onError?: (cause: unknown) => void;
-    /**
-     * A limiter on the way out, so many sounds at once do not clip. `true` uses a gentle setting that leaves
-     * ordinary transients alone; an object sets the compressor itself. Off by default.
-     */
-    readonly limiter?: boolean | BrowserAudioLimiter;
-}
-/** The compressor of the limiter, in its own units: decibels for threshold and knee, seconds for the times. */
-export interface BrowserAudioLimiter {
-    readonly threshold?: number;
-    readonly knee?: number;
-    readonly ratio?: number;
-    readonly attack?: number;
-    readonly release?: number;
-}
-/** The Web Audio half of browser sound alone: its output, what unlocks it, whether it pauses when hidden, its limiter. */
-export interface WebAudioBackendOptions {
-    readonly context?: BaseAudioContext;
-    readonly unlockTarget?: EventTarget;
-    readonly pauseWhenHidden?: boolean;
-    readonly onError?: (cause: unknown) => void;
-    readonly limiter?: boolean | BrowserAudioLimiter;
-}
-/**
- * A backend for `createAudioMixer` that plays through Web Audio. Give `locked` to the mixer as it is made, and then the
- * mixer to `attach`, so the lock follows the first touch and the sound pauses while the page is hidden.
- */
-export interface WebAudioBackend extends AudioBackend {
-    readonly context: BaseAudioContext;
-    /** What every sound passes on its way out, once the mixer has made its master bus. */
-    readonly output: AudioNode | undefined;
-    /** Whether the output is waiting for the person to touch the page before it may sound. */
-    readonly locked: boolean;
-    /** The mixer made on this backend: its lock follows the output from now on. Once only. */
-    attach(mixer: AudioMixer): void;
-    /** Feed a caller-owned Web Audio graph into a named mixer bus after attaching the mixer. */
-    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
-}
-/** A sound mixer playing through Web Audio, with its context and output node. */
-export interface BrowserAudio {
-    readonly mixer: AudioMixer;
-    readonly context: BaseAudioContext;
-    /** What every sound passes on its way out. An analyser of the page can listen here. */
-    readonly output: AudioNode;
-    /** Feed a caller-owned Web Audio graph into a named mixer bus. */
-    createInput(bus: string, options?: BrowserAudioInputOptions): BrowserAudioInput;
-    /** The same as disposing the mixer. A scope can own the sound of a game through this. */
-    dispose(): void;
-}
-/** Initial levels for an external input. Optional pan and lowpass enable those processors. */
-export interface BrowserAudioInputOptions {
-    /** 0 to 1. Defaults to 1. */
-    readonly volume?: number;
-    /** Independent attenuation, 0 to 1. Defaults to 1. */
-    readonly duck?: number;
-    /** Native equal-power stereo pan, -1 to 1. Omitted means no panner. */
-    readonly pan?: number;
-    /** Initial lowpass cutoff in Hz, greater than zero and no higher than Nyquist. Omit to bypass. */
-    readonly lowpass?: number;
-}
-/** An exponential approach to a parameter's new value, with a time constant in seconds. */
-export interface BrowserAudioGlide {
-    /** (0, 60]; by default a short linear ramp prevents steps. */
-    readonly timeConstant?: number;
-}
-/** A mixer-owned input strip; its upstream generators, decoded buffers and transport are caller-owned. */
-export interface BrowserAudioInput {
-    readonly input: AudioNode;
-    readonly disposed: boolean;
-    setVolume(value: number, options?: BrowserAudioGlide): void;
-    setDuck(value: number, options?: BrowserAudioGlide): void;
-    /** Present only when pan was requested and the host has a native stereo panner. */
-    readonly setPan?: (value: number, options?: BrowserAudioGlide) => void;
-    /** Present only if a lowpass filter was requested. */
-    readonly setLowpass?: (frequency: number, options?: BrowserAudioGlide) => void;
-    dispose(): void;
-}
-/**
- * A Web Audio backend for a mixer the page makes itself with `createAudioMixer`:
- *
- *     const backend = createWebAudioBackend();
- *     const mixer = createAudioMixer({ backend, locked: backend.locked });
- *     backend.attach(mixer);
- *
- * `createBrowserAudio` does these three steps in one call.
- */
-export function createWebAudioBackend(options?: WebAudioBackendOptions): WebAudioBackend;
-/**
- * Sound for a page on Web Audio. A page may not sound before the person has touched it: until
- * then the mixer is locked, music asked for waits, and the first touch or key lets it start.
- */
-export function createBrowserAudio(options?: BrowserAudioOptions): BrowserAudio;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/editing.d.ts' {
 export { createBrowserTextEditor } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextEditor.d.ts';
