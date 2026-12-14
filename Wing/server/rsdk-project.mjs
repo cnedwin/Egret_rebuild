@@ -144,19 +144,28 @@ export function iosInputs(projectDir, portable = false) {
 // independently validates these fields, entitlement grants and signed files.
 export function iosPlugins(bytes) {
   if (!bytes) return [];
-  const hasKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
-  const ids = list => Array.isArray(list) && list.length <= 100 && new Set(list).size === list.length &&
+  const hasKeys = (value, keys) =>
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every(key => Object.hasOwn(value, key));
+  const ids = list =>
+    Array.isArray(list) &&
+    list.length <= 100 &&
+    new Set(list).size === list.length &&
     list.every(item => typeof item === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(item));
   const service = {
-    gameCenter: data => hasKeys(data, ['leaderboardIDs', 'achievementIDs']) &&
-      ids(data.leaderboardIDs) && ids(data.achievementIDs),
+    gameCenter: data =>
+      hasKeys(data, ['leaderboardIDs', 'achievementIDs']) && ids(data.leaderboardIDs) && ids(data.achievementIDs),
     storeKit: data => hasKeys(data, ['productIDs']) && ids(data.productIDs) && data.productIDs.length > 0,
     signInWithApple: data => hasKeys(data, [])
   };
   try {
     const data = JSON.parse(bytes);
-    const plugins = Object.keys(data).filter(key => key !== 'schemaVersion').sort();
+    const plugins = Object.keys(data)
+      .filter(key => key !== 'schemaVersion')
+      .sort();
     if (data.schemaVersion === 1 && plugins.every(key => Object.hasOwn(service, key) && service[key](data[key])))
       return plugins;
   } catch {}

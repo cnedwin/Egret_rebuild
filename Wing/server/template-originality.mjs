@@ -6,20 +6,33 @@ import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-const metadata = new Set(['release.json', 'wing.project.json', 'wing.game.json', 'tables.json', 'slots.json', 'layout.json']);
+const metadata = new Set([
+  'release.json',
+  'wing.project.json',
+  'wing.game.json',
+  'tables.json',
+  'slots.json',
+  'layout.json'
+]);
 const shared = new Set(['node_modules', 'vendor', 'engine', 'runtime', 'dist', 'build', 'kit', 'tests']);
-const levelTable = /^(levels?|maps?|stages?|encounters?|waves?|bosses|chapters|arenas|tracks|cups|acts|orders|boardLayouts|routes|missions)$/i;
+const levelTable =
+  /^(levels?|maps?|stages?|encounters?|waves?|bosses|chapters|arenas|tracks|cups|acts|orders|boardLayouts|routes|missions)$/i;
 const media = /\.(png|jpe?g|webp|svg|avif|gif|glb|gltf|wav|ogg|mp3|m4a|aac)$/i;
 const ui = /^src\/(scenes|views|ui|screens|hud)\/|(?:hud|screen|layout|view|interface|menu|widget)[^/]*\.[cm]?[jt]s$/i;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const rows = table => Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : [];
+const rows = table => (Array.isArray(table) ? table : Array.isArray(table?.rows) ? table.rows : []);
 const mib = 1024 * 1024;
 
 async function inventory(dir, project, { listing, iconSlot }) {
   const data = {};
-  const gameplay = new Map(), layout = new Map(), levels = new Map(), art = new Map();
+  const gameplay = new Map(),
+    layout = new Map(),
+    levels = new Map(),
+    art = new Map();
   const sizes = new Set();
-  let remaining = 2048, budget = 96 * mib, incomplete = false;
+  let remaining = 2048,
+    budget = 96 * mib,
+    incomplete = false;
 
   // Open only enumerated local files. An incomplete scan is visible, including
   // when a large asset or a linked directory would escape this bounded read.
@@ -48,10 +61,16 @@ async function inventory(dir, project, { listing, iconSlot }) {
   }
 
   async function walk(folder, depth) {
-    if (depth > 8) { incomplete = true; return; }
+    if (depth > 8) {
+      incomplete = true;
+      return;
+    }
     const entries = [];
     for await (const entry of await fs.opendir(path.join(dir, folder))) {
-      if (--remaining < 0) { incomplete = true; break; }
+      if (--remaining < 0) {
+        incomplete = true;
+        break;
+      }
       entries.push(entry);
     }
     entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -60,7 +79,10 @@ async function inventory(dir, project, { listing, iconSlot }) {
       if (name.startsWith('.') || shared.has(name)) continue;
       if (!folder && !['assets', 'src', 'game.mjs'].includes(name) && !metadata.has(name)) continue;
       const rel = folder ? folder + '/' + name : name;
-      if (entry.isSymbolicLink()) { incomplete = true; continue; }
+      if (entry.isSymbolicLink()) {
+        incomplete = true;
+        continue;
+      }
       if (entry.isDirectory()) {
         if (folder || name === 'assets' || name === 'src') await walk(rel, depth + 1);
         continue;
@@ -77,8 +99,13 @@ async function inventory(dir, project, { listing, iconSlot }) {
           data[rel] = JSON.parse(bytes.toString().replace(/^\uFEFF/, '')) ?? {};
         } else if (bytes.length && asset) {
           art.set(rel, digest(bytes));
-        } else if (bytes.length && !(rel === 'game.mjs' &&
-            /^(?:\s*\/\/[^\n]*\n)*\s*import\s*['"]\.\/src\/main\.[cm]?[jt]s['"];?\s*$/.test(bytes.toString()))) {
+        } else if (
+          bytes.length &&
+          !(
+            rel === 'game.mjs' &&
+            /^(?:\s*\/\/[^\n]*\n)*\s*import\s*['"]\.\/src\/main\.[cm]?[jt]s['"];?\s*$/.test(bytes.toString())
+          )
+        ) {
           (ui.test(rel) ? layout : gameplay).set(digest(bytes), rel);
         }
       } catch {
@@ -94,8 +121,15 @@ async function inventory(dir, project, { listing, iconSlot }) {
   const tables = data['tables.json'] ?? {};
   const release = listing(data['release.json'] ?? {}, meta, data['wing.game.json'] ?? {}, tables);
   const identity = new Map();
-  for (const [key, label] of [['name', '名称'], ['summary', '简介'], ['description', '介绍']]) {
-    for (const [lang, prefix] of [['zh', '中文'], ['en', '英文']]) {
+  for (const [key, label] of [
+    ['name', '名称'],
+    ['summary', '简介'],
+    ['description', '介绍']
+  ]) {
+    for (const [lang, prefix] of [
+      ['zh', '中文'],
+      ['en', '英文']
+    ]) {
       if (release[key][lang]) identity.set(prefix + label, release[key][lang]);
     }
   }
@@ -104,27 +138,41 @@ async function inventory(dir, project, { listing, iconSlot }) {
     identity.set('应用标识', appId);
   const slot = rows(data['slots.json']?.slots).find(slot => iconSlot.test(slot?.id));
   const icon = slot?.url?.split?.('/assets/')[1] ?? slot?.file?.replace?.(/^assets\//, '');
-  const iconFile = art.has('assets/' + icon) ? 'assets/' + icon :
-    [...art.keys()].find(file => /^assets\/(?:app[-_])?icon\.[a-z]+$/i.test(file));
+  const iconFile = art.has('assets/' + icon)
+    ? 'assets/' + icon
+    : [...art.keys()].find(file => /^assets\/(?:app[-_])?icon\.[a-z]+$/i.test(file));
   if (iconFile) {
     identity.set('图标', art.get(iconFile));
     art.delete(iconFile);
   }
   const assets = project ? art : new Set(art.values());
   const scene = data['layout.json'];
-  if (scene?.props?.length || Object.keys(scene?.overrides ?? {}).length) layout.set(digest(JSON.stringify(scene)), 'layout.json');
+  if (scene?.props?.length || Object.keys(scene?.overrides ?? {}).length)
+    layout.set(digest(JSON.stringify(scene)), 'layout.json');
 
   for (const [table, value] of Object.entries(tables)) {
     if (!levelTable.test(table)) continue;
     for (const [index, row] of rows(value).entries()) {
       if (!row || typeof row !== 'object') continue;
-      if (levels.size >= 4096) { incomplete = true; break; }
+      if (levels.size >= 4096) {
+        incomplete = true;
+        break;
+      }
       const id = JSON.stringify([table, row.id ?? index]);
       levels.set(id, { row, example: table + ' #' + (index + 1) });
     }
   }
-  return { gameplay, layout, levels, assets, identity, sizes, incomplete,
-    fork: meta.forkedFrom, title: release.name.zh || release.name.en };
+  return {
+    gameplay,
+    layout,
+    levels,
+    assets,
+    identity,
+    sizes,
+    incomplete,
+    fork: meta.forkedFrom,
+    title: release.name.zh || release.name.en
+  };
 }
 
 function comparison(project, template, id) {
@@ -141,8 +189,11 @@ function comparison(project, template, id) {
     if (same) groups.push({ kind, same, total: entries.size, examples });
   }
   group('gameplay', template.gameplay, (key, file) => project.gameplay.has(key) && file);
-  group('levels', template.levels, (key, item) =>
-    isDeepStrictEqual(project.levels.get(key)?.row, item.row) && item.example);
+  group(
+    'levels',
+    template.levels,
+    (key, item) => isDeepStrictEqual(project.levels.get(key)?.row, item.row) && item.example
+  );
   group('interface', template.layout, (key, file) => project.layout.has(key) && file);
   group('assets', template.assets, (file, hash) => hash && project.assets.has(hash) && file);
   group('identity', template.identity, (field, value) => project.identity.get(field) === value && field);
@@ -154,18 +205,24 @@ function comparison(project, template, id) {
 // contents, user paths or a prediction about a store's review.
 export async function compareTemplates(dir, templatesRoot, ids, helpers) {
   const project = await inventory(dir, null, helpers);
-  let checked = 0, incomplete = project.incomplete;
+  let checked = 0,
+    incomplete = project.incomplete;
   const matches = [];
   // Keep at most four file handles active, with no cached player inputs or
   // stale comparisons after an edit or a template update.
   for (let offset = 0; offset < ids.length; offset += 4) {
-    const batch = await Promise.allSettled(ids.slice(offset, offset + 4).map(async id => {
-      if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid template ID.');
-      const template = await inventory(path.join(templatesRoot, id), project, helpers);
-      return { item: comparison(project, template, id), partial: template.incomplete };
-    }));
+    const batch = await Promise.allSettled(
+      ids.slice(offset, offset + 4).map(async id => {
+        if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid template ID.');
+        const template = await inventory(path.join(templatesRoot, id), project, helpers);
+        return { item: comparison(project, template, id), partial: template.incomplete };
+      })
+    );
     for (const outcome of batch) {
-      if (outcome.status === 'rejected') { incomplete = true; continue; }
+      if (outcome.status === 'rejected') {
+        incomplete = true;
+        continue;
+      }
       const { item, partial } = outcome.value;
       incomplete ||= partial;
       checked++;
@@ -174,7 +231,11 @@ export async function compareTemplates(dir, templatesRoot, ids, helpers) {
   }
   const defaults = ['应用标识', '图标'].filter(field => !project.identity.has(field));
   matches.sort((a, b) => Number(b.forked) - Number(a.forked) || b.groups.length - a.groups.length);
-  const status = incomplete || !checked || checked < ids.length ? 'incomplete'
-    : matches.length || defaults.length ? 'review' : 'no-match';
+  const status =
+    incomplete || !checked || checked < ids.length
+      ? 'incomplete'
+      : matches.length || defaults.length
+        ? 'review'
+        : 'no-match';
   return { schema: 1, status, checked, total: ids.length, defaults, matches };
 }

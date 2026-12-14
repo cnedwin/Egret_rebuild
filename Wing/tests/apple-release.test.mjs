@@ -18,16 +18,49 @@ function sample(t) {
     'Game.xcarchive/dSYMs/EgretPlayer.app.dSYM/Contents/Resources/DWARF/EgretPlayer': 'dwarf'
   };
   const receipt = {
-    archive: 'Game.xcarchive', displayName: 'Island', iosPlugins: [], privacyManifest: false,
-    distribution: 'app-store-connect', uploaded: false, distributionSigned: true,
-    archivedApp: { displayName: 'Island', developmentProfileVerified: true, signedArm64: true, sceneSha256: hash('game') },
-    method: 'xcodebuild -exportArchive', destination: 'export',
-    exportedApp: { displayName: 'Island', distributionProfileVerified: true, signedArm64: true, sceneSha256: hash('game') },
-    version: '1.2.3', versionCode: 12, bundleIdentifier: 'com.example.island',
-    ipa: 'export/Game.ipa', ipaBytes: Buffer.byteLength(ipaFixture), ipaSha256: hash(ipaFixture),
-    releaseCheck: { privacy: { ok: true, status: 'pass', issues: [] }, ok: true, artifact: 'exported-ipa', appleValidated: false, status: 'pass', issues: [] },
-    symbols: { dsym: 'Game.xcarchive/dSYMs/EgretPlayer.app.dSYM', sourceMap: 'symbols/scene.js.map',
-      executableUUID: '2148C972-D815-44B1-A246-2A2BF8BA4A06', sceneSha256: hash('game'), sourceMapSha256: hash('map'), dsymSha256: hash('dwarf') }
+    archive: 'Game.xcarchive',
+    displayName: 'Island',
+    iosPlugins: [],
+    privacyManifest: false,
+    distribution: 'app-store-connect',
+    uploaded: false,
+    distributionSigned: true,
+    archivedApp: {
+      displayName: 'Island',
+      developmentProfileVerified: true,
+      signedArm64: true,
+      sceneSha256: hash('game')
+    },
+    method: 'xcodebuild -exportArchive',
+    destination: 'export',
+    exportedApp: {
+      displayName: 'Island',
+      distributionProfileVerified: true,
+      signedArm64: true,
+      sceneSha256: hash('game')
+    },
+    version: '1.2.3',
+    versionCode: 12,
+    bundleIdentifier: 'com.example.island',
+    ipa: 'export/Game.ipa',
+    ipaBytes: Buffer.byteLength(ipaFixture),
+    ipaSha256: hash(ipaFixture),
+    releaseCheck: {
+      privacy: { ok: true, status: 'pass', issues: [] },
+      ok: true,
+      artifact: 'exported-ipa',
+      appleValidated: false,
+      status: 'pass',
+      issues: []
+    },
+    symbols: {
+      dsym: 'Game.xcarchive/dSYMs/EgretPlayer.app.dSYM',
+      sourceMap: 'symbols/scene.js.map',
+      executableUUID: '2148C972-D815-44B1-A246-2A2BF8BA4A06',
+      sceneSha256: hash('game'),
+      sourceMapSha256: hash('map'),
+      dsymSha256: hash('dwarf')
+    }
   };
   function write(file, data) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
@@ -39,19 +72,35 @@ function sample(t) {
   write('release-check.json', receipt.releaseCheck);
   const calls = [];
   const beta = { type: 'buildBetaDetails', id: 'beta', attributes: { internalBuildState: 'READY_FOR_BETA_TESTING' } };
-  const group = { id: 'internal', type: 'betaGroups', attributes: { isInternalGroup: true, hasAccessToAllBuilds: false } };
+  const group = {
+    id: 'internal',
+    type: 'betaGroups',
+    attributes: { isInternalGroup: true, hasAccessToAllBuilds: false }
+  };
   const app = { id: '12345', type: 'apps', attributes: { bundleId: receipt.bundleIdentifier } };
-  const build = { type: 'builds', id: 'b1', attributes: { version: '12', processingState: 'VALID', expired: false },
-    relationships: { buildBetaDetail: { data: { id: 'beta', type: beta.type } } } };
+  const build = {
+    type: 'builds',
+    id: 'b1',
+    attributes: { version: '12', processingState: 'VALID', expired: false },
+    relationships: { buildBetaDetail: { data: { id: 'beta', type: beta.type } } }
+  };
   const ports = {
-    async tool(phase, file) { calls.push(phase); assert.equal(hash(fs.readFileSync(file)), receipt.ipaSha256); },
+    async tool(phase, file) {
+      calls.push(phase);
+      assert.equal(hash(fs.readFileSync(file)), receipt.ipaSha256);
+    },
     async request(url, body) {
       calls.push(url);
       if (url.startsWith('apps?')) return { data: [app] };
       if (url.startsWith('builds?')) {
         const params = new URLSearchParams(url.split('?')[1]);
-        for (const [key, value] of Object.entries({ app: app.id, version: '12', 'preReleaseVersion.platform': 'IOS',
-          'preReleaseVersion.version': '1.2.3' })) assert.equal(params.get('filter[' + key + ']'), value);
+        for (const [key, value] of Object.entries({
+          app: app.id,
+          version: '12',
+          'preReleaseVersion.platform': 'IOS',
+          'preReleaseVersion.version': '1.2.3'
+        }))
+          assert.equal(params.get('filter[' + key + ']'), value);
         return { data: [build], included: [beta] };
       }
       if (url === 'betaGroups/internal/app') return { data: app };
@@ -71,10 +120,16 @@ test('local inspection never transmits data and refuses substituted signatures, 
   assert.equal(check.appleValidated, false);
   assert.equal(check.ipaSha256, receipt.ipaSha256);
   await assert.rejects(appleCli(['validate', dir], {}), /EGRET_ASC_/);
-  for (const change of [{ distributionSigned: false }, { distribution: 'debugging' },
-    { archive: 'Other.xcarchive' }, { displayName: 'Other' },
-    { releaseCheck: { ok: true, artifact: 'archive' } }, { ipa: 'export/../Game.ipa' },
-    { exportedApp: { signedArm64: true, developmentProfileVerified: true } }, { ipaBytes: 1 }]) {
+  for (const change of [
+    { distributionSigned: false },
+    { distribution: 'debugging' },
+    { archive: 'Other.xcarchive' },
+    { displayName: 'Other' },
+    { releaseCheck: { ok: true, artifact: 'archive' } },
+    { ipa: 'export/../Game.ipa' },
+    { exportedApp: { signedArm64: true, developmentProfileVerified: true } },
+    { ipaBytes: 1 }
+  ]) {
     write('package-receipt.json', { ...receipt, ...change });
     await assert.rejects(run('validate'));
   }
@@ -94,7 +149,10 @@ test('upload validates the pinned package first, stops on denial and never start
   assert.deepEqual(calls, []);
   assert.equal((await run('upload', ...confirm)).uploaded, true);
   assert.deepEqual(calls, ['validate', 'upload']);
-  ports.tool = async phase => { assert.equal(phase, 'validate'); throw Error('refused'); };
+  ports.tool = async phase => {
+    assert.equal(phase, 'validate');
+    throw Error('refused');
+  };
   await assert.rejects(run('upload', ...confirm), /refused/);
 });
 
@@ -123,6 +181,12 @@ test('short-lived App Store Connect team tokens use ES256 and raw P-256 signatur
   assert.equal(payload.aud, 'appstoreconnect-v1');
   assert.equal(payload.iss, 'issuer');
   assert.ok(payload.exp - payload.iat <= 600);
-  assert.ok(verify('sha256', Buffer.from(head + '.' + data),
-    { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')));
+  assert.ok(
+    verify(
+      'sha256',
+      Buffer.from(head + '.' + data),
+      { key: publicKey, dsaEncoding: 'ieee-p1363' },
+      Buffer.from(signature, 'base64url')
+    )
+  );
 });

@@ -31,7 +31,7 @@
 }
 ```
 
-在 `/lobby/storekit/` 下以 POST 请求并携带会话凭据。将 `account` 返回的 UUID 用作购买时的 appAccountToken。向 `confirm` 提交 `transactionID`、`productID` 和 `jws`。EGS 验证交易签名并独立查询[交易信息](https://developer.apple.com/documentation/appstoreserverapi/get-transaction-info)。收到持久化确认后才结束交易。通过 `entitlements` 查询有效权益与余额。调用 `consume` 时提供唯一的 `requestID`、`productID` 和 1 至 1,000,000 的整数 `quantity`。每笔消耗品交易增加一个单位，使用后退款可能产生负余额。
+在 `/lobby/storekit/` 下以 POST 请求并携带会话凭据。将 `account` 返回的 UUID 用作购买时的 appAccountToken。向 `confirm` 提交 `transactionID`、`productID` 和 `jws`。EGS 验证交易签名并独立查询[交易信息](https://developer.apple.com/documentation/appstoreserverapi/get-transaction-info)。收到持久化确认后才结束交易。通过 `entitlements` 查询有效权益与余额。调用 `consume` 时提供唯一的 `requestID`、`productID` 和 1 至 1,000,000 的整数 `quantity`。内置客户端每次购买一件，服务端按已验证的消耗品交易数量入账，每笔 1 至 10 件。使用后退款可能产生负余额。
 
 仅用交易与商品标识，通过 `reconcile`（本人）或私网 `refresh`（管理员）复查已入账订单。运营方需另行安排定期复查，并核验收到的苹果事件。示例未包含通知接收器或 OCSP 客户端。请用沙盒验证订阅到期、退款、退款撤销和恢复购买。做好备份，升级时保留交易账本。
 
