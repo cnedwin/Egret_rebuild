@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {Scene3D,Mesh3D,InstancedMesh3D,createBoxGeometry3D,createPlaneGeometry3D,
+import {Attribute3D,Scene3D,Mesh3D,InstancedMesh3D,createBoxGeometry3D,createPlaneGeometry3D,
   createOrthographicCamera3D,createPerspectiveCamera3D,createAmbientLight3D,
   createDirectionalLight3D,createHemisphereLight3D,createUnlitMaterial3D,
   createStandardMaterial3D,createCustomShader3D} from '@egret/engine/world3d';
@@ -96,6 +96,39 @@ export function writeMetalHookFixtures(dir){
     shader.uniforms[4]=1;shader.uniforms[5]=0;
     save('uniform',{changedFrom:'hook',zeroUpload:true,zeroInstanceUpload:true,instancedDraws:1,
       probes:[probe(60,48,red),probe(108,48,red)]});
+  }
+  {
+    // Black albedo strips the shaded RGB. Only the unlit vertex x instance
+    // tint and the current camera, independent of the draw parameters, can
+    // produce these channels. Orthographic coverage survives the eye move.
+    const {scene,camera}=view();
+    const msl='float4 customSurface(float4 c,float3 p,float3 n,float2 uv,float4 tint,float3 eye,constant float4* parameters){return float4(tint.rg,eye.z*parameters[3].x,c.a);}';
+    const shader=createCustomShader3D({key:'metal-surface',msl:msl.padEnd(16384)});
+    shader.uniforms[12]=1/12;
+    const material=createUnlitMaterial3D({color:black,vertexColors:true});
+    material.shader=shader;
+    const geometry=createPlaneGeometry3D({width:1,height:1});
+    const colors=new Float32Array(geometry.getAttribute('position').count*4);
+    for(let i=0;i<colors.length;i+=4)colors.set([.25,.5,0,1],i);
+    geometry.setAttribute('color',new Attribute3D(colors,4));
+    scene.addChild(new Mesh3D(geometry,material));
+    const mesh=new InstancedMesh3D(geometry,material,2);
+    mesh.setTransformAt(0,[-1,0,0]);mesh.setTransformAt(1,[1,0,0]);
+    mesh.setColorAt(0,1,0,1);mesh.setColorAt(1,0,1,1);scene.addChild(mesh);
+    // Exercise the final material ID of a packed catalog, including a
+    // surface over the legacy stage limit. Unseen materials stay unbound.
+    const hooks=Array.from({length:27},(_,i)=>({
+      shader:createCustomShader3D({key:'surface-extra-'+i,msl:fragment.replace('parameters[1].rgb','float3('+i+'.0f)')}),
+      variants:[0]
+    }));
+    hooks.push({shader,variants:[0,2]});
+    const world=createPortableWorld3D(()=>({scene,camera}),{...opts,composableMetalHooks:hooks});
+    const {save,profile}=profileWriter(dir,'metal-surface',world);profiles.push(profile);
+    const points=z=>[probe(48,48,[linearByte(.25),0,linearByte(z)]),
+      probe(72,48,[linearByte(.25),linearByte(.5),linearByte(z)]),probe(96,48,[0,linearByte(.5),linearByte(z)])];
+    save('tint',{probes:points(.5),instancedDraws:1});
+    camera.setPosition(0,0,12);
+    save('eye',{probes:points(1),instancedDraws:1,changedFrom:'tint',zeroUpload:true,zeroInstanceUpload:true,recover:true});
   }
   {
     const {scene,camera}=view(),shader=createCustomShader3D({key:'metal-normal',mslNormal:normal});

@@ -5,6 +5,17 @@ using namespace metal;
 // Trusted, bounded authored MSL inserted only by the declared Metal profile.
 /* EGRET_METAL_MATERIAL_SOURCE */
 
+#ifdef EGRET_METAL_FRAGMENT_HOOK
+// The authored non-template customSurface wins overload resolution. Only
+// legacy fragments instantiate this adapter. Runtime and offline libraries
+// share the same template without parsing hook text again on the host.
+template<typename Color>
+static float4 customSurface(Color color,float3 position,float3 normal,float2 uv,
+                            float4,float3,constant float4 *parameters) {
+    return customFragment(color,position,normal,uv,parameters);
+}
+#endif
+
 // First-party Water3D wave and refraction equations. The Metal renderer uses
 // its own immutable opaque scene/depth textures; no source conversion or
 // arbitrary texture hooks are admitted for this fixed built-in profile.
@@ -405,8 +416,8 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
     result=foam.rgb;waterThrough*=saturate(foam.a);
 #endif
 #ifdef EGRET_METAL_FRAGMENT_HOOK
-    float4 customized=customFragment(float4(result,alpha*(p.blendOpacity<0.0f?1.0f:p.blendOpacity)),
-        in.location,normalize(in.normal),in.uv,hookUniforms);
+    float4 customized=customSurface(float4(result,alpha*(p.blendOpacity<0.0f?1.0f:p.blendOpacity)),
+        in.location,normalize(in.normal),in.uv,in.tint,p.eye.xyz,hookUniforms);
     result=customized.rgb;alpha=saturate(customized.a);
 #endif
     if (p.fogEnabled && (lights.linearFog.z>0.0f || lights.fogColorDensity.w>0.0f)) {

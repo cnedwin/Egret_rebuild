@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-native-surfaces.json",
+      "originRole": "Bilingual release note for the native surface hooks and sample adapter. Independently written with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/examples/shanhai/surface-colors.mjs",
+      "originRole": "First-party reversible packing of native surface attributes for the Shanhai sample, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/project/shanhai-surfaces.test.mjs",
+      "originRole": "First-party checks for native surface colors, lamp uniforms and optional validation of both backends using a fingerprinted local copy of Shanhai. Independently written with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
