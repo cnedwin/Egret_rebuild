@@ -4,6 +4,8 @@
 
 本页介绍如何从源码构建引擎、运行示例和提交改动。想先做一款游戏，可以[下载可编辑示例](release-archives.md)，或从[首页](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#快速上手)安装 Wing，用模板开始。
 
+使用 Node.js 26.7.0 时，可通过 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) 直接建项。运行 `npm create egret@7.2.6 my-game` 创建弹板游戏，或运行 `npm create egret@7.2.6 my-game -- --3d` 创建 3D 滚球游戏。进入 `my-game`，执行 `npm install` 和 `npm start`，再从该目录使用[离线指南](agent-guide.md#不使用-wing-的离线项目)。制作游戏无需先检出下面的引擎源码。
+
 ## 准备环境
 
 安装 Node **26.7.0**、pnpm **11.25.0**、Git 和 PowerShell **7.6.5**。TypeScript **7.0.2** 由锁文件安装，无需全局编译器。Windows 是完整开发/合并环境；Linux/macOS CI 只执行明确列出的平台无关 CPU 集合，不代表其浏览器或完整发布工具链通过。

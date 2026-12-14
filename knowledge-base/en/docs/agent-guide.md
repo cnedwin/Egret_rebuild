@@ -99,7 +99,7 @@ For a vendored game run `node vendor/egret.mjs guide --project . "game.look"` fr
 In Wing, send `{"query":"renderer.info.textureResidency","projectId":"lantern"}` to `wing_search_egret_guide` with an existing project ID. Only plain questions accept that ID. The server resolves the workspace and its runtime. During edits, a specific request can add one complete task card after the recipe and phase checks, within the same 5,000-character section. Use the selected release for calls and the task card for what to test.
 
 - For a frame cost change, inspect [automatic quality](world3d-app.md), [residency](world3d-residency.md) and [distant levels](world3d-offline-lod.md) separately. Compare the same route and camera.
-- For [mobile builds](wing-mobile-builds.md), check the installed command and host receipt. The older Wing 1.0.6 release exports offline web projects. On builds with the dual runtime selector, native is the default and H5 is an explicit choice. Never claim native rendering after an H5 build.
+- For [mobile builds](wing-mobile-builds.md), check the installed command and host receipt. Wing 1.0.6 exports offline web projects. Wing 1.0.7 defaults to native builds and offers H5 as an explicit choice. Verify native rendering with the native player.
 - When an edit changes a game rule, repeat a successful action and a near miss in the same starting state. Preserve the old save and test after reopening. A rule replay cannot assess the feel of a new game.
 
 ### Retrieval comparison and release checks
@@ -110,6 +110,10 @@ Run `node --test tests/repository/guide-context.test.mjs` to check the task set.
 
 ## What a developer's agent reads
 
+### Engine 7.2.6 on npm
+
+Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
+
 ### Published packages on 2026-12-14
 
 For a public npm install, check the package before asking an agent to read a local file. The modular packages (`@egret/engine`, `runtime`, `contracts`, `project`, `spine`) at 7.2.5 omit the guide. Open the [7.2.5 entry](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt) and [card index](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt) online. Both `@egret/2d` and `@egret/3d` at 7.2.5 include `llms.txt` at their package root with online links pinned to the release commit. Neither includes local cards.
@@ -118,11 +122,11 @@ With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/v
 
 ### Offline projects without Wing
 
-The following describes the source build. The public 7.2.5 packages above remain unchanged. Use the archives from a verified engine release that includes `agentTools` in `release.json`. Check that the official packages are available before using registry commands.
+Use the exact version below to reproduce the examples. The [7.2.6 release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.6/release.json) lists both tool archives under `agentTools`.
 
-- New game. With the official initializer installed, run `npm create egret my-game` for a paddle game or `npm create egret my-game -- --3d` for a rolling ball. In the new directory run `npm install` and `npm start`. The initializer pins the engine, creates `AGENTS.md` and `CLAUDE.md` in the game root, and supplies a local guide under `.egret`. Open the agent in that directory. The game runs independently of those development files.
-- Existing game. If the installed engine contains `tools/guide-cli.mjs`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For an older engine, install the separate `@egret/guide` archive as a development dependency and run the local `egret-guide` command. Both support `init` as an explicit step. It adds missing instruction files, leaves existing ones alone and stops before changing any file if `.egret` already exists. With custom instructions, add the local query below to the file your agent reads. Installing a dependency alone never edits the game.
-- Every modular and standalone npm distribution carries a pinned `llms.txt` in the new build. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
+- New game. With Node.js 26.7.0, run `npm create egret@7.2.6 my-game` for a paddle game or `npm create egret@7.2.6 my-game -- --3d` for a rolling ball. In `my-game` run `npm install` and `npm start`. The initializer pins the engine and adds `AGENTS.md`, `CLAUDE.md` and the guide under `.egret`. Open the agent in the game root. The game runs independently of these files.
+- Existing game. With `@egret/engine@7.2.6`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For a separate guide, run `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.2.6` and `npx --no-install egret-guide "game.touchButton"`. Installing the package leaves your game unchanged. The explicit `init` command fills missing instruction files and refuses to overwrite an existing `.egret` directory. For custom instructions, add the local query below to the file your agent reads.
+- Every modular and standalone npm distribution carries a pinned `llms.txt` in 7.2.6. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
 
 In a generated or initialized game, run the following from its root. The case catalog is local. Its links open the original sources online.
 

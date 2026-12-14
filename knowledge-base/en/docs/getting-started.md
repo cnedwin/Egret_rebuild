@@ -4,6 +4,8 @@ English | [中文](../../Cns/docs/getting-started.md)
 
 This guide covers building the engine from source, running examples and contributing changes. To make a game, [download the editable starter](release-archives.md) or [install Wing](https://github.com/cnedwin/Egret_rebuild/blob/main/README.md#get-started) and play a template.
 
+To start with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6), run `npm create egret@7.2.6 my-game` with Node.js 26.7.0. Use `npm create egret@7.2.6 my-game -- --3d` for a rolling ball in 3D. In `my-game` run `npm install` and `npm start`. Open the [offline guide](agent-guide.md#offline-projects-without-wing) from that directory. You can make a game without cloning the engine repository.
+
 ## Prepare the environment
 
 Install Node **26.7.0**, pnpm **11.25.0**, Git and PowerShell **7.6.5**. TypeScript **7.0.2** is installed from the lockfile; no global compiler is needed. Windows is the complete development/merge profile. Linux/macOS CI runs only the explicitly named portable CPU suite; it does not certify their browser or full publication toolchain.

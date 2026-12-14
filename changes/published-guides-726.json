@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Choose a starter or add the offline guide",
+    "body": "The installation guides link to Engine 7.2.6, Wing 1.0.7, RSDK 1.0.9 and Migrate 1.1.2. Start with `create-egret` or install `@egret/guide` separately. The mobile guide explains when to use the native player or offline H5."
+  },
+  "zh": {
+    "title": "从游戏示例开始，或为已有项目添加离线指南",
+    "body": "安装指南更新至引擎 7.2.6、Wing 1.0.7、RSDK 1.0.9 和 Migrate 1.1.2。可使用 `create-egret` 创建游戏，或单独安装 `@egret/guide`。移动端指南介绍原生播放器与离线 H5 的适用场景。"
+  }
+}

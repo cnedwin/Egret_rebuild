@@ -99,7 +99,7 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 在 Wing 中，向 `wing_search_egret_guide` 传入 `{"query":"renderer.info.textureResidency","projectId":"lantern"}`，将编号换成已有工程。只有普通问题接受工程编号。服务端从工作区解析工程和运行版本。编辑时，明确的请求可以在玩法配方和阶段检查之后追加一张完整的任务卡，总长度仍限制在 5,000 个字符以内。调用方式以所选发行版为准，按任务卡复验。
 
 - 帧时发生变化时，沿相同路线用同一镜头分别检查[自动画质](world3d-app.md)、[纹理驻留](world3d-residency.md)和[远景模型](world3d-offline-lod.md)。
-- [打包移动应用](wing-mobile-builds.md)前先核对本机命令及宿主记录。Wing 1.0.6 正式版导出离线网页工程。具备双运行时选择的构建默认使用原生模式，H5 需要显式选择。H5 构建不能作为原生渲染的验收依据。
+- [打包移动应用](wing-mobile-builds.md)前先核对本机命令及宿主记录。Wing 1.0.6 导出离线网页工程，Wing 1.0.7 默认使用原生模式，H5 需要显式选择。请在原生播放器上验收原生渲染。
 - 修改玩法后，从相同起点分别走一次成功和差一点失败的操作。保留旧存档并重开核对。规则回放无法判断新游戏的手感。
 
 ### 检索对照与发行检查
@@ -110,6 +110,10 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ## 开发者的智能体读什么
 
+### npm 上的白鹭引擎 7.2.6
+
+新项目可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.2.6)。如果已有游戏需要保留旧版引擎，可单独安装 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.2.6)。两个包都附有离线卡片。校验值和发布信息见[发行说明](release-archives.md)。
+
 ### 2026 年 12 月 14 日的已发行包
 
 从公共 npm 安装后，先确认本地包里有什么，再让智能体读取。7.2.5 的五个模块包（`@egret/engine`、`runtime`、`contracts`、`project`、`spine`）均未附指南，可在线查看 [7.2.5 入口](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/llms.txt)和[卡片索引](https://github.com/cnedwin/Egret_rebuild/blob/v7.2.5/guide/index.txt)。`@egret/2d` 和 `@egret/3d` 的 7.2.5 包根目录都含 `llms.txt`，里面的链接固定到发行提交，卡片需联网读取。
@@ -118,11 +122,11 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 ### 不使用 Wing 的离线项目
 
-下述流程适用于当前源码构建。上文的公共 7.2.5 包保持原样。请使用经核验且在 `release.json` 中列出 `agentTools` 的引擎发行归档。按包名运行前请先确认官方包已上线。
+按下列版本复现示例。[7.2.6 发行清单](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.2.6/release.json)在 `agentTools` 下列出了两份工具归档。
 
-- 新建项目。安装官方建项工具后，运行 `npm create egret my-game` 创建弹板游戏，或运行 `npm create egret my-game -- --3d` 创建滚球游戏。进入目录，执行 `npm install` 和 `npm start`。工具会固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上离线指南。从该目录打开智能体即可。游戏运行不依赖这些开发文件。
-- 已有项目。如果安装的引擎含 `tools/guide-cli.mjs`，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。旧版引擎可以单独安装 `@egret/guide` 归档作为开发依赖，使用本地 `egret-guide` 命令。两种入口均支持主动执行 `init`，只补缺失的指令文件。已有文件原样保留，若 `.egret` 已存在则在写入前停止。已有自定义指令的项目可以将下面的检索命令加入智能体实际读取的文件。仅安装依赖不会改写游戏。
-- 新构建的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
+- 新建游戏。使用 Node.js 26.7.0，执行 `npm create egret@7.2.6 my-game` 创建弹板游戏，或执行 `npm create egret@7.2.6 my-game -- --3d` 创建滚球游戏。进入 `my-game`，执行 `npm install` 和 `npm start`。建项工具固定引擎版本，在根目录写入 `AGENTS.md` 和 `CLAUDE.md`，并在 `.egret` 中附上指南。从游戏根目录打开智能体即可。游戏运行不依赖这些文件。
+- 已有项目。使用 `@egret/engine@7.2.6` 时，运行 `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`。需要独立指南时，运行 `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.2.6`，再运行 `npx --no-install egret-guide "game.touchButton"`。安装依赖不会改写游戏。主动执行 `init` 才会补齐缺失的指令文件，已有 `.egret` 时会在写入前停止。已有自定义指令的项目可将下面的检索命令加入智能体实际读取的文件。
+- 7.2.6 的模块包和单文件 npm 包都附有按提交固定链接的 `llms.txt`。引擎主包、独立指南、建项工具和入门示例下载包还附带本地卡片。指南版本标识参考资料。遇到版本缺失或冲突，请核实项目实际加载的引擎。
 
 在已创建或初始化的游戏根目录运行以下命令。案例目录可离线查询，打开原始代码链接需要联网。
 
