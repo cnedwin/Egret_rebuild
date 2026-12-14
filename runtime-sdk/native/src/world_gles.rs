@@ -533,6 +533,7 @@ impl WorldProgram {
             if matches!(custom,Some(CustomSource::Water)){source.push_str("#define EGRET_WATER\n");}
             if matches!(custom,Some(CustomSource::ThinTransmission)){source.push_str("#define EGRET_THIN_TRANSMISSION\n");}
             if !fragment_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_FRAGMENT\n");}
+            if matches!(&custom,Some(CustomSource::Hooks(h)) if h.surface){source.push_str("#define EGRET_CUSTOM_SURFACE\n");}
             if !normal_hook.is_empty(){source.push_str("#define EGRET_CUSTOM_NORMAL\n");}
             source.push_str(&include_str!("world_standard.frag").replace("/*EGRET_FRAGMENT_HOOK*/",fragment_hook).replace("/*EGRET_NORMAL_HOOK*/",normal_hook));
             source.push('\0');Some(source.into_bytes())

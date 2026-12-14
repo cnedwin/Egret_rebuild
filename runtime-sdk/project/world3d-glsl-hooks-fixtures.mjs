@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {createCustomShader3D,createStandardMaterial3D,createUnlitMaterial3D,createBoxGeometry3D,createPlaneGeometry3D,createPerspectiveCamera3D,createDirectionalLight3D,createAmbientLight3D,InstancedMesh3D,Mesh3D,Scene3D} from '@egret/engine/world3d';
+import {Attribute3D,createOrthographicCamera3D,createCustomShader3D,createStandardMaterial3D,createUnlitMaterial3D,createBoxGeometry3D,createPlaneGeometry3D,createPerspectiveCamera3D,createDirectionalLight3D,createAmbientLight3D,InstancedMesh3D,Mesh3D,Scene3D} from '@egret/engine/world3d';
 import {createPortableWorld3D} from './portable-world3d.mjs';
 
 export function writeGlslHookFixtures(dir){
@@ -47,4 +47,31 @@ export function writeShadowHookFixtures(dir){
  group.setTransformAt(0,[-1,.7,0]);material.shader=shader;shader.uniforms[0]=1.5;save('hook-shadow-hook-moved',3);
  shader.uniforms[0]=0;save('hook-shadow-restored',4);
  writeFileSync(join(dir,'world-shadow-hooks.json'),JSON.stringify(cases));
+}
+
+/** Probe x=48,72,96 at y=48 on a 144x96 target. With black albedo the
+ * red/green channels must come from raw vertex and instance colors. Moving
+ * the camera from z=6 to 12 changes only blue from .5 to 1 before mapping. */
+export function createSurfaceHookWorld(){
+ const scene=new Scene3D(),camera=createOrthographicCamera3D({height:4,aspect:1.5,near:.1,far:40}).setPosition(0,0,6);
+ scene.background=[0,0,0];scene.addChild(camera);
+ const glsl='vec4 customSurface(vec4 c,vec3 p,vec3 n,vec2 uv,vec4 raw,vec3 camera){return vec4(raw.rg,camera.z*uCustom[3].x,c.a);}';
+ const shader=createCustomShader3D({key:'surface',glsl:glsl.padEnd(16384)});
+ shader.uniforms[12]=1/12;
+ const material=createUnlitMaterial3D({color:[0,0,0],vertexColors:true});material.shader=shader;
+ const geometry=createPlaneGeometry3D({width:1,height:1});
+ const colors=new Float32Array(geometry.getAttribute('position').count*4);
+ for(let i=0;i<colors.length;i+=4)colors.set([.25,.5,0,1],i);
+ geometry.setAttribute('color',new Attribute3D(colors,4));
+ scene.addChild(new Mesh3D(geometry,material));
+ const pair=new InstancedMesh3D(geometry,material,2);
+ pair.setTransformAt(0,[-1,0,0]);pair.setTransformAt(1,[1,0,0]);
+ pair.setColorAt(0,1,0,1);pair.setColorAt(1,0,1,1);scene.addChild(pair);
+ const hooks=Array.from({length:27},(_,i)=>({
+   shader:createCustomShader3D({key:'legacy-'+i,glsl:'vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return c*'+i+'.;}'}),
+   variants:[0]
+ }));
+ hooks.push({shader,variants:[0,2]});
+ const world=createPortableWorld3D(()=>({scene,camera}),{composableWorld3D:true,residentGeometry:true,streamGeometry:true,composableGlslHooks:hooks});
+ return {world,camera};
 }
