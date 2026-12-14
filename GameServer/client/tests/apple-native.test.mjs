@@ -41,6 +41,7 @@ function game(t) {
     const body = JSON.parse(new TextDecoder().decode(req.bytes));
     const data = await routes[action](body);
     events.push([action, body, req.headers?.authorization]);
+    if (data === 403) return { status: 403 };
     if (data === null) return { status: 503 };
     return { status: 200, bytes: new TextEncoder().encode(JSON.stringify(data)) };
   } };
@@ -75,6 +76,18 @@ test('cancelling the final login claim leaves no session', async t => {
   const controller = new AbortController();
   routes.claimLogin = () => { controller.abort(); return routes.login(); };
   await assert.rejects(apple.signIn(controller.signal), { code: 'CLOUD_CANCELLED' });
+  await assert.rejects(apple.account(), { code: 'CLOUD_UNAUTHORIZED' });
+});
+
+test('a different Apple account is refused before revocation and leaves the active player signed in', async t => {
+  const { apple, routes, events } = game(t);
+  await apple.signIn();
+  routes['apple/finish'] = () => 403;
+  await assert.rejects(apple.revoke(), { code: 'CLOUD_FORBIDDEN' });
+  assert.ok(await apple.account());
+  assert.equal(events.at(-1)[2], 'Bearer ' + token);
+  routes['apple/finish'] = () => ({ revoked: true });
+  await apple.revoke();
   await assert.rejects(apple.account(), { code: 'CLOUD_UNAUTHORIZED' });
 });
 

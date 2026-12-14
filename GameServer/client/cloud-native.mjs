@@ -139,11 +139,14 @@ export function createAppleGameCloud(services, options) {
         }
         try {
           require((await finish()).revoked === true);
-          return { revoked: true };
-        } finally {
-          // The server can retire the session before a provider outage or lost reply.
-          scope.revoked();
+        } catch (error) {
+          // EGS rejects a mismatched identity with 403 before retiring any session.
+          // An outage or lost reply can instead follow a committed revocation.
+          if (error?.code !== 'CLOUD_FORBIDDEN') scope.revoked();
+          throw error;
         }
+        scope.revoked();
+        return { revoked: true };
       }, action === 'login');
     }
 

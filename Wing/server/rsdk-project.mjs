@@ -9,6 +9,7 @@ import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile
 import { validateMobileIdentity } from './release-kit.mjs';
 import { nativeProject, validateMetadata } from './native-project.mjs';
 import { tuningSpec } from './rsdk-tuning.mjs';
+import { parseIosSettings } from './mobile/ios.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
@@ -173,7 +174,7 @@ export function iosPlugins(bytes) {
     signInWithApple: data => hasKeys(data, [])
   };
   try {
-    const data = JSON.parse(bytes);
+    const data = parseIosSettings(bytes);
     const plugins = Object.keys(data)
       .filter(key => key !== 'schemaVersion')
       .sort();

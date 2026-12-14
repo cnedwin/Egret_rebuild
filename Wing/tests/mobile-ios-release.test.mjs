@@ -203,6 +203,49 @@ function storeFixture(t) {
   return { options, proof, ipa, artifact, ios, dest };
 }
 
+test('explicit project origins reach legacy and current packagers and must be in the prepared scene', async t => {
+  const { options, ios } = storeFixture(t);
+  const config = path.join(options.cwd, 'game/native/ios/network.json');
+  const profile = {
+    schemaVersion: 2,
+    origins: ['https://studio.example.org', 'wss://room.example.org'],
+    webSocketRedirects: 'reject'
+  };
+  const run = options.run;
+  let received;
+  options.run = async (exe, args) => {
+    received = args.filter((_, i) => args[i - 1] === '--network');
+    await run(exe, args);
+  };
+  const build = () => buildRsdkIos(options);
+  await build();
+  assert.deepEqual(received, []);
+  options.receipt.tuning = { url: 'https://studio.example.org/tuning.json' };
+  await build();
+  assert.deepEqual(received, [path.join(options.cwd, 'network.json')]);
+  write(options.cwd, 'game/native/ios/network.json', JSON.stringify(profile));
+  await assert.rejects(build(), /回执/);
+  assert.deepEqual(received, [config]);
+  write(ios, 'scene/network-profile.json', JSON.stringify({ ...profile, origins: [profile.origins[0]] }));
+  await assert.rejects(build(), /回执/);
+  write(ios, 'scene/network-profile.json', JSON.stringify(profile));
+  await build();
+  assert.deepEqual(received, [config]);
+  options.receipt.tuning.url = 'https://another.example.org/tuning.json';
+  await assert.rejects(build(), /数值更新/);
+  delete options.receipt.tuning;
+  await build();
+  assert.deepEqual(received, [config]);
+  write(
+    options.cwd,
+    'game/native/ios/network.json',
+    '{"origins":["https://old.example.org"],' + JSON.stringify(profile).slice(1)
+  );
+  await assert.rejects(build(), /network.json/);
+  write(options.cwd, 'game/native/ios/network.json', JSON.stringify({ schemaVersion: 1, origins: profile.origins }));
+  await assert.rejects(build(), /network.json/);
+});
+
 test('store receipts bind the local export, both signing stages, IPA bytes and release check', async t => {
   const { options, proof, ios, ipa } = storeFixture(t);
   const original = structuredClone(proof);
@@ -355,6 +398,7 @@ test('Apple services use the same bounded project vocabulary as the signed iOS t
     'signInWithApple',
     'storeKit'
   ]);
+  assert.throws(() => configuredPlugins(Buffer.from('{"schemaVersion":1,"signInWithApple":{},"signInWithApple":{}}')));
   for (const bad of [
     { storeKit: { productIDs: [] } },
     { storeKit: { productIDs: ['a', 'a'] } },

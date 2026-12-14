@@ -196,7 +196,7 @@ async function showScores(services, signal) {
 {"schemaVersion":1,"signInWithApple":{},"storeKit":{"productIDs":["island.coin","island.pass"]}}
 ```
 
-连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。使用此文件时省略命令行网络参数。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
+连接 EGS 时，在 `native/ios/network.json` 中填写大厅来源，例如 `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`。命令行工具会自动读取此文件。Wing 还会把同一文件的完整路径传给旧版套件，并核对准备好的来源列表。打包时会拒绝第二份配置。启用 Wing 数值更新时还须列出其来源。单独配置 [EGS 大厅](../../GameServer/examples/lobby/README.zh-CN.md)。私钥、令牌和签名订单均不得写入项目、日志或存档。
 
 使用配套构建的 EGS 客户端。检查 `services.sharedGameCapabilities` 是否提供 `host.signInWithApple` 和 `host.storeKit`。由玩家主动触发登录和购买。已有的 EGS 登录会话也能用于购买。
 
@@ -215,7 +215,7 @@ const buy = async id => {
 };
 ```
 
-显示苹果返回的本地化价格。各操作依次执行。在登录、回到前台或 `await apple.updates()` 返回的版本变化时，调用 `recover()` 并刷新 `entitlements()`。为玩家提供恢复购买按钮并绑定 `restore()`，它还会通过 EGS 复查本机没有列出的既有权益。确认发货失败时重试。禁止凭本地票据、待批准或已取消的购买发货。消费超时后，重试同一次 `consume(productID, quantity, requestID)` 操作应复用原先的唯一请求号。通过 `apple.account()` 获取已配置的账号删除页面。调用 `apple.revoke()` 撤销授权并不会删除账号。结束时调用 `cloud.dispose()`。
+显示苹果返回的本地化价格。各操作依次执行。在登录、回到前台或 `await apple.updates()` 返回的版本变化时，调用 `recover()` 并刷新 `entitlements()`。为玩家提供恢复购买按钮并绑定 `restore()`，它还会通过 EGS 复查本机没有列出的既有权益。确认发货失败时重试。禁止凭本地票据、待批准或已取消的购买发货。消费超时后，重试同一次 `consume(productID, quantity, requestID)` 操作应复用原先的唯一请求号。通过 `apple.account()` 获取已配置的账号删除页面。调用 `apple.revoke()` 撤销授权会保留账号。若因 Apple 身份不符而在撤销前被 EGS 拒绝，当前会话仍然有效。若最终应答丢失，请重新登录。结束时调用 `cloud.dispose()`。
 
 发布前在已配置的沙盒中实测同机切换账号、取消、延迟批准、结束交易前中断、退款和恢复。本地受控验证无法证明真实服务资质。参考[未结束的交易](https://developer.apple.com/documentation/storekit/transaction/unfinished)和[通过 Apple 登录](https://developer.apple.com/documentation/signinwithapple/verifying-a-user)。
 

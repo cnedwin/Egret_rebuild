@@ -175,7 +175,9 @@ test('native export explains a missing kit without promising a project or switch
 });
 
 test('mobile publishing keeps all three project downloads available without signing credentials', { skip }, async t => {
-  const url = await workbench(t, true);
+  const url = await workbench(t, true, {
+    'plugins.json': JSON.stringify({ schemaVersion: 1, signInWithApple: {}, storeKit: { productIDs: [marker] } })
+  });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
   try {
@@ -217,6 +219,10 @@ test('mobile publishing keeps all three project downloads available without sign
     assert.ok((await panel.locator('.mobile-guide code').textContent()).includes('--format archive --runtime native'));
     const review = panel.getByTestId('store-review');
     await review.getByText('模板对比不完整', { exact: false }).waitFor();
+    assert.match(await panel.textContent(), /通过 Apple 登录/);
+    assert.match(await panel.textContent(), /StoreKit/);
+    assert.doesNotMatch(await panel.textContent(), /未声明可选插件|Game Center/);
+    assert.ok(!(await panel.textContent()).includes(marker));
     const checkedStore = page.waitForResponse(url + mobile + 'ios/app-store?runtime=native');
     await panel.getByRole('combobox', { name: '构建格式' }).selectOption('app-store');
     assert.equal((await checkedStore).status(), 200);

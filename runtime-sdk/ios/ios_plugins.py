@@ -44,7 +44,10 @@ def network_profile(project, explicit):
     if folder is None or not (folder / "network.json").is_file():
         return explicit
     source = folder / "network.json"
-    if explicit is not None or source.stat().st_size > 65536:
+    # Wing passes the project file explicitly for kits which only support the CLI flag.
+    # Do not admit a second profile, aliases or a different authored spelling.
+    if (explicit is not None and (not explicit.is_absolute() or ".." in explicit.parts
+                                  or os.fspath(explicit) != os.fspath(source))) or source.stat().st_size > 65536:
         raise ValueError("Supply one network profile, up to 64 KiB.")
     data = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_object)
     if not isinstance(data, dict) or data.get("schemaVersion") != 2 or data.get("webSocketRedirects") != "reject":

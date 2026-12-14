@@ -30,6 +30,12 @@ class ExtensionTests(unittest.TestCase):
         profile.write_text(json.dumps({"schemaVersion": 2, "webSocketRedirects": "reject",
                                        "origins": ["https://play.example.org"]}))
         self.assertEqual(network_profile(self.project, None), profile)
+        self.assertEqual(network_profile(self.project, profile), profile)
+        alias = self.root / "network.json"
+        alias.symlink_to(profile)
+        for other in (alias, self.ios / ".." / "ios" / "network.json", profile.with_name("Network.json")):
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                network_profile(self.project, other)
         with self.assertRaises(ValueError):
             network_profile(self.project, self.root / "other.json")
         profile.write_text('{"schemaVersion":1,"origins":[]}')

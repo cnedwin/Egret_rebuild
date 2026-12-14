@@ -5,13 +5,34 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { iosInputs, iosPlugins } from './rsdk-project.mjs';
 import { invalidIosReceipt as fail, iosFailure, readIosRecord, verifyIosEvidence } from './mobile/ios-evidence.mjs';
-import { iosTools } from './mobile/ios.mjs';
+import { iosTools, parseIosSettings } from './mobile/ios.mjs';
 
 export function rsdkIosTools({ format, env }) {
   const { missing } = iosTools({ format: ['archive', 'app-store'].includes(format) ? 'ipa' : format, env });
   if (process.platform === 'darwin' && !fs.existsSync('/usr/bin/python3'))
     missing.push('请安装 Xcode 命令行工具中的 Python 3。');
   return { missing, ready: missing.length === 0 };
+}
+
+function projectNetwork(bytes) {
+  if (!bytes) return;
+  try {
+    const profile = parseIosSettings(bytes);
+    if (
+      profile?.schemaVersion === 2 &&
+      profile.webSocketRedirects === 'reject' &&
+      Object.keys(profile).length === 3 &&
+      Array.isArray(profile.origins) &&
+      profile.origins.length > 0 &&
+      profile.origins.length <= 32 &&
+      profile.origins.every(origin => {
+        const url = new URL(origin);
+        return ['https:', 'wss:'].includes(url.protocol) && url.origin === origin && url.port !== '0';
+      })
+    )
+      return profile;
+  } catch {}
+  throw new Error('请检查 native/ios/network.json，使用第 2 版配置、HTTPS 或 WSS 来源，并拒绝 WebSocket 重定向。');
 }
 
 // Organizer archives, development IPAs and distribution IPAs have distinct
@@ -58,11 +79,12 @@ export async function buildRsdkIos({
     orientation
   ];
   const inputs = fs.existsSync(projectDir) ? iosInputs(projectDir) : {};
-  const profile = inputs['game/native/ios/network.json'];
-  if (receipt.tuning && profile) {
-    const { origins } = JSON.parse(profile.toString('utf8'));
-    if (!Array.isArray(origins) || !origins.includes(new URL(receipt.tuning.url).origin))
+  const profile = projectNetwork(inputs['game/native/ios/network.json']);
+  if (profile) {
+    if (receipt.tuning && !profile.origins.includes(new URL(receipt.tuning.url).origin))
       throw new Error('请将数值更新服务的 HTTPS 来源加入 native/ios/network.json。');
+    // Earlier kits only support the explicit flag. Pass the same file to every kit.
+    args.push('--network', path.resolve(projectDir, 'native/ios/network.json'));
   } else if (receipt.tuning) args.push('--network', path.join(cwd, 'network.json'));
   if (iconSha256) {
     const icon = path.join(cwd, 'icon.png');
@@ -82,6 +104,9 @@ export async function buildRsdkIos({
     throw iosFailure(out);
   }
   const result = readIosRecord(out);
+  // The packager checks the scene against the installed bytes. Check the scene
+  // against the user's selection too, including all EGS and tuning origins.
+  if (profile && !isDeepStrictEqual(readIosRecord(out, 'scene/network-profile.json'), profile)) fail();
   const config = inputs['game/native/ios/plugins.json'];
   const declared = !!inputs['game/native/ios/PrivacyInfo.xcprivacy'];
   if (
