@@ -13,7 +13,9 @@ import { iosInputs, releaseProject } from '../server/rsdk-project.mjs';
 const root = path.resolve(import.meta.dirname, '../..');
 const input = 'native/ios/asset-packs.json';
 const plan = {
-  schemaVersion: 1, baseURL: 'https://cdn.example.org/season-one', budgetBytes: 67108864,
+  schemaVersion: 1,
+  baseURL: 'https://cdn.example.org/season-one',
+  budgetBytes: 67108864,
   packs: [{ id: 'chapter2', assets: ['assets/plate-06.png'] }]
 };
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -61,22 +63,41 @@ test('iOS export and sync preserve exact declarations, bind asset names, and lea
 test('asset pack declarations reject ambiguous paths, unsafe hosts and unbounded plans', t => {
   const dir = folder(t);
   for (const change of [
-    { schemaVersion: 2 }, { other: 1 }, { budgetBytes: 1048575 }, { budgetBytes: 1073741825 },
-    { budgetBytes: 1048576.5 }, { packs: [] }, { packs: [...plan.packs, ...plan.packs] },
+    { schemaVersion: 2 },
+    { other: 1 },
+    { budgetBytes: 1048575 },
+    { budgetBytes: 1073741825 },
+    { budgetBytes: 1048576.5 },
+    { packs: [] },
+    { packs: [...plan.packs, ...plan.packs] },
     { packs: [...plan.packs, { id: 'other', assets: plan.packs[0].assets }] },
     { packs: [{ id: 'NOT-LOWER', assets: ['one.jpg'] }] },
-    ...['a.js', 'a.gif', 'a.data', 'a.png/../b.jpg', 'x\\a.jpg', '/a.wav', 'aux.glb', 'a. /b.png']
-      .map(asset => ({ packs: [{ id: 'level', assets: [asset] }] })),
-    ...['http://cdn.example.org', 'https://127.0.0.1', 'https://cdn.test:443', 'https://a@cdn.test',
-      'https://cdn.test/', 'https://cdn.test/a/..', 'https://cdn.test/a?x', 'https://cdn.test/#secret',
-      'https://cdn.test/%2e', 'https://cdn.test//sub', 'https://abc.test\n'].map(baseURL => ({ baseURL }))
+    ...['a.js', 'a.gif', 'a.data', 'a.png/../b.jpg', 'x\\a.jpg', '/a.wav', 'aux.glb', 'a. /b.png'].map(asset => ({
+      packs: [{ id: 'level', assets: [asset] }]
+    })),
+    ...[
+      'http://cdn.example.org',
+      'https://127.0.0.1',
+      'https://cdn.test:443',
+      'https://a@cdn.test',
+      'https://cdn.test/',
+      'https://cdn.test/a/..',
+      'https://cdn.test/a?x',
+      'https://cdn.test/#secret',
+      'https://cdn.test/%2e',
+      'https://cdn.test//sub',
+      'https://abc.test\n'
+    ].map(baseURL => ({ baseURL }))
   ]) {
     write(dir, input, JSON.stringify({ ...plan, ...change }));
     assert.throws(() => iosInputs(dir), /asset-packs/);
   }
   const text = JSON.stringify(plan);
-  for (const raw of [text.replace('{"schemaVersion":1', '{"schemaVersion":2,"schemaVersion":1'),
-    text.replace('67108864', '67108864.0'), '\uFEFF' + text]) {
+  for (const raw of [
+    text.replace('{"schemaVersion":1', '{"schemaVersion":2,"schemaVersion":1'),
+    text.replace('67108864', '67108864.0'),
+    '\uFEFF' + text
+  ]) {
     write(dir, input, raw);
     assert.throws(() => iosInputs(dir), /asset-packs/);
   }
@@ -95,14 +116,26 @@ function simulator(t) {
   const name = 'asset-' + digest + '.data';
   const file = 'asset-packs/' + name;
   const manifest = {
-    schemaVersion: 1, baseURL: plan.baseURL, budgetBytes: plan.budgetBytes,
+    schemaVersion: 1,
+    baseURL: plan.baseURL,
+    budgetBytes: plan.budgetBytes,
     resources: { [name]: { pack: 'chapter2', bytes: data.length, sha256: digest } }
   };
   const result = {
-    distribution: 'simulator', app: 'build/simulator/product/EgretPlayer.app',
-    bundleIdentifier: 'com.example.test', displayName: 'Game', version: '1.0.0', versionCode: 1, orientation: 'portrait',
-    assetPacks: { directory: 'asset-packs', manifestSha256: sha(JSON.stringify(manifest)),
-      resourceCount: 1, packCount: 1, bytes: data.length }
+    distribution: 'simulator',
+    app: 'build/simulator/product/EgretPlayer.app',
+    bundleIdentifier: 'com.example.test',
+    displayName: 'Game',
+    version: '1.0.0',
+    versionCode: 1,
+    orientation: 'portrait',
+    assetPacks: {
+      directory: 'asset-packs',
+      manifestSha256: sha(JSON.stringify(manifest)),
+      resourceCount: 1,
+      packCount: 1,
+      bytes: data.length
+    }
   };
   function update() {
     const json = JSON.stringify(manifest);
@@ -112,26 +145,55 @@ function simulator(t) {
   }
   let evidence;
   const options = {
-    cwd, env: {}, format: 'simulator', rsdkRoot: cwd, esbuild: 'bundler',
-    receipt: { appId: result.bundleIdentifier, name: 'Game', version: '1.0.0', versionCode: 1, orientation: 'portrait' },
-    async run() { write(ios, 'package-receipt.json', JSON.stringify(result)); },
-    onIosEvidence(value) { evidence = value; }
+    cwd,
+    env: {},
+    format: 'simulator',
+    rsdkRoot: cwd,
+    esbuild: 'bundler',
+    receipt: {
+      appId: result.bundleIdentifier,
+      name: 'Game',
+      version: '1.0.0',
+      versionCode: 1,
+      orientation: 'portrait'
+    },
+    async run() {
+      write(ios, 'package-receipt.json', JSON.stringify(result));
+    },
+    onIosEvidence(value) {
+      evidence = value;
+    }
   };
   update();
   write(cwd, 'runtime-sdk/ios/ios_asset_packs.py', '# fixture');
   write(cwd, 'game/' + input, JSON.stringify(plan));
   write(ios, file, data);
-  return { cwd, ios, options, update, manifest, file, data, name, result, async publish() {
-    return publishIosEvidence(evidence, path.join(cwd,'out'), { format:'simulator' });
-  } };
+  return {
+    cwd,
+    ios,
+    options,
+    update,
+    manifest,
+    file,
+    data,
+    name,
+    result,
+    async publish() {
+      return publishIosEvidence(evidence, path.join(cwd, 'out'), { format: 'simulator' });
+    }
+  };
 }
 
 test('a simulator build retains only verified CDN resources and a separate private receipt', async t => {
   const f = simulator(t);
   await buildRsdkIos(f.options);
   const summary = await f.publish();
-  assert.deepEqual(summary.assetPacks, { ...f.result.assetPacks, baseURL: plan.baseURL,
-    budgetBytes: plan.budgetBytes, uploaded: false });
+  assert.deepEqual(summary.assetPacks, {
+    ...f.result.assetPacks,
+    baseURL: plan.baseURL,
+    budgetBytes: plan.budgetBytes,
+    uploaded: false
+  });
   assert.equal(fs.readFileSync(path.join(f.cwd, 'out', f.file)).compare(f.data), 0);
   assert.deepEqual(fs.readdirSync(path.join(f.cwd, 'out', 'asset-packs')).sort(), [f.name, 'asset-packs.json'].sort());
   assert.equal(summary.packageReceiptFile, 'package-receipt.json');
@@ -140,18 +202,42 @@ test('a simulator build retains only verified CDN resources and a separate priva
 
 test('receipts cannot silently omit, inject, redirect, rename or alter a pack', async t => {
   for (const change of [
-    f => { delete f.result.assetPacks; },
+    f => {
+      delete f.result.assetPacks;
+    },
     f => fs.unlinkSync(path.join(f.cwd, 'game', input)),
     f => fs.unlinkSync(path.join(f.cwd, 'runtime-sdk/ios/ios_asset_packs.py')),
-    f => { f.result.assetPacks.bytes++; },
-    f => { f.result.assetPacks.directory = '../other'; },
-    f => { f.result.assetPacks.packCount++; },
-    f => { f.result.assetPacks.resourceCount++; },
-    f => { f.result.assetPacks.manifestSha256 = '0'.repeat(64); },
-    f => { f.manifest.baseURL = 'https://other.example.org'; f.update(); },
-    f => { f.manifest.resources[f.name].pack = 'foreign'; f.update(); },
-    f => { f.manifest.resources[f.name].sha256 = 'a'.repeat(64); f.update(); },
-    f => { f.manifest.resources[f.name].bytes++; f.update(); },
+    f => {
+      f.result.assetPacks.bytes++;
+    },
+    f => {
+      f.result.assetPacks.directory = '../other';
+    },
+    f => {
+      f.result.assetPacks.packCount++;
+    },
+    f => {
+      f.result.assetPacks.resourceCount++;
+    },
+    f => {
+      f.result.assetPacks.manifestSha256 = '0'.repeat(64);
+    },
+    f => {
+      f.manifest.baseURL = 'https://other.example.org';
+      f.update();
+    },
+    f => {
+      f.manifest.resources[f.name].pack = 'foreign';
+      f.update();
+    },
+    f => {
+      f.manifest.resources[f.name].sha256 = 'a'.repeat(64);
+      f.update();
+    },
+    f => {
+      f.manifest.resources[f.name].bytes++;
+      f.update();
+    },
     f => write(f.ios, 'scene/asset-packs.json', '{}'),
     f => write(f.ios, 'asset-packs/unexpected.map', 'private'),
     f => write(f.ios, f.file, Buffer.alloc(f.data.length))

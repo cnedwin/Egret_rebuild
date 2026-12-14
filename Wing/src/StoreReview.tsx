@@ -44,28 +44,51 @@ export function StoreReview({ project, children }: { project: string; children: 
     return () => request.abort();
   }, [project, revision]);
   const summary = !report
-    ? error ? '未能读取模板' : '正在比对本地模板…'
-    : report.status === 'incomplete' ? '模板对比不完整'
-    : report.matches.length ? '与 ' + report.matches.length + ' 个模板有相同内容'
-    : report.defaults.length ? '发行信息待复核' : '未发现完全相同的检查项';
+    ? error
+      ? '未能读取模板'
+      : '正在比对本地模板…'
+    : report.status === 'incomplete'
+      ? '模板对比不完整'
+      : report.matches.length
+        ? '与 ' + report.matches.length + ' 个模板有相同内容'
+        : report.defaults.length
+          ? '发行信息待复核'
+          : '未发现完全相同的检查项';
   const inputs = report?.ios;
   return (
     <>
       <div className="store-status mobile-detail" aria-label="发行核对">
         {children}
-        <p>当前项目 · {!inputs ? error ? '无法读取设置' : '正在读取设置…' : inputs.invalid
-          ? '请检查 native/ios 下的文件名、大小及插件设置。'
-          : <>
+        <p>
+          当前项目 ·{' '}
+          {!inputs ? (
+            error ? (
+              '无法读取设置'
+            ) : (
+              '正在读取设置…'
+            )
+          ) : inputs.invalid ? (
+            '请检查 native/ios 下的文件名、大小及插件设置。'
+          ) : (
+            <>
               {inputs.privacyManifest ? '已找到隐私清单，请核对用途' : '未提供隐私清单，请核对实际用途'}
-              {' · '}{inputs.iosPlugins?.includes('gameCenter') ? '已声明 Game Center，请核对签名权限' : '未声明可选插件'}
-            </>}</p>
+              {' · '}
+              {inputs.iosPlugins?.includes('gameCenter') ? '已声明 Game Center，请核对签名权限' : '未声明可选插件'}
+            </>
+          )}
+        </p>
         <span>native/ios/PrivacyInfo.xcprivacy · native/ios/plugins.json</span>
       </div>
       <details className="store-review mobile-detail" data-testid="store-review">
         <summary>原创性复核 · {summary}</summary>
         <div className="mobile-row">
           <span>仅作提示，不影响导出。{report && '已比对 ' + report.checked + ' / ' + report.total + ' 个模板。'}</span>
-          <button type="button" className="mobile-link" disabled={!report && !error} onClick={() => refresh(n => n + 1)}>
+          <button
+            type="button"
+            className="mobile-link"
+            disabled={!report && !error}
+            onClick={() => refresh(n => n + 1)}
+          >
             重新比对
           </button>
         </div>
@@ -74,11 +97,15 @@ export function StoreReview({ project, children }: { project: string; children: 
         {!!report?.defaults.length && <p>请在上架信息和游戏资源中核对{report.defaults.join('、')}，避免使用默认值。</p>}
         {report?.matches.map((match, index) => (
           <details key={match.id} open={index === 0} className="store-comparison">
-            <summary>《{match.name}》· {match.groups.length} 类内容待复核</summary>
+            <summary>
+              《{match.name}》· {match.groups.length} 类内容待复核
+            </summary>
             {match.groups.map(({ kind, same, total, examples }) => (
               <div className="store-evidence" key={kind}>
                 <div>
-                  <b>{suggestions[kind][0]} · {same} / {total}</b>
+                  <b>
+                    {suggestions[kind][0]} · {same} / {total}
+                  </b>
                   <span>{examples.join('、')}</span>
                 </div>
                 <span>{suggestions[kind][1]}</span>
@@ -86,8 +113,13 @@ export function StoreReview({ project, children }: { project: string; children: 
             ))}
           </details>
         ))}
-        <p>数字表示相同项数与模板检查项总数。对比游戏脚本、素材原文件、关卡行和发行字段，排除共享引擎与原生宿主。项目可能包含未使用的素材，结果无法判断玩法是否原创或预测审核。</p>
-        <p><b>真机复核</b>　用开发签名 IPA 从新存档进入首关，走两条决策路线，重启后继续第二关。记录操作路径、结果和截图，说明玩家能体验到的不同。</p>
+        <p>
+          数字表示相同项数与模板检查项总数。对比游戏脚本、素材原文件、关卡行和发行字段，排除共享引擎与原生宿主。项目可能包含未使用的素材，结果无法判断玩法是否原创或预测审核。
+        </p>
+        <p>
+          <b>真机复核</b>　用开发签名 IPA
+          从新存档进入首关，走两条决策路线，重启后继续第二关。记录操作路径、结果和截图，说明玩家能体验到的不同。
+        </p>
       </details>
     </>
   );

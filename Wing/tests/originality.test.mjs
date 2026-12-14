@@ -25,7 +25,14 @@ function fixture(t) {
   write('src/scenes/screens.ts', 'export const screens = ["bay", "tide"];');
   write('assets/light.jpg', 'game art');
   write('assets/icon.png', 'game icon');
-  write('tables.json', { levels: { rows: [{ id: 'dawn', waves: 4 }, { id: 'dusk', waves: 8 }] } });
+  write('tables.json', {
+    levels: {
+      rows: [
+        { id: 'dawn', waves: 4 },
+        { id: 'dusk', waves: 8 }
+      ]
+    }
+  });
   write('layout.json', { overrides: {}, props: [] });
   fs.cpSync(dir, path.join(root, 'bay'), { recursive: true });
   return { dir, root, write, inspect: () => releaseOriginality(dir, root, ['bay']) };
@@ -34,7 +41,12 @@ function fixture(t) {
 test('reports authored rules, UI, level rows, renamed art and identity separately from the shared player', async t => {
   const { dir, write, inspect } = fixture(t);
   fs.renameSync(path.join(dir, 'assets/light.jpg'), path.join(dir, 'assets/moon.jpg'));
-  write('tables.json', { levels: [{ waves: 4, id: 'dawn' }, { id: 'dusk', waves: 11 }] });
+  write('tables.json', {
+    levels: [
+      { waves: 4, id: 'dawn' },
+      { id: 'dusk', waves: 11 }
+    ]
+  });
   const result = await inspect();
   assert.equal(result.status, 'review');
   const groups = Object.fromEntries(result.matches[0].groups.map(g => [g.kind, [g.same, g.total]]));

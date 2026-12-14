@@ -77,8 +77,10 @@ export async function buildRsdkIos({
     args.push('--app-icon', icon);
   }
   const packs = assetPlan(inputs);
-  if (packs && !fs.lstatSync(path.join(rsdkRoot, 'runtime-sdk/ios/ios_asset_packs.py'),
-      { throwIfNoEntry: false })?.isFile())
+  if (
+    packs &&
+    !fs.lstatSync(path.join(rsdkRoot, 'runtime-sdk/ios/ios_asset_packs.py'), { throwIfNoEntry: false })?.isFile()
+  )
     throw new Error('请安装支持 native/ios/asset-packs.json 的 RSDK 套件，再构建 iOS 分包。');
   try {
     // Xcode's Python interpreter is always absolute. Only local build tools are resolved from PATH.

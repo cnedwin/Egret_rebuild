@@ -2576,8 +2576,10 @@ export async function createWingServer(options = {}) {
         }
         try {
           if (mobile[2] === 'mobile') {
-            const packs = parsedUrl.searchParams.get('target') === 'ios' &&
-              parsedUrl.searchParams.get('runtime') === 'native' && assetSummary(iosInputs(projectDir));
+            const packs =
+              parsedUrl.searchParams.get('target') === 'ios' &&
+              parsedUrl.searchParams.get('runtime') === 'native' &&
+              assetSummary(iosInputs(projectDir));
             sendJson(res, 200, {
               ...mobileSettings(projectDir),
               ...(packs && { iosAssetPlan: packs }),

@@ -48,8 +48,7 @@ const reserved = key => keys.has(key.toUpperCase()) || /^EGRET_ASC_/i.test(key);
 export function buildEnvironment(env, format) {
   const keep = signing.get(format) || [];
   const filtered = { ...env };
-  for (const key of Object.keys(filtered))
-    if (reserved(key) && !keep.includes(key.toUpperCase())) delete filtered[key];
+  for (const key of Object.keys(filtered)) if (reserved(key) && !keep.includes(key.toUpperCase())) delete filtered[key];
   return filtered;
 }
 export function reserveSigningEnvironment() {

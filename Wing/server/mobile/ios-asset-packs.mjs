@@ -7,16 +7,20 @@ const folder = 'asset-packs';
 const manifest = 'asset-packs.json';
 const limit = 1024 * 1024;
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
-const shape = (value, keys) => record(value) && Object.keys(value).length === keys.length &&
-  keys.every(key => Object.hasOwn(value, key));
+const shape = (value, keys) =>
+  record(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 
 function validURL(value) {
   if (typeof value !== 'string' || value.length > 2048 || !value.startsWith('https://')) return false;
   const [host, ...parts] = value.slice(8).split('/');
   const labels = host.split('.');
-  return host.length <= 253 && labels.length > 1 && /^[a-zA-Z]{2,63}$/.test(labels.at(-1)) &&
+  return (
+    host.length <= 253 &&
+    labels.length > 1 &&
+    /^[a-zA-Z]{2,63}$/.test(labels.at(-1)) &&
     labels.every(s => /^[A-Za-z0-9-]{1,63}$/.test(s) && !s.startsWith('-') && !s.endsWith('-')) &&
-    parts.every(s => /^[A-Za-z0-9._~-]+$/.test(s) && s !== '.' && s !== '..');
+    parts.every(s => /^[A-Za-z0-9._~-]+$/.test(s) && s !== '.' && s !== '..')
+  );
 }
 
 function read(bytes) {
@@ -45,25 +49,53 @@ export function assetPlan(entries, exported = false) {
   const bytes = entries['game/native/ios/' + manifest];
   if (!bytes) return;
   let data;
-  try { data = read(bytes); } catch { invalid('请使用 UTF-8 JSON 文件。'); }
-  if (!shape(data, ['schemaVersion', 'baseURL', 'budgetBytes', 'packs']) || data.schemaVersion !== 1 ||
-      !validURL(data.baseURL) || !Number.isSafeInteger(data.budgetBytes) ||
-      data.budgetBytes < limit || data.budgetBytes > 1024 * limit ||
-      !Array.isArray(data.packs) || !data.packs.length || data.packs.length > 64)
+  try {
+    data = read(bytes);
+  } catch {
+    invalid('请使用 UTF-8 JSON 文件。');
+  }
+  if (
+    !shape(data, ['schemaVersion', 'baseURL', 'budgetBytes', 'packs']) ||
+    data.schemaVersion !== 1 ||
+    !validURL(data.baseURL) ||
+    !Number.isSafeInteger(data.budgetBytes) ||
+    data.budgetBytes < limit ||
+    data.budgetBytes > 1024 * limit ||
+    !Array.isArray(data.packs) ||
+    !data.packs.length ||
+    data.packs.length > 64
+  )
     invalid('请核对 HTTPS 地址、缓存上限（1 MiB 至 1 GiB）和分包数量（1 至 64 个）。');
   const counts = new Map();
   const seen = new Set();
   for (const pack of data.packs) {
-    if (!shape(pack, ['id', 'assets']) || typeof pack.id !== 'string' ||
-        !/^[a-z][a-z0-9-]{0,39}$/.test(pack.id) || counts.has(pack.id) ||
-        !Array.isArray(pack.assets) || !pack.assets.length || pack.assets.length + seen.size > 4096)
+    if (
+      !shape(pack, ['id', 'assets']) ||
+      typeof pack.id !== 'string' ||
+      !/^[a-z][a-z0-9-]{0,39}$/.test(pack.id) ||
+      counts.has(pack.id) ||
+      !Array.isArray(pack.assets) ||
+      !pack.assets.length ||
+      pack.assets.length + seen.size > 4096
+    )
       invalid('请使用唯一分包名，每包至少一项资源，合计最多 4096 项。');
     counts.set(pack.id, pack.assets.length);
     for (const file of pack.assets) {
-      if (typeof file !== 'string' || file.length > 1024 || !/\.(png|jpe?g|wav|glb)$/i.test(file) ||
-          !file.split('/').every(s => /^[A-Za-z0-9_][\w.-]*$/.test(s) && !s.endsWith('.') &&
-            !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)) ||
-          seen.has(file) || (exported && !Object.hasOwn(entries, 'game/' + file)))
+      if (
+        typeof file !== 'string' ||
+        file.length > 1024 ||
+        !/\.(png|jpe?g|wav|glb)$/i.test(file) ||
+        !file
+          .split('/')
+          .every(
+            s =>
+              /^[A-Za-z0-9_][\w.-]*$/.test(s) &&
+              !s.endsWith('.') &&
+              !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)
+          ) ||
+        seen.has(file) ||
+        (exported && !Object.hasOwn(entries, 'game/' + file))
+      )
         invalid('请核对资源路径、大小写和重复项。仅支持 PNG、JPEG、WAV 和 GLB。');
       seen.add(file);
     }
@@ -106,26 +138,45 @@ export async function verifyAssetPacks(root, plan, receipt, out) {
     if (receipt !== undefined || fs.lstatSync(path.join(root, folder), { throwIfNoEntry: false })) fail();
     return;
   }
-  if (!shape(receipt, ['directory', 'manifestSha256', 'packCount', 'resourceCount', 'bytes']) ||
-      receipt.directory !== folder || receipt.packCount !== plan.counts.size ||
-      !Number.isSafeInteger(receipt.resourceCount) || receipt.resourceCount < 1 || receipt.resourceCount > 4096)
+  if (
+    !shape(receipt, ['directory', 'manifestSha256', 'packCount', 'resourceCount', 'bytes']) ||
+    receipt.directory !== folder ||
+    receipt.packCount !== plan.counts.size ||
+    !Number.isSafeInteger(receipt.resourceCount) ||
+    receipt.resourceCount < 1 ||
+    receipt.resourceCount > 4096
+  )
     fail();
   const dir = directory(root, folder);
   const scene = directory(root, 'scene');
   const names = new Set(fs.readdirSync(dir));
-  if (names.size !== receipt.resourceCount + 1 || !names.delete(manifest) ||
-      !fs.readdirSync(scene).includes(manifest)) fail();
+  if (names.size !== receipt.resourceCount + 1 || !names.delete(manifest) || !fs.readdirSync(scene).includes(manifest))
+    fail();
   const config = path.join(dir, manifest);
   regular(config, limit);
   const bytes = fs.readFileSync(config);
   const companion = path.join(scene, manifest);
-  if (regular(companion, limit) !== bytes.length || !bytes.equals(fs.readFileSync(companion)) ||
-      sha(bytes) !== receipt.manifestSha256) fail();
+  if (
+    regular(companion, limit) !== bytes.length ||
+    !bytes.equals(fs.readFileSync(companion)) ||
+    sha(bytes) !== receipt.manifestSha256
+  )
+    fail();
   let data;
-  try { data = read(bytes); } catch { fail(); }
-  if (!shape(data, ['schemaVersion', 'baseURL', 'budgetBytes', 'resources']) || data.schemaVersion !== 1 ||
-      data.baseURL !== plan.baseURL || data.budgetBytes !== plan.budgetBytes || !record(data.resources) ||
-      Object.keys(data.resources).length !== names.size) fail();
+  try {
+    data = read(bytes);
+  } catch {
+    fail();
+  }
+  if (
+    !shape(data, ['schemaVersion', 'baseURL', 'budgetBytes', 'resources']) ||
+    data.schemaVersion !== 1 ||
+    data.baseURL !== plan.baseURL ||
+    data.budgetBytes !== plan.budgetBytes ||
+    !record(data.resources) ||
+    Object.keys(data.resources).length !== names.size
+  )
+    fail();
 
   const dest = out && path.join(out, folder);
   if (dest) {
@@ -137,8 +188,13 @@ export async function verifyAssetPacks(root, plan, receipt, out) {
   let total = 0;
   for (const name of names) {
     const item = data.resources[name];
-    if (!/^asset-[0-9a-f]{64}\.data$/.test(name) || !shape(item, ['pack', 'bytes', 'sha256']) ||
-        item.sha256 !== name.slice(6, -5) || !plan.counts.has(item.pack)) fail();
+    if (
+      !/^asset-[0-9a-f]{64}\.data$/.test(name) ||
+      !shape(item, ['pack', 'bytes', 'sha256']) ||
+      item.sha256 !== name.slice(6, -5) ||
+      !plan.counts.has(item.pack)
+    )
+      fail();
     const count = (used.get(item.pack) || 0) + 1;
     if (count > plan.counts.get(item.pack)) fail();
     used.set(item.pack, count);
