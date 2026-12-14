@@ -24,7 +24,7 @@
 | 加速 | `boostEnvelope`（`race-features.ts:6–11`）取漂移、顺风带和苇息囊中最大的极速倍率与推力；`advanceVehicle`（`rules.ts:110–118`）把它加进加速度和速度上限。蓄势时后轮抓地乘 `driftRearGrip`（0.68），车身横滑（`rules.ts:121–122`；`physics.ts:114–118`），车身最多倾斜 8°（`world.ts`） |
 | 彩尾 | 每级、每个后轮一条 `createTrail3D`，颜色取自 `driftTiers.color`（`world.ts`）；蓄势时只亮当前一级；三级释放期间（`showcase.ts:7` 的 `surge`），三种颜色沿 `createSilkWake`（`src/silk-wake.ts`）记下的真实行驶线展开成扇形（`world.ts`）；点火瞬间两侧各迸一团火星，之后每 0.12 秒补洒同色火星 |
 | 视野与后拉 | `world.ts` 以 56° 视野和 5.1 米镜头距离为起点。车速增加时，视野最多加 10.5°，距离加 0.48 米乘以速度比。三级漂移释放时再加 5.2° 和 0.72 米。追车视野限制在 48–72°。 |
-| 速度线 | HUD 的 14 条斜线（`hud.ts:163–167`）只在 `speedLines` 为真时从画面中心向两边拉出（`:240–248`） |
+| 速度线 | HUD 的 14 条斜线（`hud.ts:176–180`）只在 `speedLines` 为真时从画面中心向两边拉出（`:258–265`） |
 | 漂移的声音与读数 | 每升一级播放 `silk-charge`、`silk-chargeTwo` 或 `silk-chargeThree`，松手播放 `silk-boost` 并发出 `milestone` 事件（`road.ts:202–209`）；蓄势时 `silk-drift` 循环（`:199–201`）；HUD 的三格火量条（`hud.ts:57–63`、`:222–228`） |
 | 冲线 | `crossGate` 在最后一道门记下 `finishMs`（`rules.ts:47–51`）；`scenes/road.ts:174` 调用 `world.finish(0)`，并播放 `silk-finish`（`:246–250`） |
 | 满天纸鸢 | `finish`（`world.ts`）：车手 `wing.act(…, 'cheer')`；按场上车手从 `festival-sail-<车手>` 槽取 36 只纸鸢，两岸各四排，顶上四只，终点视角正中留出横幅位置；每只按自己的延迟升起，速度为滑杆 `festivalLift`（2.8） |
@@ -246,7 +246,7 @@
 
 1. 三级的门槛和收益在 `driftTiers`：`thresholdS`（0.55、1.15、1.85 秒）、`durationS`（0.6、1.0、1.6 秒）、`topFactor`（1.12、1.22、1.36）、`extraAccel`（5、8、11）、`color`（彩尾和火星的颜色）。
 2. 何时能漂、漂起来什么手感在 `raceRules`：`driftMinSpeed`（12 米/秒）、`driftSteer`（0.25）、`driftGraceS`（0.18 秒，转向短暂回正时保留蓄势）、`driftRearGrip`（0.68）、`driftSlide`（0.13）。顺风带是 `stripDurationS`、`stripTop`、`stripAccel`；苇息囊是 `items` 中 `reed` 行的 `duration`、`topFactor`、`extraAccel`。三者同时生效时取最大值（`boostEnvelope`）。
-3. 表现：彩尾的宽度、长度和扇形在 `world.ts`，视野和后拉也在这里调整；速度线在 `hud.ts:240–248`。
+3. 表现：彩尾的宽度、长度和扇形在 `world.ts`，视野和后拉也在这里调整；速度线在 `hud.ts:176–180`、`:258–265`。
 4. `race-features.test.ts`、`showcase.test.ts` 和 `road-contact.test.ts` 检查蓄势、释放和演出时机；改了门槛之后再看平衡测试的用时。
 
 ### 调整电脑对手与追赶

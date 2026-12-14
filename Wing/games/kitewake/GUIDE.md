@@ -243,7 +243,7 @@ How the rows connect: a track's `cupId` names a cup and its place among that cup
 
 1. The tiers are the `driftTiers` rows: `thresholdS` (0.55, 1.15, 1.85), `durationS` (0.6, 1, 1.6), `topFactor` (1.12, 1.22, 1.36), `extraAccel` (5, 8, 11) and the trail `color`.
 2. Charging is in `raceRules`: `driftMinSpeed` (12 m/s), `driftSteer` (0.25), `driftGraceS` (0.18 s to straighten without losing the charge), `driftRearGrip` (0.68) and `driftSlide` (0.13). The other boosts sharing `boostEnvelope` are the wind strips (`stripTop` 1.18, `stripAccel` 7, `stripDurationS` 0.9) and Reed Bellows.
-3. The presentation follows: the camera's growth in `world.ts`, the speed lines in `hud.ts:240–247`, and the demo's slow motion in `autoplay.ts`.
+3. The presentation follows: the camera's growth in `world.ts`, the speed lines in `hud.ts:176–180` and `:258–265`, and the demo's slow motion in `autoplay.ts`.
 4. `tests/race-features.test.ts` pins the thresholds and the three boost sources, `tests/road-contact.test.ts` the charge through a real bend, `tests/showcase.test.ts` when the tail and lines show; update them and the design's *Acceptance* line together.
 
 ### Tune the AI rivals and catch-up
