@@ -221,12 +221,33 @@ test('Lantern Bay merges adjacent tiles when their hidden names extend beyond th
         document.elementFromPoint(225, 712) === game.canvas
       );
     });
-    await page.mouse.click(225, 712);
-    // Entry saves immediately. The scene changes after the counter art decodes, then the next update
-    // publishes the board. Check each boundary so a missed tap is distinct from a slow first frame.
-    await page.waitForFunction(() => window.__wingController.wing.progress.has('auto'));
-    await page.waitForFunction(() => window.__wingController.wing.scenes.current === 'market');
-    await page.waitForFunction(() => window.__wingController.runtime.latestState.scene === 'market');
+    // The router announces the destination before rebuilding the scene. On a slow software renderer
+    // the first board frame can block animation-frame polling for longer than the navigation budget.
+    const [destination] = await Promise.all([
+      page.waitForFunction(
+        () =>
+          new Promise(resolve => {
+            function check() {
+              const scene = window.__wingController.wing.scenes.current;
+              if (scene === 'title') return;
+              window.removeEventListener('wing-stage-event', check);
+              resolve(scene);
+            }
+            window.addEventListener('wing-stage-event', check);
+            check();
+          })
+      ),
+      page.mouse.click(225, 712)
+    ]);
+    assert.equal(await destination.jsonValue(), 'market', method);
+    await page.waitForFunction(
+      () => {
+        const { wing, runtime } = window.__wingController;
+        return wing.progress.has('auto') && wing.scenes.current === 'market' && runtime.latestState.scene === 'market';
+      },
+      null,
+      { timeout: 60_000 }
+    );
     // Wait for the full row/column and tier descriptions to acquire their text bounds.
     await page.evaluate(async () => {
       const labels = [];
