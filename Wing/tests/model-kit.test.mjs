@@ -529,7 +529,7 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
   assert.equal(fs.readFileSync(path.join(flat, MODEL_KIT_FILE), 'utf8'), "// the game's own\n");
 });
 
-test("Kitewake keeps eight distinct riders, both karts and the race scenery within the modelling budgets", async () => {
+test('Kitewake keeps eight distinct riders, both karts and the race scenery within the modelling budgets', async () => {
   const game = path.join(wingDir, 'games', 'kitewake', 'src');
   const load = name => import(pathToFileURL(path.join(game, name + '.ts')).href);
   const models = await load('models');
@@ -540,20 +540,46 @@ test("Kitewake keeps eight distinct riders, both karts and the race scenery with
   assert.deepEqual(new Set(Object.keys(festival.paperCuts)), new Set(ids));
   const riders = ids.map(models.driverModel);
   const figures = [
-    models.carModel, models.ferryModel, models.steerWheelModel, models.rearWheelModel(false),
-    models.rearWheelModel(true), models.plainModel, models.finModel, models.braceModel, models.wheelTally,
-    models.foldedModel, ...riders, ...ids.flatMap(id => [
-      models.personalLivery(id), models.foldedSail(id, false), models.foldedSail(id, true),
-      festival.openSail(id, false), festival.openSail(id, true)
+    models.carModel,
+    models.ferryModel,
+    models.steerWheelModel,
+    models.rearWheelModel(false),
+    models.rearWheelModel(true),
+    models.plainModel,
+    models.finModel,
+    models.braceModel,
+    models.wheelTally,
+    models.foldedModel,
+    ...riders,
+    ...ids.flatMap(id => [
+      models.personalLivery(id),
+      models.foldedSail(id, false),
+      models.foldedSail(id, true),
+      festival.openSail(id, false),
+      festival.openSail(id, true)
     ]),
-    models.gateModel, models.firGate, models.lanternGate, models.shedModel, models.dockModel,
-    models.firModel, models.willowModel, ...Object.values(landmarks), festival.forkFlag, festival.reedClump,
+    models.gateModel,
+    models.firGate,
+    models.lanternGate,
+    models.shedModel,
+    models.dockModel,
+    models.firModel,
+    models.willowModel,
+    ...Object.values(landmarks),
+    festival.forkFlag,
+    festival.reedClump,
     ...['basket', 'rack', 'fence'].map(festival.barrierModel),
-    banks.bankCloth, banks.bankGesture(false), banks.bankGesture(true)
+    banks.bankCloth,
+    banks.bankGesture(false),
+    banks.bankGesture(true)
   ];
   assert.equal(new Set(figures.map(model => model.kind)).size, figures.length);
   for (const figure of figures) {
-    assert.deepEqual(checked(figure).problems.map(problem => problem.message), [], figure.kind);
+    assert.deepEqual(
+      checked(figure).problems.map(problem => problem.message),
+      [],
+      figure.kind
+    );
     assert.ok(figure.triangles > 0 && figure.triangles <= 3000, figure.kind);
   }
   // Compare the meshes themselves so that palette swaps alone cannot satisfy the roster.
@@ -576,16 +602,25 @@ test('Kitewake restores all batches together when a camera cut uncovers a stand 
   const { data, tables, tuning } = await load('tests/content.ts');
   const nodes = new Set();
   const wing = {
-    table: (_, value) => value, save: { get: (_, value) => value },
-    progress: { configure() {}, load: () => null }, slot3d: (_, options) => options.fallback()
+    table: (_, value) => value,
+    save: { get: (_, value) => value },
+    progress: { configure() {}, load: () => null },
+    slot3d: (_, options) => options.fallback()
   };
   const game = {
-    add(root) { const node = { root }; nodes.add(node); return node; },
-    remove(node) { nodes.delete(node); }, reducedMotion: false
+    add(root) {
+      const node = { root };
+      nodes.add(node);
+      return node;
+    },
+    remove(node) {
+      nodes.delete(node);
+    },
+    reducedMotion: false
   };
   initialize(wing, { tables, tuning });
-  const matrices = batch => Array.from({ length: batch.count }, (_, i) =>
-    batch.instanceMatrices.slice(i * 16, i * 16 + 16).toString());
+  const matrices = batch =>
+    Array.from({ length: batch.count }, (_, i) => batch.instanceMatrices.slice(i * 16, i * 16 + 16).toString());
   for (const track of data.tracks) {
     const banks = createBanks(game, wing, buildCourse(track), () => 0);
     try {
