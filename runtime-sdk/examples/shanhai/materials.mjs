@@ -100,7 +100,7 @@ function combat(files) {
   });
 }
 
-export function nativeMaterials(files) {
+export function nativeMaterials(files, onCatalog) {
   const names={};
   const hooks=[];
   for (const [keys,body] of [...surfaces,...combat(files)]) {
@@ -115,6 +115,7 @@ export function nativeMaterials(files) {
     for (const key of keys) names[key]=hooks.length;
     hooks.push({shader,variants:body.includes('customFragment(')?[2,3]:[0,1]});
   }
+  onCatalog?.(hooks.map(({shader:{key,msl},variants}) => ({shader:{key,msl},variants})));
   return `import {createCustomShader3D} from '@egret/engine/world3d';
 const programs=${JSON.stringify(hooks)};
 const byName=${JSON.stringify(names)};

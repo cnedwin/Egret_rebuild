@@ -18,6 +18,23 @@ IOS = pathlib.Path(__file__).resolve().parent
 
 
 class DevelopmentPackageTests(unittest.TestCase):
+    def test_compiled_library_identity(self):
+        spec = importlib.util.spec_from_file_location("game_package", IOS / "package-game.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        expected = {"Quad.metallib": hashlib.sha256(b"quad").hexdigest()}
+        library = self.root / "Quad.metallib"
+        for content in (None, b"other"):
+            if content:
+                library.write_bytes(content)
+            with self.assertRaisesRegex(ValueError, "Metal"):
+                module.verify_metal(self.root, expected)
+        library.write_bytes(b"quad")
+        self.assertEqual(module.verify_metal(self.root, expected), 1)
+        (self.root / "Old.metallib").write_bytes(b"stale")
+        with self.assertRaisesRegex(ValueError, "Metal"):
+            module.verify_metal(self.root, expected)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="egret package ")
         self.addCleanup(temporary.cleanup)

@@ -39,9 +39,11 @@ fi
 export IPHONEOS_DEPLOYMENT_TARGET=16.4
 cargo build --locked --offline --release --manifest-path "$root/runtime-sdk/native/Cargo.toml" \
   --target "$target" --target-dir "$output/rust"
+metal_dir=$(node "$root/runtime-sdk/ios/metal-libraries.mjs" "$sdk" "$scene" "$output/$kind")
 cmake -S "$root/runtime-sdk/ios" -B "$output/$kind" -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES="$arch" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+  -DEGRET_METAL_LIBRARIES_DIR="$metal_dir" \
   -DEGRET_RUST_LIBRARY="$output/rust/$target/release/libegret_runtime_native.a" -DEGRET_SCENE_DIR="$scene" \
   -DEGRET_QA_RECEIPT="${EGRET_QA_RECEIPT:-OFF}" -DEGRET_JS_INSPECTOR="${EGRET_JS_INSPECTOR:-OFF}" \
   -DEGRET_BUNDLE_ID="${EGRET_BUNDLE_ID:-org.egret.runtime.ios.sample}"

@@ -69,7 +69,11 @@ if(EXISTS "${EGRET_SCENE_DIR}/Assets.xcassets/AppIcon.appiconset/Contents.json")
   list(APPEND resources "${EGRET_SCENE_DIR}/Assets.xcassets")
   set(CMAKE_XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
 endif()
-# The sample compiles its bundled Metal library once at open or renderer reconstruction.
+# Only libraries from this target's private build directory are eligible.
+if(EGRET_METAL_LIBRARIES_DIR)
+  file(GLOB metal_libraries "${EGRET_METAL_LIBRARIES_DIR}/*.metallib")
+  list(APPEND resources ${metal_libraries})
+endif()
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/RunRaster.m app/RunRasterBindings.m app/MetalFrame.m app/MetalWorld.m
   app/NativeTextEditor.m app/NativeNetwork.m app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})

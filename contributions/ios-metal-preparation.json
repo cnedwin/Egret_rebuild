@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/metal-libraries.mjs",
+      "originRole": "Offline compilation and target-specific library identity for the Metal game host. Independently prepared with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/metal-libraries.test.mjs",
+      "originRole": "Source composition and admission tests for the offline Metal build. Independently prepared with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

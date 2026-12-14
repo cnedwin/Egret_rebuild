@@ -2,7 +2,8 @@
 // Run on a Metal-capable Mac with Cargo and the Xcode command line tools.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {compileLibraries} from './metal-libraries.mjs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {createEngine, Sprite} from '@egret/engine';
@@ -35,7 +36,7 @@ import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
 import {writeStaticLayerFixtures} from '../scene/project-static-layer-fixtures.mjs';
 import {writeLayeredWorldFixtures,writeLayeredTintIntegrationFixtures} from '../scene/project-layer-worldhud-fixtures.mjs';
 import {writeCodedColorFixtures} from '../scene/coded-color-fixtures.mjs';
-import {writeMetalHookFixtures} from '../project/world3d-metal-hook-fixtures.mjs';
+import {fixtureMetalPlan, writeMetalHookFixtures} from '../project/world3d-metal-hook-fixtures.mjs';
 import {writeMetalWaterFixtures} from './water-metal-fixtures.mjs';
 import {writeMetalThinFixtures} from './thin-metal-fixtures.mjs';
 
@@ -251,6 +252,17 @@ if (import.meta.main) {
       'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
       join(dir,'rust/debug/libegret_runtime_native.a'),'-framework','Foundation','-framework','Metal',
       '-framework','MetalKit','-framework','QuartzCore','-o',bin],{cwd:root,stdio:'inherit'});
-    execFileSync(bin,[dir],{stdio:'inherit'});
+    const env = {...process.env};
+    delete env.EGRET_TEST_OFFLINE_METAL;
+    execFileSync(bin,[dir],{stdio:'inherit',env});
+    const resources = join(app,'Resources');
+    writeFileSync(join(resources,'metal-plan.json'),JSON.stringify(fixtureMetalPlan));
+    const libraries = compileLibraries('macosx', resources, join(dir,'offline'));
+    const files = readdirSync(libraries);
+    if (files.length) {
+      assert.equal(files.length,6);
+      for (const file of files) copyFileSync(join(libraries,file),join(resources,file));
+      execFileSync(bin,[dir],{stdio:'inherit',env:{...env,EGRET_TEST_OFFLINE_METAL:'1'}});
+    }
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }

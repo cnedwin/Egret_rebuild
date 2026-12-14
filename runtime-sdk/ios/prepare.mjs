@@ -95,6 +95,9 @@ try {
   else await stageAssets(stage,project?.assets);
   // Apple permits explicit refusal of WebSocket handshake redirects; publish a strict runtime profile.
   if (network) await writeFile(path.join(stage,'network-profile.json'),JSON.stringify({schemaVersion:2,origins:network.origins,webSocketRedirects:'reject'})+'\n');
+  if (project?.nativeMetal !== undefined) {
+    await writeFile(path.join(stage,'metal-plan.json'),JSON.stringify(project.nativeMetal)+'\n');
+  }
   if (project?.orientation) await writeFile(path.join(stage,'orientation.txt'),project.orientation+'\n');
   if (project?.nativeFrameRate) await writeFile(path.join(stage,'frame-rate.txt'),String(project.nativeFrameRate)+'\n');
   await rename(stage,target);
