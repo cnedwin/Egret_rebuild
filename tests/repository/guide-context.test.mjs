@@ -90,6 +90,13 @@ test('resolve both registries and keep Wing mobile questions distinct from API n
     assert.equal(answer(cards, query).ids[0], 'automatic-quality');
   for (const query of ['Wing 同步 Android 工程', 'Wing Android 同步导出工程并保留签名'])
     assert.equal(answer(cards, query).ids[0], 'wing-mobile-sync');
-  for (const query of ['app.qualityStat', 'game.restar', 'renderer.info.textureResidenc'])
+  assert.equal(answer(cards, 'wing.scenes.scope').ids[0], 'wing-scene');
+  for (const query of [
+    'app.qualityStat',
+    'game.restar',
+    'renderer.info.textureResidenc',
+    'wing.scenes.scop',
+    'wing.scenes.scopeExtra'
+  ])
     assert.equal(answer(cards, query).ok, false, query);
 });

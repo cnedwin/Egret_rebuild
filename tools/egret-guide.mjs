@@ -385,6 +385,17 @@ export function search(cards, query) {
   }
   const checks = matchingChecks(cards, query);
   if (checks.length && host === query) return checks;
+  // A complete API name outweighs unrelated English words in a mixed-language issue.
+  const members = text => (text.match(/[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+/gi) || []).map(normal);
+  const names = new Set(members(query));
+  const namedCards = () => cards.filter(c => !isPolish(c) && c.triggers.some(t => names.has(normal(String(t)))));
+  if (names.has(id) && /^(app|game|renderer|wing)\./.test(id)) {
+    const exact = namedCards();
+    if (exact.length) return rank(exact, query);
+    // A bare unknown member must not fall through to a common object name like “app”.
+    const documented = cards.filter(c => !isPolish(c) && members(c.body).includes(id));
+    return rank(documented, query);
+  }
   // Recognize a workflow by the operation and its target, even in a sentence with no word boundaries.
   // Keep explicit platform routing above generic terms such as “mobile” and “export”.
   const wing = /\bwing\b/i.test(host);
@@ -417,17 +428,9 @@ export function search(cards, query) {
     const card = cards.find(c => c.id === product[0]);
     return card ? [{ card, score: 1000, overlap: 0, exact: false, routed: true }] : [];
   }
-  // A complete API name outweighs unrelated English words in a mixed-language issue.
-  const members = text => (text.match(/[a-z_$][\w$]*(?:\.[a-z_$][\w$]*)+/gi) || []).map(normal);
-  const names = new Set(members(query));
   if (names.size) {
-    const exact = cards.filter(c => !isPolish(c) && c.triggers.some(t => names.has(normal(String(t)))));
+    const exact = namedCards();
     if (exact.length) return rank(exact, query);
-    // A bare unknown member must not fall through to a common object name like “app”.
-    if (names.has(id) && /^(app|game|renderer|wing)\./.test(id)) {
-      const documented = cards.filter(c => !isPolish(c) && members(c.body).includes(id));
-      return rank(documented, query);
-    }
   }
   return rank(
     cards.filter(card => !isPolish(card)),
