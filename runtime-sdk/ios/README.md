@@ -198,7 +198,7 @@ Select one or both services in `native/ios/plugins.json`. The optional `gameCent
 
 For EGS, include the lobby origin in `native/ios/network.json`, for example `{"schemaVersion":2,"origins":["https://api.example.org"],"webSocketRedirects":"reject"}`. The CLI discovers this file. Wing also passes its exact path to older kits and verifies the prepared origins. A second profile is rejected. Include any Wing tuning origin too. Configure the [EGS lobby](../../GameServer/examples/lobby/README.md) separately. Keep private keys, tokens and signed orders out of project files, logs and saves.
 
-Use the matching EGS client build. Check `services.sharedGameCapabilities` for `host.signInWithApple` and `host.storeKit`. Call sign-in and purchase from player actions. An existing EGS login also works for purchases.
+Use the matching EGS client build. For a shared game that needs EGS, include `network` in `requires`. Verify `services.network` before creating the cloud client. Check `services.sharedGameCapabilities` for `host.signInWithApple` and `host.storeKit`. Call sign-in and purchase from player actions. An existing EGS login also works for purchases.
 
 ```js
 import { createAppleGameCloud } from '@egret/egs-client/cloud-native';
