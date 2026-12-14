@@ -103,6 +103,9 @@ jobs:
           xcrun clang -Wall -Werror -fobjc-arc -framework Foundation -framework CoreFoundation \
             runtime-sdk/ios/test-game-center.m runtime-sdk/ios/app/GameCenter.m -o "$RUNNER_TEMP/game-center"
           "$RUNNER_TEMP/game-center"
+          xcrun clang -Wall -Werror -fobjc-arc -DEGRET_ASSET_PACKS=1 -framework Foundation -framework CoreFoundation -framework AVFoundation \
+            runtime-sdk/ios/test-asset-packs.m runtime-sdk/ios/app/AssetPacks.m runtime-sdk/ios/app/AssetReads.m -o "$RUNNER_TEMP/asset-packs"
+          "$RUNNER_TEMP/asset-packs"
           node --test runtime-sdk/ios/game-center.test.mjs
       - name: Verify matched Metal instance frames when the runner exposes a Metal device
         run: |

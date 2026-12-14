@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 #import <Foundation/Foundation.h>
 
+@class EgretAssetLease;
 @interface AssetReads : NSObject
+#if EGRET_ASSET_PACKS
+- (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics cache:(NSURL *)cache
+                  configuration:(NSURLSessionConfiguration *)configuration completion:(void (^)(int,NSString *))completion;
+- (BOOL)isRemoteAsset:(NSString *)path;
+- (EgretAssetLease *)acquireAudio:(NSString *)path completion:(void (^)(NSURL *))completion;
+#endif
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int, NSString *))completion;
 - (NSDictionary *)diagnostics;
 - (NSURL *)URLForAsset:(NSString *)path bytes:(NSUInteger *)bytes;

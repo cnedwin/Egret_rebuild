@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "en": {
+    "title": "Deliver optional iOS media on demand and profile extended sessions",
+    "body": "Wing and RSDK prepare verified media for an operator-managed HTTPS origin. The native host resumes transfers and checks cached content. The simulator collector observes frame submissions and memory without recording video."
+  },
+  "zh": {
+    "title": "iOS 支持按需媒体分包与长时间运行采样",
+    "body": "Wing 与 RSDK 生成供自有 HTTPS 站点托管的媒体文件。原生宿主支持断点续传并校验缓存。模拟器可记录帧提交和内存变化，无须录制视频。"
+  }
+}

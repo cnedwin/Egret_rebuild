@@ -9,6 +9,7 @@ import { checkedIcon, mobileSettings, nativeIcon, mobileProject } from './mobile
 import { validateMobileIdentity } from './release-kit.mjs';
 import { nativeProject, validateMetadata } from './native-project.mjs';
 import { tuningSpec } from './rsdk-tuning.mjs';
+import { assetPlan } from './mobile/ios-asset-packs.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
@@ -107,7 +108,7 @@ function checkVersion(root, selected) {
 export function iosInputs(projectDir, portable = false) {
   const entries = Object.create(null);
   const fail = () => {
-    throw new Error('请检查 native/ios 下的普通文件和路径大小写。隐私清单最大 1 MiB，插件配置最大 64 KiB。');
+    throw new Error('请检查 native/ios 下的普通文件和路径大小写。隐私清单与分包配置各限 1 MiB，插件配置限 64 KiB。');
   };
   function find(dir, name, limit) {
     const aliases = fs.readdirSync(dir).filter(item => item.toLowerCase() === name.toLowerCase());
@@ -130,6 +131,8 @@ export function iosInputs(projectDir, portable = false) {
   const ios = find(native, 'ios');
   if (portable && (fs.readdirSync(native).length !== 1 || !ios)) fail();
   if (ios) {
+    find(ios, 'asset-packs.json', 1048576);
+    assetPlan(entries);
     find(ios, 'PrivacyInfo.xcprivacy', 1048576);
     find(ios, 'plugins.json', 65536);
     if (portable && fs.readdirSync(ios).length !== Object.keys(entries).length) fail();
@@ -206,6 +209,9 @@ function portableInput({ projectDir, appId, version, versionCode, iconPath }, ta
       throw new Error('原生工程图标已改变');
     if (inventory(entries, record).sha256 !== record.sha256) throw new Error('导出的原生内容已改变，请重新导出');
     settings(record);
+    if (target === 'ios') assetPlan(entries, true);
+    // Only the packager may provide evidence that a CDN directory was built.
+    delete record.assetPacks;
     return { entries, receipt: record };
   }
   if (target === 'ios') iosInputs(projectDir);
@@ -251,7 +257,10 @@ export async function releaseProject(options, target, runtime, env = process.env
     if (!validPath(key)) throw new Error('无效的 RSDK 输出路径');
     entries['game/' + key] = value;
   }
-  if (target === 'ios') Object.assign(entries, iosInputs(options.projectDir));
+  if (target === 'ios') {
+    Object.assign(entries, iosInputs(options.projectDir));
+    assetPlan(entries, true);
+  }
   if (icon) entries['icon.png'] = icon;
   if (tuning) {
     entries['network.json'] = json({

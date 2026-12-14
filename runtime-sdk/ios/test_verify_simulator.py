@@ -12,6 +12,35 @@ spec.loader.exec_module(verify)
 
 
 class SimulatorReadinessTests(unittest.TestCase):
+    def test_profile_preserves_one_process_and_complete_windows(self):
+        first = dict(schemaVersion=1, pid=532, window=1, frames=601, intervals=600, activeSeconds=10,
+                     submissionsPerSecond=60, p50Ms=17, p95Ms=18, p99Ms=21, maxMs=41.2,
+                     footprintBytes=None, thermalState=0, targetHz=60, interruptions=0)
+        next_row = dict(first, window=2, frames=1202, intervals=1200, activeSeconds=20,
+                        interruptions=1, footprintBytes=12345)
+        verify.validate_sample(first, 532)
+        verify.validate_sample(next_row, 532, first)
+        for change in [dict(pid=531), dict(window=3), dict(p95Ms=22), dict(thermalState=False),
+                       dict(footprintBytes=-1), dict(maxMs=40), dict(activeSeconds=float("nan")),
+                       dict(intervals=1100), dict(frames=1201), dict(submissionsPerSecond=59)]:
+            with self.assertRaises(RuntimeError):
+                verify.validate_sample({**next_row, **change}, 532, first)
+
+    def test_profile_stops_at_heat_and_terminates_even_on_failure(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "Documents").mkdir()
+            row = dict(schemaVersion=1, pid=84, window=1, frames=301, intervals=300, activeSeconds=10,
+                       submissionsPerSecond=30, p50Ms=34, p95Ms=34, p99Ms=44, maxMs=44,
+                       footprintBytes=5000, thermalState=2, targetHz=30, interruptions=0)
+            (out / "Documents/egret-submissions.json").write_text(json.dumps(row))
+            with patch.object(verify, "sim", side_effect=[folder, "game: 84", ""]) as sim:
+                with self.assertRaisesRegex(RuntimeError, "thermal pressure"):
+                    verify.observe_submissions("ios", "game", out, 10)
+                sim.assert_called_with("terminate", "ios", "game")
+            self.assertEqual(json.loads((out / "submissions.jsonl").read_text()), row)
+
     def test_pinned_runtime_and_phone_do_not_silently_drift(self):
         devices = {"devices": {
             "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [

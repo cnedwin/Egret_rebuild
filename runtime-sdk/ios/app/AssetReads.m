@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "AssetReads.h"
 #import "PackedAudio.h"
+#if EGRET_ASSET_PACKS
+#import "AssetPacks.h"
+#endif
 #include <errno.h>
 #include <unistd.h>
 
@@ -8,6 +11,9 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 
 @interface AssetRequest : NSObject
 @property(nonatomic,strong) NSURL *url;
+#if EGRET_ASSET_PACKS
+@property(nonatomic,strong) EgretAssetLease *lease;
+#endif
 @property(nonatomic,copy) NSString *storedSha256;
 @property(nonatomic) NSUInteger logicalBytes, storedBytes;
 // Only the serial worker touches this once the request has started.
@@ -23,6 +29,9 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 
 @implementation AssetReads {
     NSBundle *_bundle;
+#if EGRET_ASSET_PACKS
+    EgretAssetPacks *_packs;
+#endif
     NSDictionary *_manifest;
     NSMutableDictionary<NSNumber *,AssetRequest *> *_requests;
     dispatch_queue_t _worker;
@@ -34,6 +43,14 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     NSUInteger _binaryTransfers, _base64Transfers, _audioParts, _audioFailures;
 }
 - (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics completion:(void (^)(int,NSString *))completion {
+#if EGRET_ASSET_PACKS
+    NSURL *root=[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    return [self initWithBundle:bundle diagnostics:diagnostics cache:[root URLByAppendingPathComponent:@"EgretAssetPacks-v1"]
+                  configuration:NSURLSessionConfiguration.ephemeralSessionConfiguration completion:completion];
+}
+- (instancetype)initWithBundle:(NSBundle *)bundle diagnostics:(BOOL)diagnostics cache:(NSURL *)cache
+                  configuration:(NSURLSessionConfiguration *)configuration completion:(void (^)(int,NSString *))completion {
+#endif
     if ((self=[super init])) {
         _bundle=bundle;
         _diagnose=diagnostics;
@@ -41,6 +58,11 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
         NSData *bytes=manifest ? [NSData dataWithContentsOfURL:manifest] : nil;
         id parsed=bytes ? [NSJSONSerialization JSONObjectWithData:bytes options:0 error:NULL] : nil;
         _manifest=[parsed isKindOfClass:NSDictionary.class] ? parsed : @{};
+#if EGRET_ASSET_PACKS
+        NSURL *profile=[bundle URLForResource:@"asset-packs" withExtension:@"json"];
+        NSData *plan=profile ? [NSData dataWithContentsOfURL:profile] : nil;
+        _packs=[[EgretAssetPacks alloc] initWithProfile:plan assets:_manifest cache:cache configuration:configuration];
+#endif
         _worker=dispatch_queue_create("org.egret.runtime.ios.assets",DISPATCH_QUEUE_SERIAL);
         _requests=[NSMutableDictionary new];
         _completion=[completion copy];
@@ -52,6 +74,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
          binary:(NSMutableData *)binary count:(NSUInteger)count {
     // The dictionary is owner-thread state. A late worker cannot resurrect an aborted request.
     _workerOps--;
+#if EGRET_ASSET_PACKS
+    if (_closed || _requests[@(identifier)]!=request || status.length || ![request.format isEqual:@"chunks"])
+        [request.lease cancel];
+#endif
     if (_closed || _requests[@(identifier)]!=request) {
         if (_diagnose && [request.format isEqual:@"chunks"]) _lateResults++;
         return;
@@ -86,8 +112,8 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     dispatch_async(_worker,^{
         NSString *status=nil,*value=nil;
         NSMutableData *bytes=nil;
-        if (!url) status=@"NotFoundError";
-        else if (!chunks && size>WholeMaximum) status=@"RangeError";
+        if (!chunks && size>WholeMaximum) status=@"RangeError";
+        else if (!url) status=@"NotFoundError";
         else if (chunks && offset==size) status=@"eof";
         else {
             const NSUInteger wanted=(NSUInteger)MIN(size-offset,chunks ? ChunkMaximum : WholeMaximum);
@@ -123,6 +149,44 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
     });
     return YES;
 }
+
+#if EGRET_ASSET_PACKS
+- (void)dealloc {
+    [_packs close];
+}
+
+- (BOOL)isRemoteAsset:(NSString *)path {
+    if (_closed || ![path isKindOfClass:NSString.class] || path.length>1024) return NO;
+    NSDictionary *entry=_manifest[path];
+    return [entry isKindOfClass:NSDictionary.class] && [_packs containsResource:entry[@"resource"]];
+}
+
+- (EgretAssetLease *)acquireAudio:(NSString *)path completion:(void (^)(NSURL *))completion {
+    if (![self isRemoteAsset:path] || [_manifest[path][@"bytes"] unsignedIntegerValue]>16*1024*1024) return nil;
+    return [_packs acquire:_manifest[path][@"resource"] completion:completion];
+}
+
+// Only a live owner may publish the verified URL. Keeping the lease on the
+// request pins a whole chunk stream, including a worker racing cancellation.
+- (BOOL)resolve:(int)identifier request:(AssetRequest *)request resource:(NSString *)resource {
+    __weak AssetReads *owner=self;
+    __weak AssetRequest *expected=request;
+    request.running=YES;
+    request.lease=[_packs acquire:resource completion:^(NSURL *url){
+        AssetReads *host=owner;
+        AssetRequest *current=expected;
+        if (!host || host->_closed || !current || host->_requests[@(identifier)]!=current) return;
+        current.url=url;
+        current.running=NO;
+        current.verified=url!=nil;
+        if (url && [host begin:identifier request:current]) return;
+        [current.lease cancel];
+        [host->_requests removeObjectForKey:@(identifier)];
+        if (host->_completion) host->_completion(identifier,@"NotReadableError");
+    }];
+    return request.lease!=nil;
+}
+#endif
 
 - (NSURL *)URLForAsset:(NSString *)path bytes:(NSUInteger *)bytes {
     if (_closed || ![path isKindOfClass:NSString.class] || path.length>1024) return nil;
@@ -167,20 +231,32 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
         ![@[@"text",@"bytes",@"chunks"] containsObject:format]) return NO;
     AssetRequest *request=[AssetRequest new];
     NSUInteger size=0;
-    request.url=[self URLForAsset:path bytes:&size];
-    if (request.url && _manifest[path][@"codec"]) {
+    BOOL remote=NO;
+#if EGRET_ASSET_PACKS
+    remote=[self isRemoteAsset:path];
+    if (remote) size=[_manifest[path][@"bytes"] unsignedIntegerValue];
+#endif
+    if (!remote) request.url=[self URLForAsset:path bytes:&size];
+    if ((remote || request.url) && _manifest[path][@"codec"]) {
         request.logicalBytes=size;
         request.storedBytes=[_manifest[path][@"storedBytes"] unsignedIntegerValue];
         request.storedSha256=_manifest[path][@"storedSha256"];
     }
-    if(length>=0 && request.url && (NSUInteger)offset+(NSUInteger)length>size)return NO;
+    if(length>=0 && (remote || request.url) && (NSUInteger)offset+(NSUInteger)length>size)return NO;
     // The worker already seeks to the exact offset; cap this owner at the
     // admitted end of the range instead of publishing a full-file prefix.
     request.offset=offset;
     request.bytes=length<0?size:(NSUInteger)offset+(NSUInteger)length;
     request.format=format;
     _requests[@(identifier)]=request;
-    if ([self begin:identifier request:request]) {
+    BOOL started;
+#if EGRET_ASSET_PACKS
+    if (remote && ([format isEqual:@"chunks"] || size<=WholeMaximum))
+        started=[self resolve:identifier request:request resource:_manifest[path][@"resource"]];
+    else
+#endif
+        started=[self begin:identifier request:request];
+    if (started) {
         if (_diagnose && [format isEqual:@"chunks"]) _chunkStreams++;
         return YES;
     }
@@ -218,6 +294,10 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 - (void)cancel:(int)identifier {
     AssetRequest *request=_requests[@(identifier)];
     if (_diagnose && request.running && [request.format isEqual:@"chunks"]) _canceledPulls++;
+#if EGRET_ASSET_PACKS
+    // Do not release a pin out from under a dispatched pread or decoder.
+    if (!request.running || !request.url) [request.lease cancel];
+#endif
     [_requests removeObjectForKey:@(identifier)];
 }
 - (NSDictionary *)diagnostics {
@@ -229,6 +309,12 @@ static const NSUInteger WholeMaximum = 256*1024, ChunkMaximum = 64*1024, Pending
 }
 - (void)close {
     _closed=YES;
+#if EGRET_ASSET_PACKS
+    for (AssetRequest *request in _requests.allValues)
+        if (!request.running || !request.url) [request.lease cancel];
+    [_packs close];
+    _packs=nil;
+#endif
     [_requests removeAllObjects];
     _completion=nil;
 }
