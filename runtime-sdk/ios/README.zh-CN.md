@@ -81,6 +81,8 @@ bash runtime-sdk/ios/build.sh device "$OUT/asset-build" "$OUT/asset-scene"
 - `for await (const bytes of host.assets.readChunks('map.bin', signal)) { /* 使用数据 */ }` 按需读取，每块至多 64 KiB；单次整文件最多 256 KiB。
 - 单次会话读取与停放的迭代器合计八个；底层文件操作也限制并发。取消后已经开始的一段后台读取可能完成，但绝不会提交过期结果。取消信号、提前结束迭代或关闭游戏时退还对应请求。缺文件、非法 UTF-8、超限及 I/O 错误均拒绝，而非返回空数据。取消清理后可重试同一路径；达到并发上限返回范围错误。
 
+当前 iOS 宿主把每段二进制数据直接读入独立内存，交给 JavaScriptCore 作为可写的 `Uint8Array`。图像解码和文字绘制输出的最终 RGBA 像素也遵循相同的所有权规则。下一次读取之后，调用者仍可保留和修改上一次返回的字节。宿主不会复用这些内存。旧场景仍可通过文本通道请求 Base64。参考场景在首次启动和重启时分别核验九次二进制直传和零次 Base64 传输。
+
 示例根据含中文及 emoji 的关卡配置决定方块的位置和颜色，逐字节核对五块合计 262,147 字节的地图数据。默认原生验收也会读取包内文件，核对缺文件、超限、跨块取消及完整重试。
 
 ## 打包索引 World3D 场景
@@ -248,6 +250,12 @@ bash runtime-sdk/ios/package-device.sh "$OUT/qa-build/device/EgretIosPlayer.xcod
 
 Apple 开发／发行团队、证书及匹配设备的描述文件由签名方提供。托管 macOS CI 可编译未签名 arm64 归档，但无法代替客户提供这些凭据或连接本地 USB iPhone。
 
+## 帧数据缓冲
+
+渲染器在重新进入 JavaScriptCore 前，同步复制每个帧包或几何批次一次。调整画面尺寸时保留原始快照供重试。两个 CPU 缓冲区各自最多缓存 2 MiB，待最后一个读取方释放快照后再复用。传输结束后不再保存 JS 的临时指针。
+
+Metal 编码器把工程的顶点、索引和可选颜色数据合并为一次上传。旧格式顶点和 World3D 实例的变化区间共用这套缓存。已确认的网格和未变化的实例数据沿用原有驻留规则。上传缓冲区按需增长，其中三个各自最多缓存 256 KiB，另三个各自最多缓存 2 MiB。GPU 读取完成后才可复用对应缓冲区。合适的缓冲区都在使用时，或数据超过缓存容量时，临时分配内存以避免等待。收到内存警告或释放渲染器时清空两类缓存。上述上限仅针对缓存的数据，仍在执行的命令、临时分配及驱动开销另计。
+
 ## 验证构建结果
 
 应用转为非活跃时，iOS 宿主暂停新的绘制。在释放帧资源和命令队列前，宿主等待 Metal 调度最近提交的命令缓冲区。纹理上传、画面呈现和回读共用这一队列。草料场模拟器检查要求系统切后台的回执包含 `gpuWorkScheduled` 并且值为真。此前一次实体 iPhone 进程退出的调查见[真机记录](../../verification/devices/ios-snowtemple-game-package-20261129.json)。[Apple 关于 Metal 应用切后台的说明](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background)
@@ -257,6 +265,9 @@ Apple 开发／发行团队、证书及匹配设备的描述文件由签名方�
 
 ```bash
 node --test runtime-sdk/ios/scene.test.mjs runtime-sdk/ios/assets.test.mjs runtime-sdk/ios/images.test.mjs runtime-sdk/ios/project-2d.test.mjs
+xcrun --sdk macosx clang -Wall -Wextra -Werror -fobjc-arc -O2 -framework Foundation -framework JavaScriptCore -framework Metal \
+  runtime-sdk/ios/test-binary-bridge.m runtime-sdk/ios/app/AssetReads.m runtime-sdk/ios/app/FrameBuffers.m -o "$OUT/check-bridge"
+"$OUT/check-bridge" "$OUT/scene"
 node runtime-sdk/ios/check-metal-project.mjs
 cargo test --locked --offline --manifest-path runtime-sdk/native/Cargo.toml
 python3 runtime-sdk/ios/verify-simulator.py --app "$OUT/build/simulator/product/EgretPlayer.app" --out "$OUT/evidence"

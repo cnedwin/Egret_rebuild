@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "ImageDecoder.h"
+#import "BinaryBridge.h"
 #import <Accelerate/Accelerate.h>
 #import <ImageIO/ImageIO.h>
 #import <JavaScriptCore/JavaScriptCore.h>
@@ -152,7 +153,7 @@ static BOOL completeVerticalJpeg(const uint8_t *bytes, NSUInteger count, NSUInte
 }
 
 // EXIF's integer rotations and reflections preserve the straight color of every texel.
-static NSData *orientedPixels(NSData *pixels, NSInteger w, NSInteger h, NSUInteger orientation) {
+static NSMutableData *orientedPixels(NSMutableData *pixels, NSInteger w, NSInteger h, NSUInteger orientation) {
     if (orientation==1) return pixels;
     NSInteger first,step,row;
     switch (orientation) {
@@ -176,7 +177,7 @@ static NSData *orientedPixels(NSData *pixels, NSInteger w, NSInteger h, NSUInteg
     return result;
 }
 
-NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height) {
+static NSMutableData *decodePixels(NSData *encoded, NSUInteger *width, NSUInteger *height) {
     if (!width || !height || !encoded.length || encoded.length > 16*1024*1024) return nil;
     // ImageIO also decodes partial files. Admit complete standalone datastreams before probing.
     static const uint8_t signature[]={137,80,78,71,13,10,26,10};
@@ -230,26 +231,24 @@ NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height)
     CGImageRelease(image);
     CFRelease(source);
     if (error!=kvImageNoError || !complete) return nil;
-    NSData *result=orientedPixels(pixels,w,h,orientation);
+    NSMutableData *result=orientedPixels(pixels,w,h,orientation);
     if (result) { *width=orientation>4?h:w; *height=orientation>4?w:h; }
     return result;
 }
 
+NSData *EgretDecodeImage(NSData *encoded, NSUInteger *width, NSUInteger *height) {
+    return decodePixels(encoded,width,height);
+}
+
 NSDictionary *EgretDecodeImageForJS(NSData *encoded, JSContext *context) {
     NSUInteger width=0,height=0;
-    NSData *rgba=EgretDecodeImage(encoded,&width,&height);
+    NSMutableData *rgba=decodePixels(encoded,&width,&height);
     return EgretRgbaForJS(rgba,width,height,context);
 }
 
-NSDictionary *EgretRgbaForJS(NSData *rgba,NSUInteger width,NSUInteger height,JSContext *context) {
+NSDictionary *EgretRgbaForJS(NSMutableData *rgba,NSUInteger width,NSUInteger height,JSContext *context) {
     if (!rgba || !context || !width || !height || width>4096 || height>4096 ||
         rgba.length!=width*height*4) return nil;
-    JSContextRef ctx=context.JSGlobalContextRef;
-    JSValueRef exception=NULL;
-    JSObjectRef pixels=JSObjectMakeTypedArray(ctx,kJSTypedArrayTypeUint8Array,rgba.length,&exception);
-    if (exception || !pixels) return nil;
-    void *bytes=JSObjectGetTypedArrayBytesPtr(ctx,pixels,&exception);
-    if (exception || !bytes) return nil;
-    memcpy(bytes,rgba.bytes,rgba.length);
-    return @{@"width":@(width),@"height":@(height),@"pixels":[JSValue valueWithJSValueRef:pixels inContext:context]};
+    JSValue *pixels=EgretTransferBytes(rgba,context);
+    return pixels ? @{@"width":@(width),@"height":@(height),@"pixels":pixels} : nil;
 }

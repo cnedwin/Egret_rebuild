@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import <MetalKit/MetalKit.h>
+@class EgretFrameBuffers;
 
 /// Thread-confined, one game and one MTLDevice. Never owns frame resources.
 @interface EgretMetalCache : NSObject
@@ -11,6 +12,7 @@
 
 /// Thread-confined 2D and indexed World3D renderer. -1 means the next World frame needs a full packet.
 @interface MetalFrame : NSObject
+@property(nonatomic,readonly) EgretFrameBuffers *buffers;
 @property(nonatomic,readonly) int64_t confirmedFrameId;
 @property(nonatomic,readonly) NSUInteger residentMeshCount, wireGeometryBytes, uploadedGeometryBytes;
 @property(nonatomic,readonly) NSUInteger stagedGeometryPayloadBytes, geometryAssemblyPeakBytes;

@@ -55,6 +55,7 @@ int main(void) {
         JSContext *js=[JSContext new];
         js[@"decode"] = ^NSDictionary *{ return EgretDecodeImageForJS(png,JSContext.currentContext); };
         if (![[js evaluateScript:@"const im=decode(); im.width===2 && im.height===2 && im.pixels instanceof Uint8Array && im.pixels.length===16 && im.pixels[0]===64 && im.pixels[3]===1"] toBool]) return 2;
+        if (![[js evaluateScript:@"im.pixels[0]=0; decode().pixels[0]===64 && im.pixels[0]===0"] toBool]) return 44;
         if (js.exception) return 3;
         // A self-authored lossless still and two-frame animated WebP exercise the same admission path.
         NSData *webp=[[NSData alloc] initWithBase64EncodedString:@"UklGRjAAAABXRUJQVlA4TCMAAAAvAUAAEB8gEEjeHzqN+RcQFPwfnYCgaLrnImYPwg0YIvofAgA=" options:0];

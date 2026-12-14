@@ -76,7 +76,7 @@ if(EGRET_METAL_LIBRARIES_DIR)
 endif()
 set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(EgretPlayer MACOSX_BUNDLE app/main.m app/GameHost.m app/GlyphAtlas.m app/RunRaster.m app/RunRasterBindings.m app/MetalFrame.m app/MetalWorld.m
-  app/NativeTextEditor.m app/NativeNetwork.m app/GameAudio.m app/AssetReads.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
+  app/NativeTextEditor.m app/NativeNetwork.m app/GameAudio.m app/AssetReads.m app/FrameBuffers.m app/ImageDecoder.m app/MetalProject2D.m ${resources})
 # The playable device application uses the same production renderer as the
 # simulator. Only the simulator and explicitly configured QA bundle carry its duel oracle.
 string(TOLOWER "${CMAKE_OSX_SYSROOT}" egret_apple_sdk)

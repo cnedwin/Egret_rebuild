@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalWorld.h"
+#import "FrameBuffers.h"
 #import <simd/simd.h>
 #include <string.h>
 #include <time.h>
@@ -231,6 +232,7 @@ static vector_float4 direction(const float value[3]) {
 @end
 
 @implementation MetalWorld {
+    EgretFrameBuffers *_buffers;
     id<MTLDevice> _device;
     EgretMetalCache *_metalCache;
     EgretMetalProgram *_worldProgram;
@@ -276,11 +278,12 @@ static vector_float4 direction(const float value[3]) {
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device error:(NSError **)error {
-    return [self initWithCache:[[EgretMetalCache alloc] initWithDevice:device] error:error];
+    return [self initWithCache:[[EgretMetalCache alloc] initWithDevice:device] buffers:[EgretFrameBuffers new] error:error];
 }
-- (instancetype)initWithCache:(EgretMetalCache *)cache error:(NSError **)error {
+- (instancetype)initWithCache:(EgretMetalCache *)cache buffers:(EgretFrameBuffers *)buffers error:(NSError **)error {
     if (!(self = [super init])) return nil;
     _metalCache=cache;
+    _buffers=buffers;
     id<MTLDevice> device=cache.device;
     _device = device;
     matrix_float4x4 identity = matrix_identity_float4x4;
@@ -1064,8 +1067,7 @@ static vector_float4 direction(const float value[3]) {
         return nil;
     }
     id<MTLBuffer> next = [_device newBufferWithLength:length options:MTLResourceStorageModePrivate];
-    id<MTLBuffer> staging = patch ? [_device newBufferWithBytes:(const uint8_t *)values+offset length:patch
-                                      options:MTLResourceStorageModeShared] : nil;
+    id<MTLBuffer> staging = patch ? [_buffers upload:(const uint8_t *)values+offset length:patch command:command] : nil;
     if (!next || (patch && !staging)) {
         if (error) *error = worldError(@"Cannot allocate World3D instance lane");
         return nil;

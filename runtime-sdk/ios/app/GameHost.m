@@ -2,7 +2,9 @@
 #import "GameHost.h"
 #import "ThermalPacing.h"
 #import "MetalFrame.h"
+#import "FrameBuffers.h"
 #import "AssetReads.h"
+#import "BinaryBridge.h"
 #import "GlyphAtlas.h"
 #import "RunRaster.h"
 #import "ImageDecoder.h"
@@ -62,18 +64,8 @@ static BOOL streamDraw(NSData *packet) {
     return packet.length >= 4 && !memcmp(packet.bytes,"E3D",3) &&
         streamHeaderLength(((const uint8_t *)packet.bytes)[3]) != 0;
 }
-// Read the owning ArrayBuffer length first. Copy its temporary data pointer before entering JSC again.
 static NSData *bufferData(JSValue *value, NSUInteger maximum) {
-    JSContextRef ctx = value.context.JSGlobalContextRef;
-    JSValueRef exception = NULL;
-    if (!ctx || !value || JSValueGetTypedArrayType(ctx,value.JSValueRef,&exception) != kJSTypedArrayTypeArrayBuffer || exception)
-        return nil;
-    JSObjectRef object = JSValueToObject(ctx,value.JSValueRef,&exception);
-    if (!object || exception) return nil;
-    size_t length = JSObjectGetArrayBufferByteLength(ctx,object,&exception);
-    if (exception || length == 0 || length > maximum) return nil;
-    void *bytes = JSObjectGetArrayBufferBytesPtr(ctx,object,&exception);
-    return !exception && bytes ? [NSData dataWithBytes:bytes length:length] : nil;
+    return EgretCaptureBuffer(value,maximum,nil);
 }
 
 #if EGRET_DUEL_DIAGNOSTICS
@@ -530,6 +522,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"openRangeChunks"] = ^BOOL(int identifier,NSString *path,int offset,int length){GameHost *host=owner;return host && [host->_assetReads startRange:identifier path:path offset:offset length:length];};
     bridge[@"nextChunk"] = ^BOOL(int identifier) { GameHost *host=owner; return host && [host->_assetReads next:identifier]; };
     bridge[@"takeTextResult"] = ^NSString *(int identifier) { GameHost *host=owner; return host ? [host->_assetReads take:identifier] : nil; };
+    bridge[@"takeBytesResult"] = ^JSValue *(int identifier) {
+        GameHost *host=owner;
+        return host ? EgretTransferBytes([host->_assetReads takeBytes:identifier],JSContext.currentContext) : nil;
+    };
     bridge[@"cancelReadText"] = ^(int identifier) { GameHost *host=owner; if (host) [host->_assetReads cancel:identifier]; };
     _audio=[[GameAudio alloc] initWithAssets:_assetReads meter:[NSProcessInfo.processInfo.arguments containsObject:@"--egret-audio-meter"]];
     GameAudio *audio=_audio;
@@ -587,22 +583,22 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (NSData *)packet:(NSUInteger)index {
     JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame" withArguments:@[@(index)]];
     // The native decoder applies the smaller standalone EGR2 limit after identifying the packet.
-    return bufferData(frame,2 * 1024 * 1024);
+    return EgretCaptureBuffer(frame,2 * 1024 * 1024,_frame.buffers);
 }
 - (NSData *)residentPacket:(uint32_t)index {
     JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame"
         withArguments:@[@(index),@(_rendererEpoch),@(_frame.confirmedFrameId)]];
-    return bufferData(frame,2 * 1024 * 1024);
+    return EgretCaptureBuffer(frame,2 * 1024 * 1024,_frame.buffers);
 }
 - (NSData *)recoveryPacket:(uint32_t)index {
     JSValue *full = [_context[@"EgretIosScene"] invokeMethod:@"recoverWorldFrame"
         withArguments:@[@(_rendererEpoch),@(index)]];
-    return bufferData(full,2 * 1024 * 1024);
+    return EgretCaptureBuffer(full,2 * 1024 * 1024,_frame.buffers);
 }
 - (NSData *)batchFor:(uint32_t)frameId ordinal:(uint32_t)ordinal {
     JSValue *value = [_context[@"EgretIosScene"] invokeMethod:@"worldGeometryBatch"
         withArguments:@[@(_rendererEpoch),@(frameId),@(ordinal)]];
-    return bufferData(value,2 * 1024 * 1024);
+    return EgretCaptureBuffer(value,2 * 1024 * 1024,_frame.buffers);
 }
 - (BOOL)deliverPacket:(NSData *)packet target:(id<MTLTexture>)target drawable:(id<CAMetalDrawable>)drawable
                 error:(NSError **)error {
@@ -1223,6 +1219,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 }
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
+    [_frame.buffers trim];
     if (_prime) {
         // Never wait for compilation while handling pressure. Abandon the private cache.
         dispatch_block_cancel(_prime);

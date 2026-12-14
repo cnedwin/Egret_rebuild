@@ -249,9 +249,9 @@ if (import.meta.main) {
       '--manifest-path','runtime-sdk/native/Cargo.toml','--target-dir',join(dir,'rust')],{cwd:root,stdio:'inherit'});
     const bin = join(app,'MacOS','MetalCheck');
     execFileSync('xcrun',['--sdk','macosx','clang','-fobjc-arc','-Iruntime-sdk/native/include',
-      'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
+      'runtime-sdk/ios/test-metal-project.m',...['MetalFrame','MetalWorld','MetalProject2D','FrameBuffers'].map(n=>'runtime-sdk/ios/app/'+n+'.m'),
       join(dir,'rust/debug/libegret_runtime_native.a'),'-framework','Foundation','-framework','Metal',
-      '-framework','MetalKit','-framework','QuartzCore','-o',bin],{cwd:root,stdio:'inherit'});
+      '-framework','MetalKit','-framework','JavaScriptCore','-framework','QuartzCore','-o',bin],{cwd:root,stdio:'inherit'});
     const env = {...process.env};
     delete env.EGRET_TEST_OFFLINE_METAL;
     execFileSync(bin,[dir],{stdio:'inherit',env});
