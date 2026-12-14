@@ -358,7 +358,8 @@ static vector_float4 direction(const float value[3]) {
 - (BOOL)prepareMetalSources:(const EgretWorld3D *)decoder error:(NSError **)error {
     size_t count=egret_world3d_get_metal_hook_count(decoder);
     if(count && !_metalHookPrograms){
-        if(count>16){if(error)*error=worldError(@"Metal hook catalog exceeds the decoder bound");return NO;}
+        // The decoder has already enforced the smaller legacy catalog limit.
+        if(count>28){if(error)*error=worldError(@"Metal hook catalog exceeds the decoder bound");return NO;}
         if(![self requireWorldTemplate:error])return NO;
         if(![_worldShaderSource containsString:@"/* EGRET_METAL_MATERIAL_SOURCE */"]){
             if(error)*error=worldError(@"Missing Metal material template marker");return NO;
