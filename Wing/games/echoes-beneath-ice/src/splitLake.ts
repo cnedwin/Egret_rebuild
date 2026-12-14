@@ -45,18 +45,19 @@ function iceLayout(seeds:readonly (readonly number[])[],radius:number,halfX=radi
 export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:readonly (readonly number[])[],radius:number,water:Water3D,halfX=radius,halfZ=radius,shape='circle'){
   const patches=iceLayout(seeds,radius,halfX,halfZ,shape),materials=new Set<Material3D>(),strokes:IceStroke[]=[];
   // Solid ice and moving water cannot share one screen-space mirror plane.
-  const iceMirror=new PlanarReflection3D({width:512,height:384});
+  const iceMirror=new PlanarReflection3D(game.app.quality==='low'?{width:320,height:240}:{width:512,height:384});
   iceMirror.shadows=false;
-  const reflectionStrength=Math.min(.68,tune(wing,'iceReflection')*.95);
+  // Use the scene mirror for reflections. Frost scatters the directional highlight across the plate.
+  const reflectionStrength=tune(wing,'iceReflection')*.90;
   const iceMap=printPlate('ice'),iceNormals=iceNormalPlate();
   const applyIceSurface=(thing:ReturnType<typeof wing.slot3d>,cx:number,cz:number)=>{
     thing.node.traverse(node=>{if(node instanceof Mesh3D)for(const mat of Array.isArray(node.material)?node.material:[node.material]){
       groundPrintUVs(node.geometry,cx,cz);
-      mat.map=iceMap;mat.normalMap=iceNormals;mat.normalScale=.30;
+      mat.map=iceMap;mat.normalMap=iceNormals;mat.normalScale=.16;
       materials.add(mat);
       mat.reflectionMap=iceMirror.texture;
       mat.reflectionStrength=reflectionStrength;mat.reflectionDistortion=.009;
-      mat.roughness=.20;mat.metallic=.06;
+      mat.roughness=.62;mat.metallic=0;
       mat.touch();
     }});
   };
@@ -65,11 +66,12 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
     const xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
     const local=ring.map(([px,pz]):Point=>[px-cx,cz-pz]);
     const w=Math.max(...xs)-Math.min(...xs),d=Math.max(...zs)-Math.min(...zs);
-    // 建模器沿本地 +Z 挤出轮廓，转到水平面后以 0.36m 断面接水。两层同形，沿裂边露出蓝冰芯。
+    // A blue stratum between the dark bed and white frost shows through the split. Keep the surface at y=0.
     const key=local.map(p=>p.map(v=>v.toFixed(2)).join('_')).join('-');
     const model=defineModel('wharf-floe-'+i+'-'+hash(key),m=>{
-      const bed=m.extrude(local,.31,0x163a57).turn(-90,0,0).ground().name('透青冰芯');
-      m.extrude(local,.066,[0x487292,0x5a86a6,0x4c7c9d,0x6693b2][i%4]).turn(-90,0,0).on(bed).sink(.016).name('雾面霜层');
+      const bed=m.extrude(local,.241,0x15405b).turn(-90,0,0).ground().name('深色冰床');
+      const edge=m.extrude(local,.089,0x60b7b7).turn(-90,0,0).on(bed).sink(.012).name('透青冰芯');
+      m.extrude(local,.054,[0x557787,0x618591,0x527988,0x648891][i%4]).turn(-90,0,0).on(edge).sink(.012).name('雾面霜层');
     });
     const thing=wing.slot3d('ice-plate',{id:'wharf-floe-'+i,width:w,height:.36,depth:d,fallback:()=>model.add(game)});
     thing.x=cx;thing.y=-.36;thing.z=cz;
@@ -82,14 +84,27 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
     }
     // 每块冰内的冻气、细平行刮痕和乳白透镜随板同浮同沉，裂开以后仍服帖于各自的冰皮。
     const needles:IceStroke[]=[];
-    for(let j=0;j<23;j++){
+    // Taper frost strokes towards the cracks. They share the plate's ink mesh and tilt with it.
+    for(let j=0;j<ring.length;j++){
+      const a=ring[j],b=ring[(j+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<.44)continue;
+      const edge=(t:number,inset:number):Point=>[a[0]+t*dx-cx-inset*dz/len,a[1]+t*dz-cz+inset*dx/len];
+      const broken=.5+.18*Math.sin(2.349*j+i);
+      needles.push({path:[edge(.07,.018),edge(broken,.026),edge(.95,.019)],
+        width:t=>.003+.024*Math.sin(Math.PI*t),color:(j+i)%3?0xd4eeea:0x9cddd9});
+      if(len>1.1&&(j+i)%3===0){
+        needles.push({path:[edge(broken,.035),edge(broken+.06,.094),edge(broken+.10,.106),edge(broken+.16,.25)],
+          width:t=>.012*(1-t),color:0x9ddadf});
+      }
+    }
+    for(let j=0;j<17;j++){
       const a=ring[(j*7+i)%ring.length],b=ring[(j*7+i+1)%ring.length],u=.19+((j*19)%79)/100,t=.21+(j%5)*.105;
       const px=x+(a[0]*(1-u)+b[0]*u-x)*t-cx,pz=z+(a[1]*(1-u)+b[1]*u-z)*t-cz;
       const tilt=.13+.15*Math.sin(i),length=.078+.035*((j*13)%15),offset=.045*Math.sin(j*1.7+i);
       needles.push({path:[[px,pz],[px+length*.54,pz-tilt*length*.54+offset],[px+length,pz-tilt*length]],width:.004+(j%4)*.0018,color:[0x56818b,0x345a67,0x477681,0x6b8c90][j%4]});
       if(j%4===0)needles.push({path:[[px,pz],[px+length*.54,pz-tilt*length*.54-.025],[px+length,pz-tilt*length]],width:u=>.018*Math.sin(Math.PI*u)+.003,color:0xc5c6b8});
     }
-    const grain=iceInk('冰皮 · 冻气走向',needles,.365,false,true);grain.material.opacity=.58;thing.node.addChild(grain.mesh);
+    const grain=iceInk('冰皮 · 冻气走向',needles,.365,false,true);grain.material.opacity=.39;thing.node.addChild(grain.mesh);
     return {thing,cx,cz,x,z,i,ring,grain};
   });
   // 浮冰裂开后，水沫在可步行范围内凝成一层带真实高光与倒影的半透明新凝青冰。
@@ -97,7 +112,7 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   const frost=(x:number,z:number,shade:number)=>{
     positions.push(x,-.002,z);
     glazeNormals.push(0,1,0);
-    colors.push(.20*shade,.42*shade,.56*shade);
+    colors.push(.102*shade,.291*shade,.351*shade);
   };
   for(const patch of patches){
     for(let i=0;i<patch.ring.length;i++){
@@ -110,8 +125,8 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   const glazeGeometry=createGeometry3D({positions,colors,normals:glazeNormals});
   groundPrintUVs(glazeGeometry,0,0);
   const glazeMaterial=createStandardMaterial3D({
-    vertexColors:true,side:'double',map:iceMap,normalMap:iceNormals,normalScale:.22,
-    roughness:.14,metallic:.06,alphaMode:'blend',opacity:.84
+    vertexColors:true,side:'double',map:iceMap,normalMap:iceNormals,normalScale:.18,
+    roughness:.56,metallic:0,alphaMode:'blend',opacity:.84
   });
   glazeMaterial.reflectionMap=iceMirror.texture;
   glazeMaterial.reflectionStrength=reflectionStrength*.82;
@@ -122,7 +137,7 @@ export function splitLake(game:Play3DGame,wing:WingContext<Play3DGame>,seeds:rea
   // 主冰片下沉时，脚下原地裂出一片浮冰，托住剑手滑往复位岸标。
   const scaleModel=defineModel('wharf-footing',m=>{
     const rim:Point[]=[[-.79,-.26],[-.70,-.57],[-.30,-.67],[-.06,-.62],[.33,-.71],[.72,-.34],[.80,.17],[.54,.44],[.28,.43],[.09,.66],[-.39,.63],[-.51,.39],[-.75,.27]];
-    const edge=m.extrude(rim,.215,0x274c63).turn(-90,0,0).ground().name('浮冰蓝断面');
+    const edge=m.extrude(rim,.215,0x347688).turn(-90,0,0).ground().name('浮冰蓝断面');
     m.extrude(rim,.06,0x4d7b99).turn(-90,0,0).on(edge).sink(.014).name('脚下带霜冰皮');
   });
   const foothold=wing.slot3d('ice-plate',{id:'travelling-shard',width:1.59,height:.261,depth:1.37,fallback:()=>scaleModel.add(game)});

@@ -54,8 +54,7 @@
       "kind": "model3d",
       "rig": false,
       "prompt": "Dark open timber bell hall, layered snowy roof, vermilion pillars, amber light glimpsed through the front bay.",
-      "url": "/games-live/echoes-beneath-ice/assets/bell-hall.glb",
-      "file": "assets/bell-hall.glb"
+      "url": null
     },
     {
       "id": "ice-plate",
@@ -849,8 +848,7 @@
       "kind": "model3d",
       "rig": false,
       "prompt": "殿后大钟架与悬空钟口，光仅从一侧切入，钟舌有真实轮廓。；冰蓝暗影，铜饰亮边，木刻漆面。",
-      "url": "/games-live/echoes-beneath-ice/assets/bell-frame.glb",
-      "file": "assets/bell-frame.glb"
+      "url": null
     },
     {
       "id": "sfx-art",
@@ -1012,8 +1010,7 @@
       "label": "檀涉 · 霜行衣",
       "rig": true,
       "prompt": "檀涉 · 霜行衣 · 13 joints",
-      "file": "assets/traveller-skin.glb",
-      "url": "/games-live/echoes-beneath-ice/assets/traveller-skin.glb"
+      "url": null
     },
     {
       "id": "keeper-skin",
@@ -1021,8 +1018,7 @@
       "label": "篙衣 · 青笠",
       "rig": true,
       "prompt": "篙衣 · 青笠 · 13 joints",
-      "file": "assets/keeper-skin.glb",
-      "url": "/games-live/echoes-beneath-ice/assets/keeper-skin.glb"
+      "url": null
     },
     {
       "id": "ice-theme",

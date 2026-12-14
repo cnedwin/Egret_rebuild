@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/guardianMotion.ts",
+      "originRole": "First-party Echoes Beneath Ice secondary joint animation for five guardians with individual response to travel, exertion and recoil. Authored with OpenAI Astra 6.3 Ultra assistance using the template's own artwork and Wing modelling kit. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/shoreline.ts",
+      "originRole": "First-party Echoes Beneath Ice procedural winter vegetation, shore structures and a timber bell hall. Authored with OpenAI Astra 6.3 Ultra assistance using the template's own artwork and Wing modelling kit. Apache-2.0."
+    },
+    {
+      "path": "Wing/games/echoes-beneath-ice/src/travellerMotion.ts",
+      "originRole": "First-party Echoes Beneath Ice secondary joint animation for the traveller and ferryman, including cloth and headwear. Authored with OpenAI Astra 6.3 Ultra assistance using the template's own artwork and Wing modelling kit. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

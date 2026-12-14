@@ -88,6 +88,15 @@ export function lockCamera() {
             radialDistance=lerp(radialDistance,distance*Math.cos(pitch),k);
             camY=lerp(camY,targetY+distance*Math.sin(pitch),k);
             const sin=Math.sin(bearing),cos=Math.cos(bearing);
+            // 补帧或水流将交锋点带离旧构图时，限制钟殿镜头的跟随滞后，给两侧触控留白。
+            if(f.bell && !f.title){
+                const dx=focusX-midX,dz=focusZ-midZ,lag=Math.hypot(dx,dz);
+                const limit=(f.bellOnPhone?.075:.13)*radialDistance;
+                if(lag>limit){
+                    focusX=midX+dx*limit/lag;
+                    focusZ=midZ+dz*limit/lag;
+                }
+            }
             let pan=0;
             if(closeRead && f.bell){
                 const ridge=f.bell.roof??f.bell;

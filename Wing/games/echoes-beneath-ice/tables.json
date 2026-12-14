@@ -2910,11 +2910,11 @@
       {
         "id": "engine",
         "role": "引擎 · 模型 · 配乐改编 / Engine · Models · Score adaptation",
-        "name": "Egret 7 · Tripo P1 · 贝多芬 Op.27/2",
+        "name": "Egret 7 · Wing 原创 · 贝多芬 Op.27/2",
         "roleZh": "引擎 · 模型 · 配乐改编",
         "roleEn": "Engine · Models · Score adaptation",
-        "nameZh": "Egret 7 · Tripo P1 · 贝多芬 Op.27/2",
-        "nameEn": "Egret 7 · Tripo P1 · Beethoven Op.27/2"
+        "nameZh": "Egret 7 · Wing 原创 · 贝多芬 Op.27/2",
+        "nameEn": "Egret 7 · Wing originals · Beethoven Op.27/2"
       }
     ]
   },
