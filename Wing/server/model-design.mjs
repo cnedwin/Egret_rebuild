@@ -70,7 +70,7 @@ export async function planModel(byok, { systemPrompt, userPrompt }, cwd, views, 
         (preferredCli !== 'auto' && cli.id !== preferredCli)
       )
         throw unavailable();
-      const request = agentChoice(config, cli.id, 'build');
+      const request = agentChoice(config, cli.id, 'build', undefined, true);
       if (sheet) writeViews(cwd, views);
       const minutes = ['xhigh', 'max', 'ultra'].includes(request.effort) ? 15 : 10;
       const result = await tryRunLocalAgentCli(cli.binaryPath, cli.id, systemPrompt + '\n\n' + userPrompt, cwd, {

@@ -6,7 +6,7 @@ import { catalog,rewardFor,sword } from '../data.ts';
 import { createHud } from '../hud.ts';
 import { duelPauseItems,enter, go, persist, rewardCheckpoint, rewardPauseItems, takeFirstInput, noteFirstDefense, trackBattleResult } from '../journey.ts';
 import { command,shade,words,type Game,type Wing } from '../presentation.ts';
-import { step } from '../rules.ts';
+import { duelReplay, step } from '../rules.ts';
 import { tune } from '../tuning.ts';
 import { state } from '../state.ts';
 import { setupWorld } from '../world.ts';
@@ -61,11 +61,17 @@ export function registerArena(w:Wing) {
     const previewStep=previewBattleClock(state,{combatRate:tune(w,'previewCombatRate'),
       parryHold:tune(w,'parryHoldSeconds'),repeatHold:tune(w,'repeatParryHoldSeconds'),parrySpeed:tune(w,'parryTimeScale')});
     let lastPreviewTime=performance.now();
-    const draw=(dt:number,events:ReturnType<typeof step>)=>{
-        world.sync(state,dt,events,{yaw:controls.yawOffset*Math.PI/180,pitch:(controls.pitch-catalog.inputFeel[0].restPitch)*Math.PI/180,compact:controls.compactLayout});
-      controls.present(world.bearing);
-      hud.update(state,dt,events);
+    const draw=(dt:number,events:ReturnType<typeof step>,shown=state)=>{
+      world.sync(shown,dt,events,{replay:shown!==state,yaw:controls.yawOffset*Math.PI/180,
+        pitch:(controls.pitch-catalog.inputFeel[0].restPitch)*Math.PI/180,compact:controls.compactLayout});
+      controls.present(world.bearing,shown);
+      hud.update(shown,dt,events);
     };
+    const record=w.autoplay?undefined:w.replay?.bind({
+      ...duelReplay(state),stepSeconds:1/fps,
+      draw:(copy,dt,events)=>draw(dt,events,copy),
+      finish(){controls.reset();draw(0,[]);}
+    });
     draw(0,[]);
     if(state.campaignStage==='reward')recordVictory();
     let nativeStart=g.ui.numChildren;
@@ -100,6 +106,7 @@ export function registerArena(w:Wing) {
       while(leftover>=1/fps && state.outcome==='playing' && state.campaignStage==='duel') {
         const intent=first ?? controls.take(world.bearing*180/Math.PI);
         first=undefined;
+        record?.(intent);
         const beat=step(state,intent);
         noteFirstDefense(w,beat);
         events.push(...beat);

@@ -4,7 +4,7 @@ import {buildCourse,sampleCourse} from '../src/course.ts';
 import {data} from './content.ts';
 import {createRace,serializeRace,restoreRace,resumeCourse} from '../src/state.ts';
 import {featuresFor} from '../src/course-features.ts';
-import {crossGate,stepRace} from '../src/rules.ts';
+import {crossGate,raceReplay,stepRace} from '../src/rules.ts';
 import {driveAI} from '../src/ai.ts';
 
 const course=buildCourse(data.tracks[0]);
@@ -48,4 +48,30 @@ test('分站沿发车时的门位续赛，破障和门序保留，新发车采�
   assert.notDeepEqual(featuresFor(oldCourse).obstacles,featuresFor(fresh).obstacles);
   assert.deepEqual(fresh.track.gates,track.gates);
   assert.deepEqual(resumeCourse(track,restoreRace(serializeRace(loaded),data)!).track.gates,oldCourse.track.gates);
+});
+
+test('a playable clip forks a race, its item state and its contact provider without rewriting a save',()=>{
+  const live=start();
+  const drive={throttle:1,brake:0,steer:0};
+  for(let i=0;i<90;i++)stepRace(live,course,data,drive,dt);
+  let forks=0;
+  const adapter=raceReplay(live,course,data,()=>{forks++;return undefined;});
+  const checkpoint=JSON.parse(JSON.stringify(adapter.capture()));
+  const actions=Array.from({length:180},(_,i)=>({...drive,steer:Math.sin(i*.04)*.2,drift:i>60&&i<84,item:i===90,look:-.3}));
+  for(const action of actions)stepRace(live,course,data,action,dt);
+  const expected=JSON.parse(JSON.stringify(live));
+  const copy=adapter.restore(checkpoint);
+  for(const action of actions)assert.equal(adapter.advance(copy,action),action.look);
+  assert.deepEqual(adapter.capture(copy),adapter.capture());
+  assert.deepEqual(JSON.parse(JSON.stringify(live)),expected);
+  assert.notEqual(copy.race.items?.seats,live.items?.seats);
+  assert.equal(forks,1);
+  const before=adapter.capture(copy);
+  for(const bad of [null,{},[],{...drive,steer:2},{...drive,item:1},{...drive,brake:NaN},{...drive,look:2},{...drive,save:true}])
+    assert.throws(()=>adapter.advance(copy,bad as never));
+  assert.deepEqual(adapter.capture(copy),before);
+  assert.throws(()=>adapter.restore({...checkpoint,trackId:data.tracks[1].id}));
+  assert.throws(()=>adapter.restore({...checkpoint,items:{...checkpoint.items,seats:[]}}));
+  assert.equal(forks,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(live)),expected);
 });

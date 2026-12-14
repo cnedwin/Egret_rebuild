@@ -1,5 +1,5 @@
 import {canExecute} from './execution.ts';
-import {state} from './state.ts';
+import {state as live} from './state.ts';
 import {catalog,enemyMove,openingSword,sword} from './data.ts';
 import {formValue} from './forms.ts';
 import {floodPush} from './phase.ts';
@@ -139,9 +139,9 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
     arrow.touchEnabled=false;arrow.visible=false;thumb.touchEnabled=false;
     const physicalTap = new Set<Action>();
     // Explain a press without discarding a held guard or a buffered input as its window opens.
-    function unavailable(action:Action){
+    function unavailable(action:Action,s=live){
         if(options.front)return '';
-        const s=state,p=catalog.playerStats[0],rules=catalog.duelRules[0];
+        const p=catalog.playerStats[0],rules=catalog.duelRules[0];
         if(s.bossStage==='execution'||s.bossStage==='submerged')return 'waitLake';
         if((s.defenseMode==='hurt' && s.defenseFrame<s.hurtLength) ||
             (s.defenseMode==='dodge' && s.defenseFrame<p.dodgeFrames))return 'waitFooting';
@@ -306,7 +306,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         }
     });
     let guide:GuideHeading|undefined;
-    function present(bearing:number){
+    function present(bearing:number,state=live){
         layer.visible=state.campaignStage==='duel' && state.outcome==='playing';
         const canMove=state.campaignStage==='duel' && state.outcome==='playing' &&
             state.bossStage!=='execution' && state.bossStage!=='submerged' &&
@@ -354,7 +354,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             label.color=leading?wing.ui.tokens.palette.onPrimary:wing.ui.tokens.palette.onSecondary;
             const on = held(spec.id) || (spec.id === 'guard' ? guardTarget : edges.has(spec.id));
             // A key that cannot act keeps its disc: only its picture and words dim, still legible over bright ice.
-            const resting = !full && !!unavailable(spec.id);
+            const resting = !full && !!unavailable(spec.id,state);
             button.alpha = on||leading||buffered ? 1 : .85;
             for(const picture of [baseArt,executionArt,fullArt])if(picture)picture.alpha=resting?.45:1;
             label.alpha=resting?.62:1;
@@ -368,7 +368,7 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
         get compactLayout(){return typeof window!=='undefined' && compactLandscape(window.innerWidth,window.innerHeight);},
         get yawOffset() { return yawOffset; }, get pitch() { return pitch; },
         get active() { return Math.hypot(axisX, axisY) > .08 || edges.size > 0 || guardTarget || guardQueue.includes(true); },
-        present,
+        present, reset:clear,
         poll(realSeconds: number) {
             if (disposed || layer.isDisposed || !layer.parent || wing.pause.paused) {
                 clear();
@@ -413,10 +413,10 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>, 
             if (guardQueue.length)
                 guardDown = guardQueue.shift()!;
             const result = { ...moveFromCamera(axisX, axisY, cameraBearingDegrees*radians), light: edges.has('light'),
-                heavy: edges.has('heavy'), dodge: edges.has('dodge'), guard: guardDown, ...(edges.has('art')?ultimateInput(artSource,state.qi,catalog.playerStats[0].qi):{}) };
+                heavy: edges.has('heavy'), dodge: edges.has('dodge'), guard: guardDown, ...(edges.has('art')?ultimateInput(artSource,live.qi,catalog.playerStats[0].qi):{}) };
             if(assistedSteps>0){
                 assistedSteps--;
-                if(!axisX&&!axisY)Object.assign(result,guidedStep(state));
+                if(!axisX&&!axisY)Object.assign(result,guidedStep(live));
             }
             edges.clear();
             return result;

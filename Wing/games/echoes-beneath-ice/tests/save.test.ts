@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, restore, snapshot, state } from '../src/state.ts';
-import { step } from '../src/rules.ts';
+import { duelReplay, step } from '../src/rules.ts';
 import { chooseInput } from '../src/autoplay.ts';
 import { chooseForm, enterNextDuel, formChoices } from '../src/campaign.ts';
 import { duelPauseItems, enter, resume } from '../src/journey.ts';
@@ -67,4 +67,27 @@ test('残缺或矛盾的快照不能改动当前行程', () => {
         assert.equal(restore({...original,...changes},s),false,JSON.stringify(changes));
         assert.deepEqual(s,original);
     }
+});
+
+test('a duel clip repeats resolved guard and art inputs on an isolated checkpoint and rejects foreign actions',()=>{
+    const live=fresh(8);
+    const adapter=duelReplay(live);
+    const wire=JSON.parse(JSON.stringify(adapter.capture()));
+    const actions=Array.from({length:180},(_,i)=>({x:Math.sin(i*.06),z:0,light:i===88,guard:i>=40&&i<63,
+        dodge:i===74,heavy:i===110,ultimate:i===150}));
+    for(const action of actions)step(live,action);
+    const expected=snapshot(live);
+    live.tutorialDefense=true; // the application successfully persisted a first dodge
+    assert.deepEqual(adapter.capture(),expected);
+    const copy=adapter.restore(wire);
+    for(const action of actions)adapter.advance(copy,action);
+    assert.deepEqual(adapter.capture(copy),expected);
+    assert.deepEqual(live,{...expected,tutorialDefense:true});
+    assert.notEqual(copy.learnedForms,live.learnedForms);
+    assert.equal(wire.frame,0);
+    for(const bad of [null,[],{x:2},{x:NaN},{guard:'no'},{save:true}])
+        assert.throws(()=>adapter.advance(copy,bad as never));
+    assert.deepEqual(copy,expected);
+    assert.throws(()=>adapter.restore({...wire,bossId:'heron'}));
+    assert.deepEqual(live,{...expected,tutorialDefense:true});
 });

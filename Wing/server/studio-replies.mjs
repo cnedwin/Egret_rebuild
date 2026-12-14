@@ -162,7 +162,7 @@ export function workedLine(worked = []) {
     entry =>
       `${PHASE_NAMES[entry.phase] || entry.phase} ${entry.model || '默认模型'} · ${entry.effort || '默认强度'}${
         entry.turns > 1 ? `（${entry.turns} 轮）` : ''
-      }`
+      }${entry.receipt === 'requested' ? '（请求值，实际未确认）' : entry.receipt === 'model-only' ? '（强度未确认）' : ''}`
   );
   return `- **模型与思考强度**：${parts.join('；')}`;
 }

@@ -6,7 +6,7 @@
  * with zero-friction AI-Native superpowers:
  *  1. Zero-reload live `wing.tune(key, fallback)` reactive parameters + `@pinned` awareness
  *  2. Live Entity Graph & `StageSourceMap` for direct canvas click-to-inspect (2D & 3D)
- *  3. 15-second Causal Time-Rewind Ring Buffer (snapshots, event markers, deterministic input replay)
+ *  3. Timeline snapshots and input samples, with optional checkpointed rule replay in the studio
  *  4. Progressive Multimodal Asset Slots (`wing.slot2d` / `wing.slot3d` / sounds) with live hot-swap
  *  5. Built-in 3-Persona Automated Playtest Harness for the Proactive Co-Director
  */
@@ -44,11 +44,12 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
   const virtualReleased = new Set();
   let virtualAxis = null;
   let virtualPointer = null;
+  let virtualLook = null;
 
   const keysProxy = {
     claim: (...args) => realKeys.claim(...args),
-    gamepad: () => realKeys.gamepad(),
-    look: () => realKeys.look(),
+    gamepad: () => (runtime.replaying ? undefined : realKeys.gamepad?.()),
+    look: () => virtualLook || (runtime.replaying ? { x: 0, y: 0 } : (realKeys.look?.() ?? { x: 0, y: 0 })),
     down(...names) {
       if (runtime.replaying) return names.some(k => virtualDown.has(String(k).toLowerCase()));
       return names.some(k => virtualDown.has(String(k).toLowerCase())) || realKeys.down(...names);
@@ -95,22 +96,68 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
     }
   });
 
-  const TRACKED_KEYS = ['left', 'right', 'up', 'down', 'space', 'enter', 'a', 'd', 'w', 's', 'j', 'k', 'shift'];
+  const TRACKED_KEYS = [
+    'left',
+    'right',
+    'up',
+    'down',
+    'space',
+    'enter',
+    'a',
+    'd',
+    'w',
+    's',
+    'j',
+    'k',
+    'l',
+    'u',
+    'e',
+    'shift'
+  ];
+  const PAD_KEYS = TRACKED_KEYS.concat(
+    [
+      'a',
+      'b',
+      'x',
+      'y',
+      'l1',
+      'r1',
+      'l2',
+      'r2',
+      'select',
+      'start',
+      'l3',
+      'r3',
+      'up',
+      'down',
+      'left',
+      'right',
+      'home'
+    ].map(k => 'pad:' + k)
+  );
+  let hadPad = false;
 
   return {
     keysProxy,
     pointerProxy,
     sampleLive() {
-      const held = TRACKED_KEYS.filter(k => realKeys.down(k));
-      const pressed = TRACKED_KEYS.filter(k => realKeys.pressed(k));
-      const released = TRACKED_KEYS.filter(k => realKeys.released(k));
+      // Capture routed commands and aim, never a hardware identifier.
+      const pad = !!realKeys.gamepad?.();
+      const keys = pad || hadPad ? PAD_KEYS : TRACKED_KEYS;
+      hadPad = pad;
+      const held = keys.filter(k => realKeys.down(k));
+      const pressed = keys.filter(k => realKeys.pressed(k));
+      const released = keys.filter(k => realKeys.released(k));
       const axis = realKeys.axis();
+      const look = realKeys.look?.();
       return {
         held,
         pressed,
         released,
         ax: Math.round(axis.x * 100) / 100,
         ay: Math.round(axis.y * 100) / 100,
+        lx: look?.x ?? 0,
+        ly: look?.y ?? 0,
         px: Math.round((realPointer.x || 0) * 10) / 10,
         py: Math.round((realPointer.y || 0) * 10) / 10,
         pDown: !!realPointer.down,
@@ -124,6 +171,7 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
       virtualReleased.clear();
       if (!sample) {
         virtualAxis = null;
+        virtualLook = null;
         virtualPointer = null;
         return;
       }
@@ -131,6 +179,7 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
       (sample.pressed || []).forEach(k => virtualPressed.add(k));
       (sample.released || []).forEach(k => virtualReleased.add(k));
       virtualAxis = { x: sample.ax || 0, y: sample.ay || 0 };
+      virtualLook = { x: sample.lx || 0, y: sample.ly || 0 };
       virtualPointer = {
         x: sample.px ?? 0,
         y: sample.py ?? 0,
@@ -147,6 +196,7 @@ function createInputInterceptor(realKeys, realPointer, runtime) {
       virtualPressed.clear();
       virtualReleased.clear();
       virtualAxis = null;
+      virtualLook = null;
       virtualPointer = null;
     }
   };
@@ -1562,6 +1612,240 @@ function updateTableValue(previous, next) {
   return previous;
 }
 
+/**
+ * The studio records game actions at the rules' own fixed step. The game supplies the
+ * serializable state before an action, and restores it into a private simulation. A
+ * keyboard sample alone can neither recover that state nor express every game action.
+ */
+function stageReplay(runtime, currentScene, report) {
+  const maxBytes = 512 * 1024;
+  let binding = null,
+    playing = null;
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const validName = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
+  const validStep = value => Number.isFinite(value) && value >= 1 / 240 && value <= 1;
+
+  // Each string is detached from the game's mutable board. Never let a circular,
+  // invalid or unexpectedly large record interfere with a live update.
+  function encode(value, limit) {
+    if (!object(value)) throw Error('记录缺失');
+    const json = JSON.stringify(value, (key, v) => {
+      if (
+        key === '__proto__' ||
+        key === 'constructor' ||
+        key === 'prototype' ||
+        typeof v === 'function' ||
+        typeof v === 'symbol' ||
+        (typeof v === 'number' && !Number.isFinite(v))
+      )
+        throw Error('记录无效');
+      return v;
+    });
+    if (json.length > limit || (json.length * 3 > limit && new TextEncoder().encode(json).length > limit))
+      throw Error('记录太大');
+    return json;
+  }
+
+  // Object key order can differ after a save schema reconstructs a board.
+  // Keep numeric and array order comparisons exact.
+  function sameState(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b))
+      return false;
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameState(a[key], b[key]))
+    );
+  }
+
+  function bind(adapter) {
+    if (!adapter || !validName(adapter.id) || !validStep(adapter.stepSeconds))
+      throw Error('回放需要场景版本和固定步长');
+    forget();
+    const entry = { adapter, scene: currentScene(), batches: [], count: 0, size: 0 };
+    binding = entry;
+    // One checkpoint per second at most 60 steps apart. Evict whole batches
+    // so the first remaining action always has a valid starting point.
+    const stride = Math.min(60, Math.max(1, Math.round(1 / adapter.stepSeconds)));
+    return intent => {
+      if (binding !== entry || runtime.replaying) return;
+      try {
+        let batch = entry.batches.at(-1);
+        if (!batch || batch.actions.length >= stride) {
+          const checkpoint = encode(adapter.capture(), 150 * 1024);
+          batch = { checkpoint, actions: [], size: checkpoint.length };
+          entry.batches.push(batch);
+          entry.size += batch.size;
+        }
+        const action = encode(intent, 4096);
+        batch.actions.push(action);
+        batch.size += action.length;
+        entry.size += action.length;
+        entry.count++;
+        while (entry.count > RING_FRAMES || entry.size > 1024 * 1024) {
+          const first = entry.batches.shift();
+          entry.count -= first.actions.length;
+          entry.size -= first.size;
+        }
+      } catch {
+        // A gap invalidates the preceding actions. The next step can start again.
+        entry.batches.length = 0;
+        entry.count = entry.size = 0;
+      }
+    };
+  }
+
+  function capture(seconds = 5) {
+    const entry = binding;
+    if (
+      !entry?.count ||
+      !validName(entry.scene) ||
+      runtime.replaying ||
+      entry.scene !== currentScene() ||
+      !Number.isFinite(seconds) ||
+      seconds <= 0
+    )
+      return null;
+    try {
+      const { adapter, scene, batches } = entry;
+      const count = Math.max(1, Math.round(Math.min(15, seconds) / adapter.stepSeconds));
+      let skip = Math.max(0, entry.count - count),
+        start = 0;
+      while (skip >= batches[start].actions.length) skip -= batches[start++].actions.length;
+      const clip = {
+        version: 1,
+        projectId: runtime.projectId,
+        id: adapter.id,
+        scene,
+        stepSeconds: adapter.stepSeconds,
+        checkpoint: JSON.parse(batches[start].checkpoint),
+        actions: batches.slice(start).flatMap(batch => batch.actions.map(text => JSON.parse(text))),
+        skip,
+        expected: JSON.parse(encode(adapter.capture(), 150 * 1024))
+      };
+      return JSON.parse(encode(clip, maxBytes));
+    } catch {
+      return null;
+    }
+  }
+
+  function reject(reason) {
+    report('replay-unavailable', { reason, paused: runtime.pausedByStudio });
+    return null;
+  }
+
+  function start(seconds, submitted) {
+    if (runtime.replaying || runtime.shellPaused || runtime.modalPaused || runtime.rawGame?.paused)
+      return reject('请先结束当前回放或关闭游戏内的暂停菜单。');
+    if (submitted?.scene && submitted.scene !== currentScene()) return reject('请先进入录制时的关卡，再复看这段操作。');
+    if (!binding || binding.scene !== currentScene())
+      return reject('当前场景没有可恢复的规则记录，可以查看时间线截图。');
+    const { adapter, scene } = binding;
+    const clip = submitted === undefined ? capture(seconds) : submitted;
+    if (!clip) return reject('尚未录到可恢复的动作，请在场景内试玩后再试。');
+    if (
+      clip.version !== 1 ||
+      clip.projectId !== runtime.projectId ||
+      clip.id !== adapter.id ||
+      clip.scene !== scene ||
+      clip.stepSeconds !== adapter.stepSeconds
+    )
+      return reject('游戏、场景或回放版本不匹配，请先进入录制时的关卡。');
+    if (
+      !Array.isArray(clip.actions) ||
+      clip.actions.length > RING_FRAMES ||
+      !clip.actions.every(object) ||
+      !Number.isInteger(clip.skip) ||
+      clip.skip < 0 ||
+      clip.skip >= clip.actions.length ||
+      clip.skip >= 60 ||
+      clip.actions.length - clip.skip > Math.round(15 / adapter.stepSeconds) ||
+      !object(clip.checkpoint) ||
+      !object(clip.expected)
+    )
+      return reject('回放记录不完整。');
+    let restored = false;
+    try {
+      const packet = JSON.parse(encode(clip, maxBytes));
+      const expected = JSON.parse(encode(packet.expected, 150 * 1024));
+      // Only the prefix back to the nearest checkpoint needs to run offscreen.
+      // Copy the actions too, so a game cannot change the packet sent to a comparison.
+      const actions = packet.actions.map(action => JSON.parse(encode(action, 4096)));
+      const copy = adapter.restore(JSON.parse(encode(packet.checkpoint, 150 * 1024)));
+      if (copy == null) throw Error('无法还原起点');
+      restored = true;
+      for (let i = 0; i < packet.skip; i++) adapter.advance(copy, actions[i]);
+      playing = {
+        adapter,
+        copy,
+        actions,
+        expected,
+        cursor: packet.skip,
+        frames: actions.length - packet.skip,
+        time: 0
+      };
+      runtime.replaying = true;
+      report('replay-started', { frames: playing.frames });
+      return packet;
+    } catch {
+      if (restored)
+        try {
+          adapter.finish?.();
+        } catch {}
+      return reject('无法读取这个关卡的回放起点或动作。');
+    }
+  }
+
+  function finish(cancelled = false, error = false) {
+    const p = playing;
+    if (!p) return;
+    playing = null;
+    let matched = null;
+    try {
+      if (!cancelled && !error)
+        matched = sameState(JSON.parse(encode(p.adapter.capture(p.copy), 150 * 1024)), p.expected);
+    } catch {
+      error = true;
+    }
+    try {
+      p.adapter.finish?.();
+    } catch {
+      error = true;
+    }
+    runtime.replaying = false;
+    if (error) reject('回放中断，已停止模拟。');
+    else report('replay-finished', { frames: p.frames, cancelled, matched, paused: runtime.pausedByStudio });
+  }
+
+  function advance(dt) {
+    const p = playing;
+    if (!p) return false;
+    // Leave the final pose visible for a frame before restoring the live view.
+    if (p.cursor === p.actions.length) {
+      finish();
+      return true;
+    }
+    const step = p.adapter.stepSeconds;
+    const scale = runtime.rawGame?.timeScale;
+    p.time += Math.min(0.1, Math.max(0, dt) / (scale > 0 ? scale : 1));
+    try {
+      while (p.time + 1e-9 >= step && p.cursor < p.actions.length && playing === p) {
+        p.time -= step;
+        const events = p.adapter.advance(p.copy, p.actions[p.cursor++]);
+        p.adapter.draw(p.copy, step, events);
+      }
+    } catch {
+      finish(false, true);
+    }
+    return true;
+  }
+  function forget() {
+    finish(true);
+    binding = null;
+  }
+  return { game: { bind }, capture, start, advance, forget, cancel: () => finish(true) };
+}
+
 function createWingController(mode, initialConfig, kit = null) {
   const projectId =
     initialConfig.projectId ||
@@ -2085,7 +2369,10 @@ function createWingController(mode, initialConfig, kit = null) {
     else kept.add(text);
   };
   // What an exported game reports to its maker, when its release gives an address; nothing on Wing's stage.
-  const live = createLiveReport(initialConfig);
+  // The comparison stage may preview simulated rewards, but it must not contact
+  // a live reporting endpoint or invoke a deployed game's ad provider.
+  const comparison = typeof window !== 'undefined' && window.__WING_COMPARISON__ === true;
+  const live = createLiveReport(comparison ? null : initialConfig);
   live.track('session_start', { mode, language: initialConfig.language || 'zh' });
   // A screen is reported when the player reaches it, once, however often a restart sets it up again.
   let reportedScreen = null;
@@ -2156,8 +2443,6 @@ function createWingController(mode, initialConfig, kit = null) {
     updated: false,
     selectedEntityId: null,
     replaying: false,
-    replayQueue: [],
-    replayCursor: 0,
     currentRunInputs: [],
     ring: [],
     snapshots: [], // { frame, time, dataUrl, state, event }
@@ -2227,6 +2512,7 @@ function createWingController(mode, initialConfig, kit = null) {
    * while the screen's things are still there to take down. A restart that joins a setup still running ends nothing.
    */
   function endScreen() {
+    replay.forget();
     if (screenSetUp) endScreenScope();
   }
 
@@ -2241,6 +2527,7 @@ function createWingController(mode, initialConfig, kit = null) {
    * screen before is left ends now, the new screen gets its scope, and Wing's pause menu forgets the screen before.
    */
   function beginRound(g) {
+    replay.forget();
     runtime.round += 1;
     screenSetUp = false;
     endScreenScope();
@@ -2706,13 +2993,14 @@ function createWingController(mode, initialConfig, kit = null) {
 
       if (runtime.mode === '3d' && n.x !== undefined && n.z !== undefined && runtime.project3D && g.camera?.node) {
         try {
-          const vp = runtime.project3D({ x: n.x, y: (n.y || 0) + (n.middleY || 0), z: n.z }, g.camera.node, {
-            x: 0,
-            y: 0,
-            width: rect.width,
-            height: rect.height
-          });
-          if (!vp || vp.behind) continue;
+          const vp = runtime.project3D(
+            g.camera.node,
+            [n.x, (n.y || 0) + (n.middleY || 0), n.z],
+            rect.width,
+            rect.height
+          );
+          if (!vp?.inFront || !Number.isFinite(vp.x) || !Number.isFinite(vp.y)) continue;
+          const source = rec.kind === 'slot3d' && rec.slotId ? slotSource(rec.slotId, true) : null;
           const radiusPx = Math.max(24, (n.halfX || 0.6) * 90 * (n.scale || 1));
           out.push({
             id,
@@ -2720,6 +3008,7 @@ function createWingController(mode, initialConfig, kit = null) {
             role: rec.role,
             kind: rec.kind,
             slotId: rec.slotId,
+            replacementSlotId: source && isModelUrl(slots[source]) ? source : undefined,
             tunableKeys: rec.tunableKeys,
             source: rec.source,
             color: hexString(n.color ?? rec.color),
@@ -4269,7 +4558,9 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   });
 
+  const replay = stageReplay(runtime, () => activeSceneId ?? '', postToWorkbench);
   const wing = {
+    replay: exportedGame() || AUTOPLAY ? undefined : replay.game,
     get mode() {
       return runtime.mode;
     },
@@ -4830,6 +5121,7 @@ function createWingController(mode, initialConfig, kit = null) {
       },
       async goto(nextSceneId) {
         if (!sceneDefs.has(nextSceneId)) return;
+        replay.forget();
         activeSceneId = nextSceneId;
         noteScreen(nextSceneId);
         cleanupJuiceOverlays();
@@ -4935,13 +5227,13 @@ function createWingController(mode, initialConfig, kit = null) {
           return;
         }
         // Real WeChat / Douyin Mini-Game runtime bridge when deployed
-        if (typeof window !== 'undefined' && window.__WING_WEAPP_REWARDED_AD__) {
+        if (!comparison && typeof window !== 'undefined' && window.__WING_WEAPP_REWARDED_AD__) {
           window.__WING_WEAPP_REWARDED_AD__({ placement, onReward, onSkip });
           return;
         }
         // An exported page never shows the stage's sandbox: a page that defines `__WING_REWARDED_AD__` plays its
         // own network's ad by it, with the same arguments; a page without an ad network gives the reward.
-        if (typeof window !== 'undefined' && window.__WING_INLINE_BOOT__) {
+        if (!comparison && typeof window !== 'undefined' && window.__WING_INLINE_BOOT__) {
           if (typeof window.__WING_REWARDED_AD__ === 'function') {
             window.__WING_REWARDED_AD__({ placement, onReward, onSkip });
             return;
@@ -5430,6 +5722,7 @@ function createWingController(mode, initialConfig, kit = null) {
       try {
         rawGame.scope.use({
           dispose: () => {
+            replay.forget();
             endLine();
             pruneUnreferencedLoadedModels(true);
           }
@@ -5798,16 +6091,7 @@ function createWingController(mode, initialConfig, kit = null) {
       runtime.fpsFrames = 0;
     }
 
-    if (runtime.replaying) {
-      if (runtime.replayCursor < runtime.replayQueue.length) {
-        runtime.inputInterceptor.applySample(runtime.replayQueue[runtime.replayCursor++]);
-      } else {
-        runtime.replaying = false;
-        runtime.inputInterceptor.clearSynthetic();
-        wing.emitEvent('milestone', '回放对比结束，已交还实时操控');
-        postToWorkbench('replay-finished', { state: runtime.latestState });
-      }
-    } else if (runtime.inputInterceptor) {
+    if (!runtime.replaying && runtime.inputInterceptor) {
       const sample = runtime.inputInterceptor.sampleLive();
       runtime.currentRunInputs.push(sample);
       if (runtime.currentRunInputs.length > RING_FRAMES) runtime.currentRunInputs.shift();
@@ -6252,6 +6536,7 @@ function createWingController(mode, initialConfig, kit = null) {
     instrumentGame,
     settleMusic,
     stepInstrumentation,
+    advanceReplay: replay.advance,
     stepModels,
     getEntityScreenBoxes,
     getButtonTargets,
@@ -6491,6 +6776,7 @@ function createWingController(mode, initialConfig, kit = null) {
     },
     setPaused(paused) {
       runtime.pausedByStudio = Boolean(paused);
+      replay.cancel();
       followPause();
       // Keep WebGL2 render clock alive so dragging & placing entities renders at 120FPS while paused!
       if (runtime.rawGame?.paused && !runtime.pausedByStudio) {
@@ -6516,32 +6802,20 @@ function createWingController(mode, initialConfig, kit = null) {
     captureStage,
     /** Keeps a timeline picture of the next frame, and resolves to it with the inputs and state that led to it. */
     async captureNow(label = '手动快照') {
-      const snap = await captureThumb(label);
-      return {
-        snapshot: snap,
+      const moment = {
+        replay: replay.capture(5),
         recentInputs: runtime.currentRunInputs.slice(-300),
         state: { ...runtime.latestState },
         boxes: getEntityScreenBoxes()
       };
+      return { ...moment, snapshot: await captureThumb(label) };
     },
-    async replayRecentInputs(seconds = 5, customInputs = null) {
-      if (!runtime.rawGame) return;
-      const frames = Math.max(60, Math.min(900, Math.round(seconds * 60)));
-      const source =
-        Array.isArray(customInputs) && customInputs.length > 0 ? customInputs : runtime.currentRunInputs.slice(-frames);
-      if (!source.length) return;
-      runtime.replayQueue = source.map(s => ({ ...s }));
-      runtime.replayCursor = 0;
-      runtime.replaying = true;
-      runtime.pausedByStudio = false;
-      followPause();
-      if (runtime.rawGame.paused) runtime.rawGame.resume();
-      await restartGame();
-      postToWorkbench('replay-started', { frames: runtime.replayQueue.length });
+    async replayRecentInputs(seconds = 5, clip) {
+      return replay.start(seconds, clip);
     },
     async runAutomatedAudit(stepCallback) {
       // Runs a deterministic 4-persona rapid probe over ~150 frames
-      if (!runtime.rawGame || !stepCallback) return null;
+      if (!runtime.rawGame || !stepCallback || runtime.replaying) return null;
       const wasStudioPaused = runtime.pausedByStudio;
       const savedScene = activeSceneId;
       const savedInputs = [...runtime.currentRunInputs];
@@ -6819,6 +7093,7 @@ export async function wingPlay(options) {
     },
     update(dt) {
       ctrl.runtime.updated = true;
+      if (ctrl.advanceReplay(dt)) return;
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
       if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
       ctrl.shell.watch(ctrl.runtime.rawGame);
@@ -6932,6 +7207,7 @@ export async function wingPlay3d(options) {
     },
     update(dt) {
       ctrl.runtime.updated = true;
+      if (ctrl.advanceReplay(dt)) return;
       if ((ctrl.runtime.pausedByStudio || ctrl.runtime.modalPaused) && !ctrl.runtime.replaying) return;
       if (ctrl.runtime.shellPaused && !ctrl.runtime.replaying) return;
       ctrl.shell.watch(ctrl.runtime.rawGame);
